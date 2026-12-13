@@ -8678,4 +8678,140 @@ public unsafe partial class ConnectionManager
         {
             Debug.WriteLine(ex);
         }
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoGremoryCaseRequest" /> to this connection.
+    /// </summary>
+    /// <param name="handle">The handle of the connection.</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the client when the Gremory Case window opens, and after a claim to refresh it.
+    /// Causes reaction on server side: The server loads the character's and the account's rewards of this Realm (expired ones are removed) and answers with HnmoGremoryCaseList (F5 62).
+    /// </remarks>
+    [UnmanagedCallersOnly(EntryPoint = "SendHnmoGremoryCaseRequest")]
+    public static void SendHnmoGremoryCaseRequest(int handle)
+    {
+        if (!Connections.TryGetValue(handle, out var connection))
+        {
+            return;
+        }
+
+        try
+        {
+            connection.CreateAndSend(pipeWriter =>
+            {
+                var length = HnmoGremoryCaseRequestRef.Length;
+                var packet = new HnmoGremoryCaseRequestRef(pipeWriter.GetSpan(length)[..length]);
+                return length;
+            });
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex);
+        }
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoGremoryCaseClaim" /> to this connection.
+    /// </summary>
+    /// <param name="handle">The handle of the connection.</param>
+    /// <param name="rewardId">The reward's id: the 16 bytes of the 32 hex digits of the list's "id", in the order they are written.</param>
+    /// <param name="rewardIdByteLength">The length of <paramref name="rewardId"/>.</param>
+    /// <param name="authCode">The reward's random auth code ("auth" of the list, 1 to 2147483647).</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the client when the player claims one reward of the Gremory Case window.
+    /// Causes reaction on server side: The server checks the reward (owner, Realm, expiry, auth code), the bag space and that the player isn't busy, then moves the item into the bag and consumes the reward in one database transaction. It answers with HnmoGremoryCaseClaimResult (F5 64) and a fresh HnmoGremoryCaseList (F5 62).
+    /// </remarks>
+    [UnmanagedCallersOnly(EntryPoint = "SendHnmoGremoryCaseClaim")]
+    public static void SendHnmoGremoryCaseClaim(int handle, byte* @rewardId, uint rewardIdByteLength, uint @authCode)
+    {
+        if (!Connections.TryGetValue(handle, out var connection))
+        {
+            return;
+        }
+
+        try
+        {
+            connection.CreateAndSend(pipeWriter =>
+            {
+                var length = HnmoGremoryCaseClaimRef.Length;
+                var packet = new HnmoGremoryCaseClaimRef(pipeWriter.GetSpan(length)[..length]);
+                new Span<byte>(@rewardId, (int)rewardIdByteLength).CopyTo(packet.RewardId);
+                packet.AuthCode = @authCode;
+
+                return length;
+            });
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex);
+        }
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoMatchingCommand" /> to this connection.
+    /// </summary>
+    /// <param name="handle">The handle of the connection.</param>
+    /// <param name="json">Plain-ASCII JSON, at most 250 bytes: action (list, post, remove, join, cancel, applicants, accept, reject), kind (party or guild), and per action q (search text), title (at most 40 characters), minLevel, maxLevel, id (listing id) or name (applicant).</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the client's Party / Guild Matching window: search, post or remove a listing, ask to join, answer an applicant, cancel an application.
+    /// Causes reaction on server side: The server changes its in-memory listings (they are removed when the poster logs out and when the server restarts) and answers with HnmoMatchingState (F5 68). Players affected by the change get HnmoMatchingNotice (F5 69).
+    /// </remarks>
+    [UnmanagedCallersOnly(EntryPoint = "SendHnmoMatchingCommand")]
+    public static void SendHnmoMatchingCommand(int handle, IntPtr @json)
+    {
+        if (!Connections.TryGetValue(handle, out var connection))
+        {
+            return;
+        }
+
+        try
+        {
+            connection.CreateAndSend(pipeWriter =>
+            {
+                var length = HnmoMatchingCommandRef.GetRequiredSize(Encoding.UTF8.GetByteCount(NativeInterop.PtrToWideString(@json)!));
+                var packet = new HnmoMatchingCommandRef(pipeWriter.GetSpan(length)[..length]);
+                packet.Json = NativeInterop.PtrToWideString(@json);
+
+                return length;
+            });
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex);
+        }
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoStoreSearchRequest" /> to this connection.
+    /// </summary>
+    /// <param name="handle">The handle of the connection.</param>
+    /// <param name="query">The item name (or part of it) to search for, plain text, at most 40 characters.</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the client's Personal Store Search window when the player searches.
+    /// Causes reaction on server side: The server searches the items of every open personal store on this server by item name (bound items are never listed) and answers with HnmoStoreSearchResult (F5 6B). Buying still means walking to the store.
+    /// </remarks>
+    [UnmanagedCallersOnly(EntryPoint = "SendHnmoStoreSearchRequest")]
+    public static void SendHnmoStoreSearchRequest(int handle, IntPtr @query)
+    {
+        if (!Connections.TryGetValue(handle, out var connection))
+        {
+            return;
+        }
+
+        try
+        {
+            connection.CreateAndSend(pipeWriter =>
+            {
+                var length = HnmoStoreSearchRequestRef.GetRequiredSize(Encoding.UTF8.GetByteCount(NativeInterop.PtrToWideString(@query)!));
+                var packet = new HnmoStoreSearchRequestRef(pipeWriter.GetSpan(length)[..length]);
+                packet.Query = NativeInterop.PtrToWideString(@query);
+
+                return length;
+            });
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex);
+        }
     }}

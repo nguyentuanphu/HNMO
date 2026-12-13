@@ -982,6 +982,9 @@ Mở rộng hành trang: {18}</value>
   <data name="CashShopVaultExtended" xml:space="preserve">
     <value>Kho đồ của bạn đã được mở rộng.</value>
   </data>
+  <data name="DatabaseInterruptedLogInAgain" xml:space="preserve">
+    <value>Kết nối tới cơ sở dữ liệu bị gián đoạn; vui lòng đăng nhập lại.</value>
+  </data>
   <data name="CashShopInventoryExtended" xml:space="preserve">
     <value>Hành trang của bạn đã được mở rộng. Hãy chọn lại nhân vật để dùng chỗ mới.</value>
   </data>
@@ -1099,5 +1102,11 @@ Mở rộng hành trang: {18}</value>
   <data name="VipExpiringNotice" xml:space="preserve"><value>VIP {0} sẽ hết hạn trong vòng một ngày, lúc {1} (giờ Sydney). Gia hạn tại cửa sổ VIP (Alt+U) hoặc trang tài khoản.</value></data>
   <data name="AtlansNoRiding" xml:space="preserve">
     <value>Không thể vào Atlans khi cưỡi Uniria hoặc Dinorant.</value>
+  </data>
+  <data name="HostUpdateRestartInMinutes" xml:space="preserve">
+    <value>Máy chủ sẽ khởi động lại để cập nhật sau {0} phút. Tiến trình của bạn sẽ được lưu lại.</value>
+  </data>
+  <data name="HostUpdateRestartNow" xml:space="preserve">
+    <value>Máy chủ khởi động lại để cập nhật ngay bây giờ. Tiến trình của bạn đã được lưu; hãy đăng nhập lại sau vài phút.</value>
   </data>
 </root>

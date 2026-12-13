@@ -1087,6 +1087,9 @@ Inventory Extensions: {18}</value>
   <data name="CashShopVaultExtended" xml:space="preserve">
     <value>Your vault has been extended.</value>
   </data>
+  <data name="DatabaseInterruptedLogInAgain" xml:space="preserve">
+    <value>The connection to the database was interrupted; please log in again.</value>
+  </data>
   <data name="CashShopInventoryExtended" xml:space="preserve">
     <value>Your inventory has been extended. Select your character again to use the new space.</value>
   </data>
@@ -1208,5 +1211,11 @@ Inventory Extensions: {18}</value>
   <data name="VipExpiringNotice" xml:space="preserve"><value>VIP {0} ends within one day, at {1} (Sydney). Renew in the VIP window (Alt+U) or on your account page.</value></data>
   <data name="AtlansNoRiding" xml:space="preserve">
     <value>Uniria and Dinorant can't enter Atlans.</value>
+  </data>
+  <data name="HostUpdateRestartInMinutes" xml:space="preserve">
+    <value>The server restarts for an update in {0} minute(s). Your progress will be saved.</value>
+  </data>
+  <data name="HostUpdateRestartNow" xml:space="preserve">
+    <value>The server restarts for an update now. Your progress is saved; log in again in a few minutes.</value>
   </data>
 </root>

@@ -57,7 +57,8 @@ import { MarriageWindow } from './ui/marriageWindow.js';
 import { MarketWindow } from './ui/marketWindow.js';
 import { ArenaWindow, savedArenaHome, type ArenaHome, type ArenaRealm } from './ui/arenaWindow.js';
 import { BugReportWindow, installErrorLog, isBugReportShortcut } from './ui/bugReportWindow.js';
-import { autoErrorScope, installAutoErrorReports, setAutoErrorSender } from './autoErrors.js';
+import { autoErrorScope, installAutoErrorReports, reportAutoError, setAutoErrorSender, setPreAuthAutoErrorSender } from './autoErrors.js';
+import { createWebGLRenderer, handleWebGLContextLost, showWebGLUnavailable } from './webglGuard.js';
 import { EscrowWindow } from './ui/escrowWindow.js';
 import { VaultPages } from './ui/vaultPages.js';
 import { ItemStacks } from './ui/itemStacks.js';
@@ -214,6 +215,32 @@ const languageReady = initLanguage().catch(() => undefined);
 export type GameWorld = WorldData & { terrain: TerrainMesh };
 
 // The app's state, also exposed as window.__game for automated tests and debugging.
+interface WebsiteServerMeta {
+  /** The world's id and its place in the worlds list: servers of one world stand together. */
+  worldId?: string;
+  worldOrder?: number;
+  /** The season the world plays ('s6' unless the website says otherwise). */
+  season?: SeasonKey;
+  worldLabel?: string;
+  /** The host's text for the server choice under the worlds (admin panel, Worlds: "Server choice text"). */
+  worldText?: string;
+  description?: string;
+  vipOnly?: boolean;
+  pvpEnabled?: boolean;
+  experienceRate?: number;
+  dropRate?: number;
+  zenRate?: number;
+}
+
+/** A game server of either season's connect server. */
+interface SeasonServer extends ServerListEntry {
+  connect: { host: string; port: number };
+  season: SeasonKey;
+  /** The start screen's column, when it isn't the season's (the Arena). */
+  column?: 'arena';
+  meta?: WebsiteServerMeta;
+}
+
 export interface GameState {
   world: GameWorld | null;
   worldGroup?: THREE.Group;
@@ -379,6 +406,28 @@ const ui = {
   hud: $('hud'), heroName: $('heroName'), labels: $('labels'),
 };
 
+
+const escapeHtml = (text: unknown): string => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+installErrorLog();
+installAutoErrorReports(() => handleWebGLContextLost({ language: currentLanguage }));
+setPreAuthAutoErrorSender((json) => {
+  void fetch('/api/auto-error', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: json,
+    keepalive: true,
+  }).catch(() => undefined);
+});
+const renderer = createWebGLRenderer(ui.canvas, () => new THREE.WebGLRenderer({ canvas: ui.canvas, antialias: true }));
+if (!renderer) {
+  reportAutoError('webgl', 'WebGL unavailable', '', 'main.js', 396);
+  showWebGLUnavailable(savedLanguage());
+} else {
+  startGame(renderer);
+}
+
+function startGame(renderer: THREE.WebGLRenderer): void {
 // A player in view by name (the chat's name menu).
 const playerNamed = (name: string) => [...(state.online?.characters.values() ?? [])].find((c) => c.kind === 'player' && c.name === name) ?? null;
 const notNearby = (name: string) => chat.add(`${name} is not nearby.`, 'system');
@@ -392,8 +441,6 @@ const chat = new Chat({
     addFriend: (name) => state.social?.messenger.addFriend(name),
   },
 });
-
-const renderer = new THREE.WebGLRenderer({ canvas: ui.canvas, antialias: true });
 setKtx2Renderer(renderer);
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // then render/quality.ts's applyPixelRatio
@@ -406,8 +453,6 @@ root.rotation.x = -Math.PI / 2;
 scene.add(root);
 
 const state: GameState = { world: null, hero: null, online: null, mapNumber: null, camera };
-installErrorLog();
-installAutoErrorReports();
 state.cooldowns = skillCooldowns;
 state.chat = chat;
 window.__game = state; // for automated tests and debugging from the console
@@ -1112,7 +1157,6 @@ function chooseFrom<T>(container: HTMLElement, items: T[], describe: (item: T) =
   });
 }
 
-const escapeHtml = (text: unknown): string => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // Quick play (HNMO extra): the last server and character of an account, one "Play now" button on the server list.
 const QUICK_PLAY_KEY = 'hnmo.quickPlay';
@@ -1552,22 +1596,6 @@ function askNewCharacter(): Promise<{ name: string; classIndex: number } | null>
   });
 }
 
-interface WebsiteServerMeta {
-  /** The world's id and its place in the worlds list: servers of one world stand together. */
-  worldId?: string;
-  worldOrder?: number;
-  /** The season the world plays ('s6' unless the website says otherwise). */
-  season?: SeasonKey;
-  worldLabel?: string;
-  /** The host's text for the server choice under the worlds (admin panel, Worlds: "Server choice text"). */
-  worldText?: string;
-  description?: string;
-  vipOnly?: boolean;
-  pvpEnabled?: boolean;
-  experienceRate?: number;
-  dropRate?: number;
-  zenRate?: number;
-}
 
 /** The worlds and servers of a server program's website data: Season 6.3's at /website/data, Season 9's own program
  * at /website/data/s9 (its server ids start at 0 again). */
@@ -1646,42 +1674,7 @@ async function fetchServerMetadata(url = '/website/data'): Promise<Map<number, W
   return meta;
 }
 
-/** The start screen's data of a Season 9 server: its own program's, else a Season 9 world of Season 6.3's data. */
-export function seasonNineServerMeta(id: number, own: Map<number, WebsiteServerMeta>, seasonSix: Map<number, WebsiteServerMeta>): WebsiteServerMeta | undefined {
-  const mine = own.get(id);
-  if (mine) return { ...mine, season: 's9' };
-  return seasonSix.get(id)?.season === 's9' ? seasonSix.get(id) : undefined;
-}
 
-export function describeServerChoice(id: number, load: number, meta?: WebsiteServerMeta, vi = currentLanguage() === 'vi', inSeasonColumn = false): string {
-  const baseName = meta?.description ? escapeHtml(meta.description) : (vi ? `Máy chủ ${id + 1}` : `Server ${id + 1}`);
-  // The season badge comes with a world's name: without the website's data there is one world, Season 6.3.
-  // In a season's column of the start screen the column says the season.
-  const badge = meta?.worldLabel && !inSeasonColumn
-    ? ` <span class="season-badge season-${meta.season ?? 's6'}" title="${vi ? 'Phiên bản của thế giới này' : "This world's season"}">${seasonBadge(meta.season ?? 's6')}</span>`
-    : '';
-  const title = meta?.worldLabel ? `${escapeHtml(meta.worldLabel)}${badge} — ${baseName}` : baseName;
-  const vipBadge = meta?.vipOnly
-    ? (vi ? ' 🔒 <span style="color:var(--gold);font-weight:700">[Phòng VIP]</span>' : ' 🔒 <span style="color:var(--gold);font-weight:700">[VIP only]</span>')
-    : '';
-  const details: string[] = [`${load}% ${vi ? 'tải' : 'load'}`];
-  if (typeof meta?.experienceRate === 'number') details.push(`EXP ${meta.experienceRate}×`);
-  if (typeof meta?.dropRate === 'number' && meta.dropRate !== 1) details.push(`Drop ${meta.dropRate}×`);
-  if (typeof meta?.zenRate === 'number' && meta.zenRate !== 1) details.push(`Zen ${meta.zenRate}×`);
-  if (meta?.pvpEnabled === false) details.push('Non-PvP');
-  return inSeasonColumn
-    ? `<span class="server-name">${title}${vipBadge}</span><small>${details.join(' · ')}</small>`
-    : `${title}${vipBadge}<small>${details.join(' · ')}</small>`;
-}
-
-/** A game server of either season's connect server. */
-interface SeasonServer extends ServerListEntry {
-  connect: { host: string; port: number };
-  season: SeasonKey;
-  /** The start screen's column, when it isn't the season's (the Arena). */
-  column?: 'arena';
-  meta?: WebsiteServerMeta;
-}
 
 /** A destination the page was asked to go to is not there (any more): the login screen comes back with the message. */
 class DestinationGoneError extends Error {
@@ -4466,3 +4459,32 @@ if (hudTools && hudToolsToggle) {
   });
 }
 requestAnimationFrame(frame);
+}
+
+/** The start screen's data of a Season 9 server: its own program's, else a Season 9 world of Season 6.3's data. */
+export function seasonNineServerMeta(id: number, own: Map<number, WebsiteServerMeta>, seasonSix: Map<number, WebsiteServerMeta>): WebsiteServerMeta | undefined {
+  const mine = own.get(id);
+  if (mine) return { ...mine, season: 's9' };
+  return seasonSix.get(id)?.season === 's9' ? seasonSix.get(id) : undefined;
+}
+
+export function describeServerChoice(id: number, load: number, meta?: WebsiteServerMeta, vi = currentLanguage() === 'vi', inSeasonColumn = false): string {
+  const baseName = meta?.description ? escapeHtml(meta.description) : (vi ? `Máy chủ ${id + 1}` : `Server ${id + 1}`);
+  // The season badge comes with a world's name: without the website's data there is one world, Season 6.3.
+  // In a season's column of the start screen the column says the season.
+  const badge = meta?.worldLabel && !inSeasonColumn
+    ? ` <span class="season-badge season-${meta.season ?? 's6'}" title="${vi ? 'Phiên bản của thế giới này' : "This world's season"}">${seasonBadge(meta.season ?? 's6')}</span>`
+    : '';
+  const title = meta?.worldLabel ? `${escapeHtml(meta.worldLabel)}${badge} — ${baseName}` : baseName;
+  const vipBadge = meta?.vipOnly
+    ? (vi ? ' 🔒 <span style="color:var(--gold);font-weight:700">[Phòng VIP]</span>' : ' 🔒 <span style="color:var(--gold);font-weight:700">[VIP only]</span>')
+    : '';
+  const details: string[] = [`${load}% ${vi ? 'tải' : 'load'}`];
+  if (typeof meta?.experienceRate === 'number') details.push(`EXP ${meta.experienceRate}×`);
+  if (typeof meta?.dropRate === 'number' && meta.dropRate !== 1) details.push(`Drop ${meta.dropRate}×`);
+  if (typeof meta?.zenRate === 'number' && meta.zenRate !== 1) details.push(`Zen ${meta.zenRate}×`);
+  if (meta?.pvpEnabled === false) details.push('Non-PvP');
+  return inSeasonColumn
+    ? `<span class="server-name">${title}${vipBadge}</span><small>${details.join(' · ')}</small>`
+    : `${title}${vipBadge}<small>${details.join(' · ')}</small>`;
+}

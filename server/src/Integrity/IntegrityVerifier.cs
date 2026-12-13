@@ -121,6 +121,13 @@ public static class IntegrityVerifier
             return new IntegrityResult(IntegrityStatus.ManifestInvalid, "HNMO integrity: the manifest could not be parsed.", Array.Empty<string>());
         }
 
+        // A signed list must name files: a signed file-less JSON (another kind of release file) would otherwise
+        // verify any folder as an empty list.
+        if (entries.Count == 0)
+        {
+            return new IntegrityResult(IntegrityStatus.ManifestInvalid, "HNMO integrity: the signed manifest lists no files.", Array.Empty<string>());
+        }
+
         var mismatches = new List<string>();
         foreach (var entry in entries)
         {
@@ -177,18 +184,31 @@ public static class IntegrityVerifier
     {
         using var document = JsonDocument.Parse(manifestBytes);
         var root = document.RootElement;
-        var buildStamp = root.TryGetProperty("buildStamp", out var stampElement) ? stampElement.GetString() ?? string.Empty : string.Empty;
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            throw new JsonException("the manifest is not a JSON object");
+        }
+
+        var buildStamp = root.TryGetProperty("buildStamp", out var stampElement) && stampElement.ValueKind == JsonValueKind.String ? stampElement.GetString() ?? string.Empty : string.Empty;
         var entries = new List<IntegrityManifestEntry>();
         if (root.TryGetProperty("files", out var files) && files.ValueKind == JsonValueKind.Array)
         {
             foreach (var file in files.EnumerateArray())
             {
-                var path = file.TryGetProperty("path", out var p) ? p.GetString() : null;
-                var hash = file.TryGetProperty("sha256", out var h) ? h.GetString() : null;
-                if (!string.IsNullOrEmpty(path) && !string.IsNullOrEmpty(hash))
+                if (file.ValueKind != JsonValueKind.Object)
                 {
-                    entries.Add(new IntegrityManifestEntry(path, hash));
+                    throw new JsonException("a files entry is not an object");
                 }
+
+                var path = file.TryGetProperty("path", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+                var hash = file.TryGetProperty("sha256", out var h) && h.ValueKind == JsonValueKind.String ? h.GetString() : null;
+                if (string.IsNullOrEmpty(path) || string.IsNullOrEmpty(hash))
+                {
+                    // An entry that can't be checked is never skipped quietly.
+                    throw new JsonException("a files entry has no path or sha256");
+                }
+
+                entries.Add(new IntegrityManifestEntry(path, hash));
             }
         }
 

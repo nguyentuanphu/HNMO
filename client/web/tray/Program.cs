@@ -60,6 +60,7 @@ internal sealed class TrayAppContext : ApplicationContext
     private TrayStatus _status = TrayStatus.Starting;
     private bool _stopping;
     private bool _readyNotified;
+    private DateTime _hostUpdateCheckedUtc = DateTime.MinValue;
     private Icon? _currentIcon;
 
     public TrayAppContext(string rootDir, EventWaitHandle showEvent)
@@ -267,9 +268,10 @@ internal sealed class TrayAppContext : ApplicationContext
                 this._pollTimer.Stop();
                 if (failed)
                 {
-                    var logFile = Path.Combine(this._rootDir, "save", "logs", "launcher.log");
+                    var (text, logName) = TrayState.StoppedMessage(proc.ExitCode);
+                    var logFile = Path.Combine(this._rootDir, "save", "logs", logName);
                     var answer = MessageBox.Show(
-                        TrayState.L($"HNMO stopped by itself (code {proc.ExitCode}). Open the log to see why?", $"HNMO tự dừng (mã {proc.ExitCode}). Mở nhật ký để xem lý do?"),
+                        text,
                         "HNMO",
                         MessageBoxButtons.YesNo,
                         MessageBoxIcon.Warning);
@@ -297,6 +299,7 @@ internal sealed class TrayAppContext : ApplicationContext
             if (res.IsSuccessStatusCode)
             {
                 this.SetStatus(TrayStatus.Ready);
+                this.ShowHostUpdateBalloon();
                 if (!this._readyNotified)
                 {
                     this._readyNotified = true;
@@ -311,6 +314,38 @@ internal sealed class TrayAppContext : ApplicationContext
         catch
         {
             // Still starting up.
+        }
+    }
+
+    // The host update flow's tray balloon, once per version (read about once a minute from the launcher's state file).
+    private void ShowHostUpdateBalloon()
+    {
+        if (DateTime.UtcNow - this._hostUpdateCheckedUtc < TimeSpan.FromMinutes(1))
+        {
+            return;
+        }
+
+        this._hostUpdateCheckedUtc = DateTime.UtcNow;
+        try
+        {
+            var updates = Path.Combine(this._rootDir, "save", "updates");
+            var stateFile = Path.Combine(updates, "host-update.json");
+            if (!File.Exists(stateFile))
+            {
+                return;
+            }
+
+            var notifiedFile = Path.Combine(updates, "tray-notified.txt");
+            var notified = File.Exists(notifiedFile) ? File.ReadAllText(notifiedFile) : null;
+            if (TrayState.HostUpdateBalloon(File.ReadAllText(stateFile), notified) is { } balloon)
+            {
+                File.WriteAllText(notifiedFile, balloon.Version);
+                this._notifyIcon.ShowBalloonTip(10000, "HNMO", balloon.Text, ToolTipIcon.Info);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // tried again in a minute
         }
     }
 

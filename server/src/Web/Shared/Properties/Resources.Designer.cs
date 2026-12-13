@@ -1646,5 +1646,41 @@ namespace HNMO.Web.Shared.Properties {
                 return ResourceManager.GetString("PageHelpHintCreate", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to No results found.
+        /// </summary>
+        public static string TypeaheadNoResults {
+            get {
+                return ResourceManager.GetString("TypeaheadNoResults", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Cannot save: {0} spawn(s) have no monster assigned ({1})..
+        /// </summary>
+        public static string MapEditorSpawnsWithoutMonster {
+            get {
+                return ResourceManager.GetString("MapEditorSpawnsWithoutMonster", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Save failed. Please retry..
+        /// </summary>
+        public static string MapEditorSaveFailed {
+            get {
+                return ResourceManager.GetString("MapEditorSaveFailed", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} does not support string-based value parsing..
+        /// </summary>
+        public static string LookupFieldNoStringParsing {
+            get {
+                return ResourceManager.GetString("LookupFieldNoStringParsing", resourceCulture);
+            }
+        }
     }
 }

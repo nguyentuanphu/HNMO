@@ -17,6 +17,10 @@ services:
       DB_HOST: ${DB_HOST:-database}
       DB_ADMIN_USER: ${DB_ADMIN_USER:-}
       DB_ADMIN_PW: ${DB_ADMIN_PW:-}
+      # The database's max_connections (see the database service): the server sizes its connection pools to it.
+      HNMO_DB_MAX_CONNECTIONS: "300"
+      # The admin panel's key ring stays on the mounted volume below.
+      AdminPanel__Auth__DataProtectionKeyPath: /app/data-protection-keys
       # Optional bootstrap admin panel user. Without it, the admin panel is reachable
       # without a login until the first user has been created within the panel itself.
       HNMO_ADMIN_USER: ${HNMO_ADMIN_USER:-}
@@ -37,6 +41,8 @@ services:
 
   database:
     image: postgres:18
+    # The same connection limit the packaged HNMO starts its database with; the server's pools are sized for it.
+    command: ["postgres", "-c", "max_connections=300"]
     container_name: database
     environment:
       POSTGRES_PASSWORD: ${DB_ADMIN_PW:-admin}

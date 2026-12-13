@@ -28,6 +28,8 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cwctype>
+#include <optional>
 
 extern BYTE m_OccupationState;
 
@@ -91,6 +93,37 @@ bool MarkerDrawn(const MINI_MAP& data)
         return true;
     return !(gMapManager.WorldActive == WD_34CRYWOLF_1ST && m_OccupationState > 0) ||
            (data.Location[0] == 228 && data.Location[1] == 48 && gMapManager.WorldActive == WD_34CRYWOLF_1ST);
+}
+bool FileExists(const wchar_t* path)
+{
+    FILE* file = _wfopen(path, L"rb");
+    if (file == NULL)
+        return false;
+    fclose(file);
+    return true;
+}
+
+std::optional<int> ParseWorldFolderNumber(const wchar_t* filename)
+{
+    if (filename == nullptr)
+        return std::nullopt;
+    std::wstring_view view(filename);
+    if (view.size() <= 5)
+        return std::nullopt;
+    const wchar_t kPrefix[] = L"world";
+    for (size_t i = 0; i < 5; ++i)
+    {
+        if (std::towlower(view[i]) != kPrefix[i])
+            return std::nullopt;
+    }
+    int folder = 0;
+    for (size_t i = 5; i < view.size(); ++i)
+    {
+        if (view[i] < L'0' || view[i] > L'9')
+            return std::nullopt;
+        folder = folder * 10 + static_cast<int>(view[i] - L'0');
+    }
+    return folder > 0 ? std::optional<int>(folder) : std::nullopt;
 }
 } // namespace
 
@@ -194,22 +227,48 @@ void mu::ui::window::CMiniMap::LoadImages(const wchar_t* Filename)
 {
     wchar_t Fname[300];
     int i = 0;
-    mu_swprintf(Fname, L"Data\\%ls\\mini_map.ozt", Filename);
-    FILE* pFile = _wfopen(Fname, L"rb");
+    const bool isS9 = GameLogic::SeasonNine::ClientState().IsSeasonNineRealm() ||
+                      GameLogic::SeasonNine::SeasonNineClientState::IsSeasonNineOnlyWorld(gMapManager.WorldActive);
+    const std::string worldNarrow = Filename != nullptr ? StringUtils::WideToNarrow(Filename) : std::string();
 
-    if (pFile == NULL)
+    m_MapSource.clear();
+    if (isS9)
+    {
+        mu_swprintf(Fname, L"Data_S9\\%ls\\mini_map.ozt", Filename);
+        if (FileExists(Fname))
+            m_MapSource = "../../../../../Data_S9/" + worldNarrow + "/mini_map.tga";
+    }
+    if (m_MapSource.empty())
+    {
+        mu_swprintf(Fname, L"Data\\%ls\\mini_map.ozt", Filename);
+        if (FileExists(Fname))
+            m_MapSource = "../../../../" + worldNarrow + "/mini_map.tga";
+    }
+    if (m_MapSource.empty() && isS9)
+    {
+        if (const auto folder = ParseWorldFolderNumber(Filename))
+        {
+            wchar_t naviPath[300];
+            mu_swprintf(naviPath, L"Data_S9\\Interface\\GFx\\NaviMap\\Navimap%02d.OZP", *folder);
+            if (FileExists(naviPath))
+            {
+                char numBuf[16];
+                std::snprintf(numBuf, sizeof(numBuf), "%02d", *folder);
+                m_MapSource = std::string("../../../../../Data_S9/Interface/GFx/NaviMap/Navimap") + numBuf + ".png";
+            }
+        }
+    }
+
+    if (m_MapSource.empty())
     {
         m_bSuccess = false;
         m_WorldName.clear();
         return;
     }
-    else
-    {
-        m_bSuccess = true;
-        fclose(pFile);
-        // The texture itself is loaded by the document (mini_map.rml's .map).
-        m_WorldName = Filename;
-    }
+
+    m_bSuccess = true;
+    // The texture itself is loaded by the document (mini_map.rml's .map).
+    m_WorldName = Filename;
 
     mu_swprintf(Fname, L"Data\\Local\\%ls\\Minimap\\Minimap_%ls_%ls.bmd", g_strSelectedML.c_str(), Filename, g_strSelectedML.c_str());
 
@@ -258,6 +317,7 @@ void mu::ui::window::CMiniMap::LoadImages(const wchar_t* Filename)
 void mu::ui::window::CMiniMap::UnloadImages()
 {
     m_WorldName.clear();
+    m_MapSource.clear();
 }
 
 bool mu::ui::window::CMiniMap::UpdateMouseEvent()
@@ -401,10 +461,8 @@ void mu::ui::window::CMiniMap::SyncMap()
     const float heroY = (static_cast<float>(Hero->PositionX) / 256.f) * length;
     const float heroX = (static_cast<float>(Hero->PositionY) / 256.f) * length;
 
-    // Relative to the document: themes/<theme>/mini_map.rml -> Data/<World>/mini_map.tga.
-    Rml::String source;
-    if (!m_WorldName.empty())
-        source = "../../../../" + StringUtils::WideToNarrow(m_WorldName.c_str()) + "/mini_map.tga";
+    // Relative to the document: themes/<theme>/mini_map.rml -> Data/<World>/mini_map.tga or Data_S9 NaviMap.
+    Rml::String source = m_MapSource;
     Sync(m_RmlView.Binder(), &MiniMapRmlModel::mapSource, "map_source", std::move(source));
 
     Sync(m_RmlView.Binder(), &MiniMapRmlModel::mapTransform, "map_transform",

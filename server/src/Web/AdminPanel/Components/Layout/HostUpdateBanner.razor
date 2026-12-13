@@ -1,0 +1,251 @@
+@* The host update flow (owner, 12 Dec 2026): a banner on every page while a newer HNMO is known (when it installs by
+   itself, or why it can't), and a one-time popup the first time the admin panel is opened after the launcher found it.
+   The launcher on this computer keeps the state (GET /api/control/host-update); the popup is marked shown there, so it
+   comes once for every admin and browser. *@
+@using System.Globalization
+@using System.Net.Http
+@using System.Threading
+@using HNMO.Web.AdminPanel.Auth
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@inject AuthenticationStateProvider AuthenticationState
+@inject IAuthorizationService Authorization
+@implements IDisposable
+
+@* Administrators only (owner, review round 2): the update is the host's business. The markup is inside an AuthorizeView and
+   the launcher is asked (view, popup-shown, retry) only after the same policy was checked in code. *@
+<AuthorizeView Policy="@AdminPolicies.Administrator">
+@if (this._view is { Banner: true } view)
+{
+    <div class="alert @(view.Phase is "refused" or "failed" ? "alert-danger" : "alert-info") d-flex flex-wrap align-items-center gap-2" role="status" id="host-update-banner" data-phase="@view.Phase">
+        <span class="oi oi-data-transfer-download" aria-hidden="true"></span>
+        <span id="host-update-banner-text">@BannerText(view)</span>
+        @if (view.Phase is "refused" or "failed")
+        {
+            <button type="button" class="btn btn-sm btn-light" id="host-update-retry" title="@L("Plan the update again at the next quiet time", "Lên lịch cập nhật lại vào giờ yên tĩnh kế tiếp")" @onclick="this.RetryAsync">@L("Try again", "Thử lại")</button>
+        }
+
+        <a class="btn btn-sm btn-outline-secondary" href="updates" title="@L("Open the Updates page", "Mở trang Cập nhật")">@L("Details", "Chi tiết")</a>
+    </div>
+}
+
+@if (this._popup && this._view is { } shown)
+{
+    <div class="modal d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="host-update-popup-title" id="host-update-popup" style="background: rgba(0,0,0,.45);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title h5" id="host-update-popup-title">@L($"HNMO {shown.Latest} is available", $"Đã có HNMO {shown.Latest}")</h2>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-2" id="host-update-popup-when">@BannerText(shown)</p>
+                    @if (shown.ReleaseDate is { Length: > 0 } released)
+                    {
+                        <p class="small text-body-secondary mb-2">@L($"Released {released}.", $"Phát hành ngày {released}.")</p>
+                    }
+
+                    @if (Notes(shown) is { Length: > 0 } notes)
+                    {
+                        <pre class="border rounded p-2 small mb-0" id="host-update-popup-notes" style="white-space: pre-wrap;">@notes</pre>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <a class="btn btn-outline-secondary" href="host-settings" title="@L("Change the quiet time in the host settings", "Đổi giờ yên tĩnh trong thiết lập máy chủ")" @onclick="() => this._popup = false">@L("Change the quiet time", "Đổi giờ yên tĩnh")</a>
+                    <button type="button" class="btn btn-primary" id="host-update-popup-ok" title="@L("Close this message", "Đóng thông báo này")" @onclick="() => this._popup = false">@L("OK", "Đồng ý")</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+</AuthorizeView>
+
+@code {
+    private bool _admin;
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
+    private readonly CancellationTokenSource _stop = new();
+    private View? _view;
+    private bool _popup;
+    private bool _popupHandled;
+
+    /// <summary>Gets or sets the HTTP client to the launcher (tests).</summary>
+    internal static HttpClient? HttpForTests { get; set; }
+
+    /// <summary>Gets or sets the launcher's address (tests).</summary>
+    internal static Func<string>? LauncherUrlForTests { get; set; }
+
+    private static bool IsVietnamese => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
+
+    private static string LauncherUrl
+    {
+        get
+        {
+            if (LauncherUrlForTests?.Invoke() is { } url)
+            {
+                return url;
+            }
+
+            if (int.TryParse(Environment.GetEnvironmentVariable(HNMO.Interfaces.HostSettingsStore.LauncherWebPortVariableName), out var port) && port is > 0 and <= 65535)
+            {
+                return $"http://127.0.0.1:{port}";
+            }
+
+            return $"http://127.0.0.1:{HNMO.Interfaces.HostSettingsStore.TryLoad(HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.WebPort ?? 8080}";
+        }
+    }
+
+    /// <summary>The banner's text for a state (EN/VI).</summary>
+    /// <param name="view">The launcher's view.</param>
+    /// <returns>The text.</returns>
+    internal static string BannerText(View view) => view.Phase switch
+    {
+        "installing" => L($"Installing HNMO {view.Latest}: HNMO restarts and this page comes back in a minute or two.", $"Đang cài HNMO {view.Latest}: HNMO khởi động lại, trang này quay lại sau một hai phút."),
+        "refused" => L($"HNMO {view.Latest} is available, but the update check refused this server ({view.LastError}). HNMO stays on {view.Current} and doesn't try again by itself; check the Server plan page.", $"Đã có HNMO {view.Latest}, nhưng máy chủ cập nhật đã từ chối máy chủ này ({view.LastError}). HNMO giữ bản {view.Current} và không tự thử lại; hãy xem trang Gói máy chủ."),
+        "failed" => L($"The update to HNMO {view.Latest} failed {view.Attempts} times ({view.LastError}). HNMO stays on {view.Current}; update on the Updates page.", $"Cập nhật lên HNMO {view.Latest} đã thất bại {view.Attempts} lần ({view.LastError}). HNMO giữ bản {view.Current}; hãy cập nhật ở trang Cập nhật."),
+        "countdown" => L($"HNMO {view.Latest} installs at {view.ScheduledLocal} ({view.TimeZone}): the players are being told, HNMO then restarts.", $"HNMO {view.Latest} sẽ cài lúc {view.ScheduledLocal} ({view.TimeZone}): người chơi đang được báo, sau đó HNMO khởi động lại."),
+        _ => L($"HNMO {view.Latest} is available (this server runs {view.Current}). It installs by itself at the quiet time, {view.ScheduledLocal} ({view.TimeZone}), at the latest {view.DeadlineLocal}. Players get 10, 5 and 1 minutes' notice and are saved first.", $"Đã có HNMO {view.Latest} (máy chủ này chạy bản {view.Current}). Bản mới tự cài vào giờ yên tĩnh, {view.ScheduledLocal} ({view.TimeZone}), chậm nhất {view.DeadlineLocal}. Người chơi được báo trước 10, 5 và 1 phút và được lưu trước."),
+    };
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        this._stop.Cancel();
+        this._stop.Dispose();
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        await this.RefreshAsync().ConfigureAwait(true);
+        _ = this.PollAsync();
+    }
+
+    private static string L(string en, string vi) => IsVietnamese ? vi : en;
+
+    private static string? Notes(View view) => IsVietnamese && !string.IsNullOrWhiteSpace(view.NotesVi) ? view.NotesVi : view.NotesEn;
+
+    private static HttpRequestMessage Request(HttpMethod method, string path, object? body = null)
+    {
+        var request = new HttpRequestMessage(method, new Uri(LauncherUrl + path));
+        if (Environment.GetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN") is { Length: > 0 } token)
+        {
+            request.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", token);
+        }
+
+        if (body is not null)
+        {
+            request.Content = System.Net.Http.Json.JsonContent.Create(body);
+        }
+
+        return request;
+    }
+
+    private async Task PollAsync()
+    {
+        try
+        {
+            while (!this._stop.IsCancellationRequested)
+            {
+                await Task.Delay(TimeSpan.FromMinutes(2), this._stop.Token).ConfigureAwait(true);
+                await this.RefreshAsync().ConfigureAwait(true);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // left the panel
+        }
+    }
+
+    private async Task<bool> IsAdministratorAsync()
+    {
+        // Fails closed: no user, no policy service or an error means no.
+        try
+        {
+            var state = await this.AuthenticationState.GetAuthenticationStateAsync().ConfigureAwait(true);
+            return state.User.Identity?.IsAuthenticated == true
+                && (await this.Authorization.AuthorizeAsync(state.User, null, AdminPolicies.Administrator).ConfigureAwait(true)).Succeeded;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            this._admin = await this.IsAdministratorAsync().ConfigureAwait(true);
+            if (!this._admin)
+            {
+                this._view = null;
+                this._popup = false;
+                return;
+            }
+
+            using var request = Request(HttpMethod.Get, "/api/control/host-update");
+            using var response = await (HttpForTests ?? Http).SendAsync(request, this._stop.Token).ConfigureAwait(true);
+            if (!response.IsSuccessStatusCode)
+            {
+                return;
+            }
+
+            this._view = await System.Net.Http.Json.HttpContentJsonExtensions.ReadFromJsonAsync<View>(response.Content, this._stop.Token).ConfigureAwait(true);
+            if (this._view is { Popup: true, Latest: { } latest } && !this._popupHandled)
+            {
+                // Shown once: noted at the launcher before it is shown, so another page, admin or browser doesn't get it again.
+                this._popupHandled = true;
+                using var shown = Request(HttpMethod.Post, "/api/control/host-update/popup-shown", new { version = latest });
+                using var answer = await (HttpForTests ?? Http).SendAsync(shown, this._stop.Token).ConfigureAwait(true);
+                this._popup = answer.IsSuccessStatusCode;
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            // no launcher (a server started by hand): no banner
+        }
+
+        await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+    }
+
+    private async Task RetryAsync()
+    {
+        try
+        {
+            if (!await this.IsAdministratorAsync().ConfigureAwait(true))
+            {
+                return; // only an administrator plans the update again
+            }
+
+            using var request = Request(HttpMethod.Post, "/api/control/host-update/retry");
+            using var response = await (HttpForTests ?? Http).SendAsync(request, this._stop.Token).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            // shown again at the next refresh
+        }
+
+        await this.RefreshAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>The launcher's view (HostUpdateService.cs HostUpdateView).</summary>
+    internal sealed record View(
+        string Current,
+        string? Latest,
+        string? ReleaseDate,
+        string? NotesEn,
+        string? NotesVi,
+        string Phase,
+        bool Banner,
+        bool Popup,
+        string? ScheduledLocal,
+        string? DeadlineLocal,
+        string TimeZone,
+        string QuietTime,
+        int Attempts,
+        string? LastError);
+}

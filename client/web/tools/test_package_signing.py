@@ -47,6 +47,7 @@ PROGRAMS = {
     'linux-x64': ['server/HNMO.Startup', 'server/HNMO.Startup.dll', 'web/HNMO'],
     'osx-arm64': ['server/HNMO.Startup', 'server/HNMO.Startup.dll', 'web/HNMO'],
     'portable': ['server/HNMO.Startup.dll', 'web/HNMO.dll', 'server/HNMO.Startup.runtimeconfig.json'],
+    'macos': ['server/HNMO.Startup.dll', 'web/HNMO.dll', 'server/HNMO.Startup.runtimeconfig.json'],
 }
 
 
@@ -153,6 +154,17 @@ class SigningTests(unittest.TestCase):
         self.assertFalse(any(f.endswith(('.exe', '/HNMO', '/HNMO.Startup')) for f in files))
         self.sign(folder, 'portable')
         self.verify(folder, 'portable')
+
+    # I7: the macOS package (target "macos", both macOS runtimes) is laid out like the portable one and signs as macos.
+    def test_macos_package_file_set(self):
+        folder = make_package(self.root, 'macos')
+        files = ps.integrity_files(str(folder), 'macos')
+        self.assertIn('server/HNMO.Startup.dll', files)
+        self.assertIn('web/HNMO.dll', files)
+        self.sign(folder, 'macos')
+        self.verify(folder, 'macos')
+        with self.assertRaises(ps.VerifyError):
+            self.verify(folder, 'portable')
 
     # W05: a missing required program stops signing (no empty or partial manifest).
     def test_a_missing_required_executable_is_refused(self):

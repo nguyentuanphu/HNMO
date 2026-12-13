@@ -245,6 +245,14 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
 
     /// <inheritdoc />
     public bool TryCommit(HnmoVersionedWrite? write, IReadOnlyList<HnmoFeatureRow> appends, IReadOnlyList<(string Feature, string ScopeId)> deletes)
+        => this.TryCommit(write, appends, deletes, []);
+
+    /// <inheritdoc />
+    public bool TryCommit(
+        HnmoVersionedWrite? write,
+        IReadOnlyList<HnmoFeatureRow> appends,
+        IReadOnlyList<(string Feature, string ScopeId)> deletes,
+        IReadOnlyList<HnmoFeatureRow> upserts)
     {
         this.EnsureSchema();
         using var conn = new NpgsqlConnection(this._connectionString);
@@ -281,7 +289,7 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
             }
         }
 
-        if (appends.Count > 0 || deletes.Count > 0)
+        if (appends.Count > 0 || deletes.Count > 0 || upserts.Count > 0)
         {
             using var batch = new NpgsqlBatch(conn, tx);
             foreach (var row in appends)
@@ -290,6 +298,25 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
                     INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc, expires_at_utc, version)
                     VALUES ($1, $2, $3::jsonb, $4, $5, 1)
                     ON CONFLICT (feature, scope_id) DO NOTHING
+                    """);
+                c.Parameters.Add(new NpgsqlParameter { Value = row.Feature });
+                c.Parameters.Add(new NpgsqlParameter { Value = row.ScopeId });
+                c.Parameters.Add(new NpgsqlParameter { Value = row.PayloadJson });
+                c.Parameters.Add(new NpgsqlParameter { Value = DateTime.SpecifyKind(row.UpdatedAtUtc, DateTimeKind.Utc), NpgsqlDbType = NpgsqlDbType.TimestampTz });
+                c.Parameters.Add(new NpgsqlParameter { Value = row.ExpiresAtUtc is { } e ? DateTime.SpecifyKind(e, DateTimeKind.Utc) : DBNull.Value, NpgsqlDbType = NpgsqlDbType.TimestampTz });
+                batch.BatchCommands.Add(c);
+            }
+
+            foreach (var row in upserts)
+            {
+                var c = new NpgsqlBatchCommand("""
+                    INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc, expires_at_utc, version)
+                    VALUES ($1, $2, $3::jsonb, $4, $5, 1)
+                    ON CONFLICT (feature, scope_id) DO UPDATE SET
+                        payload_json = EXCLUDED.payload_json,
+                        updated_at_utc = EXCLUDED.updated_at_utc,
+                        expires_at_utc = EXCLUDED.expires_at_utc,
+                        version = hnmo.player_feature_state.version + 1
                     """);
                 c.Parameters.Add(new NpgsqlParameter { Value = row.Feature });
                 c.Parameters.Add(new NpgsqlParameter { Value = row.ScopeId });

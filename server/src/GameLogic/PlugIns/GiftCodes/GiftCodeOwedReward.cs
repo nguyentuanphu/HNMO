@@ -44,6 +44,13 @@ public sealed class GiftCodeOwedReward
     /// </summary>
     public bool? Bound { get; set; }
 
+    /// <summary>
+    /// Gets or sets the serial of a bound item that went into this reward (K3), e.g. a bound leftover in a combine.
+    /// When that item is still bound at delivery, every item of the reward is bound with its tag. Kept in the saved
+    /// waiting reward, so a reward delivered later is bound too.
+    /// </summary>
+    public Guid? BoundSourceSerial { get; set; }
+
     /// <summary>Gets or sets the admin who saved the code (K3 gift trace).</summary>
     public string? GrantedBy { get; set; }
 

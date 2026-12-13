@@ -112,6 +112,11 @@ services:
   database:
     image: postgres:18
     container_name: postgres
+    # Five HNMO programs share this database (central server, admin panel, Discord, two game servers). From 300 on,
+    # each keeps its shipped pools, at most 80 connections (owner 30, account 20, config/friend/guild 5 each, shared 10,
+    # and 5 where the admin users live in another database): 5 x 80 = 400, within the 497 PostgreSQL gives non-superusers at 500. The programs get
+    # the same value as HNMO_DB_MAX_CONNECTIONS. With more game servers, add 80 per program.
+    command: ["postgres", "-c", "max_connections=500"]
     restart: unless-stopped
     environment:
       POSTGRES_PASSWORD: ${DB_ADMIN_PW:-admin}
@@ -148,6 +153,7 @@ services:
       DB_HOST: ${DB_HOST:-database}
       DB_ADMIN_USER: ${DB_ADMIN_USER:-}
       DB_ADMIN_PW: ${DB_ADMIN_PW:-}
+      HNMO_DB_MAX_CONNECTIONS: "500"
     depends_on:
       centralServer-dapr:
         condition: service_started
@@ -189,9 +195,12 @@ services:
       ASPNETCORE_URLS: http://+:8080
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-lgtm:4317
       PATH_BASE: /admin/
+      # The admin panel's key ring stays on the mounted volume below.
+      AdminPanel__Auth__DataProtectionKeyPath: /app/data-protection-keys
       DB_HOST: ${DB_HOST:-database}
       DB_ADMIN_USER: ${DB_ADMIN_USER:-}
       DB_ADMIN_PW: ${DB_ADMIN_PW:-}
+      HNMO_DB_MAX_CONNECTIONS: "500"
       # Optional bootstrap admin panel user. Without it, the admin panel is reachable
       # without a login until the first user has been created within the panel itself.
       HNMO_ADMIN_USER: ${HNMO_ADMIN_USER:-}
@@ -243,6 +252,7 @@ services:
       DB_HOST: ${DB_HOST:-database}
       DB_ADMIN_USER: ${DB_ADMIN_USER:-}
       DB_ADMIN_PW: ${DB_ADMIN_PW:-}
+      HNMO_DB_MAX_CONNECTIONS: "500"
       Discord__Bot__Token: ${DISCORD_BOT_TOKEN:-}
       Discord__Language: ${DISCORD_LANGUAGE:-en}
 
@@ -284,6 +294,7 @@ services:
       DB_HOST: ${DB_HOST:-database}
       DB_ADMIN_USER: ${DB_ADMIN_USER:-}
       DB_ADMIN_PW: ${DB_ADMIN_PW:-}
+      HNMO_DB_MAX_CONNECTIONS: "500"
     depends_on:
       gameServer0-dapr:
         condition: service_started
@@ -332,6 +343,7 @@ services:
       DB_HOST: ${DB_HOST:-database}
       DB_ADMIN_USER: ${DB_ADMIN_USER:-}
       DB_ADMIN_PW: ${DB_ADMIN_PW:-}
+      HNMO_DB_MAX_CONNECTIONS: "500"
     depends_on:
       gameServer1-dapr:
         condition: service_started

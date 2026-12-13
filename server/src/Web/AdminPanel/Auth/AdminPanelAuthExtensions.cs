@@ -6,6 +6,8 @@ namespace HNMO.Web.AdminPanel.Auth;
 
 using System.IO;
 using System.Security.Claims;
+using HNMO.GameLogic.PlugIns;
+using HNMO.Interfaces;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Services;
@@ -164,7 +166,17 @@ public static class AdminPanelAuthExtensions
     /// <returns>The same instance, to allow chaining of further calls.</returns>
     public static IApplicationBuilder UseAdminPanelAuth(this IApplicationBuilder app)
     {
-        if (app.ApplicationServices.GetService<DataProtectionKeyStorageStatus>() is { Error: { } error } status)
+        var keyStatus = app.ApplicationServices.GetService<DataProtectionKeyStorageStatus>();
+        if (keyStatus?.MigrationLog is { Count: > 0 } migrationLog)
+        {
+            var logger = app.ApplicationServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(AdminPanelAuthExtensions));
+            foreach (var line in migrationLog)
+            {
+                logger.LogInformation("Admin panel key ring: {Line}", line);
+            }
+        }
+
+        if (keyStatus is { Error: { } error } status)
         {
             const string keysOnlyInMemoryMessage =
                 "The data protection keys can't be stored at '{Path}', so they are only kept in memory: "
@@ -223,6 +235,47 @@ public static class AdminPanelAuthExtensions
 
             await next(context).ConfigureAwait(false);
         });
+    }
+
+    /// <summary>
+    /// Finds the folder of the data protection key ring. A configured <c>AdminPanel:Auth:DataProtectionKeyPath</c>
+    /// (relative to the working folder) is used as it is: the docker images set it to their mounted volume. Otherwise
+    /// it's the save folder's <c>keys/data-protection</c>, so the keys go into the save backups and come back with a
+    /// restore; the key files older versions kept in <c>data-protection-keys</c> beside the server are copied there first
+    /// (<see cref="DataProtectionKeyFolder.Migrate"/>). When that copy isn't complete, the old folder is used for this run,
+    /// so no key is ever missing.
+    /// </summary>
+    /// <param name="configuredPath">The configured path; <c>null</c> or empty for the default.</param>
+    /// <param name="saveDirectory">The HNMO folder's save folder.</param>
+    /// <param name="oldDirectories">The folders older versions kept the keys in.</param>
+    /// <param name="log">What was done, for the log.</param>
+    /// <returns>The folder to keep the key ring in.</returns>
+    public static string ResolveDataProtectionKeyDirectory(string? configuredPath, string saveDirectory, IEnumerable<string> oldDirectories, out IReadOnlyList<string> log)
+    {
+        var path = ResolveDataProtectionKeyDirectoryWithMigration(configuredPath, saveDirectory, oldDirectories, out var migration);
+        log = migration.Log;
+        return path;
+    }
+
+    /// <summary>
+    /// Finds the folder of the data protection key ring and returns the full migration outcome.
+    /// </summary>
+    /// <param name="configuredPath">The configured path; <c>null</c> or empty for the default.</param>
+    /// <param name="saveDirectory">The HNMO folder's save folder.</param>
+    /// <param name="oldDirectories">The folders older versions kept the keys in.</param>
+    /// <param name="migration">The migration outcome.</param>
+    /// <returns>The folder to keep the key ring in.</returns>
+    internal static string ResolveDataProtectionKeyDirectoryWithMigration(string? configuredPath, string saveDirectory, IEnumerable<string> oldDirectories, out DataProtectionKeyFolder.MigrationResult migration)
+    {
+        if (!string.IsNullOrWhiteSpace(configuredPath))
+        {
+            migration = new DataProtectionKeyFolder.MigrationResult(true, null, []);
+            return Path.Combine(Directory.GetCurrentDirectory(), configuredPath);
+        }
+
+        var target = DataProtectionKeyFolder.PathIn(saveDirectory);
+        migration = DataProtectionKeyFolder.Migrate(oldDirectories, target);
+        return migration.Complete || migration.FallbackDirectory is null ? target : migration.FallbackDirectory;
     }
 
     /// <summary>
@@ -285,21 +338,26 @@ public static class AdminPanelAuthExtensions
     /// <param name="configuration">The configuration.</param>
     /// <returns>The result, which is logged when the request pipeline is built.</returns>
     /// <remarks>
-    /// The key ring protects the authentication cookies and the authenticator keys, so it has to be
-    /// persisted - otherwise a restart invalidates all sessions and makes all stored authenticator
-    /// keys unreadable. In docker, the directory should be a mounted volume.
+    /// The key ring protects the authentication cookies, the authenticator keys, the e-mail password and the other
+    /// protected settings, so it has to be persisted - otherwise a restart invalidates all sessions and makes all stored
+    /// authenticator keys unreadable. In docker, the directory should be a mounted volume.
     /// It's deliberately not fatal when the directory can't be used: the containers run as a
     /// non-root user, so a directory which wasn't prepared in the image would otherwise make every
     /// page of the panel fail with an error as soon as a key is needed.
     /// </remarks>
     private static DataProtectionKeyStorageStatus ConfigureDataProtection(IServiceCollection services, IConfiguration configuration)
     {
-        var keyPath = configuration["AdminPanel:Auth:DataProtectionKeyPath"] ?? "data-protection-keys";
-        var directory = new DirectoryInfo(Path.Combine(Directory.GetCurrentDirectory(), keyPath));
         var dataProtection = services.AddDataProtection().SetApplicationName("HNMO.AdminPanel");
-
+        DataProtectionKeyFolder.MigrationResult migration = new(true, null, []);
+        DirectoryInfo? directory = null;
         try
         {
+            var keyPath = ResolveDataProtectionKeyDirectoryWithMigration(
+                configuration["AdminPanel:Auth:DataProtectionKeyPath"],
+                HnmoSaveFolder.Default.Directory,
+                [Path.Combine(Directory.GetCurrentDirectory(), DataProtectionKeyFolder.OldFolderName), Path.Combine(AppContext.BaseDirectory, DataProtectionKeyFolder.OldFolderName)],
+                out migration);
+            directory = new DirectoryInfo(keyPath);
             directory.Create();
 
             // Creating an existing directory succeeds even without write access to it, so the
@@ -309,11 +367,21 @@ public static class AdminPanelAuthExtensions
             File.Delete(probeFilePath);
 
             dataProtection.PersistKeysToFileSystem(directory);
-            return new DataProtectionKeyStorageStatus(directory.FullName, null);
+            return new DataProtectionKeyStorageStatus(directory.FullName, null)
+            {
+                MigrationLog = migration.Log,
+                MigrationIncomplete = !migration.Complete,
+                MissingLegacyKeys = migration.MissingLegacyKeys,
+            };
         }
         catch (Exception ex)
         {
-            return new DataProtectionKeyStorageStatus(directory.FullName, ex);
+            return new DataProtectionKeyStorageStatus(directory?.FullName ?? configuration["AdminPanel:Auth:DataProtectionKeyPath"] ?? DataProtectionKeyFolder.RelativePath, ex)
+            {
+                MigrationLog = migration.Log,
+                MigrationIncomplete = !migration.Complete,
+                MissingLegacyKeys = migration.MissingLegacyKeys,
+            };
         }
     }
 

@@ -60,3 +60,30 @@
 	pointer-events: none;
 }
 .menu-row:hover .menu-label { color: #ffff00; }
+
+/* The Season 9 box (S9 Realm only, window_menu.rml): four rows right above the six, 106 tall, so
+   it ends where #panel starts (284). */
+#s9_panel {
+	position: absolute;
+	left: 528px;
+	top: 178px;
+	width: 112px;
+	height: 106px;
+	font-family: "token(font-body)";
+	pointer-events: auto;
+}
+/* The same black box as #back, four plates from y 13. */
+.s9-back {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 112px;
+	height: 106px;
+	box-sizing: border-box;
+	border-width: 1px;
+	border-color: #000000;
+	background-color: rgba(0, 0, 0, 204);
+}
+.s9-frame-up, .s9-frame-middle, .s9-frame-down { display: none; }
+.s9-lines { position: static; }
+.s9-rows { position: absolute; left: 0; top: 13px; width: 112px; }

@@ -28,6 +28,12 @@ public:
         MENU_MINIMAP,
         MENU_GENS,
         MENU_MAX_INDEX,
+
+        // The Season 9 rows, in their own box above the six, on a Season 9 Realm only.
+        MENU_S9_GREMORY_CASE = 100,
+        MENU_S9_MATCHING,
+        MENU_S9_STORE_SEARCH,
+        MENU_S9_EVENT_INVENTORY,
     };
 
 public:

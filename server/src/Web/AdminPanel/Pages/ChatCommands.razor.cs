@@ -49,7 +49,7 @@ public partial class ChatCommands
             return true;
         }
 
-        this.ToastService.ShowError("The operation is not allowed for this caller.");
+        this.ToastService.ShowError(Properties.Resources.ChatCommandsNotAllowed);
         return false;
     }
 

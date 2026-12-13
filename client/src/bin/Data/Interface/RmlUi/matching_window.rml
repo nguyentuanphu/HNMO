@@ -1,0 +1,91 @@
+<rml>
+<head>
+	<title>Party / Guild Matching</title>
+	<link type="text/rcss" href="base.rcss"/>
+	<link type="text/rcss" href="docked_panel_frame.rcss"/>
+	<link type="text/rcss" href="matching_window.rcss"/>
+</head>
+<body>
+	<div id="panel" data-model="matching_window">
+		<div class="frame-piece frame-top"></div>
+		<div class="frame-piece frame-left"></div>
+		<div class="frame-piece frame-right"></div>
+		<div class="frame-piece frame-bottom"></div>
+
+		<span class="sharp-text s9-title" data-style-font-size="text_px + 'px'">{{title}}</span>
+
+		<div class="s9-body">
+			<div class="s9-btn-row">
+				<div class="s9-btn" data-class-selected="active_tab == 0" data-event-click="matching_tab(0)">
+					<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{tab_party_label}}</span>
+				</div>
+				<div class="s9-btn" data-class-selected="active_tab == 1" data-event-click="matching_tab(1)">
+					<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{tab_guild_label}}</span>
+				</div>
+			</div>
+			<div class="s9-line"><span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{search_label}}</span></div>
+			<input type="text" maxlength="40" class="text-field sharp-text s9-input" data-value="query" data-style-font-size="text_px + 'px'"/>
+			<div class="s9-btn-row">
+				<div class="s9-btn" data-event-click="matching_search">
+					<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{search_button}}</span>
+				</div>
+			</div>
+			<div class="s9-card" data-if="has_own_listing">
+				<div class="s9-line"><span class="sharp-text s9-text" data-style-font-size="text_px + 'px'">{{own_text}}</span></div>
+				<div class="s9-line" data-if="applicants.size == 0"><span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{no_requests_text}}</span></div>
+				<div class="s9-row" data-for="a : applicants">
+					<div class="s9-line"><span class="sharp-text s9-gold" data-style-font-size="text_px + 'px'">{{a.name}}</span></div>
+					<div class="s9-line"><span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{a.meta}}</span></div>
+					<div class="s9-btn-row">
+						<div class="s9-btn" data-event-click="matching_answer(1, a.name)">
+							<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{accept_label}}</span>
+						</div>
+						<div class="s9-btn" data-event-click="matching_answer(0, a.name)">
+							<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{decline_label}}</span>
+						</div>
+					</div>
+				</div>
+				<div class="s9-btn-row">
+					<div class="s9-btn" data-event-click="matching_remove">
+						<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{remove_label}}</span>
+					</div>
+				</div>
+			</div>
+			<div class="s9-card" data-if="!has_own_listing">
+				<div class="s9-line"><span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{listing_title_label}}</span></div>
+				<input type="text" maxlength="40" class="text-field sharp-text s9-input" data-value="post_title" data-style-font-size="text_px + 'px'"/>
+				<div class="s9-line"><span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{level_label}}</span></div>
+				<div class="s9-btn-row">
+					<input type="text" maxlength="4" class="text-field sharp-text s9-input s9-level" data-value="min_level" data-style-font-size="text_px + 'px'"/>
+					<input type="text" maxlength="4" class="text-field sharp-text s9-input s9-level" data-value="max_level" data-style-font-size="text_px + 'px'"/>
+				</div>
+				<div class="s9-btn-row">
+					<div class="s9-btn" data-event-click="matching_post">
+						<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{post_label}}</span>
+					</div>
+				</div>
+			</div>
+			<div class="s9-note" data-if="status_text != ''">
+				<span class="sharp-text s9-error" data-style-font-size="text_px + 'px'">{{status_text}}</span>
+			</div>
+			<div class="s9-note" data-if="listings.size == 0">
+				<span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{empty_text}}</span>
+			</div>
+			<div class="s9-list scroll-pane">
+				<div class="s9-row" data-for="l : listings">
+					<div class="s9-line"><span class="sharp-text s9-gold" data-style-font-size="text_px + 'px'">{{l.title}}</span></div>
+					<div class="s9-line"><span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{l.meta}}</span></div>
+					<div class="s9-btn-row">
+						<div class="s9-btn" data-class-disabled="l.action == 'mine'" data-event-click="matching_row(l.action, l.id)">
+							<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{l.action_label}}</span>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<div id="btn_exit" data-event-click="matching_exit" data-attr-data-hint="exit_tooltip"></div>
+		<div id="frame_corner_close" data-event-click="matching_exit"></div>
+	</div>
+</body>
+</rml>

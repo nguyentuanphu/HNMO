@@ -116,6 +116,13 @@ public sealed class OnboardingClaimLockTests
         public IReadOnlyList<HnmoFeatureRow> LoadScopeRows(string feature, string scopePrefix) => this._inner.LoadScopeRows(feature, scopePrefix);
 
         public bool TryCommit(HnmoVersionedWrite? write, IReadOnlyList<HnmoFeatureRow> appends, IReadOnlyList<(string Feature, string ScopeId)> deletes)
+            => this.TryCommit(write, appends, deletes, []);
+
+        public bool TryCommit(
+            HnmoVersionedWrite? write,
+            IReadOnlyList<HnmoFeatureRow> appends,
+            IReadOnlyList<(string Feature, string ScopeId)> deletes,
+            IReadOnlyList<HnmoFeatureRow> upserts)
         {
             if (write?.Row.Feature == "onboarding.claim")
             {
@@ -126,7 +133,7 @@ public sealed class OnboardingClaimLockTests
                 }
             }
 
-            return this._inner.TryCommit(write, appends, deletes);
+            return this._inner.TryCommit(write, appends, deletes, upserts);
         }
     }
 }

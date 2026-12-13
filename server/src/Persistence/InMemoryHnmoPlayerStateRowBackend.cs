@@ -83,6 +83,14 @@ public sealed class InMemoryHnmoPlayerStateRowBackend : IHnmoVersionedRowBackend
 
     /// <inheritdoc />
     public bool TryCommit(HnmoVersionedWrite? write, IReadOnlyList<HnmoFeatureRow> appends, IReadOnlyList<(string Feature, string ScopeId)> deletes)
+        => this.TryCommit(write, appends, deletes, []);
+
+    /// <inheritdoc />
+    public bool TryCommit(
+        HnmoVersionedWrite? write,
+        IReadOnlyList<HnmoFeatureRow> appends,
+        IReadOnlyList<(string Feature, string ScopeId)> deletes,
+        IReadOnlyList<HnmoFeatureRow> upserts)
     {
         lock (this._gate)
         {
@@ -107,6 +115,11 @@ public sealed class InMemoryHnmoPlayerStateRowBackend : IHnmoVersionedRowBackend
                 {
                     this.Put(row);
                 }
+            }
+
+            foreach (var row in upserts)
+            {
+                this.Put(row);
             }
 
             foreach (var key in deletes)

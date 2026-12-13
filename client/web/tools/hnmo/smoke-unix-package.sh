@@ -1,7 +1,14 @@
 #!/usr/bin/env bash
 # Verify startup through the two desktop entry points using fresh saves.
+#   smoke-unix-package.sh <artifact directory>   the .deb (Linux) or HNMO-macos.zip (macOS)
+#   smoke-unix-package.sh --folder <HNMO folder> an unpacked per-OS package (I7), started with its own start-hnmo.sh
 set -euo pipefail
-artifacts="${1:?Pass the artifact directory}"
+folder_mode=
+if [ "${1:-}" = --folder ]; then
+  folder_mode=1
+  shift
+fi
+artifacts="${1:?Pass the artifact directory (or --folder and the HNMO folder)}"
 scratch="$(mktemp -d "${RUNNER_TEMP:-/tmp}/HNMO (test).XXXXXX")"
 
 stage=platform
@@ -73,11 +80,19 @@ cleanup() {
   exit "$result"
 }
 
+# An unpacked per-OS package (I7) is started in place: its folder is the HNMO folder.
+if [ -n "$folder_mode" ]; then
+  folder="$artifacts"
+  check folder-has-start-script test -x "$folder/start-hnmo.sh"
+fi
+
 # Do not attach cleanup to an already existing user installation.
-if [ "$os" = Darwin ]; then check fresh-user-folder test ! -e "$folder"; fi
+if [ "$os" = Darwin ] && [ -z "$folder_mode" ]; then check fresh-user-folder test ! -e "$folder"; fi
 trap cleanup EXIT
 
-if [ "$os" = Darwin ]; then
+if [ -n "$folder_mode" ]; then
+  check launch-folder "$folder/start-hnmo.sh"
+elif [ "$os" = Darwin ]; then
   check extract-macos-package ditto -x -k "$artifacts/HNMO-macos.zip" "$scratch"
   check verify-universal-launcher lipo "$scratch/Start HNMO.app/Contents/MacOS/start" -verify_arch arm64 x86_64
   check verify-app-signature codesign --verify --strict "$scratch/Start HNMO.app"

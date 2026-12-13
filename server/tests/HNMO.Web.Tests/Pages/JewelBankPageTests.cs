@@ -92,7 +92,7 @@ public class JewelBankPageTests
                 "seed-hash",
                 "game",
                 "deposit|bless:2",
-                [new JewelBankDelta("bless", 2, 100)]);
+                [new JewelBankDelta("bless", 2, 100), new JewelBankDelta("bound:bless", 3, 100)]);
             await players.SaveChangesWithAssetOperationAsync(seedOp).ConfigureAwait(false);
         }
 
@@ -176,5 +176,18 @@ public class JewelBankPageTests
             var balances = await checkAfter.GetJewelBankBalancesAsync(aliceId).ConfigureAwait(false);
             Assert.That(balances["soul"], Is.EqualTo(5));
         }
+
+        // K3: one account's free and bound balances are shown side by side; an unknown login says so.
+        cut.Find("#jb-account-login").Change("alice");
+        await cut.Find("#jb-account-show").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        cut.WaitForState(() => cut.FindAll("#jb-account-balances").Count > 0, TimeSpan.FromSeconds(5));
+        var blessRow = cut.FindAll("#jb-account-balances tbody tr").Single(r => r.TextContent.Contains("bless", StringComparison.OrdinalIgnoreCase));
+        var cells = blessRow.QuerySelectorAll("td").Select(c => c.TextContent.Trim()).ToList();
+        Assert.That(cells[1], Is.EqualTo("2"), "free");
+        Assert.That(cells[2], Is.EqualTo("3"), "bound");
+
+        cut.Find("#jb-account-login").Change("nobody");
+        await cut.Find("#jb-account-show").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        cut.WaitForState(() => cut.FindAll("#jb-account-none").Count > 0, TimeSpan.FromSeconds(5));
     }
 }

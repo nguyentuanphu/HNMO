@@ -92,14 +92,14 @@ public partial class ArenaSettings : ComponentBase
             var numbers = new int[9];
             if (parts.Length < 3 || parts.Length > 9 || parts.Select((p, i) => int.TryParse(p, NumberStyles.Integer, CultureInfo.InvariantCulture, out numbers[i])).Any(ok => !ok))
             {
-                error = string.Create(CultureInfo.InvariantCulture, $"line {lineNumber}: \"{trimmed}\"");
+                error = string.Format(CultureInfo.CurrentCulture, Properties.Resources.ArenaGearLine, lineNumber, trimmed);
                 return false;
             }
 
             if (numbers[0] is < 0 or > 255 || numbers[1] is < 0 or > 15 || numbers[2] is < 0 or > 511 || numbers[3] is < 0 or > 15
                 || numbers[6] is < 0 or > 7 || numbers[7] is < 0 or > 63 || numbers[8] is < 0 or > 255)
             {
-                error = string.Create(CultureInfo.InvariantCulture, $"line {lineNumber}: \"{trimmed}\" (out of range)");
+                error = string.Format(CultureInfo.CurrentCulture, Properties.Resources.ArenaGearLineOutOfRange, lineNumber, trimmed);
                 return false;
             }
 

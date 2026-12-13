@@ -175,6 +175,24 @@ public sealed class WebsiteMarketController(
         var finalized = false;
         try
         {
+            // K3: an item bound while it was listed is not sold, as in game: checked before any debit. The listing is
+            // taken down and the item goes back to the seller's claim list; nobody is charged.
+            if (await HNMO.GameLogic.PlugIns.HeldItems.IsBoundNowAsync(context, listing.Item.StorageId, listing.Item.Serial).ConfigureAwait(false))
+            {
+                engine.RestoreClaimedListing(listing);
+                engine.CancelListing(listing.SellerLogin, listing.Id, isAdmin: true, "bound", DateTime.UtcNow);
+                finalized = true;
+                logger.LogWarning("Item Market (website): listing {ListingId} holds an item bound since it was listed; it is returned to {Seller}.", listing.Id, listing.SellerLogin);
+                return await this.ActionResponseAsync(
+                    engine,
+                    context,
+                    account,
+                    "ItemBound",
+                    "This item is bound now and can't be sold; it was returned to its seller.",
+                    "Vật phẩm này đã bị khóa nên không bán được; đã trả lại người bán.",
+                    cancellationToken).ConfigureAwait(false);
+            }
+
             if (listing.Currency == MarketCurrency.Zen)
             {
                 return await this.ActionResponseAsync(

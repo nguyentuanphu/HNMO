@@ -329,5 +329,32 @@ namespace HNMO.Web.Map.Properties {
                 return ResourceManager.GetString("AnalyzeTraffic", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to ID.
+        /// </summary>
+        public static string MapObjectId {
+            get {
+                return ResourceManager.GetString("MapObjectId", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Position.
+        /// </summary>
+        public static string MapObjectPosition {
+            get {
+                return ResourceManager.GetString("MapObjectPosition", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Level.
+        /// </summary>
+        public static string MapObjectLevel {
+            get {
+                return ResourceManager.GetString("MapObjectLevel", resourceCulture);
+            }
+        }
     }
 }

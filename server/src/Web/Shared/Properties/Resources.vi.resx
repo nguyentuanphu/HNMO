@@ -650,4 +650,16 @@ Cấp: {2} - {3}</value>
   <data name="PageHelpHintStatus" xml:space="preserve"><value>Nút đang vô hiệu hóa này chỉ hiển thị trạng thái và không thực hiện thao tác.</value></data>
   <data name="PageHelpHintSave" xml:space="preserve"><value>Lưu các thay đổi đang hiển thị trong trình sửa này.</value></data>
   <data name="PageHelpHintCreate" xml:space="preserve"><value>Bắt đầu tạo một mục mới trên trang này.</value></data>
+  <data name="TypeaheadNoResults" xml:space="preserve">
+    <value>Không tìm thấy kết quả</value>
+  </data>
+  <data name="MapEditorSpawnsWithoutMonster" xml:space="preserve">
+    <value>Không lưu được: {0} vùng sinh quái chưa có quái ({1}).</value>
+  </data>
+  <data name="MapEditorSaveFailed" xml:space="preserve">
+    <value>Lưu thất bại. Hãy thử lại.</value>
+  </data>
+  <data name="LookupFieldNoStringParsing" xml:space="preserve">
+    <value>{0} không hỗ trợ đọc giá trị từ chuỗi.</value>
+  </data>
 </root>

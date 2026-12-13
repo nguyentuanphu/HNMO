@@ -43,12 +43,50 @@ internal sealed class PlayerPersistence
     /// </summary>
     private readonly AsyncLocal<bool> _lockHeld = new();
 
+    // 1 once the saves are off (see DisableSaves); an int for Interlocked.
+    private int _savesDisabled;
+
     /// <summary>
     /// Gets or sets the settlement of a commit whose outcome nobody could read: while it is set, the context holds changes which
     /// may or may not be in the database, so no save writes them. It runs before every save and returns <c>true</c> (and clears
     /// itself) once the receipt was read and the context was made to match the database.
     /// </summary>
     public Func<ValueTask<bool>>? SuspectReconciler { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether this player's context must never be written again (K3 SF-4, round 9): a
+    /// commit lost its answer, so the context may hold goods which aren't in the database; the player is disconnected
+    /// without a save and the next login loads the character from the database. Set by <see cref="DisableSaves"/>; read
+    /// volatile, since packet and save flows of other threads check it.
+    /// </summary>
+    public bool SavesDisabled => Volatile.Read(ref this._savesDisabled) != 0;
+
+    /// <summary>
+    /// Turns this player's saves off for good (see <see cref="SavesDisabled"/>). The player's own context is blocked too
+    /// (<see cref="ISaveBlockingContext"/>), so any save of it writes nothing, whoever calls it and however it is reached:
+    /// the gates (<see cref="SaveProgressAsync"/>, <see cref="Player.SaveOwnContextAsync"/>,
+    /// <see cref="AssetOperationCommitter.CommitAsync"/>) are no longer the only guard.
+    /// </summary>
+    /// <returns><c>true</c> if the saves were on before.</returns>
+    public bool DisableSaves()
+    {
+        // Atomic: of two concurrent callers, only one turns the saves off (and starts the disconnect).
+        if (Interlocked.Exchange(ref this._savesDisabled, 1) != 0)
+        {
+            return false;
+        }
+
+        if (this._player.PersistenceContext is ISaveBlockingContext blocking)
+        {
+            blocking.BlockSaves();
+        }
+        else if (this._player.PersistenceContext is not null)
+        {
+            this._player.Logger.LogWarning("The context of {Player} can't block its saves ({Type}); only the save gates guard it.", this._player.Name, this._player.PersistenceContext.GetType().Name);
+        }
+
+        return true;
+    }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="PlayerPersistence"/> class.
@@ -74,6 +112,12 @@ internal sealed class PlayerPersistence
         return await this.RunExclusiveAsync(
             async () =>
             {
+                if (this.SavesDisabled)
+                {
+                    this._player.Logger.LogWarning("The progress of {Player} isn't saved: an asset operation's outcome was lost, and the player is disconnected without a save.", this._player.Name);
+                    return false;
+                }
+
                 if (this.SuspectReconciler is { } reconcile && !await reconcile().ConfigureAwait(false))
                 {
                     this._player.Logger.LogWarning("The progress of {Player} isn't saved: an asset operation's outcome is still unknown.", this._player.Name);
@@ -93,7 +137,7 @@ internal sealed class PlayerPersistence
                         cancellationToken).ConfigureAwait(false);
                     if (coordinatedSaved)
                     {
-                        ItemTraceHelper.CommitPendingOrigins(this._player.SelectedCharacter?.Inventory?.Items);
+                        this.CommitPendingItemOrigins();
                     }
 
                     return coordinatedSaved;
@@ -106,9 +150,9 @@ internal sealed class PlayerPersistence
                     saved = await this._player.PersistenceContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                     if (saved)
                     {
-                        // K4: starting items given to an older character with no inventory (Player.OnPlayerEnteredWorldAsync)
+                        // K4: starting items given to an older character with no inventory or vault (Player.OnPlayerEnteredWorldAsync)
                         // get their origin once they are saved.
-                        ItemTraceHelper.CommitPendingOrigins(this._player.SelectedCharacter?.Inventory?.Items);
+                        this.CommitPendingItemOrigins();
                     }
 
                     return saved;
@@ -122,6 +166,12 @@ internal sealed class PlayerPersistence
                 }
             },
             cancellationToken).ConfigureAwait(false);
+    }
+
+    private void CommitPendingItemOrigins()
+    {
+        ItemTraceHelper.CommitPendingOrigins(this._player.SelectedCharacter?.Inventory?.Items);
+        ItemTraceHelper.CommitPendingOrigins(this._player.Account?.Vault?.Items);
     }
 
     // A Season 9 program's coin changes go to the shared balances (Seasons.SeasonSharedAccounts); never blocks the save.

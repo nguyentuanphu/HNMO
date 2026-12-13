@@ -94,7 +94,7 @@ else
                             <th>@T("Level after", "Cấp sau")</th>
                             <th>Zen</th>
                             <th>@T("Zen × reset no.", "Zen × lần reset")</th>
-                            <th>Coins</th>
+                            <th>@Resources.ResetsCoins</th>
                             <th>@T("Coin type", "Loại coin")</th>
                             <th>@T("Points", "Điểm")</th>
                             <th>@T("Points mode", "Cách cho điểm")</th>
@@ -194,7 +194,7 @@ else
                 <div class="col-sm-2"><label class="form-label" for="resets-relife-level">@T("Level needed", "Cấp cần")</label><input class="form-control" type="number" min="1" id="resets-relife-level" @bind="c.Relife.RequiredLevel" /></div>
                 <div class="col-sm-2"><label class="form-label" for="resets-relife-level-after">@T("Level after", "Cấp sau")</label><input class="form-control" type="number" min="1" id="resets-relife-level-after" @bind="c.Relife.LevelAfterRelife" /></div>
                 <div class="col-sm-2"><label class="form-label" for="resets-relife-zen">Zen</label><input class="form-control" type="number" min="0" id="resets-relife-zen" @bind="c.Relife.Zen" /></div>
-                <div class="col-sm-2"><label class="form-label" for="resets-relife-coins">Coins</label><input class="form-control" type="number" min="0" id="resets-relife-coins" @bind="c.Relife.Coins" /></div>
+                <div class="col-sm-2"><label class="form-label" for="resets-relife-coins">@Resources.ResetsCoins</label><input class="form-control" type="number" min="0" id="resets-relife-coins" @bind="c.Relife.Coins" /></div>
                 <div class="col-sm-2">
                     <label class="form-label" for="resets-relife-coin-type">@T("Coin type", "Loại coin")</label>
                     <select class="form-select" id="resets-relife-coin-type" @bind="c.Relife.CoinType">
@@ -351,7 +351,7 @@ else
                 <div class="table-responsive">
                     <table class="table table-sm" id="resets-log">
                         <thead>
-                            <tr><th>@T("When (Sydney)", "Lúc (giờ Sydney)")</th><th>@T("Character", "Nhân vật")</th><th>@T("Account", "Tài khoản")</th><th>@T("What", "Loại")</th><th>@T("Where", "Ở đâu")</th><th>Reset</th><th>Relife</th><th>Zen</th><th>Coins</th><th>VIP</th></tr>
+                            <tr><th>@T("When (Sydney)", "Lúc (giờ Sydney)")</th><th>@T("Character", "Nhân vật")</th><th>@T("Account", "Tài khoản")</th><th>@T("What", "Loại")</th><th>@T("Where", "Ở đâu")</th><th>Reset</th><th>Relife</th><th>Zen</th><th>@Resources.ResetsCoins</th><th>VIP</th></tr>
                         </thead>
                         <tbody>
                             @foreach (var entry in log)

@@ -1,0 +1,5 @@
+{
+  "version": "1.0.6",
+  "en": "Automatic updates can now install during quiet hours, with smaller downloads tailored to each operating system and support for Ubuntu 26.04 and Oracle Linux 9.\nSaves, host settings, and backups are safer against crashes or bad files, and Arena Map 6 spawn gates are fixed.\nIf an update to 1.0.6 has to go back, 1.0.5 runs for up to a few minutes on the 1.0.6 database before the save game from before the update is restored.",
+  "vi": "Bản cập nhật mới có thể tự cài đặt vào giờ ít người chơi, với gói tải gọn nhẹ hơn cho từng hệ điều hành và hỗ trợ thêm Ubuntu 26.04 cùng Oracle Linux 9.\nViệc lưu dữ liệu, cài đặt máy chủ và sao lưu an toàn hơn trước sự cố hoặc tệp lỗi, đồng thời đã sửa lỗi cổng hồi sinh ở Arena Bản đồ 6.\nNếu bản cập nhật lên 1.0.6 phải quay lui, bản 1.0.5 sẽ chạy tối đa vài phút trên cơ sở dữ liệu 1.0.6 trước khi bản sao lưu trước khi cập nhật được khôi phục."
+}

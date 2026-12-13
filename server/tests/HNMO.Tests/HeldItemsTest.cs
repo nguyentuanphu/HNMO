@@ -68,6 +68,49 @@ public sealed class HeldItemsTest
         Assert.That(held!.Storage.Items, Is.Empty);
     }
 
+    /// <summary>
+    /// K3: an item bound while it was held (the account editor can bind existing items) isn't given to a player of
+    /// another account; it stays held. It still goes back to the account which put it in. A free item goes to anyone.
+    /// </summary>
+    /// <param name="bound">Whether the item is bound while held.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task AnItemBoundWhileHeldGoesOnlyBackToItsAccountAsync(bool bound)
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var context = GameContextTestHelper.CreateGameContext([]);
+            var seller = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+            var buyer = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+            seller.Account = new HNMO.Persistence.BasicModel.Account { Id = Guid.NewGuid(), LoginName = "seller" };
+            buyer.Account = new HNMO.Persistence.BasicModel.Account { Id = Guid.NewGuid(), LoginName = "buyer" };
+            var sellerAccount = HNMO.Persistence.ObjectExtensions.GetId(seller.Account);
+            Assert.That(HNMO.Persistence.ObjectExtensions.GetId(buyer.Account!), Is.Not.EqualTo(sellerAccount));
+            var item = NewItem();
+            await seller.Inventory!.AddItemAsync(20, item).ConfigureAwait(false);
+            var held = await HeldItems.HoldAsync(seller, item).ConfigureAwait(false);
+            Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.True);
+            if (bound)
+            {
+                HNMO.Interfaces.GiftItemRegistry.Register(new HNMO.Interfaces.GiftItemTag(item.EnsureSerial(), IsGift: true, IsBound: true, Guid.NewGuid(), "GiftBox", "host", "test", DateTimeOffset.UtcNow));
+            }
+
+            var given = await HeldItems.GiveAsync(buyer, held!.Id, sellerAccount).ConfigureAwait(false);
+            Assert.That(given, Is.EqualTo(bound ? HeldItems.GiveResult.Bound : HeldItems.GiveResult.Given));
+            Assert.That(buyer.Inventory!.Items.Count(), Is.EqualTo(bound ? 0 : 1));
+            if (bound)
+            {
+                Assert.That(await HeldItems.GiveAsync(seller, held.Id, sellerAccount).ConfigureAwait(false), Is.EqualTo(HeldItems.GiveResult.Given), "back to its account");
+            }
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
     /// <summary>The storage id is kept in the market's and escrow's saved records.</summary>
     [Test]
     public void TheStorageIdIsSaved()

@@ -485,10 +485,11 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
         if (configuration.LogOut)
         {
             if (configuration.MoveHome && character.CharacterClass?.HomeMap is { } home
-                && await player.GameContext.GetMapAsync((ushort)home.Number).ConfigureAwait(false) is { SafeZoneSpawnGate: { } gate })
+                && await player.GameContext.GetMapAsync((ushort)home.Number).ConfigureAwait(false) is { SafeZoneSpawnGate: { } gate } homeGameMap)
             {
-                character.PositionX = (byte)Rand.NextInt(gate.X1, gate.X2);
-                character.PositionY = (byte)Rand.NextInt(gate.Y1, gate.Y2);
+                var homePoint = gate.GetRandomWalkablePoint(homeGameMap.Terrain);
+                character.PositionX = homePoint.X;
+                character.PositionY = homePoint.Y;
                 character.CurrentMap = gate.Map;
                 player.Rotation = gate.Direction;
             }

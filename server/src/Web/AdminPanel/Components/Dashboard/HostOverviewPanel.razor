@@ -28,7 +28,7 @@ else
                 <h2 class="h5" id="host-status-title">@L("Status", "Trạng thái")</h2>
                 <ul class="list-unstyled mb-2">
                     <li>@StateBadge(o.DatabaseUp) @L("Database", "Cơ sở dữ liệu")</li>
-                    <li>@StateBadge(o.ConnectServerUp) @L("Connect server", "Connect server")</li>
+                    <li>@StateBadge(o.ConnectServerUp) @L("Connect server", "Máy chủ kết nối (Connect Server)")</li>
                     @foreach (var season in o.Seasons)
                     {
                         <li id="host-season-@season.Season">@StateBadge(season.Enabled ? season.Running : null) @HostOverviewService.SeasonName(season.Season)

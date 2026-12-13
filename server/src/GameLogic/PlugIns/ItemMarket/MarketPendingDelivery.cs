@@ -26,4 +26,19 @@ public sealed class MarketPendingDelivery
 
     /// <summary>Gets or sets UTC timestamp.</summary>
     public DateTime CreatedAtUtc { get; set; }
+
+    /// <summary>Gets or sets the listing of a purchase (K3: a bought item found bound is refunded by it).</summary>
+    public string ListingId { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the currency the buyer paid; <c>null</c> when not a purchase or made before.</summary>
+    public MarketCurrency? PaidCurrency { get; set; }
+
+    /// <summary>Gets or sets how much the buyer paid (the listing price).</summary>
+    public long PaidAmount { get; set; }
+
+    /// <summary>Gets or sets the seller's login of a purchase.</summary>
+    public string SellerLogin { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets when a claim first tried to give the held item (K3); <c>null</c> before any try.</summary>
+    public DateTime? GiveAttemptedAtUtc { get; set; }
 }

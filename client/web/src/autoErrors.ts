@@ -191,6 +191,11 @@ export function reportAutoError(kind: AutoErrorKind, _message: string, stack = '
   return true;
 }
 
+/** Installs a fallback sender before game-server authentication (e.g. for WebGL startup failure). */
+export function setPreAuthAutoErrorSender(send: Sender | null): void {
+  sender = send;
+}
+
 /** Installs a sender after authentication, then drains the matching queue until sending fails. */
 export function setAutoErrorSender(send: Sender, scope: string | null): () => void {
   const key = scope ? PENDING_PREFIX + scope : null;
@@ -215,7 +220,7 @@ export function setAutoErrorSender(send: Sender, scope: string | null): () => vo
 }
 
 /** Listens for the page's uncaught errors, unhandled rejections and lost WebGL contexts (called once at start). */
-export function installAutoErrorReports(): void {
+export function installAutoErrorReports(onContextLost?: (event: Event) => void): void {
   if (installed || typeof window === 'undefined') return;
   installed = true;
   try { storageOrNull()?.removeItem(LEGACY_PENDING_KEY); } catch { /* Storage is optional. */ }
@@ -234,5 +239,8 @@ export function installAutoErrorReports(): void {
   window.addEventListener('pagehide', () => { leaving = true; });
   window.addEventListener('pageshow', () => { leaving = false; });
   // webglcontextlost doesn't bubble: caught on its way down.
-  window.addEventListener('webglcontextlost', () => { reportAutoError('webgl', 'WebGL context lost', '', 'webgl', 0); }, true);
+  window.addEventListener('webglcontextlost', (event) => {
+    reportAutoError('webgl', 'WebGL context lost', '', 'webgl', 0);
+    onContextLost?.(event);
+  }, true);
 }

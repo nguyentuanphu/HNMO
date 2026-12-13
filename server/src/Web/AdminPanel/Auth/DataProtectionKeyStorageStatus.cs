@@ -15,4 +15,14 @@ namespace HNMO.Web.AdminPanel.Auth;
 /// and the stored authenticator keys become unreadable. That's worth a warning, but it's not worth
 /// taking the whole panel down for, which is what an exception at this point would do.
 /// </remarks>
-public record DataProtectionKeyStorageStatus(string Path, Exception? Error);
+public record DataProtectionKeyStorageStatus(string Path, Exception? Error)
+{
+    /// <summary>Gets what the copy of the keys from the old folder did, one line per step, for the log.</summary>
+    public IReadOnlyList<string> MigrationLog { get; init; } = [];
+
+    /// <summary>Gets a value indicating whether any legacy key file could not be copied to the active key ring yet.</summary>
+    public bool MigrationIncomplete { get; init; }
+
+    /// <summary>Gets the file names of legacy keys still missing from the active key ring.</summary>
+    public IReadOnlyList<string> MissingLegacyKeys { get; init; } = [];
+}

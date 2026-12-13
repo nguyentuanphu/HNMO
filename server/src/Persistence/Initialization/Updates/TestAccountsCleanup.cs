@@ -139,7 +139,16 @@ public static class TestAccountsCleanup
         }
 
         var path = settingsPath ?? HostSettingsPathOverride ?? HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
-        var settings = HostSettingsStore.TryLoad(path) ?? new HostSettings();
+        var settings = HostSettingsStore.TryLoad(path);
+        if (settings is null)
+        {
+            if (System.IO.File.Exists(path))
+            {
+                throw new System.IO.InvalidDataException($"Existing host settings at {path} could not be read; refusing to overwrite.");
+            }
+
+            settings = new HostSettings();
+        }
         var merged = new HashSet<string>(settings.TestAccountReviewAccounts, StringComparer.OrdinalIgnoreCase);
         foreach (var name in changedAccounts)
         {

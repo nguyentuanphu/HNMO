@@ -69,7 +69,7 @@ public sealed class GiftBoxGameActions(
                     request.LetterId!.Value,
                     character.GetId(),
                     now,
-                    saveOverride ?? (() => context.SaveChangesAsync())).ConfigureAwait(false);
+                    saveOverride ?? (() => player.SaveOwnContextAsync())).ConfigureAwait(false);
 
                 status = result.Status;
                 if (status == "Pending" || GiftBoxCollection.HasUnconfirmed(context))

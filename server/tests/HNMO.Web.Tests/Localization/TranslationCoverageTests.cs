@@ -26,6 +26,7 @@ public class TranslationCoverageTests
     /// <param name="culture">The culture of the translations.</param>
     [TestCase("zh-CN")]
     [TestCase("de")]
+    [TestCase("vi")]
     public void ExistingResourcesMatchNeutralPlaceholders(string culture)
     {
         var sets = new (Type Anchor, string Resource)[]
@@ -40,6 +41,7 @@ public class TranslationCoverageTests
             (typeof(HNMO.Network.IpResolverType), "PlugInResources"),
             (typeof(HNMO.Persistence.Initialization.DataInitializationBase), "PlugInResources"),
             (typeof(HNMO.Web.AdminPanel.Auth.RoleCaption), "Resources"),
+            (typeof(HNMO.Web.Map.Properties.Resources), "Resources"),
             (typeof(FieldCaption), "Resources"),
             (typeof(FieldCaption), "PlugInPointResources"),
         };

@@ -175,6 +175,19 @@ void CPersonalShopTitleImp::GetShopTitle(CHARACTER* pPlayer, std::wstring& title
         (*mi).second->GetFullTitle(title);
     }
 }
+
+void CPersonalShopTitleImp::GetOpenStores(std::vector<OpenStoreInfo>& out) const
+{
+    out.clear();
+    for (const auto& [player, drawObj] : m_listShopTitleDrawObj)
+    {
+        if (player == nullptr || player == Hero || drawObj == nullptr)
+            continue;
+        std::wstring title;
+        drawObj->GetFullTitle(title);
+        out.push_back({drawObj->GetKey(), player->ID, std::move(title)});
+    }
+}
 void CPersonalShopTitleImp::GetShopTitleSummary(CHARACTER* pPlayer, std::wstring& summary)
 {
     auto mi = m_listShopTitleDrawObj.find(pPlayer);

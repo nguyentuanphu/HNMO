@@ -31,6 +31,29 @@
 using namespace SEASON3B;
 using namespace mu::ui::window;
 
+namespace
+{
+// The Season 9 windows' Alt shortcuts, kept apart so they can go: set this to false to drop all
+// four (the window menu's Season 9 rows still open the windows).
+constexpr bool kSeasonNineAltShortcuts = true;
+
+// The window an Alt+letter shortcut opens, or -1 when Alt+K/L/S/E isn't pressed.
+int SeasonNineAltShortcutWindow()
+{
+    if (!mu::ui::window::IsRepeat(VK_MENU) || mu::ui::window::IsRepeat(VK_CONTROL))
+        return -1;
+    if (mu::ui::window::IsPress('K'))
+        return mu::ui::window::INTERFACE_GREMORY_CASE;
+    if (mu::ui::window::IsPress('L'))
+        return mu::ui::window::INTERFACE_MATCHING;
+    if (mu::ui::window::IsPress('S'))
+        return mu::ui::window::INTERFACE_STORE_SEARCH;
+    if (mu::ui::window::IsPress('E'))
+        return mu::ui::window::INTERFACE_EVENT_INVENTORY;
+    return -1;
+}
+} // namespace
+
 mu::ui::window::CHotKey::CHotKey() : m_pNewUIMng(NULL), m_bStateGameOver(false)
 {
 }
@@ -239,6 +262,16 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
         if (GameLogic::SeasonNine::ClientState().IsSeasonNineRealm())
         {
             g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_MUUN);
+            PlayBuffer(SOUND_CLICK01);
+        }
+        return false;
+    }
+    // Season 9 window shortcuts (Alt+K/L/S/E); the windows also open from the window menu (U).
+    else if (kSeasonNineAltShortcuts && SeasonNineAltShortcutWindow() >= 0)
+    {
+        if (GameLogic::SeasonNine::ClientState().IsSeasonNineRealm())
+        {
+            g_pNewUISystem->Toggle(static_cast<DWORD>(SeasonNineAltShortcutWindow()));
             PlayBuffer(SOUND_CLICK01);
         }
         return false;

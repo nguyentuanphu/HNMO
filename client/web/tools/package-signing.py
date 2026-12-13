@@ -72,6 +72,9 @@ MANIFEST = 'manifest.json'
 MANIFEST_SIG = 'manifest.json.sig'
 CLIENT_ARTIFACT_TYPE = 'hnmo-desktop-client'
 CLIENT_SIGN_DOMAIN = b'HNMO-CLIENT-MANIFEST-V1\n'
+# The host update flow's latest.json (write-latest-file.py) is signed over this prefix + its bytes (hub kind "latest"),
+# so its signature never stands for an integrity list or an update manifest (signed without a prefix), nor the reverse.
+LATEST_SIGN_DOMAIN = b'HNMO-LATEST-V1\n'
 SIGNATURE_SCHEMA = 1
 REMOTE_SIGN_PATH = '/api/release-sign'
 REMOTE_MAX_PAYLOAD = 5 * 1024 * 1024  # the hub's limit
@@ -130,8 +133,9 @@ def entries_of(folder: str, rel_dir: str) -> dict[str, str]:
 
 def required_files(target: str) -> list[str]:
     """The program files a package of this target must have (derived from how package-hnmo.sh publishes it)."""
-    if target == 'portable':
-        # Portable: framework-dependent; the app hosts of the build machine are removed, the .dll files start it.
+    if target in ('portable', 'macos'):
+        # Portable, and the macOS package (I7: built the same way with only the two macOS runtimes): framework-dependent;
+        # the app hosts of the build machine are removed, the .dll files start it.
         return ['server/HNMO.Startup.dll', 'web/HNMO.dll']
     if target.startswith('win-'):
         return ['server/HNMO.Startup.exe', 'server/HNMO.Startup.dll', 'web/HNMO.exe']
@@ -348,7 +352,7 @@ class RemoteSigner:
         raise HubError('unreachable')
 
     def sign(self, kind: str, data: bytes) -> bytes:
-        if kind not in ('integrity', 'manifest', 'client-manifest'):
+        if kind not in ('integrity', 'manifest', 'client-manifest', 'latest'):
             raise ValueError(f'unknown signature kind {kind!r}')
         if len(data) > REMOTE_MAX_PAYLOAD:
             raise PolicyError(f'the {kind} payload ({len(data)} bytes) is over the hub\'s 5 MiB limit')
@@ -383,6 +387,16 @@ def verify_signature(data: bytes, signature: bytes, public_pem: bytes) -> bool:
         return result.returncode == 0
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def latest_signed_bytes(data: bytes) -> bytes:
+    """The bytes a latest file's signature covers: LATEST_SIGN_DOMAIN + the exact bytes of latest.json."""
+    return LATEST_SIGN_DOMAIN + data
+
+
+def verify_latest_signature(data: bytes, signature: bytes, public_pem: bytes) -> bool:
+    """Checks a latest file's signature over the prefix and the stored bytes (never the bytes alone)."""
+    return verify_signature(latest_signed_bytes(data), signature, public_pem)
 
 
 def signature_file_bytes(signature: bytes, public_pem: bytes) -> bytes:

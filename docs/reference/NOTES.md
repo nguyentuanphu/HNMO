@@ -280,6 +280,30 @@ For Season 9 and Arena, each one moves into an `s9/` or `arena/` subfolder.
   posts and joins: once per 3 seconds per player. A guild join or accept needs level 6, as a guild request by hand.
   A party listing shows the configured party size (`maxMembers`), not a fixed 5.
 
+## Facts checked 12 Dec 2026 (desktop client and the Season 9 server features, #570)
+
+- **C2 F5 62 has two meanings.** The server sends the skill cooldown snapshot (`SyncSkillCooldownsPlugIn`,
+  `{"c":[[skill,remainingMs,totalMs],...]}`) and the Gremory Case list (`{"ok":...,"rewards":[...]}`) with the same
+  header. A client must tell them apart by the JSON: the desktop's `ClassifyF5` takes a JSON object with `ok` or
+  `rewards` as the list and anything else as the snapshot. The web Gremory window reads every F5 62 as a list, so a
+  snapshot sets its "could not be loaded" status until the next list (the next open asks again).
+- The server writes these JSON answers with System.Text.Json's default encoder: non-ASCII text (Vietnamese messages,
+  `sourceVi`) arrives as `\uXXXX` escapes. Matching and store search use camelCase names and write `null` for an
+  absent `error`, `message`, `myListingId`, `myApplication` and `guild`.
+- The desktop sends F5 61/63/67/6A as raw C1 bytes through `Connection::Send` (the managed side sets the length
+  byte), so the bytes on the wire are the ones its unit tests check; the build also regenerates the
+  `SendHnmoGremoryCase*`, `SendHnmoMatchingCommand` and `SendHnmoStoreSearchRequest` bindings. Claim: `C1 18 F5 63`, the 16 bytes of the
+  id's 32 hex digits in written order, then the auth code little-endian (`GameLogic/SeasonNine/S9ServerFeatures`).
+- Desktop entry points on a Season 9 Realm: the window menu (U, or the HUD's window button) has a box of four rows
+  above its six: Gremory Case, Matching, Store Search, Event Inventory (owner's decision, 12 Dec 2026). Alt+K/L/S/E
+  stay as extra shortcuts behind one switch (`kSeasonNineAltShortcuts` in `UI/HUD/HotKey.cpp`) until the owner
+  decides. The event inventory part is "Coming soon": the server has none.
+- The server answers every Gremory claim with F5 64 and then a fresh F5 62 (`GremoryCaseService`), so the list
+  arrives right after a failed claim: the desktop keeps the claim's error shown across that list. A reward past its
+  `expiresAtUtc` has its Claim button disabled (the server would answer `gone`).
+- A store search answer with `partial: true` is `ok` and carries a notice ("only a part was searched") in
+  `message`: the desktop shows it as a neutral line, not an error.
+
 ## Facts checked 12 Dec 2026 (suite SQL scripts, S9 and S6.3)
 
 Full audit: `docs/audit/s9-sql-feature-gap.md` and `docs/audit/data/s9-sql-feature-gap.csv`. Names below have the vendor prefix stripped.
@@ -333,6 +357,180 @@ Checked with `StarterKitWeapons.Check` on the S6.3 and S9 data (both give the sa
 - Running `dotnet ef` without the global tool, from `server/src/Persistence/EntityFramework`, after building `EntityFramework.DesignTime` without `-p:ci=true` (that switch skips the model generators): `dotnet exec --depsfile <DesignTime bin>/HNMO.Persistence.EntityFramework.DesignTime.deps.json --runtimeconfig <DesignTime bin>/HNMO.Persistence.EntityFramework.DesignTime.runtimeconfig.json --additionalprobingpath <NuGet packages folder> <NuGet packages folder>/microsoft.entityframeworkcore.tools/10.0.2/tools/net8.0/any/ef.dll migrations add <Name> --assembly <DesignTime bin>/HNMO.Persistence.EntityFramework.dll --startup-assembly <DesignTime bin>/HNMO.Persistence.EntityFramework.DesignTime.dll --project-dir . --root-namespace HNMO.Persistence.EntityFramework --context EntityDataContext --output-dir Migrations`. `dbcontext optimize` runs the same way. The NuGet packages folder is the user's global packages folder (`dotnet nuget locals global-packages --list`).
 - A throwaway PostgreSQL cluster for tests must be made with `initdb -E UTF8 --locale=C`: the Windows default encoding (WIN1252) fails the data initialization with "character ... has no equivalent".
 
+## Facts checked 12 Dec 2026 (bound items, K3 leak closure)
+
+Checked on main 6ec25b113 with tests (each fails without the fix, branch `feat/bound-lifecycle-hardening`).
+- Bound status lives in `GiftItemRegistry`, keyed by `Item.Serial`, outside the EF save. A tag is never removed (unbinding re-registers it with `IsBound = false`), so a deleted item's tag can still be read by its serial. The fixes bind *before* the save, so a failed save can only leave an extra bound tag, never a free item.
+- `PostgresGiftItemStore` (table `data."GiftItemTag"`) keeps a 5 s cache, misses included: a binding written by another process (the account editor) is seen at most 5 s later. A database that can't be reached makes `IsBound` throw; it is never read as "not bound".
+- On main these turned a bound item into a free one: applying a jewel (the item wasn't bound), quest hand-in rewards, NPC registration rewards (dropped for anyone once the owner time ended), Pentagram attach/extract/rank-up, Muun evolve/feed/exchange/energy, Combining Leftovers outputs and coins, Mount Chain crafts and salvage shards, the S6 Lucky Coin/Cherry Blossom/Mu Rummy exchanges, Pandora Pick mining and repair, and the S9 Trophy of Battle mix (which also pays coins).
+- Not leaks: trade, market, escrow, personal store, Gremory, mail and dropping check `IsBound` when the item moves (market and escrow hold the item from the listing). The Jewel Bank refused bound deposits (`JewelBankPlugIn`); replaced by a separate bound balance, see the next section.
+- Value that is carried over several requests (NPC registration hand-ins, Muun energy, mount shards, a Mu Rummy game) is tracked by a saved marker: a tag stored under `BoundItemInheritance.PendingKey(scope, owner id)`. It is taken (`UnboundBy = "reward-given"`) when the reward is given.
+- Coins (GoblinPoints, WCoin) can leave the account (escrow, market and shop prices), so an exchange that can pay coins refused bound tokens; replaced, see the next section.
+
+## Facts checked 12 Dec 2026 (bound items, owner answers Q1-Q6)
+
+Owner answers of 12 Dec 2026 to #569 part 1, built on `feat/bound-lifecycle-hardening` after merging main (Gremory Case #573); each rule has a test that fails without it.
+- Q1 Zen: Zen paid for bound inputs is still paid. Zen stays on the character and can't be moved as an item.
+- Q2 Coins: an exchange of bound tokens/materials is made, its items are given bound and only its coins are left out, with the note "No coins are given for bound items." / "Vật phẩm đã khóa không được đổi ra xu." (Combining Leftovers exchanges, S6 Lucky Coin/Cherry Blossom tiers, S9 Trophy of Battle). Free inputs are always taken first (`S6EventsEngine.TryConsumeStackedItemsKeepingBoundAsync`, the leftovers and mount bags are read free-first), so a player who has free inputs gets the coins.
+- Q3/Q4 "only the bound part is bound":
+  - Muun energy and mount shards are kept as two amounts: `MuunState.BoundEnergy` (in the Muun state JSON, `boundEnergy`) and `MountAccountState.BoundShards`, both counted inside the total. Rule (deterministic): bound units are spent first. A level-up or craft is bound only if it spends at least one bound unit; when the bound amount reaches 0 the marker is closed, so the free rest levels or crafts free items.
+  - A Mu Rummy game takes one Card Deck (free decks first), so a game is wholly bound or free; its marker is taken when the game is finished.
+  - The Pandora Pick is a tool, not an input: jewels mined with a bound pick are free. Owner decision 12 Dec 2026 (round 3): a bound jewel that repairs the pick no longer binds it either (`PickRepairRule.BoundJewelBindsPick = false`, the one switch); a bound jewel can so turn into free mined jewels, which the owner accepts.
+  - An errtel keeps its own status: attaching a bound errtel binds the pentagram and leaves a marker for that socket (`PentagramActions.SocketKey`); taking the errtel out binds it only from that marker, which is closed after the save. A free errtel from a bound pentagram comes out free.
+  - Tags are still written before the save where the registry is outside the transaction (a tag written after a save that then can't be written would leave a free bound-derived item). A failed save can leave an extra tag on an item that never existed or on one that is rightly bound. The socket marker is the exception: closed after the save.
+- Q5 Jewel Bank: a bound jewel goes into the jewel's bound balance, stored as `JewelBankBalance` rows with the key `bound:<key>` (the key column is text up to 64, so no migration). Withdrawing `bound:<key>` gives jewels bound with the trace of the newest bound deposit (marker `JewelBankPlugIn.BoundBalanceKey(account)`). Escrow's bank keys: see the round-3 section (before it, escrow used keys equal to the currency name, `JewelBless`…, a pool the Jewel Bank never fills). The website withdraws configured keys only. Both balances show in the F7 window (with "Withdraw bound"), on the website account widget (bound shown, game-only) and on the admin Jewel Bank page (per-account free/bound table). Concurrency: two withdrawals of the whole bound balance at once give it once (PostgreSQL test).
+- Q6: castle siege marks and mission progress count normally; event and mission rewards are not bound.
+- Hardening: `HeldItems.GiveAsync` checks the binding again when a held market/escrow item is given (an item bound while held goes only back to the account which held it; `HeldByAccountId` in the snapshots, empty for old entries), the personal store checks it again under the store lock, and Blood Castle's quest item / Illusion Temple's relic lost at death are, when bound, only for their owner (`DroppedItem.LostBy`).
+- CI note: the test configuration has `ItemDropDuration = 0`, so a drop's remove timer fires at once and `DisposeAsyncCore` sets its owners to null, after which `IsPlayerAnOwner` is true for anyone. Drop tests that check owners must set a drop time first.
+
+## Facts checked 12 Dec 2026 (bound items, review round 3)
+
+Fixes on `feat/bound-lifecycle-hardening` after an independent review; each has a test that fails without it.
+- Escrow and the Jewel Bank: escrow names jewels by currency (`JewelBless`, `JewelSoul`, `JewelChaos`, `JewelCreation`, `JewelLife`), the bank by key (`bless`, `soul`, `chaos`, `creation`, `life`). `EscrowJewelKeys.ToBankKey` maps both; any other key from the client (`bound:bless`, unknown) is refused on create and nothing is taken. Before, the client's key was used as it was: `bound:bless` moved a bound balance to another account, and `JewelBless` debited a balance nobody fills. Contracts made before keep their old line keys; refunds map them. The escrow window's balances are now the bank's free balances.
+- Withdrawing a bound balance with no marker for the account (`JewelBankPlugIn.EnsureBoundBalanceMarker`) writes a marker first, so the jewels come out bound to the account, never free.
+- Held market/escrow items bound while held: the buy or accept checks `HeldItems.IsBoundNowAsync` before any payment. Market: the listing is cancelled and the item goes to the seller's deliveries. Escrow: the contract is cancelled as admin, everything goes back to the seller. A delivery found bound when claimed (`GiveResult.Bound`) goes back to `HeldByLogin` (new in the snapshots) and the claim goes on with the other deliveries; it is never counted as "bag full". Entries made before (no `HeldByLogin`) stay held.
+- A bound item's tag must carry its serial before it is saved into a held storage: `GiftItemRegistry` is keyed by serial, and the in-memory test context keeps a copy made at save time. `Item.Equals` compares ids, so tests compare items with `ReferenceEquals`.
+- `DroppedItem` keeps the named owners in a readonly field: `_owners` is set to null when the drop is disposed, after which a bound drop was open to anyone.
+- NPC registration and Mu Rummy markers are cleared when a new round starts (registration count 1, Rummy "start"), so a marker left by a crash or a count reset doesn't bind the next round.
+- Muun feed: the bind stays before the save (a registry write after a good save could fail and leave a free item). A failed save (false or an exception; an exception used to skip the undo) puts the active Muun's tag back (`MuunCompanion.UndoFeedBinding`): its earlier tag, or unbound with `UnboundBy = "save-failed"`. The Mu Rummy marker fix has no test of its own (same pattern as the registration test).
+- Mount craft: binds by the bound-shard count `MountChainEngine.CompleteCraft` returns from the update that spent them; bound shards whose marker was lost still make a bound mount.
+- Gremory Case: a bound item put in the case leaves a marker (`GremoryCaseService.BoundOriginKey`); the claimed item's tag keeps the original binding time, so the auto-unbind clock doesn't restart.
+- F7 window: a bound bag jewel's deposit button says "Deposit 1 (bound)" (`data-jb-deposit-bound`), free jewels of the same kind are offered first, and "Deposit all" counts the bound ones.
+
+## Facts checked 13 Dec 2026 (player context save guard, #575 follow-up)
+
+- The player's own context now refuses its saves itself. `ISaveBlockingContext` (Persistence) is implemented by `EntityFrameworkContextBase` and `InMemoryContext`, so by both player contexts.
+  - `PlayerPersistence.DisableSaves` (called by `Player.DisconnectWithoutSave` and `DisableSavesForTests`) sets `SavesDisabled` and calls `BlockSaves()` on the player's `PersistenceContext`, before any await.
+  - Once blocked, `SaveChangesAsync` returns false and `SaveChangesWithAssetOperationAsync` returns Refused, whoever calls them (a cast, an alias, a helper, a `.razor` page). The in-memory `SaveChanges()` returns false too.
+  - EF checks the block once the context's save lock is held, so a save waiting behind a running one doesn't write after the block. PostgreSQL-checked (`EscrowPostgreSqlTests.SavesWaitingForTheContextLockAreRefusedAfterTheBlockAsync`): with the context's `_lock` held, a queued `SaveChangesAsync` and a queued `SaveChangesWithAssetOperationAsync` return false / Refused once the saves are turned off before the lock is released; the Zen is unchanged and there is no receipt.
+  - The block starts at `AssetOperationCommitter.MarkOutcomeLost`, after the outcome read-back. While the read-back runs, the context isn't blocked yet; the guard then is the persistence-lock convention (`CommitAsync`'s caller holds the player's persistence lock, so no other save of the context runs meanwhile).
+  - `PlayerPersistence.DisableSaves` is atomic (`Interlocked.Exchange` on an int; of two callers only one starts the disconnect), and `SavesDisabled` is read with `Volatile.Read`. `InMemoryContext`'s blocked flag is volatile, like EF's.
+  - Contexts that don't implement it (test mocks, the `SaveFailingContext` proxy) aren't blocked; a warning is logged, and only the gates guard them.
+  - PostgreSQL-checked (`EscrowPostgreSqlTests.ABlockedPlayerContextWritesNothingAsync`): after the block, a plain save and an asset commit write nothing (Zen unchanged, no receipt row). With saves on, both write.
+- `SeasonSharedAccounts.SaveWithCoordinatedCoinsAsync` is now internal and returns false at once when `player.SavesDisabled`, before the shared coin store is reached.
+- `Player.SaveOwnContextAsync` is now internal (only GameLogic calls it).
+- `PlayerContextSaveGuardTests.ARemotePlayerHandlesPacketsThroughTheExclusiveGateAsync`: a packet raised on a `RemotePlayer`'s connection reaches no handler once its packets are dropped.
+- The source scan moved from `EscrowConsistencyTests` to `PlayerContextSaveGuardTests.ThePlayersOwnContextIsSavedOnlyThroughTheGate`. It is the second layer.
+  - It scans `.cs` and `.razor`, with comments skipped.
+  - It finds direct saves in any shape (`!`, `?.`, casts, `as`), saves through an alias (`as`, `?.`, `this.Player.PersistenceContext`, a plain assignment, `is T x`), and a `PersistenceContext` passed to a method or constructor whose body saves a context parameter.
+  - The allow-list is per method, not per file. An entry that matches nothing fails.
+  - Allowed: `Player.SaveOwnContextAsync`, `PlayerPersistence.SaveProgressAsync`, `SeasonSharedAccounts.SaveWithCoordinatedCoinsAsync`, `AssetOperationCommitter.CommitAsync`. Also, for the admin panel's own context: `ItemTable.OnCreateClickAsync` / `OnRemoveClickAsync` and `MapEditor.ImportFileSelectedAsync`.
+  - It is text-based, so it can still be fooled (a delegate, reflection, a helper two calls deep); the context block is what holds then.
+- Negative controls, each fix taken out alone:
+  - the in-memory block made a no-op or ignored: `EverySaveOfABlockedContextIsRefusedAsync(True)` fails;
+  - the EF block ignored: `ABlockedPlayerContextWritesNothingAsync(True)` fails;
+  - the `SavesDisabled` check in the coordinated-coin save removed: `TheCoordinatedCoinSaveRefusesWhenSavesAreOffAsync(True)` fails;
+  - `RemotePlayer` calling the packet handler directly: `ARemotePlayerHandlesPacketsThroughTheExclusiveGateAsync(True)` fails;
+  - the EF block checked before the context's lock instead of after it: `SavesWaitingForTheContextLockAreRefusedAfterTheBlockAsync` fails.
+- Follow-up, not fixed: a trade completed by the partner writes the blocked player's trade items through the trade context (a context of its own, not blocked). It is safe: the blocked player's packets are dropped, and Zen moves as deltas. The trade receipt doesn't check `AssetOperationCommitter.IsUncertain`.
+- `FirstRunDatabaseKeepPostgreSqlTest` now uses the server of `HNMO_TEST_POSTGRES` (skipped when it is unset) instead of a hard-coded localhost:5432, and drops and creates only a database of its own with a unique name (`hnmo_firstrun_<guid>`), dropped again at the end. Before, it recreated the database `hnmo` of whatever ran on localhost:5432.
+
+## Facts checked 13 Dec 2026 (bound items, review round 10)
+
+- MF-1: the Gift Box collect (`GiftBoxGameActions`) and the VIP actions (`VipGameActions`: pending coins, purchase, daily) saved the player's own context directly, outside the gate. After `SavesDisabled` was set, they could still write the suspect context (the reviewer's probe: 19 of 20 runs).
+  - `Player.SaveOwnContextAsync` is now the one gate for a direct save of a player's own `PersistenceContext`: it writes nothing once saves are off.
+  - Direct saves of a player's own context in `server/src`, after the fix:
+    - `Player.SaveOwnContextAsync` (the gate);
+    - `PlayerPersistence.SaveProgressAsync`, and `SeasonSharedAccounts.SaveWithCoordinatedCoinsAsync` / `SharedCoinCoordinator` which it calls (gated by `SavesDisabled`);
+    - `AssetOperationCommitter.CommitAsync` (central gate);
+    - `GiftBoxGameActions` and `VipGameActions` (now through the gate).
+  - Every other `SaveChangesAsync` in GameLogic saves a context of its own (trade and player store item contexts, letters, dropped items, mission coins, gift codes, Gremory, event rewards, combining leftovers, VIP daily, castle siege, Gens, mini games, chat). The website Gift Box/VIP controllers save their own contexts, and the admin `ItemTable` saves the panel's context.
+  - (Moved and hardened, see "player context save guard".) `EscrowConsistencyTests.ThePlayersOwnContextIsSavedOnlyThroughTheGate` fails on a new direct save of `PersistenceContext` (or of a local alias of it) outside these files.
+- SF-1: `Player.HandlePacketExclusiveAsync` drops a packet when `IsDroppingPackets` is set (the same flag as `SavesDisabled`). It checks before taking the persistence lock and again once the lock is held. `DisconnectWithoutSave` sets the flag before any await, and `RemotePlayer` handles packets through it.
+- The disconnect message is the `PlayerMessage` resource `DatabaseInterruptedLogInAgain` (EN, VI).
+- Escrow calls `MarkOutcomeLost` itself only for a replaced commit (tests); `CommitAsync` does it otherwise. The BOM added to `AssetOperationCommitter.cs` in round 9 is removed.
+
+## Facts checked 13 Dec 2026 (bound items, review round 9)
+
+Negative controls, each fix taken out alone (148 tests of the affected suites):
+- disconnect without a save: 12 fail;
+- central gate: 3 fail;
+- clear at login: 1 fails;
+- time limit: 1 fails;
+- legacy receipt: 1 fails;
+- SF-b: 2 fail;
+- loop stop after Unknown: 0 fail. It is backed by the `SavesDisabled` break at the top of the loop and the check in `GiveGoodsOnceAsync`.
+
+`DatabasePoolLimitPostgreSqlTests` (from #581) needs a test server that allows more than 235 connections. With `max_connections=100` the shipped-limits case fails with 53300; at 300, all 5 pass.
+
+Owner decision (round 9), replacing the round-8 SF-4 bag reconcile. The reconcile let goods given with a lost answer be spent, moved, traded or dropped before the receipt check; `TakeGoodsBackAsync` only took back what was still in the bag (reproduced: 500 owed, 800 received). The new rule: an unknown outcome disconnects the player WITHOUT a save.
+- `AssetOperationCommitter.CommitAsync` returning null (the outcome can't be read) calls `MarkOutcomeLost`, which runs `Player.DisconnectWithoutSave`:
+  - `PlayerPersistence.SavesDisabled` is set, so every `SaveProgressAsync` of that context (periodic, logout, teardown) returns false and writes nothing;
+  - the player gets "The connection to the database was interrupted; please log in again." (VI: "Kết nối tới cơ sở dữ liệu bị gián đoạn; vui lòng đăng nhập lại.");
+  - then the player is disconnected.
+- The next login loads the character from the database: the goods are there when the commit went through. When it didn't, they aren't, and the delivery is still owed, guarded by its receipt.
+- The round-8 `SettleUnknownGiveAsync` and the reconciler set in `GiveGoodsOnceAsync` are removed. The Muun exchange keeps its own `SuspectReconciler` mechanism.
+- Central gate (MF-2): `CommitAsync` returns Refused while the account `IsUncertain` or the player's saves are off. This covers `TryAdjustJewelBankAsync` (escrow jewels), `MuunCompanion.CommitStateAndSaveAsync` and every other `CommitAsync` caller (Gremory, event rewards, combining leftovers, Jewel Bank).
+- The escrow and market claim loops stop after an Unknown outcome.
+- SF-a: the uncertain flag holds the operation id and since when. It is cleared:
+  - at a login (`Player.SetAccountAsync`, a fresh load; logged as a warning);
+  - when the disconnect without a save ends;
+  - after `UncertainLimit` (15 minutes), with an error log line naming the operation and the account.
+- SF-b: when the read-back after a lost answer finds this operation's receipt, escrow and market operations (source `escrow`, kind `escrow*` or `market*`) don't use `AcceptChangesOfCommittedOperation`. The player is disconnected without a save instead (the result is still Committed). Other kinds accept as before.
+- Gremory claims and every other `CommitAsync` user now also disconnect on an unknown outcome.
+- Nits:
+  - the admin texts name the refund tool: the Gift box / Mail page (Zen or coins; it asks for a reason and writes to the activity log);
+  - a legacy escrow item (no storage id) counts as held only while its delivery's goods receipt `escrow:claim-goods:<id>` isn't written (an unreadable receipt counts as held).
+- (Round 10: the Gift Box and VIP direct saves of the player's own context were found and gated, see "review round 10".) Follow-up, not fixed: direct `SaveChangesAsync` calls on separate item contexts (trade, player store, letters, dropped items) don't pass the gate. They only matter in the moment between the lost answer and the disconnect, which starts right away.
+- PostgreSQL-checked: with a lost answer, the database ends with the delivery's Zen once and one receipt, whether the receipt was written or not, even when the context's Zen was spent before. Negative control in the same fixture: the context saved anyway (a plain save) writes the Zen with no receipt, and the relog is given it again.
+
+## Facts checked 13 Dec 2026 (bound items, review round 8)
+
+Negative control: with the MF-E, SF-A, SF-B (escrow and market), SF-3, SF-4 and confirmation fixes taken out, 8 of the 9 new test cases failed; the 9th (coins already given by their reference) passes either way.
+
+Owner decision (round 8), replacing the round-5 rule: a paid sale whose held item turns out bound is ALWAYS frozen with an admin alert. There is no automatic refund or undo any more, in escrow or in the market; the admin settles it with the audited actions (return the goods, release the payout, mark settled). Four review rounds of auto-undo edge cases (the last, MF-E: a partly given delivery undone as "whole", buyer 1,500 and seller 500 on a 1,000 sale) showed the auto-undo itself was the risk.
+- `EscrowEngine.ResolveBoundSale` and `MarketEngine.ResolveBoundPurchase` only freeze: what is left of the goods and the seller's unclaimed payout go to the frozen list / `MarketBoundAlert`; a payout marked by a claim stays with its claim (given: the seller's; not given: frozen when the claim ends). The reason code stays informative: escrow `CoinPrice`, `OffPlatformPrice`, `PartlyDelivered`, `PayoutClaimed`, `BoundDuringClaim`, and the new `BoundAfterSale` (whole goods, payout waiting); market `NoPaymentFound`, `CoinPrice`, `PayoutClaimed`, `NoHolder`, `BoundAfterSale`. Removed with the undo: `EscrowContract.BoundRefundAtUtc`, the `-bound-return`/`-bound-refund` deliveries, the market `refund:`/`bound-return:` entries, the "BoundRefund" notice and the claim's second run. `EscrowBoundSaleVoid` is now `EscrowBoundSaleFrozen`.
+- SF-B: the seller is recorded as having the payout (`BoundPayoutClaimedBy`, `MarketBoundAlert.PayoutClaimedBy`) whenever the payout isn't among the unclaimed payouts or the price was coins, whatever the code (before: only `PayoutClaimed`/`CoinPrice`).
+- MF-E: a claim that gives a delivery only in part writes what is left back while the delivery is still marked (`EscrowEngine.TrimClaimedDelivery`, one store change). Before, `RestoreOwedDelivery` was a no-op while the delivery was still in the store. The parts given leave the delivery; Zen or legacy items whose outcome is unknown stay, and their receipt decides at the next claim. A delivery given in part ends Unknown (mark kept), not NotGiven.
+- SF-A: the receipt shortcut for a mark left by a stopped claim only applies to a seller-payout-shaped delivery (only Zen or jewels). A delivery with items or coins runs its claim again; each part is given once (held items by their storage, Zen/legacy items and jewels by their receipts, coins by the reference `escrow-owed:<id>`).
+- SF-3: `MissionCoinGranter.GrantOnceAsync` returns `CoinGrantResult` (Granted, AlreadyGranted, NoAccount, Invalid, Failed). A save that throws is read back by the reference (there means AlreadyGranted). The escrow claim goes on only on Granted/AlreadyGranted; otherwise the coins keep waiting. `GrantAsync` keeps its old meaning (true only when given now).
+- A jewel refund with a `Conflict` receipt counts as given, like the goods.
+- (Replaced in round 9 by disconnect-without-save, see "review round 9".) SF-4 (was on main): when a give's commit lost its answer, the goods stayed in the bag and the next ordinary save wrote them with no receipt; after a restart the delivery was given again. Now `GiveGoodsOnceAsync` (escrow deliveries and market Zen payouts) sets `Player.SuspectReconciler`, the mechanism the Muun exchange already used: every save and every give first reads the receipt with a context of its own. Written with this give's payload, the changes are accepted as saved. Not written, the goods leave the bag (items detached, Zen taken back). Unreadable, saves keep waiting. Follow-up, not fixed: accepting the changes as saved also accepts unrelated changes made between the lost answer and the read (same as the Muun exchange), and Zen spent meanwhile can't be fully taken back (logged as an error).
+- Admin pages: "Return to original account" asks for a confirmation when that account also has the payout by its own claim, and the activity-log entry says so. While the seller's payout is only marked by a claim, the badge reads "Payout claimed by the seller X (may still be in progress)".
+- Test hooks: the static `CommitOutcomeForTests` is replaced by the instance hooks `EscrowContractsPlugIn.CommitForTests` / `MarketPlugIn.CommitForTests` (they commit in place of `AssetOperationCommitter.CommitAsync`) and `EscrowContractsPlugIn.CoinGrantForTests`.
+
+## Facts checked 13 Dec 2026 (bound items, review round 7)
+
+Fixes on `feat/bound-lifecycle-hardening` after the re-review of round 6; with the fixes reverted, 9 of the 11 bound-payout test cases tried failed (the 2 that passed cover paths the fixes don't touch).
+- MF-D: a claim's end is now three-way (`GiveOutcome`: Given, NotGiven, Unknown). The mark is lifted only when it is certain nothing was given. These keep the mark: the commit's outcome can't be read (`AssetOperationCommitter.CommitAsync` returns null), the account's operations wait (`IsUncertain`), a jewel refund's outcome is unknown, part of the delivery was given already, or an error came after the give. A kept mark counts as claimed for the bound check, so the buyer's claim freezes the sale with nothing refunded. Before, the payout was unmarked and a 1,000 Zen sale paid out 1,900.
+- SF-A: a mark left by a claim that stopped is settled first by its receipts (`escrow:claim-goods:<id>` and, for jewels, `escrow:refund:claim:<id>`; market `market:zen-payout:<id>`). When all are written, the payout is closed as given (`RecordStaleClaimGiven`, `RecordStaleZenPaid`), and a frozen sale records it as claimed by the seller (`BoundPayoutClaimedBy`, `MarketBoundAlert.PayoutClaimedBy`) instead of freezing it. When none is written, the payout of a frozen sale is frozen for the admin as before. When the database can't tell, it waits.
+- SF-B: while the alert is open, the goods don't go back to an account that has the payout by its own claim, or that got the coins at the sale (`BoundAdminResult.ClaimedByThem`, with its own toast). After the admin marks the alert settled, they can. A release with nothing frozen because the seller's claim paid it gives AlreadyDone, with an "already paid by claim" toast; the admin page shows a badge for it.
+- Records from before `PayoutReleasedTo` was kept: a released payout with no login counts as released to the seller.
+- `PayoutClaims` (the running claims) assumes one process per state file: each season has its own escrow and market files, and its admin panel runs in the same process. An admin panel hosted on its own against the same files is not supported.
+- Test hook (replaced in round 8 by `CommitForTests`): `EscrowContractsPlugIn.CommitOutcomeForTests` replaced a give's commit outcome, to simulate an answer lost after the commit.
+
+## Facts checked 13 Dec 2026 (bound items, review round 6)
+
+Fixes on `feat/bound-lifecycle-hardening` after the re-review of round 5; 7 of the 8 new test cases failed with the fixes reverted (the 8th, an error right after a give, is held by the receipt that was already there).
+- Race (MF-C): a claim used to give a seller payout first and take it out of the store after. A buyer's claim in between saw the payout as unclaimed and undid the sale, so a 1,000 Zen sale paid out 1,900. Now a claim marks each escrow owed delivery (`EscrowOwedDelivery.ClaimId`) and each market Zen payout (`MarketPendingZen.ClaimId`) with its claim id before giving (`EscrowEngine.BeginClaim`, `MarketEngine.BeginZenClaim`). `ResolveBoundSale` and `ResolveBoundPurchase` count a marked payout as claimed: the sale is frozen (`PayoutClaimed`) and the marked payout is left to its claim. The claim ends with `EndClaim`/`EndZenClaim`: a given payout leaves the store; one not given is unmarked, or goes to the frozen payouts when its sale was frozen meanwhile.
+- Running claims are kept in memory (`PayoutClaims`). A mark of a claim not running any more (the server stopped between the mark and the give) is taken over by the next claim, except that the payout of a sale frozen meanwhile is frozen instead.
+- Market Zen payouts are now paid with a receipt like escrow deliveries (`EscrowContractsPlugIn.GiveGoodsOnceAsync`, operation key `market:zen-payout:<payout id>`). An admin release keeps the payout id, so a payout paid before it was frozen is not paid again.
+- Old data (SF-1): a contract stored with the round-4 `BoundAlert` text reads back with `BoundAlertCode` = `Legacy`, and the admin page shows the old text. `BoundAlert` is read only and not written when empty.
+- An escrow item recorded before the held storage (no storage id, made from its record at the give) counts as held while its delivery waits, and is checked bound by its serial.
+- Admin actions return `BoundAdminResult` (Done, NotFound, AlreadyDone, WouldGetBoth, NoRecipient), and each refusal has its own EN/VI toast. The "nobody gets both" check compares against the login the other half actually went to (`PayoutReleasedTo`, `BoundGoodsReturnedTo`). Market stuck reasons (BoundNoHolder, BoundNoRefundFound, ReturnedBound, ReturnedByAdmin and others) show as EN/VI text.
+
+## Facts checked 13 Dec 2026 (bound items, review round 5)
+
+Fixes on `feat/bound-lifecycle-hardening` after the re-review of round 4; each has a test, and all 8 new test cases failed with the fixes reverted (negative control).
+- (Replaced in round 8 by "always freeze + admin", see "review round 8" above.) Rule for a paid sale whose held item is found bound at the buyer's claim: it is undone automatically ONLY when the market or escrow can undo it whole: every held item still in escrow storage and the seller's whole payout still unclaimed, taken back in the same store change. In every other case nothing is refunded: the sale is frozen (items stay held, the seller's unclaimed payout is frozen with them) and an alert goes to the admin page with the buyer, the seller, the amount and a reason code. No path creates Zen, jewels or coins.
+- Market (`MarketEngine.ResolveBoundPurchase`): auto-undone only for a Zen price whose `zen:<listing>` payout is still pending (buyer gets pending Zen `refund:<listing>`, the item goes back to the holder). A coin price (paid to the seller at the buy), a claimed Zen payout or no payment found go to `MarketStoreData.BoundAlerts` (`MarketBoundAlert`, codes `CoinPrice`, `PayoutClaimed`, `NoPaymentFound`, `NoHolder`). The market no longer grants coins back (`market-refund:` is gone), so SF-A (a granter returning false for a reference granted before) no longer applies to bound paths.
+- Escrow (`EscrowEngine.ResolveBoundSale`): auto-undone only for a Zen or jewel price, every contract item still in its storage (`HeldItems.ReadHeldAsync`, storage only), the goods delivery whole (Zen and jewels as escrowed), and the seller's whole Zen/jewel payout delivery still owed. Otherwise the goods delivery (only the items still held) and the payout go to `EscrowStoreData.FrozenBoundDeliveries` and the contract gets `BoundAlertCode`: `CoinPrice`, `OffPlatformPrice`, `PartlyDelivered`, `PayoutClaimed`, or `BoundDuringClaim` (bound between the check and the give).
+- Why MF-A happened: an escrow owed delivery keeps all its items until it is done (`RestoreOwedDelivery` doesn't replace a delivery still in the store), so after a partial claim it still lists items given already; the old check read their serials. Items given (gone from storage) no longer count.
+- Admin pages (Market, Escrow Contracts): the alert text is rendered from the code with `L(en, vi)`; actions "Return to original account", "Release payout to seller" and "Mark settled". The seller never gets both: returning goods to the seller is refused after the payout was released to the seller, and the other way round. Each action is written with `ActivityLogPlugIn.RecordExternal` with the admin's login name (also the set-aside "Return to original account").
+- Market claim: a held item found gone is logged at error level when no earlier give was recorded (`MarketPendingDelivery.GiveAttemptedAtUtc`, set before each give), at warning level otherwise.
+
+## Facts checked 13 Dec 2026 (bound items, review round 4)
+
+Fixes on `feat/bound-lifecycle-hardening` after the round-3 re-review; each has a test with a negative control.
+- Website market buy (`WebsiteMarketController.BuyLockedAsync`): checks `HeldItems.IsBoundNowAsync(context, storageId, serial)` right after the listing is claimed and before any debit. A bound item: the listing is put back and cancelled as admin, the item goes to the seller's deliveries, nobody is debited, the result is `ItemBound`. Before, the website sold it.
+- Market and escrow snapshots now carry the item serial; the bound check reads the registry by serial first, then the held storage. (Round 5: the paid-sale check at the claim reads the held storage only.)
+- (Replaced in round 5, see "review round 5" above: a paid sale found bound is no longer always refunded.)
+- Off-platform money (Direct VND seller confirm and webhook, host VND payment, admin dispute award) is refused before anything moves when an item is bound (`EscrowEngine.RefuseBoundCompletionLocked`): the contract is frozen, the alert code `CompletionRefused` is set (round 5: a code, not text), a host VND payout becomes `RefundOwed`. The webhook answers 409 `ItemBound`. Trade Credit accept and the atomic accept refuse with `ItemBound` too.
+- A bound held item with no holder recorded (or no payment found) no longer blocks a claim: market deliveries go to `StuckBoundDeliveries`, escrow items to `StuckBoundItems`; the rest is given. The admin Market and Escrow Contracts pages list them with "Return to original account", which finds the login by `HeldByAccountId`. A held item found gone counts as given in the market claim too.
+- In the escrow accept the bound check now comes after the frozen, party and target-buyer checks.
+- Gremory Case: the binding-time marker of a reward is closed on claim and when the reward is removed (cap, expiry).
+- Escrow jewel keys are found in the Jewel Bank configuration by item group/number (Bless 14:13, Soul 14:14, Chaos 12:15, Creation 14:22, Life 14:16); a renamed bank key keeps escrow working.
+
 ## Facts checked 12 Dec 2026 (CI gaps before 1.0.6)
 
 **Test database connections (PostgreSQL):**
@@ -352,9 +550,10 @@ Checked with `StarterKitWeapons.Check` on the S6.3 and S9 data (both give the sa
 **Web end-to-end fixtures:**
 - `test5`'s first character is a level 51 Dark Knight with base stats, 250 unspent points, a Small Axe +0 and not always full life (110 of 212 at the start of one run). North of Lorencia (cells x 135-240, y 20-88) stand 45 Bull Fighters and 20 Budge Dragons.
 - `quest3`'s first character is a level 400 Dark Knight with an excellent Kris +13 and Tomahawk +13 (`TestAccounts/Quest400.cs`), in Devias; no other web spec uses `quest3`.
-- After `/move lorencia` from Devias, walks sent right after the client had landed (`moveAndLand`: the client's `mapChanged` done, `ClientReadyAfterMapChange` sent) were sometimes still handled by the server as "requested to walk ... while changing maps", and about a second later the server put the hero back in town ("walked while changing maps; putting the client back"). Seen in 1 of 4 instrumented runs (that run still passed). Two other runs of the quest3 version had failed with no monster in view after the walk; their server logs have no such line, so their cause isn't known. `missions-live.spec.ts` now walks again until a monster is in view.
+- After `/move lorencia` from Devias, walks sent right after the client had landed (`moveAndLand`: the client's `mapChanged` done, `ClientReadyAfterMapChange` sent) were sometimes still handled by the server as "requested to walk ... while changing maps", and about a second later the server put the hero back in town ("walked while changing maps; putting the client back"). Seen in 1 of 4 instrumented runs (that run still passed). Two other runs of the quest3 version had failed with no monster in view after the walk; their server logs have no such line, so their cause isn't known. `missions-live.spec.ts` now walks again until a monster is in view. Cause found and fixed in `fix/db-pool-and-move-rubberband`: see "Facts checked 13 Dec 2026" below.
 - The character-stage delete test's lost click (CI: slot 4 never "selected") did not happen locally: 15 of 15 runs, and 10 of 10 with the CPU slowed down 10 times (CDP `Emulation.setCPUThrottlingRate`); in every run the point clicked was over the canvas and `slotAt` found slot 4.
 
+<<<<<<< HEAD
 ## Facts checked 13 Dec 2026 (K3/K4 gift audit contract)
 
 Read from the producers on main at 952cc00ec; `GiftAuditContract` (schema 1) holds the names and the reader.
@@ -365,3 +564,356 @@ Read from the producers on main at 952cc00ec; `GiftAuditContract` (schema 1) hol
 - `gift_reservation`: a delegate's limit row; it repeats the gift's counts.
 - `characters_update` and `character_tools_edit_offline` carry no gift counts; Zen there is a new value.
 - Coin amounts of different types (`WCoinC`, `WCoinP`, `GoblinPoints`) were summed together in the weekly summary before; the dashboard said a gift code counts its most possible reward while the code counted claims.
+=======
+## Facts checked 12 Dec 2026 (admin panel English/Vietnamese coverage, 1.0.6)
+
+- The admin panel texts come from `server/src/Web/AdminPanel/Properties/Resources.resx` (+ `.vi.resx`); the `Resources.Designer.cs` beside it is kept by hand (`dotnet build` doesn't regenerate it): a new key needs its property there too. The Map (`server/src/Web/Map/Properties`) and Shared (`server/src/Web/Shared/Properties`) designers are the same.
+- Many pages also use a page-local bilingual helper (`L(en, vi)`, `T(en, vi)`, `L4`/`Text` with de and zh-CN), which reads `CultureInfo.CurrentUICulture`; that is accepted as translated.
+- Counting `<data ` lines overstates a resx: the English `Resources.resx` files carry 4 example `<data` lines in their schema comment. Before this change the Map resources had 30 strings in English and 30 in Vietnamese (34 vs 30 `<data ` lines); the Map component still had 3 hardcoded labels (ID, Position, Level), now `MapObjectId`, `MapObjectPosition`, `MapObjectLevel`.
+- `HostSettingsValidator` (Interfaces) messages are shown on `/host-settings`; they now follow the UI culture (Vietnamese for `vi`), keeping the setting names (`WebPort`, `DatabaseHost`...) which tests look for.
+- Guard: `HNMO.Web.Tests/Localization/AdminPanelHardcodedTextGuardTests` scans every `.razor` under AdminPanel, Map/Components and Shared/Components (text between tags; `title`, `placeholder`, `aria-label`, `alt`, `label` and component caption parameters; string literals given to toasts or to status/error/notice/message fields in `@code` and `.razor.cs`, plus AdminPanel/Services). Technical words and sample values are allowed in `HardcodedUiTextScanner.AllowedWords` / `AllowedTexts`. `VietnameseResourcesTests` checks every non-empty English entry of the AdminPanel, Map and Shared assemblies has a Vietnamese one.
+- The website's Vietnamese credit line is "Vận hành bởi HNMO, phát triển bởi HenryN" (`client/web/src/websiteThemeEntry.ts`); the admin panel footer (`PoweredByHnmoMadeBy`) now uses the same words.
+- `HostSettingsValidator` messages go to the admin panel. In Vietnamese they show the Vietnamese label plus the setting key, e.g. "Cổng web (WebPort) phải từ 1 đến 65535."; the English text keeps the bare key.
+- GmManager's default policy reason "Security policy update" is stored in the audit log, so it stays English on purpose.
+## Facts checked 12 Dec 2026 (I7: per-OS packages and the updater)
+
+- The 1.0.5 updater (`client/web/bridge/Updater.cs` at the 1.0.5 release commit) refuses any signed release whose `packageTarget` differs from the installed one ("the signed release is for X, this folder is portable"). A 1.0.5 portable folder can therefore not move to a per-OS package directly: it must first update to a portable 1.0.6 (whose updater allows portable -> this computer's own target), then move to a per-OS package of 1.0.7 or later. The main `manifest.json` of 1.0.6 must stay portable.
+- From I7 the updater allows only these target changes: none, or `portable` -> the target of this computer (`win-x64`, `macos`, `linux-x64`, `linux-arm64`). A per-OS folder refuses portable and every other target. The move removes the other systems' files (backed up like every other change; `PutBack` restores them) and then deletes the folders it left empty (`PruneEmptyFolders`: never the root, never `save`, never links).
+- The `macos` package has `buildMetadata.platform = macos`, `architecture = multi` (both osx runtimes); `UpdateTrust.FitsThisComputer` accepts it on any Mac. `package-signing.py` checks the same required files for `macos` as for `portable` (`server/HNMO.Startup.dll`, `web/HNMO.dll`).
+- The hub (`update-check`) does not read the `target` field the launcher sends: it always serves `releases/<tag>/manifest.json`. `update-file` checks the path against that main manifest only and answers with a 302 to the storage; the launcher's download client does not follow redirects (`AllowAutoRedirect = false`, any 3xx is refused). Seen in code only, not tested against the live hub.
+- The download page and `/download?os=` give Windows the portable `HNMO.zip`, macOS `HNMO-macos.zip` and Linux `HNMO-linux.deb`; there are no per-OS download links yet.
+- `upload-release.sh` reads per-OS packages from `<downloads>/per-os/<target>/HNMO` and stores `releases/<v>/manifest-<target>.json(.sig)` before `manifest.json`; `HNMO_REQUIRE_PER_OS=1` fails before any write if one of the four is missing.
+- The installer (`save/updates/runner`, started with `--apply-update`) of a portable folder ran on `runtime/<rid>/dotnet` of that folder. In the local test (1.0.6 portable -> 1.0.7 win-x64, TEST key) the move took that runtime away and the installer stopped with `FileNotFoundException` (System.Net.Security) right after installing: no start check, no rollback. Since this fix the installer runs on its own copy of a runtime that lies inside the HNMO folder (`save/updates/runner/dotnet`).
+- Since main's account safety change, the first start of a newer build removes the seeded test accounts that still have the default password ("Admin audit: removed default-password test account ..." in server.log). A copied QA database therefore loses those accounts on the update; that is not the updater.
+
+## Facts checked 13 Dec 2026 (I7 round 2: updater safety and the per-OS release)
+
+- **Rollback after the installer stopped (SF1, round 3):** an installer (update or way back) holds `save/updates/runner/.in-use` (FileShare.None) for its whole life; the system lets go of it however the process ends, so a held lock means a live installer (S1; a lock that can't be checked counts as held). The installer writes `save/updates/<version>/verify.json` (format `Version` 1: the versions, whether HNMO was started and when, `Confirmed`, `RollBackAttempts`, `FilesBack`, `SaveBack`; the process id is information only) through a temporary file and a move, and keeps the journal.
+  - Seen running: the marker is first rewritten as `Confirmed`, then the journal goes, then the marker (never the marker before the journal). A confirmed marker is never undone, by the installer path or `RecoverInterrupted`; a later start only finishes the deletes (S2).
+  - A start takes `save/updates/.start.lock` (S3), then: no installer and a marker not confirmed with its journal → it counts a try in the marker, starts a `--roll-back` copy of itself, waits until that copy holds its lock, and exits 0. An installer walking back that hasn't put the files back yet → the start exits 0 ("starts again by itself"). Two tries already counted → the start stops with exit code 75 and a message in `update.log`, `launcher.log` and `last.json` (what to do: set `RollBackAttempts` to 0 in that `verify.json` for one more try, or a fresh folder plus the save without `save/updates`; deleting the marker is not advised: the in-process undo can't replace the running launcher's own files); the tray shows its own message for 75 and opens `update.log` (M2).
+  - The way back puts the journal back (with retries for files still held), writes `FilesBack`, starts the old version, restores the save backup when the new version had been started, writes the result, and settles the marker last (M1). Any failure is logged and written to `last.json` as `failed`. For an end-to-end test of that, `HNMO_TEST_ROLLBACK_FAILS=1` makes the way back fail, in a Debug build only: the Release launcher (every package) never reads it (`AReleaseLauncherIgnoresTheTestSwitchThatMakesTheWayBackFail`).
+  - Before it starts HNMO, an installer waits (Windows, at most a minute) until the tray of that folder has ended: a tray still there takes the new start for a second one (S4).
+- **Round 4 (S-E, S-A, S-B, S-C, S-D, N1-N6):**
+  - A good update is never undone for lack of its installer (S-E): the new version, started by an installer that then died, confirms the update itself once no installer holds `.in-use` and its web `/health` and admin port both answer (checked 5 s after the start, then every 15 s); a start that would go back first checks whether that version already runs and answers, and confirms it instead. Until confirmed, the running version writes `save/updates/<version>/heartbeat` (UTC ticks), superseded in round 5 below.
+  - (Superseded in round 5: the save always comes back.) A way back after a dead installer restored the pre-update save only if the new version couldn't have been played: the marker's `StartedUtcTicks` plus 10 minutes is compared with the heartbeat and with the newest file time under `save/database`. The decision is made before the old files go back (the old version writes its database as soon as it starts) and kept in the marker (`NewVersionRan`); when it ran, the files go back, the save stays, the log says so and names the backup zip (`save/backups`). `SaveBack` in the marker means the save was restored: never twice (N3).
+  - A `verify.json` that can't be read, over a journal (S-A): a new marker is made from `plan.json` (as started, the try counted normally) and the start goes back; with no readable plan the start stops (exit 75). A marker of a newer `Version` is never rewritten or undone by an older launcher: the start stops (N5). The marker's temporary file is flushed to the disk (`Flush(true)`) before the move.
+  - The gave-up advice says to copy `save` into a fresh folder **without** `save/updates` (that state belongs to the broken folder; copied, the fresh folder would try to undo it).
+  - Two tries counted but the old files already back (only the save step failed): the start settles the marker, writes `rolled-back` with "restore it on the control page if you want it", and starts (S-D).
+  - Locks (S-C): the check (`IsRunnerInUse`) opens `.in-use` shared (Windows: FileShare.ReadWrite; Linux/macOS .NET takes a shared `flock` for it), so two checks never collide; the installer takes its exclusive lock with retries for 5 s. An `--apply-update` installer that can't take it installs nothing, logs it, starts the old HNMO again and writes `failed`.
+  - On a filesystem without `flock` support (some network shares: ENOTSUP), .NET opens the file without a lock: `.in-use` then never looks held, so a start can't see a live installer. HNMO folders belong on a local disk.
+  - A start ends (exit 0, "starts again by itself") while an installer swaps files (marker not started, N6) or walks back; after 5 such starts in a row under one lock the lock counted as stuck (N4; replaced by the lock's age in round 5). A start that can't get `.start.lock` within 30 s ends instead of looking too (N1). A way-back installer that starts slowly is waited for up to 3 minutes while its process lives; only one that ended without its lock counts as failed (N2).
+  - Exit code 75 outside Windows (S-B): `start-hnmo.sh` (background mode, only when `save/updates` exists) watches the start for 10 s (`HNMO_START_WATCH_SECONDS`) and prints the message and the launcher's reason, exit 75; `Start HNMO.command` and the `.app` show an `osascript` alert naming `save/logs/update.log` (tests: `test-release-scripts.sh`, with `HNMO_OSASCRIPT` pointing at a stand-in).
+- **Round 5 (M1, S1, S2, N-a to N-e), replacing the round-4 keep-save rule:**
+  - Only a healthy check tells a good version: the heartbeat is written only after web `/health` and the admin port both answered, and counts only when it is at or after the marker's `StartedUtcTicks`. Database file times, how long the version ran and the clock are never used. A start that finds such a heartbeat (marker started, files not back, installed `version.json` = the new version) confirms the update instead of going back. A version that never answered goes back however long it ran (its database writes, from a migration or checkpoints, don't count).
+  - A way back always brings back the save from before the update with the files (old programs never run on the new version's database). The old version starts with its game server held while a marker says files back, save not (`UpdateApplier.IsSaveRestorePending`: `GameLauncher.StartAsync` skips the launch, and `StartGameAsync` refuses outside an installer). The installer then waits for the web `/health` only, posts `/api/control/restore` (which stops the game, extracts the zip and restores the database) and then `/api/control/start`, and writes `SaveBack`. The keep-save rule and `NewVersionRan` are gone.
+  - Two failed tries with the files already back (only the save step failed): the start goes on with the game server held and says to restore the backup from before the update on the control page (`RestoreNeeded`, exit 0, message in update.log and `last.json`). A host restore there (database restored, no installer running) settles the update (`SaveRestoredByHost`); then Start runs the game server.
+  - A start never goes back under a version still running (S1): the plan's web port accepting a connection, or any process whose program is in the folder (except this one and programs under `launcher/`, `save/` (the installer copy) and `postgres/`, a database left behind alone), ends the start (`NewVersionRunning`, exit 0, nothing written, no try counted). If that version answers on both ports, the start confirms it instead.
+  - Stuck installer (S2): the installer writes `save/updates/runner/.in-use.since` (UTC ticks) when it takes its lock (fallback: the lock file's time). A start under a lock younger than 30 minutes plus the start timeout (`HNMO_UPDATE_START_MINUTES`, default 10) ends and writes nothing; an older lock counts as one that can't be checked (exit 75, "restart the computer"). `ended-starts` is gone.
+  - The self-confirm holds `.start.lock` (2 s wait) while it writes the heartbeat and confirms (N-a); a confirm that throws is logged ("tried again later") and the loop goes on (N-b); nothing is written after the confirm (N-c).
+  - `start-hnmo.sh` watches only while a `save/updates/*/verify.json` exists, and stops watching when it goes (N-d). A non-numeric `HNMO_START_WATCH_SECONDS` falls back to 10; the `.command` and `.app` alerts have `giving up after 60`, and an `osascript` failure doesn't change the exit code (N-e).
+  - Tests: `SignedUpdateTests` (`OnlyAHealthyHeartbeat…`, `AWayBackAlwaysRestores…`, `TheOldGameServerWaits…`, `AStartNeverGoesBack…` (port and process), `AStartEndsUnderAWorkingInstaller…`, `TheSelfConfirmWaits…`) and `test-release-scripts.sh`.
+  - CI `per-os-start (win-x64)` failed from round 2 on: initdb couldn't read `save/db-password.tmp` ("Permission denied"). Cause: the job unpacked the per-OS tar with Python's `tarfile`, which makes each folder with `os.mkdir(path, 0o700)`; on Windows (checked with Python 3.12.10) that folder gets an ACL of its own (SYSTEM, Administrators, OWNER RIGHTS, not inherited). initdb drops to a restricted token (Administrators deny-only) and can't read the file. `windows-start` (Expand-Archive: inherited ACLs) passed the same first start, and moving the folder to `C:` alone didn't help. With `os.makedirs` (inherited, checked with `icacls`) but under `RUNNER_TEMP` (D:), initdb then couldn't change the permissions of the `save/database` folder it made. The job now does both, as `windows-start`: inherited folders, under `C:\hnmo per-os (1)`.
+- **Round 6 (SF1 to SF3, nits a to d), replacing the round-5 rules where they differ:**
+  - A way back counts only when the database came back (SF1): `PostRollbackRestoreAsync` needs `"dbRestored": true` in the answer of `/api/control/restore` (it answers 200 with `dbRestored: false` for a backup without `database.sql`). Otherwise the try counts and fails, the marker stays (files back, save not) and the game server stays held.
+  - No update starts without a backup that holds the database (SF1): `/api/control/backup` now answers `databaseDump` (whether `database.sql` went into the zip). `HnmoUpdater.BackupAsync` throws when the answer has no `backup.fileName` or `databaseDump` isn't `true` (the database port didn't answer, or `pg_dump` failed or is missing). That is before the plan, the manifest or any file is written and before HNMO stops: the update state is `failed`, the host sees "The update didn't start: … Nothing was changed.", and update.log gets the same line.
+  - Only the save game from before settles an update waiting for it (SF2): `UpdateApplier.SaveRestored(root, fileName, fromOtherFolder)` (called by the restore endpoint when `dbRestored`) takes the plan's `BackupZip`, or a backup of this folder (not `FromOtherFolder`, looked at before the restore) whose name time (`hnmo-backup-yyyyMMdd-HHmmss.zip`, Sydney; an ambiguous hour is read as the later instant, a skipped one isn't taken) is before the marker's `StartedUtcTicks`. A newer, foreign or other-named backup is restored as asked but the game server keeps waiting (logged). The `RestoreNeeded` message names the zip; it is in `last.json`, so the control page shows it.
+  - The restore itself marks the save as back (nit a): under an installer `SaveRestored` writes `SaveBack` and leaves the settling to the installer; without one it settles. `GameLauncher.StartGameAsync` refuses while the save is pending, an installer's Start too (no bypass any more), so a host Start during the installer's health wait can't run the old game server on the newer database.
+  - Stuck installer (SF3, nit c): `.in-use.since` is now the installer's last progress. It is written when the lock is taken, at each logged step, and in every wait loop (ports free, web and HNMO waits, tray wait; the 3-minute process wait marks before it). A start counts the lock as stuck after 30 minutes with no progress (was 30 minutes plus the start timeout since the lock was taken, shorter than a legitimate run, whose waits add up to about 49 minutes). A progress time more than 2 minutes in the future counts as stuck too.
+  - The heartbeat file holds the marker's `StartedUtcTicks` and counts only when equal (nit b); no clock is compared.
+  - A start that ends under a running version (S1, nit d) writes its message to update.log too (a tray start has no console). It names HNMO's programs (name and process id), or says that another program holds HNMO's web port (with its name when `PortOwner` can tell) when no program of the folder runs. A second start while the old version runs with its game server held says that it waits for the named backup, not that HNMO "doesn't answer".
+  - Tests: `SignedUpdateTests` (`AWayBackWhoseRestoreBringsNoDatabaseIsNoWayBackAsync`, `AnUpdateWhoseBackupHoldsNoDatabaseChangesNothingAsync`, `OnlyTheSaveGameFromBeforeSettlesAnUpdateWaitingForIt`, `AnInstallerThatMovesIsNeverStuckAndATimeFromTheFutureProvesNothing`, `AStartThatEndsUnderARunningVersionSaysWhatRunsInTheLogToo`, `TheGameServerOfAVersionWaitingForItsSaveGameIsNamedWithTheBackup`, `NoStartRunsTheGameServerBeforeTheSaveGameIsBackAnInstallersEitherAsync`, and the round-5 tests changed for SF2 and nit b). The stand-in HNMO answers a restore with `dbRestored: true`. `BackupRestoreEndpointTests` (#582): a backup without its dump is now no way back for the updater.
+- **The way back from 1.0.6 to 1.0.5 (accepted limit):** an update to 1.0.6 is installed by the 1.0.5 installer (the copy of the launcher that started it), so a way back from an unconfirmed 1.0.6 follows the 1.0.5 rules: it puts the 1.0.5 files back and starts 1.0.5 fully, game server included, on the 1.0.6 database, and restores the save from before the update only after that, up to a few minutes later. The round-5 and round-6 rules (game server held until the save is back) apply from the 1.0.6 installer on, i.e. to updates from 1.0.6. Release-notes line for 1.0.6: "If an update to 1.0.6 has to go back, 1.0.5 runs for up to a few minutes on the 1.0.6 database before the save game from before the update is restored."
+- **Rule: 1.0.6 database migrations stay additive** (new tables, new columns with defaults, new indexes; no drop, rename or type change, no change to what existing rows mean), so that 1.0.5 can run on a 1.0.6 database during that window without failing or damaging data.
+- **State at the end of round 6 (13 Dec 2026, for the next agent):**
+  - Done and pushed on `feat/i7-per-os-downloads` (draft PR #543): round 6 (`1f3bcc1bb`) on top of the merge of main with #575 and #582 (`c84392624`). The re-review of round 5 found no must-fix; round 6 is SF1 to SF3 plus nits a, b, c and d.
+  - Checked locally on Windows: launcher tests passed in Release and Debug (296 passed, 3 skipped). The skipped three are #575's database start tests, which need `HNMO_TEST_POSTGRES_BIN`. `test-release-scripts.sh` passed 165 of 165. Every round-6 negative control failed its test. End-to-end A (1.0.6 portable to 1.0.7 win-x64, TEST key, everything killed in the health wait) passed with the save and database note restored.
+  - Not done:
+    - The CI result for the round-6 head: it was still running when the round ended, and no CI was rerun.
+    - An end-to-end host restore of a newer backup (unit-tested only).
+    - A real 1.0.5 to 1.0.6 way back.
+    - The three database start tests with `HNMO_TEST_POSTGRES_BIN` set.
+    - The macOS and linux-arm64 per-OS packages started by hand (CI starts them).
+  - Still open for the owner: the PR stays a draft and VERSION stays 1.0.5. Before 1.0.6: add the release-notes line above, keep migrations additive, and set the repository variable `HNMO_REQUIRE_PER_OS` to `1` from 1.0.7. Merging and any signed release need the owner's go.
+  - Next steps if review asks for more: the code is in `client/web/bridge/Updater.cs` (`UpdateApplier`, `HnmoUpdater`), `Program.cs` (the pending switch), `GameLauncher.cs` (the game-server hold), `ControlEndpoints.cs` (backup and restore). The tests are in `client/web/launcher-tests/SignedUpdateTests.cs`.
+- **Windows on ARM64 (SF2):** the `win-x64` package fits (x64 emulation); `CurrentHostTarget` names `win-x64` on every Windows. On Linux and macOS no emulation is assumed.
+- **Clean-up (SF5):** a confirmed update keeps one rollback set, its own `save/updates/<version>/backup`, and takes away the `backup` folders of the other updates. The installer's runtime copy (`save/updates/runner/dotnet`) goes only while no installer holds its lock and no update is in flight: at the next start, or, in the version an installer started, once that installer has ended (M1: deleting it under a running way back made the installer crash before it restored the save). The installer's environment has no `DOTNET_ROOT`, `DOTNET_ROOT_X64`, `DOTNET_ROOT_ARM64` or `DOTNET_ROOT_X86`.
+- **Per-OS packages are optional for 1.0.6 (SF4):** `sign` signs only the portable folder; `sign-per-os` (a push to main) signs the four per-OS packages. The release job includes them only when `sign-per-os` and `per-os-start` both succeeded; otherwise it releases the portable folder alone, with a warning. `upload-release.sh` is called with `HNMO_REQUIRE_PER_OS` from the repository variable of that name (unset means 0; `1`, `true` and `yes` count as set; with it set, the Decide step reports an error instead of the warning). Set the variable to `1` from 1.0.7 on: a release without all four per-OS packages then stops before any write.
+- **Per-OS start test (SF3):** `per-os-start` starts the `win-x64` package (`smoke-windows-folder.ps1`, the same checks as `windows-start`, which now calls that script too) and the `linux-x64` package (`smoke-unix-package.sh` with an unpacked folder: started with its own `start-hnmo.sh`, the same readiness and bundled-database checks as the .deb). The game data comes from the portable artifact. Round 3: `linux-arm64` (ubuntu-22.04-arm) and `macos` (macos-15) are started too; the folder mode is the explicit `smoke-unix-package.sh --folder <HNMO folder>`.
+
+## Facts checked 13 Dec 2026 (database connection limits; the /move put-back)
+
+**Database connections (release 1.0.6):**
+- The launcher starts the folder's PostgreSQL with `-c max_connections=300` (`DatabaseConnectionLimits.ServerStartSettings`,
+  given to `pg_ctl start -o`). A setting on the command line wins over `postgresql.conf`, also over a value a host put
+  there themselves: a new save folder and one made by an earlier version get it at every start, and nothing in the save
+  folder is written. A database still running from an earlier start keeps its limit until it is restarted.
+- If that start fails, the launcher reads the lines PostgreSQL wrote to `save/logs/database.log` during it. Only a
+  shared memory or semaphore failure ("could not create semaphores", "could not create shared memory segment", Linux's
+  "could not map anonymous shared memory", or "No space left on device" with `semget`/`shmget`, e.g. macOS's small
+  System V limits) is tried again, with 200, then 150,
+  then PostgreSQL's default (100). Any other failure (port in use, lock file, permissions...) is thrown at once, with
+  those log lines in the message (`GameLauncher.StartWithConnectionLimitAsync`). Lines from earlier starts in the same
+  log don't count: only what was written after this start began.
+- The launcher passes the limit the database runs with (the one it started, or `SHOW max_connections` of a database
+  still running) to every server program as `HNMO_DB_MAX_CONNECTIONS`. Below 300 the pools are smaller in proportion
+  (`DatabaseConnectionLimits.ScaledPoolSize`: size x (limit - 3) / 297, at least 2, or the shipped size if smaller).
+  All programs together: 235 of 297 at 300, 147 of 197 at 200, 103 of 147 at 150, 76 of 97 at 100.
+- Without the variable (a host's own PostgreSQL, or a still-running database whose limit the launcher couldn't read),
+  the server runs `SHOW max_connections` once at its start, before anything connects, without a pool, in its own
+  database or in `postgres` while that doesn't exist yet (`ConnectionConfigurator.DetectServerConnectionsAsync`), and
+  scales the pools to it. If that fails, it warns and uses the pools for 300. The launcher's value wins when given.
+- Checked with the launcher itself and PostgreSQL 16.9 binaries on Windows (`DatabaseConnectionLimitTests`, set
+  `HNMO_TEST_POSTGRES_BIN`): a new save folder shows `SHOW max_connections` = 300; a save folder made and started the old
+  way shows 100, and 300 after the launcher's next start, with `postgresql.conf` unchanged; a database still running the
+  old way is used as it is and its 100 is passed on. The fallback order and the log check are unit tests with made-up
+  pg_ctl failures; a real semaphore failure was not reproduced (not run on Linux or macOS).
+- Pool sizes per server program (`DatabaseConnectionLimits`, applied by `ConnectionConfigurator.Effective` to every
+  context's connection string): the owner role's pool (game data, admin panel, typed contexts, the SQL stores: item
+  trace, gifts, GM log, player feature state, item serials) 30; the account role (accounts, characters, trades) 20;
+  config, friend and guild 5 each; the shared database (login tickets, Arena points, shared accounts and coins, set in
+  `Program.UseSharedAccounts`) 10. Season 6.3: 75. Season 9 and the Arena keep the admin panel's users in the Season 6.3
+  database (`ConfigFileDatabaseConnectionStringProvider.ApplySeason` skips `AdminPanelContext`), a pool of its own,
+  capped at 5: 80 each. All three: 235, which leaves 62 of the 297 PostgreSQL gives non-superusers (300 minus 3 reserved).
+- A full pool waits for a free connection up to 60 s (Npgsql `Timeout`, set by `Effective` and for the shared database
+  by `ConnectionConfigurator.SharedDatabaseConnectionString`; Npgsql's default is 15 s).
+  Checked: 300 saves at once (each a 1.2 s transaction) through the account pool of 20 all complete (about 18 s); with
+  the 15 s default, 40 of 300 failed with the pool exhausted (`DatabasePoolLimitPostgreSqlTests`).
+- A pool size or `Timeout` in the host's connection string wins (`Maximum Pool Size` or `MaxPoolSize`, any case; also
+  for the shared database when it is set on the owner's connection string). Npgsql refuses `Max Pool Size` ("Couldn't
+  set max pool size"). `Command Timeout` is a different setting.
+- `DatabasePoolLimitPostgreSqlTests`: 470 operations at once (150 per program, plus 10 admin panel ones in each of the
+  Season 9 and Arena programs, each holding its connection 0.4 s) with the shipped pools against a role limited to 297
+  connections: none refused, at most 235 connections at once. The same operations with the earlier defaults (no pool
+  size, so Npgsql's 100, and a limit of 97): 125 to 298 refused with 53300 in each run, plus a few connects turned away
+  by the socket on Windows. A role's `CONNECTION LIMIT` gives the same 53300 as `max_connections` and doesn't apply to
+  superusers; a `GRANT CONNECT` to the role keeps `DROP ROLE` from working (2BP01) until it is revoked.
+- Deploy files (since the 13 Dec owner decision): every compose file that runs PostgreSQL starts it with
+  `command: ["postgres", "-c", "max_connections=300"]` (`server/deploy/all-in-one/docker-compose.yml`,
+  `server/deploy/all-in-one-traefik/docker-compose.yml` and its standalone `docker-compose.prod.yml`,
+  `server/deploy/distributed/docker-compose.yml` uses 500, below) and passes `HNMO_DB_MAX_CONNECTIONS: "300"` to every
+  HNMO container (all-in-one: `hnmo-startup`). The Helm chart has
+  `database.maxConnections: 300` (`values.yaml`): the bundled postgres:17 gets `args: ["-c", "max_connections=300"]`
+  (`templates/infrastructure.yaml`) and `hnmo.commonEnv` (`templates/_helpers.tpl`) gives every HNMO container
+  `HNMO_DB_MAX_CONNECTIONS`; `0` leaves both out. Checked only by a YAML parse of the compose files and `values.yaml`
+  (no docker or helm on the dev PC). The `tests/reconnect-real/stack.sh` web test already starts it with 300.
+- Distributed compose (owner, 13 Dec 2026): its PostgreSQL starts with `max_connections=500` and its five HNMO
+  containers (central server, admin panel, Discord, both game servers) get `HNMO_DB_MAX_CONNECTIONS: "500"`. From 300 on,
+  `ScaledPoolSize` keeps the shipped sizes (it never grows them), so each program uses at most 80 (30 + 20 + 3 x 5 + 10,
+  plus 5 where the admin users live in another database): 5 x 80 = 400 < 497 (500 minus 3 reserved). Each further game
+  server adds up to 80. Written in the compose file's comment and `deployment/startup-parameters.md`.
+
+**The put-back after `/move` (rubber-band):**
+- Cause: the landing point of a warp was picked at random in the gate's rectangle without looking at the terrain.
+  Season 6.3's `/move lorencia` gate (warp 2, gate 17, x 133-150, y 118-134) has 52 blocked cells among its 306 landing
+  points (17 %); Devias (warp 4) 9 of 315; every other warp of the S6.3 warp list none. A blocked landing was found only
+  when the client's ready packet (F3 12) came, and the server then warped the player again, to the safezone
+  (`RecoverFromBlockedSpawnAsync`). The client's first walk, sent right after its ready, arrived while the player was
+  between the two maps: dropped ("requested to walk ... while changing maps"), and the hero put back when the client
+  was ready the second time, about a second later ("walked while changing maps; putting the client back").
+- The web client sends nothing out of order: `mapChanged` holds walks while it loads (`changingMap`) and sends
+  `ClientReadyAfterMapChange` before any walk; the server handles one connection's packets one after the other.
+- Fix: every placement at a gate picks a random walkable cell of it (`ExitGateExtensions.GetRandomWalkablePoint`; any
+  cell when it has none or the terrain is unknown): warps (`PlayerMapTransitions.PlaceAtGateAsync`, the running map's
+  terrain), new characters (`CharacterInitialization`), moves off inactive and mini game maps (`Player`), the Arena home
+  (`ArenaPlugIn`), both reset paths (`ResetCharacterAction`, `ResetOptionsPlugIn`), summons (`PlayerSummon`) and the
+  test accounts' characters (`Version075` and `VersionSeasonSix` `TestAccounts/AccountInitializerBase`). The
+  cells are `GetRandomPoint`'s landing points (differing upper bounds exclusive): the bots' gate choice
+  (`BotNavigator`) checks exactly these, and an inclusive version let a warp land on a cell it hadn't checked
+  (`BotLeaderFollowMapIdentityTest.SameMapGateSelectionDoesNotPathfindPerLandingPointAsync` failed). So the two reset
+  paths (`Rand.NextInt(X1, X2)`) already had this domain; the moves off inactive and mini game maps and the Arena home
+  (`X2 + 1`) now no longer reach the upper row and column. Terrains read from map definitions are built once per
+  terrain data (cached), not per placement. `GameMapTerrain.GetWalkableCoordinate` is not used because it gives the gate's first walkable cell, which
+  would put everyone on the same cell.
+- Tests (each fails without the change): `ClientReadyAfterMapChangeTests.AWalkRightAfterTheReadyIsAppliedAfterAWarpToAPartlyBlockedGateAsync`
+  (before: the player is warped again at once); `NewCharacterSpawnTest` (Season 6.3 data: 500 new Lorencia characters,
+  none on a blocked cell; before: character 6 started at 140,126, blocked); `ResetCharacterActionTest.MoveHomePutsTheCharacterOnAWalkableCellOfTheSpawnGateAsync`
+  (before: a blocked cell); `ExitGateExtensionsTest` for the helper's cells, fallback and cache.
+- `missions-live.spec.ts` without its walk retry, against a fresh `-demo` server for each run (Windows, CI's setup with
+  spare ports): 10 of 10 passed on the first try; the server logs of all 10 have no "while changing maps" line.
+
+## Facts checked 13 Dec 2026 (updater rollback: host secret and status)
+
+- `save/host-setup.token` (the launcher's host secret, new at every start) is left out of save backups and never written back by a restore (`ControlOperations.IsLeftOutOfBackup`). Before, the updater's rollback restored the save while HNMO already ran again and put the older secret back: the tray and the host commands got HTTP 403 until the next start.
+- Save backups also leave out `*.lock` files: a restore over a lock file that a running program holds stopped half-way.
+- The installer writes `save/updates/last.json` through a temporary file and a move. The update status re-reads it whenever its write time or length changed, and counts a read only once it parsed (not while an update runs in that process). The installer writes its result after it started the new version, so the admin panel showed the previous update's result until a restart.
+
+## Facts checked 13 Dec 2026 (admin panel keys in the save folder; restoring another folder's backup)
+
+**Data protection key ring (release 1.0.6):**
+- The admin panel's ASP.NET data protection key ring (application name `HNMO.AdminPanel`) protects the sign-in cookies,
+  admin authenticator secrets (`AdminUserSecretProtector`), trusted browsers, the website e-mail password
+  (`WebsiteMailSettingsStore`), e-mail challenges, the payment test keys (`WebsiteStripeTestSettings`). Before 1.0.6 it
+  was `<working folder>/data-protection-keys`; the launcher starts all three programs (Season 6.3, Season 9, Arena) with
+  the working folder `server/`, so the packaged folder kept it in `server/data-protection-keys`, outside `save/`.
+- Now, without `AdminPanel:Auth:DataProtectionKeyPath`, it is `save/keys/data-protection`
+  (`DataProtectionKeyFolder.PathIn`, the save folder of `HnmoSaveFolder.Default`). At every start
+  (`AdminPanelAuthExtensions.ResolveDataProtectionKeyDirectory` -> `DataProtectionKeyFolder.Migrate`) each `*.xml` of
+  `<working folder>/data-protection-keys` and `<program folder>/data-protection-keys` missing in the new folder is
+  copied to `<name>.copying.tmp` (written with a FileStream and `Flush(true)`), its SHA-256 compared with the
+  original, then renamed into place. A same-name file with other bytes is kept (logged) when it is whole XML; one that
+  is empty or not whole XML (cut short by a power loss) is replaced from the old folder ("Replaced the damaged key
+  file"). Leftover `*.copying.tmp` files are deleted first. The old folder is never changed (an older version after a
+  rollback still uses it; a key it makes there is copied at the next start). The copy runs under the lock
+  `save/keys/data-protection-copy.lock` (30 s wait). If a key can't be copied, that run uses the old folder only when
+  `save/keys/data-protection` has no `*.xml` at all; otherwise it uses the save folder and logs each old key still
+  missing there ("the old key ... is missing there"), and the next start tries again. The lines are logged as "Admin
+  panel key ring: ...".
+- A manual downgrade to 1.0.5 (not the updater's rollback) reads `server/data-protection-keys` only: values protected
+  by a key that 1.0.6 made later in `save/keys/data-protection` (new keys every 90 days, or the first key of a new
+  folder) can't be read there. This goes in the 1.0.6 release notes (PR #582 body; the repo has no release-notes file).
+- A configured `AdminPanel:Auth:DataProtectionKeyPath` is used as before (relative to the working folder), nothing
+  copied. Both Dockerfiles (`Startup`, `Dapr/AdminPanel.Host`) set `ENV AdminPanel__Auth__DataProtectionKeyPath=
+  /app/data-protection-keys`, and the compose files and the Helm admin panel set it too: in containers the key ring
+  stays on the mounted volume. In Docker the save folder resolves to `/app/save`, which no compose file persists.
+  `all-in-one-traefik/docker-compose.prod.yml` had no keys volume at all (keys lost on every re-create); it now mounts
+  `adminpanel-keys`.
+- Backups: `IsLeftOutOfBackup` never left `keys/` out, so `save/keys/data-protection/key-*.xml` is in every backup; its
+  `.lock` and `.tmp` files are not. A restore writes it back while the programs are stopped (the restore endpoint stops
+  the game first), so the next start reads it. A value protected in one folder, backed up and restored into a new
+  folder unprotects there; the new folder without the restore throws `CryptographicException`
+  (`DataProtectionKeyRestoreTests`). The control page's backup card says backups hold secrets and must be kept private
+  (EN/VI; de/zh carry the English text).
+
+**Restoring a backup from another HNMO folder (install id):**
+- `save/install-id` (`FolderIdentity`) was always in backups and a restore always wrote it back: restoring another
+  folder's backup silently took that folder's install id.
+- Now `ControlOperations.InspectBackupOrigin` reads `save/install-id` from the zip: "from another folder" = the backup
+  has a valid id (16-64 hex) and this folder has another one or none yet. A backup without an id, or with this folder's
+  id, asks nothing. `RestoreBackupZip(save, file, InstallIdChoice)` throws `InstallIdChoiceRequiredException` for a
+  backup from another folder without a choice, before writing anything; `KeepThisFolder` skips `save/install-id`,
+  `TakeBackup` writes it. The updater's rollback restores a backup of the same folder, so it needs no choice.
+- API: `GET /api/control/backup-origin?file=` (host secret) gives `fromOtherFolder`; `POST /api/control/restore` takes
+  `installId: "takeBackup" | "keepThisFolder"`, answers 409 `installIdChoiceRequired` without it for another folder's
+  backup (checked before the game is stopped), 400 for any other value.
+- Every restore appends one line to `save/logs/restore.log` (Sydney time, file, which case / which choice); `logs/` is
+  not backed up.
+- The control page opens a native modal `<dialog>` for such a backup: two radio options, none pre-selected, Restore
+  disabled until one is picked, Cancel focused first. A backup of this folder keeps the old confirm box.
+- The install-id choice also decides `save/developer-hub.json` (the hub state for this server: report times, the last
+  licence request with the host's name and contact, withdrawn licences, the error-report key, the hub's folder-limit
+  switch, the hub-unreachable dates). `ControlOperations.IdentityFileNames` = `install-id`, `developer-hub.json`:
+  `KeepThisFolder` skips both, `TakeBackup` writes both. Whether an archive entry is an identity file is decided from
+  its resolved destination in the save folder (without case on Windows), and `OriginOf` finds the install id the same
+  way, so `SAVE/install-id`, `save/Install-Id` (Windows) or `save/./install-id` can't skip the question or slip past
+  "keep". Both files are held back and written last, each whole (temporary file, `Flush(true)`, rename): the hub state,
+  then the install id; a restore that fails half-way leaves this folder's own pair. An empty or invalid install id in a
+  backup is never written, and a backup without a valid install id brings no `developer-hub.json` either.
+- The updater's rollback restores its own pre-update backup with `installId: "takeBackup"`
+  (`UpdateApplier.PostRollbackRestoreAsync`), so a folder whose install id went missing during the update is still
+  rolled back. A restore that needs the choice only after the game was stopped answers 409 `installIdChoiceRequired`
+  (`ControlEndpoints.RestoreFailure`); an unknown `installId` value answers 400 `installIdChoiceInvalid`. Other save files were checked (`host-settings.json`,
+  `hnmo-state.json`, `setup-complete.json`, `license.hnmo`, the website/game data files, `keys/`): they are data or
+  settings, not the server's identity, and come over either way. The restore log line says "install id and hub state".
+- Folder code (owner, 13 Dec 2026): from 1.0.6 it is the first 16 hex digits of SHA-256 of the install id alone
+  (`FolderIdentity.CodeOf(installId)`); up to 1.0.5 it was SHA-256 of `installId|folder path`
+  (`FolderIdentity.LegacyCodeOf`). So "move the server here" is the same server for the hub and the licence's folder
+  limit at any path. The launcher computes no folder code (only the server programs do, in `Program.StartFolderSeat`).
+- Two folders with the same install id (a copy, or a moved server whose old folder still runs) now have one code: on
+  one computer they share one seat file, and the hub sees one folder. Accepted by the owner.
+- Upgrade from 1.0.4/1.0.5 without using a second folder slot: the server sends `folder` (new code) and `legacyFolder`
+  (old code) in the setup and weekly reports (`DeveloperHub.LegacyFolderCode`). The hub (hnmobug PR #44, draft) drops
+  the computer's `legacyFolder` entry when it notes the new code, and carries on the weekly and bug report gaps from the
+  old last-sent key. Without it the upgraded folder would count twice on the hub for up to 14 days (`ACTIVE_DAYS`); old
+  servers send only `folder` and are noted as before. Locally `FolderSeats` (given the legacy code) takes over the
+  still-live seat file `<machine>.<old code>.seat` the 1.0.5 run left (keeps its `since`, deletes it) and doesn't count
+  it as another folder; before, the upgraded folder would wait up to 2 minutes behind its own old seat when one folder
+  is allowed.
+
+**Follow-ups:**
+- Remove the old copy (`server/data-protection-keys`) in a release after 1.0.7, once rollback past 1.0.6 is no longer
+  supported. Until then it is kept on purpose.
+- Stop sending `legacyFolder` once no 1.0.5 folder reports any more (the hub's take-over can stay).
+
+## Facts checked 13 Dec 2026 (host update flow, review round 2: signature kinds, order, what is left)
+
+- **Cross-kind signature (fixed).** The release key signs the update manifest and the integrity list with no prefix. Up
+  to 1.0.5, `IntegrityVerifier` read a missing `files` as an empty list and answered Ok. So a signed file-less JSON
+  (the first draft signed latest.json that way, as kind `manifest`) saved as `server/HNMO.integrity.json`/`.sig` would
+  make any changed folder report integrity OK and lift the integrity-based player cap. This also works against shipped
+  1.0.4/1.0.5, so **never publish an unprefixed signature over a file-less JSON**.
+- **The fix, in three places.**
+  - latest.json is now signed as hub kind `latest` over `HNMO-LATEST-V1` + a newline + its bytes (`LATEST_SIGN_DOMAIN` in
+    `package-signing.py`, `LatestReleaseFile.SignDomain`). The stored file stays plain JSON.
+  - The hub refuses `manifest`/`integrity` without a non-empty `files` (hub draft PR #45 on hnmobug, not deployed yet).
+  - `IntegrityVerifier` returns ManifestInvalid for a list with no files, or with an entry lacking path or sha256.
+- **The order at the quiet time.**
+  - From 30 minutes before the quiet time (phase `preparing`), the launcher asks the update check and downloads the files
+    (`HnmoUpdater.PrefetchAsync`, download only, no backup or plan). Nothing is said in the game.
+  - Once the files are downloaded and checked (phase `ready`), the players always get a full 10-minute countdown (10/5/1).
+  - Then the players are saved, and `Start` backs up and installs; the files are already staged.
+- **Other changes from the review.**
+  - A refusal is final: 403/404 from the update check, or an offer that fails its checks.
+  - "No offer" or a not-newer signed offer is `not-yet`: latest.json is read again, and the update is planned, 12 hours later.
+  - While the updater is downloading or installing, nothing times out. An update the host started is watched: it is not
+    counted as a try and gets no countdown.
+  - A `done` that falls back to the old version is a failed try. This covers the updater's rollback and #543's
+    "never confirmed" rollback.
+  - A signature that doesn't match its file is read again after 15 minutes, up to 4 times in a row.
+  - A signed older latest.json (`publish-latest-file.sh --withdraw`) drops a plan that is not yet counting down.
+  - `HNMO_LATEST_URL`: a Release build takes only `off`/`none`; any other address works in a Debug build only.
+  - update.log lines are stamped in the host's timezone, with its offset.
+  - `HostSettings.ResolveTimeZone` converts IANA and Windows ids. The launcher runs without ICU, so on Windows it falls
+    back to a list of common zones (`CommonIanaToWindows`) instead of Sydney.
+  - The 10/5-minute player text says "will be saved" (EN/VI/pt).
+- **Not done in round 2 (for the next agent):**
+  1. The banner is not yet authorised: `HostUpdateBanner.razor` should render only inside an AuthorizeView for
+     `AdminPolicies.Administrator`, and `RetryAsync` (and the popup-shown POST) should check the user first. Its bUnit
+     tests need `AddAuthorization()`.
+  2. `docs/release/latest-file-workflow.patch` is not reworked yet. It still needs to:
+     - apply on both main and #543's workflow (`origin/feat/i7-per-os-downloads`), or ship as two named variants;
+     - run only when the hub step really moved to this version (not rc 10);
+     - follow the new upload order, which the script already does (json first, then the signature).
+  3. `client/web/tests/host-update-e2e.py` still expects the old order (countdown, then the update check at the quiet
+     time). It was not run in round 2 and will fail as written. Rework it with `HNMO_TEST_HOST_UPDATE_UPDATER` (a Debug
+     stub of the updater: POST /prepare and /install, where 200 = ok, 403 = refused, 204 = not yet), and check that
+     prepare comes before notice 10.
+  4. The full server solution and the hub's deploy were not run in round 2. Before the release job can sign latest.json,
+     hub PR #45 must be deployed.
+
+## Facts checked 13 Dec 2026 (host update flow: latest file, quiet time, countdown)
+
+- The flow lives in the launcher: `client/web/bridge/HostUpdatePlanner.cs` (pure decisions, time given),
+  `HostUpdateService.cs` (state, actions), `HostUpdateWiring.cs` (settings, endpoints, Debug test switches),
+  `LatestReleaseFile.cs` (the static latest file). It only decides WHEN; the install is the existing updater
+  (`HnmoUpdater.StatusAsync(true)` = hub update-check with the licence, then `Start`, which backs up and applies).
+- State: `save/updates/host-update.json` (Format 1). `save/updates/` is left out of save backups
+  (`ControlOperations.IsLeftOutOfBackup`), so a rollback's restore keeps the schedule. Tray balloon memory:
+  `save/updates/tray-notified.txt`. Each step: `save/logs/update.log` ("Host update: ..."), the launcher log, and the
+  S6.3 admin panel's activity log (Administration, account "host") through `POST /api/host-setup/update-notice`.
+- Latest file: `https://download.hnmo.au/latest.json` + `latest.json.sig` (R2 root), read every 7 days after a good
+  read, 12 hours after a failed one (offline, 404, bad JSON, bad signature: quiet, `lastCheckProblem` only).
+  Format: `{"schemaVersion":1,"artifactType":"hnmo-latest","channel":"official","version","releaseDate","notes":{"en","vi"}}`,
+  signature = the manifest.json.sig format over the exact bytes, checked with `UpdateTrust.Embedded`. `HNMO_LATEST_URL`
+  overrides ("off" = no check); `HNMO_DEVELOPER_HUB=off` also turns it off. An older or same version never resets the
+  schedule (an old cached copy can't move it back).
+- Schedule: first quiet time after detection + 1 hour (so a host is warned before), capped at detection + 3 days.
+  Quiet time = `HostSettings.HostUpdateQuietTime` (default "04:00", HH:mm 24 h, validated) in `HostSettings.TimeZoneId`;
+  DST gap -> first minute after the gap, repeated hour -> the first one (`HostSettings.ConvertToUtc`). A quiet time
+  missed by more than 2 hours (machine off) moves to the next one; past the 3 days it installs at the next start after a
+  10-minute countdown. Changing the quiet time or timezone re-plans a schedule not yet counting down.
+- Countdown: notices at 10, 5, 1 minutes (a late start says the real minutes left first), players saved at 1 and again
+  at 0; then the install. Up to 3 tries (a restart on the old version or `last.json` failed/rolled-back counts);
+  then phase `failed`. A hub refusal (403/404, no offer, invalid offer) = phase `refused`: shown, never tried again by
+  itself; the host's Try again (`POST /api/control/host-update/retry`) re-plans at the next quiet time.
+- Endpoints (host token): `GET /api/control/host-update`, `POST /api/control/host-update/popup-shown {version}`,
+  `POST /api/control/host-update/retry`. The admin panel's `HostUpdateBanner` (MainLayout) calls them with
+  `HNMO_HOST_SETUP_TOKEN`; the launcher port comes from `HNMO_LAUNCHER_WEB_PORT`. The popup is noted at the launcher,
+  so it shows once for every admin and browser.
+- In-game text: PlayerMessage `HostUpdateRestartInMinutes` / `HostUpdateRestartNow` (EN + vi), golden + blue message;
+  `IGameServer.SendHostUpdateNoticeAsync` / `SaveAllPlayersAsync` are default interface methods (0) implemented in
+  `GameServer`.
+- Debug-only test switches (ignored by Release launchers): `HNMO_TEST_LATEST_KEY_FILE` (extra trusted PEM),
+  `HNMO_TEST_HOST_UPDATE_CLOCK` (ISO start instant), `HNMO_TEST_HOST_UPDATE_SPEED`, `HNMO_TEST_HOST_UPDATE_STEP_SECONDS`.
+  E2E: `py -3 client/web/tests/host-update-e2e.py` (ports 18411 stub storage, 18412 stub hub, 18480 launcher, 18495 demo
+  admin with HNMO_PORT_OFFSET=4300; about 3 minutes).
+- The launcher (bridge) is built with `InvariantGlobalization` (no ICU): on Windows it can't find IANA ids, so a
+  `TimeZoneId` like "Australia/Sydney" in hnmo-settings.json falls back to the Sydney default there; the admin panel's
+  timezone list stores Windows ids on Windows ("AUS Eastern Standard Time"), which it finds. The view and logs name the
+  zone with `HostUpdatePlanner.ZoneName`: IANA where known, else the system's display name
+  ("(UTC+10:00) Canberra, Melbourne, Sydney").
+- Release tooling: `client/web/tools/write-latest-file.py` (local key or `--remote-signer`, hub kind "manifest", which
+  only checks version == tag and channel == official) and `client/web/tools/hnmo/publish-latest-file.sh` (needs
+  `releases/<v>/manifest.json` on R2, refuses to move back: exit 10, sig first then file, max-age=300). Notes:
+  `docs/release/latest-notes.json` (its "version" must match, "TODO" is refused). Workflow step not applied:
+  `docs/release/latest-file-workflow.patch` (`git apply --check` passes on main cb16d8320).
+>>>>>>> origin/main

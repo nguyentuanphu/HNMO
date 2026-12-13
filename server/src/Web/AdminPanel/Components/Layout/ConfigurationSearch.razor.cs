@@ -280,7 +280,7 @@ public partial class ConfigurationSearch : IDisposable
                     var label = item.Name.Value ?? item.Name.ValueInNeutralLanguage ?? $"{item.Group}:{item.Number}";
                     this._searchResults.Add(new ConfigurationSearchEntry(
                         $"[{itemTag}] {label}",
-                        $"Group {item.Group} #{item.Number} · /item-definitions",
+                        string.Format(CultureInfo.CurrentCulture, Properties.Resources.ConfigurationSearchItemGroup, item.Group, item.Number) + " · /item-definitions",
                         "item-definitions",
                         label,
                         label));

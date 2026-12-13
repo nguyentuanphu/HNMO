@@ -36,6 +36,9 @@ spec:
             {{- include "hnmo.commonEnv" . | nindent 12 }}
             - name: PATH_BASE
               value: /admin/
+            # The key ring stays on the "keys" volume below.
+            - name: AdminPanel__Auth__DataProtectionKeyPath
+              value: /app/data-protection-keys
             {{- if .Values.adminPanel.bootstrapUser.name }}
             - name: HNMO_ADMIN_USER
               valueFrom:

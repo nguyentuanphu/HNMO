@@ -364,31 +364,49 @@ internal static class UpdatePaths
         return false;
     }
 
-    /// <summary>Whether a package of this platform and architecture runs on this computer (portable: everywhere).</summary>
+    /// <summary>
+    /// Whether a package of this platform and architecture runs on this computer (portable: everywhere; the macOS package,
+    /// "macos"/"multi", carries the Apple silicon and the Intel runtime: every Mac; the Windows x64 package also runs on
+    /// Windows on ARM64, through its x64 emulation, SF2).
+    /// </summary>
     /// <param name="platform">windows, linux, macos or portable.</param>
     /// <param name="architecture">x64, arm64, multi.</param>
     /// <returns><c>true</c> if it fits.</returns>
     public static bool FitsThisComputer(string? platform, string? architecture)
+    {
+        var os = OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "macos" : OperatingSystem.IsLinux() ? "linux" : "other";
+        return Fits(platform, architecture, os, RuntimeInformation.OSArchitecture);
+    }
+
+    /// <summary>The rule of <see cref="FitsThisComputer"/> for a given computer.</summary>
+    /// <param name="platform">The package's platform.</param>
+    /// <param name="architecture">The package's architecture.</param>
+    /// <param name="hostOs">windows, macos, linux.</param>
+    /// <param name="hostArchitecture">The computer's architecture.</param>
+    /// <returns><c>true</c> if it fits.</returns>
+    internal static bool Fits(string? platform, string? architecture, string hostOs, Architecture hostArchitecture)
     {
         if (platform == "portable")
         {
             return true;
         }
 
-        var os = platform switch
+        if (platform != hostOs)
         {
-            "windows" => OperatingSystem.IsWindows(),
-            "linux" => OperatingSystem.IsLinux(),
-            "macos" => OperatingSystem.IsMacOS(),
+            return false;
+        }
+
+        if (platform == "macos" && architecture == "multi")
+        {
+            return true;
+        }
+
+        return architecture switch
+        {
+            "x64" => hostArchitecture == Architecture.X64 || (hostOs == "windows" && hostArchitecture == Architecture.Arm64),
+            "arm64" => hostArchitecture == Architecture.Arm64,
             _ => false,
         };
-        var arch = architecture switch
-        {
-            "x64" => RuntimeInformation.OSArchitecture == Architecture.X64,
-            "arm64" => RuntimeInformation.OSArchitecture == Architecture.Arm64,
-            _ => false,
-        };
-        return os && arch;
     }
 
     private static string Show(string path) => path.Length > 80 ? path[..80] + "..." : path;

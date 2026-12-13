@@ -197,7 +197,9 @@ public class RemotePlayer : Player, IClientVersionProvider, IHasIpAddress
 
                 // HNMO's stack rules answer for this player while its request is handled (unlocked stack kinds).
                 GameLogic.PlugIns.ItemStacks.ItemStackRules.CurrentPlayer = this;
-                await this.RunPersistenceExclusiveAsync(() => this.MainPacketHandler.HandlePacketAsync(this, buffer)).ConfigureAwait(false);
+                // K3 round 10 (SF-1): a packet queued behind an action whose commit lost its answer isn't handled; the player
+                // is being disconnected without a save.
+                await this.HandlePacketExclusiveAsync(() => this.MainPacketHandler.HandlePacketAsync(this, buffer)).ConfigureAwait(false);
             }
             finally
             {

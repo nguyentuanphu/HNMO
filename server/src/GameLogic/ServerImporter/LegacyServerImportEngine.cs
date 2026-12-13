@@ -1187,7 +1187,7 @@ public static class LegacyServerImportEngine
         if (await persistenceContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
         {
             // K4: the imported items exist only now; their origins go to the trace queue in chunks, none dropped.
-            await ItemTraceRegistry.RecordOriginsAsync(importOrigins).ConfigureAwait(false);
+            await ItemTraceRegistry.RecordOriginsAsync(importOrigins, cancellationToken).ConfigureAwait(false);
         }
 
         return result;

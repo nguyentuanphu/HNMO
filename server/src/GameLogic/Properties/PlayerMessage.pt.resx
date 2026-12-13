@@ -1209,4 +1209,13 @@ Extensões de inventário: {18}</value>
   <data name="PentagramReloadPage" xml:space="preserve">
     <value>Recarregue a página do jogo para atualizar antes de usar o Errtel. Nenhum Zen ou item foi perdido.</value>
   </data>
+  <data name="DatabaseInterruptedLogInAgain" xml:space="preserve">
+    <value>A conexão com o banco de dados foi interrompida; entre novamente.</value>
+  </data>
+  <data name="HostUpdateRestartInMinutes" xml:space="preserve">
+    <value>O servidor será reiniciado para uma atualização em {0} minuto(s). Seu progresso será salvo.</value>
+  </data>
+  <data name="HostUpdateRestartNow" xml:space="preserve">
+    <value>O servidor está reiniciando para uma atualização agora. Seu progresso está salvo; entre novamente em alguns minutos.</value>
+  </data>
 </root>

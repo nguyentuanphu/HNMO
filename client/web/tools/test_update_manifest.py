@@ -203,6 +203,7 @@ class ValidateTests(unittest.TestCase):
         self.assertEqual(bm.platform_of('win-x64'), ('windows', 'x64'))
         self.assertEqual(bm.platform_of('osx-arm64'), ('macos', 'arm64'))
         self.assertEqual(bm.platform_of('linux-x64'), ('linux', 'x64'))
+        self.assertEqual(bm.platform_of('macos'), ('macos', 'multi'))
 
 
 @unittest.skipUnless(HAS_GIT, 'git is not installed')

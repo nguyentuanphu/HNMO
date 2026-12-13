@@ -7,6 +7,7 @@ namespace HNMO.GameLogic;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using HNMO.Persistence;
 
 /// <summary>
@@ -17,11 +18,28 @@ public static class AssetOperationCommitter
 {
     private const int OutcomeReadAttempts = 6;
 
-    /// <summary>The accounts with an operation whose outcome couldn't be read (the database was unreachable).</summary>
-    private static readonly ConcurrentDictionary<Guid, Guid> UncertainOperations = new();
+    /// <summary>The accounts with an operation whose outcome couldn't be read (the database was unreachable), and since when.</summary>
+    private static readonly ConcurrentDictionary<Guid, UncertainEntry> UncertainOperations = new();
+
+    private static long _nextGeneration;
+
+    /// <summary>Gets or sets the clock used for expiry checks (tests inject a deterministic clock).</summary>
+    internal static Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
+
+    /// <summary>Optional test hook invoked between reading and removing in <see cref="ClearUncertain"/>.</summary>
+    internal static Action? BeforeClearUncertainRemoveForTests { get; set; }
+
+    /// <summary>Optional test hook invoked between reading an expired entry and removing it in <see cref="IsUncertain(Guid, ILogger?)"/>.</summary>
+    internal static Action? BeforeExpiredRemoveForTests { get; set; }
 
     /// <summary>Gets or sets the delay between reads of a lost outcome (tests make it short).</summary>
     internal static TimeSpan OutcomeReadDelay { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Gets or sets how long an uncertain account waits at most (SF-a): its player is disconnected without a save, so the
+    /// wait only covers a relog which doesn't go through a login (it is cleared there too).
+    /// </summary>
+    internal static TimeSpan UncertainLimit { get; set; } = TimeSpan.FromMinutes(15);
 
     /// <summary>A short, stable hash of what an operation does; another payload under the same id is a conflict.</summary>
     /// <param name="payload">The payload text.</param>
@@ -31,7 +49,71 @@ public static class AssetOperationCommitter
     /// <summary>Gets a value indicating whether an operation of the account has an outcome nobody could read yet.</summary>
     /// <param name="accountId">The account.</param>
     /// <returns><c>true</c> while the account's asset operations must wait.</returns>
-    public static bool IsUncertain(Guid accountId) => UncertainOperations.ContainsKey(accountId);
+    public static bool IsUncertain(Guid accountId) => IsUncertain(accountId, null);
+
+    /// <summary>Gets a value indicating whether an operation of the account has an outcome nobody could read yet.</summary>
+    /// <param name="accountId">The account.</param>
+    /// <param name="logger">Logs the end of a wait which ran out of time; <c>null</c> logs nothing.</param>
+    /// <returns><c>true</c> while the account's asset operations must wait.</returns>
+    public static bool IsUncertain(Guid accountId, ILogger? logger)
+    {
+        while (UncertainOperations.TryGetValue(accountId, out var open))
+        {
+            if (UtcNow() - open.SinceUtc < UncertainLimit)
+            {
+                return true;
+            }
+
+            BeforeExpiredRemoveForTests?.Invoke();
+            if (UncertainOperations.TryRemove(new KeyValuePair<Guid, UncertainEntry>(accountId, open)))
+            {
+                logger?.LogError("Asset operation {Operation} of account {Account}: its outcome was still unknown after {Limit}; the account's asset operations go on (the receipts guard every give). Check the operation in the admin asset log.", open.OperationId, accountId, UncertainLimit);
+                return false;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Marks an account as waiting for an unknown outcome since the given time, without a player (tests).</summary>
+    /// <param name="accountId">The account.</param>
+    /// <param name="operationId">The operation.</param>
+    /// <param name="sinceUtc">Since when.</param>
+    internal static void SetUncertainForTests(Guid accountId, Guid operationId, DateTime sinceUtc)
+        => UncertainOperations[accountId] = new UncertainEntry(operationId, sinceUtc, Interlocked.Increment(ref _nextGeneration));
+
+    /// <summary>Lifts the wait of an account at a login: its character is loaded fresh from the database (SF-a).</summary>
+    /// <param name="accountId">The account.</param>
+    /// <param name="logger">The logger.</param>
+    public static void ClearUncertainAtLogin(Guid accountId, ILogger logger)
+    {
+        if (UncertainOperations.TryRemove(accountId, out var open))
+        {
+            logger.LogWarning("Asset operation {Operation} of account {Account}: its outcome was unknown; the account logged in again and loads from the database, so its asset operations go on.", open.OperationId, accountId);
+        }
+    }
+
+    /// <summary>Gets a value indicating whether an operation belongs to escrow or the item market (SF-b).</summary>
+    /// <param name="request">The operation.</param>
+    /// <returns><c>true</c> for escrow and market operations.</returns>
+    internal static bool IsEscrowOrMarket(AssetOperationRequest request)
+        => string.Equals(request.Source, "escrow", StringComparison.Ordinal)
+            || request.Kind.StartsWith("escrow", StringComparison.Ordinal)
+            || request.Kind.StartsWith("market", StringComparison.Ordinal);
+
+    /// <summary>
+    /// K3 SF-4 (round 9): an operation's outcome is lost. The account's asset operations wait, and the player is
+    /// disconnected without a save (<see cref="Player.DisconnectWithoutSave"/>), so its context, which may hold goods that
+    /// aren't in the database, is never written. Used by <see cref="CommitAsync"/> and by callers whose commit was
+    /// replaced (tests).
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="request">The operation.</param>
+    public static void MarkOutcomeLost(Player player, AssetOperationRequest request)
+    {
+        UncertainOperations[request.AccountId] = new UncertainEntry(request.OperationId, UtcNow(), Interlocked.Increment(ref _nextGeneration));
+        player.DisconnectWithoutSave(request.AccountId, request.OperationId);
+    }
 
     /// <summary>
     /// Reads the receipt of an operation with a context of its own (never the player's, which may be the suspect one).
@@ -58,10 +140,13 @@ public static class AssetOperationCommitter
     /// <param name="operationId">The operation whose outcome is known.</param>
     public static void ClearUncertain(Guid accountId, Guid operationId)
     {
-        if (UncertainOperations.TryGetValue(accountId, out var open) && open == operationId)
+        if (!UncertainOperations.TryGetValue(accountId, out var open) || open.OperationId != operationId)
         {
-            UncertainOperations.TryRemove(accountId, out _);
+            return;
         }
+
+        BeforeClearUncertainRemoveForTests?.Invoke();
+        UncertainOperations.TryRemove(new KeyValuePair<Guid, UncertainEntry>(accountId, open));
     }
 
     /// <summary>
@@ -80,6 +165,14 @@ public static class AssetOperationCommitter
         Func<AssetOperationRequest, ValueTask>? before = null,
         Func<AssetOperationRequest, ValueTask>? after = null)
     {
+        // SF-4 (round 9): the central gate. While an outcome of the account is unknown, or this player's context is never
+        // to be written again, nothing is committed: a commit would write the context's suspect goods with no receipt.
+        if (player.SavesDisabled || IsUncertain(request.AccountId, player.Logger))
+        {
+            player.Logger.LogWarning("Asset operation {Operation} of {Player} is refused: an earlier outcome of the account is unknown.", request.OperationId, player.Name);
+            return AssetCommitStatus.Refused;
+        }
+
         if (before is not null)
         {
             await before(request).ConfigureAwait(false);
@@ -116,6 +209,15 @@ public static class AssetOperationCommitter
                 }
 
                 // It went through: the changes are in the database, so they must not be written again.
+                if (IsEscrowOrMarket(request))
+                {
+                    // SF-b (round 9): escrow and market don't keep a context whose commit lost its answer; the player is
+                    // disconnected without a save and the next login loads what the commit wrote.
+                    player.Logger.LogWarning("Asset operation {Operation} of {Player} went through after its answer was lost; the player is disconnected without a save.", request.OperationId, player.Name);
+                    player.DisconnectWithoutSave(request.AccountId, request.OperationId);
+                    return AssetCommitStatus.Committed;
+                }
+
                 player.PersistenceContext.AcceptChangesOfCommittedOperation();
                 return AssetCommitStatus.Committed;
             }
@@ -126,8 +228,10 @@ public static class AssetOperationCommitter
             }
         }
 
-        UncertainOperations[request.AccountId] = request.OperationId;
-        player.Logger.LogError("Asset operation {Operation} of {Player}: the outcome is unknown; the account's asset operations wait until it is known.", request.OperationId, player.Name);
+        player.Logger.LogError("Asset operation {Operation} of {Player}: the outcome is unknown; the account's asset operations wait and the player is disconnected without a save.", request.OperationId, player.Name);
+        MarkOutcomeLost(player, request);
         return null;
     }
+
+    private readonly record struct UncertainEntry(Guid OperationId, DateTime SinceUtc, long Generation);
 }

@@ -324,7 +324,7 @@ public partial class Index : IDisposable
             else
             {
                 var path = HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
-                var settings = HostSettingsStore.TryLoad(path) ?? new HostSettings();
+                var settings = HostSettingsStore.LoadOrCreateStrict(path);
                 settings.TimeZoneId = value;
                 HostSettingsStore.Save(path, settings);
             }

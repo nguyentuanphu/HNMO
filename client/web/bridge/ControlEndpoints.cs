@@ -8,7 +8,9 @@ internal sealed record ControlAutoStartRequest(bool Enabled);
 
 internal sealed record ControlServiceRequest(string Action);
 
-internal sealed record ControlRestoreRequest(string FileName);
+// InstallId: the host's choice for a backup from another HNMO folder, "takeBackup" or "keepThisFolder" (none: a backup of
+// this folder; a backup from another folder is then refused with 409 installIdChoiceRequired).
+internal sealed record ControlRestoreRequest(string FileName, string? InstallId = null);
 
 internal sealed record ControlClientUpdatePublishRequest(
     string Version,
@@ -320,6 +322,10 @@ internal static class ControlEndpoints
         // The build this launcher runs (version.json when it started), kept apart from what is installed later.
         PackageBuildInfo.CaptureRunning(Path.GetFullPath(Path.Combine(contentRoot, "..")));
         var updater = new HnmoUpdater(Path.GetFullPath(Path.Combine(contentRoot, "..")), saveDir, options.WebPort, adminPort, app.Services.GetRequiredService<IHttpClientFactory>(), logger);
+
+        // The host update flow (owner, 12 Dec 2026; HostUpdateService.cs): a weekly look at the latest file, the banners and
+        // the popup, and the install by itself at the host's quiet time through this updater.
+        HostUpdateWiring.Map(app, updater, options, saveDir, HasHostToken, logger);
         app.MapGet("/api/control/update", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
@@ -537,23 +543,24 @@ internal static class ControlEndpoints
             var dumpPath = Path.Combine(saveDir, "backup-db.sql.tmp");
             try
             {
+                var dumped = false;
                 if (launcher is not null && await ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false))
                 {
-                    try
-                    {
-                        var pgDump = launcher.PostgresToolPath("pg_dump");
-                        await RunPgDumpAsync(pgDump, options.DatabasePort, options.DatabasePassword, dumpPath, ctx.RequestAborted).ConfigureAwait(false);
-                    }
-                    catch (InvalidOperationException ex)
-                    {
-                        logger.LogWarning(ex, "Skipping pg_dump during backup.");
-                    }
+                    dumped = await DumpDatabaseAsync(
+                        dumpPath,
+                        () => RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, ctx.RequestAborted),
+                        logger).ConfigureAwait(false);
+                }
+                else
+                {
+                    TryDeleteFile(dumpPath); // a stale file from a crash is no dump of now
                 }
 
                 var cfg = MaintenanceSettings.Load(saveDir);
-                var backup = ControlOperations.CreateBackupZip(saveDir, File.Exists(dumpPath) ? dumpPath : null);
+                var databaseDump = dumped && File.Exists(dumpPath); // the updater starts no update without it (SF1)
+                var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null);
                 var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
-                return Results.Ok(new { backup, summary });
+                return Results.Ok(new { backup, summary, databaseDump });
             }
             catch (Exception ex)
             {
@@ -569,7 +576,7 @@ internal static class ControlEndpoints
             }
         });
 
-        app.MapPost("/api/control/restore", async (HttpContext ctx, ControlRestoreRequest req) =>
+        app.MapGet("/api/control/backup-origin", (HttpContext ctx, string file) =>
         {
             if (!HasHostToken(ctx))
             {
@@ -578,12 +585,55 @@ internal static class ControlEndpoints
 
             try
             {
+                var origin = ControlOperations.InspectBackupOrigin(saveDir, file);
+                return Results.Ok(new { fromOtherFolder = origin.FromOtherFolder, backupHasInstallId = origin.BackupHasInstallId, thisFolderHasInstallId = origin.ThisFolderHasInstallId });
+            }
+            catch (Exception ex) when (ex is ArgumentException or FileNotFoundException or InvalidDataException or IOException)
+            {
+                return Results.BadRequest(new { message = ex.Message, messageKey = "restoreFailed" });
+            }
+        });
+
+        app.MapPost("/api/control/restore", async (HttpContext ctx, ControlRestoreRequest req) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            InstallIdChoice choice;
+            switch (req.InstallId)
+            {
+                case null or "":
+                    choice = InstallIdChoice.NotGiven;
+                    break;
+                case "takeBackup":
+                    choice = InstallIdChoice.TakeBackup;
+                    break;
+                case "keepThisFolder":
+                    choice = InstallIdChoice.KeepThisFolder;
+                    break;
+                default:
+                    return Results.BadRequest(new { message = "installId must be takeBackup or keepThisFolder.", messageKey = "installIdChoiceInvalid" });
+            }
+
+            try
+            {
+                // Asked before anything stops: a backup from another folder needs the host's choice of install id. Looked at
+                // before the restore, which may take the backup's install id (an update waiting for its save game asks; SF2).
+                var fromOtherFolder = ControlOperations.InspectBackupOrigin(saveDir, req.FileName).FromOtherFolder;
+                if (choice == InstallIdChoice.NotGiven && fromOtherFolder)
+                {
+                    return Results.Conflict(new { message = new InstallIdChoiceRequiredException().Message, messageKey = "installIdChoiceRequired", fromOtherFolder = true });
+                }
+
                 if (launcher is not null)
                 {
                     await launcher.StopGameAsync(ctx.RequestAborted).ConfigureAwait(false);
                 }
 
-                var sqlPath = ControlOperations.RestoreBackupZip(saveDir, req.FileName);
+                var sqlPath = ControlOperations.RestoreBackupZip(saveDir, req.FileName, choice);
+                logger.LogInformation("Restored {File} (install id choice: {Choice}).", req.FileName, choice);
                 SyncLiveOptionsFromSavedSettings(saveDir, options, portalOptions);
                 var dbRestored = false;
                 if (sqlPath is not null && File.Exists(sqlPath))
@@ -602,12 +652,18 @@ internal static class ControlEndpoints
                     }
                 }
 
+                if (dbRestored)
+                {
+                    // An update waiting for its save game from before takes this one only if it is that save game (SF2); then
+                    // its game server may start (nit a: marked here, so no Start runs it on the newer database before).
+                    UpdateApplier.SaveRestored(Path.GetFullPath(Path.Combine(contentRoot, "..")), req.FileName, fromOtherFolder);
+                }
+
                 return Results.Ok(new { ok = true, dbRestored, message = dbRestored ? "Backup and database restored. Start HNMO to play." : "Save files restored. Start HNMO to use the restored save." });
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Restore failed.");
-                return Results.BadRequest(new { message = ex.Message, messageKey = "restoreFailed" });
+                return RestoreFailure(ex, logger);
             }
         });
 
@@ -779,6 +835,74 @@ internal static class ControlEndpoints
                 manifest,
             });
         });
+
+        app.MapPost("/api/auto-error", async (HttpContext ctx) =>
+        {
+            if (ctx.Request.ContentLength is > 512)
+            {
+                return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            }
+
+            using var reader = new StreamReader(ctx.Request.Body, leaveOpen: true);
+            var buffer = new char[513];
+            var read = await reader.ReadBlockAsync(buffer, 0, buffer.Length).ConfigureAwait(false);
+            if (read <= 0 || read > 512)
+            {
+                return Results.BadRequest();
+            }
+
+            try
+            {
+                using var doc = JsonDocument.Parse(new string(buffer, 0, read));
+                var root = doc.RootElement;
+                if (root.ValueKind != JsonValueKind.Object)
+                {
+                    return Results.BadRequest();
+                }
+
+                var kind = root.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String ? k.GetString() : null;
+                var fingerprint = root.TryGetProperty("fingerprint", out var f) && f.ValueKind == JsonValueKind.String ? f.GetString() : null;
+                var version = root.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : string.Empty;
+                var browser = root.TryGetProperty("browser", out var b) && b.ValueKind == JsonValueKind.String ? b.GetString() : string.Empty;
+                var os = root.TryGetProperty("os", out var o) && o.ValueKind == JsonValueKind.String ? o.GetString() : string.Empty;
+                if (kind is not ("webgl" or "error" or "rejection" or "packet" or "disconnect") || string.IsNullOrWhiteSpace(fingerprint) || fingerprint.Length > 200)
+                {
+                    return Results.BadRequest();
+                }
+
+                app.Logger.LogWarning(
+                    "Web client pre-auth auto-error: kind={Kind} fingerprint={Fingerprint} version={Version} browser={Browser} os={Os}",
+                    kind,
+                    fingerprint,
+                    version,
+                    browser,
+                    os);
+                return Results.NoContent();
+            }
+            catch (JsonException)
+            {
+                return Results.BadRequest();
+            }
+        });
+    }
+
+    /// <summary>
+    /// The answer to a restore that failed. A backup that turns out to need the host's choice of install id only once the
+    /// game is stopped (it changed, or this folder lost its install id, between the check and the restore) is 409
+    /// <c>installIdChoiceRequired</c>, like the check before; anything else is 400 <c>restoreFailed</c>.
+    /// </summary>
+    /// <param name="ex">The failure.</param>
+    /// <param name="logger">The log.</param>
+    /// <returns>The answer.</returns>
+    internal static IResult RestoreFailure(Exception ex, ILogger logger)
+    {
+        if (ex is InstallIdChoiceRequiredException)
+        {
+            return Results.Conflict(new { message = ex.Message, messageKey = "installIdChoiceRequired", fromOtherFolder = true });
+        }
+
+        logger.LogError(ex, "Restore failed.");
+        return Results.BadRequest(new { message = ex.Message, messageKey = "restoreFailed" });
     }
 
     private static async Task<bool> ProbeTcpAsync(string host, int port, CancellationToken cancellationToken)
@@ -858,6 +982,38 @@ internal static class ControlEndpoints
         catch
         {
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Runs a database dump into <paramref name="dumpPath"/>: true only when it ended without error. pg_dump creates its file
+    /// before it is done, so a file that exists proves nothing (SF1): an old file goes first and a failed run's partial file is deleted.
+    /// </summary>
+    internal static async Task<bool> DumpDatabaseAsync(string dumpPath, Func<Task> run, ILogger logger)
+    {
+        TryDeleteFile(dumpPath);
+        try
+        {
+            await run().ConfigureAwait(false);
+            return File.Exists(dumpPath);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Skipping pg_dump during backup.");
+            TryDeleteFile(dumpPath);
+            return false;
+        }
+    }
+
+    internal static void TryDeleteFile(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // a file that stays is not counted as a dump: the caller goes by DumpDatabaseAsync's answer
         }
     }
 

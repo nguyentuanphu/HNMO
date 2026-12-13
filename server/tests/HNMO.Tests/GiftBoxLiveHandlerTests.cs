@@ -147,6 +147,37 @@ public class GiftBoxLiveHandlerTests
         Mock.Get(player.ViewPlugIns.GetPlugIn<IItemAppearPlugIn>()!).Verify(v => v.ItemAppearAsync(It.IsAny<Item>()), Times.Never);
     }
 
+    /// <summary>
+    /// K3 round 10 (MF-1): once a commit of the player lost its answer, a Gift Box collect never writes the player's context
+    /// (the save goes through <see cref="Player.SaveOwnContextAsync"/>). Negative control: with saves on, it saves.
+    /// </summary>
+    /// <param name="savesDisabled">The player's saves are off (as after <c>MarkOutcomeLost</c>).</param>
+    /// <returns>The test task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ACollectAfterALostAnswerWritesNothingAsync(bool savesDisabled)
+    {
+        var rows = new InMemoryHnmoPlayerStateRowBackend();
+        var (player, account, character) = await CreateLivePlayerAsync(savesDisabled ? "AnnLostOn" : "AnnLostOff").ConfigureAwait(false);
+        var letterId = Guid.NewGuid();
+        new GiftBoxDispatch(rows).Send(letterId, "host", "lost answer", [account.GetId()], "Gift", "Qua", "Body", "Noi dung", new GiftCodeReward { Zen = 1000 }, Now);
+        var saves = 0;
+        CashShopActionsTest.SaveFailingContext.Install(player, () =>
+        {
+            saves++;
+            return false;
+        });
+        if (savesDisabled)
+        {
+            player.DisableSavesForTests();
+        }
+
+        var json = await new GiftBoxGameActions(rows, new FixedTimeProvider(Now)).HandleAsync(player, new GiftBoxRequest("collect", 0, letterId, character.GetId(), "en")).ConfigureAwait(false);
+
+        Assert.That(saves, savesDisabled ? Is.Zero : Is.GreaterThan(0), "saves that reached the player's context");
+        Assert.That(json, savesDisabled ? Is.Null : Is.Not.Null, "refused: the collect stays unconfirmed and the player is disconnected");
+    }
+
     private static async ValueTask<(LiveTestPlayer Player, Account Account, Character Character)> CreateLivePlayerAsync(string login, bool cashShopOn = true)
     {
         var provider = new InMemoryPersistenceContextProvider();

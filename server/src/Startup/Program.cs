@@ -311,7 +311,7 @@ internal sealed class Program : IDisposable
 
         try
         {
-            DeveloperHub.FolderCode = FolderIdentity.CodeForSaveDirectory(saveDir);
+            (DeveloperHub.FolderCode, DeveloperHub.LegacyFolderCode) = FolderIdentity.CodesForSaveDirectory(saveDir);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -320,7 +320,7 @@ internal sealed class Program : IDisposable
         }
 
         var logger = new Serilog.Extensions.Logging.SerilogLoggerFactory(this._logger).CreateLogger(typeof(FolderSeat).FullName!);
-        FolderSeat.Configure(new FolderSeats(FolderSeats.DefaultDirectory(), DeveloperHub.MachineId, DeveloperHub.FolderCode, FolderIdentity.FolderOf(saveDir)), logger);
+        FolderSeat.Configure(new FolderSeats(FolderSeats.DefaultDirectory(), DeveloperHub.MachineId, DeveloperHub.FolderCode, FolderIdentity.FolderOf(saveDir), legacyFolderCode: DeveloperHub.LegacyFolderCode), logger);
         FolderSeat.Start();
     }
 
@@ -523,6 +523,13 @@ internal sealed class Program : IDisposable
 
         var addAdminPanel = this.IsAdminPanelEnabled(args);
         await new ConfigFileDatabaseConnectionStringProvider().InitializeAsync(default).ConfigureAwait(false);
+        if (!args.Contains("-demo"))
+        {
+            // Without the launcher's value (a host's own PostgreSQL), read the connection limit before anything connects,
+            // so that the pools fit it (DatabaseConnectionLimits).
+            using var detectionLoggerFactory = new Serilog.Extensions.Logging.SerilogLoggerFactory(this._logger);
+            await ConnectionConfigurator.DetectServerConnectionsAsync(detectionLoggerFactory.CreateLogger(typeof(ConnectionConfigurator).FullName!)).ConfigureAwait(false);
+        }
 
         var builder = WebApplication.CreateBuilder(args);
 
@@ -1081,8 +1088,10 @@ internal sealed class Program : IDisposable
             return;
         }
 
-        var builder = new Npgsql.NpgsqlConnectionStringBuilder(connectionString);
-        builder.Database = HnmoSeasonInstance.SharedDatabaseName(builder.Database ?? string.Empty);
+        // A pool of its own, smaller than the game database's (DatabaseConnectionLimits; smaller still when PostgreSQL
+        // runs with fewer connections), and the 60 s wait for a pool connection; a size or Timeout set by the host wins.
+        var builder = new Npgsql.NpgsqlConnectionStringBuilder(
+            ConnectionConfigurator.SharedDatabaseConnectionString(connectionString, ConnectionConfigurator.HostSetsPoolSize<EntityDataContext>()));
 
         // The website's login tickets, in the shared database: "Play" works for a server of either season.
         SharedLoginTicketStore.Current = new PostgresSharedLoginTicketStore(builder.ToString());
