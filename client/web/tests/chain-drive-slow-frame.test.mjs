@@ -69,10 +69,12 @@ test('swordEffect emits shockWave1 once when owner finishes GIANTSWING before li
   assert.ok(types.includes('shockWave1'), `expected shockWave1, got ${types.join(', ')}`);
   assert.ok(types.includes('wolfHeadEffect2'), `expected wolfHeadEffect2, got ${types.join(', ')}`);
   assert.ok(types.includes('damage1'), `expected damage1, got ${types.join(', ')}`);
+  assert.ok(types.includes('shockWave2'), `expected shockWave2, got ${types.join(', ')}`);
+  assert.ok(types.includes('shockWaveSpin1'), `expected shockWaveSpin1, got ${types.join(', ')}`);
 
-  // If lifeTime <= 50 already (key-6 wave already fired), leaving GIANTSWING does not emit twice.
+  // If lifeTime <= 20 already (both key-6 and key-11 waves already fired), leaving GIANTSWING does not emit twice.
   const systemAfter = makeSystem();
-  const oDone = { ...o, lifeTime: 45, live: true };
+  const oDone = { ...o, lifeTime: 20, live: true };
   assert.equal(handler.move(oDone, systemAfter), false);
   assert.equal(systemAfter.createdEffects.length, 0);
 });
