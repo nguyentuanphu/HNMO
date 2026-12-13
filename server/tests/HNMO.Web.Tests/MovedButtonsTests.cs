@@ -147,6 +147,68 @@ public sealed class MovedButtonsTests
         Assert.That(panel, Does.Contain("<a href=\"stripe\">"));
     }
 
+    /// <summary>R2: Server control is native Blazor (no iframe), restarts a single realm, and asks before restoring a backup.</summary>
+    [Test]
+    public void ServerControlIsNativeBlazorWithPerRealmRestartAndRestoreConfirmation()
+    {
+        var statusJson = """
+            {
+              "webGame": true,
+              "database": true,
+              "gameServer": true,
+              "launcherEnabled": true,
+              "isLaunching": false,
+              "autoStartEnabled": false,
+              "serviceInstalled": false,
+              "backupTotalBytes": 1048576,
+              "backups": [{"file":"backup-2026-12-14.zip","sizeBytes":1048576}],
+              "disk": {"freeMb": 20480},
+              "ports": {"web": 8080, "admin": 8095, "connectServer": 44406, "database": 5432},
+              "realmStatuses": [
+                {"season":"s6","name":"Season 6.3","enabled":true,"running":true,"webReady":true,"state":"ready"},
+                {"season":"s9","name":"Season 9","enabled":true,"running":true,"webReady":true,"state":"ready"},
+                {"season":"arena","name":"Arena","enabled":false,"running":false,"webReady":false,"state":"off"}
+              ]
+            }
+            """;
+        var handler = new RecordingHandler(statusJson);
+        using var client = new HttpClient(handler);
+        var previousUrl = ServerControl.LauncherUrlForTests;
+        var previousToken = ServerControl.HostTokenForTests;
+        try
+        {
+            ServerControl.LauncherUrlForTests = () => "http://127.0.0.1:18080";
+            ServerControl.HostTokenForTests = () => "test-host-token";
+            using var context = new BunitContext();
+            context.Services.AddSingleton(Mock.Of<IToastService>());
+            context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+
+            var page = context.Render<ServerControl>(p => p.Add(c => c.Client, client));
+            Assert.That(page.FindAll("iframe"), Is.Empty, "R2 must not use an iframe");
+            Assert.That(page.Find("#realm-status-s6").TextContent, Is.EqualTo("Ready"));
+            Assert.That(page.Find("#realm-status-s9").TextContent, Is.EqualTo("Ready"));
+            Assert.That(page.Find("#realm-status-arena").TextContent, Is.EqualTo("Off"));
+
+            page.Find("#realm-restart-s9").Click();
+            Assert.That(handler.Requests, Does.Contain("POST http://127.0.0.1:18080/api/control/realms/s9/restart"));
+            Assert.That(handler.Requests, Does.Not.Contain("POST http://127.0.0.1:18080/api/control/realms/s6/restart"));
+            Assert.That(handler.Requests, Does.Not.Contain("POST http://127.0.0.1:18080/api/control/restart"));
+
+            page.Find("#server-control-backups table button").Click();
+            Assert.That(page.FindAll("#server-control-restore-confirm"), Has.Count.EqualTo(1), "restore must ask first");
+            Assert.That(handler.Requests, Does.Not.Contain("POST http://127.0.0.1:18080/api/control/restore"));
+
+            page.Find("#server-control-restore-yes").Click();
+            Assert.That(handler.Requests, Does.Contain("POST http://127.0.0.1:18080/api/control/restore"));
+        }
+        finally
+        {
+            ServerControl.LauncherUrlForTests = previousUrl;
+            ServerControl.HostTokenForTests = previousToken;
+        }
+    }
+
     private static string FindRepositoryFile(string relativePath)
     {
         for (var directory = new DirectoryInfo(NUnit.Framework.TestContext.CurrentContext.TestDirectory); directory is not null; directory = directory.Parent)
@@ -161,13 +223,21 @@ public sealed class MovedButtonsTests
         throw new FileNotFoundException(relativePath);
     }
 
-    private sealed class RecordingHandler : HttpMessageHandler
+    private sealed class RecordingHandler(string? statusJson = null) : HttpMessageHandler
     {
         public List<string> Requests { get; } = [];
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             this.Requests.Add($"{request.Method} {request.RequestUri}");
+            if (statusJson is not null && request.Method == HttpMethod.Get && request.RequestUri?.AbsolutePath == "/api/control/status")
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(statusJson, System.Text.Encoding.UTF8, "application/json"),
+                });
+            }
+
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
         }
     }
