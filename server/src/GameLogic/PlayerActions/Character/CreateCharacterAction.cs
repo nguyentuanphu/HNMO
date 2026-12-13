@@ -119,13 +119,17 @@ public class CreateCharacterAction
             {
                 // K4: the starting items exist only now that the character is saved.
                 ItemTraceHelper.CommitPendingOrigins(character.Inventory?.Items);
+                ItemTraceHelper.CommitPendingOrigins(account.Vault?.Items);
+            }
+            else
+            {
+                DiscardCreatedCharacter(account, player, character);
+                return null;
             }
         }
         catch (Exception ex)
         {
-            ItemTraceHelper.DiscardPendingOrigins(character.Inventory?.Items);
-            account.Characters.Remove(character);
-            player.PersistenceContext.Detach(character);
+            DiscardCreatedCharacter(account, player, character);
             player.Logger.LogError(ex, "Error when trying to create character '{0}'", name);
             var message = ex.InnerException?.Message ?? ex.Message;
             if (message.Contains("IX_Character_Name") || message.Contains("23505"))
@@ -138,5 +142,13 @@ public class CreateCharacterAction
 
         player.Logger.LogDebug("Creating Character Complete.");
         return character;
+    }
+
+    private static void DiscardCreatedCharacter(Account account, Player player, DataModel.Entities.Character character)
+    {
+        ItemTraceHelper.DiscardPendingOrigins(character.Inventory?.Items);
+        ItemTraceHelper.DiscardPendingOrigins(account.Vault?.Items);
+        account.Characters.Remove(character);
+        player.PersistenceContext.Detach(character);
     }
 }

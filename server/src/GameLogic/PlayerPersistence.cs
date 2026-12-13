@@ -137,7 +137,7 @@ internal sealed class PlayerPersistence
                         cancellationToken).ConfigureAwait(false);
                     if (coordinatedSaved)
                     {
-                        ItemTraceHelper.CommitPendingOrigins(this._player.SelectedCharacter?.Inventory?.Items);
+                        this.CommitPendingItemOrigins();
                     }
 
                     return coordinatedSaved;
@@ -150,9 +150,9 @@ internal sealed class PlayerPersistence
                     saved = await this._player.PersistenceContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                     if (saved)
                     {
-                        // K4: starting items given to an older character with no inventory (Player.OnPlayerEnteredWorldAsync)
+                        // K4: starting items given to an older character with no inventory or vault (Player.OnPlayerEnteredWorldAsync)
                         // get their origin once they are saved.
-                        ItemTraceHelper.CommitPendingOrigins(this._player.SelectedCharacter?.Inventory?.Items);
+                        this.CommitPendingItemOrigins();
                     }
 
                     return saved;
@@ -166,6 +166,12 @@ internal sealed class PlayerPersistence
                 }
             },
             cancellationToken).ConfigureAwait(false);
+    }
+
+    private void CommitPendingItemOrigins()
+    {
+        ItemTraceHelper.CommitPendingOrigins(this._player.SelectedCharacter?.Inventory?.Items);
+        ItemTraceHelper.CommitPendingOrigins(this._player.Account?.Vault?.Items);
     }
 
     // A Season 9 program's coin changes go to the shared balances (Seasons.SeasonSharedAccounts); never blocks the save.
