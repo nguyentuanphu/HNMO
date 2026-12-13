@@ -152,7 +152,7 @@ def main(argv: list[str]) -> int:
     except signing.HubError as e:
         print(f'::error::write-latest-file: {e}', file=sys.stderr)
         return 5
-    except OSError as e:
+    except (OSError, ValueError) as e:
         print(f'::error::write-latest-file: {e}', file=sys.stderr)
         return 2
     print(f'latest.json written: HNMO {result["version"]} ({result["releaseDate"]}), signed with key {result["keyId"]}')
