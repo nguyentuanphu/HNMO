@@ -180,14 +180,21 @@ public static class SeasonSharedAccounts
     /// <param name="store">Coordinated canonical coin store.</param>
     /// <param name="player">Player holding the persistence lock.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns><c>true</c> if the save succeeded; <c>false</c> if refused.</returns>
-    public static async ValueTask<bool> SaveWithCoordinatedCoinsAsync(
+    /// <returns><c>true</c> if the save succeeded; <c>false</c> if refused (also when the player's saves are off).</returns>
+    internal static async ValueTask<bool> SaveWithCoordinatedCoinsAsync(
         ICoordinatedSharedCoinStore store,
         Player player,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(player);
+
+        // A commit of this player lost its answer (Player.DisconnectWithoutSave): nothing of the context is written, and no
+        // coin change goes to the shared store either.
+        if (player.SavesDisabled)
+        {
+            return false;
+        }
 
         var account = player.Account;
         if (account is null || account.IsBot || account.IsTemplate || string.IsNullOrEmpty(account.LoginName))

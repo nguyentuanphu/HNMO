@@ -397,6 +397,34 @@ Fixes on `feat/bound-lifecycle-hardening` after an independent review; each has 
 - Gremory Case: a bound item put in the case leaves a marker (`GremoryCaseService.BoundOriginKey`); the claimed item's tag keeps the original binding time, so the auto-unbind clock doesn't restart.
 - F7 window: a bound bag jewel's deposit button says "Deposit 1 (bound)" (`data-jb-deposit-bound`), free jewels of the same kind are offered first, and "Deposit all" counts the bound ones.
 
+## Facts checked 13 Dec 2026 (player context save guard, #575 follow-up)
+
+- The player's own context now refuses its saves itself. `ISaveBlockingContext` (Persistence) is implemented by `EntityFrameworkContextBase` and `InMemoryContext`, so by both player contexts.
+  - `PlayerPersistence.DisableSaves` (called by `Player.DisconnectWithoutSave` and `DisableSavesForTests`) sets `SavesDisabled` and calls `BlockSaves()` on the player's `PersistenceContext`, before any await.
+  - Once blocked, `SaveChangesAsync` returns false and `SaveChangesWithAssetOperationAsync` returns Refused, whoever calls them (a cast, an alias, a helper, a `.razor` page). The in-memory `SaveChanges()` returns false too.
+  - EF checks the block once the context's save lock is held, so a save waiting behind a running one doesn't write after the block. PostgreSQL-checked (`EscrowPostgreSqlTests.SavesWaitingForTheContextLockAreRefusedAfterTheBlockAsync`): with the context's `_lock` held, a queued `SaveChangesAsync` and a queued `SaveChangesWithAssetOperationAsync` return false / Refused once the saves are turned off before the lock is released; the Zen is unchanged and there is no receipt.
+  - The block starts at `AssetOperationCommitter.MarkOutcomeLost`, after the outcome read-back. While the read-back runs, the context isn't blocked yet; the guard then is the persistence-lock convention (`CommitAsync`'s caller holds the player's persistence lock, so no other save of the context runs meanwhile).
+  - `PlayerPersistence.DisableSaves` is atomic (`Interlocked.Exchange` on an int; of two callers only one starts the disconnect), and `SavesDisabled` is read with `Volatile.Read`. `InMemoryContext`'s blocked flag is volatile, like EF's.
+  - Contexts that don't implement it (test mocks, the `SaveFailingContext` proxy) aren't blocked; a warning is logged, and only the gates guard them.
+  - PostgreSQL-checked (`EscrowPostgreSqlTests.ABlockedPlayerContextWritesNothingAsync`): after the block, a plain save and an asset commit write nothing (Zen unchanged, no receipt row). With saves on, both write.
+- `SeasonSharedAccounts.SaveWithCoordinatedCoinsAsync` is now internal and returns false at once when `player.SavesDisabled`, before the shared coin store is reached.
+- `Player.SaveOwnContextAsync` is now internal (only GameLogic calls it).
+- `PlayerContextSaveGuardTests.ARemotePlayerHandlesPacketsThroughTheExclusiveGateAsync`: a packet raised on a `RemotePlayer`'s connection reaches no handler once its packets are dropped.
+- The source scan moved from `EscrowConsistencyTests` to `PlayerContextSaveGuardTests.ThePlayersOwnContextIsSavedOnlyThroughTheGate`. It is the second layer.
+  - It scans `.cs` and `.razor`, with comments skipped.
+  - It finds direct saves in any shape (`!`, `?.`, casts, `as`), saves through an alias (`as`, `?.`, `this.Player.PersistenceContext`, a plain assignment, `is T x`), and a `PersistenceContext` passed to a method or constructor whose body saves a context parameter.
+  - The allow-list is per method, not per file. An entry that matches nothing fails.
+  - Allowed: `Player.SaveOwnContextAsync`, `PlayerPersistence.SaveProgressAsync`, `SeasonSharedAccounts.SaveWithCoordinatedCoinsAsync`, `AssetOperationCommitter.CommitAsync`. Also, for the admin panel's own context: `ItemTable.OnCreateClickAsync` / `OnRemoveClickAsync` and `MapEditor.ImportFileSelectedAsync`.
+  - It is text-based, so it can still be fooled (a delegate, reflection, a helper two calls deep); the context block is what holds then.
+- Negative controls, each fix taken out alone:
+  - the in-memory block made a no-op or ignored: `EverySaveOfABlockedContextIsRefusedAsync(True)` fails;
+  - the EF block ignored: `ABlockedPlayerContextWritesNothingAsync(True)` fails;
+  - the `SavesDisabled` check in the coordinated-coin save removed: `TheCoordinatedCoinSaveRefusesWhenSavesAreOffAsync(True)` fails;
+  - `RemotePlayer` calling the packet handler directly: `ARemotePlayerHandlesPacketsThroughTheExclusiveGateAsync(True)` fails;
+  - the EF block checked before the context's lock instead of after it: `SavesWaitingForTheContextLockAreRefusedAfterTheBlockAsync` fails.
+- Follow-up, not fixed: a trade completed by the partner writes the blocked player's trade items through the trade context (a context of its own, not blocked). It is safe: the blocked player's packets are dropped, and Zen moves as deltas. The trade receipt doesn't check `AssetOperationCommitter.IsUncertain`.
+- `FirstRunDatabaseKeepPostgreSqlTest` now uses the server of `HNMO_TEST_POSTGRES` (skipped when it is unset) instead of a hard-coded localhost:5432, and drops and creates only a database of its own with a unique name (`hnmo_firstrun_<guid>`), dropped again at the end. Before, it recreated the database `hnmo` of whatever ran on localhost:5432.
+
 ## Facts checked 13 Dec 2026 (bound items, review round 10)
 
 - MF-1: the Gift Box collect (`GiftBoxGameActions`) and the VIP actions (`VipGameActions`: pending coins, purchase, daily) saved the player's own context directly, outside the gate. After `SavesDisabled` was set, they could still write the suspect context (the reviewer's probe: 19 of 20 runs).
@@ -407,7 +435,7 @@ Fixes on `feat/bound-lifecycle-hardening` after an independent review; each has 
     - `AssetOperationCommitter.CommitAsync` (central gate);
     - `GiftBoxGameActions` and `VipGameActions` (now through the gate).
   - Every other `SaveChangesAsync` in GameLogic saves a context of its own (trade and player store item contexts, letters, dropped items, mission coins, gift codes, Gremory, event rewards, combining leftovers, VIP daily, castle siege, Gens, mini games, chat). The website Gift Box/VIP controllers save their own contexts, and the admin `ItemTable` saves the panel's context.
-  - `EscrowConsistencyTests.ThePlayersOwnContextIsSavedOnlyThroughTheGate` fails on a new direct save of `PersistenceContext` (or of a local alias of it) outside these files.
+  - (Moved and hardened, see "player context save guard".) `EscrowConsistencyTests.ThePlayersOwnContextIsSavedOnlyThroughTheGate` fails on a new direct save of `PersistenceContext` (or of a local alias of it) outside these files.
 - SF-1: `Player.HandlePacketExclusiveAsync` drops a packet when `IsDroppingPackets` is set (the same flag as `SavesDisabled`). It checks before taking the persistence lock and again once the lock is held. `DisconnectWithoutSave` sets the flag before any await, and `RemotePlayer` handles packets through it.
 - The disconnect message is the `PlayerMessage` resource `DatabaseInterruptedLogInAgain` (EN, VI).
 - Escrow calls `MarkOutcomeLost` itself only for a replaced commit (tests); `CommitAsync` does it otherwise. The BOM added to `AssetOperationCommitter.cs` in round 9 is removed.
