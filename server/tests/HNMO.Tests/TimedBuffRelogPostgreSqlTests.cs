@@ -345,6 +345,114 @@ internal class TimedBuffRelogPostgreSqlTests
         Assert.That((await this.ReadRowsAsync(login).ConfigureAwait(false)).Single().ExpiresAtUtc.AsUtc(), Is.EqualTo(end).Within(TimeSpan.FromSeconds(5)), "and saved again unchanged");
     }
 
+    /// <summary>
+    /// Food buffs (e.g. Cherry Blossom Wine) survive logout with remaining duration, and compatible categories
+    /// (food buff, seal, elixir) coexist while same-category replacement only replaces its own category.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task FoodBuffsSurviveLogoutAndEnforceCategoryExclusivityAsync()
+    {
+        const string login = "test10";
+        await this.EnsureAccountAsync(login).ConfigureAwait(false);
+        var player = await EnterAsync(this.CreateGameContext(this._contextProvider), login).ConfigureAwait(false);
+        await this.ConsumeAsync(player, 14, 85).ConfigureAwait(false); // Cherry Blossom Wine
+        await this.ConsumeAsync(player, 13, 43).ConfigureAwait(false); // Seal of Ascension
+        await this.ConsumeAsync(player, 14, 78).ConfigureAwait(false); // Elixir of Strength
+        await player.RemoveFromGameAsync().ConfigureAwait(false);
+
+        var rowsAfterFirstRelog = await this.ReadRowsAsync(login).ConfigureAwait(false);
+        Assert.That(rowsAfterFirstRelog, Has.Count.EqualTo(3), "food buff, seal, and elixir all survive logout");
+
+        var again = await EnterAsync(this.CreateGameContext(new PersistenceContextProvider(new NullLoggerFactory(), null)), login).ConfigureAwait(false);
+        Assert.That(again.MagicEffectList.ContainsEffect((short)MagicEffectNumber.CherryBlossomWine), Is.True);
+        Assert.That(again.MagicEffectList.ContainsEffect((short)MagicEffectNumber.SealAscension), Is.True);
+        Assert.That(again.MagicEffectList.ContainsEffect((short)MagicEffectNumber.ElixirOfStrength), Is.True);
+
+        // Replacing Seal of Ascension with Seal of Wealth must keep Cherry Blossom Wine and Elixir of Strength.
+        await this.ConsumeAsync(again, 13, 44).ConfigureAwait(false);
+        await again.RemoveFromGameAsync().ConfigureAwait(false);
+
+        var rowsAfterReplace = await this.ReadRowsAsync(login).ConfigureAwait(false);
+        Assert.That(rowsAfterReplace, Has.Count.EqualTo(3));
+        Assert.That(rowsAfterReplace.Select(r => r.EffectNumber), Is.EquivalentTo(new[]
+        {
+            (short)MagicEffectNumber.CherryBlossomWine,
+            (short)MagicEffectNumber.SealWealth,
+            (short)MagicEffectNumber.ElixirOfStrength,
+        }));
+    }
+
+    /// <summary>
+    /// A crash/failed save after consuming a replacement seal leaves PostgreSQL with the pre-consume item and
+    /// pre-consume buff state (no item lost without buff, no free buff).
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task FailedSaveAfterConsumeLeavesItemAndPriorBuffConsistentOnRelogAsync()
+    {
+        const string login = "test11";
+        await this.EnsureAccountAsync(login).ConfigureAwait(false);
+        var player = await EnterAsync(this.CreateGameContext(this._contextProvider), login).ConfigureAwait(false);
+        await this.ConsumeAsync(player, 13, 43).ConfigureAwait(false); // Seal of Ascension
+        var wealthDef = player.GameContext.Configuration.Items.First(i => i.Group == 13 && i.Number == 44);
+        var wealthItem = player.PersistenceContext.CreateNew<Item>();
+        wealthItem.Definition = wealthDef;
+        wealthItem.Durability = 1;
+        var slot = player.Inventory!.CheckInvSpace(wealthItem) ?? throw new InvalidOperationException("no free slot");
+        await player.Inventory.AddItemAsync(slot, wealthItem).ConfigureAwait(false);
+        Assert.That(await player.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+        // Simulate crash/failed commit before SaveChangesAsync completes.
+        K4Trace.SaveNotDoneContext.Install(player, () => true);
+        await new ItemConsumeAction().HandleConsumeRequestAsync(player, slot, slot, FruitUsage.Undefined).ConfigureAwait(false);
+        Assert.That(await player.SaveProgressAsync().ConfigureAwait(false), Is.False);
+
+        // Relog from a fresh context: PostgreSQL still has Seal of Ascension and the unconsumed Seal of Wealth item.
+        var fresh = await EnterAsync(this.CreateGameContext(new PersistenceContextProvider(new NullLoggerFactory(), null)), login).ConfigureAwait(false);
+        Assert.That(fresh.MagicEffectList.ContainsEffect((short)MagicEffectNumber.SealAscension), Is.True);
+        Assert.That(fresh.MagicEffectList.ContainsEffect((short)MagicEffectNumber.SealWealth), Is.False);
+        Assert.That(fresh.Inventory!.Items.Any(i => i.Definition?.Group == 13 && i.Definition?.Number == 44), Is.True);
+        var rows = await this.ReadRowsAsync(login).ConfigureAwait(false);
+        Assert.That(rows.Select(r => r.EffectNumber), Is.EqualTo(new[] { (short)MagicEffectNumber.SealAscension }));
+    }
+
+    /// <summary>
+    /// When a second session replaces a persisted buff and commits, a stale first session saving/logging out
+    /// cannot overwrite the newer committed buff state in PostgreSQL.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task StaleSessionDoesNotOverwriteNewerCommittedBuffAsync()
+    {
+        const string login = "test12";
+        await this.EnsureAccountAsync(login).ConfigureAwait(false);
+        var initial = await EnterAsync(this.CreateGameContext(this._contextProvider), login).ConfigureAwait(false);
+        await this.ConsumeAsync(initial, 13, 43).ConfigureAwait(false); // Seal of Ascension
+        await initial.RemoveFromGameAsync().ConfigureAwait(false);
+
+        var staleSession = await EnterAsync(this.CreateGameContext(this._contextProvider), login).ConfigureAwait(false);
+        var newerSession = await EnterAsync(this.CreateGameContext(new PersistenceContextProvider(new NullLoggerFactory(), null)), login).ConfigureAwait(false);
+
+        // Newer session replaces Seal of Ascension with Seal of Wealth and commits.
+        await this.ConsumeAsync(newerSession, 13, 44).ConfigureAwait(false);
+        await newerSession.RemoveFromGameAsync().ConfigureAwait(false);
+
+        // Stale session (still holding deleted Seal of Ascension row) tries to save/logout:
+        // EF concurrency / row state must prevent it from erasing Seal of Wealth.
+        try
+        {
+            await staleSession.RemoveFromGameAsync().ConfigureAwait(false);
+        }
+        catch
+        {
+            // Expected if EF throws DbUpdateConcurrencyException on the deleted row.
+        }
+
+        var rows = await this.ReadRowsAsync(login).ConfigureAwait(false);
+        Assert.That(rows.Select(r => r.EffectNumber), Is.EqualTo(new[] { (short)MagicEffectNumber.SealWealth }));
+    }
+
     // The middle of the first occurrence of the next repeated local hour (the clocks go back) within two years, as UTC.
     private static DateTime? FirstOccurrenceInARepeatedHour(TimeZoneInfo zone, DateTime utcNow)
     {
@@ -394,6 +502,41 @@ internal class TimedBuffRelogPostgreSqlTests
         using var context = this._contextProvider.CreateNewPlayerContext(this._configuration);
         var account = await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false);
         return account!.Characters.OrderBy(c => c.CharacterSlot).First().TimedEffects.ToList();
+    }
+
+    private async Task EnsureAccountAsync(string login)
+    {
+        using var context = this._contextProvider.CreateNewPlayerContext(this._configuration);
+        if (await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false) is not null)
+        {
+            return;
+        }
+
+        var template = await context.GetAccountByLoginNameAsync("test0").ConfigureAwait(false)
+            ?? throw new InvalidOperationException("Expected seeded test0 account.");
+        var templateCharacter = template.Characters.OrderBy(c => c.CharacterSlot).First();
+        var account = context.CreateNew<Account>();
+        account.LoginName = login;
+        account.PasswordHash = template.PasswordHash;
+        account.State = template.State;
+        account.Vault = context.CreateNew<ItemStorage>();
+
+        var character = context.CreateNew<Character>();
+        character.Name = login;
+        character.CharacterSlot = 0;
+        character.CharacterClass = templateCharacter.CharacterClass;
+        character.CurrentMap = templateCharacter.CurrentMap;
+        character.PositionX = templateCharacter.PositionX;
+        character.PositionY = templateCharacter.PositionY;
+        character.Inventory = context.CreateNew<ItemStorage>();
+        foreach (var stat in templateCharacter.Attributes)
+        {
+            var copy = context.CreateNew<StatAttribute>(stat.Definition, stat.Value);
+            character.Attributes.Add(copy);
+        }
+
+        account.Characters.Add(character);
+        await context.SaveChangesAsync().ConfigureAwait(false);
     }
 
     private static async Task<Player> EnterAsync(IGameContext gameContext, string login)
