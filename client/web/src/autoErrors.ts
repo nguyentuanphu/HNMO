@@ -191,6 +191,11 @@ export function reportAutoError(kind: AutoErrorKind, _message: string, stack = '
   return true;
 }
 
+/** Installs a fallback sender before game-server authentication (e.g. for WebGL startup failure). */
+export function setPreAuthAutoErrorSender(send: Sender | null): void {
+  sender = send;
+}
+
 /** Installs a sender after authentication, then drains the matching queue until sending fails. */
 export function setAutoErrorSender(send: Sender, scope: string | null): () => void {
   const key = scope ? PENDING_PREFIX + scope : null;

@@ -8,6 +8,7 @@ import {
   RELOAD_STORAGE_KEY,
   webglUnavailableText,
 } from '../public/js/webglGuard.js';
+import { reportAutoError, setPreAuthAutoErrorSender } from '../public/js/autoErrors.js';
 
 function fakeStorage() {
   const map = new Map();
@@ -62,4 +63,24 @@ test('canAutoReload enforces at most one automatic reload per minute', () => {
   assert.equal(canAutoReload(storage, 1_000_000 + 5_000), false);
   assert.equal(canAutoReload(storage, 1_000_000 + RELOAD_COOLDOWN_MS - 1), false);
   assert.equal(canAutoReload(storage, 1_000_000 + RELOAD_COOLDOWN_MS), true);
+});
+
+test('setPreAuthAutoErrorSender emits WebGL startup report once without game server connection', () => {
+  const originalNav = globalThis.navigator;
+  Object.defineProperty(globalThis, 'navigator', {
+    value: { userAgent: 'Chrome/130.0 Windows' },
+    configurable: true,
+  });
+  try {
+    const sent = [];
+    setPreAuthAutoErrorSender((json) => sent.push(JSON.parse(json)));
+    assert.equal(reportAutoError('webgl', 'WebGL unavailable', '', 'main.js', 396), true);
+    assert.equal(reportAutoError('webgl', 'WebGL unavailable', '', 'main.js', 396), false);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].kind, 'webgl');
+    assert.equal(sent[0].fingerprint, 'webgl|main.js|396');
+  } finally {
+    setPreAuthAutoErrorSender(null);
+    Object.defineProperty(globalThis, 'navigator', { value: originalNav, configurable: true });
+  }
 });

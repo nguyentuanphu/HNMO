@@ -57,7 +57,7 @@ import { MarriageWindow } from './ui/marriageWindow.js';
 import { MarketWindow } from './ui/marketWindow.js';
 import { ArenaWindow, savedArenaHome, type ArenaHome, type ArenaRealm } from './ui/arenaWindow.js';
 import { BugReportWindow, installErrorLog, isBugReportShortcut } from './ui/bugReportWindow.js';
-import { autoErrorScope, installAutoErrorReports, reportAutoError, setAutoErrorSender } from './autoErrors.js';
+import { autoErrorScope, installAutoErrorReports, reportAutoError, setAutoErrorSender, setPreAuthAutoErrorSender } from './autoErrors.js';
 import { createWebGLRenderer, handleWebGLContextLost, showWebGLUnavailable } from './webglGuard.js';
 import { EscrowWindow } from './ui/escrowWindow.js';
 import { VaultPages } from './ui/vaultPages.js';
@@ -411,6 +411,14 @@ const escapeHtml = (text: unknown): string => String(text).replace(/[&<>"']/g, (
 
 installErrorLog();
 installAutoErrorReports(() => handleWebGLContextLost({ language: currentLanguage }));
+setPreAuthAutoErrorSender((json) => {
+  void fetch('/api/auto-error', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: json,
+    keepalive: true,
+  }).catch(() => undefined);
+});
 const renderer = createWebGLRenderer(ui.canvas, () => new THREE.WebGLRenderer({ canvas: ui.canvas, antialias: true }));
 if (!renderer) {
   reportAutoError('webgl', 'WebGL unavailable', '', 'main.js', 396);

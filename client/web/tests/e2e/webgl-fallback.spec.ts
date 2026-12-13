@@ -4,6 +4,12 @@ test('shows clear EN/VI message with no uncaught error when WebGL is unavailable
   const pageErrors: string[] = [];
   page.on('pageerror', (err) => pageErrors.push(err.message));
 
+  const autoErrorPayloads: Record<string, unknown>[] = [];
+  await page.route('**/api/auto-error', async (route) => {
+    autoErrorPayloads.push(route.request().postDataJSON() as Record<string, unknown>);
+    await route.continue();
+  });
+
   await page.addInitScript(() => {
     const orig = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...args: unknown[]) {
@@ -30,6 +36,8 @@ test('shows clear EN/VI message with no uncaught error when WebGL is unavailable
   await expect(card).toContainText('Thử thiết bị khác');
 
   expect(pageErrors).toEqual([]);
+  await expect.poll(() => autoErrorPayloads.length).toBe(1);
+  expect(autoErrorPayloads[0]?.kind).toBe('webgl');
 });
 
 test('shows context-loss message and does not loop reload more than once per minute', async ({ page }) => {
