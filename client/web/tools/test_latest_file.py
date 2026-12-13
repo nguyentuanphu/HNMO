@@ -157,6 +157,54 @@ class SignTests(unittest.TestCase):
         data = (self.tmp / 'out' / 'latest.json').read_bytes()
         self.assertEqual(calls, [('tag', '1.0.6'), ('latest', signing.LATEST_SIGN_DOMAIN + data)])
 
+    def test_the_real_remote_signer_sends_kind_latest_to_a_loopback_hub(self):
+        # Drives the real RemoteSigner (no fake class): the kind check, the request body and the answer check.
+        import base64, hashlib, hmac, http.server, threading
+        key_file = str(self.key)
+        pub = self.pub.read_bytes()
+        seen = []
+
+        class Hub(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                payload = base64.b64decode(body['payload'])
+                message = '\n'.join(('release-sign', body['tag'], body['kind'], hashlib.sha256(payload).hexdigest(), body['timestamp']))
+                good = hmac.compare_digest(hmac.new(b'test-publish-key', message.encode(), hashlib.sha256).hexdigest(), body['signature'])
+                seen.append((body['kind'], body['tag'], payload, good))
+                with signing.SigningKey({'HNMO_SIGNING_KEY_FILE': key_file}) as k:
+                    sig = k.sign(payload)
+                answer = json.dumps({'keyId': signing.key_id(pub), 'signature': base64.b64encode(sig).decode()}).encode()
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(answer)))
+                self.end_headers()
+                self.wfile.write(answer)
+
+        server = http.server.HTTPServer(('127.0.0.1', 0), Hub)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        env = dict(self.env, HUB_URL=f'http://127.0.0.1:{server.server_port}', RELEASE_PUBLISH_KEY='test-publish-key')
+        saved = (latest._signing, signing.remote_public_key)
+        latest._signing = lambda: signing
+        signing.remote_public_key = lambda official, trusted: pub
+        try:
+            code, out = run_main(['--version', '1.0.6', '--release-date', '2026-12-14', '--notes', str(self.tmp / 'notes.json'),
+                                  '--out', str(self.tmp / 'out'), '--remote-signer'], env)
+        finally:
+            latest._signing, signing.remote_public_key = saved
+            server.shutdown()
+            server.server_close()
+        self.assertEqual(code, 0, out)
+        data = (self.tmp / 'out' / 'latest.json').read_bytes()
+        self.assertEqual(seen, [('latest', '1.0.6', signing.LATEST_SIGN_DOMAIN + data, True)])
+        # Negative control: an unknown kind is still refused before any request.
+        with self.assertRaises(ValueError):
+            signing.RemoteSigner(env, '1.0.6', pub).sign('bogus', b'x')
+        self.assertEqual(len(seen), 1)
+
     def test_the_signature_covers_the_prefix_and_never_crosses_kinds(self):
         self.assertEqual(self.write()[0], 0)
         data = (self.tmp / 'out' / 'latest.json').read_bytes()
