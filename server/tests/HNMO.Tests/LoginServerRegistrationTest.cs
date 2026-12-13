@@ -104,6 +104,25 @@ public class LoginServerRegistrationTest
         Assert.That(player.ReleaseLoginServerRegistration(), Is.Null);
     }
 
+    /// <summary>
+    /// Tests that an orphaned registration on the same game server (no live player and no active offline player)
+    /// is automatically released on the next login attempt (J7 stale login cleanup).
+    /// </summary>
+    [Test]
+    public async ValueTask StaleRegistrationOnSameServerIsReleasedOnNextLoginAsync()
+    {
+        var loginServer = new HNMO.LoginServer.LoginServer();
+        var gameContext = await this.CreateGameServerContextAsync(loginServer).ConfigureAwait(false);
+        Assert.That(await loginServer.TryLoginAsync(LoginName, gameContext.Id).ConfigureAwait(false), Is.True);
+
+        var player = new LoginTestPlayer(gameContext);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+        await new LoginAction().LoginAsync(player, LoginName, Password).ConfigureAwait(false);
+
+        Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.Authenticated));
+        Assert.That(player.ReleaseLoginServerRegistration(), Is.EqualTo(LoginName));
+    }
+
     private async ValueTask<GameServerContext> CreateGameServerContextAsync(ILoginServer loginServer)
     {
         var persistenceContextProvider = new InMemoryPersistenceContextProvider();

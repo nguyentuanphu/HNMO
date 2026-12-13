@@ -21,24 +21,34 @@ function makeWorker({ online = true, responses = {} } = {}) {
     clone() { return new FakeResponse(this.body, { status: this.status, headers: this.headers }); }
     static error() { const r = new FakeResponse('', { status: 0 }); r.type = 'error'; return r; }
   }
+  const events = [];
   const caches = {
     async open(name) {
       if (!stores.has(name)) stores.set(name, new Map());
       const store = stores.get(name);
-      return { async put(request, response) { store.set(key(request), response); }, async addAll() {} };
+      return {
+        async put(request, response) { store.set(key(request), response); },
+        async addAll(urls) {
+          for (const u of urls) store.set(key(u), new FakeResponse(`shell ${u}`));
+          events.push('cache.addAll');
+        },
+      };
     },
     async match(request) {
       for (const store of stores.values()) if (store.has(key(request))) return store.get(key(request));
       return undefined;
     },
     async keys() { return [...stores.keys()]; },
-    async delete(name) { return stores.delete(name); },
+    async delete(name) {
+      events.push(`cache.delete:${name}`);
+      return stores.delete(name);
+    },
   };
   const self = {
     location: { origin: 'https://game.test' },
     addEventListener: (type, fn) => { listeners[type] = fn; },
-    skipWaiting() {},
-    clients: { claim() {} },
+    async skipWaiting() { events.push('skipWaiting'); },
+    clients: { async claim() { events.push('clients.claim'); } },
   };
   const context = {
     self, caches, Response: FakeResponse, URL, Promise,
@@ -58,7 +68,7 @@ function makeWorker({ online = true, responses = {} } = {}) {
     listeners.fetch({ request: req, respondWith: (value) => { reply = value; } });
     return reply === null ? null : await reply;
   };
-  return { sw: self.__hnmoSw, listeners, stores, fetches, state, request, dispatch, FakeResponse, caches };
+  return { sw: self.__hnmoSw, listeners, stores, fetches, events, state, request, dispatch, FakeResponse, caches };
 }
 
 const navigate = (w, pathname = '/') => w.request(pathname, { mode: 'navigate', destination: 'document' });
@@ -140,4 +150,19 @@ test('activating deletes only HNMO shell caches of other versions', async () => 
   assert.deepEqual((await w.caches.keys()).sort(), ['hnmo-data', 'other-app-cache', w.sw.CACHE_NAME, 'workbox-precache'].sort());
   assert.equal(w.sw.isOwnShellCache('hnmo-shell-v9'), true);
   assert.equal(w.sw.isOwnShellCache('x-hnmo-shell-'), false);
+});
+
+test('install caches shell before skipWaiting and activate deletes old caches before clients.claim inside waitUntil', async () => {
+  const w = makeWorker();
+  await w.caches.open('hnmo-shell-v1');
+
+  let installDone;
+  w.listeners.install({ waitUntil: (promise) => { installDone = promise; } });
+  await installDone;
+
+  let activateDone;
+  w.listeners.activate({ waitUntil: (promise) => { activateDone = promise; } });
+  await activateDone;
+
+  assert.deepEqual(w.events, ['cache.addAll', 'skipWaiting', 'cache.delete:hnmo-shell-v1', 'clients.claim']);
 });
