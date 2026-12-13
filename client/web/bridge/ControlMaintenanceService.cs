@@ -69,20 +69,20 @@ internal sealed class ControlMaintenanceService(
             var dumpPath = Path.Combine(saveDir, "auto-backup-db.sql.tmp");
             try
             {
+                var dumped = false;
                 if (launcher is not null)
                 {
-                    try
-                    {
-                        var pgDump = launcher.PostgresToolPath("pg_dump");
-                        await ControlEndpoints.RunPgDumpAsync(pgDump, options.DatabasePort, options.DatabasePassword, dumpPath, cancellationToken).ConfigureAwait(false);
-                    }
-                    catch (Exception ex)
-                    {
-                        logger.LogWarning(ex, "Skipping pg_dump during scheduled backup.");
-                    }
+                    dumped = await ControlEndpoints.DumpDatabaseAsync(
+                        dumpPath,
+                        () => ControlEndpoints.RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, cancellationToken),
+                        logger).ConfigureAwait(false);
+                }
+                else
+                {
+                    ControlEndpoints.TryDeleteFile(dumpPath);
                 }
 
-                createdBackup = ControlOperations.CreateBackupZip(saveDir, File.Exists(dumpPath) ? dumpPath : null, now);
+                createdBackup = ControlOperations.CreateBackupZip(saveDir, dumped && File.Exists(dumpPath) ? dumpPath : null, now);
                 this._lastBackupSydneyDay = todaySydney;
                 this.LastAutoBackupSydney = sydneyStr;
             }

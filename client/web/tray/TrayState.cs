@@ -95,6 +95,17 @@ public static class TrayState
 
     public static string LogUrl(int adminPort) => $"http://localhost:{adminPort}/server-log";
 
+    /// <summary>The launcher's exit code when it stops because it couldn't go back from an update by itself (UpdateApplier.RollBackStoppedExitCode).</summary>
+    public const int UpdateRollBackStoppedExitCode = 75;
+
+    /// <summary>The question the tray asks when HNMO stopped by itself, and the log it offers to open.</summary>
+    /// <param name="exitCode">The launcher's exit code.</param>
+    /// <param name="culture">The language (the current one by default).</param>
+    /// <returns>The text and the log file's name in save/logs.</returns>
+    public static (string Text, string LogFile) StoppedMessage(int exitCode, CultureInfo? culture = null) => exitCode == UpdateRollBackStoppedExitCode
+        ? (L("HNMO couldn't go back from an update by itself, so it doesn't start. Open the update log to see what to do?", "HNMO không tự quay lại được phiên bản trước bản cập nhật nên không khởi động. Mở nhật ký cập nhật để xem cách xử lý?", culture), "update.log")
+        : (L($"HNMO stopped by itself (code {exitCode}). Open the log to see why?", $"HNMO tự dừng (mã {exitCode}). Mở nhật ký để xem lý do?", culture), "launcher.log");
+
     public static string SingleInstanceKey(string rootDir)
     {
         var normalized = Path.GetFullPath(rootDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).ToLowerInvariant();

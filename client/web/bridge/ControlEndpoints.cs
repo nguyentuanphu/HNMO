@@ -539,23 +539,24 @@ internal static class ControlEndpoints
             var dumpPath = Path.Combine(saveDir, "backup-db.sql.tmp");
             try
             {
+                var dumped = false;
                 if (launcher is not null && await ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false))
                 {
-                    try
-                    {
-                        var pgDump = launcher.PostgresToolPath("pg_dump");
-                        await RunPgDumpAsync(pgDump, options.DatabasePort, options.DatabasePassword, dumpPath, ctx.RequestAborted).ConfigureAwait(false);
-                    }
-                    catch (InvalidOperationException ex)
-                    {
-                        logger.LogWarning(ex, "Skipping pg_dump during backup.");
-                    }
+                    dumped = await DumpDatabaseAsync(
+                        dumpPath,
+                        () => RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, ctx.RequestAborted),
+                        logger).ConfigureAwait(false);
+                }
+                else
+                {
+                    TryDeleteFile(dumpPath); // a stale file from a crash is no dump of now
                 }
 
                 var cfg = MaintenanceSettings.Load(saveDir);
-                var backup = ControlOperations.CreateBackupZip(saveDir, File.Exists(dumpPath) ? dumpPath : null);
+                var databaseDump = dumped && File.Exists(dumpPath); // the updater starts no update without it (SF1)
+                var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null);
                 var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
-                return Results.Ok(new { backup, summary });
+                return Results.Ok(new { backup, summary, databaseDump });
             }
             catch (Exception ex)
             {
@@ -614,8 +615,10 @@ internal static class ControlEndpoints
 
             try
             {
-                // Asked before anything stops: a backup from another folder needs the host's choice of install id.
-                if (choice == InstallIdChoice.NotGiven && ControlOperations.InspectBackupOrigin(saveDir, req.FileName).FromOtherFolder)
+                // Asked before anything stops: a backup from another folder needs the host's choice of install id. Looked at
+                // before the restore, which may take the backup's install id (an update waiting for its save game asks; SF2).
+                var fromOtherFolder = ControlOperations.InspectBackupOrigin(saveDir, req.FileName).FromOtherFolder;
+                if (choice == InstallIdChoice.NotGiven && fromOtherFolder)
                 {
                     return Results.Conflict(new { message = new InstallIdChoiceRequiredException().Message, messageKey = "installIdChoiceRequired", fromOtherFolder = true });
                 }
@@ -643,6 +646,13 @@ internal static class ControlEndpoints
                     {
                         File.Delete(sqlPath);
                     }
+                }
+
+                if (dbRestored)
+                {
+                    // An update waiting for its save game from before takes this one only if it is that save game (SF2); then
+                    // its game server may start (nit a: marked here, so no Start runs it on the newer database before).
+                    UpdateApplier.SaveRestored(Path.GetFullPath(Path.Combine(contentRoot, "..")), req.FileName, fromOtherFolder);
                 }
 
                 return Results.Ok(new { ok = true, dbRestored, message = dbRestored ? "Backup and database restored. Start HNMO to play." : "Save files restored. Start HNMO to use the restored save." });
@@ -919,6 +929,38 @@ internal static class ControlEndpoints
         catch
         {
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Runs a database dump into <paramref name="dumpPath"/>: true only when it ended without error. pg_dump creates its file
+    /// before it is done, so a file that exists proves nothing (SF1): an old file goes first and a failed run's partial file is deleted.
+    /// </summary>
+    internal static async Task<bool> DumpDatabaseAsync(string dumpPath, Func<Task> run, ILogger logger)
+    {
+        TryDeleteFile(dumpPath);
+        try
+        {
+            await run().ConfigureAwait(false);
+            return File.Exists(dumpPath);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Skipping pg_dump during backup.");
+            TryDeleteFile(dumpPath);
+            return false;
+        }
+    }
+
+    internal static void TryDeleteFile(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // a file that stays is not counted as a dump: the caller goes by DumpDatabaseAsync's answer
         }
     }
 

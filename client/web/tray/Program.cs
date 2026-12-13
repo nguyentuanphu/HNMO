@@ -267,9 +267,10 @@ internal sealed class TrayAppContext : ApplicationContext
                 this._pollTimer.Stop();
                 if (failed)
                 {
-                    var logFile = Path.Combine(this._rootDir, "save", "logs", "launcher.log");
+                    var (text, logName) = TrayState.StoppedMessage(proc.ExitCode);
+                    var logFile = Path.Combine(this._rootDir, "save", "logs", logName);
                     var answer = MessageBox.Show(
-                        TrayState.L($"HNMO stopped by itself (code {proc.ExitCode}). Open the log to see why?", $"HNMO tự dừng (mã {proc.ExitCode}). Mở nhật ký để xem lý do?"),
+                        text,
                         "HNMO",
                         MessageBoxButtons.YesNo,
                         MessageBoxIcon.Warning);

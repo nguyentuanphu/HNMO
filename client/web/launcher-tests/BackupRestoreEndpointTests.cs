@@ -136,7 +136,9 @@ public class BackupRestoreEndpointTests
             using var host = new HttpClient();
             host.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, Secret);
 
-            Assert.That(await UpdateApplier.PostRollbackRestoreAsync(host, port, backup.FileName), Is.True);
+            // SF1: this backup holds no database dump (no database here), so the endpoint answers dbRestored false: the files
+            // and the install id come back, but it is no way back for the updater.
+            Assert.That(await UpdateApplier.PostRollbackRestoreAsync(host, port, backup.FileName), Is.False);
             Assert.That(FolderIdentity.ReadInstallId(save), Is.EqualTo(ThisInstallId), "the folder's own id is back");
             Assert.That(File.ReadAllText(Path.Combine(save, "hnmo-state.json")), Is.EqualTo("{\"before\":\"update\"}"));
         }
@@ -144,6 +146,37 @@ public class BackupRestoreEndpointTests
         {
             await app.StopAsync();
             try { Directory.Delete(root, true); } catch (IOException) { }
+        }
+    }
+
+    /// <summary>
+    /// SF1 (review): pg_dump creates its file before it ends. A run that fails after writing, or an old file from a crash with the
+    /// database down, must not count as a dump.
+    /// </summary>
+    [Test]
+    public async Task AFailedOrMissingDumpIsNoDatabaseDumpAsync()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "hnmo-dump-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var dump = Path.Combine(dir, "backup-db.sql.tmp");
+        try
+        {
+            Assert.That(await ControlEndpoints.DumpDatabaseAsync(dump, async () => { await File.WriteAllTextAsync(dump, "partial"); throw new InvalidOperationException("pg_dump failed: exit 1"); }, NullLogger.Instance), Is.False);
+            Assert.That(File.Exists(dump), Is.False, "the partial file is deleted");
+
+            File.WriteAllText(dump, "old dump from a crash");
+            Assert.That(await ControlEndpoints.DumpDatabaseAsync(dump, () => throw new InvalidOperationException("the database is down"), NullLogger.Instance), Is.False);
+            Assert.That(File.Exists(dump), Is.False, "the stale file is gone");
+
+            File.WriteAllText(dump, "old dump from a crash");
+            Assert.That(await ControlEndpoints.DumpDatabaseAsync(dump, () => Task.CompletedTask, NullLogger.Instance), Is.False, "a run that wrote nothing: the old file is not its dump");
+
+            Assert.That(await ControlEndpoints.DumpDatabaseAsync(dump, () => File.WriteAllTextAsync(dump, "complete"), NullLogger.Instance), Is.True);
+            Assert.That(File.ReadAllText(dump), Is.EqualTo("complete"));
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch (IOException) { }
         }
     }
 
