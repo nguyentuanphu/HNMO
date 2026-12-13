@@ -1,4 +1,5 @@
 @using System.Globalization
+@using Microsoft.AspNetCore.Authorization
 @using Microsoft.Extensions.DependencyInjection
 @using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
 @using HNMO.Web.AdminPanel.Properties
@@ -19,6 +20,7 @@
     private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
 
     private bool _isTwoFactorSetupPending;
+    private bool _isAdministrator;
 
     private AdminNavigationPreferences? _prefs;
 
@@ -40,6 +42,25 @@
     {
         await base.OnParametersSetAsync();
         this._isTwoFactorSetupPending = await this.IsTwoFactorSetupPendingAsync();
+        this._isAdministrator = await this.IsAdministratorAsync();
+    }
+
+    private async Task<bool> IsAdministratorAsync()
+    {
+        if (this.AuthenticationStateTask is null)
+        {
+            return false;
+        }
+
+        var authService = this.ServiceProvider.GetService<IAuthorizationService>();
+        if (authService is null)
+        {
+            return false;
+        }
+
+        var state = await this.AuthenticationStateTask;
+        return state.User.Identity?.IsAuthenticated is true
+            && (await authService.AuthorizeAsync(state.User, null, AdminPolicies.Administrator)).Succeeded;
     }
 
     private static string L(string en, string vi) =>
@@ -130,6 +151,15 @@
 
         <article class="content px-4 py-3">
             <HostUpdateBanner />
+            @if (this._isAdministrator && this.ServiceProvider.GetService<DataProtectionKeyStorageStatus>() is { MigrationIncomplete: true } dpStatus)
+            {
+                var missingKeys = dpStatus.MissingLegacyKeys.Count > 0 ? string.Join(", ", dpStatus.MissingLegacyKeys) : "data-protection-keys/*.xml";
+                <div class="alert alert-warning" role="alert" id="dp-key-migration-banner">
+                    @L(
+                        $"Some legacy data protection keys could not be copied into save/keys/data-protection yet ({missingKeys}). Older saved secrets or sessions using those keys may be unreadable until file permissions are fixed and the server restarts.",
+                        $"Một số khóa bảo vệ dữ liệu cũ chưa thể sao chép vào save/keys/data-protection ({missingKeys}). Dữ liệu bí mật hoặc phiên cũ dùng các khóa này có thể chưa đọc được cho đến khi sửa quyền tệp và khởi động lại máy chủ.")
+                </div>
+            }
             @if (HNMO.GameLogic.FolderSeat.Status is { IsBlocked: true } folderSeat)
             {
                 var holders = folderSeat.OtherHolders.Count > 0 ? string.Join("; ", folderSeat.OtherHolders) : "?";
