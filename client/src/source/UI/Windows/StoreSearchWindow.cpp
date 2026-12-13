@@ -146,7 +146,7 @@ bool CStoreSearchWindow::Update()
         m_PendingOpenKey = -1;
         m_PendingOpenSeller.clear();
         CHARACTER* seller = CPersonalShopTitleImp::GetObjPtr()->FindCharacter(key);
-        const std::string actualSeller = seller != nullptr ? StringUtils::WideToNarrow(MU_WCHAR(seller->ID)) : std::string();
+        const std::string actualSeller = seller != nullptr ? StringUtils::WideToNarrow(seller->ID) : std::string();
         if (seller != nullptr && !expectedSeller.empty() && actualSeller == expectedSeller)
         {
             if (SocketClient != nullptr)
