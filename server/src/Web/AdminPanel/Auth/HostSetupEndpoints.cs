@@ -310,7 +310,7 @@ public static class HostSetupEndpoints
         if (created.Status == HostAccountStatus.Done)
         {
             var settingsPath = HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
-            var settings = HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath) ?? new HNMO.Interfaces.HostSettings();
+            var settings = HNMO.Interfaces.HostSettingsStore.LoadOrCreateStrict(settingsPath);
             settings.HostDisclaimerAcceptedAtUtc = DateTimeOffset.UtcNow;
             settings.HostLoginName = request.Name?.Trim() ?? string.Empty;
             settings.HostDisclaimerVersion = string.IsNullOrWhiteSpace(request.DisclaimerVersion)
