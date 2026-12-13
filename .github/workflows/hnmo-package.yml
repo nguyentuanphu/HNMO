@@ -608,6 +608,13 @@ jobs:
             apt-get install -y -q curl procps python3 ca-certificates
             if [ "$PACKAGE_MODE" = "deb" ]; then
               apt-get install -y -q desktop-file-utils libglib2.0-bin ./HNMO-linux.deb
+            else
+              icu_pkg="$(apt-cache search --names-only '^libicu[0-9]+$' | awk '{print $1}' | head -n1)"
+              if [ -z "$icu_pkg" ]; then
+                echo "ERROR: Could not find libicu package in apt cache" >&2
+                exit 1
+              fi
+              apt-get install -y -q "$icu_pkg"
             fi
           elif command -v dnf >/dev/null 2>&1; then
             dnf install -y -q procps-ng python3 tar gzip libicu openssl-libs zlib
