@@ -969,7 +969,7 @@ public class ServerImporterTests
 
         protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args)
         {
-            if (targetMethod!.Name == nameof(HNMO.Persistence.IContext.SaveChangesAsync))
+            if (targetMethod!.Name is nameof(HNMO.Persistence.IContext.SaveChangesAsync) or nameof(HNMO.Persistence.IContext.SaveChangesWithItemOriginsAsync))
             {
                 return this._throws
                     ? ValueTask.FromException<bool>(new InvalidOperationException("duplicate key value violates unique constraint (23505)"))
