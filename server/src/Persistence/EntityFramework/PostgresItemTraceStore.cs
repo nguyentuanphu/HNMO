@@ -91,6 +91,59 @@ public sealed class PostgresItemTraceStore(string connectionString) : IItemTrace
         await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var tx = await conn.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await using var batch = new NpgsqlBatch(conn, tx);
+        AppendOriginCommands(batch, origins);
+
+        foreach (var move in moves)
+        {
+            var cmd = new NpgsqlBatchCommand(InsertMoveSql);
+            cmd.Parameters.Add(new NpgsqlParameter { Value = move.Id, NpgsqlDbType = NpgsqlDbType.Uuid });
+            cmd.Parameters.Add(new NpgsqlParameter { Value = move.Serial, NpgsqlDbType = NpgsqlDbType.Uuid });
+            cmd.Parameters.Add(Text(move.EventKind));
+            cmd.Parameters.Add(Text(move.ActorAccount));
+            cmd.Parameters.Add(Text(move.ActorCharacter));
+            cmd.Parameters.Add(Text(move.TargetAccount));
+            cmd.Parameters.Add(Text(move.TargetCharacter));
+            cmd.Parameters.Add(Text(move.Details ?? string.Empty));
+            cmd.Parameters.Add(new NpgsqlParameter { Value = move.OccurredAtUtc.UtcDateTime, NpgsqlDbType = NpgsqlDbType.TimestampTz });
+            batch.BatchCommands.Add(cmd);
+        }
+
+        await batch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Writes <paramref name="origins"/> inside an already-open PostgreSQL transaction so entities and their
+    /// provenance commit or roll back together.
+    /// </summary>
+    /// <param name="connection">The open connection.</param>
+    /// <param name="transaction">The active transaction.</param>
+    /// <param name="origins">The origins to insert idempotently.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The task.</returns>
+    internal static async Task WriteOriginsInTransactionAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        IReadOnlyList<ItemOriginRecord> origins,
+        CancellationToken cancellationToken)
+    {
+        if (origins.Count == 0)
+        {
+            return;
+        }
+
+        const int chunkSize = 500;
+        for (var offset = 0; offset < origins.Count; offset += chunkSize)
+        {
+            var count = Math.Min(chunkSize, origins.Count - offset);
+            await using var batch = new NpgsqlBatch(connection, transaction);
+            AppendOriginCommands(batch, origins.Skip(offset).Take(count));
+            await batch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static void AppendOriginCommands(NpgsqlBatch batch, IEnumerable<ItemOriginRecord> origins)
+    {
         foreach (var origin in origins)
         {
             var cmd = new NpgsqlBatchCommand(InsertOriginSql);
@@ -111,24 +164,6 @@ public sealed class PostgresItemTraceStore(string connectionString) : IItemTrace
             cmd.Parameters.Add(Text(origin.ItemName ?? string.Empty));
             batch.BatchCommands.Add(cmd);
         }
-
-        foreach (var move in moves)
-        {
-            var cmd = new NpgsqlBatchCommand(InsertMoveSql);
-            cmd.Parameters.Add(new NpgsqlParameter { Value = move.Id, NpgsqlDbType = NpgsqlDbType.Uuid });
-            cmd.Parameters.Add(new NpgsqlParameter { Value = move.Serial, NpgsqlDbType = NpgsqlDbType.Uuid });
-            cmd.Parameters.Add(Text(move.EventKind));
-            cmd.Parameters.Add(Text(move.ActorAccount));
-            cmd.Parameters.Add(Text(move.ActorCharacter));
-            cmd.Parameters.Add(Text(move.TargetAccount));
-            cmd.Parameters.Add(Text(move.TargetCharacter));
-            cmd.Parameters.Add(Text(move.Details ?? string.Empty));
-            cmd.Parameters.Add(new NpgsqlParameter { Value = move.OccurredAtUtc.UtcDateTime, NpgsqlDbType = NpgsqlDbType.TimestampTz });
-            batch.BatchCommands.Add(cmd);
-        }
-
-        await batch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
