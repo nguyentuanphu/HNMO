@@ -231,6 +231,32 @@ public sealed class OnboardingStarterKitGrantTests
         }
     }
 
+    /// <summary>
+    /// If the process crashes after <see cref="OnboardingEngine.TakeStarterKit"/> claims the kit and before
+    /// <see cref="OnboardingStore.SaveIfChanged"/> runs, a restarted process still sees the owed reward and does not
+    /// duplicate it on the next login.
+    /// </summary>
+    /// <param name="postgres">Whether the rows are kept in PostgreSQL (else in memory).</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void CrashBetweenClaimAndSaveDoesNotLoseStarterKitReward(bool postgres)
+    {
+        var file = this.NewFile(postgres);
+        var configuration = new OnboardingConfiguration();
+        var processA = new OnboardingEngine(configuration, new OnboardingStore(file, Activated));
+        var claimed = this.Login(processA, "crash-char", "crash-acc");
+        Assert.That(claimed, Is.Not.Null);
+
+        // Simulate crash before Save(processA): open a fresh store on the same backend.
+        var processB = new OnboardingEngine(configuration, new OnboardingStore(file, Activated));
+        var characterId = this._run + "crash-char";
+        Assert.That(processB.Owed(characterId).Count(o => o.Kind == "kit"), Is.EqualTo(1), "owed reward survived crash before Save()");
+
+        var secondLogin = this.Login(processB, "crash-char", "crash-acc");
+        Assert.That(secondLogin, Is.Null, "second login must not re-claim the kit");
+        Assert.That(processB.Owed(characterId).Count(o => o.Kind == "kit"), Is.EqualTo(1), "owed reward must not be duplicated");
+    }
+
     private OnboardingOwedReward? Login(OnboardingEngine engine, string characterId, string login)
     {
         // The rows of all tests share the database: the ids of a test are its own.

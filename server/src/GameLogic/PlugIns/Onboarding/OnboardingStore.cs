@@ -125,6 +125,36 @@ public sealed class OnboardingStore
     /// <param name="nowUtc">The time.</param>
     /// <returns>The result.</returns>
     public OnboardingClaim TryClaim(string key, string holder, DateTime nowUtc)
+        => this.TryClaimCore(key, holder, nowUtc, []);
+
+    /// <summary>
+    /// Atomically claims <paramref name="key"/> for <paramref name="holder"/> and, when claimed, persists
+    /// <paramref name="owedList"/> for <paramref name="characterId"/> in the same database transaction.
+    /// </summary>
+    /// <param name="key">The claim key.</param>
+    /// <param name="holder">The holder id.</param>
+    /// <param name="nowUtc">The time.</param>
+    /// <param name="characterId">The character id whose owed rewards are persisted.</param>
+    /// <param name="owedList">The updated owed reward list.</param>
+    /// <returns>The claim result.</returns>
+    public OnboardingClaim TryClaimWithOwed(
+        string key,
+        string holder,
+        DateTime nowUtc,
+        string characterId,
+        IReadOnlyList<OnboardingOwedReward> owedList)
+    {
+        var appends = this._stateStore is not null && this._rowBackend is IHnmoVersionedRowBackend
+            ? new[] { new HnmoFeatureRow(FeatureOwed, characterId, JsonSerializer.Serialize(owedList, JsonOptions), nowUtc, null) }
+            : Array.Empty<HnmoFeatureRow>();
+        return this.TryClaimCore(key, holder, nowUtc, appends);
+    }
+
+    private OnboardingClaim TryClaimCore(
+        string key,
+        string holder,
+        DateTime nowUtc,
+        IReadOnlyList<HnmoFeatureRow> appends)
     {
         if (this._stateStore is null || this._rowBackend is not IHnmoVersionedRowBackend backend)
         {
@@ -138,7 +168,7 @@ public sealed class OnboardingStore
 
         var payload = JsonSerializer.Serialize(new ClaimPayload(holder, nowUtc), JsonOptions);
         var row = new HnmoFeatureRow(FeatureClaims, key, payload, nowUtc, null);
-        if (backend.TryCommit(new HnmoVersionedWrite(row, null), [], []))
+        if (backend.TryCommit(new HnmoVersionedWrite(row, null), appends, []))
         {
             return OnboardingClaim.Claimed;
         }
