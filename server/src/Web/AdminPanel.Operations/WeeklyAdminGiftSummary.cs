@@ -4,17 +4,21 @@
 
 namespace HNMO.Web.AdminPanel.Operations;
 
+using System.Text.Json;
 using System.Threading;
 using HNMO.Persistence.AdminAuth;
 
-/// <summary>Whether the weekly gift summary could be read.</summary>
+/// <summary>Whether the weekly gift summary could be read and interpreted.</summary>
 public enum WeeklyGiftSummaryStatus
 {
-    /// <summary>Read; there are gifts.</summary>
+    /// <summary>Read; all applicable rows were interpreted and aggregated.</summary>
     Ok,
 
     /// <summary>Read; no gift in the period.</summary>
     NoGifts,
+
+    /// <summary>Read, but one or more applicable rows were incomplete, malformed, or overflowed.</summary>
+    Incomplete,
 
     /// <summary>The audit couldn't be read: nothing shown is a trustworthy zero.</summary>
     Unavailable,
@@ -23,19 +27,46 @@ public enum WeeklyGiftSummaryStatus
 /// <summary>One admin's line of the weekly gift summary (K4). Every currency stays apart.</summary>
 /// <param name="AdminName">The admin's login name (the issuer the row names).</param>
 /// <param name="Items">Item pieces.</param>
-/// <param name="CoinsByType">Coins per coin type (<c>?</c> when the row doesn't say which).</param>
+/// <param name="CoinsByType">Coins per coin type (<see cref="GiftAuditContract.UnknownCurrency"/> when the row doesn't say which).</param>
 /// <param name="Zen">Zen.</param>
-/// <param name="Actions">How many audited gift actions.</param>
-/// <param name="UnknownAmounts">Rows whose amounts are missing or unreadable, so the totals may be low.</param>
-public sealed record WeeklyAdminGiftLine(string AdminName, long Items, IReadOnlyDictionary<string, long> CoinsByType, long Zen, int Actions, int UnknownAmounts);
+/// <param name="Actions">How many audited gift actions (equals <paramref name="ObservedActions"/>).</param>
+/// <param name="UnknownAmounts">Distinct rows whose amounts were missing, malformed, or overflowed (<paramref name="IncompleteActions"/> + <paramref name="RejectedActions"/>).</param>
+/// <param name="ObservedActions">Total applicable gift rows observed.</param>
+/// <param name="AcceptedActions">Rows accepted and committed atomically.</param>
+/// <param name="IncompleteActions">Rows with missing historical fields or unknown currency.</param>
+/// <param name="RejectedActions">Rows rejected due to malformed JSON, invalid values, or 64-bit overflow.</param>
+public sealed record WeeklyAdminGiftLine(
+    string AdminName,
+    long Items,
+    IReadOnlyDictionary<string, long> CoinsByType,
+    long Zen,
+    int Actions,
+    int UnknownAmounts,
+    int ObservedActions = 0,
+    int AcceptedActions = 0,
+    int IncompleteActions = 0,
+    int RejectedActions = 0);
 
 /// <summary>The weekly gift summary (K4).</summary>
-/// <param name="Status">Whether it could be read.</param>
+/// <param name="Status">Whether it could be read and whether all rows were complete.</param>
 /// <param name="FromUtc">The start of the rolling window (UTC).</param>
 /// <param name="ToUtc">The end of the window (UTC).</param>
 /// <param name="Delivered">Gifts that reached their recipients, per admin.</param>
 /// <param name="Obligations">Gifts promised but not delivered yet (Gift Box letters sent, gift codes saved), per admin.</param>
-public sealed record WeeklyAdminGiftReport(WeeklyGiftSummaryStatus Status, DateTime FromUtc, DateTime ToUtc, IReadOnlyList<WeeklyAdminGiftLine> Delivered, IReadOnlyList<WeeklyAdminGiftLine> Obligations)
+/// <param name="ObservedActions">Total applicable rows observed across Delivered and Obligations.</param>
+/// <param name="AcceptedActions">Total accepted rows.</param>
+/// <param name="IncompleteActions">Total incomplete rows.</param>
+/// <param name="RejectedActions">Total rejected rows.</param>
+public sealed record WeeklyAdminGiftReport(
+    WeeklyGiftSummaryStatus Status,
+    DateTime FromUtc,
+    DateTime ToUtc,
+    IReadOnlyList<WeeklyAdminGiftLine> Delivered,
+    IReadOnlyList<WeeklyAdminGiftLine> Obligations,
+    int ObservedActions = 0,
+    int AcceptedActions = 0,
+    int IncompleteActions = 0,
+    int RejectedActions = 0)
 {
     /// <summary>Gets a report for an audit that couldn't be read.</summary>
     /// <param name="fromUtc">The window start.</param>
@@ -47,9 +78,8 @@ public sealed record WeeklyAdminGiftReport(WeeklyGiftSummaryStatus Status, DateT
 /// <summary>
 /// K4 dashboard: the gifts of the last 7 days (a rolling UTC window) per admin, read through
 /// <see cref="GiftAuditContract"/> from every succeeded audit row of the period (no page limit). Delivered gifts and
-/// obligations (Gift Box letters, gift codes) are kept apart, and so is every currency. A gift code counts its claims as
-/// delivered; its save is an obligation, the latest save of each code only. A delegate's reservation row isn't counted
-/// (it repeats the gift).
+/// obligations (Gift Box letters, gift codes) are kept apart, and so is every currency. Each row is aggregated
+/// atomically with checked 64-bit arithmetic and assigned exactly one outcome.
 /// </summary>
 public static class WeeklyAdminGiftSummary
 {
@@ -75,8 +105,8 @@ public static class WeeklyAdminGiftSummary
         // A gift code saved again replaces what it promised: only its latest save in the window counts.
         var latestCodeSaves = entries
             .Where(e => e.Operation == GiftAuditContract.GiftCodeSave && e.StartedAt <= nowUtc)
-            .GroupBy(e => CodeKey(e))
-            .Select(g => g.OrderByDescending(e => e.StartedAt).First().Id)
+            .GroupBy(CodeKey)
+            .Select(g => g.OrderByDescending(e => e.StartedAt).ThenByDescending(e => e.CompletedAt).ThenByDescending(e => e.Id).First().Id)
             .ToHashSet();
 
         foreach (var entry in entries.Where(e => e.StartedAt >= from && e.StartedAt <= nowUtc))
@@ -110,8 +140,18 @@ public static class WeeklyAdminGiftSummary
 
         var deliveredLines = Lines(delivered);
         var obligationLines = Lines(obligations);
-        var status = deliveredLines.Count == 0 && obligationLines.Count == 0 ? WeeklyGiftSummaryStatus.NoGifts : WeeklyGiftSummaryStatus.Ok;
-        return new WeeklyAdminGiftReport(status, from, nowUtc, deliveredLines, obligationLines);
+        var observed = checked(deliveredLines.Sum(l => l.ObservedActions) + obligationLines.Sum(l => l.ObservedActions));
+        var accepted = checked(deliveredLines.Sum(l => l.AcceptedActions) + obligationLines.Sum(l => l.AcceptedActions));
+        var incomplete = checked(deliveredLines.Sum(l => l.IncompleteActions) + obligationLines.Sum(l => l.IncompleteActions));
+        var rejected = checked(deliveredLines.Sum(l => l.RejectedActions) + obligationLines.Sum(l => l.RejectedActions));
+
+        var status = observed == 0
+            ? WeeklyGiftSummaryStatus.NoGifts
+            : (incomplete > 0 || rejected > 0)
+                ? WeeklyGiftSummaryStatus.Incomplete
+                : WeeklyGiftSummaryStatus.Ok;
+
+        return new WeeklyAdminGiftReport(status, from, nowUtc, deliveredLines, obligationLines, observed, accepted, incomplete, rejected);
     }
 
     /// <summary>Builds the summary, or a report marked unavailable when the audit can't be read (never a silent zero).</summary>
@@ -138,26 +178,40 @@ public static class WeeklyAdminGiftSummary
         var args = entry.ArgumentsJson ?? string.Empty;
         try
         {
-            using var doc = System.Text.Json.JsonDocument.Parse(args);
-            if (doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object && doc.RootElement.TryGetProperty("id", out var id))
+            using var doc = JsonDocument.Parse(args);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("id", out var id)
+                && id.ValueKind == JsonValueKind.String)
             {
-                return id.ToString();
+                var raw = id.GetString()?.Trim();
+                if (!string.IsNullOrEmpty(raw) && raw.Length <= 128)
+                {
+                    return $"code:{raw}";
+                }
             }
         }
-        catch (System.Text.Json.JsonException)
+        catch (JsonException)
         {
             // An unreadable row stands alone.
         }
 
-        return entry.Id.ToString("N");
+        return $"entry:{entry.Id:N}";
     }
 
     private static List<WeeklyAdminGiftLine> Lines(Dictionary<string, Totals> byAdmin) => byAdmin
-        .Where(kv => kv.Value.Actions > 0)
-        .OrderByDescending(kv => kv.Value.Items)
-        .ThenByDescending(kv => kv.Value.Coins.Values.Sum(v => (decimal)v))
-        .ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
-        .Select(kv => new WeeklyAdminGiftLine(kv.Key, kv.Value.Items, kv.Value.Coins, kv.Value.Zen, kv.Value.Actions, kv.Value.Unknown))
+        .Where(kv => kv.Value.ObservedActions > 0)
+        .OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+        .Select(kv => new WeeklyAdminGiftLine(
+            kv.Key,
+            kv.Value.Items,
+            kv.Value.Coins,
+            kv.Value.Zen,
+            kv.Value.ObservedActions,
+            kv.Value.UnknownAmounts,
+            kv.Value.ObservedActions,
+            kv.Value.AcceptedActions,
+            kv.Value.IncompleteActions,
+            kv.Value.RejectedActions))
         .ToList();
 
     private sealed class Totals
@@ -168,33 +222,61 @@ public static class WeeklyAdminGiftSummary
 
         public long Zen { get; private set; }
 
-        public int Actions { get; private set; }
+        public int ObservedActions { get; private set; }
 
-        public int Unknown { get; private set; }
+        public int AcceptedActions { get; private set; }
+
+        public int IncompleteActions { get; private set; }
+
+        public int RejectedActions { get; private set; }
+
+        public int UnknownAmounts => checked(this.IncompleteActions + this.RejectedActions);
 
         public void Add(GiftAuditAmounts amounts)
         {
-            this.Actions++;
-            if (amounts.Invalid || amounts.Items is null || amounts.Coins is null)
+            this.ObservedActions = checked(this.ObservedActions + 1);
+            if (amounts.Invalid)
             {
-                this.Unknown++;
+                this.RejectedActions = checked(this.RejectedActions + 1);
+                return;
             }
+
+            long nextItems;
+            long nextZen;
+            string? coinBucket = null;
+            long nextCoins = 0;
 
             try
             {
-                this.Items = checked(this.Items + (amounts.Items ?? 0));
+                nextItems = checked(this.Items + (amounts.Items ?? 0));
                 if (amounts.Coins is > 0 and var coins)
                 {
-                    var type = string.IsNullOrWhiteSpace(amounts.CoinType) ? "?" : amounts.CoinType;
-                    this.Coins[type] = checked(this.Coins.GetValueOrDefault(type) + coins);
+                    coinBucket = string.IsNullOrWhiteSpace(amounts.CoinType) ? GiftAuditContract.UnknownCurrency : amounts.CoinType;
+                    nextCoins = checked(this.Coins.GetValueOrDefault(coinBucket) + coins);
                 }
 
-                this.Zen = checked(this.Zen + (amounts.Zen ?? 0));
+                nextZen = checked(this.Zen + (amounts.Zen ?? 0));
             }
             catch (OverflowException)
             {
-                // A total past 64 bits isn't a number worth showing: the row counts as unknown.
-                this.Unknown++;
+                this.RejectedActions = checked(this.RejectedActions + 1);
+                return;
+            }
+
+            this.Items = nextItems;
+            if (coinBucket is not null)
+            {
+                this.Coins[coinBucket] = nextCoins;
+            }
+
+            this.Zen = nextZen;
+            if (amounts.Incomplete)
+            {
+                this.IncompleteActions = checked(this.IncompleteActions + 1);
+            }
+            else
+            {
+                this.AcceptedActions = checked(this.AcceptedActions + 1);
             }
         }
     }

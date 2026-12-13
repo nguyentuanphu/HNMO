@@ -169,7 +169,8 @@ public class ItemTraceK4Tests
 
         var report = await WeeklyAdminGiftSummary.BuildAsync(audit, Now).ConfigureAwait(false);
 
-        Assert.That(report.Status, Is.EqualTo(WeeklyGiftSummaryStatus.Ok));
+        Assert.That(report.Status, Is.EqualTo(WeeklyGiftSummaryStatus.Incomplete));
+        Assert.That((report.IncompleteActions, report.RejectedActions), Is.EqualTo((1, 0)));
         Assert.That(report.ToUtc - report.FromUtc, Is.EqualTo(TimeSpan.FromDays(7)));
         var delivered = report.Delivered.ToDictionary(l => l.AdminName);
         Assert.That(delivered.Keys, Is.EquivalentTo(new[] { "bob", "carol", "dave", "erin" }));
@@ -213,6 +214,92 @@ public class ItemTraceK4Tests
         Assert.That(broken.Invalid, Is.True);
         var delegated = GiftAuditContract.Read(Entry("a", "gm_command", Now, "{\"itemCount\":1,\"coinCount\":0,\"zenCount\":7,\"pointCount\":3}"));
         Assert.That((delegated.Zen, delegated.Points), Is.EqualTo(((long?)7, (long?)3)));
+    }
+
+    /// <summary>F1-F2: overflow preserves prior totals atomically and counts the row once.</summary>
+    [Test]
+    public async Task OverflowPreservesPriorTotalsAtomicallyAndCountsRowOnceAsync()
+    {
+        var audit = new ReadCountingAudit();
+        await audit.AddAsync(Entry("alice", "players_give_item", Now.AddHours(-1), "{\"itemCount\":100}")).ConfigureAwait(false);
+        await audit.AddAsync(Entry("alice", "cashshop_grant", Now.AddHours(-1), "{\"coinCount\":500,\"coinType\":\"WCoinC\"}")).ConfigureAwait(false);
+        await audit.AddAsync(Entry("alice", "gift_code_claim", Now.AddHours(-1), $"{{\"zen\":{long.MaxValue}}}")).ConfigureAwait(false);
+        // Incoming row fits Items and Coins, overflows Zen -> entire row rejected, Items stays 100 and WCoinC stays 500.
+        await audit.AddAsync(Entry("alice", "gift_code_claim", Now.AddHours(-2), "{\"itemCount\":10,\"coinCount\":50,\"coinType\":\"WCoinC\",\"zen\":1}")).ConfigureAwait(false);
+
+        var report = await WeeklyAdminGiftSummary.BuildAsync(audit, Now).ConfigureAwait(false);
+
+        Assert.That(report.Status, Is.EqualTo(WeeklyGiftSummaryStatus.Incomplete));
+        var alice = report.Delivered.Single(l => l.AdminName == "alice");
+        Assert.That((alice.Items, alice.CoinsByType["WCoinC"], alice.Zen), Is.EqualTo((100L, 500L, long.MaxValue)));
+        Assert.That((alice.ObservedActions, alice.AcceptedActions, alice.IncompleteActions, alice.RejectedActions, alice.UnknownAmounts), Is.EqualTo((4, 3, 0, 1, 1)));
+    }
+
+    /// <summary>F3, F6, F7: strict coinType, strict JSON, and operation-specific applicability.</summary>
+    [Test]
+    public void StrictValidationAndOperationApplicabilityWorkAsExpected()
+    {
+        // F3: valid enum names and defined numeric values pass; arbitrary strings, "?", numeric strings, undefined ints fail
+        Assert.That(GiftAuditContract.Read(Entry("a", "cashshop_grant", Now, "{\"coinCount\":10,\"coinType\":\"wcoinc\"}")).CoinType, Is.EqualTo("WCoinC"));
+        Assert.That(GiftAuditContract.Read(Entry("a", "cashshop_grant", Now, "{\"coinCount\":10,\"coinType\":2}")).CoinType, Is.EqualTo("GoblinPoints"));
+        foreach (var bad in new[] { "\"?\"", "\"WCoinX\"", "\"0\"", "\"\"", "99", "true", "[]" })
+        {
+            var r = GiftAuditContract.Read(Entry("a", "cashshop_grant", Now, $"{{\"coinCount\":10,\"coinType\":{bad}}}"));
+            Assert.That(r.Invalid, Is.True, $"expected invalid for coinType={bad}");
+        }
+
+        // F6: coin-only grant without itemCount is complete (not Incomplete); negative cashshop_set_balance is NotAGift; malformed gm_command is Delivered+Invalid (not NotAGift)
+        var coinOnly = GiftAuditContract.Read(Entry("a", "cashshop_grant", Now, "{\"coinCount\":50,\"coinType\":\"WCoinP\"}"));
+        Assert.That((coinOnly.Invalid, coinOnly.Incomplete), Is.EqualTo((false, false)));
+        var negSet = Entry("a", "cashshop_set_balance", Now, "{\"coinType\":\"WCoinC\"}", result: "{\"amount\":-5}");
+        Assert.That(GiftAuditContract.Classify(negSet, GiftAuditContract.Read(negSet)), Is.EqualTo(GiftAuditKind.NotAGift));
+        var badGm = Entry("a", "gm_command", Now, "{\"itemCount\":\"five\"}");
+        var badGmAmounts = GiftAuditContract.Read(badGm);
+        Assert.That((badGmAmounts.Invalid, GiftAuditContract.Classify(badGm, badGmAmounts)), Is.EqualTo((true, GiftAuditKind.Delivered)));
+
+        // F7: duplicate keys, conflicting zen/zenCount, fractional, out-of-Int64, invalid bound
+        Assert.That(GiftAuditContract.Read(Entry("a", "players_give_item", Now, "{\"itemCount\":1,\"itemCount\":2}")).Invalid, Is.True);
+        Assert.That(GiftAuditContract.Read(Entry("a", "gift_box_send", Now, "{\"zen\":10,\"zenCount\":20}")).Invalid, Is.True);
+        Assert.That(GiftAuditContract.Read(Entry("a", "players_give_item", Now, "{\"itemCount\":1.5}")).Invalid, Is.True);
+        Assert.That(GiftAuditContract.Read(Entry("a", "players_give_item", Now, "{\"itemCount\":999999999999999999999}")).Invalid, Is.True);
+        Assert.That(GiftAuditContract.Read(Entry("a", "players_give_item", Now, "{\"itemCount\":1,\"bound\":\"yes\"}")).Invalid, Is.True);
+    }
+
+    /// <summary>F4 &amp; F5: alphabetical ranking (no mixed-currency sum) and deterministic gift_code_save identity/tie-break.</summary>
+    [Test]
+    public async Task AlphabeticalRankingAndDeterministicCodeIdentityWorkAsync()
+    {
+        var audit = new ReadCountingAudit();
+        await audit.AddAsync(Entry("zoe", "cashshop_grant", Now.AddHours(-1), "{\"coinCount\":9999,\"coinType\":\"GoblinPoints\"}")).ConfigureAwait(false);
+        await audit.AddAsync(Entry("amy", "cashshop_grant", Now.AddHours(-1), "{\"coinCount\":10,\"coinType\":\"WCoinC\"}")).ConfigureAwait(false);
+        // Same timestamp tie-break on gift_code_save, plus two malformed id rows that must NOT merge
+        var sameTime = Now.AddHours(-2);
+        await audit.AddAsync(Entry("amy", "gift_code_save", sameTime, "{\"id\":\"c1\",\"itemCount\":10}")).ConfigureAwait(false);
+        await audit.AddAsync(Entry("amy", "gift_code_save", sameTime, "{\"id\":\"c1\",\"itemCount\":25}")).ConfigureAwait(false);
+        await audit.AddAsync(Entry("amy", "gift_code_save", sameTime, "{\"id\":123,\"itemCount\":3}")).ConfigureAwait(false);
+        await audit.AddAsync(Entry("amy", "gift_code_save", sameTime, "{\"id\":123,\"itemCount\":4}")).ConfigureAwait(false);
+
+        var report = await WeeklyAdminGiftSummary.BuildAsync(audit, Now).ConfigureAwait(false);
+
+        Assert.That(report.Status, Is.EqualTo(WeeklyGiftSummaryStatus.Ok));
+        Assert.That(report.Delivered.Select(l => l.AdminName).ToArray(), Is.EqualTo(new[] { "amy", "zoe" }));
+        Assert.That(report.Obligations.Single().ObservedActions, Is.EqualTo(3), "c1 deduplicated + 2 malformed-id rows kept separate");
+    }
+
+    /// <summary>Dashboard shows incomplete warning banner alongside known subtotals when an audit row is malformed.</summary>
+    [Test]
+    public void DashboardShowsIncompleteBannerWhenAuditRowIsMalformed()
+    {
+        var audit = new ReadCountingAudit();
+        audit.AddAsync(Entry("alice", "players_give_item", DateTime.UtcNow.AddHours(-1), "{\"itemCount\":3}")).AsTask().GetAwaiter().GetResult();
+        audit.AddAsync(Entry("bob", "players_give_item", DateTime.UtcNow.AddHours(-1), "not json")).AsTask().GetAwaiter().GetResult();
+        using var context = CreateDashboardContext(audit, administrator: true);
+
+        var page = context.Render<Index>();
+        page.WaitForState(() => page.FindAll("[data-weekly-incomplete]").Count > 0, TimeSpan.FromSeconds(10));
+
+        Assert.That(page.Find("[data-weekly-incomplete]").TextContent, Does.Contain("1"));
+        Assert.That(page.Find("#dashboard-weekly-admin-gifts").TextContent, Does.Contain("alice"));
     }
 
     /// <summary>The dashboard shows the weekly gift card to an Administrator only, and doesn't load it for anyone else.</summary>

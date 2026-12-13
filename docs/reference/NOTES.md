@@ -553,7 +553,6 @@ Fixes on `feat/bound-lifecycle-hardening` after the round-3 re-review; each has 
 - After `/move lorencia` from Devias, walks sent right after the client had landed (`moveAndLand`: the client's `mapChanged` done, `ClientReadyAfterMapChange` sent) were sometimes still handled by the server as "requested to walk ... while changing maps", and about a second later the server put the hero back in town ("walked while changing maps; putting the client back"). Seen in 1 of 4 instrumented runs (that run still passed). Two other runs of the quest3 version had failed with no monster in view after the walk; their server logs have no such line, so their cause isn't known. `missions-live.spec.ts` now walks again until a monster is in view. Cause found and fixed in `fix/db-pool-and-move-rubberband`: see "Facts checked 13 Dec 2026" below.
 - The character-stage delete test's lost click (CI: slot 4 never "selected") did not happen locally: 15 of 15 runs, and 10 of 10 with the CPU slowed down 10 times (CDP `Emulation.setCPUThrottlingRate`); in every run the point clicked was over the canvas and `slotAt` found slot 4.
 
-<<<<<<< HEAD
 ## Facts checked 13 Dec 2026 (K3/K4 gift audit contract)
 
 Read from the producers on main at 952cc00ec; `GiftAuditContract` (schema 1) holds the names and the reader.
@@ -564,7 +563,7 @@ Read from the producers on main at 952cc00ec; `GiftAuditContract` (schema 1) hol
 - `gift_reservation`: a delegate's limit row; it repeats the gift's counts.
 - `characters_update` and `character_tools_edit_offline` carry no gift counts; Zen there is a new value.
 - Coin amounts of different types (`WCoinC`, `WCoinP`, `GoblinPoints`) were summed together in the weekly summary before; the dashboard said a gift code counts its most possible reward while the code counted claims.
-=======
+
 ## Facts checked 12 Dec 2026 (admin panel English/Vietnamese coverage, 1.0.6)
 
 - The admin panel texts come from `server/src/Web/AdminPanel/Properties/Resources.resx` (+ `.vi.resx`); the `Resources.Designer.cs` beside it is kept by hand (`dotnet build` doesn't regenerate it): a new key needs its property there too. The Map (`server/src/Web/Map/Properties`) and Shared (`server/src/Web/Shared/Properties`) designers are the same.
@@ -916,4 +915,3 @@ Read from the producers on main at 952cc00ec; `GiftAuditContract` (schema 1) hol
   `releases/<v>/manifest.json` on R2, refuses to move back: exit 10, sig first then file, max-age=300). Notes:
   `docs/release/latest-notes.json` (its "version" must match, "TODO" is refused). Workflow step not applied:
   `docs/release/latest-file-workflow.patch` (`git apply --check` passes on main cb16d8320).
->>>>>>> origin/main

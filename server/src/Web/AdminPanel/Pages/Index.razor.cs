@@ -139,7 +139,9 @@ public partial class Index : IDisposable
     }
 
     private static string CoinsText(IReadOnlyDictionary<string, long> coins)
-        => coins.Count == 0 ? "0" : string.Join(", ", coins.Select(c => $"{c.Value.ToString("N0", CultureInfo.CurrentCulture)} {c.Key}"));
+        => coins.Count == 0
+            ? "0"
+            : string.Join(", ", coins.Select(c => $"{c.Value.ToString("N0", CultureInfo.CurrentCulture)} {(c.Key == GiftAuditContract.UnknownCurrency ? "?" : c.Key)}"));
 
     /// <summary>
     /// K3: shows whether the admin audit hash chain is intact. The result comes from <see cref="AdminAuditChainMonitor"/>,

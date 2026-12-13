@@ -86,6 +86,10 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                 }
                 else
                 {
+                    @if (weekly.Status == HNMO.Web.AdminPanel.Operations.WeeklyGiftSummaryStatus.Incomplete)
+                    {
+                        <div class="alert alert-warning small py-1 mb-2" data-weekly-incomplete>@(vi ? $"Một số dòng kiểm toán ({weekly.IncompleteActions + weekly.RejectedActions} dòng) thiếu dữ liệu, bị lỗi hoặc vượt giới hạn số; tổng bên dưới chưa đầy đủ." : $"Some audit rows ({weekly.IncompleteActions + weekly.RejectedActions} row(s)) were incomplete, malformed, or overflowed; the subtotals below are partial.")</div>
+                    }
                     <p class="small text-body-secondary mb-1">@(vi ? "Đã giao: vật phẩm và tiền đã đến người nhận (mã quà tặng tính lượt đã nhận). Đã hứa: thư Hộp quà đã gửi (chưa ghi lúc nhận) và mã quà tặng đã lưu. Mỗi loại tiền tính riêng." : "Delivered: items and currency that reached the recipient (a gift code counts its claims). Promised: Gift Box letters sent (their collection isn't audited) and gift codes saved. Each currency is kept apart.")</p>
                     @foreach (var (title, lines, id) in new[] { (vi ? "Đã giao" : "Delivered", weekly.Delivered, "delivered"), (vi ? "Đã hứa (chưa giao)" : "Promised (not delivered yet)", weekly.Obligations, "obligations") })
                     {
@@ -97,7 +101,7 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                                     <tr>
                                         <th>@HNMO.Web.AdminPanel.Properties.Resources.IndexGiftAdminColumn</th>
                                         <th>@(vi ? "Vật phẩm" : "Items")</th>
-                                        <th>Coin</th>
+                                        <th>@(vi ? "Coin" : "Coins")</th>
                                         <th>Zen</th>
                                         <th>@(vi ? "Lần tặng" : "Gift actions")</th>
                                     </tr>

@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Operations;
 
 using System.Text.Json;
+using HNMO.DataModel.Configuration;
 using HNMO.Persistence.AdminAuth;
 
 /// <summary>What a gift audit row means for the reports (K3 writes it, K4 reads it).</summary>
@@ -33,29 +34,30 @@ public enum GiftAuditKind
 /// <param name="Zen">Zen.</param>
 /// <param name="Points">Points (delegate reservations only).</param>
 /// <param name="Bound">Whether the gift was bound; <c>null</c> when the row doesn't say.</param>
-/// <param name="Invalid">The row had a negative or non-integer amount, or JSON that can't be read.</param>
-public sealed record GiftAuditAmounts(long? Items, long? Coins, string? CoinType, long? Zen, long? Points, bool? Bound, bool Invalid);
+/// <param name="Invalid">The row had a negative, non-integer, duplicate-key, or out-of-range amount, or JSON that can't be read.</param>
+/// <param name="Incomplete">A required operation field or coin type is missing from a historical row.</param>
+public sealed record GiftAuditAmounts(
+    long? Items,
+    long? Coins,
+    string? CoinType,
+    long? Zen,
+    long? Points,
+    bool? Bound,
+    bool Invalid,
+    bool Incomplete = false);
 
 /// <summary>
 /// K3/K4 shared audit contract (schema version 1): the gift operation names the K3 producers write to the admin
 /// audit, what each means, and a typed reader of their amounts. K3 stays the authority for permissions, limits and
-/// the audit chain; K4 only reads. Mapping, from the producers at the time of writing:
-/// <list type="bullet">
-/// <item><c>players_give_item</c>, <c>characters_add_item</c>, <c>admin_inventory_edit</c>: items given at once (<c>itemCount</c>, <c>bound</c>).</item>
-/// <item><c>cashshop_grant</c>: coins given at once (<c>coinCount</c>, <c>coinType</c>).</item>
-/// <item><c>cashshop_set_balance</c>: sets a balance; only the increase (the result's <c>amount</c>) is a gift. The argument's <c>coinCount</c> is the new balance, not a gift.</item>
-/// <item><c>gm_command</c>: a GM chat command, written when it is allowed (before it runs). Only rows with an <c>itemCount</c> or <c>coinCount</c> above 0 are gifts (<c>/item</c>); level, stat, reset and money commands write 0.</item>
-/// <item><c>gift_code_claim</c>: one use of a gift code, written after the reward is delivered.</item>
-/// <item><c>gift_box_send</c>: letters dispatched; their collection isn't audited, so they are an obligation.</item>
-/// <item><c>gift_code_save</c>: a code made or edited; what it can give is an obligation (0 counts for an unlimited code).</item>
-/// <item><c>gift_reservation</c>: a delegate's limit reservation; it repeats the counts of the gift itself.</item>
-/// <item><c>characters_update</c>, <c>character_tools_edit_offline</c>: character edits; they carry no gift counts (Zen there is a new balance).</item>
-/// </list>
+/// the audit chain; K4 only reads.
 /// </summary>
 public static class GiftAuditContract
 {
     /// <summary>The contract's schema version.</summary>
     public const int SchemaVersion = 1;
+
+    /// <summary>Bucket key for historical coin grants that lack a known currency.</summary>
+    public const string UnknownCurrency = "UnknownCurrency";
 
     /// <summary>GM gives an item to an online player.</summary>
     public const string PlayersGiveItem = "players_give_item";
@@ -100,7 +102,7 @@ public static class GiftAuditContract
         CashShopSetBalance, GiftBoxSend, GiftCodeSave, GiftCodeClaim, GmCommand, Reservation,
     ];
 
-    /// <summary>Reads the amounts of a row.</summary>
+    /// <summary>Reads and validates the amounts of a row according to its operation-specific applicability.</summary>
     /// <param name="entry">The audit row.</param>
     /// <returns>The amounts.</returns>
     public static GiftAuditAmounts Read(AdminAuditEntry entry)
@@ -110,36 +112,92 @@ public static class GiftAuditContract
         var invalid = argsInvalid;
         long? items = ReadCount(args, "itemCount", ref invalid);
         long? coins = ReadCount(args, "coinCount", ref invalid);
-        long? zen = ReadCount(args, "zen", ref invalid) ?? ReadCount(args, "zenCount", ref invalid);
+        long? zenDirect = ReadCount(args, "zen", ref invalid);
+        long? zenCount = ReadCount(args, "zenCount", ref invalid);
+        if (zenDirect is not null && zenCount is not null && zenDirect != zenCount)
+        {
+            invalid = true;
+        }
+
+        long? zen = zenDirect ?? zenCount;
         long? points = ReadCount(args, "pointCount", ref invalid);
-        var coinType = args is { } a && a.TryGetProperty("coinType", out var ct)
-            ? ct.ValueKind switch
-            {
-                JsonValueKind.String => ct.GetString(),
-                JsonValueKind.Number when ct.TryGetInt32(out var n) && Enum.IsDefined(typeof(HNMO.DataModel.Configuration.CashShopCoinType), n) => ((HNMO.DataModel.Configuration.CashShopCoinType)n).ToString(),
-                _ => null,
-            }
-            : null;
-        bool? bound = args is { } b && b.TryGetProperty("bound", out var bv) && bv.ValueKind is JsonValueKind.True or JsonValueKind.False ? bv.GetBoolean() : null;
+        var coinType = ReadCoinType(args, ref invalid);
+        bool? bound = ReadBound(args, ref invalid);
+        var incomplete = false;
 
         switch (entry.Operation)
         {
+            case PlayersGiveItem or CharactersAddItem or AdminInventoryEdit:
+                if (items is null)
+                {
+                    incomplete = true;
+                }
+
+                break;
+
+            case CashShopGrant:
+                if (coins is null || (coins > 0 && coinType is null))
+                {
+                    incomplete = true;
+                }
+
+                break;
+
             case CashShopSetBalance:
-                // The argument's coinCount is the new balance; the gift is only what the change added.
                 var result = ReadObject(entry.ResultJson, out var resultInvalid);
                 invalid |= resultInvalid;
-                coins = result is { } r && r.TryGetProperty("amount", out var amount) && amount.ValueKind == JsonValueKind.Number && amount.TryGetInt64(out var change)
-                    ? Math.Max(0, change)
-                    : null;
-                items = 0;
+                if (result is not { } r || !r.TryGetProperty("amount", out var amount)
+                    || amount.ValueKind != JsonValueKind.Number || !amount.TryGetInt64(out var change))
+                {
+                    invalid = true;
+                    coins = null;
+                }
+                else
+                {
+                    coins = change > 0 ? change : 0;
+                    if (coins > 0 && coinType is null)
+                    {
+                        incomplete = true;
+                    }
+                }
+
+                items = null;
+                zen = null;
                 break;
+
+            case GiftCodeClaim or GiftBoxSend or GiftCodeSave:
+                if (items is null && coins is null && zen is null)
+                {
+                    incomplete = true;
+                }
+
+                if ((coins ?? 0) > 0 && coinType is null)
+                {
+                    incomplete = true;
+                }
+
+                items ??= 0;
+                coins ??= 0;
+                zen ??= 0;
+                break;
+
+            case GmCommand:
+                if ((coins ?? 0) > 0 && coinType is null)
+                {
+                    incomplete = true;
+                }
+
+                items ??= 0;
+                coins ??= 0;
+                zen ??= 0;
+                break;
+
             case CharactersUpdate or CharacterToolsEditOffline:
-                // Zen and the like there are new values, not amounts given.
                 zen = null;
                 break;
         }
 
-        return new GiftAuditAmounts(items, coins, coinType, zen, points, bound, invalid);
+        return new GiftAuditAmounts(items, coins, coinType, zen, points, bound, invalid, incomplete);
     }
 
     /// <summary>Gets what a row means.</summary>
@@ -152,8 +210,9 @@ public static class GiftAuditContract
         ArgumentNullException.ThrowIfNull(amounts);
         return entry.Operation switch
         {
-            PlayersGiveItem or CharactersAddItem or AdminInventoryEdit or CashShopGrant or CashShopSetBalance or GiftCodeClaim => GiftAuditKind.Delivered,
-            GmCommand => (amounts.Items ?? 0) > 0 || (amounts.Coins ?? 0) > 0 ? GiftAuditKind.Delivered : GiftAuditKind.NotAGift,
+            PlayersGiveItem or CharactersAddItem or AdminInventoryEdit or CashShopGrant or GiftCodeClaim => GiftAuditKind.Delivered,
+            CashShopSetBalance => amounts.Invalid || (amounts.Coins ?? 0) > 0 ? GiftAuditKind.Delivered : GiftAuditKind.NotAGift,
+            GmCommand => amounts.Invalid || (amounts.Items ?? 0) > 0 || (amounts.Coins ?? 0) > 0 ? GiftAuditKind.Delivered : GiftAuditKind.NotAGift,
             GiftBoxSend or GiftCodeSave => GiftAuditKind.Obligation,
             Reservation => GiftAuditKind.Reservation,
             _ => GiftAuditKind.NotAGift,
@@ -170,7 +229,14 @@ public static class GiftAuditContract
 
         try
         {
-            using var doc = JsonDocument.Parse(json);
+            var bytes = System.Text.Encoding.UTF8.GetBytes(json);
+            if (HasDuplicateObjectProperties(bytes))
+            {
+                invalid = true;
+                return null;
+            }
+
+            using var doc = JsonDocument.Parse(bytes);
             if (doc.RootElement.ValueKind != JsonValueKind.Object)
             {
                 invalid = true;
@@ -186,6 +252,38 @@ public static class GiftAuditContract
         }
     }
 
+    private static bool HasDuplicateObjectProperties(ReadOnlySpan<byte> utf8)
+    {
+        var reader = new Utf8JsonReader(utf8);
+        var stack = new Stack<HashSet<string>>();
+        while (reader.Read())
+        {
+            switch (reader.TokenType)
+            {
+                case JsonTokenType.StartObject:
+                    stack.Push(new HashSet<string>(StringComparer.Ordinal));
+                    break;
+                case JsonTokenType.EndObject:
+                    if (stack.Count > 0)
+                    {
+                        stack.Pop();
+                    }
+
+                    break;
+                case JsonTokenType.PropertyName:
+                    var name = reader.GetString() ?? string.Empty;
+                    if (stack.Count > 0 && !stack.Peek().Add(name))
+                    {
+                        return true;
+                    }
+
+                    break;
+            }
+        }
+
+        return false;
+    }
+
     private static long? ReadCount(JsonElement? root, string name, ref bool invalid)
     {
         if (root is not { } r || !r.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null)
@@ -196,6 +294,58 @@ public static class GiftAuditContract
         if (value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number) && number >= 0)
         {
             return number;
+        }
+
+        invalid = true;
+        return null;
+    }
+
+    private static string? ReadCoinType(JsonElement? root, ref bool invalid)
+    {
+        if (root is not { } r || !r.TryGetProperty("coinType", out var ct) || ct.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        switch (ct.ValueKind)
+        {
+            case JsonValueKind.String:
+                var s = ct.GetString()?.Trim();
+                if (!string.IsNullOrEmpty(s) && char.IsLetter(s[0])
+                    && Enum.TryParse<CashShopCoinType>(s, ignoreCase: true, out var parsed)
+                    && Enum.IsDefined(parsed))
+                {
+                    return parsed.ToString();
+                }
+
+                invalid = true;
+                return null;
+
+            case JsonValueKind.Number:
+                if (ct.TryGetInt32(out var n) && Enum.IsDefined(typeof(CashShopCoinType), n))
+                {
+                    return ((CashShopCoinType)n).ToString();
+                }
+
+                invalid = true;
+                return null;
+
+            default:
+                invalid = true;
+                return null;
+        }
+    }
+
+    private static bool? ReadBound(JsonElement? root, ref bool invalid)
+    {
+        if (root is not { } r || !r.TryGetProperty("bound", out var bv) || bv.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (bv.ValueKind is JsonValueKind.True or JsonValueKind.False)
+        {
+            return bv.GetBoolean();
         }
 
         invalid = true;
