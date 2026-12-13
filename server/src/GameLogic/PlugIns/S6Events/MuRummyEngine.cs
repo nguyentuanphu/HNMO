@@ -24,6 +24,9 @@ public sealed class MuRummyGameState
 
     /// <summary>Gets or sets accumulated score.</summary>
     public int Score { get; set; }
+
+    /// <summary>Gets or sets the state revision, incremented on each accepted meld.</summary>
+    public int Revision { get; set; } = 1;
 }
 
 /// <summary>
@@ -129,6 +132,7 @@ public static class MuRummyEngine
         }
 
         state.Score += pts;
+        state.Revision++;
         RefillHand(state);
         return pts;
     }

@@ -42,4 +42,7 @@ public sealed class HnmoS9ServerFeaturesViewPlugIn : IHnmoS9ServerFeaturesViewPl
 
     /// <inheritdoc />
     public ValueTask ShowStoreSearchResultAsync(string json) => this._player.Connection.SendHnmoStoreSearchResultAsync(json);
+
+    /// <inheritdoc />
+    public ValueTask ShowMuRummyStateAsync(string json) => this._player.Connection.SendHnmoMuRummyStateAsync(json);
 }

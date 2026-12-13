@@ -2,8 +2,6 @@
 #include "UI/Windows/EventInventoryWindow.h"
 
 #include "Audio/DSPlaySound.h"
-#include "Core/Utilities/StringUtils.h"
-#include "Engine/Object/ZzzCharacter.h"
 #include "I18N/All.h"
 #include "Network/Server/WSclient.h"
 #include "UI/Core/WindowManager.h"
@@ -17,9 +15,25 @@
 #include <RmlUi/Core/ElementDocument.h>
 
 #include <algorithm>
+#include <cstdio>
 
 namespace mu::ui::window
 {
+namespace Features = GameLogic::SeasonNine::Features;
+
+namespace
+{
+constexpr std::int64_t RummyRequestTimeoutMs = 10000;
+
+Rml::String FormatCardLabel(const Features::MuRummyCard& card)
+{
+    const char colorChar = card.color == 1 ? 'R' : (card.color == 2 ? 'B' : (card.color == 3 ? 'Y' : '?'));
+    char buf[16]{};
+    std::snprintf(buf, sizeof(buf), "%c%d", colorChar, card.number);
+    return buf;
+}
+} // namespace
+
 CEventInventoryWindow::CEventInventoryWindow() = default;
 
 CEventInventoryWindow::~CEventInventoryWindow()
@@ -51,13 +65,46 @@ void CEventInventoryWindow::Release()
 void CEventInventoryWindow::OpenningProcess()
 {
     m_PendingClose = false;
-    m_PendingCommand.clear();
+    m_InFlight = false;
+    m_SelectedSlots.clear();
+    m_PendingSlots.clear();
+    m_PendingRev.reset();
+    m_PendingAction = "status";
 }
 
 void CEventInventoryWindow::ClosingProcess()
 {
     m_PendingClose = false;
-    m_PendingCommand.clear();
+    m_InFlight = false;
+    m_PendingAction.clear();
+    m_PendingSlots.clear();
+    m_PendingRev.reset();
+}
+
+bool CEventInventoryWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
+{
+    if (Features::ClassifyF5(data, size) != Features::F5Packet::MuRummyState)
+        return false;
+
+    Features::MuRummyState next;
+    if (!Features::ParseMuRummyState(Features::PayloadJson(data, size), next))
+        return true;
+
+    m_State = std::move(next);
+    m_HasState = true;
+    m_InFlight = false;
+
+    if (!m_State.active ||
+        (m_State.ok && (m_State.action == "match" || m_State.action == "finish" || m_State.action == "start")) ||
+        m_State.error == "stale_revision")
+    {
+        m_SelectedSlots.clear();
+    }
+
+    if (!m_State.message.empty() && m_State.action != "status")
+        s9::ChatMessage(m_State.message);
+
+    return true;
 }
 
 bool CEventInventoryWindow::UpdateMouseEvent()
@@ -89,12 +136,23 @@ bool CEventInventoryWindow::Update()
         return true;
     }
 
-    if (!m_PendingCommand.empty())
+    if (m_InFlight && (s9::SteadyNowMs() - m_RequestStartedMs) >= RummyRequestTimeoutMs)
     {
-        const std::wstring wideCmd = StringUtils::NarrowToWide(m_PendingCommand.c_str());
-        m_PendingCommand.clear();
-        if (SocketClient != nullptr && Hero != nullptr)
-            SocketClient->ToGameServer()->SendPublicChatMessage(MU_C16(Hero->ID), MU_C16(wideCmd.c_str()));
+        m_InFlight = false;
+        m_State.message = "Request timed out; click Status to refresh.";
+    }
+
+    if (!m_PendingAction.empty() && !m_InFlight)
+    {
+        const auto packet = Features::BuildMuRummyCommandPacket(m_PendingAction, m_PendingSlots, m_PendingRev);
+        m_PendingAction.clear();
+        m_PendingSlots.clear();
+        m_PendingRev.reset();
+        if (s9::SendToGameServer(packet.data(), packet.size()))
+        {
+            m_InFlight = true;
+            m_RequestStartedMs = s9::SteadyNowMs();
+        }
     }
 
     SyncRmlModel();
@@ -126,29 +184,39 @@ void CEventInventoryWindow::BindRmlModel(Rml::DataModelConstructor& c, EventInve
     c.Bind("btn_finish_label", &model.btnFinishLabel);
     c.Bind("select_prompt", &model.selectPrompt);
     c.Bind("btn_match_label", &model.btnMatchLabel);
+    c.Bind("rummy_summary", &model.rummySummary);
+    c.Bind("status_text", &model.statusText);
+    c.Bind("event_enabled", &model.eventEnabled);
+    c.Bind("game_active", &model.gameActive);
+    c.Bind("in_flight", &model.inFlight);
     c.Bind("can_match", &model.canMatch);
 
     auto slotRow = c.RegisterStruct<RummySlotUiRow>();
     slotRow.RegisterMember("index", &RummySlotUiRow::index);
     slotRow.RegisterMember("selected", &RummySlotUiRow::selected);
+    slotRow.RegisterMember("occupied", &RummySlotUiRow::occupied);
+    slotRow.RegisterMember("label", &RummySlotUiRow::label);
     c.RegisterArray<std::vector<RummySlotUiRow>>();
     c.Bind("slots", &model.slots);
 
     c.BindEventCallback("rummy_cmd", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
     {
-        if (!args.empty())
+        if (m_InFlight || !m_PendingAction.empty() || args.empty())
+            return;
+        const Rml::String sub = args[0].Get<Rml::String>();
+        if (sub == "status" || (m_State.enabled && (sub == "combine" || sub == "start" || sub == "finish")))
         {
-            const Rml::String sub = args[0].Get<Rml::String>();
-            if (sub == "status" || sub == "combine" || sub == "start" || sub == "finish")
-                m_PendingCommand = "/rummy " + sub;
+            m_PendingAction = sub;
+            m_PendingSlots.clear();
+            m_PendingRev.reset();
         }
     });
     c.BindEventCallback("rummy_toggle", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
     {
-        if (args.empty())
+        if (m_InFlight || !m_State.enabled || !m_State.active || args.empty())
             return;
         const int idx = args[0].Get<int>();
-        if (idx < 1 || idx > 5)
+        if (idx < 1 || idx > static_cast<int>(m_State.hand.size()))
             return;
         const auto it = std::find(m_SelectedSlots.begin(), m_SelectedSlots.end(), idx);
         if (it != m_SelectedSlots.end())
@@ -158,12 +226,11 @@ void CEventInventoryWindow::BindRmlModel(Rml::DataModelConstructor& c, EventInve
     });
     c.BindEventCallback("rummy_match", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
     {
-        if (m_SelectedSlots.size() == 3)
-        {
-            m_PendingCommand = "/rummy match " + std::to_string(m_SelectedSlots[0]) + " " +
-                               std::to_string(m_SelectedSlots[1]) + " " + std::to_string(m_SelectedSlots[2]);
-            m_SelectedSlots.clear();
-        }
+        if (m_InFlight || !m_PendingAction.empty() || !m_State.enabled || !m_State.active || m_SelectedSlots.size() != 3)
+            return;
+        m_PendingAction = "match";
+        m_PendingSlots = m_SelectedSlots;
+        m_PendingRev = m_State.rev;
     });
     c.BindEventCallback("event_inventory_exit", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
     {
@@ -186,8 +253,8 @@ void CEventInventoryWindow::SyncRmlModel()
 
     SyncField(binder, &EventInventoryRmlModel::title, "title", s9::Text(I18N::Game::S9EventInventoryTitle));
     SyncField(binder, &EventInventoryRmlModel::exitTooltip, "exit_tooltip", s9::Text(I18N::Game::Close388));
-    // The event inventory has no server side yet: its part stays disabled ("Coming soon"). MU Rummy works through
-    // the server's /rummy commands (an opt-in plug-in).
+    // The event inventory has no server side yet: its part stays disabled ("Coming soon"). MU Rummy is
+    // server-authoritative via F5 6C/6D.
     SyncField(binder, &EventInventoryRmlModel::inventoryLabel, "inventory_label",
               s9::Text(I18N::Game::S9EventInventorySection));
     SyncField(binder, &EventInventoryRmlModel::comingSoonLabel, "coming_soon_label", s9::Text(I18N::Game::S9ComingSoon));
@@ -200,14 +267,32 @@ void CEventInventoryWindow::SyncRmlModel()
     SyncField(binder, &EventInventoryRmlModel::btnFinishLabel, "btn_finish_label", s9::Text(I18N::Game::S9RummyFinish));
     SyncField(binder, &EventInventoryRmlModel::selectPrompt, "select_prompt", s9::Text(I18N::Game::S9RummySelect));
     SyncField(binder, &EventInventoryRmlModel::btnMatchLabel, "btn_match_label", s9::Text(I18N::Game::S9RummyMatch));
-    SyncField(binder, &EventInventoryRmlModel::canMatch, "can_match", m_SelectedSlots.size() == 3);
+
+    Rml::String summary;
+    if (m_HasState)
+    {
+        char buf[192]{};
+        std::snprintf(buf, sizeof(buf), "Pieces %d/%d | Decks %d | Score %d | Deck %d",
+                      m_State.pieces, m_State.requiredPieces, m_State.decks, m_State.score, m_State.deckLeft);
+        summary = buf;
+    }
+    SyncField(binder, &EventInventoryRmlModel::rummySummary, "rummy_summary", std::move(summary));
+    SyncField(binder, &EventInventoryRmlModel::statusText, "status_text", m_State.message);
+    SyncField(binder, &EventInventoryRmlModel::eventEnabled, "event_enabled", m_State.enabled);
+    SyncField(binder, &EventInventoryRmlModel::gameActive, "game_active", m_State.active);
+    SyncField(binder, &EventInventoryRmlModel::inFlight, "in_flight", m_InFlight);
+    SyncField(binder, &EventInventoryRmlModel::canMatch, "can_match",
+              !m_InFlight && m_State.enabled && m_State.active && m_SelectedSlots.size() == 3);
 
     std::vector<RummySlotUiRow> rows;
     rows.reserve(5);
     for (int i = 1; i <= 5; ++i)
     {
-        const bool selected = std::find(m_SelectedSlots.begin(), m_SelectedSlots.end(), i) != m_SelectedSlots.end();
-        rows.push_back({i, selected});
+        const std::size_t handIdx = static_cast<std::size_t>(i - 1);
+        const bool occupied = m_HasState && m_State.active && handIdx < m_State.hand.size();
+        const bool selected = occupied && std::find(m_SelectedSlots.begin(), m_SelectedSlots.end(), i) != m_SelectedSlots.end();
+        Rml::String label = occupied ? FormatCardLabel(m_State.hand[handIdx]) : Rml::String("#" + std::to_string(i));
+        rows.push_back({i, selected, occupied, std::move(label)});
     }
     SyncField(binder, &EventInventoryRmlModel::slots, "slots", std::move(rows));
 }
