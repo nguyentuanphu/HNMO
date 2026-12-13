@@ -126,7 +126,7 @@ public abstract class BaseItemRegistrationStrategy : IItemRegistrationStrategy
                 player.Attributes[this.TargetStat] = remaining;
             }
 
-            var boundSource = BoundItemInheritance.TakePending(pendingKey);
+            var boundSource = BoundItemInheritance.FindBound(pendingKey);
             int zenReward = rule.RewardZen;
             if (zenReward > 0)
             {
@@ -150,6 +150,8 @@ public abstract class BaseItemRegistrationStrategy : IItemRegistrationStrategy
                     await player.CurrentMap.AddAsync(dropped).ConfigureAwait(false);
                 }
             }
+
+            BoundItemInheritance.TakePending(pendingKey);
 
             await player.ShowBlueMessageAsync($"Registered {requiredItemsCount}/{requiredItemsCount} items! Reward claimed.").ConfigureAwait(false);
             await player.ShowBlueMessageAsync($"Total items registered all-time: {totalRegistered}.").ConfigureAwait(false);

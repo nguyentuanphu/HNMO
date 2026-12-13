@@ -159,6 +159,20 @@ public class BoundTagPostgreSqlTests
         Assert.That(GiftItemRegistry.IsBound(item.Serial), Is.True);
     }
 
+    /// <summary>S1 / N17: a miss is never cached, so a cross-process bind of an already-checked item is seen immediately even with default CacheTime.</summary>
+    [Test]
+    public void ABindingFromAnotherProcessIsSeenImmediatelyWithDefaultCacheTime()
+    {
+        var item = NewItem();
+        var gameServer = new PostgresGiftItemStore(this._connection);
+        GiftItemRegistry.Configure(gameServer);
+        Assert.That(GiftItemRegistry.IsBound(item.Serial), Is.False, "not bound yet");
+
+        new PostgresGiftItemStore(this._connection).Upsert(new GiftItemTag(item.Serial!.Value, true, true, Guid.NewGuid(), "AccountEditor", "host", "test", DateTimeOffset.UtcNow));
+
+        Assert.That(GiftItemRegistry.IsBound(item.Serial), Is.True, "must not return stale cached miss");
+    }
+
     /// <summary>
     /// A database that can't be reached is never read as "not bound": the check throws, so the move that asked is not
     /// done.
