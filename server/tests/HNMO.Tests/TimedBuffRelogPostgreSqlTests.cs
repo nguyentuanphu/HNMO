@@ -363,21 +363,32 @@ internal class TimedBuffRelogPostgreSqlTests
 
         var rowsAfterFirstRelog = await this.ReadRowsAsync(login).ConfigureAwait(false);
         Assert.That(rowsAfterFirstRelog, Has.Count.EqualTo(3), "food buff, seal, and elixir all survive logout");
+        var wineExpiryAfterFirst = rowsAfterFirstRelog.Single(r => r.EffectNumber == (short)MagicEffectNumber.CherryBlossomWine).ExpiresAtUtc.AsUtc();
 
         var again = await EnterAsync(this.CreateGameContext(new PersistenceContextProvider(new NullLoggerFactory(), null)), login).ConfigureAwait(false);
         Assert.That(again.MagicEffectList.ContainsEffect((short)MagicEffectNumber.CherryBlossomWine), Is.True);
         Assert.That(again.MagicEffectList.ContainsEffect((short)MagicEffectNumber.SealAscension), Is.True);
         Assert.That(again.MagicEffectList.ContainsEffect((short)MagicEffectNumber.ElixirOfStrength), Is.True);
+        Assert.That(again.MagicEffectList.TryGetEffect((short)MagicEffectNumber.CherryBlossomWine, out var wineEffect), Is.True);
+        Assert.That(DateTime.UtcNow + wineEffect!.TimeLeft, Is.EqualTo(wineExpiryAfterFirst).Within(TimeSpan.FromSeconds(2)), "food buff expiry survives relog");
 
         // Replacing Seal of Ascension with Seal of Wealth must keep Cherry Blossom Wine and Elixir of Strength.
         await this.ConsumeAsync(again, 13, 44).ConfigureAwait(false);
+        Assert.That(again.MagicEffectList.ContainsEffect((short)MagicEffectNumber.SealAscension), Is.False, "old seal replaced immediately");
+        Assert.That(again.MagicEffectList.ContainsEffect((short)MagicEffectNumber.SealWealth), Is.True);
+
+        // Replacing Cherry Blossom Wine with Cherry Blossom Rice Cake must replace only the food buff.
+        await this.ConsumeAsync(again, 14, 86).ConfigureAwait(false);
+        Assert.That(again.MagicEffectList.ContainsEffect((short)MagicEffectNumber.CherryBlossomWine), Is.False, "old food buff replaced immediately");
+        Assert.That(again.MagicEffectList.ContainsEffect((short)MagicEffectNumber.CherryBlossomRiceCake), Is.True);
+
         await again.RemoveFromGameAsync().ConfigureAwait(false);
 
         var rowsAfterReplace = await this.ReadRowsAsync(login).ConfigureAwait(false);
         Assert.That(rowsAfterReplace, Has.Count.EqualTo(3));
         Assert.That(rowsAfterReplace.Select(r => r.EffectNumber), Is.EquivalentTo(new[]
         {
-            (short)MagicEffectNumber.CherryBlossomWine,
+            (short)MagicEffectNumber.CherryBlossomRiceCake,
             (short)MagicEffectNumber.SealWealth,
             (short)MagicEffectNumber.ElixirOfStrength,
         }));
@@ -406,6 +417,8 @@ internal class TimedBuffRelogPostgreSqlTests
         // Simulate crash/failed commit before SaveChangesAsync completes.
         K4Trace.SaveNotDoneContext.Install(player, () => true);
         await new ItemConsumeAction().HandleConsumeRequestAsync(player, slot, slot, FruitUsage.Undefined).ConfigureAwait(false);
+        Assert.That(player.MagicEffectList.ContainsEffect((short)MagicEffectNumber.SealWealth), Is.True, "in-memory effect applied on consume");
+        Assert.That(player.Inventory!.Items.Any(i => i.Definition?.Group == 13 && i.Definition?.Number == 44), Is.False, "item consumed from in-memory inventory before save");
         Assert.That(await player.SaveProgressAsync().ConfigureAwait(false), Is.False);
 
         // Relog from a fresh context: PostgreSQL still has Seal of Ascension and the unconsumed Seal of Wealth item.
@@ -418,8 +431,8 @@ internal class TimedBuffRelogPostgreSqlTests
     }
 
     /// <summary>
-    /// When a second session replaces a persisted buff and commits, a stale first session saving/logging out
-    /// cannot overwrite the newer committed buff state in PostgreSQL.
+    /// When a second session replaces a persisted buff and commits, a stale first session consuming a different seal
+    /// and saving/logging out cannot overwrite the newer committed buff state or leave two seals in PostgreSQL.
     /// </summary>
     /// <returns>A task.</returns>
     [Test]
@@ -438,18 +451,13 @@ internal class TimedBuffRelogPostgreSqlTests
         await this.ConsumeAsync(newerSession, 13, 44).ConfigureAwait(false);
         await newerSession.RemoveFromGameAsync().ConfigureAwait(false);
 
-        // Stale session (still holding deleted Seal of Ascension row) tries to save/logout:
-        // EF concurrency / row state must prevent it from erasing Seal of Wealth.
-        try
-        {
-            await staleSession.RemoveFromGameAsync().ConfigureAwait(false);
-        }
-        catch
-        {
-            // Expected if EF throws DbUpdateConcurrencyException on the deleted row.
-        }
+        // Stale session (still holding deleted Seal of Ascension row) consumes Seal of Sustenance so its save really writes.
+        // EF concurrency must reject the stale save rather than erasing Seal of Wealth or saving two seals.
+        await this.ConsumeAsync(staleSession, 13, 45).ConfigureAwait(false);
+        Assert.ThrowsAsync<PersistenceConflictException>(async () => await staleSession.SaveProgressAsync().ConfigureAwait(false));
 
         var rows = await this.ReadRowsAsync(login).ConfigureAwait(false);
+        Assert.That(rows, Has.Count.EqualTo(1), "only one seal row may exist in PostgreSQL");
         Assert.That(rows.Select(r => r.EffectNumber), Is.EqualTo(new[] { (short)MagicEffectNumber.SealWealth }));
     }
 
