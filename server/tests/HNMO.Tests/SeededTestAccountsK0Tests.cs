@@ -228,6 +228,18 @@ public class SeededTestAccountsK0Tests
         }
     }
 
+    /// <summary>S4 audit: <see cref="TestAccountsCleanup.PersistReviewNotices"/> must not overwrite an existing unreadable settings file.</summary>
+    [Test]
+    public void PersistReviewNotices_RefusesToOverwriteUnreadableExistingSettings()
+    {
+        var path = TestAccountsCleanup.HostSettingsPathOverride!;
+        const string corruptContent = "{ not valid json";
+        File.WriteAllText(path, corruptContent);
+
+        Assert.Throws<InvalidDataException>(() => TestAccountsCleanup.PersistReviewNotices(["testgm"], path));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(corruptContent), "existing settings file must remain untouched");
+    }
+
     /// <summary>
     /// Runs the K0 cleanup against a real PostgreSQL database (<c>HNMO_TEST_POSTGRES</c>) to verify EF Core cascade
     /// deletion of accounts, characters, items, and vaults, plus <see cref="HNMO.Persistence.AdminAuth.AdminAuditEntry"/> persistence.
