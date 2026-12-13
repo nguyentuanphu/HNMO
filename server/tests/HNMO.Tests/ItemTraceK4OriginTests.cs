@@ -388,6 +388,122 @@ public class ItemTraceK4OriginTests
         }
     }
 
+    /// <summary>
+    /// Bulk origin queuing respects cancellation and a max-wait deadline when the trace writer is stalled.
+    /// </summary>
+    /// <param name="cancel">Whether to cancel the token (else hit the deadline).</param>
+    /// <returns>The task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task RecordOriginsAsyncHonorsCancellationAndDeadlineWhenQueueIsFullAsync(bool cancel)
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var store = new Mock<IItemTraceStore>();
+        store.Setup(s => s.WriteBatchAsync(
+                It.IsAny<IReadOnlyList<ItemOriginRecord>>(),
+                It.IsAny<IReadOnlyList<ItemTraceEvent>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(gate.Task);
+        ItemTraceRegistry.Configure(store.Object);
+
+        string? problem = null;
+        ItemTraceRegistry.OnWriteProblem = (msg, _) => problem = msg;
+        try
+        {
+            var fillCount = ItemTraceRegistry.QueueCapacity - ItemTraceRegistry.BulkChunkSize + 100;
+            for (var i = 0; i < fillCount; i++)
+            {
+                ItemTraceRegistry.RecordOrigin(new ItemOriginRecord(Guid.NewGuid(), ItemOriginKinds.Import, "fill", null, null, null, null, DateTime.UtcNow, 14, 3, 0, "Potion", null, null, null));
+            }
+
+            var extra = new[]
+            {
+                new ItemOriginRecord(Guid.NewGuid(), ItemOriginKinds.Import, "extra", null, null, null, null, DateTime.UtcNow, 14, 3, 0, "Potion", null, null, null),
+            };
+
+            if (cancel)
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+                Assert.CatchAsync<OperationCanceledException>(async () =>
+                    await ItemTraceRegistry.RecordOriginsAsync(extra, cts.Token, TimeSpan.FromSeconds(10)).ConfigureAwait(false));
+            }
+            else
+            {
+                await ItemTraceRegistry.RecordOriginsAsync(extra, CancellationToken.None, TimeSpan.FromMilliseconds(50)).ConfigureAwait(false);
+                Assert.That(problem, Does.Contain("timed out"));
+            }
+        }
+        finally
+        {
+            ItemTraceRegistry.OnWriteProblem = null;
+            gate.TrySetResult();
+        }
+    }
+
+    /// <summary>
+    /// Pending origins on account vault items are committed when <see cref="Player.SaveProgressAsync"/> succeeds,
+    /// and kept uncommitted when it returns <see langword="false"/>.
+    /// </summary>
+    /// <param name="saveSucceeds">Whether the save succeeds.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task SaveProgressCommitsPendingVaultOriginsOnlyOnSuccessAsync(bool saveSucceeds)
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var vault = player.PersistenceContext.CreateNew<ItemStorage>();
+        Mock.Get(player.Account!).Setup(a => a.Vault).Returns(vault);
+        var vaultItem = player.PersistenceContext.CreateNew<Item>();
+        vaultItem.Definition = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 14, Number = 13, Name = "Jewel of Bless", Width = 1, Height = 1, Durability = 1 };
+        vaultItem.ItemSlot = 0;
+        vault.Items.Add(vaultItem);
+        ItemTraceHelper.RecordOriginAfterSave(vaultItem, ItemOriginKinds.Starting, "Vault starter", player.Account!.LoginName, null);
+
+        K4Trace.SaveNotDoneContext.Install(player, () => !saveSucceeds);
+        var saved = await player.SaveProgressAsync().ConfigureAwait(false);
+
+        Assert.That(saved, Is.EqualTo(saveSucceeds));
+        var origin = await K4Trace.OriginAsync(vaultItem).ConfigureAwait(false);
+        if (saveSucceeds)
+        {
+            Assert.That(origin?.SourceKind, Is.EqualTo(ItemOriginKinds.Starting));
+        }
+        else
+        {
+            Assert.That(origin, Is.Null);
+        }
+    }
+
+    /// <summary>
+    /// When <see cref="Player.SaveProgressAsync"/> returns <see langword="false"/> during character creation,
+    /// the character is discarded and its pending starting-item origins are never committed on a later save.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CreateCharacterDiscardsPendingOriginsWhenSaveReturnsFalseAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        var characterClass = new HNMO.Persistence.BasicModel.CharacterClass { Number = 1, CanGetCreated = true, IsActive = true, HomeMap = context.Configuration.Maps.Single() };
+        context.Configuration.CharacterClasses.Add(characterClass);
+        context.Configuration.MaximumCharactersPerAccount = 5;
+        context.Configuration.Items.Add(new HNMO.Persistence.BasicModel.ItemDefinition { Group = 4, Number = 15, Name = "Arrows", Width = 1, Height = 1, Durability = 255 });
+        var starting = new StartingArrowsPlugIn();
+        context.PlugInManager.RegisterPlugInAtPlugInPoint<HNMO.GameLogic.PlugIns.ICharacterCreatedPlugIn>(starting);
+        var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        await player.SetSelectedCharacterAsync(null).ConfigureAwait(false);
+        var characters = new List<Character>();
+        Mock.Get(player.Account!).Setup(a => a.Characters).Returns(characters);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+        K4Trace.SaveNotDoneContext.Install(player, () => true);
+
+        await new HNMO.GameLogic.PlayerActions.Character.CreateCharacterAction().CreateCharacterAsync(player, "UnsavedHero", characterClass.Number).ConfigureAwait(false);
+
+        Assert.That(characters, Is.Empty);
+        Assert.That(starting.Created, Is.Not.Null);
+        Assert.That(await K4Trace.OriginAsync(starting.Created).ConfigureAwait(false), Is.Null);
+        Assert.That(await K4Trace.QueuedAsync().ConfigureAwait(false), Is.Zero);
+    }
+
     /// <summary>Gives every new character arrows (any class) and keeps the item it made.</summary>
     [System.Runtime.InteropServices.Guid("6E1B7C1A-4D2F-4F0B-9B5E-2B7D4C3A9E11")]
     private sealed class StartingArrowsPlugIn : HNMO.Persistence.Initialization.PlugIns.CharacterCreated.AddInitialItemPlugInBase
