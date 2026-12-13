@@ -7,6 +7,7 @@ namespace HNMO.Interfaces;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Channels;
@@ -478,19 +479,39 @@ public static class ItemTraceRegistry
 
     /// <summary>
     /// Queues many origins (a legacy server import) without dropping any: each chunk of <see cref="BulkChunkSize"/>
-    /// waits until the queue has room for it. Call it only after the items were saved. The writer always moves on
-    /// (a failing batch is retried, then dropped and counted), so the wait ends.
+    /// waits until the queue has room for it, up to <paramref name="maxWait"/> (30s by default) or until
+    /// <paramref name="cancellationToken"/> is cancelled. Call it only after the items were saved.
     /// </summary>
     /// <param name="origins">The origins.</param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    /// <param name="maxWait">Maximum total time to wait for queue room before queuing the rest without waiting.</param>
     /// <returns>The task.</returns>
-    public static async Task RecordOriginsAsync(IReadOnlyList<ItemOriginRecord> origins)
+    public static async Task RecordOriginsAsync(
+        IReadOnlyList<ItemOriginRecord> origins,
+        CancellationToken cancellationToken = default,
+        TimeSpan? maxWait = null)
     {
         ArgumentNullException.ThrowIfNull(origins);
+        cancellationToken.ThrowIfCancellationRequested();
+        var deadline = maxWait ?? TimeSpan.FromSeconds(30);
+        var startedAt = Stopwatch.GetTimestamp();
         for (var start = 0; start < origins.Count; start += BulkChunkSize)
         {
             while (Interlocked.Read(ref _pipeline.Pending) > QueueCapacity - BulkChunkSize)
             {
-                await Task.Delay(10).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (Stopwatch.GetElapsedTime(startedAt) >= deadline)
+                {
+                    OnWriteProblem?.Invoke($"ItemTraceRegistry: bulk origin wait timed out after {deadline.TotalSeconds:F1}s; queuing remaining {origins.Count - start} origin(s) without waiting.", null);
+                    for (var j = start; j < origins.Count; j++)
+                    {
+                        RecordOrigin(origins[j]);
+                    }
+
+                    return;
+                }
+
+                await Task.Delay(10, cancellationToken).ConfigureAwait(false);
             }
 
             for (var i = start; i < Math.Min(start + BulkChunkSize, origins.Count); i++)
