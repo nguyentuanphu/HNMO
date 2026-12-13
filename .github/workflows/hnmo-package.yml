@@ -555,8 +555,8 @@ jobs:
         run: client/web/tools/hnmo/smoke-unix-package.sh "$PWD"
 
   linux-container-start:
-    needs: [sign, unsigned]
-    if: ${{ !cancelled() && (needs.sign.result == 'success' || needs.unsigned.result == 'success') }}
+    needs: [sign, unsigned, sign-per-os, package-per-os]
+    if: ${{ !cancelled() && (needs.sign.result == 'success' || needs.unsigned.result == 'success') && (needs.sign-per-os.result == 'success' || needs.package-per-os.result == 'success') }}
     strategy:
       fail-fast: false
       matrix:
@@ -577,6 +577,16 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: HNMO
+      - uses: actions/download-artifact@v4
+        if: matrix.mode == 'targz' && needs.sign-per-os.result == 'success'
+        with:
+          name: HNMO-per-os
+          path: per-os
+      - uses: actions/download-artifact@v4
+        if: matrix.mode == 'targz' && needs.sign-per-os.result != 'success'
+        with:
+          name: HNMO-per-os-unsigned-linux-x64
+          path: per-os
       - name: Run ${{ matrix.name }} container start test
         env:
           CONTAINER_IMAGE: ${{ matrix.image }}
@@ -615,7 +625,7 @@ jobs:
             python3 - <<'PY'
           import os, tarfile, zipfile
           dest = '/home/hnmo/pkg'
-          with tarfile.open('HNMO-linux-x64.tar.gz', 'r:gz') as t:
+          with tarfile.open('per-os/HNMO-linux-x64.tar') as t:
               try:
                   t.extractall(dest, filter='tar')
               except TypeError:
@@ -646,82 +656,6 @@ jobs:
           name: HNMO-macos
       - name: Start the installed server and check the database
         run: client/web/tools/hnmo/smoke-unix-package.sh "$PWD"
-
-  linux-container-start:
-    needs: [sign, unsigned]
-    if: ${{ !cancelled() && (needs.sign.result == 'success' || needs.unsigned.result == 'success') }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: ubuntu-26.04-deb
-            image: ubuntu:26.04
-            mode: deb
-          - name: ubuntu-26.04-targz
-            image: ubuntu:26.04
-            mode: targz
-          - name: oraclelinux-9-targz
-            image: oraclelinux:9
-            mode: targz
-    runs-on: ubuntu-22.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: HNMO
-      - name: Run ${{ matrix.name }} container start test
-        env:
-          CONTAINER_IMAGE: ${{ matrix.image }}
-          PACKAGE_MODE: ${{ matrix.mode }}
-        run: |
-          set -euo pipefail
-          docker run --rm \
-            -v "$PWD:/workspace" \
-            -w /workspace \
-            -e PACKAGE_MODE \
-            -e HNMO_DEVELOPER_HUB=off \
-            "$CONTAINER_IMAGE" \
-            bash -s <<'CONTAINER_EOF'
-          set -euo pipefail
-          if command -v apt-get >/dev/null 2>&1; then
-            export DEBIAN_FRONTEND=noninteractive
-            apt-get update -q
-            apt-get install -y -q curl procps python3 ca-certificates
-            if [ "$PACKAGE_MODE" = "deb" ]; then
-              apt-get install -y -q desktop-file-utils libglib2.0-bin ./HNMO-linux.deb
-            fi
-          elif command -v dnf >/dev/null 2>&1; then
-            dnf install -y -q procps-ng python3 tar gzip libicu openssl-libs zlib
-            command -v curl >/dev/null 2>&1 || dnf install -y -q curl
-          else
-            echo "Unsupported package manager" >&2
-            exit 1
-          fi
-
-          useradd -m -s /bin/bash hnmo
-
-          if [ "$PACKAGE_MODE" = "deb" ]; then
-            su -s /bin/bash hnmo -c 'cd /workspace && HNMO_DEVELOPER_HUB=off XDG_DATA_HOME=/home/hnmo/.local/share client/web/tools/hnmo/smoke-unix-package.sh /workspace'
-          else
-            mkdir -p /home/hnmo/pkg
-            python3 - <<'PY'
-          import os, tarfile, zipfile
-          dest = '/home/hnmo/pkg'
-          with tarfile.open('HNMO-linux-x64.tar.gz', 'r:gz') as t:
-              try:
-                  t.extractall(dest, filter='tar')
-              except TypeError:
-                  t.extractall(dest)
-          with zipfile.ZipFile('HNMO.zip') as z:
-              for name in z.namelist():
-                  if name.startswith(('HNMO/Data/', 'HNMO/Data_S9/')):
-                      z.extract(name, dest)
-          PY
-            chown -R hnmo:hnmo /home/hnmo/pkg
-            su -s /bin/bash hnmo -c 'cd /workspace && HNMO_DEVELOPER_HUB=off client/web/tools/hnmo/smoke-unix-package.sh --folder /home/hnmo/pkg/HNMO'
-          fi
-          CONTAINER_EOF
 
   # Publish only after the downloaded package starts on all supported platforms, and only from those same downloaded
   # artifacts (what was tested is what is uploaded; nothing is rebuilt here). A push to main only: a manual run
