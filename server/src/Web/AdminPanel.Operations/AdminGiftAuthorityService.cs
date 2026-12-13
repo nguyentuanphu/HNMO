@@ -90,7 +90,7 @@ public static class AdminGiftAuthorityService
     public static HostSettings LoadHostSettings()
     {
         var path = HostSettingsPathOverride ?? HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
-        return HostSettingsStore.TryLoad(path) ?? new HostSettings();
+        return HostSettingsStore.LoadOrCreateStrict(path);
     }
 
     /// <summary>Saves updated <see cref="HostSettings"/>.</summary>

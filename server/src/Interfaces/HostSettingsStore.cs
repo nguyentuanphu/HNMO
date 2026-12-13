@@ -77,6 +77,28 @@ public static class HostSettingsStore
     }
 
     /// <summary>
+    /// Loads <see cref="HostSettings"/> from <paramref name="settingsPath"/>, returning a new instance only when the
+    /// file does not exist yet and throwing <see cref="InvalidDataException"/> if an existing file cannot be read.
+    /// </summary>
+    /// <param name="settingsPath">The settings file path.</param>
+    /// <returns>The loaded or newly created settings.</returns>
+    public static HostSettings LoadOrCreateStrict(string settingsPath)
+    {
+        var loaded = TryLoad(settingsPath);
+        if (loaded is not null)
+        {
+            return loaded;
+        }
+
+        if (File.Exists(settingsPath))
+        {
+            throw new InvalidDataException($"Host settings at {settingsPath} could not be read; refusing to fall back to defaults.");
+        }
+
+        return new HostSettings();
+    }
+
+    /// <summary>
     /// Gets or sets the settings <see cref="TryLoad"/> returns when there is no settings file. Only the in-memory demo
     /// (<c>-demo</c>, whose data is gone when it stops) sets it, so its seeded game master accounts are the host's game
     /// accounts; a real install always has its own file.

@@ -168,6 +168,18 @@ public class K3HostAccountProtectionTests
         }
     }
 
+    /// <summary>S5: corrupt or unreadable existing host settings must fail closed instead of falling back to new HostSettings() and promoting another admin.</summary>
+    [Test]
+    public void CorruptExistingHostSettingsFailsClosedInsteadOfFallingBackToDefaults()
+    {
+        var path = AdminGiftAuthorityService.HostSettingsPathOverride!;
+        const string corrupt = "{ invalid json";
+        File.WriteAllText(path, corrupt);
+
+        Assert.Throws<InvalidDataException>(() => AdminGiftAuthorityService.LoadHostSettings());
+        Assert.That(File.ReadAllText(path), Is.EqualTo(corrupt), "corrupt file must not be overwritten");
+    }
+
     private AdminUserManagementService CreateService(Guid actingUserId)
     {
         var availability = new AdminUserAvailabilityService(this._repo, null!);
