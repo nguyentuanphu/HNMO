@@ -385,9 +385,49 @@ public sealed class OnboardingEngine
 
         var money = !moneyGivenBefore && (!claimMoney || this.Store.TryClaim(MoneyClaimKey(login), characterId, nowUtc) != OnboardingClaim.HeldByOther);
 
+        var reward = new OnboardingOwedReward
+        {
+            Reference = $"onboarding:{characterId}:kit",
+            Kind = "kit",
+            TitleEn = "Starter kit",
+            TitleVi = "Quà tân thủ",
+            Reason = "Starter kit",
+            Login = login,
+            Zen = money && kit.ZenEnabled ? Math.Max(0, kit.Zen) : 0,
+            Coins = money && kit.CoinsEnabled ? Math.Max(0, kit.Coins) : 0,
+            CoinType = kit.CoinType,
+            Items = kit.ItemsEnabled ? KitItemsOf(kit, classNumber) : new List<StarterKitItem>(),
+            BuffMinutes = kit.ExperienceBuff.Enabled ? Math.Max(0, kit.ExperienceBuff.Minutes) : 0,
+            BuffItemGroup = kit.ExperienceBuff.ItemGroup,
+            BuffItemNumber = kit.ExperienceBuff.ItemNumber,
+            EarnedAtUtc = nowUtc,
+        };
+
         // Once per character, also when another process on the same database handed it out since this store was read
         // (a second login there, a reconnect to another game server process): the claim row decides.
-        var kitClaim = this.Store.TryClaim(KitClaimKey(characterId), characterId, nowUtc);
+        // Persist the owed reward in the same database transaction as the kit claim so a crash before Save() cannot
+        // leave the kit claimed with no owed reward.
+        OnboardingClaim kitClaim;
+        if (reward.Coins > 0 || reward.HasGoods)
+        {
+            List<OnboardingOwedReward> owedSnapshot;
+            lock (this.Store.Lock)
+            {
+                owedSnapshot = this.Store.Data.Owed.TryGetValue(characterId, out var existingOwed)
+                    ? new List<OnboardingOwedReward>(existingOwed)
+                    : new List<OnboardingOwedReward>();
+                if (owedSnapshot.All(r => r.Reference != reward.Reference))
+                {
+                    owedSnapshot.Add(reward);
+                }
+            }
+
+            kitClaim = this.Store.TryClaimWithOwed(KitClaimKey(characterId), characterId, nowUtc, characterId, owedSnapshot);
+        }
+        else
+        {
+            kitClaim = this.Store.TryClaim(KitClaimKey(characterId), characterId, nowUtc);
+        }
 
         // 3. The data of this process, under the lock again.
         lock (this.Store.Lock)
@@ -406,23 +446,6 @@ public sealed class OnboardingEngine
             }
 
             state.KitGiven = true;
-            var reward = new OnboardingOwedReward
-            {
-                Reference = $"onboarding:{characterId}:kit",
-                Kind = "kit",
-                TitleEn = "Starter kit",
-                TitleVi = "Quà tân thủ",
-                Reason = "Starter kit",
-                Login = login,
-                Zen = money && kit.ZenEnabled ? Math.Max(0, kit.Zen) : 0,
-                Coins = money && kit.CoinsEnabled ? Math.Max(0, kit.Coins) : 0,
-                CoinType = kit.CoinType,
-                Items = kit.ItemsEnabled ? KitItemsOf(kit, classNumber) : new List<StarterKitItem>(),
-                BuffMinutes = kit.ExperienceBuff.Enabled ? Math.Max(0, kit.ExperienceBuff.Minutes) : 0,
-                BuffItemGroup = kit.ExperienceBuff.ItemGroup,
-                BuffItemNumber = kit.ExperienceBuff.ItemNumber,
-                EarnedAtUtc = nowUtc,
-            };
             this.Store.Changed();
             if (reward.Coins <= 0 && !reward.HasGoods)
             {
