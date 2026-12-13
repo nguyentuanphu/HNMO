@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlugIns.EventRewards;
 
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using HNMO.DataModel.Entities;
 using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
@@ -76,17 +77,33 @@ internal static class EventRewardLedger
         {
             using var context = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration);
             var status = await context.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false);
-            if (status is AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted)
+            if (status == AssetCommitStatus.Committed)
             {
                 return true;
             }
 
-            if (status == AssetCommitStatus.Conflict)
+            if (status is AssetCommitStatus.AlreadyCommitted or AssetCommitStatus.Conflict)
             {
-                // The id follows from the grant, so a row with this id is this grant, queued before (e.g. with another
-                // time stamp in its payload). The queue keeps the original payload; nothing is queued twice.
-                logger.LogWarning("Event reward {Reward} ({Kind}) was queued before; the original payload is kept.", rewardId, kind);
-                return true;
+                // Point A: accept AlreadyCommitted/Conflict only when the existing row belongs to this account, kind,
+                // and character and carries the same semantic reward payload (e.g. retry with a different timestamp).
+                var existing = await context.GetByIdAsync<AssetOperation>(rewardId).ConfigureAwait(false)
+                    ?? (await context.GetAsync<AssetOperation>().ConfigureAwait(false)).FirstOrDefault(row => row.Id == rewardId);
+                if (existing is not null
+                    && existing.AccountId == accountId
+                    && string.Equals(existing.Kind, kind, StringComparison.Ordinal)
+                    && string.Equals(existing.PendingKey ?? string.Empty, KeyOf(characterName), StringComparison.Ordinal)
+                    && HasSameSemanticRewardPayload(existing.Detail, payloadJson))
+                {
+                    if (status == AssetCommitStatus.Conflict)
+                    {
+                        logger.LogWarning("Event reward {Reward} ({Kind}) was queued before; the original payload is kept.", rewardId, kind);
+                    }
+
+                    return true;
+                }
+
+                logger.LogError("Event reward {Reward} ({Kind}) conflicted with a different owner or payload and was rejected ({Status}).", rewardId, kind, status);
+                return false;
             }
 
             logger.LogWarning("Event reward {Reward} ({Kind}) wasn't queued: {Status}.", rewardId, kind, status);
@@ -166,10 +183,11 @@ internal static class EventRewardLedger
                 continue;
             }
 
-            var itemsBefore = player.Inventory!.Items.ToHashSet();
+            var durabilityBefore = player.Inventory!.Items.ToDictionary(i => i, i => i.Durability);
             var moneyBefore = player.Money;
             if (!await give(payload).ConfigureAwait(false))
             {
+                await RollbackInventoryAndMoneyAsync(player, durabilityBefore, moneyBefore).ConfigureAwait(false);
                 continue;
             }
 
@@ -199,24 +217,86 @@ internal static class EventRewardLedger
             }
 
             // Not written (e.g. the save failed, or another server delivered it first): the reward leaves the bag again.
-            foreach (var item in player.Inventory.Items.Where(i => !itemsBefore.Contains(i)).ToList())
-            {
-                await player.Inventory.RemoveItemAsync(item).ConfigureAwait(false);
-                await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
-                await player.InvokeViewPlugInAsync<Views.Inventory.IItemRemovedPlugIn>(p => p.RemoveItemAsync(item.ItemSlot)).ConfigureAwait(false);
-            }
-
-            if (player.Money > moneyBefore)
-            {
-                player.TryRemoveMoney(player.Money - moneyBefore);
-                await player.InvokeViewPlugInAsync<Views.Inventory.IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
-            }
+            await RollbackInventoryAndMoneyAsync(player, durabilityBefore, moneyBefore).ConfigureAwait(false);
 
             player.Logger.LogWarning("Event reward {Reward} ({Kind}) of {Player}: the delivery wasn't saved ({Status}); it keeps waiting.", row.Id, kind, player.Name, status);
         }
 
         return delivered;
     }
+
+    private static async ValueTask RollbackInventoryAndMoneyAsync(
+        Player player,
+        IReadOnlyDictionary<Item, double> durabilityBefore,
+        int moneyBefore)
+    {
+        var added = player.Inventory!.Items.Where(i => !durabilityBefore.ContainsKey(i)).ToList();
+        ItemTraceHelper.DiscardPendingOrigins(added);
+        foreach (var item in added)
+        {
+            await player.Inventory.RemoveItemAsync(item).ConfigureAwait(false);
+            await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<Views.Inventory.IItemRemovedPlugIn>(p => p.RemoveItemAsync(item.ItemSlot)).ConfigureAwait(false);
+        }
+
+        foreach (var (item, prevDurability) in durabilityBefore)
+        {
+            if (item.Durability != prevDurability)
+            {
+                item.Durability = prevDurability;
+            }
+        }
+
+        if (player.Money > moneyBefore)
+        {
+            player.TryRemoveMoney(player.Money - moneyBefore);
+            await player.InvokeViewPlugInAsync<Views.Inventory.IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+        }
+    }
+
+    private static bool HasSameSemanticRewardPayload(string? existingJson, string candidateJson)
+    {
+        if (string.Equals(existingJson, candidateJson, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (string.IsNullOrWhiteSpace(existingJson) || string.IsNullOrWhiteSpace(candidateJson))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var docA = JsonDocument.Parse(existingJson);
+            using var docB = JsonDocument.Parse(candidateJson);
+            if (docA.RootElement.ValueKind != JsonValueKind.Object || docB.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            var propsA = docA.RootElement.EnumerateObject()
+                .Where(p => !IsNonSemanticPayloadProperty(p.Name))
+                .ToDictionary(p => p.Name, p => p.Value.GetRawText(), StringComparer.OrdinalIgnoreCase);
+            var propsB = docB.RootElement.EnumerateObject()
+                .Where(p => !IsNonSemanticPayloadProperty(p.Name))
+                .ToDictionary(p => p.Name, p => p.Value.GetRawText(), StringComparer.OrdinalIgnoreCase);
+            return propsA.Count == propsB.Count
+                && propsA.All(kv => propsB.TryGetValue(kv.Key, out var val) && string.Equals(kv.Value, val, StringComparison.Ordinal));
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsNonSemanticPayloadProperty(string name)
+        => name.Equals("CreatedAtUtc", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("QueuedAtUtc", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("CreatedUtc", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("EarnedUtc", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("AtUtc", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("TimestampUtc", StringComparison.OrdinalIgnoreCase);
 
     private static Guid IdOf(string text) => new(SHA256.HashData(Encoding.UTF8.GetBytes(text)).AsSpan(0, 16));
 }

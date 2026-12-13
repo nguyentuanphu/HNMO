@@ -171,7 +171,7 @@ const FIGHTER: Case[] = [
   { skill: 263, name: 'dark-side', expect: ['effect:eventCloud', 'effect:magic', 'effect:windForce'], shotAt: 300 },
   // Chain Drive follows the giant swing (PLAYER_SKILL_GIANTSWING), played by the hero here: the fist's trail, the first
   // blow's wave and wolf heads at key 6, the second wave and spinning waves at key 11.
-  { skill: 262, name: 'chain-drive', expect: ['effect:swordEffect', 'joint:swordEff', 'effect:shockWave1', 'effect:wolfHeadEffect2', 'effect:shockWave2', 'effect:shockWaveSpin1'], shotAt: 1500, action: 249, actionSpeed: 8,
+  { skill: 262, name: 'chain-drive', expect: ['effect:swordEffect', 'joint:swordEff', 'effect:shockWave1', 'effect:wolfHeadEffect2', 'effect:shockWave2', 'effect:shockWaveSpin1'], shotAt: 1500, action: 249, actionSpeed: 5,
     warm: [['Effect', 'shockwave01.bmd'], ['Effect', 'shockwave02.bmd'], ['Effect', 'shockwave_spin01.bmd'], ['Effect', 'wolf_head_effect2.bmd']] },
   // Dragon Roar follows PLAYER_SKILL_DRAGONLORE, played by the hero here: the burning fists, the red wave and ring, the
   // column of fire, the crack toward the target; the struck target (shown by the server) gets a volcano and burns.
