@@ -539,21 +539,21 @@ internal static class ControlEndpoints
             var dumpPath = Path.Combine(saveDir, "backup-db.sql.tmp");
             try
             {
+                var dumped = false;
                 if (launcher is not null && await ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false))
                 {
-                    try
-                    {
-                        var pgDump = launcher.PostgresToolPath("pg_dump");
-                        await RunPgDumpAsync(pgDump, options.DatabasePort, options.DatabasePassword, dumpPath, ctx.RequestAborted).ConfigureAwait(false);
-                    }
-                    catch (InvalidOperationException ex)
-                    {
-                        logger.LogWarning(ex, "Skipping pg_dump during backup.");
-                    }
+                    dumped = await DumpDatabaseAsync(
+                        dumpPath,
+                        () => RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, ctx.RequestAborted),
+                        logger).ConfigureAwait(false);
+                }
+                else
+                {
+                    TryDeleteFile(dumpPath); // a stale file from a crash is no dump of now
                 }
 
                 var cfg = MaintenanceSettings.Load(saveDir);
-                var databaseDump = File.Exists(dumpPath); // the updater starts no update without it (SF1)
+                var databaseDump = dumped && File.Exists(dumpPath); // the updater starts no update without it (SF1)
                 var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null);
                 var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
                 return Results.Ok(new { backup, summary, databaseDump });
@@ -929,6 +929,38 @@ internal static class ControlEndpoints
         catch
         {
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Runs a database dump into <paramref name="dumpPath"/>: true only when it ended without error. pg_dump creates its file
+    /// before it is done, so a file that exists proves nothing (SF1): an old file goes first and a failed run's partial file is deleted.
+    /// </summary>
+    internal static async Task<bool> DumpDatabaseAsync(string dumpPath, Func<Task> run, ILogger logger)
+    {
+        TryDeleteFile(dumpPath);
+        try
+        {
+            await run().ConfigureAwait(false);
+            return File.Exists(dumpPath);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Skipping pg_dump during backup.");
+            TryDeleteFile(dumpPath);
+            return false;
+        }
+    }
+
+    internal static void TryDeleteFile(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // a file that stays is not counted as a dump: the caller goes by DumpDatabaseAsync's answer
         }
     }
 

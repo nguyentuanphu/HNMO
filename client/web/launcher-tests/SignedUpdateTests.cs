@@ -993,6 +993,28 @@ public class SignedUpdateTests
     }
 
     [Test]
+    public void ALetGoOfTheInstallerLockEndsItsProgressMarksAndAnEmptyStartTimeIsNoHeartbeat()
+    {
+        // Review: a mark after the lock is gone must not write; a marker with no start time (0) never matches a heartbeat of 0.
+        var (folder, plan) = this.UnconfirmedUpdate();
+        var runner = Path.Combine(this._save, "updates", "runner");
+        var since = Path.Combine(runner, UpdateApplier.RunnerLockSinceFileName);
+        using (UpdateApplier.HoldRunnerLock(runner))
+        {
+        }
+
+        File.Delete(since);
+        UpdateApplier.MarkProgress();
+        Assert.That(File.Exists(since), Is.False, "no installer, no mark");
+
+        var marker = UpdateApplier.VerifyMarker.For(plan, started: true) with { StartedUtcTicks = 0 };
+        File.WriteAllText(Path.Combine(folder, UpdateApplier.HeartbeatFileName), "0");
+        Assert.That(UpdateApplier.HasHealthyHeartbeat(folder, marker), Is.False, "0 == 0 proves nothing");
+        File.WriteAllText(Path.Combine(folder, UpdateApplier.HeartbeatFileName), "5");
+        Assert.That(UpdateApplier.HasHealthyHeartbeat(folder, marker with { StartedUtcTicks = 5 }), Is.True);
+    }
+
+    [Test]
     public void AStartThatEndsUnderARunningVersionSaysWhatRunsInTheLogToo()
     {
         // Nit d: the message goes to update.log too (a start from the tray has no console); another program on HNMO's web

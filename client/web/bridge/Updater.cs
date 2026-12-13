@@ -1741,7 +1741,7 @@ internal static class UpdateApplier
         try
         {
             var heartbeat = Path.Combine(updateFolder, HeartbeatFileName);
-            return File.Exists(heartbeat) && long.TryParse(File.ReadAllText(heartbeat).Trim(), out var ticks) && ticks == marker.StartedUtcTicks;
+            return File.Exists(heartbeat) && long.TryParse(File.ReadAllText(heartbeat).Trim(), out var ticks) && marker.StartedUtcTicks > 0 && ticks == marker.StartedUtcTicks;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -1916,7 +1916,7 @@ internal static class UpdateApplier
         return !fromOtherFolder && marker.StartedUtcTicks > 0 && BackupTimeUtc(fileName) is { } made && made.Ticks < marker.StartedUtcTicks;
     }
 
-    /// <summary>When a backup was made, from its name (hnmo-backup-yyyyMMdd-HHmmss.zip, Sydney time; in the repeated hour the later instant).</summary>
+    /// <summary>When a backup was made, from its name (hnmo-backup-yyyyMMdd-HHmmss.zip, Sydney time; in the repeated hour the later instant, so such a backup is the harder one to count as made before the update).</summary>
     /// <param name="fileName">The backup's name.</param>
     /// <returns>The time (UTC), or <c>null</c> for another name.</returns>
     internal static DateTime? BackupTimeUtc(string fileName)
@@ -2345,7 +2345,7 @@ internal static class UpdateApplier
     /// <returns>The lock, or <c>null</c> when another installer holds it.</returns>
     internal static FileStream? HoldRunnerLock(string runnerFolder)
     {
-        var held = HoldLock(Path.Combine(runnerFolder, RunnerLockFileName), TimeSpan.FromSeconds(5));
+        var held = HoldLock(Path.Combine(runnerFolder, RunnerLockFileName), TimeSpan.FromSeconds(5), runner: true);
         if (held is not null)
         {
             s_progressFile = Path.Combine(runnerFolder, RunnerLockSinceFileName);
@@ -2412,7 +2412,17 @@ internal static class UpdateApplier
     /// <returns>The lock, or <c>null</c> when another start kept it.</returns>
     internal static FileStream? HoldStartLock(string root, TimeSpan wait) => HoldLock(Path.Combine(root, "save", "updates", StartLockFileName), wait);
 
-    private static FileStream? HoldLock(string path, TimeSpan wait)
+    /// <summary>The installer's lock: letting go of it also ends the progress marks.</summary>
+    private sealed class RunnerLockStream(string path) : FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None)
+    {
+        protected override void Dispose(bool disposing)
+        {
+            s_progressFile = null;
+            base.Dispose(disposing);
+        }
+    }
+
+    private static FileStream? HoldLock(string path, TimeSpan wait, bool runner = false)
     {
         var until = DateTime.UtcNow + wait;
         while (true)
@@ -2420,7 +2430,7 @@ internal static class UpdateApplier
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                return runner ? new RunnerLockStream(path) : new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
