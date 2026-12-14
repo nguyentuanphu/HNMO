@@ -49,5 +49,9 @@ public class S9Ktx2RouteTests
         Assert.That(s9.HasSourceTextureForKtx2("World92/TileGrass.ktx2"), Is.True);
         Assert.That(s9.HasSourceTextureForKtx2("World92/Water.ktx2"), Is.True);
         Assert.That(s9.HasSourceTextureForKtx2("World92/Missing.ktx2"), Is.False);
+
+        var listed = s9.ListRelativePaths();
+        Assert.That(listed, Does.Contain("world92/tilegrass.ozj"));
+        Assert.That(listed, Does.Contain("world92/water.ozt"));
     }
 }

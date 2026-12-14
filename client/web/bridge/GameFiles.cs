@@ -398,9 +398,16 @@ internal sealed class GameFiles : IDisposable
             return Array.Empty<string>();
         }
 
-        return Directory.EnumerateFiles(this._root, "*", SearchOption.AllDirectories)
+        var paths = Directory.EnumerateFiles(this._root, "*", SearchOption.AllDirectories)
             .Select(p => Path.GetRelativePath(this._root, p).Replace('\\', '/').ToLowerInvariant())
-            .Where(p => !p.StartsWith("packs/", StringComparison.Ordinal))
+            .Where(p => !p.StartsWith("packs/", StringComparison.Ordinal));
+        if (this._packs is not null)
+        {
+            paths = paths.Concat(this._packs.EntryPaths);
+        }
+
+        return paths
+            .Distinct(StringComparer.Ordinal)
             .OrderBy(p => p, StringComparer.Ordinal)
             .ToArray();
     }
