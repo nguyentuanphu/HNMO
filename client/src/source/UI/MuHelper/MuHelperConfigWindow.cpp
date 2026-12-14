@@ -5,7 +5,7 @@
 #include "Core/Utilities/StringUtils.h"
 #include "Data/GameConfig/GameConfig.h"
 #include "Data/GameData/ItemData/ItemStructs.h"
-#include "GameLogic/Maps/MapManager.h"
+#include "World/MapInfra/MapManager.h"
 #include "I18N/All.h"
 #include "MUHelper/MuHelper.h"
 #include "MUHelper/MuHelperHnmoState.h"
