@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -53,6 +54,6 @@ private:
     std::filesystem::path m_pakPath;
     std::unordered_map<std::string, PakEntry> m_layer0;
     std::unordered_map<std::string, PakEntry> m_layer1;
-    mutable std::mutex m_ioMutex;
+    mutable std::unique_ptr<std::mutex> m_ioMutex = std::make_unique<std::mutex>();
 };
 } // namespace Data::SeasonData
