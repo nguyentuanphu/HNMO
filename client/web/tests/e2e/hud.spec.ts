@@ -71,9 +71,9 @@ test('the HUD shows life, mana, SD and AG like the server says', async ({ page }
   for (const pct of [1, 0.5, 0.1, 0]) {
     const elapsedMs = await page.evaluate((ratio) => {
       const t0 = performance.now();
-      const g = (window as unknown as { __game: { stats: { life: number; maxLife: number; emit: () => void } } }).__game;
+      const g = (window as unknown as { __game: { stats: { life: number; maxLife: number; changed: (c: string) => void } } }).__game;
       g.stats.life = Math.round(g.stats.maxLife * ratio);
-      g.stats.emit();
+      g.stats.changed('stats');
       return performance.now() - t0;
     }, pct);
     expect(elapsedMs).toBeLessThanOrEqual(150);
