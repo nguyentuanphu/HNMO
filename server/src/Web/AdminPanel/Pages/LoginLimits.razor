@@ -1,0 +1,114 @@
+@page "/login-limits"
+@using System.Globalization
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+<PageTitle>@L("Login limits", "Giới hạn đăng nhập")</PageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Login limits", "Giới hạn đăng nhập")" />
+<h1>@L("Login limits", "Giới hạn đăng nhập")</h1>
+<PageHelp Text="@L("One place for game window limits per IP and per PC, host exemption, IP exceptions, and block/log mode.", "Một nơi duy nhất để đặt giới hạn cửa sổ game theo IP và theo máy, miễn trừ máy chủ, ngoại lệ IP và chế độ chặn/ghi nhật ký.")" />
+
+<div class="alert alert-info d-flex flex-wrap gap-3 align-items-center mb-3" id="login-limits-right-now" role="status">
+    <span><strong>@L("Right now:", "Hiện tại:")</strong></span>
+    <span>@L($"Most windows from one IP: {this._mostWindowsFromOneIp}{(string.IsNullOrEmpty(this._mostWindowsIp) ? string.Empty : $" ({this._mostWindowsIp})")}", $"Nhiều cửa sổ nhất từ một IP: {this._mostWindowsFromOneIp}{(string.IsNullOrEmpty(this._mostWindowsIp) ? string.Empty : $" ({this._mostWindowsIp})")}")</span>
+    <span>·</span>
+    <span>@L($"Blocked today: {this._blockedToday}", $"Bị chặn hôm nay: {this._blockedToday}")</span>
+</div>
+
+@if (!string.IsNullOrEmpty(this._message))
+{
+    <div class="alert alert-success" role="status" id="login-limits-saved">@this._message</div>
+}
+
+<section class="card mb-3">
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label" for="login-limits-ip">@L("Game windows per IP (0 = no limit)", "Số cửa sổ game mỗi IP (0 = không giới hạn)")</label>
+                <input id="login-limits-ip" type="number" class="form-control" min="0" max="500" @bind="this._settings.MaxWindowsPerIp" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="login-limits-pc">@L("Game windows per PC (0 = no limit)", "Số cửa sổ game mỗi máy (0 = không giới hạn)")</label>
+                <input id="login-limits-pc" type="number" class="form-control" min="0" max="500" @bind="this._settings.MaxWindowsPerPc" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="login-limits-mode">@L("When over limit", "Khi vượt giới hạn")</label>
+                <select id="login-limits-mode" class="form-select" @bind="this._settings.OverLimitMode">
+                    <option value="block">@L("Block and tell player why", "Chặn và báo lý do cho người chơi")</option>
+                    <option value="log">@L("Allow and write to log", "Cho phép và ghi vào nhật ký")</option>
+                </select>
+            </div>
+        </div>
+        <div class="form-check mt-3">
+            <input id="login-limits-exempt-host" class="form-check-input" type="checkbox" @bind="this._settings.ExemptHostPc" />
+            <label class="form-check-label" for="login-limits-exempt-host">
+                @L("Host's own PC is exempt", "Miễn trừ máy chủ đang chạy HNMO")
+            </label>
+        </div>
+    </div>
+</section>
+
+<section class="card mb-3" id="login-limits-exceptions">
+    <div class="card-header">
+        <h2 class="h5 mb-0">@L("Exceptions", "Ngoại lệ IP")</h2>
+    </div>
+    <div class="card-body">
+        <div class="row g-2 align-items-end mb-3">
+            <div class="col-md-4">
+                <label class="form-label small" for="exc-ip">@L("IP address", "Địa chỉ IP")</label>
+                <input id="exc-ip" class="form-control form-control-sm" placeholder="203.0.113.5" @bind="this._newExceptionIp" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small" for="exc-limit">@L("Limit (0 = unlimited)", "Giới hạn (0 = không giới hạn)")</label>
+                <input id="exc-limit" type="number" class="form-control form-control-sm" min="0" max="500" @bind="this._newExceptionLimit" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small" for="exc-note">@L("Note", "Ghi chú")</label>
+                <input id="exc-note" class="form-control form-control-sm" placeholder="@L("Gaming cafe", "Quán net")" @bind="this._newExceptionNote" />
+            </div>
+            <div class="col-md-2">
+                <button type="button" class="btn btn-sm btn-outline-primary w-100" id="exc-add" @onclick="this.AddException">
+                    @L("Add", "Thêm")
+                </button>
+            </div>
+        </div>
+
+        @if (this._settings.Exceptions.Count == 0)
+        {
+            <p class="text-muted small mb-0">@L("No IP exceptions configured.", "Chưa có ngoại lệ IP nào.")</p>
+        }
+        else
+        {
+            <table class="table table-sm mb-0">
+                <thead>
+                    <tr>
+                        <th>@L("IP", "IP")</th>
+                        <th>@L("Limit", "Giới hạn")</th>
+                        <th>@L("Note", "Ghi chú")</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (var i = 0; i < this._settings.Exceptions.Count; i++)
+                    {
+                        var index = i;
+                        var exc = this._settings.Exceptions[index];
+                        <tr>
+                            <td><code>@exc.Ip</code></td>
+                            <td>@(exc.Limit == 0 ? L("Unlimited", "Không giới hạn") : exc.Limit.ToString())</td>
+                            <td>@exc.Note</td>
+                            <td class="text-end">
+                                <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => this.RemoveException(index)">
+                                    @L("Remove", "Xoá")
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+</section>
+
+<button type="button" class="btn btn-primary" id="login-limits-save" @onclick="this.Save">
+    @L("Save login limits", "Lưu giới hạn đăng nhập")
+</button>

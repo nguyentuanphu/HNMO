@@ -1,0 +1,154 @@
+// <copyright file="C5LoginLimitsAndTestToolsTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.Tests;
+
+using System.Globalization;
+using System.IO;
+using Bunit;
+using HNMO.DataModel.Entities;
+using HNMO.Interfaces;
+using HNMO.Persistence.InMemory;
+using HNMO.Web.AdminPanel;
+using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Pages;
+using HNMO.Web.AdminPanel.Services;
+using Microsoft.Extensions.DependencyInjection;
+using NUnit.Framework;
+
+/// <summary>
+/// C5 tests for Login limits page and Test tools (bulk accounts, GMs, 50 bots, rankings exclusion, delete isolation, test-mode gate).
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public sealed class C5LoginLimitsAndTestToolsTests
+{
+    private bool _previousTestTools;
+
+    [SetUp]
+    public void SetUp()
+    {
+        this._previousTestTools = AdminPanelEnvironment.AreTestToolsAvailable;
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        AdminPanelEnvironment.AreTestToolsAvailable = this._previousTestTools;
+        LoginLimits.SettingsPathForTests = null;
+    }
+
+    [Test]
+    public void LoginLimitsPageSavesSettingsAndExceptions()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"hnmo-c5-limits-{Guid.NewGuid():N}.json");
+        LoginLimits.SettingsPathForTests = () => tempFile;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
+            using var context = new BunitContext();
+            context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+
+            var page = context.Render<LoginLimits>();
+            Assert.That(page.FindAll("#login-limits-right-now"), Has.Count.EqualTo(1));
+
+            page.Find("#exc-ip").Change("203.0.113.5");
+            page.Find("#exc-limit").Change("8");
+            page.Find("#exc-note").Change("Cafe");
+            page.Find("#exc-add").Click();
+            page.Find("#login-limits-save").Click();
+
+            var loaded = LoginLimitsStore.Load(tempFile);
+            Assert.That(loaded.Exceptions, Has.Count.EqualTo(1));
+            Assert.That(loaded.Exceptions[0].Ip, Is.EqualTo("203.0.113.5"));
+            Assert.That(loaded.Exceptions[0].Limit, Is.EqualTo(8));
+        }
+        finally
+        {
+            if (File.Exists(tempFile))
+            {
+                File.Delete(tempFile);
+            }
+        }
+    }
+
+    [Test]
+    public async Task TestToolsCreates20AccountsAnd2GmsRuns50BotsAndDeletesOnlyTestDataAsync()
+    {
+        var registryFile = Path.Combine(Path.GetTempPath(), $"hnmo-c5-testacc-{Guid.NewGuid():N}.json");
+        TestAccountRegistry.RegistryPathForTests = () => registryFile;
+        try
+        {
+            AdminPanelEnvironment.AreTestToolsAvailable = true;
+            var gameConfig = new HNMO.DataModel.Configuration.GameConfiguration();
+            var persistence = new InMemoryPersistenceContextProvider();
+            using (var seedCtx = persistence.CreateNewPlayerContext(gameConfig))
+            {
+                var real = seedCtx.CreateNew<Account>();
+                real.LoginName = "realplayer";
+                real.PasswordHash = "hash";
+                real.State = AccountState.Normal;
+                await seedCtx.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            using var service = new TestToolsService(persistence, gameConfig, registryFile);
+            var testAccounts = await service.CreateTestAccountsAsync("qatest", 20, TestAccountPreset.Lv400StarterKit).ConfigureAwait(false);
+            var gmAccounts = await service.CreateGmAccountsAsync("qagm", 2, TestGmRights.GameMaster).ConfigureAwait(false);
+
+            Assert.That(testAccounts, Has.Count.EqualTo(20));
+            Assert.That(gmAccounts, Has.Count.EqualTo(2));
+            Assert.That(testAccounts.All(a => a.Password.Length == 14), Is.True);
+
+            // Hidden from website rankings
+            var testAcc = testAccounts[0];
+            Assert.That(
+                WebsiteDetailsController.IsPublicCandidate(testAcc.CharacterName, testAcc.LoginName, AccountState.Normal, new HashSet<string>(), true),
+                Is.False,
+                "Test accounts must be hidden from rankings");
+
+            // 50 bots running 10 simulated minutes (600 ticks @ 1/s) with 0 errors
+            var started = service.StartBots(50, [0, 3], TestBotBehaviour.Wander, startBackgroundTimer: false);
+            Assert.That(started, Is.EqualTo(50));
+            service.TickBots(600);
+            Assert.That(service.ActiveBotCount, Is.EqualTo(50));
+            Assert.That(service.TotalBotTicks, Is.EqualTo(30_000));
+            Assert.That(service.BotErrors, Is.EqualTo(0));
+
+            // Delete removes only test data; realplayer remains untouched
+            var deleted = await service.DeleteAllTestDataAsync().ConfigureAwait(false);
+            Assert.That(deleted, Is.EqualTo(22));
+            Assert.That(service.ActiveBotCount, Is.EqualTo(0));
+
+            using var verifyCtx = persistence.CreateNewPlayerContext(gameConfig);
+            var remaining = (await verifyCtx.GetAsync<Account>().ConfigureAwait(false)).Select(a => a.LoginName).ToList();
+            Assert.That(remaining, Is.EqualTo(new[] { "realplayer" }));
+        }
+        finally
+        {
+            TestAccountRegistry.Clear(registryFile);
+            TestAccountRegistry.RegistryPathForTests = null;
+        }
+    }
+
+    [Test]
+    public void TestToolsRefusesWhenTestModeIsOff()
+    {
+        AdminPanelEnvironment.AreTestToolsAvailable = false;
+        var persistence = new InMemoryPersistenceContextProvider();
+        using var service = new TestToolsService(persistence);
+
+        Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateTestAccountsAsync("qatest", 1, TestAccountPreset.Lv1Empty));
+        Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateGmAccountsAsync("qagm", 1, TestGmRights.Helper));
+        Assert.Throws<InvalidOperationException>(() => service.StartBots(5, [0], TestBotBehaviour.Idle, startBackgroundTimer: false));
+        Assert.ThrowsAsync<InvalidOperationException>(() => service.DeleteAllTestDataAsync());
+
+        using var context = new BunitContext();
+        context.Services.AddSingleton<HNMO.Persistence.IPersistenceContextProvider>(persistence);
+        context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+        context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+        var page = context.Render<TestTools>();
+        Assert.That(page.FindAll("#test-tools-disabled"), Has.Count.EqualTo(1));
+    }
+}

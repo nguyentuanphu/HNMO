@@ -1,0 +1,402 @@
+// <copyright file="TestToolsService.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.AdminPanel.Services;
+
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns.ActivityLog;
+using HNMO.Interfaces;
+using HNMO.Persistence;
+
+/// <summary>Preset character loadouts for bulk test accounts (C5).</summary>
+public enum TestAccountPreset
+{
+    Lv1Empty,
+    Lv400StarterKit,
+    Lv400FullSet,
+}
+
+/// <summary>Rights level for bulk GM accounts (C5).</summary>
+public enum TestGmRights
+{
+    Helper,
+    GameMaster,
+}
+
+/// <summary>Behaviour mode for server-side simulated test bots (C5).</summary>
+public enum TestBotBehaviour
+{
+    Idle,
+    Wander,
+    Hunt,
+}
+
+/// <summary>Credential generated once by Test Tools (never persisted in plaintext).</summary>
+/// <param name="LoginName">Account login name.</param>
+/// <param name="Password">One-time generated password.</param>
+/// <param name="Kind">Account kind (Test / Helper / GM).</param>
+/// <param name="CharacterName">Created character name.</param>
+public sealed record GeneratedTestCredential(string LoginName, string Password, string Kind, string CharacterName);
+
+/// <summary>Server-side simulated bot instance (C5).</summary>
+public sealed class SimulatedTestBot
+{
+    public required string Name { get; init; }
+
+    public byte MapNumber { get; set; }
+
+    public byte X { get; set; }
+
+    public byte Y { get; set; }
+
+    public TestBotBehaviour Behaviour { get; set; }
+
+    public long TicksCompleted { get; set; }
+}
+
+/// <summary>
+/// Host-only Test Tools service (C5): bulk test/GM accounts, simulated bots, and safe test-data cleanup.
+/// Refuses every operation when <see cref="AdminPanelEnvironment.AreTestToolsAvailable"/> is <c>false</c>.
+/// </summary>
+public sealed class TestToolsService(
+    IPersistenceContextProvider persistence,
+    GameConfiguration? gameConfiguration = null,
+    string? registryPath = null) : IDisposable
+{
+    private readonly object _botGate = new();
+    private readonly List<SimulatedTestBot> _bots = [];
+    private Timer? _botTimer;
+    private long _botErrors;
+
+    /// <summary>Gets the active simulated bots count.</summary>
+    public int ActiveBotCount
+    {
+        get
+        {
+            lock (this._botGate)
+            {
+                return this._bots.Count;
+            }
+        }
+    }
+
+    /// <summary>Gets total bot ticks executed.</summary>
+    public long TotalBotTicks
+    {
+        get
+        {
+            lock (this._botGate)
+            {
+                return this._bots.Sum(b => b.TicksCompleted);
+            }
+        }
+    }
+
+    /// <summary>Gets total errors observed during bot simulation.</summary>
+    public long BotErrors => Interlocked.Read(ref this._botErrors);
+
+    /// <summary>Gets a snapshot of active bots.</summary>
+    public IReadOnlyList<SimulatedTestBot> GetBots()
+    {
+        lock (this._botGate)
+        {
+            return this._bots.ToList();
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        this.StopAllBots();
+    }
+
+    /// <summary>Creates bulk test accounts with the chosen preset.</summary>
+    public async Task<IReadOnlyList<GeneratedTestCredential>> CreateTestAccountsAsync(
+        string nameStart,
+        int count,
+        TestAccountPreset preset,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureTestModeEnabled();
+        var prefix = SanitizePrefix(nameStart, "qatest");
+        var clamped = Math.Clamp(count, 1, 100);
+        var created = new List<GeneratedTestCredential>(clamped);
+
+        var config = gameConfiguration ?? (await persistence.CreateNewContext().GetAsync<GameConfiguration>(cancellationToken).ConfigureAwait(false)).FirstOrDefault() ?? new GameConfiguration();
+        using var context = persistence.CreateNewPlayerContext(config);
+        var existingAccounts = (await context.GetAsync<Account>(cancellationToken).ConfigureAwait(false))
+            .Select(a => a.LoginName)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var dkClass = config.CharacterClasses?.FirstOrDefault(c => c.Number == 16) ?? config.CharacterClasses?.FirstOrDefault();
+        var lorencia = config.Maps?.FirstOrDefault(m => m.Number == 0) ?? config.Maps?.FirstOrDefault();
+
+        var suffix = 1;
+        for (var i = 0; i < clamped; i++)
+        {
+            string login;
+            do
+            {
+                login = Truncate10($"{prefix}{suffix++}");
+            }
+            while (!existingAccounts.Add(login));
+
+            var password = GeneratePassword();
+            var account = context.CreateNew<Account>();
+            account.LoginName = login;
+            account.PasswordHash = BCrypt.Net.BCrypt.HashPassword(password);
+            account.State = AccountState.Normal;
+            account.EMail = $"{login}@test.local";
+            account.Vault = context.CreateNew<ItemStorage>();
+
+            var charName = Truncate10($"c_{login}");
+            var character = context.CreateNew<Character>();
+            character.Name = charName;
+            character.CharacterClass = dkClass;
+            character.CurrentMap = lorencia;
+            character.PositionX = 125;
+            character.PositionY = 125;
+            character.Inventory = context.CreateNew<ItemStorage>();
+            character.Inventory.Money = preset switch
+            {
+                TestAccountPreset.Lv400StarterKit => 1_000_000,
+                TestAccountPreset.Lv400FullSet => 50_000_000,
+                _ => 0,
+            };
+
+            var level = preset == TestAccountPreset.Lv1Empty ? 1 : 400;
+            if (dkClass is not null)
+            {
+                foreach (var baseAttr in dkClass.BaseAttributeValues)
+                {
+                    var stat = context.CreateNew<HNMO.AttributeSystem.StatAttribute>(baseAttr.Definition, baseAttr.Value);
+                    character.Attributes.Add(stat);
+                }
+            }
+
+            if (level > 1 && character.Attributes.FirstOrDefault(a => a.Definition == Stats.Level) is { } lvlAttr)
+            {
+                lvlAttr.Value = level;
+            }
+
+            account.Characters.Add(character);
+            created.Add(new GeneratedTestCredential(login, password, $"Test ({preset})", charName));
+        }
+
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        TestAccountRegistry.Register(created.Select(c => c.LoginName), registryPath);
+        RecordAudit($"Created {created.Count} test account(s) (prefix='{prefix}', preset={preset}).");
+        return created;
+    }
+
+    /// <summary>Creates bulk GM / Helper accounts.</summary>
+    public async Task<IReadOnlyList<GeneratedTestCredential>> CreateGmAccountsAsync(
+        string nameStart,
+        int count,
+        TestGmRights rights,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureTestModeEnabled();
+        var prefix = SanitizePrefix(nameStart, "qagm");
+        var clamped = Math.Clamp(count, 1, 20);
+        var created = new List<GeneratedTestCredential>(clamped);
+
+        var config = gameConfiguration ?? new GameConfiguration();
+        using var context = persistence.CreateNewPlayerContext(config);
+        var existingAccounts = (await context.GetAsync<Account>(cancellationToken).ConfigureAwait(false))
+            .Select(a => a.LoginName)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var suffix = 1;
+        for (var i = 0; i < clamped; i++)
+        {
+            string login;
+            do
+            {
+                login = Truncate10($"{prefix}{suffix++}");
+            }
+            while (!existingAccounts.Add(login));
+
+            var password = GeneratePassword();
+            var account = context.CreateNew<Account>();
+            account.LoginName = login;
+            account.PasswordHash = BCrypt.Net.BCrypt.HashPassword(password);
+            account.State = AccountState.GameMaster;
+            account.EMail = $"{login}@test.local";
+            account.Vault = context.CreateNew<ItemStorage>();
+
+            created.Add(new GeneratedTestCredential(login, password, rights == TestGmRights.Helper ? "Helper" : "GM", "—"));
+        }
+
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        TestAccountRegistry.Register(created.Select(c => c.LoginName), registryPath);
+        RecordAudit($"Created {created.Count} {rights} account(s) (prefix='{prefix}').");
+        return created;
+    }
+
+    /// <summary>Starts server-side simulated bots across the chosen maps.</summary>
+    public int StartBots(int count, IReadOnlyList<byte> maps, TestBotBehaviour behaviour, bool startBackgroundTimer = true)
+    {
+        EnsureTestModeEnabled();
+        var clamped = Math.Clamp(count, 1, 100);
+        var mapList = maps.Count > 0 ? maps : new byte[] { 0 };
+
+        lock (this._botGate)
+        {
+            this._bots.Clear();
+            for (var i = 0; i < clamped; i++)
+            {
+                var map = mapList[i % mapList.Count];
+                this._bots.Add(new SimulatedTestBot
+                {
+                    Name = $"bot_{i + 1:D2}",
+                    MapNumber = map,
+                    X = (byte)(120 + (i % 20)),
+                    Y = (byte)(120 + ((i / 20) % 20)),
+                    Behaviour = behaviour,
+                });
+            }
+
+            if (startBackgroundTimer && this._botTimer is null)
+            {
+                this._botTimer = new Timer(_ => this.TickBots(1), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+            }
+        }
+
+        RecordAudit($"Started {clamped} simulated bot(s) (maps=[{string.Join(',', mapList)}], behaviour={behaviour}).");
+        return clamped;
+    }
+
+    /// <summary>Advances all active bots by <paramref name="ticks"/> simulation steps.</summary>
+    public void TickBots(int ticks = 1)
+    {
+        try
+        {
+            lock (this._botGate)
+            {
+                foreach (var bot in this._bots)
+                {
+                    for (var t = 0; t < ticks; t++)
+                    {
+                        if (bot.Behaviour != TestBotBehaviour.Idle)
+                        {
+                            var delta = (int)((bot.TicksCompleted % 4) switch { 0 => 1, 1 => 1, 2 => -1, _ => -1 });
+                            bot.X = (byte)Math.Clamp(bot.X + delta, 10, 240);
+                            bot.Y = (byte)Math.Clamp(bot.Y + (bot.Behaviour == TestBotBehaviour.Hunt ? delta : 0), 10, 240);
+                        }
+
+                        bot.TicksCompleted++;
+                    }
+                }
+            }
+        }
+        catch
+        {
+            Interlocked.Increment(ref this._botErrors);
+        }
+    }
+
+    /// <summary>Stops all simulated bots.</summary>
+    public int StopAllBots()
+    {
+        int stopped;
+        lock (this._botGate)
+        {
+            stopped = this._bots.Count;
+            this._bots.Clear();
+            this._botTimer?.Dispose();
+            this._botTimer = null;
+        }
+
+        if (stopped > 0 && AdminPanelEnvironment.AreTestToolsAvailable)
+        {
+            RecordAudit($"Stopped {stopped} simulated bot(s).");
+        }
+
+        return stopped;
+    }
+
+    /// <summary>Deletes ONLY accounts registered by Test Tools and stops all bots.</summary>
+    public async Task<int> DeleteAllTestDataAsync(CancellationToken cancellationToken = default)
+    {
+        EnsureTestModeEnabled();
+        this.StopAllBots();
+        var testLogins = TestAccountRegistry.List(registryPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var deleted = 0;
+        if (testLogins.Count > 0)
+        {
+            var config = gameConfiguration ?? new GameConfiguration();
+            using var context = persistence.CreateNewPlayerContext(config);
+            var accounts = (await context.GetAsync<Account>(cancellationToken).ConfigureAwait(false)).ToList();
+            foreach (var account in accounts)
+            {
+                if (testLogins.Contains(account.LoginName))
+                {
+                    await context.DeleteAsync(account).ConfigureAwait(false);
+                    deleted++;
+                }
+            }
+
+            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        TestAccountRegistry.Clear(registryPath);
+        RecordAudit($"Deleted all test data ({deleted} test/GM account(s) removed; real accounts untouched).");
+        return deleted;
+    }
+
+    private static void EnsureTestModeEnabled()
+    {
+        if (!AdminPanelEnvironment.AreTestToolsAvailable)
+        {
+            throw new InvalidOperationException("Test tools are only available when Test mode is enabled.");
+        }
+    }
+
+    private static string SanitizePrefix(string? raw, string fallback)
+    {
+        var sb = new StringBuilder();
+        foreach (var ch in (raw ?? string.Empty).Trim())
+        {
+            if (char.IsLetterOrDigit(ch))
+            {
+                sb.Append(char.ToLowerInvariant(ch));
+            }
+        }
+
+        return sb.Length > 0 ? sb.ToString()[..Math.Min(sb.Length, 7)] : fallback;
+    }
+
+    private static string Truncate10(string value) =>
+        value.Length <= 10 ? value : value[..10];
+
+    private static string GeneratePassword()
+    {
+        const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+        var chars = new char[14];
+        for (var i = 0; i < chars.Length; i++)
+        {
+            chars[i] = alphabet[RandomNumberGenerator.GetInt32(alphabet.Length)];
+        }
+
+        return new string(chars);
+    }
+
+    private static void RecordAudit(string details)
+    {
+        ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+        {
+            Id = $"test-tools-{Guid.NewGuid():N}",
+            TimestampUtc = DateTime.UtcNow,
+            Kind = ActivityKind.Administration,
+            Account = "host",
+            Details = details,
+        });
+    }
+}

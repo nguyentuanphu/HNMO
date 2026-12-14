@@ -1,0 +1,163 @@
+@page "/test-tools"
+@using System.Globalization
+@using HNMO.Web.AdminPanel.Services
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+<PageTitle>@L("Test tools", "Công cụ thử nghiệm")</PageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Test tools", "Công cụ thử nghiệm")" />
+<h1>@L("Test tools", "Công cụ thử nghiệm")</h1>
+<PageHelp Text="@L("Available only in Test mode: bulk test accounts, GM accounts, server-side bots, one-time credential download, and safe cleanup.", "Chỉ hoạt động ở chế độ thử nghiệm: tạo hàng loạt tài khoản thử/GM, bot mô phỏng, tải danh sách mật khẩu một lần và xoá toàn bộ dữ liệu thử nghiệm.")" />
+
+@if (!AdminPanelEnvironment.AreTestToolsAvailable)
+{
+    <div class="alert alert-warning" id="test-tools-disabled" role="alert">
+        @L("Test tools are disabled because Test mode is off.", "Công cụ thử nghiệm đang tắt vì chế độ thử nghiệm chưa được bật.")
+    </div>
+}
+else
+{
+    @if (!string.IsNullOrEmpty(this._message))
+    {
+        <div class="alert alert-info" id="test-tools-message" role="status">@this._message</div>
+    }
+
+    <div class="row g-3 mb-3">
+        <div class="col-md-6">
+            <section class="card h-100" id="test-tools-accounts">
+                <div class="card-header"><h2 class="h5 mb-0">@L("Bulk test accounts", "Tạo hàng loạt tài khoản thử")</h2></div>
+                <div class="card-body">
+                    <div class="mb-2">
+                        <label class="form-label small" for="tt-acc-prefix">@L("Name start", "Tiền tố tên")</label>
+                        <input id="tt-acc-prefix" class="form-control form-control-sm" @bind="this._accPrefix" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small" for="tt-acc-count">@L("Count (1–100)", "Số lượng (1–100)")</label>
+                        <input id="tt-acc-count" type="number" class="form-control form-control-sm" min="1" max="100" @bind="this._accCount" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small" for="tt-acc-preset">@L("Preset", "Cấu hình sẵn")</label>
+                        <select id="tt-acc-preset" class="form-select form-select-sm" @bind="this._accPreset">
+                            <option value="@TestAccountPreset.Lv1Empty">@L("Lv 1 · empty", "Cấp 1 · trống")</option>
+                            <option value="@TestAccountPreset.Lv400StarterKit">@L("Lv 400 · starter kit", "Cấp 400 · bộ khởi đầu")</option>
+                            <option value="@TestAccountPreset.Lv400FullSet">@L("Lv 400 · full set", "Cấp 400 · trang bị đầy đủ")</option>
+                        </select>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-primary" id="test-tools-create-accounts" @onclick="this.CreateTestAccountsAsync">
+                        @L("Create test accounts", "Tạo tài khoản thử")
+                    </button>
+                </div>
+            </section>
+        </div>
+
+        <div class="col-md-6">
+            <section class="card h-100" id="test-tools-gms">
+                <div class="card-header"><h2 class="h5 mb-0">@L("Bulk GM accounts", "Tạo hàng loạt tài khoản GM")</h2></div>
+                <div class="card-body">
+                    <div class="mb-2">
+                        <label class="form-label small" for="tt-gm-prefix">@L("Name start", "Tiền tố tên")</label>
+                        <input id="tt-gm-prefix" class="form-control form-control-sm" @bind="this._gmPrefix" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small" for="tt-gm-count">@L("Count (1–20)", "Số lượng (1–20)")</label>
+                        <input id="tt-gm-count" type="number" class="form-control form-control-sm" min="1" max="20" @bind="this._gmCount" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small" for="tt-gm-rights">@L("Rights", "Quyền")</label>
+                        <select id="tt-gm-rights" class="form-select form-select-sm" @bind="this._gmRights">
+                            <option value="@TestGmRights.Helper">Helper</option>
+                            <option value="@TestGmRights.GameMaster">GM</option>
+                        </select>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-primary" id="test-tools-create-gms" @onclick="this.CreateGmAccountsAsync">
+                        @L("Create GM accounts", "Tạo tài khoản GM")
+                    </button>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    @if (this._lastCredentials.Count > 0)
+    {
+        <section class="card mb-3 border-info" id="test-tools-credentials">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>@L("Generated passwords (shown once)", "Mật khẩu vừa tạo (chỉ hiện một lần)")</span>
+                <div class="d-flex gap-2">
+                    <a class="btn btn-sm btn-outline-primary" id="test-tools-download" download="hnmo-test-accounts.txt" href="@this.BuildDownloadUri()">
+                        @L("Download list", "Tải danh sách")
+                    </a>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => this._lastCredentials.Clear()">
+                        @L("Dismiss", "Ẩn")
+                    </button>
+                </div>
+            </div>
+            <div class="card-body">
+                <table class="table table-sm mb-0">
+                    <thead>
+                        <tr><th>@L("Login", "Tài khoản")</th><th>@L("Password", "Mật khẩu")</th><th>@L("Kind", "Loại")</th><th>@L("Character", "Nhân vật")</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in this._lastCredentials)
+                        {
+                            <tr><td><code>@item.LoginName</code></td><td><code>@item.Password</code></td><td>@item.Kind</td><td>@item.CharacterName</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+
+    <section class="card mb-3" id="test-tools-bots">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h2 class="h5 mb-0">@L("Simulated bots", "Bot mô phỏng trên máy chủ")</h2>
+            <span class="badge bg-secondary" id="test-tools-bot-count">@L($"Active: {this._service?.ActiveBotCount ?? 0}", $"Đang chạy: {this._service?.ActiveBotCount ?? 0}")</span>
+        </div>
+        <div class="card-body">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label small" for="tt-bot-count">@L("Count (1–100)", "Số lượng (1–100)")</label>
+                    <input id="tt-bot-count" type="number" class="form-control form-control-sm" min="1" max="100" @bind="this._botCount" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small" for="tt-bot-map">@L("Map", "Bản đồ")</label>
+                    <select id="tt-bot-map" class="form-select form-select-sm" @bind="this._botMap">
+                        <option value="0">Lorencia (0)</option>
+                        <option value="2">Devias (2)</option>
+                        <option value="3">Noria (3)</option>
+                        <option value="4">Lost Tower (4)</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small" for="tt-bot-behaviour">@L("Behaviour", "Hành vi")</label>
+                    <select id="tt-bot-behaviour" class="form-select form-select-sm" @bind="this._botBehaviour">
+                        <option value="@TestBotBehaviour.Idle">@L("Idle", "Đứng yên")</option>
+                        <option value="@TestBotBehaviour.Wander">@L("Wander", "Đi dạo")</option>
+                        <option value="@TestBotBehaviour.Hunt">@L("Hunt", "Đánh quái")</option>
+                    </select>
+                </div>
+                <div class="col-md-3 d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-success" id="test-tools-start-bots" @onclick="this.StartBots">@L("Start bots", "Bật bot")</button>
+                    <button type="button" class="btn btn-sm btn-outline-danger" id="test-tools-stop-bots" @onclick="this.StopBots">@L("Stop all bots", "Dừng tất cả")</button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="card border-danger" id="test-tools-delete">
+        <div class="card-body">
+            <h2 class="h5 text-danger">@L("Delete all test data", "Xoá toàn bộ dữ liệu thử nghiệm")</h2>
+            <p class="small text-muted mb-2">@L("Removes only test accounts, test GM accounts, and bots created here. Real player accounts are untouched.", "Chỉ xoá tài khoản thử, GM thử và bot được tạo tại đây. Tài khoản người chơi thật được giữ nguyên.")</p>
+            @if (this._confirmDelete)
+            {
+                <div class="d-flex flex-wrap gap-2 align-items-center" id="test-tools-delete-confirm">
+                    <span>@L("Delete all test data now?", "Xoá toàn bộ dữ liệu thử nghiệm ngay?")</span>
+                    <button type="button" class="btn btn-sm btn-danger" id="test-tools-delete-yes" @onclick="this.DeleteAllAsync">@L("Yes, delete", "Có, xoá")</button>
+                    <button type="button" class="btn btn-sm btn-secondary" id="test-tools-delete-cancel" @onclick="() => this._confirmDelete = false">@L("Cancel", "Huỷ")</button>
+                </div>
+            }
+            else
+            {
+                <button type="button" class="btn btn-sm btn-outline-danger" id="test-tools-delete-btn" @onclick="() => this._confirmDelete = true">@L("Delete all test data", "Xoá toàn bộ dữ liệu thử nghiệm")</button>
+            }
+        </div>
+    </section>
+}
