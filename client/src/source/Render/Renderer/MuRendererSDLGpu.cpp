@@ -23,6 +23,7 @@
 #include <optional>
 #include <SDL3/SDL_gpu.h>
 #include <SDL3/SDL.h>
+#include "Data/SeasonData/SeasonDataRoot.h"
 #if __has_include(<SDL3_ttf/SDL_ttf.h>)
 #include <SDL3_ttf/SDL_ttf.h>
 #define MU_HAS_SDL_TTF 1
@@ -266,27 +267,19 @@ static_assert(sizeof(FogUniform) == 48, "FogUniform must be 48 bytes (HLSL cbuff
 [[nodiscard]] static std::vector<Uint8> LoadShaderBlob(const char* name, const char* stage, const char* driver)
 {
     const std::string path = GetShaderBlobPath(driver, stage, name);
-    std::ifstream file(path, std::ios::binary | std::ios::ate);
-    if (!file.is_open())
+    std::vector<Uint8> blob;
+    std::string err;
+    if (Data::SeasonData::ReadPakOrDiskBytes(std::filesystem::path(path).wstring(), blob, &err))
     {
-        mu::log::Get("render")->error("SDL_gpu -- shader blob not found: {}", path);
-        return {};
+        if (blob.empty())
+        {
+            mu::log::Get("render")->error("SDL_gpu -- shader blob empty: {}", path);
+            return {};
+        }
+        return blob;
     }
-    const auto fileSize = static_cast<std::streamsize>(file.tellg());
-    if (fileSize <= 0)
-    {
-        mu::log::Get("render")->error("SDL_gpu -- shader blob empty: {}", path);
-        return {};
-    }
-    file.seekg(0, std::ios::beg);
-    std::vector<Uint8> blob(static_cast<size_t>(fileSize));
-    file.read(reinterpret_cast<char*>(blob.data()), fileSize);
-    if (!file)
-    {
-        mu::log::Get("render")->error("SDL_gpu -- shader blob read error: {}", path);
-        return {};
-    }
-    return blob;
+    mu::log::Get("render")->error("SDL_gpu -- shader blob not found ({}): {}", err, path);
+    return {};
 }
 
 // ---------------------------------------------------------------------------

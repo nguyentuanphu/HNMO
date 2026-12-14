@@ -1,4 +1,5 @@
 #include "GameLogic/SeasonNine/S9InterfaceImporter.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 
 #include "GameLogic/SeasonNine/MetadataEndpoint.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
@@ -157,6 +158,20 @@ bool ReadBoundedFile(const std::filesystem::path& path, std::size_t maxBytes, st
         return false;
     }
     const auto fileSize = std::filesystem::file_size(path, ec);
+    if (Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(path.wstring()))
+    {
+        if (!Data::SeasonData::ReadPakOrDiskBytes(path.wstring(), outBytes, outError))
+        {
+            return false;
+        }
+        if (outBytes.empty() || outBytes.size() > maxBytes)
+        {
+            outBytes.clear();
+            if (outError) *outError = "file_size_out_of_bounds";
+            return false;
+        }
+        return true;
+    }
     if (ec || fileSize == 0 || fileSize > maxBytes)
     {
         if (outError) *outError = "file_size_out_of_bounds";

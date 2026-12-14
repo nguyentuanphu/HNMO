@@ -2,6 +2,7 @@
 
 #include "ItemDataLoader.h"
 #include "Data/DataHandler/DataFileIO.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "Data/GameData/ItemData/ItemStructs.h"
 #include "Core/Globals/_define.h"
 #include "Engine/Object/ZzzInfomation.h"
@@ -56,7 +57,7 @@ bool ReadRecords(FILE* fp, const wchar_t* fileName, ItemDataLoader::RawItemFile&
 
 bool ItemDataLoader::ReadRawFile(const wchar_t* fileName, RawItemFile& file, Reporting reporting)
 {
-    FILE* fp = _wfopen(fileName, L"rb");
+    FILE* fp = Data::SeasonData::OpenReadPakOrDisk(fileName);
     if (fp == NULL)
     {
         if (reporting == Reporting::Normal)

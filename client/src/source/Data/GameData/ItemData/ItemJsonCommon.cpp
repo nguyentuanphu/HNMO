@@ -1,6 +1,7 @@
 #include "stdafx.h"
 
 #include "ItemJsonCommon.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 
 #include <algorithm>
 #include <cctype>
@@ -219,6 +220,20 @@ bool ReadFileVersion(std::string_view text, const std::string& source, int maxFo
 std::optional<std::string> ReadTextFile(const std::filesystem::path& path)
 {
     constexpr std::string_view Utf8ByteOrderMark = "\xEF\xBB\xBF";
+    if (Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(path.wstring()))
+    {
+        std::vector<uint8_t> bytes;
+        if (!Data::SeasonData::ReadPakOrDiskBytes(path.wstring(), bytes))
+        {
+            return std::nullopt;
+        }
+        std::string text(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        if (text.starts_with(Utf8ByteOrderMark))
+        {
+            text.erase(0, Utf8ByteOrderMark.size());
+        }
+        return text;
+    }
     // Only a regular file: on Linux a folder opens, and reading it throws.
     std::error_code error;
     if (!std::filesystem::is_regular_file(path, error))

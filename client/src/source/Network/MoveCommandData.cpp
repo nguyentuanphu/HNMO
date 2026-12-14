@@ -2,6 +2,7 @@
 #include "stdafx.h"
 #include "MoveCommandData.h"
 #include "Data/DataHandler/DataFileIO.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "Core/Utilities/FileHandle.h"
 
 using namespace SEASON3B;
@@ -35,7 +36,7 @@ CMoveCommandData* CMoveCommandData::GetInstance()
 
 bool CMoveCommandData::Create(const std::wstring& filename)
 {
-    Core::Utilities::FileHandle fp(_wfopen(filename.c_str(), L"rb"));
+    Core::Utilities::FileHandle fp(Data::SeasonData::OpenReadPakOrDisk(filename.c_str()));
     if (!fp)
         return false;
 

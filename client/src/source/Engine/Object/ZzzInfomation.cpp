@@ -6,6 +6,7 @@
 #include "UI/Core/UIManager.h"
 #include "Engine/Object/ZzzInfomation.h"
 #include "Data/DataHandler/DataFileIO.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "Core/Utilities/FileHandle.h"
 
 #include <algorithm>
@@ -58,7 +59,7 @@ int  AbuseNameFilterNumber = 0;
 
 void OpenFilterFile(const wchar_t* FileName)
 {
-    Core::Utilities::FileHandle fp(_wfopen(FileName, L"rb"));
+    Core::Utilities::FileHandle fp(Data::SeasonData::OpenReadPakOrDisk(FileName));
     if (!fp)
     {
         DataFileIO::ReportUnusableFile(FileName, L"File not exist.");
@@ -104,7 +105,7 @@ void OpenFilterFile(const wchar_t* FileName)
 
 void OpenNameFilterFile(const wchar_t* FileName)
 {
-    Core::Utilities::FileHandle fp(_wfopen(FileName, L"rb"));
+    Core::Utilities::FileHandle fp(Data::SeasonData::OpenReadPakOrDisk(FileName));
     if (!fp)
     {
         DataFileIO::ReportUnusableFile(FileName, L"File not exist.");
@@ -145,7 +146,7 @@ void OpenNameFilterFile(const wchar_t* FileName)
 
 void OpenGateScript(const wchar_t* FileName)
 {
-    Core::Utilities::FileHandle fp(_wfopen(FileName, L"rb"));
+    Core::Utilities::FileHandle fp(Data::SeasonData::OpenReadPakOrDisk(FileName));
     if (fp)
     {
         int Size = sizeof(GATE_ATTRIBUTE);
@@ -186,7 +187,7 @@ void OpenGateScript(const wchar_t* FileName)
 
 void OpenNpcScript(wchar_t* FileName)
 {
-    if ((SMDFile = _wfopen(FileName, L"rb")) == NULL)
+    if ((SMDFile = Data::SeasonData::OpenReadPakOrDisk(FileName)) == NULL)
     {
         wchar_t Text[256];
         mu_swprintf(Text, L"%ls - File not exist.", FileName);

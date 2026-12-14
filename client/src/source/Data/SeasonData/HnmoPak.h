@@ -1,0 +1,58 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <filesystem>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+namespace Data::SeasonData
+{
+struct PakEntry
+{
+    uint8_t layer{0};
+    bool compressed{false};
+    uint64_t offset{0};
+    uint64_t compressedSize{0};
+    uint64_t uncompressedSize{0};
+    std::array<uint8_t, 32> sha256{};
+};
+
+class HnmoPak
+{
+public:
+    static constexpr std::string_view Magic = "HNMOPAK1";
+    static constexpr uint32_t FormatVersion = 1;
+    static constexpr std::string_view SignDomain = "HNMO-PAK-MANIFEST-V1\n";
+
+    static std::optional<HnmoPak> Open(
+        const std::filesystem::path& pakPath,
+        const std::filesystem::path& manifestPath,
+        const std::filesystem::path& sigPath,
+        std::string_view publicKeyPem,
+        std::string& errorOut);
+
+    bool Contains(bool seasonNine, std::string_view path) const;
+    bool HasLayer1(std::string_view path) const;
+
+    bool ReadEntry(
+        bool seasonNine,
+        std::string_view path,
+        std::vector<uint8_t>& outBytes,
+        std::string& errorOut) const;
+
+    std::size_t EntryCount() const { return m_layer0.size() + m_layer1.size(); }
+
+    static std::string NormalizeKey(std::string_view path);
+
+private:
+    std::filesystem::path m_pakPath;
+    std::unordered_map<std::string, PakEntry> m_layer0;
+    std::unordered_map<std::string, PakEntry> m_layer1;
+    mutable std::mutex m_ioMutex;
+};
+} // namespace Data::SeasonData
