@@ -67,7 +67,7 @@ bool CLoadData::AccessModel(int Type, const wchar_t* Dir, const wchar_t* FileNam
         // An optional slot may have no file; only one that is there and fails to load is reported.
         if (optional)
         {
-            FILE* fp = _wfopen(Data::SeasonData::Resolve(std::wstring(Dir) + Name).c_str(), L"rb");
+            FILE* fp = Data::SeasonData::OpenReadPakOrDisk(Data::SeasonData::Resolve(std::wstring(Dir) + Name).c_str());
             if (!fp)
                 return false;
             fclose(fp);

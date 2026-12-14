@@ -1,0 +1,26 @@
+<rml>
+<head>
+	<title>HNMO Guide</title>
+	<link type="text/rcss" href="base.rcss"/>
+	<link type="text/rcss" href="guide_window.rcss"/>
+</head>
+<body class="native-text" data-model="guide_window">
+	<div id="panel" class="hnmo-panel">
+		<div class="hnmo-header">
+			<span class="hnmo-title">{{title}}</span>
+			<div class="hnmo-close" data-event-click="guide_close">×</div>
+		</div>
+		<div class="hnmo-body">
+			<div class="hnmo-section" data-for="s : sections">
+				<div class="hnmo-section-head">{{s.heading}}</div>
+				<div class="hnmo-section-body">{{s.body}}</div>
+			</div>
+		</div>
+		<div class="hnmo-footer">
+			<div class="hnmo-btn" data-event-click="guide_onboarding">{{onboarding_label}}</div>
+			<div class="hnmo-btn" data-event-click="guide_missions">{{missions_label}}</div>
+			<div class="hnmo-btn" data-event-click="guide_close">{{close_label}}</div>
+		</div>
+	</div>
+</body>
+</rml>

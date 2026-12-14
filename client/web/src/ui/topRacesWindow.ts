@@ -57,7 +57,7 @@ interface Line { line: string }
 
 interface TopRacesModel extends RmlModel {
   has_title: boolean; title: string; positioned: boolean; root_x: number; root_y: number;
-  loading: boolean; rows: Row[]; upcoming: Line[]; has_upcoming: boolean; history: Line[]; has_history: boolean;
+  loading: boolean; is_empty: boolean; rows: Row[]; upcoming: Line[]; has_upcoming: boolean; history: Line[]; has_history: boolean;
   owed: Line[]; has_owed: boolean;
   loading_label: string; empty_label: string; upcoming_head: string; history_head: string; owed_head: string;
   claim_label: string; close_label: string; hint_text: string;
@@ -164,7 +164,7 @@ export class TopRacesWindow {
   constructor(private readonly options: TopRacesWindowOptions) {
     this.model = {
       has_title: true, title: 'Top races', positioned: false, root_x: 0, root_y: 0,
-      loading: true, rows: [], upcoming: [], has_upcoming: false, history: [], has_history: false, owed: [], has_owed: false,
+      loading: true, is_empty: true, rows: [], upcoming: [], has_upcoming: false, history: [], has_history: false, owed: [], has_owed: false,
       loading_label: '', empty_label: '', upcoming_head: '', history_head: '', owed_head: '', claim_label: '', close_label: '', hint_text: '',
       tr_claim: () => this.options.send('HnmoTopRacesAction', { Action: ACTION.ClaimRewards, Argument: '' }),
       tr_close: () => this.close(),
@@ -309,6 +309,7 @@ export class TopRacesWindow {
       line: `${title(u.race)} · ${kindText(u.race.kind, u.race.event)} · ${tr('starts in %s', countdown(now, u.start))} (${tr('%s Sydney time (%s your time)', clockText(u.start, getHostTimeZone()), clockText(u.start))})`,
     }));
     m.has_upcoming = m.upcoming.length > 0;
+    m.is_empty = m.rows.length === 0;
     m.history = data.history.flatMap((h) => {
       const winners = h.tables.map((t) => {
         const first = t.lines[0];

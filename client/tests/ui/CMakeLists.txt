@@ -214,7 +214,7 @@ mu_add_test(
     SOURCES
         test_mu_helper.cpp
         ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
-    LINK_LIBS MuClient
+    LINK_LIBS MuClient mu_test_rml_layout_fixture
 )
 
 mu_add_test(

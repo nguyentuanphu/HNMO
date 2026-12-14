@@ -1,0 +1,6 @@
+@import "guide_window.rcss";
+.hnmo-scroll { max-height: 290dp; overflow-y: auto; }
+.hnmo-row { margin-bottom: 6dp; padding: 5dp; background-color: rgba(0, 0, 0, 0.35); border: 1dp #3b301c; }
+.hnmo-row-title { display: block; color: token(accent-gold); }
+.hnmo-row-sub { display: block; color: token(text-input); font-size: 0.85rem; }
+.hnmo-note { color: token(text-muted); text-align: center; margin: 6dp 0; }

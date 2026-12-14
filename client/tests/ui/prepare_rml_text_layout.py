@@ -29,7 +29,7 @@ def symbol_keys(header):
     return dict(re.findall(r"extern const wchar_t\* (\w+);\s*// ([^\r\n]*)", header))
 
 
-def source_bindings(source):
+def source_bindings(source, locale="en"):
     bindings = dict(re.findall(r'c\.Bind\("([\w_]+)", &model\.(\w+)\)', source))
     assignments = dict(re.findall(
         r'model\.(\w+) = [\w:]+\(I18N::Game::(\w+)\)', source))
@@ -43,7 +43,14 @@ def source_bindings(source):
     values = dict(re.findall(r'l\.(\w+) = Narrow\(I18N::Game::(\w+)\)', source))
     result.update({"labels." + name: values[member] for name, member in members.items()
                    if member in values})
-    return result
+    literal_values = {}
+    for member, en_text, vi_text in re.findall(r'l\.(\w+) = Tx\("([^"]*)",\s*"([^"]*)"\)', source):
+        literal_values[member] = vi_text if locale == "vi" else en_text
+    for member, text in re.findall(r'l\.(\w+) = "([^"]*)"', source):
+        literal_values[member] = text
+    literals = {"labels." + name: literal_values[member] for name, member in members.items()
+                if member in literal_values}
+    return result, literals
 
 
 def translation(symbol, keys, localized):
@@ -111,22 +118,27 @@ def project_attributes(element):
 def project_markup(root, state):
     leftovers = {"labels.seconds": "s", "shop_owner_text": "Shop owner",
                  "title": "Personal Store", "c.count": "", "it.name": "",
-                 "hunt_range": "6", "pick_range": "6"}
+                 "hunt_range": "6", "pick_range": "6",
+                 "hnmo.stat_exp": "0", "hnmo.stat_kills": "0",
+                 "hnmo.stat_time": "00:00", "hnmo.stat_trips": "0",
+                 "hnmo.stat_zen": "0", "hnmo.target_priority_label": "Closest",
+                 "hnmo.tier_label": "Standard"}
     for element in root.iter():
         if element.text and "{{" in element.text:
-            expression = re.fullmatch(r'\s*\{\{([\w.]+)\}\}\s*', element.text)
-            if not expression:
+            def _replace(match):
+                key = match[1]
+                if key not in state and key not in leftovers:
+                    raise ValueError(f"Unpopulated text: {key}")
+                return state.get(key, leftovers.get(key))
+            element.text = re.sub(r'\{\{([\w.]+)\}\}', _replace, element.text)
+            if "{{" in element.text:
                 raise ValueError(f"Unrecognised template: {element.text}")
-            key = expression[1]
-            if key not in state and key not in leftovers:
-                raise ValueError(f"Unpopulated text: {key}")
-            element.text = state.get(key, leftovers.get(key))
         if "data-value" in element.attrib:
             element.set("value", "10" if element.attrib["data-value"] != "item_name" else "")
         project_attributes(element)
 
 
-def prepare_document(repo, theme, window, keys, localized):
+def prepare_document(repo, theme, window, keys, localized, locale="en"):
     assets = repo / "src/bin/Data/Interface/RmlUi"
     themed = assets / "themes" / theme
     path = themed / (window + ".rml")
@@ -138,8 +150,10 @@ def prepare_document(repo, theme, window, keys, localized):
                "purchase_shop": "Inventory/PurchaseShopInventory.cpp",
                "mu_helper_config": "MuHelper/MuHelperConfigWindow.cpp"}
     source = (repo / "src/source/UI" / sources[window]).read_text(encoding="utf-8")
+    bindings, literals = source_bindings(source, locale)
     state = {name: translation(symbol, keys, localized)
-             for name, symbol in source_bindings(source).items()}
+             for name, symbol in bindings.items()}
+    state.update(literals)
     state.setdefault("title", translation("PersonalStore", keys, localized))
     if window.endswith("_enter"):
         state, description, buttons = event_state(window, source, keys, localized)
@@ -170,7 +184,7 @@ def main():
         for theme in THEMES:
             for window in WINDOWS:
                 path = args.output / f"{theme}-{window}-{locale}.rml"
-                path.write_text(prepare_document(args.repo, theme, window, keys, localized), encoding="utf-8")
+                path.write_text(prepare_document(args.repo, theme, window, keys, localized, locale), encoding="utf-8")
                 manifest.append("\t".join((theme, window, locale, str(path.resolve()))))
     (args.output / "manifest.tsv").write_text("\n".join(manifest), encoding="utf-8")
     env = dict(os.environ, MU_RML_TEXT_LAYOUT_CASES=str(args.output.resolve()))

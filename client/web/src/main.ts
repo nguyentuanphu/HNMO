@@ -3610,6 +3610,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     'rml-main_frame', 'rml-mu_helper_bar', 'rml-system_log', 'rml-chat_log', 'rml-chat_input',
     'rml-buff_strip', 'rml-party_list', 'rml-map_name', 'rml-tooltip', 'rml-loading',
     'rml-hud_status', 'rml-duel_watch_frame', 'rml-duel_watch_spectators', 'rml-empire_guardian_timer',
+    'rml-ultimate_autoplay_window',
   ]);
   const hasOtherOverlayOpen = (): boolean => {
     if (chat.isOpen || windowMenu.isOpen) return true;

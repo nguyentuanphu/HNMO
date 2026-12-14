@@ -103,7 +103,7 @@ void SaveImage(int HeaderSize, wchar_t* Ext, wchar_t* filename, BYTE* PakBuffer,
                 fclose(f);
             }
         };
-        std::unique_ptr<FILE, decltype(fileCloser)> fp(_wfopen(openFileName.c_str(), L"rb"), fileCloser);
+        std::unique_ptr<FILE, decltype(fileCloser)> fp(Data::SeasonData::OpenReadPakOrDisk(openFileName.c_str()), fileCloser);
         if (!fp)
         {
             return;
@@ -183,7 +183,7 @@ bool OpenJpegBuffer(wchar_t* filename, float* BufferFloat)
     fileName += L".OZJ";
     fileName = Data::SeasonData::Resolve(fileName);
 
-    auto compressedFile = _wfopen(fileName.c_str(), L"rb");
+    auto compressedFile = Data::SeasonData::OpenReadPakOrDisk(fileName.c_str());
     if (compressedFile == nullptr)
     {
         wchar_t Text[256];

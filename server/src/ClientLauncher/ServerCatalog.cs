@@ -1,0 +1,294 @@
+// <copyright file="ServerCatalog.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.ClientLauncher;
+
+using System.Diagnostics;
+using System.IO;
+using System.Net.Http;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+/// <summary>
+/// A season endpoint offered by an HNMO server.
+/// </summary>
+public sealed class ServerSeasonOption
+{
+    /// <summary>Gets or sets the season id (e.g. <c>s6</c> or <c>s9</c>).</summary>
+    public string Id { get; set; } = "s6";
+
+    /// <summary>Gets or sets the display name.</summary>
+    public string Name { get; set; } = "Season 6.3";
+
+    /// <summary>Gets or sets the connect server port.</summary>
+    public int Port { get; set; } = 44406;
+
+    /// <summary>Gets or sets a value indicating whether the realm is online.</summary>
+    public bool Online { get; set; } = true;
+}
+
+/// <summary>
+/// A server entry shown in the launcher's server list.
+/// </summary>
+public sealed class SavedServerEntry
+{
+    /// <summary>Gets or sets the stable server identifier.</summary>
+    public string ServerId { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the server display name.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the game connect host.</summary>
+    public string Host { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the game connect port.</summary>
+    public int Port { get; set; } = 44406;
+
+    /// <summary>Gets or sets the server website URL.</summary>
+    public string? WebsiteUrl { get; set; }
+
+    /// <summary>Gets or sets the server logo URL.</summary>
+    public string? LogoUrl { get; set; }
+
+    /// <summary>Gets or sets the short server description.</summary>
+    public string Description { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets recent news lines.</summary>
+    public List<string> News { get; set; } = new();
+
+    /// <summary>Gets or sets status: <c>online</c>, <c>maintenance</c>, or <c>offline</c>.</summary>
+    public string Status { get; set; } = "offline";
+
+    /// <summary>Gets or sets an optional maintenance message (e.g. <c>back at 21:00</c>).</summary>
+    public string MaintenanceNote { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets online player count.</summary>
+    public int PlayersOnline { get; set; }
+
+    /// <summary>Gets or sets measured TCP ping in milliseconds, or null if unreachable.</summary>
+    public int? PingMs { get; set; }
+
+    /// <summary>Gets or sets when the player last launched this server.</summary>
+    public DateTimeOffset? LastPlayedUtc { get; set; }
+
+    /// <summary>Gets or sets the selected season id (<c>s6</c> / <c>s9</c>).</summary>
+    public string SelectedSeason { get; set; } = "s6";
+
+    /// <summary>Gets or sets available seasons on this server.</summary>
+    public List<ServerSeasonOption> Seasons { get; set; } = new();
+
+    /// <summary>Gets or sets the game version required by the server.</summary>
+    public string? ServerVersion { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether this entry was discovered on LAN.</summary>
+    public bool IsLanDiscovered { get; set; }
+
+    /// <summary>Gets the stable key used for credential storage and deduplication.</summary>
+    public string Key => !string.IsNullOrWhiteSpace(this.ServerId)
+        ? this.ServerId
+        : $"{this.Host.ToLowerInvariant()}:{this.Port}";
+}
+
+/// <summary>
+/// Persists and refreshes the multi-server catalog for the launcher.
+/// </summary>
+public static class ServerCatalog
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        WriteIndented = true,
+    };
+
+    /// <summary>Gets the default catalog path under <c>%LocalAppData%\HNMO\servers.json</c>.</summary>
+    public static string DefaultPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "HNMO",
+        "servers.json");
+
+    /// <summary>Loads saved servers from <paramref name="path"/>.</summary>
+    public static List<SavedServerEntry> Load(string? path = null)
+    {
+        var target = path ?? DefaultPath;
+        try
+        {
+            if (!File.Exists(target))
+            {
+                return new List<SavedServerEntry>();
+            }
+
+            var json = File.ReadAllText(target, Encoding.UTF8);
+            return JsonSerializer.Deserialize<List<SavedServerEntry>>(json, JsonOptions) ?? new List<SavedServerEntry>();
+        }
+        catch (Exception)
+        {
+            return new List<SavedServerEntry>();
+        }
+    }
+
+    /// <summary>Saves the server list to <paramref name="path"/>.</summary>
+    public static void Save(IReadOnlyList<SavedServerEntry> entries, string? path = null)
+    {
+        var target = path ?? DefaultPath;
+        var dir = Path.GetDirectoryName(target);
+        if (!string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        File.WriteAllText(target, JsonSerializer.Serialize(entries, JsonOptions), Encoding.UTF8);
+    }
+
+    /// <summary>Inserts or updates a server from an <c>hnmo://join?...</c> link.</summary>
+    public static SavedServerEntry UpsertFromJoin(IList<SavedServerEntry> list, JoinRequest join)
+    {
+        var existing = list.FirstOrDefault(s =>
+            (!string.IsNullOrWhiteSpace(join.ServerId) && string.Equals(s.ServerId, join.ServerId, StringComparison.OrdinalIgnoreCase))
+            || (string.Equals(s.Host, join.Host, StringComparison.OrdinalIgnoreCase) && s.Port == join.Port));
+
+        if (existing is null)
+        {
+            existing = new SavedServerEntry
+            {
+                ServerId = join.ServerId ?? string.Empty,
+                Name = join.Name,
+                Host = join.Host,
+                Port = join.Port,
+                WebsiteUrl = join.WebsiteUrl,
+                SelectedSeason = join.Season,
+            };
+            list.Add(existing);
+        }
+        else
+        {
+            existing.Name = string.IsNullOrWhiteSpace(join.Name) ? existing.Name : join.Name;
+            existing.Host = join.Host;
+            existing.Port = join.Port;
+            existing.SelectedSeason = join.Season;
+            if (!string.IsNullOrWhiteSpace(join.WebsiteUrl))
+            {
+                existing.WebsiteUrl = join.WebsiteUrl;
+            }
+        }
+
+        return existing;
+    }
+
+    /// <summary>Imports a bundled <see cref="HostProfile"/> if not already in the list.</summary>
+    public static SavedServerEntry UpsertFromHostProfile(IList<SavedServerEntry> list, HostProfile profile)
+    {
+        var existing = list.FirstOrDefault(s =>
+            string.Equals(s.Host, profile.Host, StringComparison.OrdinalIgnoreCase) && s.Port == profile.Port);
+        if (existing is not null)
+        {
+            return existing;
+        }
+
+        var entry = new SavedServerEntry
+        {
+            Name = profile.DisplayName,
+            Host = profile.Host,
+            Port = profile.Port,
+            Description = "Bundled server profile",
+        };
+        list.Add(entry);
+        return entry;
+    }
+
+    /// <summary>Fetches live launcher metadata from <c>&lt;websiteUrl&gt;/api/website/launcher-info</c>.</summary>
+    public static async Task<SavedServerEntry?> FetchLauncherInfoAsync(
+        HttpClient httpClient,
+        string websiteUrl,
+        CancellationToken cancellationToken = default)
+    {
+        if (!Uri.TryCreate(websiteUrl.Trim(), UriKind.Absolute, out var baseUri))
+        {
+            if (!Uri.TryCreate("http://" + websiteUrl.Trim(), UriKind.Absolute, out baseUri))
+            {
+                return null;
+            }
+        }
+
+        var infoUri = new Uri(baseUri, "/api/website/launcher-info");
+        using var response = await httpClient.GetAsync(infoUri, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            return null;
+        }
+
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+
+        var entry = new SavedServerEntry
+        {
+            ServerId = root.TryGetProperty("serverId", out var sid) ? sid.GetString() ?? string.Empty : string.Empty,
+            Name = root.TryGetProperty("name", out var n) ? n.GetString() ?? baseUri.Host : baseUri.Host,
+            Host = baseUri.Host,
+            Port = root.TryGetProperty("connectPort", out var cp) && cp.TryGetInt32(out var p) ? p : 44406,
+            WebsiteUrl = baseUri.GetLeftPart(UriPartial.Authority),
+            LogoUrl = root.TryGetProperty("logoUrl", out var l) ? l.GetString() : null,
+            Description = root.TryGetProperty("description", out var d) ? d.GetString() ?? string.Empty : string.Empty,
+            Status = root.TryGetProperty("status", out var st) ? st.GetString() ?? "online" : "online",
+            MaintenanceNote = root.TryGetProperty("maintenanceNote", out var mn) ? mn.GetString() ?? string.Empty : string.Empty,
+            PlayersOnline = root.TryGetProperty("playersOnline", out var po) && po.TryGetInt32(out var count) ? count : 0,
+            ServerVersion = root.TryGetProperty("version", out var v) ? v.GetString() : null,
+        };
+
+        if (root.TryGetProperty("news", out var newsArr) && newsArr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in newsArr.EnumerateArray())
+            {
+                var line = item.GetString();
+                if (!string.IsNullOrWhiteSpace(line))
+                {
+                    entry.News.Add(line);
+                }
+            }
+        }
+
+        if (root.TryGetProperty("seasons", out var seasonsArr) && seasonsArr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in seasonsArr.EnumerateArray())
+            {
+                entry.Seasons.Add(new ServerSeasonOption
+                {
+                    Id = item.TryGetProperty("id", out var id) ? id.GetString() ?? "s6" : "s6",
+                    Name = item.TryGetProperty("name", out var sn) ? sn.GetString() ?? "Season 6.3" : "Season 6.3",
+                    Port = item.TryGetProperty("port", out var sp) && sp.TryGetInt32(out var sport) ? sport : entry.Port,
+                    Online = item.TryGetProperty("online", out var on) && on.ValueKind == JsonValueKind.True,
+                });
+            }
+        }
+
+        return entry;
+    }
+
+    /// <summary>Measures TCP connect latency in milliseconds, or null if unreachable.</summary>
+    public static async Task<int?> MeasurePingAsync(string host, int port, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(host) || port is < 1 or > 65535)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var client = new TcpClient();
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromMilliseconds(1500));
+            var sw = Stopwatch.StartNew();
+            await client.ConnectAsync(host, port, timeout.Token).ConfigureAwait(false);
+            sw.Stop();
+            return (int)Math.Max(1, sw.ElapsedMilliseconds);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+}

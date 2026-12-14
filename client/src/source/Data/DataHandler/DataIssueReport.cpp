@@ -51,6 +51,6 @@ std::string DescribeFatalIssues(std::string_view what, const std::filesystem::pa
     {
         message += "\n... and " + std::to_string(fatalCount - MaxFatalInMessage) + " more";
     }
-    return message + "\n\nAll problems are listed in MuError.log.";
+    return message + "\n\nAll problems are listed in HNMO-error.log.";
 }
 } // namespace Data

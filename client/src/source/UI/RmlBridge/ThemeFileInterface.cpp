@@ -5,6 +5,7 @@
 #include "UI/RmlBridge/ThemeFonts.h"
 #include "Core/Platform/PathResolve.h"
 #include "Core/Text/Utf8Path.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -30,11 +31,7 @@ struct FileState
 
 std::FILE* OpenFile(const std::string& path)
 {
-#ifdef _WIN32
-    return _wfopen(Core::Text::PathFromUtf8(path).c_str(), L"rb");
-#else
-    return std::fopen(MuResolvePath(path.c_str()).c_str(), "rb");
-#endif
+    return Data::SeasonData::OpenReadPakOrDisk(Core::Text::PathFromUtf8(path).wstring().c_str());
 }
 
 std::string ResolveToken(const ThemeInheritance& theme, const std::string& tokenName,

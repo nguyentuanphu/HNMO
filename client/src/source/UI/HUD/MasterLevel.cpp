@@ -1,5 +1,6 @@
 ﻿#include "stdafx.h"
 #include "Data/DataHandler/DataFileIO.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "Core/Utilities/FileHandle.h"
 #include "App/Platform/Windows/Winmain.h"
 #include "Render/Textures/ZzzTexture.h"
@@ -189,7 +190,7 @@ void mu::ui::window::CMasterLevel::OpenMasterSkillTreeData(const wchar_t* path)
 {
     memset(m_stMasterSkillTreeData, 0, sizeof(m_stMasterSkillTreeData));
 
-    Core::Utilities::FileHandle fp(_wfopen(path, L"rb"));
+    Core::Utilities::FileHandle fp(Data::SeasonData::OpenReadPakOrDisk(path));
 
     if (!fp)
     {
@@ -235,7 +236,7 @@ void mu::ui::window::CMasterLevel::OpenMasterSkillTooltip(const wchar_t* path)
 {
     memset(m_stMasterSkillTooltip, 0, sizeof(m_stMasterSkillTooltip));
 
-    Core::Utilities::FileHandle fp(_wfopen(path, L"rb"));
+    Core::Utilities::FileHandle fp(Data::SeasonData::OpenReadPakOrDisk(path));
 
     if (!fp)
     {

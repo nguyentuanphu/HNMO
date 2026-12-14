@@ -73,7 +73,8 @@ std::string ResolveSoundEffectPath(const wchar_t* filename)
     utf8Path = MuResolvePath(utf8Path.c_str());
 #endif
     std::error_code ec;
-    if (utf8Path.size() > 4 && !std::filesystem::exists(std::filesystem::path(utf8Path), ec))
+    const bool inPak = Data::SeasonData::PakContains(Core::Text::FromUtf8(utf8Path));
+    if (!inPak && utf8Path.size() > 4 && !std::filesystem::exists(std::filesystem::path(utf8Path), ec))
     {
         const std::string ext = utf8Path.substr(utf8Path.size() - 4);
         if ((ext == ".wav" || ext == ".WAV" || ext == ".Wav"))
@@ -82,13 +83,214 @@ std::string ResolveSoundEffectPath(const wchar_t* filename)
 #ifndef _WIN32
             oggPath = MuResolvePath(oggPath.c_str());
 #endif
-            if (std::filesystem::exists(std::filesystem::path(oggPath), ec))
+            if (Data::SeasonData::PakContains(Core::Text::FromUtf8(oggPath)) ||
+                std::filesystem::exists(std::filesystem::path(oggPath), ec))
             {
                 return oggPath;
             }
         }
     }
     return utf8Path;
+}
+
+struct PakAudioVfs
+{
+    ma_vfs_callbacks callbacks{};
+    ma_default_vfs defaultVfs{};
+};
+
+struct PakVfsFile
+{
+    bool fromPak{false};
+    ma_vfs_file defaultFile{nullptr};
+    std::vector<uint8_t> bytes;
+    std::size_t cursor{0};
+};
+
+PakAudioVfs& GetPakAudioVfs();
+
+ma_result PakVfsOpen(ma_vfs* pVFS, const char* pFilePath, ma_uint32 openMode, ma_vfs_file* pFile)
+{
+    auto* vfs = reinterpret_cast<PakAudioVfs*>(pVFS);
+    if (!pFilePath || !pFile)
+    {
+        return MA_INVALID_ARGS;
+    }
+    if ((openMode & MA_OPEN_MODE_WRITE) == 0 && Data::SeasonData::IsPakActive())
+    {
+        const std::wstring wpath = Core::Text::FromUtf8(pFilePath);
+        if (Data::SeasonData::PakContains(wpath))
+        {
+            auto* pf = new PakVfsFile();
+            pf->fromPak = true;
+            if (!Data::SeasonData::ReadPakOrDiskBytes(wpath, pf->bytes))
+            {
+                delete pf;
+                return MA_DOES_NOT_EXIST;
+            }
+            *pFile = reinterpret_cast<ma_vfs_file>(pf);
+            return MA_SUCCESS;
+        }
+    }
+    ma_vfs_file df = nullptr;
+    const ma_result r = ma_vfs_open(&vfs->defaultVfs, pFilePath, openMode, &df);
+    if (r != MA_SUCCESS)
+    {
+        return r;
+    }
+    auto* pf = new PakVfsFile();
+    pf->fromPak = false;
+    pf->defaultFile = df;
+    *pFile = reinterpret_cast<ma_vfs_file>(pf);
+    return MA_SUCCESS;
+}
+
+ma_result PakVfsOpenW(ma_vfs* pVFS, const wchar_t* pFilePath, ma_uint32 openMode, ma_vfs_file* pFile)
+{
+    if (!pFilePath)
+    {
+        return MA_INVALID_ARGS;
+    }
+    return PakVfsOpen(pVFS, Core::Text::ToUtf8(pFilePath).c_str(), openMode, pFile);
+}
+
+ma_result PakVfsClose(ma_vfs* pVFS, ma_vfs_file file)
+{
+    auto* vfs = reinterpret_cast<PakAudioVfs*>(pVFS);
+    auto* pf = reinterpret_cast<PakVfsFile*>(file);
+    if (!pf)
+    {
+        return MA_INVALID_ARGS;
+    }
+    ma_result r = MA_SUCCESS;
+    if (!pf->fromPak && pf->defaultFile)
+    {
+        r = ma_vfs_close(&vfs->defaultVfs, pf->defaultFile);
+    }
+    delete pf;
+    return r;
+}
+
+ma_result PakVfsRead(ma_vfs* pVFS, ma_vfs_file file, void* pDst, size_t sizeInBytes, size_t* pBytesRead)
+{
+    auto* vfs = reinterpret_cast<PakAudioVfs*>(pVFS);
+    auto* pf = reinterpret_cast<PakVfsFile*>(file);
+    if (!pf || !pDst)
+    {
+        return MA_INVALID_ARGS;
+    }
+    if (!pf->fromPak)
+    {
+        return ma_vfs_read(&vfs->defaultVfs, pf->defaultFile, pDst, sizeInBytes, pBytesRead);
+    }
+    const size_t avail = (pf->cursor < pf->bytes.size()) ? (pf->bytes.size() - pf->cursor) : 0;
+    const size_t toRead = std::min(sizeInBytes, avail);
+    if (toRead > 0)
+    {
+        std::memcpy(pDst, pf->bytes.data() + pf->cursor, toRead);
+        pf->cursor += toRead;
+    }
+    if (pBytesRead)
+    {
+        *pBytesRead = toRead;
+    }
+    return toRead == 0 && sizeInBytes > 0 ? MA_AT_END : MA_SUCCESS;
+}
+
+ma_result PakVfsWrite(ma_vfs* pVFS, ma_vfs_file file, const void* pSrc, size_t sizeInBytes, size_t* pBytesWritten)
+{
+    auto* vfs = reinterpret_cast<PakAudioVfs*>(pVFS);
+    auto* pf = reinterpret_cast<PakVfsFile*>(file);
+    if (!pf || pf->fromPak)
+    {
+        return MA_ACCESS_DENIED;
+    }
+    return ma_vfs_write(&vfs->defaultVfs, pf->defaultFile, pSrc, sizeInBytes, pBytesWritten);
+}
+
+ma_result PakVfsSeek(ma_vfs* pVFS, ma_vfs_file file, ma_int64 offset, ma_seek_origin origin)
+{
+    auto* vfs = reinterpret_cast<PakAudioVfs*>(pVFS);
+    auto* pf = reinterpret_cast<PakVfsFile*>(file);
+    if (!pf)
+    {
+        return MA_INVALID_ARGS;
+    }
+    if (!pf->fromPak)
+    {
+        return ma_vfs_seek(&vfs->defaultVfs, pf->defaultFile, offset, origin);
+    }
+    ma_int64 target = 0;
+    switch (origin)
+    {
+    case ma_seek_origin_start:
+        target = offset;
+        break;
+    case ma_seek_origin_current:
+        target = static_cast<ma_int64>(pf->cursor) + offset;
+        break;
+    case ma_seek_origin_end:
+        target = static_cast<ma_int64>(pf->bytes.size()) + offset;
+        break;
+    default:
+        return MA_INVALID_ARGS;
+    }
+    if (target < 0 || static_cast<size_t>(target) > pf->bytes.size())
+    {
+        return MA_INVALID_ARGS;
+    }
+    pf->cursor = static_cast<size_t>(target);
+    return MA_SUCCESS;
+}
+
+ma_result PakVfsTell(ma_vfs* pVFS, ma_vfs_file file, ma_int64* pCursor)
+{
+    auto* vfs = reinterpret_cast<PakAudioVfs*>(pVFS);
+    auto* pf = reinterpret_cast<PakVfsFile*>(file);
+    if (!pf || !pCursor)
+    {
+        return MA_INVALID_ARGS;
+    }
+    if (!pf->fromPak)
+    {
+        return ma_vfs_tell(&vfs->defaultVfs, pf->defaultFile, pCursor);
+    }
+    *pCursor = static_cast<ma_int64>(pf->cursor);
+    return MA_SUCCESS;
+}
+
+ma_result PakVfsInfo(ma_vfs* pVFS, ma_vfs_file file, ma_file_info* pInfo)
+{
+    auto* vfs = reinterpret_cast<PakAudioVfs*>(pVFS);
+    auto* pf = reinterpret_cast<PakVfsFile*>(file);
+    if (!pf || !pInfo)
+    {
+        return MA_INVALID_ARGS;
+    }
+    if (!pf->fromPak)
+    {
+        return ma_vfs_info(&vfs->defaultVfs, pf->defaultFile, pInfo);
+    }
+    pInfo->sizeInBytes = pf->bytes.size();
+    return MA_SUCCESS;
+}
+
+PakAudioVfs& GetPakAudioVfs()
+{
+    static PakAudioVfs instance = [] {
+        PakAudioVfs v{};
+        ma_default_vfs_init(&v.defaultVfs, nullptr);
+        v.callbacks.onOpen = &PakVfsOpen;
+        v.callbacks.onOpenW = &PakVfsOpenW;
+        v.callbacks.onClose = &PakVfsClose;
+        v.callbacks.onRead = &PakVfsRead;
+        v.callbacks.onWrite = &PakVfsWrite;
+        v.callbacks.onSeek = &PakVfsSeek;
+        v.callbacks.onTell = &PakVfsTell;
+        v.callbacks.onInfo = &PakVfsInfo;
+        return v;
+    }();
+    return instance;
 }
 
 // Same-track guard shared by PlayMusic()/StopMusic(). m_currentMusicName holds
@@ -177,7 +379,9 @@ bool MiniAudioBackend::Initialize()
         return true;
     }
 
-    ma_result result = ma_engine_init(nullptr, &m_engine);
+    ma_engine_config config = ma_engine_config_init();
+    config.pResourceManagerVFS = &GetPakAudioVfs();
+    ma_result result = ma_engine_init(&config, &m_engine);
     if (result != MA_SUCCESS)
     {
         mu::log::Get("audio")->error("AUDIO: MiniAudioBackend::Initialize -- ma_engine_init failed ({})",
@@ -623,7 +827,8 @@ bool MiniAudioBackend::StartMusicStream(const std::string& identity)
     const std::string filePath = MuResolvePath(seasonPath.c_str());
 #endif
     std::error_code error;
-    if (!std::filesystem::is_regular_file(Core::Text::PathFromUtf8(filePath), error))
+    if (!Data::SeasonData::PakContains(Core::Text::FromUtf8(filePath)) &&
+        !std::filesystem::is_regular_file(Core::Text::PathFromUtf8(filePath), error))
     {
         mu::log::Get("audio")->error("AUDIO: MiniAudioBackend::PlayMusic -- unavailable music file '{}' ({})",
             filePath, error ? error.message() : "not a regular file");

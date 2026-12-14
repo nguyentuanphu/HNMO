@@ -47,7 +47,7 @@ interface GuildLevelsModel extends RmlModel {
   has_title: boolean; title: string; positioned: boolean; root_x: number; root_y: number;
   loading: boolean; in_guild: boolean; guild_name: string; level_text: string; bar_width: string; xp_text: string;
   rank_text: string; mine_text: string; buff_head: string; buff_text: string; next_text: string;
-  ladder_head: string; ladder: { line: string; mine: boolean }[]; rewards_text: string;
+  ladder_head: string; has_ladder: boolean; ladder: { line: string; mine: boolean }[]; rewards_text: string;
   owed_head: string; owed: { line: string }[]; has_owed: boolean;
   loading_label: string; none_label: string; claim_label: string; close_label: string; hint_text: string;
   gl_claim: () => void; gl_close: () => void;
@@ -85,7 +85,7 @@ export class GuildLevelsWindow {
     this.model = {
       has_title: true, title: '', positioned: false, root_x: 0, root_y: 0,
       loading: true, in_guild: false, guild_name: '', level_text: '', bar_width: '0%', xp_text: '', rank_text: '', mine_text: '',
-      buff_head: '', buff_text: '', next_text: '', ladder_head: '', ladder: [], rewards_text: '', owed_head: '', owed: [], has_owed: false,
+      buff_head: '', buff_text: '', next_text: '', ladder_head: '', has_ladder: false, ladder: [], rewards_text: '', owed_head: '', owed: [], has_owed: false,
       loading_label: '', none_label: '', claim_label: '', close_label: '', hint_text: '',
       gl_claim: () => this.options.send('HnmoGuildsAction', { Action: ACTION.ClaimRewards, Argument: '' }),
       gl_close: () => this.close(),
@@ -256,6 +256,7 @@ export class GuildLevelsWindow {
     m.buff_text = state.buff ? `${this.buffName(state)}: ${bonusText(state.buff)}` : tr('No buff at this level.');
     m.next_text = state.nextBuff ? tr('Level %d: %s', state.nextBuff.level, bonusText(state.nextBuff)) : '';
     m.ladder = state.ladder.map((l) => ({ line: `${l.rank}. ${l.name} · ${tr('level %d', l.level)} · ${number(l.xp)}`, mine: state.inGuild && l.name === state.guildName }));
+    m.has_ladder = m.ladder.length > 0;
     m.rewards_text = state.ladderOn && state.rewards.length > 0
       ? `${tr('Monday rewards for every member')}: ${state.rewards.map((r) => {
         const ranks = r.from === r.to ? `#${r.from}` : `#${r.from}-${r.to}`;

@@ -5,6 +5,7 @@
 #include "Render/Textures/ZzzOpenglUtil.h"
 #include "Core/Utilities/FileHandle.h"
 #include "Data/DataHandler/DataFileIO.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "Engine/Object/ZzzInfomation.h"
 #include "Render/Models/ZzzBMD.h"
 #include "Render/Textures/ZzzTexture.h"
@@ -122,7 +123,7 @@ bool FulfillsClassRequirement(const ITEM_SET_OPTION& setOptions, int firstClass,
 
 Core::Utilities::FileHandle OpenBinaryFile(const wchar_t* filename)
 {
-    return Core::Utilities::FileHandle(_wfopen(filename, L"rb"));
+    return Core::Utilities::FileHandle(Data::SeasonData::OpenReadPakOrDisk(filename));
 }
 }
 

@@ -569,7 +569,8 @@ bool NewRenderLogInScene(HDC hDC)
     g_pRenderText->SetBgColor(0, 0, 0, 128);
 
     wchar_t version[100];
-    swprintf_s(version, 100, I18N::Game::VerS, m_ExeVersion);
+    const wchar_t* exeVersion = (m_ExeVersion[0] != L'\0') ? m_ExeVersion : L"1.0.5";
+    swprintf_s(version, 100, I18N::Game::VerS, exeVersion);
 
     // The logo and the bottom lines in RmlUi (login_scene.rml); natively without RmlUi.
     if (!Scenes::LoginOverlay::Render(tourMode, g_fMULogoAlpha, I18N::Game::CCopyright2001Webzen,

@@ -1,6 +1,7 @@
 
 #include "stdafx.h"
 #include "Data/DataHandler/DataFileIO.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "UI/Placement/WindowPlacement.h"
 #include "I18N/All.h"
 
@@ -96,7 +97,7 @@ bool MarkerDrawn(const MINI_MAP& data)
 }
 bool FileExists(const wchar_t* path)
 {
-    FILE* file = _wfopen(path, L"rb");
+    FILE* file = Data::SeasonData::OpenReadPakOrDisk(path);
     if (file == NULL)
         return false;
     fclose(file);
@@ -277,7 +278,7 @@ void mu::ui::window::CMiniMap::LoadImages(const wchar_t* Filename)
         m_Mini_Map_Data[i].Kind = 0;
     }
 
-    FILE* fp = _wfopen(Fname, L"rb");
+    FILE* fp = Data::SeasonData::OpenReadPakOrDisk(Fname);
 
     if (fp != NULL)
     {

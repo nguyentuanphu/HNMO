@@ -163,7 +163,7 @@ void ExitProgram()
 
 int OpenTerrainAttribute(wchar_t* FileName)
 {
-    Core::Utilities::FileHandle file(_wfopen(Data::SeasonData::Resolve(FileName).c_str(), L"rb"));
+    Core::Utilities::FileHandle file(Data::SeasonData::OpenReadPakOrDisk(Data::SeasonData::Resolve(FileName).c_str()));
     if (!file)
     {
         wchar_t Text[256];
@@ -373,7 +373,7 @@ void SetTerrainWaterState(std::list<int>& terrainIndex, int state)
 
 int OpenTerrainMapping(wchar_t* FileName) {
     InitTerrainMappingLayer();
-    Core::Utilities::FileHandle file(_wfopen(Data::SeasonData::Resolve(FileName).c_str(), L"rb"));
+    Core::Utilities::FileHandle file(Data::SeasonData::OpenReadPakOrDisk(Data::SeasonData::Resolve(FileName).c_str()));
     if (!file)
     {
         return -1;
@@ -812,8 +812,8 @@ bool OpenTerrainHeight(wchar_t* filename)
     wcscat_s(FileName, L"OZB");
     wcscpy_s(FileName, Data::SeasonData::Resolve(FileName).c_str());
 
-    FILE* fp;
-    errno_t err = _wfopen_s(&fp, FileName, L"rb");
+    FILE* fp = Data::SeasonData::OpenReadPakOrDisk(FileName);
+    errno_t err = (fp != nullptr) ? 0 : ENOENT;
     if (err != 0 || fp == NULL)
     {
         wchar_t Text[256];
@@ -974,7 +974,7 @@ bool OpenTerrainHeightNew(const wchar_t* strFilename)
     wcscat(FileName, L"OZB");
     wcscpy_s(FileName, Data::SeasonData::Resolve(FileName).c_str());
 
-    Core::Utilities::FileHandle file(_wfopen(FileName, L"rb"));
+    Core::Utilities::FileHandle file(Data::SeasonData::OpenReadPakOrDisk(FileName));
     if (!file)
     {
         wchar_t Text[256];

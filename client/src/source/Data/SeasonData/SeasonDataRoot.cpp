@@ -1,9 +1,23 @@
 #include "Data/SeasonData/SeasonDataRoot.h"
+#include "Data/SeasonData/HnmoPak.h"
 
 #include <algorithm>
 #include <atomic>
+#include <cstring>
+#include <fstream>
 #include <system_error>
 #include <utility>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <fcntl.h>
+#include <io.h>
+#include <windows.h>
+#else
+#include "Core/Platform/PathResolve.h"
+#endif
 
 namespace Data::SeasonData
 {
@@ -78,6 +92,79 @@ std::atomic<Season> s_activeSeason{Season::SeasonSix};
 
 std::mutex s_rootMutex;
 std::shared_ptr<const SeasonRoot> s_root;
+
+std::mutex s_pakMutex;
+std::shared_ptr<const HnmoPak> s_pak;
+
+constexpr std::string_view DefaultPakPublicKeyPem =
+    "-----BEGIN PUBLIC KEY-----\n"
+    "MCowBQYDK2VwAyEAu7y+sRIV51zCl+kWL0ffJhnJA+f6ixPmHUHQlFOvKCw=\n"
+    "-----END PUBLIC KEY-----\n";
+
+std::shared_ptr<const HnmoPak> CurrentPak()
+{
+    std::lock_guard<std::mutex> lock(s_pakMutex);
+    return s_pak;
+}
+
+std::string WideToUtf8(std::wstring_view text)
+{
+    const auto u8 = std::filesystem::path(text).u8string();
+    return std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
+}
+
+bool TryExtractPakKey(std::wstring_view path, bool& seasonNine, std::string& pakKey)
+{
+    std::string norm = HnmoPak::NormalizeKey(WideToUtf8(path));
+    auto stripLeadingSlash = [](std::string_view sv) {
+        while (!sv.empty() && sv.front() == '/')
+        {
+            sv.remove_prefix(1);
+        }
+        return sv;
+    };
+
+    std::string_view sv = stripLeadingSlash(norm);
+    if (sv.rfind("data_s9/", 0) == 0)
+    {
+        seasonNine = true;
+        pakKey = std::string("data/") + std::string(sv.substr(8));
+        return true;
+    }
+    if (sv.rfind("data/", 0) == 0)
+    {
+        seasonNine = false;
+        pakKey = std::string(sv);
+        return true;
+    }
+    if (sv.rfind("shaders/", 0) == 0)
+    {
+        seasonNine = false;
+        pakKey = std::string(sv);
+        return true;
+    }
+
+    if (const auto pos = sv.rfind("/data_s9/"); pos != std::string_view::npos)
+    {
+        seasonNine = true;
+        pakKey = std::string("data/") + std::string(sv.substr(pos + 9));
+        return true;
+    }
+    if (const auto pos = sv.rfind("/data/"); pos != std::string_view::npos)
+    {
+        seasonNine = false;
+        pakKey = std::string(sv.substr(pos + 1));
+        return true;
+    }
+    if (const auto pos = sv.rfind("/shaders/"); pos != std::string_view::npos)
+    {
+        seasonNine = false;
+        pakKey = std::string(sv.substr(pos + 1));
+        return true;
+    }
+
+    return false;
+}
 
 std::shared_ptr<const SeasonRoot> CurrentRoot()
 {
@@ -168,6 +255,16 @@ std::optional<std::wstring> SeasonRoot::Find(std::wstring_view dataPath) const
         return std::nullopt;
     }
 
+    if (const auto pak = CurrentPak())
+    {
+        const std::string key = "data/" + HnmoPak::NormalizeKey(WideToUtf8(*inData));
+        if (pak->HasLayer1(key))
+        {
+            return m_prefix + L'\\' + WithBackslashes(std::wstring(*inData));
+        }
+        return std::nullopt;
+    }
+
     std::call_once(m_listed, [this] { List(); });
     const auto found = m_files.find(MakeKey(*inData));
     if (found == m_files.end())
@@ -179,6 +276,10 @@ std::optional<std::wstring> SeasonRoot::Find(std::wstring_view dataPath) const
 
 std::size_t SeasonRoot::Count() const
 {
+    if (const auto pak = CurrentPak())
+    {
+        return pak->EntryCount();
+    }
     std::call_once(m_listed, [this] { List(); });
     return m_files.size();
 }
@@ -245,5 +346,211 @@ void SetSeasonRootFolder(const std::filesystem::path& folder)
 std::size_t SeasonRootFileCount()
 {
     return CurrentRoot()->Count();
+}
+
+bool InitializePak(std::string& errorOut, const std::filesystem::path& dataDir)
+{
+    const auto pakPath = dataDir / L"hnmo.pak";
+    const auto manifestPath = dataDir / L"hnmo.pak.manifest.json";
+    const auto sigPath = dataDir / L"hnmo.pak.manifest.json.sig";
+
+    std::error_code ec;
+    const bool hasPak = std::filesystem::exists(pakPath, ec);
+    const bool hasManifest = std::filesystem::exists(manifestPath, ec);
+    const bool hasSig = std::filesystem::exists(sigPath, ec);
+    if (!hasPak && !hasManifest && !hasSig)
+    {
+        std::lock_guard<std::mutex> lock(s_pakMutex);
+        s_pak.reset();
+        return true;
+    }
+
+    auto opened = HnmoPak::Open(pakPath, manifestPath, sigPath, DefaultPakPublicKeyPem, errorOut);
+    if (!opened)
+    {
+        std::lock_guard<std::mutex> lock(s_pakMutex);
+        s_pak.reset();
+        return false;
+    }
+
+    std::lock_guard<std::mutex> lock(s_pakMutex);
+    s_pak = std::make_shared<HnmoPak>(std::move(*opened));
+    return true;
+}
+
+void ResetPakForTests()
+{
+    std::lock_guard<std::mutex> lock(s_pakMutex);
+    s_pak.reset();
+}
+
+bool IsPakActive()
+{
+    return CurrentPak() != nullptr;
+}
+
+bool PakContains(std::wstring_view path)
+{
+    const auto pak = CurrentPak();
+    if (!pak)
+    {
+        return false;
+    }
+    bool seasonNine = false;
+    std::string key;
+    if (!TryExtractPakKey(path, seasonNine, key))
+    {
+        return false;
+    }
+    return pak->Contains(seasonNine, key);
+}
+
+bool ReadPakOrDiskBytes(
+    std::wstring_view path,
+    std::vector<uint8_t>& outBytes,
+    std::string* errorOut)
+{
+    if (const auto pak = CurrentPak())
+    {
+        bool seasonNine = false;
+        std::string key;
+        if (TryExtractPakKey(path, seasonNine, key) && pak->Contains(seasonNine, key))
+        {
+            std::string err;
+            const bool ok = pak->ReadEntry(seasonNine, key, outBytes, err);
+            if (!ok && errorOut)
+            {
+                *errorOut = std::move(err);
+            }
+            return ok;
+        }
+    }
+
+#ifdef _WIN32
+    std::ifstream file(std::filesystem::path(path), std::ios::binary | std::ios::ate);
+#else
+    std::ifstream file(std::filesystem::path(MuResolvePath(WideToUtf8(path).c_str())), std::ios::binary | std::ios::ate);
+#endif
+    if (!file.is_open())
+    {
+        if (errorOut)
+        {
+            *errorOut = "File not found.";
+        }
+        return false;
+    }
+    const auto size = file.tellg();
+    if (size < 0)
+    {
+        if (errorOut)
+        {
+            *errorOut = "Failed to determine file size.";
+        }
+        return false;
+    }
+    outBytes.resize(static_cast<std::size_t>(size));
+    file.seekg(0, std::ios::beg);
+    if (size > 0 && !file.read(reinterpret_cast<char*>(outBytes.data()), size))
+    {
+        outBytes.clear();
+        if (errorOut)
+        {
+            *errorOut = "Failed to read file.";
+        }
+        return false;
+    }
+    return true;
+}
+
+FILE* OpenReadPakOrDisk(const wchar_t* path)
+{
+    if (!path || !*path)
+    {
+        return nullptr;
+    }
+    if (const auto pak = CurrentPak())
+    {
+        bool seasonNine = false;
+        std::string key;
+        if (TryExtractPakKey(path, seasonNine, key) && pak->Contains(seasonNine, key))
+        {
+            std::vector<uint8_t> bytes;
+            std::string err;
+            if (!pak->ReadEntry(seasonNine, key, bytes, err))
+            {
+                return nullptr;
+            }
+#ifdef _WIN32
+            wchar_t tempDir[MAX_PATH]{};
+            wchar_t tempFile[MAX_PATH]{};
+            const DWORD dirLen = GetTempPathW(MAX_PATH, tempDir);
+            if (dirLen == 0 || dirLen >= MAX_PATH || GetTempFileNameW(tempDir, L"hnm", 0, tempFile) == 0)
+            {
+                return nullptr;
+            }
+            HANDLE handle = CreateFileW(
+                tempFile,
+                GENERIC_READ | GENERIC_WRITE,
+                0,
+                nullptr,
+                CREATE_ALWAYS,
+                FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE,
+                nullptr);
+            if (handle == INVALID_HANDLE_VALUE)
+            {
+                DeleteFileW(tempFile);
+                return nullptr;
+            }
+            std::size_t offset = 0;
+            while (offset < bytes.size())
+            {
+                const DWORD chunk = static_cast<DWORD>(std::min<std::size_t>(bytes.size() - offset, 1u << 20));
+                DWORD written = 0;
+                if (!WriteFile(handle, bytes.data() + offset, chunk, &written, nullptr) || written == 0)
+                {
+                    CloseHandle(handle);
+                    return nullptr;
+                }
+                offset += written;
+            }
+            if (SetFilePointer(handle, 0, nullptr, FILE_BEGIN) == INVALID_SET_FILE_POINTER)
+            {
+                CloseHandle(handle);
+                return nullptr;
+            }
+            const int fd = _open_osfhandle(reinterpret_cast<intptr_t>(handle), _O_RDONLY | _O_BINARY);
+            if (fd == -1)
+            {
+                CloseHandle(handle);
+                return nullptr;
+            }
+            FILE* fp = _fdopen(fd, "rb");
+            if (!fp)
+            {
+                _close(fd);
+                return nullptr;
+            }
+            return fp;
+#else
+            FILE* fp = std::tmpfile();
+            if (!fp)
+            {
+                return nullptr;
+            }
+            if (!bytes.empty() && std::fwrite(bytes.data(), 1, bytes.size(), fp) != bytes.size())
+            {
+                std::fclose(fp);
+                return nullptr;
+            }
+            std::rewind(fp);
+            return fp;
+#endif
+        }
+    }
+#ifdef _WIN32
+    return _wfopen(path, L"rb");
+#else
+    return std::fopen(MuResolvePath(WideToUtf8(path).c_str()).c_str(), "rb");
+#endif
 }
 } // namespace Data::SeasonData

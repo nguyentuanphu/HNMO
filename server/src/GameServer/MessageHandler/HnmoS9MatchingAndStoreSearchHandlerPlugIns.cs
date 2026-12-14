@@ -6,8 +6,10 @@ namespace HNMO.GameServer.MessageHandler;
 
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns.S6Events;
 using HNMO.GameLogic.PlugIns.S9Matching;
 using HNMO.GameLogic.PlugIns.S9StoreSearch;
+using HNMO.GameLogic.Views;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.Network.PlugIns;
 using HNMO.PlugIns;
@@ -63,5 +65,59 @@ internal sealed class HnmoStoreSearchRequestHandlerPlugIn : ISubPacketHandlerPlu
 
         HnmoStoreSearchRequest request = packet;
         await S9StoreSearchService.SearchAndSendAsync(player, request.Query).ConfigureAwait(false);
+    }
+}
+
+/// <summary>Handles <see cref="HnmoMuRummyCommand"/> (<c>F5 6C</c>): server-authoritative MU Rummy actions.</summary>
+[PlugIn]
+[Display(Name = "HNMO MU Rummy command handler", Description = "Handles status, combine, start, match and finish for MU Rummy.")]
+[Guid("5F1B9D3A-8C42-4E70-9A14-3D2C6E8B1052")]
+[MinimumClient(106, 3, ClientLanguage.Invariant)]
+[BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]
+internal sealed class HnmoMuRummyCommandHandlerPlugIn : ISubPacketHandlerPlugIn
+{
+    /// <inheritdoc />
+    public bool IsEncryptionExpected => false;
+
+    /// <inheritdoc />
+    public byte Key => HnmoMuRummyCommand.SubCode;
+
+    /// <inheritdoc />
+    public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
+    {
+        if (player.SelectedCharacter is null || packet.Length < 5)
+        {
+            return;
+        }
+
+        HnmoMuRummyCommand command = packet;
+        if (S6EventsPlugIn.Get(player.GameContext) is { } plugin)
+        {
+            await plugin.HandleRummyPacketAsync(player, command.Json).ConfigureAwait(false);
+            return;
+        }
+
+        var message = S6EventsPlugIn.IsVietnamese(player)
+            ? "Sự kiện Mu Rummy đang tắt."
+            : "Mu Rummy is disabled on this server.";
+        var disabledJson = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            action = "status",
+            ok = false,
+            enabled = false,
+            error = "disabled",
+            message,
+            pieces = 0,
+            requiredPieces = 24,
+            decks = 0,
+            active = false,
+            rev = 0,
+            score = 0,
+            deckLeft = 0,
+            rewardScoreFirst = 250,
+            rewardScoreSecond = 400,
+            hand = Array.Empty<object>(),
+        });
+        await player.InvokeViewPlugInAsync<IHnmoS9ServerFeaturesViewPlugIn>(p => p.ShowMuRummyStateAsync(disabledJson)).ConfigureAwait(false);
     }
 }

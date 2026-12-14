@@ -326,13 +326,14 @@ endif()
 target_compile_definitions(MuClient PUBLIC GLM_FORCE_DEPTH_ZERO_TO_ONE)
 target_link_libraries(MuClient PUBLIC SDL3::SDL3 glm::glm spdlog::spdlog)
 find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+find_package(ZLIB REQUIRED)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND MU_LINK_SDL_PLATFORM_BACKENDS)
   # SDL dlopen()s libvulkan.so.1 even with this option. Linking the loader into Main (below)
   # records its directory in Main's RUNPATH, which that dlopen() searches, and makes it a
   # DT_NEEDED entry: a missing loader then stops Main at start-up, and ldd lists it.
   find_package(Vulkan REQUIRED)
 endif()
-target_link_libraries(MuClient PUBLIC OpenSSL::Crypto)
+target_link_libraries(MuClient PUBLIC OpenSSL::Crypto ZLIB::ZLIB)
 # Crypto++: the ciphers of version 14 BMD models (Render/Models/BmdModulusCipher), linked statically so Main
 # needs no Crypto++ library at run time (the release builds ship none). vcpkg ships a CMake package with a
 # static library; Debian/Ubuntu (libcrypto++-dev) and Homebrew (cryptopp) ship pkg-config files and install
@@ -836,9 +837,11 @@ if (MSVC)
     turbojpeg-static
   )
   # The checked-in turbojpeg-static.lib (x64 and x86) was built against the static CRT and asks for libcmt.lib,
-  # while the game and vcpkg's libraries use the DLL CRT. Without libcmt, its objects use the DLL CRT too, and the
-  # linker no longer warns about two runtimes (LNK4098).
-  target_link_options(MuClient PUBLIC /NODEFAULTLIB:libcmt.lib)
+  # while dynamic-CRT builds and vcpkg's dynamic libraries use the DLL CRT. Only suppress libcmt.lib
+  # when linking against the DLL CRT; static /MT builds need libcmt.lib.
+  if(NOT CMAKE_MSVC_RUNTIME_LIBRARY OR CMAKE_MSVC_RUNTIME_LIBRARY MATCHES "DLL")
+    target_link_options(MuClient PUBLIC /NODEFAULTLIB:libcmt.lib)
+  endif()
 endif()
 
 if (MSVC)
