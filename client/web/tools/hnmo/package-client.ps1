@@ -42,14 +42,13 @@ foreach ($item in Get-ChildItem -LiteralPath $BuildDir -Force) {
   }
 }
 
-# The Microsoft C++ runtime beside HNMO-game.exe, so players need not install the Visual C++ Redistributable.
+# Static CRT (/MT) needs no loose CRT DLLs; only copy if CrtDir is explicitly provided.
 if ($CrtDir) {
   $dlls = @(Get-ChildItem -LiteralPath $CrtDir -File -Filter '*.dll')
-  if ($dlls.Count -eq 0) { throw "No runtime DLLs in $CrtDir." }
-  Copy-Item -LiteralPath $dlls.FullName -Destination $gameDir -Force
+  if ($dlls.Count -gt 0) { Copy-Item -LiteralPath $dlls.FullName -Destination $gameDir -Force }
 }
 
-Copy-Item -LiteralPath $LauncherExe -Destination (Join-Path $Out 'HNMO Launcher.exe')
+Copy-Item -LiteralPath $LauncherExe -Destination (Join-Path $Out 'HNMO.exe')
 Set-Content -LiteralPath (Join-Path $Out 'version.txt') -Value $Version -Encoding ascii -NoNewline
 
 # Drop editor/OS leftovers that Main.exe never opens (Thumbs.db, .psd, .pdn, .bak, .orig, .tmp).
@@ -89,11 +88,56 @@ if ($ffmpeg) {
   Write-Host ("Converted {0}/{1} WAV sound effects to OGG Vorbis" -f $converted, $wavFiles.Count)
 }
 
+# Subset fonts to EN+VI Unicode ranges when fonttools (pyftsubset) is available.
+$pyftsubset = Get-Command pyftsubset -ErrorAction SilentlyContinue
+if ($pyftsubset -and (Test-Path -LiteralPath (Join-Path $Out 'fonts') -PathType Container)) {
+  $ttfFiles = @(Get-ChildItem -LiteralPath (Join-Path $Out 'fonts') -Recurse -File -Filter '*.ttf')
+  foreach ($ttf in $ttfFiles) {
+    $sub = "$($ttf.FullName).sub"
+    & $pyftsubset.Source $ttf.FullName "--unicodes=U+0020-007E,U+00A0-024F,U+1E00-1EFF,U+2000-206F,U+20AC" "--output-file=$sub"
+    if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $sub)) {
+      Move-Item -LiteralPath $sub -Destination $ttf.FullName -Force
+    } elseif (Test-Path -LiteralPath $sub) {
+      Remove-Item -LiteralPath $sub -Force
+    }
+  }
+}
+
+# Measure before C3 packing
+$beforeFiles = @(Get-ChildItem -LiteralPath $Out -Recurse -File)
+$beforeCount = $beforeFiles.Count
+$beforeBytes = ($beforeFiles | Measure-Object -Property Length -Sum).Sum
+
+# C3: Pack Data, Data_S9, and shaders into Data\hnmo.pak + Data\hnmo.pak.manifest.json
+$python = Get-Command python3 -ErrorAction SilentlyContinue
+if (-not $python) { $python = Get-Command python -ErrorAction SilentlyContinue }
+$packScript = Join-Path $PSScriptRoot 'pack-client-data.py'
+if ($python -and (Test-Path -LiteralPath $packScript -PathType Leaf)) {
+  $pakPath = Join-Path $Out 'Data\hnmo.pak'
+  $pakManifest = Join-Path $Out 'Data\hnmo.pak.manifest.json'
+  & $python.Source $packScript pack --client-dir $Out --out-pak $pakPath --out-manifest $pakManifest
+  if ($LASTEXITCODE -ne 0) { throw "pack-client-data.py failed ($LASTEXITCODE)." }
+
+  # Remove loose Data, Data_S9, and shaders files now inside hnmo.pak
+  foreach ($d in @('Data_S9', 'shaders')) {
+    $p = Join-Path $Out $d
+    if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force }
+  }
+  Get-ChildItem -LiteralPath (Join-Path $Out 'Data') -Force |
+    Where-Object { $_.Name -notin @('hnmo.pak', 'hnmo.pak.manifest.json', 'hnmo.pak.manifest.json.sig') } |
+    Remove-Item -Recurse -Force
+}
+
+$afterFiles = @(Get-ChildItem -LiteralPath $Out -Recurse -File)
+$afterCount = $afterFiles.Count
+$afterBytes = ($afterFiles | Measure-Object -Property Length -Sum).Sum
+Write-Host ("C2/C3 before->after: {0} files ({1:N1} MB) -> {2} files ({3:N1} MB)" -f $beforeCount, ($beforeBytes / 1MB), $afterCount, ($afterBytes / 1MB))
+
 $readme = @"
 HNMO desktop client $Version (Windows 10/11, 64-bit)
 
 1. Extract this folder anywhere you can write to (for example Documents\HNMO-client), not into Program Files.
-2. Open "HNMO Launcher.exe".
+2. Open "HNMO.exe".
    - Downloaded from a server's website: that server is already chosen. Select Play.
    - Downloaded from hnmo.au: enter the server's address and port (the server's website shows them; the port is
      usually 44406), then select Play.
@@ -107,15 +151,12 @@ You can also play in a web browser on the server's website, without installing a
 Set-Content -LiteralPath (Join-Path $Out 'README.txt') -Value $readme -Encoding utf8
 
 # What the client cannot start without.
-$required = @('game\HNMO-game.exe', 'HNMO Launcher.exe', 'game\HNMO.Client.Library.dll', 'config.ini', 'README.txt', 'version.txt')
+$required = @('game\HNMO-game.exe', 'HNMO.exe', 'Data\hnmo.pak', 'Data\hnmo.pak.manifest.json', 'config.ini', 'README.txt', 'version.txt')
 foreach ($name in $required) {
   if (-not (Test-Path -LiteralPath (Join-Path $Out $name) -PathType Leaf)) { throw "Missing in the client folder: $name" }
 }
-foreach ($name in @('Data', 'Data_S9', 'shaders', 'fonts')) {
+foreach ($name in @('Data', 'fonts')) {
   if (-not (Test-Path -LiteralPath (Join-Path $Out $name) -PathType Container)) { throw "Missing folder in the client folder: $name" }
-}
-foreach ($name in @('Data\Local', 'Data\Interface', 'Data_S9\Item')) {
-  if (-not (Test-Path -LiteralPath (Join-Path $Out $name) -PathType Container)) { throw "Missing game files: $name" }
 }
 if (Test-Path -LiteralPath (Join-Path $Out 'hnmo-server.json')) { throw 'The general client must not carry a server profile.' }
 

@@ -1,6 +1,7 @@
 ﻿#include "stdafx.h"
 #include "MixMgr.h"
 #include "Data/DataHandler/DataFileIO.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "Core/Utilities/FileHandle.h"
 #include "I18N/All.h"
 #include "Core/Text/WideFormat.h"
@@ -1218,7 +1219,7 @@ void CMixRecipeMgr::OpenRecipeFile(const wchar_t* szFileName)
         m_MixRecipe[j].Reset();
     }
 
-    Core::Utilities::FileHandle fp(_wfopen(szFileName, L"rb"));
+    Core::Utilities::FileHandle fp(Data::SeasonData::OpenReadPakOrDisk(szFileName));
     if (!fp)
     {
         DataFileIO::ReportUnusableFile(szFileName, L"File not exist.");

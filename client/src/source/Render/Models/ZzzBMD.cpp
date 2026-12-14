@@ -3561,7 +3561,7 @@ bool BMD::Open2(const wchar_t* DirName, const wchar_t* ModelFileName, bool bReAl
     // A Season 9 Realm reads the season's copy of a map's, monster's or NPC's model (Data/SeasonData/SeasonDataRoot.h).
     wcsncpy(ModelPath, Data::SeasonData::Resolve(ModelPath).c_str(), std::size(ModelPath) - 1);
 
-    FILE* fp = _wfopen(ModelPath, L"rb");
+    FILE* fp = Data::SeasonData::OpenReadPakOrDisk(ModelPath);
     if (!fp)
     {
         //// wprintf(L"[Open2] ERROR: Unable to open file: %ls\n", ModelPath);

@@ -3,6 +3,7 @@
 #include "stdafx.h"
 #include "I18N/All.h"
 #include "Core/Platform/PathResolve.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "Data/Translation/ItemTextExpansion.h"
 
 #include <algorithm>
@@ -252,8 +253,8 @@ bool CSQuest::OpenQuestScript(const wchar_t* filename)
     // against the case-sensitive filesystem.
     const std::filesystem::path filePath(MuResolvePath(std::filesystem::path(filename).string().c_str()));
 #endif
-    std::ifstream file(filePath, std::ios::binary);
-    if (!file)
+    std::vector<std::uint8_t> fileBytes;
+    if (!Data::SeasonData::ReadPakOrDiskBytes(filePath.wstring(), fileBytes))
     {
         wchar_t text[256];
         mu_swprintf_s(text, std::size(text), L"%ls - File not exist.", filename);
@@ -263,14 +264,17 @@ bool CSQuest::OpenQuestScript(const wchar_t* filename)
     m_Quest.fill({});
 
     const auto recordSize = sizeof(QuestAttributeFile);
+    if (fileBytes.size() < recordSize * m_Quest.size())
+    {
+        return false;
+    }
     std::vector<std::uint8_t> buffer(recordSize);
+    std::size_t offset = 0;
 
     for (auto& quest : m_Quest)
     {
-        if (!file.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(recordSize)))
-        {
-            return false;
-        }
+        std::memcpy(buffer.data(), fileBytes.data() + offset, recordSize);
+        offset += recordSize;
 
         BuxConvert(buffer.data(), static_cast<int>(buffer.size()));
         auto* current = reinterpret_cast<QuestAttributeFile*>(buffer.data());

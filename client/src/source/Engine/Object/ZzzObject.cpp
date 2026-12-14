@@ -5942,7 +5942,7 @@ int OpenObjects(wchar_t* FileName)
 
 int OpenObjectsEnc(wchar_t* FileName)
 {
-    Core::Utilities::FileHandle file(_wfopen(Data::SeasonData::Resolve(FileName).c_str(), L"rb"));
+    Core::Utilities::FileHandle file(Data::SeasonData::OpenReadPakOrDisk(Data::SeasonData::Resolve(FileName).c_str()));
     if (!file)
     {
         wchar_t Text[256];

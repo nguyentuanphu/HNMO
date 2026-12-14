@@ -3,6 +3,7 @@
 #include "Data/DataHandler/SkillData/SkillDataLoader.h"
 #include "GameLogic/Skills/HnmoSkills.h"
 #include "Data/DataHandler/DataFileIO.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "Data/GameData/SkillData/SkillStructs.h"
 #include "Core/Globals/_struct.h"
 #include "Core/Globals/_define.h"
@@ -21,7 +22,7 @@ extern HWND g_hWnd;
 
 bool SkillDataLoader::Load(wchar_t* fileName)
 {
-    FILE* fp = _wfopen(fileName, L"rb");
+    FILE* fp = Data::SeasonData::OpenReadPakOrDisk(fileName);
     if (fp == nullptr)
     {
         wchar_t errorMsg[256];

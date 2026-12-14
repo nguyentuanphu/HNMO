@@ -3,6 +3,7 @@
 
 #include "stdafx.h"
 #include "Data/DataHandler/DataFileIO.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "Core/Utilities/FileHandle.h"
 #include "w_PetActionStand.h"
 #include "w_PetActionRound.h"
@@ -173,7 +174,7 @@ bool PetProcess::LoadData()
     int _ver;
     int _array;
 
-    Core::Utilities::FileHandle fp(_wfopen(FileName, L"rb"));
+    Core::Utilities::FileHandle fp(Data::SeasonData::OpenReadPakOrDisk(FileName));
     if (!fp)
     {
         DataFileIO::ReportUnusableFile(FileName, L"File not exist.");
