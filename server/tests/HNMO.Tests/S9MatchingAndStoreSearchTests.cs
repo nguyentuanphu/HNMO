@@ -394,6 +394,116 @@ public sealed class S9MatchingAndStoreSearchTests
         Assert.That(json, Does.Contain("\"partial\":true").And.Contain("only a part was searched"));
     }
 
+    /// <summary>
+    /// Restricted maps (event mini-game entrance maps and battle zones) are excluded from search results,
+    /// while normal public maps keep map + X/Y (T3).
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task StoreSearchExcludesRestrictedMapsWhileKeepingPublicMapCoordinatesAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        var bless = new BasicModel.ItemDefinition { Name = "Jewel of Bless", Group = 14, Number = 13, Width = 1, Height = 1, Durability = 1 };
+        context.Configuration.Items.Add(bless);
+
+        var publicMap = await context.GetMapAsync(0).ConfigureAwait(false);
+        var eventMapDef = new BasicModel.GameMapDefinition { Number = 11, Name = "Blood Castle 1", TerrainData = new byte[ushort.MaxValue + 3] };
+        var battleMapDef = new BasicModel.GameMapDefinition { Number = 63, Name = "Vulcanus", BattleZone = new BasicModel.BattleZoneDefinition(), TerrainData = new byte[ushort.MaxValue + 3] };
+        context.Configuration.Maps.Add(eventMapDef);
+        context.Configuration.Maps.Add(battleMapDef);
+        context.Configuration.MiniGameDefinitions.Add(new BasicModel.MiniGameDefinition
+        {
+            Type = HNMO.DataModel.Configuration.MiniGameType.BloodCastle,
+            Entrance = new BasicModel.ExitGate { Map = eventMapDef },
+        });
+        var eventMap = await context.GetMapAsync(11).ConfigureAwait(false);
+        var battleMap = await context.GetMapAsync(63).ConfigureAwait(false);
+
+        var buyer = await PlayerAsync(context, 100).ConfigureAwait(false);
+        var publicSeller = await PlayerAsync(context, 100).ConfigureAwait(false);
+        var eventSeller = await PlayerAsync(context, 100).ConfigureAwait(false);
+        var battleSeller = await PlayerAsync(context, 100).ConfigureAwait(false);
+
+        await publicSeller.WarpToAsync(new BasicModel.ExitGate { Map = publicMap!.Definition, X1 = 120, X2 = 120, Y1 = 130, Y2 = 130 }).ConfigureAwait(false);
+        await publicSeller.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        await eventSeller.WarpToAsync(new BasicModel.ExitGate { Map = eventMap!.Definition, X1 = 10, X2 = 10, Y1 = 10, Y2 = 10 }).ConfigureAwait(false);
+        await eventSeller.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        await battleSeller.WarpToAsync(new BasicModel.ExitGate { Map = battleMap!.Definition, X1 = 20, X2 = 20, Y1 = 20, Y2 = 20 }).ConfigureAwait(false);
+        await battleSeller.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+
+        await AddForSaleAsync(publicSeller, bless, InventoryConstants.FirstStoreItemSlotIndex, 500).ConfigureAwait(false);
+        await AddForSaleAsync(eventSeller, bless, InventoryConstants.FirstStoreItemSlotIndex, 500).ConfigureAwait(false);
+        await AddForSaleAsync(battleSeller, bless, InventoryConstants.FirstStoreItemSlotIndex, 500).ConfigureAwait(false);
+        publicSeller.ShopStorage!.StoreOpen = true;
+        eventSeller.ShopStorage!.StoreOpen = true;
+        battleSeller.ShopStorage!.StoreOpen = true;
+
+        var (hits, total) = await S9StoreSearchService.SearchAsync(buyer, "bless").ConfigureAwait(false);
+        Assert.That(total, Is.EqualTo(1));
+        Assert.That(hits, Has.Count.EqualTo(1));
+        Assert.That(hits[0].Seller, Is.EqualTo(publicSeller.Name));
+        Assert.That(hits[0].Map, Is.EqualTo(0));
+        Assert.That((hits[0].X, hits[0].Y), Is.EqualTo((120, 130)));
+    }
+
+    /// <summary>
+    /// Two buyers racing for the same personal store item: serialized by StoreLock so exactly one succeeds and pays (T3).
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TwoBuyersRacingForSamePersonalStoreItemAllowsOnlyOnePurchaseAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        context.Configuration.MaximumInventoryMoney = int.MaxValue;
+        var bless = new BasicModel.ItemDefinition { Name = "Jewel of Bless", Group = 14, Number = 13, Width = 1, Height = 1, Durability = 1, IsPersonalStoreSellable = true };
+        context.Configuration.Items.Add(bless);
+
+        var seller = await PlayerAsync(context, 100).ConfigureAwait(false);
+        var buyer1 = await PlayerAsync(context, 100).ConfigureAwait(false);
+        var buyer2 = await PlayerAsync(context, 100).ConfigureAwait(false);
+        buyer1.Money = 10_000;
+        buyer2.Money = 10_000;
+
+        await AddForSaleAsync(seller, bless, InventoryConstants.FirstStoreItemSlotIndex, 1_000).ConfigureAwait(false);
+        seller.ShopStorage!.StoreOpen = true;
+
+        var action = new HNMO.GameLogic.PlayerActions.PlayerStore.BuyRequestAction();
+        using (await seller.ShopStorage.StoreLock.LockAsync().ConfigureAwait(false))
+        {
+            var t1 = action.BuyItemAsync(buyer1, seller, InventoryConstants.FirstStoreItemSlotIndex).AsTask();
+            var t2 = action.BuyItemAsync(buyer2, seller, InventoryConstants.FirstStoreItemSlotIndex).AsTask();
+            // Release StoreLock so both queued buyers race.
+            await Task.Delay(20).ConfigureAwait(false);
+            // Lock is disposed at end of using block.
+            _ = (t1, t2);
+        }
+
+        // Re-run with explicit barrier: hold StoreLock, start both tasks, release lock, await both.
+        var seller2 = await PlayerAsync(context, 100).ConfigureAwait(false);
+        var b1 = await PlayerAsync(context, 100).ConfigureAwait(false);
+        var b2 = await PlayerAsync(context, 100).ConfigureAwait(false);
+        b1.Money = 10_000;
+        b2.Money = 10_000;
+        await AddForSaleAsync(seller2, bless, InventoryConstants.FirstStoreItemSlotIndex, 1_000).ConfigureAwait(false);
+        seller2.ShopStorage!.StoreOpen = true;
+
+        Task race1;
+        Task race2;
+        using (await seller2.ShopStorage.StoreLock.LockAsync().ConfigureAwait(false))
+        {
+            race1 = action.BuyItemAsync(b1, seller2, InventoryConstants.FirstStoreItemSlotIndex).AsTask();
+            race2 = action.BuyItemAsync(b2, seller2, InventoryConstants.FirstStoreItemSlotIndex).AsTask();
+        }
+
+        await Task.WhenAll(race1, race2).ConfigureAwait(false);
+
+        var b1Items = b1.Inventory!.Items.Count(i => i.Definition == bless);
+        var b2Items = b2.Inventory!.Items.Count(i => i.Definition == bless);
+        Assert.That(b1Items + b2Items, Is.EqualTo(1), "Exactly one buyer must receive the item.");
+        Assert.That(b1.Money + b2.Money, Is.EqualTo(19_000), "Exactly one buyer must be debited 1,000.");
+        Assert.That(seller2.Money, Is.EqualTo(1_000));
+    }
+
     private static async Task<Item> AddForSaleAsync(Player seller, BasicModel.ItemDefinition definition, byte slot, int? price)
     {
         var item = seller.PersistenceContext.CreateNew<Item>();

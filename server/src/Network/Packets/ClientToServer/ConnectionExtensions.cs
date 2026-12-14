@@ -7277,4 +7277,32 @@ public static class ConnectionExtensions
         }
 
         await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoMuRummyCommand" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="json">Plain-ASCII JSON: action (status, combine, start, match, finish), optional rev, and optional slots array (three 1-based hand indices).</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the client's Event Inventory / MU Rummy window: status, combine, start, match or finish.
+    /// Causes reaction on server side: The server validates the action against the character's persisted Mu Rummy state and inventory and answers with HnmoMuRummyState (F5 6D).
+    /// </remarks>
+    public static async ValueTask SendHnmoMuRummyCommandAsync(this IConnection? connection, string @json)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoMuRummyCommandRef.GetRequiredSize(json);
+            var packet = new HnmoMuRummyCommandRef(connection.Output.GetSpan(length)[..length]);
+            packet.Json = @json;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
     }}

@@ -2131,7 +2131,9 @@ bool CSystem::HandleSeasonNineFeaturePacket(const BYTE* data, int32_t size)
         return true;
     if (m_pNewMatchingWindow != nullptr && m_pNewMatchingWindow->HandlePacket(data, bytes))
         return true;
-    return m_pNewStoreSearchWindow != nullptr && m_pNewStoreSearchWindow->HandlePacket(data, bytes);
+    if (m_pNewStoreSearchWindow != nullptr && m_pNewStoreSearchWindow->HandlePacket(data, bytes))
+        return true;
+    return m_pNewEventInventoryWindow != nullptr && m_pNewEventInventoryWindow->HandlePacket(data, bytes);
 }
 
 CChatLogWindow* CSystem::GetUI_NewChatLogWindow() const

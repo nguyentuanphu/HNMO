@@ -39,4 +39,9 @@ public interface IHnmoS9ServerFeaturesViewPlugIn : IViewPlugIn
     /// <param name="json">The JSON.</param>
     /// <returns>A task.</returns>
     ValueTask ShowStoreSearchResultAsync(string json);
+
+    /// <summary>Sends the MU Rummy state (F5 6D).</summary>
+    /// <param name="json">The JSON.</param>
+    /// <returns>A task.</returns>
+    ValueTask ShowMuRummyStateAsync(string json);
 }

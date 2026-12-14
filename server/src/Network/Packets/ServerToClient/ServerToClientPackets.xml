@@ -17301,6 +17301,23 @@
         </Field>
       </Fields>
     </Packet>
+    <Packet>
+      <HeaderType>C2HeaderWithSubCode</HeaderType>
+      <Code>F5</Code>
+      <SubCode>6D</SubCode>
+      <Name>HnmoMuRummyState</Name>
+      <Direction>ServerToClient</Direction>
+      <SentWhen>Sent after HnmoMuRummyCommand (F5 6C).</SentWhen>
+      <CausedReaction>The client's Event Inventory / MU Rummy window updates with the server-confirmed hand, score, card pieces, card decks, and result.</CausedReaction>
+      <Fields>
+        <Field>
+          <Index>5</Index>
+          <Type>String</Type>
+          <Name>Json</Name>
+          <Description>Plain-ASCII JSON: action, ok, enabled, error, message, pieces, requiredPieces, decks, active, rev, score, deckLeft, rewardScoreFirst, rewardScoreSecond, hand (color, number), reward.</Description>
+        </Field>
+      </Fields>
+    </Packet>
   </Packets>
   <Enums>
     <Enum>

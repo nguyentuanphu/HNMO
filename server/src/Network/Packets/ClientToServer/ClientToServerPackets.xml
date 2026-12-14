@@ -5833,6 +5833,23 @@
         </Field>
       </Fields>
     </Packet>
+    <Packet>
+      <HeaderType>C1HeaderWithSubCode</HeaderType>
+      <Code>F5</Code>
+      <SubCode>6C</SubCode>
+      <Name>HnmoMuRummyCommand</Name>
+      <Direction>ClientToServer</Direction>
+      <SentWhen>Sent by the client's Event Inventory / MU Rummy window: status, combine, start, match or finish.</SentWhen>
+      <CausedReaction>The server validates the action against the character's persisted Mu Rummy state and inventory and answers with HnmoMuRummyState (F5 6D).</CausedReaction>
+      <Fields>
+        <Field>
+          <Index>4</Index>
+          <Type>String</Type>
+          <Name>Json</Name>
+          <Description>Plain-ASCII JSON: action (status, combine, start, match, finish), optional rev, and optional slots array (three 1-based hand indices).</Description>
+        </Field>
+      </Fields>
+    </Packet>
   </Packets>
   <Enums>
     <Enum>
