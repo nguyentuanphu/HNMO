@@ -31,7 +31,7 @@ struct FileState
 
 std::FILE* OpenFile(const std::string& path)
 {
-    return Data::SeasonData::OpenReadPakOrDisk(Core::Text::PathFromUtf8(path).c_str());
+    return Data::SeasonData::OpenReadPakOrDisk(Core::Text::PathFromUtf8(path).wstring().c_str());
 }
 
 std::string ResolveToken(const ThemeInheritance& theme, const std::string& tokenName,
