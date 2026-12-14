@@ -148,5 +148,6 @@ export class UltimateAutoPlayWindow {
     this.model.town_label = tx('Town', 'Về thành');
     this.model.open_label = tx('Ultimate (Alt+Z)', 'Cài đặt (Alt+Z)');
     this.model.minimize_label = this.minimized ? '+' : '−';
+    this.doc?.update();
   }
 }
