@@ -24305,6 +24305,23 @@ function trackLoad(load) {
   return load;
 }
 
+// src/render/missingAssets.ts
+var seenKeys = /* @__PURE__ */ new Set();
+var entries = [];
+var currentMap = null;
+function setCurrentMapForDiagnostics(mapNumber) {
+  currentMap = mapNumber;
+}
+function recordMissingAsset(entry) {
+  const map = entry.map !== void 0 ? entry.map : currentMap;
+  const objectId = entry.objectId ?? null;
+  const key = `${map ?? "none"}|${objectId ?? "none"}|${entry.file.toLowerCase()}`;
+  if (seenKeys.has(key)) return false;
+  seenKeys.add(key);
+  entries.push({ map, objectId, file: entry.file, kind: entry.kind });
+  return true;
+}
+
 // src/bmd.ts
 var ALPHA_TEST = 0.25;
 var fileCache = /* @__PURE__ */ new Map();
@@ -24422,25 +24439,61 @@ function loadTextureFrom(dir, name) {
   }
   return textureCache.get(cacheKey);
 }
-async function loadTexture(dirs, name) {
+var manifestPromise = null;
+function loadAssetManifest() {
+  if (!manifestPromise) {
+    manifestPromise = (async () => {
+      try {
+        if (typeof fetch !== "function" || typeof window === "undefined") return null;
+        const response = await fetch(resolveDataUrl("/data/manifest.json"));
+        if (!response.ok) return null;
+        const doc = await response.json();
+        if (!Array.isArray(doc.files)) return null;
+        return new Set(doc.files.filter((x) => typeof x === "string").map((s) => s.toLowerCase()));
+      } catch {
+        return null;
+      }
+    })();
+  }
+  return manifestPromise;
+}
+var MANIFEST_FALLBACK_EXT = { ".jpg": ".ozj", ".jpeg": ".ozj", ".tga": ".ozt", ".png": ".ozp" };
+function manifestHas(manifest, dir, name) {
+  const rel = `${dir}/${name}`.replace(/\\/g, "/").toLowerCase();
+  if (manifest.has(rel)) return true;
+  const dot = rel.lastIndexOf(".");
+  if (dot >= 0) {
+    const alt = MANIFEST_FALLBACK_EXT[rel.slice(dot)];
+    if (alt && manifest.has(rel.slice(0, dot) + alt)) return true;
+  }
+  return false;
+}
+async function loadTexture(dirs, name, diagContext) {
   const folders = Array.isArray(dirs) ? dirs : [dirs];
-  for (const dir of folders) {
+  const manifest = await loadAssetManifest();
+  const candidates = manifest ? folders.filter((dir) => manifestHas(manifest, dir, name)) : folders;
+  for (const dir of candidates.length > 0 ? candidates : folders) {
     const texture = await loadTextureFrom(dir, name);
     if (texture) return texture;
   }
-  console.warn("Texture missing:", name, "in", folders.join(", "));
+  const fileLabel = `${folders[0] ?? ""}/${name}`;
+  if (recordMissingAsset({ map: diagContext?.map, objectId: diagContext?.objectId, file: fileLabel, kind: "texture" })) {
+    console.warn("Texture missing:", name, "in", folders.join(", "));
+  }
   return null;
 }
 var HIDDEN_TEXTURE_PREFIX = "hid";
-async function createMaterial(dir, textureName, { glow = false } = {}) {
+async function createMaterial(dir, textureName, { glow = false, objectId } = {}) {
   const { isTga, additive: additiveByName, hidden } = textureKind(textureName);
   const additive = glow || additiveByName;
   if (hidden || textureName.startsWith(HIDDEN_TEXTURE_PREFIX)) return new MeshBasicMaterial({ visible: false });
-  const map = await loadTexture(dir, textureName);
+  const map = await loadTexture(dir, textureName, { objectId });
   const material = new MeshBasicMaterial({ map, color: 16777215, side: DoubleSide });
   if (!map) material.color.set(8421504);
   if (additive) {
     Object.assign(material, { blending: AdditiveBlending, transparent: true, depthWrite: false });
+  } else if (isTga && textureName.toLowerCase().includes("shadow")) {
+    Object.assign(material, { transparent: true, depthWrite: false });
   } else if (isTga) {
     material.alphaTest = ALPHA_TEST;
   }
@@ -25078,22 +25131,27 @@ function objectMatrix(object) {
 function objectTextureFolders(objectDir) {
   return [objectDir, "Item"];
 }
-async function buildObjectType(objectDir, fileName, placements, light) {
+async function buildObjectType(mapNumber, objectId, objectDir, fileName, placements, light) {
   let model;
   try {
     model = await loadModel(objectDir, fileName);
   } catch (error) {
-    console.warn("Model missing:", `${objectDir}/${fileName}`, error.message);
+    const file = `${objectDir}/${fileName}`;
+    if (recordMissingAsset({ map: mapNumber, objectId, file, kind: "model" })) {
+      console.warn("Model missing:", file, error.message);
+    }
     return [];
   }
   const parts = buildGeometries(model, computeBoneMatrices(model, 0, 0));
   const color = new Color();
   return Promise.all(parts.map(async (part) => {
-    const material = await createMaterial(objectTextureFolders(objectDir), part.textureName);
+    const material = await createMaterial(objectTextureFolders(objectDir), part.textureName, { objectId });
     const mesh = new InstancedMesh(part.geometry, material, placements.length);
     placements.forEach((object, index) => {
       mesh.setMatrixAt(index, objectMatrix(object));
-      mesh.setColorAt(index, sampleLight(light, object.position[0], object.position[1], color));
+      sampleLight(light, object.position[0], object.position[1], color);
+      color.setRGB(Math.max(color.r, 0.22), Math.max(color.g, 0.22), Math.max(color.b, 0.22));
+      mesh.setColorAt(index, color);
     });
     mesh.computeBoundingSphere();
     mesh.userData.model = fileName;
@@ -25116,6 +25174,7 @@ function terrainHoleTile(mapNumber) {
   return ILLUSION_TEMPLE_MAPS.includes(mapNumber) ? 4 : -1;
 }
 async function createWorld(data, fog, onProgress) {
+  setCurrentMapForDiagnostics(data.mapNumber);
   const group = new Group();
   const terrain = await createTerrain({
     worldDir: data.dir,
@@ -25133,7 +25192,7 @@ async function createWorld(data, fog, onProgress) {
   const indoorFade = fadeRule ? { meshes: [], indoors: fadeRule.indoors, alpha: 1 } : null;
   let done = 0;
   await Promise.all([...byType].map(async ([type, placements]) => {
-    const meshes = await buildObjectType(objectDir, files.get(type), placements, data.light);
+    const meshes = await buildObjectType(data.mapNumber, type, objectDir, files.get(type), placements, data.light);
     meshes.forEach((mesh) => group.add(mesh));
     if (indoorFade && fadeRule?.types.includes(type)) {
       for (const mesh of meshes) {
