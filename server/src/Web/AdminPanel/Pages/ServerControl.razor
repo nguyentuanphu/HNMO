@@ -91,7 +91,7 @@
                     </span>
                 </span>
                 <span>
-                    @L("Web game", "Web game"):
+                    @L("Web game", "Game web"):
                     <span class="badge @(this._status.WebGame ? "bg-success" : "bg-warning text-dark")" id="service-status-web">
                         @(this._status.WebGame ? L("Ready", "Sẵn sàng") : L("Starting", "Đang khởi động"))
                     </span>
@@ -188,11 +188,11 @@
             <h2 class="h5 mb-0">@L("Logs", "Nhật ký")</h2>
             <div class="d-flex gap-2 align-items-center">
                 <select class="form-select form-select-sm" aria-label="@L("Log file", "Tệp nhật ký")" @bind="this._selectedLogFile" @bind:after="this.LoadLogsAsync">
-                    <option value="launcher.log">launcher.log</option>
-                    <option value="server.log">server.log</option>
-                    <option value="database.log">database.log</option>
-                    <option value="admin.log">admin.log</option>
-                    <option value="update.log">update.log</option>
+                    <option value="launcher.log">@L("launcher.log", "Nhật ký trình chạy")</option>
+                    <option value="server.log">@L("server.log", "Nhật ký máy chủ")</option>
+                    <option value="database.log">@L("database.log", "Nhật ký CSDL")</option>
+                    <option value="admin.log">@L("admin.log", "Nhật ký quản trị")</option>
+                    <option value="update.log">@L("update.log", "Nhật ký cập nhật")</option>
                 </select>
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="server-control-logs-refresh" @onclick="this.LoadLogsAsync">
                     @L("Refresh", "Làm mới")
@@ -249,7 +249,7 @@
             {
                 <p class="text-muted small mb-0">
                     @L($"Web: {this._status.Ports?.Web} | Admin: {this._status.Ports?.Admin} | Game: {this._status.Ports?.ConnectServer} | DB: {this._status.Ports?.Database}",
-                       $"Web: {this._status.Ports?.Web} | Admin: {this._status.Ports?.Admin} | Game: {this._status.Ports?.ConnectServer} | DB: {this._status.Ports?.Database}")
+                       $"Web: {this._status.Ports?.Web} | Quản trị: {this._status.Ports?.Admin} | Game: {this._status.Ports?.ConnectServer} | CSDL: {this._status.Ports?.Database}")
                 </p>
             }
             else
