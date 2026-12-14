@@ -135,6 +135,7 @@ using namespace mu::ui::window;
 #include "UI/Hnmo/HnmoGroup3Windows.h"
 #include "UI/Hnmo/HnmoGroup4Windows.h"
 #include "UI/Hnmo/HnmoGroup5Windows.h"
+#include "UI/Hnmo/HnmoGroup6And7Windows.h"
 #include "Network/Server/ServerListManager.h"
 #include "Network/Server/ServerMessageTexts.h"
 #include "Network/Server/GuildRelationshipRequest.h"
@@ -14060,6 +14061,26 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         else if (!bIsC1C3 && subcode == 0x53)
         {
             mu::ui::hnmo::CHnmoArenaWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x26)
+        {
+            mu::ui::hnmo::CHnmoVipWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x2A)
+        {
+            mu::ui::hnmo::CHnmoNewsWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x3F)
+        {
+            mu::ui::hnmo::CHnmoSeasonPlanWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x43)
+        {
+            mu::ui::hnmo::CHnmoMountChainWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x55)
+        {
+            mu::ui::hnmo::CHnmoBugReportWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
         }
         else if (!bIsC1C3 &&
                  GameLogic::SeasonNine::Features::ClassifyF5(ReceiveBuffer, static_cast<std::size_t>(Size)) !=
