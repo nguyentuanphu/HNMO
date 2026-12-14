@@ -836,9 +836,11 @@ if (MSVC)
     turbojpeg-static
   )
   # The checked-in turbojpeg-static.lib (x64 and x86) was built against the static CRT and asks for libcmt.lib,
-  # while the game and vcpkg's libraries use the DLL CRT. Without libcmt, its objects use the DLL CRT too, and the
-  # linker no longer warns about two runtimes (LNK4098).
-  target_link_options(MuClient PUBLIC /NODEFAULTLIB:libcmt.lib)
+  # while dynamic-CRT builds and vcpkg's dynamic libraries use the DLL CRT. Only suppress libcmt.lib
+  # when linking against the DLL CRT; static /MT builds need libcmt.lib.
+  if(NOT CMAKE_MSVC_RUNTIME_LIBRARY OR CMAKE_MSVC_RUNTIME_LIBRARY MATCHES "DLL")
+    target_link_options(MuClient PUBLIC /NODEFAULTLIB:libcmt.lib)
+  endif()
 endif()
 
 if (MSVC)
