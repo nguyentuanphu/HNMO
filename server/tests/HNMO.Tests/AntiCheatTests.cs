@@ -7,6 +7,7 @@ namespace HNMO.Tests;
 using System.IO;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.AntiCheat;
+using HNMO.Interfaces;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -148,6 +149,135 @@ public class AntiCheatTests
         Assert.That(loaded[0].Character, Is.EqualTo("Hero1"));
     }
 
+    /// <summary>
+    /// Verifies that robotic zero-variance attack cadence is flagged while normal human variance is not.
+    /// </summary>
+    [Test]
+    public void EvaluateBotLikeCadenceFlagsRoboticVarianceOnly()
+    {
+        var cfg = new AntiCheatConfiguration { Enabled = true, DetectBotLikePlay = true, BotLikeSampleWindow = 12, BotLikeMaxJitterMs = 5.0 };
+        var robotic = Enumerable.Range(0, 12).Select(i => 600.0 + (i % 3)).ToArray();
+        var (flagged, reason) = AntiCheatEngine.EvaluateBotLikeCadence(cfg, robotic);
+        Assert.That(flagged, Is.True);
+        Assert.That(reason, Does.Contain("Robotic attack cadence"));
+
+        var human = new double[] { 540, 620, 580, 710, 605, 650, 575, 690, 610, 640, 560, 700 };
+        var (humanFlagged, _) = AntiCheatEngine.EvaluateBotLikeCadence(cfg, human);
+        Assert.That(humanFlagged, Is.False);
+
+        var tooFew = Enumerable.Repeat(600.0, 11).ToArray();
+        var (fewFlagged, _) = AntiCheatEngine.EvaluateBotLikeCadence(cfg, tooFew);
+        Assert.That(fewFlagged, Is.False);
+    }
+
+    /// <summary>
+    /// Verifies that bot-like play in <see cref="AntiCheatPlugIn"/> is flag-only (logs audit entry, never drops attack or disconnects).
+    /// </summary>
+    [Test]
+    public async Task BotLikePlayFlagsAuditLogWithoutDroppingOrDisconnectingAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.Account = new HNMO.Persistence.BasicModel.Account { LoginName = "bot_flag_acc" };
+        var clock = new FixedTimeProvider(new DateTimeOffset(2026, 12, 14, 1, 0, 0, TimeSpan.Zero));
+        var plugIn = new AntiCheatPlugIn(clock)
+        {
+            Configuration = new AntiCheatConfiguration
+            {
+                Enabled = true,
+                FileName = this._statePath,
+                DetectBotLikePlay = true,
+                BotLikeSampleWindow = 12,
+                BotLikeMaxJitterMs = 5.0,
+            },
+        };
+
+        for (var i = 0; i < 13; i++)
+        {
+            clock.Advance(TimeSpan.FromMilliseconds(600));
+            var args = new HNMO.GameLogic.PlugIns.SpeedHackCheckEventArgs();
+            await plugIn.AttackCheatCheckAsync(player, args).ConfigureAwait(false);
+            Assert.That(args.Severity, Is.EqualTo(HNMO.GameLogic.PlugIns.SpeedHackViolationSeverity.None));
+        }
+
+        Assert.That(player.PlayerState.CurrentState, Is.Not.EqualTo(PlayerState.Disconnected));
+        var entries = AntiCheatAuditStore.Open(this._statePath).ListRecent();
+        Assert.That(entries.Any(e => e.ViolationType == "BotLikePlay" && e.ActionTaken == AntiCheatEngine.LoggedOnlyAction), Is.True);
+    }
+
+    /// <summary>
+    /// Verifies that per-PC <see cref="IHasClientMachineId"/> limits from <see cref="LoginLimitsStore"/> block a 3rd client on the same PC across different IPs, while allowing a different PC.
+    /// </summary>
+    [Test]
+    public async Task SamePcAcrossDifferentIpsRespectsPerPcLimitAsync()
+    {
+        var limitsPath = LoginLimitsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        var hadOriginal = File.Exists(limitsPath);
+        var originalJson = hadOriginal ? File.ReadAllText(limitsPath) : null;
+        try
+        {
+            LoginLimitsStore.Save(
+                limitsPath,
+                new LoginLimitsSettings
+                {
+                    MaxWindowsPerIp = 10,
+                    MaxWindowsPerPc = 2,
+                    OverLimitMode = "block",
+                });
+
+            var dummy = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+            var gameContext = (GameContext)dummy.GameContext;
+            foreach (var (login, ip) in new[] { ("pc1", "203.0.113.10"), ("pc2", "203.0.113.11") })
+            {
+                var other = new IpTestPlayer(gameContext, ip, "pc-alpha");
+                other.Account = new HNMO.Persistence.BasicModel.Account { LoginName = login };
+                await other.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+                await other.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+                await gameContext.AddPlayerAsync(other).ConfigureAwait(false);
+            }
+
+            var plugIn = new AntiCheatPlugIn
+            {
+                Configuration = new AntiCheatConfiguration
+                {
+                    Enabled = true,
+                    FileName = this._statePath,
+                    MaxConnectionsPerIp = 10,
+                    IpLimitLogOnly = false,
+                },
+            };
+
+            var allowedOtherPc = new IpTestPlayer(gameContext, "203.0.113.12", "pc-beta");
+            allowedOtherPc.Account = new HNMO.Persistence.BasicModel.Account { LoginName = "pc_other" };
+            await allowedOtherPc.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+            await allowedOtherPc.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+            await gameContext.AddPlayerAsync(allowedOtherPc).ConfigureAwait(false);
+            await plugIn.PlayerStateChangedAsync(allowedOtherPc, PlayerState.LoginScreen, PlayerState.Authenticated).ConfigureAwait(false);
+            Assert.That(allowedOtherPc.PlayerState.CurrentState, Is.EqualTo(PlayerState.Authenticated));
+
+            var blockedSamePc = new IpTestPlayer(gameContext, "203.0.113.13", "pc-alpha");
+            blockedSamePc.Account = new HNMO.Persistence.BasicModel.Account { LoginName = "pc3" };
+            await blockedSamePc.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+            await blockedSamePc.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+            await gameContext.AddPlayerAsync(blockedSamePc).ConfigureAwait(false);
+            await plugIn.PlayerStateChangedAsync(blockedSamePc, PlayerState.LoginScreen, PlayerState.Authenticated).ConfigureAwait(false);
+            Assert.That(blockedSamePc.PlayerState.CurrentState, Is.EqualTo(PlayerState.Disconnected).Or.EqualTo(PlayerState.Finished));
+
+            var entries = AntiCheatAuditStore.Open(this._statePath).ListRecent();
+            Assert.That(entries.Any(e => e.ViolationType == "PcLimit" && e.ActionTaken == "Disconnected"), Is.True);
+        }
+        finally
+        {
+            if (hadOriginal && originalJson is not null)
+            {
+                File.WriteAllText(limitsPath, originalJson);
+            }
+            else if (File.Exists(limitsPath))
+            {
+                File.Delete(limitsPath);
+            }
+        }
+    }
+
     private async Task<(AntiCheatPlugIn PlugIn, IpTestPlayer Joining)> CreateThirdPlayerOnOneIpAsync(bool logOnly)
     {
         var dummy = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
@@ -179,17 +309,34 @@ public class AntiCheatTests
         return (plugIn, joining);
     }
 
-    private sealed class IpTestPlayer : Player, IHasIpAddress
+    private sealed class IpTestPlayer : Player, IHasIpAddress, IHasClientMachineId
     {
-        public IpTestPlayer(IGameContext gameContext, string ipAddress)
+        public IpTestPlayer(IGameContext gameContext, string ipAddress, string? clientMachineId = null)
             : base(gameContext)
         {
             this.IpAddress = ipAddress;
+            this.ClientMachineId = clientMachineId;
         }
 
         /// <inheritdoc />
         public string? IpAddress { get; }
 
+        /// <inheritdoc />
+        public string? ClientMachineId { get; }
+
         protected override ICustomPlugInContainer<GameLogic.Views.IViewPlugIn> CreateViewPlugInContainer() => new MockViewPlugInContainer();
+    }
+
+    private sealed class FixedTimeProvider : TimeProvider
+    {
+        private DateTimeOffset _utcNow;
+
+        public FixedTimeProvider(DateTimeOffset startUtc) => this._utcNow = startUtc;
+
+        public override DateTimeOffset GetUtcNow() => this._utcNow;
+
+        public override long GetTimestamp() => this._utcNow.UtcTicks;
+
+        public void Advance(TimeSpan delta) => this._utcNow = this._utcNow.Add(delta);
     }
 }

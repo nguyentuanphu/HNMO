@@ -153,4 +153,63 @@ public static class AntiCheatEngine
         var overThreshold = config.StrikesBeforeDisconnect > 0 && strikeTimestampsUtc.Count >= config.StrikesBeforeDisconnect;
         return (true, violationType, reason, overThreshold);
     }
+
+    /// <summary>
+    /// Evaluates whether recent attack intervals show robotic zero-variance cadence (flag-only, never disconnects).
+    /// </summary>
+    /// <param name="config">Active configuration.</param>
+    /// <param name="recentIntervalsMs">Recent consecutive inter-attack intervals in milliseconds.</param>
+    /// <returns>Whether bot-like play is flagged and a human-readable reason.</returns>
+    public static (bool IsFlagged, string Reason) EvaluateBotLikeCadence(
+        AntiCheatConfiguration config,
+        IReadOnlyList<double> recentIntervalsMs)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentNullException.ThrowIfNull(recentIntervalsMs);
+
+        if (!config.Enabled || !config.DetectBotLikePlay)
+        {
+            return (false, string.Empty);
+        }
+
+        var window = Math.Max(4, config.BotLikeSampleWindow);
+        if (recentIntervalsMs.Count < window)
+        {
+            return (false, string.Empty);
+        }
+
+        var start = recentIntervalsMs.Count - window;
+        var min = double.MaxValue;
+        var max = double.MinValue;
+        var sum = 0.0;
+        for (var i = start; i < recentIntervalsMs.Count; i++)
+        {
+            var interval = recentIntervalsMs[i];
+            if (interval < 100.0 || interval > 5000.0)
+            {
+                return (false, string.Empty);
+            }
+
+            if (interval < min)
+            {
+                min = interval;
+            }
+
+            if (interval > max)
+            {
+                max = interval;
+            }
+
+            sum += interval;
+        }
+
+        var spread = max - min;
+        if (spread > Math.Max(0.0, config.BotLikeMaxJitterMs))
+        {
+            return (false, string.Empty);
+        }
+
+        var mean = sum / window;
+        return (true, $"Robotic attack cadence: {window} consecutive attacks with {spread:0.0}ms spread (mean {mean:0.0}ms).");
+    }
 }
