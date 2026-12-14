@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { parseTerrainMapping, parseTerrainAttributes, parseTerrainHeight, parseWorldObjects } from './formats.js';
 import { fetchBytes, loadModel, computeBoneMatrices, buildGeometries, createMaterial } from './bmd.js';
 import { createTerrain, loadLightMap, sampleLight } from './terrain.js';
+import { recordMissingAsset, setCurrentMapForDiagnostics } from './render/missingAssets.js';
 import type { TerrainMapping, WorldObject } from './formats.js';
 import type { TerrainFog, TerrainMesh } from './terrain.js';
 
@@ -274,22 +275,27 @@ export function objectTextureFolders(objectDir: string): string[] {
 }
 
 // One instanced mesh per model mesh, so the 2,000+ objects of a map draw in a few hundred calls.
-async function buildObjectType(objectDir: string, fileName: string, placements: WorldObject[], light: Float32Array): Promise<THREE.InstancedMesh[]> {
+async function buildObjectType(mapNumber: number, objectId: number, objectDir: string, fileName: string, placements: WorldObject[], light: Float32Array): Promise<THREE.InstancedMesh[]> {
   let model;
   try {
     model = await loadModel(objectDir, fileName);
   } catch (error) {
-    console.warn('Model missing:', `${objectDir}/${fileName}`, (error as Error).message);
+    const file = `${objectDir}/${fileName}`;
+    if (recordMissingAsset({ map: mapNumber, objectId, file, kind: 'model' })) {
+      console.warn('Model missing:', file, (error as Error).message);
+    }
     return [];
   }
   const parts = buildGeometries(model, computeBoneMatrices(model, 0, 0));
   const color = new THREE.Color();
   return Promise.all(parts.map(async (part) => {
-    const material = await createMaterial(objectTextureFolders(objectDir), part.textureName);
+    const material = await createMaterial(objectTextureFolders(objectDir), part.textureName, { objectId });
     const mesh = new THREE.InstancedMesh(part.geometry, material, placements.length);
     placements.forEach((object, index) => {
       mesh.setMatrixAt(index, objectMatrix(object));
-      mesh.setColorAt(index, sampleLight(light, object.position[0], object.position[1], color));
+      sampleLight(light, object.position[0], object.position[1], color);
+      color.setRGB(Math.max(color.r, 0.22), Math.max(color.g, 0.22), Math.max(color.b, 0.22));
+      mesh.setColorAt(index, color);
     });
     mesh.computeBoundingSphere();
     mesh.userData.model = fileName;
@@ -319,6 +325,7 @@ export function terrainHoleTile(mapNumber: number): number {
 }
 
 export async function createWorld(data: WorldData, fog: TerrainFog, onProgress?: (progress: number) => void): Promise<World> {
+  setCurrentMapForDiagnostics(data.mapNumber);
   const group = new THREE.Group();
   const terrain = await createTerrain({
     worldDir: data.dir, heights: data.heights, mapping: data.mapping, light: data.light, fog, holeTile: terrainHoleTile(data.mapNumber),
@@ -332,7 +339,7 @@ export async function createWorld(data: WorldData, fog: TerrainFog, onProgress?:
   const indoorFade: IndoorFade | null = fadeRule ? { meshes: [], indoors: fadeRule.indoors, alpha: 1 } : null;
   let done = 0;
   await Promise.all([...byType].map(async ([type, placements]) => {
-    const meshes = await buildObjectType(objectDir, files.get(type)!, placements, data.light);
+    const meshes = await buildObjectType(data.mapNumber, type, objectDir, files.get(type)!, placements, data.light);
     meshes.forEach((mesh) => group.add(mesh));
     if (indoorFade && fadeRule?.types.includes(type)) {
       for (const mesh of meshes) {

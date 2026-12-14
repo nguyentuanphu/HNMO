@@ -391,6 +391,20 @@ internal sealed class GameFiles : IDisposable
         return File.Exists(current) ? current : null;
     }
 
+    public IReadOnlyList<string> ListRelativePaths()
+    {
+        if (!Directory.Exists(this._root))
+        {
+            return Array.Empty<string>();
+        }
+
+        return Directory.EnumerateFiles(this._root, "*", SearchOption.AllDirectories)
+            .Select(p => Path.GetRelativePath(this._root, p).Replace('\\', '/').ToLowerInvariant())
+            .Where(p => !p.StartsWith("packs/", StringComparison.Ordinal))
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .ToArray();
+    }
+
     private static Dictionary<string, string>? ListDirectory(string directory)
     {
         if (!Directory.Exists(directory))
