@@ -232,6 +232,7 @@ mu_add_test(
 target_include_directories(test_s9_server_features PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
 
 find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+find_package(ZLIB REQUIRED)
 mu_add_test(
     NAME test_hnmo_pak
     SOURCES
