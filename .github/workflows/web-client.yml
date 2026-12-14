@@ -32,6 +32,8 @@ jobs:
         run: npm run typecheck --prefix client/web
       - name: Check Vietnamese coverage and placeholders
         run: python3 client/web/tools/lang/check-vi.py
+      - name: Check V7 desktop parity manifest
+        run: node client/web/tools/check-v7-parity.mjs
       - name: Build
         run: npm run build --prefix client/web
       - name: Unit tests (file formats, Season 9 pack script)
