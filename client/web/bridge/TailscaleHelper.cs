@@ -5,6 +5,7 @@
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using Microsoft.AspNetCore.Http;
 using QRCoder;
 
 namespace HNMO.Web;

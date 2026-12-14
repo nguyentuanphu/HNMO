@@ -4,6 +4,7 @@
 
 namespace HNMO.Tests;
 
+using System.IO;
 using System.Threading;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -317,6 +318,209 @@ public class ItemTraceK4PostgresTests
         var row = (await HNMO.Web.AdminPanel.Operations.WeeklyAdminGiftSummary.BuildAsync(audit, now.AddMinutes(1)).ConfigureAwait(false)).Single(r => r.AdminName == admin);
         Assert.That(row.ItemsGiven, Is.EqualTo(122), "120 gift box items and 2 claimed; the code's two saves count nothing");
         Assert.That(row.CoinsGiven, Is.EqualTo(300), "only the increase of a balance change");
+    }
+
+    /// <summary>
+    /// K4 F1-F3: legacy import commits imported accounts, characters, items, and their <c>hnmo.item_origin</c>
+    /// rows in one PostgreSQL transaction (even when the background trace queue is unconfigured/offline), and retrying
+    /// the import is idempotent.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LegacyImportPersistsEntitiesAndOriginsAtomicallyInPostgresAsync()
+    {
+        await this.ResetTraceAsync().ConfigureAwait(false);
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-k4-pg-src-{Guid.NewGuid():N}");
+        var backupDir = Path.Combine(Path.GetTempPath(), $"hnmo-k4-pg-bak-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        Directory.CreateDirectory(backupDir);
+        try
+        {
+            var provider = new PersistenceContextProvider(new NullLoggerFactory(), null);
+            using var setupContext = provider.CreateNewContext();
+            await EnsureMinimalImportConfigAsync(setupContext).ConfigureAwait(false);
+
+            var login = $"k4_{Guid.NewGuid():N}"[..10];
+            var charName = $"Hr_{Guid.NewGuid():N}"[..10];
+            var dbReader = CreateImportReader(login, charName, itemCount: 2);
+            var options = new HNMO.GameLogic.ServerImporter.LegacyImportOptions
+            {
+                FolderPath = tempDir,
+                MssqlConnectionString = "Server=localhost;Database=LegacySample;",
+                ImportDatabaseEntities = true,
+            };
+
+            // ItemTraceRegistry has no configured store here (reproducing F2/F3 where the async queue cannot persist).
+            using (var importContext = provider.CreateNewContext())
+            {
+                var loadedConfig = (await importContext.GetAsync<HNMO.DataModel.Configuration.GameConfiguration>().ConfigureAwait(false)).First();
+                await HNMO.GameLogic.ServerImporter.LegacyServerImportEngine.ApplyImportAsync(options, importContext, loadedConfig, backupDir, dbReader).ConfigureAwait(false);
+            }
+
+            Assert.That(await this.ScalarAsync<long>($"SELECT count(*) FROM data.\"Account\" WHERE \"LoginName\" = '{login}';").ConfigureAwait(false), Is.EqualTo(1));
+            Assert.That(await this.ScalarAsync<long>($"SELECT count(*) FROM data.\"Character\" WHERE \"Name\" = '{charName}';").ConfigureAwait(false), Is.EqualTo(1));
+            Assert.That(await this.ScalarAsync<long>($"SELECT count(*) FROM hnmo.item_origin WHERE owner_account = '{login}' AND owner_character = '{charName}';").ConfigureAwait(false), Is.EqualTo(2));
+
+            // Idempotent retry: re-running the same import duplicates neither entities nor origins.
+            using (var configContext = provider.CreateNewContext())
+            using (var retryContext = provider.CreateNewContext())
+            {
+                var loadedConfig = (await configContext.GetAsync<HNMO.DataModel.Configuration.GameConfiguration>().ConfigureAwait(false)).First();
+                await HNMO.GameLogic.ServerImporter.LegacyServerImportEngine.ApplyImportAsync(options, retryContext, loadedConfig, backupDir, dbReader).ConfigureAwait(false);
+            }
+
+            Assert.That(await this.ScalarAsync<long>($"SELECT count(*) FROM data.\"Account\" WHERE \"LoginName\" = '{login}';").ConfigureAwait(false), Is.EqualTo(1));
+            Assert.That(await this.ScalarAsync<long>($"SELECT count(*) FROM hnmo.item_origin WHERE owner_account = '{login}' AND owner_character = '{charName}';").ConfigureAwait(false), Is.EqualTo(2));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+
+            if (Directory.Exists(backupDir))
+            {
+                Directory.Delete(backupDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// K4 F1-F3 negative control: cancellation before commit rolls back both imported entities and origins in PostgreSQL.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LegacyImportCancelledBeforeCommitRollsBackEntitiesAndOriginsInPostgresAsync()
+    {
+        await this.ResetTraceAsync().ConfigureAwait(false);
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-k4-pg-cancel-src-{Guid.NewGuid():N}");
+        var backupDir = Path.Combine(Path.GetTempPath(), $"hnmo-k4-pg-cancel-bak-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        Directory.CreateDirectory(backupDir);
+        try
+        {
+            var provider = new PersistenceContextProvider(new NullLoggerFactory(), null);
+            using var setupContext = provider.CreateNewContext();
+            await EnsureMinimalImportConfigAsync(setupContext).ConfigureAwait(false);
+
+            var login = $"kc_{Guid.NewGuid():N}"[..10];
+            var charName = $"Cn_{Guid.NewGuid():N}"[..10];
+            var dbReader = CreateImportReader(login, charName, itemCount: 2);
+            var options = new HNMO.GameLogic.ServerImporter.LegacyImportOptions
+            {
+                FolderPath = tempDir,
+                MssqlConnectionString = "Server=localhost;Database=LegacySample;",
+                ImportDatabaseEntities = true,
+            };
+
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+            using (var importContext = provider.CreateNewContext())
+            {
+                var loadedConfig = (await importContext.GetAsync<HNMO.DataModel.Configuration.GameConfiguration>().ConfigureAwait(false)).First();
+                Assert.CatchAsync<OperationCanceledException>(async () =>
+                    await HNMO.GameLogic.ServerImporter.LegacyServerImportEngine.ApplyImportAsync(options, importContext, loadedConfig, backupDir, dbReader, cts.Token).ConfigureAwait(false));
+            }
+
+            Assert.That(await this.ScalarAsync<long>($"SELECT count(*) FROM data.\"Account\" WHERE \"LoginName\" = '{login}';").ConfigureAwait(false), Is.Zero);
+            Assert.That(await this.ScalarAsync<long>($"SELECT count(*) FROM hnmo.item_origin WHERE owner_account = '{login}';").ConfigureAwait(false), Is.Zero);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+
+            if (Directory.Exists(backupDir))
+            {
+                Directory.Delete(backupDir, recursive: true);
+            }
+        }
+    }
+
+    private static async Task EnsureMinimalImportConfigAsync(IContext context)
+    {
+        if ((await context.GetAsync<HNMO.DataModel.Configuration.GameConfiguration>().ConfigureAwait(false)).Any())
+        {
+            return;
+        }
+
+        var config = context.CreateNew<HNMO.DataModel.Configuration.GameConfiguration>();
+        foreach (var stat in new[]
+        {
+            HNMO.GameLogic.Attributes.Stats.Level,
+            HNMO.GameLogic.Attributes.Stats.BaseStrength,
+            HNMO.GameLogic.Attributes.Stats.BaseAgility,
+            HNMO.GameLogic.Attributes.Stats.BaseVitality,
+            HNMO.GameLogic.Attributes.Stats.BaseEnergy,
+            HNMO.GameLogic.Attributes.Stats.BaseLeadership,
+        })
+        {
+            var def = context.CreateNew<HNMO.AttributeSystem.AttributeDefinition>();
+            def.Id = stat.Id;
+            def.Designation = stat.Designation;
+            config.Attributes.Add(def);
+        }
+
+        var map0 = context.CreateNew<HNMO.DataModel.Configuration.GameMapDefinition>();
+        map0.Number = 0;
+        map0.Name = new HNMO.Interfaces.LocalizedString("Lorencia");
+        map0.IsActive = true;
+        config.Maps.Add(map0);
+
+        var dk = context.CreateNew<HNMO.DataModel.Configuration.CharacterClass>();
+        dk.Number = 16;
+        dk.Name = new HNMO.Interfaces.LocalizedString("Dark Knight");
+        dk.HomeMap = map0;
+        dk.IsActive = true;
+        dk.CanGetCreated = true;
+        config.CharacterClasses.Add(dk);
+
+        var sword = context.CreateNew<HNMO.DataModel.Configuration.Items.ItemDefinition>();
+        sword.Group = 0;
+        sword.Number = 1;
+        sword.Name = new HNMO.Interfaces.LocalizedString("Short Sword");
+        sword.Width = 1;
+        sword.Height = 3;
+        sword.Durability = 22;
+        sword.DropLevel = 1;
+        config.Items.Add(sword);
+        Assert.That(await context.SaveChangesAsync().ConfigureAwait(false), Is.True);
+    }
+
+    private static StubLegacyDbReader CreateImportReader(string login, string charName, int itemCount)
+    {
+        var blob = new byte[itemCount * 16];
+        for (var i = 0; i < itemCount; i++)
+        {
+            blob[i * 16] = 1;
+            blob[(i * 16) + 2] = 22;
+        }
+
+        return new StubLegacyDbReader(new HNMO.GameLogic.ServerImporter.LegacyDatabaseSnapshot
+        {
+            Accounts = [new HNMO.GameLogic.ServerImporter.LegacyAccountRow { LoginName = login, Email = $"{login}@example.com" }],
+            Characters =
+            [
+                new HNMO.GameLogic.ServerImporter.LegacyCharacterRow
+                {
+                    AccountId = login,
+                    Name = charName,
+                    ClassNumber = 16,
+                    Level = 10,
+                    MapNumber = 0,
+                    InventoryBlob = blob,
+                },
+            ],
+        });
+    }
+
+    private sealed class StubLegacyDbReader(HNMO.GameLogic.ServerImporter.LegacyDatabaseSnapshot snapshot) : HNMO.GameLogic.ServerImporter.ILegacyDatabaseReader
+    {
+        public Task<HNMO.GameLogic.ServerImporter.LegacyDatabaseSnapshot> ReadAsync(string connectionString, CancellationToken cancellationToken = default)
+            => Task.FromResult(snapshot);
     }
 
     private static HNMO.Persistence.AdminAuth.AdminAuditEntry Entry(string admin, string operation, DateTime started, string arguments, string result) => new()

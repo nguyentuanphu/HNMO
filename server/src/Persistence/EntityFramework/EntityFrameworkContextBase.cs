@@ -11,6 +11,7 @@ using System.Reflection;
 using System.Threading;
 using HNMO.DataModel.Composition;
 using HNMO.DataModel.Configuration;
+using HNMO.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -18,6 +19,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 using Nito.AsyncEx;
 using Nito.Disposables;
+using Npgsql;
 
 /// <summary>
 /// Abstract base class for an <see cref="IContext"/> which uses an <see cref="DbContext"/>.
@@ -132,6 +134,87 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
                 this._logger.LogWarning(ex, "Transient concurrency conflict while saving (attempt {Attempt}/{MaxAttempts}); retrying.", attempt, maxAttempts);
                 await Task.Delay(attempt * 10, cancellationToken).ConfigureAwait(false);
             }
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<bool> SaveChangesWithItemOriginsAsync(IReadOnlyList<ItemOriginRecord> origins, CancellationToken cancellationToken = default)
+    {
+        if (this.RefuseBlockedSave())
+        {
+            return false;
+        }
+
+        if (origins.Count == 0 || !this.Context.Database.IsNpgsql() || this.Context.Database.GetDbConnection() is not NpgsqlConnection conn)
+        {
+            if (!await this.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return false;
+            }
+
+            if (origins.Count > 0)
+            {
+                await ItemTraceRegistry.RecordOriginsAsync(origins, CancellationToken.None).ConfigureAwait(false);
+            }
+
+            return true;
+        }
+
+        var ownTransaction = this._configurationEditTransaction is null;
+        var transaction = this._configurationEditTransaction ?? await this.Context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        object? sender = null;
+        SavedChangesEventArgs? args = null;
+        if (this._changeListener is { })
+        {
+            this.Context.SavedChanges += OnSavedChanges;
+        }
+
+        try
+        {
+            try
+            {
+                await this.Context.SaveChangesAsync(acceptAllChangesOnSuccess: false, cancellationToken).ConfigureAwait(false);
+                await PostgresItemTraceStore.WriteOriginsInTransactionAsync(
+                    conn,
+                    (NpgsqlTransaction)transaction.GetDbTransaction(),
+                    origins,
+                    cancellationToken).ConfigureAwait(false);
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                this.Context.ChangeTracker.AcceptAllChanges();
+                if (!ownTransaction)
+                {
+                    this._configurationEditTransaction = null;
+                }
+            }
+            catch (Exception exception) when (IsRejectedSave(exception))
+            {
+                this.LogConcurrencyConflicts(exception);
+                throw new PersistenceConflictException(exception);
+            }
+            finally
+            {
+                if (ownTransaction || this._configurationEditTransaction is null)
+                {
+                    await transaction.DisposeAsync().ConfigureAwait(false);
+                }
+            }
+
+            if (args is not null)
+            {
+                await this.OnSavedChangesAsync(sender, args).ConfigureAwait(false);
+            }
+
+            return true;
+        }
+        finally
+        {
+            this.Context.SavedChanges -= OnSavedChanges;
+        }
+
+        void OnSavedChanges(object? s, SavedChangesEventArgs e)
+        {
+            sender = s;
+            args = e;
         }
     }
 

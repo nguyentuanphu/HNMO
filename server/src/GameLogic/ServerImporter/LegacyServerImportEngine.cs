@@ -1184,11 +1184,7 @@ public static class LegacyServerImportEngine
 
         snapshot.SummaryText = $"{preview.DetectedVersion}: {result.AppliedCount} applied, {result.SkippedCount} skipped";
         result.BackupFilePath = LegacyImportBackupSnapshot.SaveAtomic(backupDirectory, snapshot);
-        if (await persistenceContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
-        {
-            // K4: the imported items exist only now; their origins go to the trace queue in chunks, none dropped.
-            await ItemTraceRegistry.RecordOriginsAsync(importOrigins, cancellationToken).ConfigureAwait(false);
-        }
+        await persistenceContext.SaveChangesWithItemOriginsAsync(importOrigins, cancellationToken).ConfigureAwait(false);
 
         return result;
     }

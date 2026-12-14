@@ -135,8 +135,21 @@ export async function mountEventAlertsWidget(container: HTMLElement, getLanguage
         if (permission !== 'granted') {
           throw new Error(tx('Notification permission was declined.', 'Bạn chưa cấp quyền hiển thị thông báo.'));
         }
-        const reg = await navigator.serviceWorker.register('/sw-alerts.js');
-        await navigator.serviceWorker.ready;
+        const reg = await navigator.serviceWorker.register('/sw-alerts.js', { scope: '/sw-alerts/' });
+        if (!reg.active) {
+          const worker = reg.installing ?? reg.waiting;
+          if (worker && worker.state !== 'activated') {
+            await new Promise<void>((resolve) => {
+              const onState = () => {
+                if (worker.state === 'activated' || worker.state === 'redundant') {
+                  worker.removeEventListener('statechange', onState);
+                  resolve();
+                }
+              };
+              worker.addEventListener('statechange', onState);
+            });
+          }
+        }
         const appKey = urlBase64ToUint8Array(config!.vapidPublicKey);
         const keyBuffer = appKey.buffer.slice(appKey.byteOffset, appKey.byteOffset + appKey.byteLength) as ArrayBuffer;
         const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBuffer });
@@ -168,7 +181,7 @@ export async function mountEventAlertsWidget(container: HTMLElement, getLanguage
     disableBtn.textContent = tx('Unsubscribe', 'Hủy Đăng Ký');
     disableBtn.addEventListener('click', async () => {
       try {
-        const reg = 'serviceWorker' in navigator && navigator.serviceWorker ? await navigator.serviceWorker.getRegistration('/sw-alerts.js') : null;
+        const reg = 'serviceWorker' in navigator && navigator.serviceWorker ? await navigator.serviceWorker.getRegistration('/sw-alerts/') : null;
         const sub = reg ? await reg.pushManager.getSubscription() : null;
         if (sub) {
           await fetch('/website/event-alerts/unsubscribe', {

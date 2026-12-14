@@ -154,6 +154,7 @@ public sealed class WebsiteDetailsController(
         => !string.IsNullOrWhiteSpace(login) && character is { Length: > 0 and <= 10 }
             && character.All(c => char.IsLetterOrDigit(c) || c is '_' or '-')
             && !string.Equals(character, login, StringComparison.OrdinalIgnoreCase)
+            && !HNMO.Interfaces.TestAccountRegistry.IsTestAccount(login)
             && !optOuts.Contains(WebsiteTrackerPrivacyStore.Key(login))
             && (!ranking || state is not (AccountState.Banned or AccountState.TemporarilyBanned));
 

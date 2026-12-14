@@ -11,8 +11,8 @@ on:
     paths: ['client/web/**', 'server/**', '.github/workflows/web-e2e.yml']
 
 concurrency:
-  group: web-e2e-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Test runs never report to the real developer hub as a host (setup and weekly reports, licence, update checks).
 # "off", not empty: Windows drops an empty environment variable.

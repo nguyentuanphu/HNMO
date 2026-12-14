@@ -60,4 +60,19 @@ public class TrayStateTests
         Assert.That(TrayState.StatusText(TrayStatus.Ready, vi), Is.EqualTo("HNMO đã sẵn sàng"));
         Assert.That(TrayState.StatusText(TrayStatus.Starting, vi), Is.EqualTo("HNMO đang khởi động..."));
     }
+
+    [Test]
+    public void HostWindowFormattingAndCountdownScheduleWork()
+    {
+        Assert.That(TrayState.FormatOrDash(null), Is.EqualTo("—"));
+        Assert.That(TrayState.FormatOrDash("  "), Is.EqualTo("—"));
+        Assert.That(TrayState.FormatOrDash(42), Is.EqualTo("42"));
+        Assert.That(TrayState.FormatDuration(null), Is.EqualTo("—"));
+        Assert.That(TrayState.FormatDuration(65), Is.EqualTo("1m 05s"));
+        Assert.That(TrayState.TruncateNotice(new string('a', 200)).Length, Is.EqualTo(160));
+
+        Assert.That(HostRestartCountdown.NoticeMinutesFor(30), Is.EqualTo(new[] { 30, 15, 10, 5, 1, 0 }));
+        Assert.That(HostRestartCountdown.NoticeMinutesFor(10), Is.EqualTo(new[] { 10, 5, 1, 0 }));
+        Assert.That(HostRestartCountdown.NoticeMinutesFor(5), Is.EqualTo(new[] { 5, 1, 0 }));
+    }
 }

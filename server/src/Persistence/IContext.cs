@@ -27,6 +27,28 @@ public interface IContext : IDisposable
     ValueTask<bool> SaveChangesAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Saves the changes of the context together with <paramref name="origins"/> in one database transaction when
+    /// supported; otherwise saves first and records origins without propagating post-save cancellation.
+    /// </summary>
+    /// <param name="origins">The item origins produced by this save.</param>
+    /// <param name="cancellationToken">The cancellation token (honored before commit only).</param>
+    /// <returns><c>true</c>, if the saving was successful; <c>false</c>, otherwise.</returns>
+    async ValueTask<bool> SaveChangesWithItemOriginsAsync(IReadOnlyList<HNMO.Interfaces.ItemOriginRecord> origins, CancellationToken cancellationToken = default)
+    {
+        if (!await this.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        if (origins.Count > 0)
+        {
+            await HNMO.Interfaces.ItemTraceRegistry.RecordOriginsAsync(origins, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Suspends the change notifications.
     /// The notifications are re-enabled when the returned disposable is disposed,
     /// but the notifications are not triggered for the changes which happened during the suspension.

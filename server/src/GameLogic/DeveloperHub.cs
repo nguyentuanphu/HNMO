@@ -642,6 +642,23 @@ public static partial class DeveloperHub
         return (ok, acceptedCount, ok ? string.Empty : en);
     }
 
+    /// <summary>Allow-listed values for the optional "How did you hear about HNMO?" setup field.</summary>
+    internal static readonly string[] AllowedHeardFromSources = ["fb", "yt", "google", "friend", "other"];
+
+    /// <summary>Normalizes an optional <c>heardFrom</c> value to the allow-list; blank returns <c>null</c>, unknown non-empty values map to <c>"other"</c>.</summary>
+    /// <param name="value">The raw value.</param>
+    /// <returns>The normalized source tag, or <c>null</c>.</returns>
+    public static string? NormalizeHeardFrom(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var trimmed = value.Trim().ToLowerInvariant();
+        return Array.IndexOf(AllowedHeardFromSources, trimmed) >= 0 ? trimmed : "other";
+    }
+
     /// <summary>Sends the first-setup report once (the hub takes a few a day per computer).</summary>
     /// <param name="setup">The report: system and game (see <c>HostSetupReport</c>).</param>
     /// <param name="client">The HTTP client (tests).</param>
@@ -652,6 +669,10 @@ public static partial class DeveloperHub
         AddFolder(setup);
         var state = ReadState();
         setup["host"] = new JsonObject { ["name"] = state.HostName, ["contact"] = state.HostContact };
+        if (NormalizeHeardFrom(state.HeardFrom) is { } heardFrom)
+        {
+            setup["heardFrom"] = heardFrom;
+        }
         if (!IsForwardingKey(state.AutoErrorKey))
         {
             setup["needAutoErrorKey"] = true;

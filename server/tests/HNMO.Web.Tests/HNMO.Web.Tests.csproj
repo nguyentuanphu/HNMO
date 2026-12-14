@@ -24,6 +24,7 @@
     <Compile Include="..\..\..\client\web\bridge\SeasonData.cs" Link="Bridge\SeasonData.cs" />
     <Compile Include="..\..\..\client\web\bridge\RelayPorts.cs" Link="Bridge\RelayPorts.cs" />
     <Compile Include="..\..\..\client\web\bridge\AccountGuessGuard.cs" Link="Bridge\AccountGuessGuard.cs" />
+    <Compile Include="..\..\..\client\web\bridge\TailscaleHelper.cs" Link="Bridge\TailscaleHelper.cs" />
   </ItemGroup>
 
   <ItemGroup>
