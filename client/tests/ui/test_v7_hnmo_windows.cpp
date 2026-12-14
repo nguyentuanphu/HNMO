@@ -12,7 +12,9 @@ TEST_CASE("V7 Group 2 shared RML documents load cleanly in legacy and modern the
     for (const char* theme : {"legacy", "modern"})
     {
         for (const char* docName : {"hnmo_onboarding", "hnmo_missions", "guide_window",
-                                    "hnmo_world_bosses", "hnmo_top_races", "timetable_window", "lucky_number_window"})
+                                    "hnmo_world_bosses", "hnmo_top_races", "timetable_window", "lucky_number_window",
+                                    "hnmo_gift_codes", "jewel_bank_window", "market_window", "escrow_window",
+                                    "leftovers_window", "gift_box_window"})
         {
             auto* doc = fixture.Load(theme, docName);
             REQUIRE(doc != nullptr);
