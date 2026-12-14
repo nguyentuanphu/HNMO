@@ -84,6 +84,7 @@ constexpr DocumentPlacement Placements[] = {
     {"lucky_coin_exchange.rml", 4.2f, MainScene},
     {"lucky_coin_registration.rml", 4.2f, MainScene},
     {"mu_helper_bar.rml", 4.3f, MainScene}, // the location bar (CNewUIHeroPositionInfo)
+    {"ultimate_autoplay_window.rml", 4.3f, MainScene}, // floating Ultimate Auto Play HUD pill
     {"guild_make.rml", 4.3f, MainScene},
     {"guild_info.rml", 4.5f, MainScene},
     {"npc_shop.rml", 4.55f, MainScene},

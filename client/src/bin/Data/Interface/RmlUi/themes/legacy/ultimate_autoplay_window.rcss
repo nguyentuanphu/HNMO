@@ -1,0 +1,47 @@
+/* Floating Ultimate Auto Play HUD pill (#hnmo-ultimate-hud). */
+body { pointer-events: none; }
+
+#hnmo-ultimate-hud {
+	position: fixed;
+	left: 12px;
+	bottom: 62px;
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	padding: 6px 10px;
+	border: 1px solid rgba(212, 175, 55, 115);
+	border-radius: 6px;
+	background-color: rgba(14, 16, 22, 224);
+	color: #f3e9d2;
+	font-size: 12px;
+	pointer-events: auto;
+}
+#hnmo-ultimate-hud.hidden { display: none; }
+#hnmo-ultimate-hud > * + * { margin-left: 8px; }
+
+.uap-status { display: flex; flex-direction: row; align-items: center; font-weight: bold; color: #e7c873; }
+.uap-status > * + * { margin-left: 5px; }
+.uap-dot { width: 8px; height: 8px; border-radius: 4px; background-color: #94a3b8; }
+.uap-dot.active { background-color: #22c55e; }
+.uap-dot.trip { background-color: #f59e0b; }
+.uap-vip { padding: 1px 5px; border-radius: 4px; background-color: #78350f; color: #fde68a; font-size: 10px; font-weight: bold; }
+.uap-vip.hidden { display: none; }
+.uap-metric { color: #cbd5e1; }
+.uap-metric.hidden { display: none; }
+
+.uap-btn {
+	padding: 4px 9px;
+	border: 1px solid rgba(255, 255, 255, 51);
+	border-radius: 5px;
+	color: #f8fafc;
+	font-size: 12px;
+	font-weight: bold;
+	cursor: pointer;
+	pointer-events: auto;
+}
+.uap-btn.hidden { display: none; }
+.uap-btn-toggle { background-color: #166534; }
+.uap-btn-toggle.active { background-color: #991b1b; }
+.uap-btn-town { background-color: #334155; }
+.uap-btn-open { background-color: #78350f; }
+.uap-btn-min { background-color: #1e293b; }

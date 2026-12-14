@@ -3,9 +3,13 @@
 
 #include "Character/CharacterManager.h"
 #include "Core/Utilities/StringUtils.h"
+#include "Data/GameConfig/GameConfig.h"
 #include "Data/GameData/ItemData/ItemStructs.h"
+#include "GameLogic/Maps/MapManager.h"
 #include "I18N/All.h"
 #include "MUHelper/MuHelper.h"
+#include "MUHelper/MuHelperHnmoState.h"
+#include "Network/Server/WSclient.h"
 #include "Render/RmlUi/RmlUiRuntime.h"
 #include "UI/Core/WindowGeometry.h"
 #include "UI/Core/WindowManager.h"
@@ -42,6 +46,31 @@ namespace
     // over it, as native's list did -- elsewhere over the panel it still reaches the camera.
 
     Rml::String Narrow(const wchar_t* text) { return StringUtils::WideToNarrow(text); }
+
+    bool IsVietnamese()
+    {
+        const std::wstring lang = GameConfig::GetInstance().GetLanguageSelection();
+        return lang.rfind(L"Vie", 0) == 0 || lang.rfind(L"vi", 0) == 0 || lang.rfind(L"Vi", 0) == 0;
+    }
+
+    Rml::String Tx(const char* en, const char* vi)
+    {
+        return IsVietnamese() ? vi : en;
+    }
+
+    Rml::String FormatDuration(uint64_t ms)
+    {
+        const uint64_t totalSec = ms / 1000;
+        const uint64_t h = totalSec / 3600;
+        const uint64_t m = (totalSec % 3600) / 60;
+        const uint64_t s = totalSec % 60;
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "%02llu:%02llu:%02llu",
+            static_cast<unsigned long long>(h),
+            static_cast<unsigned long long>(m),
+            static_cast<unsigned long long>(s));
+        return buf;
+    }
 
     int BaseClass()
     {
@@ -174,12 +203,77 @@ float CMuHelperConfigWindow::GetKeyEventOrder()
 
 void CMuHelperConfigWindow::SelectTab(int tab)
 {
-    if (tab < 0 || tab > 2 || tab == m_iCurrentOpenTab)
+    if (tab < 0 || tab > 4 || tab == m_iCurrentOpenTab)
         return;
 
     // A field on the tab being left would stay focused while hidden.
     BlurFocusedField();
     m_iCurrentOpenTab = tab;
+    if (tab >= 3 && SocketClient && SocketClient->ToGameServer())
+        SocketClient->ToGameServer()->SendHnmoUltimateAutoPlayRequest();
+}
+
+void CMuHelperConfigWindow::OnHnmoToggle(const Rml::String& key)
+{
+    auto& state = MUHelper::HnmoState();
+    const auto& p = state.Policy();
+    auto& s = state.Settings();
+
+    if (key == "return_bag_full" && p.enabled && p.extrasTown.allowed) s.returnWhenBagFull = !s.returnWhenBagFull;
+    else if (key == "return_out_potions" && p.enabled && p.extrasTown.allowed) s.returnWhenOutOfPotions = !s.returnWhenOutOfPotions;
+    else if (key == "sell_junk" && p.enabled && p.extrasTown.allowed) s.sellJunk = !s.sellJunk;
+    else if (key == "alert_death") s.alertOnDeath = !s.alertOnDeath;
+    else if (key == "alert_bag_full") s.alertOnBagFull = !s.alertOnBagFull;
+    else if (key == "use_mana" && p.enabled && p.manaSdPotions.allowed) s.useManaPotion = !s.useManaPotion;
+    else if (key == "use_sd" && p.enabled && p.manaSdPotions.allowed) s.useSdPotion = !s.useSdPotion;
+    else if (key == "auto_return_death" && p.enabled && p.survival.allowed) s.autoReturnAfterDeath = !s.autoReturnAfterDeath;
+    else if (key == "show_hud") s.showUltimateHud = !s.showUltimateHud;
+    else if (key == "sparkle_guide" && p.enabled && p.sparkleGuide.allowed) s.sparkleGuide = !s.sparkleGuide;
+    else if (key == "boss_focus" && p.enabled && p.bossFocus.allowed) s.bossFocus = !s.bossFocus;
+    else if (key == "prioritize_rare" && p.enabled && p.targetPriority.allowed) s.prioritizeRareDrops = !s.prioritizeRareDrops;
+    else if (key == "auto_deposit_jewels" && p.enabled && p.jewelDeposit.allowed) s.autoDepositJewels = !s.autoDepositJewels;
+    else if (key == "patrol_enabled" && p.enabled && p.patrol.allowed) s.patrolEnabled = !s.patrolEnabled;
+    s.preset = MUHelper::UltimatePreset::Custom;
+}
+
+void CMuHelperConfigWindow::OnHnmoAction(const Rml::String& key)
+{
+    auto& state = MUHelper::HnmoState();
+    const auto& p = state.Policy();
+    if (key == "go_town" && p.enabled && p.extrasTown.allowed)
+    {
+        state.SetOnTrip(true, "Town");
+    }
+    else if (key == "cycle_target_priority" && p.enabled && p.targetPriority.allowed)
+    {
+        state.CycleTargetPriority();
+    }
+    else if (key == "add_spot" && p.enabled && p.patrol.allowed)
+    {
+        const int x = Hero ? Hero->PositionX : 0;
+        const int y = Hero ? Hero->PositionY : 0;
+        state.AddPatrolSpot(gMapManager.WorldActive, x, y);
+    }
+    else if (key == "clear_spots" && p.enabled && p.patrol.allowed)
+    {
+        state.ClearPatrolSpots();
+    }
+    else if (key == "reset_stats")
+    {
+        state.ResetStats();
+    }
+    else if (key == "autopick_skills")
+    {
+        for (int i = 0; i < MAX_SKILLS; ++i)
+        {
+            if (CharacterAttribute && CharacterAttribute->Skill[i] > 0)
+            {
+                m_aiSelectedSkills[0] = CharacterAttribute->Skill[i];
+                UI::MuHelper::StagedConfig().aiSkill[0] = m_aiSelectedSkills[0];
+                break;
+            }
+        }
+    }
 }
 
 void CMuHelperConfigWindow::OnToggle(const Rml::String& key)
@@ -570,11 +664,55 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     c.RegisterArray<std::vector<MuHelperExtraItem>>();
     c.Bind("extra_items", &model.extraItems);
 
+    auto hnmo = c.RegisterStruct<MuHelperHnmoModel>();
+    hnmo.RegisterMember("tier_label", &MuHelperHnmoModel::tierLabel);
+    hnmo.RegisterMember("uap_section", &MuHelperHnmoModel::uapSection);
+    hnmo.RegisterMember("preset", &MuHelperHnmoModel::preset);
+    hnmo.RegisterMember("extras_town_allowed", &MuHelperHnmoModel::extrasTownAllowed);
+    hnmo.RegisterMember("mana_sd_allowed", &MuHelperHnmoModel::manaSdAllowed);
+    hnmo.RegisterMember("survival_allowed", &MuHelperHnmoModel::survivalAllowed);
+    hnmo.RegisterMember("presets_allowed", &MuHelperHnmoModel::presetsAllowed);
+    hnmo.RegisterMember("sparkle_allowed", &MuHelperHnmoModel::sparkleAllowed);
+    hnmo.RegisterMember("boss_allowed", &MuHelperHnmoModel::bossAllowed);
+    hnmo.RegisterMember("target_allowed", &MuHelperHnmoModel::targetAllowed);
+    hnmo.RegisterMember("jewel_allowed", &MuHelperHnmoModel::jewelAllowed);
+    hnmo.RegisterMember("patrol_allowed", &MuHelperHnmoModel::patrolAllowed);
+    hnmo.RegisterMember("return_bag_full", &MuHelperHnmoModel::returnBagFull);
+    hnmo.RegisterMember("return_out_potions", &MuHelperHnmoModel::returnOutPotions);
+    hnmo.RegisterMember("potions_to_buy", &MuHelperHnmoModel::potionsToBuy);
+    hnmo.RegisterMember("sell_junk", &MuHelperHnmoModel::sellJunk);
+    hnmo.RegisterMember("stop_after_minutes", &MuHelperHnmoModel::stopAfterMinutes);
+    hnmo.RegisterMember("alert_death", &MuHelperHnmoModel::alertDeath);
+    hnmo.RegisterMember("alert_bag_full", &MuHelperHnmoModel::alertBagFull);
+    hnmo.RegisterMember("use_mana", &MuHelperHnmoModel::useMana);
+    hnmo.RegisterMember("mana_threshold", &MuHelperHnmoModel::manaThreshold);
+    hnmo.RegisterMember("mana_to_buy", &MuHelperHnmoModel::manaToBuy);
+    hnmo.RegisterMember("use_sd", &MuHelperHnmoModel::useSd);
+    hnmo.RegisterMember("sd_threshold", &MuHelperHnmoModel::sdThreshold);
+    hnmo.RegisterMember("retreat_hp", &MuHelperHnmoModel::retreatHp);
+    hnmo.RegisterMember("auto_return_death", &MuHelperHnmoModel::autoReturnDeath);
+    hnmo.RegisterMember("show_hud", &MuHelperHnmoModel::showHud);
+    hnmo.RegisterMember("sparkle_guide", &MuHelperHnmoModel::sparkleGuide);
+    hnmo.RegisterMember("boss_focus", &MuHelperHnmoModel::bossFocus);
+    hnmo.RegisterMember("target_priority_label", &MuHelperHnmoModel::targetPriorityLabel);
+    hnmo.RegisterMember("prioritize_rare", &MuHelperHnmoModel::prioritizeRare);
+    hnmo.RegisterMember("auto_deposit_jewels", &MuHelperHnmoModel::autoDepositJewels);
+    hnmo.RegisterMember("patrol_enabled", &MuHelperHnmoModel::patrolEnabled);
+    hnmo.RegisterMember("patrol_idle_seconds", &MuHelperHnmoModel::patrolIdleSeconds);
+    hnmo.RegisterMember("stat_time", &MuHelperHnmoModel::statTime);
+    hnmo.RegisterMember("stat_kills", &MuHelperHnmoModel::statKills);
+    hnmo.RegisterMember("stat_exp", &MuHelperHnmoModel::statExp);
+    hnmo.RegisterMember("stat_zen", &MuHelperHnmoModel::statZen);
+    hnmo.RegisterMember("stat_trips", &MuHelperHnmoModel::statTrips);
+    c.Bind("hnmo", &model.hnmo);
+
     auto labels = c.RegisterStruct<MuHelperConfigLabels>();
     labels.RegisterMember("title", &MuHelperConfigLabels::title);
     labels.RegisterMember("tab_hunting", &MuHelperConfigLabels::tabHunting);
     labels.RegisterMember("tab_obtaining", &MuHelperConfigLabels::tabObtaining);
     labels.RegisterMember("tab_other", &MuHelperConfigLabels::tabOther);
+    labels.RegisterMember("tab_extras", &MuHelperConfigLabels::tabExtras);
+    labels.RegisterMember("tab_ultimate", &MuHelperConfigLabels::tabUltimate);
     labels.RegisterMember("range", &MuHelperConfigLabels::range);
     labels.RegisterMember("distance", &MuHelperConfigLabels::distance);
     labels.RegisterMember("basic_skill", &MuHelperConfigLabels::basicSkill);
@@ -615,6 +753,45 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     labels.RegisterMember("save", &MuHelperConfigLabels::save);
     labels.RegisterMember("init", &MuHelperConfigLabels::init);
     labels.RegisterMember("close_tip", &MuHelperConfigLabels::closeTip);
+    labels.RegisterMember("extras_bag_full", &MuHelperConfigLabels::extrasBagFull);
+    labels.RegisterMember("extras_out_potions", &MuHelperConfigLabels::extrasOutPotions);
+    labels.RegisterMember("extras_potions_buy", &MuHelperConfigLabels::extrasPotionsBuy);
+    labels.RegisterMember("extras_sell_junk", &MuHelperConfigLabels::extrasSellJunk);
+    labels.RegisterMember("trip_to_town", &MuHelperConfigLabels::tripToTown);
+    labels.RegisterMember("extras_stop_minutes", &MuHelperConfigLabels::extrasStopMinutes);
+    labels.RegisterMember("extras_alert_death", &MuHelperConfigLabels::extrasAlertDeath);
+    labels.RegisterMember("extras_alert_bag_full", &MuHelperConfigLabels::extrasAlertBagFull);
+    labels.RegisterMember("extras_hint", &MuHelperConfigLabels::extrasHint);
+    labels.RegisterMember("uap_survival", &MuHelperConfigLabels::uapSurvival);
+    labels.RegisterMember("uap_combat", &MuHelperConfigLabels::uapCombat);
+    labels.RegisterMember("uap_stats", &MuHelperConfigLabels::uapStats);
+    labels.RegisterMember("preset_balanced", &MuHelperConfigLabels::presetBalanced);
+    labels.RegisterMember("preset_afk", &MuHelperConfigLabels::presetAfk);
+    labels.RegisterMember("preset_boss", &MuHelperConfigLabels::presetBoss);
+    labels.RegisterMember("uap_use_mana", &MuHelperConfigLabels::uapUseMana);
+    labels.RegisterMember("uap_mana_pct", &MuHelperConfigLabels::uapManaPct);
+    labels.RegisterMember("uap_mana_buy", &MuHelperConfigLabels::uapManaBuy);
+    labels.RegisterMember("uap_use_sd", &MuHelperConfigLabels::uapUseSd);
+    labels.RegisterMember("uap_sd_pct", &MuHelperConfigLabels::uapSdPct);
+    labels.RegisterMember("uap_retreat_hp", &MuHelperConfigLabels::uapRetreatHp);
+    labels.RegisterMember("uap_auto_return", &MuHelperConfigLabels::uapAutoReturn);
+    labels.RegisterMember("uap_show_hud", &MuHelperConfigLabels::uapShowHud);
+    labels.RegisterMember("uap_sparkle", &MuHelperConfigLabels::uapSparkle);
+    labels.RegisterMember("uap_boss_focus", &MuHelperConfigLabels::uapBossFocus);
+    labels.RegisterMember("uap_target_priority", &MuHelperConfigLabels::uapTargetPriority);
+    labels.RegisterMember("uap_rare_drops", &MuHelperConfigLabels::uapRareDrops);
+    labels.RegisterMember("uap_deposit_jewels", &MuHelperConfigLabels::uapDepositJewels);
+    labels.RegisterMember("uap_patrol", &MuHelperConfigLabels::uapPatrol);
+    labels.RegisterMember("uap_patrol_idle", &MuHelperConfigLabels::uapPatrolIdle);
+    labels.RegisterMember("uap_add_spot", &MuHelperConfigLabels::uapAddSpot);
+    labels.RegisterMember("uap_clear_spots", &MuHelperConfigLabels::uapClearSpots);
+    labels.RegisterMember("stat_time", &MuHelperConfigLabels::statTime);
+    labels.RegisterMember("stat_kills", &MuHelperConfigLabels::statKills);
+    labels.RegisterMember("stat_exp", &MuHelperConfigLabels::statExp);
+    labels.RegisterMember("stat_zen", &MuHelperConfigLabels::statZen);
+    labels.RegisterMember("stat_trips", &MuHelperConfigLabels::statTrips);
+    labels.RegisterMember("uap_reset_stats", &MuHelperConfigLabels::uapResetStats);
+    labels.RegisterMember("uap_autopick", &MuHelperConfigLabels::uapAutopick);
     c.Bind("labels", &model.labels);
 
     c.BindEventCallback("muhelper_tab",
@@ -622,6 +799,34 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
         {
             if (args.size() == 1)
                 SelectTab(args[0].Get<int>(-1));
+        });
+    c.BindEventCallback("muhelper_hnmo_toggle",
+        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
+        {
+            if (args.size() == 1)
+                OnHnmoToggle(args[0].Get<Rml::String>());
+        });
+    c.BindEventCallback("muhelper_hnmo_section",
+        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
+        {
+            if (args.size() == 1)
+            {
+                const int sec = args[0].Get<int>(0);
+                if (sec >= 0 && sec <= 2)
+                    m_iUapSection = sec;
+            }
+        });
+    c.BindEventCallback("muhelper_hnmo_preset",
+        [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
+        {
+            if (args.size() == 1 && MUHelper::HnmoState().Policy().enabled && MUHelper::HnmoState().Policy().presetsStats.allowed)
+                MUHelper::HnmoState().ApplyPreset(static_cast<MUHelper::UltimatePreset>(args[0].Get<int>(0)));
+        });
+    c.BindEventCallback("muhelper_hnmo_action",
+        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
+        {
+            if (args.size() == 1)
+                OnHnmoAction(args[0].Get<Rml::String>());
         });
     c.BindEventCallback("muhelper_toggle",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
@@ -674,6 +879,8 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     l.tabHunting = Narrow(I18N::Game::Hunting);
     l.tabObtaining = Narrow(I18N::Game::Obtaining);
     l.tabOther = Narrow(I18N::Game::OtherSettings);
+    l.tabExtras = Tx("Extras", "Tuy chon them");
+    l.tabUltimate = "Ultimate";
     l.range = Narrow(I18N::Game::Range);
     l.distance = Narrow(I18N::Game::Distance);
     l.basicSkill = Narrow(I18N::Game::BasicSkill);
@@ -714,6 +921,45 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     l.save = Narrow(I18N::Game::SaveSetting);
     l.init = Narrow(I18N::Game::Initialization);
     l.closeTip = Narrow(I18N::Game::Close388);
+    l.extrasBagFull = Tx("Back to town when bag is full", "Ve thanh khi tui do day");
+    l.extrasOutPotions = Tx("Back to town when out of potions", "Ve thanh khi het binh mau");
+    l.extrasPotionsBuy = Tx("Healing potions to buy", "So binh mau can mua");
+    l.extrasSellJunk = Tx("Sell junk in town", "Ban do rac o thanh");
+    l.tripToTown = Tx("Trip to Town Now", "Ve thanh ngay");
+    l.extrasStopMinutes = Tx("Stop after (min, 0 = never)", "Tu dung sau (phut, 0 = tat)");
+    l.extrasAlertDeath = Tx("Alert when character dies", "Canh bao khi nhan vat chet");
+    l.extrasAlertBagFull = Tx("Alert when bag is full", "Canh bao khi tui do day");
+    l.extrasHint = Tx("Trips go to Lorencia potion seller and return.", "Chuyen ve thanh gap NPC ban mau o Lorencia roi quay lai.");
+    l.uapSurvival = Tx("Survival", "Sinh ton");
+    l.uapCombat = Tx("Combat", "Chien dau");
+    l.uapStats = Tx("Stats", "Thong ke");
+    l.presetBalanced = Tx("Balanced", "Can bang");
+    l.presetAfk = Tx("AFK Farm", "Cay AFK");
+    l.presetBoss = Tx("Boss Hunt", "San Boss");
+    l.uapUseMana = Tx("Auto-drink Mana Potion", "Tu uong binh Mana");
+    l.uapManaPct = Tx("Mana threshold MP <= (%)", "Uong Mana khi MP <= (%)");
+    l.uapManaBuy = Tx("Mana Potions to buy", "So binh Mana mua");
+    l.uapUseSd = Tx("Auto-drink SD Potion", "Tu uong binh SD");
+    l.uapSdPct = Tx("SD threshold SD <= (%)", "Uong SD khi SD <= (%)");
+    l.uapRetreatHp = Tx("Emergency retreat HP <= %", "Chay ve thanh HP <= %");
+    l.uapAutoReturn = Tx("Auto-return after death", "Tu quay lai sau khi chet");
+    l.uapShowHud = Tx("Show floating Ultimate HUD bar", "Hien thanh Ultimate noi");
+    l.uapSparkle = Tx("3D Sparkle Trail & Ring", "Vet sang 3D & Vong pham vi");
+    l.uapBossFocus = Tx("World Boss Sparkle Guide", "Dan duong Boss the gioi");
+    l.uapTargetPriority = Tx("Target priority", "Uu tien muc tieu");
+    l.uapRareDrops = Tx("Prioritize Rare Drops", "Uu tien nhat do hiem");
+    l.uapDepositJewels = Tx("Auto-deposit Jewels (F7)", "Tu gui Ngoc (F7)");
+    l.uapPatrol = Tx("Multi-spot patrol", "Tuan tra nhieu diem");
+    l.uapPatrolIdle = Tx("Switch spot idle (s)", "Doi diem sau (giay)");
+    l.uapAddSpot = Tx("+ Add Current Spot", "+ Luu vi tri hien tai");
+    l.uapClearSpots = Tx("Clear Spots", "Xoa diem");
+    l.statTime = Tx("Session time", "Thoi gian chay");
+    l.statKills = Tx("Kills", "Quai ha");
+    l.statExp = Tx("EXP gained", "EXP nhan duoc");
+    l.statZen = Tx("Zen gained", "Zen nhan duoc");
+    l.statTrips = Tx("Town trips", "So lan ve thanh");
+    l.uapResetStats = Tx("Reset Stats", "Dat lai thong ke");
+    l.uapAutopick = Tx("Auto-Pick Best Skills", "Tu chon Skill toi uu");
 }
 
 void CMuHelperConfigWindow::OnRmlBuilt()
@@ -830,4 +1076,62 @@ void CMuHelperConfigWindow::SyncRmlModel()
         m_bExtraItemsDirty = false;
         RebuildExtraItems();
     }
+
+    const auto& hnmoState = MUHelper::HnmoState();
+    const auto& pol = hnmoState.Policy();
+    const auto& hs = hnmoState.Settings();
+    const auto& st = hnmoState.Stats();
+
+    MuHelperHnmoModel hnmo;
+    hnmo.tierLabel = !pol.enabled
+        ? Tx("Disabled by server administrator", "Da tat boi quan tri vien")
+        : (pol.vipLevel >= 2
+            ? Tx("Tier: Higher VIP (All Unlocked)", "Hang: VIP Cao cap (Mo toan bo)")
+            : (pol.vipLevel >= 1
+                ? Tx("Tier: VIP (Extras open, Ultimate needs VIP 2+)", "Hang: VIP (Mo Extras, Ultimate can VIP 2+)")
+                : Tx("Tier: Free (Standard only)", "Hang: Mien phi (Co ban)")));
+    hnmo.uapSection = m_iUapSection;
+    hnmo.preset = static_cast<int>(hs.preset);
+    hnmo.extrasTownAllowed = pol.enabled && pol.extrasTown.allowed;
+    hnmo.manaSdAllowed = pol.enabled && pol.manaSdPotions.allowed;
+    hnmo.survivalAllowed = pol.enabled && pol.survival.allowed;
+    hnmo.presetsAllowed = pol.enabled && pol.presetsStats.allowed;
+    hnmo.sparkleAllowed = pol.enabled && pol.sparkleGuide.allowed;
+    hnmo.bossAllowed = pol.enabled && pol.bossFocus.allowed;
+    hnmo.targetAllowed = pol.enabled && pol.targetPriority.allowed;
+    hnmo.jewelAllowed = pol.enabled && pol.jewelDeposit.allowed;
+    hnmo.patrolAllowed = pol.enabled && pol.patrol.allowed;
+    hnmo.returnBagFull = hs.returnWhenBagFull;
+    hnmo.returnOutPotions = hs.returnWhenOutOfPotions;
+    hnmo.potionsToBuy = std::to_string(hs.potionsToBuy);
+    hnmo.sellJunk = hs.sellJunk;
+    hnmo.stopAfterMinutes = std::to_string(hs.stopAfterMinutes);
+    hnmo.alertDeath = hs.alertOnDeath;
+    hnmo.alertBagFull = hs.alertOnBagFull;
+    hnmo.useMana = hs.useManaPotion;
+    hnmo.manaThreshold = std::to_string(hs.manaThreshold);
+    hnmo.manaToBuy = std::to_string(hs.manaPotionsToBuy);
+    hnmo.useSd = hs.useSdPotion;
+    hnmo.sdThreshold = std::to_string(hs.sdThreshold);
+    hnmo.retreatHp = std::to_string(hs.retreatHpPercent);
+    hnmo.autoReturnDeath = hs.autoReturnAfterDeath;
+    hnmo.showHud = hs.showUltimateHud;
+    hnmo.sparkleGuide = hs.sparkleGuide;
+    hnmo.bossFocus = hs.bossFocus;
+    hnmo.targetPriorityLabel = hs.targetPriority == MUHelper::TargetPriority::AggroFirst
+        ? Tx("Aggro First", "Uu tien quai danh")
+        : (hs.targetPriority == MUHelper::TargetPriority::LowestHp
+            ? Tx("Lowest HP", "Quai it mau")
+            : Tx("Nearest", "Quai gan nhat"));
+    hnmo.prioritizeRare = hs.prioritizeRareDrops;
+    hnmo.autoDepositJewels = hs.autoDepositJewels;
+    hnmo.patrolEnabled = hs.patrolEnabled;
+    hnmo.patrolIdleSeconds = std::to_string(hs.patrolIdleSeconds);
+    hnmo.statTime = FormatDuration(st.elapsedMs);
+    hnmo.statKills = std::to_string(st.kills);
+    hnmo.statExp = std::to_string(st.expGained);
+    hnmo.statZen = std::to_string(st.zenGained);
+    hnmo.statTrips = std::to_string(st.townTrips);
+    model.hnmo = std::move(hnmo);
+    m_RmlView.MarkDirty("hnmo");
 }
