@@ -1,0 +1,21 @@
+#include "App/stdafx.h"
+
+#include <doctest.h>
+
+#include "RmlLayoutFixture.h"
+#include "UI/Hnmo/HnmoGroup2Windows.h"
+#include <RmlUi/Core/Element.h>
+
+TEST_CASE("V7 Group 2 shared RML documents load cleanly in legacy and modern themes [ui][v7]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    for (const char* theme : {"legacy", "modern"})
+    {
+        for (const char* docName : {"hnmo_onboarding", "hnmo_missions", "guide_window"})
+        {
+            auto* doc = fixture.Load(theme, docName);
+            REQUIRE(doc != nullptr);
+            CHECK(doc->GetElementById("panel") != nullptr);
+        }
+    }
+}

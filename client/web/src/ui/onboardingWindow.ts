@@ -59,7 +59,7 @@ interface OnboardingModel extends RmlModel {
   has_title: boolean; title: string; positioned: boolean; root_x: number; root_y: number;
   loading: boolean; running: boolean; can_skip_step: boolean;
   step_head: string; step_title: string; step_hint: string; where_text: string; width: string; count_text: string; reward_text: string;
-  status_text: string; steps_head: string; steps: StepLine[]; final_text: string;
+  status_text: string; steps_head: string; steps: StepLine[]; has_steps: boolean; final_text: string;
   owed_head: string; owed: OwedLine[]; has_owed: boolean;
   loading_label: string; claim_label: string; skip_label: string; skip_step_label: string; close_label: string;
   ob_claim: () => void; ob_skip: () => void; ob_skip_step: () => void; ob_close: () => void;
@@ -92,7 +92,7 @@ export class OnboardingWindow {
       has_title: true, title: 'New-player guide', positioned: false, root_x: 0, root_y: 0,
       loading: true, running: false, can_skip_step: false,
       step_head: '', step_title: '', step_hint: '', where_text: '', width: '0%', count_text: '', reward_text: '',
-      status_text: '', steps_head: '', steps: [], final_text: '', owed_head: '', owed: [], has_owed: false,
+      status_text: '', steps_head: '', steps: [], has_steps: false, final_text: '', owed_head: '', owed: [], has_owed: false,
       loading_label: '', claim_label: '', skip_label: '', skip_step_label: '', close_label: '',
       ob_claim: () => this.options.send('HnmoOnboardingAction', { Action: ACTION.ClaimRewards, Argument: '' }),
       ob_skip: () => { void this.skipGuide(); },
@@ -343,6 +343,7 @@ export class OnboardingWindow {
       current: s.id === current?.id,
       line: `${s.done ? (s.skipped ? '–' : '✓') : s.id === current?.id ? '▸' : '·'} ${this.stepTitle(s)}${s.optional ? ` (${tr('optional')})` : ''}`,
     })) : [];
+    m.has_steps = m.steps.length > 0;
     const final = this.reward(state.final);
     m.final_text = showSteps && final ? `${tr('When every step is done')}: ${final.replace(`${tr('Reward')}: `, '')}` : '';
     m.owed = state.owed.map((o) => {

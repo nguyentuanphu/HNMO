@@ -86,7 +86,7 @@
 		<span class="ob-sub" data-if="has_owed">{{owed_head}}</span>
 		<span class="ob-line" data-for="o : owed" data-no-i18n="">{{o.line}}</span>
 		<div class="ob-buttons" data-if="has_owed"><div class="btn ob-btn claim ob-claim" data-event-click="ob_claim">{{claim_label}}</div></div>
-		<span class="ob-sub" data-if="steps.length > 0">{{steps_head}}</span>
+		<span class="ob-sub" data-if="has_steps">{{steps_head}}</span>
 		<span class="ob-step" data-for="s : steps" data-class-done="s.done" data-class-current="s.current" data-attr-data-step="s.id" data-no-i18n="">{{s.line}}</span>
 		<span class="ob-reward" data-if="final_text != ''">{{final_text}}</span>
 	</div>

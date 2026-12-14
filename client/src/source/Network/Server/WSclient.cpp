@@ -131,6 +131,7 @@ using namespace mu::ui::window;
 
 #include "MUHelper/MuHelper.h"
 #include "MUHelper/MuHelperHnmoState.h"
+#include "UI/Hnmo/HnmoGroup2Windows.h"
 #include "Network/Server/ServerListManager.h"
 #include "Network/Server/ServerMessageTexts.h"
 #include "Network/Server/GuildRelationshipRequest.h"
@@ -13988,6 +13989,14 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         else if (!bIsC1C3 && subcode == 0x57)
         {
             MUHelper::HnmoState().HandlePolicyPacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x09)
+        {
+            mu::ui::hnmo::CHnmoMissionsWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x0F)
+        {
+            mu::ui::hnmo::CHnmoOnboardingWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
         }
         else if (!bIsC1C3 &&
                  GameLogic::SeasonNine::Features::ClassifyF5(ReceiveBuffer, static_cast<std::size_t>(Size)) !=
