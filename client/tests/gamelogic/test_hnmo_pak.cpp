@@ -1,4 +1,4 @@
-#include <catch2/catch_test_macros.hpp>
+#include "doctest.h"
 
 #include "Data/SeasonData/HnmoPak.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
@@ -67,7 +67,7 @@ std::string Base64Encode(const std::vector<uint8_t>& data)
 }
 } // namespace
 
-TEST_CASE("HnmoPak verifies Ed25519 signature, selects S9 overlay, and rejects tampered packs", "[c3][pak]")
+TEST_CASE("HnmoPak verifies Ed25519 signature, selects S9 overlay, and rejects tampered packs")
 {
     EVP_PKEY_CTX* kctx = EVP_PKEY_CTX_new_id(EVP_PKEY_ED25519, nullptr);
     REQUIRE(kctx != nullptr);
