@@ -111,6 +111,6 @@ body:has(#accountDashboard.authenticated) main { max-width: 1100px; }
 #accountMoreSections button { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 600px) {
   body:has(#accountDashboard.authenticated:not([hidden])) .website-back-home {
-    bottom: calc(82px + env(safe-area-inset-bottom));
+    display: none;
   }
 }

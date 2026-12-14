@@ -1,6 +1,7 @@
 // The web client: log in through the relay and play on the HNMO server. Left-click walks, right-drag turns the camera, the wheel zooms.
 
 import { SpeechBalloons } from './game/speechBalloons.js';
+import { getMissingAssetCount, getMissingAssets, type MissingAssetEntry } from './render/missingAssets.js';
 import { setHostTimeZone } from './hostTimeZone.js';
 import { availableLanguages, currentLanguage, initLanguage, onLanguageChange, savedLanguage, setLanguage, translate, type Language } from './i18n.js';
 import { applyGameName, loadGameName } from './gameName.js';
@@ -380,6 +381,10 @@ declare global {
   interface Window {
     __game: GameState;
     __viewerReady?: boolean;
+    __viewer?: {
+      readonly missingAssetCount: number;
+      readonly missingAssets: readonly MissingAssetEntry[];
+    };
   }
 }
 
@@ -1264,6 +1269,14 @@ async function chooseCharacter(connection: Connection): Promise<CharacterListEnt
       const deleting = new Promise<{ delete: string }>((resolve) => { deleteRequested = (name) => resolve({ delete: name }); });
       const deleteRow = document.createElement('div');
       deleteRow.className = 'buttons character-actions';
+      const connectButton = document.createElement('button');
+      connectButton.type = 'button';
+      connectButton.id = 'connectCharacter';
+      connectButton.className = 'primary';
+      connectButton.textContent = currentLanguage() === 'vi' ? 'Vào game' : 'Connect';
+      connectButton.addEventListener('click', () => {
+        ui.characters.querySelector<HTMLButtonElement>('button.choice.selected')?.click();
+      });
       const deleteButton = document.createElement('button');
       deleteButton.type = 'button';
       deleteButton.id = 'deleteCharacter';
@@ -1273,11 +1286,15 @@ async function chooseCharacter(connection: Connection): Promise<CharacterListEnt
         const target = characters.find((c) => c.slot === slot);
         if (target) deleteRequested(target.name);
       });
-      const refreshDelete = () => { deleteButton.disabled = !ui.characters.querySelector('button.choice.selected'); };
+      const refreshDelete = () => {
+        const hasSelected = !!ui.characters.querySelector('button.choice.selected');
+        connectButton.disabled = !hasSelected;
+        deleteButton.disabled = !hasSelected;
+      };
       refreshDelete();
       const deleteWatch = new MutationObserver(refreshDelete);
       deleteWatch.observe(ui.characters, { subtree: true, attributes: true, attributeFilter: ['class'] });
-      deleteRow.append(deleteButton);
+      deleteRow.append(connectButton, deleteButton);
       ui.characters.append(deleteRow);
       const pickedSlot = stage?.selectedSlot ?? null;
       if (pickedSlot !== null) characterButton(pickedSlot)?.classList.add('selected');
@@ -4129,6 +4146,10 @@ function startGame(play: () => Promise<void>): void {
     document.body.classList.add('ready');
     ui.hud.hidden = false;
     window.__viewerReady = true;
+    window.__viewer = {
+      get missingAssetCount() { return getMissingAssetCount(); },
+      get missingAssets() { return getMissingAssets(); },
+    };
   }).catch((error) => {
     deferBackgroundPrepare(false);
     worldMeter?.dispose();

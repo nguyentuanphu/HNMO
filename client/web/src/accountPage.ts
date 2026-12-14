@@ -1,6 +1,7 @@
 import { enterGame, hasWebsiteSession, installSessionTransport, signInWebsite, signOutWebsite } from './websiteSession.js';
 import { getHostTimeZone } from './hostTimeZone.js';
 import { communityLinks, gameName, loadGameName } from './gameName.js';
+import { mapName } from './mapNames.js';
 import { accountSections, onAccountSectionsChanged, registerAccountSection, type AccountSectionContext } from './accountSections.js';
 import { accountPageTexts, type AccountTextKey } from './accountPageTexts.js';
 import { mountAccountPasswordForm } from './accountPassword.js';
@@ -186,7 +187,7 @@ function renderOverview(): void {
   characters.tabIndex = -1;
   root.append(quick, characters);
   root.append(snapshot.characters.length ? table([t('character'), t('className'), t('level'), t('resetCount'), t('map'), t('status')],
-    snapshot.characters.map(c => [c.name, (language === 'vi' ? c.classNameVi || c.className : c.className) || t('unknown'), String(c.level), String(c.resets), c.map === null ? t('unknown') : String(c.map), t(c.online === true ? 'online' : c.online === false ? 'offline' : 'presenceUnknown')])) : node('p', t('noCharacters')));
+    snapshot.characters.map(c => [c.name, (language === 'vi' ? c.classNameVi || c.className : c.className) || t('unknown'), String(c.level), String(c.resets), c.map === null ? t('unknown') : mapName(c.map), t(c.online === true ? 'online' : c.online === false ? 'offline' : 'presenceUnknown')])) : node('p', t('noCharacters')));
   const vipLabel = snapshot.vipLevel > 0
     ? ((language === 'vi' ? snapshot.vipNameVi : snapshot.vipNameEn) || `VIP ${snapshot.vipLevel}`)
     : (language === 'vi' ? 'Không' : 'None');

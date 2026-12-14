@@ -756,6 +756,25 @@ async Task<bool> TryServeWebDataAsync(HttpContext context, string path)
 
 // Which seasons' data this folder has: the website and the server list show a Season 9 world as playable
 // only with its pack (without one it would show the base game's looks).
+var dataManifestJson = new Lazy<string>(() =>
+{
+    var list = new List<string>(gameFiles.ListRelativePaths());
+    if (s9Files is not null)
+    {
+        foreach (var entry in s9Files.ListRelativePaths())
+        {
+            list.Add("s9/" + entry);
+        }
+    }
+
+    return System.Text.Json.JsonSerializer.Serialize(new { files = list });
+});
+app.MapGet("/data/manifest.json", (HttpContext context) =>
+{
+    context.Response.ContentType = "application/json; charset=utf-8";
+    context.Response.Headers.CacheControl = "public, max-age=300";
+    return Results.Text(dataManifestJson.Value, "application/json; charset=utf-8");
+});
 app.MapGet("/data/seasons.json", (HttpContext context) =>
 {
     // Never kept: the page asks again while the server choice or the Arena window is open, and a kept answer would send
