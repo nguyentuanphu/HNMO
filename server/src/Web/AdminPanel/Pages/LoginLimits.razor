@@ -66,7 +66,7 @@
                 <input id="exc-note" class="form-control form-control-sm" placeholder="@L("Gaming cafe", "Quán net")" @bind="this._newExceptionNote" />
             </div>
             <div class="col-md-2">
-                <button type="button" class="btn btn-sm btn-outline-primary w-100" id="exc-add" @onclick="this.AddException">
+                <button type="button" class="btn btn-sm btn-outline-primary w-100" id="exc-add" title="@L("Add an IP exception", "Thêm ngoại lệ IP")" @onclick="this.AddException">
                     @L("Add", "Thêm")
                 </button>
             </div>
@@ -97,7 +97,7 @@
                             <td>@(exc.Limit == 0 ? L("Unlimited", "Không giới hạn") : exc.Limit.ToString())</td>
                             <td>@exc.Note</td>
                             <td class="text-end">
-                                <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => this.RemoveException(index)">
+                                <button type="button" class="btn btn-sm btn-outline-danger" title="@L("Remove this IP exception", "Xoá ngoại lệ IP này")" @onclick="() => this.RemoveException(index)">
                                     @L("Remove", "Xoá")
                                 </button>
                             </td>
@@ -109,6 +109,6 @@
     </div>
 </section>
 
-<button type="button" class="btn btn-primary" id="login-limits-save" @onclick="this.Save">
+<button type="button" class="btn btn-primary" id="login-limits-save" title="@L("Save unified login limit settings", "Lưu cài đặt giới hạn đăng nhập")" @onclick="this.Save">
     @L("Save login limits", "Lưu giới hạn đăng nhập")
 </button>
