@@ -24839,6 +24839,67 @@ function sampleLight(light, x, y, out) {
   return out.setRGB(light[i], light[i + 1], light[i + 2]);
 }
 
+// src/mapNames.ts
+var MAP_NAMES = {
+  0: "Lorencia",
+  1: "Dungeon",
+  2: "Devias",
+  3: "Noria",
+  4: "Lost Tower",
+  6: "Arena",
+  7: "Atlans",
+  8: "Tarkan",
+  9: "Devil Square",
+  10: "Icarus",
+  11: "Blood Castle",
+  18: "Chaos Castle",
+  24: "Kalima",
+  30: "Valley of Loren",
+  31: "Land of Trials",
+  36: "Lost Kalima",
+  33: "Aida",
+  34: "Crywolf Fortress",
+  37: "Kanturu",
+  38: "Kanturu Relics",
+  39: "Kanturu Refinery Tower",
+  40: "Silent Map",
+  41: "Barracks of Balgass",
+  42: "Balgass Refuge",
+  45: "Illusion Temple",
+  51: "Elveland",
+  56: "Swamp of Calmness",
+  57: "Raklion",
+  58: "Raklion Hatchery",
+  62: "Santa Village",
+  63: "Vulcanus",
+  64: "Duel Arena",
+  65: "Doppelganger",
+  69: "Imperial Guardian",
+  79: "Loren Market",
+  80: "Karutan 1",
+  81: "Karutan 2",
+  91: "Acheron",
+  95: "Debenter",
+  98: "Illusion Temple League",
+  100: "Uruk Mountain",
+  102: "Tormented Square"
+};
+var KNOWN_MAPS = Object.keys(MAP_NAMES).map(Number);
+var EVENT_MAP_NAMES = [
+  { maps: [12, 13, 14, 15, 16, 17, 52], name: "Blood Castle" },
+  { maps: [19, 20, 21, 22, 23, 53], name: "Chaos Castle" },
+  { maps: [32], name: "Devil Square" },
+  { maps: [45, 46, 47, 48, 49, 50], name: "Illusion Temple" },
+  { maps: [65, 66, 67, 68], name: "Doppelganger" },
+  { maps: [69, 70, 71, 72], name: "Varka" },
+  { maps: [25, 26, 27, 28, 29], name: "Kalima" },
+  { maps: [92], name: "Acheron" },
+  { maps: [96], name: "Debenter" },
+  { maps: [97], name: "Chaos Castle Survival" },
+  { maps: [99], name: "Illusion Temple League" },
+  { maps: [101], name: "Uruk Mountain" }
+];
+
 // src/world.ts
 var INDOOR_FADES = {
   0: { types: [125, 126], indoors: (tile) => tile === 4 },
@@ -25032,65 +25093,6 @@ var SHARED_FOLDERS = [
 function filesFolder(mapNumber) {
   return SHARED_FOLDERS.find((entry) => entry.maps.includes(mapNumber))?.folder ?? mapNumber + 1;
 }
-var MAP_NAMES = {
-  0: "Lorencia",
-  1: "Dungeon",
-  2: "Devias",
-  3: "Noria",
-  4: "Lost Tower",
-  6: "Arena",
-  7: "Atlans",
-  8: "Tarkan",
-  9: "Devil Square",
-  10: "Icarus",
-  11: "Blood Castle",
-  18: "Chaos Castle",
-  24: "Kalima",
-  30: "Valley of Loren",
-  31: "Land of Trials",
-  36: "Lost Kalima",
-  33: "Aida",
-  34: "Crywolf Fortress",
-  37: "Kanturu",
-  38: "Kanturu Relics",
-  39: "Kanturu Refinery Tower",
-  40: "Silent Map",
-  41: "Barracks of Balgass",
-  42: "Balgass Refuge",
-  45: "Illusion Temple",
-  51: "Elveland",
-  56: "Swamp of Calmness",
-  57: "Raklion",
-  58: "Raklion Hatchery",
-  62: "Santa Village",
-  63: "Vulcanus",
-  64: "Duel Arena",
-  65: "Doppelganger",
-  69: "Imperial Guardian",
-  79: "Loren Market",
-  80: "Karutan 1",
-  81: "Karutan 2",
-  91: "Acheron",
-  95: "Debenter",
-  98: "Illusion Temple League",
-  100: "Uruk Mountain",
-  102: "Tormented Square"
-};
-var KNOWN_MAPS = Object.keys(MAP_NAMES).map(Number);
-var EVENT_MAP_NAMES = [
-  { maps: [12, 13, 14, 15, 16, 17, 52], name: "Blood Castle" },
-  { maps: [19, 20, 21, 22, 23, 53], name: "Chaos Castle" },
-  { maps: [32], name: "Devil Square" },
-  { maps: [45, 46, 47, 48, 49, 50], name: "Illusion Temple" },
-  { maps: [65, 66, 67, 68], name: "Doppelganger" },
-  { maps: [69, 70, 71, 72], name: "Varka" },
-  { maps: [25, 26, 27, 28, 29], name: "Kalima" },
-  { maps: [92], name: "Acheron" },
-  { maps: [96], name: "Debenter" },
-  { maps: [97], name: "Chaos Castle Survival" },
-  { maps: [99], name: "Illusion Temple League" },
-  { maps: [101], name: "Uruk Mountain" }
-];
 var ALL_MAP_NUMBERS = [
   .../* @__PURE__ */ new Set([
     ...KNOWN_MAPS,

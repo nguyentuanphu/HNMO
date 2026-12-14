@@ -1,5 +1,8 @@
 import { currentLanguage, onLanguageChange } from './i18n.js';
+import { loadGameName } from './gameName.js';
 import { getHostTimeZone } from './hostTimeZone.js';
+
+void loadGameName();
 
 const titles = { field: ['Field', 'Bản đồ thường'], duel: ['Duel', 'Đấu tay đôi'], arena: ['Arena', 'Đấu trường'], siege: ['Siege', 'Công thành'] } as const;
 type Mode = keyof typeof titles;
