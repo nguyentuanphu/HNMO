@@ -812,7 +812,6 @@ bool OpenTerrainHeight(wchar_t* filename)
     wcscat_s(FileName, L"OZB");
     wcscpy_s(FileName, Data::SeasonData::Resolve(FileName).c_str());
 
-    FILE* fp;
     FILE* fp = Data::SeasonData::OpenReadPakOrDisk(FileName);
     errno_t err = (fp != nullptr) ? 0 : ENOENT;
     if (err != 0 || fp == NULL)
