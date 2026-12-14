@@ -408,6 +408,7 @@
   * [C2 F5 68 - HnmoMatchingState (by server)](C2-F5-68-HnmoMatchingState_by-server.md)
   * [C2 F5 69 - HnmoMatchingNotice (by server)](C2-F5-69-HnmoMatchingNotice_by-server.md)
   * [C2 F5 6B - HnmoStoreSearchResult (by server)](C2-F5-6B-HnmoStoreSearchResult_by-server.md)
+  * [C2 F5 6D - HnmoMuRummyState (by server)](C2-F5-6D-HnmoMuRummyState_by-server.md)
   * [C1 F6 00 - QuestEventLimitResult (by server)](C1-F6-00-QuestEventLimitResult_by-server.md)
   * [C1 F6 03 - QuestEventResponse (by server)](C1-F6-03-QuestEventResponse_by-server.md)
   * [C1 F6 04 - QuestStartedByItem (by server)](C1-F6-04-QuestStartedByItem_by-server.md)

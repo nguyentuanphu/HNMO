@@ -1,10 +1,13 @@
 #pragma once
 
+#include "GameLogic/SeasonNine/S9ServerFeatures.h"
 #include "UI/Core/WindowObject.h"
 #include "UI/RmlBridge/RmlStackingOrder.h"
 #include "UI/RmlBridge/RmlThemedView.h"
 #include "UI/Windows/EventInventoryRmlModel.h"
 
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -34,6 +37,7 @@ public:
 
     void OpenningProcess();
     void ClosingProcess();
+    bool HandlePacket(const std::uint8_t* data, std::size_t size);
 
 private:
     void BuildRmlUi();
@@ -45,7 +49,13 @@ private:
         [this](Rml::DataModelConstructor& c, EventInventoryRmlModel& model) { BindRmlModel(c, model); },
         {{"Data/Interface/RmlUi/event_inventory.rml"}}};
     bool m_PendingClose = false;
+    bool m_HasState = false;
+    bool m_InFlight = false;
+    std::int64_t m_RequestStartedMs = 0;
+    GameLogic::SeasonNine::Features::MuRummyState m_State;
     std::vector<int> m_SelectedSlots;
-    std::string m_PendingCommand;
+    std::string m_PendingAction;
+    std::vector<int> m_PendingSlots;
+    std::optional<int> m_PendingRev;
 };
 } // namespace mu::ui::window

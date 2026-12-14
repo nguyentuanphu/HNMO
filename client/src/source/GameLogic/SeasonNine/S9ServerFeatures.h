@@ -36,6 +36,7 @@ enum class F5Packet
     MatchingState,
     MatchingNotice,
     StoreSearchResult,
+    MuRummyState,
 };
 
 /// Tells which feature packet this is (C2 F5 62/64/66/68/69/6B). F5 62 is the skill cooldown snapshot when its
@@ -292,6 +293,43 @@ struct StoreSearchResult
 };
 
 bool ParseStoreSearchResult(std::string_view json, StoreSearchResult& out);
+
+// ---------------------------------------------------------------------------------------------------------------
+// MU Rummy (C1 F5 6C -> C2 F5 6D)
+
+struct MuRummyCard
+{
+    int color = 0;  // 1=Red, 2=Blue, 3=Yellow
+    int number = 0; // 1..8
+};
+
+struct MuRummyState
+{
+    std::string action;
+    bool ok = false;
+    bool enabled = true;
+    std::string error;
+    std::string message;
+    int pieces = 0;
+    int requiredPieces = 24;
+    int decks = 0;
+    bool active = false;
+    int rev = 0;
+    int score = 0;
+    int deckLeft = 0;
+    int rewardScoreFirst = 250;
+    int rewardScoreSecond = 400;
+    std::vector<MuRummyCard> hand;
+    std::string reward;
+};
+
+/// C1 <len> F5 6C <json>.
+std::vector<std::uint8_t> BuildMuRummyCommandPacket(
+    std::string_view action,
+    const std::vector<int>& slots = {},
+    std::optional<int> rev = std::nullopt);
+
+bool ParseMuRummyState(std::string_view json, MuRummyState& out);
 
 // ---------------------------------------------------------------------------------------------------------------
 // Window menu (U)
