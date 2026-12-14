@@ -115,7 +115,9 @@ public sealed class AntiCheatPlugIn :
                 OverLimitMode = cfg.IpLimitLogOnly ? "log" : "block",
             };
 
+        var machineId = (player as IHasClientMachineId)?.ClientMachineId?.Trim();
         var concurrentOthers = 0;
+        var concurrentSamePc = 0;
         await player.GameContext.ForEachPlayerAsync(other =>
         {
             if (!ReferenceEquals(other, player)
@@ -123,21 +125,30 @@ public sealed class AntiCheatPlugIn :
                 && other.PlayerState.CurrentState != PlayerState.Initial
                 && other.PlayerState.CurrentState != PlayerState.LoginScreen
                 && other.PlayerState.CurrentState != PlayerState.Disconnected
-                && other.PlayerState.CurrentState != PlayerState.Finished
-                && string.Equals(AntiCheatEngine.NormalizeIp((other as IHasIpAddress)?.IpAddress), ip, StringComparison.Ordinal))
+                && other.PlayerState.CurrentState != PlayerState.Finished)
             {
-                concurrentOthers++;
+                if (string.Equals(AntiCheatEngine.NormalizeIp((other as IHasIpAddress)?.IpAddress), ip, StringComparison.Ordinal))
+                {
+                    concurrentOthers++;
+                }
+
+                if (!string.IsNullOrWhiteSpace(machineId)
+                    && string.Equals((other as IHasClientMachineId)?.ClientMachineId?.Trim(), machineId, StringComparison.OrdinalIgnoreCase))
+                {
+                    concurrentSamePc++;
+                }
             }
 
             return Task.CompletedTask;
         }).ConfigureAwait(false);
 
-        var decision = LoginLimitsStore.Evaluate(loginLimits, ip, machineId: null, concurrentOthers);
+        var decision = LoginLimitsStore.Evaluate(loginLimits, ip, machineId, concurrentOthers, concurrentSamePc);
         if (!decision.Exceeded)
         {
             return;
         }
 
+        var isPcLimit = decision.ReasonEn.Contains("PC", StringComparison.OrdinalIgnoreCase);
         this.GetStore(cfg).Append(
             new AntiCheatViolationEntry
             {
@@ -145,8 +156,10 @@ public sealed class AntiCheatPlugIn :
                 Account = player.Account?.LoginName ?? string.Empty,
                 Character = string.Empty,
                 IpAddress = ip,
-                ViolationType = "IpLimit",
-                Details = $"Concurrent sessions ({concurrentOthers + 1}) exceeded limit ({decision.EffectiveLimit}).",
+                ViolationType = isPcLimit ? "PcLimit" : "IpLimit",
+                Details = isPcLimit
+                    ? $"Concurrent PC sessions ({concurrentSamePc + 1}) exceeded limit ({decision.EffectiveLimit})."
+                    : $"Concurrent sessions ({concurrentOthers + 1}) exceeded limit ({decision.EffectiveLimit}).",
                 ActionTaken = decision.Allowed ? AntiCheatEngine.LoggedOnlyAction : "Disconnected",
             },
             cfg.MaxAuditEntries);
@@ -179,17 +192,60 @@ public sealed class AntiCheatPlugIn :
 
         double? elapsedMs = null;
         (bool IsViolation, string ViolationType, string Reason, bool OverThreshold) eval;
+        (bool IsFlagged, string Reason) botEval = default;
+        var shouldLogBotFlag = false;
         var strikeCount = 0;
         lock (tracker.Lock)
         {
             if (tracker.LastAttackTimestamp != 0)
             {
                 elapsedMs = this._timeProvider.GetElapsedTime(tracker.LastAttackTimestamp, nowTimestamp).TotalMilliseconds;
+                tracker.RecentIntervalsMs.Add(elapsedMs.Value);
+                var maxKeep = Math.Max(4, cfg.BotLikeSampleWindow);
+                while (tracker.RecentIntervalsMs.Count > maxKeep)
+                {
+                    tracker.RecentIntervalsMs.RemoveAt(0);
+                }
             }
 
             tracker.LastAttackTimestamp = nowTimestamp;
             eval = AntiCheatEngine.EvaluateAttack(cfg, elapsedMs, attackSpeed, agility, tracker.StrikesUtc, nowUtc);
             strikeCount = tracker.StrikesUtc.Count;
+
+            if (!eval.IsViolation)
+            {
+                botEval = AntiCheatEngine.EvaluateBotLikeCadence(cfg, tracker.RecentIntervalsMs);
+                if (botEval.IsFlagged
+                    && (tracker.LastBotLikeFlagUtc is null
+                        || (nowUtc - tracker.LastBotLikeFlagUtc.Value).TotalMinutes >= Math.Max(1, cfg.BotLikeCooldownMinutes)))
+                {
+                    tracker.LastBotLikeFlagUtc = nowUtc;
+                    shouldLogBotFlag = true;
+                }
+            }
+        }
+
+        if (shouldLogBotFlag)
+        {
+            var character = player.SelectedCharacter?.Name ?? string.Empty;
+            var account = player.Account?.LoginName ?? string.Empty;
+            this.GetStore(cfg).Append(
+                new AntiCheatViolationEntry
+                {
+                    OccurredAtUtc = nowUtc,
+                    Account = account,
+                    Character = character,
+                    IpAddress = AntiCheatEngine.NormalizeIp((player as IHasIpAddress)?.IpAddress),
+                    ViolationType = "BotLikePlay",
+                    Details = botEval.Reason ?? string.Empty,
+                    ActionTaken = AntiCheatEngine.LoggedOnlyAction,
+                },
+                cfg.MaxAuditEntries);
+            ActivityLog.ActivityLogPlugIn.Get(player.GameContext)?.RecordAntiCheat(player, "BotLikePlay", $"{botEval.Reason} Flag-only, not disconnected.");
+            await NotifyGameMastersAsync(
+                player.GameContext,
+                $"[Anti-cheat] {character} ({account}): flagged for bot-like play (logged only, not disconnected).",
+                $"[Chống gian lận] {character} ({account}): có dấu hiệu chơi như bot (chỉ ghi lại, không ngắt kết nối).").ConfigureAwait(false);
         }
 
         if (!eval.IsViolation)
@@ -260,5 +316,9 @@ public sealed class AntiCheatPlugIn :
         public long LastAttackTimestamp { get; set; }
 
         public List<DateTime> StrikesUtc { get; } = [];
+
+        public List<double> RecentIntervalsMs { get; } = [];
+
+        public DateTime? LastBotLikeFlagUtc { get; set; }
     }
 }

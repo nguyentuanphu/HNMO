@@ -1999,9 +1999,22 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   resumeStep('characters');
   // A logout the server answers, or a ban notice, closes the connection on purpose: no reconnect after it.
   let closedByServer = false;
+  let kickMessage: string | null = null;
   connection.onPacket((bytes) => {
     if ((bytes[0] === 0xc1 || bytes[0] === 0xc3) && bytes[2] === 0xf1 && bytes[3] === 0x02) closedByServer = true; // LogoutResponse
     if (bytes[0] === 0xc2 && bytes[3] === 0xf5 && bytes[4] === 0x29) closedByServer = true; // HnmoBanNotice
+    if (bytes[0] === 0xc2 && bytes[3] === 0xf5 && bytes[4] === 0x2b) {
+      closedByServer = true; // HnmoKickNotice: never auto-reconnect after host kick
+      clearResumePlan();
+      const isVi = currentLanguage() === 'vi';
+      kickMessage = isVi ? 'Bạn đã bị chủ máy chủ ngắt kết nối.' : 'You were disconnected by the host.';
+      try {
+        const parsed = read<{ Json: string }>('ServerToClient', 'HnmoKickNotice', bytes);
+        const data = JSON.parse(parsed.Json) as { reasonEn?: string; reasonVi?: string };
+        const msg = isVi ? data.reasonVi : data.reasonEn;
+        if (msg && msg.trim()) kickMessage = msg.trim();
+      } catch { /* keep default bilingual kick message */ }
+    }
   });
   // Automatic error reports (autoErrors.ts) go to the server's owner through this connection from now on.
   const scope = await autoErrorScope(address.host, address.port, settings.username);
@@ -2047,7 +2060,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       startReconnect({ ...comeBack, attempt: 0, lostAt: Date.now() });
       return;
     }
-    setStatus('Disconnected from the server.', 1);
+    setStatus(kickMessage ?? 'Disconnected from the server.', 1);
     document.getElementById('hnmoDisconnectBar')?.remove();
     const bar = document.createElement('div');
     bar.id = 'hnmoDisconnectBar';
@@ -2058,7 +2071,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       color: '#f3e2bd', font: '600 13px system-ui, sans-serif',
     });
     const label = document.createElement('span');
-    label.textContent = currentLanguage() === 'vi' ? 'Mất kết nối máy chủ.' : 'Disconnected from the server.';
+    label.textContent = kickMessage ?? (currentLanguage() === 'vi' ? 'Mất kết nối máy chủ.' : 'Disconnected from the server.');
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.textContent = currentLanguage() === 'vi' ? 'Kết nối lại' : 'Reconnect';

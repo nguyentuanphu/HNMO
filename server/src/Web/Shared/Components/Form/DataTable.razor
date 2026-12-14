@@ -34,9 +34,16 @@
     <tbody>
         @if (this._items != null)
         {
-            @foreach (var item in this._items)
+            @if (this._items.Count == 0 && this.EmptyTemplate != null)
             {
-                <tr>@ItemTemplate(item)</tr>
+                <tr>@this.EmptyTemplate</tr>
+            }
+            else
+            {
+                @foreach (var item in this._items)
+                {
+                    <tr>@ItemTemplate(item)</tr>
+                }
             }
         }
         else if (this._isLoading)
@@ -78,6 +85,12 @@
     /// </summary>
     [Parameter]
     public RenderFragment<TItem> ItemTemplate { get; set; } = null!;
+
+    /// <summary>
+    /// Gets or sets the template shown when the table has zero items.
+    /// </summary>
+    [Parameter]
+    public RenderFragment? EmptyTemplate { get; set; }
 
     /// <summary>
     /// Gets or sets the table footer template.

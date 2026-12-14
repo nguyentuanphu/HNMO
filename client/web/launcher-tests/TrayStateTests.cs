@@ -75,4 +75,27 @@ public class TrayStateTests
         Assert.That(HostRestartCountdown.NoticeMinutesFor(10), Is.EqualTo(new[] { 10, 5, 1, 0 }));
         Assert.That(HostRestartCountdown.NoticeMinutesFor(5), Is.EqualTo(new[] { 5, 1, 0 }));
     }
+
+    [Test]
+    public void TrayMenuHasNoControlPageItemAndKeepsCoreItems()
+    {
+        var en = CultureInfo.InvariantCulture;
+        var vi = CultureInfo.GetCultureInfo("vi");
+
+        var menuLabelsEn = TrayState.ContextMenuActions.Select(a => TrayState.ActionLabel(a, en)).ToList();
+        var menuLabelsVi = TrayState.ContextMenuActions.Select(a => TrayState.ActionLabel(a, vi)).ToList();
+        var formLabelsEn = TrayState.ControlWindowActions.Select(a => TrayState.ActionLabel(a, en)).ToList();
+        var formLabelsVi = TrayState.ControlWindowActions.Select(a => TrayState.ActionLabel(a, vi)).ToList();
+
+        Assert.That(menuLabelsEn, Does.Not.Contain("Open the control page"));
+        Assert.That(menuLabelsVi, Does.Not.Contain("Mở trang điều khiển"));
+        Assert.That(formLabelsEn, Does.Not.Contain("Open the control page"));
+        Assert.That(formLabelsVi, Does.Not.Contain("Mở trang điều khiển"));
+
+        Assert.That(menuLabelsEn, Does.Contain("Open the game"));
+        Assert.That(menuLabelsEn, Does.Contain("Open the admin panel"));
+        Assert.That(menuLabelsEn, Does.Contain("Show the log"));
+        Assert.That(menuLabelsEn, Does.Contain("Restart HNMO"));
+        Assert.That(menuLabelsEn, Does.Contain("Stop HNMO"));
+    }
 }

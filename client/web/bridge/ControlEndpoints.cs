@@ -126,8 +126,31 @@ internal sealed record ControlSetupRequest(
     int DatabasePort,
     string Language);
 
+internal sealed record ControlRouteDecision(string? RedirectUrl, string? HtmlFile);
+
 internal static class ControlEndpoints
 {
+    internal static async Task<ControlRouteDecision> ResolveControlPageAsync(
+        bool launcherEnabled,
+        bool setupMarkerExists,
+        string adminUrl,
+        Func<string, Task<bool>> probeAdminAsync)
+    {
+        if (launcherEnabled && setupMarkerExists)
+        {
+            if (await probeAdminAsync(adminUrl).ConfigureAwait(false)
+                && Uri.TryCreate(adminUrl, UriKind.Absolute, out var adminUri))
+            {
+                var target = new UriBuilder(adminUri) { Path = "/server-control" }.Uri.AbsoluteUri;
+                return new ControlRouteDecision(target, null);
+            }
+
+            return new ControlRouteDecision(null, "control-recovery.html");
+        }
+
+        return new ControlRouteDecision(null, "control.html");
+    }
+
     public static void Map(
         WebApplication app,
         GameLauncher? launcher,
@@ -170,8 +193,19 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
+            var decision = await ResolveControlPageAsync(
+                options.Enabled,
+                File.Exists(setupMarker),
+                options.AdminUrl,
+                url => ProbeHttpAsync(http, url, ctx.RequestAborted)).ConfigureAwait(false);
+            if (decision.RedirectUrl is not null)
+            {
+                ctx.Response.Headers.CacheControl = "no-store";
+                return Results.Redirect(decision.RedirectUrl);
+            }
+
             ctx.Response.Headers.ContentSecurityPolicy = "frame-ancestors 'none'";
-            return await SendControlAsync(ctx, options.Enabled && File.Exists(setupMarker) ? "control-recovery.html" : "control.html").ConfigureAwait(false);
+            return await SendControlAsync(ctx, decision.HtmlFile!).ConfigureAwait(false);
         });
 
         // The host's way in (i072). HNMO's own window, tray and start scripts open /control#host=<secret> (the part after
@@ -187,19 +221,6 @@ internal static class ControlEndpoints
 
             HostOnly.IssueHostTokenCookie(ctx, options.HostSetupToken);
             return Results.Ok(new { ok = true });
-        });
-
-        app.MapGet("/control/console", async (HttpContext ctx) =>
-        {
-            if (!Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var admin) || !HostOnly.IsAdminFrame(ctx, admin))
-            {
-                return Forbidden();
-            }
-
-            var origin = admin.GetLeftPart(UriPartial.Authority);
-            var alternate = new UriBuilder(admin) { Host = admin.Host == "localhost" ? "127.0.0.1" : "localhost" };
-            ctx.Response.Headers.ContentSecurityPolicy = $"frame-ancestors {origin} {alternate.Uri.GetLeftPart(UriPartial.Authority)}";
-            return await SendControlAsync(ctx).ConfigureAwait(false);
         });
 
         app.MapGet("/api/control/status", async (HttpContext ctx) =>
@@ -758,7 +779,6 @@ internal static class ControlEndpoints
                     : $"Người chơi bên ngoài chưa kết nối được tới {addr} (web {options.WebPort}: {(webOk ? "mở" : "đóng")}, game {options.ConnectServerPort}: {(csOk ? "mở" : "đóng")}). Hãy mở chuyển tiếp các cổng TCP này trên router và cho phép qua Windows Firewall.",
             });
         });
-
         app.MapPost("/api/control/stop", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))

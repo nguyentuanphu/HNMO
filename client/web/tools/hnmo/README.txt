@@ -48,7 +48,7 @@ START
            chạy từ thư mục home không cần chỉnh sửa, còn nếu đặt ở /opt cho
            systemd thì gán nhãn bằng semanage fcontext và restorecon, lưu ý ngữ
            cảnh systemd /opt chưa được kiểm thử trên CI.)
-  To stop on macOS or Linux, choose "Stop HNMO" on the local control page.
+  To stop on macOS or Linux, choose "Stop HNMO" on the admin panel's Server control page (http://localhost:8095/server-control).
   The log (what the old window showed): the admin panel's "Server log" page, or
   save/logs (launcher.log, server.log, database.log).
 
@@ -68,9 +68,8 @@ PLAY ON IPHONE (TAILSCALE)
   macOS may ask you to approve a build downloaded from the official HNMO release.
   Open System Settings → Privacy & Security and choose Open Anyway for Start HNMO.
   (Tiếng Việt: Mở Cài đặt hệ thống → Quyền riêng tư & Bảo mật → Vẫn mở cho Start HNMO.)
-  Control page: http://localhost:8080/control (this computer only: Start/Stop/Restart, logs, backups, updates).
-  HNMO signs your browser in to it: open it from HNMO (Windows: right-click the HNMO icon next to the clock >
-  Open the control page; macOS/Linux: run Start HNMO again). Typing the address alone shows how to get in.
+  Admin panel (Server control): http://localhost:8095/server-control (Start/Stop/Restart each realm and service, logs, backups, startup).
+  On Windows, right-click the HNMO icon next to the clock > Open the admin panel. On first run (before the host account exists) or if the admin panel cannot start, http://localhost:8080/control opens setup/rescue; otherwise it redirects straight to Server control.
   Windows 11 "Smart App Control blocked a file": Windows marks everything that came from
   the internet. Before unzipping: right-click HNMO.zip, Properties, tick "Unblock", OK,
   then Extract All again. Already unzipped: open PowerShell in the HNMO folder and run
@@ -89,17 +88,16 @@ ACCOUNTS AND COINS
   - Create an account: new accounts get free cash shop coins.
   - My coins: shows an account's coins.
   First, once, on the host computer:
-    1. Open http://localhost:8080/control when HNMO is ready: it asks for the host account (name,
-       private e-mail, password of 12 or more characters). Nothing is made for you. Then sign in
-       to the admin panel; its first page ("Host") shows the status, addresses and server plan.
+    1. Open http://localhost:8080/control when HNMO starts for the first time: it shows progress and asks for the host account (name,
+       private e-mail, password of 12 or more characters). Nothing is made for you. Once created, it sends you straight
+       to the admin panel (http://localhost:8095/server-control).
        No browser on this computer? With HNMO running: ./start-hnmo.sh --create-admin --email you@example.com
        (Start HNMO.bat --create-admin --email ... on Windows); it asks for the password. A lost password:
        ./start-hnmo.sh --reset-admin-password (only works on this computer, as the user that started HNMO).
     The website connection (the Administrator API key players' registration and sign-in need) is made
-    together with the host account and saved in save/api-key.txt: nothing more to do. Only if the
-    control page says it could not be made, or you upgraded from a version which did not make it:
-    2. In the admin panel open "API keys", create a key with the role "Administrator", copy it.
-    3. Open http://localhost:8080/control on this computer and paste the key into the Website connection card.
+    together with the host account and saved in save/api-key.txt: nothing more to do. Only if
+    setup says it could not be made, or you upgraded from a version which did not make it:
+    2. In the admin panel open "API keys", create a key with the role "Administrator", copy it, and check Server control / Host settings.
   Test accounts also work: test0 ... test9, test300, test400 (password = name).
 
 IN THE GAME

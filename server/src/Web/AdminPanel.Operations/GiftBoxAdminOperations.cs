@@ -34,6 +34,25 @@ public sealed class GiftBoxAdminOperations(IPersistenceContextProvider persisten
 
     private IHnmoPlayerStateRowBackend Rows => this._rows ??= HnmoPlayerStateRowStoreRegistry.GetBackend(Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName));
 
+    /// <summary>Returns whether the current administrator is the host or a delegated gift giver.</summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns><see langword="true"/> when the current actor may send gifts.</returns>
+    [AdminOperation(AdminRole.Administrator, ReadOnly = true)]
+    [NotExposedToAgents("UI permission check for Gift Box page.")]
+    public async ValueTask<bool> CanCurrentAdminGiftAsync(CancellationToken cancellationToken)
+    {
+        var actor = await executor.RequireAsync(AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
+        var hostSettings = AdminGiftAuthorityService.LoadHostSettings();
+        if (await AdminGiftAuthorityService.IsHostAsync(actor.Name, actor.Id, null, hostSettings, cancellationToken).ConfigureAwait(false))
+        {
+            return true;
+        }
+
+        return hostSettings.GiftDelegates.Any(d =>
+            string.Equals(d.LoginName, actor.Name, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(d.LoginName, actor.Id, StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>Previews or queues a confirmed bilingual gift for an exact frozen recipient snapshot.</summary>
     /// <param name="draft">The reviewed host input with a stable send identifier.</param>
     /// <param name="reason">The mandatory private operational reason.</param>

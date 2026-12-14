@@ -1332,6 +1332,11 @@
           return;
         }
         if (setupDone) {
+          if (d.adminReachable) {
+            const adminUrl = (d.adminUrl || 'http://127.0.0.1:8095').replace(/\/$/, '');
+            location.replace(`${adminUrl}/server-control`);
+            return;
+          }
           if (progressCard) progressCard.style.display = 'none';
           card.style.display = 'none';
           setControlMainVisible(true);

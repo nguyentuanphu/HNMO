@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.AdminPanel.Operations;
 
+using System.Globalization;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.ItemCrafting;
@@ -79,14 +80,20 @@ public sealed class EventRewardsOperations(
                     RewardAmount = r.RewardAmount,
                     RequiredSuccess = r.RequiredSuccess,
                     ItemRewardGroupId = (r.ItemReward as PersistenceIdentifiable)?.Id,
-                    ItemRewardDescription = r.ItemReward?.Description.Value ?? string.Empty,
+                    ItemRewardDescription = r.ItemReward?.Description.GetTranslation(CultureInfo.CurrentUICulture) ?? string.Empty,
                 });
             }
         }
 
         var groups = owner.DropItemGroups
             .Where(g => g is PersistenceIdentifiable id && id.Id != Guid.Empty)
-            .Select(g => (Id: ((PersistenceIdentifiable)g).Id, Label: string.IsNullOrWhiteSpace(g.Description.Value) ? ((PersistenceIdentifiable)g).Id.ToString("N") : g.Description.Value))
+            .Select(g =>
+            {
+                var translated = g.Description.GetTranslation(CultureInfo.CurrentUICulture);
+                return (
+                    Id: ((PersistenceIdentifiable)g).Id,
+                    Label: string.IsNullOrWhiteSpace(translated) ? ((PersistenceIdentifiable)g).Id.ToString("N") : translated);
+            })
             .OrderBy(g => g.Label, StringComparer.OrdinalIgnoreCase)
             .ToList();
 

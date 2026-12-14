@@ -35,6 +35,7 @@ public sealed class VaultChaosRewardsPageTests
 
     private BunitContext _context = null!;
     private CultureInfo _previousUiCulture = null!;
+    private InMemoryPersistenceContextProvider _provider = null!;
     private PlugInConfiguration _chaosPlugin = null!;
     private PlugInConfiguration _vaultPlugin = null!;
     private GameConfiguration _config = null!;
@@ -52,6 +53,7 @@ public sealed class VaultChaosRewardsPageTests
         this._file = Path.Combine(Path.GetTempPath(), $"hnmo-vcr-{Guid.NewGuid():N}.json");
 
         var provider = new InMemoryPersistenceContextProvider();
+        this._provider = provider;
         using (var setup = provider.CreateNewContext())
         {
             this._config = setup.CreateNew<GameConfiguration>();
@@ -160,5 +162,30 @@ public sealed class VaultChaosRewardsPageTests
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
         var cut = this._context.Render<VaultChaosRewards>();
         cut.WaitForAssertion(() => Assert.That(cut.Find("h1").TextContent, Is.EqualTo("Tỉ lệ Chaos, Nhiều rương & Thưởng sự kiện")), LoadTimeout);
+    }
+
+    /// <summary>Verifies drop-group options render only the active language without raw localization metadata.</summary>
+    [Test]
+    public async Task DropGroupOptionsStripRawLocalizationMetadataAsync()
+    {
+        using (var setup = this._provider.CreateNewContext())
+        {
+            var group = setup.CreateNew<DropItemGroup>();
+            group.Description = new LocalizedString("Ancient Chaos Reward||de=Uralte Chaos-Belohnung||vi=Phần thưởng Chaos||@src=DropGroupDescriptions/Test||@stamp=abc123");
+            this._config.DropItemGroups.Add(group);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var cutEn = this._context.Render<VaultChaosRewards>();
+        cutEn.WaitForAssertion(() => Assert.That(cutEn.Markup, Contains.Substring("Ancient Chaos Reward")), LoadTimeout);
+        Assert.That(cutEn.Markup, Does.Not.Contain("||de="));
+        Assert.That(cutEn.Markup, Does.Not.Contain("@stamp="));
+        Assert.That(cutEn.Markup, Does.Not.Contain("@src="));
+
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+        var cutVi = this._context.Render<VaultChaosRewards>();
+        cutVi.WaitForAssertion(() => Assert.That(cutVi.Markup, Contains.Substring("Phần thưởng Chaos")), LoadTimeout);
+        Assert.That(cutVi.Markup, Does.Not.Contain("||de="));
+        Assert.That(cutVi.Markup, Does.Not.Contain("@stamp="));
     }
 }

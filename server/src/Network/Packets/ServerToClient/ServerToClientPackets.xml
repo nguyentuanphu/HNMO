@@ -17202,6 +17202,23 @@
     <Packet>
       <HeaderType>C2HeaderWithSubCode</HeaderType>
       <Code>F5</Code>
+      <SubCode>2B</SubCode>
+      <Name>HnmoKickNotice</Name>
+      <Direction>ServerToClient</Direction>
+      <SentWhen>Sent when an administrator or host disconnects an online player.</SentWhen>
+      <CausedReaction>The client disables auto-reconnect and shows the bilingual kick message.</CausedReaction>
+      <Fields>
+        <Field>
+          <Index>5</Index>
+          <Type>String</Type>
+          <Name>Json</Name>
+          <Description>UTF-8 JSON payload containing reasonEn, reasonVi, and blockMinutes.</Description>
+        </Field>
+      </Fields>
+    </Packet>
+    <Packet>
+      <HeaderType>C2HeaderWithSubCode</HeaderType>
+      <Code>F5</Code>
       <SubCode>62</SubCode>
       <Name>HnmoGremoryCaseList</Name>
       <Direction>ServerToClient</Direction>

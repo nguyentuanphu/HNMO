@@ -11520,6 +11520,34 @@ public static class ConnectionExtensions
     }
 
     /// <summary>
+    /// Sends a <see cref="HnmoKickNotice" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="json">UTF-8 JSON payload containing reasonEn, reasonVi, and blockMinutes.</param>
+    /// <remarks>
+    /// Is sent by the server when: Sent when an administrator or host disconnects an online player.
+    /// Causes reaction on client side: The client disables auto-reconnect and shows the bilingual kick message.
+    /// </remarks>
+    public static async ValueTask SendHnmoKickNoticeAsync(this IConnection? connection, string @json)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoKickNoticeRef.GetRequiredSize(json);
+            var packet = new HnmoKickNoticeRef(connection.Output.GetSpan(length)[..length]);
+            packet.Json = @json;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Sends a <see cref="HnmoGremoryCaseList" /> to this connection.
     /// </summary>
     /// <param name="connection">The connection.</param>

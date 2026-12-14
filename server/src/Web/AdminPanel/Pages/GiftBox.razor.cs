@@ -39,6 +39,7 @@ public partial class GiftBox
     private string _reason = string.Empty;
 
     private bool _busy;
+    private bool _canGift = true;
     private string? _statusMessage;
     private bool _statusError;
     private ReviewSnapshot? _review;
@@ -68,6 +69,14 @@ public partial class GiftBox
 
         this._isBound = AdminGiftAuthorityService.LoadHostSettings().GiftBoundByDefault;
         this._expiresSydneyLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow.AddDays(7), ResolveSydneyZone());
+        try
+        {
+            this._canGift = await this.Operations.CanCurrentAdminGiftAsync(default).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogDebug(ex, "Could not resolve Gift Box authority for current user.");
+        }
     }
 
     private static string L(string en, string vi) =>
@@ -77,7 +86,7 @@ public partial class GiftBox
 
     private void AddItemFromPicker(ItemDefinition definition)
     {
-        if (this._review is not null)
+        if (!this._canGift || this._review is not null)
         {
             return;
         }
