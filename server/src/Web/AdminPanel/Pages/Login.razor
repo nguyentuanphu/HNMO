@@ -37,7 +37,16 @@
         }
         else if (this._step == LoginStep.Password)
         {
+            var isVi = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
             <h2 class="h5 card-title mb-3">@Resources.Login</h2>
+            @if (HNMO.Interfaces.HnmoSeasonInstance.IsSecondary)
+            {
+                <div class="alert alert-info py-2 small" id="secondary-login-note">
+                    @(isVi
+                        ? "Đăng nhập bằng chính tài khoản chủ máy của Season 6.3."
+                        : "Sign in with the same host account as Season 6.3.")
+                </div>
+            }
             <EditForm Model="@this._passwordInput" OnValidSubmit="@this.OnPasswordSubmittedAsync" FormName="admin-login">
                 <DataAnnotationsValidator />
                 <div class="mb-3">

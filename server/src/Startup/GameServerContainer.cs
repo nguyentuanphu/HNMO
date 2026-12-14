@@ -163,8 +163,8 @@ public sealed class GameServerContainer : ServerContainerBase, IGameServerInstan
     /// <inheritdoc />
     protected override async Task StartListenersAsync(CancellationToken cancellationToken)
     {
-        var failedServers = new List<string>();
-        foreach (var gameServer in this._gameServers.Values)
+        var failedServers = new System.Collections.Concurrent.ConcurrentBag<string>();
+        await Task.WhenAll(this._gameServers.Values.Select(async gameServer =>
         {
             var label = string.IsNullOrWhiteSpace(gameServer.Description) ? $"GameServer {gameServer.Id}" : gameServer.Description;
             try
@@ -187,11 +187,11 @@ public sealed class GameServerContainer : ServerContainerBase, IGameServerInstan
                 this._logger.LogError(ex, "Failed to start Game Server {Server}.", label);
                 failedServers.Add(label);
             }
-        }
+        })).ConfigureAwait(false);
 
-        if (failedServers.Count > 0)
+        if (!failedServers.IsEmpty)
         {
-            throw new GameServerRestartException(failedServers.Count, this._gameServers.Count, failedServers);
+            throw new GameServerRestartException(failedServers.Count, this._gameServers.Count, failedServers.ToList());
         }
     }
 

@@ -141,6 +141,7 @@
         <a id="openAdmin" href="http://127.0.0.1:8095/" target="_blank"><button type="button" data-i18n="btnOpenAdmin">Open admin panel</button></a>
       </div>
       <p id="adminPathLine" style="margin:12px 0 0"><span data-i18n="adminPathLabel">Admin panel through the website (keep it secret):</span> <code id="adminPath"></code></p>
+      <div id="realmsList" style="margin-top:12px;display:grid;gap:8px"></div>
     </section>
 
     <section class="card" id="tailscaleCard" style="display:none">
@@ -858,6 +859,66 @@
       return data;
     }
 
+    function renderRealms(realms) {
+      const container = document.getElementById('realmsList');
+      if (!container) return;
+      if (!Array.isArray(realms) || realms.length === 0) {
+        container.innerHTML = '';
+        return;
+      }
+      const stateLabels = lang === 'vi'
+        ? { starting: 'Đang khởi động', ready: 'Sẵn sàng', stopped: 'Đã dừng', restarting: 'Đang khởi động lại', off: 'Đang tắt' }
+        : { starting: 'Starting', ready: 'Ready', stopped: 'Stopped', restarting: 'Restarting', off: 'Off' };
+      const restartLabel = lang === 'vi' ? 'Khởi động lại realm này' : 'Restart this realm';
+      const s9Note = lang === 'vi'
+        ? 'Lần khởi động đầu tiên của Season 9 mất vài phút.'
+        : 'The first start of Season 9 takes a few minutes.';
+
+      container.innerHTML = '';
+      for (const r of realms) {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid #334155;border-radius:8px;background:rgba(15,23,42,.45)';
+        const left = document.createElement('div');
+        const dot = document.createElement('span');
+        dot.className = 'dot' + (r.state === 'ready' ? ' on' : '');
+        dot.style.marginRight = '8px';
+        left.appendChild(dot);
+        const title = document.createElement('strong');
+        title.textContent = r.name || r.season;
+        left.appendChild(title);
+        const stateText = document.createElement('span');
+        stateText.className = 'muted';
+        stateText.style.marginLeft = '8px';
+        const label = stateLabels[r.state] || r.state;
+        const elapsed = (r.state === 'starting' || r.state === 'restarting') && typeof r.elapsedSeconds === 'number'
+          ? ` (${r.elapsedSeconds}s)`
+          : '';
+        const note = r.firstStartNote ? ` — ${s9Note}` : (r.state === 'stopped' && r.downReason ? ` (${r.downReason})` : '');
+        stateText.textContent = `${label}${elapsed}${note}`;
+        left.appendChild(stateText);
+        row.appendChild(left);
+
+        if (r.enabled) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = restartLabel;
+          btn.onclick = async () => {
+            btn.disabled = true;
+            try {
+              await api(`/api/control/realms/${encodeURIComponent(r.season)}/restart`, { method: 'POST' });
+              await refresh();
+            } catch (e) {
+              alert(e.message || String(e));
+            } finally {
+              btn.disabled = false;
+            }
+          };
+          row.appendChild(btn);
+        }
+        container.appendChild(row);
+      }
+    }
+
     function crashSummary(incident) {
       if (lang === 'en' && incident.summaryEn) return incident.summaryEn;
       if (lang === 'vi' && incident.summaryVi) return incident.summaryVi;
@@ -885,6 +946,7 @@
         }
         document.getElementById('dotWeb').classList.toggle('on', !!s.webGame);
         document.getElementById('dotAdmin').classList.toggle('on', !!s.adminPanel);
+        renderRealms(s.realmStatuses || []);
         document.getElementById('openGame').href = s.gameUrl;
         document.getElementById('openAdmin').href = s.adminUrl;
         const tsCard = document.getElementById('tailscaleCard');
