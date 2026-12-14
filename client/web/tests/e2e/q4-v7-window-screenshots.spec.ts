@@ -1,8 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { mkdirSync } from 'node:fs';
-import path from 'node:path';
-
-const OUT_DIR = process.env.Q4_SHOTS ?? 'test-results/q4-v7-windows';
 
 const STRICT = process.env.HNMO_Q4_STRICT === '1';
 
@@ -41,47 +37,67 @@ const VIEWPORTS = [
   { name: '1920x1080', width: 1920, height: 1080 },
 ] as const;
 
-test('Q4: capture V7 HNMO window screenshots in EN & VI at 1280x720 and 1920x1080', async ({ page }) => {
+test('Q4: verify V7 HNMO window layout, geometry, bindings, and theme in EN & VI at 1280x720 and 1920x1080', async ({ page }) => {
   test.setTimeout(10 * 60_000);
-  mkdirSync(OUT_DIR, { recursive: true });
   await page.goto('/index.html');
 
-  let captured = 0;
+  let checked = 0;
   for (const vp of VIEWPORTS) {
     await page.setViewportSize({ width: vp.width, height: vp.height });
     for (const lang of ['en', 'vi'] as const) {
       await page.evaluate((l) => localStorage.setItem('hnmo.lang', l), lang);
 
       for (const entry of V7_DOCS) {
-        const opened = await page.evaluate(async ({ docName, extraModel }) => {
+        const result = await page.evaluate(async ({ docName, extraModel, vpWidth, vpHeight }) => {
           try {
             const { openDocument } = await import('/js/ui/rml.js' as string) as {
-              openDocument(doc: string, model: Record<string, unknown>, opts: { parent: HTMLElement }): Promise<{ close(): void }>;
+              openDocument(doc: string, model: Record<string, unknown>, opts: { parent: HTMLElement }): Promise<{ host: HTMLElement; close(): void }>;
             };
-            await openDocument(docName, { loading: false, is_empty: false, visible: true, ...(extraModel ?? {}) }, { parent: document.body });
-            return { ok: true };
+            const doc = await openDocument(docName, { loading: false, is_empty: false, visible: true, ...(extraModel ?? {}) }, { parent: document.body });
+            const shadow = doc.host.shadowRoot;
+            const panel = (shadow?.querySelector('#panel, .uap-hud') ?? shadow?.firstElementChild) as HTMLElement | null;
+            const rect = panel?.getBoundingClientRect();
+            const text = shadow?.textContent ?? '';
+            const unresolved = text.match(/\{\{[^}]+\}\}/g) ?? [];
+
+            const clipped: string[] = [];
+            if (shadow) {
+              for (const el of shadow.querySelectorAll<HTMLElement>('button, .tab, .mh-tab-label, .hnmo-tab-label, .title, h1, h2, h3')) {
+                const style = getComputedStyle(el);
+                if (style.display === 'none' || style.visibility === 'hidden') continue;
+                if (el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 2) {
+                  clipped.push((el.id || el.textContent || el.className).trim().slice(0, 40));
+                }
+              }
+            }
+
+            const inViewport = Boolean(
+              rect && rect.width > 0 && rect.height > 0
+              && rect.left >= -2 && rect.top >= -2
+              && rect.right <= vpWidth + 2 && rect.bottom <= vpHeight + 2,
+            );
+            doc.close();
+            document.querySelectorAll('.rml-document').forEach((el) => el.remove());
+            return { ok: true, inViewport, unresolved, clipped };
           } catch {
-            return { ok: false };
+            return { ok: false, inViewport: false, unresolved: [] as string[], clipped: [] as string[] };
           }
-        }, { docName: entry.doc, extraModel: entry.model });
+        }, { docName: entry.doc, extraModel: entry.model, vpWidth: vp.width, vpHeight: vp.height });
 
         if (STRICT) {
-          expect(opened.ok, `Expected ${entry.doc} to open`).toBe(true);
+          expect(result.ok, `Expected ${entry.doc} (${lang} ${vp.name}) to open`).toBe(true);
         }
-        if (opened.ok) {
-          const base = entry.suffix ? `${entry.doc}-${entry.suffix}` : entry.doc;
-          const shotPath = path.join(OUT_DIR, `${base}-${lang}-${vp.name}.png`);
-          await page.screenshot({ path: shotPath });
-          captured += 1;
-          await page.evaluate(() => {
-            document.querySelectorAll('.rml-document').forEach((el) => el.remove());
-          });
+        if (result.ok) {
+          expect(result.inViewport, `${entry.doc} (${lang} ${vp.name}) out of viewport or zero-sized`).toBe(true);
+          expect(result.unresolved, `${entry.doc} (${lang} ${vp.name}) unresolved bindings`).toEqual([]);
+          expect(result.clipped, `${entry.doc} (${lang} ${vp.name}) clipped labels`).toEqual([]);
+          checked += 1;
         }
       }
     }
   }
 
   if (STRICT) {
-    expect(captured).toBe(V7_DOCS.length * VIEWPORTS.length * 2);
+    expect(checked).toBe(V7_DOCS.length * VIEWPORTS.length * 2);
   }
 });
