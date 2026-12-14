@@ -17,8 +17,8 @@ on:
 
 # Only the newest push builds; an older build still running is cancelled.
 concurrency:
-  group: hnmo-package-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Read-only by default; only the release job writes (the GitHub release page mirror).
 permissions:
@@ -34,11 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { runner: ubuntu-22.04, rid: linux-x64 }
-          - { runner: ubuntu-22.04-arm, rid: linux-arm64 }
-          - { runner: macos-15-intel, rid: osx-x64 }
-          - { runner: macos-15, rid: osx-arm64 }
+        include: ${{ github.event_name == 'pull_request' && fromJSON('[{"runner":"ubuntu-22.04","rid":"linux-x64"},{"runner":"ubuntu-22.04-arm","rid":"linux-arm64"},{"runner":"macos-15","rid":"osx-arm64"}]') || fromJSON('[{"runner":"ubuntu-22.04","rid":"linux-x64"},{"runner":"ubuntu-22.04-arm","rid":"linux-arm64"},{"runner":"macos-15-intel","rid":"osx-x64"},{"runner":"macos-15","rid":"osx-arm64"}]') }}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -114,6 +110,7 @@ jobs:
       - name: Build the HNMO folder (Windows, Linux, macOS)
         run: |
           for rid in linux-x64 linux-arm64 osx-x64 osx-arm64; do
+            if [ "$rid" = "osx-x64" ] && [ "${{ github.event_name }}" = "pull_request" ]; then continue; fi
             mkdir -p "pg/$rid"
             tar -xzf "pg-artifacts/postgres-$rid.tar.gz" -C "pg/$rid"
           done
@@ -182,6 +179,7 @@ jobs:
             export POSTGRES_DIR="$GITHUB_WORKSPACE/pg/pgsql"
           else
             for rid in linux-x64 linux-arm64 osx-x64 osx-arm64; do
+              if [ "$rid" = "osx-x64" ] && [ "${{ github.event_name }}" = "pull_request" ]; then continue; fi
               mkdir -p "pg/$rid"
               tar -xzf "pg-artifacts/postgres-$rid.tar.gz" -C "pg/$rid"
             done
@@ -762,7 +760,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15-intel, macos-15]
+        runner: ${{ github.event_name == 'pull_request' && fromJSON('["macos-15"]') || fromJSON('["macos-15-intel","macos-15"]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
