@@ -24,6 +24,13 @@ inline Rml::String Tx(const char* en, const char* vi)
     return IsVietnamese() ? vi : en;
 }
 
+/// Converts a UTF-8 string to UTF-16 for Dotnet PacketFunctions char16_t* arguments.
+inline std::u16string Utf8ToU16(const std::string& utf8)
+{
+    const std::wstring wide = StringUtils::NarrowToWide(utf8);
+    return std::u16string(wide.begin(), wide.end());
+}
+
 /// Extracts and parses the UTF-8 JSON string from a standard C2 F5 <subcode> packet (payload at offset 5).
 inline bool ParseF5JsonPacket(const std::uint8_t* data, std::size_t size, nlohmann::json& out)
 {

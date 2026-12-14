@@ -12,6 +12,7 @@ struct SeasonPlanRowItem
 {
     Rml::String title;
     Rml::String summary;
+    bool operator==(const SeasonPlanRowItem&) const = default;
 };
 
 struct SeasonPlanRmlModel
@@ -50,6 +51,7 @@ struct MountChainRowItem
 {
     Rml::String name;
     Rml::String state;
+    bool operator==(const MountChainRowItem&) const = default;
 };
 
 struct MountChainRmlModel
@@ -87,6 +89,7 @@ struct VipTierItem
 {
     Rml::String name;
     Rml::String perks;
+    bool operator==(const VipTierItem&) const = default;
 };
 
 struct VipRmlModel
@@ -154,6 +157,7 @@ struct NewsRowItem
 {
     Rml::String title;
     Rml::String body;
+    bool operator==(const NewsRowItem&) const = default;
 };
 
 struct NewsRmlModel

@@ -92,8 +92,8 @@ void CHnmoCommunityWindow::BindModel(Rml::DataModelConstructor& c, CommunityRmlM
     c.BindEventCallback("cm_code", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
         if (SocketClient != nullptr)
         {
-            const std::u16string code = StringUtils::Utf8ToUtf16(m_View.Binder().GetModel().codeInput);
-            SocketClient->ToGameServer()->SendHnmoCommunityAction(HnmoCommunityActionType::SubmitEventCode, code.c_str());
+            const std::u16string code = Utf8ToU16(m_View.Binder().GetModel().codeInput);
+            SocketClient->ToGameServer()->SendHnmoCommunityAction(HnmoCommunityActionType::EnterCode, code.c_str());
         }
     });
     c.BindEventCallback("cm_close", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Close(); });
@@ -263,7 +263,7 @@ void CHnmoMarriageWindow::BindModel(Rml::DataModelConstructor& c, MarriageRmlMod
     c.BindEventCallback("mr_propose", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
         if (SocketClient != nullptr)
         {
-            const std::u16string partner = StringUtils::Utf8ToUtf16(m_View.Binder().GetModel().partnerInput);
+            const std::u16string partner = Utf8ToU16(m_View.Binder().GetModel().partnerInput);
             SocketClient->ToGameServer()->SendHnmoMarriageCommand(HnmoMarriageActionType::Propose, partner.c_str());
         }
     });

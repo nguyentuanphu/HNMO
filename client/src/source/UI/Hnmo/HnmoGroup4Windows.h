@@ -11,6 +11,7 @@ namespace mu::ui::hnmo
 struct GiftCodeLineItem
 {
     Rml::String line;
+    bool operator==(const GiftCodeLineItem&) const = default;
 };
 
 struct GiftCodesRmlModel
@@ -57,6 +58,7 @@ struct JewelBankRowItem
     Rml::String id;
     Rml::String name;
     int count = 0;
+    bool operator==(const JewelBankRowItem&) const = default;
 };
 
 struct JewelBankRmlModel
@@ -100,6 +102,7 @@ struct MarketRowItem
     Rml::String name;
     Rml::String price;
     Rml::String seller;
+    bool operator==(const MarketRowItem&) const = default;
 };
 
 struct MarketRmlModel
@@ -140,6 +143,7 @@ struct EscrowRowItem
 {
     Rml::String summary;
     Rml::String state;
+    bool operator==(const EscrowRowItem&) const = default;
 };
 
 struct EscrowRmlModel
@@ -179,6 +183,7 @@ struct LeftoversRowItem
     Rml::String id;
     Rml::String name;
     Rml::String reason;
+    bool operator==(const LeftoversRowItem&) const = default;
 };
 
 struct LeftoversRmlModel
@@ -219,6 +224,7 @@ struct GiftBoxRowItem
     Rml::String id;
     Rml::String title;
     Rml::String reward;
+    bool operator==(const GiftBoxRowItem&) const = default;
 };
 
 struct GiftBoxRmlModel

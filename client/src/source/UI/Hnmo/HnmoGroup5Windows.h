@@ -15,11 +15,13 @@ struct CommunityEventItem
     Rml::String when;
     Rml::String status;
     bool done = false;
+    bool operator==(const CommunityEventItem&) const = default;
 };
 
 struct CommunityLineItem
 {
     Rml::String line;
+    bool operator==(const CommunityLineItem&) const = default;
 };
 
 struct CommunityRmlModel
@@ -83,6 +85,7 @@ struct GuildLadderItem
 {
     Rml::String line;
     bool mine = false;
+    bool operator==(const GuildLadderItem&) const = default;
 };
 
 struct GuildLevelsRmlModel
@@ -196,6 +199,7 @@ struct ArenaQueueItem
     Rml::String mode;
     Rml::String name;
     Rml::String waiting;
+    bool operator==(const ArenaQueueItem&) const = default;
 };
 
 struct ArenaRmlModel

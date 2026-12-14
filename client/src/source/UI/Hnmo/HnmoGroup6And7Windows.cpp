@@ -264,7 +264,7 @@ void CHnmoBugReportWindow::BindModel(Rml::DataModelConstructor& c, BugReportRmlM
     c.BindEventCallback("br_submit", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
         if (SocketClient != nullptr)
         {
-            const std::u16string msg = StringUtils::Utf8ToUtf16(m_View.Binder().GetModel().reportInput);
+            const std::u16string msg = Utf8ToU16(m_View.Binder().GetModel().reportInput);
             SocketClient->ToGameServer()->SendHnmoBugReportCommand(1, msg.c_str());
         }
     });
@@ -386,12 +386,12 @@ void CHnmoSettingsWindow::BindModel(Rml::DataModelConstructor& c, SettingsRmlMod
 
     c.BindEventCallback("st_toggle_sound", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
         auto& cfg = GameConfig::GetInstance();
-        cfg.SetSoundEnabled(!cfg.IsSoundEnabled());
+        cfg.SetSoundVolume(cfg.GetSoundVolume() > 0 ? 0 : 10);
         SyncContent();
     });
     c.BindEventCallback("st_toggle_music", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
         auto& cfg = GameConfig::GetInstance();
-        cfg.SetMusicEnabled(!cfg.IsMusicEnabled());
+        cfg.SetMusicVolume(cfg.GetMusicVolume() > 0 ? 0 : 10);
         SyncContent();
     });
     c.BindEventCallback("st_close", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Close(); });
@@ -403,9 +403,9 @@ void CHnmoSettingsWindow::SyncContent()
     const auto& cfg = GameConfig::GetInstance();
     SyncField(b, &SettingsRmlModel::title, "title", Tx("Settings", "Cai dat"));
     SyncField(b, &SettingsRmlModel::soundText, "sound_text",
-              cfg.IsSoundEnabled() ? Tx("Sound Effects: ON", "Am thanh: BAT") : Tx("Sound Effects: OFF", "Am thanh: TAT"));
+              cfg.GetSoundVolume() > 0 ? Tx("Sound Effects: ON", "Am thanh: BAT") : Tx("Sound Effects: OFF", "Am thanh: TAT"));
     SyncField(b, &SettingsRmlModel::musicText, "music_text",
-              cfg.IsMusicEnabled() ? Tx("Background Music: ON", "Nhac nen: BAT") : Tx("Background Music: OFF", "Nhac nen: TAT"));
+              cfg.GetMusicVolume() > 0 ? Tx("Background Music: ON", "Nhac nen: BAT") : Tx("Background Music: OFF", "Nhac nen: TAT"));
     SyncField(b, &SettingsRmlModel::toggleLabel, "toggle_label", Tx("Toggle", "Bat/Tat"));
     SyncField(b, &SettingsRmlModel::closeLabel, "close_label", Tx("Close", "Dong"));
 }

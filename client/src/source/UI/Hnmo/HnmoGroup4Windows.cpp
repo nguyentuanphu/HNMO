@@ -57,7 +57,7 @@ void CHnmoGiftCodesWindow::BindModel(Rml::DataModelConstructor& c, GiftCodesRmlM
     c.BindEventCallback("gc_send", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
         if (SocketClient != nullptr)
         {
-            const std::u16string code = StringUtils::Utf8ToUtf16(m_View.Binder().GetModel().codeInput);
+            const std::u16string code = Utf8ToU16(m_View.Binder().GetModel().codeInput);
             SocketClient->ToGameServer()->SendHnmoGiftCodesAction(HnmoGiftCodesActionType::Redeem, code.c_str());
         }
     });
@@ -106,7 +106,7 @@ void CHnmoJewelBankWindow::Open()
     RefreshLabels();
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), true);
     if (SocketClient != nullptr)
-        SocketClient->ToGameServer()->SendHnmoJewelBankCommand(0, 0, 0, 0, u"");
+        SocketClient->ToGameServer()->SendHnmoJewelBankCommand(0, 0, 0, u"");
 }
 
 void CHnmoJewelBankWindow::Close()
@@ -139,19 +139,19 @@ void CHnmoJewelBankWindow::BindModel(Rml::DataModelConstructor& c, JewelBankRmlM
         if (SocketClient != nullptr && !args.empty())
         {
             const std::uint8_t kind = static_cast<std::uint8_t>(std::strtoul(args[0].Get<Rml::String>().c_str(), nullptr, 10));
-            SocketClient->ToGameServer()->SendHnmoJewelBankCommand(1, kind, 0, 1, u"");
+            SocketClient->ToGameServer()->SendHnmoJewelBankCommand(1, kind, 1, u"");
         }
     });
     c.BindEventCallback("jb_withdraw", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
         if (SocketClient != nullptr && !args.empty())
         {
             const std::uint8_t kind = static_cast<std::uint8_t>(std::strtoul(args[0].Get<Rml::String>().c_str(), nullptr, 10));
-            SocketClient->ToGameServer()->SendHnmoJewelBankCommand(2, kind, 0, 1, u"");
+            SocketClient->ToGameServer()->SendHnmoJewelBankCommand(2, kind, 1, u"");
         }
     });
     c.BindEventCallback("jb_refresh", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
         if (SocketClient != nullptr)
-            SocketClient->ToGameServer()->SendHnmoJewelBankCommand(0, 0, 0, 0, u"");
+            SocketClient->ToGameServer()->SendHnmoJewelBankCommand(0, 0, 0, u"");
     });
     c.BindEventCallback("jb_close", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Close(); });
 }
@@ -234,7 +234,7 @@ void CHnmoMarketWindow::BindModel(Rml::DataModelConstructor& c, MarketRmlModel& 
     c.BindEventCallback("mk_buy", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
         if (SocketClient != nullptr && !args.empty())
         {
-            const std::u16string id = StringUtils::Utf8ToUtf16(args[0].Get<Rml::String>());
+            const std::u16string id = Utf8ToU16(args[0].Get<Rml::String>());
             SocketClient->ToGameServer()->SendHnmoMarketCommand(HnmoMarketActionType::Buy, 0, 0, 0, id.c_str());
         }
     });
@@ -399,7 +399,7 @@ void CHnmoLeftoversWindow::BindModel(Rml::DataModelConstructor& c, LeftoversRmlM
     c.BindEventCallback("lo_claim", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
         if (SocketClient != nullptr && !args.empty())
         {
-            const std::u16string id = StringUtils::Utf8ToUtf16(args[0].Get<Rml::String>());
+            const std::u16string id = Utf8ToU16(args[0].Get<Rml::String>());
             SocketClient->ToGameServer()->SendHnmoLeftoversCommand(1, id.c_str());
         }
     });
@@ -484,7 +484,7 @@ void CHnmoGiftBoxWindow::BindModel(Rml::DataModelConstructor& c, GiftBoxRmlModel
     c.BindEventCallback("gb_claim", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
         if (SocketClient != nullptr && !args.empty())
         {
-            const std::u16string id = StringUtils::Utf8ToUtf16(args[0].Get<Rml::String>());
+            const std::u16string id = Utf8ToU16(args[0].Get<Rml::String>());
             SocketClient->ToGameServer()->SendHnmoGiftBoxRequest(1, id.c_str());
         }
     });

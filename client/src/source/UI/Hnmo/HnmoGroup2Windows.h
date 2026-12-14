@@ -11,6 +11,7 @@ namespace mu::ui::hnmo
 struct OnboardingOwedItem
 {
     Rml::String line;
+    bool operator==(const OnboardingOwedItem&) const = default;
 };
 
 struct OnboardingStepItem
@@ -19,6 +20,7 @@ struct OnboardingStepItem
     Rml::String line;
     bool done = false;
     bool current = false;
+    bool operator==(const OnboardingStepItem&) const = default;
 };
 
 struct OnboardingRmlModel
@@ -82,6 +84,7 @@ struct MissionRowItem
     bool done = false;
     bool claimable = false;
     bool claimed = false;
+    bool operator==(const MissionRowItem&) const = default;
 };
 
 struct MissionDayItem
@@ -91,6 +94,7 @@ struct MissionDayItem
     bool claimed = false;
     bool next = false;
     bool big = false;
+    bool operator==(const MissionDayItem&) const = default;
 };
 
 struct MissionsRmlModel
@@ -156,6 +160,7 @@ struct GuideSectionItem
 {
     Rml::String heading;
     Rml::String body;
+    bool operator==(const GuideSectionItem&) const = default;
 };
 
 struct GuideRmlModel

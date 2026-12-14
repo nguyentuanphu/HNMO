@@ -11,6 +11,7 @@ namespace mu::ui::hnmo
 struct HnmoLineItem
 {
     Rml::String line;
+    bool operator==(const HnmoLineItem&) const = default;
 };
 
 struct WorldBossRowItem
@@ -23,6 +24,7 @@ struct WorldBossRowItem
     Rml::String mine;
     bool alive = false;
     std::vector<HnmoLineItem> top;
+    bool operator==(const WorldBossRowItem&) const = default;
 };
 
 struct WorldBossesRmlModel
@@ -72,6 +74,7 @@ struct TopRaceRowItem
     Rml::String mine;
     std::vector<HnmoLineItem> top;
     std::vector<HnmoLineItem> prizes;
+    bool operator==(const TopRaceRowItem&) const = default;
 };
 
 struct TopRacesRmlModel
@@ -121,6 +124,7 @@ struct TimetableRowItem
     Rml::String name;
     Rml::String time;
     Rml::String status;
+    bool operator==(const TimetableRowItem&) const = default;
 };
 
 struct TimetableRmlModel

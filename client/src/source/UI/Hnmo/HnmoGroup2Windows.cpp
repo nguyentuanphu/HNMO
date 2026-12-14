@@ -260,7 +260,7 @@ void CHnmoMissionsWindow::BindModel(Rml::DataModelConstructor& c, MissionsRmlMod
     c.BindEventCallback("mi_claim", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
         if (SocketClient != nullptr && !args.empty())
         {
-            const std::u16string id = StringUtils::Utf8ToUtf16(args[0].Get<Rml::String>());
+            const std::u16string id = Utf8ToU16(args[0].Get<Rml::String>());
             SocketClient->ToGameServer()->SendHnmoMissionsAction(HnmoMissionsActionType::ClaimMission, id.c_str());
         }
     });
@@ -270,7 +270,7 @@ void CHnmoMissionsWindow::BindModel(Rml::DataModelConstructor& c, MissionsRmlMod
     });
     c.BindEventCallback("mi_calendar", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
         if (SocketClient != nullptr)
-            SocketClient->ToGameServer()->SendHnmoMissionsAction(HnmoMissionsActionType::ClaimLoginCalendar, u"");
+            SocketClient->ToGameServer()->SendHnmoMissionsAction(HnmoMissionsActionType::ClaimCalendar, u"");
     });
     c.BindEventCallback("mi_close", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Close(); });
 }
