@@ -18,11 +18,11 @@
     <DocumentationFile>bin\Release\HNMO.ClientLauncher.xml</DocumentationFile>
   </PropertyGroup>
   <ItemGroup>
-    <Content Include="Rocket_16x.ico" />
+    <Content Include="HNMO.ico" />
   </ItemGroup>
   <PropertyGroup>
     <ApplicationManifest>HNMO.ClientLauncher.exe.manifest</ApplicationManifest>
-    <ApplicationIcon>Rocket_16x.ico</ApplicationIcon>
+    <ApplicationIcon>HNMO.ico</ApplicationIcon>
     <StartupObject>HNMO.ClientLauncher.Program</StartupObject>
   </PropertyGroup>
   

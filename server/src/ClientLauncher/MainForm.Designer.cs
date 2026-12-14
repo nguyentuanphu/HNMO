@@ -51,7 +51,7 @@ namespace HNMO.ClientLauncher
             _launchButton.Name = "_launchButton";
             _launchButton.Size = new System.Drawing.Size(147, 27);
             _launchButton.TabIndex = 0;
-            _launchButton.Text = "Launch Client";
+            _launchButton.Text = "Play";
             _launchButton.UseVisualStyleBackColor = true;
             _launchButton.Click += LaunchClick;
             // 
@@ -63,11 +63,11 @@ namespace HNMO.ClientLauncher
             label1.Name = "label1";
             label1.Size = new System.Drawing.Size(85, 15);
             label1.TabIndex = 1;
-            label1.Text = "main.exe Path:";
+            label1.Text = "Game Client Path:";
             // 
             // openFileDialog
             // 
-            openFileDialog.FileName = "main.exe";
+            openFileDialog.FileName = "HNMO-game.exe";
             openFileDialog.Filter = "Executeables|*.exe";
             // 
             // MainExePathTextBox
@@ -78,7 +78,7 @@ namespace HNMO.ClientLauncher
             MainExePathTextBox.Name = "MainExePathTextBox";
             MainExePathTextBox.Size = new System.Drawing.Size(467, 23);
             MainExePathTextBox.TabIndex = 2;
-            MainExePathTextBox.Text = "main.exe";
+            MainExePathTextBox.Text = @"game\HNMO-game.exe";
             // 
             // SearchMainExeButton
             // 
@@ -197,7 +197,7 @@ namespace HNMO.ClientLauncher
             MaximizeBox = false;
             MaximumSize = new System.Drawing.Size(1257, 121);
             Name = "MainForm";
-            Text = "MU Game Client Launcher";
+            Text = "HNMO Launcher";
             ResumeLayout(false);
             PerformLayout();
         }

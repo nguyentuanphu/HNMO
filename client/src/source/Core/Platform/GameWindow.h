@@ -5,7 +5,7 @@ struct SDL_Window;
 namespace Core::Platform
 {
 // The file the game window's icon comes from.
-inline constexpr char GameWindowIconFile[] = "MuMainIcon.png";
+inline constexpr char GameWindowIconFile[] = "HNMOIcon.png";
 
 // The game's window, as set when it was created; before that (and in tests)
 // the window SDL opened first, as the editor's own windows come later and SDL

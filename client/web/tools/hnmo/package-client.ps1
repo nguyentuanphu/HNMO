@@ -23,20 +23,30 @@ if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version '$Version' is not lik
 if (Test-Path -LiteralPath $Out) { throw "$Out already exists." }
 New-Item -ItemType Directory -Path $Out | Out-Null
 
+$gameDir = Join-Path $Out 'game'
+New-Item -ItemType Directory -Path $gameDir | Out-Null
+
 # Build by-products and developer tools stay out: symbols, the linker map, the static library, the Season 9 import tool,
 # and the list of Season 9 files that are the same as Season 6.3's (only the repository needs it).
 $leaveOut = @('*.pdb', '*.map', '*.lib', '*.exp', '*.ilk', 'hnmo_s9_import.exe', 'Data_S9.same-as-Data.txt', 'config.ini.template')
 foreach ($item in Get-ChildItem -LiteralPath $BuildDir -Force) {
   $skip = $false
   foreach ($pattern in $leaveOut) { if ($item.Name -like $pattern) { $skip = $true; break } }
-  if (-not $skip) { Copy-Item -LiteralPath $item.FullName -Destination $Out -Recurse -Force }
+  if ($skip) { continue }
+  if ($item.Name -ieq 'Main.exe') {
+    Copy-Item -LiteralPath $item.FullName -Destination (Join-Path $gameDir 'HNMO-game.exe') -Force
+  } elseif (-not $item.PSIsContainer -and $item.Extension -in @('.dll', '.exe')) {
+    Copy-Item -LiteralPath $item.FullName -Destination $gameDir -Force
+  } else {
+    Copy-Item -LiteralPath $item.FullName -Destination $Out -Recurse -Force
+  }
 }
 
-# The Microsoft C++ runtime beside Main.exe, so players need not install the Visual C++ Redistributable.
+# The Microsoft C++ runtime beside HNMO-game.exe, so players need not install the Visual C++ Redistributable.
 if ($CrtDir) {
   $dlls = @(Get-ChildItem -LiteralPath $CrtDir -File -Filter '*.dll')
   if ($dlls.Count -eq 0) { throw "No runtime DLLs in $CrtDir." }
-  Copy-Item -LiteralPath $dlls.FullName -Destination $Out -Force
+  Copy-Item -LiteralPath $dlls.FullName -Destination $gameDir -Force
 }
 
 Copy-Item -LiteralPath $LauncherExe -Destination (Join-Path $Out 'HNMO Launcher.exe')
@@ -89,15 +99,15 @@ HNMO desktop client $Version (Windows 10/11, 64-bit)
      usually 44406), then select Play.
 3. Log in with the account you made on the server's website.
 
-Settings (window size, sound, language) are in the launcher's Options and in config.ini next to Main.exe.
-Errors are written to MuError.log in this folder; attach it when you report a problem.
+Settings (window size, sound, language) are in the launcher's Options and in config.ini.
+Errors are written to HNMO-error.log in this folder; attach it when you report a problem.
 
 You can also play in a web browser on the server's website, without installing anything.
 "@
 Set-Content -LiteralPath (Join-Path $Out 'README.txt') -Value $readme -Encoding utf8
 
 # What the client cannot start without.
-$required = @('Main.exe', 'HNMO Launcher.exe', 'HNMO.Client.Library.dll', 'config.ini', 'README.txt', 'version.txt')
+$required = @('game\HNMO-game.exe', 'HNMO Launcher.exe', 'game\HNMO.Client.Library.dll', 'config.ini', 'README.txt', 'version.txt')
 foreach ($name in $required) {
   if (-not (Test-Path -LiteralPath (Join-Path $Out $name) -PathType Leaf)) { throw "Missing in the client folder: $name" }
 }
