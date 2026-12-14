@@ -110,7 +110,10 @@ def verify_pak(pak_path: Path, manifest_path: Path) -> None:
         for entry in manifest["entries"]:
             f.seek(entry["offset"])
             payload = f.read(entry["compressedSize"])
-            raw = zlib.decompress(payload) if entry["compressed"] else payload
+            try:
+                raw = zlib.decompress(payload) if entry["compressed"] else payload
+            except zlib.error as exc:
+                raise ValueError(f"Entry corrupt: {entry['path']}") from exc
             if len(raw) != entry["uncompressedSize"] or hashlib.sha256(raw).hexdigest() != entry["sha256"]:
                 raise ValueError(f"Entry hash mismatch: {entry['path']}")
 
