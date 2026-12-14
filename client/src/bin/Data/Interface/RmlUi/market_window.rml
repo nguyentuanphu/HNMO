@@ -1,0 +1,29 @@
+<rml>
+<head>
+	<title>HNMO Market</title>
+	<link type="text/rcss" href="base.rcss"/>
+	<link type="text/rcss" href="market_window.rcss"/>
+</head>
+<body class="native-text" data-model="market_window">
+	<div id="panel" class="hnmo-panel">
+		<div class="hnmo-header">
+			<span class="hnmo-title">{{title}}</span>
+			<div class="hnmo-close" data-event-click="mk_close">×</div>
+		</div>
+		<div class="hnmo-note" data-if="loading">{{loading_label}}</div>
+		<div class="hnmo-scroll" data-if="loading == false">
+			<div class="hnmo-note" data-if="is_empty">{{empty_label}}</div>
+			<div class="hnmo-row" data-for="r : rows">
+				<span class="hnmo-row-title">{{r.name}}</span>
+				<span class="hnmo-row-sub">{{r.price}} · {{r.seller}}</span>
+				<div class="hnmo-btn" data-event-click="mk_buy(r.id)">{{buy_label}}</div>
+			</div>
+		</div>
+		<div class="hnmo-footer">
+			<div class="hnmo-btn" data-event-click="mk_claim">{{claim_label}}</div>
+			<div class="hnmo-btn" data-event-click="mk_refresh">{{refresh_label}}</div>
+			<div class="hnmo-btn" data-event-click="mk_close">{{close_label}}</div>
+		</div>
+	</div>
+</body>
+</rml>

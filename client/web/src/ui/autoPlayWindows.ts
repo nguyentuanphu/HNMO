@@ -128,7 +128,7 @@ function skillDecorator(skill: number): string {
 const textPx = (_scale: number) => nativeTextPx();
 
 interface ConfigLabels {
-  title: string; tab_hunting: string; tab_obtaining: string; tab_other: string;
+  title: string; tab_hunting: string; tab_obtaining: string; tab_other: string; tab_extras: string; tab_ultimate: string;
   range: string; distance: string; basic_skill: string; activation_skill1: string; activation_skill2: string; seconds: string;
   extension_used: string; extension_none: string;
   potion: string; long_distance: string; orig_position: string; delay: string; condition: string; combo: string;
@@ -165,6 +165,7 @@ interface ConfigModel extends RmlModel {
   skill3_delay: string;
   item_name: string;
   extra_items: ExtraItemRow[];
+  hnmo: Record<string, unknown>;
   labels: ConfigLabels;
   muhelper_tab: (tab: number) => void;
   muhelper_toggle: (key: string) => void;
@@ -173,6 +174,10 @@ interface ConfigModel extends RmlModel {
   muhelper_slot: (slot: number) => void;
   muhelper_slot_clear: (slot: number) => void;
   muhelper_extra_select: (index: number) => void;
+  muhelper_hnmo_toggle: (key: string) => void;
+  muhelper_hnmo_section: (section: number) => void;
+  muhelper_hnmo_preset: (preset: number) => void;
+  muhelper_hnmo_action: (action: string) => void;
 }
 
 interface DetailLabels {
@@ -220,6 +225,7 @@ interface PickerModel extends RmlModel {
 // The windows' texts (the desktop's English strings).
 const CONFIG_LABELS: ConfigLabels = {
   title: 'Auto Play', tab_hunting: 'Hunting', tab_obtaining: 'Obtaining', tab_other: 'Other Settings',
+  tab_extras: 'Extras', tab_ultimate: 'Ultimate',
   range: 'Range', distance: 'Distance', basic_skill: 'Basic Skill', activation_skill1: 'Activation Skill 1',
   activation_skill2: 'Activation Skill 2', seconds: 's',
   extension_used: 'Used Extension function', extension_none: 'No Extension Function Being Used',
@@ -322,6 +328,7 @@ export class AutoPlaySettingsWindow {
       checks: this.checks(),
       slots: { s0: 'none', s1: 'none', s2: 'none', s3: 'none', s4: 'none', s5: 'none' },
       distance_time: '0', skill2_delay: '0', skill3_delay: '0', item_name: '', extra_items: [],
+      hnmo: { uap_section: 0, preset: 3 },
       labels: CONFIG_LABELS,
       muhelper_tab: (tab) => this.selectTab(tab),
       muhelper_toggle: (key) => this.toggleCheck(key),
@@ -334,6 +341,10 @@ export class AutoPlaySettingsWindow {
         const row = this.configModel.extra_items[index];
         if (row) this.selectedExtraItem = row.name;
       },
+      muhelper_hnmo_toggle: () => {},
+      muhelper_hnmo_section: () => {},
+      muhelper_hnmo_preset: () => {},
+      muhelper_hnmo_action: () => {},
     };
     this.detailModel = {
       text_px: 12, page: Page.NONE, precon: -1, subcon: -1, potion_level: 0, heal_level: 0, party_heal_level: 0,

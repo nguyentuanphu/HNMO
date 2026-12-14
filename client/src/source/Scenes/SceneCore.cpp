@@ -50,7 +50,7 @@ short   g_shCameraLevel = 0;
 
 int g_iLengthAuthorityCode = 20;
 
-const wchar_t* szServerIpAddress = L"127.127.127.127";
+const wchar_t* szServerIpAddress = L"127.0.0.1";
 WORD g_ServerPort = 44406;
 int g_ServerRole = 0;
 

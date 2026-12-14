@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Data/DataHandler/DataFileIO.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "Render/Textures/ZzzOpenglUtil.h"
 #include "Render/Textures/ZzzTexture.h"
 #include "UI/Core/UIManager.h"
@@ -39,7 +40,7 @@ const wchar_t* JewelHarmonyInfo::OpenJewelHarmonyInfoFile(const std::wstring& fi
                                   LEVEL_COUNT * sizeof(int) + // HarmonyJewelLevel
                                   LEVEL_COUNT * sizeof(int);  // Zen
 
-    FILE* fp = ::_wfopen(filename.c_str(), L"rb");
+    FILE* fp = Data::SeasonData::OpenReadPakOrDisk(filename.c_str());
     if (fp != NULL)
     {
         int nEntries = MAXHARMONYJEWELOPTIONTYPE * MAXHARMONYJEWELOPTIONINDEX;

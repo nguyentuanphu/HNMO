@@ -65,7 +65,7 @@ namespace mu::ui::window
     // Static strings, set once when the model is created.
     struct MuHelperConfigLabels
     {
-        Rml::String title, tabHunting, tabObtaining, tabOther;
+        Rml::String title, tabHunting, tabObtaining, tabOther, tabExtras, tabUltimate;
         Rml::String range, distance, basicSkill, activationSkill1, activationSkill2, seconds;
         Rml::String extensionUsed, extensionNone;
         Rml::String potion, longDistance, origPosition, delay, condition, combo, fallback, buffDuration;
@@ -73,6 +73,56 @@ namespace mu::ui::window
         Rml::String repair, pickAll, pickSelected, pickJewel, pickAncient, pickZen, pickExcellent, pickExtra;
         Rml::String autoFriend, autoGuild, autoDefend;
         Rml::String setting, add, remove, save, init, closeTip;
+        Rml::String extrasBagFull, extrasOutPotions, extrasPotionsBuy, extrasSellJunk, tripToTown;
+        Rml::String extrasStopMinutes, extrasAlertDeath, extrasAlertBagFull, extrasHint;
+        Rml::String uapSurvival, uapCombat, uapStats, presetBalanced, presetAfk, presetBoss;
+        Rml::String uapUseMana, uapManaPct, uapManaBuy, uapUseSd, uapSdPct, uapRetreatHp, uapAutoReturn, uapShowHud;
+        Rml::String uapSparkle, uapBossFocus, uapTargetPriority, uapRareDrops, uapDepositJewels;
+        Rml::String uapPatrol, uapPatrolIdle, uapAddSpot, uapClearSpots;
+        Rml::String statTime, statKills, statExp, statZen, statTrips, uapResetStats, uapAutopick;
+    };
+
+    struct MuHelperHnmoModel
+    {
+        Rml::String tierLabel;
+        int uapSection = 0;
+        int preset = 3;
+        bool extrasTownAllowed = false;
+        bool manaSdAllowed = false;
+        bool survivalAllowed = false;
+        bool presetsAllowed = false;
+        bool sparkleAllowed = true;
+        bool bossAllowed = false;
+        bool targetAllowed = false;
+        bool jewelAllowed = false;
+        bool patrolAllowed = false;
+        bool returnBagFull = true;
+        bool returnOutPotions = true;
+        Rml::String potionsToBuy = "20";
+        bool sellJunk = false;
+        Rml::String stopAfterMinutes = "0";
+        bool alertDeath = true;
+        bool alertBagFull = true;
+        bool useMana = false;
+        Rml::String manaThreshold = "30";
+        Rml::String manaToBuy = "10";
+        bool useSd = false;
+        Rml::String sdThreshold = "40";
+        Rml::String retreatHp = "0";
+        bool autoReturnDeath = false;
+        bool showHud = true;
+        bool sparkleGuide = true;
+        bool bossFocus = false;
+        Rml::String targetPriorityLabel;
+        bool prioritizeRare = true;
+        bool autoDepositJewels = false;
+        bool patrolEnabled = false;
+        Rml::String patrolIdleSeconds = "15";
+        Rml::String statTime = "00:00:00";
+        Rml::String statKills = "0";
+        Rml::String statExp = "0";
+        Rml::String statZen = "0";
+        Rml::String statTrips = "0";
     };
 
     struct MuHelperConfigRmlModel
@@ -94,6 +144,7 @@ namespace mu::ui::window
         Rml::String itemName;
         std::vector<MuHelperExtraItem> extraItems;
 
+        MuHelperHnmoModel hnmo;
         MuHelperConfigLabels labels;
     };
 
@@ -146,6 +197,8 @@ namespace mu::ui::window
 
         void OnToggle(const Rml::String& key);
         void OnButton(const Rml::String& key);
+        void OnHnmoToggle(const Rml::String& key);
+        void OnHnmoAction(const Rml::String& key);
         void OnSlotClick(int slot);
         void OnSlotClear(int slot);
         void SelectTab(int tab);
@@ -164,6 +217,7 @@ namespace mu::ui::window
         CManager* m_pNewUIMng = nullptr;
 
         int m_iCurrentOpenTab = 0;
+        int m_iUapSection = 0;
         int m_iSelectedSkillSlot = 0;
         std::array<int, SkillSlotCount> m_aiSelectedSkills{};
         Rml::String m_selectedExtraItem;

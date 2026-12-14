@@ -4,9 +4,13 @@
 
 namespace HNMO.Web.AdminPanel.API;
 
+using System.IO;
+using System.Threading;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.GameServer;
 using HNMO.Interfaces;
+using HNMO.Persistence;
 using HNMO.Persistence.Worlds;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -14,10 +18,14 @@ using Microsoft.AspNetCore.Mvc;
 /// <summary>Publishes an allowlisted snapshot of player-facing game configuration.</summary>
 /// <param name="servers">The running game servers.</param>
 /// <param name="worldRegistry">Optional multi-world registry.</param>
+/// <param name="persistence">Optional persistence provider for host website metadata.</param>
 [ApiController]
 [AllowAnonymous]
 [Route("api/website")]
-public sealed class WebsiteController(IDictionary<int, IGameServer> servers, WorldRegistryService? worldRegistry = null) : ControllerBase
+public sealed class WebsiteController(
+    IDictionary<int, IGameServer> servers,
+    WorldRegistryService? worldRegistry = null,
+    IPersistenceContextProvider? persistence = null) : ControllerBase
 {
     /// <summary>Reads configured worlds grouped with their sub-servers and Sydney opening times.</summary>
     /// <returns>Grouped worlds list.</returns>
@@ -37,6 +45,81 @@ public sealed class WebsiteController(IDictionary<int, IGameServer> servers, Wor
             updatedAt = DateTimeOffset.UtcNow,
             worlds,
         });
+    }
+
+    /// <summary>Publishes server metadata for the desktop launcher (name, logo, description, news, seasons, status).</summary>
+    /// <returns>Launcher server metadata.</returns>
+    [HttpGet("launcher-info")]
+    public async ValueTask<IActionResult> GetLauncherInfoAsync()
+    {
+        if (this.HttpContext is not null)
+        {
+            this.Response.Headers.CacheControl = "no-store";
+        }
+
+        var running = servers.Values.OfType<IGameServer>().OrderBy(s => s.Id).ToArray();
+        var nowUtc = DateTimeOffset.UtcNow;
+        var registry = worldRegistry ?? new WorldRegistryService();
+        var worlds = registry.BuildGroupedSnapshot(running, nowUtc);
+        var playersOnline = running.Sum(s => s.CurrentConnections);
+
+        WebsiteConfiguration? siteConfig = null;
+        if (persistence is not null)
+        {
+            siteConfig = await PlugInSettings.ReadActiveAsync(
+                persistence,
+                typeof(WebsitePlugIn),
+                () => new WebsiteConfiguration(),
+                this.HttpContext?.RequestAborted ?? CancellationToken.None).ConfigureAwait(false);
+        }
+
+        var name = running.FirstOrDefault()?.Description ?? "HNMO Server";
+        var description = !string.IsNullOrWhiteSpace(siteConfig?.ContentAboutEn)
+            ? siteConfig!.ContentAboutEn!
+            : "MU Online Season 6.3 & Season 9";
+        var news = string.IsNullOrWhiteSpace(siteConfig?.ContentRoadmapEn)
+            ? Array.Empty<string>()
+            : siteConfig!.ContentRoadmapEn!.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(3).ToArray();
+        var serverId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name))).ToLowerInvariant()[..16];
+        var version = ReadAppVersion();
+
+        var seasons = new[]
+        {
+            new { id = "s6", name = "Season 6.3", port = 44406, online = running.Length > 0 },
+            new { id = "s9", name = "Season 9", port = 44506, online = worlds.Any(w => string.Equals(w.Season, "s9", StringComparison.OrdinalIgnoreCase)) },
+        };
+
+        return this.Ok(new
+        {
+            serverId,
+            name,
+            description,
+            news,
+            logoUrl = string.Empty,
+            status = running.Length > 0 ? "online" : "offline",
+            maintenanceNote = string.Empty,
+            playersOnline,
+            version,
+            connectPort = 44406,
+            seasons,
+            webPlayUrl = "/account.html#play",
+        });
+    }
+
+    private static string ReadAppVersion()
+    {
+        var baseDir = AppContext.BaseDirectory;
+        var versionFile = Path.Combine(baseDir, "VERSION");
+        if (System.IO.File.Exists(versionFile))
+        {
+            var text = System.IO.File.ReadAllText(versionFile).Trim();
+            if (!string.IsNullOrEmpty(text))
+            {
+                return text;
+            }
+        }
+
+        return typeof(WebsiteController).Assembly.GetName().Version?.ToString(3) ?? "1.0.7";
     }
 
     /// <summary>Reads current rates, maps, classes and event rules without account data.</summary>

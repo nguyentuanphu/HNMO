@@ -14,7 +14,7 @@ public static class GameExeLocator
     /// <summary>
     /// The file name of the game client in a host's package.
     /// </summary>
-    public const string DefaultFileName = "Main.exe";
+    public const string DefaultFileName = @"game\HNMO-game.exe";
 
     /// <summary>
     /// Resolves the configured path to an existing file. A relative path is relative to the launcher's folder

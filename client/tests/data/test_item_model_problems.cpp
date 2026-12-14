@@ -194,7 +194,7 @@ TEST_CASE("The item model error message lists the errors only, up to a limit [da
     CHECK_FALSE(Contains(message, "Third.jpg"));
     CHECK_FALSE(Contains(message, "Warning.jpg"));
     CHECK(Contains(message, "... and 1 more"));
-    CHECK(Contains(message, "MuError.log"));
+    CHECK(Contains(message, "HNMO-error.log"));
 
     const std::vector<ItemModelProblem> warnings{warning};
     CHECK(DescribeItemModelErrors(warnings, items, 2).empty());

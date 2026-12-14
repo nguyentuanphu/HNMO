@@ -1,0 +1,30 @@
+<rml>
+<head>
+	<title>HNMO Lucky Number</title>
+	<link type="text/rcss" href="base.rcss"/>
+	<link type="text/rcss" href="lucky_number_window.rcss"/>
+</head>
+<body class="native-text" data-model="lucky_number_window">
+	<div id="panel" class="hnmo-panel">
+		<div class="hnmo-header">
+			<span class="hnmo-title">{{title}}</span>
+			<div class="hnmo-close" data-event-click="ln_close">×</div>
+		</div>
+		<div class="hnmo-note" data-if="loading">{{loading_label}}</div>
+		<div class="hnmo-scroll" data-if="loading == false">
+			<div class="hnmo-section">{{round_text}}</div>
+			<div class="hnmo-section">{{pool_text}}</div>
+			<div class="hnmo-section">{{my_picks_text}}</div>
+			<div class="hnmo-input-row">
+				<input type="text" class="text-field" data-value="pick_input"/>
+				<div class="hnmo-btn" data-event-click="ln_buy">{{buy_label}}</div>
+			</div>
+			<div class="hnmo-note" data-if="status_text != ''">{{status_text}}</div>
+		</div>
+		<div class="hnmo-footer">
+			<div class="hnmo-btn" data-event-click="ln_claim">{{claim_label}}</div>
+			<div class="hnmo-btn" data-event-click="ln_close">{{close_label}}</div>
+		</div>
+	</div>
+</body>
+</rml>

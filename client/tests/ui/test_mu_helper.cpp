@@ -3,7 +3,13 @@
 #include <doctest.h>
 
 #include "Core/Globals/_enum.h"
+#include "MUHelper/MuHelperHnmoState.h"
+#include "RmlLayoutFixture.h"
 #include "UI/MuHelper/MuHelperShared.h"
+#include <RmlUi/Core/Element.h>
+#include <array>
+#include <cstdint>
+#include <string>
 
 using UI::MuHelper::ClassFeatures;
 using UI::MuHelper::ResolveClassFeatures;
@@ -83,4 +89,74 @@ TEST_CASE("numeric fields parse whole numbers only, anything else as zero [ui][m
     CHECK(UI::MuHelper::ParseIntInput(L"") == 0);
     CHECK(UI::MuHelper::ParseIntInput(L"4a") == 0);
     CHECK(UI::MuHelper::ParseIntInput(nullptr) == 0);
+}
+
+TEST_CASE("mu_helper_config opens with Extras/Ultimate tabs and non-truncated labels [ui][muhelper]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    for (const char* theme : {"legacy", "modern"})
+    {
+        auto* doc = fixture.Load(theme, "mu_helper_config");
+        REQUIRE(doc != nullptr);
+        CHECK(doc->GetElementById("tab_3") != nullptr);
+        CHECK(doc->GetElementById("tab_4") != nullptr);
+        CHECK(doc->GetElementById("hnmo_page_extras") != nullptr);
+        CHECK(doc->GetElementById("hnmo_page_ultimate") != nullptr);
+
+        if (std::string(theme) == "legacy")
+        {
+            for (const char* id : {"tab_2_label", "btn_save_label", "btn_init_label",
+                                   "basic_skill_label", "activation1_label", "activation2_label", "distance_label"})
+            {
+                Rml::Element* el = doc->GetElementById(id);
+                REQUIRE(el != nullptr);
+                CHECK(el->IsClassSet("native-fit"));
+                CHECK_FALSE(el->IsClassSet("marquee"));
+            }
+        }
+        fixture.context->UnloadDocument(doc);
+        fixture.Refresh();
+    }
+}
+
+TEST_CASE("ultimate_autoplay_window opens on desktop themes [ui][muhelper]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    for (const char* theme : {"legacy", "modern"})
+    {
+        auto* doc = fixture.Load(theme, "ultimate_autoplay_window");
+        REQUIRE(doc != nullptr);
+        CHECK(doc->GetElementById("hnmo-ultimate-hud") != nullptr);
+        CHECK(doc->GetElementById("uap_btn_toggle") != nullptr);
+        CHECK(doc->GetElementById("uap_btn_town") != nullptr);
+        CHECK(doc->GetElementById("uap_btn_open") != nullptr);
+        CHECK(doc->GetElementById("uap_btn_minimize") != nullptr);
+        fixture.context->UnloadDocument(doc);
+        fixture.Refresh();
+    }
+}
+
+TEST_CASE("HnmoAutoPlayState parses C2 F5 57 policy packet and applies presets [ui][muhelper]")
+{
+    const std::string json = R"({"v":2,"enabled":true,"isVip":true,"vipLevel":2,"features":{"extrasTown":{"mode":2,"allowed":true,"vipRequired":true,"requiredVipLevel":1},"manaSdPotions":{"mode":3,"allowed":true,"vipRequired":true,"requiredVipLevel":2},"presetsStats":{"mode":3,"allowed":true,"vipRequired":true,"requiredVipLevel":2}}})";
+    std::vector<std::uint8_t> pkt(5 + json.size(), 0);
+    pkt[0] = 0xC2;
+    pkt[1] = static_cast<std::uint8_t>((pkt.size() >> 8) & 0xFF);
+    pkt[2] = static_cast<std::uint8_t>(pkt.size() & 0xFF);
+    pkt[3] = 0xF5;
+    pkt[4] = 0x57;
+    std::copy(json.begin(), json.end(), pkt.begin() + 5);
+
+    auto& state = MUHelper::HnmoState();
+    REQUIRE(state.HandlePolicyPacket(pkt.data(), pkt.size()));
+    CHECK(state.Policy().enabled);
+    CHECK(state.Policy().isVip);
+    CHECK(state.Policy().vipLevel == 2);
+    CHECK(state.Policy().extrasTown.allowed);
+    CHECK(state.Policy().manaSdPotions.allowed);
+
+    state.ApplyPreset(MUHelper::UltimatePreset::Balanced);
+    CHECK(state.Settings().useManaPotion);
+    CHECK(state.Settings().manaThreshold == 30);
+    CHECK(state.Settings().autoDepositJewels);
 }

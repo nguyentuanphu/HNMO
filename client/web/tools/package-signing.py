@@ -72,6 +72,7 @@ MANIFEST = 'manifest.json'
 MANIFEST_SIG = 'manifest.json.sig'
 CLIENT_ARTIFACT_TYPE = 'hnmo-desktop-client'
 CLIENT_SIGN_DOMAIN = b'HNMO-CLIENT-MANIFEST-V1\n'
+PAK_SIGN_DOMAIN = b'HNMO-PAK-MANIFEST-V1\n'
 # The host update flow's latest.json (write-latest-file.py) is signed over this prefix + its bytes (hub kind "latest"),
 # so its signature never stands for an integrity list or an update manifest (signed without a prefix), nor the reverse.
 LATEST_SIGN_DOMAIN = b'HNMO-LATEST-V1\n'
@@ -682,6 +683,44 @@ def verify_client(zip_path: str, manifest_path: str, sig_path: str, public_keys:
             'platform': doc['platform'], 'arch': doc['arch'], 'artifactType': doc['artifactType']}
 
 
+def sign_pak(manifest_path: str, sig_out: str, env: dict[str, str], official: bool, trusted: str | None,
+             remote: bool = False, tag: str | None = None, version: str | None = None) -> dict:
+    with open(manifest_path, 'rb') as f:
+        manifest_bytes = f.read()
+    if remote:
+        tag = (tag or version or '').strip()
+        if not tag:
+            raise PolicyError('--tag or --version is required with --remote-signer')
+        public = remote_public_key(official, trusted)
+        signer = RemoteSigner(env, tag, public)
+        raw_sig = signer.sign('pak-manifest', PAK_SIGN_DOMAIN + manifest_bytes)
+    else:
+        with SigningKey(env) as key:
+            if not key.present:
+                raise PolicyError('no signing key (HNMO_SIGNING_KEY / HNMO_SIGNING_KEY_FILE)')
+            public = authorized_public_key(key, official, trusted)
+            raw_sig = key.sign(PAK_SIGN_DOMAIN + manifest_bytes)
+    write_atomic(sig_out, signature_file_bytes(raw_sig, public))
+    return verify_pak_manifest(manifest_path, sig_out, [public])
+
+
+def verify_pak_manifest(manifest_path: str, sig_path: str, public_keys: list[bytes], revoked: set[str] | None = None) -> dict:
+    revoked = revoked or set()
+    trusted = {key_id(k): k for k in public_keys}
+    with open(manifest_path, 'rb') as f:
+        manifest_bytes = f.read()
+    with open(sig_path, 'rb') as f:
+        sig_bytes = f.read()
+    kid, signature = parse_signature_file(sig_bytes)
+    if kid in revoked:
+        raise VerifyError(f'{os.path.basename(sig_path)}: key {kid} is revoked')
+    if kid not in trusted:
+        raise VerifyError(f'{os.path.basename(sig_path)}: key {kid} is not a trusted key')
+    if not verify_signature(PAK_SIGN_DOMAIN + manifest_bytes, signature, trusted[kid]):
+        raise VerifyError(f'{os.path.basename(manifest_path)}: the signature does not verify')
+    return {'keyId': kid, 'verified': True}
+
+
 def default_trust() -> tuple[list[bytes], set[str]]:
     """The keys the launcher embeds: integrity-pub.pem and update-keys/*.pem, less the key ids in update-keys/revoked.txt."""
     paths = [EMBEDDED_PUBLIC_KEY]
@@ -739,6 +778,19 @@ def main(argv: list[str]) -> int:
     vc.add_argument('--version')
     vc.add_argument('--public-key', action='append', default=[])
     vc.add_argument('--revoked-key-id', action='append', default=[])
+    sp = sub.add_parser('sign-pak')
+    sp.add_argument('--manifest', required=True)
+    sp.add_argument('--sig')
+    sp.add_argument('--version')
+    sp.add_argument('--tag')
+    sp.add_argument('--trusted-public-key')
+    sp.add_argument('--official', action='store_true')
+    sp.add_argument('--remote-signer', action='store_true')
+    vp = sub.add_parser('verify-pak')
+    vp.add_argument('--manifest', required=True)
+    vp.add_argument('--sig', required=True)
+    vp.add_argument('--public-key', action='append', default=[])
+    vp.add_argument('--revoked-key-id', action='append', default=[])
     args = parser.parse_args(argv)
     env = dict(os.environ)
     try:
@@ -780,6 +832,18 @@ def main(argv: list[str]) -> int:
             result = verify_client(args.zip, args.manifest, args.sig, keys,
                                    revoked | {k.lower() for k in args.revoked_key_id}, expected_version=args.version)
             print(f"Verified client: {result['platform']}/{result['arch']} {result['version']} (key {result['keyId']})")
+        elif args.command == 'sign-pak':
+            official = args.official or truthy('HNMO_OFFICIAL_RELEASE', env)
+            remote = args.remote_signer or truthy('HNMO_REMOTE_SIGNER', env)
+            sig_out = args.sig or (args.manifest + '.sig')
+            result = sign_pak(args.manifest, sig_out, env, official, args.trusted_public_key, remote, args.tag, args.version)
+            print(f"Signed pak manifest: {os.path.basename(sig_out)} (key {result['keyId']})")
+        elif args.command == 'verify-pak':
+            keys, revoked = default_trust()
+            if args.public_key:
+                keys = [open(p, 'rb').read() for p in args.public_key]
+            result = verify_pak_manifest(args.manifest, args.sig, keys, revoked | {k.lower() for k in args.revoked_key_id})
+            print(f"Verified pak manifest (key {result['keyId']})")
         elif args.command == 'integrity-files':
             print('\n'.join(integrity_files(args.folder, args.target)))
         else:

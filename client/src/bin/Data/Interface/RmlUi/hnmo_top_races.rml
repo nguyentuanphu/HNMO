@@ -79,7 +79,7 @@
 <body template="window_shell" data-model="hnmo_top_races">
 	<div class="tr-note" data-if="loading">{{loading_label}}</div>
 	<div class="tr-scroll" data-if="loading == false">
-		<div class="tr-note" data-if="rows.length == 0">{{empty_label}}</div>
+		<div class="tr-note" data-if="is_empty">{{empty_label}}</div>
 		<div class="tr-row" data-for="r : rows" data-attr-data-race="r.id">
 			<span class="tr-name" data-no-i18n="">{{r.title}}</span>
 			<span class="tr-line muted" data-no-i18n="">{{r.about}}</span>

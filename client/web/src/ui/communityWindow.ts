@@ -51,7 +51,7 @@ interface CommunityModel extends RmlModel {
   can_link: boolean; can_claim_discord: boolean; has_discord_url: boolean;
   zalo_on: boolean; zalo_head: string; zalo_text: string; zalo_done: boolean; zalo_code: string; can_zalo: boolean;
   zalo_input: string; zalo_placeholder: string; has_zalo_url: boolean;
-  events_head: string; no_events_label: string; events: { title: string; description: string; when: string; status: string; done: boolean }[];
+  events_head: string; no_events_label: string; no_events: boolean; events: { title: string; description: string; when: string; status: string; done: boolean }[];
   has_code_events: boolean; code_input: string; code_placeholder: string;
   owed_head: string; owed: { line: string }[]; has_owed: boolean;
   loading_label: string; link_label: string; take_label: string; claim_label: string; enter_label: string;
@@ -92,7 +92,7 @@ export class CommunityWindow {
       loading: true, off: false, off_label: '',
       discord_on: false, discord_head: '', discord_text: '', discord_done: false, discord_code: '', can_link: false, can_claim_discord: false, has_discord_url: false,
       zalo_on: false, zalo_head: '', zalo_text: '', zalo_done: false, zalo_code: '', can_zalo: false, zalo_input: '', zalo_placeholder: '', has_zalo_url: false,
-      events_head: '', no_events_label: '', events: [], has_code_events: false, code_input: '', code_placeholder: '',
+      events_head: '', no_events_label: '', no_events: true, events: [], has_code_events: false, code_input: '', code_placeholder: '',
       owed_head: '', owed: [], has_owed: false,
       loading_label: '', link_label: '', take_label: '', claim_label: '', enter_label: '', open_discord_label: '', open_zalo_label: '',
       share_label: '', gift_label: '', close_label: '', hint_text: '',
@@ -336,6 +336,7 @@ export class CommunityWindow {
     m.has_code_events = state.events.some((e) => e.hasCode && e.phase === 'Open' && !e.entered);
     m.owed = state.owed.map((o) => ({ line: `${this.title(o)} · ${this.goods(o.reward).join(' + ')}` }));
     m.has_owed = m.owed.length > 0;
+    m.no_events = m.events.length === 0;
     this.doc?.update();
   }
 

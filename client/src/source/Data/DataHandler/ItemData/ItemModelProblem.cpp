@@ -144,6 +144,6 @@ std::string DescribeItemModelErrors(std::span<const ItemModelProblem> problems, 
     {
         message += "\n... and " + std::to_string(errorCount - maxShown) + " more";
     }
-    return message + "\n\nAll problems are listed in MuError.log.";
+    return message + "\n\nAll problems are listed in HNMO-error.log.";
 }
 } // namespace Data::Items

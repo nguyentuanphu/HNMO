@@ -46,7 +46,7 @@ interface Day { label: string; coins: string; claimed: boolean; next: boolean; b
 
 interface MissionsModel extends RmlModel {
   has_title: boolean; title: string; positioned: boolean; root_x: number; root_y: number;
-  tab: Tab; loading: boolean; rows: Row[]; days: Day[];
+  tab: Tab; loading: boolean; is_empty: boolean; rows: Row[]; days: Day[];
   daily_label: string; weekly_label: string; coins_label: string; loading_label: string; empty_label: string;
   claim_label: string; close_label: string; reset_text: string;
   streak_head: string; streak_text: string; streak_claimable: boolean;
@@ -102,7 +102,7 @@ export class MissionsWindow {
   constructor(private readonly options: MissionsWindowOptions) {
     this.model = {
       has_title: true, title: 'Missions', positioned: false, root_x: 0, root_y: 0,
-      tab: 'daily', loading: true, rows: [], days: [],
+      tab: 'daily', loading: true, is_empty: true, rows: [], days: [],
       daily_label: '', weekly_label: '', coins_label: '', loading_label: '', empty_label: '', claim_label: '', close_label: '', reset_text: '',
       streak_head: '', streak_text: '', streak_claimable: false,
       calendar_on: false, calendar_head: '', calendar_text: '', calendar_claimable: false,
@@ -271,6 +271,7 @@ export class MissionsWindow {
           state: mission.claimed ? tr('Claimed') : tr('In progress'),
         };
       });
+      m.is_empty = m.rows.length === 0;
       m.reset_text = tr('Starts again in %s', untilText(Date.now(), m.tab === 'daily' ? board.nextDaily : board.nextWeekly));
     }
     const s = board.streak;

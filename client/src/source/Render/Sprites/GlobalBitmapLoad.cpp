@@ -171,7 +171,14 @@ std::optional<TextureFileBytes> ReadTextureFile(std::ifstream input, std::wstrin
 
 std::optional<TextureFileBytes> ReadOriginal(const std::wstring& path)
 {
-    return ReadTextureFile(std::ifstream(Render::Sprites::NarrowBitmapPath(path), std::ios::binary), path, false);
+    TextureFileBytes file;
+    if (!Data::SeasonData::ReadPakOrDiskBytes(path, file.bytes))
+    {
+        return std::nullopt;
+    }
+    file.path = path;
+    file.fromTexturePack = false;
+    return file;
 }
 
 // The copy of a texture file in the active pack; nothing when no pack is

@@ -137,6 +137,10 @@
         <button type="button" id="playNowButton" data-pt="playNow">Play now</button>
         <button type="button" id="playSignOutButton" data-pt="signOut" style="background:transparent;color:var(--gold)">Sign out</button>
       </div>
+      <div class="safety-row" style="margin-top:.65rem;align-items:center">
+        <button type="button" id="playDesktopButton" data-pt="playDesktop" style="background:transparent;color:var(--gold);border:1px solid var(--gold)">Play on desktop</button>
+        <a id="downloadDesktopLink" href="https://hnmo.au/downloads/#players" target="_blank" rel="noopener" data-pt="downloadDesktop" style="font-size:.9rem;color:var(--muted)">Get desktop client</a>
+      </div>
       <p class="message" id="playMessage" role="status" aria-live="polite"></p>
     </section>
 
@@ -793,6 +797,7 @@
         intro: 'Sign in here once, then click Play now to open the game straight at server selection without typing your password again.',
         account: 'Account name', password: 'Password', login: 'Sign in',
         signedInAs: 'Signed in as', playNow: 'Play now', signOut: 'Sign out',
+        playDesktop: 'Play on desktop', downloadDesktop: 'Get desktop client',
         signedInMsg: 'Signed in. Click Play now to enter the game.',
         loginWrong: 'Wrong account name or password.',
         blocked: 'This account is blocked.',
@@ -805,6 +810,7 @@
         intro: 'Đăng nhập tại đây một lần, rồi bấm Chơi ngay để vào thẳng phần chọn máy chủ mà không cần nhập lại mật khẩu.',
         account: 'Tên tài khoản', password: 'Mật khẩu', login: 'Đăng nhập',
         signedInAs: 'Đang đăng nhập:', playNow: 'Chơi ngay', signOut: 'Đăng xuất',
+        playDesktop: 'Chơi trên máy tính', downloadDesktop: 'Tải game máy tính',
         signedInMsg: 'Đã đăng nhập. Bấm Chơi ngay để vào game.',
         loginWrong: 'Sai tên tài khoản hoặc mật khẩu.',
         blocked: 'Tài khoản này đang bị khóa.',
@@ -856,6 +862,21 @@
       }
       return data;
     }
+
+    $('playDesktopButton')?.addEventListener('click', async () => {
+      let info = null;
+      try {
+        const res = await fetch('/api/website/launcher-info', { cache: 'no-store' });
+        if (res.ok) info = await res.json();
+      } catch {}
+      const host = location.hostname || 'localhost';
+      const port = info?.connectPort || 44406;
+      const name = info?.name || document.title || 'HNMO Server';
+      const serverId = info?.serverId || '';
+      const params = new URLSearchParams({ host, port: String(port), name, season: 's6', url: location.origin });
+      if (serverId) params.set('serverId', serverId);
+      location.href = `hnmo://join?${params.toString()}`;
+    });
 
     $('playLogin').addEventListener('submit', async (event) => {
       event.preventDefault();

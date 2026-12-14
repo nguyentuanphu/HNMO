@@ -15,6 +15,7 @@
 #include "Core/Text/Utf8.h"
 #include "App/Platform/DiagnosticFrameCaptureSchedule.h"
 #include "App/Platform/DiagnosticFrameCaptureWriter.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 
 #define WIN32_LEAN_AND_MEAN
 #define WIN32_EXTRA_LEAN
@@ -2030,6 +2031,15 @@ bool StartClient(char* szCmdLine)
     }
 
     WriteStartupDiagnostics(lpszExeVersion, wVersion);
+    {
+        std::string pakError;
+        if (!Data::SeasonData::InitializePak(pakError))
+        {
+            g_ErrorReport.Write(L"> Data pak verification failed: %hs\r\n", pakError.c_str());
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "HNMO", pakError.c_str(), nullptr);
+            return false;
+        }
+    }
     InitializeDotNetBridge();
 
     g_ErrorReport.Write(L"> To read config.ini.\r\n");
