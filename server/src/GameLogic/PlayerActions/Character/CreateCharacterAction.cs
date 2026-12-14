@@ -113,6 +113,7 @@ public class CreateCharacterAction
         player.PersistenceContext.InitializeNewCharacter(character, characterClass);
         account.Characters.Add(character);
         player.GameContext.PlugInManager.GetPlugInPoint<ICharacterCreatedPlugIn>()?.CharacterCreated(account, character, player.PersistenceContext, player.GameContext.Configuration, player.Logger);
+        player.PersistenceContext.FillVitalAttributes(account, character, player.GameContext.Configuration);
         try
         {
             if (await player.SaveProgressAsync().ConfigureAwait(false))

@@ -1,5 +1,8 @@
 import { currentLanguage, onLanguageChange } from './i18n.js';
+import { loadGameName } from './gameName.js';
 import { getHostTimeZone } from './hostTimeZone.js';
+
+void loadGameName();
 
 type JewelStats = { enabled: false } | { enabled: true; available: false } | {
   enabled: true;

@@ -81,6 +81,7 @@
     button:focus-visible, input:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
     .choices { display: grid; gap: 6px; }
     .choice { text-align: left; display: flex; justify-content: space-between; gap: 8px; }
+    .choice.selected { border-color: #f4c868; box-shadow: 0 0 0 2px rgba(244, 200, 104, 0.45); background: rgba(244, 200, 104, 0.14); }
     .choice small { color: var(--muted); }
     /* A season without a cash shop (the host turned it off: classic play): its entries in the phone menus are gone (ui/cashShop.ts). */
     body.hnmo-no-cash-shop .mh-menu-item[data-key="x"], body.hnmo-no-cash-shop #touchMore [data-key="x"] { display: none !important; }
@@ -180,7 +181,7 @@
     .season-empty { margin: 0; color: var(--muted); font-size: 12px; }
     #loginError { color: var(--error); margin: 0; }
     .hint { color: var(--muted); font-size: 12px; margin: 0; }
-    #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+    #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; }
     .label { position: absolute; left: 0; top: 0; font-size: 12px; white-space: nowrap; color: #f2f3f7; text-shadow: 0 1px 2px #000, 0 0 4px #000; text-align: center; }
     .label.npc { color: #9fe0a8; }
     .label-speech { display: block; max-width: 240px; white-space: normal; padding: 3px 7px; margin-bottom: 3px; border-radius: 4px; background: rgba(12, 16, 26, 0.88); border: 1px solid rgba(255, 224, 150, 0.45); color: #f6e7c4; font-size: 12px; line-height: 1.3; }

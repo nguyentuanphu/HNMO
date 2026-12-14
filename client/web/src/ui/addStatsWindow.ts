@@ -118,8 +118,8 @@ export class AddStatsWindow {
         const panel = document.querySelector('.rml-character_info #panel') ?? document.querySelector('.rml-character_info');
         const rect = panel?.getBoundingClientRect();
         if (rect && rect.width > 0) {
-          this.dockBtn.style.right = `${Math.max(12, Math.round(window.innerWidth - rect.left + 8))}px`;
-          this.dockBtn.style.top = `${Math.max(12, Math.round(rect.top + 8))}px`;
+          this.dockBtn.style.right = `${Math.max(12, Math.round(window.innerWidth - rect.right + 8))}px`;
+          this.dockBtn.style.top = `${rect.top >= 42 ? Math.round(rect.top - 34) : Math.round(rect.top + 8)}px`;
         }
       });
     }
