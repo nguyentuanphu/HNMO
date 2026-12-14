@@ -1,4 +1,5 @@
 <rml>
+<!-- bound-geometry: progress bar fill width -->
 <head>
 	<title>HNMO Missions</title>
 	<link type="text/rcss" href="base.rcss"/>
