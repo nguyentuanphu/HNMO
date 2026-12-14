@@ -209,6 +209,7 @@
 
 /* --- HNMO Extras & Ultimate tabs ---------------------------------------------------------------- */
 #mhc_tabs { flex-wrap: wrap; }
+#mhc_tabs .mhc-tab-cell { flex: 1 0 30%; }
 #mhc_tabs .hnmo-tab-cell { flex: 1 0 40%; }
 .hnmo-page { padding: 5px 6px; background-color: rgba(0, 0, 0, 92); border: 1px solid #5a4b32; color: #ece4d0; }
 .hnmo-col { display: flex; flex-direction: column; width: 100%; }

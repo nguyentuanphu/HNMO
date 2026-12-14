@@ -392,11 +392,14 @@ else()
 endif()
 
 # The Season 9 data root (Data_S9): which file a Season 9 Realm reads instead of Data's, its terrain files and maps.
+find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+find_package(ZLIB REQUIRED)
 mu_add_test(
     NAME season_data_root_tests
     SOURCES
         test_season_data_root.cpp
         test_season_nine_scenes.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Data/SeasonData/HnmoPak.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Data/SeasonData/SeasonDataRoot.cpp
         ${CMAKE_SOURCE_DIR}/src/source/World/MapInfra/SeasonNineScenes.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Render/Terrain/ModulusTerrainFile.cpp
@@ -404,7 +407,10 @@ mu_add_test(
         ${CMAKE_SOURCE_DIR}/src/source/World/MapInfra/SeasonNineMaps.cpp
     LINK_LIBS
         MuCryptopp
+        OpenSSL::Crypto
+        ZLIB::ZLIB
 )
+target_include_directories(season_data_root_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
 target_compile_definitions(season_data_root_tests PRIVATE
     MU_TEST_S9_DATA_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data_S9"
 )
