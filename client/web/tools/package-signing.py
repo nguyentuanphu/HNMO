@@ -664,6 +664,23 @@ def verify_client(zip_path: str, manifest_path: str, sig_path: str, public_keys:
         raise VerifyError(f'{os.path.basename(manifest_path)} is not JSON') from e
     if not isinstance(doc, dict):
         raise VerifyError(f'{os.path.basename(manifest_path)} must be a JSON object')
+    if doc.get('schemaVersion') != SIGNATURE_SCHEMA or doc.get('artifactType') != CLIENT_ARTIFACT_TYPE:
+        raise VerifyError(f'{os.path.basename(manifest_path)}: invalid schemaVersion or artifactType')
+    for field in ('file', 'platform', 'arch', 'version', 'commit', 'sha256', 'keyId'):
+        if not isinstance(doc.get(field), str) or not doc.get(field):
+            raise VerifyError(f'{os.path.basename(manifest_path)}: missing {field}')
+    if doc['keyId'].lower() != kid.lower():
+        raise VerifyError(f'{os.path.basename(manifest_path)}: keyId {doc["keyId"]} does not match signature keyId {kid}')
+    if expected_version is not None and doc['version'] != expected_version:
+        raise VerifyError(f'{os.path.basename(manifest_path)} is for {doc["version"]!r}, expected {expected_version!r}')
+    if not isinstance(doc.get('size'), int) or doc['size'] <= 0:
+        raise VerifyError(f'{os.path.basename(manifest_path)}: invalid size')
+    if not os.path.isfile(zip_path):
+        raise VerifyError(f'client archive missing: {zip_path}')
+    if os.path.getsize(zip_path) != doc['size'] or sha256_file(zip_path) != doc['sha256']:
+        raise VerifyError(f'{os.path.basename(zip_path)} does not match {os.path.basename(manifest_path)}')
+    return {'version': doc['version'], 'keyId': kid, 'size': doc['size'], 'sha256': doc['sha256'],
+            'platform': doc['platform'], 'arch': doc['arch'], 'artifactType': doc['artifactType']}
 
 
 def sign_pak(manifest_path: str, sig_out: str, env: dict[str, str], official: bool, trusted: str | None,
@@ -702,23 +719,6 @@ def verify_pak_manifest(manifest_path: str, sig_path: str, public_keys: list[byt
     if not verify_signature(PAK_SIGN_DOMAIN + manifest_bytes, signature, trusted[kid]):
         raise VerifyError(f'{os.path.basename(manifest_path)}: the signature does not verify')
     return {'keyId': kid, 'verified': True}
-    if doc.get('schemaVersion') != SIGNATURE_SCHEMA or doc.get('artifactType') != CLIENT_ARTIFACT_TYPE:
-        raise VerifyError(f'{os.path.basename(manifest_path)}: invalid schemaVersion or artifactType')
-    for field in ('file', 'platform', 'arch', 'version', 'commit', 'sha256', 'keyId'):
-        if not isinstance(doc.get(field), str) or not doc.get(field):
-            raise VerifyError(f'{os.path.basename(manifest_path)}: missing {field}')
-    if doc['keyId'].lower() != kid.lower():
-        raise VerifyError(f'{os.path.basename(manifest_path)}: keyId {doc["keyId"]} does not match signature keyId {kid}')
-    if expected_version is not None and doc['version'] != expected_version:
-        raise VerifyError(f'{os.path.basename(manifest_path)} is for {doc["version"]!r}, expected {expected_version!r}')
-    if not isinstance(doc.get('size'), int) or doc['size'] <= 0:
-        raise VerifyError(f'{os.path.basename(manifest_path)}: invalid size')
-    if not os.path.isfile(zip_path):
-        raise VerifyError(f'client archive missing: {zip_path}')
-    if os.path.getsize(zip_path) != doc['size'] or sha256_file(zip_path) != doc['sha256']:
-        raise VerifyError(f'{os.path.basename(zip_path)} does not match {os.path.basename(manifest_path)}')
-    return {'version': doc['version'], 'keyId': kid, 'size': doc['size'], 'sha256': doc['sha256'],
-            'platform': doc['platform'], 'arch': doc['arch'], 'artifactType': doc['artifactType']}
 
 
 def default_trust() -> tuple[list[bytes], set[str]]:
