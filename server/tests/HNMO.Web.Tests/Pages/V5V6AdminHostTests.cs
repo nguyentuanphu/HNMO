@@ -124,7 +124,7 @@ public sealed class V5V6AdminHostTests
         cut.Find("#disconnect-confirm-btn").Click();
 
         cut.WaitForAssertion(() => gameServer.Verify(s => s.DisconnectAccountAsync("alice", "AFK kick", 5), Times.Once));
-        toast.Verify(t => t.ShowSuccess(It.Is<string>(m => m.Contains("Disconnected alice", StringComparison.Ordinal))), Times.Once);
+        toast.Verify(t => t.ShowSuccess(It.Is<string>(m => m.Contains("Disconnected and blocked alice for 5 minutes.", StringComparison.Ordinal))), Times.Once);
     }
 
     /// <summary>V6 #3: Non-host non-delegated Administrator sees notice + delegation link and disabled Gift Box form.</summary>

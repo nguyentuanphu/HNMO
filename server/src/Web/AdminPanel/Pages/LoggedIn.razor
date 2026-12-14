@@ -219,11 +219,27 @@
         try
         {
             var blockMinutes = this._blockFiveMinutes ? 5 : 0;
-            await this.AccountService.SetAccountOfflineAsync(target, this._disconnectReason, blockMinutes).ConfigureAwait(true);
+            var result = await this.AccountService.SetAccountOfflineWithOutcomeAsync(target, this._disconnectReason, blockMinutes).ConfigureAwait(true);
             this._pendingDisconnect = null;
             this._disconnectReason = string.Empty;
             this._blockFiveMinutes = false;
-            this.ToastService.ShowSuccess(L($"Disconnected {target.LoginName}.", $"Đã ngắt kết nối {target.LoginName}."));
+            switch (result.Outcome)
+            {
+                case LoggedInAccountService.DisconnectAccountOutcome.DisconnectedAndBlocked:
+                    this.ToastService.ShowSuccess(L($"Disconnected and blocked {target.LoginName} for 5 minutes.", $"Đã ngắt kết nối và chặn {target.LoginName} trong 5 phút."));
+                    break;
+                case LoggedInAccountService.DisconnectAccountOutcome.AlreadyOffline:
+                    this.ToastService.ShowInfo(result.BlockApplied
+                        ? L($"{target.LoginName} was already offline; login blocked for 5 minutes.", $"{target.LoginName} đã ngoại tuyến; đã chặn đăng nhập 5 phút.")
+                        : L($"{target.LoginName} was already offline.", $"{target.LoginName} đã ngoại tuyến."));
+                    break;
+                case LoggedInAccountService.DisconnectAccountOutcome.PartlyDone:
+                    this.ToastService.ShowWarning(L($"Partially done for {target.LoginName}: session disconnected, but the temporary block failed.", $"Mới hoàn tất một phần cho {target.LoginName}: đã ngắt kết nối nhưng không áp dụng được chặn tạm thời."));
+                    break;
+                default:
+                    this.ToastService.ShowSuccess(L($"Disconnected {target.LoginName}.", $"Đã ngắt kết nối {target.LoginName}."));
+                    break;
+            }
         }
         catch (AdminOperationException ex)
         {

@@ -360,14 +360,27 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
         var reasonEn = trimmedReason is null ? "You were disconnected by the host." : $"You were disconnected by the host: {trimmedReason}";
         var reasonVi = trimmedReason is null ? "Bạn đã bị chủ máy chủ ngắt kết nối." : $"Bạn đã bị chủ máy chủ ngắt kết nối: {trimmedReason}";
 
+        static async ValueTask TryBestEffortNotifyAsync(ValueTask notifyTask)
+        {
+            try
+            {
+                var task = notifyTask.AsTask();
+                await Task.WhenAny(task, Task.Delay(400)).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Best-effort kick notice must never prevent blocking or disconnecting the session.
+            }
+        }
+
         if (this._gameContext.OfflinePlayerManager.IsActive(accountName))
         {
-            await this._gameContext.OfflinePlayerManager.StopAsync(accountName).ConfigureAwait(false);
-            if (blockMinutes > 0)
+            if (blockMinutes > 0 && BanManagerService.Default.FindActiveLoginBlock(accountName, null, null, DateTime.UtcNow) is null)
             {
                 BanManagerService.Default.Issue(BanTargetKind.AccountBan, accountName, reasonEn, reasonVi, "Host", DateTime.UtcNow, DateTime.UtcNow.AddMinutes(blockMinutes));
             }
 
+            await this._gameContext.OfflinePlayerManager.StopAsync(accountName).ConfigureAwait(false);
             return true;
         }
 
@@ -375,18 +388,18 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
         var player = players.FirstOrDefault(p => string.Equals(p.Account?.LoginName, accountName, StringComparison.OrdinalIgnoreCase));
         if (player != null)
         {
-            if (player is RemotePlayer { Connection: { Connected: true } connection })
-            {
-                var payload = JsonSerializer.Serialize(new { reasonEn, reasonVi, blockMinutes });
-                await connection.SendHnmoKickNoticeAsync(payload).ConfigureAwait(false);
-            }
-
-            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.DisconnectedByAdmin)).ConfigureAwait(false);
-            if (blockMinutes > 0)
+            if (blockMinutes > 0 && BanManagerService.Default.FindActiveLoginBlock(accountName, null, null, DateTime.UtcNow) is null)
             {
                 BanManagerService.Default.Issue(BanTargetKind.AccountBan, accountName, reasonEn, reasonVi, "Host", DateTime.UtcNow, DateTime.UtcNow.AddMinutes(blockMinutes));
             }
 
+            if (player is RemotePlayer { Connection: { Connected: true } connection })
+            {
+                var payload = JsonSerializer.Serialize(new { reasonEn, reasonVi, blockMinutes });
+                await TryBestEffortNotifyAsync(connection.SendHnmoKickNoticeAsync(payload)).ConfigureAwait(false);
+            }
+
+            await TryBestEffortNotifyAsync(player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.DisconnectedByAdmin))).ConfigureAwait(false);
             await player.DisconnectAsync().ConfigureAwait(false);
             return true;
         }
