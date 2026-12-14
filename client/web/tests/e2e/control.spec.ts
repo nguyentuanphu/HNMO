@@ -175,7 +175,7 @@ for (const [language, disk, log, backup, error] of [
   });
 }
 
-test('launcher keeps static control files private and requires a valid host token for /api/control/*', async ({ request }) => {
+test('launcher keeps static control files private and requires a valid host token for /api/control/*', async ({ request, page }) => {
   expect((await request.get('/control/console')).status()).toBe(404);
   expect((await request.get('/control.html')).status()).toBe(404);
   expect((await request.get('/control-recovery.html')).status()).toBe(404);
