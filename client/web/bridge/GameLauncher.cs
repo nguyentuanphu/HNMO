@@ -329,6 +329,78 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
     }
 
+    public async Task<bool> StartRealmAsync(string season, CancellationToken cancellationToken = default)
+    {
+        if (string.Equals(season, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase))
+        {
+            await this.StartGameAsync(cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+
+        await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var secondary = this._secondary.FirstOrDefault(s => string.Equals(s.Season, season, StringComparison.OrdinalIgnoreCase));
+            if (secondary is null || !secondary.Enabled())
+            {
+                return false;
+            }
+
+            if (secondary.Process is not { HasExited: false })
+            {
+                secondary.ZeroExitCount = 0;
+                await this.StartSecondaryAsync(secondary, cancellationToken).ConfigureAwait(false);
+            }
+
+            return true;
+        }
+        finally
+        {
+            this._lifecycleLock.Release();
+        }
+    }
+
+    public async Task<bool> StopRealmAsync(string season, CancellationToken cancellationToken = default)
+    {
+        await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (string.Equals(season, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase))
+            {
+                this._intentionalStop = true;
+                this._downReason = "stopped";
+                this.WebReadiness?.Reset(HnmoSeasonInstance.SeasonSix, "stopped");
+                if (this._server is { HasExited: false } proc)
+                {
+                    try
+                    {
+                        proc.Kill(entireProcessTree: true);
+                        proc.WaitForExit(5000);
+                    }
+                    catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+                    {
+                    }
+                }
+
+                this._server = null;
+                return true;
+            }
+
+            var secondary = this._secondary.FirstOrDefault(s => string.Equals(s.Season, season, StringComparison.OrdinalIgnoreCase));
+            if (secondary is null)
+            {
+                return false;
+            }
+
+            this.StopSecondary(secondary);
+            return true;
+        }
+        finally
+        {
+            this._lifecycleLock.Release();
+        }
+    }
+
     public async Task<(int Started, int Stopped)> SyncSecondaryProgramsAsync(CancellationToken cancellationToken = default)
     {
         var started = 0;

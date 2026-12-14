@@ -197,8 +197,219 @@ public static class HostSetupEndpoints
             .AllowAnonymous()
             .DisableAntiforgery();
 
+        endpoints.MapGet(
+                "/api/internal/host-window/snapshot",
+                async (HttpContext context) =>
+                {
+                    if (!IsAllowedCaller(context, tokenRequired: true))
+                    {
+                        return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    }
+
+                    var servers = context.RequestServices.GetService(typeof(IDictionary<int, HNMO.Interfaces.IGameServer>)) as IDictionary<int, HNMO.Interfaces.IGameServer>;
+                    var players = new List<object>();
+                    var totalOnline = 0;
+                    if (servers is not null)
+                    {
+                        foreach (var server in servers.Values)
+                        {
+                            totalOnline += server.CurrentConnections;
+                            if (server is HNMO.GameLogic.IGameServerContextProvider provider)
+                            {
+                                foreach (var p in await provider.Context.GetPlayersAsync().ConfigureAwait(false))
+                                {
+                                    if (p is not HNMO.GameLogic.Offline.OfflinePlayer && p.Account?.LoginName is { } login)
+                                    {
+                                        players.Add(new
+                                        {
+                                            name = p.Name,
+                                            account = login,
+                                            map = p.CurrentMap?.Definition?.Name.ToString() ?? p.CurrentMap?.MapId.ToString() ?? "—",
+                                            serverId = server.Id,
+                                            season = HNMO.Interfaces.HnmoSeasonInstance.Current,
+                                        });
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    var hostSettings = HNMO.Interfaces.HostSettingsStore.TryLoad(HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+                    var tz = HNMO.Interfaces.HostSettings.ResolveTimeZone(hostSettings?.TimeZoneId);
+                    var nowLocal = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, tz);
+                    var uptimeSeconds = Math.Max(0, (int)(DateTime.UtcNow - HNMO.Network.EndpointRegistry.ProcessStartedUtc).TotalSeconds);
+
+                    return Results.Json(new
+                    {
+                        realm = HNMO.Interfaces.HnmoSeasonInstance.Current,
+                        onlineCount = Math.Max(totalOnline, players.Count),
+                        uptimeSeconds,
+                        serverTime = nowLocal.ToString("HH:mm:ss"),
+                        timeZone = tz.DisplayName,
+                        players,
+                        maintenanceMode = _maintenanceMode,
+                        weekendBoost = _weekendBoost,
+                    });
+                })
+            .AllowAnonymous()
+            .DisableAntiforgery();
+
+        endpoints.MapPost(
+                "/api/internal/host-window/message",
+                async (HttpContext context, HostWindowMessageRequest request) =>
+                {
+                    if (!IsAllowedCaller(context, tokenRequired: true))
+                    {
+                        return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    }
+
+                    var trimmed = (request.Message ?? string.Empty).Trim();
+                    if (trimmed.Length == 0)
+                    {
+                        return Results.BadRequest(new { error = "Message cannot be empty." });
+                    }
+
+                    if (trimmed.Length > 160)
+                    {
+                        trimmed = trimmed[..160];
+                    }
+
+                    var gameName = "HNMO";
+                    var notice = $"[{gameName}] {trimmed}";
+
+                    var servers = context.RequestServices.GetService(typeof(IDictionary<int, HNMO.Interfaces.IGameServer>)) as IDictionary<int, HNMO.Interfaces.IGameServer>;
+                    var sentServers = 0;
+                    if (servers is not null)
+                    {
+                        foreach (var server in servers.Values)
+                        {
+                            if (!string.IsNullOrWhiteSpace(request.PlayerName) && server is HNMO.GameLogic.IGameServerContextProvider provider)
+                            {
+                                var target = (await provider.Context.GetPlayersAsync().ConfigureAwait(false))
+                                    .FirstOrDefault(p => string.Equals(p.Name, request.PlayerName.Trim(), StringComparison.OrdinalIgnoreCase));
+                                if (target?.ViewPlugIns.GetPlugIn<HNMO.GameLogic.Views.IShowMessagePlugIn>() is { } view)
+                                {
+                                    await view.ShowMessageAsync(notice, HNMO.Interfaces.MessageType.BlueNormal).ConfigureAwait(false);
+                                    sentServers++;
+                                }
+                            }
+                            else
+                            {
+                                await server.SendGlobalMessageAsync(notice, HNMO.Interfaces.MessageType.GoldenCenter).ConfigureAwait(false);
+                                sentServers++;
+                            }
+                        }
+                    }
+
+                    HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogPlugIn.RecordExternal(new HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogEntry
+                    {
+                        Id = $"host-msg-{Guid.NewGuid():N}",
+                        TimestampUtc = DateTime.UtcNow,
+                        Kind = HNMO.GameLogic.PlugIns.ActivityLog.ActivityKind.Administration,
+                        Account = "host",
+                        Details = string.IsNullOrWhiteSpace(request.PlayerName)
+                            ? $"Host notice to all: {notice}"
+                            : $"Host message to {request.PlayerName.Trim()}: {notice}",
+                    });
+
+                    return Results.Ok(new { ok = true, sentServers, notice });
+                })
+            .AllowAnonymous()
+            .DisableAntiforgery();
+
+        endpoints.MapPost(
+                "/api/internal/host-window/kick",
+                async (HttpContext context, HostWindowKickRequest request) =>
+                {
+                    if (!IsAllowedCaller(context, tokenRequired: true))
+                    {
+                        return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    }
+
+                    var playerName = (request.PlayerName ?? string.Empty).Trim();
+                    if (playerName.Length == 0)
+                    {
+                        return Results.BadRequest(new { error = "Player name is required." });
+                    }
+
+                    var servers = context.RequestServices.GetService(typeof(IDictionary<int, HNMO.Interfaces.IGameServer>)) as IDictionary<int, HNMO.Interfaces.IGameServer>;
+                    var kicked = false;
+                    if (servers is not null)
+                    {
+                        foreach (var server in servers.Values)
+                        {
+                            if (await server.DisconnectPlayerAsync(playerName).ConfigureAwait(false))
+                            {
+                                kicked = true;
+                            }
+                        }
+                    }
+
+                    HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogPlugIn.RecordExternal(new HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogEntry
+                    {
+                        Id = $"host-kick-{Guid.NewGuid():N}",
+                        TimestampUtc = DateTime.UtcNow,
+                        Kind = HNMO.GameLogic.PlugIns.ActivityLog.ActivityKind.Administration,
+                        Account = "host",
+                        Details = $"Host kicked player '{playerName}' (disconnected={kicked}).",
+                    });
+
+                    return Results.Ok(new { ok = true, kicked });
+                })
+            .AllowAnonymous()
+            .DisableAntiforgery();
+
+        endpoints.MapPost(
+                "/api/internal/host-window/maintenance",
+                (HttpContext context, HostWindowToggleRequest request) =>
+                {
+                    if (!IsAllowedCaller(context, tokenRequired: true))
+                    {
+                        return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    }
+
+                    _maintenanceMode = request.Enabled;
+                    HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogPlugIn.RecordExternal(new HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogEntry
+                    {
+                        Id = $"host-maint-{Guid.NewGuid():N}",
+                        TimestampUtc = DateTime.UtcNow,
+                        Kind = HNMO.GameLogic.PlugIns.ActivityLog.ActivityKind.Administration,
+                        Account = "host",
+                        Details = $"Host set maintenance mode: {(request.Enabled ? "ON" : "OFF")}.",
+                    });
+                    return Results.Ok(new { ok = true, enabled = _maintenanceMode });
+                })
+            .AllowAnonymous()
+            .DisableAntiforgery();
+
+        endpoints.MapPost(
+                "/api/internal/host-window/weekend-boost",
+                (HttpContext context, HostWindowToggleRequest request) =>
+                {
+                    if (!IsAllowedCaller(context, tokenRequired: true))
+                    {
+                        return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    }
+
+                    _weekendBoost = request.Enabled;
+                    HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogPlugIn.RecordExternal(new HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogEntry
+                    {
+                        Id = $"host-boost-{Guid.NewGuid():N}",
+                        TimestampUtc = DateTime.UtcNow,
+                        Kind = HNMO.GameLogic.PlugIns.ActivityLog.ActivityKind.Administration,
+                        Account = "host",
+                        Details = $"Host set weekend 2x EXP boost: {(request.Enabled ? "ON" : "OFF")}.",
+                    });
+                    return Results.Ok(new { ok = true, enabled = _weekendBoost });
+                })
+            .AllowAnonymous()
+            .DisableAntiforgery();
+
         return endpoints;
     }
+
+    private static volatile bool _maintenanceMode;
+    private static volatile bool _weekendBoost;
 
     /// <summary>
     /// Decides whether the caller is the launcher on this computer.
@@ -400,4 +611,17 @@ public static class HostSetupEndpoints
     /// <param name="SavePlayers">Whether to save every player.</param>
     /// <param name="Log">A line for the activity log.</param>
     public sealed record UpdateNoticeRequest(int? MinutesLeft, bool SavePlayers, string? Log);
+
+    /// <summary>Host window message request.</summary>
+    /// <param name="PlayerName">Optional target character name; null for global notice.</param>
+    /// <param name="Message">Message body.</param>
+    public sealed record HostWindowMessageRequest(string? PlayerName, string? Message);
+
+    /// <summary>Host window kick request.</summary>
+    /// <param name="PlayerName">Target character name.</param>
+    public sealed record HostWindowKickRequest(string? PlayerName);
+
+    /// <summary>Host window boolean toggle request.</summary>
+    /// <param name="Enabled">Desired toggle state.</param>
+    public sealed record HostWindowToggleRequest(bool Enabled);
 }

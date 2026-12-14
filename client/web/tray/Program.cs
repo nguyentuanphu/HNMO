@@ -9,7 +9,9 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
 using System.Net.Http;
+using System.Net.Http.Json;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -55,11 +57,13 @@ internal sealed class TrayAppContext : ApplicationContext
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(2) };
     private readonly NotifyIcon _notifyIcon;
     private readonly System.Windows.Forms.Timer _pollTimer;
-    private readonly ControlForm _controlForm;
+    private readonly HostWindowForm _controlForm;
+    private readonly Dictionary<string, string> _lastRealmStates = new(StringComparer.OrdinalIgnoreCase);
     private Process? _process;
     private TrayStatus _status = TrayStatus.Starting;
     private bool _stopping;
     private bool _readyNotified;
+    private bool _diskAlerted;
     private DateTime _hostUpdateCheckedUtc = DateTime.MinValue;
     private Icon? _currentIcon;
 
@@ -67,17 +71,17 @@ internal sealed class TrayAppContext : ApplicationContext
     {
         this._rootDir = rootDir;
         this._showEvent = showEvent;
+        this.Settings = TraySettings.Load(rootDir);
 
         var menu = new ContextMenuStrip();
-        menu.Items.Add(TrayState.L("Control window", "Cửa sổ điều khiển"), null, (_, _) => this.ShowControlWindow());
+        menu.Items.Add(TrayState.L("Host window", "Cửa sổ chủ máy", this.Settings.Language), null, (_, _) => this.ShowControlWindow());
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(TrayState.L("Open the game", "Mở game"), null, (_, _) => this.OpenGame());
-        menu.Items.Add(TrayState.L("Open the control page", "Mở trang điều khiển"), null, (_, _) => this.OpenControlPage());
-        menu.Items.Add(TrayState.L("Open the admin panel", "Mở admin panel"), null, (_, _) => this.OpenAdminPanel());
-        menu.Items.Add(TrayState.L("Show the log", "Xem nhật ký"), null, (_, _) => this.OpenLog());
+        menu.Items.Add(TrayState.L("Open the game", "Mở game", this.Settings.Language), null, (_, _) => this.OpenGame());
+        menu.Items.Add(TrayState.L("Open the admin panel", "Mở admin panel", this.Settings.Language), null, (_, _) => this.OpenAdminPanel());
+        menu.Items.Add(TrayState.L("Show the log", "Xem nhật ký", this.Settings.Language), null, (_, _) => this.OpenLog());
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(TrayState.L("Restart HNMO", "Khởi động lại HNMO"), null, async (_, _) => await this.RestartAsync().ConfigureAwait(true));
-        menu.Items.Add(TrayState.L("Stop HNMO", "Tắt HNMO"), null, async (_, _) => await this.ConfirmStopAsync().ConfigureAwait(true));
+        menu.Items.Add(TrayState.L("Restart HNMO", "Khởi động lại HNMO", this.Settings.Language), null, async (_, _) => await this.RestartAsync().ConfigureAwait(true));
+        menu.Items.Add(TrayState.L("Stop HNMO", "Tắt HNMO", this.Settings.Language), null, async (_, _) => await this.ConfirmStopAsync().ConfigureAwait(true));
 
         this._currentIcon = CreateStatusIcon(TrayStatus.Starting);
         this._notifyIcon = new NotifyIcon
@@ -88,8 +92,9 @@ internal sealed class TrayAppContext : ApplicationContext
             Visible = true,
         };
         this._notifyIcon.DoubleClick += (_, _) => this.ShowControlWindow();
+        this._notifyIcon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) { this.ShowControlWindow(); } };
 
-        this._controlForm = new ControlForm(this);
+        this._controlForm = new HostWindowForm(this);
 
         this._pollTimer = new System.Windows.Forms.Timer { Interval = 1500 };
         this._pollTimer.Tick += async (_, _) => await this.PollAsync().ConfigureAwait(true);
@@ -112,7 +117,54 @@ internal sealed class TrayAppContext : ApplicationContext
             executeOnlyOnce: false);
 
         this.StartProcess();
+        this.ShowControlWindow();
         this._pollTimer.Start();
+    }
+
+    public string RootDir => this._rootDir;
+
+    public TraySettings Settings { get; }
+
+    public void SaveSettings() => TraySettings.Save(this._rootDir, this.Settings);
+
+    public async Task PostJsonAsync(string path, object body)
+    {
+        _ = await this.PostJsonForResultAsync(path, body).ConfigureAwait(true);
+    }
+
+    public async Task<JsonElement?> PostJsonForResultAsync(string path, object body)
+    {
+        var (webPort, _) = TrayState.ReadPorts(this._rootDir);
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{webPort}{path}")
+            {
+                Content = JsonContent.Create(body),
+            };
+            if (TrayState.ReadHostToken(this._rootDir) is { Length: > 0 } token)
+            {
+                req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", token);
+            }
+
+            using var res = await this._http.SendAsync(req).ConfigureAwait(true);
+            if (!res.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            var text = await res.Content.ReadAsStringAsync().ConfigureAwait(true);
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return null;
+            }
+
+            using var doc = JsonDocument.Parse(text);
+            return doc.RootElement.Clone();
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     public TrayStatus CurrentStatus => this._status;
@@ -133,12 +185,6 @@ internal sealed class TrayAppContext : ApplicationContext
     }
 
     public void OpenGame() => OpenUrl(TrayState.GameUrl(TrayState.ReadPorts(this._rootDir).WebPort));
-
-    public void OpenControlPage()
-    {
-        var (webPort, _) = TrayState.ReadPorts(this._rootDir);
-        OpenUrl(TrayState.ControlUrl(webPort, TrayState.ReadHostToken(this._rootDir)));
-    }
 
     public void OpenAdminPanel() => OpenUrl(TrayState.AdminUrl(TrayState.ReadPorts(this._rootDir).AdminPort));
 
@@ -303,12 +349,19 @@ internal sealed class TrayAppContext : ApplicationContext
                 if (!this._readyNotified)
                 {
                     this._readyNotified = true;
+                    if (this.Settings.OpenGameOnStart)
+                    {
+                        this.OpenGame();
+                    }
+
                     this._notifyIcon.ShowBalloonTip(
                         5000,
                         "HNMO",
-                        TrayState.L("HNMO is ready. Double-click the tray icon for the control window.", "HNMO đã sẵn sàng. Bấm đúp biểu tượng khay hệ thống để mở cửa sổ điều khiển."),
+                        TrayState.L("HNMO is ready.", "HNMO đã sẵn sàng.", this.Settings.Language),
                         ToolTipIcon.Info);
                 }
+
+                await this.RefreshHostWindowSummaryAsync(webPort).ConfigureAwait(true);
             }
         }
         catch
@@ -317,9 +370,65 @@ internal sealed class TrayAppContext : ApplicationContext
         }
     }
 
+    private async Task RefreshHostWindowSummaryAsync(int webPort)
+    {
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{webPort}/api/control/host-window/summary");
+            if (TrayState.ReadHostToken(this._rootDir) is { Length: > 0 } token)
+            {
+                req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", token);
+            }
+
+            using var res = await this._http.SendAsync(req).ConfigureAwait(true);
+            if (!res.IsSuccessStatusCode)
+            {
+                return;
+            }
+
+            var text = await res.Content.ReadAsStringAsync().ConfigureAwait(true);
+            using var doc = JsonDocument.Parse(text);
+            var root = doc.RootElement;
+            this._controlForm.ApplySummary(root);
+
+            if (this.Settings.AlertRealmStoppedOrRestarted && root.TryGetProperty("realmStatuses", out var realms) && realms.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var r in realms.EnumerateArray())
+                {
+                    var season = r.TryGetProperty("season", out var sEl) ? sEl.GetString() ?? string.Empty : string.Empty;
+                    var name = r.TryGetProperty("name", out var nEl) ? nEl.GetString() ?? season : season;
+                    var state = r.TryGetProperty("state", out var stEl) ? stEl.GetString() ?? string.Empty : string.Empty;
+                    if (this._lastRealmStates.TryGetValue(season, out var prev) && prev != state && state is "stopped" or "restarting")
+                    {
+                        this._notifyIcon.ShowBalloonTip(
+                            6000,
+                            "HNMO",
+                            TrayState.L($"{name} is {state}.", $"{name}: {state}.", this.Settings.Language),
+                            state == "stopped" ? ToolTipIcon.Warning : ToolTipIcon.Info);
+                    }
+
+                    this._lastRealmStates[season] = state;
+                }
+            }
+
+            if (this.Settings.AlertDiskLow && !this._diskAlerted && root.TryGetProperty("disk", out var disk) && disk.TryGetProperty("isLowDisk", out var low) && low.ValueKind == JsonValueKind.True)
+            {
+                this._diskAlerted = true;
+                this._notifyIcon.ShowBalloonTip(8000, "HNMO", TrayState.L("Disk space is low.", "Dung lượng ổ đĩa sắp hết.", this.Settings.Language), ToolTipIcon.Warning);
+            }
+        }
+        catch
+        {
+        }
+    }
+
     // The host update flow's tray balloon, once per version (read about once a minute from the launcher's state file).
     private void ShowHostUpdateBalloon()
     {
+        if (!this.Settings.AlertUpdateReady)
+        {
+            return;
+        }
         if (DateTime.UtcNow - this._hostUpdateCheckedUtc < TimeSpan.FromMinutes(1))
         {
             return;
@@ -495,85 +604,4 @@ internal sealed class TrayAppContext : ApplicationContext
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool DestroyIcon(nint hIcon);
-}
-
-internal sealed class ControlForm : Form
-{
-    private readonly TrayAppContext _tray;
-    private readonly Label _statusLabel;
-    private readonly Panel _dotPanel;
-    private Color _dotColor = Color.FromArgb(241, 196, 15);
-
-    public ControlForm(TrayAppContext tray)
-    {
-        this._tray = tray;
-        this.Text = "HNMO";
-        this.FormBorderStyle = FormBorderStyle.FixedDialog;
-        this.MaximizeBox = false;
-        this.StartPosition = FormStartPosition.CenterScreen;
-        this.ClientSize = new Size(340, 325);
-        this.FormClosing += (_, e) =>
-        {
-            if (e.CloseReason == CloseReason.UserClosing)
-            {
-                e.Cancel = true;
-                this.Hide();
-            }
-        };
-
-        this._dotPanel = new Panel { Location = new Point(16, 18), Size = new Size(14, 14) };
-        this._dotPanel.Paint += (_, e) =>
-        {
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using var b = new SolidBrush(this._dotColor);
-            e.Graphics.FillEllipse(b, 1, 1, 12, 12);
-        };
-
-        this._statusLabel = new Label
-        {
-            Location = new Point(38, 15),
-            Size = new Size(280, 22),
-            Font = new Font("Segoe UI", 10f, FontStyle.Bold),
-            Text = TrayState.StatusText(tray.CurrentStatus),
-        };
-
-        this.Controls.Add(this._dotPanel);
-        this.Controls.Add(this._statusLabel);
-
-        var y = 52;
-        this.AddButton(TrayState.L("Open the game", "Mở game"), ref y, (_, _) => this._tray.OpenGame());
-        this.AddButton(TrayState.L("Open the control page", "Mở trang điều khiển"), ref y, (_, _) => this._tray.OpenControlPage());
-        this.AddButton(TrayState.L("Open the admin panel", "Mở admin panel"), ref y, (_, _) => this._tray.OpenAdminPanel());
-        this.AddButton(TrayState.L("Show the log", "Xem nhật ký"), ref y, (_, _) => this._tray.OpenLog());
-        this.AddButton(TrayState.L("Create Desktop & Start Menu shortcuts", "Tạo lối tắt Desktop & Start Menu"), ref y, (_, _) => this._tray.CreateShortcuts());
-        this.AddButton(TrayState.L("Restart HNMO", "Khởi động lại HNMO"), ref y, async (_, _) => await this._tray.RestartAsync().ConfigureAwait(true));
-        this.AddButton(TrayState.L("Stop HNMO", "Tắt HNMO"), ref y, async (_, _) => await this._tray.ConfirmStopAsync().ConfigureAwait(true));
-    }
-
-    public void UpdateStatus(TrayStatus status)
-    {
-        this._statusLabel.Text = TrayState.StatusText(status);
-        this._dotColor = status switch
-        {
-            TrayStatus.Ready => Color.FromArgb(46, 204, 113),
-            TrayStatus.Starting or TrayStatus.Stopping => Color.FromArgb(241, 196, 15),
-            TrayStatus.Error => Color.FromArgb(231, 76, 60),
-            _ => Color.Gray,
-        };
-        this._dotPanel.Invalidate();
-    }
-
-    private void AddButton(string text, ref int y, EventHandler onClick)
-    {
-        var btn = new Button
-        {
-            Text = text,
-            Location = new Point(16, y),
-            Size = new Size(308, 32),
-            UseVisualStyleBackColor = true,
-        };
-        btn.Click += onClick;
-        this.Controls.Add(btn);
-        y += 38;
-    }
 }
