@@ -11,6 +11,10 @@ on:
       - 'client/cmake/**'
       - '.github/workflows/desktop-client.yml'
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   windows-x64:
     runs-on: windows-2022
@@ -45,6 +49,7 @@ jobs:
           - runner: macos-15-intel
             preset: macos-x64
             build_preset: macos-x64-release
+    if: ${{ matrix.runner != 'macos-15-intel' || github.event_name != 'pull_request' }}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4

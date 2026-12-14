@@ -17,8 +17,8 @@ on:
 
 # Only the newest push builds; an older build still running is cancelled.
 concurrency:
-  group: hnmo-package-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Read-only by default; only the release job writes (the GitHub release page mirror).
 permissions:
@@ -39,6 +39,7 @@ jobs:
           - { runner: ubuntu-22.04-arm, rid: linux-arm64 }
           - { runner: macos-15-intel, rid: osx-x64 }
           - { runner: macos-15, rid: osx-arm64 }
+    if: ${{ matrix.rid != 'osx-x64' || github.event_name != 'pull_request' }}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -114,6 +115,7 @@ jobs:
       - name: Build the HNMO folder (Windows, Linux, macOS)
         run: |
           for rid in linux-x64 linux-arm64 osx-x64 osx-arm64; do
+            if [ "$rid" = "osx-x64" ] && [ "${{ github.event_name }}" = "pull_request" ]; then continue; fi
             mkdir -p "pg/$rid"
             tar -xzf "pg-artifacts/postgres-$rid.tar.gz" -C "pg/$rid"
           done
@@ -182,6 +184,7 @@ jobs:
             export POSTGRES_DIR="$GITHUB_WORKSPACE/pg/pgsql"
           else
             for rid in linux-x64 linux-arm64 osx-x64 osx-arm64; do
+              if [ "$rid" = "osx-x64" ] && [ "${{ github.event_name }}" = "pull_request" ]; then continue; fi
               mkdir -p "pg/$rid"
               tar -xzf "pg-artifacts/postgres-$rid.tar.gz" -C "pg/$rid"
             done
@@ -743,7 +746,7 @@ jobs:
 
   macos-start:
     needs: macos-package
-    if: ${{ !cancelled() && needs.macos-package.result == 'success' }}
+    if: ${{ !cancelled() && needs.macos-package.result == 'success' && (matrix.runner != 'macos-15-intel' || github.event_name != 'pull_request') }}
     strategy:
       fail-fast: false
       matrix:
