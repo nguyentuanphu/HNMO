@@ -28,6 +28,8 @@ internal sealed class DataPackArchive : IDisposable
 
     public int EntryCount => this._entries.Count;
 
+    public IEnumerable<string> EntryPaths => this._entries.Keys;
+
     public bool TryGetEntry(string lowerRelativePath, out PackEntry entry) =>
         this._entries.TryGetValue(lowerRelativePath, out entry);
 

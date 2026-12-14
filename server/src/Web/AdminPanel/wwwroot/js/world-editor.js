@@ -23652,7 +23652,446 @@ var OBSERVE = { subtree: true, childList: true, characterData: true, attributes:
 // src/ui/nativeText.ts
 var FONT_FAMILY = '"DejaVu Sans"';
 
+// src/ui/rmlScheduler.ts
+function createDocumentScheduler(compile, options = {}) {
+  const drainGapMs = options.drainGapMs ?? 50;
+  const drainStartDelayMs = options.drainStartDelayMs ?? 100;
+  const schedule = options.schedule ?? ((fn, ms) => {
+    setTimeout(fn, ms);
+  });
+  const cache = /* @__PURE__ */ new Map();
+  const queue = /* @__PURE__ */ new Map();
+  const inFlight = /* @__PURE__ */ new Map();
+  const urgentWaiters = [];
+  let deferred = false;
+  let draining = false;
+  let drainScheduled = false;
+  let activeUrgent = 0;
+  const flushWaiters = () => {
+    if (activeUrgent === 0) {
+      for (const resolve of urgentWaiters.splice(0)) resolve();
+    }
+  };
+  const scheduleDrain = (delayMs) => {
+    if (draining || drainScheduled || deferred || activeUrgent > 0 || queue.size === 0) return;
+    drainScheduled = true;
+    schedule(() => {
+      drainScheduled = false;
+      void drain();
+    }, delayMs);
+  };
+  const drain = async () => {
+    if (draining || deferred || activeUrgent > 0 || queue.size === 0) return;
+    draining = true;
+    try {
+      while (!deferred && activeUrgent === 0 && queue.size > 0) {
+        const next = queue.entries().next();
+        if (next.done) break;
+        const [name, job] = next.value;
+        queue.delete(name);
+        job.start(false);
+        await job.promise.catch(() => void 0);
+        if (!deferred && activeUrgent === 0 && queue.size > 0) {
+          await new Promise((resolve) => schedule(resolve, drainGapMs));
+        }
+      }
+    } finally {
+      draining = false;
+      if (!deferred && activeUrgent === 0 && queue.size > 0) {
+        scheduleDrain(drainGapMs);
+      }
+    }
+  };
+  const runCompile = (name, isUrgent) => {
+    if (isUrgent) activeUrgent++;
+    let raw;
+    try {
+      raw = compile(name);
+    } catch (error) {
+      raw = Promise.reject(error);
+    }
+    const job = { promise: void 0, isUrgent };
+    const settled = raw.then(
+      (value) => {
+        if (inFlight.get(name) === job) inFlight.delete(name);
+        if (job.isUrgent) {
+          activeUrgent--;
+          flushWaiters();
+          scheduleDrain(drainGapMs);
+        }
+        return value;
+      },
+      (error) => {
+        if (cache.get(name) === settled) cache.delete(name);
+        if (inFlight.get(name) === job) inFlight.delete(name);
+        if (job.isUrgent) {
+          activeUrgent--;
+          flushWaiters();
+          scheduleDrain(drainGapMs);
+        }
+        throw error;
+      }
+    );
+    job.promise = settled;
+    cache.set(name, settled);
+    inFlight.set(name, job);
+    return settled;
+  };
+  const promoteInFlightToUrgent = (name) => {
+    const running = inFlight.get(name);
+    if (!running || running.isUrgent) return;
+    running.isUrgent = true;
+    activeUrgent++;
+  };
+  return {
+    prepare(name, urgent = false) {
+      if (queue.has(name) && (urgent || !deferred && activeUrgent === 0)) {
+        const job = queue.get(name);
+        queue.delete(name);
+        job.start(urgent);
+        return job.promise;
+      }
+      if (urgent && inFlight.has(name)) {
+        promoteInFlightToUrgent(name);
+        return inFlight.get(name).promise;
+      }
+      if (cache.has(name)) return cache.get(name);
+      if (!urgent && (deferred || activeUrgent > 0)) {
+        let resolve;
+        let reject;
+        const promise = new Promise((res, rej) => {
+          resolve = res;
+          reject = rej;
+        });
+        cache.set(name, promise);
+        queue.set(name, {
+          promise,
+          start: (asUrgent) => {
+            const p = runCompile(name, asUrgent);
+            cache.set(name, promise);
+            p.then(resolve, (err) => {
+              if (cache.get(name) === promise) cache.delete(name);
+              reject(err);
+            });
+          }
+        });
+        return promise;
+      }
+      return runCompile(name, urgent);
+    },
+    setDeferred(defer) {
+      deferred = defer;
+      if (!defer) scheduleDrain(drainStartDelayMs);
+    },
+    hasActiveUrgent() {
+      return activeUrgent > 0;
+    },
+    waitForUrgent() {
+      if (activeUrgent === 0) return Promise.resolve();
+      return new Promise((resolve) => urgentWaiters.push(resolve));
+    },
+    clearCache() {
+      cache.clear();
+      queue.clear();
+      inFlight.clear();
+      activeUrgent = 0;
+      flushWaiters();
+    },
+    pendingUrgentCount() {
+      return activeUrgent;
+    },
+    queuedCount() {
+      return queue.size;
+    }
+  };
+}
+
+// src/ui/rcssUnits.ts
+function remToDocumentRem(text) {
+  return text.replace(/(?<![\w.-])([-+]?)(\d*\.?\d+)rem\b/g, (_, sign, value) => `calc(${sign === "-" ? "-" : ""}${value} * var(--rml-rem, 12px))`);
+}
+
 // src/ui/rml.ts
+var ROOT = "/data/Interface/RmlUi";
+var THEMES = { classic: "legacy", legacy: null, modern: null };
+var theme = "legacy";
+var textCache = /* @__PURE__ */ new Map();
+var imageCache = /* @__PURE__ */ new Map();
+var spriteCache = /* @__PURE__ */ new Map();
+var tokensPromise = null;
+var RML_FETCH_TIMEOUT_MS = 3e4;
+async function fetchWithTimeout(url, timeoutMs = RML_FETCH_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error(`Timed out fetching ${url}`)), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+async function fetchText(url) {
+  if (!textCache.has(url)) {
+    let pending;
+    pending = (async () => {
+      try {
+        const response = await fetchWithTimeout(url);
+        if (response.status === 404) return null;
+        if (!response.ok) throw new Error(`HTTP ${response.status} fetching ${url}`);
+        return await response.text();
+      } catch (error) {
+        if (textCache.get(url) === pending) textCache.delete(url);
+        throw error;
+      }
+    })();
+    textCache.set(url, pending);
+  }
+  return textCache.get(url);
+}
+function themeChain() {
+  const chain = [];
+  for (let t = theme; t; t = THEMES[t]) chain.push(t);
+  return chain;
+}
+async function findDocument(name) {
+  for (const t of themeChain()) {
+    const url2 = `${ROOT}/themes/${t}/${name}.rml`;
+    const text2 = await fetchText(url2);
+    if (text2) return { url: url2, text: text2 };
+  }
+  const url = `${ROOT}/${name}.rml`;
+  const text = await fetchText(url);
+  if (!text) throw new Error(`Interface document ${name}.rml not found`);
+  return { url, text };
+}
+async function findStylesheet(href, documentUrl) {
+  const relative = new URL(href, `http://x${documentUrl}`).pathname;
+  const fileName = href.split("/").pop();
+  const themed = themeChain().map((t) => `${ROOT}/themes/${t}/${fileName}`);
+  const candidates = relative === `${ROOT}/${fileName}` ? [...themed, relative] : [.../* @__PURE__ */ new Set([relative, ...themed, `${ROOT}/${fileName}`])];
+  for (const url of candidates) {
+    const text = await fetchText(url);
+    if (text) return { url, text };
+  }
+  return null;
+}
+async function loadTokens() {
+  if (!tokensPromise) {
+    let pending;
+    pending = (async () => {
+      try {
+        const values = {};
+        for (const t of themeChain().reverse()) {
+          const text = await fetchText(`${ROOT}/themes/${t}/tokens.ini`);
+          for (const line of (text ?? "").split(/\r?\n/)) {
+            const match = line.match(/^\s*([\w-]+)\s*=\s*(.*?)\s*$/);
+            if (match && !line.trim().startsWith(";")) values[match[1]] = match[2];
+          }
+        }
+        return values;
+      } catch (error) {
+        if (tokensPromise === pending) tokensPromise = null;
+        throw error;
+      }
+    })();
+    tokensPromise = pending;
+  }
+  return tokensPromise;
+}
+function canvasContext2d(canvas) {
+  return canvas.getContext("2d", { willReadFrequently: true });
+}
+function decodeOzpOrPngBytes(bytes) {
+  if (bytes.length >= 12 && bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71 && bytes[4] === 137 && bytes[5] === 80 && bytes[6] === 78 && bytes[7] === 71 && bytes[8] === 13 && bytes[9] === 10 && bytes[10] === 26 && bytes[11] === 10) {
+    return bytes.subarray(4);
+  }
+  if (bytes.length >= 8 && bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71 && bytes[4] === 13 && bytes[5] === 10 && bytes[6] === 26 && bytes[7] === 10) {
+    return bytes;
+  }
+  return null;
+}
+async function loadImage(url) {
+  if (!imageCache.has(url)) {
+    let pending;
+    pending = (async () => {
+      try {
+        const response = await fetchWithTimeout(url);
+        if (response.status === 404) return null;
+        if (!response.ok) throw new Error(`HTTP ${response.status} fetching ${url}`);
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        const canvas = document.createElement("canvas");
+        const pngBytes = decodeOzpOrPngBytes(bytes);
+        if (pngBytes) {
+          const bitmap = await createImageBitmap(new Blob([new Uint8Array(pngBytes)], { type: "image/png" }));
+          canvas.width = bitmap.width;
+          canvas.height = bitmap.height;
+          canvasContext2d(canvas).drawImage(bitmap, 0, 0);
+        } else if (bytes[0] === 255 && bytes[1] === 216) {
+          const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }));
+          canvas.width = bitmap.width;
+          canvas.height = bitmap.height;
+          canvasContext2d(canvas).drawImage(bitmap, 0, 0);
+        } else {
+          const { width, height, pixels } = decodeTGA(bytes);
+          canvas.width = width;
+          canvas.height = height;
+          canvasContext2d(canvas).putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.length), width, height), 0, 0);
+        }
+        return canvas;
+      } catch (error) {
+        if (imageCache.get(url) === pending) imageCache.delete(url);
+        console.warn("Interface image", url, error);
+        return null;
+      }
+    })();
+    imageCache.set(url, pending);
+  }
+  return imageCache.get(url);
+}
+var sheetCache = /* @__PURE__ */ new Map();
+async function sheetOf(url) {
+  if (!sheetCache.has(url)) {
+    let pending;
+    pending = (async () => {
+      const image = await loadImage(url);
+      if (!image) {
+        if (!imageCache.has(url) && sheetCache.get(url) === pending) sheetCache.delete(url);
+        return null;
+      }
+      const blob = await new Promise((resolve) => image.toBlob(resolve, "image/png"));
+      if (!blob) {
+        if (sheetCache.get(url) === pending) sheetCache.delete(url);
+        return null;
+      }
+      return { url: URL.createObjectURL(blob), width: image.width, height: image.height };
+    })();
+    sheetCache.set(url, pending);
+  }
+  return sheetCache.get(url);
+}
+function spriteBackground(sheet, rect, repeat = false) {
+  const [x, y, w, h] = rect ?? [0, 0, sheet.width, sheet.height];
+  if (repeat && x === 0 && y === 0 && w === sheet.width && h === sheet.height) return `background: url("${sheet.url}") 0 0 repeat;`;
+  const sizeX = sheet.width / w * 100, sizeY = sheet.height / h * 100;
+  const posX = sheet.width === w ? 0 : x / (sheet.width - w) * 100;
+  const posY = sheet.height === h ? 0 : y / (sheet.height - h) * 100;
+  return `background: url("${sheet.url}") ${posX.toFixed(4)}% ${posY.toFixed(4)}% / ${sizeX.toFixed(4)}% ${sizeY.toFixed(4)}% no-repeat;`;
+}
+async function spriteUrl(url, rect) {
+  const key = `${url}#${rect ? rect.join(",") : ""}`;
+  if (!spriteCache.has(key)) {
+    spriteCache.set(key, (async () => {
+      const image = url ? await loadImage(url) : null;
+      if (!image) return null;
+      const [x, y, w, h] = rect ?? [0, 0, image.width, image.height];
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(w));
+      canvas.height = Math.max(1, Math.round(h));
+      canvasContext2d(canvas).drawImage(image, x, y, w, h, 0, 0, w, h);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+      return URL.createObjectURL(blob);
+    })());
+  }
+  return spriteCache.get(key);
+}
+var GAME_IMAGE = /^\.\.\/.*\.(tga|jpe?g)$/i;
+var px = (value) => Number(String(value).replace(/px|dp/, ""));
+function parseSpritesheets(rcss, sheetUrl) {
+  const sprites = /* @__PURE__ */ new Map();
+  const blocks = rcss.replace(/@spritesheet\s+[\w-]+\s*\{([^}]*)\}/g, (_, body) => {
+    let src = null;
+    const rects = [];
+    for (const part of body.split(";")) {
+      const [key, ...rest] = part.split(":");
+      if (!key?.trim() || !rest.length) continue;
+      const value = rest.join(":").trim();
+      if (key.trim() === "src") src = new URL(value.replace(/["']/g, ""), `http://x${sheetUrl}`).pathname;
+      else if (key.trim() !== "resolution") rects.push([key.trim(), value.split(/\s+/).slice(0, 4).map(px)]);
+    }
+    for (const [name, rect] of rects) sprites.set(name, { src, rect });
+    return "";
+  });
+  return { sprites, rest: blocks };
+}
+async function imageCss(arg) {
+  const tokens = arg.trim().split(/\s+/);
+  const name = tokens[0].replace(/["']/g, "");
+  const sprite = this.sprites.get(name);
+  if (tokens.includes("cover")) {
+    const srcUrl = sprite ? sprite.src : new URL(name, `http://x${this.sheetUrl}`).pathname;
+    const cut = await spriteUrl(srcUrl, sprite?.rect ?? null);
+    if (!cut) return "background: none;";
+    const align = tokens.slice(tokens.indexOf("cover") + 1).filter((t) => t !== "flip-horizontal").join(" ") || "center center";
+    return `background: url("${cut}") ${align} / cover no-repeat;`;
+  }
+  const sheet = await sheetOf(sprite ? sprite.src ?? "" : new URL(name, `http://x${this.sheetUrl}`).pathname);
+  if (!sheet) return "background: none;";
+  return spriteBackground(sheet, sprite?.rect, tokens.includes("tile"));
+}
+async function ninepatchCss(args, sprites) {
+  const [outerName, innerName] = args.split(",").map((s) => s.trim());
+  const outer = sprites.get(outerName);
+  const inner = sprites.get(innerName);
+  if (!outer) return "";
+  const url = await spriteUrl(outer.src, outer.rect);
+  if (!inner) return `background: url("${url}") 0 0 / 100% 100% no-repeat;`;
+  const [ox, oy, ow, oh] = outer.rect;
+  const [ix, iy, iw, ih] = inner.rect;
+  const top = iy - oy, left = ix - ox, right = ox + ow - (ix + iw), bottom = oy + oh - (iy + ih);
+  return `border-style: solid; border-color: transparent; border-image: url("${url}") ${top} ${right} ${bottom} ${left} fill stretch; border-width: ${top}px ${right}px ${bottom}px ${left}px;`;
+}
+async function tiledCss(kind, args, sprites) {
+  const names = args.split(",").map((s) => s.trim().split(/\s+/)[0]);
+  const urls = await Promise.all(names.map((n) => {
+    const sprite = sprites.get(n);
+    return sprite ? spriteUrl(sprite.src, sprite.rect) : null;
+  }));
+  const sizes = names.map((n) => sprites.get(n)?.rect ?? [0, 0, 0, 0]);
+  if (kind === "tiled-horizontal" && urls.length >= 3) {
+    return `background: url("${urls[0]}") left top / ${sizes[0][2]}px 100% no-repeat, url("${urls[2]}") right top / ${sizes[2][2]}px 100% no-repeat, url("${urls[1]}") left top / auto 100% repeat-x;`;
+  }
+  if (kind === "tiled-box" && urls.length >= 9) {
+    const [tl, t, tr, l, c, r, bl, b, br] = urls;
+    const [, , tlw, tlh] = sizes[0];
+    const [, , brw, brh] = sizes[8];
+    return `background: url("${tl}") left top no-repeat, url("${tr}") right top no-repeat, url("${bl}") left bottom no-repeat, url("${br}") right bottom no-repeat, url("${t}") ${tlw}px top / calc(100% - ${tlw + brw}px) ${tlh}px no-repeat, url("${b}") ${tlw}px bottom / calc(100% - ${tlw + brw}px) ${brh}px no-repeat, url("${l}") left ${tlh}px / ${tlw}px calc(100% - ${tlh + brh}px) no-repeat, url("${r}") right ${tlh}px / ${brw}px calc(100% - ${tlh + brh}px) no-repeat, url("${c}") ${tlw}px ${tlh}px / calc(100% - ${tlw + brw}px) calc(100% - ${tlh + brh}px) no-repeat;`;
+  }
+  return urls[0] ? `background: url("${urls[0]}") 0 0 / 100% 100% no-repeat;` : "";
+}
+async function replaceAsync(text, pattern, replacer) {
+  const jobs = [];
+  text.replace(pattern, (match, ...groups) => {
+    jobs.push(replacer(match, ...groups));
+    return "";
+  });
+  const results = await Promise.all(jobs);
+  let i = 0;
+  return text.replace(pattern, () => results[i++]);
+}
+function outlineShadow(width, color) {
+  const w = px(width) || 1;
+  return `text-shadow: ${[[-w, 0], [w, 0], [0, -w], [0, w], [-w, -w], [w, w], [-w, w], [w, -w]].map(([x, y]) => `${x}px ${y}px 0 ${color}`).join(", ")};`;
+}
+var knownSprites = /* @__PURE__ */ new Map();
+async function rcssToCss(rcss, sheetUrl, sprites = /* @__PURE__ */ new Map()) {
+  const tokenValues = await loadTokens();
+  let text = rcss.replace(/\/\*[\s\S]*?\*\//g, "");
+  const parsed = parseSpritesheets(text, sheetUrl);
+  for (const [name, sprite] of parsed.sprites) {
+    sprites.set(name, sprite);
+    knownSprites.set(name, sprite);
+  }
+  text = parsed.rest.replace(/token\(([\w-]+)\)/g, (_, name) => tokenValues[name] ?? "inherit").replace(/(\d)dp\b/g, "$1px");
+  text = remToDocumentRem(text).replace(/rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+(?:\.\d+)?)\s*\)/g, (all, r, g, b, a) => a.includes(".") ? all : `rgba(${r}, ${g}, ${b}, ${(Number(a) / 255).toFixed(3)})`).replace(/font-effect:\s*outline\(\s*([\d.]+px)\s+([^)]+)\)\s*;/g, (_, w, c) => outlineShadow(w, c.trim())).replace(/font-effect:\s*shadow\(\s*([\d.-]+px)\s+([\d.-]+px)\s+([^)]+)\)\s*;/g, (_, x, y, c) => `text-shadow: ${x} ${y} 0 ${c.trim()};`).replace(/font-effect:[^;]*;/g, "").replace(/image-color:\s*([^;]+);/g, "").replace(/tab-index:[^;]*;/g, "").replace(/drag:[^;]*;/g, "").replace(/nav[\w-]*:[^;]*;/g, "");
+  text = await replaceAsync(text, /decorator:\s*([\w-]+)\(([^;]*)\)\s*;/g, async (_, kind, args) => {
+    if (kind === "image" || kind === "additive-image") {
+      const css = await imageCss.call({ sprites, sheetUrl }, args);
+      return kind === "additive-image" ? `${css} mix-blend-mode: screen;` : css;
+    }
+    if (kind === "ninepatch") return ninepatchCss(args, sprites);
+    return tiledCss(kind, args, sprites);
+  });
+  return text.replace(/decorator:\s*none\s*;/g, "background-image: none;");
+}
 var BASE_CSS = `
 :host { all: initial; position: absolute; left: 0; top: 0; width: 0; height: 0; }
 .rml-body { position: absolute; left: 0; top: 0; color: #fff; font-family: ${FONT_FAMILY}, sans-serif; font-size: calc(12px * var(--hnmo-text-scale, 1)); line-height: 1.2; }
@@ -23667,6 +24106,48 @@ var BASE_CSS = `
 .rml-body .stage { --root-scale: calc(var(--ui-scale, 1) * var(--board-scale, 1)); }
 .rml-body .hud-board { --root-scale: calc(var(--hud-scale, 1) * var(--board-scale, 1)); }
 `;
+async function applyTemplate(xml, name) {
+  const found = await findDocument(name);
+  const shell = new DOMParser().parseFromString(found.text.replace(/&nbsp;/g, "&#160;").replace(/<\/?template\b[^>]*>/g, ""), "text/html");
+  const contentId = /<template\b[^>]*\bcontent="([^"]+)"/.exec(found.text)?.[1] ?? "content";
+  const slot = shell.getElementById(contentId);
+  if (!slot) return;
+  for (const child of [...xml.body.childNodes]) slot.append(shell.importNode(child, true));
+  for (const link of [...shell.head.querySelectorAll("link")].reverse()) {
+    link.setAttribute("href", new URL(link.getAttribute("href") ?? "", `http://x${found.url}`).pathname);
+    xml.head.prepend(xml.importNode(link, true));
+  }
+  xml.body.removeAttribute("template");
+  for (const attribute of [...shell.body.attributes]) {
+    if (attribute.name === "class") xml.body.className = `${attribute.value} ${xml.body.className}`.trim();
+    else if (!xml.body.hasAttribute(attribute.name)) xml.body.setAttribute(attribute.name, attribute.value);
+  }
+  xml.body.replaceChildren(...[...shell.body.childNodes].map((child) => xml.importNode(child, true)));
+}
+var scheduler = createDocumentScheduler(compileDocument);
+async function compileDocument(name) {
+  const { url, text } = await findDocument(name);
+  const xml = new DOMParser().parseFromString(text.replace(/&nbsp;/g, "&#160;"), "text/html");
+  const templateName = xml.body.getAttribute("template");
+  if (templateName) await applyTemplate(xml, templateName);
+  for (const img of xml.querySelectorAll("img[src]")) {
+    const src = img.getAttribute("src") ?? "";
+    if (GAME_IMAGE.test(src)) {
+      img.setAttribute("data-rml-src", src);
+      img.removeAttribute("src");
+    }
+  }
+  const links = [...xml.querySelectorAll('link[type="text/rcss"], link[href$=".rcss"]')].map((link) => link.getAttribute("href") ?? "");
+  const sprites = /* @__PURE__ */ new Map();
+  const sheets = await Promise.all(links.map((href) => findStylesheet(href, url)));
+  const styles = [];
+  for (const sheet of sheets) if (sheet) styles.push(await rcssToCss(sheet.text, sheet.url, sprites));
+  for (const style of xml.querySelectorAll("style")) {
+    styles.push(await rcssToCss(style.textContent ?? "", url, sprites));
+    style.remove();
+  }
+  return { xml, css: BASE_CSS + styles.join("\n").replace(/(^|[\s,}])body(?=[\s,{.#:[])/g, "$1.rml-body") };
+}
 
 // src/dataRoot.ts
 var season = "s6";
@@ -23824,6 +24305,23 @@ function trackLoad(load) {
   return load;
 }
 
+// src/render/missingAssets.ts
+var seenKeys = /* @__PURE__ */ new Set();
+var entries = [];
+var currentMap = null;
+function setCurrentMapForDiagnostics(mapNumber) {
+  currentMap = mapNumber;
+}
+function recordMissingAsset(entry) {
+  const map = entry.map !== void 0 ? entry.map : currentMap;
+  const objectId = entry.objectId ?? null;
+  const key = `${map ?? "none"}|${objectId ?? "none"}|${entry.file.toLowerCase()}`;
+  if (seenKeys.has(key)) return false;
+  seenKeys.add(key);
+  entries.push({ map, objectId, file: entry.file, kind: entry.kind });
+  return true;
+}
+
 // src/bmd.ts
 var ALPHA_TEST = 0.25;
 var fileCache = /* @__PURE__ */ new Map();
@@ -23867,13 +24365,19 @@ function loadModel(dir, fileName) {
   }
   return model;
 }
+var SCRIPT_TOKEN_RE = /^(?:[RHSN]|DC|DT)+$/;
 function textureKind(name) {
   const lower = name.toLowerCase();
+  const isTga = lower.endsWith(".tga");
+  if (lower === "mu_rgb_lights.jpg") {
+    return { isTga, additive: true, hidden: false };
+  }
   const underscore = name.indexOf("_");
-  const script = underscore < 0 ? "" : name.slice(underscore + 1, underscore + 5).split(".")[0];
+  const rawScript = underscore < 0 ? "" : name.slice(underscore + 1, underscore + 5).split(".")[0];
+  const script = SCRIPT_TOKEN_RE.test(rawScript) ? rawScript : "";
   const isHair = lower.startsWith("hair");
   return {
-    isTga: lower.endsWith(".tga"),
+    isTga,
     additive: script.includes("R") && !script.includes("N") && !isHair,
     hidden: script.includes("H")
   };
@@ -23935,25 +24439,61 @@ function loadTextureFrom(dir, name) {
   }
   return textureCache.get(cacheKey);
 }
-async function loadTexture(dirs, name) {
+var manifestPromise = null;
+function loadAssetManifest() {
+  if (!manifestPromise) {
+    manifestPromise = (async () => {
+      try {
+        if (typeof fetch !== "function" || typeof window === "undefined") return null;
+        const response = await fetch(resolveDataUrl("/data/manifest.json"));
+        if (!response.ok) return null;
+        const doc = await response.json();
+        if (!Array.isArray(doc.files)) return null;
+        return new Set(doc.files.filter((x) => typeof x === "string").map((s) => s.toLowerCase()));
+      } catch {
+        return null;
+      }
+    })();
+  }
+  return manifestPromise;
+}
+var MANIFEST_FALLBACK_EXT = { ".jpg": ".ozj", ".jpeg": ".ozj", ".tga": ".ozt", ".png": ".ozp" };
+function manifestHas(manifest, dir, name) {
+  const rel = `${dir}/${name}`.replace(/\\/g, "/").toLowerCase();
+  if (manifest.has(rel)) return true;
+  const dot = rel.lastIndexOf(".");
+  if (dot >= 0) {
+    const alt = MANIFEST_FALLBACK_EXT[rel.slice(dot)];
+    if (alt && manifest.has(rel.slice(0, dot) + alt)) return true;
+  }
+  return false;
+}
+async function loadTexture(dirs, name, diagContext) {
   const folders = Array.isArray(dirs) ? dirs : [dirs];
-  for (const dir of folders) {
+  const manifest = await loadAssetManifest();
+  const candidates = manifest ? folders.filter((dir) => manifestHas(manifest, dir, name)) : folders;
+  for (const dir of candidates.length > 0 ? candidates : folders) {
     const texture = await loadTextureFrom(dir, name);
     if (texture) return texture;
   }
-  console.warn("Texture missing:", name, "in", folders.join(", "));
+  const fileLabel = `${folders[0] ?? ""}/${name}`;
+  if (recordMissingAsset({ map: diagContext?.map, objectId: diagContext?.objectId, file: fileLabel, kind: "texture" })) {
+    console.warn("Texture missing:", name, "in", folders.join(", "));
+  }
   return null;
 }
 var HIDDEN_TEXTURE_PREFIX = "hid";
-async function createMaterial(dir, textureName, { glow = false } = {}) {
+async function createMaterial(dir, textureName, { glow = false, objectId } = {}) {
   const { isTga, additive: additiveByName, hidden } = textureKind(textureName);
   const additive = glow || additiveByName;
   if (hidden || textureName.startsWith(HIDDEN_TEXTURE_PREFIX)) return new MeshBasicMaterial({ visible: false });
-  const map = await loadTexture(dir, textureName);
+  const map = await loadTexture(dir, textureName, { objectId });
   const material = new MeshBasicMaterial({ map, color: 16777215, side: DoubleSide });
   if (!map) material.color.set(8421504);
   if (additive) {
     Object.assign(material, { blending: AdditiveBlending, transparent: true, depthWrite: false });
+  } else if (isTga && textureName.toLowerCase().includes("shadow")) {
+    Object.assign(material, { transparent: true, depthWrite: false });
   } else if (isTga) {
     material.alphaTest = ALPHA_TEST;
   }
@@ -24218,6 +24758,7 @@ var fragmentShader = (
   uniform vec3 dynamicLightColor[${MAX_DYNAMIC_LIGHTS}];
   uniform int dynamicLightCount;
   uniform float brightness;
+  uniform float holeTile;
   uniform vec3 fogColor;
   uniform float fogNear;
   uniform float fogFar;
@@ -24238,10 +24779,13 @@ var fragmentShader = (
     float layer1 = floor(texture2D(layer1Map, cellUv).r * 255.0 + 0.5);
     float layer2 = floor(texture2D(layer2Map, cellUv).r * 255.0 + 0.5);
     vec3 color = tileColor(min(layer1, ${MAX_TILES - 1}.0), vCell);
+    float cover = layer1 == holeTile ? 0.0 : 1.0;
     if (layer2 < ${NO_LAYER}.0) {
       float alpha = texture2D(alphaMap, vertexUv).r;
       color = mix(color, tileColor(min(layer2, ${MAX_TILES - 1}.0), vCell), alpha);
+      cover = mix(cover, layer2 == holeTile ? 0.0 : 1.0, alpha);
     }
+    if (cover < 0.5) discard;
     vec3 light = texture2D(lightMap, vertexUv).rgb;
     // AddTerrainLight: the effects' lights, (range - distance) / range of their colour, in cells.
     for (int i = 0; i < ${MAX_DYNAMIC_LIGHTS}; i++) {
@@ -24262,7 +24806,7 @@ function usedTileIndices(mapping) {
   for (const index of mapping.layer2) if (index !== NO_LAYER) used.add(index);
   return used;
 }
-async function createTerrain({ worldDir, heights, mapping, light, fog }) {
+async function createTerrain({ worldDir, heights, mapping, light, fog, holeTile = -1 }) {
   const { texture, scales } = await buildAtlas(tileFileNames(worldDir), usedTileIndices(mapping));
   const material = new ShaderMaterial({
     vertexShader,
@@ -24278,6 +24822,7 @@ async function createTerrain({ worldDir, heights, mapping, light, fog }) {
       dynamicLightColor: { value: Array.from({ length: MAX_DYNAMIC_LIGHTS }, () => new Vector3()) },
       dynamicLightCount: { value: 0 },
       brightness: { value: 1 },
+      holeTile: { value: holeTile },
       fogColor: { value: fog.color },
       fogNear: { value: fog.near },
       fogFar: { value: fog.far }
@@ -24293,6 +24838,67 @@ function sampleLight(light, x, y, out) {
   const i = (yi * TERRAIN_SIZE + xi) * 3;
   return out.setRGB(light[i], light[i + 1], light[i + 2]);
 }
+
+// src/mapNames.ts
+var MAP_NAMES = {
+  0: "Lorencia",
+  1: "Dungeon",
+  2: "Devias",
+  3: "Noria",
+  4: "Lost Tower",
+  6: "Arena",
+  7: "Atlans",
+  8: "Tarkan",
+  9: "Devil Square",
+  10: "Icarus",
+  11: "Blood Castle",
+  18: "Chaos Castle",
+  24: "Kalima",
+  30: "Valley of Loren",
+  31: "Land of Trials",
+  36: "Lost Kalima",
+  33: "Aida",
+  34: "Crywolf Fortress",
+  37: "Kanturu",
+  38: "Kanturu Relics",
+  39: "Kanturu Refinery Tower",
+  40: "Silent Map",
+  41: "Barracks of Balgass",
+  42: "Balgass Refuge",
+  45: "Illusion Temple",
+  51: "Elveland",
+  56: "Swamp of Calmness",
+  57: "Raklion",
+  58: "Raklion Hatchery",
+  62: "Santa Village",
+  63: "Vulcanus",
+  64: "Duel Arena",
+  65: "Doppelganger",
+  69: "Imperial Guardian",
+  79: "Loren Market",
+  80: "Karutan 1",
+  81: "Karutan 2",
+  91: "Acheron",
+  95: "Debenter",
+  98: "Illusion Temple League",
+  100: "Uruk Mountain",
+  102: "Tormented Square"
+};
+var KNOWN_MAPS = Object.keys(MAP_NAMES).map(Number);
+var EVENT_MAP_NAMES = [
+  { maps: [12, 13, 14, 15, 16, 17, 52], name: "Blood Castle" },
+  { maps: [19, 20, 21, 22, 23, 53], name: "Chaos Castle" },
+  { maps: [32], name: "Devil Square" },
+  { maps: [45, 46, 47, 48, 49, 50], name: "Illusion Temple" },
+  { maps: [65, 66, 67, 68], name: "Doppelganger" },
+  { maps: [69, 70, 71, 72], name: "Varka" },
+  { maps: [25, 26, 27, 28, 29], name: "Kalima" },
+  { maps: [92], name: "Acheron" },
+  { maps: [96], name: "Debenter" },
+  { maps: [97], name: "Chaos Castle Survival" },
+  { maps: [99], name: "Illusion Temple League" },
+  { maps: [101], name: "Uruk Mountain" }
+];
 
 // src/world.ts
 var INDOOR_FADES = {
@@ -24374,8 +24980,30 @@ var HIDDEN_OBJECTS = hiddenObjects([
   // Imperial Guardian, the new scenes
   [[79], [54, 55, 56, 57, 58, 67]],
   // Loren Market
-  [[80, 81], [113, 114, 115, 116, 118]]
+  [[80, 81], [113, 114, 115, 116, 118]],
   // Karutan
+  // The Season 9 maps (Data_S9; the desktop source here has no case for them): the same kind of markers, each a bare
+  // 50-unit cube on a plain texture (BosBB.jpg, runeword_r.jpg, br001.jpg) named for the effect it stands for:
+  // 안개박스 fog box, 연기박스 smoke box, 불박스 fire box, 유령박스 ghost box, 물보라 spray, 불기운 heat, 반짝솟음
+  // rising sparkles. Drawn, they were the translucent blue cubes of Debenter and the dark boxes over Uruk's portals
+  // (2026-12-04). Chaos Castle's and Illusion Temple's own boxes are the rows above. What they give off is drawn by
+  // game/markerEffects.ts.
+  [[91, 92], [38, 54, 55, 56, 57, 69, 80]],
+  // Acheron
+  [[95, 96], range(56, 67)],
+  // Debenter
+  [[97], range(6, 12)],
+  // Chaos Castle Survival (Chaos Castle's files: its cloud boxes)
+  [[98, 99], range(70, 79)],
+  // Illusion Temple League
+  [[100, 101], [27, ...range(87, 94), 105, 106]],
+  // Uruk Mountain
+  // The two Season 9 scene folders no game map loads (maps 93 and 94 would: filesFolder): Object94 is the new
+  // character scene (cha01-cha05, 13-17: the five places, 50x50x200 boxes; 별똥별 shooting stars 39 and 40; smoke
+  // boxes 54-56), Object95 the new login scene (안개박스 fog box 38, 연기박스01 smoke box 54). Hidden in case one is
+  // ever shown, as the same kind of markers.
+  [[93], [...range(13, 17), 39, 40, ...range(54, 56)]],
+  [[94], [38, 54]]
 ]);
 function range(first, last) {
   return Array.from({ length: last - first + 1 }, (_, index) => first + index);
@@ -24465,65 +25093,6 @@ var SHARED_FOLDERS = [
 function filesFolder(mapNumber) {
   return SHARED_FOLDERS.find((entry) => entry.maps.includes(mapNumber))?.folder ?? mapNumber + 1;
 }
-var MAP_NAMES = {
-  0: "Lorencia",
-  1: "Dungeon",
-  2: "Devias",
-  3: "Noria",
-  4: "Lost Tower",
-  6: "Arena",
-  7: "Atlans",
-  8: "Tarkan",
-  9: "Devil Square",
-  10: "Icarus",
-  11: "Blood Castle",
-  18: "Chaos Castle",
-  24: "Kalima",
-  30: "Valley of Loren",
-  31: "Land of Trials",
-  36: "Lost Kalima",
-  33: "Aida",
-  34: "Crywolf Fortress",
-  37: "Kanturu",
-  38: "Kanturu Relics",
-  39: "Kanturu Refinery Tower",
-  40: "Silent Map",
-  41: "Barracks of Balgass",
-  42: "Balgass Refuge",
-  45: "Illusion Temple",
-  51: "Elveland",
-  56: "Swamp of Calmness",
-  57: "Raklion",
-  58: "Raklion Hatchery",
-  62: "Santa Village",
-  63: "Vulcanus",
-  64: "Duel Arena",
-  65: "Doppelganger",
-  69: "Imperial Guardian",
-  79: "Loren Market",
-  80: "Karutan 1",
-  81: "Karutan 2",
-  91: "Acheron",
-  95: "Debenter",
-  98: "Illusion Temple League",
-  100: "Uruk Mountain",
-  102: "Tormented Square"
-};
-var KNOWN_MAPS = Object.keys(MAP_NAMES).map(Number);
-var EVENT_MAP_NAMES = [
-  { maps: [12, 13, 14, 15, 16, 17, 52], name: "Blood Castle" },
-  { maps: [19, 20, 21, 22, 23, 53], name: "Chaos Castle" },
-  { maps: [32], name: "Devil Square" },
-  { maps: [45, 46, 47, 48, 49, 50], name: "Illusion Temple" },
-  { maps: [65, 66, 67, 68], name: "Doppelganger" },
-  { maps: [69, 70, 71, 72], name: "Varka" },
-  { maps: [25, 26, 27, 28, 29], name: "Kalima" },
-  { maps: [92], name: "Acheron" },
-  { maps: [96], name: "Debenter" },
-  { maps: [97], name: "Chaos Castle Survival" },
-  { maps: [99], name: "Illusion Temple League" },
-  { maps: [101], name: "Uruk Mountain" }
-];
 var ALL_MAP_NUMBERS = [
   .../* @__PURE__ */ new Set([
     ...KNOWN_MAPS,
@@ -24564,22 +25133,27 @@ function objectMatrix(object) {
 function objectTextureFolders(objectDir) {
   return [objectDir, "Item"];
 }
-async function buildObjectType(objectDir, fileName, placements, light) {
+async function buildObjectType(mapNumber, objectId, objectDir, fileName, placements, light) {
   let model;
   try {
     model = await loadModel(objectDir, fileName);
   } catch (error) {
-    console.warn("Model missing:", `${objectDir}/${fileName}`, error.message);
+    const file = `${objectDir}/${fileName}`;
+    if (recordMissingAsset({ map: mapNumber, objectId, file, kind: "model" })) {
+      console.warn("Model missing:", file, error.message);
+    }
     return [];
   }
   const parts = buildGeometries(model, computeBoneMatrices(model, 0, 0));
   const color = new Color();
   return Promise.all(parts.map(async (part) => {
-    const material = await createMaterial(objectTextureFolders(objectDir), part.textureName);
+    const material = await createMaterial(objectTextureFolders(objectDir), part.textureName, { objectId });
     const mesh = new InstancedMesh(part.geometry, material, placements.length);
     placements.forEach((object, index) => {
       mesh.setMatrixAt(index, objectMatrix(object));
-      mesh.setColorAt(index, sampleLight(light, object.position[0], object.position[1], color));
+      sampleLight(light, object.position[0], object.position[1], color);
+      color.setRGB(Math.max(color.r, 0.22), Math.max(color.g, 0.22), Math.max(color.b, 0.22));
+      mesh.setColorAt(index, color);
     });
     mesh.computeBoundingSphere();
     mesh.userData.model = fileName;
@@ -24597,9 +25171,21 @@ function drawnObjects(data) {
   }
   return byType;
 }
+var ILLUSION_TEMPLE_MAPS = [45, 46, 47, 48, 49, 50, 98, 99];
+function terrainHoleTile(mapNumber) {
+  return ILLUSION_TEMPLE_MAPS.includes(mapNumber) ? 4 : -1;
+}
 async function createWorld(data, fog, onProgress) {
+  setCurrentMapForDiagnostics(data.mapNumber);
   const group = new Group();
-  const terrain = await createTerrain({ worldDir: data.dir, heights: data.heights, mapping: data.mapping, light: data.light, fog });
+  const terrain = await createTerrain({
+    worldDir: data.dir,
+    heights: data.heights,
+    mapping: data.mapping,
+    light: data.light,
+    fog,
+    holeTile: terrainHoleTile(data.mapNumber)
+  });
   group.add(terrain);
   const files = worldModelFiles(data.worldNumber);
   const byType = drawnObjects(data);
@@ -24608,7 +25194,7 @@ async function createWorld(data, fog, onProgress) {
   const indoorFade = fadeRule ? { meshes: [], indoors: fadeRule.indoors, alpha: 1 } : null;
   let done = 0;
   await Promise.all([...byType].map(async ([type, placements]) => {
-    const meshes = await buildObjectType(objectDir, files.get(type), placements, data.light);
+    const meshes = await buildObjectType(data.mapNumber, type, objectDir, files.get(type), placements, data.light);
     meshes.forEach((mesh) => group.add(mesh));
     if (indoorFade && fadeRule?.types.includes(type)) {
       for (const mesh of meshes) {

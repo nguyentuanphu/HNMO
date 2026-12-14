@@ -18,6 +18,7 @@ function node<K extends keyof HTMLElementTagNameMap>(tag: K, text = ''): HTMLEle
 function card(key: ServerGuideText): HTMLElement { const result = node('article'); result.className = 'server-guide-card'; result.append(node('h3', t(key))); return result; }
 function line(parent: HTMLElement, key: ServerGuideText, ...values: (string | number)[]): void { parent.append(node('p', t(key, ...values))); }
 function name(value: { nameEn: string; nameVi: string }): string { return (vi() ? value.nameVi : value.nameEn) || t('unknown'); }
+const COLLAPSE_ROW_THRESHOLD = 5;
 function table(labels: ServerGuideText[], rows: (string | number | HTMLElement)[][]): HTMLElement {
   const scroll = node('div'); scroll.className = 'server-guide-scroll'; const table = node('table'); const head = node('tr');
   for (const label of labels) { const cell = node('th', t(label)); cell.scope = 'col'; head.append(cell); }
@@ -31,7 +32,12 @@ function table(labels: ServerGuideText[], rows: (string | number | HTMLElement)[
     }
     table.append(row);
   }
-  scroll.append(table); return scroll;
+  scroll.append(table);
+  if (rows.length <= COLLAPSE_ROW_THRESHOLD) return scroll;
+  const details = node('details');
+  details.className = 'server-guide-details';
+  details.append(node('summary', t('showTableEntries', rows.length)), scroll);
+  return details;
 }
 function progression(facts: ServerGuideFacts): HTMLElement {
   const result = card('classes');
@@ -113,23 +119,62 @@ function systems(extras: ServerGuideExtras): HTMLElement {
 function quests(extras: ServerGuideExtras): HTMLElement {
   const result = card('quests');
   if (!extras.quests.length) { line(result, 'questEmpty'); return result; }
-  result.append(table(['quests', 'npc', 'class', 'levels', 'cost'], extras.quests.map(quest => [name(quest),
-    vi() ? quest.npcVi : quest.npcEn, (vi() ? quest.classVi : quest.classEn) || t('allClasses'),
-    `${quest.minimumLevel}–${quest.maximumLevel > 0 ? quest.maximumLevel : '∞'}`, quest.requiredStartMoney])));
+  const grouped = new Map<string, { title: string; npc: string; cls: string; minLvl: number; maxLvl: number; infiniteMax: boolean; cost: number; count: number }>();
+  for (const quest of extras.quests) {
+    const title = name(quest);
+    const npc = vi() ? quest.npcVi : quest.npcEn;
+    const cls = (vi() ? quest.classVi : quest.classEn) || t('allClasses');
+    const key = `${title}\0${npc}\0${cls}\0${quest.requiredStartMoney}`;
+    const existing = grouped.get(key);
+    if (existing) {
+      existing.minLvl = Math.min(existing.minLvl, quest.minimumLevel);
+      if (quest.maximumLevel <= 0) existing.infiniteMax = true;
+      else existing.maxLvl = Math.max(existing.maxLvl, quest.maximumLevel);
+      existing.count += 1;
+    } else {
+      grouped.set(key, { title, npc, cls, minLvl: quest.minimumLevel, maxLvl: quest.maximumLevel, infiniteMax: quest.maximumLevel <= 0, cost: quest.requiredStartMoney, count: 1 });
+    }
+  }
+  result.append(table(['quests', 'npc', 'class', 'levels', 'cost'], [...grouped.values()].map(q => [
+    q.count > 1 ? `${q.title} (×${q.count})` : q.title, q.npc, q.cls,
+    `${q.minLvl}–${q.infiniteMax ? '∞' : q.maxLvl}`, q.cost,
+  ])));
   if (extras.questsTruncated) line(result, 'moreRows'); return result;
+}
+function formatIngredientText(count: string, choices: string, minLvl: number, maxLvl: number): string {
+  if (minLvl === 0 && maxLvl === 0) return t('ingredientRowNoLevel', count, choices);
+  if (minLvl === maxLvl) return t('ingredientRowSingleLevel', count, choices, minLvl);
+  return t('ingredientRow', count, choices, minLvl, maxLvl);
+}
+function formatIngredientOptions(options: NonNullable<GuideCraft['ingredients']>[number]['options']): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const option of options) {
+    const label = name(option).trim();
+    if (!label || /^option$/i.test(label) || seen.has(label)) continue;
+    seen.add(label);
+    out.push(label);
+  }
+  return out;
 }
 function ingredients(recipe: GuideCraft): HTMLElement {
   if (!recipe.ingredients) return node('span', t('unknown'));
   if (!recipe.ingredients.length) return node('span', t('noIngredients'));
   const list = node('ul');
+  const seenRows = new Set<string>();
   for (const ingredient of recipe.ingredients) {
     const count = ingredient.maximumAmount === 0 ? t('ingredientCountUnlimited', ingredient.minimumAmount)
       : ingredient.minimumAmount === ingredient.maximumAmount ? String(ingredient.minimumAmount)
         : `${ingredient.minimumAmount}–${ingredient.maximumAmount}`;
     const choices = ingredient.anyItem ? t('anyIngredient')
-      : ingredient.items.length ? ingredient.items.map(name).join(', ') : t('inactiveIngredients');
-    const row = node('li', t('ingredientRow', count, choices, ingredient.minimumItemLevel, ingredient.maximumItemLevel));
-    if (ingredient.options.length) row.append(node('p', t('ingredientOptions', ingredient.options.map(name).join(', '))));
+      : ingredient.items.length ? [...new Set(ingredient.items.map(name))].join(', ') : t('inactiveIngredients');
+    const text = formatIngredientText(count, choices, ingredient.minimumItemLevel, ingredient.maximumItemLevel);
+    const options = formatIngredientOptions(ingredient.options);
+    const rowKey = `${text}\0${options.join(',')}`;
+    if (seenRows.has(rowKey)) continue;
+    seenRows.add(rowKey);
+    const row = node('li', text);
+    if (options.length) row.append(node('p', t('ingredientOptions', options.join(', '))));
     if (ingredient.choicesTruncated) row.append(node('p', t('ingredientMore')));
     list.append(row);
   }
@@ -169,12 +214,31 @@ function dropAnalysis(loot: GuideLoot): HTMLElement {
 function crafting(extras: ServerGuideExtras): HTMLElement {
   const result = card('crafting'); line(result, 'craftingNote');
   if (!extras.crafts.length) { line(result, 'craftEmpty'); return result; }
-  result.append(table(['result', 'npc', 'chance', 'cost', 'ingredients'], extras.crafts.map(recipe => {
-    const item = recipe.upgrade ? t('upgrade', recipe.addLevel) : `${vi() ? recipe.itemVi : recipe.itemEn} +${recipe.randomMinimumLevel}–${recipe.randomMaximumLevel}`;
+  const grouped = new Map<string, { recipeName: string; items: string[]; npc: string; chanceStr: string; price: string; ingredientsEl: HTMLElement }>();
+  for (const recipe of extras.crafts) {
+    const recipeName = name(recipe);
+    const levelRange = recipe.randomMinimumLevel === 0 && recipe.randomMaximumLevel === 0 ? ''
+      : recipe.randomMinimumLevel === recipe.randomMaximumLevel ? ` +${recipe.randomMinimumLevel}`
+        : ` +${recipe.randomMinimumLevel}–${recipe.randomMaximumLevel}`;
+    const item = recipe.upgrade ? t('upgrade', recipe.addLevel) : `${vi() ? recipe.itemVi : recipe.itemEn}${levelRange}`;
     const excellent = recipe.excellentChance !== null && recipe.excellentChance > 0 ? ` ${t('excellentResult', recipe.excellentChance, recipe.maximumExcellentOptions)}` : '';
     const chance = recipe.basePercent === null ? t('dynamicRate') : `${recipe.basePercent}%`;
+    const chanceStr = `${chance} / ${recipe.maximumPercent}%`;
     const price = recipe.zenPerFinalPercentage > 0 ? t('costFormula', recipe.fixedZen, recipe.zenPerFinalPercentage) : String(recipe.fixedZen);
-    return [`${name(recipe)}: ${item}${excellent}`, vi() ? recipe.npcVi : recipe.npcEn, `${chance} / ${recipe.maximumPercent}%`, price, ingredients(recipe)];
+    const npc = vi() ? recipe.npcVi : recipe.npcEn;
+    const ingredientsEl = ingredients(recipe);
+    const key = `${recipeName}\0${npc}\0${chanceStr}\0${price}\0${ingredientsEl.textContent ?? ''}`;
+    const entry = grouped.get(key);
+    const itemText = `${item}${excellent}`;
+    if (entry) {
+      if (!entry.items.includes(itemText)) entry.items.push(itemText);
+    } else {
+      grouped.set(key, { recipeName, items: [itemText], npc, chanceStr, price, ingredientsEl });
+    }
+  }
+  result.append(table(['result', 'npc', 'chance', 'cost', 'ingredients'], [...grouped.values()].map(g => {
+    const summary = g.items.length > 4 ? `${g.items.slice(0, 4).join(', ')} (+${g.items.length - 4})` : g.items.join(', ');
+    return [`${g.recipeName}: ${summary}`, g.npc, g.chanceStr, g.price, g.ingredientsEl];
   })));
   if (extras.craftsTruncated) line(result, 'moreRows'); return result;
 }
