@@ -55,4 +55,22 @@ std::string BuildChannelName(const ServerListData& list, ChannelNamePlace place,
 // {load}, else nothing. The login screen shows it on the load bar, apart from the button's name
 // (BuildChannelName at ChannelNamePlace::Button, with no load).
 std::string GetButtonLoadText(const ServerListData& list, std::string_view load, std::string_view locale);
+
+// Shared default server group name used by both desktop and web clients when the host has set nothing.
+inline constexpr std::string_view DefaultServerGroupName = "World 1";
+
+// Host-supplied server/channel metadata shared between desktop and web server lists.
+struct SharedChannelMetadata
+{
+    std::string_view groupName;
+    int channel = 1;
+    std::string_view description;
+    bool vip = false;
+    std::optional<bool> pvp;
+    int loadPercent = 0;
+};
+
+// Formats a server/channel label identically across desktop and web clients:
+// "{baseName} ({vip} {pvp}) {load}", falling back to DefaultServerGroupName when groupName is empty.
+std::string FormatSharedChannelLabel(const SharedChannelMetadata& meta);
 } // namespace Data::ServerList

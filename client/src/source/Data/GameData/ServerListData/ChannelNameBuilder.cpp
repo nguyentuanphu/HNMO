@@ -213,4 +213,52 @@ std::string GetButtonLoadText(const ServerListData& list, std::string_view load,
         FillChannelName(list.names.Template(ChannelNamePlace::Button).Get(locale), ChannelNamePlace::Button, values);
     return filled.find(LoadMark) != std::string::npos ? std::string(load) : std::string();
 }
+
+namespace
+{
+std::string_view TrimAscii(std::string_view text)
+{
+    while (!text.empty() && (text.front() == ' ' || text.front() == '\t' || text.front() == '\r' || text.front() == '\n'))
+        text.remove_prefix(1);
+    while (!text.empty() && (text.back() == ' ' || text.back() == '\t' || text.back() == '\r' || text.back() == '\n'))
+        text.remove_suffix(1);
+    return text;
+}
+} // namespace
+
+std::string FormatSharedChannelLabel(const SharedChannelMetadata& meta)
+{
+    const std::string_view trimmedDesc = TrimAscii(meta.description);
+    const std::string_view trimmedGroup = TrimAscii(meta.groupName);
+    const std::string_view group = trimmedGroup.empty() ? DefaultServerGroupName : trimmedGroup;
+    const int channel = meta.channel > 0 ? meta.channel : 1;
+
+    std::string baseName = trimmedDesc.empty() ? std::string(group) + "-" + std::to_string(channel)
+                                               : std::string(trimmedDesc);
+
+    std::string tags;
+    if (meta.vip)
+        tags += "VIP";
+    if (meta.pvp.has_value())
+    {
+        if (!tags.empty())
+            tags += ' ';
+        tags += *meta.pvp ? "PvP" : "Non-PvP";
+    }
+    if (!tags.empty())
+    {
+        baseName += " (";
+        baseName += tags;
+        baseName += ')';
+    }
+
+    baseName += ' ';
+    if (meta.loadPercent >= 128)
+        baseName += "Overloaded";
+    else if (meta.loadPercent >= 100)
+        baseName += "(Full)";
+    else
+        baseName += std::to_string(std::max(0, meta.loadPercent)) + "%";
+    return baseName;
+}
 } // namespace Data::ServerList

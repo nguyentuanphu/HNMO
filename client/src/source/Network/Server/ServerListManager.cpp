@@ -309,7 +309,8 @@ bool CServerListManager::MakeServerGroup(IN int iServerGroupIndex, OUT CServerGr
         return false;
 
     const Data::ServerList::ServerGroup& group = *listGroup;
-    const std::wstring name = Core::Text::FromUtf8(group.name);
+    const std::string resolvedName = group.name.empty() ? std::string(Data::ServerList::DefaultServerGroupName) : group.name;
+    const std::wstring name = Core::Text::FromUtf8(resolvedName);
     const std::wstring description = Core::Text::FromUtf8(group.description);
     wcsncpy_s(pServerGroup->m_szName, name.c_str(), _TRUNCATE);
     wcsncpy_s(pServerGroup->m_szDescription, description.c_str(), _TRUNCATE);
@@ -360,6 +361,17 @@ std::string CServerListManager::GetServerButtonName(const CServerGroup& group, i
     return Data::ServerList::BuildChannelName(m_serverList, Data::ServerList::ChannelNamePlace::Button,
                                               group.m_channels[static_cast<size_t>(index - 1)], values,
                                               GetGameLocale());
+}
+
+std::string CServerListManager::GetSharedServerButtonName(const CServerGroup& group, const CServerInfo& server) const
+{
+    Data::ServerList::SharedChannelMetadata meta;
+    meta.groupName = Core::Text::ToUtf8(group.m_szName);
+    meta.channel = server.m_iIndex;
+    meta.vip = !server.m_channel.vip.empty();
+    meta.pvp = server.m_channel.pvp;
+    meta.loadPercent = server.m_iPercent;
+    return Data::ServerList::FormatSharedChannelLabel(meta);
 }
 
 std::vector<CServerListManager::ButtonLoadText> CServerListManager::GetButtonLoadTexts() const
