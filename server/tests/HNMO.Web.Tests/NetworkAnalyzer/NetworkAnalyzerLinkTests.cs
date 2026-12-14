@@ -62,6 +62,7 @@ public class NetworkAnalyzerLinkTests
         context.Services.AddSingleton(toast.Object);
         var component = context.Render<LoggedIn>();
         await component.Find("button.btn-warning").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()).ConfigureAwait(false);
+        await component.Find("#disconnect-confirm-btn").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()).ConfigureAwait(false);
         toast.Verify(t => t.ShowError(It.Is<string>(message => message.Contains("Audit storage is unavailable", StringComparison.Ordinal)), null), Times.Once);
         Assert.That(component.Find("h1"), Is.Not.Null);
     }

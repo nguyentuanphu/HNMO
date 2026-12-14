@@ -65,7 +65,9 @@ public class LoggedInAccountService : IDataService<LoggedInAccount>, ISupportDat
                 // copies saved over each other. Only an entry which no session owns anymore is logged off here.
                 var server = this._serverProvider.Servers.OfType<IGameServer>().FirstOrDefault(s => s.Id == account.Server);
                 var disconnected = server is IGameServer gameServer
-                    && await gameServer.DisconnectAccountAsync(account.LoginName, reason, blockMinutes).ConfigureAwait(false);
+                    && await (string.IsNullOrWhiteSpace(reason) && blockMinutes <= 0
+                        ? gameServer.DisconnectAccountAsync(account.LoginName)
+                        : gameServer.DisconnectAccountAsync(account.LoginName, reason, blockMinutes)).ConfigureAwait(false);
                 if (!disconnected)
                 {
                     await this._loginServer.LogOffAsync(account.LoginName, account.Server).ConfigureAwait(false);

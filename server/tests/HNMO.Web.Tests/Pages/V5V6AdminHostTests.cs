@@ -54,7 +54,6 @@ public sealed class V5V6AdminHostTests
     {
         CultureInfo.CurrentUICulture = this._previousUiCulture;
         ItemNames.Culture = this._previousItemResourceCulture;
-        AdminGiftAuthorityService.HostSettingsPathOverride = null;
     }
 
     /// <summary>V5 #1: Error page renders clean EN/VI HNMO copy without raw strong tags or ASPNETCORE_ENVIRONMENT.</summary>
@@ -132,6 +131,7 @@ public sealed class V5V6AdminHostTests
     [Test]
     public void GiftBoxDisablesFormForNonHostNonDelegateAdmin()
     {
+        var previousOverride = AdminGiftAuthorityService.HostSettingsPathOverride;
         var settingsPath = Path.Combine(Path.GetTempPath(), $"hnmo-host-{Guid.NewGuid():N}.json");
         try
         {
@@ -164,7 +164,7 @@ public sealed class V5V6AdminHostTests
         }
         finally
         {
-            AdminGiftAuthorityService.HostSettingsPathOverride = null;
+            AdminGiftAuthorityService.HostSettingsPathOverride = previousOverride;
             if (File.Exists(settingsPath))
             {
                 File.Delete(settingsPath);
