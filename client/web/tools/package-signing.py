@@ -353,7 +353,7 @@ class RemoteSigner:
         raise HubError('unreachable')
 
     def sign(self, kind: str, data: bytes) -> bytes:
-        if kind not in ('integrity', 'manifest', 'client-manifest', 'latest'):
+        if kind not in ('integrity', 'manifest', 'client-manifest', 'latest', 'pak-manifest'):
             raise ValueError(f'unknown signature kind {kind!r}')
         if len(data) > REMOTE_MAX_PAYLOAD:
             raise PolicyError(f'the {kind} payload ({len(data)} bytes) is over the hub\'s 5 MiB limit')
