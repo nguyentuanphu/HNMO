@@ -4,34 +4,37 @@ import path from 'node:path';
 
 const OUT_DIR = process.env.Q4_SHOTS ?? 'test-results/q4-v7-windows';
 
-const V7_DOCS = [
-  'mu_helper_config',
-  'ultimate_autoplay_window',
-  'hnmo_onboarding',
-  'guide_window',
-  'hnmo_missions',
-  'timetable_window',
-  'hnmo_world_bosses',
-  'hnmo_top_races',
-  'lucky_number_window',
-  'jewel_bank_window',
-  'market_window',
-  'escrow_window',
-  'leftovers_window',
-  'gift_box_window',
-  'hnmo_gift_codes',
-  'hnmo_community',
-  'marriage_window',
-  'hnmo_guild_levels',
-  'party_options_window',
-  'arena_window',
-  'season_plan_window',
-  'mount_chain_window',
-  'vip_window',
-  'bug_report_window',
-  'news_window',
-  'settings_window',
-] as const;
+const STRICT = process.env.HNMO_Q4_STRICT === '1';
+
+const V7_DOCS: readonly { doc: string; suffix?: string; model?: Record<string, unknown> }[] = [
+  { doc: 'mu_helper_config', suffix: 'tab-extras', model: { active_tab: 3 } },
+  { doc: 'mu_helper_config', suffix: 'tab-ultimate', model: { active_tab: 4 } },
+  { doc: 'ultimate_autoplay_window' },
+  { doc: 'hnmo_onboarding' },
+  { doc: 'guide_window' },
+  { doc: 'hnmo_missions' },
+  { doc: 'timetable_window' },
+  { doc: 'hnmo_world_bosses' },
+  { doc: 'hnmo_top_races' },
+  { doc: 'lucky_number_window' },
+  { doc: 'jewel_bank_window' },
+  { doc: 'market_window' },
+  { doc: 'escrow_window' },
+  { doc: 'leftovers_window' },
+  { doc: 'gift_box_window' },
+  { doc: 'hnmo_gift_codes' },
+  { doc: 'hnmo_community' },
+  { doc: 'marriage_window' },
+  { doc: 'hnmo_guild_levels' },
+  { doc: 'party_options_window' },
+  { doc: 'arena_window' },
+  { doc: 'season_plan_window' },
+  { doc: 'mount_chain_window' },
+  { doc: 'vip_window' },
+  { doc: 'bug_report_window' },
+  { doc: 'news_window' },
+  { doc: 'settings_window' },
+];
 
 const VIEWPORTS = [
   { name: '1280x720', width: 1280, height: 720 },
@@ -43,27 +46,33 @@ test('Q4: capture V7 HNMO window screenshots in EN & VI at 1280x720 and 1920x108
   mkdirSync(OUT_DIR, { recursive: true });
   await page.goto('/index.html');
 
+  let captured = 0;
   for (const vp of VIEWPORTS) {
     await page.setViewportSize({ width: vp.width, height: vp.height });
     for (const lang of ['en', 'vi'] as const) {
       await page.evaluate((l) => localStorage.setItem('hnmo.lang', l), lang);
 
-      for (const docName of V7_DOCS) {
-        const opened = await page.evaluate(async (name) => {
+      for (const entry of V7_DOCS) {
+        const opened = await page.evaluate(async ({ docName, extraModel }) => {
           try {
             const { openDocument } = await import('/js/ui/rml.js' as string) as {
               openDocument(doc: string, model: Record<string, unknown>, opts: { parent: HTMLElement }): Promise<{ close(): void }>;
             };
-            const doc = await openDocument(name, { loading: false, is_empty: false, visible: true }, { parent: document.body });
-            return { ok: true, close: () => doc.close() };
+            await openDocument(docName, { loading: false, is_empty: false, visible: true, ...(extraModel ?? {}) }, { parent: document.body });
+            return { ok: true };
           } catch {
             return { ok: false };
           }
-        }, docName);
+        }, { docName: entry.doc, extraModel: entry.model });
 
+        if (STRICT) {
+          expect(opened.ok, `Expected ${entry.doc} to open`).toBe(true);
+        }
         if (opened.ok) {
-          const shotPath = path.join(OUT_DIR, `${docName}-${lang}-${vp.name}.png`);
+          const base = entry.suffix ? `${entry.doc}-${entry.suffix}` : entry.doc;
+          const shotPath = path.join(OUT_DIR, `${base}-${lang}-${vp.name}.png`);
           await page.screenshot({ path: shotPath });
+          captured += 1;
           await page.evaluate(() => {
             document.querySelectorAll('.rml-document').forEach((el) => el.remove());
           });
@@ -72,5 +81,7 @@ test('Q4: capture V7 HNMO window screenshots in EN & VI at 1280x720 and 1920x108
     }
   }
 
-  expect(true).toBe(true);
+  if (STRICT) {
+    expect(captured).toBe(V7_DOCS.length * VIEWPORTS.length * 2);
+  }
 });
