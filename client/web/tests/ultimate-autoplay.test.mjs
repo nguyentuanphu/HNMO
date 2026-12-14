@@ -50,3 +50,9 @@ test('resolveSparkleGoal returns cyan quest trail for active same-map guide obje
 test('UltimateAutoPlayWindow exposes unthrottled refreshPolicy for live VIP updates', () => {
   assert.match(uapWindowSource, /refreshPolicy\s*\(\)/);
 });
+
+test('PERSISTENT_HUD_DOCS includes rml-ultimate_autoplay_window so Escape still opens SysMenu', () => {
+  const mainSource = fs.readFileSync(path.resolve(__dirname, '../src/main.ts'), 'utf8');
+  assert.match(mainSource, /PERSISTENT_HUD_DOCS[\s\S]*?rml-ultimate_autoplay_window/);
+  assert.match(uapWindowSource, /this\.doc\.host\.hidden\s*=\s*!showHud/);
+});
