@@ -351,7 +351,7 @@ bool HnmoPak::ReadEntry(
 
     std::vector<uint8_t> payload(static_cast<std::size_t>(entry->compressedSize));
     {
-        std::lock_guard<std::mutex> lock(m_ioMutex);
+        std::lock_guard<std::mutex> lock(*m_ioMutex);
         std::ifstream in(m_pakPath, std::ios::binary);
         if (!in)
         {
