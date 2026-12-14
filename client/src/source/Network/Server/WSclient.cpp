@@ -13993,10 +13993,7 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
             const wchar_t* msg = isVi
                 ? L"Bạn đã bị chủ máy chủ ngắt kết nối."
                 : L"You were disconnected by the host.";
-            if (g_pChatListBox)
-            {
-                g_pChatListBox->AddText(L"", msg, SEASON3B::TYPE_ERROR_MESSAGE);
-            }
+            mu::ui::window::CreateOkMessageBox(msg);
             g_ConsoleDebug->Write(MCD_RECEIVE, L"%ls", msg);
         }
         else if (!bIsC1C3 &&
