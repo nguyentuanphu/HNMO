@@ -34,12 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { runner: ubuntu-22.04, rid: linux-x64 }
-          - { runner: ubuntu-22.04-arm, rid: linux-arm64 }
-          - { runner: macos-15-intel, rid: osx-x64 }
-          - { runner: macos-15, rid: osx-arm64 }
-        exclude: ${{ github.event_name == 'pull_request' && fromJSON('[{"rid":"osx-x64"}]') || fromJSON('[]') }}
+        include: ${{ github.event_name == 'pull_request' && fromJSON('[{"runner":"ubuntu-22.04","rid":"linux-x64"},{"runner":"ubuntu-22.04-arm","rid":"linux-arm64"},{"runner":"macos-15","rid":"osx-arm64"}]') || fromJSON('[{"runner":"ubuntu-22.04","rid":"linux-x64"},{"runner":"ubuntu-22.04-arm","rid":"linux-arm64"},{"runner":"macos-15-intel","rid":"osx-x64"},{"runner":"macos-15","rid":"osx-arm64"}]') }}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -750,8 +745,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15-intel, macos-15]
-        exclude: ${{ github.event_name == 'pull_request' && fromJSON('[{"runner":"macos-15-intel"}]') || fromJSON('[]') }}
+        runner: ${{ github.event_name == 'pull_request' && fromJSON('["macos-15"]') || fromJSON('["macos-15-intel","macos-15"]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:

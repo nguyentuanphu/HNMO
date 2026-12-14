@@ -42,14 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: macos-15
-            preset: macos-arm64
-            build_preset: macos-arm64-release
-          - runner: macos-15-intel
-            preset: macos-x64
-            build_preset: macos-x64-release
-        exclude: ${{ github.event_name == 'pull_request' && fromJSON('[{"runner":"macos-15-intel"}]') || fromJSON('[]') }}
+        include: ${{ github.event_name == 'pull_request' && fromJSON('[{"runner":"macos-15","preset":"macos-arm64","build_preset":"macos-arm64-release"}]') || fromJSON('[{"runner":"macos-15","preset":"macos-arm64","build_preset":"macos-arm64-release"},{"runner":"macos-15-intel","preset":"macos-x64","build_preset":"macos-x64-release"}]') }}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
