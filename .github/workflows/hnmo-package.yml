@@ -438,12 +438,10 @@ jobs:
             HNMO-linux.deb
           retention-days: 14
 
-  # A real Windows computer unzips HNMO.zip, double-clicks "Start HNMO.bat" (cmd) and checks that the
-  # game (8080) and the admin panel (8095) answer, so a folder that doesn't start on Windows is noticed.
-  windows-start:
-    needs: [sign, unsigned]
-    if: ${{ !cancelled() && (needs.sign.result == 'success' || needs.unsigned.result == 'success') }}
-    runs-on: windows-latest
+  pack-per-os-archives:
+    needs: [sign, unsigned, sign-per-os, package-per-os]
+    if: ${{ !cancelled() && (needs.sign.result == 'success' || needs.unsigned.result == 'success') && (needs.sign-per-os.result == 'success' || needs.package-per-os.result == 'success') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -452,12 +450,84 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: HNMO
+      - uses: actions/download-artifact@v4
+        if: needs.sign-per-os.result == 'success'
+        with:
+          name: HNMO-per-os
+          path: per-os-tars
+      - uses: actions/download-artifact@v4
+        if: needs.sign-per-os.result != 'success'
+        with:
+          pattern: HNMO-per-os-unsigned-*
+          path: per-os-tars
+          merge-multiple: true
+      - name: Assemble and pack per-OS first-download archives
+        run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < VERSION)"
+          unzip -q HNMO.zip -d portable && rm -f HNMO.zip HNMO-linux.deb
+          for target in win-x64 macos linux-x64 linux-arm64; do
+            mkdir -p "per-os/$target"
+            tar -xf "per-os-tars/HNMO-$target.tar" -C "per-os/$target" && rm -f "per-os-tars/HNMO-$target.tar"
+            for dir in Data Data_S9; do
+              if [ -d "portable/HNMO/$dir" ]; then cp -al "portable/HNMO/$dir" "per-os/$target/HNMO/$dir"; fi
+            done
+          done
+          (cd per-os/win-x64 && zip -qr ../../HNMO-windows-x64.zip HNMO)
+          cp HNMO-windows-x64.zip HNMO.zip
+          (cd per-os/macos && zip -qr ../../HNMO-macos-folder.zip HNMO)
+          tar -czf HNMO-linux-x64.tar.gz -C per-os/linux-x64 HNMO
+          (cd per-os/linux-x64 && zip -qr ../../HNMO-linux-x64.zip HNMO)
+          client/web/tools/hnmo/package-deb.sh HNMO-linux-x64.zip "$version" HNMO-linux-x64.deb amd64
+          cp HNMO-linux-x64.deb HNMO-linux.deb
+          tar -czf HNMO-linux-arm64.tar.gz -C per-os/linux-arm64 HNMO
+          (cd per-os/linux-arm64 && zip -qr ../../HNMO-linux-arm64.zip HNMO)
+          client/web/tools/hnmo/package-deb.sh HNMO-linux-arm64.zip "$version" HNMO-linux-arm64.deb arm64
+          rm -rf portable per-os per-os-tars HNMO-linux-x64.zip HNMO-linux-arm64.zip
+      - name: Verify no cross-OS files and print archive sizes
+        run: |
+          set -euo pipefail
+          python3 client/web/tools/hnmo/test_check_per_os_archives.py -v
+          python3 client/web/tools/hnmo/check-per-os-archives.py --target win-x64 HNMO-windows-x64.zip HNMO.zip
+          python3 client/web/tools/hnmo/check-per-os-archives.py --target macos HNMO-macos-folder.zip
+          python3 client/web/tools/hnmo/check-per-os-archives.py --target linux-x64 HNMO-linux-x64.tar.gz HNMO-linux-x64.deb HNMO-linux.deb
+          python3 client/web/tools/hnmo/check-per-os-archives.py --target linux-arm64 HNMO-linux-arm64.tar.gz HNMO-linux-arm64.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HNMO-first-download
+          path: |
+            HNMO.zip
+            HNMO-windows-x64.zip
+            HNMO-macos-folder.zip
+            HNMO-linux.deb
+            HNMO-linux-x64.deb
+            HNMO-linux-x64.tar.gz
+            HNMO-linux-arm64.deb
+            HNMO-linux-arm64.tar.gz
+          retention-days: 14
+
+  # A real Windows computer unzips HNMO-windows-x64.zip, double-clicks "Start HNMO.bat" (cmd) and checks that the
+  # game (8080) and the admin panel (8095) answer, so a folder that doesn't start on Windows is noticed.
+  windows-start:
+    needs: pack-per-os-archives
+    if: ${{ !cancelled() && needs.pack-per-os-archives.result == 'success' }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: HNMO-first-download
       - name: Unzip
         shell: pwsh
-        run: Expand-Archive -Path HNMO.zip -DestinationPath "C:\hnmo test (1)" -Force
+        run: Expand-Archive -Path HNMO-windows-x64.zip -DestinationPath "C:\hnmo test (1)" -Force
       - name: Start HNMO.bat and verify Windows readiness
         shell: pwsh
-        run: ./client/web/tools/hnmo/smoke-windows-folder.ps1 -Folder "C:\hnmo test (1)\HNMO" -Log "C:\hnmo test (1)\start.log"
+        run: |
+          ./client/web/tools/hnmo/smoke-windows-folder.ps1 -Folder "C:\hnmo test (1)\HNMO" -Log "C:\hnmo test (1)\start.log"
+          Write-Output "[smoke] per-os-windows-x64-ok"
 
   # I7 (SF3): the per-OS packages a host's update moves to start like the portable folder: the same checks, on Windows
   # (win-x64), Linux (linux-x64, linux-arm64) and macOS (macos), from the signed packages on a push to main and the unsigned ones otherwise, with the
@@ -537,21 +607,23 @@ jobs:
         run: client/web/tools/hnmo/smoke-unix-package.sh --folder "$RUNNER_TEMP/hnmo per-os (1)/HNMO"
 
   macos-package:
-    needs: [sign, unsigned]
-    if: ${{ !cancelled() && (needs.sign.result == 'success' || needs.unsigned.result == 'success') }}
+    needs: pack-per-os-archives
+    if: ${{ !cancelled() && needs.pack-per-os-archives.result == 'success' }}
     runs-on: macos-15
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: HNMO
+          name: HNMO-first-download
       - uses: actions/download-artifact@v4
         with:
           name: macos-launcher
           path: launch-artifacts
       - name: Assemble and sign the macOS app
-        run: client/web/tools/hnmo/package-macos.sh HNMO.zip HNMO-macos.zip launch-artifacts/hnmo-macos-start
+        run: |
+          client/web/tools/hnmo/package-macos.sh HNMO-macos-folder.zip HNMO-macos.zip launch-artifacts/hnmo-macos-start
+          python3 client/web/tools/hnmo/check-per-os-archives.py --target macos HNMO-macos.zip
       - uses: actions/upload-artifact@v4
         with:
           name: HNMO-macos
@@ -559,8 +631,8 @@ jobs:
           retention-days: 14
 
   linux-start:
-    needs: [sign, unsigned]
-    if: ${{ !cancelled() && (needs.sign.result == 'success' || needs.unsigned.result == 'success') }}
+    needs: pack-per-os-archives
+    if: ${{ !cancelled() && needs.pack-per-os-archives.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -571,15 +643,23 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: HNMO
+          name: HNMO-first-download
       - name: Install Linux desktop integration test tools
         run: sudo apt-get update -q && sudo apt-get install -y -q desktop-file-utils libglib2.0-bin xdg-utils
       - name: Start the installed server and check the database
-        run: client/web/tools/hnmo/smoke-unix-package.sh "$PWD"
+        run: |
+          set -euo pipefail
+          if [ "${{ matrix.runner }}" = "ubuntu-22.04-arm" ]; then
+            cp HNMO-linux-arm64.deb HNMO-linux.deb
+          else
+            cp HNMO-linux-x64.deb HNMO-linux.deb
+          fi
+          client/web/tools/hnmo/smoke-unix-package.sh "$PWD"
+          echo "[smoke] per-os-linux-deb-ok ${{ matrix.runner }}"
 
   linux-container-start:
-    needs: [sign, unsigned, sign-per-os, package-per-os]
-    if: ${{ !cancelled() && (needs.sign.result == 'success' || needs.unsigned.result == 'success') && (needs.sign-per-os.result == 'success' || needs.package-per-os.result == 'success') }}
+    needs: pack-per-os-archives
+    if: ${{ !cancelled() && needs.pack-per-os-archives.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -599,17 +679,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: HNMO
-      - uses: actions/download-artifact@v4
-        if: matrix.mode == 'targz' && needs.sign-per-os.result == 'success'
-        with:
-          name: HNMO-per-os
-          path: per-os
-      - uses: actions/download-artifact@v4
-        if: matrix.mode == 'targz' && needs.sign-per-os.result != 'success'
-        with:
-          name: HNMO-per-os-unsigned-linux-x64
-          path: per-os
+          name: HNMO-first-download
       - name: Run ${{ matrix.name }} container start test
         env:
           CONTAINER_IMAGE: ${{ matrix.image }}
@@ -630,7 +700,7 @@ jobs:
             apt-get update -q
             apt-get install -y -q curl procps python3 ca-certificates
             if [ "$PACKAGE_MODE" = "deb" ]; then
-              apt-get install -y -q desktop-file-utils libglib2.0-bin ./HNMO-linux.deb
+              apt-get install -y -q desktop-file-utils libglib2.0-bin ./HNMO-linux-x64.deb
             else
               icu_pkg="$(apt-cache search --names-only '^libicu[0-9]+$' | awk '{print $1}' | head -n1)"
               if [ -z "$icu_pkg" ]; then
@@ -653,19 +723,7 @@ jobs:
             su -s /bin/bash hnmo -c 'cd /workspace && HNMO_DEVELOPER_HUB=off XDG_DATA_HOME=/home/hnmo/.local/share client/web/tools/hnmo/smoke-unix-package.sh /workspace'
           else
             mkdir -p /home/hnmo/pkg
-            python3 - <<'PY'
-          import os, tarfile, zipfile
-          dest = '/home/hnmo/pkg'
-          with tarfile.open('per-os/HNMO-linux-x64.tar') as t:
-              try:
-                  t.extractall(dest, filter='tar')
-              except TypeError:
-                  t.extractall(dest)
-          with zipfile.ZipFile('HNMO.zip') as z:
-              for name in z.namelist():
-                  if name.startswith(('HNMO/Data/', 'HNMO/Data_S9/')):
-                      z.extract(name, dest)
-          PY
+            tar -xzf HNMO-linux-x64.tar.gz -C /home/hnmo/pkg
             chown -R hnmo:hnmo /home/hnmo/pkg
             su -s /bin/bash hnmo -c 'cd /workspace && HNMO_DEVELOPER_HUB=off client/web/tools/hnmo/smoke-unix-package.sh --folder /home/hnmo/pkg/HNMO'
           fi
@@ -698,7 +756,9 @@ jobs:
         with:
           name: HNMO-macos
       - name: Start the installed server and check the database
-        run: client/web/tools/hnmo/smoke-unix-package.sh "$PWD"
+        run: |
+          client/web/tools/hnmo/smoke-unix-package.sh "$PWD"
+          echo "[smoke] per-os-macos-ok ${{ matrix.runner }}"
 
   # Publish only after the downloaded package starts on all supported platforms, and only from those same downloaded
   # artifacts (what was tested is what is uploaded; nothing is rebuilt here). A push to main only: a manual run
@@ -707,8 +767,8 @@ jobs:
   # manifest.json last; client/web/tools/hnmo/upload-release.sh), 2. tell the hub (publish-latest.sh), 3. mirror the
   # GitHub release page. A failed mirror is reported on its own and never undoes or hides 1 and 2.
   release:
-    needs: [sign, macos-package, windows-start, linux-start, macos-start, client, sign-client, sign-per-os, per-os-start]
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.client.result == 'success' && needs.sign-client.result == 'success' && needs.sign.result == 'success' && needs.macos-package.result == 'success' && needs.windows-start.result == 'success' && needs.linux-start.result == 'success' && needs.macos-start.result == 'success' }}
+    needs: [sign, macos-package, windows-start, linux-start, linux-container-start, macos-start, client, sign-client, sign-per-os, per-os-start, pack-per-os-archives]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.client.result == 'success' && needs.sign-client.result == 'success' && needs.sign.result == 'success' && needs.macos-package.result == 'success' && needs.windows-start.result == 'success' && needs.linux-start.result == 'success' && needs.linux-container-start.result == 'success' && needs.macos-start.result == 'success' && needs.pack-per-os-archives.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -729,7 +789,7 @@ jobs:
       - name: Decide on the per-OS packages
         id: per-os
         env:
-          REQUIRE_PER_OS: ${{ vars.HNMO_REQUIRE_PER_OS }}
+          REQUIRE_PER_OS: ${{ vars.HNMO_REQUIRE_PER_OS || '1' }}
         run: |
           case "$(printf '%s' "${REQUIRE_PER_OS:-0}" | tr '[:upper:]' '[:lower:]')" in
             1|true|yes) required=1 ;;
@@ -758,6 +818,9 @@ jobs:
           sha256sum -c HNMO-client.zip.sha256
           test -f tested/HNMO/manifest.json
           test -f tested/HNMO/manifest.json.sig
+      - uses: actions/download-artifact@v4
+        with:
+          name: HNMO-first-download
       # I7: the signed per-OS packages, where upload-release.sh reads them (per-os/<target>/HNMO), with the game data of
       # the tested portable folder (hard links); upload-release.sh checks every hash and signature again before any write.
       - name: Unpack the signed per-OS packages
@@ -851,8 +914,8 @@ jobs:
         run: |
           # The same file also under the old name, so that earlier download links keep working.
           cp HNMO.zip HNMO-windows.zip
-          notes="Windows: extract HNMO.zip and open Start HNMO.bat. Desktop game client for players (Windows): extract HNMO-client.zip and open HNMO Launcher.exe. macOS: extract HNMO-macos.zip and open Start HNMO.app. Ubuntu and Debian: install HNMO-linux.deb and open HNMO from the applications menu. See the packaged README for first-launch and save instructions."
-          files=(HNMO.zip HNMO-windows.zip HNMO-linux.deb HNMO-macos.zip HNMO-client.zip)
+          notes="Windows: extract HNMO-windows-x64.zip and open Start HNMO.bat. Desktop game client for players (Windows): extract HNMO-client.zip and open HNMO Launcher.exe. macOS: extract HNMO-macos.zip and open Start HNMO.app. Ubuntu and Debian: install HNMO-linux-x64.deb (or HNMO-linux-arm64.deb) and open HNMO from the applications menu. Other Linux distros: extract HNMO-linux-x64.tar.gz (or HNMO-linux-arm64.tar.gz) and run start-hnmo.sh. See the packaged README for first-launch and save instructions."
+          files=(HNMO.zip HNMO-windows.zip HNMO-windows-x64.zip HNMO-linux.deb HNMO-linux-x64.deb HNMO-linux-x64.tar.gz HNMO-linux-arm64.deb HNMO-linux-arm64.tar.gz HNMO-macos.zip HNMO-client.zip)
           if gh release view hnmo-latest >/dev/null 2>&1; then
             gh release upload hnmo-latest "${files[@]}" --clobber
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/hnmo-latest" -f sha="$GITHUB_SHA" -F force=true >/dev/null

@@ -352,6 +352,11 @@ meta = {'schemaVersion': 1, 'buildId': '20261205T010203Z-' + sha[:12] + '-1a2b3c
         'platform': system, 'architecture': arch, 'ciRunId': None, 'ciRunAttempt': None}
 w.write_outputs(sys.argv[2], sys.argv[3], 'stamp', meta)
 PY
+  case "$3" in
+    win-x64) printf 'win %s' "$2" > "$1/HNMO-windows-x64.zip" ;;
+    linux-x64) printf 'deb-x64 %s' "$2" > "$1/HNMO-linux-x64.deb"; printf 'tgz-x64 %s' "$2" > "$1/HNMO-linux-x64.tar.gz" ;;
+    linux-arm64) printf 'deb-arm64 %s' "$2" > "$1/HNMO-linux-arm64.deb"; printf 'tgz-arm64 %s' "$2" > "$1/HNMO-linux-arm64.tar.gz" ;;
+  esac
   if [ -n "${4:-}" ]; then
     HNMO_SIGNING_KEY_FILE="$4" python3 "$PER_OS_TOOLS/package-signing.py" sign --folder "$f" --target "$3" > /dev/null 2>&1 || echo "signing failed for $3"
   fi
@@ -362,6 +367,10 @@ for t in win-x64 macos linux-x64; do per_os_build "$tmp/p1/dl" 1.0.2 "$t"; done
 upload "$tmp/p1" 1.0.2 HNMO_REQUIRE_PER_OS=1
 check "per-OS: linux-arm64 missing with HNMO_REQUIRE_PER_OS=1: exit 2" "$RC" 2; check "per-OS missing: nothing written" "$(puts | wc -l)" 0
 contains "per-OS missing: names the target" "$OUT" "linux-arm64"
+per_os_build "$tmp/p1/dl" 1.0.2 linux-arm64
+rm -f "$tmp/p1/dl/HNMO-linux-arm64.tar.gz"
+upload "$tmp/p1" 1.0.2 HNMO_REQUIRE_PER_OS=1
+check "per-OS: missing archive HNMO-linux-arm64.tar.gz with HNMO_REQUIRE_PER_OS=1: exit 2" "$RC" 2; check "per-OS missing archive: nothing written" "$(puts | wc -l)" 0
 per_os_build "$tmp/p1/dl" 1.0.2 linux-arm64
 : > "$FAKE_R2/_puts.log"; upload "$tmp/p1" 1.0.2 HNMO_REQUIRE_PER_OS=1
 check "per-OS: all four: exit 0" "$RC" 0
