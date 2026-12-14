@@ -70,8 +70,6 @@ void CHnmoCommunityWindow::BindModel(Rml::DataModelConstructor& c, CommunityRmlM
     c.Bind("open_discord_label", &model.openDiscordLabel);
     c.Bind("zalo_head", &model.zaloHead);
     c.Bind("zalo_text", &model.zaloText);
-    // rml-contract-unused: zalo_note: optional note line reserved in model
-    c.Bind("zalo_note", &model.zaloNote);
     c.Bind("claim_label", &model.claimLabel);
     c.Bind("open_zalo_label", &model.openZaloLabel);
     c.Bind("events_head", &model.eventsHead);
@@ -175,8 +173,6 @@ void CHnmoGuildLevelsWindow::BindModel(Rml::DataModelConstructor& c, GuildLevels
     c.Bind("has_owed", &model.hasOwed);
     c.Bind("loading_label", &model.loadingLabel);
     c.Bind("none_label", &model.noneLabel);
-    // rml-contract-unused: guild_line: optional header line reserved in model
-    c.Bind("guild_line", &model.guildLine);
     c.Bind("buff_head", &model.buffHead);
     c.Bind("buff_text", &model.buffText);
     c.Bind("next_text", &model.nextText);
