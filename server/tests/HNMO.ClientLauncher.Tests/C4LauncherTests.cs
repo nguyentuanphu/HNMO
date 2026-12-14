@@ -125,13 +125,163 @@ public class C4LauncherTests
             File.WriteAllText(Path.Combine(tmpDir, "version.txt"), "1.0.7");
             var zipPath = Path.Combine(tmpDir, "out.zip");
 
-            ProblemReporter.CreateReportZip(tmpDir, zipPath);
+            var result = ProblemReporter.CreateReport(tmpDir, zipPath);
             Assert.That(File.Exists(zipPath), Is.True);
+            Assert.That(result.ZipPath, Is.EqualTo(zipPath));
+            Assert.That(result.IncludedEntries, Does.Contain("HNMO-error.log"));
+            Assert.That(result.IncludedEntries, Does.Contain("safe-config.json"));
+            Assert.That(result.IncludedEntries, Does.Contain("pc-info.txt"));
 
             using var archive = ZipFile.OpenRead(zipPath);
             Assert.That(archive.GetEntry("HNMO-error.log"), Is.Not.Null);
-            Assert.That(archive.GetEntry("version.txt"), Is.Not.Null);
+            Assert.That(archive.GetEntry("safe-config.json"), Is.Not.Null);
             Assert.That(archive.GetEntry("pc-info.txt"), Is.Not.Null);
+            // Negative control: raw config.ini and hnmo-server.json must never be copied into the zip.
+            Assert.That(archive.GetEntry("config.ini"), Is.Null);
+            Assert.That(archive.GetEntry("hnmo-server.json"), Is.Null);
+        }
+        finally
+        {
+            Directory.Delete(tmpDir, recursive: true);
+        }
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ProblemReporter_StripsAllSecretsAndAllowlistsConfigFields(bool rememberMe)
+    {
+        var tmpDir = Path.Combine(Path.GetTempPath(), $"hnmo_report_privacy_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tmpDir);
+        try
+        {
+            const string fakeUser = "FAKE-USER-SENTINEL";
+            const string fakePass = "FAKE-PASS-SENTINEL";
+            const string fakeToken = "FAKE-TOKEN-SENTINEL";
+            const string fakeCookie = "FAKE-COOKIE-SENTINEL";
+            const string fakeKey = "FAKE-KEY-SENTINEL";
+
+            File.WriteAllText(Path.Combine(tmpDir, ClientHostUpdater.VersionFileName), "1.0.9");
+            File.WriteAllText(
+                Path.Combine(tmpDir, "config.ini"),
+                $"[lOgIn]\r\nRememberMe={(rememberMe ? "1" : "0")}\r\nEncryptedUsername={fakeUser}\r\neNcRyPtEdPaSsWoRd={fakePass}\r\nLanguage=Eng\r\n[Ui]\r\nlOcAlE=vi\r\n[wInDoW]\r\nwInDoWeD=0\r\n");
+            File.WriteAllText(
+                Path.Combine(tmpDir, "hnmo-server.json"),
+                $"{{\"DisplayName\":\"Test Realm\",\"Season\":\"s9\",\"secretToken\":\"{fakeToken}\"}}");
+            File.WriteAllText(
+                Path.Combine(tmpDir, "HNMO-error.log"),
+                $"safe startup line\n" +
+                $"auth login={fakeUser}\n" +
+                $"bad password={fakePass}\n" +
+                $"Bearer token={fakeToken}\n" +
+                $"Set-Cookie cookie={fakeCookie}\n" +
+                $"api_key key={fakeKey}\n" +
+                $"EncryptedPayload={fakePass}\n" +
+                $"safe frame rendered\n");
+
+            var zipPath = Path.Combine(tmpDir, "report.zip");
+            ProblemReporter.CreateReport(tmpDir, zipPath);
+
+            using var archive = ZipFile.OpenRead(zipPath);
+            // Negative control: old code copied config.ini and hnmo-server.json raw.
+            Assert.That(archive.GetEntry("config.ini"), Is.Null);
+            Assert.That(archive.GetEntry("hnmo-server.json"), Is.Null);
+
+            var allContent = new StringBuilder();
+            foreach (var entry in archive.Entries)
+            {
+                using var sr = new StreamReader(entry.Open(), Encoding.UTF8);
+                var text = sr.ReadToEnd();
+                allContent.AppendLine(text);
+                Assert.That(text, Does.Not.Contain(fakeUser));
+                Assert.That(text, Does.Not.Contain(fakePass));
+                Assert.That(text, Does.Not.Contain(fakeToken));
+                Assert.That(text, Does.Not.Contain(fakeCookie));
+                Assert.That(text, Does.Not.Contain(fakeKey));
+                Assert.That(text, Does.Not.Contain("EncryptedPassword"));
+                Assert.That(text, Does.Not.Contain("EncryptedUsername"));
+            }
+
+            using var cfgStream = archive.GetEntry("safe-config.json")!.Open();
+            using var cfgReader = new StreamReader(cfgStream, Encoding.UTF8);
+            var cfgText = cfgReader.ReadToEnd();
+            Assert.That(cfgText, Does.Contain("\"version\": \"1.0.9\""));
+            Assert.That(cfgText, Does.Contain("\"season\": \"s9\""));
+            Assert.That(cfgText, Does.Contain("\"language\": \"vi\""));
+            Assert.That(cfgText, Does.Contain("\"windowMode\": \"fullscreen\""));
+            Assert.That(cfgText, Does.Contain("\"serverName\": \"Test Realm\""));
+
+            var combined = allContent.ToString();
+            Assert.That(combined, Does.Contain("safe startup line"));
+            Assert.That(combined, Does.Contain("safe frame rendered"));
+        }
+        finally
+        {
+            Directory.Delete(tmpDir, recursive: true);
+        }
+    }
+
+    [Test]
+    public void ProblemReporter_HandlesMalformedLockedOversizedAndPreservesExistingReport()
+    {
+        var tmpDir = Path.Combine(Path.GetTempPath(), $"hnmo_report_edge_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tmpDir);
+        try
+        {
+            File.WriteAllText(Path.Combine(tmpDir, ClientHostUpdater.VersionFileName), "1.0.9");
+            File.WriteAllText(Path.Combine(tmpDir, "hnmo-server.json"), "{not-valid-json");
+            File.WriteAllText(Path.Combine(tmpDir, "config.ini"), "malformed_line_without_equals\n[Window]\nWindowed=notabool\n");
+
+            // Oversized log (> 2 MiB)
+            var logPath = Path.Combine(tmpDir, "HNMO-error.log");
+            using (var sw = new StreamWriter(logPath, append: false, Encoding.UTF8))
+            {
+                var line = new string('A', 200);
+                for (var i = 0; i < 14_000; i++)
+                {
+                    sw.WriteLine(line);
+                }
+            }
+
+            var zipPath = Path.Combine(tmpDir, "existing.zip");
+            File.WriteAllText(zipPath, "ORIGINAL-REPORT");
+
+            // Locked config.ini must not fail report creation or leave partial temp files.
+            using (new FileStream(Path.Combine(tmpDir, "config.ini"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                var result = ProblemReporter.CreateReport(tmpDir, zipPath);
+                Assert.That(result.TotalBytes, Is.LessThanOrEqualTo(ProblemReporter.MaxReportBytes));
+            }
+
+            using (var archive = ZipFile.OpenRead(zipPath))
+            {
+                var logEntry = archive.GetEntry("HNMO-error.log");
+                Assert.That(logEntry, Is.Not.Null);
+                Assert.That(logEntry!.Length, Is.LessThanOrEqualTo(ProblemReporter.MaxLogBytes));
+
+                using var cfgReader = new StreamReader(archive.GetEntry("safe-config.json")!.Open(), Encoding.UTF8);
+                var cfg = cfgReader.ReadToEnd();
+                Assert.That(cfg, Does.Contain("\"version\": \"1.0.9\""));
+                Assert.That(cfg, Does.Not.Contain("season"));
+                Assert.That(cfg, Does.Not.Contain("windowMode"));
+            }
+
+            // Default path generation does not overwrite an existing report silently.
+            var defaultFirst = ProblemReporter.CreateReport(tmpDir);
+            var defaultSecond = ProblemReporter.CreateReport(tmpDir);
+            try
+            {
+                Assert.That(defaultFirst.ZipPath, Is.Not.EqualTo(defaultSecond.ZipPath));
+                Assert.That(File.Exists(defaultFirst.ZipPath), Is.True);
+                Assert.That(File.Exists(defaultSecond.ZipPath), Is.True);
+            }
+            finally
+            {
+                if (File.Exists(defaultFirst.ZipPath)) File.Delete(defaultFirst.ZipPath);
+                if (File.Exists(defaultSecond.ZipPath)) File.Delete(defaultSecond.ZipPath);
+            }
+
+            // No leftover .tmp files in tmpDir.
+            Assert.That(Directory.GetFiles(tmpDir, "*.tmp"), Is.Empty);
         }
         finally
         {
