@@ -161,7 +161,7 @@ test("a Season 9 server is named from its own program's worlds, like a Season 6.
   expect(result.nineColumn).toContain('World 1 — Origin — Server 0');
   expect(result.nineColumn.replace(/<small>.*$/, '')).toBe(result.sixColumn.replace(/<small>.*$/, ''));
   expect(result.fallback).toBe('Acheron');
-  expect(result.notSeasonSix).toContain('Server 1');
+  expect(result.notSeasonSix).toContain('World 1-1 0%');
   expect(result.notSeasonSix).not.toContain('Origin');
 });
 
