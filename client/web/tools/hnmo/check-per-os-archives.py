@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Verify that each per-OS first-download archive contains only its own OS/arch files and print sizes."""
+from __future__ import annotations
+
+import argparse
+import io
+import os
+import subprocess
+import sys
+import tarfile
+import zipfile
+from pathlib import Path
+
+FORBIDDEN_BY_TARGET: dict[str, tuple[str, ...]] = {
+    "win-x64": (
+        "runtime/linux-",
+        "runtime/osx-",
+        "postgres/linux-",
+        "postgres/osx-",
+        "server/linux-",
+        "server/osx-",
+        "start hnmo.app/",
+        ".so",
+        ".dylib",
+    ),
+    "macos": (
+        "runtime/win-",
+        "runtime/linux-",
+        "postgres/win-",
+        "postgres/linux-",
+        "postgres/bin/",
+        "postgres/lib/",
+        "launcher/hnmo.tray",
+        ".exe",
+        ".so",
+    ),
+    "linux-x64": (
+        "runtime/win-",
+        "runtime/osx-",
+        "runtime/linux-arm64",
+        "postgres/win-",
+        "postgres/osx-",
+        "postgres/linux-arm64",
+        "postgres/bin/",
+        "postgres/lib/",
+        "launcher/hnmo.tray",
+        "start hnmo.app/",
+        ".exe",
+        ".dylib",
+    ),
+    "linux-arm64": (
+        "runtime/win-",
+        "runtime/osx-",
+        "runtime/linux-x64",
+        "postgres/win-",
+        "postgres/osx-",
+        "postgres/linux-x64",
+        "postgres/bin/",
+        "postgres/lib/",
+        "launcher/hnmo.tray",
+        "start hnmo.app/",
+        ".exe",
+        ".dylib",
+    ),
+}
+
+
+def _check_name(target: str, raw_name: str, source: str, bad: list[str]) -> None:
+    norm = raw_name.replace("\\", "/").lstrip("./").lower()
+    if not norm or norm.endswith("/"):
+        return
+    # Strip leading HNMO/ or Start HNMO.app/Contents/Resources/HNMO/ for consistent matching.
+    for prefix in ("start hnmo.app/contents/resources/", "usr/lib/hnmo/"):
+        if norm.startswith(prefix):
+            norm = norm[len(prefix):]
+    if norm.startswith("hnmo/"):
+        norm = norm[len("hnmo/"):]
+
+    for rule in FORBIDDEN_BY_TARGET[target]:
+        if rule.startswith("."):
+            if norm.endswith(rule) or f"{rule}." in os.path.basename(norm):
+                bad.append(f"{source}: {raw_name} (forbidden {rule} for {target})")
+                return
+        elif rule in norm:
+            bad.append(f"{source}: {raw_name} (forbidden {rule!r} for {target})")
+            return
+
+
+def _scan_zip_bytes(target: str, data: bytes, source: str, bad: list[str]) -> int:
+    count = 0
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        for info in zf.infolist():
+            if info.is_dir():
+                continue
+            count += 1
+            _check_name(target, info.filename, source, bad)
+            if info.filename.lower().endswith(".zip"):
+                count += _scan_zip_bytes(target, zf.read(info.filename), f"{source}!{info.filename}", bad)
+    return count
+
+
+def _scan_tar_stream(target: str, fileobj: io.BufferedIOBase | None, path: Path | None, mode: str, source: str, bad: list[str]) -> int:
+    count = 0
+    kwargs = {"fileobj": fileobj, "mode": mode} if fileobj is not None else {"name": path, "mode": mode}
+    with tarfile.open(**kwargs) as tf:
+        for member in tf.getmembers():
+            if not member.isfile():
+                continue
+            count += 1
+            _check_name(target, member.name, source, bad)
+            if member.name.lower().endswith(".zip"):
+                extracted = tf.extractfile(member)
+                if extracted is not None:
+                    count += _scan_zip_bytes(target, extracted.read(), f"{source}!{member.name}", bad)
+    return count
+
+
+def scan_archive(target: str, archive_path: Path) -> tuple[int, int, list[str]]:
+    if target not in FORBIDDEN_BY_TARGET:
+        raise ValueError(f"Unsupported target: {target}")
+    if not archive_path.is_file():
+        raise FileNotFoundError(f"Archive not found: {archive_path}")
+
+    size_bytes = archive_path.stat().st_size
+    bad: list[str] = []
+    lower = archive_path.name.lower()
+    if lower.endswith(".zip"):
+        count = _scan_zip_bytes(target, archive_path.read_bytes(), archive_path.name, bad)
+    elif lower.endswith(".tar.gz") or lower.endswith(".tgz"):
+        count = _scan_tar_stream(target, None, archive_path, "r:gz", archive_path.name, bad)
+    elif lower.endswith(".tar"):
+        count = _scan_tar_stream(target, None, archive_path, "r:", archive_path.name, bad)
+    elif lower.endswith(".deb"):
+        proc = subprocess.run(["dpkg-deb", "--fsys-tarfile", str(archive_path)], capture_output=True, check=True)
+        count = _scan_tar_stream(target, io.BytesIO(proc.stdout), None, "r:", archive_path.name, bad)
+    else:
+        raise ValueError(f"Unsupported archive format: {archive_path}")
+    return size_bytes, count, bad
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Verify per-OS archives contain no other OS binaries/runtimes.")
+    parser.add_argument("--target", required=True, choices=sorted(FORBIDDEN_BY_TARGET.keys()))
+    parser.add_argument("archives", nargs="+", type=Path)
+    args = parser.parse_args(argv)
+
+    all_bad: list[str] = []
+    for archive in args.archives:
+        size_bytes, count, bad = scan_archive(args.target, archive)
+        mib = size_bytes / (1024 * 1024)
+        print(f"[per-os-check] target={args.target} archive={archive.name} size={size_bytes} bytes ({mib:.1f} MiB) entries={count}")
+        all_bad.extend(bad)
+
+    if all_bad:
+        print(f"::error::Found {len(all_bad)} cross-OS file(s) in {args.target} archive(s):", file=sys.stderr)
+        for item in all_bad[:20]:
+            print(f"  - {item}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

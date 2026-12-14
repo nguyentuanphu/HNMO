@@ -39,12 +39,11 @@ public sealed class WorldsOperations(
         await executor.RequireAsync(AdminRoles.Viewer, cancellationToken).ConfigureAwait(false);
         var liveServers = serverProvider.Servers.OfType<IGameServer>().ToArray();
         var worlds = worldRegistry.GetWorlds();
-        var liveLookup = liveServers.ToDictionary(s => s.Id);
+        var liveLookup = liveServers.ToLookup(s => s.Id);
         foreach (var world in worlds)
         {
             var matched = world.ServerIds
-                .Where(id => liveLookup.ContainsKey(id))
-                .Select(id => liveLookup[id])
+                .SelectMany(id => liveLookup[id])
                 .ToArray();
             if (matched.Length > 0)
             {

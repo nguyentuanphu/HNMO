@@ -30,6 +30,20 @@ public class TradeRequestAction
             return false;
         }
 
+        var requesterIsTest = player is Player rp && HNMO.Interfaces.TestAccountRegistry.IsTestAccount(rp.Account?.LoginName);
+        var partnerIsTest = partner is Player pp && HNMO.Interfaces.TestAccountRegistry.IsTestAccount(pp.Account?.LoginName);
+        if (requesterIsTest != partnerIsTest)
+        {
+            if (player is Player requesterPlayer)
+            {
+                await requesterPlayer.ShowBlueMessageAsync(requesterPlayer.Culture.TwoLetterISOLanguageName == "vi"
+                    ? "Tài khoản thử nghiệm không thể giao dịch với người chơi thật."
+                    : "Test accounts cannot trade with real players.").ConfigureAwait(false);
+            }
+
+            return false;
+        }
+
         if (partner is Player targetPlayer && PlugIns.Qol.QolPlugIn.AreRequestsBlocked(targetPlayer))
         {
             if (player is Player requesterPlayer)

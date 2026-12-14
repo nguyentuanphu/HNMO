@@ -34,6 +34,9 @@ public sealed class DeveloperHubState
     /// <summary>Gets or sets how the developer can reach the host (from the last licence request).</summary>
     public string HostContact { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets how the host heard about HNMO (optional allow-listed tag for the first-setup report).</summary>
+    public string? HeardFrom { get; set; }
+
     /// <summary>Gets or sets the ids of licences the developer withdrew.</summary>
     public List<string> WithdrawnLicences { get; set; } = [];
 

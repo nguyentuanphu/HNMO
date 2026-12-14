@@ -125,6 +125,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     private int _stopped;
     private volatile bool _intentionalStop;
     private volatile string? _downReason;
+    private volatile bool _serverRestarting;
+    private long _serverStartedAtTicks;
+    private int _serverZeroExitCount;
     private PosixSignalRegistration? _closeWindow;
     private CancellationTokenSource _shutdownCts = new();
 
@@ -183,6 +186,221 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             adminUrl = s.AdminUrl(),
         }).ToList();
 
+    internal IReadOnlyList<object> RealmStatusSnapshots()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var s6Running = this._server is { HasExited: false };
+        var s6Readiness = this.WebReadiness?.Get(HnmoSeasonInstance.SeasonSix);
+        var s6WebReady = s6Readiness?.WebReady ?? false;
+        var s6State = this._serverRestarting
+            ? "restarting"
+            : s6Running && s6WebReady
+                ? "ready"
+                : s6Running || this.IsLaunching
+                    ? "starting"
+                    : "stopped";
+        var s6StartedTicks = Interlocked.Read(ref this._serverStartedAtTicks);
+        var s6Elapsed = s6State is "starting" or "restarting" && s6StartedTicks > 0
+            ? (int?)Math.Max(0, (int)(now - new DateTimeOffset(s6StartedTicks, TimeSpan.Zero)).TotalSeconds)
+            : null;
+        var s6ConnectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
+
+        var list = new List<object>(1 + this._secondary.Length)
+        {
+            new
+            {
+                season = HnmoSeasonInstance.SeasonSix,
+                name = "Season 6.3",
+                enabled = true,
+                running = s6Running,
+                webReady = s6WebReady,
+                state = s6State,
+                elapsedSeconds = s6Elapsed,
+                firstStartNote = false,
+                downReason = s6Running ? null : this._downReason,
+                webReason = s6Readiness?.Reason,
+                connectServerPort = s6ConnectPort,
+                adminUrl = options.AdminUrl,
+            },
+        };
+
+        foreach (var s in this._secondary)
+        {
+            var enabled = s.Enabled();
+            var running = s.Process is { HasExited: false };
+            var readiness = this.WebReadiness?.Get(s.Season);
+            var webReady = readiness?.WebReady ?? false;
+            var state = !enabled
+                ? "off"
+                : s.Restarting
+                    ? "restarting"
+                    : running && webReady
+                        ? "ready"
+                        : running
+                            ? "starting"
+                            : "stopped";
+            var startedTicks = Interlocked.Read(ref s.StartedAtTicks);
+            var elapsed = state is "starting" or "restarting" && startedTicks > 0
+                ? (int?)Math.Max(0, (int)(now - new DateTimeOffset(startedTicks, TimeSpan.Zero)).TotalSeconds)
+                : null;
+            list.Add(new
+            {
+                season = s.Season,
+                name = s.Name,
+                enabled,
+                running,
+                webReady,
+                state,
+                elapsedSeconds = elapsed,
+                firstStartNote = s.Season == HnmoSeasonInstance.SeasonNine && state is "starting" or "restarting",
+                downReason = running ? null : s.DownReason,
+                webReason = readiness?.Reason,
+                connectServerPort = s.ConnectPort(),
+                adminUrl = s.AdminUrl(),
+            });
+        }
+
+        return list;
+    }
+
+    public async Task<bool> RestartRealmAsync(string season, CancellationToken cancellationToken = default)
+    {
+        await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (string.Equals(season, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase))
+            {
+                this._serverRestarting = true;
+                try
+                {
+                    logger.LogInformation("Restarting Season 6.3 (keeping any other running realms up)...");
+                    this.WebReadiness?.Reset(HnmoSeasonInstance.SeasonSix, "restarting");
+                    if (this._server is { HasExited: false } proc)
+                    {
+                        try
+                        {
+                            proc.Kill(entireProcessTree: true);
+                            proc.WaitForExit(5000);
+                        }
+                        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+                        {
+                        }
+                    }
+
+                    this._server = null;
+                    await this.EnsureDatabaseRunningAsync(cancellationToken).ConfigureAwait(false);
+                    this._downReason = null;
+                    this._serverZeroExitCount = 0;
+                    this.StartServer();
+                    await WaitForPortAsync(options.ConnectServerPort, ServerStartTimeout, cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    this._serverRestarting = false;
+                }
+
+                return true;
+            }
+
+            var secondary = this._secondary.FirstOrDefault(s => string.Equals(s.Season, season, StringComparison.OrdinalIgnoreCase));
+            if (secondary is null || !secondary.Enabled())
+            {
+                return false;
+            }
+
+            secondary.Restarting = true;
+            try
+            {
+                logger.LogInformation("Restarting {Name} (keeping Season 6.3 and any other running realms up)...", secondary.Name);
+                this.StopSecondary(secondary);
+                secondary.ZeroExitCount = 0;
+                await this.StartSecondaryAsync(secondary, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                secondary.Restarting = false;
+            }
+
+            return true;
+        }
+        finally
+        {
+            this._lifecycleLock.Release();
+        }
+    }
+
+    public async Task<bool> StartRealmAsync(string season, CancellationToken cancellationToken = default)
+    {
+        if (string.Equals(season, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase))
+        {
+            await this.StartGameAsync(cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+
+        await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var secondary = this._secondary.FirstOrDefault(s => string.Equals(s.Season, season, StringComparison.OrdinalIgnoreCase));
+            if (secondary is null || !secondary.Enabled())
+            {
+                return false;
+            }
+
+            if (secondary.Process is not { HasExited: false })
+            {
+                secondary.ZeroExitCount = 0;
+                await this.StartSecondaryAsync(secondary, cancellationToken).ConfigureAwait(false);
+            }
+
+            return true;
+        }
+        finally
+        {
+            this._lifecycleLock.Release();
+        }
+    }
+
+    public async Task<bool> StopRealmAsync(string season, CancellationToken cancellationToken = default)
+    {
+        await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (string.Equals(season, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase))
+            {
+                this._intentionalStop = true;
+                this._downReason = "stopped";
+                this.WebReadiness?.Reset(HnmoSeasonInstance.SeasonSix, "stopped");
+                if (this._server is { HasExited: false } proc)
+                {
+                    try
+                    {
+                        proc.Kill(entireProcessTree: true);
+                        proc.WaitForExit(5000);
+                    }
+                    catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+                    {
+                    }
+                }
+
+                this._server = null;
+                return true;
+            }
+
+            var secondary = this._secondary.FirstOrDefault(s => string.Equals(s.Season, season, StringComparison.OrdinalIgnoreCase));
+            if (secondary is null)
+            {
+                return false;
+            }
+
+            this.StopSecondary(secondary);
+            return true;
+        }
+        finally
+        {
+            this._lifecycleLock.Release();
+        }
+    }
+
     public async Task<(int Started, int Stopped)> SyncSecondaryProgramsAsync(CancellationToken cancellationToken = default)
     {
         var started = 0;
@@ -190,17 +408,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            var toStart = new List<SecondaryProgram>();
             foreach (var secondary in this._secondary)
             {
                 if (secondary.Enabled())
                 {
                     if (secondary.Process is not { HasExited: false })
                     {
-                        await this.StartSecondaryAsync(secondary, cancellationToken).ConfigureAwait(false);
-                        if (secondary.Process is { HasExited: false })
-                        {
-                            started++;
-                        }
+                        toStart.Add(secondary);
                     }
                 }
                 else if (secondary.Process is { HasExited: false })
@@ -208,6 +423,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     this.StopSecondary(secondary);
                     stopped++;
                 }
+            }
+
+            if (toStart.Count > 0)
+            {
+                await Task.WhenAll(toStart.Select(s => this.StartSecondaryAsync(s, cancellationToken))).ConfigureAwait(false);
+                started = toStart.Count(s => s.Process is { HasExited: false });
             }
         }
         finally
@@ -627,7 +848,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
 
             progress.SetPhase(LaunchPhase.WaitingPorts, "Opening the connect server and the other ports");
-            foreach (var secondary in this._secondary)
+            var enabledSecondaries = this._secondary.Where(s => s.Enabled()).ToList();
+            if (enabledSecondaries.Count > 0)
             {
                 if (cancellationToken.IsCancellationRequested || Volatile.Read(ref this._stopped) != 0)
                 {
@@ -635,7 +857,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     return;
                 }
 
-                await this.StartSecondaryAsync(secondary, cancellationToken).ConfigureAwait(false);
+                await Task.WhenAll(enabledSecondaries.Select(s => this.StartSecondaryAsync(s, cancellationToken))).ConfigureAwait(false);
             }
 
             // "Ready" means a web player gets in: Season 6.3's server list and game servers' greetings through /relay
@@ -1089,6 +1311,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             cfg.MaxLogDays,
             Math.Max(10L, cfg.MaxLogTotalMb) * 1024L * 1024L);
         this._serverLogWriter = logWriter;
+        Interlocked.Exchange(ref this._serverStartedAtTicks, DateTimeOffset.UtcNow.Ticks);
         this._server = Process.Start(start) ?? throw new InvalidOperationException("The game server didn't start.");
         File.WriteAllText(this.ServerPidFile, $"{this._server.Id} {this._server.StartTime.ToUniversalTime().Ticks}");
         var launchProgress = this._progress;
@@ -1209,6 +1432,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 cfg.MaxLogDays,
                 Math.Max(10L, cfg.MaxLogTotalMb) * 1024L * 1024L);
             secondary.Log = logWriter;
+            Interlocked.Exchange(ref secondary.StartedAtTicks, DateTimeOffset.UtcNow.Ticks);
             var process = Process.Start(start) ?? throw new InvalidOperationException($"The {secondary.Name} game server didn't start.");
             secondary.Process = process;
             process.OutputDataReceived += (_, e) => { if (e.Data is not null) { logWriter.WriteLine(e.Data); } };
@@ -1342,6 +1566,29 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return (program, arguments);
     }
 
+    internal static int ComputeSelfHealBackoffSeconds(int attempt) => attempt switch
+    {
+        <= 1 => 2,
+        2 => 5,
+        3 => 10,
+        4 => 20,
+        _ => 30,
+    };
+
+    internal static string SummarizeStopReason(IReadOnlyList<string> tail, int exitCode)
+    {
+        for (var i = tail.Count - 1; i >= 0; i--)
+        {
+            var line = tail[i]?.Trim();
+            if (!string.IsNullOrEmpty(line))
+            {
+                return line.Length > 180 ? line[..180] : line;
+            }
+        }
+
+        return $"process exited with code {exitCode}";
+    }
+
     private async Task HandleUnexpectedServerExitAsync(int exitCode)
     {
         try
@@ -1351,31 +1598,47 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             var existing = CrashWatchStore.ListIncidents(saveDir);
             var priorTimes = existing.Select(i => i.OccurredAtUtc).ToList();
             var now = DateTimeOffset.UtcNow;
+            var tail = ControlOperations.ReadTailLines(Path.Combine(this.LogDirectory, "server.log"), 12);
+            var why = SummarizeStopReason(tail, exitCode);
+            logger.LogWarning("Season 6.3 stopped unexpectedly (exit code {ExitCode}; reason: {Why}).", exitCode, why);
+
             var decision = CrashWatchPolicy.Evaluate(settings, exitCode, intentionalStop: false, priorTimes, now);
+            var shouldSelfHealZeroExit = false;
+            var selfHealDelaySeconds = decision.DelaySeconds;
             if (!decision.IsCrash)
             {
-                this._downReason = "stopped";
-                return;
+                var attempt = Interlocked.Increment(ref this._serverZeroExitCount);
+                var maxRestarts = Math.Clamp(settings.MaxCrashRestartsPerHour, 1, 60);
+                shouldSelfHealZeroExit = !this._intentionalStop && Volatile.Read(ref this._stopped) == 0 && attempt <= maxRestarts;
+                selfHealDelaySeconds = ComputeSelfHealBackoffSeconds(attempt);
+                this._downReason = shouldSelfHealZeroExit ? "restarting" : "stopped";
+                if (!shouldSelfHealZeroExit)
+                {
+                    return;
+                }
+
+                logger.LogWarning("Self-healing Season 6.3 in {DelaySeconds}s (attempt {Attempt}; last exit reason: {Why}).", selfHealDelaySeconds, attempt, why);
+            }
+            else
+            {
+                this._downReason = decision.ShouldRestart ? "crashed" : (decision.CrashesLastHour > Math.Clamp(settings.MaxCrashRestartsPerHour, 1, 60) ? "limit" : "crashed");
             }
 
-            this._downReason = decision.ShouldRestart ? "crashed" : (decision.CrashesLastHour > Math.Clamp(settings.MaxCrashRestartsPerHour, 1, 60) ? "limit" : "crashed");
-
-            var tail = ControlOperations.ReadTailLines(Path.Combine(this.LogDirectory, "server.log"), 12);
             var incident = new CrashIncident
             {
                 Id = Guid.NewGuid().ToString("N")[..12],
                 OccurredAtUtc = now,
                 OccurredAtSydney = ControlOperations.FormatSydneyTime(now),
                 ExitCode = exitCode,
-                AutoRestarted = decision.ShouldRestart,
-                DelaySeconds = decision.DelaySeconds,
-                SummaryEn = decision.SummaryEn,
-                SummaryVi = decision.SummaryVi,
+                AutoRestarted = decision.ShouldRestart || shouldSelfHealZeroExit,
+                DelaySeconds = selfHealDelaySeconds,
+                SummaryEn = decision.IsCrash ? decision.SummaryEn : $"Season 6.3 stopped unexpectedly ({why}); restarting in {selfHealDelaySeconds}s.",
+                SummaryVi = decision.IsCrash ? decision.SummaryVi : $"Season 6.3 tự dừng ({why}); đang khởi động lại sau {selfHealDelaySeconds} giây.",
                 TailExcerpt = string.Join("\n", tail),
                 Acknowledged = false,
             };
             CrashWatchStore.RecordIncident(saveDir, incident);
-            this.LastError = decision.SummaryEn;
+            this.LastError = incident.SummaryEn;
 
             if (!string.IsNullOrWhiteSpace(settings.CrashDiscordWebhookUrl)
                 && Uri.TryCreate(settings.CrashDiscordWebhookUrl.Trim(), UriKind.Absolute, out var webhookUri)
@@ -1383,7 +1646,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             {
                 try
                 {
-                    var text = $"[HNMO Crash Watch · {incident.OccurredAtSydney} Sydney] {decision.SummaryEn}\n{decision.SummaryVi}";
+                    var text = $"[HNMO Crash Watch · {incident.OccurredAtSydney} Sydney] {incident.SummaryEn}\n{incident.SummaryVi}";
                     using var content = new StringContent(JsonSerializer.Serialize(new { content = text }), Encoding.UTF8, "application/json");
                     await CrashWebhookClient.PostAsync(webhookUri, content).ConfigureAwait(false);
                 }
@@ -1393,11 +1656,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 }
             }
 
-            if (decision.ShouldRestart && !this._intentionalStop && Volatile.Read(ref this._stopped) == 0)
+            if ((decision.ShouldRestart || shouldSelfHealZeroExit) && !this._intentionalStop && Volatile.Read(ref this._stopped) == 0)
             {
                 try
                 {
-                    await Task.Delay(TimeSpan.FromSeconds(decision.DelaySeconds), this._shutdownCts.Token).ConfigureAwait(false);
+                    await Task.Delay(TimeSpan.FromSeconds(selfHealDelaySeconds), this._shutdownCts.Token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
@@ -1458,36 +1721,53 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             var existing = CrashWatchStore.ListIncidents(saveDir);
             var priorTimes = existing.Select(i => i.OccurredAtUtc).ToList();
             var now = DateTimeOffset.UtcNow;
+            var tail = ControlOperations.ReadTailLines(Path.Combine(this.LogDirectory, secondary.LogFile), 12);
+            var why = SummarizeStopReason(tail, exitCode);
+            logger.LogWarning("{Name} stopped unexpectedly (exit code {ExitCode}; reason: {Why}).", secondary.Name, exitCode, why);
+
             var decision = CrashWatchPolicy.Evaluate(settings, exitCode, intentionalStop: false, priorTimes, now);
+            var shouldSelfHealZeroExit = false;
+            var selfHealDelaySeconds = decision.DelaySeconds;
             if (!decision.IsCrash)
             {
-                secondary.DownReason = "stopped";
-                return;
+                var attempt = Interlocked.Increment(ref secondary.ZeroExitCount);
+                var maxRestarts = Math.Clamp(settings.MaxCrashRestartsPerHour, 1, 60);
+                shouldSelfHealZeroExit = !this._intentionalStop && Volatile.Read(ref this._stopped) == 0 && !secondary.IntentionalStop && secondary.Enabled() && attempt <= maxRestarts;
+                selfHealDelaySeconds = ComputeSelfHealBackoffSeconds(attempt);
+                secondary.DownReason = shouldSelfHealZeroExit ? "restarting" : "stopped";
+                if (!shouldSelfHealZeroExit)
+                {
+                    return;
+                }
+
+                logger.LogWarning("Self-healing {Name} in {DelaySeconds}s (attempt {Attempt}; last exit reason: {Why}).", secondary.Name, selfHealDelaySeconds, attempt, why);
+            }
+            else
+            {
+                secondary.DownReason = decision.ShouldRestart ? "crashed" : (decision.CrashesLastHour > Math.Clamp(settings.MaxCrashRestartsPerHour, 1, 60) ? "limit" : "crashed");
             }
 
-            secondary.DownReason = decision.ShouldRestart ? "crashed" : (decision.CrashesLastHour > Math.Clamp(settings.MaxCrashRestartsPerHour, 1, 60) ? "limit" : "crashed");
-            var tail = ControlOperations.ReadTailLines(Path.Combine(this.LogDirectory, secondary.LogFile), 12);
             var incident = new CrashIncident
             {
                 Id = Guid.NewGuid().ToString("N")[..12],
                 OccurredAtUtc = now,
                 OccurredAtSydney = ControlOperations.FormatSydneyTime(now),
                 ExitCode = exitCode,
-                AutoRestarted = decision.ShouldRestart,
-                DelaySeconds = decision.DelaySeconds,
-                SummaryEn = $"[{secondary.Name}] {decision.SummaryEn}",
-                SummaryVi = $"[{secondary.Name}] {decision.SummaryVi}",
+                AutoRestarted = decision.ShouldRestart || shouldSelfHealZeroExit,
+                DelaySeconds = selfHealDelaySeconds,
+                SummaryEn = decision.IsCrash ? $"[{secondary.Name}] {decision.SummaryEn}" : $"[{secondary.Name}] stopped unexpectedly ({why}); restarting in {selfHealDelaySeconds}s.",
+                SummaryVi = decision.IsCrash ? $"[{secondary.Name}] {decision.SummaryVi}" : $"[{secondary.Name}] tự dừng ({why}); đang khởi động lại sau {selfHealDelaySeconds} giây.",
                 TailExcerpt = string.Join("\n", tail),
                 Acknowledged = false,
             };
             CrashWatchStore.RecordIncident(saveDir, incident);
 
-            if (decision.ShouldRestart && !this._intentionalStop && Volatile.Read(ref this._stopped) == 0 && !secondary.IntentionalStop)
+            if ((decision.ShouldRestart || shouldSelfHealZeroExit) && !this._intentionalStop && Volatile.Read(ref this._stopped) == 0 && !secondary.IntentionalStop)
             {
                 try
                 {
                     using var linked = CancellationTokenSource.CreateLinkedTokenSource(this._shutdownCts.Token, secondary.StopCts.Token);
-                    await Task.Delay(TimeSpan.FromSeconds(decision.DelaySeconds), linked.Token).ConfigureAwait(false);
+                    await Task.Delay(TimeSpan.FromSeconds(selfHealDelaySeconds), linked.Token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
@@ -1690,6 +1970,12 @@ internal sealed class SecondaryProgram(string season, string name, string logFil
     public RollingLogWriter? Log { get; set; }
 
     public volatile bool IntentionalStop;
+
+    public volatile bool Restarting;
+
+    public long StartedAtTicks;
+
+    public int ZeroExitCount;
 
     public volatile string? DownReason;
 

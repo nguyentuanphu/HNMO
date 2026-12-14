@@ -119,12 +119,9 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
     }
 
     /// <inheritdoc />
-    protected override async Task StartListenersAsync(CancellationToken cancellationToken)
+    protected override Task StartListenersAsync(CancellationToken cancellationToken)
     {
-        foreach (var server in this._connectServers)
-        {
-            await server.StartAsync(cancellationToken).ConfigureAwait(false);
-        }
+        return Task.WhenAll(this._connectServers.Select(server => server.StartAsync(cancellationToken)));
     }
 
     /// <inheritdoc />

@@ -191,4 +191,37 @@ public sealed class WorldsPageTests
         Assert.That(this._registry.GetTransfers(), Is.Empty);
         loginServer.Verify(l => l.ReleaseAccountReservationAsync(It.IsAny<string>(), It.IsAny<int>()), Times.Never);
     }
+
+    /// <summary>
+    /// Regression: Season 6 and Season 9 game servers can share numeric server IDs (e.g. 0, 1, 2).
+    /// <see cref="WorldsOperations.GetWorldsAsync"/> must aggregate their online counts without throwing
+    /// a duplicate-key exception, while worlds whose server IDs have no live server keep their cached count.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task GetWorldsAsync_AggregatesDuplicateServerIdsAcrossSeasons_WithoutThrowingAsync()
+    {
+        this._registry.UpsertWorld(new WorldDefinition { WorldId = "main", NameEn = "Main", ServerIds = [0, 1], CachedOnlinePlayers = 0 });
+        this._registry.UpsertWorld(new WorldDefinition { WorldId = "unmatched", NameEn = "Unmatched", ServerIds = [99], CachedOnlinePlayers = 7 });
+
+        var s6Server0 = new Mock<IGameServer>();
+        s6Server0.SetupGet(s => s.Id).Returns(0);
+        s6Server0.SetupGet(s => s.CurrentConnections).Returns(3);
+        var s9Server0 = new Mock<IGameServer>();
+        s9Server0.SetupGet(s => s.Id).Returns(0);
+        s9Server0.SetupGet(s => s.CurrentConnections).Returns(2);
+        var s6Server1 = new Mock<IGameServer>();
+        s6Server1.SetupGet(s => s.Id).Returns(1);
+        s6Server1.SetupGet(s => s.CurrentConnections).Returns(4);
+
+        var serverProvider = new Mock<IServerProvider>();
+        serverProvider.SetupGet(p => p.Servers).Returns([s6Server0.Object, s9Server0.Object, s6Server1.Object]);
+        var ops = new WorldsOperations(this._registry, serverProvider.Object, new InMemoryPersistenceContextProvider(), AdminOperationTestServices.CreateExecutor());
+
+        var worlds = await ops.GetWorldsAsync().ConfigureAwait(false);
+        var byId = worlds.ToDictionary(w => w.WorldId);
+
+        Assert.That(byId["main"].CachedOnlinePlayers, Is.EqualTo(9));
+        Assert.That(byId["unmatched"].CachedOnlinePlayers, Is.EqualTo(7), "negative control: unmatched world keeps prior cached count");
+    }
 }

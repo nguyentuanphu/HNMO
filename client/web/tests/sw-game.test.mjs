@@ -17,28 +17,55 @@ function makeWorker({ online = true, responses = {} } = {}) {
   const state = { online };
   const key = (request) => (typeof request === 'string' ? new URL(request, 'https://game.test').href : request.url);
   class FakeResponse {
-    constructor(body, init = {}) { this.body = body; this.status = init.status ?? 200; this.ok = this.status >= 200 && this.status < 300; this.headers = init.headers ?? {}; }
-    clone() { return new FakeResponse(this.body, { status: this.status, headers: this.headers }); }
+    constructor(body, init = {}) {
+      this.body = body;
+      this.status = init.status ?? 200;
+      this.ok = this.status >= 200 && this.status < 300;
+      const rawHeaders = init.headers ?? {};
+      this._rawHeaders = rawHeaders;
+      this.headers = typeof rawHeaders.get === 'function'
+        ? rawHeaders
+        : {
+            get(name) {
+              const target = String(name).toLowerCase();
+              for (const [k, v] of Object.entries(rawHeaders)) {
+                if (k.toLowerCase() === target) return String(v);
+              }
+              return null;
+            },
+          };
+    }
+    clone() { return new FakeResponse(this.body, { status: this.status, headers: this._rawHeaders }); }
     static error() { const r = new FakeResponse('', { status: 0 }); r.type = 'error'; return r; }
   }
+  const events = [];
   const caches = {
     async open(name) {
       if (!stores.has(name)) stores.set(name, new Map());
       const store = stores.get(name);
-      return { async put(request, response) { store.set(key(request), response); }, async addAll() {} };
+      return {
+        async put(request, response) { store.set(key(request), response); },
+        async addAll(urls) {
+          for (const u of urls) store.set(key(u), new FakeResponse(`shell ${u}`));
+          events.push('cache.addAll');
+        },
+      };
     },
     async match(request) {
       for (const store of stores.values()) if (store.has(key(request))) return store.get(key(request));
       return undefined;
     },
     async keys() { return [...stores.keys()]; },
-    async delete(name) { return stores.delete(name); },
+    async delete(name) {
+      events.push(`cache.delete:${name}`);
+      return stores.delete(name);
+    },
   };
   const self = {
     location: { origin: 'https://game.test' },
     addEventListener: (type, fn) => { listeners[type] = fn; },
-    skipWaiting() {},
-    clients: { claim() {} },
+    async skipWaiting() { events.push('skipWaiting'); },
+    clients: { async claim() { events.push('clients.claim'); } },
   };
   const context = {
     self, caches, Response: FakeResponse, URL, Promise,
@@ -47,7 +74,9 @@ function makeWorker({ online = true, responses = {} } = {}) {
       fetches.push({ url, cache: init?.cache });
       if (!state.online) throw new TypeError('offline');
       const pathname = new URL(url).pathname;
-      return responses[pathname] ?? new FakeResponse(`network ${pathname}`);
+      return typeof responses[pathname] === 'function'
+        ? responses[pathname](FakeResponse)
+        : (responses[pathname] ?? new FakeResponse(`network ${pathname}`));
     },
   };
   vm.createContext(context);
@@ -58,7 +87,7 @@ function makeWorker({ online = true, responses = {} } = {}) {
     listeners.fetch({ request: req, respondWith: (value) => { reply = value; } });
     return reply === null ? null : await reply;
   };
-  return { sw: self.__hnmoSw, listeners, stores, fetches, state, request, dispatch, FakeResponse, caches };
+  return { sw: self.__hnmoSw, listeners, stores, fetches, events, state, request, dispatch, FakeResponse, caches };
 }
 
 const navigate = (w, pathname = '/') => w.request(pathname, { mode: 'navigate', destination: 'document' });
@@ -140,4 +169,65 @@ test('activating deletes only HNMO shell caches of other versions', async () => 
   assert.deepEqual((await w.caches.keys()).sort(), ['hnmo-data', 'other-app-cache', w.sw.CACHE_NAME, 'workbox-precache'].sort());
   assert.equal(w.sw.isOwnShellCache('hnmo-shell-v9'), true);
   assert.equal(w.sw.isOwnShellCache('x-hnmo-shell-'), false);
+});
+
+test('install caches shell before skipWaiting and activate deletes old caches before clients.claim inside waitUntil', async () => {
+  const w = makeWorker();
+  await w.caches.open('hnmo-shell-v1');
+
+  let installDone;
+  w.listeners.install({ waitUntil: (promise) => { installDone = promise; } });
+  await installDone;
+
+  let activateDone;
+  w.listeners.activate({ waitUntil: (promise) => { activateDone = promise; } });
+  await activateDone;
+
+  assert.deepEqual(w.events, ['cache.addAll', 'skipWaiting', 'cache.delete:hnmo-shell-v1', 'clients.claim']);
+});
+
+test('remember skips responses with Cache-Control private or no-store, but caches public/normal ok responses', async () => {
+  const w = makeWorker({
+    responses: {
+      '/private.html': (FR) => new FR('secret', { headers: { 'Cache-Control': 'private, max-age=0' } }),
+      '/nostore.js': (FR) => new FR('ephemeral', { headers: { 'cache-control': 'no-cache, no-store' } }),
+      '/public.js': (FR) => new FR('cacheable', { headers: { 'Cache-Control': 'public, max-age=60' } }),
+    },
+  });
+  await w.dispatch(navigate(w, '/private.html'));
+  await w.dispatch(script(w, '/nostore.js'));
+  await w.dispatch(script(w, '/public.js'));
+  await settle();
+  assert.equal(await w.caches.match('/private.html'), undefined);
+  assert.equal(await w.caches.match('/nostore.js'), undefined);
+  assert.equal((await w.caches.match('/public.js'))?.body, 'cacheable');
+});
+
+test('eventAlertsWidget registers sw-alerts.js with its own /sw-alerts/ scope and does not block on root ready', () => {
+  const widgetSrc = fs.readFileSync(path.resolve(__dirname, '../src/ui/eventAlertsWidget.ts'), 'utf8');
+  assert.match(widgetSrc, /serviceWorker\.register\(\s*'\/sw-alerts\.js'\s*,\s*\{\s*scope:\s*'\/sw-alerts\/'\s*\}\s*\)/);
+  assert.match(widgetSrc, /serviceWorker\.getRegistration\(\s*'\/sw-alerts\/'\s*\)/);
+  assert.doesNotMatch(widgetSrc, /navigator\.serviceWorker\.ready/);
+});
+
+test('install still calls skipWaiting when addAll fails and activate still calls clients.claim when delete fails', async () => {
+  const w = makeWorker();
+  await w.caches.open('hnmo-shell-v1');
+  const origOpen = w.caches.open.bind(w.caches);
+  w.caches.open = async (name) => {
+    const store = await origOpen(name);
+    store.addAll = async () => { throw new Error('quota exceeded'); };
+    return store;
+  };
+  w.caches.delete = async () => { throw new Error('delete failed'); };
+
+  let installDone;
+  w.listeners.install({ waitUntil: (promise) => { installDone = promise; } });
+  await installDone;
+
+  let activateDone;
+  w.listeners.activate({ waitUntil: (promise) => { activateDone = promise; } });
+  await activateDone;
+
+  assert.deepEqual(w.events, ['skipWaiting', 'clients.claim']);
 });

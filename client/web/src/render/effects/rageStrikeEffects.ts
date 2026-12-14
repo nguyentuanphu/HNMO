@@ -99,19 +99,7 @@ EXTRA_EFFECTS.swordEffect = {
       }
       o.lifeTime = 45;
     };
-    // A slow frame can carry GIANTSWING past key 6 to its end between updates: fire the key-6 wave once before ending.
-    if (owner.currentAction?.() !== StrikeAction.GIANTSWING) {
-      if (o.lifeTime > 50) emitKey6Wave();
-      o.live = false;
-      return false;
-    }
-    const frame = owner.animationFrame?.() ?? 0;
-    system.createJoint('swordEff', bone(owner, 5), bone(owner, 4), owner.angle, 0, owner, 100);
-    const target = o.target;
-    if (frame > 6 && o.lifeTime > 50) {
-      emitKey6Wave();
-    }
-    if (frame > 11 && o.lifeTime > 20) {
+    const emitKey11Wave = (): void => {
       const position = boneOffset(owner, 4, new THREE.Vector3(-80, 120, 0));
       const angle = new THREE.Vector3(90, 0, owner.angle.z - 180);
       system.createEffect('shockWave2', position, angle, new THREE.Vector3(0.5, 0.5, 1), 0, owner, 0.5);
@@ -119,9 +107,25 @@ EXTRA_EFFECTS.swordEffect = {
       const spin = boneOffset(owner, 4, new THREE.Vector3(-80, 20, 0));
       system.createEffect('shockWaveSpin1', spin, angle, WHITE, 0, owner, 0.5);
       system.createEffect('shockWaveSpin1', spin, angle, WHITE, 1, owner, 0.9);
-      if (!target) return true;
-      system.createEffect('ring', target.position, o.angle, WHITE, 0, owner, 1.9);
+      if (o.target) {
+        system.createEffect('ring', o.target.position, o.angle, WHITE, 0, owner, 1.9);
+      }
       o.lifeTime = 20;
+    };
+    // A slow frame can carry GIANTSWING past key 6 or key 11 to its end between updates: fire any unemitted wave once before ending.
+    if (owner.currentAction?.() !== StrikeAction.GIANTSWING) {
+      if (o.lifeTime > 50) emitKey6Wave();
+      if (o.lifeTime > 20) emitKey11Wave();
+      o.live = false;
+      return false;
+    }
+    const frame = owner.animationFrame?.() ?? 0;
+    system.createJoint('swordEff', bone(owner, 5), bone(owner, 4), owner.angle, 0, owner, 100);
+    if (frame > 6 && o.lifeTime > 50) {
+      emitKey6Wave();
+    }
+    if (frame > 11 && o.lifeTime > 20) {
+      emitKey11Wave();
     }
     return true;
   },

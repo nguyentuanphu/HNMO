@@ -84,6 +84,8 @@ public static class AdminNavHints
         ["rate-tuning"] = ("Jewel rates, class damage", "Tỉ lệ ngọc, sát thương phái"),
         ["gameplay-rules"] = ("PK, party EXP, combat", "PK, EXP nhóm, chiến đấu"),
         ["anti-cheat"] = ("Speed and packet checks", "Kiểm tra tốc độ, gói tin"),
+        ["login-limits"] = ("Windows per IP and PC", "Cửa sổ mỗi IP và máy"),
+        ["test-tools"] = ("Bulk test accounts and bots", "Tài khoản thử và bot"),
         ["qol-settings"] = ("Auto-play, small comforts", "Tự động đánh, tiện ích"),
         ["buffer-npc"] = ("Free starter buffs", "Buff miễn phí tân thủ"),
         ["teleport-npc"] = ("Warp gates and costs", "Cổng dịch chuyển, phí"),

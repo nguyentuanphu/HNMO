@@ -376,6 +376,157 @@ public sealed class EventRewardLedgerTests
         }
     }
 
+    /// <summary>Point A: QueueAsync rejects conflicting payload/owner on the same operation id and accepts a timestamp-only retry.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task QueueAsyncRejectsConflictWithDifferentPayloadOrOwnerAndAcceptsTimestampRetryAsync()
+    {
+        var (_, player, _) = await this.CreateS6Async().ConfigureAwait(false);
+        var accountId = player.Account!.GetId();
+        var rewardId = Guid.NewGuid();
+        const string kind = "s6:test-conflict";
+
+        var first = await HNMO.GameLogic.PlugIns.EventRewards.EventRewardLedger.QueueAsync(
+            player.GameContext,
+            accountId,
+            kind,
+            rewardId,
+            "Alice",
+            """{"ItemGroup":14,"ItemNumber":13,"CreatedUtc":"2026-12-13T00:00:00Z"}""",
+            player.Logger).ConfigureAwait(false);
+        var diffPayload = await HNMO.GameLogic.PlugIns.EventRewards.EventRewardLedger.QueueAsync(
+            player.GameContext,
+            accountId,
+            kind,
+            rewardId,
+            "Alice",
+            """{"ItemGroup":14,"ItemNumber":14,"CreatedUtc":"2026-12-13T00:00:00Z"}""",
+            player.Logger).ConfigureAwait(false);
+        var diffOwner = await HNMO.GameLogic.PlugIns.EventRewards.EventRewardLedger.QueueAsync(
+            player.GameContext,
+            accountId,
+            kind,
+            rewardId,
+            "Bob",
+            """{"ItemGroup":14,"ItemNumber":13,"CreatedUtc":"2026-12-13T00:00:00Z"}""",
+            player.Logger).ConfigureAwait(false);
+        var timestampRetry = await HNMO.GameLogic.PlugIns.EventRewards.EventRewardLedger.QueueAsync(
+            player.GameContext,
+            accountId,
+            kind,
+            rewardId,
+            "Alice",
+            """{"ItemGroup":14,"ItemNumber":13,"CreatedUtc":"2026-12-13T01:23:45Z"}""",
+            player.Logger).ConfigureAwait(false);
+
+        Assert.That(first, Is.True);
+        Assert.That(diffPayload, Is.False);
+        Assert.That(diffOwner, Is.False);
+        Assert.That(timestampRetry, Is.True);
+    }
+
+    /// <summary>Points C and D: DeliverPendingAsync rolls back added items, stack durability, and Zen when give fails after partial mutation.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task DeliverPendingAsyncRollsBackPartialMutationsWhenGiveFailsAsync()
+    {
+        var (_, player, jewel) = await this.CreateS6Async().ConfigureAwait(false);
+        var accountId = player.Account!.GetId();
+        var existing = await AddCoinsAsync(player, FirstBagSlot, 2).ConfigureAwait(false);
+        player.Money = 500;
+        const string kind = "s6:test-rollback-give";
+
+        Assert.That(
+            await HNMO.GameLogic.PlugIns.EventRewards.EventRewardLedger.QueueAsync(
+                player.GameContext,
+                accountId,
+                kind,
+                Guid.NewGuid(),
+                player.SelectedCharacter!.Name,
+                """{"Reward":1}""",
+                player.Logger).ConfigureAwait(false),
+            Is.True);
+
+        var delivered = await HNMO.GameLogic.PlugIns.EventRewards.EventRewardLedger.DeliverPendingAsync(
+            player,
+            kind,
+            async _ =>
+            {
+                var added = player.PersistenceContext.CreateNew<Item>();
+                added.Definition = jewel;
+                added.Durability = 1;
+                await player.Inventory!.AddItemAsync((byte)(FirstBagSlot + 1), added).ConfigureAwait(false);
+                existing.Durability = 3;
+                player.Money += 250;
+                return false;
+            }).ConfigureAwait(false);
+
+        Assert.That(delivered, Is.Empty);
+        Assert.That(player.Inventory!.Items.Count(), Is.EqualTo(1));
+        Assert.That(existing.Durability, Is.EqualTo(2));
+        Assert.That(player.Money, Is.EqualTo(500));
+        Assert.That(await WaitingAsync(player, kind).ConfigureAwait(false), Is.EqualTo(1));
+    }
+
+    /// <summary>Points C and D: DeliverPendingAsync rolls back added items, stack durability, and Zen when CommitAssetOperationAsync does not commit.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task DeliverPendingAsyncRollsBackMutationsWhenCommitFailsAsync()
+    {
+        var (_, player, jewel) = await this.CreateS6Async().ConfigureAwait(false);
+        var accountId = player.Account!.GetId();
+        var existing = await AddCoinsAsync(player, FirstBagSlot, 2).ConfigureAwait(false);
+        player.Money = 500;
+        const string kind = "s6:test-rollback-commit";
+        var rewardId = Guid.NewGuid();
+
+        Assert.That(
+            await HNMO.GameLogic.PlugIns.EventRewards.EventRewardLedger.QueueAsync(
+                player.GameContext,
+                accountId,
+                kind,
+                rewardId,
+                player.SelectedCharacter!.Name,
+                """{"Reward":2}""",
+                player.Logger).ConfigureAwait(false),
+            Is.True);
+
+        var delivered = await HNMO.GameLogic.PlugIns.EventRewards.EventRewardLedger.DeliverPendingAsync(
+            player,
+            kind,
+            async _ =>
+            {
+                var added = player.PersistenceContext.CreateNew<Item>();
+                added.Definition = jewel;
+                added.Durability = 1;
+                await player.Inventory!.AddItemAsync((byte)(FirstBagSlot + 1), added).ConfigureAwait(false);
+                existing.Durability = 4;
+                player.Money += 300;
+
+                using var competingContext = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration);
+                var deliveryPayload = $"{kind}-delivery|{rewardId:N}";
+                var deliveryId = new Guid(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(deliveryPayload)).AsSpan(0, 16));
+                await competingContext.SaveChangesWithAssetOperationAsync(
+                    new AssetOperationRequest(
+                        deliveryId,
+                        accountId,
+                        kind + "-delivery",
+                        AssetOperationCommitter.PayloadHash(deliveryPayload),
+                        "game",
+                        deliveryPayload,
+                        [],
+                        DeliveredOperationId: rewardId,
+                        DeliveredCount: 1)).ConfigureAwait(false);
+
+                return true;
+            }).ConfigureAwait(false);
+
+        Assert.That(delivered, Is.Empty);
+        Assert.That(player.Inventory!.Items.Count(), Is.EqualTo(1));
+        Assert.That(existing.Durability, Is.EqualTo(2));
+        Assert.That(player.Money, Is.EqualTo(500));
+    }
+
     // The coin grants need the account in the database (they are written for its id).
     private static async Task StoreAccountAsync(Player player)
     {

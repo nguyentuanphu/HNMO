@@ -30,7 +30,10 @@ START
            existing PostgreSQL installation.
   RHEL / Oracle Linux / Fedora: extract the Linux tar.gz archive (with game data)
            into a folder in your home directory (for example ~/HNMO) and run
-           ./start-hnmo.sh. Open the game and web ports in firewalld if needed:
+           ./start-hnmo.sh. Requires `libicu` (on RHEL/Oracle Linux/Fedora:
+           `sudo dnf install libicu`; on minimal Ubuntu/Debian using tar.gz
+           instead of `.deb`, install the distro `libicu` package). Open the game
+           and web ports in firewalld if needed:
              sudo firewall-cmd --permanent --add-port=8080/tcp --add-port=44405/tcp --add-port=55901/tcp
              sudo firewall-cmd --reload
            SELinux: keep SELinux enabled; running from your home folder works
@@ -38,8 +41,10 @@ START
            with semanage fcontext -a -t bin_t "/opt/hnmo(/.*)?" and
            restorecon -Rv /opt/hnmo (systemd /opt context not tested in CI).
            (Tiếng Việt: Trên RHEL / Oracle Linux / Fedora, hãy giải nén bản tar.gz
-           vào thư mục trong home như ~/HNMO rồi chạy ./start-hnmo.sh. Mở cổng
-           firewalld bằng hai lệnh firewall-cmd ở trên; giữ nguyên SELinux —
+           vào thư mục trong home như ~/HNMO rồi chạy ./start-hnmo.sh. Cần có
+           `libicu` (RHEL/Oracle Linux/Fedora: `sudo dnf install libicu`; trên
+           Ubuntu/Debian tối giản dùng tar.gz thay vì `.deb` cần cài gói `libicu`).
+           Mở cổng firewalld bằng hai lệnh firewall-cmd ở trên; giữ nguyên SELinux —
            chạy từ thư mục home không cần chỉnh sửa, còn nếu đặt ở /opt cho
            systemd thì gán nhãn bằng semanage fcontext và restorecon, lưu ý ngữ
            cảnh systemd /opt chưa được kiểm thử trên CI.)

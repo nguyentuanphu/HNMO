@@ -104,10 +104,16 @@ public sealed class AntiCheatPlugIn :
         }
 
         var ip = AntiCheatEngine.NormalizeIp((player as IHasIpAddress)?.IpAddress);
-        if (string.IsNullOrWhiteSpace(ip) || cfg.MaxConnectionsPerIp <= 0)
-        {
-            return;
-        }
+        var limitsPath = LoginLimitsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        var loginLimits = System.IO.File.Exists(limitsPath)
+            ? LoginLimitsStore.Load(limitsPath)
+            : new LoginLimitsSettings
+            {
+                MaxWindowsPerIp = cfg.MaxConnectionsPerIp,
+                MaxWindowsPerPc = 0,
+                ExemptHostPc = cfg.ExemptLoopbackFromIpLimit,
+                OverLimitMode = cfg.IpLimitLogOnly ? "log" : "block",
+            };
 
         var concurrentOthers = 0;
         await player.GameContext.ForEachPlayerAsync(other =>
@@ -126,7 +132,8 @@ public sealed class AntiCheatPlugIn :
             return Task.CompletedTask;
         }).ConfigureAwait(false);
 
-        if (!AntiCheatEngine.ExceedsIpLimit(cfg, ip, concurrentOthers))
+        var decision = LoginLimitsStore.Evaluate(loginLimits, ip, machineId: null, concurrentOthers);
+        if (!decision.Exceeded)
         {
             return;
         }
@@ -139,22 +146,20 @@ public sealed class AntiCheatPlugIn :
                 Character = string.Empty,
                 IpAddress = ip,
                 ViolationType = "IpLimit",
-                Details = $"Concurrent sessions ({concurrentOthers + 1}) exceeded MaxConnectionsPerIp ({cfg.MaxConnectionsPerIp}).",
-                ActionTaken = cfg.IpLimitLogOnly ? AntiCheatEngine.LoggedOnlyAction : "Disconnected",
+                Details = $"Concurrent sessions ({concurrentOthers + 1}) exceeded limit ({decision.EffectiveLimit}).",
+                ActionTaken = decision.Allowed ? AntiCheatEngine.LoggedOnlyAction : "Disconnected",
             },
             cfg.MaxAuditEntries);
 
-        if (cfg.IpLimitLogOnly)
+        if (decision.Allowed)
         {
             // Log only: a GM looks at the audit log; the player keeps playing.
             return;
         }
 
+        LoginLimitsStore.RecordBlocked();
         var isVi = player.Culture.TwoLetterISOLanguageName == "vi";
-        await player.ShowBlueMessageAsync(
-            isVi
-                ? $"Giới hạn tối đa {cfg.MaxConnectionsPerIp} tài khoản trên cùng một địa chỉ IP."
-                : $"Connection limit reached: maximum {cfg.MaxConnectionsPerIp} accounts per IP address.").ConfigureAwait(false);
+        await player.ShowBlueMessageAsync(isVi ? decision.ReasonVi : decision.ReasonEn).ConfigureAwait(false);
         await player.DisconnectAsync().ConfigureAwait(false);
     }
 

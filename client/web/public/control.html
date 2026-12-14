@@ -99,7 +99,19 @@
           <div><label for="haConfirm" data-copy="haConfirm">Password again</label><input id="haConfirm" type="password" minlength="12" maxlength="100" required autocomplete="new-password" /></div>
           <div><label for="haHostName" data-copy="haHostName">Host name (optional)</label><input id="haHostName" type="text" maxlength="100" autocomplete="organization" /></div>
           <div><label for="haHostContact" data-copy="haHostContact">Contact (optional, Discord/Telegram/e-mail)</label><input id="haHostContact" type="text" maxlength="200" autocomplete="off" /></div>
+          <div>
+            <label for="haHeardFrom" data-copy="haHeardFrom">How did you hear about HNMO? (optional)</label>
+            <select id="haHeardFrom">
+              <option value="" data-copy="haHeardFromNone">Prefer not to say</option>
+              <option value="fb" data-copy="haHeardFromFb">Facebook</option>
+              <option value="yt" data-copy="haHeardFromYt">YouTube</option>
+              <option value="google" data-copy="haHeardFromGoogle">Google</option>
+              <option value="friend" data-copy="haHeardFromFriend">Friend / word of mouth</option>
+              <option value="other" data-copy="haHeardFromOther">Other</option>
+            </select>
+          </div>
         </div>
+        <p id="haPrivacyNote" class="muted" style="margin:10px 0 0;font-size:13px" data-copy="haPrivacyNote">Privacy: your e-mail stays on this computer. If you pick an answer for “How did you hear about HNMO?”, only that tag (together with your optional host name/contact and basic server info) is sent in the one-time setup report.</p>
         <label class="row" style="margin-top:12px;gap:8px;cursor:pointer;color:var(--text)">
           <input id="haDisclaimerCheck" type="checkbox" required style="width:auto" />
           <span data-copy="haDisclaimerCheck">I have read and accept this</span>
@@ -129,6 +141,7 @@
         <a id="openAdmin" href="http://127.0.0.1:8095/" target="_blank"><button type="button" data-i18n="btnOpenAdmin">Open admin panel</button></a>
       </div>
       <p id="adminPathLine" style="margin:12px 0 0"><span data-i18n="adminPathLabel">Admin panel through the website (keep it secret):</span> <code id="adminPath"></code></p>
+      <div id="realmsList" style="margin-top:12px;display:grid;gap:8px"></div>
     </section>
 
     <section class="card" id="tailscaleCard" style="display:none">
@@ -617,6 +630,14 @@
       haConfirm: ["Password again", "Nhập lại mật khẩu", "Passwort wiederholen", "再次输入密码"],
       haHostName: ["Host name (optional)", "Tên chủ máy chủ (tuỳ chọn)", "Host-Name (optional)", "主机名称（可选）"],
       haHostContact: ["Contact (optional, Discord/Telegram/e-mail)", "Liên hệ (tuỳ chọn, Discord/Telegram/e-mail)", "Kontakt (optional, Discord/Telegram/E-Mail)", "联系方式（可选，Discord/Telegram/邮箱）"],
+      haHeardFrom: ["How did you hear about HNMO? (optional)", "Bạn biết đến HNMO qua đâu? (tuỳ chọn)", "Wie haben Sie von HNMO erfahren? (optional)", "您是如何知道 HNMO 的？（可选）"],
+      haHeardFromNone: ["Prefer not to say", "Không muốn trả lời", "Keine Angabe", "不愿透露"],
+      haHeardFromFb: ["Facebook", "Facebook", "Facebook", "Facebook"],
+      haHeardFromYt: ["YouTube", "YouTube", "YouTube", "YouTube"],
+      haHeardFromGoogle: ["Google", "Google", "Google", "Google"],
+      haHeardFromFriend: ["Friend / word of mouth", "Bạn bè / người quen giới thiệu", "Freunde / Empfehlung", "朋友推荐"],
+      haHeardFromOther: ["Other", "Khác", "Andere", "其他"],
+      haPrivacyNote: ["Privacy: your e-mail stays on this computer. If you pick an answer for “How did you hear about HNMO?”, only that tag (together with your optional host name/contact and basic server info) is sent in the one-time setup report.", "Quyền riêng tư: e-mail được giữ trên máy này. Nếu bạn chọn câu trả lời cho mục “Bạn biết đến HNMO qua đâu?”, chỉ thẻ nguồn đó (cùng tên/liên hệ tuỳ chọn và thông tin máy chủ cơ bản) được gửi trong báo cáo cài đặt một lần.", "Datenschutz: Ihre E-Mail bleibt auf diesem Computer. Wenn Sie eine Antwort auf „Wie haben Sie von HNMO erfahren?“ wählen, wird nur dieses Tag (zusammen mit optionalem Host-Namen/Kontakt und grundlegenden Serverdaten) im einmaligen Einrichtungsbericht gesendet.", "隐私说明：您的电子邮件仅保存在本机。如果您选择了“您是如何知道 HNMO 的？”选项，只有该标签（连同可选的主机名称/联系方式和基本服务器信息）会随一次性安装报告发送。"],
       haSubmit: ["Create account and open the admin panel", "Tạo tài khoản và mở trang quản trị", "Konto erstellen und Admin-Panel öffnen", "创建账户并打开管理面板"],
       haDifferent: ["The two passwords differ.", "Hai mật khẩu không giống nhau.", "Die Passwörter stimmen nicht überein.", "两次输入的密码不一致。"],
       haShort: ["The password needs 12 or more characters.", "Mật khẩu cần từ 12 ký tự.", "Das Passwort braucht mindestens 12 Zeichen.", "密码至少需要 12 个字符。"],
@@ -838,6 +859,66 @@
       return data;
     }
 
+    function renderRealms(realms) {
+      const container = document.getElementById('realmsList');
+      if (!container) return;
+      if (!Array.isArray(realms) || realms.length === 0) {
+        container.innerHTML = '';
+        return;
+      }
+      const stateLabels = lang === 'vi'
+        ? { starting: 'Đang khởi động', ready: 'Sẵn sàng', stopped: 'Đã dừng', restarting: 'Đang khởi động lại', off: 'Đang tắt' }
+        : { starting: 'Starting', ready: 'Ready', stopped: 'Stopped', restarting: 'Restarting', off: 'Off' };
+      const restartLabel = lang === 'vi' ? 'Khởi động lại realm này' : 'Restart this realm';
+      const s9Note = lang === 'vi'
+        ? 'Lần khởi động đầu tiên của Season 9 mất vài phút.'
+        : 'The first start of Season 9 takes a few minutes.';
+
+      container.innerHTML = '';
+      for (const r of realms) {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid #334155;border-radius:8px;background:rgba(15,23,42,.45)';
+        const left = document.createElement('div');
+        const dot = document.createElement('span');
+        dot.className = 'dot' + (r.state === 'ready' ? ' on' : '');
+        dot.style.marginRight = '8px';
+        left.appendChild(dot);
+        const title = document.createElement('strong');
+        title.textContent = r.name || r.season;
+        left.appendChild(title);
+        const stateText = document.createElement('span');
+        stateText.className = 'muted';
+        stateText.style.marginLeft = '8px';
+        const label = stateLabels[r.state] || r.state;
+        const elapsed = (r.state === 'starting' || r.state === 'restarting') && typeof r.elapsedSeconds === 'number'
+          ? ` (${r.elapsedSeconds}s)`
+          : '';
+        const note = r.firstStartNote ? ` — ${s9Note}` : (r.state === 'stopped' && r.downReason ? ` (${r.downReason})` : '');
+        stateText.textContent = `${label}${elapsed}${note}`;
+        left.appendChild(stateText);
+        row.appendChild(left);
+
+        if (r.enabled) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = restartLabel;
+          btn.onclick = async () => {
+            btn.disabled = true;
+            try {
+              await api(`/api/control/realms/${encodeURIComponent(r.season)}/restart`, { method: 'POST' });
+              await refresh();
+            } catch (e) {
+              alert(e.message || String(e));
+            } finally {
+              btn.disabled = false;
+            }
+          };
+          row.appendChild(btn);
+        }
+        container.appendChild(row);
+      }
+    }
+
     function crashSummary(incident) {
       if (lang === 'en' && incident.summaryEn) return incident.summaryEn;
       if (lang === 'vi' && incident.summaryVi) return incident.summaryVi;
@@ -865,6 +946,7 @@
         }
         document.getElementById('dotWeb').classList.toggle('on', !!s.webGame);
         document.getElementById('dotAdmin').classList.toggle('on', !!s.adminPanel);
+        renderRealms(s.realmStatuses || []);
         document.getElementById('openGame').href = s.gameUrl;
         document.getElementById('openAdmin').href = s.adminUrl;
         const tsCard = document.getElementById('tailscaleCard');
@@ -1359,6 +1441,7 @@
             disclaimerVersion: '2026-12-10',
             hostName: document.getElementById('haHostName').value.trim(),
             hostContact: document.getElementById('haHostContact').value.trim(),
+            heardFrom: document.getElementById('haHeardFrom').value,
           }),
         }).catch(() => null);
         const data = res ? await res.json().catch(() => ({})) : {};

@@ -38,6 +38,7 @@ public static class AdminNavAccess
     private static readonly HashSet<string> TestToolRoutes = new(StringComparer.OrdinalIgnoreCase)
     {
         "stripe",
+        "test-tools",
     };
 
     /// <summary>Whether a page exists in this deployment (some only inside the HNMO host, with the packet analyzer, or in the test mode).</summary>

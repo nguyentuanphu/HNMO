@@ -5,6 +5,7 @@ set -euo pipefail
 archive="${1:?Pass HNMO.zip}"
 version="${2:?Pass the release version}"
 output="${3:?Pass the output .deb path}"
+arch="${4:-all}"
 tools="$(cd "$(dirname "$0")" && pwd)"
 staging="$(mktemp -d)"
 trap 'rm -rf "$staging"' EXIT
@@ -21,7 +22,7 @@ Package: hnmo
 Version: $version
 Section: games
 Priority: optional
-Architecture: all
+Architecture: $arch
 Maintainer: HNMO
 Depends: bash, unzip, xdg-utils, libicu78 | libicu76 | libicu74 | libicu72 | libicu70 | libicu-dev, libssl3t64 | libssl3, zlib1g
 Description: HNMO desktop server launcher
