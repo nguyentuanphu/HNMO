@@ -79,7 +79,7 @@
 <body template="window_shell" data-model="hnmo_world_bosses">
 	<div class="wb-note" data-if="loading">{{loading_label}}</div>
 	<div class="wb-scroll" data-if="loading == false">
-		<div class="wb-note" data-if="rows.length == 0">{{empty_label}}</div>
+		<div class="wb-note" data-if="is_empty">{{empty_label}}</div>
 		<div class="wb-row" data-for="r : rows" data-class-alive="r.alive" data-attr-data-boss="r.id">
 			<span class="wb-name" data-no-i18n="">{{r.name}} <span class="wb-map">{{r.map}}</span></span>
 			<span class="wb-line" data-no-i18n="">{{r.status}}</span>

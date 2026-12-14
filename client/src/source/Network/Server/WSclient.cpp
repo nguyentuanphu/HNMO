@@ -132,6 +132,7 @@ using namespace mu::ui::window;
 #include "MUHelper/MuHelper.h"
 #include "MUHelper/MuHelperHnmoState.h"
 #include "UI/Hnmo/HnmoGroup2Windows.h"
+#include "UI/Hnmo/HnmoGroup3Windows.h"
 #include "Network/Server/ServerListManager.h"
 #include "Network/Server/ServerMessageTexts.h"
 #include "Network/Server/GuildRelationshipRequest.h"
@@ -13997,6 +13998,22 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         else if (!bIsC1C3 && subcode == 0x0F)
         {
             mu::ui::hnmo::CHnmoOnboardingWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x0C)
+        {
+            mu::ui::hnmo::CHnmoWorldBossWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x18)
+        {
+            mu::ui::hnmo::CHnmoTopRacesWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x33)
+        {
+            mu::ui::hnmo::CHnmoTimetableWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x35)
+        {
+            mu::ui::hnmo::CHnmoLuckyNumberWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
         }
         else if (!bIsC1C3 &&
                  GameLogic::SeasonNine::Features::ClassifyF5(ReceiveBuffer, static_cast<std::size_t>(Size)) !=

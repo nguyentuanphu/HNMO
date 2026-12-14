@@ -49,7 +49,7 @@ interface Owed { line: string }
 
 interface BossesModel extends RmlModel {
   has_title: boolean; title: string; positioned: boolean; root_x: number; root_y: number;
-  loading: boolean; rows: Row[]; owed: Owed[]; has_owed: boolean;
+  loading: boolean; is_empty: boolean; rows: Row[]; owed: Owed[]; has_owed: boolean;
   loading_label: string; empty_label: string; owed_head: string; claim_label: string; close_label: string;
   points_text: string; hint_text: string;
   wb_claim: () => void; wb_close: () => void;
@@ -100,7 +100,7 @@ export class WorldBossWindow {
   constructor(private readonly options: WorldBossWindowOptions) {
     this.model = {
       has_title: true, title: 'World bosses', positioned: false, root_x: 0, root_y: 0,
-      loading: true, rows: [], owed: [], has_owed: false,
+      loading: true, is_empty: true, rows: [], owed: [], has_owed: false,
       loading_label: '', empty_label: '', owed_head: '', claim_label: '', close_label: '', points_text: '', hint_text: '',
       wb_claim: () => this.options.send('HnmoWorldBossesAction', { Action: ACTION.ClaimRewards, Argument: '' }),
       wb_close: () => this.close(),
@@ -256,6 +256,7 @@ export class WorldBossWindow {
       line: `${(currentLanguage() === 'vi' ? o.bossVi : o.bossEn) || o.bossEn} · ${tierName(o.tier)} · ${rewardText({ ...o.reward, coins: o.reward.coinsGiven ? 0 : o.reward.coins }, this.options.itemName)}`,
     }));
     m.has_owed = m.owed.length > 0;
+    m.is_empty = m.rows.length === 0;
     m.points_text = board.huntRank > 0
       ? tr('Boss-hunt points this week: %d (rank %d). The week ends in %s.', board.huntPoints, board.huntRank, countdown(now, board.weekEnds))
       : tr('Boss-hunt points this week: %d. The week ends in %s.', board.huntPoints, countdown(now, board.weekEnds));
