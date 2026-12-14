@@ -1,6 +1,7 @@
 // The web client: log in through the relay and play on the HNMO server. Left-click walks, right-drag turns the camera, the wheel zooms.
 
 import { SpeechBalloons } from './game/speechBalloons.js';
+import { getMissingAssetCount, getMissingAssets, type MissingAssetEntry } from './render/missingAssets.js';
 import { setHostTimeZone } from './hostTimeZone.js';
 import { availableLanguages, currentLanguage, initLanguage, onLanguageChange, savedLanguage, setLanguage, translate, type Language } from './i18n.js';
 import { applyGameName, loadGameName } from './gameName.js';
@@ -380,6 +381,10 @@ declare global {
   interface Window {
     __game: GameState;
     __viewerReady?: boolean;
+    __viewer?: {
+      readonly missingAssetCount: number;
+      readonly missingAssets: readonly MissingAssetEntry[];
+    };
   }
 }
 
@@ -4128,6 +4133,10 @@ function startGame(play: () => Promise<void>): void {
     document.body.classList.add('ready');
     ui.hud.hidden = false;
     window.__viewerReady = true;
+    window.__viewer = {
+      get missingAssetCount() { return getMissingAssetCount(); },
+      get missingAssets() { return getMissingAssets(); },
+    };
   }).catch((error) => {
     deferBackgroundPrepare(false);
     worldMeter?.dispose();
