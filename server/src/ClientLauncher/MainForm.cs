@@ -436,11 +436,22 @@ public partial class MainForm : Form
 
     private void ReportProblemButtonClick(object? sender, EventArgs e)
     {
-        var zipPath = ProblemReporter.CreateReportZip(HostProfileLoader.LauncherDirectory);
-        this._progressLabel.Text = zipPath;
+        var result = ProblemReporter.CreateReport(HostProfileLoader.LauncherDirectory);
+        this._progressLabel.Text = result.ZipPath;
+        var summary = string.Format(
+            CultureInfo.CurrentCulture,
+            LauncherLocalization.Get("ReportSavedPrompt", this._language),
+            result.ZipPath,
+            string.Join("\n", result.IncludedEntries.Select(name => $"• {name}")));
+        MessageBox.Show(
+            this,
+            summary,
+            LauncherLocalization.Get("ReportProblem", this._language),
+            MessageBoxButtons.OK,
+            MessageBoxIcon.Information);
         try
         {
-            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{zipPath}\"") { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{result.ZipPath}\"") { UseShellExecute = true });
         }
         catch (Exception)
         {
