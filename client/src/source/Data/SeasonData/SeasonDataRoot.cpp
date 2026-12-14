@@ -15,6 +15,8 @@
 #include <fcntl.h>
 #include <io.h>
 #include <windows.h>
+#else
+#include "Core/Platform/PathResolve.h"
 #endif
 
 namespace Data::SeasonData
@@ -424,7 +426,11 @@ bool ReadPakOrDiskBytes(
         }
     }
 
+#ifdef _WIN32
     std::ifstream file(std::filesystem::path(path), std::ios::binary | std::ios::ate);
+#else
+    std::ifstream file(std::filesystem::path(MuResolvePath(WideToUtf8(path).c_str())), std::ios::binary | std::ios::ate);
+#endif
     if (!file.is_open())
     {
         if (errorOut)
@@ -544,7 +550,7 @@ FILE* OpenReadPakOrDisk(const wchar_t* path)
 #ifdef _WIN32
     return _wfopen(path, L"rb");
 #else
-    return std::fopen(WideToUtf8(path).c_str(), "rb");
+    return std::fopen(MuResolvePath(WideToUtf8(path).c_str()).c_str(), "rb");
 #endif
 }
 } // namespace Data::SeasonData

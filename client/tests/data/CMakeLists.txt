@@ -409,6 +409,7 @@ mu_add_test(
         MuCryptopp
         OpenSSL::Crypto
         ZLIB::ZLIB
+        mu_test_path_resolve
 )
 target_include_directories(season_data_root_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
 target_compile_definitions(season_data_root_tests PRIVATE

@@ -242,5 +242,6 @@ mu_add_test(
     LINK_LIBS
         OpenSSL::Crypto
         ZLIB::ZLIB
+        mu_test_path_resolve
 )
 target_include_directories(test_hnmo_pak PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
