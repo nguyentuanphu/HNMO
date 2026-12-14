@@ -3,6 +3,7 @@
 
 #include "Audio/DSPlaySound.h"
 #include "Core/Utilities/StringUtils.h"
+#include "Core/Utilities/StringUtils.h"
 #include "GameLogic/Items/PersonalShopTitleImp.h"
 #include "I18N/All.h"
 #include "Network/Server/WSclient.h"
@@ -17,6 +18,7 @@
 #include <RmlUi/Core/ElementDocument.h>
 
 #include <algorithm>
+#include <map>
 #include <set>
 
 namespace mu::ui::window
@@ -56,6 +58,7 @@ void CStoreSearchWindow::OpenningProcess()
     m_PendingClose = false;
     m_PendingSearch = false;
     m_PendingOpenKey = -1;
+    m_PendingOpenSeller.clear();
 }
 
 void CStoreSearchWindow::ClosingProcess()
@@ -63,6 +66,10 @@ void CStoreSearchWindow::ClosingProcess()
     m_PendingClose = false;
     m_PendingSearch = false;
     m_PendingOpenKey = -1;
+    m_PendingOpenSeller.clear();
+    m_Result.reset();
+    m_Status.clear();
+    m_StatusError = false;
 }
 
 bool CStoreSearchWindow::UpdateMouseEvent()
@@ -135,11 +142,20 @@ bool CStoreSearchWindow::Update()
     if (m_PendingOpenKey >= 0)
     {
         const int key = m_PendingOpenKey;
+        std::string expectedSeller = std::move(m_PendingOpenSeller);
         m_PendingOpenKey = -1;
-        if (CHARACTER* seller = CPersonalShopTitleImp::GetObjPtr()->FindCharacter(key))
+        m_PendingOpenSeller.clear();
+        CHARACTER* seller = CPersonalShopTitleImp::GetObjPtr()->FindCharacter(key);
+        const std::string actualSeller = seller != nullptr ? StringUtils::WideToNarrow(seller->ID) : std::string();
+        if (seller != nullptr && !expectedSeller.empty() && actualSeller == expectedSeller)
         {
             if (SocketClient != nullptr)
                 SocketClient->ToGameServer()->SendPlayerShopItemListRequest(seller->Key, MU_C16(seller->ID));
+        }
+        else
+        {
+            m_Status = "Seller is no longer nearby.";
+            m_StatusError = true;
         }
     }
 
@@ -190,7 +206,21 @@ void CStoreSearchWindow::BindRmlModel(Rml::DataModelConstructor& c, StoreSearchR
     c.BindEventCallback("store_search_open", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
     {
         if (!args.empty())
+        {
             m_PendingOpenKey = args[0].Get<int>();
+            m_PendingOpenSeller.clear();
+            if (m_Result)
+            {
+                for (const auto& hit : m_Result->results)
+                {
+                    if (hit.sellerId == m_PendingOpenKey)
+                    {
+                        m_PendingOpenSeller = hit.seller;
+                        break;
+                    }
+                }
+            }
+        }
     });
     c.BindEventCallback("store_search_exit", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
     {
@@ -233,9 +263,9 @@ void CStoreSearchWindow::SyncRmlModel()
 
         std::vector<CPersonalShopTitleImp::OpenStoreInfo> openStores;
         CPersonalShopTitleImp::GetObjPtr()->GetOpenStores(openStores);
-        std::set<int> nearby;
+        std::map<int, std::string> nearby;
         for (const auto& store : openStores)
-            nearby.insert(store.key);
+            nearby[store.key] = StringUtils::WideToNarrow(store.seller.c_str());
 
         for (const auto& hit : m_Result->results)
         {
@@ -244,7 +274,9 @@ void CStoreSearchWindow::SyncRmlModel()
             if (!hit.store.empty())
                 where += " - " + hit.store;
             where += " - " + hit.mapName + " (" + std::to_string(hit.x) + ", " + std::to_string(hit.y) + ")";
-            rows.push_back({std::move(name), std::move(where), hit.sellerId, nearby.count(hit.sellerId) > 0, hit.excellent});
+            const auto it = nearby.find(hit.sellerId);
+            const bool isNearby = it != nearby.end() && it->second == hit.seller;
+            rows.push_back({std::move(name), std::move(where), hit.sellerId, isNearby, hit.excellent});
         }
     }
     SyncField(binder, &StoreSearchRmlModel::moreText, "more_text", more);

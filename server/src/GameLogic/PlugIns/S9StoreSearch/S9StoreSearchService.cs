@@ -153,7 +153,8 @@ public static class S9StoreSearchService
             }
 
             if (seller.ShopStorage is not { StoreOpen: true } shop || seller.SelectedCharacter is not { } character
-                || seller.PlayerState.CurrentState == PlayerState.Disconnected || seller.PlayerState.CurrentState == PlayerState.Finished)
+                || seller.PlayerState.CurrentState == PlayerState.Disconnected || seller.PlayerState.CurrentState == PlayerState.Finished
+                || IsRestrictedMap(player.GameContext, seller.CurrentMap))
             {
                 continue;
             }
@@ -207,6 +208,21 @@ public static class S9StoreSearchService
 
         var ordered = hits.OrderBy(h => h.Name, StringComparer.OrdinalIgnoreCase).ThenBy(h => h.Currency, StringComparer.Ordinal).ThenBy(h => h.Price).ToList();
         return (ordered.Take(MaximumResults).ToList(), ordered.Count, partial);
+    }
+
+    private static bool IsRestrictedMap(IGameContext gameContext, GameMap? map)
+    {
+        if (map is null)
+        {
+            return true;
+        }
+
+        if (map.Definition.BattleZone is not null)
+        {
+            return true;
+        }
+
+        return gameContext.Configuration.MiniGameDefinitions?.Any(m => Equals(m.Entrance?.Map, map.Definition)) == true;
     }
 
     private static bool Matches(DataModel.Configuration.Items.ItemDefinition definition, string text)
