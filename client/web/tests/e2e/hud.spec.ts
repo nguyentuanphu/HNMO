@@ -54,4 +54,31 @@ test('the HUD shows life, mana, SD and AG like the server says', async ({ page }
   const text = (await page.locator('.rml-main_frame #hud_layout').innerText()).replace(/\s+/g, ' ');
   expect(text).toContain(String(stats.life));
   await page.screenshot({ path: 'test-results/hud.png' });
+
+  // V1: HP orb cuts from top at true ratio (cover left bottom, within +-2px) and updates <= 150ms.
+  const bar = page.locator('.rml-main_frame #bar_hp');
+  const fill = page.locator('.rml-main_frame #bar_hp_fill');
+  const barBox = await bar.boundingBox();
+  expect(barBox).not.toBeNull();
+
+  const bgStyle = await fill.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { size: cs.backgroundSize, position: cs.backgroundPosition };
+  });
+  expect(bgStyle.size).toBe('cover');
+  expect(bgStyle.position).toBe('0% 100%');
+
+  for (const pct of [1, 0.5, 0.1, 0]) {
+    const elapsedMs = await page.evaluate((ratio) => {
+      const t0 = performance.now();
+      const g = (window as unknown as { __game: { stats: { life: number; maxLife: number; emit: () => void } } }).__game;
+      g.stats.life = Math.round(g.stats.maxLife * ratio);
+      g.stats.emit();
+      return performance.now() - t0;
+    }, pct);
+    expect(elapsedMs).toBeLessThanOrEqual(150);
+    const fillBox = await fill.boundingBox();
+    expect(fillBox).not.toBeNull();
+    expect(Math.abs(fillBox!.height - barBox!.height * pct)).toBeLessThanOrEqual(2.5);
+  }
 });

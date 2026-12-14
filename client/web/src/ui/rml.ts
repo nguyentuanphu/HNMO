@@ -301,11 +301,19 @@ function parseSpritesheets(rcss: string, sheetUrl: string): { sprites: Sprites; 
 
 // The image a decorator draws, stretched over the element (RmlUi's image decorator).
 async function imageCss(this: { sprites: Sprites; sheetUrl: string }, arg: string): Promise<string> {
-  const name = arg.trim().split(/\s+/)[0].replace(/["']/g, '');
+  const tokens = arg.trim().split(/\s+/);
+  const name = tokens[0].replace(/["']/g, '');
   const sprite = this.sprites.get(name);
+  if (tokens.includes('cover')) {
+    const srcUrl = sprite ? sprite.src : new URL(name, `http://x${this.sheetUrl}`).pathname;
+    const cut = await spriteUrl(srcUrl, sprite?.rect ?? null);
+    if (!cut) return 'background: none;';
+    const align = tokens.slice(tokens.indexOf('cover') + 1).filter((t) => t !== 'flip-horizontal').join(' ') || 'center center';
+    return `background: url("${cut}") ${align} / cover no-repeat;`;
+  }
   const sheet = await sheetOf(sprite ? sprite.src ?? '' : new URL(name, `http://x${this.sheetUrl}`).pathname);
   if (!sheet) return 'background: none;';
-  return spriteBackground(sheet, sprite?.rect, arg.includes(' tile'));
+  return spriteBackground(sheet, sprite?.rect, tokens.includes('tile'));
 }
 
 // RmlUi's ninepatch(outer, inner): the inner sprite marks the stretched middle of the outer one.
