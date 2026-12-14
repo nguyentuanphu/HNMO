@@ -31,7 +31,8 @@ test('Ultimate HUD bar buttons (Start, Town, Ultimate) respond reliably across r
 
   // Button DOM elements must survive refresh ticks (500ms interval) without detaching mid-click.
   await page.evaluate(() => {
-    const h = document.querySelector('#hnmo-ultimate-hud');
+    const h = document.querySelector('.rml-ultimate_autoplay_window')?.shadowRoot?.querySelector('#hnmo-ultimate-hud')
+      ?? document.querySelector('#hnmo-ultimate-hud');
     (window as unknown as { __uapBtns?: Element[] }).__uapBtns = [
       h?.querySelector('[data-uap-hud="toggle"]')!,
       h?.querySelector('[data-uap-hud="town"]')!,
