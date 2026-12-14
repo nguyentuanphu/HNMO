@@ -313,13 +313,20 @@ export class CharacterWindow {
     model.level_text = format(T.LevelUResetsU, stats.level, stats.resets);
     model.levelup_point_text = stats.levelUpPoints > 0 ? format(T.PointD, stats.levelUpPoints) : '';
     model.exp_text = format(T.EXPI64dI64d, stats.experience, stats.nextExperience);
-    model.point_probability_text = format(T.DD1907, fruitChance(stats.usedFruitPoints, stats.maxFruitPoints),
-      fruitChance(stats.usedNegativeFruitPoints, stats.maxNegativeFruitPoints));
-    const fruits = stats.level > 9
-      ? [stats.usedFruitPoints, stats.maxFruitPoints, stats.usedNegativeFruitPoints === 0 ? 0 : -stats.usedNegativeFruitPoints,
-        -stats.maxNegativeFruitPoints]
-      : [0, 0, 0, 0];
-    model.point_text = `${T.StatPointsAdded} ${fruits[0]}/${fruits[1]} | ${T.StatPointsRemoved} ${fruits[2]}/${fruits[3]}`;
+    const hasFruitActivity = stats.usedFruitPoints > 0 || stats.usedNegativeFruitPoints > 0;
+    if (hasFruitActivity) {
+      const addPct = fruitChance(stats.usedFruitPoints, stats.maxFruitPoints);
+      const remPct = fruitChance(stats.usedNegativeFruitPoints, stats.maxNegativeFruitPoints);
+      model.point_probability_text = `Fruit +${addPct}% / -${remPct}%`;
+      const fruits = stats.level > 9
+        ? [stats.usedFruitPoints, stats.maxFruitPoints, stats.usedNegativeFruitPoints === 0 ? 0 : -stats.usedNegativeFruitPoints,
+          -stats.maxNegativeFruitPoints]
+        : [0, 0, 0, 0];
+      model.point_text = `Fruit +${fruits[0]}/${fruits[1]} | -${Math.abs(fruits[2])}/${Math.abs(fruits[3])}`;
+    } else {
+      model.point_probability_text = '';
+      model.point_text = '';
+    }
 
     // BuildAttributeLines.
     model.str_value_text = String(stats.strength);

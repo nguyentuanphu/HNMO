@@ -1264,6 +1264,14 @@ async function chooseCharacter(connection: Connection): Promise<CharacterListEnt
       const deleting = new Promise<{ delete: string }>((resolve) => { deleteRequested = (name) => resolve({ delete: name }); });
       const deleteRow = document.createElement('div');
       deleteRow.className = 'buttons character-actions';
+      const connectButton = document.createElement('button');
+      connectButton.type = 'button';
+      connectButton.id = 'connectCharacter';
+      connectButton.className = 'primary';
+      connectButton.textContent = currentLanguage() === 'vi' ? 'Vào game' : 'Connect';
+      connectButton.addEventListener('click', () => {
+        ui.characters.querySelector<HTMLButtonElement>('button.choice.selected')?.click();
+      });
       const deleteButton = document.createElement('button');
       deleteButton.type = 'button';
       deleteButton.id = 'deleteCharacter';
@@ -1273,11 +1281,15 @@ async function chooseCharacter(connection: Connection): Promise<CharacterListEnt
         const target = characters.find((c) => c.slot === slot);
         if (target) deleteRequested(target.name);
       });
-      const refreshDelete = () => { deleteButton.disabled = !ui.characters.querySelector('button.choice.selected'); };
+      const refreshDelete = () => {
+        const hasSelected = !!ui.characters.querySelector('button.choice.selected');
+        connectButton.disabled = !hasSelected;
+        deleteButton.disabled = !hasSelected;
+      };
       refreshDelete();
       const deleteWatch = new MutationObserver(refreshDelete);
       deleteWatch.observe(ui.characters, { subtree: true, attributes: true, attributeFilter: ['class'] });
-      deleteRow.append(deleteButton);
+      deleteRow.append(connectButton, deleteButton);
       ui.characters.append(deleteRow);
       const pickedSlot = stage?.selectedSlot ?? null;
       if (pickedSlot !== null) characterButton(pickedSlot)?.classList.add('selected');

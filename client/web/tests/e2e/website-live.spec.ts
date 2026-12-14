@@ -19,7 +19,11 @@ test('live data, rankings and the schedule come from the server', async ({ reque
 });
 
 test('nothing secret reaches the browser', async ({ request }) => {
-  const settings = await (await request.get('/website/settings')).json() as Record<string, unknown>;
+  const headSettings = await request.head('/api/website/settings');
+  expect(headSettings.status()).toBe(200);
+  const getSettings = await request.get('/website/settings');
+  expect(getSettings.status()).toBe(200);
+  const settings = await getSettings.json() as Record<string, unknown>;
   expect(Object.keys(settings).sort()).toEqual(['brand', 'connectServerPort', 'googleClientId', 'requireWebsiteLogin', 'theme']);
   expect(settings.brand).toEqual(expect.any(Object));
   const publicBrandFields = ['accentColor', 'backgroundColor', 'logoUrl', 'panelColor', 'textColor'];
