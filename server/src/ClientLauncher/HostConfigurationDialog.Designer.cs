@@ -47,7 +47,7 @@ partial class HostConfigurationDialog
         _serverPortControl.Name = "_serverPortControl";
         _serverPortControl.Size = new System.Drawing.Size(68, 23);
         _serverPortControl.TabIndex = 10;
-        _serverPortControl.Value = new decimal(new int[] { 44405, 0, 0, 0 });
+        _serverPortControl.Value = new decimal(new int[] { 44406, 0, 0, 0 });
         // 
         // _serverAddressTextBox
         // 

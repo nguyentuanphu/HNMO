@@ -33,6 +33,12 @@ internal static class Program
             return;
         }
 
+        using var singleInstance = new System.Threading.Mutex(initiallyOwned: true, name: @"Local\HNMO.ClientLauncher.SingleInstance", out var isPrimaryInstance);
+        if (!isPrimaryInstance)
+        {
+            return;
+        }
+
         JoinRequest? joinRequest = null;
         if (args.Length > 0)
         {
