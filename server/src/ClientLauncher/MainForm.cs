@@ -2,59 +2,60 @@
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
-#pragma warning disable CA1416 // This project is compiled for windows
+#pragma warning disable CA1416
 namespace HNMO.ClientLauncher;
 
-using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Net.Http;
+using System.Threading.Tasks;
 using System.Windows.Forms;
-using System.Xml.Serialization;
 
 /// <summary>
-/// The main form of the launcher.
+/// The main window of the HNMO desktop launcher.
 /// </summary>
 public partial class MainForm : Form
 {
-    /// <summary>
-    /// The remembered settings, next to the launcher executable so a shortcut with another working directory
-    /// finds them too.
-    /// </summary>
-    private static readonly string ConfigFileName = Path.Combine(HostProfileLoader.LauncherDirectory, "launcher.config");
-
-    /// <summary>
-    /// The host profile (hnmo-server.json) bundled with the launcher, if any.
-    /// </summary>
+    private readonly DpapiCredentialStore _credentialStore = new();
+    private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromSeconds(10) };
+    private readonly List<SavedServerEntry> _servers = new();
+    private readonly List<SavedServerEntry> _lanServers = new();
     private readonly HostProfileResult _hostProfile;
-
-    /// <summary>
-    /// Gets or sets the binding list for the configured hosts.
-    /// </summary>
-    private BindingList<ServerHostSettings> _hostsBindingList = new();
+    private string _language = "en";
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MainForm"/> class.
     /// </summary>
-    public MainForm()
+    /// <param name="joinRequest">Optional <c>hnmo://join?...</c> link from command line.</param>
+    public MainForm(JoinRequest? joinRequest = null)
     {
         this.InitializeComponent();
-        this.LoadOptions();
         this._hostProfile = HostProfileLoader.Load();
-        this.ApplyHostProfile();
-        this.UpdateButtonStates();
-    }
+        this._servers.AddRange(ServerCatalog.Load());
 
-    private BindingList<ServerHostSettings> Hosts
-    {
-        get => this._hostsBindingList;
-        set
+        if (this._hostProfile.Profile is not null)
         {
-            this._hostsBindingList = value;
-            this._serversComboBox.DataSource = value;
+            ServerCatalog.UpsertFromHostProfile(this._servers, this._hostProfile.Profile);
         }
+
+        SavedServerEntry? selected = null;
+        if (joinRequest is not null)
+        {
+            selected = ServerCatalog.UpsertFromJoin(this._servers, joinRequest);
+            ServerCatalog.Save(this._servers);
+        }
+
+        this.RefreshServerList(selected ?? this._servers.FirstOrDefault());
+        this.ApplyLocalization();
     }
 
-    private BindingList<ClientResolution> Resolutions { get; set; } = new(LauncherSettings.DefaultResolutions);
+    /// <summary>Selects the language (<c>en</c> or <c>vi</c>) and updates all labels.</summary>
+    public void SetLanguage(string language)
+    {
+        this._language = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
+        this.ApplyLocalization();
+    }
 
     /// <inheritdoc />
     protected override void OnShown(EventArgs e)
@@ -64,282 +65,404 @@ public partial class MainForm : Form
         {
             MessageBox.Show(
                 this,
-                $"The server profile can't be used, so the game can't be started:{Environment.NewLine}{Environment.NewLine}{this._hostProfile.Error}{Environment.NewLine}{Environment.NewLine}File: {this._hostProfile.FilePath}{Environment.NewLine}{Environment.NewLine}Please download the package again or contact your server's host.",
+                $"The server profile can't be used:{Environment.NewLine}{this._hostProfile.Error}",
                 "Invalid server profile",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
         }
+
+        _ = this.RefreshSelectedAndDiscoverLanAsync();
     }
 
-    /// <summary>
-    /// Launches the game client (main.exe) to connect to the configured address.
-    /// </summary>
-    /// <param name="sender">The sender.</param>
-    /// <param name="e">The <see cref="EventArgs"/> instance containing the event data.</param>
-    private void LaunchClick(object sender, EventArgs e)
+    /// <inheritdoc />
+    protected override void OnFormClosed(FormClosedEventArgs e)
     {
-        _ = this.LaunchAsync();
+        this._httpClient.Dispose();
+        base.OnFormClosed(e);
     }
 
-    private async Task LaunchAsync()
+    private SavedServerEntry? SelectedServer =>
+        this._serversListBox.SelectedIndex >= 0 && this._serversListBox.SelectedIndex < this._servers.Count
+            ? this._servers[this._serversListBox.SelectedIndex]
+            : null;
+
+    private async Task RefreshSelectedAndDiscoverLanAsync()
     {
-        try
+        var lanTask = LanServerDiscovery.DiscoverAsync();
+        if (this.SelectedServer is { } current)
         {
-            Launcher launcher;
-            switch (this._hostProfile.Status)
-            {
-                case HostProfileStatus.Valid:
-                    var profile = this._hostProfile.Profile!;
-                    if (!await this.EnsureHostClientUpToDateAsync(profile).ConfigureAwait(true))
-                    {
-                        return;
-                    }
-
-                    launcher = new Launcher { HostAddress = profile.Host, HostPort = profile.Port, IsRegistryOptional = true };
-                    break;
-                case HostProfileStatus.Invalid:
-                    // Never fall back to another server.
-                    return;
-                default:
-                    var selectedHost = (ServerHostSettings)this._serversComboBox.SelectedItem!;
-                    launcher = new Launcher { HostAddress = selectedHost.Address, HostPort = selectedHost.Port, IsRegistryOptional = true };
-                    break;
-            }
-
-            if (this.LocateMainExe() is not { } mainExePath)
-            {
-                return;
-            }
-
-            launcher.MainExePath = mainExePath;
-            launcher.LaunchClient();
-
-            this.SaveCurrentOptions();
+            await this.RefreshServerDetailsAsync(current).ConfigureAwait(true);
         }
-        catch (UnauthorizedAccessException)
+
+        var found = await lanTask.ConfigureAwait(true);
+        this._lanServers.Clear();
+        this._lanServers.AddRange(found);
+        this._lanListBox.Items.Clear();
+        foreach (var item in this._lanServers)
         {
-            MessageBox.Show("Can't access Windows Registry. To use the launcher, run it as Administrator.");
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show("Error Starting MU. Path correct?" + Environment.NewLine + ex.Message);
+            this._lanListBox.Items.Add($"{item.Name} ({item.Host}:{item.Port})");
         }
     }
 
-    private async Task<bool> EnsureHostClientUpToDateAsync(HostProfile profile)
+    private async Task RefreshServerDetailsAsync(SavedServerEntry entry)
     {
-        var baseUrl = $"https://{profile.Host}";
-        try
+        entry.PingMs = await ServerCatalog.MeasurePingAsync(entry.Host, entry.Port).ConfigureAwait(true);
+        if (!string.IsNullOrWhiteSpace(entry.WebsiteUrl))
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-            var manifest = await ClientHostUpdater.FetchManifestAsync(http, baseUrl).ConfigureAwait(true);
-            if (manifest is null)
+            try
             {
-                return true;
+                var live = await ServerCatalog.FetchLauncherInfoAsync(this._httpClient, entry.WebsiteUrl!).ConfigureAwait(true);
+                if (live is not null)
+                {
+                    entry.ServerId = string.IsNullOrWhiteSpace(live.ServerId) ? entry.ServerId : live.ServerId;
+                    entry.Name = live.Name;
+                    entry.Description = live.Description;
+                    entry.News = live.News;
+                    entry.Status = live.Status;
+                    entry.MaintenanceNote = live.MaintenanceNote;
+                    entry.PlayersOnline = live.PlayersOnline;
+                    entry.ServerVersion = live.ServerVersion;
+                    entry.LogoUrl = live.LogoUrl;
+                    entry.Seasons = live.Seasons;
+                }
             }
-
-            var plan = ClientHostUpdater.PlanUpdate(manifest, HostProfileLoader.LauncherDirectory);
-            if (!plan.UpdateAvailable)
+            catch (Exception)
             {
-                return true;
+                // Keep cached details if website is unreachable.
             }
-
-            var brand = string.IsNullOrWhiteSpace(manifest.BrandName) ? profile.DisplayName : manifest.BrandName;
-            var msg = plan.ForceRequired
-                ? $"{brand} requires client update {manifest.Version} ({plan.FilesToDownload.Count} file(s)) before playing. Download now?"
-                : $"{brand} has client update {manifest.Version} ({plan.FilesToDownload.Count} file(s)). Download now?";
-            var answer = MessageBox.Show(this, msg, brand, MessageBoxButtons.YesNo, MessageBoxIcon.Information);
-            if (answer != DialogResult.Yes)
-            {
-                return !plan.ForceRequired;
-            }
-
-            using var dlHttp = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
-            await ClientHostUpdater.ApplyUpdateAsync(dlHttp, baseUrl, HostProfileLoader.LauncherDirectory, manifest, plan).ConfigureAwait(true);
-            return true;
         }
-        catch (Exception ex) when (!string.IsNullOrEmpty(ex.Message))
+        else
         {
-            return true;
+            entry.Status = entry.PingMs.HasValue ? "online" : "offline";
         }
+
+        ServerCatalog.Save(this._servers);
+        this.BindSelectedServer();
     }
 
-    private void LoadOptions()
+    private void RefreshServerList(SavedServerEntry? selectTarget)
     {
-        this._serversComboBox.DataSource = this.Hosts;
-        if (!File.Exists(ConfigFileName))
+        this._serversListBox.Items.Clear();
+        foreach (var s in this._servers)
+        {
+            var statusTag = s.Status switch
+            {
+                "online" => "●",
+                "maintenance" => "◐",
+                _ => "○",
+            };
+            this._serversListBox.Items.Add($"{statusTag} {s.Name}");
+        }
+
+        if (selectTarget is not null)
+        {
+            var idx = this._servers.IndexOf(selectTarget);
+            if (idx >= 0)
+            {
+                this._serversListBox.SelectedIndex = idx;
+            }
+        }
+
+        this.BindSelectedServer();
+    }
+
+    private void BindSelectedServer()
+    {
+        var s = this.SelectedServer;
+        if (s is null)
+        {
+            this._serverNameLabel.Text = LauncherLocalization.Get("AppTitle", this._language);
+            this._serverStatusLabel.Text = string.Empty;
+            this._serverStatsLabel.Text = string.Empty;
+            this._serverDescriptionLabel.Text = LauncherLocalization.Get("NoServersYet", this._language);
+            this._newsTextBox.Text = string.Empty;
+            this._playButton.Enabled = false;
+            this._playInBrowserLink.Enabled = false;
+            return;
+        }
+
+        this._serverNameLabel.Text = s.Name;
+        var localVersion = ClientHostUpdater.ReadLocalVersion(HostProfileLoader.LauncherDirectory);
+        var needsUpdate = PakRepairAndUpdater.NeedsUpdateForServer(localVersion, s.ServerVersion);
+
+        this._serverStatusLabel.Text = s.Status switch
+        {
+            "maintenance" when !string.IsNullOrWhiteSpace(s.MaintenanceNote) =>
+                $"{LauncherLocalization.Get("Maintenance", this._language)} ({s.MaintenanceNote})",
+            "maintenance" => LauncherLocalization.Get("Maintenance", this._language),
+            "online" => LauncherLocalization.Get("Online", this._language),
+            _ => LauncherLocalization.Get("Offline", this._language),
+        };
+
+        var pingText = s.PingMs.HasValue ? $"{s.PingMs.Value.ToString(CultureInfo.InvariantCulture)} ms" : "--";
+        var lastPlayedText = s.LastPlayedUtc.HasValue
+            ? s.LastPlayedUtc.Value.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)
+            : LauncherLocalization.Get("Never", this._language);
+        this._serverStatsLabel.Text =
+            $"{LauncherLocalization.Get("PlayersOnline", this._language)} {s.PlayersOnline}  |  " +
+            $"{LauncherLocalization.Get("Ping", this._language)} {pingText}  |  " +
+            $"{LauncherLocalization.Get("LastPlayed", this._language)} {lastPlayedText}";
+
+        this._serverDescriptionLabel.Text = s.Description;
+        this._newsTextBox.Text = s.News.Count > 0 ? string.Join(Environment.NewLine, s.News) : string.Empty;
+
+        this._seasonComboBox.Items.Clear();
+        if (s.Seasons.Count > 0)
+        {
+            foreach (var season in s.Seasons)
+            {
+                this._seasonComboBox.Items.Add(season.Name);
+            }
+
+            var idx = s.Seasons.FindIndex(x => string.Equals(x.Id, s.SelectedSeason, StringComparison.OrdinalIgnoreCase));
+            this._seasonComboBox.SelectedIndex = idx >= 0 ? idx : 0;
+        }
+        else
+        {
+            this._seasonComboBox.Items.Add("Season 6.3");
+            this._seasonComboBox.Items.Add("Season 9");
+            this._seasonComboBox.SelectedIndex = string.Equals(s.SelectedSeason, "s9", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+        }
+
+        if (this._credentialStore.TryLoad(s.Key, out var user, out var pass))
+        {
+            this._rememberMeCheckBox.Checked = true;
+            this._usernameTextBox.Text = user;
+            this._passwordTextBox.Text = pass;
+        }
+        else
+        {
+            this._rememberMeCheckBox.Checked = false;
+            this._usernameTextBox.Text = string.Empty;
+            this._passwordTextBox.Text = string.Empty;
+        }
+
+        this._playButton.Enabled = true;
+        this._playButton.Text = needsUpdate && !string.IsNullOrWhiteSpace(s.ServerVersion)
+            ? PakRepairAndUpdater.FormatUpdatePrompt(s.ServerVersion!, this._language)
+            : LauncherLocalization.Get("Play", this._language);
+        this._playInBrowserLink.Enabled = !string.IsNullOrWhiteSpace(s.WebsiteUrl);
+    }
+
+    private void ApplyLocalization()
+    {
+        this.Text = LauncherLocalization.Get("AppTitle", this._language);
+        this._serversHeaderLabel.Text = LauncherLocalization.Get("Servers", this._language);
+        this._lanHeaderLabel.Text = LauncherLocalization.Get("FoundOnNetwork", this._language);
+        this._addServerButton.Text = LauncherLocalization.Get("AddServer", this._language);
+        this._settingsButton.Text = LauncherLocalization.Get("Settings", this._language);
+        this._newsHeaderLabel.Text = LauncherLocalization.Get("News", this._language);
+        this._seasonLabel.Text = LauncherLocalization.Get("Season", this._language);
+        this._rememberMeCheckBox.Text = LauncherLocalization.Get("RememberMe", this._language);
+        this._usernameLabel.Text = LauncherLocalization.Get("Username", this._language);
+        this._passwordLabel.Text = LauncherLocalization.Get("Password", this._language);
+        this._repairButton.Text = LauncherLocalization.Get("RepairFiles", this._language);
+        this._reportProblemButton.Text = LauncherLocalization.Get("ReportProblem", this._language);
+        this._playInBrowserLink.Text = LauncherLocalization.Get("PlayInBrowser", this._language);
+        this.BindSelectedServer();
+    }
+
+    private void ServersListBoxSelectedIndexChanged(object? sender, EventArgs e)
+    {
+        this.BindSelectedServer();
+    }
+
+    private void LanListBoxDoubleClick(object? sender, EventArgs e)
+    {
+        var idx = this._lanListBox.SelectedIndex;
+        if (idx < 0 || idx >= this._lanServers.Count)
         {
             return;
         }
 
-        try
+        var lan = this._lanServers[idx];
+        if (!this._servers.Any(s => string.Equals(s.Host, lan.Host, StringComparison.OrdinalIgnoreCase) && s.Port == lan.Port))
         {
-            var reader = new XmlSerializer(typeof(LauncherSettings));
-            using var file = new StreamReader(ConfigFileName);
-            if (reader.Deserialize(file) is LauncherSettings launcherSettings)
-            {
-                this.MainExePathTextBox.Text = launcherSettings.MainExePath;
-                this.Hosts = new BindingList<ServerHostSettings>(launcherSettings.Hosts);
-                if (launcherSettings.AvailableResolutions?.Any() is true)
-                {
-                    this.Resolutions = new(launcherSettings.AvailableResolutions);
-                }
-                else
-                {
-                    this.Resolutions = new(LauncherSettings.DefaultResolutions);
-                }
-            }
+            this._servers.Add(lan);
+            ServerCatalog.Save(this._servers);
+        }
 
-            file.Close();
-        }
-        catch
-        {
-            this.Hosts.Clear();
-            this.Hosts.Add(new ServerHostSettings { Description = "Local ConnectServer", Address = "localhost", Port = 44405 });
-            this.Hosts.Add(new ServerHostSettings { Description = "Local GameServer 1", Address = "localhost", Port = 45901 });
-        }
+        this.RefreshServerList(lan);
     }
 
-    private void SaveCurrentOptions()
+    private void AddServerButtonClick(object? sender, EventArgs e)
     {
-        var settings = new LauncherSettings
+        using var prompt = new Form
         {
-            Hosts = this._hostsBindingList.ToList(),
-            MainExePath = this.MainExePathTextBox.Text,
-            AvailableResolutions = this.Resolutions.ToList(),
+            Width = 440,
+            Height = 160,
+            Text = LauncherLocalization.Get("AddServer", this._language),
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
         };
+        var label = new Label { Left = 14, Top = 14, Width = 400, Height = 32, Text = LauncherLocalization.Get("EnterServerUrl", this._language) };
+        var box = new TextBox { Left = 14, Top = 52, Width = 400, Text = "http://localhost:8080" };
+        var ok = new Button { Text = "OK", Left = 334, Width = 80, Top = 84, DialogResult = DialogResult.OK };
+        prompt.Controls.AddRange(new Control[] { label, box, ok });
+        prompt.AcceptButton = ok;
 
-        var writer = new XmlSerializer(typeof(LauncherSettings));
-        using var file = File.Create(ConfigFileName);
-        writer.Serialize(file, settings);
-        file.Close();
-    }
-
-    private void SearchMainExeButtonClick(object sender, EventArgs e)
-    {
-        var dialogResult = this.openFileDialog.ShowDialog(this);
-        if (dialogResult == DialogResult.OK)
-        {
-            this.MainExePathTextBox.Text = this.openFileDialog.FileName;
-        }
-    }
-
-    private void ConfigurationDialogButtonClick(object sender, EventArgs e)
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            using var configDialog = new ClientSettingsDialog();
-            configDialog.Resolutions = this.Resolutions;
-            configDialog.ShowDialog(this);
-        }
-        else
-        {
-            MessageBox.Show("Changing the configuration of the MU game client is only supported on windows.");
-        }
-    }
-
-    private void OnAddHostButtonClick(object sender, EventArgs e)
-    {
-        using var dialog = new HostConfigurationDialog();
-        if (dialog.ShowDialog(this) == DialogResult.OK)
-        {
-            var settings = dialog.Settings;
-            this._hostsBindingList.Add(settings);
-            this.SaveCurrentOptions();
-            this.UpdateButtonStates();
-        }
-    }
-
-    private void OnEditHostButtonClick(object sender, EventArgs e)
-    {
-        var selectedConfiguration = (ServerHostSettings)this._serversComboBox.SelectedItem!;
-        using var dialog = new HostConfigurationDialog();
-        dialog.Settings = selectedConfiguration;
-
-        if (dialog.ShowDialog(this) == DialogResult.OK)
-        {
-            var editedConfiguration = dialog.Settings;
-            selectedConfiguration.Port = editedConfiguration.Port;
-            selectedConfiguration.Address = editedConfiguration.Address;
-            selectedConfiguration.Description = editedConfiguration.Description;
-            this.SaveCurrentOptions();
-        }
-    }
-
-    private void OnRemoveHostButtonClick(object sender, EventArgs e)
-    {
-        this._hostsBindingList.RemoveAt(this._serversComboBox.SelectedIndex);
-        this.SaveCurrentOptions();
-    }
-
-    private void OnServersComboBoxSelectedIndexChanged(object sender, EventArgs e)
-    {
-        this.UpdateButtonStates();
-    }
-
-    private void UpdateButtonStates()
-    {
-        var isServerSelected = this._serversComboBox.SelectedItem is ServerHostSettings;
-        this._editHostButton.Enabled = isServerSelected;
-        this._removeHostButton.Enabled = isServerSelected;
-        this._launchButton.Enabled = this._hostProfile?.Status switch
-        {
-            HostProfileStatus.Valid => true,
-            HostProfileStatus.Invalid => false,
-            _ => isServerSelected,
-        };
-    }
-
-    /// <summary>
-    /// With a host profile, the bundled server replaces the server list: it's shown, not chosen.
-    /// </summary>
-    private void ApplyHostProfile()
-    {
-        if (this._hostProfile.Status == HostProfileStatus.Missing)
+        if (prompt.ShowDialog(this) != DialogResult.OK || string.IsNullOrWhiteSpace(box.Text))
         {
             return;
         }
 
-        this._serversComboBox.Visible = false;
-        this._addHostButton.Visible = false;
-        this._editHostButton.Visible = false;
-        this._removeHostButton.Visible = false;
-        this._profileLabel.Visible = true;
+        _ = this.AddServerByUrlAsync(box.Text.Trim());
+    }
 
-        if (this._hostProfile.Profile is { } profile)
+    private async Task AddServerByUrlAsync(string url)
+    {
+        SavedServerEntry? added = null;
+        try
         {
-            this._profileLabel.Text = $"{profile.DisplayName} ({profile.Endpoint})";
-            this.Text = $"{profile.DisplayName} - HNMO Launcher";
-            this._launchButton.Text = "Play";
+            added = await ServerCatalog.FetchLauncherInfoAsync(this._httpClient, url).ConfigureAwait(true);
+        }
+        catch (Exception)
+        {
+            added = null;
+        }
+
+        if (added is null && Uri.TryCreate(url.Contains("://", StringComparison.Ordinal) ? url : "http://" + url, UriKind.Absolute, out var fallbackUri))
+        {
+            added = new SavedServerEntry
+            {
+                Name = fallbackUri.Host,
+                Host = fallbackUri.Host,
+                Port = 44406,
+                WebsiteUrl = fallbackUri.GetLeftPart(UriPartial.Authority),
+            };
+        }
+
+        if (added is null)
+        {
+            return;
+        }
+
+        this._servers.Add(added);
+        ServerCatalog.Save(this._servers);
+        this.RefreshServerList(added);
+        await this.RefreshServerDetailsAsync(added).ConfigureAwait(true);
+    }
+
+    private void SettingsButtonClick(object? sender, EventArgs e)
+    {
+        using var dialog = new ClientSettingsDialog();
+        dialog.ShowDialog(this);
+    }
+
+    private void LangToggleButtonClick(object? sender, EventArgs e)
+    {
+        this.SetLanguage(this._language == "en" ? "vi" : "en");
+    }
+
+    private void RememberMeCheckedChanged(object? sender, EventArgs e)
+    {
+        if (this.SelectedServer is not { } s)
+        {
+            return;
+        }
+
+        if (!this._rememberMeCheckBox.Checked)
+        {
+            this._credentialStore.Clear(s.Key);
+        }
+    }
+
+    private void PlayButtonClick(object? sender, EventArgs e)
+    {
+        if (this.SelectedServer is not { } s)
+        {
+            return;
+        }
+
+        if (this._rememberMeCheckBox.Checked)
+        {
+            this._credentialStore.Save(s.Key, this._usernameTextBox.Text, this._passwordTextBox.Text);
         }
         else
         {
-            this._profileLabel.ForeColor = System.Drawing.Color.Firebrick;
-            this._profileLabel.Text = $"Invalid server profile: {this._hostProfile.Error}";
+            this._credentialStore.Clear(s.Key);
         }
 
-        new ToolTip().SetToolTip(this._profileLabel, $"{this._profileLabel.Text}{Environment.NewLine}{this._hostProfile.FilePath}");
+        var exePath = GameExeLocator.Resolve(null, HostProfileLoader.LauncherDirectory);
+        if (exePath is null)
+        {
+            MessageBox.Show(
+                this,
+                $"Could not find {GameExeLocator.DefaultFileName}. Run Repair files.",
+                "HNMO",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+            return;
+        }
+
+        var port = s.Port;
+        if (this._seasonComboBox.SelectedIndex >= 0 && this._seasonComboBox.SelectedIndex < s.Seasons.Count)
+        {
+            port = s.Seasons[this._seasonComboBox.SelectedIndex].Port;
+            s.SelectedSeason = s.Seasons[this._seasonComboBox.SelectedIndex].Id;
+        }
+
+        s.LastPlayedUtc = DateTimeOffset.UtcNow;
+        ServerCatalog.Save(this._servers);
+
+        var launcher = new Launcher
+        {
+            HostAddress = s.Host,
+            HostPort = port,
+            MainExePath = exePath,
+            IsRegistryOptional = true,
+        };
+        launcher.LaunchClient();
+        this.BindSelectedServer();
     }
 
-    /// <summary>
-    /// Finds main.exe: the remembered path (relative to the launcher's folder), or Main.exe next to the launcher;
-    /// when neither exists, the player chooses it once and it's remembered on launch.
-    /// </summary>
-    /// <returns>The full path, or <c>null</c> when the player cancelled.</returns>
-    private string? LocateMainExe()
+    private void RepairButtonClick(object? sender, EventArgs e)
     {
-        if (GameExeLocator.Resolve(this.MainExePathTextBox.Text, HostProfileLoader.LauncherDirectory) is { } path)
+        this._updateProgressBar.Visible = true;
+        this._updateProgressBar.Value = 50;
+        var result = PakRepairAndUpdater.VerifyLocalFiles(HostProfileLoader.LauncherDirectory);
+        this._updateProgressBar.Value = 100;
+        this._progressLabel.Text = result.Message;
+        MessageBox.Show(
+            this,
+            result.Message,
+            LauncherLocalization.Get("RepairFiles", this._language),
+            MessageBoxButtons.OK,
+            result.IsValid ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        this._updateProgressBar.Visible = false;
+    }
+
+    private void ReportProblemButtonClick(object? sender, EventArgs e)
+    {
+        var zipPath = ProblemReporter.CreateReportZip(HostProfileLoader.LauncherDirectory);
+        this._progressLabel.Text = zipPath;
+        try
         {
-            return path;
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{zipPath}\"") { UseShellExecute = true });
+        }
+        catch (Exception)
+        {
+            // Ignore in headless environments.
+        }
+    }
+
+    private void PlayInBrowserLinkClicked(object? sender, LinkLabelLinkClickedEventArgs e)
+    {
+        if (this.SelectedServer?.WebsiteUrl is not { Length: > 0 } url)
+        {
+            return;
         }
 
-        MessageBox.Show(this, $"The game client '{this.MainExePathTextBox.Text}' was not found. Please choose HNMO-game.exe.", "Game client not found", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        if (this.openFileDialog.ShowDialog(this) != DialogResult.OK)
+        var target = url.TrimEnd('/') + "/account.html#play";
+        try
         {
-            return null;
+            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
         }
-
-        this.MainExePathTextBox.Text = this.openFileDialog.FileName;
-        return GameExeLocator.Resolve(this.openFileDialog.FileName, HostProfileLoader.LauncherDirectory);
+        catch (Exception)
+        {
+            // Ignore in headless environments.
+        }
     }
 }
