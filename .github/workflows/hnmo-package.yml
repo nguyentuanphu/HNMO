@@ -269,6 +269,10 @@ jobs:
         run: |
           7z a -tzip -mx=9 -bso0 -bsp0 HNMO-client.zip HNMO-client
           if ($LASTEXITCODE -ne 0) { throw "7z failed ($LASTEXITCODE)." }
+          python3 client/web/tools/hnmo/test_check_client_names.py -v
+          if ($LASTEXITCODE -ne 0) { throw "test_check_client_names failed ($LASTEXITCODE)." }
+          python3 client/web/tools/hnmo/check-client-names.py HNMO-client.zip
+          if ($LASTEXITCODE -ne 0) { throw "check-client-names failed ($LASTEXITCODE)." }
           $hash = (Get-FileHash HNMO-client.zip -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  HNMO-client.zip" | Out-File -Encoding ascii -NoNewline HNMO-client.zip.sha256
           Get-Item HNMO-client.zip | Select-Object Name, Length | Format-Table -AutoSize

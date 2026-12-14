@@ -309,7 +309,7 @@ public partial class MainForm : Form
         if (this._hostProfile.Profile is { } profile)
         {
             this._profileLabel.Text = $"{profile.DisplayName} ({profile.Endpoint})";
-            this.Text = $"{profile.DisplayName} - MU Game Client Launcher";
+            this.Text = $"{profile.DisplayName} - HNMO Launcher";
             this._launchButton.Text = "Play";
         }
         else
@@ -333,7 +333,7 @@ public partial class MainForm : Form
             return path;
         }
 
-        MessageBox.Show(this, $"The game client '{this.MainExePathTextBox.Text}' was not found. Please choose Main.exe.", "Main.exe not found", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        MessageBox.Show(this, $"The game client '{this.MainExePathTextBox.Text}' was not found. Please choose HNMO-game.exe.", "Game client not found", MessageBoxButtons.OK, MessageBoxIcon.Information);
         if (this.openFileDialog.ShowDialog(this) != DialogResult.OK)
         {
             return null;
