@@ -326,13 +326,14 @@ endif()
 target_compile_definitions(MuClient PUBLIC GLM_FORCE_DEPTH_ZERO_TO_ONE)
 target_link_libraries(MuClient PUBLIC SDL3::SDL3 glm::glm spdlog::spdlog)
 find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+find_package(ZLIB REQUIRED)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND MU_LINK_SDL_PLATFORM_BACKENDS)
   # SDL dlopen()s libvulkan.so.1 even with this option. Linking the loader into Main (below)
   # records its directory in Main's RUNPATH, which that dlopen() searches, and makes it a
   # DT_NEEDED entry: a missing loader then stops Main at start-up, and ldd lists it.
   find_package(Vulkan REQUIRED)
 endif()
-target_link_libraries(MuClient PUBLIC OpenSSL::Crypto)
+target_link_libraries(MuClient PUBLIC OpenSSL::Crypto ZLIB::ZLIB)
 # Crypto++: the ciphers of version 14 BMD models (Render/Models/BmdModulusCipher), linked statically so Main
 # needs no Crypto++ library at run time (the release builds ship none). vcpkg ships a CMake package with a
 # static library; Debian/Ubuntu (libcrypto++-dev) and Homebrew (cryptopp) ship pkg-config files and install
