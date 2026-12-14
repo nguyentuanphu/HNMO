@@ -335,6 +335,8 @@ public class AntiCheatTests
 
         public override DateTimeOffset GetUtcNow() => this._utcNow;
 
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
         public override long GetTimestamp() => this._utcNow.UtcTicks;
 
         public void Advance(TimeSpan delta) => this._utcNow = this._utcNow.Add(delta);
