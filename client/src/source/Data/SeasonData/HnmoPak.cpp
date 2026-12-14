@@ -4,7 +4,7 @@
 #include <cctype>
 #include <cstring>
 #include <fstream>
-#include <nlohmann/json.hpp>
+#include "json.hpp"
 #include <openssl/bio.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
