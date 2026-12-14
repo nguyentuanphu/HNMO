@@ -81,6 +81,7 @@
     button:focus-visible, input:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
     .choices { display: grid; gap: 6px; }
     .choice { text-align: left; display: flex; justify-content: space-between; gap: 8px; }
+    .choice.selected { border-color: #f4c868; box-shadow: 0 0 0 2px rgba(244, 200, 104, 0.45); background: rgba(244, 200, 104, 0.14); }
     .choice small { color: var(--muted); }
     /* A season without a cash shop (the host turned it off: classic play): its entries in the phone menus are gone (ui/cashShop.ts). */
     body.hnmo-no-cash-shop .mh-menu-item[data-key="x"], body.hnmo-no-cash-shop #touchMore [data-key="x"] { display: none !important; }
