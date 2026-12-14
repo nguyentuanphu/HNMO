@@ -32,6 +32,39 @@ public static class TrayState
     public static string L(string en, string vi, CultureInfo? culture = null) =>
         IsVietnamese(culture) ? vi : en;
 
+    public static string L(string en, string vi, string? language) =>
+        string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    public static string FormatOrDash(object? value) =>
+        value is null || string.IsNullOrWhiteSpace(value.ToString()) ? "—" : value.ToString()!;
+
+    public static string FormatDuration(int? seconds)
+    {
+        if (seconds is null or < 0)
+        {
+            return "—";
+        }
+
+        var ts = TimeSpan.FromSeconds(seconds.Value);
+        if (ts.TotalHours >= 1)
+        {
+            return $"{(int)ts.TotalHours}h {ts.Minutes:D2}m";
+        }
+
+        if (ts.TotalMinutes >= 1)
+        {
+            return $"{ts.Minutes}m {ts.Seconds:D2}s";
+        }
+
+        return $"{ts.Seconds}s";
+    }
+
+    public static string TruncateNotice(string? message, int maxLength = 160)
+    {
+        var trimmed = (message ?? string.Empty).Trim();
+        return trimmed.Length <= maxLength ? trimmed : trimmed[..maxLength];
+    }
+
     public static (int WebPort, int AdminPort) ReadPorts(string rootDir)
     {
         var webPort = DefaultWebPort;

@@ -4,6 +4,103 @@ using System.Net.Sockets;
 using System.Text.Json;
 using HNMO.Interfaces;
 
+internal sealed record HostWindowMessageDto(string? Season, string? PlayerName, string Message);
+
+internal sealed record HostWindowKickDto(string? Season, string PlayerName);
+
+internal sealed record HostWindowToggleDto(bool Enabled);
+
+internal sealed record HostWindowCountdownDto(int Minutes);
+
+internal static class HostRestartCountdown
+{
+    private static readonly object Gate = new();
+    private static CancellationTokenSource? _cts;
+    private static DateTimeOffset? _targetUtc;
+
+    public static object Status()
+    {
+        lock (Gate)
+        {
+            return new
+            {
+                active = _cts is not null && _targetUtc is not null,
+                targetUtc = _targetUtc,
+                remainingSeconds = _targetUtc is { } t ? Math.Max(0, (int)(t - DateTimeOffset.UtcNow).TotalSeconds) : (int?)null,
+            };
+        }
+    }
+
+    public static IReadOnlyList<int> NoticeMinutesFor(int totalMinutes) => totalMinutes switch
+    {
+        30 => [30, 15, 10, 5, 1, 0],
+        10 => [10, 5, 1, 0],
+        _ => [5, 1, 0],
+    };
+
+    public static void Cancel()
+    {
+        lock (Gate)
+        {
+            _cts?.Cancel();
+            _cts?.Dispose();
+            _cts = null;
+            _targetUtc = null;
+        }
+    }
+
+    public static void Start(
+        int totalMinutes,
+        Func<int, CancellationToken, Task> sendNoticeAsync,
+        Func<CancellationToken, Task> restartAllAsync)
+    {
+        CancellationToken token;
+        lock (Gate)
+        {
+            _cts?.Cancel();
+            _cts?.Dispose();
+            _cts = new CancellationTokenSource();
+            _targetUtc = DateTimeOffset.UtcNow.AddMinutes(totalMinutes);
+            token = _cts.Token;
+        }
+
+        var schedule = NoticeMinutesFor(totalMinutes);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                for (var i = 0; i < schedule.Count; i++)
+                {
+                    var min = schedule[i];
+                    await sendNoticeAsync(min, token).ConfigureAwait(false);
+                    if (i + 1 < schedule.Count)
+                    {
+                        var waitMinutes = min - schedule[i + 1];
+                        if (waitMinutes > 0)
+                        {
+                            await Task.Delay(TimeSpan.FromMinutes(waitMinutes), token).ConfigureAwait(false);
+                        }
+                    }
+                }
+
+                await restartAllAsync(token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            finally
+            {
+                lock (Gate)
+                {
+                    _cts?.Dispose();
+                    _cts = null;
+                    _targetUtc = null;
+                }
+            }
+        });
+    }
+}
+
 internal sealed record ControlAutoStartRequest(bool Enabled);
 
 internal sealed record ControlServiceRequest(string Action);
@@ -303,6 +400,363 @@ internal static class ControlEndpoints
 
             _ = Task.Run(() => launcher.RestartRealmAsync(normalized, CancellationToken.None));
             return Results.Ok(new { ok = true, season = normalized });
+        });
+
+        app.MapPost("/api/control/realms/{season}/start", (string season, HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            if (launcher is null)
+            {
+                return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
+            }
+
+            var normalized = season.Trim().ToLowerInvariant();
+            if (normalized is not ("s6" or "s9" or "arena"))
+            {
+                return Results.BadRequest(new { message = "Unknown realm.", messageKey = "unknownRealm" });
+            }
+
+            _ = Task.Run(() => launcher.StartRealmAsync(normalized, CancellationToken.None));
+            return Results.Ok(new { ok = true, season = normalized });
+        });
+
+        app.MapPost("/api/control/realms/{season}/stop", async (string season, HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            if (launcher is null)
+            {
+                return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
+            }
+
+            var normalized = season.Trim().ToLowerInvariant();
+            if (normalized is not ("s6" or "s9" or "arena"))
+            {
+                return Results.BadRequest(new { message = "Unknown realm.", messageKey = "unknownRealm" });
+            }
+
+            var ok = await launcher.StopRealmAsync(normalized, ctx.RequestAborted).ConfigureAwait(false);
+            return Results.Ok(new { ok, season = normalized });
+        });
+
+        app.MapGet("/api/control/host-window/summary", async (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            var hostSettings = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? HostSettingsStore.TryLoad(options.SettingsFilePath)
+                : null;
+            var realmStatuses = launcher?.RealmStatusSnapshots() ?? [];
+            var tailscaleIp = HNMO.Web.TailscaleHelper.DetectLocalTailscaleIpv4();
+            var tailscaleUrl = tailscaleIp is null ? null : $"http://{tailscaleIp}:{options.WebPort}/";
+            var tailscaleQrSvg = tailscaleUrl is null ? null : HNMO.Web.TailscaleHelper.BuildQrSvg(tailscaleUrl);
+            var lanIp = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up
+                    && n.NetworkInterfaceType != System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
+                .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+                .Select(a => a.Address)
+                .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))?.ToString();
+            var lanUrl = lanIp is null ? $"http://localhost:{options.WebPort}/" : $"http://{lanIp}:{options.WebPort}/";
+            var internetUrl = !string.IsNullOrWhiteSpace(hostSettings?.GameAddress)
+                ? $"http://{hostSettings.GameAddress.Trim()}:{options.WebPort}/"
+                : null;
+
+            var snapshots = new List<JsonElement>();
+            var adminUrls = new List<(string Season, string Url)>
+            {
+                (HnmoSeasonInstance.SeasonSix, options.AdminUrl),
+                (HnmoSeasonInstance.SeasonNine, options.SeasonNineAdminUrl),
+                (HnmoSeasonInstance.Arena, options.ArenaAdminUrl),
+            };
+            foreach (var (sName, baseUrl) in adminUrls)
+            {
+                try
+                {
+                    using var req = new HttpRequestMessage(HttpMethod.Get, $"{baseUrl.TrimEnd('/')}/api/internal/host-window/snapshot");
+                    if (options.HostSetupToken.Length > 0)
+                    {
+                        req.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
+                    }
+
+                    using var resp = await http.SendAsync(req, ctx.RequestAborted).ConfigureAwait(false);
+                    if (resp.IsSuccessStatusCode)
+                    {
+                        await using var stream = await resp.Content.ReadAsStreamAsync(ctx.RequestAborted).ConfigureAwait(false);
+                        using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ctx.RequestAborted).ConfigureAwait(false);
+                        snapshots.Add(doc.RootElement.Clone());
+                    }
+                }
+                catch
+                {
+                }
+            }
+
+            var proc = Process.GetCurrentProcess();
+            var workingSetMb = Math.Round(proc.WorkingSet64 / (1024.0 * 1024.0), 1);
+            var settings = MaintenanceSettings.Load(saveDir);
+            var disk = ControlOperations.GetDiskUsage(saveDir, settings.LowDiskWarningMb);
+            var dbUp = await ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false);
+            var s6Readiness = readiness?.Get(HnmoSeasonInstance.SeasonSix);
+
+            return Results.Ok(new
+            {
+                gameName = "HNMO",
+                version = PackageBuildInfo.Running?.Version ?? "1.0.7",
+                database = dbUp,
+                webGame = s6Readiness?.WebReady ?? false,
+                disk,
+                ramUsedMb = workingSetMb,
+                realmStatuses,
+                snapshots,
+                addresses = new { lanUrl, internetUrl, tailscaleUrl, tailscaleQrSvg },
+                scheduledRestart = HostRestartCountdown.Status(),
+            });
+        });
+
+        app.MapPost("/api/control/host-window/message", async (HttpContext ctx, HostWindowMessageDto body) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            var targets = new List<string>();
+            if (string.IsNullOrWhiteSpace(body.Season) || body.Season.Equals("s6", StringComparison.OrdinalIgnoreCase))
+            {
+                targets.Add(options.AdminUrl);
+            }
+
+            if (string.IsNullOrWhiteSpace(body.Season) || body.Season.Equals("s9", StringComparison.OrdinalIgnoreCase))
+            {
+                if (options.SeasonNineEnabled)
+                {
+                    targets.Add(options.SeasonNineAdminUrl);
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(body.Season) || body.Season.Equals("arena", StringComparison.OrdinalIgnoreCase))
+            {
+                if (options.ArenaEnabled)
+                {
+                    targets.Add(options.ArenaAdminUrl);
+                }
+            }
+
+            var sent = 0;
+            foreach (var target in targets)
+            {
+                try
+                {
+                    using var req = new HttpRequestMessage(HttpMethod.Post, $"{target.TrimEnd('/')}/api/internal/host-window/message")
+                    {
+                        Content = JsonContent.Create(new { playerName = body.PlayerName, message = body.Message }),
+                    };
+                    if (options.HostSetupToken.Length > 0)
+                    {
+                        req.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
+                    }
+
+                    using var resp = await http.SendAsync(req, ctx.RequestAborted).ConfigureAwait(false);
+                    if (resp.IsSuccessStatusCode)
+                    {
+                        sent++;
+                    }
+                }
+                catch
+                {
+                }
+            }
+
+            return Results.Ok(new { ok = sent > 0, sent });
+        });
+
+        app.MapPost("/api/control/host-window/kick", async (HttpContext ctx, HostWindowKickDto body) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            var target = (body.Season ?? "s6").ToLowerInvariant() switch
+            {
+                "s9" => options.SeasonNineAdminUrl,
+                "arena" => options.ArenaAdminUrl,
+                _ => options.AdminUrl,
+            };
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"{target.TrimEnd('/')}/api/internal/host-window/kick")
+            {
+                Content = JsonContent.Create(new { playerName = body.PlayerName }),
+            };
+            if (options.HostSetupToken.Length > 0)
+            {
+                req.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
+            }
+
+            using var resp = await http.SendAsync(req, ctx.RequestAborted).ConfigureAwait(false);
+            var text = await resp.Content.ReadAsStringAsync(ctx.RequestAborted).ConfigureAwait(false);
+            return Results.Content(text, "application/json", statusCode: (int)resp.StatusCode);
+        });
+
+        app.MapPost("/api/control/host-window/maintenance", async (HttpContext ctx, HostWindowToggleDto body) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            foreach (var target in new[] { options.AdminUrl, options.SeasonNineAdminUrl, options.ArenaAdminUrl })
+            {
+                try
+                {
+                    using var req = new HttpRequestMessage(HttpMethod.Post, $"{target.TrimEnd('/')}/api/internal/host-window/maintenance")
+                    {
+                        Content = JsonContent.Create(new { enabled = body.Enabled }),
+                    };
+                    if (options.HostSetupToken.Length > 0)
+                    {
+                        req.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
+                    }
+
+                    using var _ = await http.SendAsync(req, ctx.RequestAborted).ConfigureAwait(false);
+                }
+                catch
+                {
+                }
+            }
+
+            return Results.Ok(new { ok = true, enabled = body.Enabled });
+        });
+
+        app.MapPost("/api/control/host-window/weekend-boost", async (HttpContext ctx, HostWindowToggleDto body) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            foreach (var target in new[] { options.AdminUrl, options.SeasonNineAdminUrl, options.ArenaAdminUrl })
+            {
+                try
+                {
+                    using var req = new HttpRequestMessage(HttpMethod.Post, $"{target.TrimEnd('/')}/api/internal/host-window/weekend-boost")
+                    {
+                        Content = JsonContent.Create(new { enabled = body.Enabled }),
+                    };
+                    if (options.HostSetupToken.Length > 0)
+                    {
+                        req.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
+                    }
+
+                    using var _ = await http.SendAsync(req, ctx.RequestAborted).ConfigureAwait(false);
+                }
+                catch
+                {
+                }
+            }
+
+            return Results.Ok(new { ok = true, enabled = body.Enabled });
+        });
+
+        app.MapPost("/api/control/host-window/restart-countdown", (HttpContext ctx, HostWindowCountdownDto body) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            if (launcher is null)
+            {
+                return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
+            }
+
+            var minutes = body.Minutes is 5 or 10 or 30 ? body.Minutes : 5;
+            HostRestartCountdown.Start(
+                minutes,
+                async (minLeft, token) =>
+                {
+                    var text = minLeft == 0
+                        ? "Server restarting now! / Máy chủ đang khởi động lại ngay!"
+                        : $"Server restarting in {minLeft} min. / Máy chủ sẽ khởi động lại sau {minLeft} phút.";
+                    foreach (var target in new[] { options.AdminUrl, options.SeasonNineAdminUrl, options.ArenaAdminUrl })
+                    {
+                        try
+                        {
+                            using var req = new HttpRequestMessage(HttpMethod.Post, $"{target.TrimEnd('/')}/api/internal/host-window/message")
+                            {
+                                Content = JsonContent.Create(new { message = text }),
+                            };
+                            if (options.HostSetupToken.Length > 0)
+                            {
+                                req.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
+                            }
+
+                            using var _ = await http.SendAsync(req, token).ConfigureAwait(false);
+                        }
+                        catch
+                        {
+                        }
+                    }
+                },
+                token => launcher.RestartGameAsync(token));
+
+            return Results.Ok(new { ok = true, minutes });
+        });
+
+        app.MapPost("/api/control/host-window/restart-countdown/cancel", (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            HostRestartCountdown.Cancel();
+            return Results.Ok(new { ok = true });
+        });
+
+        app.MapPost("/api/control/host-window/test-outside", async (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            var hostSettings = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? HostSettingsStore.TryLoad(options.SettingsFilePath)
+                : null;
+            var addr = hostSettings?.GameAddress?.Trim();
+            if (string.IsNullOrWhiteSpace(addr) || addr.Equals("public", StringComparison.OrdinalIgnoreCase))
+            {
+                return Results.Ok(new
+                {
+                    reachable = false,
+                    en = "No public address is set. Players on your home Wi-Fi or Tailscale can join, or set your public IP/domain in Host Settings and forward TCP ports " + options.WebPort + " and " + options.ConnectServerPort + " on your router.",
+                    vi = "Chưa đặt địa chỉ công khai. Người chơi trong Wi-Fi nhà hoặc Tailscale có thể vào ngay, hoặc hãy đặt IP/tên miền công khai trong Cài đặt và mở cổng TCP " + options.WebPort + ", " + options.ConnectServerPort + " trên router.",
+                });
+            }
+
+            var webOk = await ProbeTcpAsync(addr, options.WebPort, ctx.RequestAborted).ConfigureAwait(false);
+            var csOk = await ProbeTcpAsync(addr, options.ConnectServerPort, ctx.RequestAborted).ConfigureAwait(false);
+            var reachable = webOk && csOk;
+            return Results.Ok(new
+            {
+                reachable,
+                en = reachable
+                    ? $"Outside players can join at {addr}:{options.WebPort} (game port {options.ConnectServerPort} is open)."
+                    : $"Outside players cannot reach {addr} yet (web {options.WebPort}: {(webOk ? "open" : "closed")}, game {options.ConnectServerPort}: {(csOk ? "open" : "closed")}). Forward those TCP ports on your router and allow them in Windows Firewall.",
+                vi = reachable
+                    ? $"Người chơi bên ngoài có thể vào qua {addr}:{options.WebPort} (cổng game {options.ConnectServerPort} đang mở)."
+                    : $"Người chơi bên ngoài chưa kết nối được tới {addr} (web {options.WebPort}: {(webOk ? "mở" : "đóng")}, game {options.ConnectServerPort}: {(csOk ? "mở" : "đóng")}). Hãy mở chuyển tiếp các cổng TCP này trên router và cho phép qua Windows Firewall.",
+            });
         });
 
         app.MapPost("/api/control/stop", async (HttpContext ctx) =>
