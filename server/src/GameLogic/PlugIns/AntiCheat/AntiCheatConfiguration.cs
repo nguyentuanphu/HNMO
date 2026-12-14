@@ -74,4 +74,19 @@ public sealed class AntiCheatConfiguration
     /// <summary>Gets or sets maximum recent audit entries kept in storage.</summary>
     [Range(50, 5000)]
     public int MaxAuditEntries { get; set; } = 500;
+
+    /// <summary>Gets or sets a value indicating whether bot-like robotic attack cadence is flagged (log-only, never disconnects).</summary>
+    public bool DetectBotLikePlay { get; set; } = true;
+
+    /// <summary>Gets or sets the number of consecutive attack intervals evaluated for robotic cadence.</summary>
+    [Range(4, 100)]
+    public int BotLikeSampleWindow { get; set; } = 12;
+
+    /// <summary>Gets or sets the maximum min-to-max spread in milliseconds across <see cref="BotLikeSampleWindow"/> attacks to flag as bot-like.</summary>
+    [Range(0, 100)]
+    public double BotLikeMaxJitterMs { get; set; } = 5.0;
+
+    /// <summary>Gets or sets the cooldown in minutes between bot-like play flags for the same player session.</summary>
+    [Range(1, 1440)]
+    public int BotLikeCooldownMinutes { get; set; } = 10;
 }

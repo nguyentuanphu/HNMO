@@ -16,7 +16,7 @@ using Microsoft.Extensions.Logging;
 /// <summary>
 /// A player that is playing through a remote connection.
 /// </summary>
-public class RemotePlayer : Player, IClientVersionProvider, IHasIpAddress
+public class RemotePlayer : Player, IClientVersionProvider, IHasIpAddress, IHasClientMachineId
 {
     private readonly byte[] _packetBuffer = new byte[0xFF];
 
@@ -38,6 +38,7 @@ public class RemotePlayer : Player, IClientVersionProvider, IHasIpAddress
         this._ipAddress = connection.EndPoint is System.Net.IPEndPoint ipEndPoint
             ? (ipEndPoint.Address.IsIPv4MappedToIPv6 ? ipEndPoint.Address.MapToIPv4() : ipEndPoint.Address).ToString()
             : null;
+        this.ClientMachineId = (connection as IHasClientMachineId)?.ClientMachineId;
         this.MainPacketHandler = new MainPacketHandlerPlugInContainer(this, gameContext.PlugInManager, gameContext.LoggerFactory);
         this.MainPacketHandler.Initialize();
         this.Connection!.PacketReceived += this.PacketReceivedAsync;
@@ -49,6 +50,9 @@ public class RemotePlayer : Player, IClientVersionProvider, IHasIpAddress
 
     /// <inheritdoc />
     public string? IpAddress => this._ipAddress;
+
+    /// <inheritdoc />
+    public string? ClientMachineId { get; set; }
 
     /// <summary>
     /// Gets the game server context.
