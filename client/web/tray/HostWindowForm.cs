@@ -105,7 +105,7 @@ internal sealed class HostWindowForm : Form
         var topBar = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 60,
+            Height = 68,
             BackColor = Color.FromArgb(30, 41, 59),
             Padding = new Padding(16, 10, 16, 10),
         };
@@ -119,25 +119,42 @@ internal sealed class HostWindowForm : Form
         this._serverTitleLabel = new Label
         {
             Location = new Point(38, 10),
-            Size = new Size(340, 22),
+            Size = new Size(360, 24),
             Font = new Font("Segoe UI", 11f, FontStyle.Bold),
             ForeColor = Color.White,
             Text = "HNMO",
         };
         this._metaLabel = new Label
         {
-            Location = new Point(38, 33),
-            Size = new Size(560, 18),
+            Location = new Point(38, 36),
+            Size = new Size(560, 22),
             ForeColor = Color.FromArgb(148, 163, 184),
             Text = this.T("Starting…", "Đang khởi động…"),
         };
+
+        var topActions = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Right,
+            Width = 270,
+            FlowDirection = FlowDirection.RightToLeft,
+            Padding = new Padding(0, 6, 0, 0),
+        };
+        this._webGameBtn = new Button
+        {
+            Text = this.T("Web game", "Web game"),
+            Size = new Size(118, 34),
+            BackColor = Color.FromArgb(51, 65, 85),
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat,
+            Margin = new Padding(8, 0, 0, 0),
+        };
+        this._webGameBtn.FlatAppearance.BorderSize = 0;
+        this._webGameBtn.Click += (_, _) => this._tray.OpenGame();
 
         this._adminBtn = new Button
         {
             Text = this.T("Admin panel", "Admin panel"),
             Size = new Size(130, 34),
-            Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(this.ClientSize.Width - 280, 13),
             BackColor = Color.FromArgb(37, 99, 235),
             ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat,
@@ -145,20 +162,8 @@ internal sealed class HostWindowForm : Form
         this._adminBtn.FlatAppearance.BorderSize = 0;
         this._adminBtn.Click += (_, _) => this._tray.OpenAdminPanel();
 
-        this._webGameBtn = new Button
-        {
-            Text = this.T("Web game", "Web game"),
-            Size = new Size(120, 34),
-            Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(this.ClientSize.Width - 140, 13),
-            BackColor = Color.FromArgb(51, 65, 85),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-        };
-        this._webGameBtn.FlatAppearance.BorderSize = 0;
-        this._webGameBtn.Click += (_, _) => this._tray.OpenGame();
-
-        topBar.Controls.AddRange([this._dotPanel, this._serverTitleLabel, this._metaLabel, this._adminBtn, this._webGameBtn]);
+        topActions.Controls.AddRange([this._webGameBtn, this._adminBtn]);
+        topBar.Controls.AddRange([this._dotPanel, this._serverTitleLabel, this._metaLabel, topActions]);
 
         // Left navigation menu
         this._navPanel = new Panel
@@ -428,7 +433,7 @@ internal sealed class HostWindowForm : Form
     private (Panel Card, Label Value) BuildKpiCard(string title)
     {
         var card = new Panel { Width = 220, Height = 82, BackColor = Color.FromArgb(30, 41, 59), Margin = new Padding(0, 0, 12, 8), Padding = new Padding(12) };
-        var lbl = new Label { Dock = DockStyle.Top, Height = 20, Text = title, ForeColor = Color.FromArgb(148, 163, 184) };
+        var lbl = new Label { Dock = DockStyle.Top, Height = 24, Text = title, ForeColor = Color.FromArgb(148, 163, 184) };
         var val = new Label { Dock = DockStyle.Fill, Text = "—", Font = new Font("Segoe UI", 16f, FontStyle.Bold), ForeColor = Color.White };
         card.Controls.Add(val);
         card.Controls.Add(lbl);
@@ -476,7 +481,7 @@ internal sealed class HostWindowForm : Form
         var info = new Label { Location = new Point(10, 11), Size = new Size(490, 20), Text = $"{name}  ·  {season.ToUpperInvariant()}  ·  {map}  ·  —" };
         var msgBtn = new Button
         {
-            Text = "✉ " + this.T("Message", "Nhắn"),
+            Text = this.T("Message", "Nhắn"),
             Location = new Point(510, 6),
             Size = new Size(110, 30),
             BackColor = Color.FromArgb(51, 65, 85),
@@ -550,7 +555,7 @@ internal sealed class HostWindowForm : Form
     {
         var card = new Panel { Width = 250, Height = 140, BackColor = Color.FromArgb(30, 41, 59), Margin = new Padding(0, 0, 12, 8), Padding = new Padding(10) };
         var title = new Label { Location = new Point(10, 10), Size = new Size(225, 22), Text = name, Font = new Font(this.Font, FontStyle.Bold), ForeColor = Color.White };
-        var sub = new Label { Location = new Point(10, 34), Size = new Size(225, 20), Text = stateDisplay, ForeColor = Color.FromArgb(148, 163, 184) };
+        var sub = new Label { Location = new Point(10, 34), Size = new Size(225, 24), Text = stateDisplay, ForeColor = Color.FromArgb(148, 163, 184) };
         var btnRestart = this.MakeBtn(this.T("Restart", "Khởi động lại"), async () => await this._tray.PostJsonAsync($"/api/control/realms/{season}/restart", new { }).ConfigureAwait(true));
         btnRestart.Location = new Point(10, 64);
         btnRestart.Size = new Size(105, 28);
