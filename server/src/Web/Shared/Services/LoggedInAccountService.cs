@@ -50,12 +50,14 @@ public class LoggedInAccountService : IDataService<LoggedInAccount>, ISupportDat
     /// Sets the account offline.
     /// </summary>
     /// <param name="account">The account.</param>
-    public async Task SetAccountOfflineAsync(LoggedInAccount account)
+    /// <param name="reason">Optional disconnect reason shown to the player.</param>
+    /// <param name="blockMinutes">Optional temporary login block duration in minutes.</param>
+    public async Task SetAccountOfflineAsync(LoggedInAccount account, string? reason = null, int blockMinutes = 0)
     {
         await this._executor.ExecuteAsync(
             AdminRoles.Operator,
             "players_set_offline",
-            new { account.LoginName, account.Server },
+            new { account.LoginName, account.Server, reason, blockMinutes },
             async _ =>
             {
                 // The session is disconnected first: it saves and only then logs off at the login server. Logging off
@@ -63,7 +65,7 @@ public class LoggedInAccountService : IDataService<LoggedInAccount>, ISupportDat
                 // copies saved over each other. Only an entry which no session owns anymore is logged off here.
                 var server = this._serverProvider.Servers.OfType<IGameServer>().FirstOrDefault(s => s.Id == account.Server);
                 var disconnected = server is IGameServer gameServer
-                    && await gameServer.DisconnectAccountAsync(account.LoginName).ConfigureAwait(false);
+                    && await gameServer.DisconnectAccountAsync(account.LoginName, reason, blockMinutes).ConfigureAwait(false);
                 if (!disconnected)
                 {
                     await this._loginServer.LogOffAsync(account.LoginName, account.Server).ConfigureAwait(false);

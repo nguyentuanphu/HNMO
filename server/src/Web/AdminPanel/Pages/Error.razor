@@ -1,18 +1,19 @@
 ﻿@using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
 @page "/error"
 @attribute [AllowAnonymous]
+@using System.Globalization
 @using HNMO.Web.AdminPanel.Properties
 
-<PageTitle>@Resources.Error</PageTitle>
-<h1 class="text-danger">@Resources.Error.</h1>
+<PageTitle>HNMO: @Resources.Error</PageTitle>
+<h1 class="text-danger">@Resources.Error</h1>
 <PageHelp Text="@HelpResources.PageHelpTextError" />
 
-<h2 class="text-danger">@Resources.AnErrorOccurredWhileProcessingYourRequest.</h2>
+<div class="alert alert-danger mt-3" role="alert">
+    <p class="mb-2">@L("Something went wrong while processing your request. Please try again, and check Server logs if the problem continues.", "Đã xảy ra sự cố khi xử lý yêu cầu. Vui lòng thử lại và xem Nhật ký máy chủ nếu lỗi vẫn tiếp diễn.")</p>
+    <a class="btn btn-sm btn-outline-danger" href="logs">@L("See Server logs", "Xem Nhật ký máy chủ")</a>
+</div>
 
-<h3>@Resources.DevelopmentMode</h3>
-<p>
-    @Resources.SwappingToDevForMoreInformation
-</p>
-<p>
-    @Resources.DevelopmentEnvironmentWarning
-</p>
+@code {
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+}

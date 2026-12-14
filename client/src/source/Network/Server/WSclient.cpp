@@ -13984,6 +13984,21 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         {
             GameLogic::Commands::Catalog().AddFromPacket(ReceiveBuffer, Size);
         }
+        else if (subcode == 0x2B)
+        {
+            // HnmoKickNotice: host/admin disconnected this player; suppress auto-reconnect.
+            ReconnectManager::Instance().ClearSession();
+            extern std::wstring g_strSelectedML;
+            const bool isVi = (g_strSelectedML == L"Vie" || g_strSelectedML == L"VIE" || g_strSelectedML == L"vi");
+            const wchar_t* msg = isVi
+                ? L"Bạn đã bị chủ máy chủ ngắt kết nối."
+                : L"You were disconnected by the host.";
+            if (g_pChatListBox)
+            {
+                g_pChatListBox->AddText(L"", msg, SEASON3B::TYPE_ERROR_MESSAGE);
+            }
+            g_ConsoleDebug->Write(MCD_RECEIVE, L"%ls", msg);
+        }
         else if (!bIsC1C3 &&
                  GameLogic::SeasonNine::Features::ClassifyF5(ReceiveBuffer, static_cast<std::size_t>(Size)) !=
                      GameLogic::SeasonNine::Features::F5Packet::SkillCooldowns &&

@@ -95,7 +95,7 @@ public static class AdminNavCatalog
             "Events & rewards",
             "Sự kiện & phần thưởng",
             [
-                new("timetable", "events", "oi-calendar", "Timetable", "Lịch sự kiện", "Configure H event calendar, invasions, and alerts in Sydney time.", "Cấu hình lịch sự kiện phím H và xâm lăng theo giờ Sydney.", "event-alerts", "s6-events", "world-bosses-rankings"),
+                new("timetable", "events", "oi-calendar", "Timetable", "Lịch sự kiện", "Configure the event calendar (H), invasions, and alerts in Sydney time.", "Cấu hình lịch sự kiện (phím H) và xâm lăng theo giờ Sydney.", "event-alerts", "s6-events", "world-bosses-rankings"),
                 new("event-alerts", "events", "oi-bell", "Event Alerts", "Thông báo sự kiện", "Manage Web Push VAPID notifications and Discord event posts.", "Quản lý thông báo đẩy Web Push và Discord cho sự kiện.", "timetable", "discord", "world-bosses-rankings"),
                 new("server-announcements", "events", "oi-bullhorn", "Server announcements", "Thông báo máy chủ", "Messages shown in game to every player in turn, on a schedule.", "Thông báo hiện lần lượt trong game cho mọi người chơi theo chu kỳ.", "news", "event-alerts", "timetable"),
                 new("castle-siege", "events", "oi-shield", "Castle Siege", "Công Thành Chiến", "Schedule Castle Siege stages, guilds, and siege rewards.", "Lịch trình Công Thành Chiến, bang đăng ký và thưởng.", "guilds-levels-ladder", "s6-events", "timetable"),

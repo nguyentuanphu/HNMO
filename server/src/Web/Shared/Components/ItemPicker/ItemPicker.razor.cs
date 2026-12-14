@@ -15,6 +15,7 @@ public partial class ItemPicker
 {
     private readonly string _id = "item-picker-" + Guid.NewGuid().ToString("N");
     private readonly HashSet<ItemDefinition> _selected = new();
+    private HashSet<string> _duplicateNames = new(StringComparer.OrdinalIgnoreCase);
     private List<ItemDefinition> _matches = new();
 
     /// <summary>Gets or sets a value indicating whether shop stock and grid dragging controls are available; disable for gift selection.</summary>
@@ -67,7 +68,36 @@ public partial class ItemPicker
             this.Filter.OnlyMissing = false;
         }
 
+        this._duplicateNames = this.Definitions
+            .Select(d => d.Name.ValueInNeutralLanguage)
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .GroupBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1)
+            .Select(g => g.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         this._matches = this.Filter.Apply(this.Definitions, this.Stocked);
+    }
+
+    private string? DisambiguationHint(ItemDefinition entry)
+    {
+        if (!this._duplicateNames.Contains(entry.Name.ValueInNeutralLanguage))
+        {
+            return null;
+        }
+
+        var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        if (entry.Group is >= 7 and <= 11 && entry.Number is >= 62 and <= 72)
+        {
+            return isVi ? "May mắn" : "Lucky";
+        }
+
+        var setName = entry.PossibleItemSetGroups.FirstOrDefault()?.Name.GetTranslation(CultureInfo.CurrentUICulture);
+        if (!string.IsNullOrWhiteSpace(setName))
+        {
+            return setName;
+        }
+
+        return $"{entry.Group}:{entry.Number} · Lv {ItemCatalogueFilter.RequiredLevel(entry)}";
     }
 
     private static string GroupName(int group) => Resources.ResourceManager.GetString("ItemPickerGroup" + group.ToString(CultureInfo.InvariantCulture), CultureInfo.CurrentUICulture) ?? group.ToString(CultureInfo.InvariantCulture);

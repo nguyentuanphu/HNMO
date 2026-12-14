@@ -1,5 +1,6 @@
 ﻿@using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
 @page "/logged-in"
+@using System.Globalization
 @using HNMO.DataModel
 @using HNMO.DataModel.Entities
 @using HNMO.Network.Analyzer
@@ -70,7 +71,7 @@
           <td><GuildLink GuildId="@item.GuildId" GuildName="@item.GuildName" EmptyText="@Resources.EmptyValue" /></td>
           <td><PartyBadge PartyMaster="@item.PartyMaster" PartySize="@item.PartySize" /></td>
           <td>
-            <button title="@HelpResources.PageHelpHintStop" class="btn btn-warning btn-sm" type="button" @onclick="() => this.SetAccountOfflineAsync(item)">
+            <button title="@HelpResources.PageHelpHintStop" class="btn btn-warning btn-sm" type="button" @onclick="() => this.PromptDisconnect(item)">
               <span class="oi oi-bolt" aria-hidden="true" /> @Resources.Disconnect
             </button>
             @if (this.IsNetworkAnalyzerAvailable)
@@ -82,7 +83,37 @@
             }
           </td>
         </ItemTemplate>
+        <EmptyTemplate>
+          <td colspan="6" class="text-center text-muted py-3">@L("No players online.", "Không có người chơi nào đang trực tuyến.")</td>
+        </EmptyTemplate>
       </DataTable>
+
+      @if (this._pendingDisconnect is not null)
+      {
+        <div id="disconnect-confirm-card" class="card border-warning mt-3" role="dialog" aria-labelledby="disconnect-confirm-title">
+          <div class="card-header py-2 bg-warning-subtle">
+            <strong id="disconnect-confirm-title">@L($"Disconnect {this._pendingDisconnect.LoginName}?", $"Ngắt kết nối {this._pendingDisconnect.LoginName}?")</strong>
+          </div>
+          <div class="card-body">
+            <div class="mb-2">
+              <label class="form-label form-label-sm" for="disconnect-reason">@L("Reason (optional)", "Lý do (tùy chọn)")</label>
+              <input id="disconnect-reason" class="form-control form-control-sm" maxlength="200" @bind="this._disconnectReason" placeholder="@L("Shown to the player", "Hiển thị cho người chơi")" />
+            </div>
+            <div class="form-check mb-3">
+              <input id="disconnect-block-5m" class="form-check-input" type="checkbox" @bind="this._blockFiveMinutes" />
+              <label class="form-check-label small" for="disconnect-block-5m">@L("Block login for 5 minutes", "Chặn đăng nhập trong 5 phút")</label>
+            </div>
+            <div class="d-flex gap-2">
+              <button id="disconnect-confirm-btn" type="button" class="btn btn-warning btn-sm" disabled="@this._disconnectBusy" @onclick="this.ConfirmDisconnectAsync">
+                @Resources.Disconnect
+              </button>
+              <button id="disconnect-cancel-btn" type="button" class="btn btn-secondary btn-sm" disabled="@this._disconnectBusy" @onclick="this.CancelDisconnect">
+                @L("Cancel", "Hủy")
+              </button>
+            </div>
+          </div>
+        </div>
+      }
     </div>
   }
   else if (this._activeTab == Tab.Offlevel)
@@ -154,15 +185,53 @@
         await this.OfflineService.StopOfflinePlayerAsync(account).ConfigureAwait(true);
     }
 
-    private async Task SetAccountOfflineAsync(LoggedInAccount account)
+    private LoggedInAccount? _pendingDisconnect;
+    private string _disconnectReason = string.Empty;
+    private bool _blockFiveMinutes;
+    private bool _disconnectBusy;
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private void PromptDisconnect(LoggedInAccount account)
     {
+        this._pendingDisconnect = account;
+        this._disconnectReason = string.Empty;
+        this._blockFiveMinutes = false;
+    }
+
+    private void CancelDisconnect()
+    {
+        this._pendingDisconnect = null;
+        this._disconnectReason = string.Empty;
+        this._blockFiveMinutes = false;
+    }
+
+    private async Task ConfirmDisconnectAsync()
+    {
+        if (this._pendingDisconnect is null || this._disconnectBusy)
+        {
+            return;
+        }
+
+        var target = this._pendingDisconnect;
+        this._disconnectBusy = true;
         try
         {
-            await this.AccountService.SetAccountOfflineAsync(account).ConfigureAwait(true);
+            var blockMinutes = this._blockFiveMinutes ? 5 : 0;
+            await this.AccountService.SetAccountOfflineAsync(target, this._disconnectReason, blockMinutes).ConfigureAwait(true);
+            this._pendingDisconnect = null;
+            this._disconnectReason = string.Empty;
+            this._blockFiveMinutes = false;
+            this.ToastService.ShowSuccess(L($"Disconnected {target.LoginName}.", $"Đã ngắt kết nối {target.LoginName}."));
         }
         catch (AdminOperationException ex)
         {
             this.ToastService.ShowError(ex.Message);
+        }
+        finally
+        {
+            this._disconnectBusy = false;
         }
     }
 

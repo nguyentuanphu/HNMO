@@ -6,6 +6,7 @@ namespace HNMO.GameServer;
 
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using System.Threading;
 using HNMO.DataModel;
 using HNMO.DataModel.Configuration;
@@ -14,6 +15,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Discord;
 using HNMO.GameLogic.ItemFormulas;
+using HNMO.GameLogic.PlugIns.Moderation;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Guild;
@@ -23,6 +25,7 @@ using HNMO.GameServer.RemoteView;
 using HNMO.Interfaces;
 using HNMO.Network.Analyzer;
 using HNMO.Network.Analyzer.Archive;
+using HNMO.Network.Packets.ServerToClient;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using Microsoft.Extensions.Logging;
@@ -347,11 +350,24 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
     }
 
     /// <inheritdoc />
-    public async ValueTask<bool> DisconnectAccountAsync(string accountName)
+    public ValueTask<bool> DisconnectAccountAsync(string accountName) =>
+        this.DisconnectAccountAsync(accountName, null, 0);
+
+    /// <inheritdoc />
+    public async ValueTask<bool> DisconnectAccountAsync(string accountName, string? reason, int blockMinutes = 0)
     {
+        var trimmedReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        var reasonEn = trimmedReason is null ? "You were disconnected by the host." : $"You were disconnected by the host: {trimmedReason}";
+        var reasonVi = trimmedReason is null ? "Bạn đã bị chủ máy chủ ngắt kết nối." : $"Bạn đã bị chủ máy chủ ngắt kết nối: {trimmedReason}";
+
         if (this._gameContext.OfflinePlayerManager.IsActive(accountName))
         {
             await this._gameContext.OfflinePlayerManager.StopAsync(accountName).ConfigureAwait(false);
+            if (blockMinutes > 0)
+            {
+                BanManagerService.Default.Issue(BanTargetKind.AccountBan, accountName, reasonEn, reasonVi, "Host", DateTime.UtcNow, DateTime.UtcNow.AddMinutes(blockMinutes));
+            }
+
             return true;
         }
 
@@ -359,7 +375,18 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
         var player = players.FirstOrDefault(p => string.Equals(p.Account?.LoginName, accountName, StringComparison.OrdinalIgnoreCase));
         if (player != null)
         {
+            if (player is RemotePlayer { Connection: { Connected: true } connection })
+            {
+                var payload = JsonSerializer.Serialize(new { reasonEn, reasonVi, blockMinutes });
+                await connection.SendHnmoKickNoticeAsync(payload).ConfigureAwait(false);
+            }
+
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.DisconnectedByAdmin)).ConfigureAwait(false);
+            if (blockMinutes > 0)
+            {
+                BanManagerService.Default.Issue(BanTargetKind.AccountBan, accountName, reasonEn, reasonVi, "Host", DateTime.UtcNow, DateTime.UtcNow.AddMinutes(blockMinutes));
+            }
+
             await player.DisconnectAsync().ConfigureAwait(false);
             return true;
         }
