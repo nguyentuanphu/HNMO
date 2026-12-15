@@ -1152,8 +1152,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     /// <returns>The settings.</returns>
     internal static string DatabaseStartSettings(int port, string databaseDirectory, int? maxConnections)
     {
-        // Only reachable from this computer.
-        var settings = $"-p {port} -c listen_addresses=127.0.0.1";
+        // Only reachable from this computer. Enable prepared transactions so Season 9 / Arena two-phase shared-coin
+        // coordination works on new and existing save folders without editing postgresql.conf.
+        var settings = $"-p {port} -c listen_addresses=127.0.0.1 {DatabaseConnectionLimits.PreparedTransactionsStartSettings}";
         if (maxConnections is { } limit)
         {
             // Up to three server programs (Season 6.3, Season 9, the Arena) share this database server; their pools

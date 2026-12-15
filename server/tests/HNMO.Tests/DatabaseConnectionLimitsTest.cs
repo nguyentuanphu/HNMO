@@ -218,6 +218,16 @@ public class DatabaseConnectionLimitsTest
         Assert.That(hostSet.MaxPoolSize, Is.EqualTo(44));
     }
 
+    /// <summary>The launcher enables prepared transactions so Season 9 and Arena can coordinate shared-coin saves.</summary>
+    [Test]
+    public void TheDatabasePreparedTransactionsSettingIsEnabled()
+    {
+        Assert.That(DatabaseConnectionLimits.ServerMaxPreparedTransactions, Is.EqualTo(64));
+        Assert.That(DatabaseConnectionLimits.PreparedTransactionsStartSettings, Is.EqualTo("-c max_prepared_transactions=64"));
+        Assert.That(DatabaseConnectionLimits.PreparedTransactionsSettingsFor(0), Is.EqualTo("-c max_prepared_transactions=0").And.Not.EqualTo(DatabaseConnectionLimits.PreparedTransactionsStartSettings));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DatabaseConnectionLimits.PreparedTransactionsSettingsFor(-1));
+    }
+
     /// <summary>The distinct pools (connection strings) a program of the season opens with the shipped settings.</summary>
     private static IReadOnlyList<string> ProgramPools(string season)
     {

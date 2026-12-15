@@ -27,6 +27,12 @@ public static class DatabaseConnectionLimits
     public const int DefaultServerMaxConnections = 100;
 
     /// <summary>
+    /// The <c>max_prepared_transactions</c> the launcher starts the folder's PostgreSQL with, so Season 9 and Arena
+    /// can coordinate shared-coin updates with the Season 6.3 database via two-phase commit (<c>PREPARE TRANSACTION</c>).
+    /// </summary>
+    public const int ServerMaxPreparedTransactions = 64;
+
+    /// <summary>
     /// The environment variable through which the launcher tells the server programs the <c>max_connections</c> their
     /// PostgreSQL runs with; the pools are made smaller to fit when it is below <see cref="ServerMaxConnections"/>.
     /// </summary>
@@ -100,6 +106,12 @@ public static class DatabaseConnectionLimits
     public static string ServerStartSettings => StartSettingsFor(ServerMaxConnections);
 
     /// <summary>
+    /// Gets the arguments of <c>pg_ctl start -o</c> which enable prepared transactions
+    /// (<c>max_prepared_transactions</c>).
+    /// </summary>
+    public static string PreparedTransactionsStartSettings => PreparedTransactionsSettingsFor(ServerMaxPreparedTransactions);
+
+    /// <summary>
     /// Gets or sets the <c>max_connections</c> the server program read from its PostgreSQL itself at its start
     /// (<c>SHOW max_connections</c>), when the launcher passed none; <c>null</c> if not read.
     /// </summary>
@@ -124,6 +136,15 @@ public static class DatabaseConnectionLimits
     /// <param name="maxConnections">The <c>max_connections</c>.</param>
     /// <returns>The arguments.</returns>
     public static string StartSettingsFor(int maxConnections) => $"-c max_connections={maxConnections.ToString(CultureInfo.InvariantCulture)}";
+
+    /// <summary>The arguments of <c>pg_ctl start -o</c> which set <c>max_prepared_transactions</c>.</summary>
+    /// <param name="maxPreparedTransactions">The <c>max_prepared_transactions</c> limit.</param>
+    /// <returns>The arguments.</returns>
+    public static string PreparedTransactionsSettingsFor(int maxPreparedTransactions)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(maxPreparedTransactions);
+        return $"-c max_prepared_transactions={maxPreparedTransactions.ToString(CultureInfo.InvariantCulture)}";
+    }
 
     /// <summary>Reads a <c>max_connections</c> value as the launcher passes it.</summary>
     /// <param name="value">The value.</param>
