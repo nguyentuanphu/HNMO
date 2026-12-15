@@ -242,8 +242,12 @@ public class C4LauncherTests
                 }
             }
 
-            var zipPath = Path.Combine(tmpDir, "existing.zip");
-            File.WriteAllText(zipPath, "ORIGINAL-REPORT");
+            var existingPath = Path.Combine(tmpDir, "existing.zip");
+            File.WriteAllText(existingPath, "ORIGINAL-REPORT");
+            Assert.Throws<IOException>(() => ProblemReporter.CreateReport(tmpDir, existingPath));
+            Assert.That(File.ReadAllText(existingPath), Is.EqualTo("ORIGINAL-REPORT"));
+
+            var zipPath = Path.Combine(tmpDir, "report.zip");
 
             // Locked config.ini must not fail report creation or leave partial temp files.
             using (new FileStream(Path.Combine(tmpDir, "config.ini"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
@@ -282,6 +286,65 @@ public class C4LauncherTests
 
             // No leftover .tmp files in tmpDir.
             Assert.That(Directory.GetFiles(tmpDir, "*.tmp"), Is.Empty);
+        }
+        finally
+        {
+            Directory.Delete(tmpDir, recursive: true);
+        }
+    }
+
+    [Test]
+    public void ProblemReporter_SkipsOverlongLinesCapsOversizedServerJsonAndOmitsEmptyLogEntry()
+    {
+        var tmpDir = Path.Combine(Path.GetTempPath(), $"hnmo_report_r2_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tmpDir);
+        try
+        {
+            File.WriteAllText(Path.Combine(tmpDir, ClientHostUpdater.VersionFileName), "1.0.9");
+            // Oversized hnmo-server.json (> 256 KiB) must be ignored cleanly.
+            File.WriteAllText(
+                Path.Combine(tmpDir, "hnmo-server.json"),
+                "{\"DisplayName\":\"Big\",\"Season\":\"s9\",\"pad\":\"" + new string('x', ProblemReporter.MaxConfigReadBytes + 1024) + "\"}");
+
+            // Over-long line in config.ini must be skipped, while subsequent valid lines are still read.
+            File.WriteAllText(
+                Path.Combine(tmpDir, "config.ini"),
+                "; " + new string('Z', ProblemReporter.MaxLineLength + 500) + "\n[Ui]\nLocale=en\n");
+
+            // Empty / sensitive-only / overlong-only log must NOT produce an empty HNMO-error.log entry in the zip.
+            File.WriteAllText(
+                Path.Combine(tmpDir, "HNMO-error.log"),
+                new string('L', ProblemReporter.MaxLineLength + 500) + "\npassword=secret\n");
+
+            var noLogZip = Path.Combine(tmpDir, "no-log.zip");
+            var noLogResult = ProblemReporter.CreateReport(tmpDir, noLogZip);
+            using (var archive = ZipFile.OpenRead(noLogZip))
+            {
+                Assert.That(archive.GetEntry("HNMO-error.log"), Is.Null);
+                Assert.That(noLogResult.IncludedEntries, Is.EqualTo(archive.Entries.Select(e => e.FullName).ToArray()));
+
+                using var cfgReader = new StreamReader(archive.GetEntry("safe-config.json")!.Open(), Encoding.UTF8);
+                var cfg = cfgReader.ReadToEnd();
+                Assert.That(cfg, Does.Contain("\"language\": \"en\""));
+                Assert.That(cfg, Does.Not.Contain("Big"));
+            }
+
+            // Over-long log line followed by a valid line skips only the over-long line.
+            File.WriteAllText(
+                Path.Combine(tmpDir, "HNMO-error.log"),
+                new string('L', ProblemReporter.MaxLineLength + 500) + "\nkept line after overlong\n");
+            var withLogZip = Path.Combine(tmpDir, "with-log.zip");
+            var withLogResult = ProblemReporter.CreateReport(tmpDir, withLogZip);
+            using (var archive = ZipFile.OpenRead(withLogZip))
+            {
+                var logEntry = archive.GetEntry("HNMO-error.log");
+                Assert.That(logEntry, Is.Not.Null);
+                Assert.That(withLogResult.IncludedEntries, Is.EqualTo(archive.Entries.Select(e => e.FullName).ToArray()));
+                using var sr = new StreamReader(logEntry!.Open(), Encoding.UTF8);
+                var text = sr.ReadToEnd();
+                Assert.That(text, Does.Contain("kept line after overlong"));
+                Assert.That(text, Does.Not.Contain("LLLLLLLL"));
+            }
         }
         finally
         {

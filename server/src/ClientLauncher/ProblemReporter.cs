@@ -34,6 +34,15 @@ public static class ProblemReporter
     /// <summary>Maximum total report zip size (5 MiB).</summary>
     public const int MaxReportBytes = 5 * 1024 * 1024;
 
+    /// <summary>Maximum characters read for a single line in log or config files.</summary>
+    public const int MaxLineLength = 8 * 1024;
+
+    /// <summary>Maximum characters read from the client log file.</summary>
+    public const int MaxLogReadChars = 8 * 1024 * 1024;
+
+    /// <summary>Maximum bytes/characters read from config.ini or hnmo-server.json.</summary>
+    public const int MaxConfigReadBytes = 256 * 1024;
+
     private static readonly Regex SensitiveLogWordRegex = new(
         @"(?<![a-zA-Z0-9])(?:login|password|token|key|cookie)(?![a-zA-Z0-9])",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -49,19 +58,21 @@ public static class ProblemReporter
     /// </summary>
     public static ProblemReportResult CreateReport(string clientDir, string? outputZipPath = null)
     {
-        var targetZip = ResolveTargetZipPath(clientDir, outputZipPath);
-        var parent = Path.GetDirectoryName(targetZip);
-        if (!string.IsNullOrEmpty(parent))
-        {
-            Directory.CreateDirectory(parent);
-        }
+        var fullTarget = Path.GetFullPath(ResolveTargetZipPath(clientDir, outputZipPath));
+        var targetDir = Path.GetDirectoryName(fullTarget)
+            ?? throw new InvalidOperationException("Target report path has no parent directory.");
+        Directory.CreateDirectory(targetDir);
 
-        var tempDir = !string.IsNullOrEmpty(parent) ? parent : Path.GetTempPath();
-        var tempZip = Path.Combine(tempDir, $".{Path.GetFileName(targetZip)}.{Guid.NewGuid():N}.tmp");
+        var tempZip = Path.Combine(targetDir, $".{Path.GetFileName(fullTarget)}.{Guid.NewGuid():N}.tmp");
         var entries = new List<string>();
 
         try
         {
+            if (File.Exists(fullTarget))
+            {
+                throw new IOException($"Problem report already exists: {fullTarget}");
+            }
+
             using (var archive = ZipFile.Open(tempZip, ZipArchiveMode.Create))
             {
                 if (TryWriteSanitizedLog(archive, Path.Combine(clientDir, "HNMO-error.log")))
@@ -85,8 +96,8 @@ public static class ProblemReporter
                     $"Problem report exceeded maximum allowed size ({info.Length} > {MaxReportBytes} bytes).");
             }
 
-            File.Move(tempZip, targetZip, overwrite: outputZipPath is not null);
-            return new ProblemReportResult(targetZip, entries, info.Length);
+            File.Move(tempZip, fullTarget, overwrite: false);
+            return new ProblemReportResult(fullTarget, entries, info.Length);
         }
         catch
         {
@@ -159,29 +170,48 @@ public static class ProblemReporter
             using var fs = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var reader = new StreamReader(fs, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
 
-            var entry = archive.CreateEntry("HNMO-error.log", CompressionLevel.Optimal);
-            using var entryStream = entry.Open();
-            using var writer = new StreamWriter(entryStream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-
-            var bytesWritten = 0;
-            while (reader.ReadLine() is { } line)
+            using var buffer = new MemoryStream();
+            using (var writer = new StreamWriter(buffer, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), leaveOpen: true))
             {
-                if (IsSensitiveLogLine(line))
+                var bytesWritten = 0;
+                var totalCharsRead = 0;
+                while (ReadBoundedLine(reader, MaxLineLength, ref totalCharsRead, MaxLogReadChars, out var overlong, out var budgetExhausted) is { } line)
                 {
-                    continue;
-                }
+                    if (overlong || IsSensitiveLogLine(line))
+                    {
+                        if (budgetExhausted)
+                        {
+                            break;
+                        }
 
-                var lineWithNewline = line + "\n";
-                var lineBytes = Encoding.UTF8.GetByteCount(lineWithNewline);
-                if (bytesWritten + lineBytes > MaxLogBytes)
-                {
-                    break;
-                }
+                        continue;
+                    }
 
-                writer.Write(lineWithNewline);
-                bytesWritten += lineBytes;
+                    var lineWithNewline = line + "\n";
+                    var lineBytes = Encoding.UTF8.GetByteCount(lineWithNewline);
+                    if (bytesWritten + lineBytes > MaxLogBytes)
+                    {
+                        break;
+                    }
+
+                    writer.Write(lineWithNewline);
+                    bytesWritten += lineBytes;
+                    if (budgetExhausted)
+                    {
+                        break;
+                    }
+                }
             }
 
+            if (buffer.Length == 0)
+            {
+                return false;
+            }
+
+            var entry = archive.CreateEntry("HNMO-error.log", CompressionLevel.Optimal);
+            using var entryStream = entry.Open();
+            buffer.Position = 0;
+            buffer.CopyTo(entryStream);
             return true;
         }
         catch (IOException)
@@ -283,7 +313,28 @@ public static class ProblemReporter
         try
         {
             using var fs = new FileStream(profilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var doc = JsonDocument.Parse(fs);
+            if (fs.CanSeek && fs.Length > MaxConfigReadBytes)
+            {
+                return (null, null);
+            }
+
+            using var bounded = new MemoryStream();
+            var chunk = new byte[4096];
+            var total = 0;
+            int read;
+            while ((read = fs.Read(chunk, 0, Math.Min(chunk.Length, MaxConfigReadBytes - total + 1))) > 0)
+            {
+                total += read;
+                if (total > MaxConfigReadBytes)
+                {
+                    return (null, null);
+                }
+
+                bounded.Write(chunk, 0, read);
+            }
+
+            bounded.Position = 0;
+            using var doc = JsonDocument.Parse(bounded);
             if (doc.RootElement.ValueKind != JsonValueKind.Object)
             {
                 return (null, null);
@@ -346,8 +397,19 @@ public static class ProblemReporter
             string? language = null;
             string? windowMode = null;
 
-            while (reader.ReadLine() is { } rawLine)
+            var totalCharsRead = 0;
+            while (ReadBoundedLine(reader, MaxLineLength, ref totalCharsRead, MaxConfigReadBytes, out var overlong, out var budgetExhausted) is { } rawLine)
             {
+                if (overlong)
+                {
+                    if (budgetExhausted)
+                    {
+                        break;
+                    }
+
+                    continue;
+                }
+
                 var line = rawLine.Trim();
                 if (line.Length == 0 || line[0] == ';' || line[0] == '#')
                 {
@@ -398,6 +460,11 @@ public static class ProblemReporter
                         _ => null,
                     };
                 }
+
+                if (budgetExhausted)
+                {
+                    break;
+                }
             }
 
             return (language, windowMode);
@@ -410,6 +477,67 @@ public static class ProblemReporter
         {
             return (null, null);
         }
+    }
+
+    private static string? ReadBoundedLine(
+        StreamReader reader,
+        int maxLineChars,
+        ref int totalCharsRead,
+        int maxTotalChars,
+        out bool overlong,
+        out bool budgetExhausted)
+    {
+        overlong = false;
+        budgetExhausted = false;
+
+        if (totalCharsRead >= maxTotalChars)
+        {
+            budgetExhausted = true;
+            return null;
+        }
+
+        var first = reader.Read();
+        if (first < 0)
+        {
+            return null;
+        }
+
+        var sb = new StringBuilder();
+        var current = first;
+        while (current >= 0)
+        {
+            totalCharsRead++;
+            if (current == '\n')
+            {
+                break;
+            }
+
+            if (current != '\r')
+            {
+                if (!overlong)
+                {
+                    if (sb.Length < maxLineChars)
+                    {
+                        sb.Append((char)current);
+                    }
+                    else
+                    {
+                        overlong = true;
+                        sb.Clear();
+                    }
+                }
+            }
+
+            if (totalCharsRead >= maxTotalChars)
+            {
+                budgetExhausted = true;
+                break;
+            }
+
+            current = reader.Read();
+        }
+
+        return overlong ? string.Empty : sb.ToString();
     }
 
     private static void WriteUtf8Entry(ZipArchive archive, string entryName, string content)
