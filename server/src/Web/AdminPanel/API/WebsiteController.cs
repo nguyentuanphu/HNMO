@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.API;
 using System.IO;
 using System.Threading;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.News;
 using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.GameServer;
 using HNMO.Interfaces;
@@ -64,29 +65,53 @@ public sealed class WebsiteController(
         var playersOnline = running.Sum(s => s.CurrentConnections);
 
         WebsiteConfiguration? siteConfig = null;
+        GameNameConfiguration? gameConfig = null;
+        NewsConfiguration? newsConfig = null;
+        var ct = this.HttpContext?.RequestAborted ?? CancellationToken.None;
         if (persistence is not null)
         {
-            siteConfig = await PlugInSettings.ReadActiveAsync(
-                persistence,
-                typeof(WebsitePlugIn),
-                () => new WebsiteConfiguration(),
-                this.HttpContext?.RequestAborted ?? CancellationToken.None).ConfigureAwait(false);
+            siteConfig = await PlugInSettings.ReadActiveAsync(persistence, typeof(WebsitePlugIn), () => new WebsiteConfiguration(), ct).ConfigureAwait(false);
+            gameConfig = await PlugInSettings.ReadActiveAsync(persistence, typeof(GameNamePlugIn), () => new GameNameConfiguration(), ct).ConfigureAwait(false);
+            newsConfig = await PlugInSettings.ReadActiveAsync(persistence, typeof(NewsPlugIn), () => new NewsConfiguration(), ct).ConfigureAwait(false);
         }
 
-        var name = running.FirstOrDefault()?.Description ?? "HNMO Server";
-        var description = !string.IsNullOrWhiteSpace(siteConfig?.ContentAboutEn)
-            ? siteConfig!.ContentAboutEn!
-            : "MU Online Season 6.3 & Season 9";
-        var news = string.IsNullOrWhiteSpace(siteConfig?.ContentRoadmapEn)
-            ? Array.Empty<string>()
-            : siteConfig!.ContentRoadmapEn!.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(3).ToArray();
+        var name = !string.IsNullOrWhiteSpace(gameConfig?.Name)
+            ? gameConfig!.Name.Trim()
+            : running.FirstOrDefault()?.Description ?? "HNMO Server";
+        var description = !string.IsNullOrWhiteSpace(gameConfig?.ShortDescription)
+            ? gameConfig!.ShortDescription.Trim()
+            : !string.IsNullOrWhiteSpace(siteConfig?.ContentAboutEn)
+                ? siteConfig!.ContentAboutEn!
+                : "MU Online Season 6.3 & Season 9";
+        var logoUrl = SafeLogoUrl(gameConfig?.LogoUrl);
+
+        string[] news = [];
+        if (newsConfig is not null && (newsConfig.AllowWebsite || newsConfig.ShowLoginPanel))
+        {
+            var store = NewsStore.Open(newsConfig.FileName);
+            news = store.ListPublished(nowUtc.UtcDateTime, 3)
+                .Select(e => string.IsNullOrWhiteSpace(e.TitleEn) ? e.BodyEn : e.TitleEn)
+                .Where(t => !string.IsNullOrWhiteSpace(t))
+                .Select(t => t!.Trim())
+                .ToArray();
+        }
+
+        if (news.Length == 0 && !string.IsNullOrWhiteSpace(siteConfig?.ContentRoadmapEn))
+        {
+            news = siteConfig!.ContentRoadmapEn!.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(3).ToArray();
+        }
+
+        var hostSettingsPath = HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        var hostSettings = HostSettingsStore.TryLoad(hostSettingsPath) ?? new HostSettings();
+        var connectPort = hostSettings.ConnectServerPort is >= 1 and <= 65535 ? hostSettings.ConnectServerPort : 44406;
+        var s9Port = connectPort + 100 <= 65535 ? connectPort + 100 : 44506;
         var serverId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name))).ToLowerInvariant()[..16];
         var version = ReadAppVersion();
 
         var seasons = new[]
         {
-            new { id = "s6", name = "Season 6.3", port = 44406, online = running.Length > 0 },
-            new { id = "s9", name = "Season 9", port = 44506, online = worlds.Any(w => string.Equals(w.Season, "s9", StringComparison.OrdinalIgnoreCase)) },
+            new { id = "s6", name = "Season 6.3", port = connectPort, online = running.Length > 0 },
+            new { id = "s9", name = "Season 9", port = s9Port, online = worlds.Any(w => string.Equals(w.Season, "s9", StringComparison.OrdinalIgnoreCase)) },
         };
 
         return this.Ok(new
@@ -95,15 +120,33 @@ public sealed class WebsiteController(
             name,
             description,
             news,
-            logoUrl = string.Empty,
+            logoUrl,
             status = running.Length > 0 ? "online" : "offline",
             maintenanceNote = string.Empty,
             playersOnline,
             version,
-            connectPort = 44406,
+            connectPort,
             seasons,
             webPlayUrl = "/account.html#play",
         });
+    }
+
+    private static string SafeLogoUrl(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return string.Empty;
+        }
+
+        var trimmed = raw.Trim();
+        if (trimmed.StartsWith("/", StringComparison.Ordinal) && !trimmed.StartsWith("//", StringComparison.Ordinal))
+        {
+            return trimmed;
+        }
+
+        return Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
+            ? uri.AbsoluteUri
+            : string.Empty;
     }
 
     private static string ReadAppVersion()

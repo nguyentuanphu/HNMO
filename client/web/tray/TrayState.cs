@@ -239,4 +239,26 @@ public static class TrayState
         TrayStatus.Error => L("HNMO stopped unexpectedly", "HNMO dừng bất thường", culture),
         _ => "HNMO",
     };
+
+    public static string StatusBadgeText(TrayStatus status, string? language = null) => status switch
+    {
+        TrayStatus.Ready => L("Ready", "Sẵn sàng", language),
+        TrayStatus.Starting => L("Starting", "Đang khởi động", language),
+        TrayStatus.Stopping => L("Stopping", "Đang tắt", language),
+        TrayStatus.Stopped => L("Stopped", "Đã dừng", language),
+        TrayStatus.Error => L("Error", "Lỗi", language),
+        _ => "HNMO",
+    };
+
+    public static string RealmStateLabel(string? state, int? elapsedSeconds, string? language = null) => state switch
+    {
+        "ready" => L("Ready", "Sẵn sàng", language),
+        "starting" => elapsedSeconds is { } sec ? $"{L("Starting", "Đang khởi động", language)} ({sec}s)" : L("Starting", "Đang khởi động", language),
+        "restarting" => elapsedSeconds is { } rsec ? $"{L("Restarting", "Đang khởi động lại", language)} ({rsec}s)" : L("Restarting", "Đang khởi động lại", language),
+        "stopped" => L("Stopped", "Đã dừng", language),
+        _ => L("Off", "Đang tắt", language),
+    };
+
+    public static string FormatRecentEntry(DateTime timestamp, string message) =>
+        $"[{timestamp:HH:mm:ss}] {TruncateNotice(message, 120)}";
 }

@@ -1,0 +1,155 @@
+// <copyright file="DesktopLauncherSignInTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.Tests;
+
+using System.Text.Json;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.PlayerActions;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameServer;
+using HNMO.Interfaces;
+using HNMO.Persistence.InMemory;
+using HNMO.PlugIns;
+using HNMO.Web.AdminPanel.API;
+using Microsoft.AspNetCore.Mvc;
+using NUnit.Framework;
+
+/// <summary>
+/// Fail-closed tests and negative controls for desktop one-click sign-in tickets and launcher metadata.
+/// </summary>
+[TestFixture]
+public class DesktopLauncherSignInTests
+{
+    [Test]
+    public void ScopedDesktopTicket_SucceedsOnceAndRejectsReuseExpiryWrongAccountServerSeasonAndOtherHost()
+    {
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 12, 15, 8, 0, 0, TimeSpan.Zero));
+        var store = new WebLoginTicketStore(clock);
+
+        var (ticket1, _) = store.IssueScoped("alice", "srv-alpha", "s6");
+        var ok = store.TryRedeemScoped("alice", ticket1, "srv-alpha", "s6");
+        Assert.That(ok.Ok, Is.True);
+
+        // Reuse rejected with bilingual EN/VI messages.
+        var reused = store.TryRedeemScoped("alice", ticket1, "srv-alpha", "s6");
+        Assert.That(reused.Ok, Is.False);
+        Assert.That(reused.ErrorCode, Is.EqualTo("invalid_or_reused"));
+        Assert.That(reused.MessageEn, Is.Not.Empty);
+        Assert.That(reused.MessageVi, Is.Not.Empty);
+
+        var (ticket2, _) = store.IssueScoped("alice", "srv-alpha", "s6");
+
+        // Wrong account rejected.
+        var wrongAccount = store.TryRedeemScoped("bob", ticket2, "srv-alpha", "s6");
+        Assert.That(wrongAccount.Ok, Is.False);
+        Assert.That(wrongAccount.ErrorCode, Is.EqualTo("wrong_account"));
+        Assert.That(wrongAccount.MessageEn, Does.Contain("account"));
+        Assert.That(wrongAccount.MessageVi, Is.Not.Empty);
+
+        // Wrong server rejected.
+        var wrongServer = store.TryRedeemScoped("alice", ticket2, "srv-beta", "s6");
+        Assert.That(wrongServer.Ok, Is.False);
+        Assert.That(wrongServer.ErrorCode, Is.EqualTo("wrong_server"));
+        Assert.That(wrongServer.MessageEn, Does.Contain("server"));
+        Assert.That(wrongServer.MessageVi, Is.Not.Empty);
+
+        // Wrong season rejected.
+        var wrongSeason = store.TryRedeemScoped("alice", ticket2, "srv-alpha", "s9");
+        Assert.That(wrongSeason.Ok, Is.False);
+        Assert.That(wrongSeason.ErrorCode, Is.EqualTo("wrong_season"));
+        Assert.That(wrongSeason.MessageEn, Does.Contain("season"));
+        Assert.That(wrongSeason.MessageVi, Is.Not.Empty);
+
+        // Another host store rejects ticket2.
+        var otherHostStore = new WebLoginTicketStore(clock);
+        var otherHost = otherHostStore.TryRedeemScoped("alice", ticket2, "srv-alpha", "s6");
+        Assert.That(otherHost.Ok, Is.False);
+        Assert.That(otherHost.ErrorCode, Is.EqualTo("invalid_or_reused"));
+
+        // Expired ticket rejected after 61 seconds.
+        clock.Advance(TimeSpan.FromSeconds(61));
+        var expired = store.TryRedeemScoped("alice", ticket2, "srv-alpha", "s6");
+        Assert.That(expired.Ok, Is.False);
+        Assert.That(expired.ErrorCode, Is.EqualTo("expired"));
+        Assert.That(expired.MessageEn, Does.Contain("expired"));
+        Assert.That(expired.MessageVi, Is.Not.Empty);
+    }
+
+    [Test]
+    public async Task ScopedDesktopTicket_WorksWithDirectGameServerTryRedeemAsync_AndIsSingleUseAsync()
+    {
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 12, 15, 8, 0, 0, TimeSpan.Zero));
+        var store = new WebLoginTicketStore(clock);
+
+        var (ticket, _) = await store.IssueScopedAsync("alice", "srv-alpha", "s9", shared: null);
+        Assert.That(await store.TryRedeemAsync("bob", ticket, shared: null), Is.False);
+        Assert.That(await store.TryRedeemAsync("alice", ticket, shared: null), Is.True);
+        Assert.That(await store.TryRedeemAsync("alice", ticket, shared: null), Is.False);
+    }
+
+    [Test]
+    public async Task LauncherInfo_DeliversConfiguredHostNameLogoDescriptionAndNews_AndRejectsUnsafeLogoAsync()
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        using (var ctx = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false))
+        {
+            var gameCfg = ctx.CreateNew<PlugInConfiguration>();
+            gameCfg.TypeId = typeof(GameNamePlugIn).GUID;
+            gameCfg.IsActive = true;
+            gameCfg.CustomConfiguration = JsonSerializer.Serialize(new GameNameConfiguration
+            {
+                Name = "HNMO Legends",
+                ShortDescription = "Classic 6.3 & Season 9",
+                LogoUrl = "https://cdn.example.com/logo.png",
+            });
+
+            var siteCfg = ctx.CreateNew<PlugInConfiguration>();
+            siteCfg.TypeId = typeof(WebsitePlugIn).GUID;
+            siteCfg.IsActive = true;
+            siteCfg.CustomConfiguration = JsonSerializer.Serialize(new WebsiteConfiguration
+            {
+                ContentRoadmapEn = "Patch 1.0.7 live\nWeekend double EXP",
+            });
+            await ctx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var controller = new WebsiteController(new Dictionary<int, IGameServer>(), persistence: persistence);
+        var result = await controller.GetLauncherInfoAsync().ConfigureAwait(false) as OkObjectResult;
+        Assert.That(result, Is.Not.Null);
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(result!.Value));
+        var root = doc.RootElement;
+        Assert.That(root.GetProperty("name").GetString(), Is.EqualTo("HNMO Legends"));
+        Assert.That(root.GetProperty("description").GetString(), Is.EqualTo("Classic 6.3 & Season 9"));
+        Assert.That(root.GetProperty("logoUrl").GetString(), Is.EqualTo("https://cdn.example.com/logo.png"));
+        Assert.That(root.GetProperty("news").EnumerateArray().Select(e => e.GetString()).ToArray(), Is.EqualTo(new[] { "Patch 1.0.7 live", "Weekend double EXP" }));
+
+        // Negative control: javascript: / http:// logo URLs are stripped.
+        using (var ctx2 = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false))
+        {
+            var list = await ctx2.GetAsync<PlugInConfiguration>().ConfigureAwait(false);
+            var g = list.First(c => c.TypeId == typeof(GameNamePlugIn).GUID);
+            g.CustomConfiguration = JsonSerializer.Serialize(new GameNameConfiguration
+            {
+                Name = "HNMO Legends",
+                LogoUrl = "javascript:alert(1)",
+            });
+            await ctx2.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var unsafeResult = await controller.GetLauncherInfoAsync().ConfigureAwait(false) as OkObjectResult;
+        using var unsafeDoc = JsonDocument.Parse(JsonSerializer.Serialize(unsafeResult!.Value));
+        Assert.That(unsafeDoc.RootElement.GetProperty("logoUrl").GetString(), Is.EqualTo(string.Empty));
+    }
+
+    private sealed class MutableTimeProvider(DateTimeOffset initial) : TimeProvider
+    {
+        private DateTimeOffset _now = initial;
+
+        public void Advance(TimeSpan delta) => this._now = this._now.Add(delta);
+
+        public override DateTimeOffset GetUtcNow() => this._now;
+    }
+}
