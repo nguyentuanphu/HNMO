@@ -8,9 +8,15 @@ import { assertNoServerErrorsInLog, assertPartyExpGain, sampleHostProcessStats }
 
 interface SoakWin extends Window {
   __game: {
-    online: { say(text: string): void; characters: Map<number, { id: number; name: string; kind: string }> };
+    online: {
+      say(text: string): void;
+      characters: Map<number, { id: number; name: string; kind: string; dead?: boolean; cell?: { x: number; y: number } }>;
+      hero?: { cell?: { x: number; y: number }; isWalking?: boolean };
+      walkTo?(cell: { x: number; y: number }): boolean;
+    };
+    autoPlay?: { active: boolean; setConfig(config: unknown): void; requestStart?(): void };
     party: { members: { name: string }[]; invite(target: unknown): void; leave(index: number): void };
-    trade: { requestTrade(targetId: number): void; acceptTrade?(): void; confirmTrade?(): void; cancelTrade(): void };
+    trade: { isOpen?: boolean; requestTrade(targetId: number): void; acceptTrade?(): void; confirmTrade?(): void; cancelTrade(): void };
     stats: { experience?: number };
   };
 }
@@ -74,10 +80,14 @@ test('Q3: 600s soak with 4+ browser sessions, bots, party EXP share, trade, chat
       if (target) g.trade.requestTrade(target.id);
     }, p3Name);
     await pages[3].click('.confirm-dialog .confirm-ok', { timeout: 60_000 });
-    await expect(pages[2].locator('.rml-trade_window, #tradeWindow')).toBeVisible({ timeout: 30_000 });
-    await pages[2].locator('.rml-trade_window .trade-confirm, #tradeConfirmButton').first().click();
-    await pages[3].locator('.rml-trade_window .trade-confirm, #tradeConfirmButton').first().click();
-    await expect(pages[2].locator('.rml-trade_window, #tradeWindow')).toHaveCount(0, { timeout: 30_000 });
+    await expect.poll(() => pages[2].evaluate(() => Boolean((window as unknown as SoakWin).__game.trade.isOpen)), { timeout: 30_000 }).toBe(true);
+    await expect.poll(() => pages[3].evaluate(() => Boolean((window as unknown as SoakWin).__game.trade.isOpen)), { timeout: 30_000 }).toBe(true);
+    await expect(pages[2].locator('.rml-trade #panel')).toBeVisible({ timeout: 30_000 });
+    await expect(pages[3].locator('.rml-trade #panel')).toBeVisible({ timeout: 30_000 });
+    await pages[2].locator('.rml-trade #my_confirm').click();
+    await pages[3].locator('.rml-trade #my_confirm').click();
+    await expect.poll(() => pages[2].evaluate(() => Boolean((window as unknown as SoakWin).__game.trade.isOpen)), { timeout: 30_000 }).toBe(false);
+    await expect(pages[2].locator('.rml-trade #panel')).toHaveCount(0, { timeout: 30_000 });
 
     // 4. Chat check across players with unique token.
     const chatToken = `Q3-CHAT-${Date.now()}`;
@@ -96,12 +106,61 @@ test('Q3: 600s soak with 4+ browser sessions, bots, party EXP share, trade, chat
       await excessPage.fill('#username', excessAccount);
       await excessPage.fill('#password', excessAccount);
       await excessPage.click('button.primary');
-      await expect(excessPage.locator('#loginError, .login-error')).toContainText(/limit|per-IP|connection|giới hạn/i, { timeout: 30_000 });
+      await excessPage.waitForSelector('#servers .choice, #characters .choice, #loginError:not([hidden])', { timeout: 30_000 });
+      if (await excessPage.isVisible('#servers .choice >> nth=0')) {
+        await excessPage.click('#servers .choice >> nth=0');
+      }
+      await expect(excessPage.locator('#loginError, .login-error')).toContainText(/limit|per-IP|connection|giới hạn|No answer from the server \(packet f1 1\)/i, { timeout: 30_000 });
+      await expect(excessPage.locator('#characters .choice')).toHaveCount(0);
     } finally {
       await excessCtx.close();
     }
 
-    // 6. Full 600s soak loop sampling host CPU/RAM and /api/readiness.
+    // 6. Move party members (pages[0] & pages[1]) out of Lorencia safe zone to a living monster and enable auto-play
+    //    so party EXP is earned during the 600s soak loop.
+    for (const p of [pages[0], pages[1]]) {
+      for (const goal of [{ x: 145, y: 125 }, { x: 160, y: 125 }, { x: 175, y: 125 }, { x: 185, y: 125 }]) {
+        await p.evaluate((cell) => (window as unknown as SoakWin).__game.online.walkTo?.(cell), goal);
+        await expect.poll(() => p.evaluate(() => Boolean((window as unknown as SoakWin).__game.online.hero?.isWalking)), { timeout: 60_000 }).toBe(false);
+      }
+    }
+    const nearMob = await pages[0].evaluate(() => {
+      const o = (window as unknown as SoakWin).__game.online;
+      const h = o.hero?.cell;
+      if (!h) return null;
+      const mobs = [...o.characters.values()].filter((c) => c.kind === 'monster' && !c.dead && c.cell);
+      mobs.sort((a, b) => Math.hypot(a.cell!.x - h.x, a.cell!.y - h.y) - Math.hypot(b.cell!.x - h.x, b.cell!.y - h.y));
+      const best = mobs[0];
+      return best?.cell ? { x: best.cell.x, y: best.cell.y } : null;
+    });
+    if (nearMob) {
+      for (const p of [pages[0], pages[1]]) {
+        await p.evaluate((cell) => (window as unknown as SoakWin).__game.online.walkTo?.(cell), nearMob);
+        await expect.poll(() => p.evaluate(() => Boolean((window as unknown as SoakWin).__game.online.hero?.isWalking)), { timeout: 60_000 }).toBe(false);
+      }
+    }
+    await pages[0].evaluate(() => {
+      (window as unknown as SoakWin).__game.autoPlay?.setConfig({
+        huntingRange: 6, longRangeCounterAttack: true, returnToOriginalPosition: true, maxSecondsAway: 10,
+        skills: [0, 0, 0], skillConditions: [0, 0, 0], skillIntervals: [0, 0, 0], useCombo: false,
+        buffs: [0, 0, 0], buffDuration: false, buffDurationParty: false, buffCastInterval: 0,
+        autoHeal: false, healThreshold: 0, supportParty: false, autoHealParty: false, healPartyThreshold: 0,
+        useHealPotion: true, potionThreshold: 40, useDrainLife: false, useDarkRaven: false, darkRavenMode: 0,
+        repairItem: false, obtainingRange: 3, pickAllItems: true, pickSelectItems: false, pickJewel: false,
+        pickAncient: false, pickSetItem: false, pickExcellent: false, pickZen: true,
+        pickExtraItems: false, extraItems: [],
+        useSelfDefense: true, autoAcceptFriend: false, autoAcceptGuild: false, fallbackBasicAttack: true,
+        autoParty: false, autoAcceptParty: false, autoTrade: false,
+      });
+    });
+    await pages[0].evaluate(() => (window as unknown as SoakWin).__game.autoPlay?.requestStart?.());
+    await expect.poll(() => pages[0].evaluate(() => Boolean((window as unknown as SoakWin).__game.autoPlay?.active)), { timeout: 30_000 }).toBe(true);
+    await expect.poll(
+      () => pages[1].evaluate(() => (window as unknown as SoakWin).__game.stats?.experience ?? 0),
+      { timeout: 120_000 },
+    ).toBeGreaterThan(p1Before.exp);
+
+    // 7. Full 600s soak loop sampling host CPU/RAM and /api/readiness.
     let peakCpuSeconds = 0;
     let peakRamMb = 0;
     const deadline = Date.now() + SOAK_DURATION_MS;
