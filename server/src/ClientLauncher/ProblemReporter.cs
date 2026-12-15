@@ -175,15 +175,16 @@ public static class ProblemReporter
             {
                 var bytesWritten = 0;
                 var totalCharsRead = 0;
-                while (ReadBoundedLine(reader, MaxLineLength, ref totalCharsRead, MaxLogReadChars, out var overlong, out var budgetExhausted) is { } line)
+                while (true)
                 {
-                    if (overlong || IsSensitiveLogLine(line))
+                    var status = ReadBoundedLine(reader, MaxLineLength, ref totalCharsRead, MaxLogReadChars, out var line);
+                    if (status == BoundedLineStatus.Eof || status == BoundedLineStatus.BudgetTruncated)
                     {
-                        if (budgetExhausted)
-                        {
-                            break;
-                        }
+                        break;
+                    }
 
+                    if (status == BoundedLineStatus.Overlong || IsSensitiveLogLine(line!))
+                    {
                         continue;
                     }
 
@@ -196,10 +197,6 @@ public static class ProblemReporter
 
                     writer.Write(lineWithNewline);
                     bytesWritten += lineBytes;
-                    if (budgetExhausted)
-                    {
-                        break;
-                    }
                 }
             }
 
@@ -398,19 +395,20 @@ public static class ProblemReporter
             string? windowMode = null;
 
             var totalCharsRead = 0;
-            while (ReadBoundedLine(reader, MaxLineLength, ref totalCharsRead, MaxConfigReadBytes, out var overlong, out var budgetExhausted) is { } rawLine)
+            while (true)
             {
-                if (overlong)
+                var status = ReadBoundedLine(reader, MaxLineLength, ref totalCharsRead, MaxConfigReadBytes, out var rawLine);
+                if (status == BoundedLineStatus.Eof || status == BoundedLineStatus.BudgetTruncated)
                 {
-                    if (budgetExhausted)
-                    {
-                        break;
-                    }
+                    break;
+                }
 
+                if (status == BoundedLineStatus.Overlong)
+                {
                     continue;
                 }
 
-                var line = rawLine.Trim();
+                var line = rawLine!.Trim();
                 if (line.Length == 0 || line[0] == ';' || line[0] == '#')
                 {
                     continue;
@@ -460,11 +458,6 @@ public static class ProblemReporter
                         _ => null,
                     };
                 }
-
-                if (budgetExhausted)
-                {
-                    break;
-                }
             }
 
             return (language, windowMode);
@@ -479,65 +472,107 @@ public static class ProblemReporter
         }
     }
 
-    private static string? ReadBoundedLine(
+    private enum BoundedLineStatus
+    {
+        Complete,
+        Eof,
+        Overlong,
+        BudgetTruncated,
+    }
+
+    private static BoundedLineStatus ReadBoundedLine(
         StreamReader reader,
         int maxLineChars,
         ref int totalCharsRead,
         int maxTotalChars,
-        out bool overlong,
-        out bool budgetExhausted)
+        out string? line)
     {
-        overlong = false;
-        budgetExhausted = false;
+        line = null;
 
         if (totalCharsRead >= maxTotalChars)
         {
-            budgetExhausted = true;
-            return null;
+            return BoundedLineStatus.Eof;
         }
 
         var first = reader.Read();
         if (first < 0)
         {
-            return null;
+            return BoundedLineStatus.Eof;
         }
 
         var sb = new StringBuilder();
+        var overlong = false;
         var current = first;
         while (current >= 0)
         {
             totalCharsRead++;
             if (current == '\n')
             {
-                break;
-            }
-
-            if (current != '\r')
-            {
                 if (!overlong)
                 {
-                    if (sb.Length < maxLineChars)
-                    {
-                        sb.Append((char)current);
-                    }
-                    else
-                    {
-                        overlong = true;
-                        sb.Clear();
-                    }
+                    line = sb.ToString();
+                    return BoundedLineStatus.Complete;
+                }
+
+                return BoundedLineStatus.Overlong;
+            }
+
+            if (current == '\r')
+            {
+                if (totalCharsRead < maxTotalChars && reader.Peek() == '\n')
+                {
+                    reader.Read();
+                    totalCharsRead++;
+                }
+
+                if (!overlong)
+                {
+                    line = sb.ToString();
+                    return BoundedLineStatus.Complete;
+                }
+
+                return BoundedLineStatus.Overlong;
+            }
+
+            if (!overlong)
+            {
+                if (sb.Length < maxLineChars)
+                {
+                    sb.Append((char)current);
+                }
+                else
+                {
+                    overlong = true;
+                    sb.Clear();
                 }
             }
 
             if (totalCharsRead >= maxTotalChars)
             {
-                budgetExhausted = true;
-                break;
+                if (reader.Peek() < 0)
+                {
+                    if (!overlong)
+                    {
+                        line = sb.ToString();
+                        return BoundedLineStatus.Complete;
+                    }
+
+                    return BoundedLineStatus.Overlong;
+                }
+
+                return BoundedLineStatus.BudgetTruncated;
             }
 
             current = reader.Read();
         }
 
-        return overlong ? string.Empty : sb.ToString();
+        if (!overlong)
+        {
+            line = sb.ToString();
+            return BoundedLineStatus.Complete;
+        }
+
+        return BoundedLineStatus.Overlong;
     }
 
     private static void WriteUtf8Entry(ZipArchive archive, string entryName, string content)
