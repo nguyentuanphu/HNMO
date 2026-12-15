@@ -44,7 +44,7 @@ public static class ProblemReporter
     public const int MaxConfigReadBytes = 256 * 1024;
 
     private static readonly Regex SensitiveLogWordRegex = new(
-        @"(?<![a-zA-Z0-9])(?:login|password|token|key|cookie)(?![a-zA-Z0-9])",
+        @"(?<![a-zA-Z0-9])(?:login|password|token|ticket|key|cookie)(?![a-zA-Z0-9])",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly JsonWriterOptions JsonOptions = new()

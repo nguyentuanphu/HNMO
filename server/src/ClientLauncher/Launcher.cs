@@ -42,6 +42,16 @@ public class Launcher : ILauncher
     public string? MainExePath { get; set; }
 
     /// <summary>
+    /// Gets or sets the one-time website login username (never persisted or passed on the command line).
+    /// </summary>
+    public string? LoginUsername { get; set; }
+
+    /// <summary>
+    /// Gets or sets the one-time website login ticket (never persisted or passed on the command line).
+    /// </summary>
+    public string? LoginTicket { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether a failed registry write is ignored.
     /// The HNMO client takes the address from the command line (which wins over its config.ini), so the registry,
     /// which only older clients read, is a best effort: the launcher runs without elevation (asInvoker).
@@ -97,8 +107,15 @@ public class Launcher : ILauncher
     /// <param name="mainExePath">The path of main.exe.</param>
     /// <param name="host">The IP literal or host name.</param>
     /// <param name="port">The port.</param>
+    /// <param name="loginUsername">Optional one-time website login username.</param>
+    /// <param name="loginTicket">Optional one-time website login ticket.</param>
     /// <returns>The start info.</returns>
-    public static ProcessStartInfo CreateStartInfo(string mainExePath, string host, int port)
+    public static ProcessStartInfo CreateStartInfo(
+        string mainExePath,
+        string host,
+        int port,
+        string? loginUsername = null,
+        string? loginTicket = null)
     {
         // A full path has only backslashes, so the client's search for "/u" and "/p" can't hit the exe path.
         var fullPath = Path.GetFullPath(mainExePath);
@@ -106,12 +123,22 @@ public class Launcher : ILauncher
         var workingDir = string.Equals(Path.GetFileName(exeDir), "game", StringComparison.OrdinalIgnoreCase)
             ? Directory.GetParent(exeDir)?.FullName ?? exeDir
             : exeDir;
+        var hasTicket = !string.IsNullOrWhiteSpace(loginTicket) && !string.IsNullOrWhiteSpace(loginUsername);
         var startInfo = new ProcessStartInfo(fullPath)
         {
             WorkingDirectory = workingDir,
-            UseShellExecute = true,
-            Verb = "open",
+            UseShellExecute = !hasTicket,
         };
+        if (!hasTicket)
+        {
+            startInfo.Verb = "open";
+        }
+        else
+        {
+            startInfo.Environment["HNMO_LOGIN_USER"] = loginUsername!.Trim();
+            startInfo.Environment["HNMO_LOGIN_TICKET"] = loginTicket!.Trim();
+        }
+
         foreach (var argument in BuildArguments(host, port))
         {
             startInfo.ArgumentList.Add(argument);
@@ -178,7 +205,15 @@ public class Launcher : ILauncher
             }
         }
 
-        Process.Start(CreateStartInfo(this.MainExePath!, clientHost, this.HostPort));
+        try
+        {
+            Process.Start(CreateStartInfo(this.MainExePath!, clientHost, this.HostPort, this.LoginUsername, this.LoginTicket));
+        }
+        finally
+        {
+            this.LoginUsername = null;
+            this.LoginTicket = null;
+        }
     }
 
     private void WriteRegistry(string ipAddress)

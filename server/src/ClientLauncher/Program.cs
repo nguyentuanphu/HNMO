@@ -4,7 +4,10 @@
 
 namespace HNMO.ClientLauncher;
 
+using System.IO;
+using System.IO.Pipes;
 using System.Runtime.Versioning;
+using System.Text;
 using System.Windows.Forms;
 
 /// <summary>
@@ -13,6 +16,9 @@ using System.Windows.Forms;
 [SupportedOSPlatform("windows")]
 internal static class Program
 {
+    private const string SingleInstanceMutexName = @"Local\HNMO.ClientLauncher.SingleInstance";
+    private const string SingleInstancePipeName = "HNMO.ClientLauncher.JoinIpc";
+
     /// <summary>
     /// The main entry point for the application.
     /// </summary>
@@ -33,19 +39,84 @@ internal static class Program
             return;
         }
 
-        using var singleInstance = new System.Threading.Mutex(initiallyOwned: true, name: @"Local\HNMO.ClientLauncher.SingleInstance", out var isPrimaryInstance);
+        JoinRequest? joinRequest = null;
+        if (args.Length > 0 && UriSchemeRegistrar.TryParseJoinUri(args[0], out joinRequest))
+        {
+            // Keep only the parsed JoinRequest in memory; do not retain raw args[0] with ticket.
+        }
+
+        using var singleInstance = new System.Threading.Mutex(initiallyOwned: true, name: SingleInstanceMutexName, out var isPrimaryInstance);
         if (!isPrimaryInstance)
         {
+            if (args.Length > 0 && joinRequest is not null)
+            {
+                TryForwardJoinUriToPrimary(args[0]);
+            }
+
             return;
         }
 
-        JoinRequest? joinRequest = null;
-        if (args.Length > 0)
+        using var form = new MainForm(joinRequest);
+        using var pipeCts = new System.Threading.CancellationTokenSource();
+        _ = RunJoinPipeServerAsync(form, pipeCts.Token);
+        try
         {
-            UriSchemeRegistrar.TryParseJoinUri(args[0], out joinRequest);
+            Application.Run(form);
         }
+        finally
+        {
+            pipeCts.Cancel();
+        }
+    }
 
-        Application.Run(new MainForm(joinRequest));
+    private static void TryForwardJoinUriToPrimary(string rawUri)
+    {
+        try
+        {
+            using var client = new NamedPipeClientStream(".", SingleInstancePipeName, PipeDirection.Out);
+            client.Connect(1500);
+            var bytes = Encoding.UTF8.GetBytes(rawUri + "\n");
+            client.Write(bytes, 0, bytes.Length);
+            client.Flush();
+        }
+        catch (Exception)
+        {
+            // Primary instance may be shutting down.
+        }
+    }
+
+    private static async Task RunJoinPipeServerAsync(MainForm form, System.Threading.CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                using var server = new NamedPipeServerStream(
+                    SingleInstancePipeName,
+                    PipeDirection.In,
+                    1,
+                    PipeTransmissionMode.Byte,
+                    PipeOptions.Asynchronous);
+                await server.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
+                using var reader = new StreamReader(server, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
+                var line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(line)
+                    && UriSchemeRegistrar.TryParseJoinUri(line, out var forwarded)
+                    && forwarded is not null
+                    && !form.IsDisposed)
+                {
+                    form.BeginInvoke(() => form.ReceiveExternalJoinRequest(forwarded));
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch (Exception)
+            {
+                // Keep listening for subsequent join links.
+            }
+        }
     }
 
     private static void RenderScreenshots(string outputDir)

@@ -6,6 +6,7 @@
 namespace HNMO.ClientLauncher;
 
 using System.Diagnostics;
+using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
@@ -17,12 +18,28 @@ using System.Windows.Forms;
 /// </summary>
 public partial class MainForm : Form
 {
+    private const int MaxLogoBytes = 512 * 1024;
+
+    private static readonly Color BgDark = Color.FromArgb(18, 22, 31);
+    private static readonly Color BgCard = Color.FromArgb(31, 39, 55);
+    private static readonly Color BgChipSelected = Color.FromArgb(43, 53, 75);
+    private static readonly Color BorderMuted = Color.FromArgb(71, 85, 105);
+    private static readonly Color Gold = Color.FromArgb(224, 175, 76);
+    private static readonly Color TextLight = Color.FromArgb(229, 231, 235);
+    private static readonly Color TextMuted = Color.FromArgb(148, 163, 184);
+    private static readonly Color StatusGreen = Color.FromArgb(74, 222, 128);
+    private static readonly Color StatusAmber = Color.FromArgb(251, 191, 36);
+    private static readonly Color StatusRed = Color.FromArgb(248, 113, 113);
+
     private readonly DpapiCredentialStore _credentialStore = new();
     private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromSeconds(10) };
     private readonly List<SavedServerEntry> _servers = new();
     private readonly List<SavedServerEntry> _lanServers = new();
+    private readonly Dictionary<string, Image> _logoCache = new(StringComparer.Ordinal);
     private readonly HostProfileResult _hostProfile;
     private string _language = "en";
+    private string? _pendingTicketUser;
+    private string? _pendingTicket;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MainForm"/> class.
@@ -31,6 +48,7 @@ public partial class MainForm : Form
     public MainForm(JoinRequest? joinRequest = null)
     {
         this.InitializeComponent();
+        this.TryLoadLauncherIcon();
         this._hostProfile = HostProfileLoader.Load();
         this._servers.AddRange(ServerCatalog.Load());
 
@@ -42,19 +60,36 @@ public partial class MainForm : Form
         SavedServerEntry? selected = null;
         if (joinRequest is not null)
         {
-            selected = ServerCatalog.UpsertFromJoin(this._servers, joinRequest);
-            ServerCatalog.Save(this._servers);
+            selected = this.StageJoinRequest(joinRequest);
         }
 
         this.RefreshServerList(selected ?? this._servers.FirstOrDefault());
         this.ApplyLocalization();
     }
 
+    /// <summary>Gets a value indicating whether the password fallback row is currently expanded.</summary>
+    public bool IsPasswordRowVisible => this._passwordRowPanel.Visible;
+
     /// <summary>Selects the language (<c>en</c> or <c>vi</c>) and updates all labels.</summary>
     public void SetLanguage(string language)
     {
         this._language = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
         this.ApplyLocalization();
+    }
+
+    /// <summary>Applies an <c>hnmo://join?...</c> request forwarded from another launcher invocation.</summary>
+    /// <param name="joinRequest">The parsed join request.</param>
+    public void ReceiveExternalJoinRequest(JoinRequest joinRequest)
+    {
+        var selected = this.StageJoinRequest(joinRequest);
+        this.RefreshServerList(selected);
+        if (this.WindowState == FormWindowState.Minimized)
+        {
+            this.WindowState = FormWindowState.Normal;
+        }
+
+        this.Activate();
+        _ = this.HandleJoinedServerAsync(selected);
     }
 
     /// <inheritdoc />
@@ -71,12 +106,25 @@ public partial class MainForm : Form
                 MessageBoxIcon.Error);
         }
 
+        if (this._pendingTicket is not null && this.SelectedServer is { } joined)
+        {
+            _ = this.HandleJoinedServerAsync(joined);
+        }
+
         _ = this.RefreshSelectedAndDiscoverLanAsync();
     }
 
     /// <inheritdoc />
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        this._pendingTicket = null;
+        this._pendingTicketUser = null;
+        foreach (var img in this._logoCache.Values)
+        {
+            img.Dispose();
+        }
+
+        this._logoCache.Clear();
         this._httpClient.Dispose();
         base.OnFormClosed(e);
     }
@@ -85,6 +133,79 @@ public partial class MainForm : Form
         this._serversListBox.SelectedIndex >= 0 && this._serversListBox.SelectedIndex < this._servers.Count
             ? this._servers[this._serversListBox.SelectedIndex]
             : null;
+
+    private static Bitmap BuildMonogramLogo(string serverName)
+    {
+        var bmp = new Bitmap(56, 56);
+        using var g = Graphics.FromImage(bmp);
+        g.Clear(BgCard);
+        using var brush = new SolidBrush(Gold);
+        g.FillRectangle(brush, 2, 2, 52, 52);
+
+        var words = serverName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var initials = words.Length >= 2
+            ? $"{char.ToUpperInvariant(words[0][0])}{char.ToUpperInvariant(words[1][0])}"
+            : serverName.Length >= 2
+                ? serverName[..2].ToUpperInvariant()
+                : serverName.Length == 1
+                    ? serverName.ToUpperInvariant()
+                    : "HN";
+
+        using var font = new Font("Segoe UI", 16F, FontStyle.Bold);
+        using var textBrush = new SolidBrush(BgDark);
+        using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        g.DrawString(initials, font, textBrush, new RectangleF(0, 0, 56, 56), sf);
+        return bmp;
+    }
+
+    private SavedServerEntry StageJoinRequest(JoinRequest joinRequest)
+    {
+        var sanitized = joinRequest with { Ticket = null, Username = null };
+        var selected = ServerCatalog.UpsertFromJoin(this._servers, sanitized);
+        ServerCatalog.Save(this._servers);
+        if (!string.IsNullOrWhiteSpace(joinRequest.Ticket) && !string.IsNullOrWhiteSpace(joinRequest.Username))
+        {
+            this._pendingTicketUser = joinRequest.Username;
+            this._pendingTicket = joinRequest.Ticket;
+        }
+
+        return selected;
+    }
+
+    private async Task HandleJoinedServerAsync(SavedServerEntry entry)
+    {
+        await this.RefreshServerDetailsAsync(entry).ConfigureAwait(true);
+        if (this._pendingTicket is { Length: > 0 } ticket && this._pendingTicketUser is { Length: > 0 } user)
+        {
+            this._pendingTicket = null;
+            this._pendingTicketUser = null;
+            this.LaunchGameForServer(entry, user, ticket);
+        }
+    }
+
+    private void TryLoadLauncherIcon()
+    {
+        try
+        {
+            var icoPath = Path.Combine(HostProfileLoader.LauncherDirectory, "HNMO.ico");
+            if (File.Exists(icoPath))
+            {
+                this.Icon = new Icon(icoPath);
+                return;
+            }
+
+            var pngPath = Path.Combine(HostProfileLoader.LauncherDirectory, "HNMOIcon.png");
+            if (File.Exists(pngPath))
+            {
+                using var bmp = new Bitmap(pngPath);
+                this.Icon = Icon.FromHandle(bmp.GetHicon());
+            }
+        }
+        catch (Exception)
+        {
+            // Keep default icon if file is missing or unreadable.
+        }
+    }
 
     private async Task RefreshSelectedAndDiscoverLanAsync()
     {
@@ -137,7 +258,71 @@ public partial class MainForm : Form
         }
 
         ServerCatalog.Save(this._servers);
+        this._serversListBox.Invalidate();
         this.BindSelectedServer();
+        if (!string.IsNullOrWhiteSpace(entry.LogoUrl))
+        {
+            await this.LoadServerLogoAsync(entry).ConfigureAwait(true);
+        }
+    }
+
+    private async Task LoadServerLogoAsync(SavedServerEntry entry)
+    {
+        var logoUrl = entry.LogoUrl;
+        if (string.IsNullOrWhiteSpace(logoUrl)
+            || !Uri.TryCreate(logoUrl, UriKind.Absolute, out var uri))
+        {
+            return;
+        }
+
+        var isLocalHttp = uri.Scheme == Uri.UriSchemeHttp && (uri.IsLoopback || string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase));
+        if (uri.Scheme != Uri.UriSchemeHttps && !isLocalHttp)
+        {
+            return;
+        }
+
+        if (this._logoCache.TryGetValue(logoUrl, out var cached))
+        {
+            if (this.SelectedServer == entry)
+            {
+                this._serverLogoBox.Image = cached;
+            }
+
+            return;
+        }
+
+        try
+        {
+            using var response = await this._httpClient.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(true);
+            if (!response.IsSuccessStatusCode)
+            {
+                return;
+            }
+
+            if (response.Content.Headers.ContentLength is > MaxLogoBytes)
+            {
+                return;
+            }
+
+            var bytes = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(true);
+            if (bytes.Length == 0 || bytes.Length > MaxLogoBytes)
+            {
+                return;
+            }
+
+            using var ms = new MemoryStream(bytes);
+            using var loaded = Image.FromStream(ms);
+            var copy = new Bitmap(loaded);
+            this._logoCache[logoUrl] = copy;
+            if (this.SelectedServer == entry)
+            {
+                this._serverLogoBox.Image = copy;
+            }
+        }
+        catch (Exception)
+        {
+            // Keep monogram fallback on invalid or unreachable logo.
+        }
     }
 
     private void RefreshServerList(SavedServerEntry? selectTarget)
@@ -145,13 +330,7 @@ public partial class MainForm : Form
         this._serversListBox.Items.Clear();
         foreach (var s in this._servers)
         {
-            var statusTag = s.Status switch
-            {
-                "online" => "●",
-                "maintenance" => "◐",
-                _ => "○",
-            };
-            this._serversListBox.Items.Add($"{statusTag} {s.Name}");
+            this._serversListBox.Items.Add(s.Name);
         }
 
         if (selectTarget is not null)
@@ -166,22 +345,68 @@ public partial class MainForm : Form
         this.BindSelectedServer();
     }
 
+    private void ServersListBoxDrawItem(object? sender, DrawItemEventArgs e)
+    {
+        if (e.Index < 0 || e.Index >= this._servers.Count)
+        {
+            return;
+        }
+
+        var s = this._servers[e.Index];
+        var isSelected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+        var rowBg = isSelected ? BgChipSelected : BgCard;
+        using var bgBrush = new SolidBrush(rowBg);
+        e.Graphics.FillRectangle(bgBrush, e.Bounds);
+
+        var dotColor = s.Status switch
+        {
+            "online" => StatusGreen,
+            "maintenance" => StatusAmber,
+            _ => TextMuted,
+        };
+        using var dotBrush = new SolidBrush(dotColor);
+        e.Graphics.FillEllipse(dotBrush, e.Bounds.Left + 10, e.Bounds.Top + 16, 8, 8);
+
+        using var nameFont = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+        using var subFont = new Font("Segoe UI", 8F);
+        using var nameBrush = new SolidBrush(TextLight);
+        using var subBrush = new SolidBrush(TextMuted);
+        e.Graphics.DrawString(s.Name, nameFont, nameBrush, e.Bounds.Left + 26, e.Bounds.Top + 6);
+        var sub = s.Status == "online"
+            ? $"{LauncherLocalization.Get("Online", this._language)} · {s.PlayersOnline} {LauncherLocalization.Get("PlayersShort", this._language)}"
+            : LauncherLocalization.Get(s.Status == "maintenance" ? "Maintenance" : "Offline", this._language);
+        e.Graphics.DrawString(sub, subFont, subBrush, e.Bounds.Left + 26, e.Bounds.Top + 24);
+    }
+
     private void BindSelectedServer()
     {
         var s = this.SelectedServer;
         if (s is null)
         {
             this._serverNameLabel.Text = LauncherLocalization.Get("AppTitle", this._language);
+            this._serverLogoBox.Image = BuildMonogramLogo("HN");
             this._serverStatusLabel.Text = string.Empty;
             this._serverStatsLabel.Text = string.Empty;
             this._serverDescriptionLabel.Text = LauncherLocalization.Get("NoServersYet", this._language);
-            this._newsTextBox.Text = string.Empty;
-            this._playButton.Enabled = false;
+            this._newsTextBox.Text = LauncherLocalization.Get("NoNews", this._language);
+            this._newsTextBox.ForeColor = TextMuted;
+            this.RebuildRealmChips(null);
+            this.SetPlayButtonOffline();
+            this._signInWebsiteButton.Enabled = false;
             this._playInBrowserLink.Enabled = false;
             return;
         }
 
         this._serverNameLabel.Text = s.Name;
+        if (!string.IsNullOrWhiteSpace(s.LogoUrl) && this._logoCache.TryGetValue(s.LogoUrl!, out var cachedLogo))
+        {
+            this._serverLogoBox.Image = cachedLogo;
+        }
+        else
+        {
+            this._serverLogoBox.Image = BuildMonogramLogo(s.Name);
+        }
+
         var localVersion = ClientHostUpdater.ReadLocalVersion(HostProfileLoader.LauncherDirectory);
         var needsUpdate = PakRepairAndUpdater.NeedsUpdateForServer(localVersion, s.ServerVersion);
 
@@ -192,6 +417,12 @@ public partial class MainForm : Form
             "maintenance" => LauncherLocalization.Get("Maintenance", this._language),
             "online" => LauncherLocalization.Get("Online", this._language),
             _ => LauncherLocalization.Get("Offline", this._language),
+        };
+        this._serverStatusLabel.ForeColor = s.Status switch
+        {
+            "online" => StatusGreen,
+            "maintenance" => StatusAmber,
+            _ => StatusRed,
         };
 
         var pingText = s.PingMs.HasValue ? $"{s.PingMs.Value.ToString(CultureInfo.InvariantCulture)} ms" : "--";
@@ -204,25 +435,21 @@ public partial class MainForm : Form
             $"{LauncherLocalization.Get("LastPlayed", this._language)} {lastPlayedText}";
 
         this._serverDescriptionLabel.Text = s.Description;
-        this._newsTextBox.Text = s.News.Count > 0 ? string.Join(Environment.NewLine, s.News) : string.Empty;
-
-        this._seasonComboBox.Items.Clear();
-        if (s.Seasons.Count > 0)
+        if (s.News.Count > 0)
         {
-            foreach (var season in s.Seasons)
-            {
-                this._seasonComboBox.Items.Add(season.Name);
-            }
-
-            var idx = s.Seasons.FindIndex(x => string.Equals(x.Id, s.SelectedSeason, StringComparison.OrdinalIgnoreCase));
-            this._seasonComboBox.SelectedIndex = idx >= 0 ? idx : 0;
+            this._newsTextBox.ForeColor = TextLight;
+            this._newsTextBox.Text = string.Join(Environment.NewLine, s.News);
         }
         else
         {
-            this._seasonComboBox.Items.Add("Season 6.3");
-            this._seasonComboBox.Items.Add("Season 9");
-            this._seasonComboBox.SelectedIndex = string.Equals(s.SelectedSeason, "s9", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+            this._newsTextBox.ForeColor = TextMuted;
+            this._newsTextBox.Text = LauncherLocalization.Get("NoNews", this._language);
         }
+
+        this._newsTextBox.SelectionStart = 0;
+        this._newsTextBox.SelectionLength = 0;
+
+        this.RebuildRealmChips(s);
 
         if (this._credentialStore.TryLoad(s.Key, out var user, out var pass))
         {
@@ -237,16 +464,92 @@ public partial class MainForm : Form
             this._passwordTextBox.Text = string.Empty;
         }
 
-        this._playButton.Enabled = true;
-        this._playButton.Text = needsUpdate && !string.IsNullOrWhiteSpace(s.ServerVersion)
-            ? PakRepairAndUpdater.FormatUpdatePrompt(s.ServerVersion!, this._language)
-            : LauncherLocalization.Get("Play", this._language);
-        this._playInBrowserLink.Enabled = !string.IsNullOrWhiteSpace(s.WebsiteUrl);
+        if (string.Equals(s.Status, "offline", StringComparison.OrdinalIgnoreCase))
+        {
+            this.SetPlayButtonOffline();
+        }
+        else
+        {
+            this._playButton.Enabled = true;
+            this._playButton.BackColor = Gold;
+            this._playButton.ForeColor = BgDark;
+            this._playButton.Text = needsUpdate && !string.IsNullOrWhiteSpace(s.ServerVersion)
+                ? PakRepairAndUpdater.FormatUpdatePrompt(s.ServerVersion!, this._language)
+                : LauncherLocalization.Get("Play", this._language);
+        }
+
+        var hasSite = !string.IsNullOrWhiteSpace(s.WebsiteUrl);
+        this._signInWebsiteButton.Enabled = hasSite;
+        this._playInBrowserLink.Enabled = hasSite;
+    }
+
+    private void SetPlayButtonOffline()
+    {
+        this._playButton.Enabled = false;
+        this._playButton.BackColor = Color.FromArgb(58, 63, 75);
+        this._playButton.ForeColor = TextMuted;
+        this._playButton.Text = LauncherLocalization.Get("ServerOffline", this._language);
+    }
+
+    private void RebuildRealmChips(SavedServerEntry? s)
+    {
+        this._realmChipsPanel.Controls.Clear();
+        var seasons = s is { Seasons.Count: > 0 }
+            ? s.Seasons
+            : new List<ServerSeasonOption>
+            {
+                new() { Id = "s6", Name = "Season 6.3", Port = s?.Port ?? 44406, Online = true },
+                new() { Id = "s9", Name = "Season 9", Port = s?.Port ?? 44406, Online = true },
+            };
+
+        var selectedId = string.IsNullOrWhiteSpace(s?.SelectedSeason) ? seasons[0].Id : s!.SelectedSeason;
+        foreach (var season in seasons)
+        {
+            var isSelected = string.Equals(season.Id, selectedId, StringComparison.OrdinalIgnoreCase);
+            var chip = new Button
+            {
+                AutoSize = true,
+                Height = 28,
+                Padding = new Padding(10, 0, 10, 0),
+                Margin = new Padding(0, 2, 8, 2),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = isSelected ? BgChipSelected : BgCard,
+                ForeColor = isSelected ? Gold : TextLight,
+                Font = new Font("Segoe UI", 9F, isSelected ? FontStyle.Bold : FontStyle.Regular),
+                Text = season.Name,
+                Tag = season,
+            };
+            chip.FlatAppearance.BorderColor = isSelected ? Gold : BorderMuted;
+            chip.FlatAppearance.BorderSize = 1;
+            chip.Click += this.RealmChipClick;
+            this._realmChipsPanel.Controls.Add(chip);
+        }
+    }
+
+    private void RealmChipClick(object? sender, EventArgs e)
+    {
+        if (this.SelectedServer is not { } s || sender is not Button { Tag: ServerSeasonOption season })
+        {
+            return;
+        }
+
+        s.SelectedSeason = season.Id;
+        ServerCatalog.Save(this._servers);
+        this.RebuildRealmChips(s);
+    }
+
+    private void UsePasswordToggleClick(object? sender, EventArgs e)
+    {
+        this._passwordRowPanel.Visible = !this._passwordRowPanel.Visible;
+        this._usePasswordToggleButton.Text = LauncherLocalization.Get(
+            this._passwordRowPanel.Visible ? "HidePasswordLogin" : "UsePasswordInstead",
+            this._language);
     }
 
     private void ApplyLocalization()
     {
         this.Text = LauncherLocalization.Get("AppTitle", this._language);
+        this._brandTitleLabel.Text = LauncherLocalization.Get("AppTitle", this._language);
         this._serversHeaderLabel.Text = LauncherLocalization.Get("Servers", this._language);
         this._lanHeaderLabel.Text = LauncherLocalization.Get("FoundOnNetwork", this._language);
         this._addServerButton.Text = LauncherLocalization.Get("AddServer", this._language);
@@ -256,9 +559,14 @@ public partial class MainForm : Form
         this._rememberMeCheckBox.Text = LauncherLocalization.Get("RememberMe", this._language);
         this._usernameLabel.Text = LauncherLocalization.Get("Username", this._language);
         this._passwordLabel.Text = LauncherLocalization.Get("Password", this._language);
+        this._usePasswordToggleButton.Text = LauncherLocalization.Get(
+            this._passwordRowPanel.Visible ? "HidePasswordLogin" : "UsePasswordInstead",
+            this._language);
+        this._signInWebsiteButton.Text = LauncherLocalization.Get("SignInOnWebsite", this._language);
         this._repairButton.Text = LauncherLocalization.Get("RepairFiles", this._language);
         this._reportProblemButton.Text = LauncherLocalization.Get("ReportProblem", this._language);
         this._playInBrowserLink.Text = LauncherLocalization.Get("PlayInBrowser", this._language);
+        this._serversListBox.Invalidate();
         this.BindSelectedServer();
     }
 
@@ -291,15 +599,17 @@ public partial class MainForm : Form
         {
             Width = 440,
             Height = 160,
+            BackColor = BgDark,
+            ForeColor = TextLight,
             Text = LauncherLocalization.Get("AddServer", this._language),
             StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
             MinimizeBox = false,
         };
-        var label = new Label { Left = 14, Top = 14, Width = 400, Height = 32, Text = LauncherLocalization.Get("EnterServerUrl", this._language) };
-        var box = new TextBox { Left = 14, Top = 52, Width = 400, Text = "http://localhost:8080" };
-        var ok = new Button { Text = "OK", Left = 334, Width = 80, Top = 84, DialogResult = DialogResult.OK };
+        var label = new Label { Left = 14, Top = 14, Width = 400, Height = 32, ForeColor = TextLight, Text = LauncherLocalization.Get("EnterServerUrl", this._language) };
+        var box = new TextBox { Left = 14, Top = 52, Width = 400, BackColor = BgCard, ForeColor = TextLight, Text = "http://localhost:8080" };
+        var ok = new Button { Text = "OK", Left = 334, Width = 80, Top = 84, BackColor = Gold, ForeColor = BgDark, FlatStyle = FlatStyle.Flat, DialogResult = DialogResult.OK };
         prompt.Controls.AddRange(new Control[] { label, box, ok });
         prompt.AcceptButton = ok;
 
@@ -347,7 +657,7 @@ public partial class MainForm : Form
 
     private void SettingsButtonClick(object? sender, EventArgs e)
     {
-        using var dialog = new ClientSettingsDialog();
+        using var dialog = new ClientSettingsDialog(this._language);
         dialog.ShowDialog(this);
     }
 
@@ -376,15 +686,20 @@ public partial class MainForm : Form
             return;
         }
 
-        if (this._rememberMeCheckBox.Checked)
+        if (this._passwordRowPanel.Visible && this._rememberMeCheckBox.Checked)
         {
             this._credentialStore.Save(s.Key, this._usernameTextBox.Text, this._passwordTextBox.Text);
         }
-        else
+        else if (!this._rememberMeCheckBox.Checked)
         {
             this._credentialStore.Clear(s.Key);
         }
 
+        this.LaunchGameForServer(s, null, null);
+    }
+
+    private void LaunchGameForServer(SavedServerEntry s, string? ticketUser, string? ticket)
+    {
         var exePath = GameExeLocator.Resolve(null, HostProfileLoader.LauncherDirectory);
         if (exePath is null)
         {
@@ -398,10 +713,10 @@ public partial class MainForm : Form
         }
 
         var port = s.Port;
-        if (this._seasonComboBox.SelectedIndex >= 0 && this._seasonComboBox.SelectedIndex < s.Seasons.Count)
+        var matched = s.Seasons.FirstOrDefault(x => string.Equals(x.Id, s.SelectedSeason, StringComparison.OrdinalIgnoreCase));
+        if (matched is not null)
         {
-            port = s.Seasons[this._seasonComboBox.SelectedIndex].Port;
-            s.SelectedSeason = s.Seasons[this._seasonComboBox.SelectedIndex].Id;
+            port = matched.Port;
         }
 
         s.LastPlayedUtc = DateTimeOffset.UtcNow;
@@ -413,9 +728,30 @@ public partial class MainForm : Form
             HostPort = port,
             MainExePath = exePath,
             IsRegistryOptional = true,
+            LoginUsername = ticketUser,
+            LoginTicket = ticket,
         };
         launcher.LaunchClient();
         this.BindSelectedServer();
+    }
+
+    private void SignInWebsiteButtonClick(object? sender, EventArgs e)
+    {
+        if (this.SelectedServer?.WebsiteUrl is not { Length: > 0 } url)
+        {
+            return;
+        }
+
+        var season = string.IsNullOrWhiteSpace(this.SelectedServer.SelectedSeason) ? "s6" : this.SelectedServer.SelectedSeason;
+        var target = $"{url.TrimEnd('/')}/account.html?launcher=1&season={Uri.EscapeDataString(season)}";
+        try
+        {
+            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+        }
+        catch (Exception)
+        {
+            // Ignore in headless environments.
+        }
     }
 
     private void RepairButtonClick(object? sender, EventArgs e)

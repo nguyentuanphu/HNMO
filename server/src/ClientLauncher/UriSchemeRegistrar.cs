@@ -17,7 +17,9 @@ public sealed record JoinRequest(
     string Name,
     string Season,
     string? WebsiteUrl,
-    string? ServerId);
+    string? ServerId,
+    string? Username = null,
+    string? Ticket = null);
 
 /// <summary>
 /// Registers the <c>hnmo://</c> URI scheme under HKCU (no administrator rights required) and parses join links.
@@ -90,10 +92,51 @@ public static class UriSchemeRegistrar
             return false;
         }
 
+        if (query.ContainsKey("password") || query.ContainsKey("pass") || query.ContainsKey("pwd"))
+        {
+            return false;
+        }
+
         query.TryGetValue("name", out var name);
         query.TryGetValue("season", out var season);
         query.TryGetValue("url", out var url);
         query.TryGetValue("serverId", out var serverId);
+        query.TryGetValue("user", out var user);
+        if (string.IsNullOrWhiteSpace(user))
+        {
+            query.TryGetValue("username", out user);
+        }
+
+        query.TryGetValue("ticket", out var ticket);
+        string? cleanUser = null;
+        string? cleanTicket = null;
+        if (!string.IsNullOrWhiteSpace(ticket))
+        {
+            cleanTicket = ticket.Trim();
+            if (cleanTicket.Length > 256 || cleanTicket.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
+            {
+                return false;
+            }
+
+            if (string.IsNullOrWhiteSpace(user))
+            {
+                return false;
+            }
+
+            cleanUser = user.Trim();
+            if (cleanUser.Length > 32 || cleanUser.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
+            {
+                return false;
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(user))
+        {
+            cleanUser = user.Trim();
+            if (cleanUser.Length > 32 || cleanUser.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
+            {
+                return false;
+            }
+        }
 
         request = new JoinRequest(
             Host: host,
@@ -101,7 +144,9 @@ public static class UriSchemeRegistrar
             Name: string.IsNullOrWhiteSpace(name) ? host : name.Trim(),
             Season: string.IsNullOrWhiteSpace(season) ? "s6" : season.Trim().ToLowerInvariant(),
             WebsiteUrl: string.IsNullOrWhiteSpace(url) ? null : url.Trim().TrimEnd('/'),
-            ServerId: string.IsNullOrWhiteSpace(serverId) ? null : serverId.Trim());
+            ServerId: string.IsNullOrWhiteSpace(serverId) ? null : serverId.Trim(),
+            Username: cleanUser,
+            Ticket: cleanTicket);
         return true;
     }
 

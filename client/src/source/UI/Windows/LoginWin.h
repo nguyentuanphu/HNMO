@@ -90,6 +90,7 @@ protected:
 
     void RequestLogin();
     void CancelLogin();
+    bool TrySubmitOneTimeTicket();
 
     // "Remember me" credential handling, split out of the update loop.
     void ApplyRememberPasswordChoice();
