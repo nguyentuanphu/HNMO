@@ -135,12 +135,18 @@
       <div id="playSignedIn" class="safety-row" hidden>
         <p style="margin:0;flex:1 1 200px"><span data-pt="signedInAs">Signed in as</span> <strong id="playSignedName"></strong></p>
         <button type="button" id="playNowButton" data-pt="playNow">Play now</button>
+        <button type="button" id="backToLauncherButton" data-pt="backToLauncher" hidden style="background:var(--gold);color:#14100a">Back to the launcher</button>
         <button type="button" id="playSignOutButton" data-pt="signOut" style="background:transparent;color:var(--gold)">Sign out</button>
       </div>
       <div class="safety-row" style="margin-top:.65rem;align-items:center">
         <button type="button" id="playDesktopButton" data-pt="playDesktop" style="background:transparent;color:var(--gold);border:1px solid var(--gold)">Play on desktop</button>
-        <a id="downloadDesktopLink" href="https://hnmo.au/downloads/#players" target="_blank" rel="noopener" data-pt="downloadDesktop" style="font-size:.9rem;color:var(--muted)">Get desktop client</a>
+        <a id="downloadDesktopLink" href="https://hnmo.au/downloads/#players" target="_blank" rel="noopener" data-pt="downloadDesktop" style="font-size:.9rem;color:var(--muted)">Get the desktop client</a>
       </div>
+      <p id="desktopFallbackNotice" class="message" hidden style="margin-top:.5rem">
+        <a href="https://hnmo.au/downloads/#players" target="_blank" rel="noopener" data-pt="downloadDesktop" style="color:var(--gold)">Get the desktop client</a>
+        <span> — </span>
+        <span data-pt="pressDesktopAgain">then press Play on desktop again.</span>
+      </p>
       <p class="message" id="playMessage" role="status" aria-live="polite"></p>
     </section>
 
@@ -797,7 +803,9 @@
         intro: 'Sign in here once, then click Play now to open the game straight at server selection without typing your password again.',
         account: 'Account name', password: 'Password', login: 'Sign in',
         signedInAs: 'Signed in as', playNow: 'Play now', signOut: 'Sign out',
-        playDesktop: 'Play on desktop', downloadDesktop: 'Get desktop client',
+        backToLauncher: 'Back to the launcher',
+        playDesktop: 'Play on desktop', downloadDesktop: 'Get the desktop client',
+        pressDesktopAgain: 'then press Play on desktop again.',
         signedInMsg: 'Signed in. Click Play now to enter the game.',
         loginWrong: 'Wrong account name or password.',
         blocked: 'This account is blocked.',
@@ -810,7 +818,9 @@
         intro: 'Đăng nhập tại đây một lần, rồi bấm Chơi ngay để vào thẳng phần chọn máy chủ mà không cần nhập lại mật khẩu.',
         account: 'Tên tài khoản', password: 'Mật khẩu', login: 'Đăng nhập',
         signedInAs: 'Đang đăng nhập:', playNow: 'Chơi ngay', signOut: 'Đăng xuất',
+        backToLauncher: 'Quay lại trình khởi chạy',
         playDesktop: 'Chơi trên máy tính', downloadDesktop: 'Tải game máy tính',
+        pressDesktopAgain: 'sau đó bấm Chơi trên máy tính lại.',
         signedInMsg: 'Đã đăng nhập. Bấm Chơi ngay để vào game.',
         loginWrong: 'Sai tên tài khoản hoặc mật khẩu.',
         blocked: 'Tài khoản này đang bị khóa.',
@@ -863,7 +873,8 @@
       return data;
     }
 
-    $('playDesktopButton')?.addEventListener('click', async () => {
+    async function launchDesktopAsync() {
+      $('desktopFallbackNotice').hidden = true;
       let info = null;
       try {
         const res = await fetch('/api/website/launcher-info', { cache: 'no-store' });
@@ -873,10 +884,54 @@
       const port = info?.connectPort || 44406;
       const name = info?.name || document.title || 'HNMO Server';
       const serverId = info?.serverId || '';
-      const params = new URLSearchParams({ host, port: String(port), name, season: 's6', url: location.origin });
+      const season = 's6';
+      const params = new URLSearchParams({ host, port: String(port), name, season, url: location.origin });
       if (serverId) params.set('serverId', serverId);
+
+      if (sessionCreds) {
+        try {
+          const ticketRes = await fetch('/portal/desktop-ticket', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              loginName: sessionCreds.loginName,
+              password: sessionCreds.password,
+              serverId: serverId || 'default',
+              season,
+            }),
+          });
+          if (ticketRes.ok) {
+            const ticketData = await ticketRes.json();
+            if (ticketData?.ticket) {
+              params.set('user', ticketData.loginName || sessionCreds.loginName);
+              params.set('ticket', ticketData.ticket);
+            }
+          }
+        } catch {}
+      }
+
+      let handled = false;
+      const markHandled = () => { handled = true; };
+      window.addEventListener('blur', markHandled, { once: true });
+      window.addEventListener('pagehide', markHandled, { once: true });
+      document.addEventListener('visibilitychange', () => { if (document.hidden) handled = true; }, { once: true });
+
       location.href = `hnmo://join?${params.toString()}`;
-    });
+      setTimeout(() => {
+        window.removeEventListener('blur', markHandled);
+        window.removeEventListener('pagehide', markHandled);
+        if (!handled && !document.hidden) {
+          $('desktopFallbackNotice').hidden = false;
+        }
+      }, 2500);
+    }
+
+    $('playDesktopButton')?.addEventListener('click', () => { void launchDesktopAsync(); });
+    $('backToLauncherButton')?.addEventListener('click', () => { void launchDesktopAsync(); });
+    const searchParams = new URLSearchParams(location.search);
+    if (searchParams.get('from') === 'launcher' || searchParams.get('return') === 'launcher') {
+      $('backToLauncherButton').hidden = false;
+    }
 
     $('playLogin').addEventListener('submit', async (event) => {
       event.preventDefault();

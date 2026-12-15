@@ -101,7 +101,10 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         app.MapPost("/portal/register", portal.RegisterWithoutAddressAsync).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/setup", (Func<HttpContext, Task<IResult>>)portal.SetupAsync);
         app.MapGet("/website/settings", (Func<HttpContext, Task<IResult>>)portal.WebsiteSettingsAsync);
+        app.MapGet("/api/website/launcher-info", (Func<HttpContext, Task<IResult>>)portal.LauncherInfoAsync);
         app.MapPost("/portal/login-ticket", (Func<HttpContext, Task<IResult>>)portal.LoginTicketAsync).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/desktop-ticket", (Func<HttpContext, Task<IResult>>)portal.DesktopTicketAsync).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/desktop-ticket/redeem", (Func<HttpContext, Task<IResult>>)portal.DesktopTicketRedeemAsync).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/google", portal.GoogleAsync).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/google-ticket", (Func<HttpContext, Task<IResult>>)portal.GoogleTicketAsync).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/gift-codes/characters", (Func<HttpContext, Task<IResult>>)(context => portal.GiftCodesAsync(context, "characters"))).RequireRateLimiting("per-visitor");
@@ -581,6 +584,130 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
             using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, "api/website/login-ticket/verified", new { loginName }), context.RequestAborted).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
             if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.BadRequest && text.StartsWith('{'))
+            {
+                context.Response.Headers.CacheControl = "no-store";
+                return Results.Content(text, "application/json", statusCode: (int)response.StatusCode);
+            }
+
+            return Results.Json(new { error = "server" }, statusCode: 502);
+        }
+        catch (HttpRequestException)
+        {
+            return Results.Json(new { error = "server" }, statusCode: 502);
+        }
+    }
+
+    private async Task<IResult> LauncherInfoAsync(HttpContext context)
+    {
+        try
+        {
+            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Get, "api/website/launcher-info"), context.RequestAborted).ConfigureAwait(false);
+            var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
+            if (response.StatusCode == HttpStatusCode.OK && text.StartsWith('{'))
+            {
+                context.Response.Headers.CacheControl = "no-store";
+                return Results.Content(text, "application/json", statusCode: 200);
+            }
+
+            return Results.Json(new { error = "server" }, statusCode: 502);
+        }
+        catch (HttpRequestException)
+        {
+            return Results.Json(new { error = "server" }, statusCode: 502);
+        }
+    }
+
+    private async Task<IResult> DesktopTicketAsync(HttpContext context)
+    {
+        if (string.IsNullOrEmpty(this.ApiKey))
+        {
+            return Results.Json(new { error = "temporary" }, statusCode: 503);
+        }
+
+        Dictionary<string, JsonElement>? body;
+        try
+        {
+            body = await JsonSerializer.DeserializeAsync<Dictionary<string, JsonElement>>(context.Request.Body, cancellationToken: context.RequestAborted).ConfigureAwait(false);
+        }
+        catch (JsonException)
+        {
+            return Results.Json(new { error = "request" }, statusCode: 400);
+        }
+
+        string Field(string name, int maximum) =>
+            body?.GetValueOrDefault(name) is { ValueKind: JsonValueKind.String } element && element.GetString() is { } value && value.Length <= maximum ? value.Trim() : string.Empty;
+
+        var loginName = Field("loginName", 10);
+        var password = Field("password", 20);
+        var serverId = Field("serverId", 64);
+        var season = Field("season", 16);
+        if (string.IsNullOrEmpty(loginName) || string.IsNullOrEmpty(password) || string.IsNullOrEmpty(serverId) || string.IsNullOrEmpty(season))
+        {
+            return Results.Json(new { error = "invalid_request" }, statusCode: 400);
+        }
+
+        try
+        {
+            using var verifyResp = await http.SendAsync(this.ApiRequest(HttpMethod.Post, "api/website/login-ticket", new { loginName, password }), context.RequestAborted).ConfigureAwait(false);
+            if (!verifyResp.IsSuccessStatusCode)
+            {
+                var verifyText = await verifyResp.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
+                if (verifyResp.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden && verifyText.StartsWith('{'))
+                {
+                    return Results.Content(verifyText, "application/json", statusCode: (int)verifyResp.StatusCode);
+                }
+
+                return Results.Json(new { error = "login" }, statusCode: 401);
+            }
+
+            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, "api/website/login-ticket/desktop", new { loginName, serverId, season }), context.RequestAborted).ConfigureAwait(false);
+            var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
+            if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.BadRequest && text.StartsWith('{'))
+            {
+                context.Response.Headers.CacheControl = "no-store";
+                return Results.Content(text, "application/json", statusCode: (int)response.StatusCode);
+            }
+
+            return Results.Json(new { error = "server" }, statusCode: 502);
+        }
+        catch (HttpRequestException)
+        {
+            return Results.Json(new { error = "server" }, statusCode: 502);
+        }
+    }
+
+    private async Task<IResult> DesktopTicketRedeemAsync(HttpContext context)
+    {
+        if (string.IsNullOrEmpty(this.ApiKey))
+        {
+            return Results.Json(new { error = "temporary" }, statusCode: 503);
+        }
+
+        Dictionary<string, JsonElement>? body;
+        try
+        {
+            body = await JsonSerializer.DeserializeAsync<Dictionary<string, JsonElement>>(context.Request.Body, cancellationToken: context.RequestAborted).ConfigureAwait(false);
+        }
+        catch (JsonException)
+        {
+            return Results.Json(new { error = "request" }, statusCode: 400);
+        }
+
+        string Field(string name, int maximum) =>
+            body?.GetValueOrDefault(name) is { ValueKind: JsonValueKind.String } element && element.GetString() is { } value && value.Length <= maximum ? value.Trim() : string.Empty;
+
+        var payload = new
+        {
+            loginName = Field("loginName", 10),
+            ticket = Field("ticket", 128),
+            serverId = Field("serverId", 64),
+            season = Field("season", 16),
+        };
+        try
+        {
+            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, "api/website/login-ticket/desktop/redeem", payload), context.RequestAborted).ConfigureAwait(false);
+            var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
+            if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest && text.StartsWith('{'))
             {
                 context.Response.Headers.CacheControl = "no-store";
                 return Results.Content(text, "application/json", statusCode: (int)response.StatusCode);

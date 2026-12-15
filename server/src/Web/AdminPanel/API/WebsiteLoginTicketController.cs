@@ -104,6 +104,113 @@ public sealed class WebsiteLoginTicketController(
         });
     }
 
+    /// <summary>
+    /// Issues a single-use, 60-second scoped desktop sign-in ticket bound to account, serverId, and season.
+    /// </summary>
+    /// <param name="request">The verified login name, target serverId, and season.</param>
+    /// <returns>The scoped ticket payload, or 400/403/404 on invalid/blocked/missing account.</returns>
+    [HttpPost("desktop")]
+    public async Task<IActionResult> IssueDesktopAsync([FromBody] DesktopTicketRequest request)
+    {
+        var cancellationToken = this.HttpContext.RequestAborted;
+        var loginName = request.LoginName?.Trim() ?? string.Empty;
+        var serverId = request.ServerId?.Trim() ?? string.Empty;
+        var season = request.Season?.Trim() ?? string.Empty;
+        if (loginName.Length is < 3 or > 10 || string.IsNullOrEmpty(serverId) || string.IsNullOrEmpty(season))
+        {
+            return this.BadRequest(new
+            {
+                error = "invalid_request",
+                messageEn = "Account, server, and season are required.",
+                messageVi = "Cần có tài khoản, máy chủ và season.",
+            });
+        }
+
+        var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
+        using var context = persistence.CreateNewPlayerContext(configuration);
+        var account = await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
+        if (account is null)
+        {
+            return this.NotFound(new { error = "missing" });
+        }
+
+        if (this.BuildBlockResponse(account.LoginName, account.State) is { } blocked)
+        {
+            return blocked;
+        }
+
+        var (ticket, _) = await WebLoginTicketStore.Shared.IssueScopedAsync(
+            account.LoginName,
+            serverId,
+            season,
+            HNMO.Persistence.SharedLoginTicketStore.Current,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+        this.Response.Headers.CacheControl = "no-store";
+        return this.Ok(new
+        {
+            loginName = account.LoginName,
+            serverId,
+            season,
+            ticket,
+            expiresInSeconds = (int)WebLoginTicketStore.TicketLifetime.TotalSeconds,
+        });
+    }
+
+    /// <summary>
+    /// Redeems a scoped desktop sign-in ticket (validating single-use, expiry, account, serverId, and season)
+    /// and issues a single-use game login ticket for <c>SendHnmoTicketLogin</c>.
+    /// </summary>
+    /// <param name="request">The desktop ticket redemption payload.</param>
+    /// <returns>A single-use game login ticket, or 401/403 with EN/VI message.</returns>
+    [HttpPost("desktop/redeem")]
+    [AllowAnonymous]
+    public async Task<IActionResult> RedeemDesktopAsync([FromBody] DesktopRedeemRequest request)
+    {
+        var cancellationToken = this.HttpContext.RequestAborted;
+        var result = WebLoginTicketStore.Shared.TryRedeemScoped(request.LoginName, request.Ticket, request.ServerId, request.Season);
+        if (!result.Ok)
+        {
+            this.Response.Headers.CacheControl = "no-store";
+            return this.Unauthorized(new
+            {
+                error = result.ErrorCode,
+                messageEn = result.MessageEn,
+                messageVi = result.MessageVi,
+            });
+        }
+
+        var loginName = request.LoginName!.Trim();
+        var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
+        using var context = persistence.CreateNewPlayerContext(configuration);
+        var account = await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
+        if (account is null)
+        {
+            return this.Unauthorized(new
+            {
+                error = "wrong_account",
+                messageEn = "This sign-in link belongs to a different account.",
+                messageVi = "Liên kết đăng nhập này thuộc về tài khoản khác.",
+            });
+        }
+
+        if (this.BuildBlockResponse(account.LoginName, account.State) is { } blocked)
+        {
+            return blocked;
+        }
+
+        var (gameTicket, _) = await WebLoginTicketStore.Shared.IssueAsync(account.LoginName, HNMO.Persistence.SharedLoginTicketStore.Current, cancellationToken).ConfigureAwait(false);
+        this.Response.Headers.CacheControl = "no-store";
+        return this.Ok(new
+        {
+            ok = true,
+            loginName = account.LoginName,
+            serverId = request.ServerId!.Trim(),
+            season = request.Season!.Trim(),
+            gameTicket,
+            expiresInSeconds = (int)WebLoginTicketStore.TicketLifetime.TotalSeconds,
+        });
+    }
+
     private IActionResult? BuildBlockResponse(string loginName, AccountState state)
     {
         var service = banRows is not null ? new BanManagerService(banRows) : BanManagerService.Default;
@@ -148,4 +255,17 @@ public sealed class WebsiteLoginTicketController(
     /// <summary>Request body for <see cref="IssueVerifiedAsync"/>.</summary>
     /// <param name="LoginName">The verified account login name.</param>
     public sealed record VerifiedLoginTicketRequest(string? LoginName);
+
+    /// <summary>Request body for <see cref="IssueDesktopAsync"/>.</summary>
+    /// <param name="LoginName">The verified account login name.</param>
+    /// <param name="ServerId">The target server identifier.</param>
+    /// <param name="Season">The target season identifier.</param>
+    public sealed record DesktopTicketRequest(string? LoginName, string? ServerId, string? Season);
+
+    /// <summary>Request body for <see cref="RedeemDesktopAsync"/>.</summary>
+    /// <param name="LoginName">The account login name.</param>
+    /// <param name="Ticket">The scoped one-time ticket.</param>
+    /// <param name="ServerId">The server identifier.</param>
+    /// <param name="Season">The season identifier.</param>
+    public sealed record DesktopRedeemRequest(string? LoginName, string? Ticket, string? ServerId, string? Season);
 }

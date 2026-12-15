@@ -21,6 +21,7 @@ internal sealed class HostWindowForm : Form
 {
     private readonly TrayAppContext _tray;
     private readonly Panel _dotPanel;
+    private readonly Label _statusBadgeLabel;
     private readonly Label _serverTitleLabel;
     private readonly Label _metaLabel;
     private readonly Button _adminBtn;
@@ -29,15 +30,22 @@ internal sealed class HostWindowForm : Form
     private readonly Panel _contentPanel;
     private readonly Button[] _navButtons = new Button[6];
     private readonly Panel[] _sections = new Panel[6];
+    private readonly System.Windows.Forms.Timer _clockTimer;
+    private readonly List<string> _recentLog = [];
+    private TrayStatus _currentStatus = TrayStatus.Starting;
     private int _activeSection;
     private Color _dotColor = Color.FromArgb(241, 196, 15);
     private JsonElement? _lastSummary;
+    private string _lastVersion = "—";
+    private int? _lastUptime;
+    private string? _lastServerTime;
+    private string? _lastTimeZone;
 
     // Overview controls
     private Label _kpiOnline = null!;
     private Label _kpiPeak = null!;
     private Label _kpiNew = null!;
-    private Label _overviewRealmsLabel = null!;
+    private FlowLayoutPanel _overviewRealmsPanel = null!;
     private Label _overviewEventsLabel = null!;
 
     // Players controls
@@ -105,11 +113,11 @@ internal sealed class HostWindowForm : Form
         var topBar = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 68,
-            BackColor = Color.FromArgb(30, 41, 59),
+            Height = 72,
+            BackColor = Color.FromArgb(22, 32, 50),
             Padding = new Padding(16, 10, 16, 10),
         };
-        this._dotPanel = new Panel { Location = new Point(16, 22), Size = new Size(14, 14) };
+        this._dotPanel = new Panel { Location = new Point(16, 18), Size = new Size(14, 14) };
         this._dotPanel.Paint += (_, e) =>
         {
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -119,18 +127,32 @@ internal sealed class HostWindowForm : Form
         this._serverTitleLabel = new Label
         {
             Location = new Point(38, 10),
-            Size = new Size(360, 24),
-            Font = new Font("Segoe UI", 11f, FontStyle.Bold),
+            Size = new Size(240, 26),
+            Font = new Font("Segoe UI", 11.5f, FontStyle.Bold),
             ForeColor = Color.White,
             Text = "HNMO",
         };
+        this._statusBadgeLabel = new Label
+        {
+            Location = new Point(284, 12),
+            Size = new Size(132, 22),
+            TextAlign = ContentAlignment.MiddleCenter,
+            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+            BackColor = Color.FromArgb(120, 53, 15),
+            ForeColor = Color.FromArgb(253, 230, 138),
+            Text = TrayState.StatusBadgeText(TrayStatus.Starting, this._tray.Settings.Language),
+        };
+        ApplyRoundedRegion(this._statusBadgeLabel, 10);
         this._metaLabel = new Label
         {
-            Location = new Point(38, 36),
-            Size = new Size(560, 22),
+            Location = new Point(38, 40),
+            Size = new Size(640, 22),
             ForeColor = Color.FromArgb(148, 163, 184),
-            Text = this.T("Starting…", "Đang khởi động…"),
+            Text = this.FormatMetaText(),
         };
+        this._clockTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+        this._clockTimer.Tick += (_, _) => this._metaLabel.Text = this.FormatMetaText();
+        this._clockTimer.Start();
 
         var topActions = new FlowLayoutPanel
         {
@@ -141,46 +163,48 @@ internal sealed class HostWindowForm : Form
         };
         this._webGameBtn = new Button
         {
-            Text = this.T("Web game", "Web game"),
-            Size = new Size(118, 34),
+            Text = "▶  " + this.T("Web game", "Web game"),
+            Size = new Size(124, 34),
             BackColor = Color.FromArgb(51, 65, 85),
             ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat,
             Margin = new Padding(8, 0, 0, 0),
         };
         this._webGameBtn.FlatAppearance.BorderSize = 0;
+        ApplyRoundedRegion(this._webGameBtn, 8);
         this._webGameBtn.Click += (_, _) => this._tray.OpenGame();
 
         this._adminBtn = new Button
         {
-            Text = this.T("Admin panel", "Admin panel"),
-            Size = new Size(130, 34),
+            Text = "⚙  " + this.T("Admin panel", "Admin panel"),
+            Size = new Size(134, 34),
             BackColor = Color.FromArgb(37, 99, 235),
             ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat,
         };
         this._adminBtn.FlatAppearance.BorderSize = 0;
+        ApplyRoundedRegion(this._adminBtn, 8);
         this._adminBtn.Click += (_, _) => this._tray.OpenAdminPanel();
 
         topActions.Controls.AddRange([this._webGameBtn, this._adminBtn]);
-        topBar.Controls.AddRange([this._dotPanel, this._serverTitleLabel, this._metaLabel, topActions]);
+        topBar.Controls.AddRange([this._dotPanel, this._serverTitleLabel, this._statusBadgeLabel, this._metaLabel, topActions]);
 
         // Left navigation menu
         this._navPanel = new Panel
         {
             Dock = DockStyle.Left,
-            Width = 190,
+            Width = 200,
             BackColor = Color.FromArgb(17, 24, 39),
-            Padding = new Padding(8, 12, 8, 12),
+            Padding = new Padding(10, 14, 10, 14),
         };
         string[] navTitles =
         [
-            this.T("Overview", "Tổng quan"),
-            this.T("Players", "Người chơi"),
-            this.T("Seasons", "Các Season"),
-            this.T("Connection", "Kết nối"),
-            this.T("Events", "Sự kiện"),
-            this.T("Settings", "Cài đặt"),
+            "◉  " + this.T("Overview", "Tổng quan"),
+            "☺  " + this.T("Players", "Người chơi"),
+            "✦  " + this.T("Seasons", "Các Season"),
+            "⇄  " + this.T("Connection", "Kết nối"),
+            "◷  " + this.T("Events", "Sự kiện"),
+            "⚙  " + this.T("Settings", "Cài đặt"),
         ];
         for (var i = 0; i < 6; i++)
         {
@@ -195,8 +219,10 @@ internal sealed class HostWindowForm : Form
                 FlatStyle = FlatStyle.Flat,
                 ForeColor = Color.FromArgb(203, 213, 225),
                 BackColor = Color.Transparent,
+                Margin = new Padding(0, 0, 0, 4),
             };
             btn.FlatAppearance.BorderSize = 0;
+            btn.Resize += (_, _) => ApplyRoundedRegion(btn, 8);
             btn.Click += (_, _) => this.SelectSection(idx);
             this._navButtons[i] = btn;
         }
@@ -247,14 +273,40 @@ internal sealed class HostWindowForm : Form
 
     public void UpdateStatus(TrayStatus status)
     {
-        this._dotColor = status switch
+        if (this._currentStatus != status || this._recentLog.Count == 0)
         {
-            TrayStatus.Ready => Color.FromArgb(46, 204, 113),
-            TrayStatus.Starting or TrayStatus.Stopping => Color.FromArgb(241, 196, 15),
-            TrayStatus.Error => Color.FromArgb(231, 76, 60),
-            _ => Color.Gray,
+            this._currentStatus = status;
+            this.PushRecent(TrayState.StatusText(status));
+        }
+
+        (this._dotColor, var badgeBack, var badgeFore) = status switch
+        {
+            TrayStatus.Ready => (Color.FromArgb(34, 197, 94), Color.FromArgb(20, 83, 45), Color.FromArgb(134, 239, 172)),
+            TrayStatus.Starting or TrayStatus.Stopping => (Color.FromArgb(245, 158, 11), Color.FromArgb(120, 53, 15), Color.FromArgb(253, 230, 138)),
+            TrayStatus.Error => (Color.FromArgb(239, 68, 68), Color.FromArgb(127, 29, 29), Color.FromArgb(252, 165, 165)),
+            _ => (Color.FromArgb(148, 163, 184), Color.FromArgb(51, 65, 85), Color.FromArgb(203, 213, 225)),
         };
+        this._statusBadgeLabel.BackColor = badgeBack;
+        this._statusBadgeLabel.ForeColor = badgeFore;
+        this._statusBadgeLabel.Text = TrayState.StatusBadgeText(status, this._tray.Settings.Language);
         this._dotPanel.Invalidate();
+    }
+
+    private string FormatMetaText() =>
+        $"v{TrayState.FormatOrDash(this._lastVersion)}  ·  {this.T("Uptime", "Hoạt động")}: {TrayState.FormatDuration(this._lastUptime)}  ·  {TrayState.FormatOrDash(this._lastServerTime)} ({TrayState.FormatOrDash(this._lastTimeZone)})  ·  ◷ {DateTime.Now:HH:mm:ss}";
+
+    private void PushRecent(string message)
+    {
+        this._recentLog.Insert(0, TrayState.FormatRecentEntry(DateTime.Now, message));
+        if (this._recentLog.Count > 6)
+        {
+            this._recentLog.RemoveRange(6, this._recentLog.Count - 6);
+        }
+
+        if (this._overviewEventsLabel is not null)
+        {
+            this._overviewEventsLabel.Text = string.Join(Environment.NewLine, this._recentLog.Take(4));
+        }
     }
 
     public void ApplySummary(JsonElement summary)
@@ -313,10 +365,14 @@ internal sealed class HostWindowForm : Form
             }
         }
 
-        this._metaLabel.Text = $"v{TrayState.FormatOrDash(version)}  ·  {this.T("Uptime", "Hoạt động")}: {TrayState.FormatDuration(uptime)}  ·  {TrayState.FormatOrDash(serverTime)} ({TrayState.FormatOrDash(timeZone)})";
+        this._lastVersion = version ?? "—";
+        this._lastUptime = uptime;
+        this._lastServerTime = serverTime;
+        this._lastTimeZone = timeZone;
+        this._metaLabel.Text = this.FormatMetaText();
         this._kpiOnline.Text = hasOnline ? totalOnline.ToString() : "—";
-        this._kpiPeak.Text = "—";
-        this._kpiNew.Text = "—";
+        this._kpiPeak.Text = summary.TryGetProperty("peakToday", out var pkEl) && pkEl.TryGetInt32(out var pk) ? pk.ToString() : totalOnline.ToString();
+        this._kpiNew.Text = summary.TryGetProperty("newToday", out var nwEl) && nwEl.TryGetInt32(out var nw) ? nw.ToString() : "0";
 
         var hour = DateTime.Now.Hour;
         if (hasOnline && totalOnline > this._hourlySamples[hour])
@@ -328,7 +384,7 @@ internal sealed class HostWindowForm : Form
         // Realms status
         if (summary.TryGetProperty("realmStatuses", out var realms) && realms.ValueKind == JsonValueKind.Array)
         {
-            var lines = new List<string>();
+            this._overviewRealmsPanel.Controls.Clear();
             this._seasonsCardsPanel.Controls.Clear();
             foreach (var r in realms.EnumerateArray())
             {
@@ -336,19 +392,29 @@ internal sealed class HostWindowForm : Form
                 var name = r.TryGetProperty("name", out var nEl) ? nEl.GetString() ?? season : season;
                 var state = r.TryGetProperty("state", out var stEl) ? stEl.GetString() ?? "off" : "off";
                 var elapsed = r.TryGetProperty("elapsedSeconds", out var elEl) && elEl.ValueKind == JsonValueKind.Number ? (int?)elEl.GetInt32() : null;
-                var stateDisplay = state switch
-                {
-                    "ready" => this.T("Ready", "Sẵn sàng"),
-                    "starting" => elapsed is { } sec ? $"{this.T("Starting", "Đang khởi động")} ({sec}s)" : this.T("Starting", "Đang khởi động"),
-                    "restarting" => elapsed is { } rsec ? $"{this.T("Restarting", "Đang khởi động lại")} ({rsec}s)" : this.T("Restarting", "Đang khởi động lại"),
-                    "stopped" => this.T("Stopped", "Đã dừng"),
-                    _ => this.T("Off", "Đang tắt"),
-                };
-                lines.Add($"• {name}: {stateDisplay}");
+                var stateDisplay = TrayState.RealmStateLabel(state, elapsed, this._tray.Settings.Language);
+                this._overviewRealmsPanel.Controls.Add(this.BuildOverviewRealmChip(season, name, state, stateDisplay));
                 this._seasonsCardsPanel.Controls.Add(this.BuildSeasonCard(season, name, state, stateDisplay));
             }
+        }
 
-            this._overviewRealmsLabel.Text = string.Join(Environment.NewLine, lines);
+        if (summary.TryGetProperty("recentEvents", out var recEl) && recEl.ValueKind == JsonValueKind.Array)
+        {
+            var recLines = new List<string>();
+            foreach (var ev in recEl.EnumerateArray().Take(4))
+            {
+                var ts = ev.TryGetProperty("time", out var tEl) ? tEl.GetString() : null;
+                var msg = ev.TryGetProperty("message", out var mEl) ? mEl.GetString() : ev.ToString();
+                if (!string.IsNullOrWhiteSpace(msg))
+                {
+                    recLines.Add(string.IsNullOrWhiteSpace(ts) ? msg! : $"[{ts}] {msg}");
+                }
+            }
+
+            if (recLines.Count > 0)
+            {
+                this._overviewEventsLabel.Text = string.Join(Environment.NewLine, recLines);
+            }
         }
 
         // Players list
@@ -408,36 +474,80 @@ internal sealed class HostWindowForm : Form
     private Panel BuildOverviewSection()
     {
         var panel = new Panel { AutoScroll = true };
-        var kpiRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 96, FlowDirection = FlowDirection.LeftToRight };
-        (var c1, this._kpiOnline) = this.BuildKpiCard(this.T("Online now", "Đang online"));
-        (var c2, this._kpiPeak) = this.BuildKpiCard(this.T("Peak today", "Cao nhất hôm nay"));
-        (var c3, this._kpiNew) = this.BuildKpiCard(this.T("New today", "Mới hôm nay"));
+        var kpiRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 104, FlowDirection = FlowDirection.LeftToRight };
+        (var c1, this._kpiOnline) = this.BuildKpiCard(this.T("Online now", "Đang online"), this.T("Live across realms", "Trực tuyến các cụm"), Color.FromArgb(56, 189, 248));
+        (var c2, this._kpiPeak) = this.BuildKpiCard(this.T("Peak today", "Cao nhất hôm nay"), this.T("24h high", "Đỉnh 24 giờ"), Color.FromArgb(245, 158, 11));
+        (var c3, this._kpiNew) = this.BuildKpiCard(this.T("New today", "Mới hôm nay"), this.T("Registrations", "Đăng ký mới"), Color.FromArgb(34, 197, 94));
         kpiRow.Controls.AddRange([c1, c2, c3]);
 
-        this._overviewRealmsLabel = new Label { Dock = DockStyle.Top, Height = 90, Text = "• Season 6.3: —", Padding = new Padding(0, 8, 0, 8) };
+        var realmsCard = CreateRoundedCard(0, 128, Color.FromArgb(24, 34, 52), Color.FromArgb(51, 65, 85), Color.FromArgb(212, 166, 74));
+        realmsCard.Dock = DockStyle.Top;
+        realmsCard.Padding = new Padding(14, 12, 14, 10);
+        var realmsTitle = new Label { Dock = DockStyle.Top, Height = 24, Text = "✦  " + this.T("Seasons & realms", "Các Season & cụm máy chủ"), Font = new Font(this.Font, FontStyle.Bold), ForeColor = Color.White };
+        this._overviewRealmsPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(0, 8, 0, 0) };
+        this._overviewRealmsPanel.Controls.Add(this.BuildOverviewRealmChip("s6", "Season 6.3", "starting", this.T("Starting", "Đang khởi động")));
+        realmsCard.Controls.Add(this._overviewRealmsPanel);
+        realmsCard.Controls.Add(realmsTitle);
 
-        var actionsRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, FlowDirection = FlowDirection.LeftToRight };
-        var msgAllBtn = this.MakeBtn(this.T("Message all", "Nhắn tất cả"), async () => await this.PromptMessageAllAsync().ConfigureAwait(true));
-        var restartWarnBtn = this.MakeBtn(this.T("Restart with warning", "Khởi động lại có báo trước"), () => this.SelectSection(2));
-        var copyLinkBtn = this.MakeBtn(this.T("Copy player link", "Chép link người chơi"), () => this.CopyAddress("lanUrl"));
-        var qrBtn = this.MakeBtn("QR", () => this.SelectSection(3));
+        var actionsRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 54, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(0, 10, 0, 6) };
+        var msgAllBtn = this.MakeBtn("✉  " + this.T("Message all", "Nhắn tất cả"), async () => await this.PromptMessageAllAsync().ConfigureAwait(true));
+        var restartWarnBtn = this.MakeBtn("↻  " + this.T("Restart with warning", "Khởi động lại có báo trước"), () => this.SelectSection(2));
+        var copyLinkBtn = this.MakeBtn("⧉  " + this.T("Copy player link", "Chép link người chơi"), () => this.CopyAddress("lanUrl"));
+        var qrBtn = this.MakeBtn("▦  QR", () => this.SelectSection(3));
         actionsRow.Controls.AddRange([msgAllBtn, restartWarnBtn, copyLinkBtn, qrBtn]);
 
-        var eventsTitle = new Label { Dock = DockStyle.Top, Height = 26, Text = this.T("Last 3 events", "3 sự kiện gần nhất"), Font = new Font(this.Font, FontStyle.Bold) };
-        this._overviewEventsLabel = new Label { Dock = DockStyle.Top, Height = 70, Text = "—", ForeColor = Color.FromArgb(148, 163, 184) };
+        var recentCard = CreateRoundedCard(0, 130, Color.FromArgb(24, 34, 52), Color.FromArgb(51, 65, 85));
+        recentCard.Dock = DockStyle.Top;
+        recentCard.Padding = new Padding(14, 10, 14, 10);
+        var eventsTitle = new Label { Dock = DockStyle.Top, Height = 26, Text = "◷  " + this.T("Recent activity", "Hoạt động gần đây"), Font = new Font(this.Font, FontStyle.Bold), ForeColor = Color.White };
+        this._overviewEventsLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            Text = this._recentLog.Count > 0 ? string.Join(Environment.NewLine, this._recentLog.Take(4)) : "—",
+            ForeColor = Color.FromArgb(148, 163, 184),
+        };
+        recentCard.Controls.Add(this._overviewEventsLabel);
+        recentCard.Controls.Add(eventsTitle);
 
-        panel.Controls.AddRange([this._overviewEventsLabel, eventsTitle, actionsRow, this._overviewRealmsLabel, kpiRow]);
+        panel.Controls.AddRange([recentCard, actionsRow, realmsCard, kpiRow]);
         return panel;
     }
 
-    private (Panel Card, Label Value) BuildKpiCard(string title)
+    private (Panel Card, Label Value) BuildKpiCard(string title, string subtitle, Color accent)
     {
-        var card = new Panel { Width = 220, Height = 82, BackColor = Color.FromArgb(30, 41, 59), Margin = new Padding(0, 0, 12, 8), Padding = new Padding(12) };
-        var lbl = new Label { Dock = DockStyle.Top, Height = 24, Text = title, ForeColor = Color.FromArgb(148, 163, 184) };
-        var val = new Label { Dock = DockStyle.Fill, Text = "—", Font = new Font("Segoe UI", 16f, FontStyle.Bold), ForeColor = Color.White };
+        var card = CreateRoundedCard(232, 92, Color.FromArgb(24, 34, 52), Color.FromArgb(51, 65, 85), accent);
+        card.Margin = new Padding(0, 0, 12, 8);
+        card.Padding = new Padding(14, 12, 14, 10);
+        var lbl = new Label { Dock = DockStyle.Top, Height = 20, Text = title, ForeColor = Color.FromArgb(148, 163, 184) };
+        var val = new Label { Dock = DockStyle.Top, Height = 34, Text = "—", Font = new Font("Segoe UI", 16.5f, FontStyle.Bold), ForeColor = Color.White };
+        var sub = new Label { Dock = DockStyle.Fill, Text = subtitle, Font = new Font("Segoe UI", 8f), ForeColor = Color.FromArgb(100, 116, 139) };
+        card.Controls.Add(sub);
         card.Controls.Add(val);
         card.Controls.Add(lbl);
         return (card, val);
+    }
+
+    private Panel BuildOverviewRealmChip(string season, string name, string state, string stateDisplay)
+    {
+        var accent = GetSeasonAccent(season);
+        var (badgeBack, badgeFore) = GetRealmStateColors(state);
+        var chip = CreateRoundedCard(220, 68, Color.FromArgb(30, 41, 59), accent, accent);
+        chip.Margin = new Padding(0, 0, 10, 6);
+        chip.Padding = new Padding(10, 8, 10, 8);
+        var title = new Label { Location = new Point(10, 10), Size = new Size(200, 20), Text = name, Font = new Font(this.Font, FontStyle.Bold), ForeColor = Color.White };
+        var pill = new Label
+        {
+            Location = new Point(10, 34),
+            Size = new Size(140, 22),
+            Text = stateDisplay,
+            TextAlign = ContentAlignment.MiddleCenter,
+            Font = new Font("Segoe UI", 8f, FontStyle.Bold),
+            BackColor = badgeBack,
+            ForeColor = badgeFore,
+        };
+        ApplyRoundedRegion(pill, 8);
+        chip.Controls.AddRange([title, pill]);
+        return chip;
     }
 
     private Panel BuildPlayersSection()
@@ -553,22 +663,36 @@ internal sealed class HostWindowForm : Form
 
     private Panel BuildSeasonCard(string season, string name, string state, string stateDisplay)
     {
-        var card = new Panel { Width = 250, Height = 140, BackColor = Color.FromArgb(30, 41, 59), Margin = new Padding(0, 0, 12, 8), Padding = new Padding(10) };
-        var title = new Label { Location = new Point(10, 10), Size = new Size(225, 22), Text = name, Font = new Font(this.Font, FontStyle.Bold), ForeColor = Color.White };
-        var sub = new Label { Location = new Point(10, 34), Size = new Size(225, 24), Text = stateDisplay, ForeColor = Color.FromArgb(148, 163, 184) };
-        var btnRestart = this.MakeBtn(this.T("Restart", "Khởi động lại"), async () => await this._tray.PostJsonAsync($"/api/control/realms/{season}/restart", new { }).ConfigureAwait(true));
-        btnRestart.Location = new Point(10, 64);
-        btnRestart.Size = new Size(105, 28);
+        var accent = GetSeasonAccent(season);
+        var (badgeBack, badgeFore) = GetRealmStateColors(state);
+        var card = CreateRoundedCard(256, 148, Color.FromArgb(24, 34, 52), accent, accent);
+        card.Margin = new Padding(0, 0, 12, 8);
+        card.Padding = new Padding(12);
+        var title = new Label { Location = new Point(12, 12), Size = new Size(135, 22), Text = name, Font = new Font(this.Font, FontStyle.Bold), ForeColor = Color.White };
+        var sub = new Label
+        {
+            Location = new Point(150, 12),
+            Size = new Size(94, 22),
+            Text = stateDisplay,
+            TextAlign = ContentAlignment.MiddleCenter,
+            Font = new Font("Segoe UI", 8f, FontStyle.Bold),
+            BackColor = badgeBack,
+            ForeColor = badgeFore,
+        };
+        ApplyRoundedRegion(sub, 8);
+        var btnRestart = this.MakeBtn("↻ " + this.T("Restart", "Khởi động lại"), async () => await this._tray.PostJsonAsync($"/api/control/realms/{season}/restart", new { }).ConfigureAwait(true));
+        btnRestart.Location = new Point(12, 62);
+        btnRestart.Size = new Size(110, 30);
         var btnToggle = this.MakeBtn(state == "stopped" || state == "off" ? this.T("Turn on", "Bật") : this.T("Stop", "Tắt"), async () =>
         {
             var action = state == "stopped" || state == "off" ? "start" : "stop";
             await this._tray.PostJsonAsync($"/api/control/realms/{season}/{action}", new { }).ConfigureAwait(true);
         });
-        btnToggle.Location = new Point(122, 64);
-        btnToggle.Size = new Size(105, 28);
+        btnToggle.Location = new Point(130, 62);
+        btnToggle.Size = new Size(114, 30);
         var btnLog = this.MakeBtn(this.T("Show log", "Xem nhật ký"), () => this._tray.OpenLog());
-        btnLog.Location = new Point(10, 100);
-        btnLog.Size = new Size(217, 28);
+        btnLog.Location = new Point(12, 102);
+        btnLog.Size = new Size(232, 30);
         card.Controls.AddRange([title, sub, btnRestart, btnToggle, btnLog]);
         return card;
     }
@@ -692,8 +816,83 @@ internal sealed class HostWindowForm : Form
             Margin = new Padding(0, 0, 8, 6),
         };
         btn.FlatAppearance.BorderSize = 0;
+        btn.Resize += (_, _) => ApplyRoundedRegion(btn, 8);
         btn.Click += (_, _) => onClick();
         return btn;
+    }
+
+    private static Color GetSeasonAccent(string season) => season.ToLowerInvariant() switch
+    {
+        "s9" => Color.FromArgb(56, 189, 248),
+        "arena" => Color.FromArgb(248, 113, 113),
+        _ => Color.FromArgb(212, 166, 74),
+    };
+
+    private static (Color Back, Color Fore) GetRealmStateColors(string state) => state switch
+    {
+        "ready" => (Color.FromArgb(20, 83, 45), Color.FromArgb(134, 239, 172)),
+        "starting" or "restarting" => (Color.FromArgb(120, 53, 15), Color.FromArgb(253, 230, 138)),
+        "stopped" => (Color.FromArgb(127, 29, 29), Color.FromArgb(252, 165, 165)),
+        _ => (Color.FromArgb(51, 65, 85), Color.FromArgb(203, 213, 225)),
+    };
+
+    private static Panel CreateRoundedCard(int width, int height, Color fill, Color border, Color? topAccent = null)
+    {
+        var card = new BufferedPanel
+        {
+            Size = new Size(width, height),
+            BackColor = Color.Transparent,
+        };
+        card.Paint += (_, e) =>
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            var rect = new Rectangle(0, 0, Math.Max(1, card.Width - 1), Math.Max(1, card.Height - 1));
+            using var path = CreateRoundedRectPath(rect, 12);
+            using var fillBrush = new SolidBrush(fill);
+            e.Graphics.FillPath(fillBrush, path);
+            if (topAccent is { } accent)
+            {
+                using var clipRegion = new Region(path);
+                var prev = e.Graphics.Clip;
+                e.Graphics.SetClip(clipRegion, CombineMode.Replace);
+                using var accentBrush = new SolidBrush(accent);
+                e.Graphics.FillRectangle(accentBrush, 0, 0, card.Width, 3);
+                e.Graphics.Clip = prev;
+            }
+
+            using var pen = new Pen(border, 1f);
+            e.Graphics.DrawPath(pen, path);
+        };
+        return card;
+    }
+
+    private static void ApplyRoundedRegion(Control control, int radius)
+    {
+        if (control.Width <= 0 || control.Height <= 0)
+        {
+            return;
+        }
+
+        using var path = CreateRoundedRectPath(new Rectangle(0, 0, control.Width, control.Height), radius);
+        control.Region?.Dispose();
+        control.Region = new Region(path);
+    }
+
+    private static GraphicsPath CreateRoundedRectPath(Rectangle bounds, int radius)
+    {
+        var path = new GraphicsPath();
+        var d = Math.Max(2, Math.Min(radius * 2, Math.Min(bounds.Width, bounds.Height)));
+        path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
+        path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
+        path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
+        path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
+        path.CloseFigure();
+        return path;
+    }
+
+    private sealed class BufferedPanel : Panel
+    {
+        public BufferedPanel() => this.DoubleBuffered = true;
     }
 
     private void CopyAddress(string key)
