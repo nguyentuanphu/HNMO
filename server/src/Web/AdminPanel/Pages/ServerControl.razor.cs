@@ -231,7 +231,7 @@ public partial class ServerControl : ComponentBase, IDisposable
             return;
         }
 
-        await this.PostActionAsync("/api/control/restore", L($"Restored {file}.", $"Đã khôi phục {file}."), new { file }).ConfigureAwait(true);
+        await this.PostActionAsync("/api/control/restore", L($"Restored {file}.", $"Đã khôi phục {file}."), new { fileName = file }).ConfigureAwait(true);
     }
 
     private async Task ToggleAutoStartAsync(ChangeEventArgs args)
