@@ -201,6 +201,11 @@ public sealed class MovedButtonsTests
 
             page.Find("#server-control-restore-yes").Click();
             Assert.That(handler.Requests, Does.Contain("POST http://127.0.0.1:18080/api/control/restore"));
+            var restoreBody = handler.RequestBodies["POST http://127.0.0.1:18080/api/control/restore"];
+            using var restoreJson = System.Text.Json.JsonDocument.Parse(restoreBody);
+            Assert.That(restoreJson.RootElement.TryGetProperty("fileName", out var fileNameProp), Is.True, "restore must send fileName");
+            Assert.That(fileNameProp.GetString(), Is.EqualTo("backup-2026-12-14.zip"));
+            Assert.That(restoreJson.RootElement.TryGetProperty("file", out _), Is.False, "restore must not send legacy file key");
         }
         finally
         {
@@ -227,18 +232,26 @@ public sealed class MovedButtonsTests
     {
         public List<string> Requests { get; } = [];
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        public Dictionary<string, string> RequestBodies { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            this.Requests.Add($"{request.Method} {request.RequestUri}");
-            if (statusJson is not null && request.Method == HttpMethod.Get && request.RequestUri?.AbsolutePath == "/api/control/status")
+            var key = $"{request.Method} {request.RequestUri}";
+            this.Requests.Add(key);
+            if (request.Content is not null)
             {
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new StringContent(statusJson, System.Text.Encoding.UTF8, "application/json"),
-                });
+                this.RequestBodies[key] = await request.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+            if (statusJson is not null && request.Method == HttpMethod.Get && request.RequestUri?.AbsolutePath == "/api/control/status")
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(statusJson, System.Text.Encoding.UTF8, "application/json"),
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK);
         }
     }
 }
