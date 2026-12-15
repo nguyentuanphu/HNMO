@@ -371,4 +371,193 @@ public class C4LauncherTests
             Directory.Delete(tmpDir, recursive: true);
         }
     }
+
+    [Test]
+    public void ProblemReporter_DropsBudgetTruncatedLinesAndKeepsCompleteOrRealEofLines()
+    {
+        var tmpDir = Path.Combine(Path.GetTempPath(), $"hnmo_report_r2f01_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tmpDir);
+        try
+        {
+            File.WriteAllText(Path.Combine(tmpDir, ClientHostUpdater.VersionFileName), "1.0.9");
+
+            // 1. Log: skip sensitive lines until right before MaxLogReadChars so bytesWritten stays small,
+            //    then place a complete line ending at exact newline, and a second case crossing the budget mid-record.
+            const string skipUnit = "password=0123456789abcdef0123456789abcdef\n"; // 42 chars
+            var completeLine = "COMPLETE_AT_BUDGET\n";
+            var prefixBudget = ProblemReporter.MaxLogReadChars - completeLine.Length;
+            var repeatCount = prefixBudget / skipUnit.Length;
+            var remainder = prefixBudget % skipUnit.Length;
+
+            var sbExact = new StringBuilder(ProblemReporter.MaxLogReadChars + 64);
+            for (var i = 0; i < repeatCount; i++)
+            {
+                sbExact.Append(skipUnit);
+            }
+
+            if (remainder > 0)
+            {
+                sbExact.Append("password=").Append(new string('x', Math.Max(0, remainder - 10))).Append('\n');
+            }
+
+            sbExact.Append(completeLine);
+            sbExact.Append("AFTER_BUDGET_LINE\n");
+            File.WriteAllText(Path.Combine(tmpDir, "HNMO-error.log"), sbExact.ToString());
+
+            var exactZip = Path.Combine(tmpDir, "exact-newline.zip");
+            ProblemReporter.CreateReport(tmpDir, exactZip);
+            using (var archive = ZipFile.OpenRead(exactZip))
+            using (var sr = new StreamReader(archive.GetEntry("HNMO-error.log")!.Open(), Encoding.UTF8))
+            {
+                var text = sr.ReadToEnd();
+                Assert.That(text, Does.Contain("COMPLETE_AT_BUDGET"));
+                Assert.That(text, Does.Not.Contain("AFTER_BUDGET_LINE"));
+            }
+
+            // 2. Log: sensitive synthetic record crossing the MaxLogReadChars boundary must be dropped completely.
+            var crossingRecord = "BOUNDARY_PREFIX_password=SYNTHETIC_CROSS_SECRET\n";
+            var crossPrefixTarget = ProblemReporter.MaxLogReadChars - 16; // cuts right at "BOUNDARY_PREFIX_"
+            var crossRepeat = crossPrefixTarget / skipUnit.Length;
+            var crossRem = crossPrefixTarget % skipUnit.Length;
+            var sbCross = new StringBuilder(ProblemReporter.MaxLogReadChars + 64);
+            for (var i = 0; i < crossRepeat; i++)
+            {
+                sbCross.Append(skipUnit);
+            }
+
+            if (crossRem > 0)
+            {
+                sbCross.Append("password=").Append(new string('y', Math.Max(0, crossRem - 10))).Append('\n');
+            }
+
+            sbCross.Append("BEFORE_CROSSING_OK\n");
+            // Adjust so total before crossingRecord is crossPrefixTarget - "BEFORE_CROSSING_OK\n".Length?
+            // Simpler: rebuild with exact remaining pad before crossingRecord.
+            sbCross.Clear();
+            var beforeCross = "BEFORE_CROSSING_OK\n";
+            var padTarget = ProblemReporter.MaxLogReadChars - 16 - beforeCross.Length;
+            var padRepeat = padTarget / skipUnit.Length;
+            var padRem = padTarget % skipUnit.Length;
+            for (var i = 0; i < padRepeat; i++)
+            {
+                sbCross.Append(skipUnit);
+            }
+
+            if (padRem > 0)
+            {
+                sbCross.Append("password=").Append(new string('y', Math.Max(0, padRem - 10))).Append('\n');
+            }
+
+            sbCross.Append(beforeCross);
+            sbCross.Append(crossingRecord);
+            File.WriteAllText(Path.Combine(tmpDir, "HNMO-error.log"), sbCross.ToString());
+
+            var crossZip = Path.Combine(tmpDir, "cross-boundary.zip");
+            ProblemReporter.CreateReport(tmpDir, crossZip);
+            using (var archive = ZipFile.OpenRead(crossZip))
+            using (var sr = new StreamReader(archive.GetEntry("HNMO-error.log")!.Open(), Encoding.UTF8))
+            {
+                var text = sr.ReadToEnd();
+                Assert.That(text, Does.Contain("BEFORE_CROSSING_OK"));
+                Assert.That(text, Does.Not.Contain("BOUNDARY_PREFIX_"));
+                Assert.That(text, Does.Not.Contain("SYNTHETIC_CROSS_SECRET"));
+            }
+
+            // 3. Log: last line without newline at real EOF is kept.
+            File.WriteAllText(Path.Combine(tmpDir, "HNMO-error.log"), "first-line\nlast-line-no-newline");
+            var eofZip = Path.Combine(tmpDir, "real-eof.zip");
+            ProblemReporter.CreateReport(tmpDir, eofZip);
+            using (var archive = ZipFile.OpenRead(eofZip))
+            using (var sr = new StreamReader(archive.GetEntry("HNMO-error.log")!.Open(), Encoding.UTF8))
+            {
+                var text = sr.ReadToEnd();
+                Assert.That(text, Does.Contain("first-line"));
+                Assert.That(text, Does.Contain("last-line-no-newline"));
+            }
+
+            // 4. INI: budget-truncated Locale=en_EXTRA crossing MaxConfigReadBytes is dropped;
+            //    complete Locale=vi at real EOF without trailing newline is kept.
+            var iniHeader = "[Ui]\n";
+            var iniTruncated = "Locale=en_TRUNCATED";
+            var iniPadLen = ProblemReporter.MaxConfigReadBytes - iniHeader.Length - 9; // cuts at "Locale=en"
+            var sbIniTrunc = new StringBuilder();
+            sbIniTrunc.Append(iniHeader);
+            sbIniTrunc.Append(';').Append(new string('p', iniPadLen - 2)).Append('\n');
+            sbIniTrunc.Append(iniTruncated);
+            File.WriteAllText(Path.Combine(tmpDir, "config.ini"), sbIniTrunc.ToString());
+
+            var iniTruncZip = Path.Combine(tmpDir, "ini-trunc.zip");
+            ProblemReporter.CreateReport(tmpDir, iniTruncZip);
+            using (var archive = ZipFile.OpenRead(iniTruncZip))
+            using (var sr = new StreamReader(archive.GetEntry("safe-config.json")!.Open(), Encoding.UTF8))
+            {
+                var cfg = sr.ReadToEnd();
+                Assert.That(cfg, Does.Not.Contain("\"language\""));
+            }
+
+            File.WriteAllText(Path.Combine(tmpDir, "config.ini"), "[Ui]\nLocale=vi");
+            var iniEofZip = Path.Combine(tmpDir, "ini-eof.zip");
+            ProblemReporter.CreateReport(tmpDir, iniEofZip);
+            using (var archive = ZipFile.OpenRead(iniEofZip))
+            using (var sr = new StreamReader(archive.GetEntry("safe-config.json")!.Open(), Encoding.UTF8))
+            {
+                var cfg = sr.ReadToEnd();
+                Assert.That(cfg, Does.Contain("\"language\": \"vi\""));
+            }
+        }
+        finally
+        {
+            Directory.Delete(tmpDir, recursive: true);
+        }
+    }
+
+    [Test]
+    public void ProblemReporter_HandlesLfCrLfAndCrLineEndings()
+    {
+        var tmpDir = Path.Combine(Path.GetTempPath(), $"hnmo_report_r2f03_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tmpDir);
+        try
+        {
+            File.WriteAllText(Path.Combine(tmpDir, ClientHostUpdater.VersionFileName), "1.0.9");
+
+            var endings = new (string Name, string Sep)[]
+            {
+                ("lf", "\n"),
+                ("crlf", "\r\n"),
+                ("cr", "\r"),
+            };
+
+            foreach (var (name, sep) in endings)
+            {
+                File.WriteAllText(
+                    Path.Combine(tmpDir, "HNMO-error.log"),
+                    $"{name}-first{sep}password={name}_SENSITIVE_SECOND{sep}{name}-third{sep}");
+                File.WriteAllText(
+                    Path.Combine(tmpDir, "config.ini"),
+                    $"[Ui]{sep}; password={name}_INI_SECRET{sep}Locale=vi{sep}");
+
+                var zipPath = Path.Combine(tmpDir, $"report-{name}.zip");
+                ProblemReporter.CreateReport(tmpDir, zipPath);
+                using var archive = ZipFile.OpenRead(zipPath);
+
+                using (var logSr = new StreamReader(archive.GetEntry("HNMO-error.log")!.Open(), Encoding.UTF8))
+                {
+                    var logText = logSr.ReadToEnd();
+                    Assert.That(logText, Does.Contain($"{name}-first"));
+                    Assert.That(logText, Does.Contain($"{name}-third"));
+                    Assert.That(logText, Does.Not.Contain($"{name}_SENSITIVE_SECOND"));
+                }
+
+                using (var cfgSr = new StreamReader(archive.GetEntry("safe-config.json")!.Open(), Encoding.UTF8))
+                {
+                    var cfgText = cfgSr.ReadToEnd();
+                    Assert.That(cfgText, Does.Contain("\"language\": \"vi\""));
+                }
+            }
+        }
+        finally
+        {
+            Directory.Delete(tmpDir, recursive: true);
+        }
+    }
 }
