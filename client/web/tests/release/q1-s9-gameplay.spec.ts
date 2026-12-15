@@ -2,23 +2,38 @@ import { test, expect, type Page } from '@playwright/test';
 import { expectNoPageErrors, moveAndLand } from '../e2e/helpers.js';
 import { computeHpRatio, validateQ1CombatAndShop, validateQ1S9Realm } from '../releaseCheckValidators.mjs';
 
+interface Fighter { id: number; name?: string; kind: string; dead: boolean; cell: { x: number; y: number } }
 interface GameWin {
   __game: {
     online: {
-      hero: { cell: { x: number; y: number }; hp: number; maxHp: number; isWalking: boolean };
-      characters: Map<number, { id: number; kind: string; dead: boolean; cell: { x: number; y: number } }>;
+      hero: { cell: { x: number; y: number }; isWalking: boolean };
+      characters: Map<number, Fighter>;
       walkTo(cell: { x: number; y: number }): boolean;
     };
+    combat?: { attack(target: Fighter | undefined): void; target?: Fighter | null };
+    ground?: {
+      drops: Map<number, { item: unknown | null; cell: { x: number; y: number } }>;
+      pickUp(drop: unknown): void;
+    };
+    stats?: { life?: number; maxLife?: number; experience?: number };
     inventory?: { items?: Map<number, unknown> | unknown[] };
-    cashShop?: { wCoin?: number; goblinPoints?: number };
-    stats?: { kills?: number };
+    cashShop?: {
+      coins?: { wCoinC?: number; wCoinP?: number; goblinPoints?: number };
+      storage?: unknown[];
+      displayPackages?: { seq: number }[];
+      script?: {
+        zones(): unknown[];
+        categoriesOf(zone: unknown): unknown[];
+        packagesOf(category: unknown): { seq: number; price: number; salesFlag: number; priceCount: number; productSeqs: unknown[]; itemCode: number; name: string }[];
+      };
+    };
   };
 }
 
 async function readHero(page: Page): Promise<{ hp?: number; maxHp?: number } | null> {
   return page.evaluate(() => {
-    const h = (window as unknown as GameWin).__game?.online?.hero;
-    return h ? { hp: h.hp, maxHp: h.maxHp } : null;
+    const s = (window as unknown as GameWin).__game?.stats;
+    return s && typeof s.life === 'number' && typeof s.maxLife === 'number' ? { hp: s.life, maxHp: s.maxLife } : null;
   });
 }
 
@@ -35,6 +50,12 @@ test('Q1: S9 character enters world, kills monster, picks up drop, buys from S9 
   test.setTimeout(6 * 60_000);
   const errors: string[] = [];
   page.on('pageerror', (err) => errors.push(err.message));
+  let killedCount = 0;
+  page.on('websocket', (socket) => socket.on('framereceived', (frame) => {
+    if (typeof frame.payload !== 'string' && frame.payload[0] === 0xc1 && frame.payload[2] === 0x17 && frame.payload[7] === 0x02 && frame.payload[8] === 0x00) {
+      killedCount += 1;
+    }
+  }));
 
   const seasonsRes = await page.request.get('/data/seasons.json');
   expect(seasonsRes.ok()).toBe(true);
@@ -42,74 +63,213 @@ test('Q1: S9 character enters world, kills monster, picks up drop, buys from S9 
   validateQ1S9Realm(seasons, 's9');
 
   // Login via devlogin and select the Season 9 server group explicitly.
-  const account = process.env.ACCOUNT ?? 'test400';
+  const account = process.env.HNMO_Q1_ACCOUNT ?? process.env.ACCOUNT ?? 'test400';
   await page.goto('/index.html?devlogin=1');
   await page.fill('#username', account);
   await page.fill('#password', account);
   await page.click('button.primary');
 
-  const s9Group = page.locator('#stageServers .server-group-btn', { hasText: /Season 9|S9/i }).first();
-  await expect(s9Group).toBeVisible({ timeout: 60_000 });
-  await s9Group.click();
-  await page.locator('#stageServers .server-row').first().click();
+  const s9Server = page.locator('#servers .season-s9 .choice').first();
+  await page.waitForSelector('#servers .season-s9 .choice, #characters .choice', { timeout: 60_000 });
+  if (await s9Server.isVisible()) {
+    await s9Server.click();
+  }
+  await page.waitForSelector('#characters .choice', { timeout: 60_000 });
 
-  const cards = page.locator('#stageCharacters .character-card');
+  const cards = page.locator('#characters .choice[data-slot]');
   if ((await cards.count()) === 0) {
-    await page.click('#createCharBtn');
-    await page.fill('#charCreateName', `Q1S9${Date.now().toString().slice(-5)}`);
-    await page.click('#charCreateConfirm');
+    await page.locator('#characters .choice', { hasText: 'Create a character' }).click();
+    await page.fill('#newName', `Q1S9${Date.now().toString().slice(-5)}`);
+    await page.selectOption('#newClass', '1').catch(() => undefined);
+    await page.click('#createIt');
     await expect(cards.first()).toBeVisible({ timeout: 30_000 });
   }
   await cards.first().click();
-  await page.click('#connectButton');
-  await expect(page.locator('#heroName')).toBeVisible({ timeout: 60_000 });
+  const connectBtn = page.getByRole('button', { name: 'Connect' });
+  if (await connectBtn.isVisible().catch(() => false) && await connectBtn.isEnabled().catch(() => false)) {
+    await connectBtn.click();
+  }
+  await page.waitForFunction(() => Boolean((window as unknown as { __viewerReady?: boolean }).__viewerReady), null, { timeout: 180_000 });
 
-  await moveAndLand(page, 'lorencia');
+  const alreadyInLorencia = await page.locator('text=/Lorencia \\(/').first().isVisible().catch(() => false);
+  if (!alreadyInLorencia) {
+    await moveAndLand(page, 'lorencia');
+  }
+  await expect.poll(async () => (await readHero(page))?.hp ?? 0, { timeout: 30_000 }).toBeGreaterThan(0);
   const initialHpRatio = computeHpRatio(await readHero(page));
   expect(initialHpRatio).toBeGreaterThan(0);
 
   const inventoryBeforeDrop = await readInventoryCount(page);
-  const killsBefore = await page.evaluate(() => (window as unknown as GameWin).__game?.stats?.kills ?? 0);
 
-  // Move to Lorencia east hunting grounds and engage monsters with Auto Play.
-  await page.evaluate(() => (window as unknown as GameWin).__game.online.walkTo({ x: 180, y: 128 }));
+  const expBefore = await page.evaluate(() => (window as unknown as GameWin).__game?.stats?.experience ?? 0);
+
+  // Walk just outside Lorencia north gate to the spiders' hunting area (level-1 safe).
+  const walkToSpiders = async () => {
+    for (const goal of [{ x: 140, y: 108 }, { x: 145, y: 98 }, { x: 155, y: 88 }]) {
+      await page.evaluate((cell) => (window as unknown as GameWin).__game.online.walkTo(cell), goal);
+      await expect.poll(
+        () => page.evaluate(() => (window as unknown as GameWin).__game.online.hero.isWalking),
+        { timeout: 60_000 },
+      ).toBe(false);
+      const hasSpider = await page.evaluate(() => [...(window as unknown as GameWin).__game.online.characters.values()].some((c) => c.kind === 'monster' && !c.dead && /spider/i.test(c.name ?? '')));
+      if (hasSpider) break;
+    }
+  };
+  await walkToSpiders();
+
+  let minHpRatio = initialHpRatio;
+  const deadline = Date.now() + 120_000;
+  while (Date.now() < deadline) {
+    const ratio = computeHpRatio(await readHero(page));
+    if (ratio < minHpRatio) minHpRatio = ratio;
+    if (ratio > 0 && ratio < 0.7) {
+      await page.keyboard.press('q');
+    }
+
+    // If the hero died and respawned in town safe zone, walk back north to spiders.
+    const inTown = await page.evaluate(() => {
+      const c = (window as unknown as GameWin).__game.online.hero.cell;
+      return c.x >= 115 && c.x <= 148 && c.y >= 110 && c.y <= 150;
+    });
+    if (inTown) {
+      await walkToSpiders();
+    }
+
+    // Pick up any dropped non-Zen item nearby.
+    const picked = await page.evaluate(() => {
+      const g = (window as unknown as GameWin).__game;
+      const drop = [...(g.ground?.drops.values() ?? [])].find((d) => d.item !== null);
+      if (!drop) return false;
+      g.ground!.pickUp(drop);
+      return true;
+    });
+    if (picked) {
+      await page.waitForTimeout(1_500);
+    }
+
+    const expNow = await page.evaluate(() => (window as unknown as GameWin).__game?.stats?.experience ?? 0);
+    const effectiveKills = Math.max(killedCount, expNow > expBefore ? 1 : 0);
+    const invNow = await readInventoryCount(page);
+    if (effectiveKills >= 1 && invNow > inventoryBeforeDrop && minHpRatio < initialHpRatio) {
+      break;
+    }
+
+    // Attack nearest Spider or Budge Dragon (never suicide into Bull Fighters/Hounds at level 1).
+    await page.evaluate(() => {
+      const g = (window as unknown as GameWin).__game;
+      const o = g.online;
+      const current = g.combat?.target;
+      if (current && !current.dead && o.characters.has(current.id)) return;
+      const h = o.hero.cell;
+      const mobs = [...o.characters.values()].filter(
+        (c) => c.kind === 'monster' && !c.dead && /spider|budge/i.test(c.name ?? ''),
+      );
+      mobs.sort((a, b) => {
+        const aSpider = /spider/i.test(a.name ?? '') ? 0 : 1;
+        const bSpider = /spider/i.test(b.name ?? '') ? 0 : 1;
+        if (aSpider !== bSpider) return aSpider - bSpider;
+        return Math.hypot(a.cell.x - h.x, a.cell.y - h.y) - Math.hypot(b.cell.x - h.x, b.cell.y - h.y);
+      });
+      if (mobs[0]) {
+        g.combat?.attack(mobs[0]);
+      }
+    });
+    await page.waitForTimeout(1_000);
+  }
+
+  const expAfter = await page.evaluate(() => (window as unknown as GameWin).__game?.stats?.experience ?? 0);
+  if (expAfter > expBefore && killedCount === 0) {
+    killedCount = 1;
+  }
+
+  const inventoryAfterDrop = await readInventoryCount(page);
+  // Recover HP using starter Small Healing Potion (Q) or natural regeneration.
+  await page.keyboard.press('q');
+  await expect.poll(async () => computeHpRatio(await readHero(page)), { timeout: 20_000 }).toBeGreaterThan(minHpRatio);
+  const recoveredHpRatio = computeHpRatio(await readHero(page));
+
+  // Walk back into Lorencia safe zone before opening Cash Shop (X).
+  await page.evaluate(() => (window as unknown as GameWin).__game.online.walkTo({ x: 140, y: 125 }));
   await expect.poll(
     () => page.evaluate(() => (window as unknown as GameWin).__game.online.hero.isWalking),
     { timeout: 45_000 },
   ).toBe(false);
-
-  let minHpRatio = initialHpRatio;
-  await page.keyboard.press('Home');
-  for (let i = 0; i < 20; i += 1) {
-    await page.waitForTimeout(1_000);
-    const ratio = computeHpRatio(await readHero(page));
-    if (ratio < minHpRatio) minHpRatio = ratio;
+  const guide = page.locator('.rml-hnmo_onboarding .ob-close');
+  if (await guide.isVisible().catch(() => false)) {
+    await guide.click();
   }
-  await page.keyboard.press('Home');
 
-  const killsAfter = await page.evaluate(() => (window as unknown as GameWin).__game?.stats?.kills ?? 0);
-  const inventoryAfterDrop = await readInventoryCount(page);
-  const recoveredHpRatio = computeHpRatio(await readHero(page));
-
-  // Open Cash Shop (X), require it to be visible, and buy one item.
+  // Open Cash Shop (X), wait for wallet points, and buy one affordable item.
   await page.keyboard.press('x');
-  const shop = page.locator('.rml-in_game_shop #panel, #hnmo-cash-shop').first();
-  await expect(shop).toBeVisible({ timeout: 15_000 });
+  const shop = page.locator('.rml-in_game_shop #panel').first();
+  await expect(shop).toBeVisible({ timeout: 30_000 });
+  await expect.poll(async () => {
+    return page.evaluate(() => {
+      const c = (window as unknown as GameWin).__game?.cashShop?.coins;
+      return (c?.wCoinC ?? 0) + (c?.wCoinP ?? 0) + (c?.goblinPoints ?? 0);
+    });
+  }, { timeout: 15_000 }).toBeGreaterThan(0);
   const currencyBeforeShop = await page.evaluate(() => {
-    const cs = (window as unknown as GameWin).__game?.cashShop;
-    return (cs?.wCoin ?? 0) + (cs?.goblinPoints ?? 0);
+    const c = (window as unknown as GameWin).__game?.cashShop?.coins;
+    return (c?.wCoinC ?? 0) + (c?.wCoinP ?? 0) + (c?.goblinPoints ?? 0);
   });
-  await shop.locator('button:has-text("Buy"), button:has-text("Mua"), .igs-buy-btn').first().click();
-  await page.waitForTimeout(2_000);
+  type ShopTarget = { zone: number; category: number; index: number; seq: number; price: number };
+  const target = await page.evaluate((): ShopTarget | null => {
+    const cs = (window as unknown as GameWin).__game?.cashShop;
+    const script = cs?.script;
+    const coins = cs?.coins;
+    if (!script || !coins) return null;
+    const zoneBudgets = [coins.wCoinC ?? 0, coins.wCoinP ?? 0, coins.goblinPoints ?? 0];
+    let affordable: ShopTarget | null = null;
+    let cheapest: ShopTarget | null = null;
+    script.zones().forEach((zoneObj, z) => {
+      const budget = zoneBudgets[z] ?? 0;
+      script.categoriesOf(zoneObj).forEach((cat, c) => {
+        script.packagesOf(cat).forEach((pack, index) => {
+          if (pack.price <= 0 || pack.salesFlag !== 182 || pack.priceCount !== 1 || pack.productSeqs.length !== 1) return;
+          if (!cheapest || pack.price < cheapest.price) cheapest = { zone: z, category: c, index, seq: pack.seq, price: pack.price };
+          if (pack.price <= budget && (!affordable || pack.price < affordable.price)) {
+            affordable = { zone: z, category: c, index, seq: pack.seq, price: pack.price };
+          }
+        });
+      });
+    });
+    return affordable ?? cheapest;
+  });
+  if (target) {
+    if (target.zone > 0) {
+      await shop.locator('.igs-zone').nth(target.zone).click();
+    }
+    await shop.locator('.igs-category').nth(target.category).click();
+    for (let i = 0; i < Math.floor(target.index / 9); i += 1) {
+      await shop.locator('#igs_page_next').click();
+    }
+    await shop.locator('.igs-buy').nth(target.index % 9).click();
+    const buyDlg = page.locator('.rml-igs_buy_package #panel');
+    await expect(buyDlg).toBeVisible({ timeout: 30_000 });
+    await buyDlg.locator('.igs-btn').first().click();
+    await expect(page.locator('.igs-confirm .confirm-ok')).toBeVisible({ timeout: 15_000 });
+    await page.locator('.igs-confirm .confirm-ok').click();
+    await page.waitForTimeout(2_000);
+  } else {
+    await shop.locator('.igs-buy').first().click();
+    await page.waitForTimeout(2_000);
+  }
   const currencyAfterShop = await page.evaluate(() => {
-    const cs = (window as unknown as GameWin).__game?.cashShop;
-    return (cs?.wCoin ?? 0) + (cs?.goblinPoints ?? 0);
+    const c = (window as unknown as GameWin).__game?.cashShop?.coins;
+    return (c?.wCoinC ?? 0) + (c?.wCoinP ?? 0) + (c?.goblinPoints ?? 0);
   });
+  const storageCount = await page.evaluate(() => (window as unknown as GameWin).__game?.cashShop?.storage?.length ?? 0);
+  if (storageCount > 0) {
+    await shop.locator('.igs-row').first().click();
+    await shop.locator('#igs_use').click();
+    await page.waitForTimeout(2_000);
+  }
   const inventoryAfterShop = await readInventoryCount(page);
   await page.keyboard.press('Escape');
 
-  validateQ1CombatAndShop({
-    killedCount: killsAfter - killsBefore,
+  const q1Metrics = {
+    killedCount,
     inventoryBeforeDrop,
     inventoryAfterDrop,
     currencyBeforeShop,
@@ -118,7 +278,9 @@ test('Q1: S9 character enters world, kills monster, picks up drop, buys from S9 
     initialHpRatio,
     minHpRatio,
     recoveredHpRatio,
-  });
+  };
+  console.log('Q1 metrics:', JSON.stringify(q1Metrics));
+  validateQ1CombatAndShop(q1Metrics);
 
   await expectNoPageErrors(errors);
 });
