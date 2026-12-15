@@ -363,8 +363,9 @@ namespace HNMO.ClientLauncher
             this._repairButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this._repairButton.FlatAppearance.BorderColor = borderColor;
             this._repairButton.ForeColor = textLight;
-            this._repairButton.Location = new System.Drawing.Point(414, 420);
-            this._repairButton.Size = new System.Drawing.Size(158, 20);
+            this._repairButton.Font = new System.Drawing.Font("Segoe UI", 8.5F);
+            this._repairButton.Location = new System.Drawing.Point(414, 416);
+            this._repairButton.Size = new System.Drawing.Size(158, 24);
             this._repairButton.Text = "Repair files";
             this._repairButton.Click += this.RepairButtonClick;
 
@@ -372,8 +373,9 @@ namespace HNMO.ClientLauncher
             this._reportProblemButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this._reportProblemButton.FlatAppearance.BorderColor = borderColor;
             this._reportProblemButton.ForeColor = textLight;
+            this._reportProblemButton.Font = new System.Drawing.Font("Segoe UI", 8.5F);
             this._reportProblemButton.Location = new System.Drawing.Point(414, 444);
-            this._reportProblemButton.Size = new System.Drawing.Size(158, 20);
+            this._reportProblemButton.Size = new System.Drawing.Size(158, 24);
             this._reportProblemButton.Text = "Report a problem";
             this._reportProblemButton.Click += this.ReportProblemButtonClick;
 
