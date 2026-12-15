@@ -359,8 +359,10 @@ class FakeHub(BaseHTTPRequestHandler):
         expected = hmac.new(hub.hmac_key, message.encode(), hashlib.sha256).hexdigest()
         if not isinstance(stamp, str) or not hmac.compare_digest(expected, str(mac)):
             return self.answer(401, {'error': 'bad_signature'})
-        if kind not in ('integrity', 'manifest'):
+        if kind not in ('integrity', 'manifest', 'pak-manifest'):
             return self.answer(400, {'error': 'bad_kind'})
+        if kind == 'pak-manifest' and not payload.startswith(ps.PAK_SIGN_DOMAIN):
+            return self.answer(400, {'error': 'no-pak-domain'})
         if kind == 'manifest':
             doc = json.loads(payload)
             if doc.get('version') != tag or doc.get('channel') != 'official':
@@ -429,6 +431,17 @@ class RemoteSignerTests(unittest.TestCase):
         self.assertEqual(self.server.calls[0]['payload'], (folder / 'server/HNMO.integrity.json').read_bytes())
         self.assertEqual(self.server.calls[1]['payload'], (folder / 'manifest.json').read_bytes())
         self.assertFalse(any(b'PRIVATE KEY' in p.read_bytes() for p in folder.rglob('*') if p.is_file()))
+
+    def test_remote_sign_pak_manifest_pass(self):
+        manifest = self.root / 'hnmo.pak.manifest.json'
+        manifest.write_bytes(b'{"schemaVersion":1,"format":"HNMOPAK1","entryCount":1,"indexOffset":24,'
+                             b'"indexSha256":"' + b'a' * 64 + b'","pakSize":64,"entries":[]}')
+        sig = self.root / 'hnmo.pak.manifest.json.sig'
+        res = ps.sign_pak(str(manifest), str(sig), self.env(), official=True,
+                          trusted=None, remote=True, tag='1.0.7')
+        self.assertEqual(res['keyId'], ps.key_id(self.pub.read_bytes()))
+        self.assertEqual([c['kind'] for c in self.server.calls], ['pak-manifest'])
+        self.assertEqual(self.server.calls[0]['payload'], ps.PAK_SIGN_DOMAIN + manifest.read_bytes())
 
     def test_the_environment_switch_uses_the_hub_and_trusts_only_the_embedded_key(self):
         folder = make_package(self.root, 'win-x64')

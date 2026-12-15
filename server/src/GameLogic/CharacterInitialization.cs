@@ -6,6 +6,7 @@ namespace HNMO.GameLogic;
 
 using System.Text.RegularExpressions;
 using HNMO.AttributeSystem;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Discord;
 using HNMO.Persistence;
 
@@ -95,6 +96,41 @@ public static class CharacterInitialization
         }
 
         character.Inventory ??= context.CreateNew<ItemStorage>();
+    }
+
+    /// <summary>
+    /// Fills a newly created character's vital attributes (HP, MP, SD, AG) to their computed maximums
+    /// so brand-new level 1 characters start at 100% full health instead of e.g. 60/61.
+    /// </summary>
+    /// <param name="context">The persistence context.</param>
+    /// <param name="account">The owning account.</param>
+    /// <param name="character">The newly created character.</param>
+    /// <param name="configuration">The game configuration.</param>
+    public static void FillVitalAttributes(this IContext context, Account account, Character character, GameConfiguration configuration)
+    {
+        using var attributes = new ItemAwareAttributeSystem(account, character, configuration);
+        SetToMax(context, character, Stats.CurrentHealth, attributes[Stats.MaximumHealth]);
+        SetToMax(context, character, Stats.CurrentMana, attributes[Stats.MaximumMana]);
+        SetToMax(context, character, Stats.CurrentShield, attributes[Stats.MaximumShield]);
+        SetToMax(context, character, Stats.CurrentAbility, attributes[Stats.MaximumAbility]);
+    }
+
+    private static void SetToMax(IContext context, Character character, AttributeDefinition currentDef, float maxValue)
+    {
+        if (maxValue <= 0)
+        {
+            return;
+        }
+
+        var existing = character.Attributes.FirstOrDefault(a => a.Definition == currentDef);
+        if (existing is not null)
+        {
+            existing.Value = maxValue;
+        }
+        else
+        {
+            character.Attributes.Add(context.CreateNew<StatAttribute>(currentDef, maxValue));
+        }
     }
 
     /// <summary>

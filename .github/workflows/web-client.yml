@@ -9,6 +9,10 @@ on:
   pull_request:
     paths: ['client/web/**', 'server/**/*.resx', '.github/workflows/web-client.yml']
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 # Test runs never report to the real developer hub as a host (setup and weekly reports, licence, update checks).
 # "off", not empty: Windows drops an empty environment variable.
 env:
@@ -32,6 +36,8 @@ jobs:
         run: npm run typecheck --prefix client/web
       - name: Check Vietnamese coverage and placeholders
         run: python3 client/web/tools/lang/check-vi.py
+      - name: Check V7 desktop parity manifest
+        run: node client/web/tools/check-v7-parity.mjs
       - name: Build
         run: npm run build --prefix client/web
       - name: Unit tests (file formats, Season 9 pack script)

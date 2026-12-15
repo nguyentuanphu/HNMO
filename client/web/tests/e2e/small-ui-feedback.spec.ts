@@ -63,10 +63,10 @@ test('vault and trade zen in-game dialogs, Alt ground-names toggle, and Ultimate
   await expect(hud).toBeVisible({ timeout: 60_000 });
   const minBtn = hud.locator('[data-uap-hud="minimize"]');
   await minBtn.click();
-  await expect(hud).toHaveAttribute('data-minimized', 'true');
+  await expect(hud).toHaveClass(/\bminimized\b/);
   await expect(hud.locator('[data-uap-hud="open"]')).toBeHidden();
   await minBtn.click();
-  await expect(hud).toHaveAttribute('data-minimized', 'false');
+  await expect(hud).not.toHaveClass(/\bminimized\b/);
   await expect(hud.locator('[data-uap-hud="open"]')).toBeVisible();
 
   await expectNoPageErrors(errors);

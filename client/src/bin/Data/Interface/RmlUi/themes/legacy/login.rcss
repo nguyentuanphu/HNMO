@@ -50,7 +50,7 @@ body {
 .label {
 	position: absolute;
 }
-.label-server  { left: 111rem; top: 80rem; }
+.label-server  { left: 111rem; top: 80rem; max-width: 194rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .label-account { left: 30rem; top: 113rem; }
 .label-password{ left: 30rem; top: 139rem; }
 
@@ -85,6 +85,10 @@ body {
 
 .checkbox-row {
 	position: absolute;
+	max-width: 196rem;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
 	cursor: pointer;
 	pointer-events: auto;
 }

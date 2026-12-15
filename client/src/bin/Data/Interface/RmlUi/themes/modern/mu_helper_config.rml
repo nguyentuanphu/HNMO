@@ -30,6 +30,8 @@
 				<div class="mhc-tab-cell"><div id="tab_0" class="mh-tab" data-class-active="active_tab == 0" data-event-click="muhelper_tab(0)"></div><span id="tab_0_label" class="mh-text mh-center mh-tab-label" data-class-active="active_tab == 0">{{labels.tab_hunting}}</span></div>
 				<div class="mhc-tab-cell"><div id="tab_1" class="mh-tab" data-class-active="active_tab == 1" data-event-click="muhelper_tab(1)"></div><span id="tab_1_label" class="mh-text mh-center mh-tab-label" data-class-active="active_tab == 1">{{labels.tab_obtaining}}</span></div>
 				<div class="mhc-tab-cell"><div id="tab_2" class="mh-tab" data-class-active="active_tab == 2" data-event-click="muhelper_tab(2)"></div><span id="tab_2_label" class="mh-text mh-center mh-tab-label" data-class-active="active_tab == 2">{{labels.tab_other}}</span></div>
+				<div class="mhc-tab-cell hnmo-tab-cell"><div id="tab_3" class="mh-tab hnmo-tab-btn" data-class-active="active_tab == 3" data-event-click="muhelper_tab(3)"></div><span id="tab_3_label" class="mh-text mh-center mh-tab-label hnmo-tab-label" data-class-active="active_tab == 3">{{labels.tab_extras}}</span></div>
+				<div class="mhc-tab-cell hnmo-tab-cell"><div id="tab_4" class="mh-tab hnmo-tab-btn" data-class-active="active_tab == 4" data-event-click="muhelper_tab(4)"></div><span id="tab_4_label" class="mh-text mh-center mh-tab-label hnmo-tab-label" data-class-active="active_tab == 4">{{labels.tab_ultimate}}</span></div>
 			</div>
 			<div id="mhc_body" class="scroll-pane">
 				<!-- Hunting -->
@@ -119,13 +121,74 @@
 				</div>
 				</div>
 				<!-- The extension-function note native drew under the second and third tabs. -->
-				<div class="mhc-page" data-class-hidden="active_tab == 0">
+				<div class="mhc-page" data-class-hidden="active_tab == 0 || active_tab > 2">
 				<div id="box_extension" class="mh-box mhc-group mhc-extension"><div class="b b-fill"></div>
 					<div class="mhc-content">
 						<span id="extension_used" class="mh-text">{{labels.extension_used}}</span>
 						<span id="extension_none" class="mh-text mh-orange">{{labels.extension_none}}</span>
 					</div>
 				</div>
+				</div>
+				<!-- HNMO Extras tab (tab 3) -->
+				<div id="hnmo_page_extras" class="hnmo-page mhc-page" data-class-hidden="active_tab != 3">
+					<div class="hnmo-col">
+						<div class="hnmo-row clickable" data-class-disabled="!hnmo.extras_town_allowed" data-event-click="muhelper_hnmo_toggle('return_bag_full')"><span class="hnmo-label">{{labels.extras_bag_full}}</span><div class="checkbox-box modern-checkbox-px" data-class-checked="hnmo.return_bag_full"></div></div>
+						<div class="hnmo-row clickable" data-class-disabled="!hnmo.extras_town_allowed" data-event-click="muhelper_hnmo_toggle('return_out_potions')"><span class="hnmo-label">{{labels.extras_out_potions}}</span><div class="checkbox-box modern-checkbox-px" data-class-checked="hnmo.return_out_potions"></div></div>
+						<div class="hnmo-row" data-class-disabled="!hnmo.extras_town_allowed"><span class="hnmo-label">{{labels.extras_potions_buy}}</span><input id="hnmo_potions_buy" type="text" class="hnmo-num" data-value="hnmo.potions_to_buy"/></div>
+						<div class="hnmo-row clickable" data-class-disabled="!hnmo.extras_town_allowed" data-event-click="muhelper_hnmo_toggle('sell_junk')"><span class="hnmo-label">{{labels.extras_sell_junk}}</span><div class="checkbox-box modern-checkbox-px" data-class-checked="hnmo.sell_junk"></div></div>
+						<div id="uap-extras-go-town" class="hnmo-btn" data-class-disabled="!hnmo.extras_town_allowed" data-event-click="muhelper_hnmo_action('go_town')">{{labels.trip_to_town}}</div>
+						<div class="hnmo-row"><span class="hnmo-label">{{labels.extras_stop_minutes}}</span><input id="hnmo_stop_minutes" type="text" class="hnmo-num" data-value="hnmo.stop_after_minutes"/></div>
+						<div class="hnmo-row clickable" data-event-click="muhelper_hnmo_toggle('alert_death')"><span class="hnmo-label">{{labels.extras_alert_death}}</span><div class="checkbox-box modern-checkbox-px" data-class-checked="hnmo.alert_death"></div></div>
+						<div class="hnmo-row clickable" data-event-click="muhelper_hnmo_toggle('alert_bag_full')"><span class="hnmo-label">{{labels.extras_alert_bag_full}}</span><div class="checkbox-box modern-checkbox-px" data-class-checked="hnmo.alert_bag_full"></div></div>
+						<div class="hnmo-hint">{{labels.extras_hint}}</div>
+					</div>
+				</div>
+				<!-- HNMO Ultimate tab (tab 4) -->
+				<div id="hnmo_page_ultimate" class="hnmo-page mhc-page" data-class-hidden="active_tab != 4">
+					<div class="hnmo-col">
+						<div class="hnmo-tier">{{hnmo.tier_label}}</div>
+						<div class="hnmo-switcher">
+							<div class="hnmo-sw-btn" data-class-active="hnmo.uap_section == 0" data-event-click="muhelper_hnmo_section(0)">{{labels.uap_survival}}</div>
+							<div class="hnmo-sw-btn" data-class-active="hnmo.uap_section == 1" data-event-click="muhelper_hnmo_section(1)">{{labels.uap_combat}}</div>
+							<div class="hnmo-sw-btn" data-class-active="hnmo.uap_section == 2" data-event-click="muhelper_hnmo_section(2)">{{labels.uap_stats}}</div>
+						</div>
+						<div class="hnmo-col" data-class-hidden="hnmo.uap_section != 0">
+							<div class="hnmo-preset" data-class-active="hnmo.preset == 0" data-class-disabled="!hnmo.presets_allowed" data-event-click="muhelper_hnmo_preset(0)">{{labels.preset_balanced}}</div>
+							<div class="hnmo-preset" data-class-active="hnmo.preset == 1" data-class-disabled="!hnmo.presets_allowed" data-event-click="muhelper_hnmo_preset(1)">{{labels.preset_afk}}</div>
+							<div class="hnmo-preset" data-class-active="hnmo.preset == 2" data-class-disabled="!hnmo.presets_allowed" data-event-click="muhelper_hnmo_preset(2)">{{labels.preset_boss}}</div>
+							<div class="hnmo-row clickable" data-class-disabled="!hnmo.mana_sd_allowed" data-event-click="muhelper_hnmo_toggle('use_mana')"><span class="hnmo-label">{{labels.uap_use_mana}}</span><div class="checkbox-box modern-checkbox-px" data-class-checked="hnmo.use_mana"></div></div>
+							<div class="hnmo-row" data-class-disabled="!hnmo.mana_sd_allowed"><span class="hnmo-label">{{labels.uap_mana_pct}}</span><input id="hnmo_mana_pct" type="text" class="hnmo-num" data-value="hnmo.mana_threshold"/></div>
+							<div class="hnmo-row" data-class-disabled="!hnmo.mana_sd_allowed"><span class="hnmo-label">{{labels.uap_mana_buy}}</span><input id="hnmo_mana_buy" type="text" class="hnmo-num" data-value="hnmo.mana_to_buy"/></div>
+							<div class="hnmo-row clickable" data-class-disabled="!hnmo.mana_sd_allowed" data-event-click="muhelper_hnmo_toggle('use_sd')"><span class="hnmo-label">{{labels.uap_use_sd}}</span><div class="checkbox-box modern-checkbox-px" data-class-checked="hnmo.use_sd"></div></div>
+							<div class="hnmo-row" data-class-disabled="!hnmo.mana_sd_allowed"><span class="hnmo-label">{{labels.uap_sd_pct}}</span><input id="hnmo_sd_pct" type="text" class="hnmo-num" data-value="hnmo.sd_threshold"/></div>
+							<div class="hnmo-row" data-class-disabled="!hnmo.survival_allowed"><span class="hnmo-label">{{labels.uap_retreat_hp}}</span><input id="hnmo_retreat_hp" type="text" class="hnmo-num" data-value="hnmo.retreat_hp"/></div>
+							<div class="hnmo-row clickable" data-class-disabled="!hnmo.survival_allowed" data-event-click="muhelper_hnmo_toggle('auto_return_death')"><span class="hnmo-label">{{labels.uap_auto_return}}</span><div class="checkbox-box modern-checkbox-px" data-class-checked="hnmo.auto_return_death"></div></div>
+							<div class="hnmo-row clickable" data-event-click="muhelper_hnmo_toggle('show_hud')"><span class="hnmo-label">{{labels.uap_show_hud}}</span><div class="checkbox-box modern-checkbox-px" data-class-checked="hnmo.show_hud"></div></div>
+						</div>
+						<div class="hnmo-col" data-class-hidden="hnmo.uap_section != 1">
+							<div class="hnmo-row clickable" data-class-disabled="!hnmo.sparkle_allowed" data-event-click="muhelper_hnmo_toggle('sparkle_guide')"><span class="hnmo-label">{{labels.uap_sparkle}}</span><div class="checkbox-box modern-checkbox-px" data-class-checked="hnmo.sparkle_guide"></div></div>
+							<div class="hnmo-row clickable" data-class-disabled="!hnmo.boss_allowed" data-event-click="muhelper_hnmo_toggle('boss_focus')"><span class="hnmo-label">{{labels.uap_boss_focus}}</span><div class="checkbox-box modern-checkbox-px" data-class-checked="hnmo.boss_focus"></div></div>
+							<div class="hnmo-row clickable" data-class-disabled="!hnmo.target_allowed" data-event-click="muhelper_hnmo_action('cycle_target_priority')"><span class="hnmo-label">{{labels.uap_target_priority}}: {{hnmo.target_priority_label}}</span></div>
+							<div class="hnmo-row clickable" data-class-disabled="!hnmo.target_allowed" data-event-click="muhelper_hnmo_toggle('prioritize_rare')"><span class="hnmo-label">{{labels.uap_rare_drops}}</span><div class="checkbox-box modern-checkbox-px" data-class-checked="hnmo.prioritize_rare"></div></div>
+							<div class="hnmo-row clickable" data-class-disabled="!hnmo.jewel_allowed" data-event-click="muhelper_hnmo_toggle('auto_deposit_jewels')"><span class="hnmo-label">{{labels.uap_deposit_jewels}}</span><div class="checkbox-box modern-checkbox-px" data-class-checked="hnmo.auto_deposit_jewels"></div></div>
+							<div class="hnmo-row clickable" data-class-disabled="!hnmo.patrol_allowed" data-event-click="muhelper_hnmo_toggle('patrol_enabled')"><span class="hnmo-label">{{labels.uap_patrol}}</span><div class="checkbox-box modern-checkbox-px" data-class-checked="hnmo.patrol_enabled"></div></div>
+							<div class="hnmo-row" data-class-disabled="!hnmo.patrol_allowed"><span class="hnmo-label">{{labels.uap_patrol_idle}}</span><input id="hnmo_patrol_idle" type="text" class="hnmo-num" data-value="hnmo.patrol_idle_seconds"/></div>
+							<div id="uap-add-spot" class="hnmo-btn" data-class-disabled="!hnmo.patrol_allowed" data-event-click="muhelper_hnmo_action('add_spot')">{{labels.uap_add_spot}}</div>
+							<div id="uap-clear-spots" class="hnmo-btn" data-class-disabled="!hnmo.patrol_allowed" data-event-click="muhelper_hnmo_action('clear_spots')">{{labels.uap_clear_spots}}</div>
+						</div>
+						<div class="hnmo-col" data-class-hidden="hnmo.uap_section != 2">
+							<div class="hnmo-stat-row"><span>{{labels.stat_time}}</span><span>{{hnmo.stat_time}}</span></div>
+							<div class="hnmo-stat-row"><span>{{labels.stat_kills}}</span><span>{{hnmo.stat_kills}}</span></div>
+							<div class="hnmo-stat-row"><span>{{labels.stat_exp}}</span><span>{{hnmo.stat_exp}}</span></div>
+							<div class="hnmo-stat-row"><span>{{labels.stat_zen}}</span><span>{{hnmo.stat_zen}}</span></div>
+							<div class="hnmo-stat-row"><span>{{labels.stat_trips}}</span><span>{{hnmo.stat_trips}}</span></div>
+							<div id="uap-reset-stats" class="hnmo-btn" data-event-click="muhelper_hnmo_action('reset_stats')">{{labels.uap_reset_stats}}</div>
+						</div>
+						<div class="hnmo-actions">
+							<div id="uap-autopick-skills" class="hnmo-btn" data-event-click="muhelper_hnmo_action('autopick_skills')">{{labels.uap_autopick}}</div>
+							<div id="uap-go-town" class="hnmo-btn" data-class-disabled="!hnmo.extras_town_allowed" data-event-click="muhelper_hnmo_action('go_town')">{{labels.trip_to_town}}</div>
+						</div>
+					</div>
 				</div>
 			</div>
 			<div id="mhc_footer">

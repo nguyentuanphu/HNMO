@@ -262,8 +262,8 @@ configure_presets = {
 for preset_name, architecture, triplet in (
     ("windows-x86", "x86", "x86-windows"),
     ("windows-x86-mueditor", "x86", "x86-windows"),
-    ("windows-x64", "x64", "x64-windows"),
-    ("windows-x64-mueditor", "x64", "x64-windows"),
+    ("windows-x64", "x64", "x64-windows-static"),
+    ("windows-x64-mueditor", "x64", "x64-windows-static"),
 ):
     preset = configure_presets[preset_name]
     check(

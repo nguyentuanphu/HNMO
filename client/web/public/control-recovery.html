@@ -2,10 +2,13 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Launcher recovery</title>
+<title>Admin panel rescue</title>
 <style>
-  body { color-scheme: light dark; font: 1rem system-ui, sans-serif; max-width: 36rem; margin: 12vh auto; padding: 1rem; }
-  button, select { font: inherit; padding: .4rem; }
+  body { color-scheme: light dark; font: 1rem system-ui, sans-serif; max-width: 46rem; margin: 8vh auto; padding: 1rem; }
+  button, select, a.btn { font: inherit; padding: .45rem .8rem; margin-right: .5rem; }
+  .reason { padding: .75rem 1rem; border-left: 4px solid #d97706; background: rgba(217, 119, 6, .12); margin: 1rem 0; }
+  .actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 1rem 0; }
+  pre { max-height: 22rem; overflow: auto; padding: .75rem; border: 1px solid rgba(128,128,128,.35); border-radius: 6px; font-size: .85rem; white-space: pre-wrap; }
   footer { margin-top: 2rem; font-size: .8rem; }
 </style>
 <main>
@@ -14,8 +17,14 @@
   </select>
   <h1 id="heading"></h1>
   <p id="status" role="status"></p>
-  <button id="start" type="button" disabled></button>
-  <a id="admin" hidden></a>
+  <p id="reason" class="reason" hidden></p>
+  <div class="actions">
+    <button id="restart" type="button" disabled></button>
+    <button id="showLog" type="button" disabled></button>
+    <a id="downloadLog" href="/api/control/logs/download?file=launcher.log" hidden></a>
+    <a id="admin" hidden></a>
+  </div>
+  <pre id="logView" hidden></pre>
   <footer>Powered by HNMO, made by HenryN</footer>
 </main>
 <script>
@@ -34,49 +43,125 @@
       window.fetch = function (input, init) { return claimed.then(function () { return realFetch(input, init); }); };
     })();
 const strings = {
-  en: ['Launcher recovery', 'Start services', 'Open admin panel', 'Admin is available.', 'Admin is offline.', 'Starting services…', 'Unable to contact the launcher.', 'Language'],
-  vi: ['Khôi phục trình khởi chạy', 'Khởi động dịch vụ', 'Mở trang quản trị', 'Trang quản trị đã sẵn sàng.', 'Trang quản trị đang tắt.', 'Đang khởi động dịch vụ…', 'Không liên hệ được trình khởi chạy.', 'Ngôn ngữ'],
-  de: ['Startprogramm wiederherstellen', 'Dienste starten', 'Admin-Panel öffnen', 'Das Admin-Panel ist verfügbar.', 'Das Admin-Panel ist offline.', 'Dienste werden gestartet…', 'Das Startprogramm ist nicht erreichbar.', 'Sprache'],
-  zh: ['启动器恢复', '启动服务', '打开管理面板', '管理面板已就绪。', '管理面板已离线。', '正在启动服务…', '无法联系启动器。', '语言'],
+  en: {
+    title: 'Admin panel rescue',
+    restart: 'Restart',
+    showLog: 'Show the log',
+    hideLog: 'Hide the log',
+    downloadLog: 'Download log',
+    open: 'Open admin panel',
+    online: 'Admin panel is available. Opening Server control…',
+    offline: 'The admin panel could not start or is offline.',
+    restarting: 'Restarting services…',
+    unavailable: 'Unable to contact the launcher.',
+    reasonPrefix: 'Why: ',
+    noLog: 'No log lines yet.',
+    lang: 'Language',
+  },
+  vi: {
+    title: 'Khôi phục trang quản trị',
+    restart: 'Khởi động lại',
+    showLog: 'Xem nhật ký',
+    hideLog: 'Ẩn nhật ký',
+    downloadLog: 'Tải nhật ký',
+    open: 'Mở trang quản trị',
+    online: 'Trang quản trị đã sẵn sàng. Đang mở Điều khiển máy chủ…',
+    offline: 'Trang quản trị không khởi động được hoặc đang tắt.',
+    restarting: 'Đang khởi động lại dịch vụ…',
+    unavailable: 'Không liên hệ được trình khởi chạy.',
+    reasonPrefix: 'Lý do: ',
+    noLog: 'Chưa có dòng nhật ký nào.',
+    lang: 'Ngôn ngữ',
+  },
 };
 const language = document.getElementById('language');
 language.value = Object.hasOwn(strings, navigator.language.slice(0, 2)) ? navigator.language.slice(0, 2) : 'en';
 const heading = document.getElementById('heading');
-const start = document.getElementById('start');
+const restart = document.getElementById('restart');
+const showLog = document.getElementById('showLog');
+const downloadLog = document.getElementById('downloadLog');
 const status = document.getElementById('status');
+const reason = document.getElementById('reason');
 const admin = document.getElementById('admin');
+const logView = document.getElementById('logView');
+let logVisible = false;
+
+function t() { return strings[language.value] || strings.en; }
+
+async function loadLog() {
+  const copy = t();
+  try {
+    const res = await fetch('/api/control/logs?file=launcher.log', { cache: 'no-store' });
+    if (!res.ok) throw new Error();
+    const data = await res.json();
+    const lines = Array.isArray(data.lines) ? data.lines : [];
+    logView.textContent = lines.length ? lines.join('\n') : copy.noLog;
+  } catch {
+    logView.textContent = copy.unavailable;
+  }
+}
+
 async function refresh() {
-  const [title, launch, open, online, offline, launching, unavailable, languageLabel] = strings[language.value];
-  document.documentElement.lang = language.value === 'zh' ? 'zh-CN' : language.value;
-  language.setAttribute('aria-label', languageLabel);
-  document.title = heading.textContent = title;
-  start.textContent = launch;
-  admin.textContent = open;
+  const copy = t();
+  document.documentElement.lang = language.value;
+  language.setAttribute('aria-label', copy.lang);
+  document.title = heading.textContent = copy.title;
+  restart.textContent = copy.restart;
+  showLog.textContent = logVisible ? copy.hideLog : copy.showLog;
+  downloadLog.textContent = copy.downloadLog;
+  admin.textContent = copy.open;
   try {
     const response = await fetch('/api/control/status', { cache: 'no-store' });
     if (!response.ok) throw new Error();
     const state = await response.json();
-    start.hidden = state.adminPanel;
-    start.disabled = !state.launcherEnabled || state.isLaunching;
+    restart.disabled = !state.launcherEnabled || state.isLaunching;
+    showLog.disabled = false;
+    downloadLog.hidden = false;
     admin.hidden = !state.adminPanel;
-    if (state.adminPanel) admin.href = new URL('/server-control', state.adminUrl);
-    status.textContent = state.adminPanel ? online : state.isLaunching ? launching : offline;
+    if (state.adminPanel && state.adminUrl) {
+      const target = new URL('/server-control', state.adminUrl).toString();
+      admin.href = target;
+      status.textContent = copy.online;
+      reason.hidden = true;
+      location.replace(target);
+      return;
+    }
+    status.textContent = state.isLaunching ? copy.restarting : copy.offline;
+    const why = state.lastError || state.gameServerDownReason || '';
+    if (why) {
+      reason.textContent = copy.reasonPrefix + why;
+      reason.hidden = false;
+    } else {
+      reason.hidden = true;
+    }
+    if (logVisible) await loadLog();
   } catch {
-    status.textContent = unavailable;
-    start.disabled = true;
+    status.textContent = copy.unavailable;
+    reason.hidden = true;
+    restart.disabled = true;
+    showLog.disabled = true;
+    downloadLog.hidden = true;
     admin.hidden = true;
   }
 }
+
 language.addEventListener('change', refresh);
-start.addEventListener('click', async () => {
-  start.disabled = true;
+restart.addEventListener('click', async () => {
+  const copy = t();
+  restart.disabled = true;
   try {
-    const response = await fetch('/api/control/start', { method: 'POST' });
+    const response = await fetch('/api/control/restart', { method: 'POST' });
     if (!response.ok) throw new Error();
-    status.textContent = strings[language.value][5];
+    status.textContent = copy.restarting;
   } catch {
-    status.textContent = strings[language.value][6];
+    status.textContent = copy.unavailable;
   }
+});
+showLog.addEventListener('click', async () => {
+  logVisible = !logVisible;
+  logView.hidden = !logVisible;
+  showLog.textContent = logVisible ? t().hideLog : t().showLog;
+  if (logVisible) await loadLog();
 });
 refresh();
 setInterval(refresh, 4000);

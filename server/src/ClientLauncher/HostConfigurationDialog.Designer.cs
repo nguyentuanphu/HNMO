@@ -47,7 +47,7 @@ partial class HostConfigurationDialog
         _serverPortControl.Name = "_serverPortControl";
         _serverPortControl.Size = new System.Drawing.Size(68, 23);
         _serverPortControl.TabIndex = 10;
-        _serverPortControl.Value = new decimal(new int[] { 44405, 0, 0, 0 });
+        _serverPortControl.Value = new decimal(new int[] { 44406, 0, 0, 0 });
         // 
         // _serverAddressTextBox
         // 
@@ -56,7 +56,7 @@ partial class HostConfigurationDialog
         _serverAddressTextBox.Name = "_serverAddressTextBox";
         _serverAddressTextBox.Size = new System.Drawing.Size(152, 23);
         _serverAddressTextBox.TabIndex = 9;
-        _serverAddressTextBox.Text = "127.127.127.127";
+        _serverAddressTextBox.Text = "127.0.0.1";
         // 
         // label2
         // 
@@ -66,7 +66,7 @@ partial class HostConfigurationDialog
         label2.Name = "label2";
         label2.Size = new System.Drawing.Size(89, 15);
         label2.TabIndex = 8;
-        label2.Text = "Server-Address:";
+        label2.Text = "Server Address:";
         // 
         // label1
         // 
@@ -124,7 +124,7 @@ partial class HostConfigurationDialog
         FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedToolWindow;
         MinimizeBox = false;
         Name = "HostConfiguration";
-        Text = "Configure Connection";
+        Text = "Server Connection";
         ((System.ComponentModel.ISupportInitialize)_serverPortControl).EndInit();
         ResumeLayout(false);
         PerformLayout();

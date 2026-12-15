@@ -1,4 +1,5 @@
 <rml>
+<!-- bound-geometry: progress bar fill width -->
 <head>
 	<title>HNMO Missions</title>
 	<link type="text/rcss" href="base.rcss"/>
@@ -110,7 +111,7 @@
 	</div>
 	<div class="mi-note" data-if="loading">{{loading_label}}</div>
 	<div class="mi-scroll" data-if="tab != 'coins' &amp;&amp; loading == false">
-		<div class="mi-note" data-if="rows.length == 0">{{empty_label}}</div>
+		<div class="mi-note" data-if="is_empty">{{empty_label}}</div>
 		<div class="mi-row" data-for="r : rows" data-class-done="r.done" data-attr-data-mission="r.id">
 			<span class="mi-title" data-no-i18n="">{{r.title}}</span>
 			<span class="mi-reward">{{r.reward}}</span>

@@ -130,6 +130,12 @@ using namespace mu::ui::window;
 #include "Dotnet/Connection.h"
 
 #include "MUHelper/MuHelper.h"
+#include "MUHelper/MuHelperHnmoState.h"
+#include "UI/Hnmo/HnmoGroup2Windows.h"
+#include "UI/Hnmo/HnmoGroup3Windows.h"
+#include "UI/Hnmo/HnmoGroup4Windows.h"
+#include "UI/Hnmo/HnmoGroup5Windows.h"
+#include "UI/Hnmo/HnmoGroup6And7Windows.h"
 #include "Network/Server/ServerListManager.h"
 #include "Network/Server/ServerMessageTexts.h"
 #include "Network/Server/GuildRelationshipRequest.h"
@@ -13983,6 +13989,110 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         if (subcode == 0x01)
         {
             GameLogic::Commands::Catalog().AddFromPacket(ReceiveBuffer, Size);
+        }
+        else if (subcode == 0x2B)
+        {
+            // HnmoKickNotice: host/admin disconnected this player; suppress auto-reconnect.
+            ReconnectManager::Instance().ClearSession();
+            extern std::wstring g_strSelectedML;
+            const bool isVi = (g_strSelectedML == L"Vie" || g_strSelectedML == L"VIE" || g_strSelectedML == L"vi");
+            const wchar_t* msg = isVi
+                ? L"Bạn đã bị chủ máy chủ ngắt kết nối."
+                : L"You were disconnected by the host.";
+            mu::ui::window::CreateOkMessageBox(msg);
+            g_ConsoleDebug->Write(MCD_RECEIVE, L"%ls", msg);
+        }
+        else if (!bIsC1C3 && subcode == 0x57)
+        {
+            MUHelper::HnmoState().HandlePolicyPacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x09)
+        {
+            mu::ui::hnmo::CHnmoMissionsWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x0F)
+        {
+            mu::ui::hnmo::CHnmoOnboardingWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x0C)
+        {
+            mu::ui::hnmo::CHnmoWorldBossWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x18)
+        {
+            mu::ui::hnmo::CHnmoTopRacesWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x33)
+        {
+            mu::ui::hnmo::CHnmoTimetableWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x35)
+        {
+            mu::ui::hnmo::CHnmoLuckyNumberWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x1B)
+        {
+            mu::ui::hnmo::CHnmoGiftCodesWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x28)
+        {
+            mu::ui::hnmo::CHnmoGiftBoxWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x39)
+        {
+            mu::ui::hnmo::CHnmoMarketWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x3B)
+        {
+            mu::ui::hnmo::CHnmoJewelBankWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x41)
+        {
+            mu::ui::hnmo::CHnmoLeftoversWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x4D)
+        {
+            mu::ui::hnmo::CHnmoEscrowWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x12)
+        {
+            mu::ui::hnmo::CHnmoGuildLevelsWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x15)
+        {
+            mu::ui::hnmo::CHnmoCommunityWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x37)
+        {
+            mu::ui::hnmo::CHnmoMarriageWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x45)
+        {
+            mu::ui::hnmo::CHnmoPartyOptionsWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x53)
+        {
+            mu::ui::hnmo::CHnmoArenaWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x26)
+        {
+            mu::ui::hnmo::CHnmoVipWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x2A)
+        {
+            mu::ui::hnmo::CHnmoNewsWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x3F)
+        {
+            mu::ui::hnmo::CHnmoSeasonPlanWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x43)
+        {
+            mu::ui::hnmo::CHnmoMountChainWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x55)
+        {
+            mu::ui::hnmo::CHnmoBugReportWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
         }
         else if (!bIsC1C3 &&
                  GameLogic::SeasonNine::Features::ClassifyF5(ReceiveBuffer, static_cast<std::size_t>(Size)) !=

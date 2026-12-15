@@ -220,6 +220,8 @@ F5Packet ClassifyF5(const std::uint8_t* data, std::size_t size)
         return F5Packet::MatchingNotice;
     case 0x6B:
         return F5Packet::StoreSearchResult;
+    case 0x6D:
+        return F5Packet::MuRummyState;
     default:
         return F5Packet::None;
     }
@@ -756,6 +758,75 @@ bool ParseStoreSearchResult(std::string_view text, StoreSearchResult& out)
             hit.price = OptionalNumber(r, "price").value_or(0);
             hit.currency = Text(r, "currency");
             out.results.push_back(std::move(hit));
+        }
+    }
+
+    return true;
+}
+
+std::vector<std::uint8_t> BuildMuRummyCommandPacket(
+    std::string_view action,
+    const std::vector<int>& slots,
+    std::optional<int> rev)
+{
+    json obj = json::object();
+    obj["action"] = std::string(action);
+    if (rev.has_value())
+    {
+        obj["rev"] = *rev;
+    }
+
+    if (!slots.empty())
+    {
+        obj["slots"] = slots;
+    }
+
+    return C1Packet(0x6C, obj.dump());
+}
+
+bool ParseMuRummyState(std::string_view text, MuRummyState& out)
+{
+    out = {};
+    const json obj = ParseObject(text);
+    if (!obj.is_object())
+    {
+        return false;
+    }
+
+    out.action = Text(obj, "action");
+    out.ok = Flag(obj, "ok");
+    out.enabled = obj.contains("enabled") ? Flag(obj, "enabled") : true;
+    out.error = Text(obj, "error");
+    out.message = Text(obj, "message");
+    out.pieces = Number(obj, "pieces");
+    out.requiredPieces = Number(obj, "requiredPieces");
+    if (out.requiredPieces <= 0)
+    {
+        out.requiredPieces = 24;
+    }
+
+    out.decks = Number(obj, "decks");
+    out.active = Flag(obj, "active");
+    out.rev = Number(obj, "rev");
+    out.score = Number(obj, "score");
+    out.deckLeft = Number(obj, "deckLeft");
+    out.rewardScoreFirst = Number(obj, "rewardScoreFirst");
+    out.rewardScoreSecond = Number(obj, "rewardScoreSecond");
+    out.reward = Text(obj, "reward");
+    const auto hand = obj.find("hand");
+    if (hand != obj.end() && hand->is_array())
+    {
+        for (const auto& c : *hand)
+        {
+            if (!c.is_object())
+            {
+                continue;
+            }
+
+            MuRummyCard card;
+            card.color = Number(c, "color");
+            card.number = Number(c, "number");
+            out.hand.push_back(card);
         }
     }
 

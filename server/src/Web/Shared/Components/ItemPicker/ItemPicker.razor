@@ -46,7 +46,7 @@
                 <input class="form-check-input" type="checkbox" checked="@this._selected.Contains(entry)" @onchange="e => this.SelectAsync(entry, e.Value is true)" title="@string.Format(Resources.ItemPickerSelect, entry.Name.ValueInNeutralLanguage)" aria-label="@string.Format(Resources.ItemPickerSelect, entry.Name.ValueInNeutralLanguage)" />
                 <button type="button" class="picker-add" @onclick="() => this.Add.InvokeAsync(entry)" title="@string.Format(this.ShopMode ? Resources.ItemPickerAdd : Resources.ItemPickerGiftAdd, entry.Name.ValueInNeutralLanguage)">
                     <img loading="lazy" src="@($"_content/HNMO.Web.ItemEditor/img/items/item_{entry.Group}_{entry.Number}_0.png")" alt="" />
-                    <span><strong>@entry.Name.ValueInNeutralLanguage</strong>
+                    <span><strong>@entry.Name.ValueInNeutralLanguage @if (this.DisambiguationHint(entry) is { Length: > 0 } hint) { <span class="text-muted fw-normal">(@hint)</span> }</strong>
                         @if (ItemCatalogueFilter.VietnameseName(entry) is { Length: > 0 } vi) { <small>@vi</small> }
                         <small>@(entry.Group):@(entry.Number) · @Resources.ItemPickerLevel @ItemCatalogueFilter.RequiredLevel(entry) @if (!entry.IsActive) { <span class="text-warning">@Resources.ItemPickerInactive</span> }</small>
                     </span>

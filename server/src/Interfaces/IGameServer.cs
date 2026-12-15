@@ -135,6 +135,16 @@ public interface IGameServer : IManageableServer, IFriendSystemSubscriber
     ValueTask<bool> DisconnectAccountAsync(string accountName);
 
     /// <summary>
+    /// Disconnects the account from the game with an optional reason and temporary login block.
+    /// </summary>
+    /// <param name="accountName">Name of the account.</param>
+    /// <param name="reason">Optional reason shown to the player.</param>
+    /// <param name="blockMinutes">Optional temporary login block duration in minutes (0 = no block).</param>
+    /// <returns>True, if the account has been disconnected; False, otherwise.</returns>
+    ValueTask<bool> DisconnectAccountAsync(string accountName, string? reason, int blockMinutes = 0) =>
+        this.DisconnectAccountAsync(accountName);
+
+    /// <summary>
     /// Bans the player from the game.
     /// </summary>
     /// <param name="playerName">Name of the player.</param>

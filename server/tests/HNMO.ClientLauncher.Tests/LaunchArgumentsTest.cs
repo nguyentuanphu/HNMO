@@ -100,21 +100,23 @@ internal class LaunchArgumentsTest
     public void LocatesMainExe()
     {
         var launcherDirectory = Path.Combine(Path.GetTempPath(), "hnmo-locator-" + Guid.NewGuid().ToString("N"));
+        var gameDirectory = Path.Combine(launcherDirectory, "game");
         var otherDirectory = Path.Combine(launcherDirectory, "client");
+        Directory.CreateDirectory(gameDirectory);
         Directory.CreateDirectory(otherDirectory);
         try
         {
             Assert.That(GameExeLocator.Resolve(null, launcherDirectory), Is.Null);
 
-            var nextToLauncher = Path.Combine(launcherDirectory, "Main.exe");
-            File.WriteAllText(nextToLauncher, string.Empty);
-            var elsewhere = Path.Combine(otherDirectory, "Main.exe");
+            var defaultExe = Path.Combine(gameDirectory, "HNMO-game.exe");
+            File.WriteAllText(defaultExe, string.Empty);
+            var elsewhere = Path.Combine(otherDirectory, "HNMO-game.exe");
             File.WriteAllText(elsewhere, string.Empty);
 
-            Assert.That(GameExeLocator.Resolve(null, launcherDirectory), Is.EqualTo(nextToLauncher));
-            Assert.That(GameExeLocator.Resolve("  ", launcherDirectory), Is.EqualTo(nextToLauncher));
-            Assert.That(GameExeLocator.Resolve("main.exe", launcherDirectory), Is.EqualTo(Path.Combine(launcherDirectory, "main.exe")));
-            Assert.That(GameExeLocator.Resolve(@"client\Main.exe", launcherDirectory), Is.EqualTo(elsewhere));
+            Assert.That(GameExeLocator.Resolve(null, launcherDirectory), Is.EqualTo(defaultExe));
+            Assert.That(GameExeLocator.Resolve("  ", launcherDirectory), Is.EqualTo(defaultExe));
+            Assert.That(GameExeLocator.Resolve(@"game\HNMO-game.exe", launcherDirectory), Is.EqualTo(defaultExe));
+            Assert.That(GameExeLocator.Resolve(@"client\HNMO-game.exe", launcherDirectory), Is.EqualTo(elsewhere));
             Assert.That(GameExeLocator.Resolve(elsewhere, Path.GetTempPath()), Is.EqualTo(elsewhere));
             Assert.That(GameExeLocator.Resolve(Path.Combine(otherDirectory, "Missing.exe"), launcherDirectory), Is.Null);
         }

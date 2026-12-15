@@ -6,6 +6,7 @@ namespace HNMO.Web.Shared.Services;
 
 using HNMO.GameLogic;
 using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlugIns.Moderation;
 using HNMO.Interfaces;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Operations;
@@ -47,34 +48,125 @@ public class LoggedInAccountService : IDataService<LoggedInAccount>, ISupportDat
     public event EventHandler? DataChanged;
 
     /// <summary>
+    /// Outcome of a host/admin account disconnect request.
+    /// </summary>
+    public enum DisconnectAccountOutcome
+    {
+        /// <summary>The active session was disconnected without a temporary login block.</summary>
+        Disconnected,
+
+        /// <summary>The active session was disconnected and a temporary login block was applied.</summary>
+        DisconnectedAndBlocked,
+
+        /// <summary>No active game session was found; login ownership was released (and any requested block was applied).</summary>
+        AlreadyOffline,
+
+        /// <summary>One part of the request (such as applying the requested block or releasing login ownership) failed.</summary>
+        PartlyDone,
+    }
+
+    /// <summary>
+    /// Result of <see cref="SetAccountOfflineWithOutcomeAsync"/>.
+    /// </summary>
+    /// <param name="Outcome">Overall outcome.</param>
+    /// <param name="BlockApplied">Whether a requested temporary block was applied.</param>
+    public sealed record DisconnectAccountResult(DisconnectAccountOutcome Outcome, bool BlockApplied);
+
+    /// <summary>
     /// Sets the account offline.
     /// </summary>
     /// <param name="account">The account.</param>
-    public async Task SetAccountOfflineAsync(LoggedInAccount account)
+    /// <param name="reason">Optional disconnect reason shown to the player.</param>
+    /// <param name="blockMinutes">Optional temporary login block duration in minutes.</param>
+    public Task SetAccountOfflineAsync(LoggedInAccount account, string? reason = null, int blockMinutes = 0) =>
+        this.SetAccountOfflineWithOutcomeAsync(account, reason, blockMinutes);
+
+    /// <summary>
+    /// Sets the account offline, applying any requested temporary block before releasing login ownership,
+    /// and returns a structured outcome.
+    /// </summary>
+    /// <param name="account">The account.</param>
+    /// <param name="reason">Optional disconnect reason shown to the player.</param>
+    /// <param name="blockMinutes">Optional temporary login block duration in minutes.</param>
+    /// <param name="issueBlock">Optional block delegate for tests; defaults to <see cref="BanManagerService.Default"/>.</param>
+    /// <returns>The structured disconnect outcome.</returns>
+    public async Task<DisconnectAccountResult> SetAccountOfflineWithOutcomeAsync(
+        LoggedInAccount account,
+        string? reason = null,
+        int blockMinutes = 0,
+        Action<string, string, string, int>? issueBlock = null)
     {
-        await this._executor.ExecuteAsync(
+        var result = await this._executor.ExecuteAsync(
             AdminRoles.Operator,
             "players_set_offline",
-            new { account.LoginName, account.Server },
+            new { account.LoginName, account.Server, reason, blockMinutes },
             async _ =>
             {
+                var blockRequested = blockMinutes > 0;
+                var blockApplied = !blockRequested;
+                if (blockRequested)
+                {
+                    var trimmed = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+                    var reasonEn = trimmed is null ? "You were disconnected by the host." : $"You were disconnected by the host: {trimmed}";
+                    var reasonVi = trimmed is null ? "Bạn đã bị chủ máy chủ ngắt kết nối." : $"Bạn đã bị chủ máy chủ ngắt kết nối: {trimmed}";
+                    try
+                    {
+                        if (issueBlock is not null)
+                        {
+                            issueBlock(account.LoginName, reasonEn, reasonVi, blockMinutes);
+                        }
+                        else
+                        {
+                            BanManagerService.Default.Issue(
+                                BanTargetKind.AccountBan,
+                                account.LoginName,
+                                reasonEn,
+                                reasonVi,
+                                "Host",
+                                DateTime.UtcNow,
+                                DateTime.UtcNow.AddMinutes(blockMinutes));
+                        }
+
+                        blockApplied = true;
+                    }
+                    catch
+                    {
+                        blockApplied = false;
+                    }
+                }
+
                 // The session is disconnected first: it saves and only then logs off at the login server. Logging off
                 // first let a new login load the character while the old session was still saving it, and the two
                 // copies saved over each other. Only an entry which no session owns anymore is logged off here.
                 var server = this._serverProvider.Servers.OfType<IGameServer>().FirstOrDefault(s => s.Id == account.Server);
                 var disconnected = server is IGameServer gameServer
-                    && await gameServer.DisconnectAccountAsync(account.LoginName).ConfigureAwait(false);
+                    && await (string.IsNullOrWhiteSpace(reason) && blockMinutes <= 0
+                        ? gameServer.DisconnectAccountAsync(account.LoginName)
+                        : gameServer.DisconnectAccountAsync(account.LoginName, reason, blockMinutes)).ConfigureAwait(false);
                 if (!disconnected)
                 {
                     await this._loginServer.LogOffAsync(account.LoginName, account.Server).ConfigureAwait(false);
                 }
 
-                return true;
+                if (blockRequested && !blockApplied)
+                {
+                    return new DisconnectAccountResult(DisconnectAccountOutcome.PartlyDone, false);
+                }
+
+                if (!disconnected)
+                {
+                    return new DisconnectAccountResult(DisconnectAccountOutcome.AlreadyOffline, blockRequested && blockApplied);
+                }
+
+                return new DisconnectAccountResult(
+                    blockRequested ? DisconnectAccountOutcome.DisconnectedAndBlocked : DisconnectAccountOutcome.Disconnected,
+                    blockRequested && blockApplied);
             },
             default).ConfigureAwait(false);
 
         this._cache.Remove(LookupCacheKey);
         this.DataChanged?.Invoke(this, EventArgs.Empty);
+        return result;
     }
 
     /// <inheritdoc />

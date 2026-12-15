@@ -1,6 +1,7 @@
 #include "stdafx.h"
 
 #include "TextFile.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 
 #include <cstddef>
 #include <fstream>
@@ -19,6 +20,15 @@ constexpr const char* TemporaryExtension = ".tmp";
 // regular file (a folder).
 std::optional<std::string> ReadFileBytes(const std::filesystem::path& path)
 {
+    if (Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(path.wstring()))
+    {
+        std::vector<uint8_t> bytes;
+        if (!Data::SeasonData::ReadPakOrDiskBytes(path.wstring(), bytes))
+        {
+            return std::nullopt;
+        }
+        return std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    }
     // Only a regular file: on Linux a folder opens, and reading it throws.
     std::error_code error;
     if (!std::filesystem::is_regular_file(path, error))

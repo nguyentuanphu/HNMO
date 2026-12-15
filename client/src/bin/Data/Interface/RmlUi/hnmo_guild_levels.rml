@@ -1,4 +1,5 @@
 <rml>
+<!-- bound-geometry: progress bar fill width -->
 <head>
 	<title>HNMO Guild levels</title>
 	<link type="text/rcss" href="base.rcss"/>
@@ -80,7 +81,7 @@
 			<span class="gl-line buff gl-buff" data-no-i18n="">{{buff_text}}</span>
 			<span class="gl-line muted gl-next" data-if="next_text != ''" data-no-i18n="">{{next_text}}</span>
 		</div>
-		<span class="gl-head" data-if="ladder.length > 0">{{ladder_head}}</span>
+		<span class="gl-head" data-if="has_ladder">{{ladder_head}}</span>
 		<span class="gl-row" data-for="l : ladder" data-class-mine="l.mine" data-no-i18n="">{{l.line}}</span>
 		<span class="gl-line muted" data-if="rewards_text != ''" data-no-i18n="">{{rewards_text}}</span>
 		<span class="gl-head" data-if="has_owed">{{owed_head}}</span>

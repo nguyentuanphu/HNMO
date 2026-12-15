@@ -375,9 +375,9 @@
   <data name="LegendaryBoots" xml:space="preserve"><value>Đôi giày huyền thoại</value></data>
   <data name="BoneBoots" xml:space="preserve"><value>Giày xương</value></data>
   <data name="LeatherBoots" xml:space="preserve"><value>Giày da</value></data>
-  <data name="ScaleBoots" xml:space="preserve"><value>Ủng cân</value></data>
+  <data name="ScaleBoots" xml:space="preserve"><value>Giày Vảy</value></data>
   <data name="SphinxBoots" xml:space="preserve"><value>Giày nhân sư</value></data>
-  <data name="BrassBoots" xml:space="preserve"><value>Ủng đồng thau</value></data>
+  <data name="BrassBoots" xml:space="preserve"><value>Giày Đồng Thau</value></data>
   <data name="PlateBoots" xml:space="preserve"><value>Giày bốt</value></data>
   <data name="VineBoots" xml:space="preserve"><value>Giày bốt nho</value></data>
   <data name="SilkBoots" xml:space="preserve"><value>Giày lụa</value></data>
@@ -416,7 +416,7 @@
   <data name="LiliumBoots" xml:space="preserve"><value>Giày Cánh Vĩnh Cửu</value></data>
   <data name="TitanBoots" xml:space="preserve"><value>Giày Titan</value></data>
   <data name="BraveBoots" xml:space="preserve"><value>Giày dũng cảm</value></data>
-  <data name="DestroyBoots" xml:space="preserve"><value>Phá hủy ủng</value></data>
+  <data name="DestroyBoots" xml:space="preserve"><value>Giày Hủy Diệt</value></data>
   <data name="PhantomBoots" xml:space="preserve"><value>Giày ma quái</value></data>
   <data name="SeraphimBoots" xml:space="preserve"><value>Giày Seraphim</value></data>
   <data name="FaithBoots" xml:space="preserve"><value>Giày đức tin</value></data>
@@ -741,15 +741,15 @@
   <data name="StormJahadPants" xml:space="preserve"><value>Quần Jahad bão</value></data>
   <data name="StormJahadBoots" xml:space="preserve"><value>Giày Storm Jahad</value></data>
   <data name="FirstLuckyArmorTicket" xml:space="preserve"><value>Vé Giáp May Mắn Lần 1</value></data>
-  <data name="FirstLuckyPantsTicket" xml:space="preserve"><value>Vé may mắn lần 1</value></data>
+  <data name="FirstLuckyPantsTicket" xml:space="preserve"><value>Vé Quần May Mắn Lần 1</value></data>
   <data name="FirstLuckyHelmTicket" xml:space="preserve"><value>Vé Mũ May Mắn Lần 1</value></data>
   <data name="FirstLuckyGlovesTicket" xml:space="preserve"><value>Vé Găng Tay May Mắn Lần 1</value></data>
   <data name="FirstLuckyBootsTicket" xml:space="preserve"><value>Vé Giày May Mắn Lần 1</value></data>
   <data name="SecondLuckyArmorTicket" xml:space="preserve"><value>Vé Giáp May Mắn Lần 2</value></data>
-  <data name="SecondLuckyPantsTicket" xml:space="preserve"><value>Vé may mắn thứ 2</value></data>
-  <data name="SecondLuckyHelmTicket" xml:space="preserve"><value>Vé mũ may mắn thứ 2</value></data>
-  <data name="SecondLuckyGlovesTicket" xml:space="preserve"><value>Vé Găng tay may mắn thứ 2</value></data>
-  <data name="SecondLuckyBootsTicket" xml:space="preserve"><value>Vé ủng may mắn thứ 2</value></data>
+  <data name="SecondLuckyPantsTicket" xml:space="preserve"><value>Vé Quần May Mắn Lần 2</value></data>
+  <data name="SecondLuckyHelmTicket" xml:space="preserve"><value>Vé Mũ May Mắn Lần 2</value></data>
+  <data name="SecondLuckyGlovesTicket" xml:space="preserve"><value>Vé Găng Tay May Mắn Lần 2</value></data>
+  <data name="SecondLuckyBootsTicket" xml:space="preserve"><value>Vé Giày May Mắn Lần 2</value></data>
   <data name="JewelOfExtension" xml:space="preserve"><value>Ngọc Mở Rộng</value></data>
   <data name="JewelOfElevation" xml:space="preserve"><value>Ngọc Nâng Cấp</value></data>
   <data name="SealOfAscension" xml:space="preserve"><value>Dấu ấn thăng thiên</value></data>

@@ -181,7 +181,14 @@ export class AutoPlayHnmoTabs {
     const modern = Boolean(tabsRow && bodyEl);
     panel.classList.toggle('hnmo-modern-helper', modern);
 
-    if (modern && tabsRow && bodyEl) {
+    const existingTab3 = panel.querySelector<HTMLElement>('#tab_3');
+    const existingTab4 = panel.querySelector<HTMLElement>('#tab_4');
+    if (existingTab3 && existingTab4) {
+      this.tab3Btn = existingTab3;
+      this.tab4Btn = existingTab4;
+      this.tab3Label = panel.querySelector<HTMLElement>('#tab_3_label');
+      this.tab4Label = panel.querySelector<HTMLElement>('#tab_4_label');
+    } else if (modern && tabsRow && bodyEl) {
       const makeModernTab = (tabIndex: number, id: string) => {
         const cell = document.createElement('div');
         cell.className = 'mhc-tab-cell hnmo-tab-cell';
@@ -223,18 +230,25 @@ export class AutoPlayHnmoTabs {
       panel.append(t3.btn, t4.btn);
     }
 
-    const extrasPage = document.createElement('div');
-    extrasPage.id = 'hnmo_page_extras';
-    extrasPage.className = 'hnmo-page scroll-pane hidden';
+    let extrasPage = panel.querySelector<HTMLElement>('#hnmo_page_extras');
+    if (!extrasPage) {
+      extrasPage = document.createElement('div');
+      extrasPage.id = 'hnmo_page_extras';
+      extrasPage.className = 'hnmo-page scroll-pane hidden';
+      if (modern && bodyEl) bodyEl.append(extrasPage);
+      else panel.append(extrasPage);
+    }
     extrasPage.addEventListener('wheel', (e) => e.stopPropagation());
 
-    const ultimatePage = document.createElement('div');
-    ultimatePage.id = 'hnmo_page_ultimate';
-    ultimatePage.className = 'hnmo-page scroll-pane hidden';
+    let ultimatePage = panel.querySelector<HTMLElement>('#hnmo_page_ultimate');
+    if (!ultimatePage) {
+      ultimatePage = document.createElement('div');
+      ultimatePage.id = 'hnmo_page_ultimate';
+      ultimatePage.className = 'hnmo-page scroll-pane hidden';
+      if (modern && bodyEl) bodyEl.append(ultimatePage);
+      else panel.append(ultimatePage);
+    }
     ultimatePage.addEventListener('wheel', (e) => e.stopPropagation());
-
-    if (modern && bodyEl) bodyEl.append(extrasPage, ultimatePage);
-    else panel.append(extrasPage, ultimatePage);
 
     this.extrasPage = extrasPage;
     this.ultimatePage = ultimatePage;

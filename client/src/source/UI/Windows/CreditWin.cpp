@@ -14,6 +14,7 @@
 #include "Engine/Object/ZzzInterface.h"
 #include "App/Platform/Windows/Local.h"
 #include "Core/Platform/PathResolve.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 
 #include "Render/RmlUi/RmlUiRuntime.h"
 #include "UI/RmlBridge/RmlTheme.h"
@@ -256,11 +257,13 @@ void CCreditWin::AnimationIllust(DurationMs deltaTime)
 void CCreditWin::LoadText()
 {
 #ifdef _WIN32
-    Core::Utilities::FileHandle file(std::fopen(kCreditDataPath.data(), "rb"));
+    Core::Utilities::FileHandle file(Data::SeasonData::OpenReadPakOrDisk(
+        std::filesystem::path(kCreditDataPath.data()).wstring().c_str()));
 #else
 	// The path is Windows-spelled (backslashes, mixed case); resolve it against
 	// the case-sensitive filesystem.
-    Core::Utilities::FileHandle file(std::fopen(MuResolvePath(kCreditDataPath.data()).c_str(), "rb"));
+    Core::Utilities::FileHandle file(Data::SeasonData::OpenReadPakOrDisk(
+        std::filesystem::path(MuResolvePath(kCreditDataPath.data())).wstring().c_str()));
 #endif
 	if (!file)
 	{

@@ -112,8 +112,8 @@ public class OnboardingConfiguration
             {
                 Id = "kill-10", Kind = OnboardingStepKind.KillMonsters, Target = 10,
                 TitleEn = "Defeat 10 monsters", TitleVi = "Hạ gục 10 quái vật",
-                HintEn = "Walk out of town and click a monster to attack it. Keep clicking to keep fighting.",
-                HintVi = "Đi ra khỏi thành và bấm vào quái vật để tấn công. Bấm tiếp để tiếp tục đánh.",
+                HintEn = "Open your bag (I) to equip your starter weapon if needed, then walk out of town and click a monster to attack it.",
+                HintVi = "Mở túi đồ (I) để trang bị vũ khí tân thủ nếu cần, rồi đi ra khỏi thành và bấm vào quái vật để tấn công.",
                 Reward = Zen(20_000, 0, Item(14, 1, 2)),
             },
             new()

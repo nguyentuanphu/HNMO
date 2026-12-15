@@ -2,6 +2,7 @@
 #include "Core/Utilities/Random.h"
 #include "UI/HUD/SlideTicker.h"
 #include "Data/DataHandler/DataFileIO.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 
 #include "Core/Time/FrameTimerScheduler.h"
 #include "Render/Text/CUIRenderText.h"
@@ -495,7 +496,7 @@ void SlideTicker::OpenSlideTextFile(const wchar_t* szFileName)
         }
     }
 
-    FILE* fp = _wfopen(szFileName, L"rb");
+    FILE* fp = Data::SeasonData::OpenReadPakOrDisk(szFileName);
     if (fp == nullptr)
     {
         wchar_t Text[256];

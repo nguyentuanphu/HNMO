@@ -102,9 +102,13 @@ public class Launcher : ILauncher
     {
         // A full path has only backslashes, so the client's search for "/u" and "/p" can't hit the exe path.
         var fullPath = Path.GetFullPath(mainExePath);
+        var exeDir = Path.GetDirectoryName(fullPath)!;
+        var workingDir = string.Equals(Path.GetFileName(exeDir), "game", StringComparison.OrdinalIgnoreCase)
+            ? Directory.GetParent(exeDir)?.FullName ?? exeDir
+            : exeDir;
         var startInfo = new ProcessStartInfo(fullPath)
         {
-            WorkingDirectory = Path.GetDirectoryName(fullPath)!,
+            WorkingDirectory = workingDir,
             UseShellExecute = true,
             Verb = "open",
         };
@@ -134,7 +138,7 @@ public class Launcher : ILauncher
 
         if (string.IsNullOrWhiteSpace(this.MainExePath))
         {
-            MessageBox.Show("The path to the main.exe is not set.", "Error");
+            MessageBox.Show("The path to HNMO-game.exe is not set.", "Error");
             return;
         }
 
@@ -238,7 +242,7 @@ public class Launcher : ILauncher
             var address = ipAddress.ToString();
 
             // The game client blocks connections to 127.0.0.1 (probably to prevent cheating).
-            return address == "127.0.0.1" ? "127.127.127.127" : address;
+            return address;
         }
 
         return null;

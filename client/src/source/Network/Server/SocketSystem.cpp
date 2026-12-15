@@ -1,6 +1,7 @@
 ﻿#include "stdafx.h"
 #include "SocketSystem.h"
 #include "Data/DataHandler/DataFileIO.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "Core/Utilities/FileHandle.h"
 #include "I18N/All.h"
 
@@ -624,7 +625,7 @@ void CSocketItemMgr::CalcSocketStatusBonus()
 
 void CSocketItemMgr::OpenSocketItemScript(const wchar_t* szFileName)
 {
-    Core::Utilities::FileHandle fp(_wfopen(szFileName, L"rb"));
+    Core::Utilities::FileHandle fp(Data::SeasonData::OpenReadPakOrDisk(szFileName));
     if (!fp)
     {
         wchar_t Text[256];

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <memory>
 #include <mutex>
@@ -8,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 // The game files of a Season 9 Realm. The client reads its files from Data (Season 6.3). Next to it, Data_S9
 // holds Season 9's: in the repository only the files Season 9 adds or changes (client/src/bin/Data_S9), in a
@@ -99,4 +102,17 @@ void SetActiveSeason(Season season);
 void SetSeasonRootFolder(const std::filesystem::path& folder);
 // The listed season folder, for logging (lists it on the first call).
 [[nodiscard]] std::size_t SeasonRootFileCount();
+
+// Loads and verifies Data/hnmo.pak (if present) using the embedded Ed25519 public key.
+// Returns true when no pak is present (loose files mode) or when pak verification succeeds.
+// Returns false with a user-facing message (including "Repair files") if pak verification fails.
+[[nodiscard]] bool InitializePak(std::string& errorOut, const std::filesystem::path& dataDir = L"Data");
+void ResetPakForTests();
+[[nodiscard]] bool IsPakActive();
+[[nodiscard]] bool PakContains(std::wstring_view path);
+[[nodiscard]] bool ReadPakOrDiskBytes(
+    std::wstring_view path,
+    std::vector<uint8_t>& outBytes,
+    std::string* errorOut = nullptr);
+[[nodiscard]] FILE* OpenReadPakOrDisk(const wchar_t* path);
 } // namespace Data::SeasonData

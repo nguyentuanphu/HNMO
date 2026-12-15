@@ -248,6 +248,14 @@ export class MiniMap {
     const style = document.createElement('style');
     style.textContent = FLIPS_CSS;
     doc.host.shadowRoot?.append(style);
+    const isVi = document.documentElement.lang === 'vi';
+    const legend = document.createElement('div');
+    legend.className = 'hnmo-minimap-legend';
+    legend.style.cssText = 'position:fixed;left:16px;bottom:62px;display:flex;gap:12px;align-items:center;padding:6px 10px;border-radius:6px;background:rgba(12,15,24,0.82);border:1px solid rgba(212,175,95,0.45);color:#eee3c4;font:600 12px/1.2 sans-serif;pointer-events:none;z-index:25;';
+    legend.innerHTML = isVi
+      ? '<span><b style="color:#ffd86b">▲</b> Bạn</span><span><b style="color:#78d6ff">●</b> NPC</span><span><b style="color:#b8ff85">◆</b> Cổng</span>'
+      : '<span><b style="color:#ffd86b">▲</b> You</span><span><b style="color:#78d6ff">●</b> NPC</span><span><b style="color:#b8ff85">◆</b> Gate</span>';
+    doc.host.shadowRoot?.append(legend);
     this.doc = doc;
     this.lastKey = '';
     this.update();

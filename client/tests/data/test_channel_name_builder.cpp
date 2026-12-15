@@ -8,7 +8,9 @@
 #include "UI/RmlBridge/ThemeInheritance.h"
 
 #include <filesystem>
+#include <fstream>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -285,4 +287,37 @@ TEST_CASE("ButtonColors: a color of the list's own has a shade per theme")
     CHECK(Data::ServerList::IsKnownColor(list, "silver"));
     CHECK(Data::ServerList::IsKnownColor(list, "goldRed"));
     CHECK_FALSE(Data::ServerList::IsKnownColor(list, "purple"));
+}
+
+TEST_CASE("ChannelNameBuilder: shared server/channel formatting matches web fixture")
+{
+    CHECK(Data::ServerList::DefaultServerGroupName == "World 1");
+    CHECK(Data::ServerList::DefaultServerGroupName != "Valhalla");
+
+    const std::filesystem::path casesPath =
+        std::filesystem::path(__FILE__).parent_path().parent_path() / "shared-server-names-cases.json";
+    std::ifstream in(casesPath);
+    REQUIRE(in.is_open());
+    std::ostringstream buf;
+    buf << in.rdbuf();
+    const std::string json = buf.str();
+
+    struct Case
+    {
+        Data::ServerList::SharedChannelMetadata meta;
+        const char* expected;
+    };
+    const Case cases[] = {
+        {{"Atlas", 1, "", true, false, 25}, "Atlas-1 (VIP Non-PvP) 25%"},
+        {{"Aurora", 2, "Event Channel", false, true, 0}, "Event Channel (PvP) 0%"},
+        {{"", 1, "", false, std::nullopt, 40}, "World 1-1 40%"},
+        {{"", 3, "", false, true, 100}, "World 1-3 (PvP) (Full)"},
+        {{"Titan", 5, "", true, true, 128}, "Titan-5 (VIP PvP) Overloaded"},
+    };
+    for (const Case& c : cases)
+    {
+        const std::string actual = Data::ServerList::FormatSharedChannelLabel(c.meta);
+        CHECK(actual == c.expected);
+        CHECK(json.find(std::string("\"expected\": \"") + c.expected + "\"") != std::string::npos);
+    }
 }

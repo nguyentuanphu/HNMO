@@ -1,0 +1,28 @@
+body {
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	pointer-events: none;
+	font-family: "token(font-body)";
+	color: token(text-primary);
+}
+#panel {
+	position: absolute;
+	top: 56dp;
+	left: 50%;
+	margin-left: -180dp;
+	width: 360dp;
+	background-color: rgba(14, 17, 26, 0.94);
+	border: 1dp #9a7d3a;
+	padding: 10dp 12dp;
+	pointer-events: auto;
+}
+.hnmo-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8dp; }
+.hnmo-title { color: token(accent-gold); font-size: 1.1rem; }
+.hnmo-close { width: 20dp; height: 20dp; text-align: center; cursor: pointer; color: token(text-muted); }
+.hnmo-body { max-height: 280dp; overflow-y: auto; }
+.hnmo-section { margin-bottom: 8dp; padding: 6dp; background-color: rgba(0, 0, 0, 0.35); border: 1dp #3b301c; }
+.hnmo-section-head { color: token(accent-gold); margin-bottom: 2dp; }
+.hnmo-section-body { color: token(text-input); font-size: 0.9rem; white-space: normal; line-height: 1.3em; }
+.hnmo-footer { display: flex; justify-content: flex-end; gap: 6dp; margin-top: 8dp; }
+.hnmo-btn { padding: 4dp 10dp; background-color: #241d12; border: 1dp #9a7d3a; color: token(text-primary); cursor: pointer; }

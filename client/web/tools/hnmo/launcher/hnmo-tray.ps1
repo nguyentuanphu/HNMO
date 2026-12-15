@@ -98,14 +98,6 @@ $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $script:stopping = $false
 function Open-Url([string]$url) { Start-Process $url }
 [void]$menu.Items.Add((T 'Open the game' 'Mở game'), $null, { $p = (Get-Ports).Web; Open-Url "http://localhost:$p/" })
-[void]$menu.Items.Add((T 'Open the control page' 'Mở trang điều khiển'), $null, {
-  # The host secret after the # signs this browser in to the control page (it never reaches a server or a log).
-  $p = (Get-Ports).Web
-  $url = "http://localhost:$p/control"
-  $tokenFile = Join-Path $root 'save\host-setup.token'
-  if (Test-Path $tokenFile) { try { $url = "$url#host=$((Get-Content $tokenFile -Raw).Trim())" } catch { } }
-  Open-Url $url
-})
 [void]$menu.Items.Add((T 'Open the admin panel' 'Mở admin panel'), $null, { $p = (Get-Ports).Admin; Open-Url "http://localhost:$p/" })
 [void]$menu.Items.Add((T 'Show the log' 'Xem nhật ký'), $null, { $p = (Get-Ports).Admin; Open-Url "http://localhost:$p/server-log" })
 [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))

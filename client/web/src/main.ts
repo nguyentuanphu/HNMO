@@ -1,6 +1,7 @@
 // The web client: log in through the relay and play on the HNMO server. Left-click walks, right-drag turns the camera, the wheel zooms.
 
 import { SpeechBalloons } from './game/speechBalloons.js';
+import { getMissingAssetCount, getMissingAssets, type MissingAssetEntry } from './render/missingAssets.js';
 import { setHostTimeZone } from './hostTimeZone.js';
 import { availableLanguages, currentLanguage, initLanguage, onLanguageChange, savedLanguage, setLanguage, translate, type Language } from './i18n.js';
 import { applyGameName, loadGameName } from './gameName.js';
@@ -142,7 +143,7 @@ import { currentSeason, parseSeason, seasonBadge, setSeason, type SeasonKey } fr
 import { groupBySeason, mountSeasonChooser, realmNote, seasonColumnTexts, type ColumnKey } from './ui/seasonColumns.js';
 import { mountRealmBar } from './ui/realmStatusBar.js';
 import { RealmServers } from './net/realmServers.js';
-import { openServerSelect, type ServerSelectGroup, type ServerSelectWindow } from './ui/serverSelectWindow.js';
+import { DEFAULT_SERVER_GROUP_NAME, formatSharedChannelLabel, openServerSelect, type ServerSelectGroup, type ServerSelectWindow } from './ui/serverSelectWindow.js';
 import { showConfirm } from './ui/gameDialogs.js';
 import { type ServerListEntry, fetchServerList, fetchGameServerAddress, withProbeAbort, login, loginWithTicket, fetchCharacters, enterWorld, createCharacter, deleteCharacter, creatableClasses, lastUnlockFlags, sanitizeCharacterNameInput, validateCharacterName, CLASSES } from './net/session.js';
 import type { WorldData } from './world.js';
@@ -380,6 +381,10 @@ declare global {
   interface Window {
     __game: GameState;
     __viewerReady?: boolean;
+    __viewer?: {
+      readonly missingAssetCount: number;
+      readonly missingAssets: readonly MissingAssetEntry[];
+    };
   }
 }
 
@@ -1196,7 +1201,15 @@ function withQuickPlay(container: HTMLElement, source: RealmServers<SeasonServer
       container.prepend(created);
       button = created;
     }
-    const label = server.meta?.description || server.meta?.worldLabel || `${vi ? 'Máy chủ' : 'Server'} ${server.id + 1}`;
+    const groupName = server.meta?.worldLabel || DEFAULT_SERVER_GROUP_NAME;
+    const label = formatSharedChannelLabel({
+      groupName,
+      channel: (server.id % 20) + 1,
+      description: server.meta?.description,
+      vip: !!server.meta?.vipOnly,
+      pvp: server.meta?.pvpEnabled,
+      load: server.load,
+    });
     const html = `▶ ${vi ? 'Chơi ngay' : 'Play now'}<small>${escapeHtml(quick.character)} · ${escapeHtml(label)}</small>`;
     if (button.innerHTML !== html) button.innerHTML = html;
   };
@@ -1264,6 +1277,14 @@ async function chooseCharacter(connection: Connection): Promise<CharacterListEnt
       const deleting = new Promise<{ delete: string }>((resolve) => { deleteRequested = (name) => resolve({ delete: name }); });
       const deleteRow = document.createElement('div');
       deleteRow.className = 'buttons character-actions';
+      const connectButton = document.createElement('button');
+      connectButton.type = 'button';
+      connectButton.id = 'connectCharacter';
+      connectButton.className = 'primary';
+      connectButton.textContent = currentLanguage() === 'vi' ? 'Vào game' : 'Connect';
+      connectButton.addEventListener('click', () => {
+        ui.characters.querySelector<HTMLButtonElement>('button.choice.selected')?.click();
+      });
       const deleteButton = document.createElement('button');
       deleteButton.type = 'button';
       deleteButton.id = 'deleteCharacter';
@@ -1273,11 +1294,15 @@ async function chooseCharacter(connection: Connection): Promise<CharacterListEnt
         const target = characters.find((c) => c.slot === slot);
         if (target) deleteRequested(target.name);
       });
-      const refreshDelete = () => { deleteButton.disabled = !ui.characters.querySelector('button.choice.selected'); };
+      const refreshDelete = () => {
+        const hasSelected = !!ui.characters.querySelector('button.choice.selected');
+        connectButton.disabled = !hasSelected;
+        deleteButton.disabled = !hasSelected;
+      };
       refreshDelete();
       const deleteWatch = new MutationObserver(refreshDelete);
       deleteWatch.observe(ui.characters, { subtree: true, attributes: true, attributeFilter: ['class'] });
-      deleteRow.append(deleteButton);
+      deleteRow.append(connectButton, deleteButton);
       ui.characters.append(deleteRow);
       const pickedSlot = stage?.selectedSlot ?? null;
       if (pickedSlot !== null) characterButton(pickedSlot)?.classList.add('selected');
@@ -1934,9 +1959,10 @@ function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): Se
     }
     for (const server of columns[key]) {
       const world = key === 'arena' ? '' : server.meta?.worldLabel ?? '';
+      const groupName = world || DEFAULT_SERVER_GROUP_NAME;
       let group = byWorld.get(world);
       if (!group) {
-        const label = !world ? texts.heading[key] : manySeasons ? `${world} (${seasonBadge(server.season)})` : world;
+        const label = !world ? DEFAULT_SERVER_GROUP_NAME : manySeasons ? `${world} (${seasonBadge(server.season)})` : world;
         const rates: string[] = [];
         if (typeof server.meta?.experienceRate === 'number') rates.push(`EXP ${server.meta.experienceRate}×`);
         if (typeof server.meta?.dropRate === 'number' && server.meta.dropRate !== 1) rates.push(`Drop ${server.meta.dropRate}×`);
@@ -1947,9 +1973,13 @@ function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): Se
         byWorld.set(world, group);
         groups.push(group);
       }
+      const channel = (server.id % 20) + 1;
       group.servers.push({
         server,
-        name: server.meta?.description || `${vi ? 'Máy chủ' : 'Server'} ${server.id + 1}`,
+        name: server.meta?.description || `${groupName}-${channel}`,
+        groupName,
+        channel,
+        description: server.meta?.description,
         load: server.load,
         vip: server.meta?.vipOnly,
         nonPvp: server.meta?.pvpEnabled === undefined ? undefined : !server.meta.pvpEnabled,
@@ -1982,9 +2012,22 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   resumeStep('characters');
   // A logout the server answers, or a ban notice, closes the connection on purpose: no reconnect after it.
   let closedByServer = false;
+  let kickMessage: string | null = null;
   connection.onPacket((bytes) => {
     if ((bytes[0] === 0xc1 || bytes[0] === 0xc3) && bytes[2] === 0xf1 && bytes[3] === 0x02) closedByServer = true; // LogoutResponse
     if (bytes[0] === 0xc2 && bytes[3] === 0xf5 && bytes[4] === 0x29) closedByServer = true; // HnmoBanNotice
+    if (bytes[0] === 0xc2 && bytes[3] === 0xf5 && bytes[4] === 0x2b) {
+      closedByServer = true; // HnmoKickNotice: never auto-reconnect after host kick
+      clearResumePlan();
+      const isVi = currentLanguage() === 'vi';
+      kickMessage = isVi ? 'Bạn đã bị chủ máy chủ ngắt kết nối.' : 'You were disconnected by the host.';
+      try {
+        const parsed = read<{ Json: string }>('ServerToClient', 'HnmoKickNotice', bytes);
+        const data = JSON.parse(parsed.Json) as { reasonEn?: string; reasonVi?: string };
+        const msg = isVi ? data.reasonVi : data.reasonEn;
+        if (msg && msg.trim()) kickMessage = msg.trim();
+      } catch { /* keep default bilingual kick message */ }
+    }
   });
   // Automatic error reports (autoErrors.ts) go to the server's owner through this connection from now on.
   const scope = await autoErrorScope(address.host, address.port, settings.username);
@@ -2030,7 +2073,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       startReconnect({ ...comeBack, attempt: 0, lostAt: Date.now() });
       return;
     }
-    setStatus('Disconnected from the server.', 1);
+    setStatus(kickMessage ?? 'Disconnected from the server.', 1);
     document.getElementById('hnmoDisconnectBar')?.remove();
     const bar = document.createElement('div');
     bar.id = 'hnmoDisconnectBar';
@@ -2041,7 +2084,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       color: '#f3e2bd', font: '600 13px system-ui, sans-serif',
     });
     const label = document.createElement('span');
-    label.textContent = currentLanguage() === 'vi' ? 'Mất kết nối máy chủ.' : 'Disconnected from the server.';
+    label.textContent = kickMessage ?? (currentLanguage() === 'vi' ? 'Mất kết nối máy chủ.' : 'Disconnected from the server.');
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.textContent = currentLanguage() === 'vi' ? 'Kết nối lại' : 'Reconnect';
@@ -3580,6 +3623,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     'rml-main_frame', 'rml-mu_helper_bar', 'rml-system_log', 'rml-chat_log', 'rml-chat_input',
     'rml-buff_strip', 'rml-party_list', 'rml-map_name', 'rml-tooltip', 'rml-loading',
     'rml-hud_status', 'rml-duel_watch_frame', 'rml-duel_watch_spectators', 'rml-empire_guardian_timer',
+    'rml-ultimate_autoplay_window',
   ]);
   const hasOtherOverlayOpen = (): boolean => {
     if (chat.isOpen || windowMenu.isOpen) return true;
@@ -4128,6 +4172,10 @@ function startGame(play: () => Promise<void>): void {
     document.body.classList.add('ready');
     ui.hud.hidden = false;
     window.__viewerReady = true;
+    window.__viewer = {
+      get missingAssetCount() { return getMissingAssetCount(); },
+      get missingAssets() { return getMissingAssets(); },
+    };
   }).catch((error) => {
     deferBackgroundPrepare(false);
     worldMeter?.dispose();
@@ -4469,13 +4517,22 @@ export function seasonNineServerMeta(id: number, own: Map<number, WebsiteServerM
 }
 
 export function describeServerChoice(id: number, load: number, meta?: WebsiteServerMeta, vi = currentLanguage() === 'vi', inSeasonColumn = false): string {
-  const baseName = meta?.description ? escapeHtml(meta.description) : (vi ? `Máy chủ ${id + 1}` : `Server ${id + 1}`);
+  const groupName = meta?.worldLabel || DEFAULT_SERVER_GROUP_NAME;
+  const channel = (id % 20) + 1;
+  const sharedLabel = formatSharedChannelLabel({
+    groupName,
+    channel,
+    description: meta?.description,
+    vip: !!meta?.vipOnly,
+    pvp: meta?.pvpEnabled,
+    load,
+  });
   // The season badge comes with a world's name: without the website's data there is one world, Season 6.3.
   // In a season's column of the start screen the column says the season.
   const badge = meta?.worldLabel && !inSeasonColumn
     ? ` <span class="season-badge season-${meta.season ?? 's6'}" title="${vi ? 'Phiên bản của thế giới này' : "This world's season"}">${seasonBadge(meta.season ?? 's6')}</span>`
     : '';
-  const title = meta?.worldLabel ? `${escapeHtml(meta.worldLabel)}${badge} — ${baseName}` : baseName;
+  const title = meta?.worldLabel ? `${escapeHtml(meta.worldLabel)}${badge} — ${escapeHtml(sharedLabel)}` : escapeHtml(sharedLabel);
   const vipBadge = meta?.vipOnly
     ? (vi ? ' 🔒 <span style="color:var(--gold);font-weight:700">[Phòng VIP]</span>' : ' 🔒 <span style="color:var(--gold);font-weight:700">[VIP only]</span>')
     : '';

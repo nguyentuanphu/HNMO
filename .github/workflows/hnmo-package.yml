@@ -17,8 +17,8 @@ on:
 
 # Only the newest push builds; an older build still running is cancelled.
 concurrency:
-  group: hnmo-package-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Read-only by default; only the release job writes (the GitHub release page mirror).
 permissions:
@@ -34,11 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { runner: ubuntu-22.04, rid: linux-x64 }
-          - { runner: ubuntu-22.04-arm, rid: linux-arm64 }
-          - { runner: macos-15-intel, rid: osx-x64 }
-          - { runner: macos-15, rid: osx-arm64 }
+        include: ${{ github.event_name == 'pull_request' && fromJSON('[{"runner":"ubuntu-22.04","rid":"linux-x64"},{"runner":"ubuntu-22.04-arm","rid":"linux-arm64"},{"runner":"macos-15","rid":"osx-arm64"}]') || fromJSON('[{"runner":"ubuntu-22.04","rid":"linux-x64"},{"runner":"ubuntu-22.04-arm","rid":"linux-arm64"},{"runner":"macos-15-intel","rid":"osx-x64"},{"runner":"macos-15","rid":"osx-arm64"}]') }}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -114,6 +110,7 @@ jobs:
       - name: Build the HNMO folder (Windows, Linux, macOS)
         run: |
           for rid in linux-x64 linux-arm64 osx-x64 osx-arm64; do
+            if [ "$rid" = "osx-x64" ] && [ "${{ github.event_name }}" = "pull_request" ]; then continue; fi
             mkdir -p "pg/$rid"
             tar -xzf "pg-artifacts/postgres-$rid.tar.gz" -C "pg/$rid"
           done
@@ -182,6 +179,7 @@ jobs:
             export POSTGRES_DIR="$GITHUB_WORKSPACE/pg/pgsql"
           else
             for rid in linux-x64 linux-arm64 osx-x64 osx-arm64; do
+              if [ "$rid" = "osx-x64" ] && [ "${{ github.event_name }}" = "pull_request" ]; then continue; fi
               mkdir -p "pg/$rid"
               tar -xzf "pg-artifacts/postgres-$rid.tar.gz" -C "pg/$rid"
             done
@@ -253,22 +251,28 @@ jobs:
       - name: Build the launcher (one self-contained .exe)
         run: >
           dotnet publish server/src/ClientLauncher/HNMO.ClientLauncher.csproj -c Release -r win-x64 --self-contained
-          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
           -o launcher-out
       - name: Assemble HNMO-client
         shell: pwsh
         run: |
-          & "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
-          $crt = @(Get-ChildItem -LiteralPath (Join-Path $env:VCToolsRedistDir "x64") -Directory -Filter "Microsoft.VC*.CRT")
-          if ($crt.Count -ne 1) { throw "Expected one Microsoft.VC*.CRT folder; found $($crt.Count)." }
           $version = (Get-Content VERSION -Raw).Trim()
           client/web/tools/hnmo/package-client.ps1 -BuildDir client/out/build/windows-x64/src/Release `
-            -LauncherExe launcher-out/HNMO.ClientLauncher.exe -Version $version -CrtDir $crt[0].FullName -Out HNMO-client
+            -LauncherExe launcher-out/HNMO.exe -Version $version -Out HNMO-client
       - name: Pack it
         shell: pwsh
         run: |
+          $sw = [System.Diagnostics.Stopwatch]::StartNew()
           7z a -tzip -mx=9 -bso0 -bsp0 HNMO-client.zip HNMO-client
+          $sw.Stop()
           if ($LASTEXITCODE -ne 0) { throw "7z failed ($LASTEXITCODE)." }
+          python3 client/web/tools/hnmo/test_check_client_names.py -v
+          if ($LASTEXITCODE -ne 0) { throw "test_check_client_names failed ($LASTEXITCODE)." }
+          python3 client/web/tools/hnmo/test_pack_client_data.py -v
+          if ($LASTEXITCODE -ne 0) { throw "test_pack_client_data failed ($LASTEXITCODE)." }
+          python3 client/web/tools/hnmo/check-client-names.py HNMO-client.zip
+          if ($LASTEXITCODE -ne 0) { throw "check-client-names failed ($LASTEXITCODE)." }
           $hash = (Get-FileHash HNMO-client.zip -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  HNMO-client.zip" | Out-File -Encoding ascii -NoNewline HNMO-client.zip.sha256
           Get-Item HNMO-client.zip | Select-Object Name, Length | Format-Table -AutoSize
@@ -308,6 +312,15 @@ jobs:
         run: |
           sha256sum -c HNMO-client.zip.sha256
           version="$(tr -d '[:space:]' < VERSION)"
+          unzip -q HNMO-client.zip -d pak-sign-stage
+          if [ -f pak-sign-stage/HNMO-client/Data/hnmo.pak.manifest.json ]; then
+            python3 client/web/tools/package-signing.py sign-pak --official --remote-signer --tag "$version" --manifest pak-sign-stage/HNMO-client/Data/hnmo.pak.manifest.json --sig pak-sign-stage/HNMO-client/Data/hnmo.pak.manifest.json.sig
+            python3 client/web/tools/package-signing.py verify-pak --manifest pak-sign-stage/HNMO-client/Data/hnmo.pak.manifest.json --sig pak-sign-stage/HNMO-client/Data/hnmo.pak.manifest.json.sig
+            rm -f HNMO-client.zip
+            (cd pak-sign-stage && zip -9 -r -q ../HNMO-client.zip HNMO-client)
+            sha256sum HNMO-client.zip > HNMO-client.zip.sha256
+          fi
+          rm -rf pak-sign-stage
           python3 client/web/tools/package-signing.py sign-client --official --remote-signer --tag "$version" --zip HNMO-client.zip --version "$version" --commit "$GITHUB_SHA" --manifest HNMO-client.manifest.json --sig HNMO-client.manifest.json.sig
           python3 client/web/tools/package-signing.py verify-client --zip HNMO-client.zip --manifest HNMO-client.manifest.json --sig HNMO-client.manifest.json.sig --version "$version"
       - uses: actions/upload-artifact@v4
@@ -747,7 +760,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15-intel, macos-15]
+        runner: ${{ github.event_name == 'pull_request' && fromJSON('["macos-15"]') || fromJSON('["macos-15-intel","macos-15"]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:

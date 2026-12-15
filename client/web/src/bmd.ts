@@ -10,6 +10,7 @@ import { getTextureQuality } from './ui/settingsWindow.js';
 import type { BMDModel, BMDMesh, BMDBoneFrames } from './formats.js';
 import { onSeasonChange, seasonDataUrl } from './dataRoot.js';
 import { trackLoad } from './loadProgress.js';
+import { recordMissingAsset } from './render/missingAssets.js';
 
 const ALPHA_TEST = 0.25;
 
@@ -170,14 +171,56 @@ function loadTextureFrom(dir: string, name: string): Promise<THREE.Texture | nul
   return textureCache.get(cacheKey)!;
 }
 
+let manifestPromise: Promise<Set<string> | null> | null = null;
+
+function loadAssetManifest(): Promise<Set<string> | null> {
+  if (!manifestPromise) {
+    manifestPromise = (async () => {
+      try {
+        if (typeof fetch !== 'function' || typeof window === 'undefined') return null;
+        const response = await fetch(resolveDataUrl('/data/manifest.json'));
+        if (!response.ok) return null;
+        const doc = await response.json() as { files?: unknown };
+        if (!Array.isArray(doc.files)) return null;
+        return new Set(doc.files.filter((x): x is string => typeof x === 'string').map((s) => s.toLowerCase()));
+      } catch {
+        return null;
+      }
+    })();
+  }
+  return manifestPromise;
+}
+
+const MANIFEST_FALLBACK_EXT: Record<string, string> = { '.jpg': '.ozj', '.jpeg': '.ozj', '.tga': '.ozt', '.png': '.ozp' };
+
+function manifestHas(manifest: Set<string>, dir: string, name: string): boolean {
+  const rel = `${dir}/${name}`.replace(/\\/g, '/').toLowerCase();
+  if (manifest.has(rel)) return true;
+  const dot = rel.lastIndexOf('.');
+  if (dot >= 0) {
+    const alt = MANIFEST_FALLBACK_EXT[rel.slice(dot)];
+    if (alt && manifest.has(rel.slice(0, dot) + alt)) return true;
+  }
+  return false;
+}
+
 // A texture comes from the first of the folders that has it (LoadTextureFromFolders).
-export async function loadTexture(dirs: string | string[], name: string): Promise<THREE.Texture | null> {
+export async function loadTexture(
+  dirs: string | string[],
+  name: string,
+  diagContext?: { map?: number | null; objectId?: number | null },
+): Promise<THREE.Texture | null> {
   const folders = Array.isArray(dirs) ? dirs : [dirs];
-  for (const dir of folders) {
+  const manifest = await loadAssetManifest();
+  const candidates = manifest ? folders.filter((dir) => manifestHas(manifest, dir, name)) : folders;
+  for (const dir of (candidates.length > 0 ? candidates : folders)) {
     const texture = await loadTextureFrom(dir, name);
     if (texture) return texture;
   }
-  console.warn('Texture missing:', name, 'in', folders.join(', '));
+  const fileLabel = `${folders[0] ?? ''}/${name}`;
+  if (recordMissingAsset({ map: diagContext?.map, objectId: diagContext?.objectId, file: fileLabel, kind: 'texture' })) {
+    console.warn('Texture missing:', name, 'in', folders.join(', '));
+  }
   return null;
 }
 
@@ -192,17 +235,21 @@ export function isHiddenTexture(textureName: string): boolean {
 export interface MaterialOptions {
   /** Draw additively, like a texture whose name asks for it. */
   glow?: boolean;
+  /** Optional diagnostics context for missing-texture logging. */
+  objectId?: number | null;
 }
 
-export async function createMaterial(dir: string | string[], textureName: string, { glow = false }: MaterialOptions = {}): Promise<THREE.MeshBasicMaterial> {
+export async function createMaterial(dir: string | string[], textureName: string, { glow = false, objectId }: MaterialOptions = {}): Promise<THREE.MeshBasicMaterial> {
   const { isTga, additive: additiveByName, hidden } = textureKind(textureName);
   const additive = glow || additiveByName;
   if (hidden || textureName.startsWith(HIDDEN_TEXTURE_PREFIX)) return new THREE.MeshBasicMaterial({ visible: false });
-  const map = await loadTexture(dir, textureName);
+  const map = await loadTexture(dir, textureName, { objectId });
   const material = new THREE.MeshBasicMaterial({ map, color: 0xffffff, side: THREE.DoubleSide });
   if (!map) material.color.set(0x808080);
   if (additive) {
     Object.assign(material, { blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
+  } else if (isTga && textureName.toLowerCase().includes('shadow')) {
+    Object.assign(material, { transparent: true, depthWrite: false });
   } else if (isTga) {
     material.alphaTest = ALPHA_TEST;
   }

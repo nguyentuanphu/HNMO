@@ -5,6 +5,7 @@
 #include "stdafx.h"
 #include "QuestMng.h"
 #include "Data/DataHandler/DataFileIO.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "Core/Utilities/FileHandle.h"
 #include "I18N/All.h"
 
@@ -41,7 +42,7 @@ void CQuestMng::LoadQuestScript()
 
 void CQuestMng::LoadNPCDialogueScript()
 {
-    FILE* fp = ::_wfopen(QM_NPCDIALOGUE_FILE, L"rb");
+    FILE* fp = Data::SeasonData::OpenReadPakOrDisk(QM_NPCDIALOGUE_FILE);
     if (fp == NULL)
     {
         wchar_t szMessage[256];
@@ -72,7 +73,7 @@ void CQuestMng::LoadNPCDialogueScript()
 
 void CQuestMng::LoadQuestProgressScript()
 {
-    FILE* fp = ::_wfopen(QM_QUESTPROGRESS_FILE, L"rb");
+    FILE* fp = Data::SeasonData::OpenReadPakOrDisk(QM_QUESTPROGRESS_FILE);
     if (fp == NULL)
     {
         wchar_t szMessage[256];
@@ -103,7 +104,7 @@ void CQuestMng::LoadQuestProgressScript()
 
 void CQuestMng::LoadQuestWordsScript()
 {
-    Core::Utilities::FileHandle fp(::_wfopen(QM_QUESTWORDS_FILE, L"rb"));
+    Core::Utilities::FileHandle fp(Data::SeasonData::OpenReadPakOrDisk(QM_QUESTWORDS_FILE));
     if (!fp)
     {
         wchar_t szMessage[256];

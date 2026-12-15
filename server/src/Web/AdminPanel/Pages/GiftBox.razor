@@ -16,6 +16,14 @@
     <h1>@Resources.GiftBoxPageTitle</h1>
     <PageHelp Text="@Resources.GiftBoxPageHelp" />
 
+    @if (!this._canGift)
+    {
+        <div id="gift-box-authority-notice" class="alert alert-warning py-2" role="alert">
+            <span>@L("Only the host account or host-delegated admins may give items or coins.", "Chỉ tài khoản chủ máy chủ hoặc quản trị viên được ủy quyền mới có thể tặng vật phẩm hoặc xu.")</span>
+            <a class="alert-link ms-2" href="team">@L("Manage delegation", "Quản lý ủy quyền")</a>
+        </div>
+    }
+
     @if (!string.IsNullOrWhiteSpace(this._statusMessage))
     {
         <div id="gift-box-status" class="alert @(this._statusError ? "alert-danger" : "alert-success") py-2" role="status">
@@ -23,6 +31,7 @@
         </div>
     }
 
+    <fieldset disabled="@(!this._canGift)" class="border-0 p-0 m-0">
     <div class="row g-3">
         <div class="col-lg-7">
             <div class="card mb-3">
@@ -174,7 +183,7 @@
                         <button type="button"
                                 id="gift-box-review-btn"
                                 class="btn btn-primary btn-sm"
-                                disabled="@this._busy"
+                                disabled="@(this._busy || !this._canGift)"
                                 title="@L("Resolve exact recipients and generate confirmation token before queueing", "Kiểm tra danh sách nhận và tạo mã xác nhận trước khi gửi")"
                                 @onclick="this.PreviewAsync">
                             @L("Review & Preview", "Kiểm tra & Xem trước")
@@ -217,4 +226,5 @@
             </div>
         </div>
     </div>
+    </fieldset>
 </div>

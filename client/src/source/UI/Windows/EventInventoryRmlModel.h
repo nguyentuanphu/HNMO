@@ -10,6 +10,8 @@ struct RummySlotUiRow
 {
     int index = 0;
     bool selected = false;
+    bool occupied = false;
+    Rml::String label;
 
     bool operator==(const RummySlotUiRow&) const = default;
 };
@@ -29,6 +31,11 @@ struct EventInventoryRmlModel
     Rml::String btnFinishLabel;
     Rml::String selectPrompt;
     Rml::String btnMatchLabel;
+    Rml::String rummySummary;
+    Rml::String statusText;
+    bool eventEnabled = true;
+    bool gameActive = false;
+    bool inFlight = false;
     bool canMatch = false;
 
     std::vector<RummySlotUiRow> slots;

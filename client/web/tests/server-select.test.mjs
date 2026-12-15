@@ -1,6 +1,7 @@
 // Unit tests of the server choice's window (src/ui/serverSelectWindow.ts): the desktop's load states (100 % full,
 // 128 % overloaded), its ten-segment load bar and the button's "({vip} {pvp})".
 // Run: node --test client/web/tests/*.test.mjs (after npm run build).
+import fs from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -34,4 +35,31 @@ test('the button names a VIP or non-PvP server like the server list', () => {
   assert.equal(mod.serverButtonName('Server 1', false, false, false), 'Server 1');
   assert.equal(mod.serverButtonName('Server 1', true, true, false), 'Server 1 (VIP Non-PvP)');
   assert.equal(mod.serverButtonName('Server 2', false, true, false), 'Server 2 (Non-PvP)');
+});
+
+test('shared server/channel naming matches desktop FormatSharedChannelLabel across all fixture cases', () => {
+  assert.equal(mod.DEFAULT_SERVER_GROUP_NAME, 'World 1');
+  // Negative control: neither client may leave old mismatched defaults ("Valhalla" or "Season 6.3").
+  assert.notEqual(mod.DEFAULT_SERVER_GROUP_NAME, 'Valhalla');
+  assert.notEqual(mod.DEFAULT_SERVER_GROUP_NAME, 'Season 6.3');
+
+  const casesPath = path.resolve(__dirname, '../../tests/shared-server-names-cases.json');
+  const cases = JSON.parse(fs.readFileSync(casesPath, 'utf8'));
+  assert.ok(cases.length >= 5);
+  for (const c of cases) {
+    const actual = mod.formatSharedChannelLabel({
+      groupName: c.groupName,
+      channel: c.channel,
+      description: c.description,
+      vip: c.vip,
+      pvp: c.pvp,
+      load: c.load,
+    });
+    assert.equal(actual, c.expected, `case ${c.id} mismatch`);
+  }
+
+  // Negative control: web main.ts must use formatSharedChannelLabel and DEFAULT_SERVER_GROUP_NAME (with load).
+  const mainSrc = fs.readFileSync(path.resolve(__dirname, '../src/main.ts'), 'utf8');
+  assert.match(mainSrc, /formatSharedChannelLabel\(/);
+  assert.match(mainSrc, /DEFAULT_SERVER_GROUP_NAME/);
 });

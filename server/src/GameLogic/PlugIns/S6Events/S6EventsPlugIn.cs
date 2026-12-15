@@ -11,6 +11,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
@@ -470,6 +471,89 @@ public sealed class S6EventsPlugIn :
         return await this.PerformMiningAttemptAsync(player, cfg, twinkle, stage).ConfigureAwait(false);
     }
 
+    /// <summary>Returns whether the player's UI culture is Vietnamese.</summary>
+    /// <param name="player">Player.</param>
+    /// <returns>True when Vietnamese.</returns>
+    public static bool IsVietnamese(Player player) =>
+        string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Handles <c>HnmoMuRummyCommand</c> (<c>F5 6C</c>) and sends <c>HnmoMuRummyState</c> (<c>F5 6D</c>).</summary>
+    /// <param name="player">Player.</param>
+    /// <param name="json">JSON command payload.</param>
+    /// <returns>True when command mutated game/inventory state.</returns>
+    public async ValueTask<bool> HandleRummyPacketAsync(Player player, string? json)
+    {
+        string action = "status";
+        int[]? slots = null;
+        int? expectedRevision = null;
+        var invalidJson = false;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(json) ? "{}" : json);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                invalidJson = true;
+            }
+            else
+            {
+                if (root.TryGetProperty("action", out var actionProp) && actionProp.ValueKind == JsonValueKind.String)
+                {
+                    action = (actionProp.GetString() ?? "status").Trim().ToLowerInvariant();
+                }
+
+                if (root.TryGetProperty("rev", out var revProp) && revProp.ValueKind == JsonValueKind.Number && revProp.TryGetInt32(out var revVal))
+                {
+                    expectedRevision = revVal;
+                }
+
+                if (root.TryGetProperty("slots", out var slotsProp) && slotsProp.ValueKind == JsonValueKind.Array)
+                {
+                    var list = new List<int>(3);
+                    foreach (var item in slotsProp.EnumerateArray())
+                    {
+                        if (item.ValueKind != JsonValueKind.Number || !item.TryGetInt32(out var idx))
+                        {
+                            invalidJson = true;
+                            break;
+                        }
+
+                        list.Add(idx);
+                    }
+
+                    slots = list.ToArray();
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            invalidJson = true;
+        }
+
+        if (this.Configuration is not { Enabled: true, MuRummyEnabled: true } cfg)
+        {
+            var disabledMsg = IsVietnamese(player) ? "Sự kiện Mu Rummy đang tắt." : "Mu Rummy is disabled on this server.";
+            await SendMuRummyStatePacketAsync(player, action, ok: false, enabled: false, error: "disabled", disabledMsg, cfg: null, game: null, reward: null).ConfigureAwait(false);
+            return false;
+        }
+
+        if (invalidJson)
+        {
+            var charNameInvalid = player.SelectedCharacter?.Name ?? string.Empty;
+            var currentInvalid = this.GetStore(cfg).GetMuRummyGame(charNameInvalid);
+            var invalidMsg = IsVietnamese(player) ? "Yêu cầu Mu Rummy không hợp lệ." : "Invalid Mu Rummy request.";
+            await SendMuRummyStatePacketAsync(player, action, ok: false, enabled: true, error: "invalid", invalidMsg, cfg, currentInvalid, reward: null).ConfigureAwait(false);
+            return false;
+        }
+
+        var outcome = await this.ExecuteRummyActionAsync(player, cfg, action, slots, expectedRevision).ConfigureAwait(false);
+        var current = this.GetStore(cfg).GetMuRummyGame(player.SelectedCharacter?.Name ?? string.Empty);
+        var message = IsVietnamese(player) ? outcome.MessageVi : outcome.MessageEn;
+        await SendMuRummyStatePacketAsync(player, action, outcome.Ok, enabled: true, outcome.Error, message, cfg, current, outcome.Reward).ConfigureAwait(false);
+        return outcome.Mutated;
+    }
+
     /// <summary>Handles <c>/rummy</c> subcommands: combine, start, status, match i j k, finish.</summary>
     /// <param name="player">Player.</param>
     /// <param name="command">Raw command text.</param>
@@ -484,6 +568,80 @@ public sealed class S6EventsPlugIn :
 
         var tokens = (command ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var sub = tokens.Length > 1 ? tokens[1].ToLowerInvariant() : "status";
+        int[]? slots = null;
+        if (sub == "match")
+        {
+            if (tokens.Length < 5
+                || !int.TryParse(tokens[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var i0)
+                || !int.TryParse(tokens[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out var i1)
+                || !int.TryParse(tokens[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out var i2))
+            {
+                await this.SendLocalizedBlueAsync(player, "Usage: /rummy match <1..5> <1..5> <1..5>", "Cú pháp: /rummy match <1..5> <1..5> <1..5>").ConfigureAwait(false);
+                return false;
+            }
+
+            slots = [i0, i1, i2];
+        }
+
+        var outcome = await this.ExecuteRummyActionAsync(player, cfg, sub, slots, expectedRevision: null).ConfigureAwait(false);
+        if (!string.IsNullOrEmpty(outcome.MessageEn))
+        {
+            await this.SendLocalizedBlueAsync(player, outcome.MessageEn, outcome.MessageVi).ConfigureAwait(false);
+        }
+
+        if (outcome.SendChatStatus && this.GetStore(cfg).GetMuRummyGame(player.SelectedCharacter?.Name ?? string.Empty) is { } active)
+        {
+            await this.SendRummyStatusAsync(player, active).ConfigureAwait(false);
+        }
+
+        return outcome.Mutated;
+    }
+
+    private static async ValueTask SendMuRummyStatePacketAsync(
+        Player player,
+        string action,
+        bool ok,
+        bool enabled,
+        string? error,
+        string message,
+        S6EventsConfiguration? cfg,
+        MuRummyGameState? game,
+        string? reward)
+    {
+        var pieces = S6EventsEngine.CountStackedItems(player.Inventory, 14, 215);
+        var decks = S6EventsEngine.CountStackedItems(player.Inventory, 14, 216);
+        var hand = game is null
+            ? Array.Empty<object>()
+            : game.Hand.Select(c => (object)new { color = (int)c.Color, number = (int)c.Number }).ToArray();
+        var payload = JsonSerializer.Serialize(new
+        {
+            action,
+            ok,
+            enabled,
+            error,
+            message,
+            pieces,
+            requiredPieces = cfg?.MuRummyRequiredPieces ?? 24,
+            decks,
+            active = game is not null,
+            rev = game?.Revision ?? 0,
+            score = game?.Score ?? 0,
+            deckLeft = game?.Deck.Count ?? 0,
+            rewardScoreFirst = cfg?.MuRummyRewardScoreFirst ?? 250,
+            rewardScoreSecond = cfg?.MuRummyRewardScoreSecond ?? 400,
+            hand,
+            reward,
+        });
+        await player.InvokeViewPlugInAsync<IHnmoS9ServerFeaturesViewPlugIn>(p => p.ShowMuRummyStateAsync(payload)).ConfigureAwait(false);
+    }
+
+    private async ValueTask<(bool Ok, bool Mutated, string? Error, string MessageEn, string MessageVi, string? Reward, bool SendChatStatus)> ExecuteRummyActionAsync(
+        Player player,
+        S6EventsConfiguration cfg,
+        string sub,
+        int[]? slots,
+        int? expectedRevision)
+    {
         var charName = player.SelectedCharacter?.Name ?? string.Empty;
         var store = this.GetStore(cfg);
 
@@ -494,17 +652,27 @@ public sealed class S6EventsPlugIn :
                 var pieces = S6EventsEngine.CountStackedItems(player.Inventory, 14, 215);
                 if (pieces < cfg.MuRummyRequiredPieces)
                 {
-                    await this.SendLocalizedBlueAsync(
-                        player,
+                    return (
+                        false,
+                        false,
+                        "insufficient_pieces",
                         $"Need {cfg.MuRummyRequiredPieces} Card Pieces (have {pieces}).",
-                        $"Cần {cfg.MuRummyRequiredPieces} Mảnh bài (hiện có {pieces}).").ConfigureAwait(false);
-                    return false;
+                        $"Cần {cfg.MuRummyRequiredPieces} Mảnh bài (hiện có {pieces}).",
+                        null,
+                        false);
                 }
 
                 var (piecesTaken, boundPieces) = await S6EventsEngine.TryConsumeStackedItemsKeepingBoundAsync(player, 14, 215, cfg.MuRummyRequiredPieces).ConfigureAwait(false);
                 if (!piecesTaken)
                 {
-                    return false;
+                    return (
+                        false,
+                        false,
+                        "consume_failed",
+                        "Could not consume Card Pieces.",
+                        "Không thể trừ Mảnh bài.",
+                        null,
+                        false);
                 }
 
                 await this.DeliverRewardAsync(
@@ -519,28 +687,39 @@ public sealed class S6EventsPlugIn :
                     216,
                     0,
                     1,
-                    "Card Deck combined from 24 Card Pieces",
-                    "Ghép Bộ bài Rummy từ 24 Mảnh bài",
+                    $"Card Deck combined from {cfg.MuRummyRequiredPieces} Card Pieces",
+                    $"Ghép Bộ bài Rummy từ {cfg.MuRummyRequiredPieces} Mảnh bài",
                     cfg,
                     $"s6-rummy-deck-{Guid.NewGuid():N}",
                     boundPieces).ConfigureAwait(false);
-                await this.SendLocalizedBlueAsync(player, "Combined 24 Card Pieces into 1 Card Deck!", "Đã ghép 24 Mảnh bài thành 1 Bộ bài Rummy!").ConfigureAwait(false);
-                return true;
+                return (
+                    true,
+                    true,
+                    null,
+                    $"Combined {cfg.MuRummyRequiredPieces} Card Pieces into 1 Card Deck!",
+                    $"Đã ghép {cfg.MuRummyRequiredPieces} Mảnh bài thành 1 Bộ bài Rummy!",
+                    null,
+                    false);
             }
 
             case "start":
             {
-                if (store.GetMuRummyGame(charName) is { } active)
+                if (store.GetMuRummyGame(charName) is not null)
                 {
-                    await this.SendRummyStatusAsync(player, active).ConfigureAwait(false);
-                    return false;
+                    return (true, false, null, string.Empty, string.Empty, null, true);
                 }
 
                 var (deckTaken, boundDeck) = await S6EventsEngine.TryConsumeStackedItemsKeepingBoundAsync(player, 14, 216, 1).ConfigureAwait(false);
                 if (!deckTaken)
                 {
-                    await this.SendLocalizedBlueAsync(player, "Need 1 Card Deck (14-216) to start Mu Rummy (/rummy combine).", "Cần 1 Bộ bài Rummy (14-216) để bắt đầu (/rummy combine).").ConfigureAwait(false);
-                    return false;
+                    return (
+                        false,
+                        false,
+                        "no_deck",
+                        "Need 1 Card Deck (14-216) to start Mu Rummy (/rummy combine).",
+                        "Cần 1 Bộ bài Rummy (14-216) để bắt đầu (/rummy combine).",
+                        null,
+                        false);
                 }
 
                 // K3: the game's reward comes at "finish"; a bound deck is kept in a saved marker until then.
@@ -551,8 +730,7 @@ public sealed class S6EventsPlugIn :
 
                 var fresh = MuRummyEngine.CreateNewGame(max => Rand.NextInt(0, max));
                 store.SaveMuRummyGame(charName, fresh);
-                await this.SendRummyStatusAsync(player, fresh).ConfigureAwait(false);
-                return true;
+                return (true, true, null, "Mu Rummy started!", "Đã bắt đầu ván Mu Rummy!", null, true);
             }
 
             case "match":
@@ -560,30 +738,66 @@ public sealed class S6EventsPlugIn :
                 var game = store.GetMuRummyGame(charName);
                 if (game is null)
                 {
-                    await this.SendLocalizedBlueAsync(player, "No active Mu Rummy game. Type /rummy start.", "Chưa có ván Mu Rummy nào. Gõ /rummy start.").ConfigureAwait(false);
-                    return false;
+                    return (
+                        false,
+                        false,
+                        "no_game",
+                        "No active Mu Rummy game. Type /rummy start.",
+                        "Chưa có ván Mu Rummy nào. Gõ /rummy start.",
+                        null,
+                        false);
                 }
 
-                if (tokens.Length < 5
-                    || !int.TryParse(tokens[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var i0)
-                    || !int.TryParse(tokens[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out var i1)
-                    || !int.TryParse(tokens[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out var i2))
+                if (expectedRevision is { } rev && rev != game.Revision)
                 {
-                    await this.SendLocalizedBlueAsync(player, "Usage: /rummy match <1..5> <1..5> <1..5>", "Cú pháp: /rummy match <1..5> <1..5> <1..5>").ConfigureAwait(false);
-                    return false;
+                    return (
+                        false,
+                        false,
+                        "stale_revision",
+                        "Hand state changed; refreshed from server.",
+                        "Trạng thái bài đã thay đổi; đã làm mới từ máy chủ.",
+                        null,
+                        false);
                 }
 
-                var pts = MuRummyEngine.TryPlayMeld(game, i0 - 1, i1 - 1, i2 - 1);
+                if (slots is not { Length: 3 }
+                    || slots[0] == slots[1] || slots[0] == slots[2] || slots[1] == slots[2]
+                    || slots[0] < 1 || slots[0] > game.Hand.Count
+                    || slots[1] < 1 || slots[1] > game.Hand.Count
+                    || slots[2] < 1 || slots[2] > game.Hand.Count)
+                {
+                    return (
+                        false,
+                        false,
+                        "invalid_slots",
+                        "Select 3 distinct valid card slots.",
+                        "Hãy chọn 3 ô bài hợp lệ khác nhau.",
+                        null,
+                        false);
+                }
+
+                var pts = MuRummyEngine.TryPlayMeld(game, slots[0] - 1, slots[1] - 1, slots[2] - 1);
                 if (pts <= 0)
                 {
-                    await this.SendLocalizedBlueAsync(player, "Selected cards do not form a valid meld.", "3 lá bài đã chọn chưa tạo thành bộ hợp lệ.").ConfigureAwait(false);
-                    return false;
+                    return (
+                        false,
+                        false,
+                        "invalid_meld",
+                        "Selected cards do not form a valid meld.",
+                        "3 lá bài đã chọn chưa tạo thành bộ hợp lệ.",
+                        null,
+                        false);
                 }
 
                 store.SaveMuRummyGame(charName, game);
-                await this.SendLocalizedBlueAsync(player, $"Meld matched for +{pts} pts! Total score: {game.Score}.", $"Ăn bộ +{pts} điểm! Tổng điểm: {game.Score}.").ConfigureAwait(false);
-                await this.SendRummyStatusAsync(player, game).ConfigureAwait(false);
-                return true;
+                return (
+                    true,
+                    true,
+                    null,
+                    $"Meld matched for +{pts} pts! Total score: {game.Score}.",
+                    $"Ăn bộ +{pts} điểm! Tổng điểm: {game.Score}.",
+                    null,
+                    true);
             }
 
             case "finish":
@@ -591,8 +805,14 @@ public sealed class S6EventsPlugIn :
                 var game = store.GetMuRummyGame(charName);
                 if (game is null)
                 {
-                    await this.SendLocalizedBlueAsync(player, "No active Mu Rummy game.", "Chưa có ván Mu Rummy đang chơi.").ConfigureAwait(false);
-                    return false;
+                    return (
+                        false,
+                        false,
+                        "no_game",
+                        "No active Mu Rummy game.",
+                        "Chưa có ván Mu Rummy đang chơi.",
+                        null,
+                        false);
                 }
 
                 var finalScore = game.Score;
@@ -616,11 +836,15 @@ public sealed class S6EventsPlugIn :
                     cfg,
                     $"s6-rummy-fin-{Guid.NewGuid():N}",
                     boundGame).ConfigureAwait(false);
-                await this.SendLocalizedBlueAsync(
-                    player,
+                var rewardText = IsVietnamese(player) ? reward.ReasonVi : reward.ReasonEn;
+                return (
+                    true,
+                    true,
+                    null,
                     $"Mu Rummy finished (Score {finalScore}) -> Reward: {reward.ReasonEn}!",
-                    $"Kết thúc Mu Rummy (Điểm {finalScore}) -> Phần thưởng: {reward.ReasonVi}!").ConfigureAwait(false);
-                return true;
+                    $"Kết thúc Mu Rummy (Điểm {finalScore}) -> Phần thưởng: {reward.ReasonVi}!",
+                    rewardText,
+                    false);
             }
 
             default:
@@ -629,15 +853,17 @@ public sealed class S6EventsPlugIn :
                 if (game is null)
                 {
                     var pieces = S6EventsEngine.CountStackedItems(player.Inventory, 14, 215);
-                    await this.SendLocalizedBlueAsync(
-                        player,
+                    return (
+                        true,
+                        false,
+                        null,
                         $"Mu Rummy: {pieces}/{cfg.MuRummyRequiredPieces} Card Pieces. Use /rummy combine or /rummy start.",
-                        $"Mu Rummy: có {pieces}/{cfg.MuRummyRequiredPieces} Mảnh bài. Dùng /rummy combine hoặc /rummy start.").ConfigureAwait(false);
-                    return false;
+                        $"Mu Rummy: có {pieces}/{cfg.MuRummyRequiredPieces} Mảnh bài. Dùng /rummy combine hoặc /rummy start.",
+                        null,
+                        false);
                 }
 
-                await this.SendRummyStatusAsync(player, game).ConfigureAwait(false);
-                return false;
+                return (true, false, null, string.Empty, string.Empty, null, true);
             }
         }
     }

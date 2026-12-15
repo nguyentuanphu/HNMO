@@ -1,0 +1,23 @@
+<rml>
+<head>
+	<title>Ultimate Auto Play</title>
+	<link type="text/rcss" href="base.rcss"/>
+	<link type="text/rcss" href="ultimate_autoplay_window.rcss"/>
+</head>
+<body class="native-text" data-model="ultimate_autoplay_window">
+	<!-- Floating Ultimate Auto Play HUD pill (#hnmo-ultimate-hud). Shared by desktop and web. -->
+	<div id="hnmo-ultimate-hud" class="uap-hud" data-class-hidden="!visible" data-class-minimized="minimized">
+		<span class="uap-status">
+			<span id="uap_dot" class="uap-dot" data-class-active="active" data-class-trip="on_trip"></span>
+			<span id="uap_status_text">{{status_text}}</span>
+			<span id="uap_vip_badge" class="uap-vip" data-class-hidden="!is_vip">{{vip_label}}</span>
+		</span>
+		<span class="uap-metric" data-class-hidden="minimized">{{kills_label}}: <span id="uap_kills">{{kills}}</span></span>
+		<span class="uap-metric" data-class-hidden="minimized">EXP/h: <span id="uap_exp">{{exp_hr}}</span></span>
+		<div id="uap_btn_toggle" class="uap-btn uap-btn-toggle" data-uap-hud="toggle" data-class-active="active" data-class-hidden="minimized" data-event-click="uap_toggle">{{toggle_label}}</div>
+		<div id="uap_btn_town" class="uap-btn uap-btn-town" data-uap-hud="town" data-class-hidden="minimized" data-event-click="uap_town">{{town_label}}</div>
+		<div id="uap_btn_open" class="uap-btn uap-btn-open" data-uap-hud="open" data-class-hidden="minimized" data-event-click="uap_open">{{open_label}}</div>
+		<div id="uap_btn_minimize" class="uap-btn uap-btn-min" data-uap-hud="minimize" data-event-click="uap_minimize">{{minimize_label}}</div>
+	</div>
+</body>
+</rml>

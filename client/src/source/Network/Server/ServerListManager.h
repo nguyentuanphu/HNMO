@@ -72,6 +72,8 @@ public:
     // `group`, whether or not the connect server sent it: "Valhalla-4 (Gold Non-PvP)". The login screen shows the
     // load text apart from it, at the button's right.
     std::string GetServerButtonName(const CServerGroup& group, int index) const;
+    // Formats the shared server/channel label (name, channel, VIP/PvP, load) using the same rules as web.
+    std::string GetSharedServerButtonName(const CServerGroup& group, const CServerInfo& server) const;
     // A load text a button can show, in the game's language, and its look.
     struct ButtonLoadText
     {

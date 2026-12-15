@@ -129,7 +129,7 @@ void Init(const std::filesystem::path& logDirectory)
     std::error_code error;
     std::filesystem::create_directories(directory, error);
 
-    const std::filesystem::path file = directory / "MuError.log";
+    const std::filesystem::path file = directory / "HNMO-error.log";
     std::string fileError;
     spdlog::sink_ptr sink;
     try

@@ -1,5 +1,8 @@
 import { currentLanguage, onLanguageChange } from './i18n.js';
+import { loadGameName } from './gameName.js';
 import { renderItemHistoryEvents, type History } from './itemHistoryTimeline.js';
+
+void loadGameName();
 
 const form = document.querySelector<HTMLFormElement>('#item-history-search')!;
 const input = document.querySelector<HTMLInputElement>('#item-serial')!;

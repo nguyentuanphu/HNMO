@@ -56,9 +56,9 @@ const EFFECT_MODELS: Partial<Record<EffectType, [string, string]>> = {
   blizzardModel: ['Skill', 'blizzard.bmd'],
   laser: ['Skill', 'Laser01.bmd'],
 };
-const MODEL_TEXTURE_DIRS = ['Skill', 'Effect', 'Item'];
+const MODEL_TEXTURE_DIRS = ['Effect', 'Skill', 'Item'];
 /** A Season 9 model (a directory under s9/, masterSkillEffects.ts) finds its textures in the Season 9 pack's folders. */
-const S9_MODEL_TEXTURE_DIRS = ['s9/Skill', 's9/Effect', 's9/Item'];
+const S9_MODEL_TEXTURE_DIRS = ['s9/Effect', 's9/Skill', 's9/Item'];
 
 /** The folders a model's textures are looked for in. */
 export function modelTextureDirs(modelDir: string): string[] {

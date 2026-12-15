@@ -11520,6 +11520,34 @@ public static class ConnectionExtensions
     }
 
     /// <summary>
+    /// Sends a <see cref="HnmoKickNotice" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="json">UTF-8 JSON payload containing reasonEn, reasonVi, and blockMinutes.</param>
+    /// <remarks>
+    /// Is sent by the server when: Sent when an administrator or host disconnects an online player.
+    /// Causes reaction on client side: The client disables auto-reconnect and shows the bilingual kick message.
+    /// </remarks>
+    public static async ValueTask SendHnmoKickNoticeAsync(this IConnection? connection, string @json)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoKickNoticeRef.GetRequiredSize(json);
+            var packet = new HnmoKickNoticeRef(connection.Output.GetSpan(length)[..length]);
+            packet.Json = @json;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Sends a <see cref="HnmoGremoryCaseList" /> to this connection.
     /// </summary>
     /// <param name="connection">The connection.</param>
@@ -11679,6 +11707,34 @@ public static class ConnectionExtensions
         {
             var length = HnmoStoreSearchResultRef.GetRequiredSize(json);
             var packet = new HnmoStoreSearchResultRef(connection.Output.GetSpan(length)[..length]);
+            packet.Json = @json;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoMuRummyState" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="json">Plain-ASCII JSON: action, ok, enabled, error, message, pieces, requiredPieces, decks, active, rev, score, deckLeft, rewardScoreFirst, rewardScoreSecond, hand (color, number), reward.</param>
+    /// <remarks>
+    /// Is sent by the server when: Sent after HnmoMuRummyCommand (F5 6C).
+    /// Causes reaction on client side: The client's Event Inventory / MU Rummy window updates with the server-confirmed hand, score, card pieces, card decks, and result.
+    /// </remarks>
+    public static async ValueTask SendHnmoMuRummyStateAsync(this IConnection? connection, string @json)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoMuRummyStateRef.GetRequiredSize(json);
+            var packet = new HnmoMuRummyStateRef(connection.Output.GetSpan(length)[..length]);
             packet.Json = @json;
 
             return packet.Header.Length;

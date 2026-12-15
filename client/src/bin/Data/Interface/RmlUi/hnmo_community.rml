@@ -95,7 +95,7 @@
 		</div>
 
 		<span class="cm-head">{{events_head}}</span>
-		<span class="cm-line muted cm-no-events" data-if="events.length == 0">{{no_events_label}}</span>
+		<span class="cm-line muted cm-no-events" data-if="no_events">{{no_events_label}}</span>
 		<div class="cm-event" data-for="e : events">
 			<span class="cm-event-title" data-no-i18n="">{{e.title}}</span>
 			<span class="cm-line muted" data-if="e.description != ''" data-no-i18n="">{{e.description}}</span>
