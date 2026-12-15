@@ -139,12 +139,26 @@ public sealed class WebsiteController(
         }
 
         var trimmed = raw.Trim();
-        if (trimmed.StartsWith("/", StringComparison.Ordinal) && !trimmed.StartsWith("//", StringComparison.Ordinal))
+        if (trimmed.Length > 500
+            || trimmed.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))
+            || trimmed.Contains('\\', StringComparison.Ordinal))
         {
-            return trimmed;
+            return string.Empty;
         }
 
-        return Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
+        if (trimmed.StartsWith("/", StringComparison.Ordinal))
+        {
+            return !trimmed.StartsWith("//", StringComparison.Ordinal) ? trimmed : string.Empty;
+        }
+
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) || !string.IsNullOrEmpty(uri.UserInfo))
+        {
+            return string.Empty;
+        }
+
+        var isLocalHttp = uri.Scheme == Uri.UriSchemeHttp
+            && (uri.IsLoopback || string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase));
+        return uri.Scheme == Uri.UriSchemeHttps || isLocalHttp
             ? uri.AbsoluteUri
             : string.Empty;
     }

@@ -635,4 +635,70 @@ public class C4LauncherTests
         using var form = new MainForm();
         Assert.That(form.IsPasswordRowVisible, Is.False);
     }
+
+    [Test]
+    public void ResolveLogoUrl_ResolvesRelativeAndSafeAbsolute_AndRejectsUnsafe()
+    {
+        var httpsBase = new Uri("https://play.hnmo.au");
+        var loopbackBase = new Uri("http://127.0.0.1:55530");
+        var localhostBase = new Uri("http://localhost:8080");
+
+        Assert.That(ServerCatalog.ResolveLogoUrl(httpsBase, "/images/logo.png"), Is.EqualTo("https://play.hnmo.au/images/logo.png"));
+        Assert.That(ServerCatalog.ResolveLogoUrl(loopbackBase, "/images/logo.png"), Is.EqualTo("http://127.0.0.1:55530/images/logo.png"));
+        Assert.That(ServerCatalog.ResolveLogoUrl(localhostBase, "/assets/brand.png"), Is.EqualTo("http://localhost:8080/assets/brand.png"));
+        Assert.That(ServerCatalog.ResolveLogoUrl(httpsBase, "https://cdn.example.com/logo.png"), Is.EqualTo("https://cdn.example.com/logo.png"));
+        Assert.That(ServerCatalog.ResolveLogoUrl(httpsBase, "http://127.0.0.1:55530/logo.png"), Is.EqualTo("http://127.0.0.1:55530/logo.png"));
+
+        // Negative controls: protocol-relative, backslash escape, non-http(s), remote http, credentials, bare relative.
+        Assert.That(ServerCatalog.ResolveLogoUrl(httpsBase, "//evil.com/logo.png"), Is.Null);
+        Assert.That(ServerCatalog.ResolveLogoUrl(httpsBase, @"/\evil.com/logo.png"), Is.Null);
+        Assert.That(ServerCatalog.ResolveLogoUrl(httpsBase, "javascript:alert(1)"), Is.Null);
+        Assert.That(ServerCatalog.ResolveLogoUrl(httpsBase, "data:image/png;base64,AAAA"), Is.Null);
+        Assert.That(ServerCatalog.ResolveLogoUrl(httpsBase, "file:///C:/secret.png"), Is.Null);
+        Assert.That(ServerCatalog.ResolveLogoUrl(httpsBase, "http://evil.com/logo.png"), Is.Null);
+        Assert.That(ServerCatalog.ResolveLogoUrl(httpsBase, "https://user:pass@cdn.example.com/logo.png"), Is.Null);
+        Assert.That(ServerCatalog.ResolveLogoUrl(httpsBase, "logo.png"), Is.Null);
+        Assert.That(ServerCatalog.ResolveLogoUrl(new Uri("http://remote.example.com"), "/images/logo.png"), Is.Null);
+    }
+
+    [Test]
+    public async Task FetchLauncherInfoAsync_ResolvesRelativeLogoUrlAgainstWebsiteBaseUrlAsync()
+    {
+        var json = """
+            {
+              "serverId": "srv-1",
+              "name": "HNMO Test",
+              "description": "Test Realm",
+              "logoUrl": "/images/host-logo.png",
+              "status": "online",
+              "connectPort": 44406,
+              "news": ["Patch live"],
+              "seasons": [
+                { "id": "s6", "name": "Season 6.3", "port": 44406, "online": true },
+                { "id": "s9", "name": "Season 9", "port": 44506, "online": true }
+              ]
+            }
+            """;
+        using var handler = new StubJsonHandler(json);
+        using var http = new System.Net.Http.HttpClient(handler);
+
+        var entry = await ServerCatalog.FetchLauncherInfoAsync(http, "http://127.0.0.1:55530");
+        Assert.That(entry, Is.Not.Null);
+        Assert.That(entry!.LogoUrl, Is.EqualTo("http://127.0.0.1:55530/images/host-logo.png"));
+        Assert.That(entry.Seasons.Count, Is.EqualTo(2));
+    }
+
+    private sealed class StubJsonHandler(string json) : System.Net.Http.HttpMessageHandler
+    {
+        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(
+            System.Net.Http.HttpRequestMessage request,
+            System.Threading.CancellationToken cancellationToken)
+        {
+            var response = new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new System.Net.Http.StringContent(json, Encoding.UTF8, "application/json"),
+            };
+            return Task.FromResult(response);
+        }
+    }
 }
