@@ -143,7 +143,7 @@ import { currentSeason, parseSeason, seasonBadge, setSeason, type SeasonKey } fr
 import { groupBySeason, mountSeasonChooser, realmNote, seasonColumnTexts, type ColumnKey } from './ui/seasonColumns.js';
 import { mountRealmBar } from './ui/realmStatusBar.js';
 import { RealmServers } from './net/realmServers.js';
-import { openServerSelect, type ServerSelectGroup, type ServerSelectWindow } from './ui/serverSelectWindow.js';
+import { DEFAULT_SERVER_GROUP_NAME, formatSharedChannelLabel, openServerSelect, type ServerSelectGroup, type ServerSelectWindow } from './ui/serverSelectWindow.js';
 import { showConfirm } from './ui/gameDialogs.js';
 import { type ServerListEntry, fetchServerList, fetchGameServerAddress, withProbeAbort, login, loginWithTicket, fetchCharacters, enterWorld, createCharacter, deleteCharacter, creatableClasses, lastUnlockFlags, sanitizeCharacterNameInput, validateCharacterName, CLASSES } from './net/session.js';
 import type { WorldData } from './world.js';
@@ -1201,7 +1201,15 @@ function withQuickPlay(container: HTMLElement, source: RealmServers<SeasonServer
       container.prepend(created);
       button = created;
     }
-    const label = server.meta?.description || server.meta?.worldLabel || `${vi ? 'Máy chủ' : 'Server'} ${server.id + 1}`;
+    const groupName = server.meta?.worldLabel || DEFAULT_SERVER_GROUP_NAME;
+    const label = formatSharedChannelLabel({
+      groupName,
+      channel: (server.id % 20) + 1,
+      description: server.meta?.description,
+      vip: !!server.meta?.vipOnly,
+      pvp: server.meta?.pvpEnabled,
+      load: server.load,
+    });
     const html = `▶ ${vi ? 'Chơi ngay' : 'Play now'}<small>${escapeHtml(quick.character)} · ${escapeHtml(label)}</small>`;
     if (button.innerHTML !== html) button.innerHTML = html;
   };
@@ -1951,9 +1959,10 @@ function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): Se
     }
     for (const server of columns[key]) {
       const world = key === 'arena' ? '' : server.meta?.worldLabel ?? '';
+      const groupName = world || DEFAULT_SERVER_GROUP_NAME;
       let group = byWorld.get(world);
       if (!group) {
-        const label = !world ? texts.heading[key] : manySeasons ? `${world} (${seasonBadge(server.season)})` : world;
+        const label = !world ? DEFAULT_SERVER_GROUP_NAME : manySeasons ? `${world} (${seasonBadge(server.season)})` : world;
         const rates: string[] = [];
         if (typeof server.meta?.experienceRate === 'number') rates.push(`EXP ${server.meta.experienceRate}×`);
         if (typeof server.meta?.dropRate === 'number' && server.meta.dropRate !== 1) rates.push(`Drop ${server.meta.dropRate}×`);
@@ -1964,9 +1973,13 @@ function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): Se
         byWorld.set(world, group);
         groups.push(group);
       }
+      const channel = (server.id % 20) + 1;
       group.servers.push({
         server,
-        name: server.meta?.description || `${vi ? 'Máy chủ' : 'Server'} ${server.id + 1}`,
+        name: server.meta?.description || `${groupName}-${channel}`,
+        groupName,
+        channel,
+        description: server.meta?.description,
         load: server.load,
         vip: server.meta?.vipOnly,
         nonPvp: server.meta?.pvpEnabled === undefined ? undefined : !server.meta.pvpEnabled,
@@ -4504,13 +4517,22 @@ export function seasonNineServerMeta(id: number, own: Map<number, WebsiteServerM
 }
 
 export function describeServerChoice(id: number, load: number, meta?: WebsiteServerMeta, vi = currentLanguage() === 'vi', inSeasonColumn = false): string {
-  const baseName = meta?.description ? escapeHtml(meta.description) : (vi ? `Máy chủ ${id + 1}` : `Server ${id + 1}`);
+  const groupName = meta?.worldLabel || DEFAULT_SERVER_GROUP_NAME;
+  const channel = (id % 20) + 1;
+  const sharedLabel = formatSharedChannelLabel({
+    groupName,
+    channel,
+    description: meta?.description,
+    vip: !!meta?.vipOnly,
+    pvp: meta?.pvpEnabled,
+    load,
+  });
   // The season badge comes with a world's name: without the website's data there is one world, Season 6.3.
   // In a season's column of the start screen the column says the season.
   const badge = meta?.worldLabel && !inSeasonColumn
     ? ` <span class="season-badge season-${meta.season ?? 's6'}" title="${vi ? 'Phiên bản của thế giới này' : "This world's season"}">${seasonBadge(meta.season ?? 's6')}</span>`
     : '';
-  const title = meta?.worldLabel ? `${escapeHtml(meta.worldLabel)}${badge} — ${baseName}` : baseName;
+  const title = meta?.worldLabel ? `${escapeHtml(meta.worldLabel)}${badge} — ${escapeHtml(sharedLabel)}` : escapeHtml(sharedLabel);
   const vipBadge = meta?.vipOnly
     ? (vi ? ' 🔒 <span style="color:var(--gold);font-weight:700">[Phòng VIP]</span>' : ' 🔒 <span style="color:var(--gold);font-weight:700">[VIP only]</span>')
     : '';

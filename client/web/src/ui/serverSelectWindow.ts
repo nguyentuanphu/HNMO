@@ -48,6 +48,40 @@ export function loadText(percent: number, vi: boolean): string {
   return '';
 }
 
+/** Shared default server group name used by both desktop and web clients when the host has set nothing. */
+export const DEFAULT_SERVER_GROUP_NAME = 'World 1';
+
+/** Host-supplied server/channel metadata shared between desktop and web server lists. */
+export interface SharedChannelMetadata {
+  groupName?: string;
+  channel: number;
+  description?: string;
+  vip?: boolean;
+  pvp?: boolean | null;
+  load: number;
+}
+
+/** Formats a server/channel label identically to desktop's Data::ServerList::FormatSharedChannelLabel. */
+export function formatSharedChannelLabel(meta: SharedChannelMetadata): string {
+  const trimmedDesc = (meta.description ?? '').trim();
+  const trimmedGroup = (meta.groupName ?? '').trim();
+  const group = trimmedGroup || DEFAULT_SERVER_GROUP_NAME;
+  const channel = meta.channel > 0 ? meta.channel : 1;
+  const baseName = trimmedDesc || `${group}-${channel}`;
+
+  const tags: string[] = [];
+  if (meta.vip) tags.push('VIP');
+  if (typeof meta.pvp === 'boolean') tags.push(meta.pvp ? 'PvP' : 'Non-PvP');
+  const tagged = tags.length ? `${baseName} (${tags.join(' ')})` : baseName;
+
+  const loadSuffix = meta.load >= OVERLOADED_LOAD_PERCENT
+    ? 'Overloaded'
+    : meta.load >= FULL_LOAD_PERCENT
+      ? '(Full)'
+      : `${Math.max(0, Math.round(meta.load))}%`;
+  return `${tagged} ${loadSuffix}`;
+}
+
 /** A server's button text: its name, then "({vip} {pvp})" when it has either (ServerList.json names.button). */
 export function serverButtonName(name: string, vip: boolean, nonPvp: boolean, vi: boolean): string {
   const tags = [vip ? 'VIP' : '', nonPvp ? (vi ? 'không PvP' : 'Non-PvP') : ''].filter(Boolean);
@@ -58,6 +92,9 @@ export function serverButtonName(name: string, vip: boolean, nonPvp: boolean, vi
 export interface ServerSelectServer<T> {
   server: T;
   name: string;
+  groupName?: string;
+  channel?: number;
+  description?: string;
   load: number;
   vip?: boolean;
   nonPvp?: boolean;
@@ -158,11 +195,21 @@ export async function openServerSelect<T>(options: ServerSelectOptions<T>): Prom
   const { vi } = options;
   const [base, full] = await Promise.all([themeToken('server-load-base'), themeToken('server-load-full')]);
   let open: number | null = null;
+  const formatRowLabel = (s: ServerSelectServer<T>): string => (s.channel !== undefined
+    ? formatSharedChannelLabel({
+      groupName: s.groupName,
+      channel: s.channel,
+      description: s.description,
+      vip: !!s.vip,
+      pvp: s.nonPvp === undefined ? undefined : !s.nonPvp,
+      load: s.load,
+    })
+    : serverButtonName(s.name, !!s.vip, !!s.nonPvp, vi));
   const rows = (group: ServerSelectGroup<T> | undefined): ServerRow[] => (group?.servers ?? []).map((s, index) => {
     const state = loadState(s.load);
     const plain = { gray: false, orange: false, silver: false, style: '' };
     return {
-      label: serverButtonName(s.name, !!s.vip, !!s.nonPvp, vi),
+      label: formatRowLabel(s),
       load_text: loadText(s.load, vi),
       index,
       // ServerList.json buttonColors: a VIP server orange, a PvP one without VIP gray.
@@ -181,7 +228,7 @@ export async function openServerSelect<T>(options: ServerSelectOptions<T>): Prom
     groups: groups.map((g, index) => ({ label: g.label, btn_pos: index, checked: false })),
     servers: [] as ServerRow[],
     // Every text a button can have, laid out unseen: the buttons are as wide as the longest.
-    sizer_names: [...new Set(groups.flatMap((g) => g.servers.map((s) => serverButtonName(s.name, !!s.vip, !!s.nonPvp, vi))))] as string[],
+    sizer_names: [...new Set(groups.flatMap((g) => g.servers.map(formatRowLabel)))] as string[],
     sizer_loads: [{ text: loadText(FULL_LOAD_PERCENT, vi), bold: true, italic: false }, { text: loadText(OVERLOADED_LOAD_PERCENT, vi), bold: true, italic: true }],
     server_list_visible: false,
     pvp_notice: false,
@@ -271,7 +318,7 @@ export async function openServerSelect<T>(options: ServerSelectOptions<T>): Prom
   // A rem is one original pixel at the window's scale (scene-window-scale): a new window size lays it out again.
   const onResize = () => { layOut(); document.update(); requestAnimationFrame(fitLoadTexts); fitLater(); };
   window.addEventListener('resize', onResize);
-  const sizerNames = (list: ServerSelectGroup<T>[]): string[] => [...new Set(list.flatMap((g) => g.servers.map((x) => serverButtonName(x.name, !!x.vip, !!x.nonPvp, vi))))];
+  const sizerNames = (list: ServerSelectGroup<T>[]): string[] => [...new Set(list.flatMap((g) => g.servers.map(formatRowLabel)))];
   function update(next: ServerSelectGroup<T>[]): void {
     const openLabel = open === null ? null : groups[open]?.label ?? null;
     groups = next;
