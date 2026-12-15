@@ -86,7 +86,7 @@ internal sealed class HostWindowForm : Form
         this._tray = tray;
         this.Text = "HNMO";
         this.MinimumSize = new Size(960, 620);
-        this.Size = new Size(1060, 680);
+        this.Size = new Size(1080, 680);
         this.StartPosition = FormStartPosition.CenterScreen;
         this.BackColor = Color.FromArgb(15, 23, 42);
         this.ForeColor = Color.FromArgb(226, 232, 240);
@@ -131,24 +131,27 @@ internal sealed class HostWindowForm : Form
             Font = new Font("Segoe UI", 11.5f, FontStyle.Bold),
             ForeColor = Color.White,
             Text = "HNMO",
+            UseMnemonic = false,
         };
         this._statusBadgeLabel = new Label
         {
-            Location = new Point(284, 12),
-            Size = new Size(132, 22),
+            Location = new Point(284, 11),
+            Size = new Size(164, 24),
             TextAlign = ContentAlignment.MiddleCenter,
             Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
             BackColor = Color.FromArgb(120, 53, 15),
             ForeColor = Color.FromArgb(253, 230, 138),
             Text = TrayState.StatusBadgeText(TrayStatus.Starting, this._tray.Settings.Language),
+            UseMnemonic = false,
         };
-        ApplyRoundedRegion(this._statusBadgeLabel, 10);
+        ApplyRoundedRegion(this._statusBadgeLabel, 11);
         this._metaLabel = new Label
         {
             Location = new Point(38, 40),
-            Size = new Size(640, 22),
+            Size = new Size(540, 22),
             ForeColor = Color.FromArgb(148, 163, 184),
             Text = this.FormatMetaText(),
+            UseMnemonic = false,
         };
         this._clockTimer = new System.Windows.Forms.Timer { Interval = 1000 };
         this._clockTimer.Tick += (_, _) => this._metaLabel.Text = this.FormatMetaText();
@@ -157,32 +160,41 @@ internal sealed class HostWindowForm : Form
         var topActions = new FlowLayoutPanel
         {
             Dock = DockStyle.Right,
-            Width = 270,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             FlowDirection = FlowDirection.RightToLeft,
-            Padding = new Padding(0, 6, 0, 0),
+            WrapContents = false,
+            Padding = new Padding(0, 8, 0, 0),
         };
         this._webGameBtn = new Button
         {
             Text = "▶  " + this.T("Web game", "Web game"),
-            Size = new Size(124, 34),
+            AutoSize = true,
+            MinimumSize = new Size(134, 34),
+            Padding = new Padding(10, 0, 10, 0),
             BackColor = Color.FromArgb(51, 65, 85),
             ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat,
-            Margin = new Padding(8, 0, 0, 0),
+            Margin = new Padding(10, 0, 0, 0),
         };
         this._webGameBtn.FlatAppearance.BorderSize = 0;
+        this._webGameBtn.Resize += (_, _) => ApplyRoundedRegion(this._webGameBtn, 8);
         ApplyRoundedRegion(this._webGameBtn, 8);
         this._webGameBtn.Click += (_, _) => this._tray.OpenGame();
 
         this._adminBtn = new Button
         {
             Text = "⚙  " + this.T("Admin panel", "Admin panel"),
-            Size = new Size(134, 34),
+            AutoSize = true,
+            MinimumSize = new Size(150, 34),
+            Padding = new Padding(10, 0, 10, 0),
             BackColor = Color.FromArgb(37, 99, 235),
             ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat,
+            Margin = new Padding(0),
         };
         this._adminBtn.FlatAppearance.BorderSize = 0;
+        this._adminBtn.Resize += (_, _) => ApplyRoundedRegion(this._adminBtn, 8);
         ApplyRoundedRegion(this._adminBtn, 8);
         this._adminBtn.Click += (_, _) => this._tray.OpenAdminPanel();
 
@@ -276,7 +288,7 @@ internal sealed class HostWindowForm : Form
         if (this._currentStatus != status || this._recentLog.Count == 0)
         {
             this._currentStatus = status;
-            this.PushRecent(TrayState.StatusText(status));
+            this.PushRecent(TrayState.StatusText(status, this._tray.Settings.Language));
         }
 
         (this._dotColor, var badgeBack, var badgeFore) = status switch
@@ -474,16 +486,16 @@ internal sealed class HostWindowForm : Form
     private Panel BuildOverviewSection()
     {
         var panel = new Panel { AutoScroll = true };
-        var kpiRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 104, FlowDirection = FlowDirection.LeftToRight };
+        var kpiRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 116, FlowDirection = FlowDirection.LeftToRight };
         (var c1, this._kpiOnline) = this.BuildKpiCard(this.T("Online now", "Đang online"), this.T("Live across realms", "Trực tuyến các cụm"), Color.FromArgb(56, 189, 248));
         (var c2, this._kpiPeak) = this.BuildKpiCard(this.T("Peak today", "Cao nhất hôm nay"), this.T("24h high", "Đỉnh 24 giờ"), Color.FromArgb(245, 158, 11));
         (var c3, this._kpiNew) = this.BuildKpiCard(this.T("New today", "Mới hôm nay"), this.T("Registrations", "Đăng ký mới"), Color.FromArgb(34, 197, 94));
         kpiRow.Controls.AddRange([c1, c2, c3]);
 
-        var realmsCard = CreateRoundedCard(0, 128, Color.FromArgb(24, 34, 52), Color.FromArgb(51, 65, 85), Color.FromArgb(212, 166, 74));
+        var realmsCard = CreateRoundedCard(0, 134, Color.FromArgb(24, 34, 52), Color.FromArgb(51, 65, 85), Color.FromArgb(212, 166, 74));
         realmsCard.Dock = DockStyle.Top;
         realmsCard.Padding = new Padding(14, 12, 14, 10);
-        var realmsTitle = new Label { Dock = DockStyle.Top, Height = 24, Text = "✦  " + this.T("Seasons & realms", "Các Season & cụm máy chủ"), Font = new Font(this.Font, FontStyle.Bold), ForeColor = Color.White };
+        var realmsTitle = new Label { Dock = DockStyle.Top, Height = 24, Text = "✦  " + this.T("Seasons & realms", "Các Season & cụm máy chủ"), Font = new Font(this.Font, FontStyle.Bold), ForeColor = Color.White, UseMnemonic = false };
         this._overviewRealmsPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(0, 8, 0, 0) };
         this._overviewRealmsPanel.Controls.Add(this.BuildOverviewRealmChip("s6", "Season 6.3", "starting", this.T("Starting", "Đang khởi động")));
         realmsCard.Controls.Add(this._overviewRealmsPanel);
@@ -499,12 +511,13 @@ internal sealed class HostWindowForm : Form
         var recentCard = CreateRoundedCard(0, 130, Color.FromArgb(24, 34, 52), Color.FromArgb(51, 65, 85));
         recentCard.Dock = DockStyle.Top;
         recentCard.Padding = new Padding(14, 10, 14, 10);
-        var eventsTitle = new Label { Dock = DockStyle.Top, Height = 26, Text = "◷  " + this.T("Recent activity", "Hoạt động gần đây"), Font = new Font(this.Font, FontStyle.Bold), ForeColor = Color.White };
+        var eventsTitle = new Label { Dock = DockStyle.Top, Height = 26, Text = "◷  " + this.T("Recent activity", "Hoạt động gần đây"), Font = new Font(this.Font, FontStyle.Bold), ForeColor = Color.White, UseMnemonic = false };
         this._overviewEventsLabel = new Label
         {
             Dock = DockStyle.Fill,
             Text = this._recentLog.Count > 0 ? string.Join(Environment.NewLine, this._recentLog.Take(4)) : "—",
             ForeColor = Color.FromArgb(148, 163, 184),
+            UseMnemonic = false,
         };
         recentCard.Controls.Add(this._overviewEventsLabel);
         recentCard.Controls.Add(eventsTitle);
@@ -515,12 +528,12 @@ internal sealed class HostWindowForm : Form
 
     private (Panel Card, Label Value) BuildKpiCard(string title, string subtitle, Color accent)
     {
-        var card = CreateRoundedCard(232, 92, Color.FromArgb(24, 34, 52), Color.FromArgb(51, 65, 85), accent);
+        var card = CreateRoundedCard(232, 104, Color.FromArgb(24, 34, 52), Color.FromArgb(51, 65, 85), accent);
         card.Margin = new Padding(0, 0, 12, 8);
-        card.Padding = new Padding(14, 12, 14, 10);
-        var lbl = new Label { Dock = DockStyle.Top, Height = 20, Text = title, ForeColor = Color.FromArgb(148, 163, 184) };
-        var val = new Label { Dock = DockStyle.Top, Height = 34, Text = "—", Font = new Font("Segoe UI", 16.5f, FontStyle.Bold), ForeColor = Color.White };
-        var sub = new Label { Dock = DockStyle.Fill, Text = subtitle, Font = new Font("Segoe UI", 8f), ForeColor = Color.FromArgb(100, 116, 139) };
+        card.Padding = new Padding(14, 10, 14, 10);
+        var lbl = new Label { Dock = DockStyle.Top, Height = 24, Text = title, ForeColor = Color.FromArgb(148, 163, 184), UseMnemonic = false };
+        var val = new Label { Dock = DockStyle.Top, Height = 36, Text = "—", Font = new Font("Segoe UI", 16.5f, FontStyle.Bold), ForeColor = Color.White, UseMnemonic = false };
+        var sub = new Label { Dock = DockStyle.Fill, Text = subtitle, Font = new Font("Segoe UI", 8.5f), ForeColor = Color.FromArgb(100, 116, 139), UseMnemonic = false };
         card.Controls.Add(sub);
         card.Controls.Add(val);
         card.Controls.Add(lbl);
@@ -531,19 +544,20 @@ internal sealed class HostWindowForm : Form
     {
         var accent = GetSeasonAccent(season);
         var (badgeBack, badgeFore) = GetRealmStateColors(state);
-        var chip = CreateRoundedCard(220, 68, Color.FromArgb(30, 41, 59), accent, accent);
+        var chip = CreateRoundedCard(220, 70, Color.FromArgb(30, 41, 59), accent, accent);
         chip.Margin = new Padding(0, 0, 10, 6);
         chip.Padding = new Padding(10, 8, 10, 8);
-        var title = new Label { Location = new Point(10, 10), Size = new Size(200, 20), Text = name, Font = new Font(this.Font, FontStyle.Bold), ForeColor = Color.White };
+        var title = new Label { Location = new Point(10, 10), Size = new Size(200, 22), Text = name, Font = new Font(this.Font, FontStyle.Bold), ForeColor = Color.White, UseMnemonic = false };
         var pill = new Label
         {
-            Location = new Point(10, 34),
-            Size = new Size(140, 22),
+            Location = new Point(10, 36),
+            Size = new Size(196, 22),
             Text = stateDisplay,
             TextAlign = ContentAlignment.MiddleCenter,
             Font = new Font("Segoe UI", 8f, FontStyle.Bold),
             BackColor = badgeBack,
             ForeColor = badgeFore,
+            UseMnemonic = false,
         };
         ApplyRoundedRegion(pill, 8);
         chip.Controls.AddRange([title, pill]);
@@ -588,12 +602,12 @@ internal sealed class HostWindowForm : Form
     private Panel BuildPlayerRow(string name, string season, string map)
     {
         var row = new Panel { Width = 760, Height = 42, BackColor = Color.FromArgb(30, 41, 59), Margin = new Padding(0, 0, 0, 6), Padding = new Padding(10, 6, 10, 6) };
-        var info = new Label { Location = new Point(10, 11), Size = new Size(490, 20), Text = $"{name}  ·  {season.ToUpperInvariant()}  ·  {map}  ·  —" };
+        var info = new Label { Location = new Point(10, 11), Size = new Size(490, 22), Text = $"{name}  ·  {season.ToUpperInvariant()}  ·  {map}  ·  —", UseMnemonic = false };
         var msgBtn = new Button
         {
             Text = this.T("Message", "Nhắn"),
-            Location = new Point(510, 6),
-            Size = new Size(110, 30),
+            Location = new Point(510, 5),
+            Size = new Size(110, 32),
             BackColor = Color.FromArgb(51, 65, 85),
             ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat,
@@ -611,8 +625,8 @@ internal sealed class HostWindowForm : Form
         var kickBtn = new Button
         {
             Text = "✕ " + this.T("Kick", "Kick"),
-            Location = new Point(628, 6),
-            Size = new Size(110, 30),
+            Location = new Point(628, 5),
+            Size = new Size(110, 32),
             BackColor = Color.FromArgb(220, 38, 38),
             ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat,
@@ -634,7 +648,14 @@ internal sealed class HostWindowForm : Form
     private Panel BuildSeasonsSection()
     {
         var panel = new Panel { AutoScroll = true };
-        this._seasonsCardsPanel = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 160, FlowDirection = FlowDirection.LeftToRight };
+        this._seasonsCardsPanel = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true,
+            FlowDirection = FlowDirection.LeftToRight,
+        };
 
         var controlsRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 46, FlowDirection = FlowDirection.LeftToRight };
         foreach (var min in new[] { 5, 10, 30 })
@@ -646,7 +667,7 @@ internal sealed class HostWindowForm : Form
             }));
         }
 
-        this._countdownStatusLabel = new Label { AutoSize = true, ForeColor = Color.FromArgb(251, 191, 36), Padding = new Padding(8, 10, 0, 0) };
+        this._countdownStatusLabel = new Label { AutoSize = true, ForeColor = Color.FromArgb(251, 191, 36), Padding = new Padding(8, 10, 0, 0), UseMnemonic = false };
         controlsRow.Controls.Add(this._countdownStatusLabel);
 
         var togglesRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 44, FlowDirection = FlowDirection.LeftToRight };
@@ -656,7 +677,7 @@ internal sealed class HostWindowForm : Form
         this._weekendBoostCheck.Click += async (_, _) => await this._tray.PostJsonAsync("/api/control/host-window/weekend-boost", new { enabled = this._weekendBoostCheck.Checked }).ConfigureAwait(true);
         togglesRow.Controls.AddRange([this._maintenanceCheck, this._weekendBoostCheck]);
 
-        this._ratesLabel = new Label { Dock = DockStyle.Top, Height = 36, ForeColor = Color.FromArgb(148, 163, 184), Text = this.T("Rates: managed in the admin panel", "Tỉ lệ: chỉnh trong admin panel") };
+        this._ratesLabel = new Label { Dock = DockStyle.Top, Height = 36, ForeColor = Color.FromArgb(148, 163, 184), Text = this.T("Rates: managed in the admin panel", "Tỉ lệ: chỉnh trong admin panel"), UseMnemonic = false };
         panel.Controls.AddRange([this._ratesLabel, togglesRow, controlsRow, this._seasonsCardsPanel]);
         return panel;
     }
@@ -665,44 +686,60 @@ internal sealed class HostWindowForm : Form
     {
         var accent = GetSeasonAccent(season);
         var (badgeBack, badgeFore) = GetRealmStateColors(state);
-        var card = CreateRoundedCard(256, 148, Color.FromArgb(24, 34, 52), accent, accent);
-        card.Margin = new Padding(0, 0, 12, 8);
-        card.Padding = new Padding(12);
-        var title = new Label { Location = new Point(12, 12), Size = new Size(135, 22), Text = name, Font = new Font(this.Font, FontStyle.Bold), ForeColor = Color.White };
+        var card = CreateRoundedCard(258, 148, Color.FromArgb(24, 34, 52), accent, accent);
+        card.Margin = new Padding(0, 0, 8, 8);
+        card.Padding = new Padding(10);
+        var title = new Label { Location = new Point(10, 10), Size = new Size(238, 22), Text = name, Font = new Font(this.Font, FontStyle.Bold), ForeColor = Color.White, UseMnemonic = false };
         var sub = new Label
         {
-            Location = new Point(150, 12),
-            Size = new Size(94, 22),
+            Location = new Point(10, 34),
+            Size = new Size(184, 22),
             Text = stateDisplay,
             TextAlign = ContentAlignment.MiddleCenter,
             Font = new Font("Segoe UI", 8f, FontStyle.Bold),
             BackColor = badgeBack,
             ForeColor = badgeFore,
+            UseMnemonic = false,
         };
         ApplyRoundedRegion(sub, 8);
+        var btnRow = new FlowLayoutPanel
+        {
+            Location = new Point(10, 66),
+            Size = new Size(238, 34),
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            Margin = new Padding(0),
+            Padding = new Padding(0),
+        };
         var btnRestart = this.MakeBtn("↻ " + this.T("Restart", "Khởi động lại"), async () => await this._tray.PostJsonAsync($"/api/control/realms/{season}/restart", new { }).ConfigureAwait(true));
-        btnRestart.Location = new Point(12, 62);
-        btnRestart.Size = new Size(110, 30);
+        btnRestart.MinimumSize = new Size(106, 30);
+        btnRestart.Height = 30;
+        btnRestart.Padding = new Padding(4, 0, 4, 0);
+        btnRestart.Margin = new Padding(0, 0, 6, 0);
         var btnToggle = this.MakeBtn(state == "stopped" || state == "off" ? this.T("Turn on", "Bật") : this.T("Stop", "Tắt"), async () =>
         {
             var action = state == "stopped" || state == "off" ? "start" : "stop";
             await this._tray.PostJsonAsync($"/api/control/realms/{season}/{action}", new { }).ConfigureAwait(true);
         });
-        btnToggle.Location = new Point(130, 62);
-        btnToggle.Size = new Size(114, 30);
+        btnToggle.MinimumSize = new Size(64, 30);
+        btnToggle.Height = 30;
+        btnToggle.Padding = new Padding(4, 0, 4, 0);
+        btnToggle.Margin = new Padding(0);
+        btnRow.Controls.AddRange([btnRestart, btnToggle]);
         var btnLog = this.MakeBtn(this.T("Show log", "Xem nhật ký"), () => this._tray.OpenLog());
-        btnLog.Location = new Point(12, 102);
-        btnLog.Size = new Size(232, 30);
-        card.Controls.AddRange([title, sub, btnRestart, btnToggle, btnLog]);
+        btnLog.AutoSize = false;
+        btnLog.Location = new Point(10, 104);
+        btnLog.Size = new Size(238, 30);
+        card.Controls.AddRange([title, sub, btnRow, btnLog]);
         return card;
     }
 
     private Panel BuildConnectionSection()
     {
         var panel = new Panel { AutoScroll = true };
-        this._lanUrlLabel = new Label { Dock = DockStyle.Top, Height = 26, Text = "LAN: —" };
-        this._internetUrlLabel = new Label { Dock = DockStyle.Top, Height = 26, Text = "Internet: —" };
-        this._tailscaleUrlLabel = new Label { Dock = DockStyle.Top, Height = 26, Text = "Tailscale: —" };
+        this._lanUrlLabel = new Label { Dock = DockStyle.Top, Height = 26, Text = "LAN: —", UseMnemonic = false };
+        this._internetUrlLabel = new Label { Dock = DockStyle.Top, Height = 26, Text = "Internet: —", UseMnemonic = false };
+        this._tailscaleUrlLabel = new Label { Dock = DockStyle.Top, Height = 26, Text = "Tailscale: —", UseMnemonic = false };
 
         var btnRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 44, FlowDirection = FlowDirection.LeftToRight };
         btnRow.Controls.Add(this.MakeBtn(this.T("Copy LAN", "Chép LAN"), () => this.CopyAddress("lanUrl")));
@@ -718,8 +755,8 @@ internal sealed class HostWindowForm : Form
             }
         }));
 
-        this._outsideTestLabel = new Label { Dock = DockStyle.Top, Height = 54, ForeColor = Color.FromArgb(56, 189, 248), Text = string.Empty };
-        this._healthLabel = new Label { Dock = DockStyle.Top, Height = 44, Text = "—" };
+        this._outsideTestLabel = new Label { Dock = DockStyle.Top, Height = 54, ForeColor = Color.FromArgb(56, 189, 248), Text = string.Empty, UseMnemonic = false };
+        this._healthLabel = new Label { Dock = DockStyle.Top, Height = 44, Text = "—", UseMnemonic = false };
         panel.Controls.AddRange([this._healthLabel, this._outsideTestLabel, btnRow, this._tailscaleUrlLabel, this._internetUrlLabel, this._lanUrlLabel]);
         return panel;
     }
@@ -727,14 +764,15 @@ internal sealed class HostWindowForm : Form
     private Panel BuildEventsSection()
     {
         var panel = new Panel { AutoScroll = true };
-        var title = new Label { Dock = DockStyle.Top, Height = 30, Font = new Font(this.Font, FontStyle.Bold), Text = this.T("Upcoming events", "Sự kiện sắp tới") };
+        var title = new Label { Dock = DockStyle.Top, Height = 30, Font = new Font(this.Font, FontStyle.Bold), Text = this.T("Upcoming events", "Sự kiện sắp tới"), UseMnemonic = false };
         this._eventsListLabel = new Label
         {
             Dock = DockStyle.Top,
             Height = 140,
             Text = "• Blood Castle: —\n• Devil Square: —\n• Chaos Castle: —\n• Castle Siege: —",
+            UseMnemonic = false,
         };
-        var note = new Label { Dock = DockStyle.Top, Height = 30, ForeColor = Color.FromArgb(148, 163, 184), Text = this.T("The event timetable is edited in the admin panel.", "Lịch sự kiện được chỉnh trong admin panel.") };
+        var note = new Label { Dock = DockStyle.Top, Height = 30, ForeColor = Color.FromArgb(148, 163, 184), Text = this.T("The event timetable is edited in the admin panel.", "Lịch sự kiện được chỉnh trong admin panel."), UseMnemonic = false };
         panel.Controls.AddRange([note, this._eventsListLabel, title]);
         return panel;
     }
