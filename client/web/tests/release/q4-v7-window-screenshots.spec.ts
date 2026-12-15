@@ -21,10 +21,10 @@ test('Q4: fail-closed V7 HNMO window layout, geometry, locale, bindings, and the
     await page.setViewportSize({ width: vp.width, height: vp.height });
     for (const lang of ['en', 'vi'] as const) {
       await page.evaluate(async (l) => {
-        localStorage.setItem('hnmo.lang', l);
+        localStorage.setItem('hnmo.language', l);
         try {
-          const i18n = await import('/js/i18n.js' as string) as { setLanguage?: (x: string) => void };
-          i18n.setLanguage?.(l);
+          const i18n = await import('/js/i18n.js' as string) as { setLanguage?: (x: string) => Promise<void> };
+          await i18n.setLanguage?.(l);
         } catch {
           // Checked below via currentLanguage / DOM.
         }
@@ -34,10 +34,12 @@ test('Q4: fail-closed V7 HNMO window layout, geometry, locale, bindings, and the
         const result = await page.evaluate(async ({ docName, extraModel, vpWidth, vpHeight, expectedLang }): Promise<Q4DocumentResult> => {
           try {
             const { openDocument } = await import('/js/ui/rml.js' as string) as {
-              openDocument(doc: string, model: Record<string, unknown>, opts: { parent: HTMLElement }): Promise<{ host: HTMLElement; close(): void }>;
+              openDocument(doc: string, model: Record<string, unknown>, opts: { parent: HTMLElement }): Promise<{ host: HTMLElement; root: HTMLElement; update(): void; close(): void }>;
             };
             const { currentLanguage } = await import('/js/i18n.js' as string) as { currentLanguage(): string };
             const doc = await openDocument(docName, { loading: false, is_empty: false, visible: true, ...(extraModel ?? {}) }, { parent: document.body });
+            Object.assign(doc.host.style, { position: 'fixed', left: '0px', top: '0px', width: `${vpWidth}px`, height: `${vpHeight}px` });
+            doc.update();
             const shadow = doc.host.shadowRoot;
             const panel = (shadow?.querySelector('#panel, .uap-hud') ?? shadow?.firstElementChild) as HTMLElement | null;
             const rect = panel?.getBoundingClientRect();
