@@ -41,7 +41,6 @@ def pack(client_dir: Path, out_pak: Path, out_manifest: Path) -> dict:
     out_pak.parent.mkdir(parents=True, exist_ok=True)
 
     index_records: list[tuple[int, int, bytes, int, int, int, bytes]] = []
-    manifest_entries: list[dict] = []
 
     with open(out_pak, "wb") as f:
         f.write(b"\x00" * HEADER_STRUCT.size)
@@ -59,15 +58,6 @@ def pack(client_dir: Path, out_pak: Path, out_manifest: Path) -> dict:
             f.write(payload)
             path_bytes = norm_path.encode("utf-8")
             index_records.append((layer, flags, path_bytes, offset, len(payload), len(raw), raw_sha))
-            manifest_entries.append({
-                "layer": layer,
-                "path": norm_path,
-                "offset": offset,
-                "compressedSize": len(payload),
-                "uncompressedSize": len(raw),
-                "compressed": flags == FLAG_COMPRESSED,
-                "sha256": raw_sha.hex(),
-            })
 
         index_offset = f.tell()
         index_buf = bytearray()
@@ -83,11 +73,10 @@ def pack(client_dir: Path, out_pak: Path, out_manifest: Path) -> dict:
     manifest = {
         "schemaVersion": 1,
         "format": "HNMOPAK1",
-        "entryCount": len(manifest_entries),
+        "entryCount": len(index_records),
         "indexOffset": index_offset,
         "indexSha256": index_sha,
         "pakSize": out_pak.stat().st_size,
-        "entries": manifest_entries,
     }
     out_manifest.write_text(json.dumps(manifest, separators=(",", ":"), sort_keys=True), encoding="utf-8")
     return manifest
@@ -95,27 +84,49 @@ def pack(client_dir: Path, out_pak: Path, out_manifest: Path) -> dict:
 
 def verify_pak(pak_path: Path, manifest_path: Path) -> None:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("format") != "HNMOPAK1" or manifest.get("schemaVersion") != 1:
+        raise ValueError("Invalid hnmo.pak manifest format.")
+    pak_size = pak_path.stat().st_size
+    if pak_size != manifest["pakSize"]:
+        raise ValueError("hnmo.pak size does not match manifest.")
     with open(pak_path, "rb") as f:
         header = f.read(HEADER_STRUCT.size)
+        if len(header) != HEADER_STRUCT.size:
+            raise ValueError("Truncated hnmo.pak header.")
         magic, version, count, index_offset = HEADER_STRUCT.unpack(header)
         if magic != MAGIC or version != VERSION:
             raise ValueError("Invalid hnmo.pak header.")
         if count != manifest["entryCount"] or index_offset != manifest["indexOffset"]:
             raise ValueError("hnmo.pak header does not match manifest.")
+        if index_offset < HEADER_STRUCT.size or index_offset > pak_size:
+            raise ValueError("Invalid hnmo.pak index offset.")
         f.seek(index_offset)
         index_bytes = f.read()
         if hashlib.sha256(index_bytes).hexdigest() != manifest["indexSha256"]:
             raise ValueError("hnmo.pak index hash mismatch.")
 
-        for entry in manifest["entries"]:
-            f.seek(entry["offset"])
-            payload = f.read(entry["compressedSize"])
+        pos = 0
+        for _ in range(count):
+            if pos + ENTRY_STRUCT.size > len(index_bytes):
+                raise ValueError("Truncated hnmo.pak index record.")
+            _layer, flags, path_len, offset, comp_size, raw_size, raw_sha = ENTRY_STRUCT.unpack_from(index_bytes, pos)
+            pos += ENTRY_STRUCT.size
+            if pos + path_len > len(index_bytes):
+                raise ValueError("Truncated hnmo.pak index path.")
+            entry_path = index_bytes[pos : pos + path_len].decode("utf-8", errors="replace")
+            pos += path_len
+            f.seek(offset)
+            payload = f.read(comp_size)
+            if len(payload) != comp_size:
+                raise ValueError(f"Truncated entry payload: {entry_path}")
             try:
-                raw = zlib.decompress(payload) if entry["compressed"] else payload
+                raw = zlib.decompress(payload) if (flags & FLAG_COMPRESSED) else payload
             except zlib.error as exc:
-                raise ValueError(f"Entry corrupt: {entry['path']}") from exc
-            if len(raw) != entry["uncompressedSize"] or hashlib.sha256(raw).hexdigest() != entry["sha256"]:
-                raise ValueError(f"Entry hash mismatch: {entry['path']}")
+                raise ValueError(f"Entry corrupt: {entry_path}") from exc
+            if len(raw) != raw_size or hashlib.sha256(raw).digest() != raw_sha:
+                raise ValueError(f"Entry hash mismatch: {entry_path}")
+        if pos != len(index_bytes):
+            raise ValueError("Trailing bytes in hnmo.pak index.")
 
 
 def main(argv: list[str] | None = None) -> int:

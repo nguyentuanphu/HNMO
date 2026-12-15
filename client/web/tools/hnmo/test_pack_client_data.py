@@ -24,7 +24,9 @@ class PackClientDataTests(unittest.TestCase):
             manifest = root / "Data" / "hnmo.pak.manifest.json"
             res = mod.pack(root, pak, manifest)
             self.assertEqual(res["entryCount"], 3)
-            self.assertEqual([e["layer"] for e in res["entries"]], [0, 0, 1])
+            self.assertEqual(res["format"], "HNMOPAK1")
+            self.assertNotIn("entries", res)
+            self.assertLess(manifest.stat().st_size, 512)
 
             mod.verify_pak(pak, manifest)
 

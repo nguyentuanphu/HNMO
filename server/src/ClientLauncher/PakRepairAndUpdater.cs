@@ -4,6 +4,7 @@
 
 namespace HNMO.ClientLauncher;
 
+using System.Buffers.Binary;
 using System.IO;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -62,15 +63,48 @@ public static class PakRepairAndUpdater
         {
             var manifestText = File.ReadAllText(manifestPath, Encoding.UTF8);
             using var doc = JsonDocument.Parse(manifestText);
-            if (!doc.RootElement.TryGetProperty("pakSha256", out var expectedPakHash))
+            var root = doc.RootElement;
+            if (!root.TryGetProperty("format", out var formatProp)
+                || !string.Equals(formatProp.GetString(), "HNMOPAK1", StringComparison.Ordinal)
+                || !root.TryGetProperty("entryCount", out var countProp)
+                || !countProp.TryGetUInt32(out var expectedCount)
+                || expectedCount == 0
+                || !root.TryGetProperty("indexOffset", out var offsetProp)
+                || !offsetProp.TryGetInt64(out var expectedIndexOffset)
+                || expectedIndexOffset < 24
+                || !root.TryGetProperty("indexSha256", out var indexShaProp)
+                || string.IsNullOrWhiteSpace(indexShaProp.GetString())
+                || !root.TryGetProperty("pakSize", out var pakSizeProp)
+                || !pakSizeProp.TryGetInt64(out var expectedPakSize)
+                || expectedPakSize <= expectedIndexOffset)
             {
-                return new PakVerifyResult(false, "Pak manifest is missing pakSha256.", new[] { Path.Combine("Data", "hnmo.pak.manifest.json") });
+                return new PakVerifyResult(false, "Pak manifest is invalid.", new[] { Path.Combine("Data", "hnmo.pak.manifest.json") });
             }
 
-            var actualHash = ClientHostUpdater.ComputeFileSha256(pakPath);
-            if (!string.Equals(actualHash, expectedPakHash.GetString(), StringComparison.OrdinalIgnoreCase))
+            var actualSize = new FileInfo(pakPath).Length;
+            if (actualSize != expectedPakSize)
             {
-                return new PakVerifyResult(false, "Data\\hnmo.pak checksum mismatch. Please repair files.", new[] { Path.Combine("Data", "hnmo.pak") });
+                return new PakVerifyResult(false, "Data\\hnmo.pak size mismatch. Please repair files.", new[] { Path.Combine("Data", "hnmo.pak") });
+            }
+
+            using (var fs = new FileStream(pakPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Span<byte> hdr = stackalloc byte[24];
+                if (fs.Read(hdr) != 24
+                    || Encoding.ASCII.GetString(hdr[..8]) != "HNMOPAK1"
+                    || BinaryPrimitives.ReadUInt32LittleEndian(hdr[8..12]) != 1
+                    || BinaryPrimitives.ReadUInt32LittleEndian(hdr[12..16]) != expectedCount
+                    || BinaryPrimitives.ReadUInt64LittleEndian(hdr[16..24]) != (ulong)expectedIndexOffset)
+                {
+                    return new PakVerifyResult(false, "Data\\hnmo.pak header mismatch. Please repair files.", new[] { Path.Combine("Data", "hnmo.pak") });
+                }
+
+                fs.Position = expectedIndexOffset;
+                var actualIndexSha = Convert.ToHexString(SHA256.HashData(fs)).ToLowerInvariant();
+                if (!string.Equals(actualIndexSha, indexShaProp.GetString(), StringComparison.OrdinalIgnoreCase))
+                {
+                    return new PakVerifyResult(false, "Data\\hnmo.pak index checksum mismatch. Please repair files.", new[] { Path.Combine("Data", "hnmo.pak") });
+                }
             }
 
             if (File.Exists(sigPath))
