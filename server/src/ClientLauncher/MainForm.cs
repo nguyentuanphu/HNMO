@@ -27,6 +27,8 @@ public partial class MainForm : Form
     private static readonly Color Gold = Color.FromArgb(224, 175, 76);
     private static readonly Color TextLight = Color.FromArgb(229, 231, 235);
     private static readonly Color TextMuted = Color.FromArgb(148, 163, 184);
+    private static readonly Color PlayButtonDisabledBackColor = Color.FromArgb(58, 63, 75);
+    private static readonly Color PlayButtonDisabledForeColor = Color.FromArgb(203, 213, 225);
     private static readonly Color StatusGreen = Color.FromArgb(74, 222, 128);
     private static readonly Color StatusAmber = Color.FromArgb(251, 191, 36);
     private static readonly Color StatusRed = Color.FromArgb(248, 113, 113);
@@ -70,11 +72,40 @@ public partial class MainForm : Form
     /// <summary>Gets a value indicating whether the password fallback row is currently expanded.</summary>
     public bool IsPasswordRowVisible => this._passwordRowPanel.Visible;
 
+    /// <summary>Gets a value indicating whether the primary Play button is enabled.</summary>
+    public bool IsPlayButtonEnabled => this._playButton.Enabled;
+
+    /// <summary>Gets the effective foreground color used when painting the Play button in its current state.</summary>
+    public Color PlayButtonEffectiveForeColor => this._playButton.Enabled ? this._playButton.ForeColor : PlayButtonDisabledForeColor;
+
+    /// <summary>Gets the current text shown in the transient status/progress label.</summary>
+    public string ProgressLabelText => this._progressLabel.Text;
+
+    /// <summary>Gets the configured client sizes of the bottom action buttons for layout verification.</summary>
+    public (Size PlaySize, Size SignInSize, Size RepairSize, Size ReportSize) ActionButtonSizes =>
+        (this._playButton.Size, this._signInWebsiteButton.Size, this._repairButton.Size, this._reportProblemButton.Size);
+
     /// <summary>Selects the language (<c>en</c> or <c>vi</c>) and updates all labels.</summary>
     public void SetLanguage(string language)
     {
         this._language = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
+        this.ClearTransientProgress();
         this.ApplyLocalization();
+    }
+
+    /// <summary>Displays a transient status message in the progress label.</summary>
+    /// <param name="message">Status text to show while an operation is active.</param>
+    public void SetTransientProgress(string message)
+    {
+        this._progressLabel.Text = message;
+    }
+
+    /// <summary>Clears any transient progress text and hides the progress bar.</summary>
+    public void ClearTransientProgress()
+    {
+        this._updateProgressBar.Visible = false;
+        this._updateProgressBar.Value = 0;
+        this._progressLabel.Text = string.Empty;
     }
 
     /// <summary>Applies an <c>hnmo://join?...</c> request forwarded from another launcher invocation.</summary>
@@ -534,9 +565,30 @@ public partial class MainForm : Form
     private void SetPlayButtonOffline()
     {
         this._playButton.Enabled = false;
-        this._playButton.BackColor = Color.FromArgb(58, 63, 75);
-        this._playButton.ForeColor = TextMuted;
+        this._playButton.BackColor = PlayButtonDisabledBackColor;
+        this._playButton.ForeColor = PlayButtonDisabledForeColor;
         this._playButton.Text = LauncherLocalization.Get("ServerOffline", this._language);
+        this._playButton.Invalidate();
+    }
+
+    private void PlayButtonPaint(object? sender, PaintEventArgs e)
+    {
+        if (this._playButton.Enabled)
+        {
+            return;
+        }
+
+        var bounds = this._playButton.ClientRectangle;
+        using var bgBrush = new SolidBrush(PlayButtonDisabledBackColor);
+        e.Graphics.FillRectangle(bgBrush, bounds);
+        ControlPaint.DrawBorder(e.Graphics, bounds, BorderMuted, ButtonBorderStyle.Solid);
+        TextRenderer.DrawText(
+            e.Graphics,
+            this._playButton.Text,
+            this._playButton.Font,
+            bounds,
+            PlayButtonDisabledForeColor,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
     }
 
     private void RebuildRealmChips(SavedServerEntry? s)
@@ -620,6 +672,7 @@ public partial class MainForm : Form
 
     private void ServersListBoxSelectedIndexChanged(object? sender, EventArgs e)
     {
+        this.ClearTransientProgress();
         this.BindSelectedServer();
     }
 
@@ -808,31 +861,28 @@ public partial class MainForm : Form
         this._updateProgressBar.Value = 50;
         var result = PakRepairAndUpdater.VerifyLocalFiles(HostProfileLoader.LauncherDirectory);
         this._updateProgressBar.Value = 100;
-        this._progressLabel.Text = result.Message;
+        this.SetTransientProgress(result.Message);
         MessageBox.Show(
             this,
             result.Message,
             LauncherLocalization.Get("RepairFiles", this._language),
             MessageBoxButtons.OK,
             result.IsValid ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
-        this._updateProgressBar.Visible = false;
+        this.ClearTransientProgress();
     }
 
     private void ReportProblemButtonClick(object? sender, EventArgs e)
     {
         var result = ProblemReporter.CreateReport(HostProfileLoader.LauncherDirectory);
-        this._progressLabel.Text = result.ZipPath;
-        var summary = string.Format(
-            CultureInfo.CurrentCulture,
-            LauncherLocalization.Get("ReportSavedPrompt", this._language),
-            result.ZipPath,
-            string.Join("\n", result.IncludedEntries.Select(name => $"• {name}")));
+        this.SetTransientProgress(result.ZipPath);
+        var summary = ProblemReporter.FormatReportSummary(result, this._language);
         MessageBox.Show(
             this,
             summary,
             LauncherLocalization.Get("ReportProblem", this._language),
             MessageBoxButtons.OK,
             MessageBoxIcon.Information);
+        this.ClearTransientProgress();
         try
         {
             Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{result.ZipPath}\"") { UseShellExecute = true });

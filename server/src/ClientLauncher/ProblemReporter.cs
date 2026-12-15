@@ -107,6 +107,33 @@ public static class ProblemReporter
     }
 
     /// <summary>
+    /// Formats the saved report dialog message with folder and filename on separate lines
+    /// so long directory paths do not wrap the zip filename mid-timestamp.
+    /// </summary>
+    /// <param name="result">The created report summary.</param>
+    /// <param name="language">The active UI language (<c>en</c> or <c>vi</c>).</param>
+    /// <returns>The localized dialog summary text.</returns>
+    public static string FormatReportSummary(ProblemReportResult result, string language)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        var folder = Path.GetDirectoryName(result.ZipPath);
+        var fileName = Path.GetFileName(result.ZipPath);
+        var folderLabel = LauncherLocalization.Get("ReportFolder", language);
+        var fileLabel = LauncherLocalization.Get("ReportFile", language);
+        var locationBlock = string.IsNullOrWhiteSpace(folder)
+            ? $"{fileLabel} {fileName}"
+            : $"{folderLabel} {folder}\n{fileLabel} {fileName}";
+
+        var entriesList = string.Join("\n", result.IncludedEntries.Select(name => $"• {name}"));
+        return string.Format(
+            CultureInfo.CurrentCulture,
+            LauncherLocalization.Get("ReportSavedPrompt", language),
+            locationBlock,
+            entriesList);
+    }
+
+    /// <summary>
     /// Creates a diagnostic zip file in <paramref name="outputZipPath"/> (or Desktop/client folder).
     /// </summary>
     public static string CreateReportZip(string clientDir, string? outputZipPath = null)

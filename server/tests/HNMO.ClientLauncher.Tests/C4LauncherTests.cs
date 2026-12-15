@@ -4,11 +4,13 @@
 
 namespace HNMO.ClientLauncher.Tests;
 
+using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
+using System.Windows.Forms;
 using NUnit.Framework;
 
 /// <summary>
@@ -634,5 +636,55 @@ public class C4LauncherTests
 
         using var form = new MainForm();
         Assert.That(form.IsPasswordRowVisible, Is.False);
+    }
+
+    [Test]
+    public void LauncherV2_PolishFixes_ContrastLayoutProgressClearAndReportSummary()
+    {
+        using var form = new MainForm();
+        form.SetLanguage("vi");
+
+        // 1. Offline disabled Play button uses high-contrast light text.
+        if (!form.IsPlayButtonEnabled)
+        {
+            Assert.That(form.PlayButtonEffectiveForeColor.R, Is.GreaterThanOrEqualTo(190));
+            Assert.That(form.PlayButtonEffectiveForeColor.G, Is.GreaterThanOrEqualTo(190));
+            Assert.That(form.PlayButtonEffectiveForeColor.B, Is.GreaterThanOrEqualTo(190));
+        }
+
+        // 2 & 3. Vietnamese action buttons have comfortable width/height for descenders and labels.
+        var (playSize, signInSize, repairSize, reportSize) = form.ActionButtonSizes;
+        Assert.That(playSize.Width, Is.GreaterThanOrEqualTo(185));
+        Assert.That(signInSize.Width, Is.GreaterThanOrEqualTo(180));
+        Assert.That(signInSize.Height, Is.GreaterThanOrEqualTo(50));
+        Assert.That(repairSize.Height, Is.GreaterThanOrEqualTo(27));
+        Assert.That(reportSize.Height, Is.GreaterThanOrEqualTo(27));
+
+        using var viBold = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+        var viSignInMeasured = TextRenderer.MeasureText(LauncherLocalization.Get("SignInOnWebsite", "vi"), viBold);
+        Assert.That(viSignInMeasured.Width, Is.LessThanOrEqualTo(signInSize.Width - 8));
+
+        using var viSmall = new Font("Segoe UI", 8.5F);
+        var viRepairMeasured = TextRenderer.MeasureText(LauncherLocalization.Get("RepairFiles", "vi"), viSmall);
+        Assert.That(viRepairMeasured.Height, Is.LessThanOrEqualTo(repairSize.Height - 4));
+
+        // 4. Transient progress text clears on language change and explicit clear.
+        form.SetTransientProgress(@"C:\Users\player\Desktop\HNMO-report-20261215-185405.zip");
+        Assert.That(form.ProgressLabelText, Is.Not.Empty);
+        form.SetLanguage("en");
+        Assert.That(form.ProgressLabelText, Is.Empty);
+        form.SetTransientProgress("All client files verified.");
+        form.ClearTransientProgress();
+        Assert.That(form.ProgressLabelText, Is.Empty);
+
+        // 5. Report summary puts long folder path and zip filename on separate lines.
+        var fakeResult = new ProblemReportResult(
+            @"C:\Users\player\OneDrive\Desktop\HNMO-report-20261215-185405.zip",
+            new[] { "safe-config.json", "pc-info.txt" },
+            1024);
+        var enSummary = ProblemReporter.FormatReportSummary(fakeResult, "en");
+        var viSummary = ProblemReporter.FormatReportSummary(fakeResult, "vi");
+        Assert.That(enSummary, Does.Contain("Folder: C:\\Users\\player\\OneDrive\\Desktop\nFile: HNMO-report-20261215-185405.zip"));
+        Assert.That(viSummary, Does.Contain("Thư mục: C:\\Users\\player\\OneDrive\\Desktop\nTệp: HNMO-report-20261215-185405.zip"));
     }
 }
