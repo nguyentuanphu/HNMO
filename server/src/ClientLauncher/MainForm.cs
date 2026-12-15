@@ -179,7 +179,55 @@ public partial class MainForm : Form
         {
             this._pendingTicket = null;
             this._pendingTicketUser = null;
-            this.LaunchGameForServer(entry, user, ticket);
+            var launchTicket = ticket;
+            if (!string.IsNullOrWhiteSpace(entry.WebsiteUrl))
+            {
+                var (ok, gameTicket, errorMsg) = await this.RedeemDesktopTicketAsync(entry, user, ticket).ConfigureAwait(true);
+                if (!ok || string.IsNullOrWhiteSpace(gameTicket))
+                {
+                    MessageBox.Show(this, errorMsg ?? "Sign-in ticket rejected.", LauncherLocalization.Get("AppTitle", this._language), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                launchTicket = gameTicket;
+            }
+
+            this.LaunchGameForServer(entry, user, launchTicket);
+        }
+    }
+
+    private async Task<(bool Ok, string? GameTicket, string? ErrorMessage)> RedeemDesktopTicketAsync(
+        SavedServerEntry entry,
+        string loginName,
+        string ticket)
+    {
+        try
+        {
+            var redeemUri = new Uri(new Uri(entry.WebsiteUrl!.TrimEnd('/') + "/"), "portal/desktop-ticket/redeem");
+            var payload = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                loginName,
+                ticket,
+                serverId = string.IsNullOrWhiteSpace(entry.ServerId) ? "default" : entry.ServerId,
+                season = string.IsNullOrWhiteSpace(entry.SelectedSeason) ? "s6" : entry.SelectedSeason,
+            });
+            using var content = new StringContent(payload, System.Text.Encoding.UTF8, "application/json");
+            using var response = await this._httpClient.PostAsync(redeemUri, content).ConfigureAwait(true);
+            var body = await response.Content.ReadAsStringAsync().ConfigureAwait(true);
+            using var doc = System.Text.Json.JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            if (response.IsSuccessStatusCode && root.TryGetProperty("gameTicket", out var gt) && !string.IsNullOrWhiteSpace(gt.GetString()))
+            {
+                return (true, gt.GetString(), null);
+            }
+
+            var msgProp = string.Equals(this._language, "vi", StringComparison.OrdinalIgnoreCase) ? "messageVi" : "messageEn";
+            var msg = root.TryGetProperty(msgProp, out var m) ? m.GetString() : null;
+            return (false, null, msg);
+        }
+        catch (Exception)
+        {
+            return (false, null, null);
         }
     }
 
@@ -743,7 +791,7 @@ public partial class MainForm : Form
         }
 
         var season = string.IsNullOrWhiteSpace(this.SelectedServer.SelectedSeason) ? "s6" : this.SelectedServer.SelectedSeason;
-        var target = $"{url.TrimEnd('/')}/account.html?launcher=1&season={Uri.EscapeDataString(season)}";
+        var target = $"{url.TrimEnd('/')}/account.html?from=launcher&season={Uri.EscapeDataString(season)}";
         try
         {
             Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
