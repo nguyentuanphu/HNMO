@@ -25,9 +25,22 @@ test('auto play hunts nearby monsters with the basic skill', async ({ page }) =>
   await expect(page.locator('.rml-mu_helper_bar #panel')).toBeVisible();
   await page.evaluate(() => (window as unknown as Win).__game.online.say('/move lorencia'));
   await page.waitForTimeout(8_000);
-  // Out of town to the spiders (the safe zone stops auto play).
+  // Out of town to the spiders (the safe zone stops auto play); if none are in range, step to the nearest living monster.
   for (const goal of [{ x: 150, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }]) {
     await page.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), goal);
+    await expect.poll(() => page.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
+  }
+  const nearMob = await page.evaluate(() => {
+    const o = (window as unknown as Win).__game.online;
+    const h = o.hero.cell;
+    const mobs = [...o.characters.values()].filter((c) => c.kind === 'monster' && !c.dead);
+    mobs.sort((a, b) => Math.hypot(a.cell.x - h.x, a.cell.y - h.y) - Math.hypot(b.cell.x - h.x, b.cell.y - h.y));
+    const best = mobs[0];
+    if (!best || Math.hypot(best.cell.x - h.x, best.cell.y - h.y) <= 7) return null;
+    return { x: best.cell.x, y: best.cell.y };
+  });
+  if (nearMob) {
+    await page.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), nearMob);
     await expect.poll(() => page.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
   }
   // The settings: hunt within 6 cells with Cyclone (22), pick up everything within 3 cells.
