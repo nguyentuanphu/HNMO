@@ -204,6 +204,11 @@ void CLoginWin::Show(bool bShow)
 
     // Hiding the document unfocuses it (Context::UnfocusDocument()), which is what releases SDL
     // text input now that the fields are RmlUi's -- no separate widget state to drive (#447).
+    if (bShow && TrySubmitOneTimeTicket())
+    {
+        return;
+    }
+
     if (m_RmlView.Document())
     {
         if (bShow) { SyncRmlModel(); m_RmlView.Document()->Show(); }
@@ -613,4 +618,42 @@ void CLoginWin::CancelLogin()
     // checks the server in the background first, so one that is down doesn't hold the screen.
     Show(false);
     LoginSceneReconnect::Instance().ReturnToServerList();
+}
+
+bool CLoginWin::TrySubmitOneTimeTicket()
+{
+    if (CurrentProtocolState != RECEIVE_JOIN_SERVER_SUCCESS)
+        return false;
+
+    const char* rawTicket = std::getenv("HNMO_LOGIN_TICKET");
+    const char* rawUser = std::getenv("HNMO_LOGIN_USER");
+    if (rawTicket == nullptr || rawTicket[0] == '\0' || rawUser == nullptr || rawUser[0] == '\0')
+        return false;
+
+    const std::string ticket(rawTicket);
+    const std::string user(rawUser);
+#ifdef _WIN32
+    _putenv_s("HNMO_LOGIN_TICKET", "");
+    _putenv_s("HNMO_LOGIN_USER", "");
+#else
+    unsetenv("HNMO_LOGIN_TICKET");
+    unsetenv("HNMO_LOGIN_USER");
+#endif
+
+    const std::wstring wideUser = StringUtils::NarrowToWide(user);
+    const std::u16string u16User(user.begin(), user.end());
+    const std::u16string u16Ticket(ticket.begin(), ticket.end());
+
+    Show(false);
+    g_ErrorReport.Write(L"> Ticket Login Request for \"%ls\"\r\n", wideUser.c_str());
+
+    LogIn = 1;
+    wcsncpy(LogInID, wideUser.c_str(), MAX_USERNAME_SIZE);
+    LogInID[MAX_USERNAME_SIZE] = L'\0';
+    CurrentProtocolState = REQUEST_LOG_IN;
+
+    SocketClient->ToGameServer()->SendHnmoTicketLogin(u16User.c_str(), u16Ticket.c_str());
+    g_pSystemLogBox->AddText(I18N::Game::VerifyingYourAccount, mu::ui::window::TYPE_SYSTEM_MESSAGE);
+    g_pSystemLogBox->AddText(I18N::Game::PleaseWait, mu::ui::window::TYPE_SYSTEM_MESSAGE);
+    return true;
 }

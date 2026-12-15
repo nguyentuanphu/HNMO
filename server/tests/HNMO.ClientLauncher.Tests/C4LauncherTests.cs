@@ -560,4 +560,79 @@ public class C4LauncherTests
             Directory.Delete(tmpDir, recursive: true);
         }
     }
+
+    [Test]
+    public void JoinUri_ParsesOneTimeTicket_AndRejectsPasswordsAndMalformedTickets()
+    {
+        var ok = UriSchemeRegistrar.TryParseJoinUri(
+            "hnmo://join?host=play.hnmo.au&port=44406&season=s9&user=alice&ticket=FAKE-TICKET-12345",
+            out var req);
+        Assert.That(ok, Is.True);
+        Assert.That(req, Is.Not.Null);
+        Assert.That(req!.Username, Is.EqualTo("alice"));
+        Assert.That(req.Ticket, Is.EqualTo("FAKE-TICKET-12345"));
+
+        // Negative controls: passwords in URI, missing user with ticket, whitespace/oversized ticket.
+        Assert.That(UriSchemeRegistrar.TryParseJoinUri("hnmo://join?host=play.hnmo.au&password=secret", out _), Is.False);
+        Assert.That(UriSchemeRegistrar.TryParseJoinUri("hnmo://join?host=play.hnmo.au&pwd=secret", out _), Is.False);
+        Assert.That(UriSchemeRegistrar.TryParseJoinUri("hnmo://join?host=play.hnmo.au&ticket=FAKE-ONLY", out _), Is.False);
+        Assert.That(UriSchemeRegistrar.TryParseJoinUri("hnmo://join?host=play.hnmo.au&user=alice&ticket=bad%20space", out _), Is.False);
+        Assert.That(UriSchemeRegistrar.TryParseJoinUri($"hnmo://join?host=play.hnmo.au&user=alice&ticket={new string('x', 300)}", out _), Is.False);
+    }
+
+    [Test]
+    public void LauncherStartInfo_PassesTicketInEnvironmentNeverCommandLine()
+    {
+        var psi = Launcher.CreateStartInfo(
+            @"C:\Games\HNMO\game\HNMO-game.exe",
+            "play.hnmo.au",
+            44406,
+            "alice",
+            "FAKE-ONETIME-TICKET");
+
+        Assert.That(psi.UseShellExecute, Is.False);
+        Assert.That(psi.Environment["HNMO_LOGIN_USER"], Is.EqualTo("alice"));
+        Assert.That(psi.Environment["HNMO_LOGIN_TICKET"], Is.EqualTo("FAKE-ONETIME-TICKET"));
+        Assert.That(string.Join(" ", psi.ArgumentList), Does.Not.Contain("FAKE-ONETIME-TICKET"));
+    }
+
+    [Test]
+    public void ProblemReporter_DropsLinesContainingTicket()
+    {
+        var tmpDir = Path.Combine(Path.GetTempPath(), $"hnmo_report_ticket_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tmpDir);
+        try
+        {
+            File.WriteAllText(Path.Combine(tmpDir, ClientHostUpdater.VersionFileName), "1.0.7");
+            File.WriteAllText(
+                Path.Combine(tmpDir, "HNMO-error.log"),
+                "startup ok\nticket=FAKE-SENTINEL-TICKET-999\nentered lorencia\n");
+
+            var zipPath = Path.Combine(tmpDir, "report.zip");
+            ProblemReporter.CreateReport(tmpDir, zipPath);
+            using var archive = ZipFile.OpenRead(zipPath);
+            using var sr = new StreamReader(archive.GetEntry("HNMO-error.log")!.Open(), Encoding.UTF8);
+            var text = sr.ReadToEnd();
+            Assert.That(text, Does.Contain("startup ok"));
+            Assert.That(text, Does.Contain("entered lorencia"));
+            Assert.That(text, Does.Not.Contain("FAKE-SENTINEL-TICKET-999"));
+        }
+        finally
+        {
+            Directory.Delete(tmpDir, recursive: true);
+        }
+    }
+
+    [Test]
+    public void LauncherV2_LocalizationAndCollapsedPasswordRow_MatchSpec()
+    {
+        Assert.That(LauncherLocalization.Get("RememberMe", "en"), Does.Not.Contain("DPAPI"));
+        Assert.That(LauncherLocalization.Get("RememberMe", "vi"), Does.Not.Contain("DPAPI"));
+        Assert.That(LauncherLocalization.Get("SignInOnWebsite", "vi"), Is.Not.EqualTo("SignInOnWebsite"));
+        Assert.That(LauncherLocalization.Get("UsePasswordInstead", "vi"), Is.Not.EqualTo("UsePasswordInstead"));
+        Assert.That(LauncherLocalization.Get("ServerOffline", "vi"), Is.Not.EqualTo("ServerOffline"));
+
+        using var form = new MainForm();
+        Assert.That(form.IsPasswordRowVisible, Is.False);
+    }
 }
