@@ -89,20 +89,40 @@ public class C4LauncherTests
         {
             File.WriteAllText(Path.Combine(tmpDir, "game", "HNMO-game.exe"), "exe");
             var pakPath = Path.Combine(tmpDir, "Data", "hnmo.pak");
-            File.WriteAllText(pakPath, "HNMOPAK1-DATA");
-            var sha = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(pakPath))).ToLowerInvariant();
+            var payload = Encoding.UTF8.GetBytes("s6-sword-payload");
+            var indexBytes = Encoding.UTF8.GetBytes("INDEX-RECORD-BYTES");
+            const long indexOffset = 24 + 16;
+            var pakBytes = new byte[indexOffset + indexBytes.Length];
+            Encoding.ASCII.GetBytes("HNMOPAK1").CopyTo(pakBytes, 0);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(pakBytes.AsSpan(8, 4), 1);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(pakBytes.AsSpan(12, 4), 1);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(pakBytes.AsSpan(16, 8), (ulong)indexOffset);
+            payload.CopyTo(pakBytes, 24);
+            indexBytes.CopyTo(pakBytes, (int)indexOffset);
+            File.WriteAllBytes(pakPath, pakBytes);
+
+            var indexSha = Convert.ToHexString(SHA256.HashData(indexBytes)).ToLowerInvariant();
             File.WriteAllText(
                 Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json"),
-                $"{{\"pakSha256\":\"{sha}\"}}");
+                $"{{\"schemaVersion\":1,\"format\":\"HNMOPAK1\",\"entryCount\":1,\"indexOffset\":{indexOffset},\"indexSha256\":\"{indexSha}\",\"pakSize\":{pakBytes.Length}}}");
 
             var ok = PakRepairAndUpdater.VerifyLocalFiles(tmpDir);
             Assert.That(ok.IsValid, Is.True);
 
-            // Tamper with hnmo.pak -> must fail
-            File.WriteAllText(pakPath, "TAMPERED");
+            // Tamper with hnmo.pak index -> must fail
+            var tampered = (byte[])pakBytes.Clone();
+            tampered[indexOffset] ^= 0xFF;
+            File.WriteAllBytes(pakPath, tampered);
             var bad = PakRepairAndUpdater.VerifyLocalFiles(tmpDir);
             Assert.That(bad.IsValid, Is.False);
             Assert.That(bad.MissingOrCorruptFiles, Does.Contain(Path.Combine("Data", "hnmo.pak")));
+
+            // Restore pak and tamper manifest (missing indexSha256) -> must fail
+            File.WriteAllBytes(pakPath, pakBytes);
+            File.WriteAllText(Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json"), "{\"schemaVersion\":1,\"format\":\"HNMOPAK1\"}");
+            var badManifest = PakRepairAndUpdater.VerifyLocalFiles(tmpDir);
+            Assert.That(badManifest.IsValid, Is.False);
+            Assert.That(badManifest.MissingOrCorruptFiles, Does.Contain(Path.Combine("Data", "hnmo.pak.manifest.json")));
 
             Assert.That(PakRepairAndUpdater.NeedsUpdateForServer("1.0.7", "1.0.8"), Is.True);
             Assert.That(PakRepairAndUpdater.FormatUpdatePrompt("1.0.8", "en"), Is.EqualTo("This server runs 1.0.8. Update and play"));
