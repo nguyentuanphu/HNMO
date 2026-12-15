@@ -1184,7 +1184,10 @@ public static class LegacyServerImportEngine
 
         snapshot.SummaryText = $"{preview.DetectedVersion}: {result.AppliedCount} applied, {result.SkippedCount} skipped";
         result.BackupFilePath = LegacyImportBackupSnapshot.SaveAtomic(backupDirectory, snapshot);
-        await persistenceContext.SaveChangesWithItemOriginsAsync(importOrigins, cancellationToken).ConfigureAwait(false);
+        if (!await persistenceContext.SaveChangesWithItemOriginsAsync(importOrigins, cancellationToken).ConfigureAwait(false))
+        {
+            throw new InvalidOperationException("Failed to save imported server data.");
+        }
 
         return result;
     }

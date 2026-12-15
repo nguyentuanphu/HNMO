@@ -842,14 +842,7 @@ public class ServerImporterTests
             var db = ItemsDatabase(characters: 1, itemsEach: 3);
             var options = new LegacyImportOptions { FolderPath = this._tempDir, MssqlConnectionString = "Server=localhost;Database=LegacySample;", ImportDatabaseEntities = true };
 
-            if (saveThrows)
-            {
-                Assert.ThrowsAsync<InvalidOperationException>(async () => await LegacyServerImportEngine.ApplyImportAsync(options, failing, config, this._backupDir, db).ConfigureAwait(false));
-            }
-            else
-            {
-                await LegacyServerImportEngine.ApplyImportAsync(options, failing, config, this._backupDir, db).ConfigureAwait(false);
-            }
+            Assert.ThrowsAsync<InvalidOperationException>(async () => await LegacyServerImportEngine.ApplyImportAsync(options, failing, config, this._backupDir, db).ConfigureAwait(false));
 
             await ItemTraceRegistry.FlushAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
             Assert.That(ItemTraceRegistry.EnqueuedCount, Is.Zero, "no origin for items which weren't saved");
