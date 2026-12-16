@@ -97,6 +97,9 @@ public static class LauncherLocalization
         ["PasswordSignInFallback"] = ("Password sign-in (advanced)", "Đăng nhập bằng mật khẩu"),
         ["Latency"] = ("ping", "độ trễ"),
         ["PlayersOnlineCount"] = ("{0} players online", "{0} người chơi online"),
+        ["RepairingDownloading"] = ("Verifying and repairing client files…", "Đang kiểm tra và sửa lỗi tệp client…"),
+        ["RepairFailed"] = ("Repair could not download missing files. Connect to a server or check your connection.", "Không thể tải tệp sửa lỗi. Hãy kết nối tới máy chủ hoặc kiểm tra lại mạng."),
+        ["RestartingToFinishUpdate"] = ("Restarting launcher to finish update…", "Đang khởi động lại launcher để hoàn tất cập nhật…"),
     };
 
     /// <summary>Gets a localized string for <paramref name="key"/> in <paramref name="language"/> (<c>en</c> or <c>vi</c>).</summary>

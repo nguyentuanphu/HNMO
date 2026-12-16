@@ -33,6 +33,28 @@ internal static class Program
             UriSchemeRegistrar.RegisterPerUser(exePath);
         }
 
+        if (args.Length >= 2 && string.Equals(args[0], "--apply-client-update", StringComparison.OrdinalIgnoreCase))
+        {
+            var planPath = args[1];
+            var waitPid = 0;
+            var relaunchAfter = true;
+            for (var i = 2; i < args.Length; i++)
+            {
+                if (string.Equals(args[i], "--wait-pid", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length && int.TryParse(args[i + 1], out var parsedPid))
+                {
+                    waitPid = parsedPid;
+                    i++;
+                }
+                else if (string.Equals(args[i], "--no-relaunch", StringComparison.OrdinalIgnoreCase))
+                {
+                    relaunchAfter = false;
+                }
+            }
+
+            Environment.ExitCode = ClientHostUpdater.RunApplyStagedPlanAsync(planPath, waitPid, relaunchAfter).GetAwaiter().GetResult();
+            return;
+        }
+
         if (args.Length >= 2 && string.Equals(args[0], "--screenshot-dir", StringComparison.OrdinalIgnoreCase))
         {
             RenderScreenshots(args[1]);

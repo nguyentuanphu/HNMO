@@ -41,6 +41,7 @@ public partial class MainForm : Form
     private readonly DpapiCredentialStore _credentialStore = new();
     private readonly HttpClient _httpClient;
     private readonly bool _ownsHttpClient;
+    private readonly string _clientDir;
     private readonly List<SavedServerEntry> _servers = new();
     private readonly List<SavedServerEntry> _lanServers = new();
     private readonly Dictionary<string, Image> _logoCache = new(StringComparer.Ordinal);
@@ -64,18 +65,21 @@ public partial class MainForm : Form
     }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="MainForm"/> class with an optional HTTP client for testing.
+    /// Initializes a new instance of the <see cref="MainForm"/> class with an optional HTTP client and directory for testing.
     /// </summary>
     /// <param name="joinRequest">Optional <c>hnmo://join?...</c> link from command line.</param>
     /// <param name="httpClient">Optional externally owned HTTP client.</param>
-    internal MainForm(JoinRequest? joinRequest, HttpClient? httpClient)
+    /// <param name="clientDirOverride">Optional client folder override for tests.</param>
+    internal MainForm(JoinRequest? joinRequest, HttpClient? httpClient, string? clientDirOverride = null)
     {
         this.InitializeComponent();
         this._ownsHttpClient = httpClient is null;
         this._httpClient = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        this._clientDir = string.IsNullOrWhiteSpace(clientDirOverride) ? HostProfileLoader.LauncherDirectory : clientDirOverride;
+        ClientHostUpdater.CleanupStaleStagingDirectories(this._clientDir);
         this.TryLoadLauncherIcon();
         this.TryLoadHeroImage();
-        this._hostProfile = HostProfileLoader.Load();
+        this._hostProfile = HostProfileLoader.Load(this._clientDir);
         this._servers.AddRange(ServerCatalog.Load());
 
         if (this._hostProfile.Profile is not null)
@@ -115,7 +119,7 @@ public partial class MainForm : Form
     {
         get
         {
-            var localVersion = ClientHostUpdater.ReadLocalVersion(HostProfileLoader.LauncherDirectory);
+            var localVersion = ClientHostUpdater.ReadLocalVersion(this._clientDir);
             return PakRepairAndUpdater.ResolvePrimaryCta(this._selectedServer, localVersion, this._isUpdating);
         }
     }
@@ -137,6 +141,21 @@ public partial class MainForm : Form
 
     /// <summary>Gets the currently rendered hero status pill text.</summary>
     public string HeroBadgeText => this._heroBadgeLabel.Text;
+
+    /// <summary>Gets or sets a value indicating whether modal MessageBox popups are suppressed during tests.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal bool SuppressMessageBoxesForTests { get; set; }
+
+    /// <summary>Gets the last dialog message captured when <see cref="SuppressMessageBoxesForTests"/> is true.</summary>
+    internal string? LastDialogMessageForTests { get; private set; }
+
+    /// <summary>Gets or sets optional hub <c>latest.json</c> URL override for tests.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal string? HubLatestUrl { get; set; } = PakRepairAndUpdater.DefaultHubLatestUrl;
+
+    /// <summary>Gets or sets optional trusted Ed25519 public key PEMs for tests.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal IReadOnlyList<byte[]>? TrustedPublicKeysPem { get; set; }
 
     /// <summary>Gets the currently selected server entry, if any.</summary>
     internal SavedServerEntry? SelectedServer => this._selectedServer;
@@ -222,6 +241,12 @@ public partial class MainForm : Form
 
         this.RefreshServerList(this.DisplayedServers.FirstOrDefault());
     }
+
+    /// <summary>Executes client update flow directly for integration tests.</summary>
+    internal Task<bool> RunClientUpdateForTestsAsync(SavedServerEntry entry) => this.RunClientUpdateAsync(entry);
+
+    /// <summary>Executes repair flow directly for integration tests.</summary>
+    internal Task RepairForTestsAsync() => this.RepairAsync();
 
     /// <summary>Builds the Mock-up V2 Support modal content without blocking tests.</summary>
     internal Form CreateSupportDialog()
@@ -1221,7 +1246,7 @@ public partial class MainForm : Form
             this._serverLogoBox.Image = BuildMonogramLogo(this._serverNameLabel.Text);
         }
 
-        var localVersion = ClientHostUpdater.ReadLocalVersion(HostProfileLoader.LauncherDirectory);
+        var localVersion = ClientHostUpdater.ReadLocalVersion(this._clientDir);
         var needsUpdate = PakRepairAndUpdater.NeedsUpdateForServer(localVersion, s.ServerVersion);
 
         var statusLabel = s.Status switch
@@ -1390,7 +1415,7 @@ public partial class MainForm : Form
 
     private void ApplyPrimaryCtaState(SavedServerEntry? s, bool needsUpdate)
     {
-        var localVersion = ClientHostUpdater.ReadLocalVersion(HostProfileLoader.LauncherDirectory);
+        var localVersion = ClientHostUpdater.ReadLocalVersion(this._clientDir);
         var cta = PakRepairAndUpdater.ResolvePrimaryCta(s, localVersion, this._isUpdating);
         _ = needsUpdate; // Kept aligned with ResolvePrimaryCta
 
@@ -1757,7 +1782,7 @@ public partial class MainForm : Form
 
         if (cta == PrimaryCtaAction.UpdateAndPlay)
         {
-            if (string.IsNullOrWhiteSpace(s.WebsiteUrl))
+            if (string.IsNullOrWhiteSpace(s.WebsiteUrl) && string.IsNullOrWhiteSpace(this.HubLatestUrl))
             {
                 return;
             }
@@ -1788,7 +1813,7 @@ public partial class MainForm : Form
 
     private bool ConfirmClientUpdate(SavedServerEntry s)
     {
-        var localVersion = ClientHostUpdater.ReadLocalVersion(HostProfileLoader.LauncherDirectory);
+        var localVersion = ClientHostUpdater.ReadLocalVersion(this._clientDir);
         var targetVersion = string.IsNullOrWhiteSpace(s.ServerVersion) ? "latest" : s.ServerVersion!;
 
         using var confirm = new Form
@@ -1860,63 +1885,55 @@ public partial class MainForm : Form
 
         try
         {
-            var progress = new Progress<ClientUpdateProgress>(p =>
-            {
-                if (this.IsDisposed)
-                {
-                    return;
-                }
-
-                var pct = p.TotalFiles > 0
-                    ? Math.Clamp((int)Math.Round((p.CompletedFiles * 100.0) / p.TotalFiles), 5, 100)
-                    : 100;
-                this._updateProgressBar.Value = pct;
-                this.SetTransientProgress(string.Format(
-                    CultureInfo.CurrentCulture,
-                    LauncherLocalization.Get("DownloadingFiles", this._language),
-                    p.CompletedFiles,
-                    Math.Max(1, p.TotalFiles),
-                    p.CurrentFile));
-            });
-
+            var progress = this.CreateUpdateProgressReporter();
             var result = await PakRepairAndUpdater.ExecuteUpdateAsync(
                 this._httpClient,
-                s.WebsiteUrl!,
-                HostProfileLoader.LauncherDirectory,
+                s.WebsiteUrl,
+                this.HubLatestUrl,
+                this._clientDir,
                 this._language,
-                progress).ConfigureAwait(true);
+                progress,
+                allowRunnerHandoff: true,
+                relaunchArgs: null,
+                trustedPublicKeysPem: this.TrustedPublicKeysPem).ConfigureAwait(true);
+
+            if (result.RestartRequired)
+            {
+                this.SetTransientProgress(LauncherLocalization.Get("RestartingToFinishUpdate", this._language));
+                Application.Exit();
+                return false;
+            }
 
             if (result.Outcome is ClientUpdateOutcome.Updated or ClientUpdateOutcome.UpToDate)
             {
                 return true;
             }
 
-            MessageBox.Show(
-                this,
+            this.ShowMessageBoxOrCapture(
                 result.Message,
                 LauncherLocalization.Get("UpdateConfirmTitle", this._language),
-                MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
             return false;
         }
         finally
         {
             this._isUpdating = false;
-            this.ClearTransientProgress();
-            this.BindSelectedServer();
+            if (!this.IsDisposed)
+            {
+                this.ClearTransientProgress();
+                this.BindSelectedServer();
+            }
         }
     }
 
     private void LaunchGameForServer(SavedServerEntry s, string? ticketUser, string? ticket)
     {
-        var exePath = GameExeLocator.Resolve(null, HostProfileLoader.LauncherDirectory);
+        var exePath = GameExeLocator.Resolve(null, this._clientDir);
         if (exePath is null)
         {
-            MessageBox.Show(
-                this,
+            this.ShowMessageBoxOrCapture(
                 $"Could not find {GameExeLocator.DefaultFileName}. Run Repair files from Support.",
                 "HNMO",
-                MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
             return;
         }
@@ -1976,32 +1993,106 @@ public partial class MainForm : Form
 
     private void RepairButtonClick(object? sender, EventArgs e)
     {
+        if (this._isUpdating)
+        {
+            return;
+        }
+
+        _ = this.RepairAsync();
+    }
+
+    private async Task RepairAsync()
+    {
+        this._isUpdating = true;
         this._updateProgressBar.Visible = true;
-        this._updateProgressBar.Value = 50;
-        var result = PakRepairAndUpdater.VerifyLocalFiles(HostProfileLoader.LauncherDirectory);
-        this._updateProgressBar.Value = 100;
-        this.SetTransientProgress(result.Message);
-        MessageBox.Show(
-            this,
-            result.Message,
-            LauncherLocalization.Get("RepairFiles", this._language),
-            MessageBoxButtons.OK,
-            result.IsValid ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
-        this.ClearTransientProgress();
+        this._updateProgressBar.Value = 5;
+        this.SetTransientProgress(LauncherLocalization.Get("RepairingDownloading", this._language));
+        this.BindSelectedServer();
+
+        try
+        {
+            var progress = this.CreateUpdateProgressReporter();
+            var result = await PakRepairAndUpdater.RepairAndVerifyAsync(
+                this._httpClient,
+                this._selectedServer?.WebsiteUrl,
+                this.HubLatestUrl,
+                this._clientDir,
+                this._language,
+                progress,
+                allowRunnerHandoff: true,
+                trustedPublicKeysPem: this.TrustedPublicKeysPem).ConfigureAwait(true);
+
+            if (result.RestartRequired)
+            {
+                this.SetTransientProgress(LauncherLocalization.Get("RestartingToFinishUpdate", this._language));
+                Application.Exit();
+                return;
+            }
+
+            this._updateProgressBar.Value = 100;
+            this.SetTransientProgress(result.Message);
+            this.ShowMessageBoxOrCapture(
+                result.Message,
+                LauncherLocalization.Get("RepairFiles", this._language),
+                result.IsValid ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            this._isUpdating = false;
+            if (!this.IsDisposed)
+            {
+                this.ClearTransientProgress();
+                this.BindSelectedServer();
+            }
+        }
+    }
+
+    private Progress<ClientUpdateProgress> CreateUpdateProgressReporter() =>
+        new(p =>
+        {
+            if (this.IsDisposed)
+            {
+                return;
+            }
+
+            var pct = p.TotalFiles > 0
+                ? Math.Clamp((int)Math.Round((p.CompletedFiles * 100.0) / p.TotalFiles), 5, 100)
+                : 100;
+            this._updateProgressBar.Value = pct;
+            this.SetTransientProgress(string.Format(
+                CultureInfo.CurrentCulture,
+                LauncherLocalization.Get("DownloadingFiles", this._language),
+                p.CompletedFiles,
+                Math.Max(1, p.TotalFiles),
+                p.CurrentFile));
+        });
+
+    private void ShowMessageBoxOrCapture(string text, string caption, MessageBoxIcon icon)
+    {
+        this.LastDialogMessageForTests = text;
+        if (this.SuppressMessageBoxesForTests)
+        {
+            return;
+        }
+
+        MessageBox.Show(this, text, caption, MessageBoxButtons.OK, icon);
     }
 
     private void ReportProblemButtonClick(object? sender, EventArgs e)
     {
-        var result = ProblemReporter.CreateReport(HostProfileLoader.LauncherDirectory);
+        var result = ProblemReporter.CreateReport(this._clientDir);
         this.SetTransientProgress(result.ZipPath);
         var summary = ProblemReporter.FormatReportSummary(result, this._language);
-        MessageBox.Show(
-            this,
+        this.ShowMessageBoxOrCapture(
             summary,
             LauncherLocalization.Get("ReportProblem", this._language),
-            MessageBoxButtons.OK,
             MessageBoxIcon.Information);
         this.ClearTransientProgress();
+        if (this.SuppressMessageBoxesForTests)
+        {
+            return;
+        }
+
         try
         {
             Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{result.ZipPath}\"") { UseShellExecute = true });

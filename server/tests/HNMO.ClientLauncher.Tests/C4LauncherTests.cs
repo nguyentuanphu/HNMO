@@ -92,41 +92,47 @@ public class C4LauncherTests
         try
         {
             File.WriteAllText(Path.Combine(tmpDir, "game", "HNMO-game.exe"), "exe");
+            var (pakBytes, manifestBytes) = ClientUpdaterHardeningTests.BuildValidPak();
+            var (keyPair, pubPem) = ClientUpdaterHardeningTests.GenerateTestEd25519KeyPair();
+            var sigBytes = ClientUpdaterHardeningTests.SignJsonDetached(keyPair, pubPem, manifestBytes, PakRepairAndUpdater.PakSignDomain);
+
             var pakPath = Path.Combine(tmpDir, "Data", "hnmo.pak");
-            var payload = Encoding.UTF8.GetBytes("s6-sword-payload");
-            var indexBytes = Encoding.UTF8.GetBytes("INDEX-RECORD-BYTES");
-            const long indexOffset = 24 + 16;
-            var pakBytes = new byte[indexOffset + indexBytes.Length];
-            Encoding.ASCII.GetBytes("HNMOPAK1").CopyTo(pakBytes, 0);
-            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(pakBytes.AsSpan(8, 4), 1);
-            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(pakBytes.AsSpan(12, 4), 1);
-            System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(pakBytes.AsSpan(16, 8), (ulong)indexOffset);
-            payload.CopyTo(pakBytes, 24);
-            indexBytes.CopyTo(pakBytes, (int)indexOffset);
+            var manifestPath = Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json");
+            var sigPath = Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json.sig");
             File.WriteAllBytes(pakPath, pakBytes);
+            File.WriteAllBytes(manifestPath, manifestBytes);
+            File.WriteAllBytes(sigPath, sigBytes);
 
-            var indexSha = Convert.ToHexString(SHA256.HashData(indexBytes)).ToLowerInvariant();
-            File.WriteAllText(
-                Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json"),
-                $"{{\"schemaVersion\":1,\"format\":\"HNMOPAK1\",\"entryCount\":1,\"indexOffset\":{indexOffset},\"indexSha256\":\"{indexSha}\",\"pakSize\":{pakBytes.Length}}}");
-
-            var ok = PakRepairAndUpdater.VerifyLocalFiles(tmpDir);
+            var ok = PakRepairAndUpdater.VerifyLocalFiles(tmpDir, new[] { pubPem });
             Assert.That(ok.IsValid, Is.True);
 
+            // Deleted .sig -> MUST fail closed (matching C++ HnmoPak.cpp)
+            File.Delete(sigPath);
+            var missingSig = PakRepairAndUpdater.VerifyLocalFiles(tmpDir, new[] { pubPem });
+            Assert.That(missingSig.IsValid, Is.False);
+            Assert.That(missingSig.MissingOrCorruptFiles, Does.Contain(Path.Combine("Data", "hnmo.pak.manifest.json.sig")));
+
+            // Forged .sig -> MUST fail closed
+            var (_, wrongPubPem) = ClientUpdaterHardeningTests.GenerateTestEd25519KeyPair();
+            File.WriteAllBytes(sigPath, sigBytes);
+            var forgedSig = PakRepairAndUpdater.VerifyLocalFiles(tmpDir, new[] { wrongPubPem });
+            Assert.That(forgedSig.IsValid, Is.False);
+            Assert.That(forgedSig.MissingOrCorruptFiles, Does.Contain(Path.Combine("Data", "hnmo.pak.manifest.json.sig")));
+
             // Tamper with hnmo.pak index -> must fail
+            var indexOffset = (int)System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(pakBytes.AsSpan(16, 8));
             var tampered = (byte[])pakBytes.Clone();
             tampered[indexOffset] ^= 0xFF;
             File.WriteAllBytes(pakPath, tampered);
-            var bad = PakRepairAndUpdater.VerifyLocalFiles(tmpDir);
+            var bad = PakRepairAndUpdater.VerifyLocalFiles(tmpDir, new[] { pubPem });
             Assert.That(bad.IsValid, Is.False);
             Assert.That(bad.MissingOrCorruptFiles, Does.Contain(Path.Combine("Data", "hnmo.pak")));
 
-            // Restore pak and tamper manifest (missing indexSha256) -> must fail
+            // Restore pak and tamper manifest (signed for old manifest) -> fails signature check
             File.WriteAllBytes(pakPath, pakBytes);
-            File.WriteAllText(Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json"), "{\"schemaVersion\":1,\"format\":\"HNMOPAK1\"}");
-            var badManifest = PakRepairAndUpdater.VerifyLocalFiles(tmpDir);
+            File.WriteAllText(manifestPath, "{\"schemaVersion\":1,\"format\":\"HNMOPAK1\"}");
+            var badManifest = PakRepairAndUpdater.VerifyLocalFiles(tmpDir, new[] { pubPem });
             Assert.That(badManifest.IsValid, Is.False);
-            Assert.That(badManifest.MissingOrCorruptFiles, Does.Contain(Path.Combine("Data", "hnmo.pak.manifest.json")));
 
             Assert.That(PakRepairAndUpdater.NeedsUpdateForServer("1.0.7", "1.0.8"), Is.True);
             Assert.That(PakRepairAndUpdater.FormatUpdatePrompt("1.0.8", "en"), Is.EqualTo("This server runs 1.0.8. Update and play"));
@@ -739,44 +745,52 @@ public class C4LauncherTests
         Assert.That(PakRepairAndUpdater.ResolvePrimaryCta(serverEntry, "1.0.7", false), Is.EqualTo(PrimaryCtaAction.RetryConnection));
         Assert.That(PakRepairAndUpdater.ResolvePrimaryCta(serverEntry, "1.0.7", true), Is.EqualTo(PrimaryCtaAction.Updating));
 
-        using var form = new MainForm();
-        form.SetTestServers(new[] { serverEntry });
-
-        // Offline server shows cached-news badge, keeps cached news visible, enables Retry CTA, and displays Resume chip.
-        Assert.That(form.IsCachedNewsBadgeVisible, Is.True);
-        Assert.That(form.VisibleNewsTitle, Is.EqualTo("Weekend Castle Siege"));
-        Assert.That(form.CurrentPrimaryCta, Is.EqualTo(PrimaryCtaAction.RetryConnection));
-        Assert.That(form.IsPlayButtonEnabled, Is.True);
-        Assert.That(form.PrimaryButtonText, Is.EqualTo(LauncherLocalization.Get("RetryConnectionCta", "en")));
-        Assert.That(form.IsResumeButtonVisible, Is.True);
-        Assert.That(form.ResumeButtonText, Does.Contain("Season 9"));
-
-        using (var newsModal = form.CreateNewsModal(serverEntry))
+        var prevSync = SynchronizationContext.Current;
+        try
         {
-            Assert.That(newsModal.Text, Does.Contain("Alpha Realms"));
+            using var form = new MainForm();
+            form.SetTestServers(new[] { serverEntry });
+
+            // Offline server shows cached-news badge, keeps cached news visible, enables Retry CTA, and displays Resume chip.
+            Assert.That(form.IsCachedNewsBadgeVisible, Is.True);
+            Assert.That(form.VisibleNewsTitle, Is.EqualTo("Weekend Castle Siege"));
+            Assert.That(form.CurrentPrimaryCta, Is.EqualTo(PrimaryCtaAction.RetryConnection));
+            Assert.That(form.IsPlayButtonEnabled, Is.True);
+            Assert.That(form.PrimaryButtonText, Is.EqualTo(LauncherLocalization.Get("RetryConnectionCta", "en")));
+            Assert.That(form.IsResumeButtonVisible, Is.True);
+            Assert.That(form.ResumeButtonText, Does.Contain("Season 9"));
+
+            using (var newsModal = form.CreateNewsModal(serverEntry))
+            {
+                Assert.That(newsModal.Text, Does.Contain("Alpha Realms"));
+            }
+
+            // Vietnamese parity on news modal/preview and resume CTA.
+            form.SetLanguage("vi");
+            Assert.That(form.VisibleNewsTitle, Is.EqualTo("Công thành chiến cuối tuần"));
+            Assert.That(form.PrimaryButtonText, Is.EqualTo(LauncherLocalization.Get("RetryConnectionCta", "vi")));
+
+            // Online transition where server version > local switches CTA to Update and play.
+            serverEntry.Status = "online";
+            serverEntry.ServerVersion = "9.9.9";
+            form.SelectServer(serverEntry);
+            Assert.That(form.IsCachedNewsBadgeVisible, Is.False);
+            Assert.That(form.CurrentPrimaryCta, Is.EqualTo(PrimaryCtaAction.UpdateAndPlay));
+            Assert.That(form.PrimaryButtonText, Is.EqualTo(LauncherLocalization.Get("UpdateAndPlayCta", "vi")));
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(prevSync);
         }
 
-        // Vietnamese parity on news modal/preview and resume CTA.
-        form.SetLanguage("vi");
-        Assert.That(form.VisibleNewsTitle, Is.EqualTo("Công thành chiến cuối tuần"));
-        Assert.That(form.PrimaryButtonText, Is.EqualTo(LauncherLocalization.Get("RetryConnectionCta", "vi")));
-
-        // Online transition where server version > local switches CTA to Update and play.
-        serverEntry.Status = "online";
-        serverEntry.ServerVersion = "9.9.9";
-        form.SelectServer(serverEntry);
-        Assert.That(form.IsCachedNewsBadgeVisible, Is.False);
-        Assert.That(form.CurrentPrimaryCta, Is.EqualTo(PrimaryCtaAction.UpdateAndPlay));
-        Assert.That(form.PrimaryButtonText, Is.EqualTo(LauncherLocalization.Get("UpdateAndPlayCta", "vi")));
-
-        // ExecuteUpdateAsync downloads, verifies SHA-256, reports progress, and stamps client-version.txt.
+        // ExecuteUpdateAsync downloads, verifies SHA-256, reports progress, and stamps version.txt + release-version.txt.
         var clientDir = Path.Combine(Path.GetTempPath(), "hnmo-v2-upd-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(clientDir);
         try
         {
             var payloadBytes = "HNMO-DATA-PACK"u8.ToArray();
-            var sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(payloadBytes)).ToLowerInvariant();
-            var manifestJson = System.Text.Json.JsonSerializer.Serialize(new
+            var sha = Convert.ToHexString(SHA256.HashData(payloadBytes)).ToLowerInvariant();
+            var manifestBytes = Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(new
             {
                 version = "1.0.8",
                 minVersion = "1.0.0",
@@ -786,7 +800,9 @@ public class C4LauncherTests
                 {
                     new { path = "Data/patch.txt", sha256 = sha, size = payloadBytes.Length },
                 },
-            });
+            }));
+            var (keyPair, pubPem) = ClientUpdaterHardeningTests.GenerateTestEd25519KeyPair();
+            var manifestSigBytes = ClientUpdaterHardeningTests.SignJsonDetached(keyPair, pubPem, manifestBytes);
 
             using var handler = new StubHttpMessageHandler(req =>
             {
@@ -795,7 +811,15 @@ public class C4LauncherTests
                 {
                     return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
                     {
-                        Content = new StringContent(manifestJson, System.Text.Encoding.UTF8, "application/json"),
+                        Content = new ByteArrayContent(manifestBytes) { Headers = { ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json") } },
+                    };
+                }
+
+                if (path == "/api/client-update/manifest.json.sig")
+                {
+                    return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                    {
+                        Content = new ByteArrayContent(manifestSigBytes) { Headers = { ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json") } },
                     };
                 }
 
@@ -813,15 +837,18 @@ public class C4LauncherTests
             using var http = new HttpClient(handler);
             var reports = new List<ClientUpdateProgress>();
             var progress = new SyncProgress<ClientUpdateProgress>(p => reports.Add(p));
-            var result = await PakRepairAndUpdater.ExecuteUpdateAsync(http, "https://alpha.example.com", clientDir, "en", progress).ConfigureAwait(false);
+            var result = await PakRepairAndUpdater.ExecuteUpdateAsync(
+                http, "https://alpha.example.com", null, clientDir, "en", progress, false, null, new[] { pubPem }).ConfigureAwait(false);
 
             Assert.That(result.Outcome, Is.EqualTo(ClientUpdateOutcome.Updated));
             Assert.That(result.FilesUpdated, Is.EqualTo(1));
             Assert.That(reports, Has.Count.EqualTo(1));
             Assert.That(File.ReadAllBytes(Path.Combine(clientDir, "Data", "patch.txt")), Is.EqualTo(payloadBytes));
             Assert.That(ClientHostUpdater.ReadLocalVersion(clientDir), Is.EqualTo("1.0.8"));
+            Assert.That(File.ReadAllText(Path.Combine(clientDir, "release-version.txt")), Is.EqualTo("1.0.8"));
 
-            var secondRun = await PakRepairAndUpdater.ExecuteUpdateAsync(http, "https://alpha.example.com", clientDir, "en").ConfigureAwait(false);
+            var secondRun = await PakRepairAndUpdater.ExecuteUpdateAsync(
+                http, "https://alpha.example.com", null, clientDir, "en", null, false, null, new[] { pubPem }).ConfigureAwait(false);
             Assert.That(secondRun.Outcome, Is.EqualTo(ClientUpdateOutcome.UpToDate));
         }
         finally

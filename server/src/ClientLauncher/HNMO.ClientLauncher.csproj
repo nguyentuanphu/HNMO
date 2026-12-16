@@ -19,6 +19,7 @@
     <DocumentationFile>bin\Release\HNMO.ClientLauncher.xml</DocumentationFile>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\Integrity\HNMO.Integrity.csproj" />
     <Content Include="HNMO.ico" />
     <EmbeddedResource Include="Resources\hero.jpg" LogicalName="HNMO.ClientLauncher.Resources.hero.jpg" />
   </ItemGroup>
