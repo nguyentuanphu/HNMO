@@ -211,7 +211,9 @@ public partial class LoginLimits : ComponentBase
                 }
             }
 
-            this._message = L("Login limits saved.", "Đã lưu giới hạn đăng nhập.");
+            this._message = this._settings.MaxWindowsPerIp > 100
+                ? L("Login limits saved (up to 500 enforced via login-limits.json; Anti-Cheat fallback setting capped at 100).", "Đã lưu giới hạn đăng nhập (hiệu lực tới 500 qua login-limits.json; mức dự phòng Anti-Cheat giới hạn tối đa 100).")
+                : L("Login limits saved.", "Đã lưu giới hạn đăng nhập.");
             this.Services.GetService<IToastService>()?.ShowSuccess(this._message);
         }
         catch (Exception ex) when (ex is AdminOperationException or InvalidOperationException or JsonException)

@@ -9,22 +9,22 @@
 <h1>@Resources.Plugins</h1>
 <PageHelp Text="@HelpResources.PageHelpTextPlugins" />
 
-<div class="alert @(this._featureGateEnforced ? "alert-warning" : "alert-info") d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 mb-3" id="plugins-feature-gate-banner" role="status">
+<div class="alert @(this._featurePolicy.HubGlobalDisable.Count > 0 ? "alert-danger" : (this._featurePolicy.EnforceFeatureGates ? "alert-warning" : "alert-info")) d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 mb-3" id="plugins-feature-gate-banner" role="status">
     <span>
-        @if (this._emergencyKillSwitch)
+        @if (this._featurePolicy.HubGlobalDisable.Count > 0)
         {
-            @L("Emergency kill-switch is ON: all hub feature gates are paused on this host.", "Công tắc ngắt khẩn cấp ĐANG BẬT: mọi khóa tính năng từ hub đang tạm ngưng trên máy này.")
+            @L($"Hub kill-switch active (globalDisable): {string.Join(", ", this._featurePolicy.HubGlobalDisable)}. Host-paused keys: {this._featurePolicy.HostPausedFeatures.Count}.", $"Ngắt khẩn cấp từ Hub đang bật (globalDisable): {string.Join(", ", this._featurePolicy.HubGlobalDisable)}. Tạm ngưng cục bộ: {this._featurePolicy.HostPausedFeatures.Count}.")
         }
-        else if (this._featureGateEnforced)
+        else if (this._featurePolicy.EnforceFeatureGates)
         {
-            @L($"Hub feature gates are enforced (allow overrides: {this._overrideAllowCount}, paused keys: {this._overridePauseCount}).", $"Khóa tính năng từ hub đang bật (cho phép riêng: {this._overrideAllowCount}, tạm ngưng: {this._overridePauseCount}).")
+            @L($"Hub feature gates are enforced (host-paused keys: {this._featurePolicy.HostPausedFeatures.Count}).", $"Khóa tính năng từ hub đang bật (tạm ngưng cục bộ: {this._featurePolicy.HostPausedFeatures.Count}).")
         }
         else
         {
-            @L("Feature gates are OFF by default: all server features are unlocked unless switched off below.", "Khóa tính năng mặc định TẮT: mọi tính năng máy chủ đều mở trừ khi tắt bên dưới.")
+            @L($"Hub feature gates are OFF by default: features run unlocked unless paused by hub or paused below ({this._featurePolicy.HostPausedFeatures.Count} local pause(s)).", $"Khóa tính năng từ hub mặc định TẮT: mọi tính năng chạy mở trừ khi hub ngắt hoặc tắt bên dưới ({this._featurePolicy.HostPausedFeatures.Count} tạm ngưng cục bộ).")
         }
     </span>
-    <a class="small" href="server-plan">@L("Manage overrides on Server plan", "Quản lý ghi đè ở Gói máy chủ")</a>
+    <a class="small" href="server-plan">@L("View hub policy on Server plan", "Xem chính sách hub ở Gói máy chủ")</a>
 </div>
 
 

@@ -68,40 +68,48 @@
 <section class="card mb-3" id="server-plan-feature-switches">
     <div class="card-body">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-            <h2 class="h5 mb-0">@L("Feature Switches & Host Overrides", "Công Tắc Tính Năng & Ghi Đè Máy Chủ")</h2>
-            <span class="badge @(this.EffectiveFeatureGatesEnforced ? "bg-warning text-dark" : "bg-success")" id="server-plan-feature-gate-state">
-                @(this.EffectiveFeatureGatesEnforced
-                    ? L("Feature gates: Enforced", "Khóa tính năng: Đang áp dụng")
+            <h2 class="h5 mb-0">@L("Feature Switches & Host Policy", "Công Tắc Tính Năng & Chính Sách Hub")</h2>
+            <span class="badge @(this._featurePolicy.EnforceFeatureGates ? "bg-warning text-dark" : "bg-success")" id="server-plan-feature-gate-state">
+                @(this._featurePolicy.EnforceFeatureGates
+                    ? L("Feature gates: Enforced by Hub", "Khóa tính năng: Hub đang áp dụng")
                     : L("All features: Included by default (gates OFF)", "Mọi tính năng: Mở mặc định (khóa TẮT)"))
             </span>
         </div>
         <p class="small text-muted mb-2" id="server-plan-feature-gate-summary">
-            @(this.EffectiveFeatureGatesEnforced
-                ? L("Paid add-ons tied to gated features are shown when available from the hub.", "Các gói mở rộng gắn tính năng đang hiện khi có từ hub.")
-                : L("Hub feature gating is OFF (enforceFeatureGates = false) or paused on this host: all features run unlocked by default and linked feature add-ons stay hidden.", "Cổng khóa tính năng từ hub đang TẮT (enforceFeatureGates = false) hoặc đang tạm ngưng trên máy này: mọi tính năng chạy mở mặc định và gói mở rộng gắn tính năng được ẩn."))
+            @(this._featurePolicy.EnforceFeatureGates
+                ? L("The HNMO hub enforces feature gating for this host. Paid feature add-ons not paused by the hub are shown below.", "Hub HNMO đang bật khóa tính năng cho máy chủ này. Các gói mở rộng tính năng chưa bị hub tạm ngưng sẽ hiển thị bên dưới.")
+                : L("Hub feature gating is OFF (enforceFeatureGates = false): all features run unlocked by default and linked feature add-ons stay hidden. Hub emergency kill-switches and per-host disables always apply.", "Cổng khóa tính năng từ hub đang TẮT (enforceFeatureGates = false): mọi tính năng chạy mở mặc định và gói mở rộng gắn tính năng được ẩn. Công tắc ngắt khẩn cấp và tắt theo máy từ hub luôn có hiệu lực."))
         </p>
 
+        <div class="small mb-2" id="server-plan-hub-policy-status">
+            <strong>@L("Hub kill-switch (globalDisable):", "Ngắt khẩn cấp từ Hub (globalDisable):")</strong>
+            @if (this._featurePolicy.HubGlobalDisable.Count > 0)
+            {
+                <span class="text-danger" id="server-plan-hub-global-disable">@string.Join(", ", this._featurePolicy.HubGlobalDisable)</span>
+            }
+            else
+            {
+                <span class="text-muted" id="server-plan-hub-global-disable">@L("None", "Không có")</span>
+            }
+            @if (this._featurePolicy.HubHostDisabledFeatures.Count > 0)
+            {
+                <span class="ms-2"><strong>@L("Hub disabled on host:", "Hub tắt trên máy này:")</strong> <span class="text-warning-emphasis" id="server-plan-hub-host-disabled">@string.Join(", ", this._featurePolicy.HubHostDisabledFeatures)</span></span>
+            }
+        </div>
+
         <details id="server-plan-feature-overrides" class="border rounded p-2">
-            <summary class="fw-semibold">@L("Emergency Pause (Kill-Switch) & Per-Host Override", "Tạm Ngưng Khẩn Cấp (Kill-Switch) & Ghi Đè Máy Chủ")</summary>
+            <summary class="fw-semibold">@L("Local Pause Only (Disable-Only)", "Tạm Ngưng Cục Bộ (Chỉ Tắt Thêm)")</summary>
             <div class="mt-2">
-                <div class="form-check form-switch mb-2">
-                    <input class="form-check-input" type="checkbox" id="server-plan-killswitch-all" title="@L("Pause all feature gating on this host", "Tạm ngưng mọi khóa tính năng trên máy chủ này")" @bind="this._featureGateOverrides.EmergencyKillSwitchAll" />
-                    <label class="form-check-label" for="server-plan-killswitch-all">
-                        @L("Emergency kill-switch: force all feature gates OFF on this host", "Ngắt khẩn cấp: tắt toàn bộ khóa tính năng trên máy chủ này")
-                    </label>
-                </div>
-                <div class="row g-2 mb-2">
-                    <div class="col-md-6">
-                        <label class="form-label small" for="server-plan-override-allow">@L("Per-host force-allow feature keys (comma-separated)", "Danh sách tính năng cho phép riêng máy này (cách nhau dấu phẩy)")</label>
-                        <input class="form-control form-control-sm" id="server-plan-override-allow" maxlength="300" title="@L("Comma-separated feature keys kept unlocked on this host", "Danh sách khóa tính năng luôn mở trên máy chủ này")" placeholder="@L("e.g. vip, market", "vd: vip, market")" @bind="this._overrideAllowText" />
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label small" for="server-plan-override-pause">@L("Emergency pause specific feature keys (comma-separated)", "Tạm ngưng khẩn cấp tính năng cụ thể (cách nhau dấu phẩy)")</label>
-                        <input class="form-control form-control-sm" id="server-plan-override-pause" maxlength="300" title="@L("Comma-separated feature keys paused on this host", "Danh sách khóa tính năng tạm ngưng trên máy chủ này")" placeholder="@L("e.g. direct-vnd", "vd: direct-vnd")" @bind="this._overridePauseText" />
-                    </div>
+                <p class="small text-muted mb-2">
+                    @L("Read-only hub policy controls gates and unlocks. You can only pause extra catalog features locally on this host (never bypass hub gates or hub kill-switches). Catalog IDs:", "Chính sách hub (chỉ đọc) quyết định mở/khóa. Trên máy này bạn chỉ có thể tạm ngưng thêm tính năng cục bộ (không thể bỏ qua khóa hay lệnh tắt từ hub). Mã chuẩn:")
+                    <code>@string.Join(", ", HubFeaturePolicyAdapter.CatalogFeatureIds)</code>
+                </p>
+                <div class="mb-2">
+                    <label class="form-label small" for="server-plan-override-pause">@L("Pause specific features locally on this host (comma-separated, disable-only)", "Tạm ngưng cục bộ các tính năng trên máy này (cách nhau dấu phẩy, chỉ tắt thêm)")</label>
+                    <input class="form-control form-control-sm" id="server-plan-override-pause" maxlength="300" title="@L("Comma-separated catalog feature IDs paused locally on this host", "Danh sách mã tính năng chuẩn tạm ngưng cục bộ trên máy chủ này")" placeholder="@L("e.g. payments-vip, directory", "vd: payments-vip, directory")" @bind="this._overridePauseText" />
                 </div>
                 <div class="d-flex flex-wrap gap-2 align-items-center">
-                    <button type="button" class="btn btn-sm btn-primary" id="server-plan-override-save" disabled="@this._busy" @onclick="this.SaveFeatureGateOverridesAsync" title="@L("Save emergency pause and per-host feature override settings", "Lưu cài đặt tạm ngưng khẩn cấp và ghi đè theo máy chủ")">@L("Save overrides", "Lưu ghi đè")</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="server-plan-override-save" disabled="@this._busy" @onclick="this.SaveFeaturePausesAsync" title="@L("Save local pause settings (disable-only)", "Lưu cài đặt tạm ngưng cục bộ (chỉ tắt thêm)")">@L("Save local pause", "Lưu tạm ngưng")</button>
                     <a class="btn btn-sm btn-outline-secondary" href="plugins">@L("Open Plug-ins", "Mở Plug-ins")</a>
                 </div>
             </div>

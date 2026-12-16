@@ -533,7 +533,7 @@ else if (this._configuration is { } c)
 
     <section class="card mb-3" id="escrow-disputes-card">
         <div class="card-body">
-            <div class="d-flex justify-content-between align-items-center mb-2">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                 <h2 class="h5 mb-0">@L("Direct VND Disputes & Evidence Review", "Tranh chấp VND trực tiếp & Bằng chứng")</h2>
                 <div class="form-check">
                     <input class="form-check-input" type="checkbox" id="escrow-ban-loser" @bind="this._banLosingAccount" />
@@ -553,7 +553,7 @@ else if (this._configuration is { } c)
                 {
                     var dv = d.DirectVnd!;
                     <div class="border rounded p-2 mb-2" id="escrow-dispute-@d.ContractId">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
                             <strong>@d.ContractId [@d.Status] — @d.PriceAmount.ToString("N0", CultureInfo.InvariantCulture) VND (@L("Ref", "ND"): <code>@dv.PaymentReference</code>)</strong>
                             <span class="small text-muted">@L("Seller", "Bán"): @d.SellerLogin | @L("Buyer", "Mua"): @d.AcceptedByLogin</span>
                         </div>
@@ -651,7 +651,7 @@ else if (this._configuration is { } c)
 
     <section class="card mb-3" id="escrow-tc-card">
         <div class="card-body">
-            <div class="d-flex justify-content-between align-items-center mb-2">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                 <h2 class="h5 mb-0">@L("Trade Credit Reconciliation, Cash-Outs & Ledger", "Đối soát Tín Dụng, Rút Tiền & Sổ Cái")</h2>
                 <div class="d-flex gap-2">
                     <button type="button" class="btn btn-sm btn-outline-primary" id="escrow-tc-reconcile" @onclick="this.ReconcileTradeCreditAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintEdit">@L("Reconcile now", "Đối soát ngay")</button>
