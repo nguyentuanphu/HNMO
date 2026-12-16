@@ -74,7 +74,24 @@ public partial class HostProfile : ComponentBase
             messages.Add(L("The Discord link must be an HTTPS address.", "Liên kết Discord phải là địa chỉ HTTPS."));
         }
 
+        ValidateHttpsLink(configuration.ZaloLink, L("The Zalo link must be an HTTPS address.", "Liên kết Zalo phải là địa chỉ HTTPS."), messages);
+        ValidateHttpsLink(configuration.FacebookLink, L("The Facebook link must be an HTTPS address.", "Liên kết Facebook phải là địa chỉ HTTPS."), messages);
+
         return messages;
+    }
+
+    private static void ValidateHttpsLink(string? value, string errorMessage, List<string> messages)
+    {
+        var trimmed = value?.Trim() ?? string.Empty;
+        if (trimmed.Length == 0)
+        {
+            return;
+        }
+
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+        {
+            messages.Add(errorMessage);
+        }
     }
 
     /// <inheritdoc />
