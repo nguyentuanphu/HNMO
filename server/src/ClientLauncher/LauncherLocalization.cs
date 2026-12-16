@@ -55,7 +55,9 @@ public static class LauncherLocalization
         ["Language"] = ("Language:", "Ngôn ngữ:"),
         ["EnterServerUrl"] = ("Enter server website URL (e.g. https://play.example.com or http://192.168.1.10:8080):", "Nhập URL trang web máy chủ (ví dụ https://play.example.com hoặc http://192.168.1.10:8080):"),
         ["NoServersYet"] = ("No server selected. Add a server by URL or click Play on desktop on a server's website.", "Chưa chọn máy chủ. Hãy thêm máy chủ bằng URL hoặc bấm Chơi trên máy tính trên trang web máy chủ."),
-        ["ReportSavedPrompt"] = ("Problem report saved locally (nothing was uploaded):\n\nLocation: {0}\n\nIncluded files:\n{1}", "Báo cáo lỗi đã được lưu trên máy (không tự động gửi lên mạng):\n\nVị trí: {0}\n\nCác tệp trong gói:\n{1}"),
+        ["ReportFolder"] = ("Folder:", "Thư mục:"),
+        ["ReportFile"] = ("File:", "Tệp:"),
+        ["ReportSavedPrompt"] = ("Problem report saved locally (nothing was uploaded):\n\n{0}\n\nIncluded files:\n{1}", "Báo cáo lỗi đã được lưu trên máy (không tự động gửi lên mạng):\n\n{0}\n\nCác tệp trong gói:\n{1}"),
     };
 
     /// <summary>Gets a localized string for <paramref name="key"/> in <paramref name="language"/> (<c>en</c> or <c>vi</c>).</summary>
