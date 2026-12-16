@@ -5,6 +5,7 @@
 namespace HNMO.Tests;
 
 using System.Globalization;
+using System.IO;
 using System.Text.Json;
 using HNMO.DataModel;
 using HNMO.DataModel.Entities;
@@ -12,6 +13,7 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlayerActions.PlayerStore;
+using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.OfflineTrade;
 using HNMO.GameLogic.Views;
@@ -226,6 +228,137 @@ public class OfflineTradeTests
         }
     }
 
+    /// <summary>Verifies successful <c>/offtrade</c> start deducts Zen fee and records an <see cref="ActivityLogEntry"/>, while failure logs nothing.</summary>
+    /// <returns>Async task.</returns>
+    [Test]
+    public async ValueTask SuccessfulOffTradeOpenRecordsZenFeeActivityLogAsync()
+    {
+        var tempActivityFile = Path.Combine(Path.GetTempPath(), $"hnmo-offtrade-act-{Guid.NewGuid():N}.json");
+        ActivityLogStore.ResetForTests();
+        HnmoPlayerStateRowStoreRegistry.ResetForTests();
+        try
+        {
+            var offTradeCfg = new PlugInConfiguration
+            {
+                TypeId = typeof(OfflineTradePlugIn).GUID,
+                IsActive = true,
+                CustomConfiguration = JsonSerializer.Serialize(new OfflineTradeConfiguration
+                {
+                    SafeZoneOnly = false,
+                    MinimumLevel = 1,
+                    OpenFeeZen = 1234,
+                    MaxDurationHours = 8,
+                    StopWhenSoldOut = true,
+                }),
+            };
+            var activityCfg = new PlugInConfiguration
+            {
+                TypeId = typeof(ActivityLogPlugIn).GUID,
+                IsActive = true,
+                CustomConfiguration = JsonSerializer.Serialize(new ActivityLogConfiguration { FileName = tempActivityFile }),
+            };
+
+            var persistence = new InMemoryPersistenceContextProvider();
+            var baseCtx = persistence.CreateNewContext();
+            var gameConfig = baseCtx.CreateNew<HNMO.Persistence.BasicModel.GameConfiguration>();
+            var mapDef = baseCtx.CreateNew<HNMO.Persistence.BasicModel.GameMapDefinition>();
+            mapDef.Number = 0;
+            mapDef.Name = "Lorencia";
+            mapDef.TerrainData = CreateSafeZoneTerrain();
+            gameConfig.Maps.Add(mapDef);
+            gameConfig.MaximumPartySize = 5;
+            gameConfig.RecoveryInterval = int.MaxValue;
+            gameConfig.MaximumInventoryMoney = int.MaxValue;
+            gameConfig.ItemDropDuration = TimeSpan.FromMinutes(1);
+            gameConfig.MaximumLevel = 400;
+
+            var charClass = baseCtx.CreateNew<HNMO.Persistence.BasicModel.CharacterClass>();
+            charClass.Number = 1;
+            charClass.Name = "Dark Knight";
+            charClass.HomeMap = mapDef;
+            gameConfig.CharacterClasses.Add(charClass);
+
+            var storeDef = baseCtx.CreateNew<HNMO.Persistence.BasicModel.ItemDefinition>();
+            storeDef.Name = "Dragon Sword";
+            storeDef.Width = 1;
+            storeDef.Height = 1;
+            storeDef.Durability = 10;
+            storeDef.MaximumItemLevel = 15;
+            storeDef.IsDroppable = true;
+            storeDef.IsSellableToNpc = true;
+            storeDef.IsTradable = true;
+            storeDef.IsPersonalStoreSellable = true;
+            storeDef.IsStorable = true;
+            gameConfig.Items.Add(storeDef);
+
+            var account = baseCtx.CreateNew<HNMO.Persistence.BasicModel.Account>();
+            account.LoginName = "feeacct";
+            account.PasswordHash = BCrypt.Net.BCrypt.HashPassword("pw", 4);
+            var character = baseCtx.CreateNew<HNMO.Persistence.BasicModel.Character>();
+            character.Name = "FeeTrader";
+            character.CharacterClass = charClass;
+            character.CurrentMap = mapDef;
+            character.PositionX = 120;
+            character.PositionY = 120;
+            character.Inventory = baseCtx.CreateNew<HNMO.Persistence.BasicModel.ItemStorage>();
+            character.Inventory.Money = 500;
+            var shopItem = baseCtx.CreateNew<HNMO.Persistence.BasicModel.Item>();
+            shopItem.Definition = storeDef;
+            shopItem.ItemSlot = InventoryConstants.FirstStoreItemSlotIndex;
+            shopItem.Level = 3;
+            shopItem.Durability = 1;
+            shopItem.StorePrice = 100;
+            character.Inventory.Items.Add(shopItem);
+            character.Attributes.Add(new HNMO.Persistence.BasicModel.StatAttribute(Stats.Level, 10));
+            account.Characters.Add(character);
+            await baseCtx.SaveChangesAsync().ConfigureAwait(false);
+
+            var mapInitializer = new MapInitializer(gameConfig, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
+            var plugInManager = new PlugInManager([offTradeCfg, activityCfg], new NullLoggerFactory(), null, null);
+            var gameContext = new GameContext(gameConfig, persistence, mapInitializer, new NullLoggerFactory(), plugInManager, NullDropGenerator.Instance, new ConfigurationChangeMediator());
+            mapInitializer.PlugInManager = gameContext.PlugInManager;
+            mapInitializer.PathFinderPool = gameContext.PathFinderPool;
+
+            var player = new PersistedTestPlayer(gameContext);
+            await gameContext.AddPlayerAsync(player).ConfigureAwait(false);
+            await player.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+            var loadedAccount = await player.PersistenceContext.GetAccountByLoginNameAsync("feeacct").ConfigureAwait(false);
+            player.Account = loadedAccount;
+            await player.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+            await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+            await player.SetSelectedCharacterAsync(loadedAccount!.Characters.Single()).ConfigureAwait(false);
+            player.ShopStorage!.StoreOpen = true;
+
+            // Insufficient Zen must refuse without logging an OffTradeOpen activity.
+            Assert.That(await OfflineTradePlugIn.TryStartAsync(player).ConfigureAwait(false), Is.False);
+            Assert.That(ActivityLogStore.Open(tempActivityFile).Query(new ActivityLogQuery { Account = "feeacct" }), Is.Empty);
+
+            player.Money = 5000;
+            Assert.That(await OfflineTradePlugIn.TryStartAsync(player).ConfigureAwait(false), Is.True);
+            Assert.That(gameContext.OfflinePlayerManager.TryGetPlayer("feeacct", out var offlineTrader), Is.True);
+            Assert.That(offlineTrader!.Money, Is.EqualTo(3766));
+
+            var entries = ActivityLogStore.Open(tempActivityFile).Query(new ActivityLogQuery { Account = "feeacct", Kind = ActivityKind.PersonalStore });
+            Assert.That(entries, Has.Count.EqualTo(1));
+            var entry = entries[0];
+            Assert.That(entry.Account, Is.EqualTo("feeacct"));
+            Assert.That(entry.Character, Is.EqualTo("FeeTrader"));
+            Assert.That(entry.ZenDelta, Is.EqualTo(-1234));
+            Assert.That(entry.ItemSummary, Is.EqualTo("OffTradeOpen"));
+            Assert.That(entry.Details, Does.Contain("Action=OffTradeOpen"));
+            await gameContext.OfflinePlayerManager.StopAsync("feeacct").ConfigureAwait(false);
+        }
+        finally
+        {
+            ActivityLogStore.ResetForTests();
+            HnmoPlayerStateRowStoreRegistry.ResetForTests();
+            if (File.Exists(tempActivityFile))
+            {
+                File.Delete(tempActivityFile);
+            }
+        }
+    }
+
     private static HNMO.Persistence.BasicModel.ItemDefinition CreateSellableItemDefinition() =>
         new()
         {
@@ -250,5 +383,11 @@ public class OfflineTradeTests
         }
 
         return data;
+    }
+
+    private sealed class PersistedTestPlayer(IGameContext gameContext) : Player(gameContext)
+    {
+        protected override ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer() =>
+            Mock.Of<ICustomPlugInContainer<IViewPlugIn>>();
     }
 }
