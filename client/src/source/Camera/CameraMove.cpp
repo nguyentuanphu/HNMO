@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -16,6 +17,7 @@
 #include <vector>
 
 #include "Camera/CameraMove.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "Render/Terrain/ZzzLodTerrain.h"
 #include "Engine/AI/ZzzAI.h"
 #include "World/MapInfra/MapManager.h"
@@ -187,14 +189,21 @@ bool CCameraMove::LoadCameraWalkScript(const std::wstring& filename)
 {
     UnLoadCameraWalkScript();
 
-    Core::Utilities::FileHandle fileHandle(_wfopen(filename.c_str(), L"rb"));
-    if (!fileHandle)
+    std::vector<std::uint8_t> bytes;
+    if (!Data::SeasonData::ReadPakOrDiskBytes(filename, bytes))
+    {
+        return false;
+    }
+
+    constexpr std::size_t headerSize = sizeof(DWORD) + sizeof(std::uint32_t);
+    if (bytes.size() < headerSize)
     {
         return false;
     }
 
     DWORD signature = 0;
-    if (fread(&signature, sizeof(DWORD), 1, fileHandle.get()) != 1 || signature != 0x00535743)
+    std::memcpy(&signature, bytes.data(), sizeof(DWORD));
+    if (signature != 0x00535743)
     {
         return false;
     }
@@ -204,19 +213,21 @@ bool CCameraMove::LoadCameraWalkScript(const std::wstring& filename)
     // pulls in the first waypoint's bytes and yields a garbage count that
     // overflows the reserve.
     std::uint32_t waypointCount = 0;
-    if (fread(&waypointCount, sizeof(waypointCount), 1, fileHandle.get()) != 1)
+    std::memcpy(&waypointCount, bytes.data() + sizeof(DWORD), sizeof(waypointCount));
+
+    const std::size_t maxWaypoints = (bytes.size() - headerSize) / sizeof(WAYPOINT);
+    if (waypointCount > maxWaypoints)
     {
         return false;
     }
 
     m_listWayPoint.reserve(waypointCount);
+    std::size_t offset = headerSize;
     for (std::uint32_t index = 0; index < waypointCount; ++index)
     {
         auto waypoint = std::make_unique<WAYPOINT>();
-        if (fread(waypoint.get(), sizeof(WAYPOINT), 1, fileHandle.get()) != 1)
-        {
-            return false;
-        }
+        std::memcpy(waypoint.get(), bytes.data() + offset, sizeof(WAYPOINT));
+        offset += sizeof(WAYPOINT);
         m_listWayPoint.emplace_back(std::move(waypoint));
     }
 

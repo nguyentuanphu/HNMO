@@ -106,13 +106,25 @@ void SetSeasonRootFolder(const std::filesystem::path& folder);
 // Loads and verifies Data/hnmo.pak (if present) using the embedded Ed25519 public key.
 // Returns true when no pak is present (loose files mode) or when pak verification succeeds.
 // Returns false with a user-facing message (including "Repair files") if pak verification fails.
+class HnmoPak;
 [[nodiscard]] bool InitializePak(std::string& errorOut, const std::filesystem::path& dataDir = L"Data");
+void SetPakForTests(HnmoPak pak);
 void ResetPakForTests();
 [[nodiscard]] bool IsPakActive();
 [[nodiscard]] bool PakContains(std::wstring_view path);
+[[nodiscard]] bool PakDirectoryExists(const std::filesystem::path& directory);
 [[nodiscard]] bool ReadPakOrDiskBytes(
     std::wstring_view path,
     std::vector<uint8_t>& outBytes,
     std::string* errorOut = nullptr);
 [[nodiscard]] FILE* OpenReadPakOrDisk(const wchar_t* path);
+[[nodiscard]] std::vector<std::string> ListPakFiles(
+    const std::filesystem::path& directory,
+    std::string_view extension = {});
+[[nodiscard]] std::vector<std::string> ListPakSubdirectories(const std::filesystem::path& directory);
+
+// Resolves the working directory from the executable's directory: moves up one level when running from
+// a packaged `game/` subfolder beside `../Data/hnmo.pak` (with no `./Data/hnmo.pak`), keeping dev builds
+// in place.
+[[nodiscard]] std::filesystem::path ResolveWorkingDirectory(const std::filesystem::path& baseDir);
 } // namespace Data::SeasonData

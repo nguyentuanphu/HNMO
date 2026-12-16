@@ -1,5 +1,7 @@
 #include "Render/PostProcessing/ColorGradingTable.h"
 
+#include "Data/SeasonData/SeasonDataRoot.h"
+
 #include <SDL3/SDL.h>
 
 #include <cstring>
@@ -44,13 +46,14 @@ std::filesystem::path GetGradingTablePath(int mapNumber)
 
 GradingTableLoad LoadGradingTable(const std::filesystem::path& path)
 {
-    std::error_code error;
-    if (!std::filesystem::is_regular_file(path, error))
+    std::vector<std::uint8_t> bytes;
+    if (!Data::SeasonData::ReadPakOrDiskBytes(path.wstring(), bytes))
     {
         return {GradingTableStatus::Missing, {}, {}};
     }
 
-    const SurfacePointer loaded{SDL_LoadPNG(path.string().c_str())};
+    SDL_IOStream* stream = SDL_IOFromConstMem(bytes.data(), bytes.size());
+    const SurfacePointer loaded{stream ? SDL_LoadPNG_IO(stream, true) : nullptr};
     if (!loaded)
     {
         return Invalid(std::string("not a readable PNG: ") + SDL_GetError());

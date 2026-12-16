@@ -2,6 +2,7 @@
 #include "UI/RmlBridge/ThemeInheritance.h"
 #include "Core/Platform/PathResolve.h"
 #include "Core/Text/Utf8Path.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "GameLogic/SeasonNine/S9InterfaceImporter.h"
 #include "UI/RmlBridge/S9ThemeLayout.h"
 
@@ -9,6 +10,7 @@
 #include <cctype>
 #include <fstream>
 #include <set>
+#include <sstream>
 #include <string_view>
 
 namespace UI::RmlBridge
@@ -36,6 +38,10 @@ std::string Trim(std::string text)
 
 bool IsFile(const std::filesystem::path& path)
 {
+    if (Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(path.wstring()))
+    {
+        return true;
+    }
     std::error_code error;
 #ifndef _WIN32
     return std::filesystem::is_regular_file(MuResolvePath(path.string().c_str()), error);
@@ -83,7 +89,12 @@ ThemeInheritance::Values ThemeInheritance::ReadValues(const std::filesystem::pat
     Values values;
     for (const char* name : {"theme.ini", "tokens.ini"})
     {
-        std::ifstream input(directory / name, std::ios::binary);
+        std::vector<std::uint8_t> bytes;
+        if (!Data::SeasonData::ReadPakOrDiskBytes((directory / name).wstring(), bytes))
+        {
+            continue;
+        }
+        std::istringstream input(std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
         std::string section, line;
         while (std::getline(input, line))
         {
@@ -125,7 +136,9 @@ void ThemeInheritance::Build(std::filesystem::path directory)
     {
         const std::string name = Lower(directory.filename().string());
         std::error_code error;
-        if (!IsValidName(name) || !std::filesystem::is_directory(directory, error))
+        const bool onDisk = std::filesystem::is_directory(directory, error);
+        const bool inPak = Data::SeasonData::IsPakActive() && Data::SeasonData::PakDirectoryExists(directory);
+        if (!IsValidName(name) || (!onDisk && !inPak))
         {
             m_Error = "Invalid or missing theme: " + directory.generic_string();
             return;

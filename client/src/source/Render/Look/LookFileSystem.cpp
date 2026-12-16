@@ -3,6 +3,7 @@
 #include "Render/Look/LookFileSystem.h"
 
 #include "Data/GameData/ItemData/ItemJsonCommon.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 
 #include <fstream>
 #include <system_error>
@@ -12,6 +13,10 @@ namespace Render::Look
 
 bool DiskLookFileSystem::Exists(const std::filesystem::path& path)
 {
+    if (Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(path.wstring()))
+    {
+        return true;
+    }
     // A path whose existence cannot be checked (an inaccessible folder) counts as present, so reading it
     // reports the failure instead of a missing file quietly selecting the built-in values.
     std::error_code error;

@@ -3,6 +3,7 @@
 #include "LookProfile.h"
 
 #include "Data/GameData/ItemData/ItemJsonCommon.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 
 #include <algorithm>
 #include <cmath>
@@ -388,8 +389,9 @@ LookProfileLoadResult LoadLookProfileFile(const std::filesystem::path& file)
     const std::string source = file.generic_string();
     // Only a file that is certainly absent selects the built-in values; one whose existence cannot be
     // checked (an inaccessible folder) is read, and the read reports the failure.
+    const bool inPak = Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(file.wstring());
     std::error_code error;
-    if (!std::filesystem::exists(file, error) && !error)
+    if (!inPak && !std::filesystem::exists(file, error) && !error)
     {
         IssueList(source, result.issues).Warning("", "not found, the built-in values apply");
         return result;

@@ -515,8 +515,10 @@ int CGlobalBitmap::ReloadSeasonTextures()
         const std::wstring target = SeasonTextureName(dataName);
         // Only a file both seasons have: Data_S9's own textures (the Season 9 items) stay as they are.
         std::error_code missing;
-        if (0 == _wcsicmp(target.c_str(), bitmap->FileName) ||
-            !std::filesystem::is_regular_file(TextureLoaderFile(target), missing))
+        const auto targetFile = TextureLoaderFile(target);
+        const bool targetExists = std::filesystem::is_regular_file(targetFile, missing) ||
+                                  (Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(targetFile));
+        if (0 == _wcsicmp(target.c_str(), bitmap->FileName) || !targetExists)
         {
             continue;
         }
@@ -1130,7 +1132,9 @@ std::size_t Render::Sprites::DecodedBytes(const TextureDecodeResult& result)
 bool Render::Sprites::TextureFileExists(const Render::Textures::TexturePackFiles& pack, const std::wstring& path)
 {
     std::error_code error;
-    return pack.Find(path) != nullptr || std::filesystem::exists(Render::Sprites::NarrowBitmapPath(path), error);
+    return pack.Find(path) != nullptr ||
+           (Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(path)) ||
+           std::filesystem::exists(Render::Sprites::NarrowBitmapPath(path), error);
 }
 
 bool CGlobalBitmap::CommitTexture(const TextureDecodeRequest& request, TextureDecodeResult&& result)

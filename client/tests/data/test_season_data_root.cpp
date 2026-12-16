@@ -3,11 +3,16 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <regex>
+#include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <doctest.h>
 
+#include "Data/SeasonData/HnmoPak.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
 #include "Render/Terrain/ModulusTerrainFile.h"
 #include "World/MapInfra/SeasonNineMaps.h"
@@ -338,4 +343,425 @@ TEST_CASE("a Season 9 Realm reads the shared files Data_S9 has from there, Seaso
     CHECK(SeasonData::Resolve(L"Data\\Item\\Sword02.bmd") == L"Data\\Item\\Sword02.bmd");
     SeasonData::SetActiveSeason(Season::SeasonSix);
     CHECK(SeasonData::Resolve(L"Data\\Item\\Sword01.bmd") == L"Data\\Item\\Sword01.bmd");
+}
+
+TEST_CASE("packaged game/ subfolder resolves working directory to parent client/ beside Data/hnmo.pak [data][season_data]")
+{
+    const TempFolder root;
+    const auto clientDir = root.path / "HNMO-client";
+    const auto gameDir = clientDir / "game";
+    std::filesystem::create_directories(gameDir);
+    WriteFile(clientDir / "Data" / "hnmo.pak");
+
+    // Packaged layout (with or without trailing slash, any case): resolves up to client/.
+    CHECK(SeasonData::ResolveWorkingDirectory(gameDir) == clientDir);
+    CHECK(SeasonData::ResolveWorkingDirectory(gameDir / "") == clientDir);
+
+    const auto mixedCaseGame = root.path / "HNMO-client-upper" / "Game";
+    std::filesystem::create_directories(mixedCaseGame);
+    WriteFile((root.path / "HNMO-client-upper") / "Data" / "hnmo.pak");
+    CHECK(SeasonData::ResolveWorkingDirectory(mixedCaseGame) == (root.path / "HNMO-client-upper"));
+
+    // Dev build folder (e.g. Release/) without ../Data/hnmo.pak stays in the executable folder.
+    const auto releaseDir = root.path / "out" / "Release";
+    std::filesystem::create_directories(releaseDir);
+    CHECK(SeasonData::ResolveWorkingDirectory(releaseDir) == releaseDir);
+
+    // A game/ folder that already carries its own ./Data/hnmo.pak stays put.
+    const auto selfContainedGame = root.path / "standalone" / "game";
+    WriteFile(root.path / "standalone" / "Data" / "hnmo.pak");
+    WriteFile(selfContainedGame / "Data" / "hnmo.pak");
+    CHECK(SeasonData::ResolveWorkingDirectory(selfContainedGame) == selfContainedGame);
+}
+
+TEST_CASE("HnmoPak lists immediate files by extension and immediate subdirectories [data][season_data]")
+{
+    const auto pak = SeasonData::HnmoPak::CreateFromLayer0KeysForTests({
+        "data/items/Group00_Sword.json",
+        "data/items/Group01_Axe.json",
+        "data/items/Models/Group00_Sword.json",
+        "data/items/Models/SharedModels.json",
+        "data/items/notes.txt",
+        "data/interface/rmlui/themes/legacy/base.rcss",
+        "data/interface/rmlui/themes/modern/base.rcss",
+        "data/interface/rmlui/themes/readme.txt",
+    });
+
+    CHECK(pak.ListFilesInDirectory("Data\\Items", ".json") ==
+          std::vector<std::string>{"group00_sword.json", "group01_axe.json"});
+    CHECK(pak.ListFilesInDirectory("Data/Items/Models/", ".json") ==
+          std::vector<std::string>{"group00_sword.json", "sharedmodels.json"});
+    CHECK(pak.ListSubdirectories("Data/Interface/RmlUi/themes") ==
+          std::vector<std::string>{"legacy", "modern"});
+}
+
+namespace
+{
+std::string StripCmakeComments(std::string_view text)
+{
+    std::string out;
+    out.reserve(text.size());
+    bool inComment = false;
+    for (std::size_t i = 0; i < text.size(); ++i)
+    {
+        if (text[i] == '#')
+            inComment = true;
+        if (text[i] == '\n')
+        {
+            inComment = false;
+            out.push_back('\n');
+            continue;
+        }
+        if (!inComment)
+            out.push_back(text[i]);
+    }
+    return out;
+}
+
+std::vector<std::string> SplitWhitespaceTokens(std::string_view block)
+{
+    std::vector<std::string> tokens;
+    std::string cur;
+    bool inQuote = false;
+    for (std::size_t i = 0; i < block.size(); ++i)
+    {
+        const char ch = block[i];
+        if (ch == '"')
+        {
+            inQuote = !inQuote;
+            continue;
+        }
+        if (!inQuote && (ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n'))
+        {
+            if (!cur.empty())
+            {
+                tokens.push_back(std::move(cur));
+                cur.clear();
+            }
+            continue;
+        }
+        cur.push_back(ch);
+    }
+    if (!cur.empty())
+        tokens.push_back(std::move(cur));
+    return tokens;
+}
+
+std::string NormalizeCmakeSourceToken(std::string token, const std::filesystem::path& cmakeDir,
+                                      const std::filesystem::path& clientRoot)
+{
+    auto replaceAll = [](std::string& s, std::string_view from, std::string_view to) {
+        std::size_t pos = 0;
+        while ((pos = s.find(from, pos)) != std::string::npos)
+        {
+            s.replace(pos, from.size(), to);
+            pos += to.size();
+        }
+    };
+    replaceAll(token, "${CMAKE_SOURCE_DIR}/", "");
+    replaceAll(token, "${MU_GAME_SOURCE}/", "src/source/");
+    replaceAll(token, "${MU_SOURCE}/", "src/source/");
+    replaceAll(token, "\\", "/");
+    if (token.rfind("src/", 0) == 0)
+        return (clientRoot / token).lexically_normal().generic_string();
+    return (cmakeDir / token).lexically_normal().generic_string();
+}
+
+std::vector<std::string> CollectBalancedCalls(const std::string& text, const std::string& fnName)
+{
+    std::vector<std::string> bodies;
+    std::size_t pos = 0;
+    while ((pos = text.find(fnName, pos)) != std::string::npos)
+    {
+        const bool wordBefore =
+            pos == 0 || (!std::isalnum(static_cast<unsigned char>(text[pos - 1])) && text[pos - 1] != '_');
+        std::size_t open = pos + fnName.size();
+        while (open < text.size() &&
+               (text[open] == ' ' || text[open] == '\t' || text[open] == '\r' || text[open] == '\n'))
+            ++open;
+        if (!wordBefore || open >= text.size() || text[open] != '(')
+        {
+            pos += fnName.size();
+            continue;
+        }
+        int depth = 0;
+        std::size_t i = open;
+        for (; i < text.size(); ++i)
+        {
+            if (text[i] == '(')
+                ++depth;
+            else if (text[i] == ')')
+            {
+                if (--depth == 0)
+                {
+                    bodies.push_back(text.substr(open + 1, i - open - 1));
+                    break;
+                }
+            }
+        }
+        pos = i + 1;
+    }
+    return bodies;
+}
+
+std::set<std::string> CollectObjectLibraryNames(const std::string& rawCmakeText)
+{
+    const std::string text = StripCmakeComments(rawCmakeText);
+    std::set<std::string> names;
+    for (const std::string& body : CollectBalancedCalls(text, "mu_add_test_objects"))
+    {
+        const auto tokens = SplitWhitespaceTokens(body);
+        for (std::size_t i = 0; i + 1 < tokens.size(); ++i)
+        {
+            if (tokens[i] == "NAME")
+            {
+                names.insert(tokens[i + 1]);
+                break;
+            }
+        }
+    }
+    for (const std::string& body : CollectBalancedCalls(text, "add_library"))
+    {
+        const auto tokens = SplitWhitespaceTokens(body);
+        if (tokens.size() >= 2 && tokens[1] == "OBJECT")
+            names.insert(tokens[0]);
+    }
+    return names;
+}
+
+std::vector<std::string> CheckCmakePakTestLinkage(const std::string& rawCmakeText,
+                                                  const std::filesystem::path& cmakeDir,
+                                                  const std::filesystem::path& clientRoot,
+                                                  const std::string& label,
+                                                  const std::set<std::string>& knownObjectLibs)
+{
+    const std::string text = StripCmakeComments(rawCmakeText);
+    const std::regex pakSymbolRegex(
+        R"(\b(?:Data::)?(?:SeasonData::)?(ReadPakOrDiskBytes|OpenReadPakOrDisk|PakContains|PakDirectoryExists|ListPakFiles|ListPakSubdirectories|InitializePak|IsPakActive)\b)");
+
+    std::vector<std::string> failures;
+
+    for (const std::string& body : CollectBalancedCalls(text, "mu_add_test_objects"))
+    {
+        const auto tokens = SplitWhitespaceTokens(body);
+        std::string objName;
+        std::set<std::string> objLibs;
+        enum class Section { None, Name, Sources, LinkLibs } section = Section::None;
+        for (const std::string& tok : tokens)
+        {
+            if (tok == "NAME") { section = Section::Name; continue; }
+            if (tok == "SOURCES") { section = Section::Sources; continue; }
+            if (tok == "LINK_LIBS") { section = Section::LinkLibs; continue; }
+            if (section == Section::Name && objName.empty()) objName = tok;
+            else if (section == Section::LinkLibs) objLibs.insert(tok);
+        }
+        for (const std::string& lib : objLibs)
+        {
+            if (knownObjectLibs.count(lib) > 0)
+            {
+                failures.push_back(label + " OBJECT library '" + objName + "' must not list OBJECT library '" + lib +
+                                   "' in LINK_LIBS (CMake does not propagate OBJECT files across OBJECT libraries).");
+            }
+        }
+    }
+
+    std::map<std::string, std::set<std::string>> extraLibs;
+    for (const std::string& body : CollectBalancedCalls(text, "target_link_libraries"))
+    {
+        const auto tokens = SplitWhitespaceTokens(body);
+        if (tokens.empty())
+            continue;
+        const std::string& target = tokens[0];
+        for (std::size_t i = 1; i < tokens.size(); ++i)
+        {
+            if (tokens[i] != "PRIVATE" && tokens[i] != "PUBLIC" && tokens[i] != "INTERFACE")
+                extraLibs[target].insert(tokens[i]);
+        }
+    }
+
+    struct TargetDecl
+    {
+        std::string name;
+        std::vector<std::string> sources;
+        std::set<std::string> libs;
+    };
+    std::vector<TargetDecl> targets;
+
+    for (const std::string& body : CollectBalancedCalls(text, "mu_add_test"))
+    {
+        const auto tokens = SplitWhitespaceTokens(body);
+        TargetDecl decl;
+        enum class Section { None, Name, Sources, LinkLibs, Other } section = Section::None;
+        for (const std::string& tok : tokens)
+        {
+            if (tok == "NAME") { section = Section::Name; continue; }
+            if (tok == "SOURCES") { section = Section::Sources; continue; }
+            if (tok == "LINK_LIBS") { section = Section::LinkLibs; continue; }
+            if (tok == "RESOURCE_LOCK" || tok == "WILL_FAIL") { section = Section::Other; continue; }
+            if (section == Section::Name && decl.name.empty()) decl.name = tok;
+            else if (section == Section::Sources) decl.sources.push_back(tok);
+            else if (section == Section::LinkLibs) decl.libs.insert(tok);
+        }
+        if (!decl.name.empty())
+        {
+            if (auto it = extraLibs.find(decl.name); it != extraLibs.end())
+                decl.libs.insert(it->second.begin(), it->second.end());
+            targets.push_back(std::move(decl));
+        }
+    }
+
+    for (const std::string& body : CollectBalancedCalls(text, "add_executable"))
+    {
+        const auto tokens = SplitWhitespaceTokens(body);
+        if (tokens.empty())
+            continue;
+        TargetDecl decl;
+        decl.name = tokens[0];
+        for (std::size_t i = 1; i < tokens.size(); ++i)
+        {
+            if (tokens[i] != "WIN32" && tokens[i] != "MACOSX_BUNDLE" && tokens[i] != "EXCLUDE_FROM_ALL")
+                decl.sources.push_back(tokens[i]);
+        }
+        if (auto it = extraLibs.find(decl.name); it != extraLibs.end())
+            decl.libs.insert(it->second.begin(), it->second.end());
+        targets.push_back(std::move(decl));
+    }
+
+    const std::string gameSrcPrefix = (clientRoot / "src" / "source").lexically_normal().generic_string();
+    for (const TargetDecl& target : targets)
+    {
+        if (target.libs.count("MuClient") || target.libs.count("mu_test_winmain"))
+            continue;
+
+        const bool hasSeasonDataObj = target.libs.count("mu_test_season_data") > 0;
+        const bool hasPathResolve = target.libs.count("mu_test_path_resolve") > 0;
+        if (hasSeasonDataObj && !hasPathResolve)
+        {
+            failures.push_back(label + " target '" + target.name +
+                               "' links 'mu_test_season_data' without 'mu_test_path_resolve' (needed on macOS/Linux).");
+            continue;
+        }
+
+        bool hasDirectSeasonData = false;
+        bool hasDirectPak = false;
+        std::vector<std::string> pakUsers;
+
+        for (const std::string& rawSrc : target.sources)
+        {
+            const std::string norm = NormalizeCmakeSourceToken(rawSrc, cmakeDir, clientRoot);
+            if (norm.find("Data/SeasonData/SeasonDataRoot.cpp") != std::string::npos)
+                hasDirectSeasonData = true;
+            if (norm.find("Data/SeasonData/HnmoPak.cpp") != std::string::npos)
+                hasDirectPak = true;
+            if (norm.rfind(gameSrcPrefix, 0) != 0)
+                continue;
+            if (norm.find("Data/SeasonData/") != std::string::npos)
+                continue;
+
+            std::ifstream srcIn(norm);
+            if (!srcIn.good())
+                continue;
+            const std::string srcContent((std::istreambuf_iterator<char>(srcIn)), std::istreambuf_iterator<char>());
+            if (std::regex_search(srcContent, pakSymbolRegex))
+                pakUsers.push_back(rawSrc);
+        }
+
+        if (pakUsers.empty())
+            continue;
+
+        const bool hasDirectLinks = hasDirectSeasonData && hasDirectPak &&
+            target.libs.count("OpenSSL::Crypto") && target.libs.count("ZLIB::ZLIB") && hasPathResolve;
+        if (!(hasSeasonDataObj && hasPathResolve) && !hasDirectLinks)
+        {
+            failures.push_back(label + " target '" + target.name + "' compiles '" + pakUsers.front() +
+                               "' which uses SeasonData pak APIs, but does not link MuClient or "
+                               "(mu_test_season_data + mu_test_path_resolve).");
+        }
+    }
+    return failures;
+}
+} // namespace
+
+TEST_CASE("standalone test targets compiling SeasonData callers link pak dependencies [data][season_data]")
+{
+    const std::filesystem::path clientRoot(MU_CLIENT_ROOT);
+    const std::filesystem::path testsRoot = clientRoot / "tests";
+    REQUIRE(std::filesystem::is_directory(testsRoot));
+
+    std::vector<std::pair<std::string, std::pair<std::filesystem::path, std::string>>> cmakeFiles;
+    std::set<std::string> knownObjectLibs;
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(testsRoot))
+    {
+        if (!entry.is_regular_file() || entry.path().filename() != "CMakeLists.txt")
+            continue;
+        std::ifstream in(entry.path());
+        REQUIRE(in.good());
+        const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        const std::string rel = std::filesystem::relative(entry.path(), clientRoot).generic_string();
+        for (const std::string& objName : CollectObjectLibraryNames(text))
+            knownObjectLibs.insert(objName);
+        cmakeFiles.push_back({rel, {entry.path().parent_path(), text}});
+    }
+
+    std::vector<std::string> allFailures;
+    for (const auto& [rel, dirAndText] : cmakeFiles)
+    {
+        for (std::string& failure :
+             CheckCmakePakTestLinkage(dirAndText.second, dirAndText.first, clientRoot, rel, knownObjectLibs))
+        {
+            allFailures.push_back(std::move(failure));
+        }
+    }
+
+    for (const std::string& failure : allFailures)
+    {
+        FAIL_CHECK(failure);
+    }
+    CHECK(allFailures.empty());
+
+    // Negative controls: reject missing pak libs, incomplete direct deps, missing mu_test_path_resolve, and nested OBJECT libs.
+    const std::string missingSeasonDataCmake =
+        "mu_add_test(\n"
+        "    NAME broken_render_test\n"
+        "    SOURCES ${CMAKE_SOURCE_DIR}/src/source/Render/PostProcessing/ColorGradingTable.cpp\n"
+        "    LINK_LIBS SDL3::SDL3\n"
+        ")\n";
+    const auto missingResult = CheckCmakePakTestLinkage(
+        missingSeasonDataCmake, testsRoot / "render", clientRoot, "negative_missing", knownObjectLibs);
+    REQUIRE(missingResult.size() == 1);
+    CHECK(missingResult[0].find("broken_render_test") != std::string::npos);
+
+    const std::string missingPathResolveCmake =
+        "mu_add_test(\n"
+        "    NAME broken_missing_path_resolve\n"
+        "    SOURCES ${CMAKE_SOURCE_DIR}/src/source/Render/PostProcessing/ColorGradingTable.cpp\n"
+        "    LINK_LIBS SDL3::SDL3 mu_test_season_data\n"
+        ")\n";
+    const auto missingPathResolveResult = CheckCmakePakTestLinkage(
+        missingPathResolveCmake, testsRoot / "render", clientRoot, "negative_path_resolve", knownObjectLibs);
+    REQUIRE(missingPathResolveResult.size() == 1);
+    CHECK(missingPathResolveResult[0].find("broken_missing_path_resolve") != std::string::npos);
+
+    const std::string nestedObjectLibCmake =
+        "mu_add_test_objects(NAME broken_nested_object_lib\n"
+        "    SOURCES ${MU_GAME_SOURCE}/Data/SeasonData/SeasonDataRoot.cpp\n"
+        "    LINK_LIBS OpenSSL::Crypto mu_test_path_resolve)\n";
+    const auto nestedObjectResult = CheckCmakePakTestLinkage(
+        nestedObjectLibCmake, testsRoot, clientRoot, "negative_nested_object", knownObjectLibs);
+    REQUIRE(nestedObjectResult.size() == 1);
+    CHECK(nestedObjectResult[0].find("broken_nested_object_lib") != std::string::npos);
+
+    const std::string partialDirectDepsCmake =
+        "mu_add_test(\n"
+        "    NAME broken_direct_pak_deps\n"
+        "    SOURCES\n"
+        "        ${CMAKE_SOURCE_DIR}/src/source/Render/PostProcessing/ColorGradingTable.cpp\n"
+        "        ${CMAKE_SOURCE_DIR}/src/source/Data/SeasonData/SeasonDataRoot.cpp\n"
+        "        ${CMAKE_SOURCE_DIR}/src/source/Data/SeasonData/HnmoPak.cpp\n"
+        "    LINK_LIBS OpenSSL::Crypto\n"
+        ")\n";
+    const auto partialResult = CheckCmakePakTestLinkage(
+        partialDirectDepsCmake, testsRoot / "render", clientRoot, "negative_partial", knownObjectLibs);
+    REQUIRE(partialResult.size() == 1);
+    CHECK(partialResult[0].find("broken_direct_pak_deps") != std::string::npos);
 }

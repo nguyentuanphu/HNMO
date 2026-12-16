@@ -231,17 +231,11 @@ mu_add_test(
 )
 target_include_directories(test_s9_server_features PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
 
-find_package(OpenSSL REQUIRED COMPONENTS Crypto)
-find_package(ZLIB REQUIRED)
 mu_add_test(
     NAME test_hnmo_pak
     SOURCES
         test_hnmo_pak.cpp
-        ${CMAKE_SOURCE_DIR}/src/source/Data/SeasonData/HnmoPak.cpp
-        ${CMAKE_SOURCE_DIR}/src/source/Data/SeasonData/SeasonDataRoot.cpp
     LINK_LIBS
-        OpenSSL::Crypto
-        ZLIB::ZLIB
+        mu_test_season_data
         mu_test_path_resolve
 )
-target_include_directories(test_hnmo_pak PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)

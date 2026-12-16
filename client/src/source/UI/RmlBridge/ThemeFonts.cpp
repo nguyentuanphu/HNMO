@@ -5,6 +5,7 @@
 #include "Core/Platform/BundledFonts.h"
 #include "Core/Utilities/StringUtils.h"
 #include "Core/Text/Utf8Path.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 
 #include <RmlUi/Core/Core.h>
 #include <RmlUi/Core/FontEngineInterface.h>
@@ -214,9 +215,15 @@ void LoadThemeFonts(const ThemeInheritance& theme)
         auto path = Core::Text::PathFromUtf8(*expanded);
         if (!path.is_absolute())
             path = setting.directory / path;
-        const std::string name = ThemePathUtf8(std::filesystem::absolute(path).lexically_normal());
+        const bool inPak = Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(path.wstring());
         std::error_code error;
-        if (LoadedFiles().contains(name) || !std::filesystem::is_regular_file(path, error))
+        const bool onDisk = std::filesystem::is_regular_file(path, error);
+        if (!inPak && !onDisk)
+            continue;
+        const std::string name = inPak
+            ? ThemePathUtf8(path.lexically_normal())
+            : ThemePathUtf8(std::filesystem::absolute(path).lexically_normal());
+        if (LoadedFiles().contains(name))
             continue;
         LoadedFiles().insert(name);
         if (!Rml::LoadFontFace(name))

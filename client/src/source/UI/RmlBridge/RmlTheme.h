@@ -92,6 +92,10 @@ namespace UI::RmlBridge
     // files come from an ancestor, so child overrides apply to inherited markup.
     std::string ThemedDocumentSourceUrl(const char* documentName, const std::string& themeName);
 
+    // Reads themed markup from `sourceUrl` (resolved via ThemeInheritance), falling back to `documentPath`
+    // across either hnmo.pak or disk.
+    std::optional<std::string> ReadThemedMarkup(const std::string& sourceUrl, const char* documentPath);
+
     class ThemedDocuments;
 
     // Loading a document against the active theme belongs to ThemedView (RmlThemedView.h): only

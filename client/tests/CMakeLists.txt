@@ -142,6 +142,13 @@ mu_add_test_objects(NAME mu_test_master_skill_tree_layout SOURCES
 mu_add_test_objects(NAME mu_test_bitmap_gpu_resources SOURCES
     ${MU_GAME_SOURCE}/Render/Renderer/BitmapGpuResources.cpp
     LINK_LIBS SDL3::SDL3)
+find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+find_package(ZLIB REQUIRED)
+mu_add_test_objects(NAME mu_test_season_data SOURCES
+    ${MU_GAME_SOURCE}/Data/SeasonData/HnmoPak.cpp
+    ${MU_GAME_SOURCE}/Data/SeasonData/SeasonDataRoot.cpp
+    LINK_LIBS OpenSSL::Crypto ZLIB::ZLIB)
+target_include_directories(mu_test_season_data PUBLIC ${CMAKE_SOURCE_DIR}/src/ThirdParty)
 
 function(mu_add_test)
     cmake_parse_arguments(MAT "WILL_FAIL" "NAME;RESOURCE_LOCK" "SOURCES;LINK_LIBS" ${ARGN})

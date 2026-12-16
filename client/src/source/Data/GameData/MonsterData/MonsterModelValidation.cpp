@@ -65,8 +65,16 @@ void ValidateParts(const MonsterModelDefinition& model, ModelProblems& problems)
 
 bool IsInClientFolder(const std::string& path, bool folder)
 {
+    const std::filesystem::path pakPath = Core::Text::PathFromUtf8(path);
+    if (Data::SeasonData::IsPakActive())
+    {
+        if (folder ? Data::SeasonData::PakDirectoryExists(pakPath) : Data::SeasonData::PakContains(pakPath.wstring()))
+        {
+            return true;
+        }
+    }
 #ifdef _WIN32
-    const std::filesystem::path resolved = Core::Text::PathFromUtf8(path);
+    const std::filesystem::path resolved = pakPath;
 #else
     // The data spells files as they are on disk, but checks the way the game finds them.
     const std::filesystem::path resolved = MuResolvePath(path.c_str());

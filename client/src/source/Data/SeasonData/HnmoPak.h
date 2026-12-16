@@ -39,6 +39,11 @@ public:
 
     bool Contains(bool seasonNine, std::string_view path) const;
     bool HasLayer1(std::string_view path) const;
+    bool DirectoryExists(std::string_view directoryPrefix) const;
+    std::vector<std::string> ListFilesInDirectory(std::string_view directoryPrefix, std::string_view extension = {}) const;
+    std::vector<std::string> ListSubdirectories(std::string_view directoryPrefix) const;
+    static HnmoPak CreateFromLayer0KeysForTests(const std::vector<std::string>& keys);
+    static HnmoPak CreateFromEntriesForTests(const std::vector<std::pair<std::string, std::string>>& entries);
 
     bool ReadEntry(
         bool seasonNine,
@@ -54,6 +59,7 @@ private:
     std::filesystem::path m_pakPath;
     std::unordered_map<std::string, PakEntry> m_layer0;
     std::unordered_map<std::string, PakEntry> m_layer1;
+    std::unordered_map<std::string, std::vector<uint8_t>> m_testContents;
     mutable std::unique_ptr<std::mutex> m_ioMutex = std::make_unique<std::mutex>();
 };
 } // namespace Data::SeasonData

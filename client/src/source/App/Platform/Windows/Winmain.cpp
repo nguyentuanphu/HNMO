@@ -1705,17 +1705,20 @@ FontSizes CalculateFontSizes()
 }
 
 #ifdef _WIN32
-// Absolute path of a bundled font file (relative to ./fonts) next to the exe.
+// Absolute path of a bundled font file (relative to ./fonts) in the resolved client directory.
 // The curated names in kBundledFonts are ASCII, so the byte-wise widen is safe.
 std::wstring BundledFontFullPath(const char* relative)
 {
     wchar_t exePath[MAX_PATH] = {};
     GetModuleFileNameW(nullptr, exePath, MAX_PATH);
-    std::wstring path(exePath);
-    path.resize(path.find_last_of(L"\\/") + 1); // keep the directory + separator
+    const std::filesystem::path root =
+        Data::SeasonData::ResolveWorkingDirectory(std::filesystem::path(exePath).parent_path());
+    std::wstring wideRelative;
     while (*relative)
-        path.push_back(static_cast<wchar_t>(static_cast<unsigned char>(*relative++)));
-    return path;
+    {
+        wideRelative.push_back(static_cast<wchar_t>(static_cast<unsigned char>(*relative++)));
+    }
+    return (root / wideRelative).wstring();
 }
 #endif
 
@@ -1940,13 +1943,13 @@ static void SetWorkingDirectoryToBasePath()
     if (const std::filesystem::path executable = Core::Platform::GetExecutablePath(); !executable.empty())
     {
         std::error_code error;
-        std::filesystem::current_path(executable.parent_path(), error);
+        std::filesystem::current_path(Data::SeasonData::ResolveWorkingDirectory(executable.parent_path()), error);
     }
 #else
     if (const char* basePath = SDL_GetBasePath(); basePath != nullptr)
     {
         std::error_code error;
-        std::filesystem::current_path(basePath, error);
+        std::filesystem::current_path(Data::SeasonData::ResolveWorkingDirectory(std::filesystem::path(basePath)), error);
     }
 #endif
 }

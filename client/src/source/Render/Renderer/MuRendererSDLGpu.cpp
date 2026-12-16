@@ -238,7 +238,8 @@ static_assert(sizeof(FogUniform) == 48, "FogUniform must be 48 bytes (HLSL cbuff
     const char* basePath = SDL_GetBasePath();
     if (basePath != nullptr)
     {
-        return (std::filesystem::path(basePath) / "shaders" / filename).string();
+        const auto resolvedRoot = Data::SeasonData::ResolveWorkingDirectory(std::filesystem::path(basePath));
+        return (resolvedRoot / "shaders" / filename).string();
     }
     return (std::filesystem::path("shaders") / filename).string();
 }

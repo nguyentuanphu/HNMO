@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cstring>
 #include <fstream>
+#include <set>
 #include "json.hpp"
 #include <openssl/bio.h>
 #include <openssl/evp.h>
@@ -321,6 +322,120 @@ bool HnmoPak::HasLayer1(std::string_view path) const
     return m_layer1.find(NormalizeKey(path)) != m_layer1.end();
 }
 
+bool HnmoPak::DirectoryExists(std::string_view directoryPrefix) const
+{
+    std::string prefix = NormalizeKey(directoryPrefix);
+    while (!prefix.empty() && prefix.back() == '/')
+    {
+        prefix.pop_back();
+    }
+    if (prefix.empty())
+    {
+        return !m_layer0.empty();
+    }
+    for (const auto& [key, entry] : m_layer0)
+    {
+        (void)entry;
+        if (key.size() > prefix.size() + 1 && key.compare(0, prefix.size(), prefix) == 0 && key[prefix.size()] == '/')
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::vector<std::string> HnmoPak::ListFilesInDirectory(std::string_view directoryPrefix, std::string_view extension) const
+{
+    std::string prefix = NormalizeKey(directoryPrefix);
+    while (!prefix.empty() && prefix.back() == '/')
+    {
+        prefix.pop_back();
+    }
+    const std::string lowerExt = NormalizeKey(extension);
+
+    std::vector<std::string> files;
+    for (const auto& [key, entry] : m_layer0)
+    {
+        (void)entry;
+        if (!prefix.empty())
+        {
+            if (key.size() <= prefix.size() + 1 || key.compare(0, prefix.size(), prefix) != 0 || key[prefix.size()] != '/')
+            {
+                continue;
+            }
+        }
+        const std::size_t start = prefix.empty() ? 0 : prefix.size() + 1;
+        const std::string_view rel(key.data() + start, key.size() - start);
+        if (rel.find('/') != std::string_view::npos)
+        {
+            continue;
+        }
+        if (!lowerExt.empty()
+            && (rel.size() < lowerExt.size() || rel.compare(rel.size() - lowerExt.size(), lowerExt.size(), lowerExt) != 0))
+        {
+            continue;
+        }
+        files.emplace_back(rel);
+    }
+
+    std::sort(files.begin(), files.end());
+    return files;
+}
+
+std::vector<std::string> HnmoPak::ListSubdirectories(std::string_view directoryPrefix) const
+{
+    std::string prefix = NormalizeKey(directoryPrefix);
+    while (!prefix.empty() && prefix.back() == '/')
+    {
+        prefix.pop_back();
+    }
+
+    std::set<std::string> dirs;
+    for (const auto& [key, entry] : m_layer0)
+    {
+        (void)entry;
+        if (!prefix.empty())
+        {
+            if (key.size() <= prefix.size() + 1 || key.compare(0, prefix.size(), prefix) != 0 || key[prefix.size()] != '/')
+            {
+                continue;
+            }
+        }
+        const std::size_t start = prefix.empty() ? 0 : prefix.size() + 1;
+        const std::string_view rest(key.data() + start, key.size() - start);
+        const std::size_t slash = rest.find('/');
+        if (slash != std::string_view::npos && slash > 0)
+        {
+            dirs.emplace(rest.substr(0, slash));
+        }
+    }
+
+    return {dirs.begin(), dirs.end()};
+}
+
+HnmoPak HnmoPak::CreateFromLayer0KeysForTests(const std::vector<std::string>& keys)
+{
+    HnmoPak pak;
+    for (const std::string& raw : keys)
+    {
+        pak.m_layer0.emplace(NormalizeKey(raw), PakEntry{});
+    }
+    return pak;
+}
+
+HnmoPak HnmoPak::CreateFromEntriesForTests(const std::vector<std::pair<std::string, std::string>>& entries)
+{
+    HnmoPak pak;
+    for (const auto& [rawPath, content] : entries)
+    {
+        std::string key = NormalizeKey(rawPath);
+        std::vector<uint8_t> bytes(content.begin(), content.end());
+        pak.m_layer0.emplace(key, PakEntry{});
+        pak.m_testContents.emplace(std::move(key), std::move(bytes));
+    }
+    return pak;
+}
+
 bool HnmoPak::ReadEntry(
     bool seasonNine,
     std::string_view path,
@@ -328,6 +443,14 @@ bool HnmoPak::ReadEntry(
     std::string& errorOut) const
 {
     const auto key = NormalizeKey(path);
+    if (!seasonNine)
+    {
+        if (auto testIt = m_testContents.find(key); testIt != m_testContents.end())
+        {
+            outBytes = testIt->second;
+            return true;
+        }
+    }
     const PakEntry* entry = nullptr;
     if (seasonNine)
     {
