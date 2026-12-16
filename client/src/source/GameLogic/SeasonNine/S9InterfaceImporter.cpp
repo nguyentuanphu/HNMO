@@ -829,7 +829,11 @@ S9ImportResult ImportS9InterfaceAssets(const S9ImportOptions& options)
     if (ValidateS9BundleManifest(bundleDir, nullptr))
     {
         ScopedFileLock activeLock(cacheRoot / "locks" / ("active_" + options.realmId + ".lock"));
-        activeLock.Acquire(std::chrono::milliseconds(5000));
+        if (!activeLock.Acquire(std::chrono::milliseconds(5000)))
+        {
+            result.errorCode = "active_lock_timeout";
+            return result;
+        }
         WriteTextFile(activePointer, cacheKey, nullptr);
         result.ok = true;
         result.cacheHit = true;
@@ -851,7 +855,11 @@ S9ImportResult ImportS9InterfaceAssets(const S9ImportOptions& options)
     if (ValidateS9BundleManifest(bundleDir, nullptr))
     {
         ScopedFileLock activeLock(cacheRoot / "locks" / ("active_" + options.realmId + ".lock"));
-        activeLock.Acquire(std::chrono::milliseconds(5000));
+        if (!activeLock.Acquire(std::chrono::milliseconds(5000)))
+        {
+            result.errorCode = "active_lock_timeout";
+            return result;
+        }
         WriteTextFile(activePointer, cacheKey, nullptr);
         result.ok = true;
         result.cacheHit = true;
@@ -1006,7 +1014,11 @@ S9ImportResult ImportS9InterfaceAssets(const S9ImportOptions& options)
 
     {
         ScopedFileLock activeLock(cacheRoot / "locks" / ("active_" + options.realmId + ".lock"));
-        activeLock.Acquire(std::chrono::milliseconds(5000));
+        if (!activeLock.Acquire(std::chrono::milliseconds(5000)))
+        {
+            result.errorCode = "active_lock_timeout";
+            return result;
+        }
         WriteTextFile(activePointer, cacheKey, nullptr);
     }
 
@@ -1184,7 +1196,10 @@ bool PublishGlobalS9Pointer(const std::filesystem::path& root, const std::string
         return false;
     }
     ScopedFileLock activeLock(root / "locks" / "active_s9.lock");
-    activeLock.Acquire(std::chrono::milliseconds(5000));
+    if (!activeLock.Acquire(std::chrono::milliseconds(5000)))
+    {
+        return false;
+    }
     return WriteTextFile(root / "active" / "s9.txt", cacheKey, nullptr);
 }
 } // namespace

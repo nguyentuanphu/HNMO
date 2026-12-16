@@ -231,6 +231,7 @@ namespace mu::ui::window
         void ClearCombo();
 
         void BuildRmlUi();
+        void SyncNumericFieldsFromStagedConfig();
         void SyncRmlModel();
         void RebuildExtraItems();
         void BlurFocusedField();

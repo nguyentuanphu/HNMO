@@ -95,7 +95,8 @@ public partial class ConnectionManager
                     // Encode as many complete UTF-16 scalar units as fit cleanly within 255 UTF-8 bytes.
                     var charCount = messageString.Length;
                     var written = 0;
-                    for (var i = 0; i < charCount; )
+                    var i = 0;
+                    while (i < charCount)
                     {
                         var runeLen = char.IsHighSurrogate(messageString[i]) && i + 1 < charCount && char.IsLowSurrogate(messageString[i + 1]) ? 2 : 1;
                         var runeBytes = Encoding.UTF8.GetByteCount(messageString.AsSpan(i, runeLen));

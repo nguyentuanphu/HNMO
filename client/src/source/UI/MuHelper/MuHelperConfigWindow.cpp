@@ -152,6 +152,7 @@ void CMuHelperConfigWindow::Show(bool bShow)
 {
     if (bShow)
     {
+        SyncNumericFieldsFromStagedConfig();
         m_bHnmoInputsDirty = true;
         if (SocketClient && SocketClient->ToGameServer())
             SocketClient->ToGameServer()->SendHnmoUltimateAutoPlayRequest();
@@ -520,21 +521,9 @@ void CMuHelperConfigWindow::LoadSavedConfig(const ConfigData& config)
     ApplyConfig();
 }
 
-void CMuHelperConfigWindow::ApplyConfig()
+void CMuHelperConfigWindow::SyncNumericFieldsFromStagedConfig()
 {
     const ConfigData& c = UI::MuHelper::StagedConfig();
-
-    g_MuHelper.Load(c);
-
-    if (g_pMuHelperDetail)
-        g_pMuHelperDetail->ApplySavedConfig();
-
-    for (int i = 0; i < 3; ++i)
-    {
-        m_aiSelectedSkills[i] = c.aiSkill[i] ? c.aiSkill[i] : -1;
-        m_aiSelectedSkills[3 + i] = c.aiBuff[i] ? c.aiBuff[i] : -1;
-    }
-
     MuHelperConfigRmlModel& model = m_RmlView.GetModel();
     model.distanceTime = std::to_string(c.iMaxSecondsAway);
     model.skill2Delay = std::to_string(c.aiSkillInterval[1]);
@@ -550,6 +539,24 @@ void CMuHelperConfigWindow::ApplyConfig()
     m_RmlView.MarkDirty("heal_pct");
     m_RmlView.MarkDirty("party_heal_pct");
     m_RmlView.MarkDirty("buff_interval");
+}
+
+void CMuHelperConfigWindow::ApplyConfig()
+{
+    const ConfigData& c = UI::MuHelper::StagedConfig();
+
+    g_MuHelper.Load(c);
+
+    if (g_pMuHelperDetail)
+        g_pMuHelperDetail->ApplySavedConfig();
+
+    for (int i = 0; i < 3; ++i)
+    {
+        m_aiSelectedSkills[i] = c.aiSkill[i] ? c.aiSkill[i] : -1;
+        m_aiSelectedSkills[3 + i] = c.aiBuff[i] ? c.aiBuff[i] : -1;
+    }
+
+    SyncNumericFieldsFromStagedConfig();
 
     m_bExtraItemsDirty = true;
     m_bHnmoInputsDirty = true;

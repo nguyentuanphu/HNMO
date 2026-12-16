@@ -153,11 +153,27 @@ TEST_CASE("CHnmoVipWindow sends nonzero RequestId, parses C2 F5 26 state at offs
     const auto dailyReqJson = nlohmann::json::parse(sent[3].json);
     CHECK(dailyReqJson.value("action", "") == "daily");
 
+    const std::string claimedJson = R"({"enabled":true,"accountKey":"acc1","active":{"levelId":2,"nameEn":"Gold VIP","nameVi":"VIP Vang","untilUtc":"2027-01-15T12:00:00Z","experiencePercent":150,"zenPercent":125,"dailyCoins":30,"dailyCoinType":"WCoinC"},"legacyLevel":null,"offers":[],"pending":null,"daily":{"available":false,"claimed":true},"status":"Applied","rule":"Ok"})";
+    const auto claimedPkt = BuildVipStatePacket(sent[3].requestId, claimedJson);
+    REQUIRE(vip.HandlePacket(claimedPkt.data(), claimedPkt.size()));
+    CHECK_FALSE(vip.ModelForTesting().busy);
+    CHECK_FALSE(vip.ModelForTesting().dailyAvailable);
+
+    // Schema-invalid reply for an in-flight requestId must clear busy so UI never deadlocks
+    vip.RequestState();
+    REQUIRE(sent.size() == 5);
+    CHECK(vip.ModelForTesting().busy);
+    const auto malformedReply = BuildVipStatePacket(sent[4].requestId, R"({"enabled":true})");
+    CHECK_FALSE(vip.HandlePacket(malformedReply.data(), malformedReply.size()));
+    CHECK_FALSE(vip.ModelForTesting().busy);
+    vip.RequestState();
+    REQUIRE(sent.size() == 6);
+
     // ResetSession drops pending waits so late packet from previous session is rejected
     vip.ResetSession();
     CHECK(vip.LastAccountKey().empty());
-    CHECK(vip.HandlePacket(BuildVipStatePacket(sent[3].requestId, appliedJson).data(),
-                           BuildVipStatePacket(sent[3].requestId, appliedJson).size()));
+    CHECK(vip.HandlePacket(BuildVipStatePacket(sent[5].requestId, appliedJson).data(),
+                           BuildVipStatePacket(sent[5].requestId, appliedJson).size()));
     CHECK(vip.LastAccountKey().empty());
 
     vip.SetRequestSenderForTesting({});

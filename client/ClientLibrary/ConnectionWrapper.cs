@@ -17,6 +17,8 @@ using HNMO.Network;
 /// </summary>
 public sealed class ConnectionWrapper : IDisposable
 {
+    private static readonly TimeSpan ShutdownDrainTimeout = TimeSpan.FromMilliseconds(250);
+
     private readonly int _handle;
     private readonly Connection _connection;
     private readonly DeferredTcpPipe _pipe;
@@ -36,16 +38,11 @@ public sealed class ConnectionWrapper : IDisposable
     /// </summary>
     private readonly unsafe delegate* unmanaged<int, void> _onDisconnected;
     private readonly unsafe delegate* unmanaged<int, void> _onOpened;
-    private int _disconnectNotified;
-
-    private static readonly TimeSpan ShutdownDrainTimeout = TimeSpan.FromMilliseconds(250);
     private readonly CancellationTokenSource _shutdownCts = new();
+    private int _disconnectNotified;
     private int _isDisposed;
     private int _isDisconnecting;
     private long _lastOutboundDiagnosticTimestamp;
-
-    private bool IsDisposedOrDisconnecting =>
-        Volatile.Read(ref this._isDisposed) != 0 || Volatile.Read(ref this._isDisconnecting) != 0;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ConnectionWrapper"/> class.
@@ -82,6 +79,9 @@ public sealed class ConnectionWrapper : IDisposable
     /// Gets the output pipe writer.
     /// </summary>
     internal PipeWriter Output => this._connection.Output;
+
+    private bool IsDisposedOrDisconnecting =>
+        Volatile.Read(ref this._isDisposed) != 0 || Volatile.Read(ref this._isDisconnecting) != 0;
 
     /// <summary>
     /// Starts connecting; the native side hears <c>onOpened</c>, or <c>onDisconnected</c> if it fails.

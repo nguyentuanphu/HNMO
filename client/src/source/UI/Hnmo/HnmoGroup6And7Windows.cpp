@@ -561,6 +561,9 @@ bool CHnmoVipWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
         !j.contains("accountKey") || !j["accountKey"].is_string() ||
         j["accountKey"].get<std::string>().size() > 10)
     {
+        if (requestId == m_NextRequestId || m_WaitingRequestIds.empty())
+            m_Busy = false;
+        SyncInteractiveState();
         return false;
     }
 

@@ -175,7 +175,10 @@ void ThemedDocuments::Reload()
     const bool anything = m_ModelCreated ||
                           std::any_of(m_Slots.begin(), m_Slots.end(), [](const Slot& slot) { return slot.document; });
     if (!anything)
+    {
+        Ensure();
         return;
+    }
 
     std::vector<bool> wasVisible;
     wasVisible.reserve(m_Slots.size());
