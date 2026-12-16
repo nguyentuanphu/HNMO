@@ -22,6 +22,7 @@ echo [--------------------]   0%%  Preparing the HNMO files (done once, a minute
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='SilentlyContinue'; $save = Join-Path (Get-Location) 'save'; Get-ChildItem -Recurse -File -Force | Where-Object { -not $_.FullName.StartsWith($save, [System.StringComparison]::OrdinalIgnoreCase) } | Unblock-File" >nul 2>nul
 :unblocked
 set "HNMO_UNBLOCKED=1"
+if exist "runtime\win-x64\dotnet.exe" set "DOTNET_ROOT=%~dp0runtime\win-x64"
 rem A problem at start (still in the zip, no game data) is shown in the window, which stays open.
 if not exist "web\HNMO.dll" if not exist "web\HNMO.exe" goto :window
 if not exist "Data\Monsters" if not exist "Data\packs" goto :window

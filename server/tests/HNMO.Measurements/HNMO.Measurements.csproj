@@ -34,5 +34,6 @@
     <ProjectReference Include="..\..\src\Persistence\EntityFramework\HNMO.Persistence.EntityFramework.csproj" />
     <ProjectReference Include="..\..\src\Persistence\Initialization\HNMO.Persistence.Initialization.csproj" />
     <ProjectReference Include="..\..\src\PlugIns\HNMO.PlugIns.csproj" />
+    <ProjectReference Include="..\..\src\PlugIns.RuntimeCompiler\HNMO.PlugIns.RuntimeCompiler.csproj" />
   </ItemGroup>
 </Project>

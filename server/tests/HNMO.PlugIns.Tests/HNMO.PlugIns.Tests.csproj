@@ -39,6 +39,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\GameLogic\HNMO.GameLogic.csproj" />
+    <ProjectReference Include="..\..\src\PlugIns.RuntimeCompiler\HNMO.PlugIns.RuntimeCompiler.csproj" />
     <ProjectReference Include="..\HNMO.Tests\HNMO.Tests.csproj" />
   </ItemGroup>
 

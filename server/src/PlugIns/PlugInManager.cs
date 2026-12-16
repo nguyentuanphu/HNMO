@@ -10,7 +10,6 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Nito.Disposables.Internals;
@@ -500,9 +499,8 @@ public class PlugInManager
             return generatedProxy;
         }
 
-        // Without a proxy which has been generated at compile time, we generate it now.
-        var proxyGenerator = new PlugInProxyTypeGenerator();
-        return proxyGenerator.GenerateProxy<TPlugInInterface>(this);
+        // Without a proxy which has been generated at compile time, generate a lightweight dynamic proxy.
+        return PlugInDynamicProxy.GenerateProxy<TPlugInInterface>(this);
     }
 
     private TPlugInClass CreatePlugInInstance<TPlugInClass>()

@@ -1259,16 +1259,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     private void StartServer()
     {
         var serverDirectory = this.Full(options.ServerPath);
-        var program = Path.Combine(serverDirectory, OperatingSystem.IsWindows() ? options.ServerProgram + ".exe" : options.ServerProgram);
         var (gameAddress, refreshSeconds) = this.CurrentGameAddress();
-        string[] arguments = ServerStartArguments.For(gameAddress);
-        if (!File.Exists(program) && File.Exists(Path.Combine(serverDirectory, options.ServerProgram + ".dll")))
-        {
-            // The folder for every system: the server is a portable .NET program, started with the same
-            // .NET runtime this web server runs on (the folder's runtime for this system).
-            arguments = [Path.Combine(serverDirectory, options.ServerProgram + ".dll"), .. arguments];
-            program = Environment.ProcessPath ?? "dotnet";
-        }
+        var (program, arguments, bundledRuntimeDir) = ResolveServerInvocation(serverDirectory, options.ServerProgram, gameAddress);
 
         var start = new ProcessStartInfo(program, arguments)
         {
@@ -1278,6 +1270,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             RedirectStandardError = true,
             CreateNoWindow = true,
         };
+        if (bundledRuntimeDir is not null)
+        {
+            start.Environment["DOTNET_ROOT"] = bundledRuntimeDir;
+        }
         start.Environment["ASPNETCORE_URLS"] = options.AdminUrl;
         start.Environment[HostSettingsStore.LauncherWebPortVariableName] = options.WebPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (this._databaseMaxConnections is { } maxConnections)
@@ -1555,16 +1551,66 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     private (string Program, string[] Arguments) ServerCommand(string? gameAddress)
     {
         var serverDirectory = this.Full(options.ServerPath);
-        var program = Path.Combine(serverDirectory, OperatingSystem.IsWindows() ? options.ServerProgram + ".exe" : options.ServerProgram);
+        var (program, arguments, _) = ResolveServerInvocation(serverDirectory, options.ServerProgram, gameAddress);
+        return (program, arguments);
+    }
+
+    internal static (string Program, string[] Arguments, string? BundledRuntimeDir) ResolveServerInvocation(
+        string serverDirectory,
+        string serverProgram,
+        string? gameAddress)
+    {
+        var dllPath = Path.Combine(serverDirectory, serverProgram + ".dll");
+        var apphostPath = Path.Combine(serverDirectory, OperatingSystem.IsWindows() ? serverProgram + ".exe" : serverProgram);
+        var bundledDotnet = FindBundledDotnet(serverDirectory);
         string[] arguments = ServerStartArguments.For(gameAddress);
-        if (!File.Exists(program) && File.Exists(Path.Combine(serverDirectory, options.ServerProgram + ".dll")))
+
+        if (bundledDotnet is not null && File.Exists(dllPath))
         {
-            // The folder for every system: the server is a portable .NET program, started with the same
-            // .NET runtime this web server runs on (the folder's runtime for this system).
-            return (Environment.ProcessPath ?? "dotnet", [Path.Combine(serverDirectory, options.ServerProgram + ".dll"), .. arguments]);
+            return (bundledDotnet, [dllPath, .. arguments], Path.GetDirectoryName(bundledDotnet));
         }
 
-        return (program, arguments);
+        if (!File.Exists(apphostPath) && File.Exists(dllPath))
+        {
+            // Portable package without a matching runtime/<rid> override: inherit the current .NET host.
+            return (Environment.ProcessPath ?? "dotnet", [dllPath, .. arguments], null);
+        }
+
+        return (apphostPath, arguments, bundledDotnet is null ? null : Path.GetDirectoryName(bundledDotnet));
+    }
+
+    private static string? FindBundledDotnet(string serverDirectory)
+    {
+        string rid;
+        if (OperatingSystem.IsWindows())
+        {
+            rid = "win-x64";
+        }
+        else if (OperatingSystem.IsLinux())
+        {
+            rid = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64
+                ? "linux-arm64"
+                : "linux-x64";
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            rid = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64
+                ? "osx-arm64"
+                : "osx-x64";
+        }
+        else
+        {
+            return null;
+        }
+
+        var exeName = OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet";
+        var rootCandidate = Path.GetFullPath(Path.Combine(serverDirectory, "..", "runtime", rid, exeName));
+        if (File.Exists(rootCandidate))
+        {
+            return rootCandidate;
+        }
+
+        return null;
     }
 
     internal static int ComputeSelfHealBackoffSeconds(int attempt) => attempt switch

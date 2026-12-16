@@ -102,7 +102,10 @@ case "$platform-$machine" in
   *) rid="" ;;
 esac
 if [ -f HNMO.dll ]; then
-  if [ -n "$rid" ] && [ -x "../runtime/$rid/dotnet" ]; then exec "../runtime/$rid/dotnet" HNMO.dll ${cli:+"$@"}; fi
+  if [ -n "$rid" ] && [ -x "../runtime/$rid/dotnet" ]; then
+    export DOTNET_ROOT="$(cd "../runtime/$rid" && pwd)"
+    exec "../runtime/$rid/dotnet" HNMO.dll ${cli:+"$@"}
+  fi
   if command -v dotnet >/dev/null; then exec dotnet HNMO.dll ${cli:+"$@"}; fi
   echo "No .NET runtime for $(uname -s) $(uname -m) in this folder (runtime/). Install .NET 10 (https://dot.net) and start again."
   exit 1

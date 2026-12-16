@@ -110,6 +110,10 @@ echo "Building HNMO for $RUNTIME into $OUT"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
+NET_MAJOR="$(sed -n 's#.*<TargetFramework>net\([0-9]*\)\..*#\1#p' "$WEB/bridge/HNMO.Web.csproj" | head -1)"
+ASPNET_VERSION="${HNMO_RUNTIME_VERSION:-$(dotnet --list-runtimes | awk -v major="$NET_MAJOR" '$1 == "Microsoft.AspNetCore.App" && index($2, major ".") == 1 {v=$2} END{print v}')}"
+if [ -z "$ASPNET_VERSION" ]; then echo "No .NET $NET_MAJOR runtime installed here (dotnet --list-runtimes)" >&2; exit 1; fi
+
 if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
   # One folder for every system: the server and the web server as portable .NET programs (built once),
   # and Microsoft's .NET runtime for each system next to them (runtime/<system>). The start files pick
@@ -125,13 +129,6 @@ if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
     -p:HnmoServerSource="$SERVER_SOURCE" -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
     -p:AllowedReferenceRelatedFileExtensions=.no-related-files
   rm -f "$OUT/server/HNMO.Startup" "$OUT/server/HNMO.Startup.exe" "$OUT/web/HNMO" "$OUT/web/HNMO.exe"
-  # Debug symbols and the code documentation (HNMO.*.xml) aren't needed to run.
-  find "$OUT/server" "$OUT/web" -maxdepth 1 \( -name "*.pdb" -o -name "HNMO.*.xml" \) -delete
-  # The newest installed runtime of the version HNMO is built for (net10.0 -> 10.x), not simply the
-  # newest one: a newer major version (11) doesn't run it.
-  NET_MAJOR="$(sed -n 's#.*<TargetFramework>net\([0-9]*\)\..*#\1#p' "$WEB/bridge/HNMO.Web.csproj" | head -1)"
-  ASPNET_VERSION="${HNMO_RUNTIME_VERSION:-$(dotnet --list-runtimes | awk -v major="$NET_MAJOR" '$1 == "Microsoft.AspNetCore.App" && index($2, major ".") == 1 {v=$2} END{print v}')}"
-  if [ -z "$ASPNET_VERSION" ]; then echo "No .NET $NET_MAJOR runtime installed here (dotnet --list-runtimes)" >&2; exit 1; fi
   if [ "$RUNTIME" = macos ]; then
     echo "Adding the .NET runtime $ASPNET_VERSION for macOS (osx-arm64, osx-x64)"
     runtime_rids=(osx-arm64 osx-x64)
@@ -139,32 +136,35 @@ if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
     echo "Adding the .NET runtime $ASPNET_VERSION for Windows, Linux and macOS"
     runtime_rids=(win-x64 linux-x64 linux-arm64 osx-arm64 osx-x64)
   fi
-  for rid in "${runtime_rids[@]}"; do
-    ext=$([ "$rid" = win-x64 ] && echo zip || echo tar.gz)
-    url="https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/$ASPNET_VERSION/aspnetcore-runtime-$ASPNET_VERSION-$rid.$ext"
-    mkdir -p "$OUT/runtime/$rid"
-    download_verified "$url" "$OUT/runtime/$rid.$ext"
-    if [ "$ext" = zip ]; then unzip -q "$OUT/runtime/$rid.$ext" -d "$OUT/runtime/$rid"; else tar -xzf "$OUT/runtime/$rid.$ext" -C "$OUT/runtime/$rid"; fi
-    rm -f "$OUT/runtime/$rid.$ext"
-    # The runtime's own licence texts stay with it (ThirdPartyNotices, LICENSE).
-  done
+  # Runtime archives are downloaded once below via runtime_rids.
 else
-  # The game server with loose HNMO.*.dll files on disk so Obfuscar can harden
-  # HNMO.GameLogic / HNMO.Startup / HNMO.Persistence before the integrity manifest signs them.
-  # Plugin discovery scans loaded assemblies in AppContext/AppDomain, so [PlugIn] and the admin
-  # panel continue to work cleanly. .pdb / .xml are dropped to keep the folder small.
-  dotnet publish "$SERVER_SOURCE/src/Startup/HNMO.Startup.csproj" -c Release -r "$RUNTIME" --self-contained \
+  # Per-OS archive: publish server/ and web/ framework-dependent with native apphosts
+  # (keeping package-signing / desktop launch compatibility) and bundle one shared runtime/<rid>/.
+  dotnet publish "$SERVER_SOURCE/src/Startup/HNMO.Startup.csproj" -c Release -r "$RUNTIME" --no-self-contained \
     -p:PublishSingleFile=false \
     -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
     -p:AllowedReferenceRelatedFileExtensions=.no-related-files \
     -o "$OUT/server" -v quiet
-  find "$OUT/server" -maxdepth 1 \( -name "*.pdb" -o -name "HNMO.*.xml" \) -delete
-  dotnet publish "$WEB/bridge/HNMO.Web.csproj" -c Release -r "$RUNTIME" --self-contained \
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+  dotnet publish "$WEB/bridge/HNMO.Web.csproj" -c Release -r "$RUNTIME" --no-self-contained \
+    -p:PublishSingleFile=false \
     -p:HnmoServerSource="$SERVER_SOURCE" -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
     -p:AllowedReferenceRelatedFileExtensions=.no-related-files -o "$OUT/web" -v quiet
-  find "$OUT/web" -maxdepth 1 \( -name "*.pdb" -o -name "*.xml" \) -delete
+  echo "Adding the shared .NET runtime $ASPNET_VERSION for $RUNTIME"
+  runtime_rids=("$RUNTIME")
 fi
+
+# Debug symbols, code documentation (HNMO.*.xml), crash dumpers and build configs aren't needed at runtime.
+find "$OUT/server" "$OUT/web" -maxdepth 1 \( -name "*.pdb" -o -name "HNMO.*.xml" -o -name "createdump" -o -name "createdump.exe" -o -name "tsconfig.json" \) -delete
+
+for rid in "${runtime_rids[@]}"; do
+  ext=$([ "$rid" = win-x64 ] && echo zip || echo tar.gz)
+  url="https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/$ASPNET_VERSION/aspnetcore-runtime-$ASPNET_VERSION-$rid.$ext"
+  mkdir -p "$OUT/runtime/$rid"
+  download_verified "$url" "$OUT/runtime/$rid.$ext"
+  if [ "$ext" = zip ]; then unzip -q "$OUT/runtime/$rid.$ext" -d "$OUT/runtime/$rid"; else tar -xzf "$OUT/runtime/$rid.$ext" -C "$OUT/runtime/$rid"; fi
+  rm -f "$OUT/runtime/$rid.$ext"
+  # The runtime's own licence texts stay with it (ThirdPartyNotices, LICENSE).
+done
 
 # Layer 3 hardening: obfuscate internal/private symbols in HNMO.GameLogic, HNMO.Startup and
 # HNMO.Persistence while excluding EF Core entities/models/migrations, Blazor components,
@@ -191,20 +191,14 @@ if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ]; then
   OBF_OUT="$OBF_WORK/out"
   mkdir -p "$OBF_OUT"
   SEARCH_XML="  <AssemblySearchPath path=\"$(to_native_path "$OUT/server")\" />"
-  if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
-    NET_BASE="$(dirname "$(dotnet --list-runtimes | awk -v major="$NET_MAJOR" '$1 == "Microsoft.NETCore.App" && index($2, major ".") == 1 {p=$NF; sub(/\[/,"",p); gsub(/\]/,"",p); dir=p} END{print dir}')" 2>/dev/null || true)"
-    # A portable server has no framework assemblies of its own: Obfuscar reads them from the newest installed .NET and
-    # ASP.NET Core runtimes of this major version, one of each (a machine with two .NET runtimes of the major version
-    # would otherwise give two .NET folders and no ASP.NET Core one).
-    for fwname in Microsoft.NETCore.App Microsoft.AspNetCore.App; do
-      fwline="$(dotnet --list-runtimes | awk -v name="$fwname" -v major="$NET_MAJOR" '$1 == name && index($2, major ".") == 1' | sort -V -k2,2 | tail -n 1)"
-      [ -n "$fwline" ] || { echo "ERROR: no $fwname $NET_MAJOR runtime for Obfuscar" >&2; exit 1; }
-      fwver="$(printf '%s' "$fwline" | awk '{print $2}')"
-      fwdir="$(printf '%s' "$fwline" | sed -n 's#.*\[\(.*\)\].*#\1#p')/$fwver"
-      [ -d "$fwdir" ] || { echo "ERROR: $fwdir not found for Obfuscar" >&2; exit 1; }
-      SEARCH_XML="$SEARCH_XML"$'\n'"  <AssemblySearchPath path=\"$(to_native_path "$fwdir")\" />"
-    done
-  fi
+  for fwname in Microsoft.NETCore.App Microsoft.AspNetCore.App; do
+    fwline="$(dotnet --list-runtimes | awk -v name="$fwname" -v major="$NET_MAJOR" '$1 == name && index($2, major ".") == 1' | sort -V -k2,2 | tail -n 1)"
+    [ -n "$fwline" ] || { echo "ERROR: no $fwname $NET_MAJOR runtime for Obfuscar" >&2; exit 1; }
+    fwver="$(printf '%s' "$fwline" | awk '{print $2}')"
+    fwdir="$(printf '%s' "$fwline" | sed -n 's#.*\[\(.*\)\].*#\1#p')/$fwver"
+    [ -d "$fwdir" ] || { echo "ERROR: $fwdir not found for Obfuscar" >&2; exit 1; }
+    SEARCH_XML="$SEARCH_XML"$'\n'"  <AssemblySearchPath path=\"$(to_native_path "$fwdir")\" />"
+  done
 
   IN_NATIVE="$(to_native_path "$OUT/server")"
   OUT_NATIVE="$(to_native_path "$OBF_OUT")"
@@ -495,6 +489,7 @@ mkdir -p "$OUT/launcher"
 cp "$WEB/tools/hnmo/launcher/hnmo-tray.ps1" "$WEB/tools/hnmo/launcher/start-hidden.vbs" "$OUT/launcher/"
 if [ "$RUNTIME" = "win-x64" ] || [ "$RUNTIME" = "portable" ]; then
   dotnet publish "$WEB/tray/HNMO.Tray.csproj" -c Release -r win-x64 --no-self-contained -o "$OUT/launcher/" -p:PublishSingleFile=false
+  rm -f "$OUT/launcher/"*.pdb
 fi
 # Windows reads batch files reliably only with Windows line endings (CRLF), whereas Unix/macOS scripts require LF.
 sed -i 's/\r*$/\r/' "$OUT/Start HNMO.bat" "$OUT/launcher/start-hidden.vbs" "$OUT/launcher/hnmo-tray.ps1"
@@ -556,7 +551,7 @@ python3 -c 'import json,sys; m=json.load(open(sys.argv[1],encoding="utf-8"))["bu
 echo ""
 echo "Package summary ($OUT):"
 printf '  %-16s %10s %10s\n' "Folder" "Files" "MB"
-for dir in Data Data_S9 server web postgres licenses; do
+for dir in Data Data_S9 server web runtime postgres licenses; do
   if [ -d "$OUT/$dir" ]; then
     fcount="$(find "$OUT/$dir" -type f | wc -l | tr -d ' ')"
     mb="$(du -sm "$OUT/$dir" | awk '{print $1}')"
