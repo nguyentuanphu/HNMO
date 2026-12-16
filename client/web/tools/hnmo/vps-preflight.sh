@@ -9,10 +9,11 @@ DOMAIN=""
 EXPECTED_IP=""
 PUBLIC_TCP_PORTS="80,443,44406,45901,45902,45903,45904,45905,45906,45980"
 PUBLIC_UDP_PORTS=""
-INTERNAL_TCP_PORTS="8080,8095,55432,54406,55901,55980"
+INTERNAL_TCP_PORTS="8080,8095,8096,8097,55432,54406,55901,55902,55903,55904,55905,55906,55980"
 INCLUDE_S9=0
 INCLUDE_ARENA=0
 ALLOW_BOUND_PORTS=0
+ALLOW_RUNNING_PG_PORT=0
 SKIP_FIREWALL=0
 PUBLIC_IP_OVERRIDE=""
 DNS_A_OVERRIDE=""
@@ -23,6 +24,7 @@ TLS_HOST=""
 TLS_PORT=443
 MIN_CERT_DAYS=14
 SKIP_TLS=0
+ALLOW_SELF_SIGNED_FOR_TESTS=0
 TARGET_PATH="."
 MIN_DISK_GIB=15
 BACKUP_DIR=""
@@ -45,6 +47,7 @@ Usage: vps-preflight.sh [options]
   --include-s9                     Add Season 9 ports (+100 offset)
   --include-arena                  Add Arena ports (+200 offset)
   --allow-bound-ports              Allow target ports to be listening (still fails non-loopback internal ports)
+  --allow-running-pg-port          Allow PostgreSQL port to listen on loopback when checking an existing DB
   --skip-firewall                  Skip firewall inspection (when cloud security group filters externally)
   --public-ip-override <ipv4>      Override public IP lookup (for isolated/disposable testing)
   --dns-a-override <csv>           Override DNS A record result (for testing)
@@ -55,6 +58,7 @@ Usage: vps-preflight.sh [options]
   --tls-port <port>                TLS port (default 443)
   --min-cert-days <days>           Minimum certificate validity remaining in days (default 14)
   --skip-tls                       Skip TLS certificate check
+  --allow-self-signed-for-tests    Allow untrusted/self-signed TLS chains (disposable test fixtures only)
   --target-path <dir>              Install/storage directory for disk check (default .)
   --min-disk-gib <gib>             Minimum free disk space in GiB (default 15)
   --backup-dir <dir>               Backup directory (default <target-path>/save/backups)
@@ -78,6 +82,7 @@ while [ "$#" -gt 0 ]; do
     --include-s9) INCLUDE_S9=1; shift ;;
     --include-arena) INCLUDE_ARENA=1; shift ;;
     --allow-bound-ports) ALLOW_BOUND_PORTS=1; shift ;;
+    --allow-running-pg-port) ALLOW_RUNNING_PG_PORT=1; shift ;;
     --skip-firewall) SKIP_FIREWALL=1; shift ;;
     --public-ip-override) PUBLIC_IP_OVERRIDE="${2:-}"; shift 2 ;;
     --dns-a-override) DNS_A_OVERRIDE="${2:-}"; shift 2 ;;
@@ -88,6 +93,7 @@ while [ "$#" -gt 0 ]; do
     --tls-port) TLS_PORT="${2:-}"; shift 2 ;;
     --min-cert-days) MIN_CERT_DAYS="${2:-}"; shift 2 ;;
     --skip-tls) SKIP_TLS=1; shift ;;
+    --allow-self-signed-for-tests) ALLOW_SELF_SIGNED_FOR_TESTS=1; shift ;;
     --target-path) TARGET_PATH="${2:-}"; shift 2 ;;
     --min-disk-gib) MIN_DISK_GIB="${2:-}"; shift 2 ;;
     --backup-dir) BACKUP_DIR="${2:-}"; shift 2 ;;
@@ -110,11 +116,19 @@ esac
 
 if [ "$INCLUDE_S9" -eq 1 ]; then
   PUBLIC_TCP_PORTS="${PUBLIC_TCP_PORTS},44506,46001,46002,46003,46004,46005,46006,46080"
-  INTERNAL_TCP_PORTS="${INTERNAL_TCP_PORTS},54506,56001,56080"
+  INTERNAL_TCP_PORTS="${INTERNAL_TCP_PORTS},54506,56001,56002,56003,56004,56005,56006,56080"
 fi
 if [ "$INCLUDE_ARENA" -eq 1 ]; then
   PUBLIC_TCP_PORTS="${PUBLIC_TCP_PORTS},44606,46101,46102,46103,46104,46105,46106,46180"
-  INTERNAL_TCP_PORTS="${INTERNAL_TCP_PORTS},54606,56101,56180"
+  INTERNAL_TCP_PORTS="${INTERNAL_TCP_PORTS},54606,56101,56102,56103,56104,56105,56106,56180"
+fi
+if ! [[ "$TLS_PORT" =~ ^[0-9]+$ ]] || [ "$TLS_PORT" -lt 1 ] || [ "$TLS_PORT" -gt 65535 ]; then
+  echo "Invalid --tls-port '$TLS_PORT': expected 1..65535." >&2
+  exit 2
+fi
+if ! [[ "$PG_PORT" =~ ^[0-9]+$ ]] || [ "$PG_PORT" -lt 1 ] || [ "$PG_PORT" -gt 65535 ]; then
+  echo "Invalid --pg-port '$PG_PORT': expected 1..65535." >&2
+  exit 2
 fi
 
 if [ -z "$BACKUP_DIR" ]; then
@@ -257,6 +271,11 @@ check_ports() {
     done <<< "$ss_udp"
   done < <(split_ports "$PUBLIC_UDP_PORTS")
 
+  local allow_loopback_pg=0
+  if [ "$ALLOW_RUNNING_PG_PORT" -eq 1 ] || { [ "$PG_MODE" != "skip" ] && is_loopback_host "$PG_HOST"; }; then
+    allow_loopback_pg=1
+  fi
+
   while IFS= read -r p; do
     [ -n "$p" ] || continue
     while IFS= read -r line; do
@@ -264,9 +283,11 @@ check_ports() {
       ep="$(awk '{print $4}' <<< "$line")"
       if [ "$(extract_port_from_endpoint "$ep")" = "$p" ]; then
         host="$(extract_host_from_endpoint "$ep")"
-        busy_int+=("tcp/${p}(${host})")
         if ! is_loopback_host "$host"; then
+          busy_int+=("tcp/${p}(${host})")
           exposed_int+=("tcp/${p}(${host})")
+        elif ! { [ "$allow_loopback_pg" -eq 1 ] && [ "$p" = "$PG_PORT" ]; }; then
+          busy_int+=("tcp/${p}(${host})")
         fi
       fi
     done <<< "$ss_tcp"
@@ -283,21 +304,56 @@ check_ports() {
 
 ufw_rule_matches_port() {
   local rule_target="$1" proto="$2" port="$3"
-  local tok tok_proto tok_port lo hi
+  local tok default_proto items sub sub_port sub_proto lo hi old_ifs
   for tok in $rule_target; do
-    if [[ "$tok" == */* ]]; then
-      tok_port="${tok%/*}"
-      tok_proto="${tok#*/}"
-      if [ "${tok_proto,,}" != "$proto" ]; then
+    default_proto=""
+    items="$tok"
+    if [[ "$tok" =~ ^(.*)/([A-Za-z]+)$ ]]; then
+      items="${BASH_REMATCH[1]}"
+      default_proto="${BASH_REMATCH[2]}"
+    fi
+    old_ifs="$IFS"
+    IFS=','
+    for sub in $items; do
+      IFS="$old_ifs"
+      [ -n "$sub" ] || continue
+      sub_proto="$default_proto"
+      sub_port="$sub"
+      if [[ "$sub" == */* ]]; then
+        sub_port="${sub%/*}"
+        sub_proto="${sub#*/}"
+      fi
+      if [ -n "$sub_proto" ] && [ "${sub_proto,,}" != "$proto" ]; then
         continue
       fi
-    else
-      tok_port="$tok"
-    fi
-    if [ "$tok_port" = "$port" ]; then
+      if [ "$sub_port" = "$port" ]; then
+        return 0
+      fi
+      if [[ "$sub_port" =~ ^([0-9]+):([0-9]+)$ ]] || [[ "$sub_port" =~ ^([0-9]+)-([0-9]+)$ ]]; then
+        lo="${BASH_REMATCH[1]}"
+        hi="${BASH_REMATCH[2]}"
+        if [ "$port" -ge "$lo" ] && [ "$port" -le "$hi" ]; then
+          return 0
+        fi
+      fi
+    done
+    IFS="$old_ifs"
+  done
+  return 1
+}
+
+ipt_port_matches_spec() {
+  local spec="$1" port="$2"
+  local item lo hi old_ifs
+  old_ifs="$IFS"
+  IFS=','
+  for item in $spec; do
+    IFS="$old_ifs"
+    [ -n "$item" ] || continue
+    if [ "$item" = "$port" ]; then
       return 0
     fi
-    if [[ "$tok_port" =~ ^([0-9]+):([0-9]+)$ ]] || [[ "$tok_port" =~ ^([0-9]+)-([0-9]+)$ ]]; then
+    if [[ "$item" =~ ^([0-9]+):([0-9]+)$ ]] || [[ "$item" =~ ^([0-9]+)-([0-9]+)$ ]]; then
       lo="${BASH_REMATCH[1]}"
       hi="${BASH_REMATCH[2]}"
       if [ "$port" -ge "$lo" ] && [ "$port" -le "$hi" ]; then
@@ -305,10 +361,67 @@ ufw_rule_matches_port() {
       fi
     fi
   done
+  IFS="$old_ifs"
   return 1
 }
 
-# 2. Firewall check (UFW / iptables)
+ipt_rule_matches_port() {
+  local rule="$1" proto="$2" port="$3"
+  local rule_proto=""
+  if [[ "$rule" =~ [[:space:]]-p[[:space:]]+([^[:space:]]+) ]]; then
+    rule_proto="${BASH_REMATCH[1],,}"
+    if [ "$rule_proto" != "all" ] && [ "$rule_proto" != "$proto" ]; then
+      return 1
+    fi
+  fi
+  if [[ "$rule" =~ [[:space:]]--(dports|destination-ports)[[:space:]]+([^[:space:]]+) ]]; then
+    ipt_port_matches_spec "${BASH_REMATCH[2]}" "$port"
+    return $?
+  fi
+  if [[ "$rule" =~ [[:space:]]--dport[[:space:]]+([^[:space:]]+) ]]; then
+    ipt_port_matches_spec "${BASH_REMATCH[1]}" "$port"
+    return $?
+  fi
+  return 0
+}
+
+ipt_rule_is_loopback_only() {
+  local rule="$1"
+  if [[ "$rule" =~ [[:space:]]-i[[:space:]]+lo([[:space:]]|$) ]]; then
+    return 0
+  fi
+  if [[ "$rule" =~ [[:space:]]-s[[:space:]]+(127\.0\.0\.0/8|127\.0\.0\.1(/32)?|::1(/128)?)([[:space:]]|$) ]]; then
+    return 0
+  fi
+  return 1
+}
+
+ipt_rule_is_established_only() {
+  local rule="$1"
+  local states
+  if [[ "$rule" =~ --(ct)?state[[:space:]]+([^[:space:]]+) ]]; then
+    states="${BASH_REMATCH[2]^^}"
+    if [[ "$states" == *ESTABLISHED* || "$states" == *RELATED* ]] && [[ "$states" != *NEW* ]]; then
+      return 0
+    fi
+  fi
+  return 1
+}
+
+ipt_rule_is_unconditional_drop() {
+  local rule="$1"
+  local target=""
+  if [[ "$rule" =~ [[:space:]]-j[[:space:]]+(DROP|REJECT)([[:space:]]|$) ]]; then
+    target="${BASH_REMATCH[1]}"
+  fi
+  [ -n "$target" ] || return 1
+  if [[ "$rule" =~ [[:space:]]-(p|s|d|i|o|m)[[:space:]] ]] || [[ "$rule" =~ --dports? ]]; then
+    return 1
+  fi
+  return 0
+}
+
+# 2. Firewall check (UFW / iptables / nft)
 check_firewall() {
   if [ "$SKIP_FIREWALL" -eq 1 ]; then
     add_result "firewall" "SKIP" "Skipped by --skip-firewall (ensure cloud security group enforces inbound rules)."
@@ -327,25 +440,54 @@ check_firewall() {
       return
     fi
 
-    local allow_lines deny_lines missing=() denied=() exposed=() p line from_col to_col
-    allow_lines="$(printf '%s\n' "$ufw_out" | grep -E '\bALLOW\b' || true)"
-    deny_lines="$(printf '%s\n' "$ufw_out" | grep -E '\b(DENY|REJECT)\b' || true)"
+    local allow_records=() deny_records=()
+    local line rule_to rule_verb rule_dir rule_from is_v6 is_pub_from
+    while IFS= read -r line; do
+      [ -n "$line" ] || continue
+      if [[ "$line" =~ ^(.+)[[:space:]]+(ALLOW|LIMIT|DENY|REJECT)([[:space:]]+(IN|OUT|FWD))?[[:space:]]+(.+)$ ]]; then
+        rule_to="${BASH_REMATCH[1]}"
+        rule_verb="${BASH_REMATCH[2]}"
+        rule_dir="${BASH_REMATCH[4]}"
+        rule_from="${BASH_REMATCH[5]}"
+        # Ignore outbound / forwarded rules (e.g. ALLOW OUT, DENY FWD).
+        if [ -n "$rule_dir" ] && [ "$rule_dir" != "IN" ]; then
+          continue
+        fi
+        is_v6=0
+        if [[ "$rule_to" =~ \(v6\)[[:space:]]*$ ]] || [[ "$rule_from" =~ \(v6\)[[:space:]]*$ ]]; then
+          is_v6=1
+        fi
+        rule_to="$(printf '%s' "$rule_to" | sed -E 's/[[:space:]]+$//' | sed -E 's/[[:space:]]*\(v6\)[[:space:]]*$//' | sed -E 's/[[:space:]]+$//')"
+        rule_from="$(printf '%s' "$rule_from" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+        is_pub_from=0
+        if printf '%s' "$rule_from" | grep -qiE '(^|[[:space:]])(Anywhere|0\.0\.0\.0/0|::/0)([[:space:]]|$|\()'; then
+          is_pub_from=1
+        fi
+        if [ "$rule_verb" = "ALLOW" ] || [ "$rule_verb" = "LIMIT" ]; then
+          allow_records+=("${rule_to}|${is_v6}|${is_pub_from}")
+        else
+          deny_records+=("${rule_to}|${is_v6}|${is_pub_from}")
+        fi
+      fi
+    done <<< "$ufw_out"
 
+    local missing=() denied=() exposed=() p rec rec_to rec_v6 rec_pub
     check_ufw_pub() {
       local proto="$1" port="$2" allowed=0 blocked=0
-      while IFS= read -r line; do
-        [ -n "$line" ] || continue
-        to_col="$(awk '{print $1}' <<< "$line")"
-        if ufw_rule_matches_port "$to_col" "$proto" "$port"; then allowed=1; break; fi
-      done <<< "$allow_lines"
-      while IFS= read -r line; do
-        [ -n "$line" ] || continue
-        to_col="$(awk '{print $1}' <<< "$line")"
-        from_col="${line#*ALLOW}"
-        if ufw_rule_matches_port "$to_col" "$proto" "$port" && printf '%s' "$line" | grep -qiE 'Anywhere|0\.0\.0\.0/0'; then
-          blocked=1; break
+      for rec in "${allow_records[@]}"; do
+        IFS='|' read -r rec_to rec_v6 rec_pub <<< "$rec"
+        if [ "$rec_v6" -eq 0 ] && [ "$rec_pub" -eq 1 ] && ufw_rule_matches_port "$rec_to" "$proto" "$port"; then
+          allowed=1
+          break
         fi
-      done <<< "$deny_lines"
+      done
+      for rec in "${deny_records[@]}"; do
+        IFS='|' read -r rec_to rec_v6 rec_pub <<< "$rec"
+        if [ "$rec_v6" -eq 0 ] && [ "$rec_pub" -eq 1 ] && ufw_rule_matches_port "$rec_to" "$proto" "$port"; then
+          blocked=1
+          break
+        fi
+      done
       if [ "$blocked" -eq 1 ]; then
         denied+=("${proto}/${port}")
       fi
@@ -364,13 +506,13 @@ check_firewall() {
     done < <(split_ports "$PUBLIC_UDP_PORTS")
     while IFS= read -r p; do
       [ -n "$p" ] || continue
-      while IFS= read -r line; do
-        [ -n "$line" ] || continue
-        to_col="$(awk '{print $1}' <<< "$line")"
-        if ufw_rule_matches_port "$to_col" "tcp" "$p" && printf '%s' "$line" | grep -qiE 'Anywhere|0\.0\.0\.0/0'; then
+      for rec in "${allow_records[@]}"; do
+        IFS='|' read -r rec_to rec_v6 rec_pub <<< "$rec"
+        if [ "$rec_pub" -eq 1 ] && ufw_rule_matches_port "$rec_to" "tcp" "$p"; then
           exposed+=("tcp/${p}")
+          break
         fi
-      done <<< "$allow_lines"
+      done
     done < <(split_ports "$INTERNAL_TCP_PORTS")
 
     if [ "${#missing[@]}" -gt 0 ] || [ "${#denied[@]}" -gt 0 ] || [ "${#exposed[@]}" -gt 0 ]; then
@@ -385,14 +527,125 @@ check_firewall() {
     local ipt rc=0
     ipt="$(iptables -S INPUT 2>&1)" || rc=$?
     if [ "$rc" -ne 0 ]; then
-      add_result "firewall" "FAIL" "Cannot read iptables rules (run as root or pass --skip-firewall): $ipt"
+      add_result "firewall" "FAIL" "Cannot read iptables rules (run as root/sudo or pass --skip-firewall): $ipt"
       return
     fi
-    add_result "firewall" "PASS" "iptables INPUT rules inspected"
+
+    local policy="" has_catchall_drop=0 ipt_rules=() line
+    while IFS= read -r line; do
+      [ -n "$line" ] || continue
+      if [[ "$line" =~ ^-P[[:space:]]+INPUT[[:space:]]+([A-Za-z]+) ]]; then
+        policy="${BASH_REMATCH[1]^^}"
+      elif [[ "$line" =~ ^-A[[:space:]]+INPUT[[:space:]]+ ]]; then
+        ipt_rules+=("$line")
+        if ipt_rule_is_unconditional_drop "$line"; then
+          has_catchall_drop=1
+        fi
+      fi
+    done <<< "$ipt"
+
+    if [ "$policy" != "DROP" ] && [ "$policy" != "REJECT" ] && [ "$has_catchall_drop" -eq 0 ]; then
+      add_result "firewall" "FAIL" "iptables INPUT default policy is '${policy:-unknown}' without a catch-all DROP/REJECT rule (ports remain exposed)."
+      return
+    fi
+
+    local missing=() denied=() exposed=() p rule target src_restricted
+    check_ipt_pub() {
+      local proto="$1" port="$2" allowed=0 blocked=0
+      for rule in "${ipt_rules[@]}"; do
+        if ipt_rule_is_unconditional_drop "$rule"; then
+          break
+        fi
+        ipt_rule_is_established_only "$rule" && continue
+        ipt_rule_is_loopback_only "$rule" && continue
+        src_restricted=0
+        if [[ "$rule" =~ [[:space:]]-s[[:space:]]+([^[:space:]]+) ]] && [ "${BASH_REMATCH[1]}" != "0.0.0.0/0" ]; then
+          src_restricted=1
+        fi
+        [ "$src_restricted" -eq 0 ] || continue
+        if [[ "$rule" =~ [[:space:]]-j[[:space:]]+(ACCEPT|DROP|REJECT)([[:space:]]|$) ]]; then
+          target="${BASH_REMATCH[1]}"
+          if ipt_rule_matches_port "$rule" "$proto" "$port"; then
+            if [ "$target" = "ACCEPT" ]; then
+              allowed=1
+            else
+              blocked=1
+            fi
+            break
+          fi
+        fi
+      done
+      if [ "$blocked" -eq 1 ]; then
+        denied+=("${proto}/${port}")
+      elif [ "$allowed" -eq 0 ]; then
+        missing+=("${proto}/${port}")
+      fi
+    }
+
+    while IFS= read -r p; do
+      [ -n "$p" ] || continue
+      check_ipt_pub "tcp" "$p"
+    done < <(split_ports "$PUBLIC_TCP_PORTS")
+    while IFS= read -r p; do
+      [ -n "$p" ] || continue
+      check_ipt_pub "udp" "$p"
+    done < <(split_ports "$PUBLIC_UDP_PORTS")
+    while IFS= read -r p; do
+      [ -n "$p" ] || continue
+      for rule in "${ipt_rules[@]}"; do
+        if ipt_rule_is_unconditional_drop "$rule"; then
+          break
+        fi
+        ipt_rule_is_established_only "$rule" && continue
+        ipt_rule_is_loopback_only "$rule" && continue
+        if [[ "$rule" =~ [[:space:]]-j[[:space:]]+(DROP|REJECT)([[:space:]]|$) ]]; then
+          if [ ! -z "$rule" ] && ipt_rule_matches_port "$rule" "tcp" "$p"; then
+            break
+          fi
+        elif [[ "$rule" =~ [[:space:]]-j[[:space:]]+ACCEPT([[:space:]]|$) ]]; then
+          if [[ "$rule" =~ [[:space:]]-s[[:space:]]+([^[:space:]]+) ]] && [ "${BASH_REMATCH[1]}" != "0.0.0.0/0" ]; then
+            continue
+          fi
+          if ipt_rule_matches_port "$rule" "tcp" "$p"; then
+            exposed+=("tcp/${p}")
+            break
+          fi
+        fi
+      done
+    done < <(split_ports "$INTERNAL_TCP_PORTS")
+
+    if [ "${#missing[@]}" -gt 0 ] || [ "${#denied[@]}" -gt 0 ] || [ "${#exposed[@]}" -gt 0 ]; then
+      add_result "firewall" "FAIL" "iptables INPUT check failed (missing=${missing[*]:-none} denied=${denied[*]:-none} internal_exposed=${exposed[*]:-none})"
+    else
+      add_result "firewall" "PASS" "iptables INPUT active (policy=${policy:-$has_catchall_drop}); required public ports accepted and internal ports protected"
+    fi
     return
   fi
 
-  add_result "firewall" "FAIL" "No supported firewall CLI (ufw/iptables) found; install/enable ufw or pass --skip-firewall if cloud firewall applies."
+  if command -v nft >/dev/null 2>&1; then
+    local nft_out rc=0 input_block
+    nft_out="$(nft list ruleset 2>&1)" || rc=$?
+    if [ "$rc" -ne 0 ]; then
+      add_result "firewall" "FAIL" "Cannot read nftables ruleset (run as root/sudo or pass --skip-firewall): $nft_out"
+      return
+    fi
+    input_block="$(printf '%s\n' "$nft_out" | awk '
+      /hook[[:space:]]+input/{in_input=1; depth=1; print; next}
+      in_input{
+        print
+        if ($0 ~ /\{/) depth++
+        if ($0 ~ /\}/) { depth--; if (depth <= 0) exit }
+      }
+    ')"
+    if [ -z "$input_block" ] || ! printf '%s' "$input_block" | grep -qE 'policy[[:space:]]+(drop|reject)'; then
+      add_result "firewall" "FAIL" "nftables input hook chain does not enforce default policy drop/reject (pass --skip-firewall only if cloud firewall filters externally)."
+      return
+    fi
+    add_result "firewall" "PASS" "nftables input hook chain enforces default drop/reject policy"
+    return
+  fi
+
+  add_result "firewall" "FAIL" "No supported firewall CLI (ufw/iptables/nft) found; install/enable ufw or pass --skip-firewall if cloud firewall applies."
 }
 
 # 3. Public IPv4 + DNS A/no-AAAA check
@@ -519,9 +772,20 @@ check_tls_cert() {
     fi
     local sni_host="${DOMAIN:-$dial_host}"
     pem_tmp="$(mktemp)"
-    local s_client_out
-    s_client_out="$(printf '' | timeout 5 openssl s_client -connect "${dial_host}:${TLS_PORT}" -servername "$sni_host" 2>/dev/null || true)"
+    local verify_args=(-verify_return_error)
+    if [ "$ALLOW_SELF_SIGNED_FOR_TESTS" -eq 1 ]; then
+      verify_args=()
+    fi
+    local s_client_out s_client_rc=0
+    s_client_out="$(printf '' | timeout 5 openssl s_client "${verify_args[@]}" -connect "${dial_host}:${TLS_PORT}" -servername "$sni_host" 2>&1)" || s_client_rc=$?
     printf '%s\n' "$s_client_out" | awk '/-----BEGIN CERTIFICATE-----/,/-----END CERTIFICATE-----/{print}' > "$pem_tmp"
+    if [ "$ALLOW_SELF_SIGNED_FOR_TESTS" -eq 0 ] && [ "$s_client_rc" -ne 0 ]; then
+      local verify_msg
+      verify_msg="$(printf '%s\n' "$s_client_out" | grep -E 'Verify return code:|verify error:' | tail -n 1 || true)"
+      rm -f "$pem_tmp"
+      add_result "tls-cert" "FAIL" "TLS trust chain verification failed for ${dial_host}:${TLS_PORT} (${verify_msg:-exit=${s_client_rc}})."
+      return
+    fi
     if [ ! -s "$pem_tmp" ]; then
       rm -f "$pem_tmp"
       add_result "tls-cert" "FAIL" "Failed to retrieve TLS certificate from ${dial_host}:${TLS_PORT}."
@@ -618,23 +882,23 @@ check_backup() {
     return
   fi
 
-  local now_epoch max_age_sec latest_file="" latest_size=0 f mtime size
+  local now_epoch max_age_sec latest_file="" latest_size=0 latest_mtime=-1 f mtime size
   now_epoch="$(date -u +%s)"
   max_age_sec=$(( BACKUP_MAX_AGE_HOURS * 3600 ))
-  for f in "$BACKUP_DIR"/*.zip "$BACKUP_DIR"/*.sql "$BACKUP_DIR"/*.dump "$BACKUP_DIR"/*.bak "$BACKUP_DIR"/*.tar.gz "$BACKUP_DIR"/*.tgz; do
+  for f in "$BACKUP_DIR"/*.zip "$BACKUP_DIR"/*.sql "$BACKUP_DIR"/*.dump "$BACKUP_DIR"/*.bak "$BACKUP_DIR"/*.tar.gz "$BACKUP_DIR"/*.tgz "$BACKUP_DIR"/*.gz; do
     [ -f "$f" ] || continue
     size="$(wc -c < "$f" | tr -d ' ')"
     [ "$size" -gt 0 ] || continue
     mtime="$(stat -c %Y "$f" 2>/dev/null || date -u -r "$f" +%s 2>/dev/null || echo 0)"
-    if [ $(( now_epoch - mtime )) -le "$max_age_sec" ]; then
+    if [ $(( now_epoch - mtime )) -le "$max_age_sec" ] && [ "$mtime" -gt "$latest_mtime" ]; then
+      latest_mtime="$mtime"
       latest_file="$(basename "$f")"
       latest_size="$size"
-      break
     fi
   done
 
   if [ -z "$latest_file" ]; then
-    add_result "backup" "FAIL" "No non-empty pre-deploy backup (.zip/.sql/.dump/.bak/.tar.gz/.tgz) newer than ${BACKUP_MAX_AGE_HOURS}h in '$BACKUP_DIR'."
+    add_result "backup" "FAIL" "No non-empty pre-deploy backup (.zip/.sql/.dump/.bak/.tar.gz/.tgz/.gz) newer than ${BACKUP_MAX_AGE_HOURS}h in '$BACKUP_DIR'."
   else
     add_result "backup" "PASS" "Backup directory writable; latest pre-deploy backup '$latest_file' (${latest_size} bytes)"
   fi

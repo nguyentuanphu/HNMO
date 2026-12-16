@@ -2,15 +2,17 @@
 # Checks TCP/UDP port availability or bindings, Windows Firewall rules, strict public IPv4 + DNS A/no-AAAA,
 # TLS certificate expiry and hostname match, free disk space, backup writability/recency, and PostgreSQL.
 # Exits 0 only when all required checks pass; exits 1 on check failure; exits 2 on invalid arguments.
+[CmdletBinding(PositionalBinding = $false)]
 param(
   [string] $Domain = '',
   [string] $ExpectedPublicIp = '',
   [string[]] $PublicTcpPorts = @('80', '443', '44406', '45901', '45902', '45903', '45904', '45905', '45906', '45980'),
   [string[]] $PublicUdpPorts = @(),
-  [string[]] $InternalTcpPorts = @('8080', '8095', '55432', '54406', '55901', '55980'),
+  [string[]] $InternalTcpPorts = @('8080', '8095', '8096', '8097', '55432', '54406', '55901', '55902', '55903', '55904', '55905', '55906', '55980'),
   [switch] $IncludeSeasonNinePorts,
   [switch] $IncludeArenaPorts,
   [switch] $AllowBoundPorts,
+  [switch] $AllowRunningPostgresPort,
   [string] $FirewallRulesJson = '',
   [switch] $SkipFirewallCheck,
   [string] $PublicIpOverride = '',
@@ -22,6 +24,7 @@ param(
   [int] $TlsPort = 443,
   [int] $MinCertDays = 14,
   [switch] $SkipTlsCheck,
+  [switch] $AllowSelfSignedForTests,
   [string] $TargetPath = (Get-Location).Path,
   [double] $MinDiskGiB = 15,
   [string] $BackupDir = '',
@@ -200,24 +203,32 @@ try {
   [int[]] $resolvedPublicUdpPorts = ConvertTo-PortArray $PublicUdpPorts
   [int[]] $resolvedInternalTcpPorts = ConvertTo-PortArray $InternalTcpPorts
 } catch {
-  Write-Error $_.Exception.Message
+  [Console]::Error.WriteLine($_.Exception.Message)
   exit 2
 }
 
 if ($IncludeSeasonNinePorts) {
   $resolvedPublicTcpPorts += @(44506, 46001, 46002, 46003, 46004, 46005, 46006, 46080)
-  $resolvedInternalTcpPorts += @(54506, 56001, 56080)
+  $resolvedInternalTcpPorts += @(54506, 56001, 56002, 56003, 56004, 56005, 56006, 56080)
 }
 if ($IncludeArenaPorts) {
   $resolvedPublicTcpPorts += @(44606, 46101, 46102, 46103, 46104, 46105, 46106, 46180)
-  $resolvedInternalTcpPorts += @(54606, 56101, 56180)
+  $resolvedInternalTcpPorts += @(54606, 56101, 56102, 56103, 56104, 56105, 56106, 56180)
 }
 [int[]] $PublicTcpPorts = @($resolvedPublicTcpPorts | Select-Object -Unique)
 [int[]] $PublicUdpPorts = @($resolvedPublicUdpPorts | Select-Object -Unique)
 [int[]] $InternalTcpPorts = @($resolvedInternalTcpPorts | Select-Object -Unique)
 
 if (-not [string]::IsNullOrWhiteSpace($ExpectedPublicIp) -and -not (Test-StrictIPv4 $ExpectedPublicIp)) {
-  Write-Error "Invalid ExpectedPublicIp '$ExpectedPublicIp': expected strict IPv4 literal."
+  [Console]::Error.WriteLine("Invalid ExpectedPublicIp '$ExpectedPublicIp': expected strict IPv4 literal.")
+  exit 2
+}
+if ($TlsPort -lt 1 -or $TlsPort -gt 65535) {
+  [Console]::Error.WriteLine("Invalid TlsPort '$TlsPort': expected 1..65535.")
+  exit 2
+}
+if ($PostgresPort -lt 1 -or $PostgresPort -gt 65535) {
+  [Console]::Error.WriteLine("Invalid PostgresPort '$PostgresPort': expected 1..65535.")
   exit 2
 }
 
@@ -249,15 +260,21 @@ try {
     }
   }
 
+  $allowLoopbackPg = $AllowRunningPostgresPort -or (
+    $PostgresCheckMode -ne 'Skip' -and
+    ($PostgresHost -eq '127.0.0.1' -or $PostgresHost -eq 'localhost' -or $PostgresHost -eq '::1')
+  )
   $exposedInternalTcp = @()
   $busyInternalTcp = @()
   foreach ($port in $InternalTcpPorts) {
     $hits = @($tcpListeners | Where-Object { $_.Port -eq $port })
     foreach ($hit in $hits) {
       $addr = $hit.Address.ToString()
-      $busyInternalTcp += ("{0}({1})" -f $port, $addr)
       if (-not [System.Net.IPAddress]::IsLoopback($hit.Address)) {
+        $busyInternalTcp += ("{0}({1})" -f $port, $addr)
         $exposedInternalTcp += ("{0}({1})" -f $port, $addr)
+      } elseif (-not ($allowLoopbackPg -and $port -eq $PostgresPort)) {
+        $busyInternalTcp += ("{0}({1})" -f $port, $addr)
       }
     }
   }
@@ -310,12 +327,14 @@ if ($SkipFirewallCheck) {
       } else {
         $netRules = @(Get-NetFirewallRule -Enabled True -Direction Inbound -ErrorAction Stop)
         $portFilters = @{}
-        foreach ($pf in (Get-NetFirewallPortFilter -AssociatedNetFirewallRule $netRules -ErrorAction Stop)) {
-          $portFilters[$pf.InstanceID] = $pf
-        }
         $addrFilters = @{}
-        foreach ($af in (Get-NetFirewallAddressFilter -AssociatedNetFirewallRule $netRules -ErrorAction Stop)) {
-          $addrFilters[$af.InstanceID] = $af
+        if ($netRules.Count -gt 0) {
+          foreach ($pf in @($netRules | Get-NetFirewallPortFilter -ErrorAction Stop)) {
+            $portFilters[$pf.InstanceID] = $pf
+          }
+          foreach ($af in @($netRules | Get-NetFirewallAddressFilter -ErrorAction Stop)) {
+            $addrFilters[$af.InstanceID] = $af
+          }
         }
         foreach ($r in $netRules) {
           $pf = $portFilters[$r.InstanceID]
@@ -488,9 +507,28 @@ if ($SkipTlsCheck) {
         throw ("Timed out connecting to {0}:{1} for TLS check." -f $connectHost, $TlsPort)
       }
       $tcpClient.EndConnect($ar)
-      $callback = [System.Net.Security.RemoteCertificateValidationCallback]{ param($sender, $certificate, $chain, $errors) return $true }
+      $tlsValidationState = @{ Detail = ''; AllowSelfSigned = [bool]$AllowSelfSignedForTests }
+      $callback = [System.Net.Security.RemoteCertificateValidationCallback]({
+        param($sender, $certificate, $chain, $errors)
+        if ($errors -eq [System.Net.Security.SslPolicyErrors]::None) {
+          return $true
+        }
+        $statusText = ''
+        if ($chain -and $chain.ChainStatus) {
+          $statusText = (@($chain.ChainStatus | ForEach-Object { $_.Status.ToString() }) | Select-Object -Unique) -join ','
+        }
+        $tlsValidationState.Detail = if ([string]::IsNullOrWhiteSpace($statusText)) { $errors.ToString() } else { "{0} ({1})" -f $errors, $statusText }
+        return $tlsValidationState.AllowSelfSigned
+      }.GetNewClosure())
       $sslStream = [System.Net.Security.SslStream]::new($tcpClient.GetStream(), $false, $callback)
-      $sslStream.AuthenticateAsClient($sniName)
+      try {
+        $sslStream.AuthenticateAsClient($sniName)
+      } catch {
+        if (-not [string]::IsNullOrWhiteSpace($tlsValidationState.Detail)) {
+          throw ("TLS trust validation failed for {0}:{1}: {2}" -f $connectHost, $TlsPort, $tlsValidationState.Detail)
+        }
+        throw
+      }
       $certObj = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($sslStream.RemoteCertificate)
     }
 
@@ -574,7 +612,7 @@ try {
     } | Sort-Object LastWriteTimeUtc -Descending)
 
     if ($backups.Count -eq 0) {
-      throw ("No non-empty pre-deploy backup (.zip/.sql/.dump/.bak/.gz) newer than {0}h found in '{1}'." -f $BackupMaxAgeHours, $BackupDir)
+      throw ("No non-empty pre-deploy backup (.zip/.sql/.dump/.bak/.tar.gz/.tgz/.gz) newer than {0}h found in '{1}'." -f $BackupMaxAgeHours, $BackupDir)
     }
 
     $latest = $backups[0]
