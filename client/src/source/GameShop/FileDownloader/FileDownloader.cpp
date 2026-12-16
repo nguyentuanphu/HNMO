@@ -14,6 +14,18 @@
 #include <thread>
 #include <future>
 #include <filesystem>
+#include <mutex>
+
+namespace
+{
+void EnsureCurlGlobalInit()
+{
+    static std::once_flag onceFlag;
+    std::call_once(onceFlag, [] { curl_global_init(CURL_GLOBAL_DEFAULT); });
+}
+
+constexpr curl_off_t kMaxDownloadFileBytes = 256LL * 1024LL * 1024LL; // 256 MB cap
+} // namespace
 
 FileDownloader::FileDownloader(IDownloaderStateEvent* pStateEvent, DownloadServerInfo* pServerInfo,
                                DownloadFileInfo* pFileInfo)
@@ -33,7 +45,7 @@ FileDownloader::~FileDownloader()
 
 void FileDownloader::Break()
 {
-    this->m_bBreak = true;
+    this->m_bBreak.store(true, std::memory_order_release);
 }
 
 size_t FileDownloader::CurlWriteCallback(void* ptr, size_t size, size_t nmemb, void* userdata)
@@ -49,7 +61,7 @@ int FileDownloader::CurlProgressCallback(void* clientp, curl_off_t dltotal, curl
 {
     auto* downloader = static_cast<FileDownloader*>(clientp);
 
-    if (downloader->m_bBreak)
+    if (downloader->m_bBreak.load(std::memory_order_acquire))
         return 1; // Abort transfer
 
     if (dlnow > 0)
@@ -60,7 +72,7 @@ int FileDownloader::CurlProgressCallback(void* clientp, curl_off_t dltotal, curl
 
 WZResult FileDownloader::DownloadFile()
 {
-    this->m_bBreak = false;
+    this->m_bBreak.store(false, std::memory_order_release);
     this->m_nFileLength = 0;
     this->Release();
 
@@ -71,12 +83,14 @@ WZResult FileDownloader::DownloadFile()
 
     // Create local directory structure
     wchar_t* localPath = this->m_pFileInfo->GetLocalFilePath();
+    const std::filesystem::path targetPath(localPath);
+    const std::filesystem::path tempPath = std::filesystem::path(localPath).concat(L".tmp");
 
     if (!this->m_pServerInfo->IsOverWrite())
     {
         // Check if file already exists
         std::error_code ec;
-        if (std::filesystem::exists(std::filesystem::path(localPath), ec))
+        if (std::filesystem::exists(targetPath, ec))
         {
             this->m_Result.SetResult(DL_LOCALFILE_EXISTS, 0,
                                      L"[FileDownloader::DownloadFile] Fail : Local File Exists, FileName = %ls",
@@ -88,21 +102,10 @@ WZResult FileDownloader::DownloadFile()
     // Create parent directories
     Path::CreateDirectorys(localPath, true);
 
-    // Remove read-only attribute if needed
+    // Write to a staging .tmp file so failed/aborted downloads never corrupt existing cached files.
     std::error_code ec;
-    auto perms = std::filesystem::status(std::filesystem::path(localPath), ec).permissions();
-    if (!ec && (perms & std::filesystem::perms::owner_write) == std::filesystem::perms::none)
-    {
-        std::filesystem::permissions(std::filesystem::path(localPath), std::filesystem::perms::owner_write,
-                                     std::filesystem::perm_options::add, ec);
-    }
-
-    // Convert local path to narrow string for ofstream
-    char narrowLocalPath[MAX_PATH * 4] = {0};
-    wcstombs(narrowLocalPath, localPath, sizeof(narrowLocalPath) - 1);
-
-    // Open local file for writing
-    this->m_LocalFile.open(narrowLocalPath, std::ios::binary | std::ios::trunc);
+    std::filesystem::remove(tempPath, ec);
+    this->m_LocalFile.open(tempPath, std::ios::binary | std::ios::trunc);
     if (!this->m_LocalFile.is_open())
     {
         this->m_Result.SetResult(DL_CREATE_LOCALFILE, 0,
@@ -111,38 +114,52 @@ WZResult FileDownloader::DownloadFile()
         return this->m_Result;
     }
 
-    // Initialize curl
+    EnsureCurlGlobalInit();
     CURL* curl = curl_easy_init();
     if (!curl)
     {
         this->m_LocalFile.close();
+        std::filesystem::remove(tempPath, ec);
         this->m_Result.SetResult(DL_CREATE_SESSION, 0, L"[FileDownloader::DownloadFile] Fail : curl_easy_init");
         return this->m_Result;
     }
 
-    // Set URL
-    curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
-
-    // Set write callback
-    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, FileDownloader::CurlWriteCallback);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &this->m_LocalFile);
-
-    // Set progress callback for break support
-    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, FileDownloader::CurlProgressCallback);
-    curl_easy_setopt(curl, CURLOPT_XFERINFODATA, this);
-    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+    // Set URL & safe transfer limits
+    bool optionsOk = curl_easy_setopt(curl, CURLOPT_URL, url.c_str()) == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, FileDownloader::CurlWriteCallback) == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_WRITEDATA, &this->m_LocalFile) == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, FileDownloader::CurlProgressCallback) == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_XFERINFODATA, this) == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L) == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L) == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L) == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 30L) == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_MAXFILESIZE_LARGE, kMaxDownloadFileBytes) == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https,ftp,ftps") == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https,ftp,ftps") == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L) == CURLE_OK;
 
     // Timeouts (AC-STD-12: no hangs on network stalls)
     uint32_t connectTimeout = this->m_pServerInfo->GetConnectTimeout();
     if (connectTimeout > 0)
     {
-        curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, static_cast<long>(connectTimeout));
+        optionsOk = optionsOk && curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, static_cast<long>(connectTimeout)) == CURLE_OK;
     }
     else
     {
-        curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 30L);
+        optionsOk = optionsOk && curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 30L) == CURLE_OK;
     }
-    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 300L); // 5 minute overall timeout
+    optionsOk = optionsOk && curl_easy_setopt(curl, CURLOPT_TIMEOUT, 300L) == CURLE_OK;
+
+    if (!optionsOk)
+    {
+        curl_easy_cleanup(curl);
+        this->m_LocalFile.close();
+        std::filesystem::remove(tempPath, ec);
+        this->m_Result.SetResult(DL_CREATE_SESSION, 0, L"[FileDownloader::DownloadFile] Fail : curl_easy_setopt");
+        this->SendCompletedDownloadFileEvent(this->m_Result);
+        return this->m_Result;
+    }
 
     // Apply protocol-specific configuration
     this->m_pConnecter->ConfigureCurl(curl);
@@ -160,7 +177,7 @@ WZResult FileDownloader::DownloadFile()
         auto status = future.wait_for(std::chrono::milliseconds(connectTimeout + 60000));
         if (status == std::future_status::timeout)
         {
-            this->m_bBreak = true;
+            this->m_bBreak.store(true, std::memory_order_release);
             res = future.get(); // Wait for curl to abort via progress callback
         }
         else
@@ -212,12 +229,44 @@ WZResult FileDownloader::DownloadFile()
     }
 
     curl_easy_cleanup(curl);
+    this->m_LocalFile.flush();
+    const bool streamOk = this->m_LocalFile.good();
     this->m_LocalFile.close();
 
-    // Remove file on failure
-    if (!this->m_Result.IsSuccess())
+    if (this->m_Result.IsSuccess() && !streamOk)
     {
-        std::filesystem::remove(std::filesystem::path(localPath), ec);
+        this->m_Result.SetResult(DL_WRITE_LOCALFILE, 0,
+                                 L"[FileDownloader::DownloadFile] Fail : Write local file, FileName = %ls",
+                                 this->m_pFileInfo->GetRemoteFilePath());
+    }
+
+    if (this->m_Result.IsSuccess())
+    {
+        // Clear read-only on target only right before atomic swap.
+        auto perms = std::filesystem::status(targetPath, ec).permissions();
+        if (!ec && (perms & std::filesystem::perms::owner_write) == std::filesystem::perms::none)
+        {
+            std::filesystem::permissions(targetPath, std::filesystem::perms::owner_write,
+                                         std::filesystem::perm_options::add, ec);
+        }
+        std::filesystem::rename(tempPath, targetPath, ec);
+        if (ec)
+        {
+            std::filesystem::remove(targetPath, ec);
+            ec.clear();
+            std::filesystem::rename(tempPath, targetPath, ec);
+        }
+        if (ec)
+        {
+            std::filesystem::remove(tempPath, ec);
+            this->m_Result.SetResult(DL_CREATE_LOCALFILE, 0,
+                                     L"[FileDownloader::DownloadFile] Fail : Replace local file, FileName = %ls",
+                                     this->m_pFileInfo->GetRemoteFilePath());
+        }
+    }
+    else
+    {
+        std::filesystem::remove(tempPath, ec);
     }
 
     this->SendCompletedDownloadFileEvent(this->m_Result);
@@ -227,7 +276,7 @@ WZResult FileDownloader::DownloadFile()
 
 bool FileDownloader::CanBeContinue()
 {
-    if (this->m_bBreak)
+    if (this->m_bBreak.load(std::memory_order_acquire))
         this->m_Result.SetResult(WZ_USER_BREAK, WZ_SUCCESS, L"[FileDownloader] User Break");
     return this->m_Result.IsSuccess();
 }

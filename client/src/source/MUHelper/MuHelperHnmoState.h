@@ -56,30 +56,30 @@ namespace MUHelper
 
     struct HnmoAutoPlaySettings
     {
-        bool returnWhenBagFull = true;
-        bool returnWhenOutOfPotions = true;
-        int potionsToBuy = 20;
+        bool returnWhenBagFull = false;
+        bool returnWhenOutOfPotions = false;
+        int potionsToBuy = 0;
         bool sellJunk = false;
         int stopAfterMinutes = 0;
-        bool alertOnDeath = true;
-        bool alertOnBagFull = true;
+        bool alertOnDeath = false;
+        bool alertOnBagFull = false;
 
         UltimatePreset preset = UltimatePreset::Custom;
         bool useManaPotion = false;
-        int manaThreshold = 30;
-        int manaPotionsToBuy = 10;
+        int manaThreshold = 0;
+        int manaPotionsToBuy = 0;
         bool useSdPotion = false;
-        int sdThreshold = 40;
+        int sdThreshold = 0;
         bool autoDepositJewels = false;
         TargetPriority targetPriority = TargetPriority::Nearest;
-        bool prioritizeRareDrops = true;
+        bool prioritizeRareDrops = false;
         bool patrolEnabled = false;
-        int patrolIdleSeconds = 15;
+        int patrolIdleSeconds = 0;
         std::vector<PatrolSpot> patrolSpots;
         int retreatHpPercent = 0;
         bool autoReturnAfterDeath = false;
-        bool showUltimateHud = true;
-        bool sparkleGuide = true;
+        bool showUltimateHud = false;
+        bool sparkleGuide = false;
         bool bossFocus = false;
     };
 
@@ -107,6 +107,7 @@ namespace MUHelper
         bool HandlePolicyPacket(const std::uint8_t* data, std::size_t size);
         void SetPolicyForTesting(const UltimateAutoPlayPolicy& policy) { m_policy = policy; }
         void ApplyPreset(UltimatePreset preset);
+        void ResetSettingsToDefaults();
         void ResetStats();
         void AddPatrolSpot(int map, int x, int y);
         void ClearPatrolSpots();

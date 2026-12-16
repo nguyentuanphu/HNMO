@@ -204,21 +204,27 @@ wchar_t Question[31];
 
 void AddDebugText(const unsigned char* Buffer, int Size)
 {
+    if (Buffer == nullptr || Size < 0 || Size > 256)
+    {
+        return;
+    }
+    if (DebugTextCount < 0)
+    {
+        DebugTextCount = 0;
+    }
     if (DebugTextCount > MAX_DEBUG_MAX - 1)
     {
         DebugTextCount = MAX_DEBUG_MAX - 1;
         for (int i = 1; i < MAX_DEBUG_MAX; i++)
         {
-            memcpy(DebugText[i - 1], DebugText[i], DebugTextLength[i]);
-            DebugTextLength[i - 1] = DebugTextLength[i];
+            const int len = std::clamp(DebugTextLength[i], 0, 256);
+            memcpy(DebugText[i - 1], DebugText[i], len);
+            DebugTextLength[i - 1] = len;
         }
     }
-    if (Size <= 256)
-    {
-        memcpy(DebugText[DebugTextCount], Buffer, Size);
-        DebugTextLength[DebugTextCount] = Size;
-        DebugTextCount++;
-    }
+    memcpy(DebugText[DebugTextCount], Buffer, Size);
+    DebugTextLength[DebugTextCount] = Size;
+    DebugTextCount++;
 }
 
 // Forward declaration
@@ -453,6 +459,7 @@ BOOL CreateSocket(const wchar_t* IpAddr, unsigned short Port, ConnectionKind kin
 {
     g_ConsoleDebug->Write(MCD_NORMAL, L"[Connect to Server] ip address = %ls, port = %d", IpAddr, Port);
 
+    DeleteSocket();
     s_connectAttempt = ConnectAttempt{IpAddr, Port, kind};
     SocketClient = new Connection(MU_C16(IpAddr), Port, kind == ConnectionKind::GameServer, &HandleIncomingPacket);
     // Only a connect that couldn't even start fails here; one the server refuses closes later (FinishFailedConnect).
@@ -465,6 +472,29 @@ BOOL CreateSocket(const wchar_t* IpAddr, unsigned short Port, ConnectionKind kin
     }
 
     return TRUE;
+}
+
+BOOL ConnectMapServerSocket(const wchar_t* IpAddr, unsigned short Port)
+{
+    const bool keepServerPick = (s_connectAttempt.kind == ConnectionKind::GameServer && s_connectAttempt.serverPick);
+    const int prevServerId = s_connectAttempt.serverId;
+    if (!CreateSocket(IpAddr, Port, ConnectionKind::GameServer))
+    {
+        return FALSE;
+    }
+    if (keepServerPick)
+    {
+        s_connectAttempt.serverPick = true;
+        s_connectAttempt.serverId = prevServerId;
+    }
+    return TRUE;
+}
+
+void SyncSkillCooldownAccount(const wchar_t* account)
+{
+    GameLogic::Skills::CooldownMemory().PruneExpired(GameLogic::Skills::SkillCooldownMemory::Clock::now());
+    GameLogic::Skills::CooldownMemory().SetScope(GameLogic::Skills::CooldownMemory().CurrentRealm(),
+                                                 account != nullptr ? account : L"");
 }
 
 std::unique_ptr<Connection> OpenConnectionForLater(const wchar_t* IpAddr, unsigned short Port, ConnectionKind kind)
@@ -595,18 +625,32 @@ void InitGuildWar()
 
 BOOL Util_CheckOption(std::wstring lpszCommandLine, wchar_t cOption, std::wstring& lpszString);
 
-void ReceiveServerList(const BYTE* ReceiveBuffer)
+void ReceiveServerList(const BYTE* ReceiveBuffer, int Size)
 {
+    if (ReceiveBuffer == nullptr || Size < static_cast<int>(sizeof(PHEADER_DEFAULT_SUBCODE_WORD)) + 1)
+    {
+        return;
+    }
+
     auto Data = (LPPHEADER_DEFAULT_SUBCODE_WORD)ReceiveBuffer;
     int Offset = sizeof(PHEADER_DEFAULT_SUBCODE_WORD);
 
     BYTE Value2 = *(ReceiveBuffer + Offset++);
+    const int total = MAKEWORD(Value2, Data->Value);
+    const int remaining = Size - Offset;
+    if (remaining < 0 ||
+        static_cast<std::size_t>(total) > static_cast<std::size_t>(remaining) / sizeof(PRECEIVE_SERVER_LIST))
+    {
+        mu::log::Get("network")->warn("0xF4 [ReceiveServerList] truncated payload (total={}, remaining={})", total,
+                                      remaining);
+        return;
+    }
 
     g_ServerListManager->Release();
 
-    g_ServerListManager->SetTotalServer(MAKEWORD(Value2, Data->Value));
+    g_ServerListManager->SetTotalServer(total);
 
-    for (int i = 0; i < g_ServerListManager->GetTotalServer(); i++)
+    for (int i = 0; i < total; i++)
     {
         auto Data2 = (LPPRECEIVE_SERVER_LIST)(ReceiveBuffer + Offset);
 
@@ -701,6 +745,7 @@ void ReceiveJoinServer(const BYTE* ReceiveBuffer)
         {
             realmScope = s_connectAttempt.host + L":" + std::to_wstring(s_connectAttempt.port);
         }
+        GameLogic::Skills::CooldownMemory().PruneExpired(GameLogic::Skills::SkillCooldownMemory::Clock::now());
         GameLogic::Skills::CooldownMemory().SetScope(realmScope, LogInID);
     }
 
@@ -850,8 +895,13 @@ void ReceiveChangePassword(const BYTE* ReceiveBuffer)
     }
 }
 
-void ReceiveCharacterListExtended(const BYTE* ReceiveBuffer)
+void ReceiveCharacterListExtended(const BYTE* ReceiveBuffer, int Size)
 {
+    if (ReceiveBuffer == nullptr || Size < static_cast<int>(sizeof(PHEADER_DEFAULT_CHARACTER_LIST)))
+    {
+        return;
+    }
+
     InitGuildWar();
 
     // The server sends the allowed price types again when a character enters the game.
@@ -876,8 +926,14 @@ void ReceiveCharacterListExtended(const BYTE* ReceiveBuffer)
     {
         DeleteCharacter(slot);
     }
-    for (int i = 0; i < Data->CharacterCount; i++)
+    const int entryCount =
+        (std::min)(static_cast<int>(Data->CharacterCount), MAX_CHARACTERS_PER_ACCOUNT);
+    for (int i = 0; i < entryCount; i++)
     {
+        if (Offset + static_cast<int>(sizeof(PRECEIVE_CHARACTER_LIST_EXTENDED)) > Size)
+        {
+            break;
+        }
         auto Data2 = (LPPRECEIVE_CHARACTER_LIST_EXTENDED)(ReceiveBuffer + Offset);
 
         auto iClass = gCharacterManager.ChangeServerClassTypeToClientClassType(Data2->Class);
@@ -889,6 +945,11 @@ void ReceiveCharacterListExtended(const BYTE* ReceiveBuffer)
         Scenes::SeasonNineScene::CharacterPlace(Data2->Index, fPos[0], fPos[1], fAngle);
 
         CHARACTER* c = CreateHero(Data2->Index, iClass, 0, fPos[0], fPos[1], fAngle);
+        if (c == nullptr)
+        {
+            Offset += sizeof(PRECEIVE_CHARACTER_LIST_EXTENDED);
+            continue;
+        }
 
         c->Level = Data2->Level;
         c->CtlCode = Data2->CtlCode;
@@ -929,17 +990,25 @@ void ReceiveCharacterCard_New(const BYTE* ReceiveBuffer)
                           g_CharCardEnable.bCharacterEnable[2]);
 }
 
-void ReceiveCreateCharacter(const BYTE* ReceiveBuffer)
+void ReceiveCreateCharacter(const BYTE* ReceiveBuffer, int Size)
 {
+    if (ReceiveBuffer == nullptr || Size < static_cast<int>(sizeof(PRECEIVE_CREATE_CHARACTER)))
+    {
+        return;
+    }
+
     auto Data = (LPPRECEIVE_CREATE_CHARACTER)ReceiveBuffer;
     mu::log::Get("network")->info("[CreateCharacter] response result={} index={} classRaw={} level={}", Data->Result,
                                   Data->Index, static_cast<int>(Data->Class), Data->Level);
     if (Data->Result == 1)
     {
+        if (Data->Index >= MAX_CHARACTERS_PER_ACCOUNT)
+        {
+            return;
+        }
         float fPos[2] = {0.0f, 0.0f}, fAngle = 0.0f;
 
-        if (Data->Index < MAX_CHARACTERS_PER_ACCOUNT)
-            Scenes::SeasonNineScene::CharacterPlace(Data->Index, fPos[0], fPos[1], fAngle);
+        Scenes::SeasonNineScene::CharacterPlace(Data->Index, fPos[0], fPos[1], fAngle);
 
         INT iCharacterKey;
         iCharacterKey = Data->Index;
@@ -967,15 +1036,22 @@ void ReceiveCreateCharacter(const BYTE* ReceiveBuffer)
     g_ConsoleDebug->Write(MCD_RECEIVE, L"0x01 [ReceiveCreateCharacter]");
 }
 
-void ReceiveDeleteCharacter(const BYTE* ReceiveBuffer)
+void ReceiveDeleteCharacter(const BYTE* ReceiveBuffer, int Size)
 {
+    if (ReceiveBuffer == nullptr || Size < static_cast<int>(sizeof(PHEADER_DEFAULT_SUBCODE)))
+    {
+        return;
+    }
+
     auto Data = (LPPHEADER_DEFAULT_SUBCODE)ReceiveBuffer;
     switch (Data->Value)
     {
     case 1:
-        INT iKey;
-        iKey = CharactersClient[SelectedHero].Key;
-        DeleteCharacter(iKey);
+        if (SelectedHero >= 0 && SelectedHero < MAX_CHARACTERS_CLIENT)
+        {
+            INT iKey = CharactersClient[SelectedHero].Key;
+            DeleteCharacter(iKey);
+        }
         UI::LoginScene::ShowMessage(MESSAGE_DELETE_CHARACTER_SUCCESS);
         break;
     case 0:
@@ -1134,6 +1210,10 @@ BOOL ReceiveLogOut(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         CurrentProtocolState = REQUEST_JOIN_SERVER;
 
         LogIn = 0;
+        LogInID[0] = L'\0';
+        GameLogic::Skills::CooldownMemory().PruneExpired(GameLogic::Skills::SkillCooldownMemory::Clock::now());
+        GameLogic::Skills::CooldownMemory().SetScope(L"", L"");
+        mu::ui::hnmo::CHnmoVipWindow::Instance().ResetSession();
         g_csMapServer.Init();
         InitGame();
         break;
@@ -1184,6 +1264,10 @@ void ResetClientToLoginScene()
     g_sceneInit.ResetForDisconnect();
     CurrentProtocolState = REQUEST_JOIN_SERVER;
     LogIn = 0;
+    LogInID[0] = L'\0';
+    GameLogic::Skills::CooldownMemory().PruneExpired(GameLogic::Skills::SkillCooldownMemory::Clock::now());
+    GameLogic::Skills::CooldownMemory().SetScope(L"", L"");
+    mu::ui::hnmo::CHnmoVipWindow::Instance().ResetSession();
     g_csMapServer.Init();
     InitGame();
 
@@ -1587,8 +1671,13 @@ ActionSkillType SkillWithClientData(int skillNumber)
 }
 } // namespace
 
-void ReceiveMagicList(const BYTE* ReceiveBuffer)
+void ReceiveMagicList(const BYTE* ReceiveBuffer, int Size)
 {
+    if (ReceiveBuffer == nullptr || Size < static_cast<int>(sizeof(PHEADER_MAGIC_LIST_COUNT)))
+    {
+        return;
+    }
+
     int Master_Skill_Bool = -1;
     int Skill_Bool = -1;
 
@@ -1596,13 +1685,29 @@ void ReceiveMagicList(const BYTE* ReceiveBuffer)
     int Offset = sizeof(PHEADER_MAGIC_LIST_COUNT);
     if (Data->Value == 0xFF)
     {
+        if (Offset + static_cast<int>(sizeof(PRECEIVE_MAGIC_LIST)) > Size)
+        {
+            return;
+        }
         auto Data2 = (LPPRECEIVE_MAGIC_LIST)(ReceiveBuffer + Offset);
+        if (Data2->Index >= MAX_SKILLS)
+        {
+            return;
+        }
         CharacterAttribute->Skill[Data2->Index] = AT_SKILL_UNDEFINED;
         CharacterAttribute->SkillLevel[Data2->Index] = 0;
     }
     else if (Data->Value == 0xFE)
     {
+        if (Offset + static_cast<int>(sizeof(PRECEIVE_MAGIC_LIST)) > Size)
+        {
+            return;
+        }
         auto Data2 = (LPPRECEIVE_MAGIC_LIST)(ReceiveBuffer + Offset);
+        if (Data2->Index >= MAX_SKILLS)
+        {
+            return;
+        }
         const ActionSkillType skill = SkillWithClientData(Data2->Type);
         CharacterAttribute->Skill[Data2->Index] = skill;
         CharacterAttribute->SkillLevel[Data2->Index] = skill == AT_SKILL_UNDEFINED ? 0 : Data2->Level;
@@ -1611,9 +1716,17 @@ void ReceiveMagicList(const BYTE* ReceiveBuffer)
     {
         for (int i = 0; i < Data->Value; ++i)
         {
+            if (Offset + static_cast<int>(sizeof(PRECEIVE_MAGIC_LIST)) > Size)
+            {
+                break;
+            }
             auto Data2 = (LPPRECEIVE_MAGIC_LIST)(ReceiveBuffer + Offset);
-            CharacterAttribute->Skill[Data2->Index] = AT_SKILL_UNDEFINED;
-            CharacterAttribute->SkillLevel[Data2->Index] = 0;
+            if (Data2->Index < MAX_SKILLS)
+            {
+                CharacterAttribute->Skill[Data2->Index] = AT_SKILL_UNDEFINED;
+                CharacterAttribute->SkillLevel[Data2->Index] = 0;
+            }
+            Offset += sizeof(PRECEIVE_MAGIC_LIST);
         }
     }
     else
@@ -1625,10 +1738,17 @@ void ReceiveMagicList(const BYTE* ReceiveBuffer)
         }
         for (int i = 0; i < Data->Value; i++)
         {
+            if (Offset + static_cast<int>(sizeof(PRECEIVE_MAGIC_LIST)) > Size)
+            {
+                break;
+            }
             auto Data2 = (LPPRECEIVE_MAGIC_LIST)(ReceiveBuffer + Offset);
-            const ActionSkillType skill = SkillWithClientData(Data2->Type);
-            CharacterAttribute->Skill[Data2->Index] = skill;
-            CharacterAttribute->SkillLevel[Data2->Index] = skill == AT_SKILL_UNDEFINED ? 0 : Data2->Level;
+            if (Data2->Index < MAX_SKILLS)
+            {
+                const ActionSkillType skill = SkillWithClientData(Data2->Type);
+                CharacterAttribute->Skill[Data2->Index] = skill;
+                CharacterAttribute->SkillLevel[Data2->Index] = skill == AT_SKILL_UNDEFINED ? 0 : Data2->Level;
+            }
             Offset += sizeof(PRECEIVE_MAGIC_LIST);
         }
 
@@ -13298,10 +13418,19 @@ void ReceiveDarkside(const BYTE* ReceiveBuffer)
 
 static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
 {
+    if (ReceiveBuffer == nullptr || Size < 3)
+    {
+        return;
+    }
     auto received_span = std::span<const BYTE>(ReceiveBuffer, Size);
     BYTE HeadCode = 0;
     BOOL bEncrypted = ReceiveBuffer[0] >= 0xC3;
     BOOL bIsC1C3 = ReceiveBuffer[0] % 2 == 1;
+    if (!bIsC1C3 && Size < 4)
+    {
+        return;
+    }
+    const int32_t subcodeOffset = bIsC1C3 ? 3 : 4;
     if (bIsC1C3) // C1 and C3
     {
         HeadCode = ReceiveBuffer[2];
@@ -13314,6 +13443,10 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
     {
     case 0xF1:
     {
+        if (Size < static_cast<int32_t>(sizeof(PHEADER_DEFAULT_SUBCODE)))
+        {
+            break;
+        }
         auto Data = (LPPHEADER_DEFAULT_SUBCODE)ReceiveBuffer;
         switch (Data->SubCode)
         {
@@ -13431,30 +13564,24 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
     }
     case 0xF3:
     {
-        int subcode;
-        if (bIsC1C3)
+        if (Size <= subcodeOffset)
         {
-            auto Data = (LPPHEADER_DEFAULT_SUBCODE)ReceiveBuffer;
-            subcode = Data->SubCode;
+            break;
         }
-        else
-        {
-            auto Data = (LPPHEADER_DEFAULT_SUBCODE_WORD)ReceiveBuffer;
-            subcode = Data->SubCode;
-        }
+        int subcode = ReceiveBuffer[subcodeOffset];
 
         g_ConsoleDebug->Write(MCD_RECEIVE, L"Recv [0xF3][0x%02x]", subcode);
 
         switch (subcode)
         {
         case 0x00: // receive characters list
-            ReceiveCharacterListExtended(ReceiveBuffer);
+            ReceiveCharacterListExtended(ReceiveBuffer, Size);
             break;
         case 0x01: // receive create character
-            ReceiveCreateCharacter(ReceiveBuffer);
+            ReceiveCreateCharacter(ReceiveBuffer, Size);
             break;
         case 0x02: // receive delete character
-            ReceiveDeleteCharacter(ReceiveBuffer);
+            ReceiveDeleteCharacter(ReceiveBuffer, Size);
             break;
         case 0x03: // receive join map server
             if (!ReceiveJoinMapServer(received_span))
@@ -13494,7 +13621,7 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
             ReceivePK(ReceiveBuffer);
             break;
         case 0x11:
-            ReceiveMagicList(ReceiveBuffer);
+            ReceiveMagicList(ReceiveBuffer, Size);
             break;
         case 0x13:
             // not really in use in HNMO
@@ -13546,21 +13673,15 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
     }
     case 0xF4:
     {
-        int subcode;
-        if (bIsC1C3)
+        if (Size <= subcodeOffset)
         {
-            auto Data = (LPPHEADER_DEFAULT_SUBCODE)ReceiveBuffer;
-            subcode = Data->SubCode;
+            break;
         }
-        else
-        {
-            auto Data = (LPPHEADER_DEFAULT_SUBCODE_WORD)ReceiveBuffer;
-            subcode = Data->SubCode;
-        }
+        int subcode = ReceiveBuffer[subcodeOffset];
         switch (subcode)
         {
         case 0x06:
-            ReceiveServerList(ReceiveBuffer);
+            ReceiveServerList(ReceiveBuffer, Size);
             break;
         case 0x03:
             ReceiveServerConnect(ReceiveBuffer, Size);
@@ -13879,6 +14000,10 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         break;
     case 0xBC:
     {
+        if (Size < static_cast<int32_t>(sizeof(PHEADER_DEFAULT_SUBCODE)))
+        {
+            break;
+        }
         auto Data = (LPPHEADER_DEFAULT_SUBCODE)ReceiveBuffer;
         switch (Data->SubCode)
         {
@@ -13915,6 +14040,10 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         break;
     case 0x8E:
     {
+        if (Size < static_cast<int32_t>(sizeof(PHEADER_DEFAULT_SUBCODE)))
+        {
+            break;
+        }
         auto Data = (LPPHEADER_DEFAULT_SUBCODE)ReceiveBuffer;
         switch (Data->SubCode)
         {
@@ -13983,9 +14112,13 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         break;
     case 0xF5:
     {
+        if (Size <= subcodeOffset)
+        {
+            break;
+        }
         // The chat commands which are available to this player. It's only sent
         // by servers which know the request, so an unknown sub code is no error.
-        const auto subcode = bIsC1C3 ? ReceiveBuffer[3] : ReceiveBuffer[4];
+        const auto subcode = ReceiveBuffer[subcodeOffset];
         if (subcode == 0x01)
         {
             GameLogic::Commands::Catalog().AddFromPacket(ReceiveBuffer, Size);
@@ -14134,18 +14267,11 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
     break;
     case 0xF6:
     {
-        BYTE bySubcode;
-
-        if (bIsC1C3)
+        if (Size <= subcodeOffset)
         {
-            auto Data = (LPPHEADER_DEFAULT_SUBCODE)ReceiveBuffer;
-            bySubcode = Data->SubCode;
+            break;
         }
-        else
-        {
-            auto Data = (LPPHEADER_DEFAULT_SUBCODE_WORD)ReceiveBuffer;
-            bySubcode = Data->SubCode;
-        }
+        const BYTE bySubcode = ReceiveBuffer[subcodeOffset];
 
         switch (bySubcode)
         {
@@ -15002,6 +15128,10 @@ void ProcessPacketCallback(const PacketInfo* Packet)
 
 static void HandleIncomingPacket(int32_t Handle, const BYTE* ReceiveBuffer, int32_t Size)
 {
+    if (ReceiveBuffer == nullptr || Size <= 0)
+    {
+        return;
+    }
     auto Packet = std::make_unique<PacketInfo>();
     Packet->ReceiveBuffer = std::make_unique<BYTE[]>(Size);
     std::copy(ReceiveBuffer, ReceiveBuffer + Size, Packet->ReceiveBuffer.get());

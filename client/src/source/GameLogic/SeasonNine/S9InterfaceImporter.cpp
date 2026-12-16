@@ -11,12 +11,14 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <set>
 #include <thread>
@@ -779,6 +781,11 @@ S9ImportResult ImportS9InterfaceAssets(const S9ImportOptions& options)
         }
 
         decodedFrames.push_back(DecodedOzgFrame{frame, ToLowerAscii(frame.ozgFile), ozgSha, std::move(layout)});
+        if (decodedFrames.size() + depByPngRel.size() > kMaxS9OutputCount)
+        {
+            result.errorCode = "output_count_limit_exceeded";
+            return result;
+        }
     }
 
     if (decodedFrames.size() + depByPngRel.size() > kMaxS9OutputCount)
@@ -821,6 +828,8 @@ S9ImportResult ImportS9InterfaceAssets(const S9ImportOptions& options)
 
     if (ValidateS9BundleManifest(bundleDir, nullptr))
     {
+        ScopedFileLock activeLock(cacheRoot / "locks" / ("active_" + options.realmId + ".lock"));
+        activeLock.Acquire(std::chrono::milliseconds(5000));
         WriteTextFile(activePointer, cacheKey, nullptr);
         result.ok = true;
         result.cacheHit = true;
@@ -841,6 +850,8 @@ S9ImportResult ImportS9InterfaceAssets(const S9ImportOptions& options)
 
     if (ValidateS9BundleManifest(bundleDir, nullptr))
     {
+        ScopedFileLock activeLock(cacheRoot / "locks" / ("active_" + options.realmId + ".lock"));
+        activeLock.Acquire(std::chrono::milliseconds(5000));
         WriteTextFile(activePointer, cacheKey, nullptr);
         result.ok = true;
         result.cacheHit = true;
@@ -881,49 +892,94 @@ S9ImportResult ImportS9InterfaceAssets(const S9ImportOptions& options)
     }
     manifest["frames"] = std::move(framesManifest);
 
-    json texturesManifest = json::array();
+    struct PreparedTexture
+    {
+        std::string pngRel;
+        DecodedDdsImage cropped;
+        std::string errorCode;
+    };
+    std::vector<OzdDependency*> depList;
+    depList.reserve(depByPngRel.size());
     for (auto& [pngRel, dep] : depByPngRel)
     {
-        if (!Render::Models::BmdModulusCipher::DecryptRawInPlace(dep.rawBytes.data(), dep.rawBytes.size()) ||
-            dep.rawBytes.size() <= 34u)
+        depList.push_back(&dep);
+    }
+    std::vector<PreparedTexture> prepared(depList.size());
+    if (!depList.empty())
+    {
+        const std::size_t workerCount = (std::min<std::size_t>)(depList.size(), 6u);
+        std::atomic<std::size_t> nextTex{0};
+        auto decodeWorker = [&]() {
+            while (true)
+            {
+                const std::size_t idx = nextTex.fetch_add(1u, std::memory_order_relaxed);
+                if (idx >= depList.size())
+                {
+                    break;
+                }
+                OzdDependency& dep = *depList[idx];
+                PreparedTexture& out = prepared[idx];
+                out.pngRel = dep.normalizedPngRel;
+                if (!Render::Models::BmdModulusCipher::DecryptRawInPlace(dep.rawBytes.data(), dep.rawBytes.size()) ||
+                    dep.rawBytes.size() <= 34u)
+                {
+                    out.errorCode = "ozd_decrypt_failed";
+                    continue;
+                }
+                dep.rawBytes.erase(dep.rawBytes.begin(), dep.rawBytes.begin() + 34);
+                DecodedDdsImage decoded = DecodeDdsToRgba(dep.rawBytes);
+                if (!decoded.ok)
+                {
+                    out.errorCode = decoded.errorCode.empty() ? "dds_decode_failed" : decoded.errorCode;
+                    continue;
+                }
+                // The texture is the art rescaled to a power of two: scale it back to the GFx size.
+                out.cropped = ResampleRgbaImage(decoded, dep.gfxWidth, dep.gfxHeight);
+                if (!out.cropped.ok)
+                {
+                    out.errorCode = out.cropped.errorCode.empty() ? "dds_resample_failed" : out.cropped.errorCode;
+                }
+            }
+        };
+        std::vector<std::thread> workers;
+        workers.reserve(workerCount > 1u ? workerCount - 1u : 0u);
+        for (std::size_t w = 1; w < workerCount; ++w)
         {
-            cleanupStaging();
-            result.errorCode = "ozd_decrypt_failed";
-            return result;
+            workers.emplace_back(decodeWorker);
         }
-        dep.rawBytes.erase(dep.rawBytes.begin(), dep.rawBytes.begin() + 34);
-        DecodedDdsImage decoded = DecodeDdsToRgba(dep.rawBytes);
-        if (!decoded.ok)
+        decodeWorker();
+        for (auto& t : workers)
         {
-            cleanupStaging();
-            result.errorCode = decoded.errorCode.empty() ? "dds_decode_failed" : decoded.errorCode;
-            return result;
+            t.join();
         }
-        // The texture is the art rescaled to a power of two: scale it back to the GFx size.
-        DecodedDdsImage cropped = ResampleRgbaImage(decoded, dep.gfxWidth, dep.gfxHeight);
-        if (!cropped.ok)
+    }
+
+    json texturesManifest = json::array();
+    for (const auto& item : prepared)
+    {
+        if (!item.errorCode.empty())
         {
             cleanupStaging();
-            result.errorCode = cropped.errorCode.empty() ? "dds_resample_failed" : cropped.errorCode;
+            result.errorCode = item.errorCode;
             return result;
         }
         std::vector<std::uint8_t> pngBytes;
-        if (!EncodeRgbaToPng(cropped.width, cropped.height, cropped.rgba, pngBytes))
+        if (!EncodeRgbaToPng(item.cropped.width, item.cropped.height, item.cropped.rgba, pngBytes))
         {
             cleanupStaging();
             result.errorCode = "png_encode_failed";
             return result;
         }
-        const std::string relOut = "tex/" + pngRel;
+        const std::string relOut = "tex/" + item.pngRel;
         if (!WriteBinaryFile(stagingDir / relOut, pngBytes, &result.errorCode))
         {
             cleanupStaging();
             return result;
         }
-        texturesManifest.push_back({{"key", pngRel},
+        texturesManifest.push_back({{"key", item.pngRel},
                                     {"relativePath", relOut},
-                                    {"width", cropped.width},
-                                    {"height", cropped.height},
+                                    {"width", item.cropped.width},
+                                    {"height", item.cropped.height},
                                     {"sha256", Sha256Hex(pngBytes)}});
     }
     manifest["textures"] = std::move(texturesManifest);
@@ -948,7 +1004,11 @@ S9ImportResult ImportS9InterfaceAssets(const S9ImportOptions& options)
         return result;
     }
 
-    WriteTextFile(activePointer, cacheKey, nullptr);
+    {
+        ScopedFileLock activeLock(cacheRoot / "locks" / ("active_" + options.realmId + ".lock"));
+        activeLock.Acquire(std::chrono::milliseconds(5000));
+        WriteTextFile(activePointer, cacheKey, nullptr);
+    }
 
     result.ok = true;
     result.cacheHit = false;
@@ -1104,21 +1164,52 @@ bool WriteRawBytes(const std::filesystem::path& targetPath, const std::string& b
 } // namespace
 
 #ifndef HNMO_S9_IMPORT_CLI
-S9ImportResult EnsureS9BundleFromLocalOrHost(const MetadataEndpoint* endpoint,
-                                             const std::filesystem::path& localDataS9Dir,
-                                             const std::filesystem::path& cacheRoot)
+namespace
+{
+bool ExtractCacheKeyFromBundleDir(const std::filesystem::path& bundleDir, std::string& outKey)
+{
+    const std::string key = bundleDir.filename().string();
+    if (key.size() != 64u)
+    {
+        return false;
+    }
+    outKey = key;
+    return true;
+}
+
+bool PublishGlobalS9Pointer(const std::filesystem::path& root, const std::string& cacheKey)
+{
+    if (cacheKey.size() != 64u)
+    {
+        return false;
+    }
+    ScopedFileLock activeLock(root / "locks" / "active_s9.lock");
+    activeLock.Acquire(std::chrono::milliseconds(5000));
+    return WriteTextFile(root / "active" / "s9.txt", cacheKey, nullptr);
+}
+} // namespace
+
+S9ImportResult EnsureS9BundleFromLocalOrHostWithFetcher(
+    const MetadataEndpoint* endpoint, const std::filesystem::path& localDataS9Dir,
+    const std::filesystem::path& cacheRoot,
+    const std::function<HttpFetchResult(const std::string&, long)>& fetcher,
+    const std::filesystem::path& recipePath)
 {
     const std::filesystem::path root = cacheRoot.empty() ? DefaultS9CacheRoot() : cacheRoot;
-    const S9ImportRecipe recipe = DefaultS9Recipe();
-    if (auto existing = FindActiveS9BundleDir(root, "s9");
-        existing && BundleHasAllRecipeFrames(*existing, recipe))
+    S9ImportResult res;
+    S9ImportRecipe recipe;
+    if (recipePath.empty())
     {
-        S9ImportResult hit;
-        hit.ok = true;
-        hit.cacheHit = true;
-        hit.bundleDir = *existing;
-        hit.manifestPath = *existing / "manifest.json";
-        return hit;
+        recipe = DefaultS9Recipe();
+    }
+    else
+    {
+        auto loaded = LoadS9Recipe(recipePath, &res.errorCode);
+        if (!loaded)
+        {
+            return res;
+        }
+        recipe = std::move(*loaded);
     }
 
     std::error_code ec;
@@ -1128,26 +1219,45 @@ S9ImportResult EnsureS9BundleFromLocalOrHost(const MetadataEndpoint* endpoint,
         S9ImportOptions opts;
         opts.sourceRoot = localDataS9Dir;
         opts.cacheRoot = root;
+        opts.recipePath = recipePath;
         opts.realmId = "s9";
         auto localResult = ImportS9InterfaceAssets(opts);
         if (localResult.ok)
         {
             return localResult;
         }
+        if (!endpoint || !endpoint->ok || !fetcher)
+        {
+            return localResult;
+        }
     }
 
-    S9ImportResult res;
-    if (!endpoint || !endpoint->ok)
+    if (!endpoint || !endpoint->ok || !fetcher)
     {
+        if (auto existing = FindActiveS9BundleDir(root, "s9");
+            existing && BundleHasAllRecipeFrames(*existing, recipe))
+        {
+            S9ImportResult hit;
+            hit.ok = true;
+            hit.cacheHit = true;
+            hit.bundleDir = *existing;
+            hit.manifestPath = *existing / "manifest.json";
+            ExtractCacheKeyFromBundleDir(*existing, hit.cacheKey);
+            return hit;
+        }
         res.errorCode = "no_s9_source";
         return res;
     }
 
-    const auto fetcher = MakeAssetFetcher(*endpoint, kMaxS9OzdFileBytes);
-    const std::string base = endpoint->BaseUrl() + "/data/s9/Interface/GFx/";
-    const std::filesystem::path stageGfx = root / "host_pack" / "Interface" / "GFx";
+    if (recipe.frames.empty())
+    {
+        res.errorCode = "empty_recipe";
+        return res;
+    }
 
-    std::set<std::string> ozdFiles;
+    const std::string hostScope = "s9_" + Sha256HexString(endpoint->BaseUrl()).substr(0, 16);
+    const std::string base = endpoint->BaseUrl() + "/data/s9/Interface/GFx/";
+
     for (const auto& frame : recipe.frames)
     {
         if (!IsSafeSingleFileName(frame.ozgFile))
@@ -1155,18 +1265,97 @@ S9ImportResult EnsureS9BundleFromLocalOrHost(const MetadataEndpoint* endpoint,
             res.errorCode = "unsafe_ozg_name";
             return res;
         }
-        const HttpFetchResult ozgResp = fetcher(base + frame.ozgFile, 10000);
-        if (!ozgResp.ok || ozgResp.body.size() <= 34u || ozgResp.body.size() > kMaxS9OzgFileBytes)
+    }
+
+    struct FetchedBlob
+    {
+        bool ok = false;
+        std::string body;
+    };
+    std::vector<FetchedBlob> fetchedOzg(recipe.frames.size());
+
+    // Fetch index 0 synchronously first so curl_global_init runs once before spawning worker threads.
+    {
+        const HttpFetchResult first = fetcher(base + recipe.frames[0].ozgFile, 10000);
+        if (!first.ok)
         {
+            if (auto hostExisting = FindActiveS9BundleDir(root, hostScope);
+                hostExisting && BundleHasAllRecipeFrames(*hostExisting, recipe))
+            {
+                std::string key;
+                if (ExtractCacheKeyFromBundleDir(*hostExisting, key))
+                {
+                    PublishGlobalS9Pointer(root, key);
+                }
+                S9ImportResult hit;
+                hit.ok = true;
+                hit.cacheHit = true;
+                hit.cacheKey = key;
+                hit.bundleDir = *hostExisting;
+                hit.manifestPath = *hostExisting / "manifest.json";
+                return hit;
+            }
+            res.errorCode = "host_ozg_fetch_failed:" + recipe.frames[0].ozgFile;
+            return res;
+        }
+        fetchedOzg[0] = {true, first.body};
+    }
+
+    if (recipe.frames.size() > 1u)
+    {
+        const std::size_t ozgWorkers = (std::min<std::size_t>)(recipe.frames.size() - 1u, 6u);
+        std::atomic<std::size_t> nextOzg{1u};
+        std::vector<std::thread> workers;
+        workers.reserve(ozgWorkers);
+        for (std::size_t w = 0; w < ozgWorkers; ++w)
+        {
+            workers.emplace_back([&]() {
+                while (true)
+                {
+                    const std::size_t idx = nextOzg.fetch_add(1u, std::memory_order_relaxed);
+                    if (idx >= recipe.frames.size())
+                    {
+                        break;
+                    }
+                    const HttpFetchResult resp = fetcher(base + recipe.frames[idx].ozgFile, 10000);
+                    fetchedOzg[idx].ok = resp.ok;
+                    fetchedOzg[idx].body = resp.body;
+                }
+            });
+        }
+        for (auto& t : workers)
+        {
+            t.join();
+        }
+    }
+
+    std::set<std::string> ozdFiles;
+    for (std::size_t i = 0; i < recipe.frames.size(); ++i)
+    {
+        const auto& frame = recipe.frames[i];
+        if (!fetchedOzg[i].ok || fetchedOzg[i].body.size() <= 34u ||
+            fetchedOzg[i].body.size() > kMaxS9OzgFileBytes)
+        {
+            if (auto hostExisting = FindActiveS9BundleDir(root, hostScope);
+                !fetchedOzg[i].ok && hostExisting && BundleHasAllRecipeFrames(*hostExisting, recipe))
+            {
+                std::string key;
+                if (ExtractCacheKeyFromBundleDir(*hostExisting, key))
+                {
+                    PublishGlobalS9Pointer(root, key);
+                }
+                S9ImportResult hit;
+                hit.ok = true;
+                hit.cacheHit = true;
+                hit.cacheKey = key;
+                hit.bundleDir = *hostExisting;
+                hit.manifestPath = *hostExisting / "manifest.json";
+                return hit;
+            }
             res.errorCode = "host_ozg_fetch_failed:" + frame.ozgFile;
             return res;
         }
-        if (!WriteRawBytes(stageGfx / frame.ozgFile, ozgResp.body))
-        {
-            res.errorCode = "host_ozg_write_failed";
-            return res;
-        }
-        std::vector<std::uint8_t> decrypted(ozgResp.body.begin(), ozgResp.body.end());
+        std::vector<std::uint8_t> decrypted(fetchedOzg[i].body.begin(), fetchedOzg[i].body.end());
         if (!Render::Models::BmdModulusCipher::DecryptRawInPlace(decrypted.data(), decrypted.size()) ||
             decrypted.size() <= 34u)
         {
@@ -1192,15 +1381,79 @@ S9ImportResult EnsureS9BundleFromLocalOrHost(const MetadataEndpoint* endpoint,
         }
     }
 
-    for (const auto& ozdName : ozdFiles)
+    if (recipe.frames.size() + ozdFiles.size() > kMaxS9OutputCount)
     {
-        const HttpFetchResult ozdResp = fetcher(base + ozdName, 10000);
-        if (!ozdResp.ok || ozdResp.body.empty() || ozdResp.body.size() > kMaxS9OzdFileBytes)
+        res.errorCode = "output_count_limit_exceeded";
+        return res;
+    }
+
+    std::vector<std::string> ozdList(ozdFiles.begin(), ozdFiles.end());
+    std::vector<FetchedBlob> fetchedOzd(ozdList.size());
+    if (!ozdList.empty())
+    {
+        const std::size_t ozdWorkers = (std::min<std::size_t>)(ozdList.size(), 6u);
+        std::atomic<std::size_t> nextOzd{0u};
+        std::vector<std::thread> workers;
+        workers.reserve(ozdWorkers);
+        for (std::size_t w = 0; w < ozdWorkers; ++w)
         {
-            res.errorCode = "host_ozd_fetch_failed:" + ozdName;
+            workers.emplace_back([&]() {
+                while (true)
+                {
+                    const std::size_t idx = nextOzd.fetch_add(1u, std::memory_order_relaxed);
+                    if (idx >= ozdList.size())
+                    {
+                        break;
+                    }
+                    const HttpFetchResult resp = fetcher(base + ozdList[idx], 10000);
+                    fetchedOzd[idx].ok = resp.ok;
+                    fetchedOzd[idx].body = resp.body;
+                }
+            });
+        }
+        for (auto& t : workers)
+        {
+            t.join();
+        }
+    }
+
+    for (std::size_t i = 0; i < ozdList.size(); ++i)
+    {
+        if (!fetchedOzd[i].ok || fetchedOzd[i].body.empty() || fetchedOzd[i].body.size() > kMaxS9OzdFileBytes)
+        {
+            res.errorCode = "host_ozd_fetch_failed:" + ozdList[i];
             return res;
         }
-        if (!WriteRawBytes(stageGfx / ozdName, ozdResp.body))
+    }
+
+    ScopedFileLock hostLock(root / "locks" / (hostScope + ".lock"));
+    if (!hostLock.Acquire(std::chrono::milliseconds(15000)))
+    {
+        res.errorCode = "host_lock_timeout";
+        return res;
+    }
+
+    const std::filesystem::path hostPackRoot = root / "host_pack" / hostScope;
+    const std::filesystem::path stageGfx = hostPackRoot / "Interface" / "GFx";
+    std::filesystem::remove_all(stageGfx, ec);
+    std::filesystem::create_directories(stageGfx, ec);
+    if (ec)
+    {
+        res.errorCode = "host_pack_mkdir_failed";
+        return res;
+    }
+
+    for (std::size_t i = 0; i < recipe.frames.size(); ++i)
+    {
+        if (!WriteRawBytes(stageGfx / recipe.frames[i].ozgFile, fetchedOzg[i].body))
+        {
+            res.errorCode = "host_ozg_write_failed";
+            return res;
+        }
+    }
+    for (std::size_t i = 0; i < ozdList.size(); ++i)
+    {
+        if (!WriteRawBytes(stageGfx / ozdList[i], fetchedOzd[i].body))
         {
             res.errorCode = "host_ozd_write_failed";
             return res;
@@ -1208,10 +1461,28 @@ S9ImportResult EnsureS9BundleFromLocalOrHost(const MetadataEndpoint* endpoint,
     }
 
     S9ImportOptions opts;
-    opts.sourceRoot = root / "host_pack";
+    opts.sourceRoot = hostPackRoot;
     opts.cacheRoot = root;
-    opts.realmId = "s9";
-    return ImportS9InterfaceAssets(opts);
+    opts.recipePath = recipePath;
+    opts.realmId = hostScope;
+    S9ImportResult imported = ImportS9InterfaceAssets(opts);
+    if (imported.ok)
+    {
+        PublishGlobalS9Pointer(root, imported.cacheKey);
+    }
+    return imported;
+}
+
+S9ImportResult EnsureS9BundleFromLocalOrHost(const MetadataEndpoint* endpoint,
+                                             const std::filesystem::path& localDataS9Dir,
+                                             const std::filesystem::path& cacheRoot)
+{
+    std::function<HttpFetchResult(const std::string&, long)> fetcher;
+    if (endpoint != nullptr && endpoint->ok)
+    {
+        fetcher = MakeAssetFetcher(*endpoint, kMaxS9OzdFileBytes);
+    }
+    return EnsureS9BundleFromLocalOrHostWithFetcher(endpoint, localDataS9Dir, cacheRoot, fetcher);
 }
 #endif
 } // namespace GameLogic::SeasonNine

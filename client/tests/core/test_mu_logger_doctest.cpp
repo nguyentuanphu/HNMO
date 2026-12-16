@@ -110,12 +110,12 @@ TEST_CASE("early logger adopts explicit log directory")
 
     // The line logged during static init reaches the folder Init names, ahead of later lines, and nothing else.
     const std::string staticInitLine = GetEarlyLine();
-    const std::string logContents = ReadFile(directory / "MuError.log");
+    const std::string logContents = ReadFile(directory / "HNMO-error.log");
     const auto earlyAt = logContents.find(staticInitLine);
     CHECK(earlyAt != std::string::npos);
     CHECK(earlyAt < logContents.find("mu logger early-init self-check"));
     CHECK(logContents.find("mu logger early-init self-check") != std::string::npos);
-    CHECK(ReadFile(std::filesystem::current_path() / "MuError.log").find(staticInitLine) == std::string::npos);
+    CHECK(ReadFile(std::filesystem::current_path() / "HNMO-error.log").find(staticInitLine) == std::string::npos);
     CHECK_FALSE(std::filesystem::exists(ignoredDirectory));
     std::filesystem::remove_all(directory);
 }
@@ -136,13 +136,13 @@ TEST_CASE("logger shutdown allows explicit reinitialization")
     logger->flush();
     mu::log::Shutdown();
 
-    const std::string logContents = ReadFile(secondDirectory / "MuError.log");
+    const std::string logContents = ReadFile(secondDirectory / "HNMO-error.log");
     CHECK(logContents.find("mu logger reinit self-check") != std::string::npos);
     std::filesystem::remove_all(firstDirectory);
     std::filesystem::remove_all(secondDirectory);
 }
 
-TEST_CASE("logger writes to MuError.log without console output")
+TEST_CASE("logger writes to HNMO-error.log without console output")
 {
     const auto directory = TestDirectory("mu_logger_file_only");
     std::filesystem::remove_all(directory);
@@ -158,13 +158,13 @@ TEST_CASE("logger writes to MuError.log without console output")
         consoleOutput = capture.Read();
     }
 
-    const std::string logContents = ReadFile(directory / "MuError.log");
+    const std::string logContents = ReadFile(directory / "HNMO-error.log");
     CHECK(logContents.find("file-only logger self-check") != std::string::npos);
     CHECK(consoleOutput.empty());
     std::filesystem::remove_all(directory);
 }
 
-TEST_CASE("SDL bridge writes named diagnostics to MuError.log")
+TEST_CASE("SDL bridge writes named diagnostics to HNMO-error.log")
 {
     const auto directory = TestDirectory("sdl_log_bridge");
     std::filesystem::remove_all(directory);
@@ -182,7 +182,7 @@ TEST_CASE("SDL bridge writes named diagnostics to MuError.log")
     mu::log::Shutdown();
 
     SDL_ResetLogPriorities();
-    const std::string logContents = ReadFile(directory / "MuError.log");
+    const std::string logContents = ReadFile(directory / "HNMO-error.log");
     CHECK(logContents.find("[sdl] [info] video: SDL log bridge self-check") != std::string::npos);
     CHECK(logContents.find("[sdl] [info] video: SDL log bridge survives a nested guard") != std::string::npos);
     std::filesystem::remove_all(directory);
@@ -207,7 +207,7 @@ TEST_CASE("logger keeps the first early lines and counts the rest")
         echoed = capture.Read();
     }
 
-    const std::string logContents = ReadFile(directory / "MuError.log");
+    const std::string logContents = ReadFile(directory / "HNMO-error.log");
     REQUIRE(!logContents.empty());
     CHECK(logContents.find("early line 1023") != std::string::npos);
     CHECK(logContents.find("early line 0000") < logContents.find("early line 1023"));
@@ -239,6 +239,35 @@ TEST_CASE("an unwritable log folder costs the file log, not the process")
 
     CHECK(warning.find("No log file") != std::string::npos);
     CHECK(warning.find("logged without a log file") != std::string::npos);
-    CHECK_FALSE(std::filesystem::exists(blocker / "logs" / "MuError.log"));
+    CHECK_FALSE(std::filesystem::exists(blocker / "logs" / "HNMO-error.log"));
+    std::filesystem::remove_all(directory);
+}
+
+TEST_CASE("logger falls back to pid-scoped HNMO-error log when primary lock is held")
+{
+    const auto directory = TestDirectory("mu_logger_lock_fallback");
+    std::filesystem::remove_all(directory);
+    std::filesystem::create_directories(directory);
+
+#ifdef _WIN32
+    const auto lockPath = directory / "HNMO-error.lock";
+    HANDLE held = CreateFileW(lockPath.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                              FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+    REQUIRE(held != INVALID_HANDLE_VALUE);
+
+    mu::log::Init(directory);
+    const auto logger = mu::log::Get("core");
+    REQUIRE(logger != nullptr);
+    MU_LOG_ERROR(logger, "multi-client fallback line");
+    logger->flush();
+    mu::log::Shutdown();
+
+    CloseHandle(held);
+
+    const std::filesystem::path fallbackFile =
+        directory / ("HNMO-error." + std::to_string(GetCurrentProcessId()) + ".log");
+    REQUIRE(std::filesystem::exists(fallbackFile));
+    CHECK(ReadFile(fallbackFile).find("multi-client fallback line") != std::string::npos);
+#endif
     std::filesystem::remove_all(directory);
 }

@@ -40,10 +40,16 @@ namespace
     constexpr int MaxHuntingRange = 6;
     constexpr int MaxObtainingRange = 8;
 
-    constexpr const char* NumberFieldIds[] = { "distance_time", "skill2_delay", "skill3_delay" };
+    constexpr const char* NumberFieldIds[] = {
+        "distance_time", "skill2_delay", "skill3_delay",
+        "potion_pct", "heal_pct", "party_heal_pct", "buff_interval",
+        "hnmo_potions_buy", "hnmo_stop_minutes", "hnmo_mana_pct", "hnmo_mana_buy",
+        "hnmo_sd_pct", "hnmo_retreat_hp", "hnmo_patrol_idle"
+    };
 
-    // The extra-item list's own reference rect (mu_helper_config.rcss). The wheel is only claimed
-    // over it, as native's list did -- elsewhere over the panel it still reaches the camera.
+    constexpr uint32_t kSubConditionBits[] = {
+        ON_MORE_THAN_TWO_MOBS, ON_MORE_THAN_THREE_MOBS, ON_MORE_THAN_FOUR_MOBS, ON_MORE_THAN_FIVE_MOBS
+    };
 
     Rml::String Narrow(const wchar_t* text) { return StringUtils::WideToNarrow(text); }
 
@@ -79,10 +85,19 @@ namespace
 
     void SetConditionMode(uint32_t& bits, bool timer, bool enable)
     {
-        // Timer and condition exclude each other; either click clears the other first, as native.
         bits &= timer ? ~static_cast<uint32_t>(ON_CONDITION) : ~static_cast<uint32_t>(ON_TIMER);
         const uint32_t flag = timer ? static_cast<uint32_t>(ON_TIMER) : static_cast<uint32_t>(ON_CONDITION);
         bits = enable ? (bits | flag) : (bits & ~flag);
+    }
+
+    int ActiveSubConditionIndex(uint32_t bits)
+    {
+        for (int i = 0; i < 4; ++i)
+        {
+            if ((bits & kSubConditionBits[i]) != 0)
+                return i;
+        }
+        return -1;
     }
 }
 
@@ -111,6 +126,11 @@ bool CMuHelperConfigWindow::Create(CManager* pNewUIMng)
     model.distanceTime = std::to_string(config.iMaxSecondsAway);
     model.skill2Delay = std::to_string(config.aiSkillInterval[1]);
     model.skill3Delay = std::to_string(config.aiSkillInterval[2]);
+    model.potionPct = std::to_string(config.iPotionThreshold);
+    model.healPct = std::to_string(config.iHealThreshold);
+    model.partyHealPct = std::to_string(config.iHealPartyThreshold);
+    model.buffInterval = std::to_string(config.iBuffCastInterval);
+    m_bHnmoInputsDirty = true;
 
     Show(false);
 
@@ -130,10 +150,14 @@ void CMuHelperConfigWindow::Release()
 
 void CMuHelperConfigWindow::Show(bool bShow)
 {
-    if (!bShow)
+    if (bShow)
     {
-        // A focused field in a hidden document would keep every window's key handling suspended
-        // (RmlUiRuntime::IsTextInputActive()), so release it on every way out.
+        m_bHnmoInputsDirty = true;
+        if (SocketClient && SocketClient->ToGameServer())
+            SocketClient->ToGameServer()->SendHnmoUltimateAutoPlayRequest();
+    }
+    else
+    {
         BlurFocusedField();
 
         if (g_pMuHelperDetail)
@@ -161,9 +185,8 @@ bool CMuHelperConfigWindow::UpdateMouseEvent()
     if (!UI::RmlBridge::IsPointerOver(document))
         return true;
 
-    // The wheel scrolls the extra-item list, not the camera.
-    if (m_iCurrentOpenTab == 1 && UI::RmlBridge::IsPointerOver(document->GetElementById("extra_list")))
-        MouseWheel = 0;
+    // The wheel scrolls the extra-item list and main scroll body instead of the camera.
+    MouseWheel = 0;
 
     return false;
 }
@@ -187,7 +210,6 @@ bool CMuHelperConfigWindow::Update()
 
 bool CMuHelperConfigWindow::Render()
 {
-    // Nothing native left. Kept because CObject requires the override.
     return true;
 }
 
@@ -201,16 +223,15 @@ float CMuHelperConfigWindow::GetKeyEventOrder()
     return 3.4f;
 }
 
-void CMuHelperConfigWindow::SelectTab(int tab)
+void CMuHelperConfigWindow::OnSectionToggle(const Rml::String& key)
 {
-    if (tab < 0 || tab > 4 || tab == m_iCurrentOpenTab)
-        return;
-
-    // A field on the tab being left would stay focused while hidden.
     BlurFocusedField();
-    m_iCurrentOpenTab = tab;
-    if (tab >= 3 && SocketClient && SocketClient->ToGameServer())
-        SocketClient->ToGameServer()->SendHnmoUltimateAutoPlayRequest();
+    if (key == "combat") m_Sections.combat = !m_Sections.combat;
+    else if (key == "buffs") m_Sections.buffs = !m_Sections.buffs;
+    else if (key == "recovery") m_Sections.recovery = !m_Sections.recovery;
+    else if (key == "loot") m_Sections.loot = !m_Sections.loot;
+    else if (key == "patrol") m_Sections.patrol = !m_Sections.patrol;
+    else if (key == "hud") m_Sections.hud = !m_Sections.hud;
 }
 
 void CMuHelperConfigWindow::OnHnmoToggle(const Rml::String& key)
@@ -274,6 +295,10 @@ void CMuHelperConfigWindow::OnHnmoAction(const Rml::String& key)
             }
         }
     }
+    else if (key == "reset_all_off")
+    {
+        Reset();
+    }
 }
 
 void CMuHelperConfigWindow::OnToggle(const Rml::String& key)
@@ -294,12 +319,26 @@ void CMuHelperConfigWindow::OnToggle(const Rml::String& key)
 
         SetConditionMode(bits, timer, enable);
 
-        // Choosing a timer, or dropping the condition, closes the condition's detail page.
-        if (timer == enable)
-            g_pNewUISystem->Hide(INTERFACE_MUHELPER_EXT);
-        // A condition needs both of its groups set or the skill never fires.
         if (!timer && enable)
             UI::MuHelper::EnsureConditionDefaults(bits);
+    }
+    else if (key == "skill2_pre_near" || key == "skill3_pre_near")
+    {
+        const int index = (key == "skill2_pre_near") ? 1 : 2;
+        uint32_t& bits = c.aiSkillCondition[index];
+        SetConditionMode(bits, false, true);
+        bits &= MUHELPER_SKILL_PRECON_CLEAR;
+        bits |= ON_MOBS_NEARBY;
+        UI::MuHelper::EnsureConditionDefaults(bits);
+    }
+    else if (key == "skill2_pre_atk" || key == "skill3_pre_atk")
+    {
+        const int index = (key == "skill2_pre_atk") ? 1 : 2;
+        uint32_t& bits = c.aiSkillCondition[index];
+        SetConditionMode(bits, false, true);
+        bits &= MUHELPER_SKILL_PRECON_CLEAR;
+        bits |= ON_MOBS_ATTACKING;
+        UI::MuHelper::EnsureConditionDefaults(bits);
     }
     else if (key == "combo")
     {
@@ -312,13 +351,13 @@ void CMuHelperConfigWindow::OnToggle(const Rml::String& key)
     }
     else if (key == "fallback") flip(c.bFallbackBasicAttack);
     else if (key == "buff_duration") flip(c.bBuffDuration);
+    else if (key == "party_heal") flip(c.bAutoHealParty);
+    else if (key == "buff_duration_party") flip(c.bBuffDurationParty);
     else if (key == "use_pet") flip(c.bUseDarkRaven);
     else if (key == "party") flip(c.bSupportParty);
     else if (key == "auto_heal") flip(c.bAutoHeal);
     else if (key == "drain_life") flip(c.bUseDrainLife);
     else if (key == "repair") flip(c.bRepairItem);
-    // All-items and selected-items exclude each other. Native only unticked the other box on screen
-    // and left its setting on, so both could be saved as set; both are cleared here.
     else if (key == "pick_all")
     {
         flip(c.bPickAllItems);
@@ -341,35 +380,29 @@ void CMuHelperConfigWindow::OnToggle(const Rml::String& key)
     else if (key == "auto_defend") flip(c.bUseSelfDefense);
 }
 
+void CMuHelperConfigWindow::OnSkillSubCon(int skillIndex, int subIdx)
+{
+    if ((skillIndex != 1 && skillIndex != 2) || subIdx < 0 || subIdx > 3)
+        return;
+
+    uint32_t& bits = UI::MuHelper::StagedConfig().aiSkillCondition[skillIndex];
+    SetConditionMode(bits, false, true);
+    bits &= MUHELPER_SKILL_SUBCON_CLEAR;
+    bits |= kSubConditionBits[subIdx];
+    UI::MuHelper::EnsureConditionDefaults(bits);
+}
+
 void CMuHelperConfigWindow::OnButton(const Rml::String& key)
 {
     ConfigData& c = UI::MuHelper::StagedConfig();
-    const UI::MuHelper::ClassFeatures features = UI::MuHelper::ResolveClassFeatures(BaseClass());
 
     if (key == "hunt_add") c.iHuntingRange = std::min(c.iHuntingRange + 1, MaxHuntingRange);
     else if (key == "hunt_minus") c.iHuntingRange = std::max(c.iHuntingRange - 1, 0);
     else if (key == "pick_add") c.iObtainingRange = std::min(c.iObtainingRange + 1, MaxObtainingRange);
-    else if (key == "pick_minus") c.iObtainingRange = std::max(c.iObtainingRange - 1, 1);
+    else if (key == "pick_minus") c.iObtainingRange = std::max(c.iObtainingRange - 1, 0);
     else if (key == "add_item") AddExtraItem();
     else if (key == "delete_item") RemoveExtraItem();
-    else if (key == "skill2_setting" || key == "skill3_setting")
-    {
-        // Opening a skill's condition page also switches that skill to "on condition".
-        const bool second = (key == "skill2_setting");
-        SetConditionMode(c.aiSkillCondition[second ? 1 : 2], false, true);
-        if (g_pMuHelperDetail)
-            g_pMuHelperDetail->Toggle(second ? SUB_PAGE_SKILL2_CONFIG : SUB_PAGE_SKILL3_CONFIG);
-    }
-    else if (key == "potion_setting")
-    {
-        if (g_pMuHelperDetail)
-            g_pMuHelperDetail->Toggle(features.potionPage);
-    }
-    else if (key == "party_setting")
-    {
-        if (g_pMuHelperDetail && features.party)
-            g_pMuHelperDetail->Toggle(features.partyPage);
-    }
+    else if (key == "toggle_helper") MUHelper::g_MuHelper.Toggle();
     else if (key == "save")
     {
         SaveConfig();
@@ -393,7 +426,6 @@ void CMuHelperConfigWindow::OnSlotClick(int slot)
     else
         g_pMuHelperSkillPicker->FilterByBuffSkills();
 
-    // A second click on the same slot closes the picker.
     if (slot == prevSlot && pickerWasOpen)
         g_pNewUISystem->Hide(INTERFACE_MUHELPER_SKILL_LIST);
     else
@@ -431,7 +463,6 @@ void CMuHelperConfigWindow::AssignSkill(int iSkill)
     }
     else
     {
-        // Already in another slot: move it here.
         m_aiSelectedSkills[GetSkillIndex(iSkill)] = -1;
         m_aiSelectedSkills[m_iSelectedSkillSlot] = iSkill;
         ClearCombo();
@@ -474,7 +505,6 @@ void CMuHelperConfigWindow::RemoveExtraItem()
     ConfigData& c = UI::MuHelper::StagedConfig();
     const std::wstring name = StringUtils::NarrowToWide(m_selectedExtraItem);
 
-    // The entry after it takes the selection, as native's list did.
     auto it = c.aExtraItems.find(name);
     if (it == c.aExtraItems.end())
         return;
@@ -509,22 +539,31 @@ void CMuHelperConfigWindow::ApplyConfig()
     model.distanceTime = std::to_string(c.iMaxSecondsAway);
     model.skill2Delay = std::to_string(c.aiSkillInterval[1]);
     model.skill3Delay = std::to_string(c.aiSkillInterval[2]);
+    model.potionPct = std::to_string(c.iPotionThreshold);
+    model.healPct = std::to_string(c.iHealThreshold);
+    model.partyHealPct = std::to_string(c.iHealPartyThreshold);
+    model.buffInterval = std::to_string(c.iBuffCastInterval);
     m_RmlView.MarkDirty("distance_time");
     m_RmlView.MarkDirty("skill2_delay");
     m_RmlView.MarkDirty("skill3_delay");
+    m_RmlView.MarkDirty("potion_pct");
+    m_RmlView.MarkDirty("heal_pct");
+    m_RmlView.MarkDirty("party_heal_pct");
+    m_RmlView.MarkDirty("buff_interval");
 
     m_bExtraItemsDirty = true;
+    m_bHnmoInputsDirty = true;
 }
 
 void CMuHelperConfigWindow::Reset()
 {
     ConfigData& c = UI::MuHelper::StagedConfig();
 
-    c.iHuntingRange = 6;
+    c.iHuntingRange = 0;
 
-    c.iMaxSecondsAway = 10;
+    c.iMaxSecondsAway = 0;
     c.bLongRangeCounterAttack = false;
-    c.bReturnToOriginalPosition = true;
+    c.bReturnToOriginalPosition = false;
 
     c.aiSkill.fill(0);
     c.bUseCombo = false;
@@ -532,24 +571,24 @@ void CMuHelperConfigWindow::Reset()
     c.aiSkillCondition.fill(0);
     c.aiBuff.fill(0);
 
-    c.bBuffDuration = true;
-    c.bBuffDurationParty = true;
+    c.bBuffDuration = false;
+    c.bBuffDurationParty = false;
     c.iBuffCastInterval = 0;
 
     c.bAutoHeal = false;
-    c.iHealThreshold = 60;
+    c.iHealThreshold = 0;
     c.bUseDrainLife = false;
     c.bUseHealPotion = false;
-    c.iPotionThreshold = 40;
+    c.iPotionThreshold = 0;
     c.bSupportParty = false;
     c.bAutoHealParty = false;
-    c.iHealPartyThreshold = 60;
+    c.iHealPartyThreshold = 0;
 
     c.bUseDarkRaven = false;
     c.iDarkRavenMode = PET_ATTACK_CEASE;
     c.bRepairItem = false;
 
-    c.iObtainingRange = 8;
+    c.iObtainingRange = 0;
     c.bPickAllItems = false;
     c.bPickSelectItems = false;
     c.bPickZen = false;
@@ -560,6 +599,12 @@ void CMuHelperConfigWindow::Reset()
     c.aExtraItems.clear();
     m_selectedExtraItem.clear();
 
+    c.bUseSelfDefense = false;
+    c.bAutoAcceptFriend = false;
+    c.bAutoAcceptGuild = false;
+    c.bFallbackBasicAttack = false;
+
+    MUHelper::HnmoState().ResetSettingsToDefaults();
     ApplyConfig();
 }
 
@@ -577,15 +622,34 @@ void CMuHelperConfigWindow::SaveConfig()
     ConfigData& c = UI::MuHelper::StagedConfig();
     const MuHelperConfigRmlModel& model = m_RmlView.GetModel();
 
-    // The fields only accept digits as they are typed, but a paste bypasses that filter.
     auto parse = [](const Rml::String& text)
     {
         const std::wstring digits = StringUtils::NarrowToWide(UI::RmlBridge::KeepDigitsOnly(text));
         return UI::MuHelper::ParseIntInput(digits.c_str());
     };
+    auto roundTenPct = [&](const Rml::String& text)
+    {
+        const int pct = std::clamp(parse(text), 0, 100);
+        return (pct / 10) * 10;
+    };
+
     c.iMaxSecondsAway = parse(model.distanceTime);
     c.aiSkillInterval[1] = parse(model.skill2Delay);
     c.aiSkillInterval[2] = parse(model.skill3Delay);
+    c.iPotionThreshold = roundTenPct(model.potionPct);
+    c.iHealThreshold = roundTenPct(model.healPct);
+    c.iHealPartyThreshold = roundTenPct(model.partyHealPct);
+    c.iBuffCastInterval = std::max(0, parse(model.buffInterval));
+
+    auto& hs = MUHelper::HnmoState().Settings();
+    hs.potionsToBuy = std::clamp(parse(model.hnmo.potionsToBuy), 0, 999);
+    hs.stopAfterMinutes = std::clamp(parse(model.hnmo.stopAfterMinutes), 0, 10080);
+    hs.manaThreshold = std::clamp(parse(model.hnmo.manaThreshold), 0, 100);
+    hs.manaPotionsToBuy = std::clamp(parse(model.hnmo.manaToBuy), 0, 999);
+    hs.sdThreshold = std::clamp(parse(model.hnmo.sdThreshold), 0, 100);
+    hs.retreatHpPercent = std::clamp(parse(model.hnmo.retreatHp), 0, 100);
+    hs.patrolIdleSeconds = std::clamp(parse(model.hnmo.patrolIdleSeconds), 0, 3600);
+    m_bHnmoInputsDirty = true;
 
     for (int i = 0; i < 3; ++i)
     {
@@ -599,11 +663,24 @@ void CMuHelperConfigWindow::SaveConfig()
 void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperConfigRmlModel& model)
 {
     c.Bind("text_px", &model.textPx);
+    c.Bind("helper_active", &model.helperActive);
+    c.Bind("status_text", &model.statusText);
+    c.Bind("toggle_helper_label", &model.toggleHelperLabel);
 
-    c.Bind("active_tab", &model.activeTab);
     c.Bind("hunt_range", &model.huntRange);
     c.Bind("pick_range", &model.pickRange);
     c.Bind("raven_mode", &model.ravenMode);
+    c.Bind("skill2_sub_con", &model.skill2SubCon);
+    c.Bind("skill3_sub_con", &model.skill3SubCon);
+
+    auto sec = c.RegisterStruct<MuHelperSectionState>();
+    sec.RegisterMember("combat", &MuHelperSectionState::combat);
+    sec.RegisterMember("buffs", &MuHelperSectionState::buffs);
+    sec.RegisterMember("recovery", &MuHelperSectionState::recovery);
+    sec.RegisterMember("loot", &MuHelperSectionState::loot);
+    sec.RegisterMember("patrol", &MuHelperSectionState::patrol);
+    sec.RegisterMember("hud", &MuHelperSectionState::hud);
+    c.Bind("sec", &model.sec);
 
     auto features = c.RegisterStruct<MuHelperConfigFeatures>();
     features.RegisterMember("skill3", &MuHelperConfigFeatures::skill3);
@@ -615,32 +692,38 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     features.RegisterMember("potion_summoner", &MuHelperConfigFeatures::potionSummoner);
     c.Bind("features", &model.features);
 
-    auto checks = c.RegisterStruct<MuHelperConfigChecks>();
-    checks.RegisterMember("potion", &MuHelperConfigChecks::potion);
-    checks.RegisterMember("long_distance", &MuHelperConfigChecks::longDistance);
-    checks.RegisterMember("orig_position", &MuHelperConfigChecks::origPosition);
-    checks.RegisterMember("skill2_delay", &MuHelperConfigChecks::skill2Delay);
-    checks.RegisterMember("skill2_condition", &MuHelperConfigChecks::skill2Condition);
-    checks.RegisterMember("skill3_delay", &MuHelperConfigChecks::skill3Delay);
-    checks.RegisterMember("skill3_condition", &MuHelperConfigChecks::skill3Condition);
-    checks.RegisterMember("combo", &MuHelperConfigChecks::combo);
-    checks.RegisterMember("fallback", &MuHelperConfigChecks::fallback);
-    checks.RegisterMember("buff_duration", &MuHelperConfigChecks::buffDuration);
-    checks.RegisterMember("use_pet", &MuHelperConfigChecks::usePet);
-    checks.RegisterMember("party", &MuHelperConfigChecks::party);
-    checks.RegisterMember("auto_heal", &MuHelperConfigChecks::autoHeal);
-    checks.RegisterMember("drain_life", &MuHelperConfigChecks::drainLife);
-    checks.RegisterMember("repair", &MuHelperConfigChecks::repair);
-    checks.RegisterMember("pick_all", &MuHelperConfigChecks::pickAll);
-    checks.RegisterMember("pick_selected", &MuHelperConfigChecks::pickSelected);
-    checks.RegisterMember("pick_jewel", &MuHelperConfigChecks::pickJewel);
-    checks.RegisterMember("pick_ancient", &MuHelperConfigChecks::pickAncient);
-    checks.RegisterMember("pick_zen", &MuHelperConfigChecks::pickZen);
-    checks.RegisterMember("pick_excellent", &MuHelperConfigChecks::pickExcellent);
-    checks.RegisterMember("pick_extra", &MuHelperConfigChecks::pickExtra);
-    checks.RegisterMember("auto_friend", &MuHelperConfigChecks::autoFriend);
-    checks.RegisterMember("auto_guild", &MuHelperConfigChecks::autoGuild);
-    checks.RegisterMember("auto_defend", &MuHelperConfigChecks::autoDefend);
+    auto checks = c.RegisterStruct<MuHelperCheckFields>();
+    checks.RegisterMember("potion", &MuHelperCheckFields::potion);
+    checks.RegisterMember("long_distance", &MuHelperCheckFields::longDistance);
+    checks.RegisterMember("orig_position", &MuHelperCheckFields::origPosition);
+    checks.RegisterMember("skill2_delay", &MuHelperCheckFields::skill2Delay);
+    checks.RegisterMember("skill2_condition", &MuHelperCheckFields::skill2Condition);
+    checks.RegisterMember("skill2_pre_near", &MuHelperCheckFields::skill2PreNear);
+    checks.RegisterMember("skill2_pre_atk", &MuHelperCheckFields::skill2PreAtk);
+    checks.RegisterMember("skill3_delay", &MuHelperCheckFields::skill3Delay);
+    checks.RegisterMember("skill3_condition", &MuHelperCheckFields::skill3Condition);
+    checks.RegisterMember("skill3_pre_near", &MuHelperCheckFields::skill3PreNear);
+    checks.RegisterMember("skill3_pre_atk", &MuHelperCheckFields::skill3PreAtk);
+    checks.RegisterMember("combo", &MuHelperCheckFields::combo);
+    checks.RegisterMember("fallback", &MuHelperCheckFields::fallback);
+    checks.RegisterMember("buff_duration", &MuHelperCheckFields::buffDuration);
+    checks.RegisterMember("use_pet", &MuHelperCheckFields::usePet);
+    checks.RegisterMember("party", &MuHelperCheckFields::party);
+    checks.RegisterMember("party_heal", &MuHelperCheckFields::partyHeal);
+    checks.RegisterMember("buff_duration_party", &MuHelperCheckFields::buffDurationParty);
+    checks.RegisterMember("auto_heal", &MuHelperCheckFields::autoHeal);
+    checks.RegisterMember("drain_life", &MuHelperCheckFields::drainLife);
+    checks.RegisterMember("repair", &MuHelperCheckFields::repair);
+    checks.RegisterMember("pick_all", &MuHelperCheckFields::pickAll);
+    checks.RegisterMember("pick_selected", &MuHelperCheckFields::pickSelected);
+    checks.RegisterMember("pick_jewel", &MuHelperCheckFields::pickJewel);
+    checks.RegisterMember("pick_ancient", &MuHelperCheckFields::pickAncient);
+    checks.RegisterMember("pick_zen", &MuHelperCheckFields::pickZen);
+    checks.RegisterMember("pick_excellent", &MuHelperCheckFields::pickExcellent);
+    checks.RegisterMember("pick_extra", &MuHelperCheckFields::pickExtra);
+    checks.RegisterMember("auto_friend", &MuHelperCheckFields::autoFriend);
+    checks.RegisterMember("auto_guild", &MuHelperCheckFields::autoGuild);
+    checks.RegisterMember("auto_defend", &MuHelperCheckFields::autoDefend);
     c.Bind("checks", &model.checks);
 
     auto slots = c.RegisterStruct<MuHelperSlotIcons>();
@@ -655,6 +738,10 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     c.Bind("distance_time", &model.distanceTime);
     c.Bind("skill2_delay", &model.skill2Delay);
     c.Bind("skill3_delay", &model.skill3Delay);
+    c.Bind("potion_pct", &model.potionPct);
+    c.Bind("heal_pct", &model.healPct);
+    c.Bind("party_heal_pct", &model.partyHealPct);
+    c.Bind("buff_interval", &model.buffInterval);
     c.Bind("item_name", &model.itemName);
 
     auto item = c.RegisterStruct<MuHelperExtraItem>();
@@ -666,7 +753,6 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
 
     auto hnmo = c.RegisterStruct<MuHelperHnmoModel>();
     hnmo.RegisterMember("tier_label", &MuHelperHnmoModel::tierLabel);
-    hnmo.RegisterMember("uap_section", &MuHelperHnmoModel::uapSection);
     hnmo.RegisterMember("preset", &MuHelperHnmoModel::preset);
     hnmo.RegisterMember("extras_town_allowed", &MuHelperHnmoModel::extrasTownAllowed);
     hnmo.RegisterMember("mana_sd_allowed", &MuHelperHnmoModel::manaSdAllowed);
@@ -699,6 +785,7 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     hnmo.RegisterMember("auto_deposit_jewels", &MuHelperHnmoModel::autoDepositJewels);
     hnmo.RegisterMember("patrol_enabled", &MuHelperHnmoModel::patrolEnabled);
     hnmo.RegisterMember("patrol_idle_seconds", &MuHelperHnmoModel::patrolIdleSeconds);
+    hnmo.RegisterMember("spots_text", &MuHelperHnmoModel::spotsText);
     hnmo.RegisterMember("stat_time", &MuHelperHnmoModel::statTime);
     hnmo.RegisterMember("stat_kills", &MuHelperHnmoModel::statKills);
     hnmo.RegisterMember("stat_exp", &MuHelperHnmoModel::statExp);
@@ -708,29 +795,44 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
 
     auto labels = c.RegisterStruct<MuHelperConfigLabels>();
     labels.RegisterMember("title", &MuHelperConfigLabels::title);
-    labels.RegisterMember("tab_hunting", &MuHelperConfigLabels::tabHunting);
-    labels.RegisterMember("tab_obtaining", &MuHelperConfigLabels::tabObtaining);
-    labels.RegisterMember("tab_other", &MuHelperConfigLabels::tabOther);
-    labels.RegisterMember("tab_extras", &MuHelperConfigLabels::tabExtras);
-    labels.RegisterMember("tab_ultimate", &MuHelperConfigLabels::tabUltimate);
+    labels.RegisterMember("sec_combat", &MuHelperConfigLabels::secCombat);
+    labels.RegisterMember("sec_buffs", &MuHelperConfigLabels::secBuffs);
+    labels.RegisterMember("sec_recovery", &MuHelperConfigLabels::secRecovery);
+    labels.RegisterMember("sec_loot", &MuHelperConfigLabels::secLoot);
+    labels.RegisterMember("sec_patrol", &MuHelperConfigLabels::secPatrol);
+    labels.RegisterMember("sec_hud", &MuHelperConfigLabels::secHud);
+    labels.RegisterMember("preset_balanced", &MuHelperConfigLabels::presetBalanced);
+    labels.RegisterMember("preset_afk", &MuHelperConfigLabels::presetAfk);
+    labels.RegisterMember("preset_boss", &MuHelperConfigLabels::presetBoss);
+    labels.RegisterMember("preset_reset_off", &MuHelperConfigLabels::presetResetOff);
     labels.RegisterMember("range", &MuHelperConfigLabels::range);
     labels.RegisterMember("distance", &MuHelperConfigLabels::distance);
     labels.RegisterMember("basic_skill", &MuHelperConfigLabels::basicSkill);
     labels.RegisterMember("activation_skill1", &MuHelperConfigLabels::activationSkill1);
     labels.RegisterMember("activation_skill2", &MuHelperConfigLabels::activationSkill2);
     labels.RegisterMember("seconds", &MuHelperConfigLabels::seconds);
-    labels.RegisterMember("extension_used", &MuHelperConfigLabels::extensionUsed);
-    labels.RegisterMember("extension_none", &MuHelperConfigLabels::extensionNone);
     labels.RegisterMember("potion", &MuHelperConfigLabels::potion);
+    labels.RegisterMember("potion_pct", &MuHelperConfigLabels::potionPct);
+    labels.RegisterMember("heal_pct", &MuHelperConfigLabels::healPct);
     labels.RegisterMember("long_distance", &MuHelperConfigLabels::longDistance);
     labels.RegisterMember("orig_position", &MuHelperConfigLabels::origPosition);
     labels.RegisterMember("delay", &MuHelperConfigLabels::delay);
     labels.RegisterMember("condition", &MuHelperConfigLabels::condition);
+    labels.RegisterMember("cond_near", &MuHelperConfigLabels::condNear);
+    labels.RegisterMember("cond_atk", &MuHelperConfigLabels::condAtk);
+    labels.RegisterMember("cond_2", &MuHelperConfigLabels::cond2);
+    labels.RegisterMember("cond_3", &MuHelperConfigLabels::cond3);
+    labels.RegisterMember("cond_4", &MuHelperConfigLabels::cond4);
+    labels.RegisterMember("cond_5", &MuHelperConfigLabels::cond5);
     labels.RegisterMember("combo", &MuHelperConfigLabels::combo);
     labels.RegisterMember("fallback", &MuHelperConfigLabels::fallback);
     labels.RegisterMember("buff_duration", &MuHelperConfigLabels::buffDuration);
     labels.RegisterMember("use_pet", &MuHelperConfigLabels::usePet);
     labels.RegisterMember("party", &MuHelperConfigLabels::party);
+    labels.RegisterMember("party_heal", &MuHelperConfigLabels::partyHeal);
+    labels.RegisterMember("party_heal_pct", &MuHelperConfigLabels::partyHealPct);
+    labels.RegisterMember("party_buff_all", &MuHelperConfigLabels::partyBuffAll);
+    labels.RegisterMember("buff_interval", &MuHelperConfigLabels::buffInterval);
     labels.RegisterMember("auto_heal", &MuHelperConfigLabels::autoHeal);
     labels.RegisterMember("drain_life", &MuHelperConfigLabels::drainLife);
     labels.RegisterMember("raven_cease", &MuHelperConfigLabels::ravenCease);
@@ -747,7 +849,6 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     labels.RegisterMember("auto_friend", &MuHelperConfigLabels::autoFriend);
     labels.RegisterMember("auto_guild", &MuHelperConfigLabels::autoGuild);
     labels.RegisterMember("auto_defend", &MuHelperConfigLabels::autoDefend);
-    labels.RegisterMember("setting", &MuHelperConfigLabels::setting);
     labels.RegisterMember("add", &MuHelperConfigLabels::add);
     labels.RegisterMember("remove", &MuHelperConfigLabels::remove);
     labels.RegisterMember("save", &MuHelperConfigLabels::save);
@@ -762,12 +863,6 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     labels.RegisterMember("extras_alert_death", &MuHelperConfigLabels::extrasAlertDeath);
     labels.RegisterMember("extras_alert_bag_full", &MuHelperConfigLabels::extrasAlertBagFull);
     labels.RegisterMember("extras_hint", &MuHelperConfigLabels::extrasHint);
-    labels.RegisterMember("uap_survival", &MuHelperConfigLabels::uapSurvival);
-    labels.RegisterMember("uap_combat", &MuHelperConfigLabels::uapCombat);
-    labels.RegisterMember("uap_stats", &MuHelperConfigLabels::uapStats);
-    labels.RegisterMember("preset_balanced", &MuHelperConfigLabels::presetBalanced);
-    labels.RegisterMember("preset_afk", &MuHelperConfigLabels::presetAfk);
-    labels.RegisterMember("preset_boss", &MuHelperConfigLabels::presetBoss);
     labels.RegisterMember("uap_use_mana", &MuHelperConfigLabels::uapUseMana);
     labels.RegisterMember("uap_mana_pct", &MuHelperConfigLabels::uapManaPct);
     labels.RegisterMember("uap_mana_buy", &MuHelperConfigLabels::uapManaBuy);
@@ -794,11 +889,11 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     labels.RegisterMember("uap_autopick", &MuHelperConfigLabels::uapAutopick);
     c.Bind("labels", &model.labels);
 
-    c.BindEventCallback("muhelper_tab",
+    c.BindEventCallback("muhelper_section",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
         {
             if (args.size() == 1)
-                SelectTab(args[0].Get<int>(-1));
+                OnSectionToggle(args[0].Get<Rml::String>());
         });
     c.BindEventCallback("muhelper_hnmo_toggle",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
@@ -806,21 +901,14 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
             if (args.size() == 1)
                 OnHnmoToggle(args[0].Get<Rml::String>());
         });
-    c.BindEventCallback("muhelper_hnmo_section",
+    c.BindEventCallback("muhelper_hnmo_preset",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
         {
-            if (args.size() == 1)
-            {
-                const int sec = args[0].Get<int>(0);
-                if (sec >= 0 && sec <= 2)
-                    m_iUapSection = sec;
-            }
-        });
-    c.BindEventCallback("muhelper_hnmo_preset",
-        [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
-        {
             if (args.size() == 1 && MUHelper::HnmoState().Policy().enabled && MUHelper::HnmoState().Policy().presetsStats.allowed)
+            {
                 MUHelper::HnmoState().ApplyPreset(static_cast<MUHelper::UltimatePreset>(args[0].Get<int>(0)));
+                m_bHnmoInputsDirty = true;
+            }
         });
     c.BindEventCallback("muhelper_hnmo_action",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
@@ -833,6 +921,12 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
         {
             if (args.size() == 1)
                 OnToggle(args[0].Get<Rml::String>());
+        });
+    c.BindEventCallback("muhelper_skill_sub",
+        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
+        {
+            if (args.size() == 2)
+                OnSkillSubCon(args[0].Get<int>(-1), args[1].Get<int>(-1));
         });
     c.BindEventCallback("muhelper_raven_mode",
         [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
@@ -852,7 +946,6 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
             if (args.size() == 1)
                 OnSlotClick(args[0].Get<int>(-1));
         });
-    // Mouseup fires for every button; "button" == 1 is the right one, which clears a slot.
     c.BindEventCallback("muhelper_slot_clear",
         [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& args)
         {
@@ -876,29 +969,44 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
 
     MuHelperConfigLabels& l = model.labels;
     l.title = Narrow(I18N::Game::OfficialMUHelper);
-    l.tabHunting = Narrow(I18N::Game::Hunting);
-    l.tabObtaining = Narrow(I18N::Game::Obtaining);
-    l.tabOther = Narrow(I18N::Game::OtherSettings);
-    l.tabExtras = Tx("Extras", "Tuy chon them");
-    l.tabUltimate = "Ultimate";
+    l.secCombat = Tx("1. Combat & Skills", "1. Chien dau & Ky nang");
+    l.secBuffs = Tx("2. Buffs & Party", "2. Ho tro & To doi");
+    l.secRecovery = Tx("3. Recovery & Survival", "3. Hoi phuc & Sinh ton");
+    l.secLoot = Tx("4. Loot, Repair & Town", "4. Nhat do, Sua & Ve thanh");
+    l.secPatrol = Tx("5. Patrol & Social", "5. Tuan tra & Xa hoi");
+    l.secHud = Tx("6. Live HUD & Stats", "6. HUD & Thong ke");
+    l.presetBalanced = Tx("Balanced", "Can bang");
+    l.presetAfk = Tx("AFK Farm", "Cay AFK");
+    l.presetBoss = Tx("Boss Hunt", "San Boss");
+    l.presetResetOff = Tx("Reset All OFF", "Tat het");
     l.range = Narrow(I18N::Game::Range);
     l.distance = Narrow(I18N::Game::Distance);
     l.basicSkill = Narrow(I18N::Game::BasicSkill);
     l.activationSkill1 = Narrow(I18N::Game::ActivationSkill1);
     l.activationSkill2 = Narrow(I18N::Game::ActivationSkill2);
     l.seconds = "s";
-    l.extensionUsed = Narrow(I18N::Game::UsedExtensionFunction);
-    l.extensionNone = Narrow(I18N::Game::NoExtensionFunctionBeingUsed);
     l.potion = Narrow(I18N::Game::Potion);
+    l.potionPct = Tx("Potion HP <= (%)", "Binh mau HP <= (%)");
+    l.healPct = Tx("Heal/Drain HP <= (%)", "Hoi mau HP <= (%)");
     l.longDistance = Narrow(I18N::Game::LongDistanceCounterAttack);
     l.origPosition = Narrow(I18N::Game::OriginalPosition);
     l.delay = Narrow(I18N::Game::Delay);
     l.condition = Narrow(I18N::Game::Con);
+    l.condNear = Tx("Nearby", "Quai gan");
+    l.condAtk = Tx("Attacking", "Bi danh");
+    l.cond2 = "2+";
+    l.cond3 = "3+";
+    l.cond4 = "4+";
+    l.cond5 = "5+";
     l.combo = Narrow(I18N::Game::Combo);
     l.fallback = Narrow(I18N::Game::BasicAttackFallback);
     l.buffDuration = Narrow(I18N::Game::BuffDuration);
     l.usePet = Narrow(I18N::Game::UseDarkSpirits);
     l.party = Narrow(I18N::Game::Party);
+    l.partyHeal = Tx("Party Heal Priority", "Uu tien hoi mau to doi");
+    l.partyHealPct = Tx("Party Heal HP <= (%)", "Hoi mau PT HP <= (%)");
+    l.partyBuffAll = Tx("Buff All Party Members", "Buff tat ca thanh vien");
+    l.buffInterval = Tx("Buff Interval (s)", "Chu ky Buff (s)");
     l.autoHeal = Narrow(I18N::Game::AutoHeal);
     l.drainLife = Narrow(I18N::Game::DrainLife);
     l.ravenCease = Narrow(I18N::Game::CeaseAttack);
@@ -915,7 +1023,6 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     l.autoFriend = Narrow(I18N::Game::AutoAcceptFriend);
     l.autoGuild = Narrow(I18N::Game::AutoAcceptGuildMember);
     l.autoDefend = Narrow(I18N::Game::PVPCounterattack);
-    l.setting = Narrow(I18N::Game::Setting);
     l.add = Narrow(I18N::Game::Add);
     l.remove = Narrow(I18N::Game::Delete);
     l.save = Narrow(I18N::Game::SaveSetting);
@@ -930,12 +1037,6 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     l.extrasAlertDeath = Tx("Alert when character dies", "Canh bao khi nhan vat chet");
     l.extrasAlertBagFull = Tx("Alert when bag is full", "Canh bao khi tui do day");
     l.extrasHint = Tx("Trips go to Lorencia potion seller and return.", "Chuyen ve thanh gap NPC ban mau o Lorencia roi quay lai.");
-    l.uapSurvival = Tx("Survival", "Sinh ton");
-    l.uapCombat = Tx("Combat", "Chien dau");
-    l.uapStats = Tx("Stats", "Thong ke");
-    l.presetBalanced = Tx("Balanced", "Can bang");
-    l.presetAfk = Tx("AFK Farm", "Cay AFK");
-    l.presetBoss = Tx("Boss Hunt", "San Boss");
     l.uapUseMana = Tx("Auto-drink Mana Potion", "Tu uong binh Mana");
     l.uapManaPct = Tx("Mana threshold MP <= (%)", "Uong Mana khi MP <= (%)");
     l.uapManaBuy = Tx("Mana Potions to buy", "So binh Mana mua");
@@ -965,16 +1066,16 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
 void CMuHelperConfigWindow::OnRmlBuilt()
 {
     UI::RmlBridge::AttachNumericInputFilter(m_RmlView.Document());
-    // Set from code so the limits can't drift per theme.
     for (const char* id : NumberFieldIds)
     {
         if (Rml::Element* field = m_RmlView.Document()->GetElementById(id))
-            field->SetAttribute("maxlength", UI::MuHelper::MaxNumberDigits);
+            field->SetAttribute("maxlength", 5);
     }
     if (Rml::Element* field = m_RmlView.Document()->GetElementById("item_name"))
         field->SetAttribute("maxlength", MAX_ITEM_NAME);
 
     m_bExtraItemsDirty = true;
+    m_bHnmoInputsDirty = true;
 }
 
 void CMuHelperConfigWindow::BuildRmlUi()
@@ -990,7 +1091,6 @@ void CMuHelperConfigWindow::RebuildExtraItems()
     model.extraItems.clear();
     model.extraItems.reserve(c.aExtraItems.size());
 
-    // Newest-looking first, the order native's list showed after any reload of the saved set.
     int index = 0;
     for (auto it = c.aExtraItems.rbegin(); it != c.aExtraItems.rend(); ++it)
     {
@@ -1018,10 +1118,19 @@ void CMuHelperConfigWindow::SyncRmlModel()
     MuHelperConfigRmlModel& model = m_RmlView.GetModel();
     const ConfigData& c = UI::MuHelper::StagedConfig();
 
-    SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::activeTab, "active_tab", m_iCurrentOpenTab);
+    const bool running = g_MuHelper.IsActive();
+    SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::helperActive, "helper_active", running);
+    SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::statusText, "status_text",
+              running ? Tx("Running", "Dang chay") : Tx("Stopped", "Dang tat"));
+    SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::toggleHelperLabel, "toggle_helper_label",
+              running ? Tx("Stop", "Dung") : Tx("Start", "Chay"));
+
     SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::huntRange, "hunt_range", c.iHuntingRange);
     SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::pickRange, "pick_range", c.iObtainingRange);
     SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::ravenMode, "raven_mode", c.iDarkRavenMode);
+    SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::skill2SubCon, "skill2_sub_con", ActiveSubConditionIndex(c.aiSkillCondition[1]));
+    SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::skill3SubCon, "skill3_sub_con", ActiveSubConditionIndex(c.aiSkillCondition[2]));
+    SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::sec, "sec", m_Sections);
 
     const UI::MuHelper::ClassFeatures f = UI::MuHelper::ResolveClassFeatures(BaseClass());
     MuHelperConfigFeatures features;
@@ -1034,19 +1143,25 @@ void CMuHelperConfigWindow::SyncRmlModel()
     features.potionSummoner = f.potionSummoner;
     SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::features, "features", features);
 
-    MuHelperConfigChecks checks;
+    MuHelperCheckFields checks;
     checks.potion = c.bUseHealPotion;
     checks.longDistance = c.bLongRangeCounterAttack;
     checks.origPosition = c.bReturnToOriginalPosition;
     checks.skill2Delay = (c.aiSkillCondition[1] & ON_TIMER) != 0;
     checks.skill2Condition = (c.aiSkillCondition[1] & ON_CONDITION) != 0;
+    checks.skill2PreNear = (c.aiSkillCondition[1] & ON_MOBS_NEARBY) != 0;
+    checks.skill2PreAtk = (c.aiSkillCondition[1] & ON_MOBS_ATTACKING) != 0;
     checks.skill3Delay = (c.aiSkillCondition[2] & ON_TIMER) != 0;
     checks.skill3Condition = (c.aiSkillCondition[2] & ON_CONDITION) != 0;
+    checks.skill3PreNear = (c.aiSkillCondition[2] & ON_MOBS_NEARBY) != 0;
+    checks.skill3PreAtk = (c.aiSkillCondition[2] & ON_MOBS_ATTACKING) != 0;
     checks.combo = c.bUseCombo;
     checks.fallback = c.bFallbackBasicAttack;
     checks.buffDuration = c.bBuffDuration;
     checks.usePet = c.bUseDarkRaven;
     checks.party = c.bSupportParty;
+    checks.partyHeal = c.bAutoHealParty;
+    checks.buffDurationParty = c.bBuffDurationParty;
     checks.autoHeal = c.bAutoHeal;
     checks.drainLife = c.bUseDrainLife;
     checks.repair = c.bRepairItem;
@@ -1082,7 +1197,7 @@ void CMuHelperConfigWindow::SyncRmlModel()
     const auto& hs = hnmoState.Settings();
     const auto& st = hnmoState.Stats();
 
-    MuHelperHnmoModel hnmo;
+    MuHelperHnmoModel& hnmo = model.hnmo;
     hnmo.tierLabel = !pol.enabled
         ? Tx("Disabled by server administrator", "Da tat boi quan tri vien")
         : (pol.vipLevel >= 2
@@ -1090,7 +1205,6 @@ void CMuHelperConfigWindow::SyncRmlModel()
             : (pol.vipLevel >= 1
                 ? Tx("Tier: VIP (Extras open, Ultimate needs VIP 2+)", "Hang: VIP (Mo Extras, Ultimate can VIP 2+)")
                 : Tx("Tier: Free (Standard only)", "Hang: Mien phi (Co ban)")));
-    hnmo.uapSection = m_iUapSection;
     hnmo.preset = static_cast<int>(hs.preset);
     hnmo.extrasTownAllowed = pol.enabled && pol.extrasTown.allowed;
     hnmo.manaSdAllowed = pol.enabled && pol.manaSdPotions.allowed;
@@ -1103,17 +1217,11 @@ void CMuHelperConfigWindow::SyncRmlModel()
     hnmo.patrolAllowed = pol.enabled && pol.patrol.allowed;
     hnmo.returnBagFull = hs.returnWhenBagFull;
     hnmo.returnOutPotions = hs.returnWhenOutOfPotions;
-    hnmo.potionsToBuy = std::to_string(hs.potionsToBuy);
     hnmo.sellJunk = hs.sellJunk;
-    hnmo.stopAfterMinutes = std::to_string(hs.stopAfterMinutes);
     hnmo.alertDeath = hs.alertOnDeath;
     hnmo.alertBagFull = hs.alertOnBagFull;
     hnmo.useMana = hs.useManaPotion;
-    hnmo.manaThreshold = std::to_string(hs.manaThreshold);
-    hnmo.manaToBuy = std::to_string(hs.manaPotionsToBuy);
     hnmo.useSd = hs.useSdPotion;
-    hnmo.sdThreshold = std::to_string(hs.sdThreshold);
-    hnmo.retreatHp = std::to_string(hs.retreatHpPercent);
     hnmo.autoReturnDeath = hs.autoReturnAfterDeath;
     hnmo.showHud = hs.showUltimateHud;
     hnmo.sparkleGuide = hs.sparkleGuide;
@@ -1126,12 +1234,24 @@ void CMuHelperConfigWindow::SyncRmlModel()
     hnmo.prioritizeRare = hs.prioritizeRareDrops;
     hnmo.autoDepositJewels = hs.autoDepositJewels;
     hnmo.patrolEnabled = hs.patrolEnabled;
-    hnmo.patrolIdleSeconds = std::to_string(hs.patrolIdleSeconds);
+    hnmo.spotsText = std::to_string(hs.patrolSpots.size()) + " / 8";
     hnmo.statTime = FormatDuration(st.elapsedMs);
     hnmo.statKills = std::to_string(st.kills);
     hnmo.statExp = std::to_string(st.expGained);
     hnmo.statZen = std::to_string(st.zenGained);
     hnmo.statTrips = std::to_string(st.townTrips);
-    model.hnmo = std::move(hnmo);
+
+    if (m_bHnmoInputsDirty)
+    {
+        m_bHnmoInputsDirty = false;
+        hnmo.potionsToBuy = std::to_string(hs.potionsToBuy);
+        hnmo.stopAfterMinutes = std::to_string(hs.stopAfterMinutes);
+        hnmo.manaThreshold = std::to_string(hs.manaThreshold);
+        hnmo.manaToBuy = std::to_string(hs.manaPotionsToBuy);
+        hnmo.sdThreshold = std::to_string(hs.sdThreshold);
+        hnmo.retreatHp = std::to_string(hs.retreatHpPercent);
+        hnmo.patrolIdleSeconds = std::to_string(hs.patrolIdleSeconds);
+    }
+
     m_RmlView.MarkDirty("hnmo");
 }

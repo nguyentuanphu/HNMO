@@ -243,6 +243,11 @@ private:
                 return Answer(response);
             }
 
+            if (SocketClient == nullptr || !g_bGameServerConnected)
+            {
+                return Fail(response, ErrorCode::NotConnected, "not connected to the game server");
+            }
+
             LogOut = true;
             SocketClient->ToGameServer()->SendLogOut(LogOutType::BackToServerSelection);
             m_leaving = true;
@@ -507,6 +512,13 @@ public:
             {
                 response = App::Control::EncodeError(EncodedId(), ErrorCode::NotAllowed,
                                                      "close the chaos machine window first", ProgressObject());
+                return Status::Finished;
+            }
+
+            if (SocketClient == nullptr || !g_bGameServerConnected)
+            {
+                response = App::Control::EncodeError(EncodedId(), ErrorCode::NotConnected,
+                                                     "not connected to the game server", ProgressObject());
                 return Status::Finished;
             }
 

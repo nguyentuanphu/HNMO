@@ -38,9 +38,14 @@ public sealed class ConnectionWrapper : IDisposable
     private readonly unsafe delegate* unmanaged<int, void> _onOpened;
     private int _disconnectNotified;
 
-    private volatile bool _isDisposed;
+    private static readonly TimeSpan ShutdownDrainTimeout = TimeSpan.FromMilliseconds(250);
+    private readonly CancellationTokenSource _shutdownCts = new();
+    private int _isDisposed;
     private int _isDisconnecting;
     private long _lastOutboundDiagnosticTimestamp;
+
+    private bool IsDisposedOrDisconnecting =>
+        Volatile.Read(ref this._isDisposed) != 0 || Volatile.Read(ref this._isDisconnecting) != 0;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ConnectionWrapper"/> class.
@@ -118,14 +123,14 @@ public sealed class ConnectionWrapper : IDisposable
     /// <param name="bytes">The bytes.</param>
     public void Send(Span<byte> bytes)
     {
-        if (this._isDisposed || Volatile.Read(ref this._isDisconnecting) != 0)
+        if (this.IsDisposedOrDisconnecting)
         {
             ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send called on disposed connection handle={this._handle}");
             return;
         }
 
-        using var outputLock = this._connection.OutputLock.Lock();
-        if (this._isDisposed || Volatile.Read(ref this._isDisconnecting) != 0)
+        using var outputLock = this._connection.OutputLock.Lock(this._shutdownCts.Token);
+        if (this.IsDisposedOrDisconnecting)
         {
             return;
         }
@@ -141,14 +146,14 @@ public sealed class ConnectionWrapper : IDisposable
     /// <param name="packetFactory">The factory which creates the packet and returns the length of it.</param>
     public void CreateAndSend(Func<PipeWriter, int> packetFactory)
     {
-        if (this._isDisposed || Volatile.Read(ref this._isDisconnecting) != 0)
+        if (this.IsDisposedOrDisconnecting)
         {
             ManagedLog.Write(ManagedLog.Level.Error, $"NET: CreateAndSend called on disposed connection handle={this._handle}");
             return;
         }
 
-        using var outputLock = this._connection.OutputLock.Lock();
-        if (this._isDisposed || Volatile.Read(ref this._isDisconnecting) != 0)
+        using var outputLock = this._connection.OutputLock.Lock(this._shutdownCts.Token);
+        if (this.IsDisposedOrDisconnecting)
         {
             return;
         }
@@ -160,11 +165,12 @@ public sealed class ConnectionWrapper : IDisposable
 
     private async ValueTask FlushOutputAsync()
     {
+        var cancellationToken = this._shutdownCts.Token;
         var lockStarted = Stopwatch.GetTimestamp();
-        using var outputLock = await this._connection.OutputLock.LockAsync().ConfigureAwait(false);
+        using var outputLock = await this._connection.OutputLock.LockAsync(cancellationToken).ConfigureAwait(false);
         var lockElapsed = Stopwatch.GetElapsedTime(lockStarted);
         var flushStarted = Stopwatch.GetTimestamp();
-        await this._connection.Output.FlushAsync().ConfigureAwait(false);
+        await this._connection.Output.FlushAsync(cancellationToken).ConfigureAwait(false);
         var flushElapsed = Stopwatch.GetElapsedTime(flushStarted);
         this.WriteOutboundDiagnostic(lockElapsed, flushElapsed);
     }
@@ -205,8 +211,9 @@ public sealed class ConnectionWrapper : IDisposable
             return;
         }
 
-        this._isDisposed = true;
+        Interlocked.Exchange(ref this._isDisposed, 1);
         ConnectionManager.Forget(this._handle);
+        this._outboundFlushLoop.Stop();
         _ = Task.Run(() => this.ShutdownAsync(disconnect));
     }
 
@@ -214,16 +221,24 @@ public sealed class ConnectionWrapper : IDisposable
     {
         try
         {
-            using (await this._connection.OutputLock.LockAsync().ConfigureAwait(false))
+            var flushCompletion = this._outboundFlushLoop.CompleteAsync().AsTask();
+            var completed = await Task.WhenAny(flushCompletion, Task.Delay(ShutdownDrainTimeout)).ConfigureAwait(false);
+            if (completed != flushCompletion)
             {
-                this._outboundFlushLoop.Stop();
+                await this._shutdownCts.CancelAsync().ConfigureAwait(false);
+                this._connection.Output.CancelPendingFlush();
+                this._pipe.Dispose();
             }
 
-            await this._outboundFlushLoop.CompleteAsync().ConfigureAwait(false);
+            await flushCompletion.ConfigureAwait(false);
             if (disconnect)
             {
                 await this._connection.DisconnectAsync().ConfigureAwait(false);
             }
+        }
+        catch (OperationCanceledException)
+        {
+            // Expected when ShutdownAsync cancels a stalled flush.
         }
         catch (Exception ex)
         {
@@ -232,8 +247,9 @@ public sealed class ConnectionWrapper : IDisposable
         }
         finally
         {
-            this._connection.Dispose();
             this._pipe.Dispose();
+            this._connection.Dispose();
+            this._shutdownCts.Dispose();
         }
     }
 
@@ -263,7 +279,7 @@ public sealed class ConnectionWrapper : IDisposable
 
     private unsafe ValueTask OnPacketReceivedAsync(ReadOnlySequence<byte> args)
     {
-        if (this._isDisposed)
+        if (Volatile.Read(ref this._isDisposed) != 0)
         {
             Trace.WriteLine($"[NET] OnPacketReceivedAsync called on disposed connection handle={this._handle}");
             ManagedLog.Write(ManagedLog.Level.Debug, $"NET: Packet received on disposed connection handle={this._handle}");
@@ -315,7 +331,7 @@ public sealed class ConnectionWrapper : IDisposable
 
     private unsafe void NotifyOpened()
     {
-        if (!this._isDisposed)
+        if (!this.IsDisposedOrDisconnecting)
         {
             this._onOpened(this._handle);
         }

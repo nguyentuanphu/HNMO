@@ -600,6 +600,7 @@ void CLoginWin::SubmitCredentials(const wchar_t* pszUsername, const wchar_t* psz
     // anything longer is truncated rather than written past the end.
     wcsncpy(LogInID, pszUsername, MAX_USERNAME_SIZE);
     LogInID[MAX_USERNAME_SIZE] = L'\0';
+    SyncSkillCooldownAccount(LogInID);
     CurrentProtocolState = REQUEST_LOG_IN;
 
     SocketClient->ToGameServer()->SendLogin(pszUsername, pszPassword, Version, Serial);
@@ -650,6 +651,7 @@ bool CLoginWin::TrySubmitOneTimeTicket()
     LogIn = 1;
     wcsncpy(LogInID, wideUser.c_str(), MAX_USERNAME_SIZE);
     LogInID[MAX_USERNAME_SIZE] = L'\0';
+    SyncSkillCooldownAccount(LogInID);
     CurrentProtocolState = REQUEST_LOG_IN;
 
     SocketClient->ToGameServer()->SendHnmoTicketLogin(u16User.c_str(), u16Ticket.c_str());

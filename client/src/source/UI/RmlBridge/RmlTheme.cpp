@@ -589,10 +589,16 @@ namespace UI::RmlBridge
         }
 
         // Copy first -- see this function's own header comment (RmlTheme.h) for why.
+        // Re-check owner liveness against the live registry before invoking each callback so a
+        // reload handler that closes/destroys another owner never triggers a use-after-free.
         for (const ThemeReloadEntry& entry : ReloadOrder())
         {
-            if (entry.callback)
-                entry.callback();
+            const auto live = FindThemeReloadEntry(entry.owner);
+            if (live != Registry().end() && live->callback)
+            {
+                const ThemeReloadRegistry::Callback callback = live->callback;
+                callback();
+            }
         }
     }
 

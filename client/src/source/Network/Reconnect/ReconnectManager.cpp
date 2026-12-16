@@ -399,6 +399,7 @@ void ReconnectManager::UpdateConnecting()
 
         LogIn = 1;
         wcscpy_s(LogInID, _countof(LogInID), m_username);
+        SyncSkillCooldownAccount(LogInID);
         CurrentProtocolState = REQUEST_LOG_IN;
         SocketClient->ToGameServer()->SendLogin(m_username, m_password, Version, Serial);
 
@@ -433,8 +434,11 @@ void ReconnectManager::UpdateLoggingIn()
     // "logged in" right after the crash and rejects the re-login. Retry - it
     // clears within a few seconds. (The player can Cancel if credentials are
     // genuinely wrong.)
+    // On login timeout, tear down the socket before retrying so a delayed login reply cannot race
+    // with UpdateRetrying's fresh dial and wipe a live CHARACTER_SCENE session.
     if (ElapsedMs() > LOGIN_TIMEOUT_MS)
     {
+        DeleteSocket();
         EnterPhase(Phase::Retrying);
     }
 }
@@ -487,6 +491,21 @@ void ReconnectManager::UpdateJoining()
 
 void ReconnectManager::UpdateRetrying()
 {
+    if (SceneFlag != LOG_IN_SCENE || LogIn != 0)
+    {
+        // A delayed login completed on its own or a new realm/session already replaced login state;
+        // do not tear down a live SocketClient behind it.
+        if (SceneFlag == MAIN_SCENE)
+        {
+            EnterPhase(Phase::Joining);
+        }
+        else if (SceneFlag == CHARACTER_SCENE && CurrentProtocolState == RECEIVE_CHARACTERS_LIST)
+        {
+            EnterPhase(Phase::SelectingChar);
+        }
+        return;
+    }
+
     if (ElapsedMs() < RETRY_INTERVAL_MS)
     {
         return;
@@ -494,7 +513,15 @@ void ReconnectManager::UpdateRetrying()
 
     if (IsCachedSessionStale())
     {
-        Abort();
+        // A realm switch already updated RealmSessionCache without calling Abort(); end reconnect
+        // without killing whatever SocketClient the new realm opened.
+        m_active = false;
+        m_beginPending = false;
+        m_cancelRequested = false;
+        m_abortAfterTeardown = false;
+        m_phase = Phase::Idle;
+        m_standby.reset();
+        m_rediscovery.reset();
         return;
     }
 
@@ -756,11 +783,17 @@ void ReconnectManager::Abort()
     // Begin() already released the in-game data, so this only needs to land on a
     // usable login screen and reconnect to the server for a manual login. It
     // runs from Update() (scene-update phase), so the light scene reset is safe.
-    DeleteSocket();
-    g_sceneInit.ResetForDisconnect();
-    SceneFlag = LOG_IN_SCENE;
-    LogIn = 0;
-    CurrentProtocolState = REQUEST_JOIN_SERVER;
+    // Only tear down the socket if it still belongs to the cached (stale) realm session; if a realm
+    // switch opened a new ConnectForLogin socket in the current generation, leave that socket intact.
+    const bool ownsCurrentSocket = !IsCachedSessionStale();
+    if (ownsCurrentSocket)
+    {
+        DeleteSocket();
+        g_sceneInit.ResetForDisconnect();
+        SceneFlag = LOG_IN_SCENE;
+        LogIn = 0;
+        CurrentProtocolState = REQUEST_JOIN_SERVER;
+    }
 }
 
 void ReconnectManager::EnterPhase(Phase phase)

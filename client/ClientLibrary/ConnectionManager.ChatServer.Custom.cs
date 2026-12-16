@@ -55,9 +55,9 @@ public partial class ConnectionManager
                 return length;
             });
         }
-        catch
+        catch (Exception ex)
         {
-            // Log exception
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: SendAuthenticateExt failed, handle={handle}: {ex}");
         }
     }
 
@@ -83,22 +83,47 @@ public partial class ConnectionManager
         {
             connection.CreateAndSend(pipeWriter =>
             {
-                var messageString = NativeInterop.PtrToWideString(@message);
-                var messageLength = Encoding.UTF8.GetByteCount(messageString!);
+                var messageString = NativeInterop.PtrToWideString(@message) ?? string.Empty;
+                Span<byte> utf8Buffer = stackalloc byte[byte.MaxValue];
+                var totalBytes = Encoding.UTF8.GetByteCount(messageString);
+                if (totalBytes <= byte.MaxValue)
+                {
+                    Encoding.UTF8.GetBytes(messageString, utf8Buffer);
+                }
+                else
+                {
+                    // Encode as many complete UTF-16 scalar units as fit cleanly within 255 UTF-8 bytes.
+                    var charCount = messageString.Length;
+                    var written = 0;
+                    for (var i = 0; i < charCount; )
+                    {
+                        var runeLen = char.IsHighSurrogate(messageString[i]) && i + 1 < charCount && char.IsLowSurrogate(messageString[i + 1]) ? 2 : 1;
+                        var runeBytes = Encoding.UTF8.GetByteCount(messageString.AsSpan(i, runeLen));
+                        if (written + runeBytes > byte.MaxValue)
+                        {
+                            break;
+                        }
 
-                var length = ChatMessageRef.GetRequiredSize(messageLength);
+                        written += Encoding.UTF8.GetBytes(messageString.AsSpan(i, runeLen), utf8Buffer.Slice(written));
+                        i += runeLen;
+                    }
+
+                    totalBytes = written;
+                }
+
+                var length = ChatMessageRef.GetRequiredSize(totalBytes);
                 var packet = new ChatMessageRef(pipeWriter.GetSpan(length)[..length]);
                 packet.SenderIndex = @senderIndex;
-                packet.MessageLength = (byte)messageLength;
-                Encoding.UTF8.GetBytes(messageString, packet.Message);
+                packet.MessageLength = (byte)totalBytes;
+                utf8Buffer[..totalBytes].CopyTo(packet.Message);
                 MessageEncryptor.Encrypt(packet);
 
                 return length;
             });
         }
-        catch
+        catch (Exception ex)
         {
-            // Log exception
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: SendChatMessageExt failed, handle={handle}: {ex}");
         }
     }
 }
