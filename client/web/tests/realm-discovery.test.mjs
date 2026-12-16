@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const load = (file) => import(pathToFileURL(path.resolve(__dirname, '../public/js/net', file)).href);
-const { RealmDiscovery, parseSeasons, routeOf, validPort } = await load('realmDiscovery.js');
+const { RealmDiscovery, parseSeasons, parseSeasonSix, routeOf, validPort } = await load('realmDiscovery.js');
 const { RealmServers, realmOfServer } = await load('realmServers.js');
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -382,5 +382,34 @@ test('Season 6.3 servers pick at once without any check', async () => {
   source.pick(source.servers()[0]);
   assert.equal((await source.choice).id, 0);
   assert.equal(calls.length, before);
+  source.dispose();
+});
+
+test('S9-only mode: s6 disabled disables 44406, resolves S9 route without collision, and auto-picks single S9 server', async () => {
+  const s9Payload = { s6: false, s9: true, connect: { s6: null, s9: 44506, arena: null } };
+  assert.deepEqual(parseSeasonSix(s9Payload), { kind: 'disabled' });
+  const parsed = parseSeasons(s9Payload);
+  assert.deepEqual(parsed, { s9: { kind: 'active', port: 44506 }, arena: { kind: 'disabled' } });
+
+  const env = setup([json(s9Payload)]);
+  await env.discovery.refresh();
+  assert.deepEqual(env.discovery.seasonSixView(), { state: 'disabled', stale: false });
+
+  const disabledS6Route = { host: 'h', port: 0 };
+  const route = routeOf({ kind: 'active', port: 44506 }, disabledS6Route);
+  assert.deepEqual(route, { host: 'h', port: 44506 });
+
+  const source = new RealmServers({
+    discovery: env.discovery,
+    seasonSix: disabledS6Route,
+    base: [],
+    loadRealm: (_key, r) => Promise.resolve([server(7, { connect: r, season: 's9' })]),
+  });
+  await env.clock.advance(0);
+  await env.clock.advance(0);
+  assert.deepEqual(source.seasonSix(), { state: 'disabled', stale: false, reason: undefined });
+  assert.equal(source.decided, true);
+  assert.equal((await source.choice).season, 's9');
+  assert.equal((await source.choice).connect.port, 44506);
   source.dispose();
 });

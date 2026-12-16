@@ -183,5 +183,82 @@ public class HostSettingsTests
         Assert.That(loaded, Is.Not.Null);
         Assert.That(loaded!.GameAddress, Is.Empty);
         Assert.That(loaded.GameAddressRefreshSeconds, Is.EqualTo(300));
+        Assert.That(loaded.SeasonSixEnabled, Is.True);
+    }
+
+    /// <summary>
+    /// Enforces Season and Arena rules: S6.3 solo valid, S9 solo valid, S6.3+S9 valid, Arena requires both, and at least one regular season stays on.
+    /// </summary>
+    [TestCase(true, false, false, true, null)]
+    [TestCase(false, true, false, true, null)]
+    [TestCase(true, true, false, true, null)]
+    [TestCase(true, true, true, true, null)]
+    [TestCase(false, false, false, false, "At least one regular season")]
+    [TestCase(false, false, true, false, "Arena requires both")]
+    [TestCase(true, false, true, false, "Arena requires both")]
+    [TestCase(false, true, true, false, "Arena requires both")]
+    public void SeasonAndArenaCombinationsAreEnforcedInEnglishAndVietnamese(
+        bool s6,
+        bool s9,
+        bool arena,
+        bool expectedValid,
+        string? expectedEnglishFragment)
+    {
+        var prevCulture = System.Globalization.CultureInfo.CurrentUICulture;
+        try
+        {
+            var settings = new HostSettings
+            {
+                SeasonSixEnabled = s6,
+                SeasonNineEnabled = s9,
+                ArenaEnabled = arena,
+            };
+
+            System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("en");
+            var enErrors = HostSettingsValidator.Validate(settings);
+            if (expectedValid)
+            {
+                Assert.That(enErrors, Is.Empty);
+            }
+            else
+            {
+                Assert.That(enErrors, Has.Some.Contains(expectedEnglishFragment!));
+            }
+
+            System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("vi");
+            var viErrors = HostSettingsValidator.Validate(settings);
+            Assert.That(viErrors.Count, Is.EqualTo(enErrors.Count));
+            if (!expectedValid)
+            {
+                Assert.That(viErrors.Any(e => e.Contains("Arena", StringComparison.Ordinal) || e.Contains("máy chủ chính", StringComparison.Ordinal)), Is.True);
+            }
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = prevCulture;
+        }
+    }
+
+    /// <summary>
+    /// Primary helpers route to Season 9 ports when Season 6.3 is disabled and Season 9 is enabled.
+    /// </summary>
+    [Test]
+    public void PrimarySeasonHelpersFollowSeasonSixAndNineSwitches()
+    {
+        var s6Primary = new HostSettings { AdminPort = 8095, ConnectServerPort = 44406, SeasonSixEnabled = true, SeasonNineEnabled = true };
+        Assert.Multiple(() =>
+        {
+            Assert.That(s6Primary.GetPrimarySeason(), Is.EqualTo(HnmoSeasonInstance.SeasonSix));
+            Assert.That(s6Primary.GetPrimaryAdminPort(), Is.EqualTo(8095));
+            Assert.That(s6Primary.GetPrimaryConnectServerPort(), Is.EqualTo(44406));
+        });
+
+        var s9Only = new HostSettings { AdminPort = 8095, ConnectServerPort = 44406, SeasonSixEnabled = false, SeasonNineEnabled = true };
+        Assert.Multiple(() =>
+        {
+            Assert.That(s9Only.GetPrimarySeason(), Is.EqualTo(HnmoSeasonInstance.SeasonNine));
+            Assert.That(s9Only.GetPrimaryAdminPort(), Is.EqualTo(8096));
+            Assert.That(s9Only.GetPrimaryConnectServerPort(), Is.EqualTo(44506));
+        });
     }
 }

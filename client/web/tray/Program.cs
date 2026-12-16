@@ -134,6 +134,12 @@ internal sealed class TrayAppContext : ApplicationContext
 
     public async Task<JsonElement?> PostJsonForResultAsync(string path, object body)
     {
+        var (_, json, _) = await this.PostJsonWithStatusAsync(path, body).ConfigureAwait(true);
+        return json;
+    }
+
+    public async Task<(bool Ok, JsonElement? Json, string? ErrorMessage)> PostJsonWithStatusAsync(string path, object body)
+    {
         var (webPort, _) = TrayState.ReadPorts(this._rootDir);
         try
         {
@@ -147,23 +153,44 @@ internal sealed class TrayAppContext : ApplicationContext
             }
 
             using var res = await this._http.SendAsync(req).ConfigureAwait(true);
+            var text = await res.Content.ReadAsStringAsync().ConfigureAwait(true);
+            JsonElement? parsed = null;
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(text);
+                    parsed = doc.RootElement.Clone();
+                }
+                catch (JsonException)
+                {
+                }
+            }
+
             if (!res.IsSuccessStatusCode)
             {
-                return null;
+                string? err = null;
+                if (parsed is { } root)
+                {
+                    var key = this.Settings.Language == "vi" ? "messageVi" : "messageEn";
+                    if (root.TryGetProperty(key, out var kEl) && kEl.ValueKind == JsonValueKind.String)
+                    {
+                        err = kEl.GetString();
+                    }
+                    else if (root.TryGetProperty("message", out var mEl) && mEl.ValueKind == JsonValueKind.String)
+                    {
+                        err = mEl.GetString();
+                    }
+                }
+
+                return (false, parsed, err);
             }
 
-            var text = await res.Content.ReadAsStringAsync().ConfigureAwait(true);
-            if (string.IsNullOrWhiteSpace(text))
-            {
-                return null;
-            }
-
-            using var doc = JsonDocument.Parse(text);
-            return doc.RootElement.Clone();
+            return (true, parsed, null);
         }
         catch
         {
-            return null;
+            return (false, null, null);
         }
     }
 

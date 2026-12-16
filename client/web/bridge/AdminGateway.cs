@@ -7,7 +7,7 @@
 using System.Net;
 using Yarp.ReverseProxy.Forwarder;
 
-internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forwarder, IHttpClientFactory clients, ILogger<AdminGateway> logger, Func<string?>? seasonNineUrl = null, Func<string?>? arenaUrl = null)
+internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forwarder, IHttpClientFactory clients, ILogger<AdminGateway> logger, Func<string?>? seasonNineUrl = null, Func<string?>? arenaUrl = null, Func<string>? mainUrl = null)
 {
     public const string PrefixHeader = "X-HNMO-Website-Prefix";
     private const string DefaultPath = "/adminpanel";
@@ -76,8 +76,8 @@ internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forward
         });
     }
 
-    // Season 6.3's panel.
-    private string MainUrl => options.ApiBaseUrl;
+    // Primary panel (Season 6.3 when enabled, otherwise Season 9).
+    private string MainUrl => mainUrl?.Invoke() ?? options.EffectiveApiBaseUrl;
 
     // Season 9's panel, when it runs.
     private string? SeasonNineUrl => seasonNineUrl?.Invoke();
@@ -134,7 +134,7 @@ internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forward
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(3));
-            using var response = await clients.CreateClient().GetAsync(new Uri(new Uri(options.ApiBaseUrl), "api/website/settings/host"), timeout.Token).ConfigureAwait(false);
+            using var response = await clients.CreateClient().GetAsync(new Uri(new Uri(this.MainUrl), "api/website/settings/host"), timeout.Token).ConfigureAwait(false);
             if (response.IsSuccessStatusCode)
             {
                 using var document = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false));

@@ -731,7 +731,7 @@ public partial class MainForm : Form
                 new() { Id = "s9", Name = "Season 9", Port = s?.Port ?? 44406, Online = true },
             };
 
-        var selectedId = string.IsNullOrWhiteSpace(s?.SelectedSeason) ? seasons[0].Id : s!.SelectedSeason;
+        var selectedId = s is not null ? ServerCatalog.ResolvePreferredSeason(s).SeasonId : seasons[0].Id;
         foreach (var season in seasons)
         {
             var isSelected = string.Equals(season.Id, selectedId, StringComparison.OrdinalIgnoreCase);
@@ -947,12 +947,8 @@ public partial class MainForm : Form
             return;
         }
 
-        var port = s.Port;
-        var matched = s.Seasons.FirstOrDefault(x => string.Equals(x.Id, s.SelectedSeason, StringComparison.OrdinalIgnoreCase));
-        if (matched is not null)
-        {
-            port = matched.Port;
-        }
+        var (resolvedSeason, port) = ServerCatalog.ResolvePreferredSeason(s);
+        s.SelectedSeason = resolvedSeason;
 
         s.LastPlayedUtc = DateTimeOffset.UtcNow;
         ServerCatalog.Save(this._servers);
@@ -977,7 +973,7 @@ public partial class MainForm : Form
             return;
         }
 
-        var season = string.IsNullOrWhiteSpace(this.SelectedServer.SelectedSeason) ? "s6" : this.SelectedServer.SelectedSeason;
+        var season = ServerCatalog.ResolvePreferredSeason(this.SelectedServer).SeasonId;
         var target = $"{url.TrimEnd('/')}/account.html?from=launcher&season={Uri.EscapeDataString(season)}";
         try
         {

@@ -163,6 +163,20 @@ public static class HostSettingsValidator
             errors.Add(T("AdminGoogleClientId must be at most 256 characters with no spaces or control characters.", $"{Vi(nameof(HostSettings.AdminGoogleClientId))} tối đa 256 ký tự, không có khoảng trắng hoặc ký tự điều khiển."));
         }
 
+        if (!settings.SeasonSixEnabled && !settings.SeasonNineEnabled)
+        {
+            errors.Add(T(
+                "At least one regular season (Season 6.3 or Season 9) must stay enabled.",
+                "Phải bật ít nhất một máy chủ chính (Season 6.3 hoặc Season 9)."));
+        }
+
+        if (settings.ArenaEnabled && (!settings.SeasonSixEnabled || !settings.SeasonNineEnabled))
+        {
+            errors.Add(T(
+                "Arena requires both Season 6.3 and Season 9 to be enabled.",
+                "Đấu trường (Arena) yêu cầu bật cả Season 6.3 và Season 9."));
+        }
+
         return errors;
     }
 

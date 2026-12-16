@@ -53,7 +53,7 @@ public sealed record HostAddresses(
         return new HostAddresses(
             $"http://{address}:{settings.WebPort}/",
             $"http://localhost:{settings.WebPort}/control",
-            $"http://127.0.0.1:{settings.AdminPort}/",
+            $"http://127.0.0.1:{settings.GetPrimaryAdminPort()}/",
             address,
             path.Length == 0 ? null : $"http://{address}:{settings.WebPort}/{path}/",
             local,
@@ -163,7 +163,7 @@ public sealed class HostOverviewService
         var localRunning = servers.Any(s => s.ServerState == ServerState.Started);
         var six = current == HnmoSeasonInstance.SeasonSix
             ? Task.FromResult(localRunning)
-            : ProbeAsync("127.0.0.1", settings.AdminPort, cancellationToken);
+            : (settings.SeasonSixEnabled ? ProbeAsync("127.0.0.1", settings.AdminPort, cancellationToken) : Task.FromResult(false));
         var nine = current == HnmoSeasonInstance.SeasonNine
             ? Task.FromResult(localRunning)
             : (settings.SeasonNineEnabled ? ProbeAsync("127.0.0.1", settings.AdminPort + 1, cancellationToken) : Task.FromResult(false));
@@ -182,7 +182,7 @@ public sealed class HostOverviewService
             await database.ConfigureAwait(false),
             await connect.ConfigureAwait(false),
             [
-                new HostSeasonState(HnmoSeasonInstance.SeasonSix, true, await six.ConfigureAwait(false)),
+                new HostSeasonState(HnmoSeasonInstance.SeasonSix, settings.SeasonSixEnabled || current == HnmoSeasonInstance.SeasonSix, await six.ConfigureAwait(false)),
                 new HostSeasonState(HnmoSeasonInstance.SeasonNine, settings.SeasonNineEnabled || current == HnmoSeasonInstance.SeasonNine, await nine.ConfigureAwait(false)),
                 new HostSeasonState(HnmoSeasonInstance.Arena, settings.ArenaEnabled || current == HnmoSeasonInstance.Arena, await arena.ConfigureAwait(false)),
             ],
@@ -218,7 +218,7 @@ public sealed class HostOverviewService
             problems.Add(new HostProblem("The connect server doesn't answer, so nobody can log in.", "Connect server không trả lời nên không ai đăng nhập được.", "servers"));
         }
 
-        if (overview.Seasons.FirstOrDefault(s => s.Season == HnmoSeasonInstance.SeasonSix) is { Running: false })
+        if (overview.Seasons.FirstOrDefault(s => s.Season == HnmoSeasonInstance.SeasonSix) is { Enabled: true, Running: false })
         {
             problems.Add(new HostProblem("No Season 6.3 game server is running.", "Không có game server Season 6.3 nào đang chạy.", "servers"));
         }

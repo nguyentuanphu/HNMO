@@ -139,6 +139,64 @@ public class SeasonsPageTests
         return new HttpContextAccessor { HttpContext = context };
     }
 
+    /// <summary>
+    /// Allows saving Season 9 solo (Season 6.3 off) and refuses invalid Arena/empty combinations with EN/VI errors in #seasons-errors.
+    /// </summary>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void EnforcesSeasonSixToggleAndArenaDependencies(string cultureName)
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
+            using var ctx = new BunitContext();
+            var fakeService = new FakeHostSettingsService();
+            ctx.Services.AddSingleton<IHostSettingsService>(fakeService);
+            ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            ctx.Services.AddSingleton<IHttpContextAccessor>(HostRequest(forwarded: false));
+            ctx.Services.AddSingleton<NavigationHistory>();
+
+            var cut = ctx.Render<SeasonsPage>();
+
+            // 1. Turning Arena ON without S9 fails immediately and refuses save.
+            cut.Find("#arena-enabled").Change(true);
+            Assert.That(cut.FindAll("#seasons-errors"), Has.Count.EqualTo(1));
+            cut.Find("#save-seasons-btn").Click();
+            Assert.That(fakeService.SavedSettings, Is.Null);
+
+            // 2. Enabling S9 while Arena + S6 are on clears error; turning S6 off fails.
+            cut.Find("#season-nine-enabled").Change(true);
+            Assert.That(cut.FindAll("#seasons-errors"), Is.Empty);
+            cut.Find("#season-six-enabled").Change(false);
+            Assert.That(cut.FindAll("#seasons-errors"), Has.Count.EqualTo(1));
+            cut.Find("#save-seasons-btn").Click();
+            Assert.That(fakeService.SavedSettings, Is.Null);
+
+            // 3. Turning S9 off while both S6 & S9 are off fails; turning S9 back on (S9 solo) saves cleanly.
+            cut.Find("#arena-enabled").Change(false);
+            cut.Find("#season-nine-enabled").Change(false);
+            Assert.That(cut.FindAll("#seasons-errors"), Has.Count.EqualTo(1));
+            cut.Find("#save-seasons-btn").Click();
+            Assert.That(fakeService.SavedSettings, Is.Null);
+
+            cut.Find("#season-nine-enabled").Change(true);
+            Assert.That(cut.FindAll("#seasons-errors"), Is.Empty);
+            cut.Find("#save-seasons-btn").Click();
+            Assert.Multiple(() =>
+            {
+                Assert.That(fakeService.SavedSettings, Is.Not.Null);
+                Assert.That(fakeService.SavedSettings!.SeasonSixEnabled, Is.False);
+                Assert.That(fakeService.SavedSettings!.SeasonNineEnabled, Is.True);
+                Assert.That(fakeService.SavedSettings!.ArenaEnabled, Is.False);
+            });
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
     private sealed class FakeHostSettingsService : IHostSettingsService
     {
         private readonly HostSettings _current = new() { DatabasePassword = "pw" };

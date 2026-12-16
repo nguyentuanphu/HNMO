@@ -12,6 +12,10 @@ internal sealed class PortalOptions
 {
     public string ApiBaseUrl { get; set; } = "http://127.0.0.1:8095";
 
+    public Func<string>? ResolveApiBaseUrl { get; set; }
+
+    public string EffectiveApiBaseUrl => this.ResolveApiBaseUrl?.Invoke() ?? this.ApiBaseUrl;
+
     public string ApiKeyFile { get; set; } = "../save/api-key.txt";
 
     public string StartingCoinType { get; set; } = "WCoinC";
@@ -21,6 +25,10 @@ internal sealed class PortalOptions
     public int RegistrationsPerHourPerAddress { get; set; } = 5;
 
     public int ConnectServerPort { get; set; } = 44406;
+
+    public Func<int>? ResolveConnectServerPort { get; set; }
+
+    public int EffectiveConnectServerPort => this.ResolveConnectServerPort?.Invoke() ?? this.ConnectServerPort;
 
     /// <summary>Google's token check; replaceable for tests.</summary>
     public string GoogleTokenInfoUrl { get; set; } = "https://oauth2.googleapis.com/tokeninfo";
@@ -215,7 +223,7 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
 
     private HttpRequestMessage ApiRequest(HttpMethod method, string path, object? body = null, string? apiKey = null)
     {
-        var request = new HttpRequestMessage(method, new Uri(new Uri(options.ApiBaseUrl), path));
+        var request = new HttpRequestMessage(method, new Uri(new Uri(options.EffectiveApiBaseUrl), path));
         request.Headers.Add("X-Api-Key", apiKey ?? this.ApiKey);
         if (body is not null)
         {
@@ -425,7 +433,7 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
             requireWebsiteLogin,
             theme,
             brand,
-            connectServerPort = options.ConnectServerPort > 0 ? options.ConnectServerPort : 44406,
+            connectServerPort = options.EffectiveConnectServerPort > 0 ? options.EffectiveConnectServerPort : 44406,
         });
     }
 
@@ -435,7 +443,7 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         {
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(500));
-            using var response = await http.GetAsync(new Uri(new Uri(options.ApiBaseUrl), "api/website/settings/public"), timeoutCts.Token).ConfigureAwait(false);
+            using var response = await http.GetAsync(new Uri(new Uri(options.EffectiveApiBaseUrl), "api/website/settings/public"), timeoutCts.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
                 return (null, false, "classic", new Dictionary<string, string>());

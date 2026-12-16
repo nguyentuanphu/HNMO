@@ -132,6 +132,13 @@ public static class TrayState
             {
                 adminPort = a;
             }
+
+            var s6On = !root.TryGetProperty("SeasonSixEnabled", out var s6El) || s6El.ValueKind != JsonValueKind.False;
+            var s9On = root.TryGetProperty("SeasonNineEnabled", out var s9El) && s9El.ValueKind == JsonValueKind.True;
+            if (!s6On && s9On && adminPort + 1 <= 65535)
+            {
+                adminPort++;
+            }
         }
         catch
         {

@@ -865,4 +865,22 @@ public class C4LauncherTests
             return Task.FromResult(response);
         }
     }
+
+    [Test]
+    public void ServerCatalog_ResolvePreferredSeason_SelectsOnlineSeasonNineWhenSeasonSixIsDisabled()
+    {
+        var entry = new SavedServerEntry
+        {
+            Port = 44406,
+            SelectedSeason = "s6",
+            Seasons =
+            [
+                new ServerSeasonOption { Id = "s9", Name = "Season 9", Port = 44506, Online = true },
+            ],
+        };
+
+        var (seasonId, port) = ServerCatalog.ResolvePreferredSeason(entry);
+        Assert.That(seasonId, Is.EqualTo("s9"));
+        Assert.That(port, Is.EqualTo(44506));
+    }
 }

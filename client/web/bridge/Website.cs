@@ -1,12 +1,19 @@
 // Read-only game data for the public website. No API key or account details cross this boundary.
 internal static class Website
 {
-    public static void Map(WebApplication app, PortalOptions options, IHttpClientFactory clients, string? seasonNineApiBaseUrl = null, string? arenaApiBaseUrl = null)
+    public static void Map(
+        WebApplication app,
+        PortalOptions options,
+        IHttpClientFactory clients,
+        string? seasonNineApiBaseUrl = null,
+        string? arenaApiBaseUrl = null,
+        Func<string?>? resolveSeasonNineApiBaseUrl = null,
+        Func<string?>? resolveArenaApiBaseUrl = null)
     {
         // The HNMO Arena's leaderboards come from the Arena's own admin panel.
-        if (!string.IsNullOrWhiteSpace(arenaApiBaseUrl))
+        if (resolveArenaApiBaseUrl is not null || !string.IsNullOrWhiteSpace(arenaApiBaseUrl))
         {
-            Forward(app, "/website/arena", "api/website/arena", options, clients, arenaApiBaseUrl);
+            ForwardOptional(app, "/website/arena", "api/website/arena", clients, () => resolveArenaApiBaseUrl is not null ? resolveArenaApiBaseUrl() : arenaApiBaseUrl, () => Results.Json(new { enabled = false }));
         }
         else
         {
@@ -15,10 +22,10 @@ internal static class Website
 
         // Each season's server program has its own market and its own worlds list (the start screen's server names):
         // Season 9's come from its own admin panel.
-        if (!string.IsNullOrWhiteSpace(seasonNineApiBaseUrl))
+        if (resolveSeasonNineApiBaseUrl is not null || !string.IsNullOrWhiteSpace(seasonNineApiBaseUrl))
         {
-            Forward(app, "/website/market/s9", "api/website/market", options, clients, seasonNineApiBaseUrl);
-            Forward(app, "/website/data/s9", "api/website", options, clients, seasonNineApiBaseUrl);
+            ForwardOptional(app, "/website/market/s9", "api/website/market", clients, () => resolveSeasonNineApiBaseUrl is not null ? resolveSeasonNineApiBaseUrl() : seasonNineApiBaseUrl, () => Results.NotFound());
+            ForwardOptional(app, "/website/data/s9", "api/website", clients, () => resolveSeasonNineApiBaseUrl is not null ? resolveSeasonNineApiBaseUrl() : seasonNineApiBaseUrl, () => Results.NotFound());
         }
         else
         {
@@ -65,7 +72,7 @@ internal static class Website
             {
                 using var reader = new StreamReader(context.Request.Body);
                 var body = await reader.ReadToEndAsync(timeout.Token).ConfigureAwait(false);
-                var target = new Uri(new Uri(options.ApiBaseUrl), $"api/website/escrow/direct/webhook/{Uri.EscapeDataString(contractId)}");
+                var target = new Uri(new Uri(options.EffectiveApiBaseUrl), $"api/website/escrow/direct/webhook/{Uri.EscapeDataString(contractId)}");
                 using var req = new HttpRequestMessage(HttpMethod.Post, target)
                 {
                     Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json"),
@@ -112,7 +119,7 @@ internal static class Website
             {
                 using var reader = new StreamReader(context.Request.Body);
                 var body = await reader.ReadToEndAsync(timeout.Token).ConfigureAwait(false);
-                var target = new Uri(new Uri(options.ApiBaseUrl), apiPath);
+                var target = new Uri(new Uri(options.EffectiveApiBaseUrl), apiPath);
                 using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
                 using var response = await clients.CreateClient().PostAsync(target, content, timeout.Token).ConfigureAwait(false);
                 var reply = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
@@ -153,7 +160,7 @@ internal static class Website
                     await raw.WriteAsync(chunk.AsMemory(0, read), timeout.Token).ConfigureAwait(false);
                 }
 
-                var target = new Uri(new Uri(options.ApiBaseUrl), "api/website/test-topup/stripe/webhook");
+                var target = new Uri(new Uri(options.EffectiveApiBaseUrl), "api/website/test-topup/stripe/webhook");
                 using var request = new HttpRequestMessage(HttpMethod.Post, target) { Content = new ByteArrayContent(raw.ToArray()) };
                 request.Headers.TryAddWithoutValidation("Stripe-Signature", signature);
                 request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
@@ -202,7 +209,7 @@ internal static class Website
                     query = query.Add(guidQueryKey, guid.ToString("N"));
                 }
 
-                var source = new Uri(new Uri(apiBaseUrl ?? options.ApiBaseUrl), apiPath + query);
+                var source = new Uri(new Uri(apiBaseUrl ?? options.EffectiveApiBaseUrl), apiPath + query);
                 using var response = await clients.CreateClient().GetAsync(source, timeout.Token).ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode)
                 {
@@ -220,5 +227,36 @@ internal static class Website
         {
             endpoint.RequireRateLimiting("per-visitor");
         }
+    }
+
+    private static void ForwardOptional(WebApplication app, string route, string apiPath, IHttpClientFactory clients, Func<string?> resolveBaseUrl, Func<IResult> whenDisabled)
+    {
+        app.MapGet(route, async (HttpContext context) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            var baseUrl = resolveBaseUrl();
+            if (string.IsNullOrWhiteSpace(baseUrl))
+            {
+                return whenDisabled();
+            }
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            try
+            {
+                var source = new Uri(new Uri(baseUrl), apiPath);
+                using var response = await clients.CreateClient().GetAsync(source, timeout.Token).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                {
+                    return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+                }
+
+                return Results.Content(await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false), "application/json");
+            }
+            catch (Exception error) when (error is HttpRequestException or OperationCanceledException)
+            {
+                return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+            }
+        });
     }
 }

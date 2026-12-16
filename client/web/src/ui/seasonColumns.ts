@@ -48,6 +48,7 @@ export function seasonColumnTexts(vi: boolean): { heading: Record<ColumnKey, str
 export interface ChooserSource<T> {
   servers(): readonly T[];
   realm(key: RealmKey): RealmColumnView;
+  seasonSix?: () => RealmColumnView;
   subscribe(listener: () => void): () => void;
   retry(): void;
   pick(server: T): void;
@@ -133,8 +134,8 @@ export function mountSeasonChooser<T>(
     const columns = groupBySeason(servers, seasonOf);
     let previous: HTMLElement | null = title;
     for (const key of ['s6', 's9', 'arena'] as const) {
-      const realm: RealmColumnView | null = key === 's6' ? null : source.realm(key);
-      // A closed optional realm without servers has no column; a loading or unknown one does (it is not "closed").
+      const realm: RealmColumnView | null = key === 's6' ? (source.seasonSix?.() ?? null) : source.realm(key);
+      // A closed realm without servers has no column; a loading or unknown one does (it is not "closed").
       if (realm && realm.state === 'disabled' && !columns[key].length) { const gone = parts.get(key); if (gone) gone.section.remove(); continue; }
       const column = partsOf(key);
       if (column.section.previousElementSibling !== previous) previous?.after(column.section);

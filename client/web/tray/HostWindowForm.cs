@@ -719,7 +719,11 @@ internal sealed class HostWindowForm : Form
         var btnToggle = this.MakeBtn(state == "stopped" || state == "off" ? this.T("Turn on", "Bật") : this.T("Stop", "Tắt"), async () =>
         {
             var action = state == "stopped" || state == "off" ? "start" : "stop";
-            await this._tray.PostJsonAsync($"/api/control/realms/{season}/{action}", new { }).ConfigureAwait(true);
+            var (ok, _, error) = await this._tray.PostJsonWithStatusAsync($"/api/control/realms/{season}/{action}", new { }).ConfigureAwait(true);
+            if (!ok && !string.IsNullOrWhiteSpace(error))
+            {
+                MessageBox.Show(this, error, "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         });
         btnToggle.MinimumSize = new Size(64, 30);
         btnToggle.Height = 30;

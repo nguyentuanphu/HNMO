@@ -276,6 +276,29 @@ public sealed class HostOverviewServiceTests
             => Task.FromResult(respond(request));
     }
 
+    /// <summary>Disabled Season 6.3 never triggers a missing-server problem and routes HostAddresses to Season 9.</summary>
+    [Test]
+    public void DisabledSeasonSixIsNotReportedAsProblemAndRoutesAddressesToSeasonNine()
+    {
+        var s9Solo = new HostSettings { AdminPort = 8095, PublicAddress = "localhost", WebPort = 8080, SeasonSixEnabled = false, SeasonNineEnabled = true };
+        var addresses = HostAddresses.From(s9Solo, null);
+        Assert.That(addresses.AdminUrl, Is.EqualTo("http://127.0.0.1:8096/"));
+
+        var overview = new HostOverview(
+            true,
+            true,
+            [new HostSeasonState("s6", false, false), new HostSeasonState("s9", true, true), new HostSeasonState("arena", false, false)],
+            0,
+            TimeSpan.Zero,
+            addresses,
+            new LicenseStatusInfo(10, "ok", "m", "license.hnmo", false),
+            FolderSeatStatus.Off,
+            "1.0.8",
+            null,
+            []);
+        Assert.That(HostOverviewService.Problems(overview, []), Is.Empty);
+    }
+
     private sealed class RecordingLoggerProvider : ILoggerProvider
     {
         public ConcurrentQueue<(LogLevel Level, string Message)> Messages { get; } = new();

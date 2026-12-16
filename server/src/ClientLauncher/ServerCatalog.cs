@@ -265,6 +265,13 @@ public static class ServerCatalog
             }
         }
 
+        var (preferredId, preferredPort) = ResolvePreferredSeason(entry);
+        entry.SelectedSeason = preferredId;
+        if (preferredPort > 0)
+        {
+            entry.Port = preferredPort;
+        }
+
         return entry;
     }
 
@@ -320,6 +327,25 @@ public static class ServerCatalog
         return candidate.Scheme == Uri.UriSchemeHttps || isLocalHttp
             ? candidate.AbsoluteUri
             : null;
+    }
+
+    /// <summary>Resolves the effective season id and connect port, preferring an online season when Season 6.3 is absent or off.</summary>
+    public static (string SeasonId, int Port) ResolvePreferredSeason(SavedServerEntry entry)
+    {
+        if (entry.Seasons.Count == 0)
+        {
+            return (string.IsNullOrWhiteSpace(entry.SelectedSeason) ? "s6" : entry.SelectedSeason, entry.Port);
+        }
+
+        var selected = entry.Seasons.FirstOrDefault(s => string.Equals(s.Id, entry.SelectedSeason, StringComparison.OrdinalIgnoreCase));
+        if (selected is { Online: true })
+        {
+            return (selected.Id, selected.Port > 0 ? selected.Port : entry.Port);
+        }
+
+        var online = entry.Seasons.FirstOrDefault(s => s.Online);
+        var chosen = online ?? selected ?? entry.Seasons[0];
+        return (chosen.Id, chosen.Port > 0 ? chosen.Port : entry.Port);
     }
 
     /// <summary>Measures TCP connect latency in milliseconds, or null if unreachable.</summary>

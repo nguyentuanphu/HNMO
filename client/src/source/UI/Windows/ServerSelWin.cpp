@@ -260,6 +260,24 @@ void CServerSelWin::Show(bool bShow)
                         cache.SetDiscovery(discovery);
                         QueueThemeForRealm(*portRealm);
                     }
+                    else if (!GameLogic::SeasonNine::CanDialRealm(discovery, cache.ActiveRealm()))
+                    {
+                        if (const auto preferred = GameLogic::SeasonNine::PreferredDesktopRealm(discovery))
+                        {
+                            const uint16_t preferredPort = discovery.For(*preferred).port;
+                            const bool portChanged = g_ServerPort != preferredPort;
+                            g_ServerPort = preferredPort;
+                            cache.SwitchRealm(*preferred, preferredPort);
+                            cache.SetDiscovery(discovery);
+                            QueueThemeForRealm(*preferred);
+                            if (portChanged && SocketClient != nullptr)
+                            {
+                                DeleteSocket();
+                                g_ServerListManager->Release();
+                                ConnectForLogin(szServerIpAddress, preferredPort, ConnectionKind::ConnectServer);
+                            }
+                        }
+                    }
                     auto refreshFailure = GameLogic::SeasonNine::RealmFailureKind::None;
                     if (!GameLogic::SeasonNine::RefreshRealmMetadata(endpoint, cache.ActiveRealm(), &refreshFailure))
                         LogMetadataFailure(refreshFailure, endpoint.BaseUrl());

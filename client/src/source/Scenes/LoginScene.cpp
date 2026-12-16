@@ -23,7 +23,10 @@
 #include "UI/Windows/CreditWin.h"
 #include "Core/Input/Input.h"
 #include "Network/Server/WSclient.h"
+#include "Data/GameConfig/GameConfig.h"
+#include "GameLogic/SeasonNine/MetadataEndpoint.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "Core/Utilities/StringUtils.h"
 #include "Network/Reconnect/ReconnectManager.h"
 #include "Core/Utilities/Log/muConsoleDebug.h"
 #include "I18N/All.h"
@@ -338,6 +341,44 @@ void CreateLogInScene()
         // The role of this endpoint is what config.ini declares (ServerRole) or, for a bare host and port from a
         // launcher, the classic port range.
         const ConnectionKind kind = ClassifyEndpointKind(g_ServerPort, g_ServerRole);
+        if (kind == ConnectionKind::ConnectServer && !cache.Discovery().ok && szServerIpAddress[0] != L'\0')
+        {
+            const auto& config = GameConfig::GetInstance();
+            GameLogic::SeasonNine::MetadataEndpointSettings settings;
+            settings.host = StringUtils::WideToNarrow(szServerIpAddress);
+            settings.scheme = StringUtils::WideToNarrow(config.GetWebScheme().c_str());
+            settings.localWebHttp = config.GetLocalWebHttp();
+            settings.port = config.GetWebPort();
+            settings.caFile = StringUtils::WideToNarrow(config.GetWebCaFile().c_str());
+            const auto endpoint = GameLogic::SeasonNine::ResolveMetadataEndpoint(settings);
+            if (endpoint.ok)
+            {
+                const auto fetch = GameLogic::SeasonNine::MakeMetadataFetcher(endpoint);
+                const auto resp = fetch(endpoint.BaseUrl() + "/data/seasons.json", 500);
+                if (resp.ok)
+                {
+                    const auto discovery = GameLogic::SeasonNine::ParseSeasonsJson(resp.body);
+                    if (discovery.ok)
+                    {
+                        auto& mutableCache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+                        mutableCache.SetDiscovery(discovery);
+                        if (!GameLogic::SeasonNine::FindRealmOfConnectPort(discovery, static_cast<uint16_t>(g_ServerPort)))
+                        {
+                            if (const auto preferred = GameLogic::SeasonNine::PreferredDesktopRealm(discovery))
+                            {
+                                g_ServerPort = discovery.For(*preferred).port;
+                                mutableCache.SwitchRealm(*preferred, g_ServerPort);
+                                mutableCache.SetDiscovery(discovery);
+                            }
+                        }
+                        if (GameLogic::SeasonNine::CanDialRealm(discovery, mutableCache.ActiveRealm()))
+                        {
+                            (void)GameLogic::SeasonNine::RefreshRealmMetadata(endpoint, mutableCache.ActiveRealm());
+                        }
+                    }
+                }
+            }
+        }
         if (kind == ConnectionKind::GameServer || cache.CanDialConnectEndpoint(cache.ActiveRealm()))
         {
             ConnectForLogin(szServerIpAddress, g_ServerPort, kind);

@@ -195,14 +195,21 @@ public sealed class HostSettings
     public string DatabasePassword { get; set; } = "admin";
 
     /// <summary>
-    /// Gets or sets a value indicating whether the launcher also starts a Season 9 game server program next to Season
-    /// 6.3's (its own database, ports 100 higher, admin panel on the next port; accounts and coins shared).
+    /// Gets or sets a value indicating whether the Season 6.3 game server program runs.
+    /// Defaults to <see langword="true"/> so existing host settings keep Season 6.3 enabled.
+    /// </summary>
+    public bool SeasonSixEnabled { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the launcher runs a Season 9 game server program
+    /// (its own database, ports 100 higher, admin panel on the next port; accounts and coins shared).
     /// </summary>
     public bool SeasonNineEnabled { get; set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether the launcher also starts the HNMO Arena program: battles across servers
     /// and seasons (its own database, ports 200 higher, admin panel two ports up; accounts shared).
+    /// Requires both <see cref="SeasonSixEnabled"/> and <see cref="SeasonNineEnabled"/>.
     /// </summary>
     public bool ArenaEnabled { get; set; }
 
@@ -349,6 +356,23 @@ public sealed class HostSettings
         ["Etc/UTC"] = "UTC",
         ["UTC"] = "UTC",
     };
+
+    /// <summary>Gets the active primary regular season key (<c>s6</c> when Season 6.3 is enabled, otherwise <c>s9</c>).</summary>
+    /// <returns>The primary season key.</returns>
+    public string GetPrimarySeason() =>
+        this.SeasonSixEnabled ? HnmoSeasonInstance.SeasonSix : HnmoSeasonInstance.SeasonNine;
+
+    /// <summary>Gets the active primary AdminPanel HTTP port (Season 6.3's port when enabled, otherwise Season 9's).</summary>
+    /// <returns>The primary admin port.</returns>
+    public int GetPrimaryAdminPort() =>
+        !this.SeasonSixEnabled && this.SeasonNineEnabled ? this.AdminPort + 1 : this.AdminPort;
+
+    /// <summary>Gets the active primary ConnectServer TCP port (Season 6.3's port when enabled, otherwise Season 9's).</summary>
+    /// <returns>The primary connect server port.</returns>
+    public int GetPrimaryConnectServerPort() =>
+        !this.SeasonSixEnabled && this.SeasonNineEnabled
+            ? this.ConnectServerPort + HnmoSeasonInstance.SeasonNinePortOffset
+            : this.ConnectServerPort;
 
     /// <summary>
     /// Resolves <paramref name="timeZoneId"/>, falling back to Sydney when empty or unknown so existing servers

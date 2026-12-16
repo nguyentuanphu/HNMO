@@ -51,7 +51,10 @@ internal sealed class LauncherOptions
     /// <summary>Gets or sets a value indicating whether the Season 9 data pack is present in this package.</summary>
     public bool SeasonNineDataAvailable { get; set; } = true;
 
-    /// <summary>Gets or sets a value indicating whether a Season 9 game server program runs too (HostSettings.SeasonNineEnabled).</summary>
+    /// <summary>Gets or sets a value indicating whether the Season 6.3 game server program runs (HostSettings.SeasonSixEnabled).</summary>
+    public bool SeasonSixEnabled { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether a Season 9 game server program runs (HostSettings.SeasonNineEnabled).</summary>
     public bool SeasonNineEnabled { get; set; }
 
     /// <summary>Gets the Season 9 program's connect server port: Season 6.3's plus 100 (HnmoSeasonInstance).</summary>
@@ -68,6 +71,12 @@ internal sealed class LauncherOptions
 
     /// <summary>Gets the Arena program's admin panel: two ports after Season 6.3's.</summary>
     public string ArenaAdminUrl => new UriBuilder(this.AdminUrl) { Port = new Uri(this.AdminUrl).Port + 2 }.Uri.ToString().TrimEnd('/');
+
+    /// <summary>Gets the active primary AdminPanel URL (Season 6.3 when enabled, otherwise Season 9).</summary>
+    public string PrimaryAdminUrl => !this.SeasonSixEnabled && this.SeasonNineEnabled ? this.SeasonNineAdminUrl : this.AdminUrl;
+
+    /// <summary>Gets the active primary ConnectServer port (Season 6.3 when enabled, otherwise Season 9).</summary>
+    public int PrimaryConnectServerPort => !this.SeasonSixEnabled && this.SeasonNineEnabled ? this.SeasonNineConnectServerPort : this.ConnectServerPort;
 }
 
 internal sealed class GameLauncher(LauncherOptions options, string contentRoot, IHostApplicationLifetime lifetime, ILogger<GameLauncher> logger) : IHostedService
@@ -83,6 +92,30 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     private Process? _server;
     private static HostSettings? LoadLiveHostSettings(LauncherOptions options) =>
         string.IsNullOrWhiteSpace(options.SettingsFilePath) ? null : HostSettingsStore.TryLoad(options.SettingsFilePath);
+
+    internal bool IsSeasonSixEnabled() => LoadLiveHostSettings(options)?.SeasonSixEnabled ?? options.SeasonSixEnabled;
+
+    internal bool IsSeasonNineEnabled() => LoadLiveHostSettings(options)?.SeasonNineEnabled ?? options.SeasonNineEnabled;
+
+    internal bool IsArenaEnabled() => (LoadLiveHostSettings(options)?.ArenaEnabled ?? options.ArenaEnabled)
+        && this.IsSeasonSixEnabled()
+        && this.IsSeasonNineEnabled();
+
+    internal string PrimaryAdminUrl => !this.IsSeasonSixEnabled() && this.IsSeasonNineEnabled()
+        ? SecondaryAdminUrl(options, 1)
+        : (LoadLiveHostSettings(options)?.AdminPort is { } ap ? new UriBuilder(options.AdminUrl) { Port = ap }.Uri.ToString().TrimEnd('/') : options.AdminUrl);
+
+    internal int PrimaryConnectServerPort
+    {
+        get
+        {
+            var live = LoadLiveHostSettings(options);
+            var connectPort = live?.ConnectServerPort ?? options.ConnectServerPort;
+            var s6 = live?.SeasonSixEnabled ?? options.SeasonSixEnabled;
+            var s9 = live?.SeasonNineEnabled ?? options.SeasonNineEnabled;
+            return !s6 && s9 ? connectPort + HnmoSeasonInstance.SeasonNinePortOffset : connectPort;
+        }
+    }
 
     private static string SecondaryAdminUrl(LauncherOptions options, int offset)
     {
@@ -104,10 +137,17 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             HnmoSeasonInstance.Arena,
             "Arena",
             "server-arena.log",
-            () => LoadLiveHostSettings(options)?.ArenaEnabled ?? options.ArenaEnabled,
+            () =>
+            {
+                var live = LoadLiveHostSettings(options);
+                return (live?.ArenaEnabled ?? options.ArenaEnabled)
+                    && (live?.SeasonSixEnabled ?? options.SeasonSixEnabled)
+                    && (live?.SeasonNineEnabled ?? options.SeasonNineEnabled);
+            },
             () => (LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort) + HnmoSeasonInstance.ArenaPortOffset,
             () => SecondaryAdminUrl(options, 2)),
     ];
+    private bool _wasSeasonSixEnabled = options.SeasonSixEnabled;
     private RollingLogWriter? _serverLogWriter;
     private bool _databaseStarted;
 
@@ -189,16 +229,19 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     internal IReadOnlyList<object> RealmStatusSnapshots()
     {
         var now = DateTimeOffset.UtcNow;
+        var s6Enabled = this.IsSeasonSixEnabled();
         var s6Running = this._server is { HasExited: false };
         var s6Readiness = this.WebReadiness?.Get(HnmoSeasonInstance.SeasonSix);
         var s6WebReady = s6Readiness?.WebReady ?? false;
-        var s6State = this._serverRestarting
-            ? "restarting"
-            : s6Running && s6WebReady
-                ? "ready"
-                : s6Running || this.IsLaunching
-                    ? "starting"
-                    : "stopped";
+        var s6State = !s6Enabled
+            ? "off"
+            : this._serverRestarting
+                ? "restarting"
+                : s6Running && s6WebReady
+                    ? "ready"
+                    : s6Running || (this.IsLaunching && s6Enabled)
+                        ? "starting"
+                        : "stopped";
         var s6StartedTicks = Interlocked.Read(ref this._serverStartedAtTicks);
         var s6Elapsed = s6State is "starting" or "restarting" && s6StartedTicks > 0
             ? (int?)Math.Max(0, (int)(now - new DateTimeOffset(s6StartedTicks, TimeSpan.Zero)).TotalSeconds)
@@ -211,7 +254,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             {
                 season = HnmoSeasonInstance.SeasonSix,
                 name = "Season 6.3",
-                enabled = true,
+                enabled = s6Enabled,
                 running = s6Running,
                 webReady = s6WebReady,
                 state = s6State,
@@ -220,7 +263,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 downReason = s6Running ? null : this._downReason,
                 webReason = s6Readiness?.Reason,
                 connectServerPort = s6ConnectPort,
-                adminUrl = options.AdminUrl,
+                adminUrl = SecondaryAdminUrl(options, 0),
             },
         };
 
@@ -263,6 +306,83 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return list;
     }
 
+    internal (bool Allowed, string MessageKey, string MessageEn, string MessageVi) CheckStartRealm(string season)
+    {
+        var normalized = HnmoSeasonInstance.Parse(season);
+        var s6Enabled = this.IsSeasonSixEnabled();
+        var s9Enabled = this.IsSeasonNineEnabled();
+        if (normalized == HnmoSeasonInstance.Arena && (!s6Enabled || !s9Enabled))
+        {
+            return (
+                false,
+                "arenaRequiresBoth",
+                "Arena requires both Season 6.3 and Season 9 to be enabled.",
+                "Đấu trường (Arena) yêu cầu bật cả Season 6.3 và Season 9.");
+        }
+
+        if (normalized == HnmoSeasonInstance.SeasonNine && !options.SeasonNineDataAvailable)
+        {
+            return (
+                false,
+                "s9DataMissing",
+                "The Season 9 data pack (Data_S9) is missing from this build.",
+                "Thiếu gói dữ liệu Season 9 (Data_S9) trong bản cài đặt này.");
+        }
+
+        return (true, string.Empty, string.Empty, string.Empty);
+    }
+
+    internal (bool Allowed, string MessageKey, string MessageEn, string MessageVi) CheckStopRealm(string season)
+    {
+        var normalized = HnmoSeasonInstance.Parse(season);
+        var s6Active = this.IsSeasonSixEnabled() || this._server is { HasExited: false };
+        var s9Active = this.IsSeasonNineEnabled() || (this._secondary.FirstOrDefault(s => s.Season == HnmoSeasonInstance.SeasonNine)?.Process is { HasExited: false });
+        var arenaActive = this.IsArenaEnabled() || (this._secondary.FirstOrDefault(s => s.Season == HnmoSeasonInstance.Arena)?.Process is { HasExited: false });
+
+        if (normalized == HnmoSeasonInstance.SeasonSix)
+        {
+            if (arenaActive)
+            {
+                return (
+                    false,
+                    "arenaRequiresBoth",
+                    "Cannot stop Season 6.3 while Arena is enabled (Arena requires both Season 6.3 and Season 9).",
+                    "Không thể tắt Season 6.3 khi Đấu trường (Arena) đang bật (Đấu trường yêu cầu bật cả Season 6.3 và Season 9).");
+            }
+
+            if (!s9Active)
+            {
+                return (
+                    false,
+                    "atLeastOneSeasonRequired",
+                    "Cannot stop Season 6.3 while Season 9 is off — at least one regular season must stay active.",
+                    "Không thể tắt Season 6.3 khi Season 9 đang tắt — phải giữ ít nhất một máy chủ chính hoạt động.");
+            }
+        }
+        else if (normalized == HnmoSeasonInstance.SeasonNine)
+        {
+            if (arenaActive)
+            {
+                return (
+                    false,
+                    "arenaRequiresBoth",
+                    "Cannot stop Season 9 while Arena is enabled (Arena requires both Season 6.3 and Season 9).",
+                    "Không thể tắt Season 9 khi Đấu trường (Arena) đang bật (Đấu trường yêu cầu bật cả Season 6.3 và Season 9).");
+            }
+
+            if (!s6Active)
+            {
+                return (
+                    false,
+                    "atLeastOneSeasonRequired",
+                    "Cannot stop Season 9 while Season 6.3 is off — at least one regular season must stay active.",
+                    "Không thể tắt Season 9 khi Season 6.3 đang tắt — phải giữ ít nhất một máy chủ chính hoạt động.");
+            }
+        }
+
+        return (true, string.Empty, string.Empty, string.Empty);
+    }
+
     public async Task<bool> RestartRealmAsync(string season, CancellationToken cancellationToken = default)
     {
         await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -270,6 +390,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         {
             if (string.Equals(season, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase))
             {
+                if (!this.IsSeasonSixEnabled())
+                {
+                    return false;
+                }
+
                 this._serverRestarting = true;
                 try
                 {
@@ -331,6 +456,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     public async Task<bool> StartRealmAsync(string season, CancellationToken cancellationToken = default)
     {
+        var check = this.CheckStartRealm(season);
+        if (!check.Allowed)
+        {
+            logger.LogWarning("Refused start for realm {Season}: {Reason}", season, check.MessageEn);
+            return false;
+        }
+
         if (string.Equals(season, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase))
         {
             await this.StartGameAsync(cancellationToken).ConfigureAwait(false);
@@ -362,6 +494,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     public async Task<bool> StopRealmAsync(string season, CancellationToken cancellationToken = default)
     {
+        var check = this.CheckStopRealm(season);
+        if (!check.Allowed)
+        {
+            logger.LogWarning("Refused stop for realm {Season}: {Reason}", season, check.MessageEn);
+            return false;
+        }
+
         await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -408,6 +547,50 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            var s6Enabled = this.IsSeasonSixEnabled();
+            var s9Enabled = this.IsSeasonNineEnabled();
+            var arenaEnabled = this.IsArenaEnabled();
+            options.SeasonSixEnabled = s6Enabled;
+            options.SeasonNineEnabled = s9Enabled;
+            options.ArenaEnabled = arenaEnabled;
+
+            if (!s6Enabled && this._server is { HasExited: false } s6Proc)
+            {
+                this._intentionalStop = true;
+                this._downReason = "stopped";
+                this.WebReadiness?.Reset(HnmoSeasonInstance.SeasonSix, "off");
+                try
+                {
+                    s6Proc.Kill(entireProcessTree: true);
+                    s6Proc.WaitForExit(5000);
+                    File.Delete(this.ServerPidFile);
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+                {
+                }
+
+                this._server = null;
+                stopped++;
+            }
+            else if (s6Enabled && (!this._wasSeasonSixEnabled || this._databaseStarted) && this._server is not { HasExited: false })
+            {
+                try
+                {
+                    await this.StartDatabaseAsync(cancellationToken).ConfigureAwait(false);
+                    this._intentionalStop = false;
+                    this._downReason = null;
+                    this._serverZeroExitCount = 0;
+                    this.StartServer();
+                    started++;
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
+                {
+                    logger.LogError(ex, "Season 6.3 couldn't start during realm sync.");
+                }
+            }
+
+            this._wasSeasonSixEnabled = s6Enabled;
+
             var toStart = new List<SecondaryProgram>();
             foreach (var secondary in this._secondary)
             {
@@ -428,7 +611,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             if (toStart.Count > 0)
             {
                 await Task.WhenAll(toStart.Select(s => this.StartSecondaryAsync(s, cancellationToken))).ConfigureAwait(false);
-                started = toStart.Count(s => s.Process is { HasExited: false });
+                started += toStart.Count(s => s.Process is { HasExited: false });
             }
         }
         finally
@@ -817,18 +1000,24 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             ActiveProgress = progress;
             progress.Begin(firstStart);
             this._progress = progress;
+            var s6Enabled = this.IsSeasonSixEnabled();
+            var s9Enabled = this.IsSeasonNineEnabled();
+            var connectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
             progress.SetPhase(LaunchPhase.Preparing, "Preparing");
-            await this.StopLeftoverServerAsync(cancellationToken).ConfigureAwait(false);
-            if (await IsPortOpenAsync(options.ConnectServerPort, cancellationToken).ConfigureAwait(false))
+            if (s6Enabled)
             {
-                var owner = PortOwner.Describe(options.ConnectServerPort);
-                throw new InvalidOperationException(
-                    $"Another program uses port {options.ConnectServerPort}"
-                    + (owner is null ? " (another HNMO folder, or a game server started by hand)" : $": {owner}")
-                    + ". Close it (Task Manager: \".NET Host\" / \"dotnet\" / \"HNMO\"), or restart the computer, then press Start on the control page. / "
-                    + $"Một chương trình khác đang dùng cổng {options.ConnectServerPort}"
-                    + (owner is null ? string.Empty : $": {owner}")
-                    + ". Hãy tắt nó (Task Manager) hoặc khởi động lại máy, rồi bấm Start trên trang điều khiển.");
+                await this.StopLeftoverServerAsync(cancellationToken).ConfigureAwait(false);
+                if (await IsPortOpenAsync(connectPort, cancellationToken).ConfigureAwait(false))
+                {
+                    var owner = PortOwner.Describe(connectPort);
+                    throw new InvalidOperationException(
+                        $"Another program uses port {connectPort}"
+                        + (owner is null ? " (another HNMO folder, or a game server started by hand)" : $": {owner}")
+                        + ". Close it (Task Manager: \".NET Host\" / \"dotnet\" / \"HNMO\"), or restart the computer, then press Start on the control page. / "
+                        + $"Một chương trình khác đang dùng cổng {connectPort}"
+                        + (owner is null ? string.Empty : $": {owner}")
+                        + ". Hãy tắt nó (Task Manager) hoặc khởi động lại máy, rồi bấm Start trên trang điều khiển.");
+                }
             }
 
             await this.StartDatabaseAsync(cancellationToken).ConfigureAwait(false);
@@ -838,13 +1027,21 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 return;
             }
 
-            progress.SetPhase(LaunchPhase.StartingServer, "Setting up the game server");
-            this.StartServer();
-            logger.LogInformation("The game server is starting. The first start sets up the save game and takes a few minutes; this window stays open.");
-            await WithProgressAsync(logger, "Still starting the game server (the first start takes a few minutes)", () => WaitForPortAsync(options.ConnectServerPort, ServerStartTimeout, cancellationToken)).ConfigureAwait(false);
-            if (Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var adminUri) && adminUri.Port > 0)
+            if (s6Enabled)
             {
-                await WaitForPortAsync(adminUri.Port, ServerStartTimeout, cancellationToken).ConfigureAwait(false);
+                progress.SetPhase(LaunchPhase.StartingServer, "Setting up the game server");
+                this.StartServer();
+                logger.LogInformation("The game server is starting. The first start sets up the save game and takes a few minutes; this window stays open.");
+                await WithProgressAsync(logger, "Still starting the game server (the first start takes a few minutes)", () => WaitForPortAsync(connectPort, ServerStartTimeout, cancellationToken)).ConfigureAwait(false);
+                if (Uri.TryCreate(SecondaryAdminUrl(options, 0), UriKind.Absolute, out var adminUri) && adminUri.Port > 0)
+                {
+                    await WaitForPortAsync(adminUri.Port, ServerStartTimeout, cancellationToken).ConfigureAwait(false);
+                }
+            }
+            else
+            {
+                this.WebReadiness?.Reset(HnmoSeasonInstance.SeasonSix, "off");
+                logger.LogInformation("Season 6.3 is disabled; starting enabled realms...");
             }
 
             progress.SetPhase(LaunchPhase.WaitingPorts, "Opening the connect server and the other ports");
@@ -858,16 +1055,26 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 }
 
                 await Task.WhenAll(enabledSecondaries.Select(s => this.StartSecondaryAsync(s, cancellationToken))).ConfigureAwait(false);
+                if (!s6Enabled && s9Enabled)
+                {
+                    var s9ConnectPort = connectPort + HnmoSeasonInstance.SeasonNinePortOffset;
+                    await WithProgressAsync(logger, "Still starting Season 9 (the first start takes a few minutes)", () => WaitForPortAsync(s9ConnectPort, ServerStartTimeout, cancellationToken)).ConfigureAwait(false);
+                    if (Uri.TryCreate(SecondaryAdminUrl(options, 1), UriKind.Absolute, out var s9AdminUri) && s9AdminUri.Port > 0)
+                    {
+                        await WaitForPortAsync(s9AdminUri.Port, ServerStartTimeout, cancellationToken).ConfigureAwait(false);
+                    }
+                }
             }
 
-            // "Ready" means a web player gets in: Season 6.3's server list and game servers' greetings through /relay
+            // "Ready" means a web player gets in: primary realm's server list and game servers' greetings through /relay
             // (RealmReadiness), with a deadline. When the web way still fails then, the start isn't "failed" (desktop
             // players can play, and a taken bridge port is bound again as soon as it is free), but it is said loudly
             // and /api/readiness, /api/control/status and the control page show which endpoint fails.
+            var primarySeason = s6Enabled ? HnmoSeasonInstance.SeasonSix : (s9Enabled ? HnmoSeasonInstance.SeasonNine : HnmoSeasonInstance.SeasonSix);
             if (this.WebReadiness is { } readiness)
             {
                 progress.SetPhase(LaunchPhase.WaitingPorts, "Checking that the web game can connect");
-                var web = await readiness.WaitReadyAsync(HnmoSeasonInstance.SeasonSix, WebReadyTimeout, cancellationToken).ConfigureAwait(false);
+                var web = await readiness.WaitReadyAsync(primarySeason, WebReadyTimeout, cancellationToken).ConfigureAwait(false);
                 this.WebIssue = web.WebReady ? null : web.Reason;
                 if (!web.WebReady)
                 {
@@ -875,11 +1082,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 }
             }
 
+            var primaryAdminUrl = this.PrimaryAdminUrl;
             progress.Complete(this.WebIssue is null ? "HNMO is ready" : "HNMO is running; the web game can't connect yet");
             ActiveProgress = null;
             this._progress = null;
             this._stage = (int)StartupStage.Ready;
-            logger.LogInformation("HNMO is ready. Play: {Play}  Control: http://localhost:{WebPort}/control  Admin panel: {Admin} (this computer only)", options.OpenBrowserUrl, options.WebPort, options.AdminUrl);
+            logger.LogInformation("HNMO is ready. Play: {Play}  Control: http://localhost:{WebPort}/control  Admin panel: {Admin} (this computer only)", options.OpenBrowserUrl, options.WebPort, primaryAdminUrl);
             var controlUrl = $"http://localhost:{options.WebPort}/control";
             var firstRun = !File.Exists(Path.Combine(this.SaveFullPath, "setup-complete.json"));
             var target = firstRun ? controlUrl : options.OpenBrowserUrl;
@@ -888,7 +1096,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             // A start the person asked for later (the control page's Start, a crash restart) opens nothing: they are in a browser already.
             var opened = !openControlOnFailure || await this.EarlyOpenSucceededAsync().ConfigureAwait(false) || OpenBrowser(firstRun ? this.WithHostSecret(target) : target, logger);
             // The last lines of the window: the exact addresses, whether or not a browser opened by itself.
-            foreach (var line in ReadyLines(firstRun, controlUrl, options.OpenBrowserUrl, options.AdminUrl, opened))
+            foreach (var line in ReadyLines(firstRun, controlUrl, options.OpenBrowserUrl, primaryAdminUrl, opened))
             {
                 Console.WriteLine(line);
                 logger.LogInformation(LauncherConsoleLoggerProvider.ProgressEvent, "{Line}", line);

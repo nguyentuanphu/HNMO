@@ -1797,20 +1797,26 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
   const connectServer = { host: settings.host, port: Number(settings.port) };
   seasonSixConnect = connectServer;
   setStatus('Asking the connect server for game servers…');
-  // Season 9 and the Arena run as their own programs with their own connect servers (seasons.json says their ports); the
-  // asking starts now and the start screen does not wait for it (net/realmDiscovery.ts).
+  // Season 9 and the Arena run as their own programs with their own connect servers (seasons.json says their ports);
+  // check seasons discovery first so we never dial 44406 when Season 6.3 is disabled.
   const discovery = realmDiscovery();
-  void discovery.refresh();
-  // The world names below are read in the current language: a page loading slowly (the 3D stage) mustn't name them in
-  // English for a Vietnamese player because its texts came later.
+  await discovery.refresh();
   await languageReady;
-  const [seasonSixServers, serverMeta] = await Promise.all([fetchServerList(settings.relay, connectServer), fetchServerMetadata()]);
-  const base: SeasonServer[] = seasonSixServers.map((s) => ({ ...s, connect: connectServer, season: serverMeta.get(s.id)?.season ?? 's6', meta: serverMeta.get(s.id) }));
+  const s6View = discovery.seasonSixView();
+  const s6Disabled = s6View.state === 'disabled';
+  const effectiveConnect = s6Disabled
+    ? { host: settings.host, port: 0 }
+    : (s6View.state === 'active' && s6View.port ? { host: settings.host, port: s6View.port } : connectServer);
+  seasonSixConnect = s6Disabled ? null : effectiveConnect;
+  const [seasonSixServers, serverMeta] = s6Disabled
+    ? [[] as Awaited<ReturnType<typeof fetchServerList>>, new Map<number, WebsiteServerMeta>()]
+    : await Promise.all([fetchServerList(settings.relay, effectiveConnect), fetchServerMetadata()]);
+  const base: SeasonServer[] = seasonSixServers.map((s) => ({ ...s, connect: effectiveConnect, season: serverMeta.get(s.id)?.season ?? 's6', meta: serverMeta.get(s.id) }));
   // A ticket aimed at somewhere: that place or an error, never another server.
   if (resume) {
     // Coming back after a lost connection: the same server (confirmed afresh when it is another realm's), then the same character.
-    const otherRealm = resume.connect.port !== connectServer.port;
-    const back = await travelDestination(settings, connectServer, base, serverMeta, {
+    const otherRealm = s6Disabled || resume.connect.port !== effectiveConnect.port;
+    const back = await travelDestination(settings, effectiveConnect, base, serverMeta, {
       column: resume.column, serverId: resume.serverId, port: resume.connect.port, realm: otherRealm ? (resume.column === 'arena' ? 'arena' : 's9') : undefined,
     });
     quickPlayCharacter = resume.character;
@@ -1824,8 +1830,8 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
     const home = go === 'home' ? savedArenaHome() : null;
     if (go === 'home' && !home) throw new DestinationGoneError(destinationGone());
     const target = go === 'arena'
-      ? await travelDestination(settings, connectServer, base, serverMeta, { column: 'arena', realm: 'arena' })
-      : await travelDestination(settings, connectServer, base, serverMeta, { column: home!.column, serverId: home!.serverId });
+      ? await travelDestination(settings, effectiveConnect, base, serverMeta, { column: 'arena', realm: 'arena' })
+      : await travelDestination(settings, effectiveConnect, base, serverMeta, { column: home!.column, serverId: home!.serverId, realm: s6Disabled && home!.column === 's9' ? 's9' : undefined });
     ui.servers.hidden = true;
     try {
       await enterChosenServer(settings, target, ticket);
@@ -1839,7 +1845,7 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
   if (!base.length || (preferredSeason && preferredSeason !== 's6')) await whenSettled(discovery, 8_600);
   const source = new RealmServers<SeasonServer>({
     discovery,
-    seasonSix: connectServer,
+    seasonSix: effectiveConnect,
     base,
     loadRealm: (key, route) => loadRealmServers(settings, key, route, serverMeta),
   });

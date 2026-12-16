@@ -29,6 +29,7 @@ public partial class SeasonsPage : IDisposable
     private Dictionary<string, RealmLiveStatus> _realmStatuses = new(StringComparer.OrdinalIgnoreCase);
     private List<string> _errors = [];
     private string? _statusMessage;
+    private bool _initialSeasonSix;
     private bool _initialSeasonNine;
     private bool _initialArena;
     private bool _needsRestart;
@@ -57,6 +58,7 @@ public partial class SeasonsPage : IDisposable
         this.IsHostComputer = HostComputerRequest.IsFromHostComputer(this.HttpContextAccessor.HttpContext);
         this.SeasonNineDataAvailable = Environment.GetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE") != "0";
         this._settings = this.SettingsService.Load();
+        this._initialSeasonSix = this._settings.SeasonSixEnabled;
         this._initialSeasonNine = this._settings.SeasonNineEnabled;
         this._initialArena = this._settings.ArenaEnabled;
         this.RefreshPanels();
@@ -74,6 +76,64 @@ public partial class SeasonsPage : IDisposable
         this._pollCts?.Dispose();
     }
 
+
+    private void OnSeasonSixToggled(bool value)
+    {
+        if (this._settings is null)
+        {
+            return;
+        }
+
+        this._settings.SeasonSixEnabled = value;
+        this.ValidateSeasonSelection();
+    }
+
+    private void OnSeasonNineToggled(bool value)
+    {
+        if (this._settings is null)
+        {
+            return;
+        }
+
+        this._settings.SeasonNineEnabled = value;
+        this.ValidateSeasonSelection();
+    }
+
+    private void OnArenaToggled(bool value)
+    {
+        if (this._settings is null)
+        {
+            return;
+        }
+
+        this._settings.ArenaEnabled = value;
+        this.ValidateSeasonSelection();
+    }
+
+    private void ValidateSeasonSelection()
+    {
+        if (this._settings is null)
+        {
+            return;
+        }
+
+        this._errors.Clear();
+        this._statusMessage = null;
+        var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        if (!this._settings.SeasonSixEnabled && !this._settings.SeasonNineEnabled)
+        {
+            this._errors.Add(isVi
+                ? "Phải bật ít nhất một máy chủ chính (Season 6.3 hoặc Season 9)."
+                : "At least one regular season (Season 6.3 or Season 9) must stay enabled.");
+        }
+
+        if (this._settings.ArenaEnabled && (!this._settings.SeasonSixEnabled || !this._settings.SeasonNineEnabled))
+        {
+            this._errors.Add(isVi
+                ? "Đấu trường (Arena) yêu cầu bật cả Season 6.3 và Season 9."
+                : "Arena requires both Season 6.3 and Season 9 to be enabled.");
+        }
+    }
 
     private string FormatPorts(int connectPort, int adminPort) =>
         string.Format(CultureInfo.CurrentUICulture, Resources.SeasonsPortsSummary, connectPort, adminPort);
@@ -120,7 +180,8 @@ public partial class SeasonsPage : IDisposable
         }
 
         await this.SettingsService.SaveAsync(this._settings, newDatabasePassword: null).ConfigureAwait(false);
-        var seasonsChanged = this._settings.SeasonNineEnabled != this._initialSeasonNine
+        var seasonsChanged = this._settings.SeasonSixEnabled != this._initialSeasonSix
+            || this._settings.SeasonNineEnabled != this._initialSeasonNine
             || this._settings.ArenaEnabled != this._initialArena;
         var syncedWithLauncher = false;
         if (seasonsChanged
@@ -138,6 +199,14 @@ public partial class SeasonsPage : IDisposable
 
                 using var resp = await http.SendAsync(req).ConfigureAwait(false);
                 syncedWithLauncher = resp.IsSuccessStatusCode;
+                if (!resp.IsSuccessStatusCode)
+                {
+                    var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                    if (TryExtractErrorMessage(body) is { Length: > 0 } refusal)
+                    {
+                        this._errors.Add(refusal);
+                    }
+                }
             }
             catch
             {
@@ -147,6 +216,7 @@ public partial class SeasonsPage : IDisposable
 
         if (syncedWithLauncher)
         {
+            this._initialSeasonSix = this._settings.SeasonSixEnabled;
             this._initialSeasonNine = this._settings.SeasonNineEnabled;
             this._initialArena = this._settings.ArenaEnabled;
         }
@@ -336,5 +406,38 @@ public partial class SeasonsPage : IDisposable
         this._confirmRestart = false;
         this._statusMessage = Resources.SeasonsRestartSent;
         await this.RestartService.RequestRestartAsync().ConfigureAwait(false);
+    }
+
+    private static string? TryExtractErrorMessage(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+            if (isVi && doc.RootElement.TryGetProperty("messageVi", out var viEl) && viEl.ValueKind == JsonValueKind.String)
+            {
+                return viEl.GetString();
+            }
+
+            if (!isVi && doc.RootElement.TryGetProperty("messageEn", out var enEl) && enEl.ValueKind == JsonValueKind.String)
+            {
+                return enEl.GetString();
+            }
+
+            if (doc.RootElement.TryGetProperty("message", out var msgEl) && msgEl.ValueKind == JsonValueKind.String)
+            {
+                return msgEl.GetString();
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        return null;
     }
 }

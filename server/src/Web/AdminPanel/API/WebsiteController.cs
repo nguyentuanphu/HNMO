@@ -103,16 +103,36 @@ public sealed class WebsiteController(
 
         var hostSettingsPath = HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
         var hostSettings = HostSettingsStore.TryLoad(hostSettingsPath) ?? new HostSettings();
-        var connectPort = hostSettings.ConnectServerPort is >= 1 and <= 65535 ? hostSettings.ConnectServerPort : 44406;
-        var s9Port = connectPort + 100 <= 65535 ? connectPort + 100 : 44506;
+        var s6Port = hostSettings.ConnectServerPort is >= 1 and <= 65535 ? hostSettings.ConnectServerPort : 44406;
+        var s9Port = s6Port + HnmoSeasonInstance.SeasonNinePortOffset <= 65535 ? s6Port + HnmoSeasonInstance.SeasonNinePortOffset : 44506;
+        var connectPort = !hostSettings.SeasonSixEnabled && hostSettings.SeasonNineEnabled ? s9Port : s6Port;
         var serverId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name))).ToLowerInvariant()[..16];
         var version = ReadAppVersion();
 
-        var seasons = new[]
+        var seasonsList = new List<object>();
+        if (hostSettings.SeasonSixEnabled)
         {
-            new { id = "s6", name = "Season 6.3", port = connectPort, online = running.Length > 0 },
-            new { id = "s9", name = "Season 9", port = s9Port, online = worlds.Any(w => string.Equals(w.Season, "s9", StringComparison.OrdinalIgnoreCase)) },
-        };
+            seasonsList.Add(new
+            {
+                id = "s6",
+                name = "Season 6.3",
+                port = s6Port,
+                online = HnmoSeasonInstance.Current == HnmoSeasonInstance.SeasonSix ? running.Length > 0 : true,
+            });
+        }
+
+        if (hostSettings.SeasonNineEnabled || worlds.Any(w => string.Equals(w.Season, "s9", StringComparison.OrdinalIgnoreCase)))
+        {
+            seasonsList.Add(new
+            {
+                id = "s9",
+                name = "Season 9",
+                port = s9Port,
+                online = HnmoSeasonInstance.IsSeasonNine ? running.Length > 0 : (hostSettings.SeasonNineEnabled || worlds.Any(w => string.Equals(w.Season, "s9", StringComparison.OrdinalIgnoreCase))),
+            });
+        }
+
+        var seasons = seasonsList.ToArray();
 
         return this.Ok(new
         {
