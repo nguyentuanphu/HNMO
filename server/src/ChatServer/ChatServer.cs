@@ -31,6 +31,7 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
     private readonly RandomNumberGenerator _randomNumberGenerator;
 
     private readonly IList<IChatClient> _connectedClients = new List<IChatClient>();
+    private readonly Lock _clientsLock = new();
 
     private readonly IList<ChatServerListener> _listeners = new List<ChatServerListener>();
 
@@ -89,17 +90,34 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
     }
 
     /// <inheritdoc/>
-    public int MaximumConnections => this.Settings.MaximumConnections;
+    public int MaximumConnections => this.Settings.MaximumConnections is <= 0 or int.MaxValue
+        ? ChatServerSettings.DefaultMaximumConnections
+        : this.Settings.MaximumConnections;
 
     /// <inheritdoc/>
-    public int CurrentConnections => this._connectedClients.Count;
+    public int CurrentConnections
+    {
+        get
+        {
+            lock (this._clientsLock)
+            {
+                return this._connectedClients.Count;
+            }
+        }
+    }
 
     private ChatServerSettings Settings => this._settings ?? throw new InvalidOperationException("The server was not initialized before");
 
     /// <inheritdoc />
     public ValueTask<IReadOnlyList<ICapturedConnectionInfo>> GetConnectionsAsync()
     {
-        IReadOnlyList<ICapturedConnectionInfo> result = this._connectedClients
+        List<IChatClient> snapshot;
+        lock (this._clientsLock)
+        {
+            snapshot = this._connectedClients.ToList();
+        }
+
+        IReadOnlyList<ICapturedConnectionInfo> result = snapshot
             .OfType<ChatClient>()
             .Select(client => client.Connection is { } connection
                 ? new ChatClientConnectionInfo(client, connection, this.Id, this.Description)
@@ -164,14 +182,27 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
             this.CreateCleanupTimers();
 
             this.ServerState = HNMO.Interfaces.ServerState.Started;
+            this._logger.LogInformation("Finished starting");
         }
         catch (Exception ex)
         {
             this._logger.LogError(ex, "Error while starting");
+            this.RemoveCleanupTimers();
+            foreach (var listener in this._listeners)
+            {
+                try
+                {
+                    listener.Stop();
+                }
+                catch (Exception stopEx)
+                {
+                    this._logger.LogDebug(stopEx, "Error while stopping partial listener after failed start.");
+                }
+            }
+
+            this._listeners.Clear();
             this.ServerState = oldState;
         }
-
-        this._logger.LogInformation("Finished starting");
     }
 
     /// <inheritdoc />
@@ -214,7 +245,11 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
         this._listeners.Clear();
 
         this._logger.LogDebug("Disconnecting all clients");
-        var clients = this._connectedClients.ToList();
+        List<IChatClient> clients;
+        lock (this._clientsLock)
+        {
+            clients = this._connectedClients.ToList();
+        }
         foreach (var client in clients)
         {
             try
@@ -268,9 +303,10 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
 
     private void CreateListeners()
     {
+        var idleTimeout = this.Settings.ClientTimeout > TimeSpan.Zero ? this.Settings.ClientTimeout : (TimeSpan?)null;
         foreach (var endpoint in this.Settings.Endpoints)
         {
-            var listener = new ChatServerListener(endpoint, this._plugInManager, this._loggerFactory);
+            var listener = new ChatServerListener(endpoint, this._plugInManager, this._loggerFactory, idleTimeout);
             listener.ClientAccepted += this.ChatClientAcceptedAsync;
             listener.ClientAccepting += this.ChatClientAcceptingAsync;
             this._listeners.Add(listener);
@@ -295,18 +331,17 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
 
     private async ValueTask ChatClientAcceptingAsync(CancelEventArgs e)
     {
-        if (this.Settings.MaximumConnections == int.MaxValue)
-        {
-            return;
-        }
-
-        e.Cancel = this.CurrentConnections >= this.Settings.MaximumConnections;
+        e.Cancel = this.CurrentConnections >= this.MaximumConnections;
     }
 
     private async ValueTask ChatClientAcceptedAsync(ClientAcceptedEventArgs e)
     {
         var chatClient = new ChatClient(e.AcceptedConnection, this._manager, this._loggerFactory.CreateLogger<ChatClient>());
-        this._connectedClients.Add(chatClient);
+        lock (this._clientsLock)
+        {
+            this._connectedClients.Add(chatClient);
+        }
+
         this.RaisePropertyChanged(nameof(this.CurrentConnections));
         chatClient.Disconnected += this.ChatClientDisconnected;
     }
@@ -315,7 +350,10 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
     {
         if (sender is IChatClient client)
         {
-            this._connectedClients.Remove(client);
+            lock (this._clientsLock)
+            {
+                this._connectedClients.Remove(client);
+            }
         }
 
         this.RaisePropertyChanged(nameof(this.CurrentConnections));
@@ -327,10 +365,15 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
         try
         {
             var bottomDateTimeMargin = DateTime.Now.Subtract(this.Settings.ClientTimeout);
-
-            for (int i = this._connectedClients.Count - 1; i >= 0; i--)
+            List<IChatClient> snapshot;
+            lock (this._clientsLock)
             {
-                var client = this._connectedClients[i];
+                snapshot = this._connectedClients.ToList();
+            }
+
+            for (int i = snapshot.Count - 1; i >= 0; i--)
+            {
+                var client = snapshot[i];
                 if (client.LastActivity >= bottomDateTimeMargin)
                 {
                     continue;

@@ -159,7 +159,7 @@ public class MuHelper : AsyncDisposable
         }
         catch (Exception ex)
         {
-            Debug.Fail(ex.Message, ex.StackTrace);
+            this._player.Logger.LogError(ex, "Unexpected error in MU Helper pay loop for {Character}.", this._player.Name);
         }
     }
 

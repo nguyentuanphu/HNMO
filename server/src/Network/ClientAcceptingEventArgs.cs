@@ -5,6 +5,7 @@
 namespace HNMO.Network;
 
 using System.ComponentModel;
+using System.Net;
 using System.Net.Sockets;
 using System.Threading;
 
@@ -22,14 +23,30 @@ public class ClientAcceptingEventArgs : CancelEventArgs
     /// </summary>
     /// <param name="socket">The accepting socket.</param>
     public ClientAcceptingEventArgs(Socket socket)
+        : this(socket, null)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ClientAcceptingEventArgs"/> class.
+    /// </summary>
+    /// <param name="socket">The accepting socket.</param>
+    /// <param name="remoteEndPoint">The resolved remote endpoint (after PROXY header parsing, if any).</param>
+    public ClientAcceptingEventArgs(Socket socket, EndPoint? remoteEndPoint)
     {
         this.AcceptingSocket = socket;
+        this.RemoteEndPoint = remoteEndPoint ?? socket.RemoteEndPoint;
     }
 
     /// <summary>
     /// Gets the accepted connection.
     /// </summary>
     public Socket AcceptingSocket { get; }
+
+    /// <summary>
+    /// Gets the resolved remote endpoint for this accepted client.
+    /// </summary>
+    public EndPoint? RemoteEndPoint { get; }
 
     /// <summary>
     /// Registers an action which gives back what an admission check took for this client (e.g. a counted slot).

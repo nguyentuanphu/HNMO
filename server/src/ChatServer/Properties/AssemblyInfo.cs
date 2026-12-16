@@ -10,3 +10,4 @@ using System.Runtime.CompilerServices;
 // associated with an assembly.
 [assembly: AssemblyTitle("HNMO.ChatServer")]
 [assembly: InternalsVisibleTo("HNMO.ChatServer.Tests")]
+[assembly: InternalsVisibleTo("HNMO.Tests")]

@@ -385,7 +385,6 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
                 catch (Exception ex)
                 {
                     logger?.LogWarning(ex, "Respawning {Npc} failed.", this);
-                    Debug.Fail($"Unexpected error during respawning the attackable npc {this}: {ex}", ex.StackTrace);
                 }
             });
         }
@@ -498,7 +497,6 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
         catch (Exception ex)
         {
             logger?.LogWarning(ex, "Respawning {Npc} failed.", this);
-            Debug.Fail(ex.Message, ex.StackTrace);
         }
     }
 

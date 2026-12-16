@@ -19,6 +19,7 @@ public class ChatServerListener
     private readonly ChatServerEndpoint _endpoint;
     private readonly PlugInManager _plugInManager;
     private readonly ILoggerFactory _loggerFactory;
+    private readonly TimeSpan? _idleTimeout;
     private Listener? _chatClientListener;
     private BridgeListenerHost? _bridgeListener;
     private IDisposable? _registration;
@@ -29,11 +30,13 @@ public class ChatServerListener
     /// <param name="endpoint">The endpoint.</param>
     /// <param name="plugInManager">The plug in manager.</param>
     /// <param name="loggerFactory">The logger factory.</param>
-    public ChatServerListener(ChatServerEndpoint endpoint, PlugInManager plugInManager, ILoggerFactory loggerFactory)
+    /// <param name="idleTimeout">Optional idle timeout after which silent connections are closed.</param>
+    public ChatServerListener(ChatServerEndpoint endpoint, PlugInManager plugInManager, ILoggerFactory loggerFactory, TimeSpan? idleTimeout = null)
     {
         this._endpoint = endpoint;
         this._plugInManager = plugInManager;
         this._loggerFactory = loggerFactory;
+        this._idleTimeout = idleTimeout;
     }
 
     /// <summary>
@@ -51,7 +54,7 @@ public class ChatServerListener
     /// </summary>
     public void Start()
     {
-        this._chatClientListener = new Listener(this._endpoint.NetworkPort, this.CreateDecryptor, _ => null, this._loggerFactory);
+        this._chatClientListener = new Listener(this._endpoint.NetworkPort, this.CreateDecryptor, _ => null, this._loggerFactory, this._idleTimeout);
         this._chatClientListener.ClientAccepted += async args => await this.ClientAccepted.SafeInvokeAsync(args).ConfigureAwait(false);
         this._chatClientListener.ClientAccepting += async args => await this.ClientAccepting.SafeInvokeAsync(args).ConfigureAwait(false);
         this._chatClientListener.Start();
@@ -63,7 +66,7 @@ public class ChatServerListener
             this._endpoint.NetworkPort,
             bridgePort =>
             {
-                var listener = new Listener(bridgePort, this.CreateDecryptor, _ => null, this._loggerFactory, bridge: true);
+                var listener = new Listener(bridgePort, this.CreateDecryptor, _ => null, this._loggerFactory, bridge: true, idleTimeout: this._idleTimeout);
                 listener.ClientAccepted += async args => await this.ClientAccepted.SafeInvokeAsync(args).ConfigureAwait(false);
                 listener.ClientAccepting += async args => await this.ClientAccepting.SafeInvokeAsync(args).ConfigureAwait(false);
                 return listener;

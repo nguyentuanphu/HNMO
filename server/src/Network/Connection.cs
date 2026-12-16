@@ -50,7 +50,9 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
     /// lock-free; this one is just held when a capture is started or stopped, which is a rare
     /// operation and never happens on the path of a data packet.
     /// </summary>
+    private static readonly AsyncLocal<Connection?> ActiveDisconnectedEventOwner = new();
     private readonly object _captureLifecycleLock = new();
+    private readonly TaskCompletionSource _disconnectCompleted = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private IDuplexPipe? _duplexPipe;
     private int _disconnected;
@@ -205,29 +207,50 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
         if (Interlocked.Exchange(ref this._disconnected, 1) != 0)
         {
             this._logger.LogDebug("Connection already disconnected.");
+            if (!ReferenceEquals(ActiveDisconnectedEventOwner.Value, this))
+            {
+                await this._disconnectCompleted.Task.ConfigureAwait(false);
+            }
+
             return;
         }
 
-        if (Interlocked.Exchange(ref this._countedInMetric, 0) == 1)
+        try
         {
-            ConnectionCounter.Add(-1);
-        }
+            if (Interlocked.Exchange(ref this._countedInMetric, 0) == 1)
+            {
+                ConnectionCounter.Add(-1);
+            }
 
-        this.StopIdleWatchdog();
-        this._logger.LogDebug("Disconnecting...");
-        var duplexPipe = Interlocked.Exchange(ref this._duplexPipe, null);
-        if (duplexPipe is not null)
+            this.StopIdleWatchdog();
+            this._logger.LogDebug("Disconnecting...");
+            var duplexPipe = Interlocked.Exchange(ref this._duplexPipe, null);
+            if (duplexPipe is not null)
+            {
+                await this.Source.CompleteAsync().ConfigureAwait(false);
+                var outputWriter = this.GetOrCreateOutputWriter(duplexPipe);
+                outputWriter.CancelPendingFlush();
+                await outputWriter.CompleteAsync().ConfigureAwait(false);
+                (duplexPipe as IDisposable)?.Dispose();
+            }
+
+            this._logger.LogDebug("Disconnected");
+
+            var previousOwner = ActiveDisconnectedEventOwner.Value;
+            ActiveDisconnectedEventOwner.Value = this;
+            try
+            {
+                await this.Disconnected.SafeInvokeAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                ActiveDisconnectedEventOwner.Value = previousOwner;
+            }
+        }
+        finally
         {
-            await this.Source.CompleteAsync().ConfigureAwait(false);
-            var outputWriter = this.GetOrCreateOutputWriter(duplexPipe);
-            outputWriter.CancelPendingFlush();
-            await outputWriter.CompleteAsync().ConfigureAwait(false);
-            (duplexPipe as IDisposable)?.Dispose();
+            this._disconnectCompleted.TrySetResult();
         }
-
-        this._logger.LogDebug("Disconnected");
-
-        await this.Disconnected.SafeInvokeAsync().ConfigureAwait(false);
     }
 
     /// <inheritdoc />

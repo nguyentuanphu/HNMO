@@ -11,7 +11,6 @@ using HNMO.ConnectServer.PacketHandler;
 using HNMO.Interfaces;
 using HNMO.Network;
 using Microsoft.Extensions.Logging;
-using Nito.AsyncEx;
 
 /// <summary>
 /// The listener which is waiting for new connecting clients.
@@ -20,7 +19,7 @@ internal class ClientListener
 {
     private readonly ILoggerFactory _loggerFactory;
     private readonly ILogger<ClientListener> _logger;
-    private readonly AsyncLock _clientListLock = new();
+    private readonly Lock _clientListLock = new();
     private readonly IConnectServerSettings _connectServerSettings;
     private readonly IPacketHandler<Client> _packetHandler;
     private Listener? _listener;
@@ -52,6 +51,20 @@ internal class ClientListener
     /// Gets the connected clients.
     /// </summary>
     public ICollection<Client> Clients { get; }
+
+    /// <summary>
+    /// Gets the current connected client count in a thread-safe manner.
+    /// </summary>
+    public int ClientCount
+    {
+        get
+        {
+            lock (this._clientListLock)
+            {
+                return this.Clients.Count;
+            }
+        }
+    }
 
     /// <summary>
     /// Gets the client socket accept plugins.
@@ -101,7 +114,7 @@ internal class ClientListener
         for (var attempt = 0; attempt < maxAttempts; attempt++)
         {
             var listener = new Listener(port, null, null, this._loggerFactory, timeout);
-            listener.ClientAccepting += this.OnClientAcceptingAsync;
+            listener.ClientEndpointAccepting += this.OnClientAcceptingAsync;
             listener.ClientAccepted += this.OnClientAcceptedAsync;
             try
             {
@@ -156,12 +169,13 @@ internal class ClientListener
     /// </summary>
     private BridgeListenerHost StartBridgeListener()
     {
+        var timeout = this._connectServerSettings.Timeout > TimeSpan.Zero ? this._connectServerSettings.Timeout : (TimeSpan?)null;
         var host = new BridgeListenerHost(
             this._connectServerSettings.ClientListenerPort,
             bridgePort =>
             {
-                var listener = new Listener(bridgePort, null, null, this._loggerFactory, bridge: true);
-                listener.ClientAccepting += this.OnClientAcceptingAsync;
+                var listener = new Listener(bridgePort, null, null, this._loggerFactory, bridge: true, idleTimeout: timeout);
+                listener.ClientEndpointAccepting += this.OnClientAcceptingAsync;
                 listener.ClientAccepted += this.OnClientAcceptedAsync;
                 return listener;
             },
@@ -206,6 +220,14 @@ internal class ClientListener
         }
     }
 
+    internal IReadOnlyList<Client> SnapshotClients()
+    {
+        lock (this._clientListLock)
+        {
+            return this.Clients.ToList();
+        }
+    }
+
     private async ValueTask OnClientAcceptedAsync(ClientAcceptedEventArgs e)
     {
         var connection = e.AcceptedConnection;
@@ -215,31 +237,42 @@ internal class ClientListener
         client.Port = ipEndpoint?.Port ?? 0;
         client.Timeout = this._connectServerSettings.Timeout;
 
-        using (await this._clientListLock.LockAsync().ConfigureAwait(false))
+        int clientCount;
+        lock (this._clientListLock)
         {
             this.Clients.Add(client);
+            clientCount = this.Clients.Count;
         }
 
         client.Connection.Disconnected += async () => await this.OnClientDisconnectAsync(client).ConfigureAwait(false);
-        this._logger.LogDebug("Client connected: {0}, current client count: {1}", connection.EndPoint, this.Clients.Count);
+        this._logger.LogDebug("Client connected: {0}, current client count: {1}", connection.EndPoint, clientCount);
         await client.SendHelloAsync().ConfigureAwait(false);
         _ = Task.Run(() => client.Connection.BeginReceiveAsync());
         this.ConnectedClientsChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    private async ValueTask OnClientDisconnectAsync(Client client)
+    private ValueTask OnClientDisconnectAsync(Client client)
     {
-        foreach (var plugin in this.ClientSocketDisconnectPlugins)
+        try
         {
-            plugin.OnAfterDisconnect(client);
+            foreach (var plugin in this.ClientSocketDisconnectPlugins)
+            {
+                plugin.OnAfterDisconnect(client);
+            }
+
+            this._logger.LogDebug("Connection to Client {0}:{1} disconnected.", client.Address, client.Port);
+            lock (this._clientListLock)
+            {
+                this.Clients.Remove(client);
+            }
+
+            this.ConnectedClientsChanged?.Invoke(this, EventArgs.Empty);
+        }
+        finally
+        {
+            client.Dispose();
         }
 
-        this._logger.LogDebug("Connection to Client {0}:{1} disconnected.", client.Address, client.Port);
-        using (await this._clientListLock.LockAsync().ConfigureAwait(false))
-        {
-            this.Clients.Remove(client);
-        }
-
-        this.ConnectedClientsChanged?.Invoke(this, EventArgs.Empty);
+        return ValueTask.CompletedTask;
     }
 }

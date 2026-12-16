@@ -223,7 +223,7 @@ public class BasicMonsterIntelligence : INpcIntelligence, IDisposable
         }
         catch (Exception ex)
         {
-            Debug.Fail(ex.Message, ex.StackTrace);
+            Trace.TraceError($"Monster intelligence tick failed: {ex}");
         }
     }
 

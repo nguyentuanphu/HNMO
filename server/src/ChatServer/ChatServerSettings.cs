@@ -12,6 +12,11 @@ using HNMO.Interfaces;
 public class ChatServerSettings
 {
     /// <summary>
+    /// The default maximum number of simultaneous chat connections when no bounded limit is configured.
+    /// </summary>
+    public const int DefaultMaximumConnections = 1000;
+
+    /// <summary>
     /// Gets or sets the identifier for this configuration.
     /// </summary>
     public Guid Id { get; set; }
@@ -29,7 +34,7 @@ public class ChatServerSettings
     /// <summary>
     /// Gets or sets the maximum connections.
     /// </summary>
-    public int MaximumConnections { get; set; } = int.MaxValue;
+    public int MaximumConnections { get; set; } = DefaultMaximumConnections;
 
     /// <summary>
     /// Gets or sets the client timeout. When a client did not send any data in this timespan, it's automatically disconnected.
