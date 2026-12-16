@@ -100,6 +100,10 @@ public static class LauncherLocalization
         ["RepairingDownloading"] = ("Verifying and repairing client files…", "Đang kiểm tra và sửa lỗi tệp client…"),
         ["RepairFailed"] = ("Repair could not download missing files. Connect to a server or check your connection.", "Không thể tải tệp sửa lỗi. Hãy kết nối tới máy chủ hoặc kiểm tra lại mạng."),
         ["RestartingToFinishUpdate"] = ("Restarting launcher to finish update…", "Đang khởi động lại launcher để hoàn tất cập nhật…"),
+        ["RecoveryRequiredMsg"] = ("A previous client update did not finish cleanly and needs recovery before starting the game. Run Repair files or retry recovery.", "Bản cập nhật trước chưa hoàn tất và cần khôi phục trước khi vào game. Hãy chạy Sửa lỗi tệp game hoặc thử khôi phục lại."),
+        ["MandatoryUpdateRequired"] = ("This server requires updating to {0} before launching.", "Máy chủ yêu cầu cập nhật lên phiên bản {0} trước khi vào game."),
+        ["UpdateCancelled"] = ("Client update was cancelled. Previous files remain unchanged.", "Đã hủy cập nhật client. Các tệp cũ vẫn được giữ nguyên."),
+        ["UpdateNoSource"] = ("No signed update server or hub URL is available for this server.", "Chưa có nguồn cập nhật có chữ ký hợp lệ cho máy chủ này."),
     };
 
     /// <summary>Gets a localized string for <paramref name="key"/> in <paramref name="language"/> (<c>en</c> or <c>vi</c>).</summary>

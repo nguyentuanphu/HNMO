@@ -34,7 +34,8 @@ public sealed record ClientUpdateManifest(
     [property: JsonPropertyName("minVersion")] string? MinVersion,
     [property: JsonPropertyName("forceUpdate")] bool ForceUpdate,
     [property: JsonPropertyName("brandName")] string? BrandName,
-    [property: JsonPropertyName("files")] IReadOnlyList<ClientManifestFile> Files);
+    [property: JsonPropertyName("files")] IReadOnlyList<ClientManifestFile> Files,
+    [property: JsonPropertyName("generationId")] string? GenerationId = null);
 
 /// <summary>
 /// Signed desktop client archive manifest (<c>HNMO-client.manifest.json</c>) published on release buckets.
@@ -79,7 +80,8 @@ public sealed record ClientApplyPlanFile(
     [property: JsonPropertyName("stagedPath")] string StagedPath,
     [property: JsonPropertyName("relativePath")] string RelativePath,
     [property: JsonPropertyName("targetPath")] string TargetPath,
-    [property: JsonPropertyName("sha256")] string Sha256);
+    [property: JsonPropertyName("sha256")] string Sha256,
+    [property: JsonPropertyName("expectedSize")] long ExpectedSize = -1);
 
 /// <summary>
 /// Serializable swap plan passed to the out-of-process runner when launcher or game binaries are locked.
@@ -91,7 +93,11 @@ public sealed record ClientApplyPlan(
     [property: JsonPropertyName("version")] string Version,
     [property: JsonPropertyName("files")] IReadOnlyList<ClientApplyPlanFile> Files,
     [property: JsonPropertyName("relaunchExe")] string? RelaunchExe,
-    [property: JsonPropertyName("relaunchArgs")] string? RelaunchArgs);
+    [property: JsonPropertyName("relaunchArgs")] string? RelaunchArgs,
+    [property: JsonPropertyName("previousVersion")] string? PreviousVersion = null,
+    [property: JsonPropertyName("relaunchServerKey")] string? RelaunchServerKey = null,
+    [property: JsonPropertyName("relaunchSeason")] string? RelaunchSeason = null,
+    [property: JsonPropertyName("manifestGenerationId")] string? ManifestGenerationId = null);
 
 /// <summary>
 /// Result of applying a client update plan (immediate swap vs out-of-process runner handoff).
@@ -100,7 +106,8 @@ public sealed record ClientApplyResult(
     bool AppliedImmediately,
     bool RestartRequired,
     string? PlanPath,
-    int? RunnerPid);
+    int? RunnerPid,
+    ClientUpdateState FinalState = ClientUpdateState.Committed);
 
 /// <summary>
 /// Fetches, Ed25519-verifies, streams by SHA-256, and atomically applies desktop client updates
@@ -120,12 +127,40 @@ public static class ClientHostUpdater
     /// <summary>Domain prefix signed inside <c>HNMO-client.manifest.json.sig</c> (matching <c>package-signing.py</c>).</summary>
     public const string ClientManifestSignDomain = "HNMO-CLIENT-MANIFEST-V1\n";
 
-    private const string StagingFolderName = ".hnmo-update-staging";
+    private const string StagingFolderName = ClientUpdateTransactionStore.StagingFolderName;
     private const long MaxArchiveExtractedBytes = 4L * 1024 * 1024 * 1024;
     private const long MaxSingleArchiveEntryBytes = 2L * 1024 * 1024 * 1024;
+    private const int MaxManifestBytes = 4 * 1024 * 1024;
+    private const int MaxSignatureBytes = 64 * 1024;
+    private const int MaxVersionFileBytes = 256;
+    private const int MaxVersionStringLength = 64;
+    private const int DefaultMaxManifestFileCount = 20_000;
 
     /// <summary>Optional test hook executed mid-commit after the first file move to exercise rollback.</summary>
     internal static Action<string>? BeforeVersionStampForTests { get; set; }
+
+    internal static int MaxManifestFileCountForTests { get; set; } = DefaultMaxManifestFileCount;
+
+    internal static long MaxTotalManifestBytesForTests { get; set; } = MaxArchiveExtractedBytes;
+
+    internal static TimeSpan ChunkIdleTimeoutForTests { get; set; } = TimeSpan.FromSeconds(30);
+
+    internal static HttpClient CreateDownloadHttpClient()
+    {
+        var handler = new SocketsHttpHandler
+        {
+            ConnectTimeout = TimeSpan.FromSeconds(15),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+        };
+        return new HttpClient(handler, disposeHandler: true)
+        {
+            Timeout = Timeout.InfiniteTimeSpan,
+        };
+    }
+
+    internal static bool IsSafeGenerationId(string? generationId) =>
+        generationId is { Length: >= 8 and <= 64 }
+        && generationId.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 
     /// <summary>Validates that a manifest relative file path stays safely within the client root.</summary>
     public static bool IsSafeRelativePath(string? relativePath)
@@ -144,49 +179,194 @@ public static class ClientHostUpdater
         return parts.All(p => p.Length > 0 && p != "." && p != "..");
     }
 
-    /// <summary>Compares two semantic or string client version numbers.</summary>
+    /// <summary>Compares two semantic or string client version numbers cleanly.</summary>
     public static int CompareVersions(string? a, string? b)
     {
+        if (TryParseStrictVersion(a, out var va) && TryParseStrictVersion(b, out var vb))
+        {
+            return va.CompareTo(vb);
+        }
+
         if (string.IsNullOrWhiteSpace(a) && string.IsNullOrWhiteSpace(b))
         {
             return 0;
         }
 
-        if (Version.TryParse(a?.Trim(), out var va) && Version.TryParse(b?.Trim(), out var vb))
+        return string.Compare(a?.Trim() ?? string.Empty, b?.Trim() ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static bool TryParseStrictVersion(string? raw, out Version version)
+    {
+        version = new Version(0, 0, 0);
+        if (string.IsNullOrWhiteSpace(raw))
         {
-            return va.CompareTo(vb);
+            return false;
         }
 
-        return string.Compare(a?.Trim() ?? string.Empty, b?.Trim() ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        var trimmed = raw.Trim().TrimStart('v', 'V');
+        if (trimmed.Length is 0 or > MaxVersionStringLength)
+        {
+            return false;
+        }
+
+        var parts = trimmed.Split('.');
+        if (parts.Length is < 2 or > 4)
+        {
+            return false;
+        }
+
+        foreach (var part in parts)
+        {
+            if (part.Length is 0 or > 5 || !part.All(char.IsAsciiDigit))
+            {
+                return false;
+            }
+        }
+
+        if (!Version.TryParse(trimmed, out var parsed) || parsed is null)
+        {
+            return false;
+        }
+
+        version = new Version(
+            parsed.Major,
+            parsed.Minor,
+            Math.Max(0, parsed.Build),
+            Math.Max(0, parsed.Revision));
+        return true;
     }
 
     /// <summary>
     /// Reads the installed client version across <c>version.txt</c>, <c>client-version.txt</c>,
-    /// <c>release-version.txt</c>, and <c>game\release-version.txt</c>.
+    /// <c>release-version.txt</c>, and <c>game\release-version.txt</c> without auto-picking unverified higher markers.
     /// </summary>
-    public static string ReadLocalVersion(string clientDir)
+    public static string ReadLocalVersion(string clientDir) =>
+        ReadLocalVersionInfo(clientDir).Version;
+
+    /// <summary>
+    /// Resolves installed client version metadata including dual-marker conflict and verification requirements.
+    /// </summary>
+    public static ClientVersionResolution ReadLocalVersionInfo(string clientDir)
     {
-        var primary = TryReadVersionFile(Path.Combine(clientDir, VersionFileName));
-        var legacy = TryReadVersionFile(Path.Combine(clientDir, LegacyClientVersionFileName));
-        if (primary is not null && legacy is not null)
+        var fullDir = Path.GetFullPath(clientDir);
+        var primaryPath = Path.Combine(fullDir, VersionFileName);
+        var legacyPath = Path.Combine(fullDir, LegacyClientVersionFileName);
+
+        var primaryRaw = TryReadVersionFile(primaryPath);
+        var legacyRaw = TryReadVersionFile(legacyPath);
+        var primaryValid = TryParseStrictVersion(primaryRaw, out _);
+        var legacyValid = TryParseStrictVersion(legacyRaw, out _);
+
+        if (primaryValid && legacyValid)
         {
-            return CompareVersions(primary, legacy) >= 0 ? primary : legacy;
+            var cmp = CompareVersions(primaryRaw, legacyRaw);
+            if (cmp == 0)
+            {
+                return new ClientVersionResolution(primaryRaw!, HasConflict: false, NeedsVerification: false, Source: VersionFileName);
+            }
+
+            // Never auto-pick higher arbitrarily: check verified committed transaction/status + artifacts, else conservative lower.
+            var lastCommitted = TryReadLastCommittedVersion(fullDir);
+            if (lastCommitted is not null && CoreClientArtifactsExist(fullDir))
+            {
+                var relRaw = TryReadVersionFile(Path.Combine(fullDir, ReleaseVersionFileName));
+                if (CompareVersions(primaryRaw, lastCommitted) == 0 && CompareVersions(relRaw, lastCommitted) == 0)
+                {
+                    return new ClientVersionResolution(
+                        primaryRaw!,
+                        HasConflict: true,
+                        NeedsVerification: true,
+                        Source: VersionFileName,
+                        ConflictDetail: $"Conflicting markers ({VersionFileName}={primaryRaw}, {LegacyClientVersionFileName}={legacyRaw}); verified against committed status ({lastCommitted}).");
+                }
+
+                if (CompareVersions(legacyRaw, lastCommitted) == 0 && CompareVersions(relRaw, lastCommitted) == 0)
+                {
+                    return new ClientVersionResolution(
+                        legacyRaw!,
+                        HasConflict: true,
+                        NeedsVerification: true,
+                        Source: LegacyClientVersionFileName,
+                        ConflictDetail: $"Conflicting markers ({VersionFileName}={primaryRaw}, {LegacyClientVersionFileName}={legacyRaw}); verified against committed status ({lastCommitted}).");
+                }
+            }
+
+            var conservative = cmp < 0 ? primaryRaw! : legacyRaw!;
+            return new ClientVersionResolution(
+                conservative,
+                HasConflict: true,
+                NeedsVerification: true,
+                Source: "conflict-conservative",
+                ConflictDetail: $"Conflicting version markers ({VersionFileName}={primaryRaw}, {LegacyClientVersionFileName}={legacyRaw}); refusing unverified higher marker.");
         }
 
-        if (primary is not null)
+        if (primaryValid)
         {
-            return primary;
+            return new ClientVersionResolution(primaryRaw!, HasConflict: false, NeedsVerification: false, Source: VersionFileName);
         }
 
-        if (legacy is not null)
+        if (legacyValid)
         {
-            return legacy;
+            return new ClientVersionResolution(legacyRaw!, HasConflict: false, NeedsVerification: false, Source: LegacyClientVersionFileName);
         }
 
-        return TryReadVersionFile(Path.Combine(clientDir, ReleaseVersionFileName))
-            ?? TryReadVersionFile(Path.Combine(clientDir, "game", ReleaseVersionFileName))
-            ?? "0.0.0";
+        var releaseRoot = TryReadVersionFile(Path.Combine(fullDir, ReleaseVersionFileName));
+        if (TryParseStrictVersion(releaseRoot, out _))
+        {
+            return new ClientVersionResolution(releaseRoot!, HasConflict: false, NeedsVerification: false, Source: ReleaseVersionFileName);
+        }
+
+        var releaseGame = TryReadVersionFile(Path.Combine(fullDir, "game", ReleaseVersionFileName));
+        if (TryParseStrictVersion(releaseGame, out _))
+        {
+            return new ClientVersionResolution(releaseGame!, HasConflict: false, NeedsVerification: false, Source: $"game/{ReleaseVersionFileName}");
+        }
+
+        var missingOrMalformed = File.Exists(primaryPath) || File.Exists(legacyPath);
+        return new ClientVersionResolution("0.0.0", HasConflict: missingOrMalformed, NeedsVerification: true, Source: "fallback-zero");
     }
+
+    private static string? TryReadLastCommittedVersion(string clientDir)
+    {
+        try
+        {
+            var path = Path.Combine(clientDir, ".hnmo-update-last.json");
+            if (!File.Exists(path) || new FileInfo(path).Length > 16 * 1024)
+            {
+                return null;
+            }
+
+            using var doc = JsonDocument.Parse(File.ReadAllText(path, Encoding.UTF8));
+            var root = doc.RootElement;
+            if (root.TryGetProperty("ok", out var okProp)
+                && okProp.ValueKind == JsonValueKind.True
+                && root.TryGetProperty("version", out var verProp)
+                && verProp.ValueKind == JsonValueKind.String)
+            {
+                var ver = verProp.GetString()?.Trim();
+                if (TryParseStrictVersion(ver, out _))
+                {
+                    if (root.TryGetProperty("state", out var stProp)
+                        && stProp.ValueKind == JsonValueKind.String
+                        && !string.Equals(stProp.GetString(), ClientUpdateState.Committed.ToString(), StringComparison.Ordinal))
+                    {
+                        return null;
+                    }
+
+                    return ver;
+                }
+            }
+        }
+        catch
+        {
+        }
+
+        return null;
+    }
+
+    private static bool CoreClientArtifactsExist(string clientDir) =>
+        File.Exists(Path.Combine(clientDir, "HNMO.exe"))
+        || File.Exists(Path.Combine(clientDir, "game", "HNMO-game.exe"));
 
     /// <summary>Writes synchronized version stamp files atomically inside <paramref name="clientDir"/>.</summary>
     public static void WriteLocalVersionFiles(string clientDir, string version)
@@ -381,14 +561,41 @@ public static class ClientHostUpdater
     }
 
     /// <summary>Plans which files must be downloaded based on version comparison and local SHA-256 hashes.</summary>
-    public static ClientUpdatePlan PlanUpdate(ClientUpdateManifest manifest, string clientDir, string? localVersion = null)
+    public static ClientUpdatePlan PlanUpdate(ClientUpdateManifest manifest, string clientDir, string? localVersion = null) =>
+        PlanUpdate(manifest, clientDir, localVersion, allowDowngrade: false);
+
+    /// <summary>
+    /// Plans which files must be downloaded based on version comparison and local SHA-256 hashes,
+    /// refusing silent downgrades unless <paramref name="allowDowngrade"/> is explicitly enabled.
+    /// </summary>
+    public static ClientUpdatePlan PlanUpdate(ClientUpdateManifest manifest, string clientDir, string? localVersion, bool allowDowngrade)
     {
         ArgumentNullException.ThrowIfNull(manifest);
-        localVersion ??= ReadLocalVersion(clientDir);
+        var fullDir = Path.GetFullPath(clientDir);
+        var versionInfo = localVersion is null
+            ? ReadLocalVersionInfo(fullDir)
+            : new ClientVersionResolution(localVersion, HasConflict: false, NeedsVerification: false, Source: "caller");
+        var effectiveLocal = versionInfo.Version;
 
-        var belowMin = !string.IsNullOrWhiteSpace(manifest.MinVersion) && CompareVersions(localVersion, manifest.MinVersion) < 0;
-        var newerAvailable = CompareVersions(localVersion, manifest.Version) < 0;
+        if (!allowDowngrade
+            && !versionInfo.HasConflict
+            && TryParseStrictVersion(effectiveLocal, out var localParsed)
+            && TryParseStrictVersion(manifest.Version, out var manifestParsed)
+            && localParsed > manifestParsed)
+        {
+            return new ClientUpdatePlan(UpdateAvailable: false, ForceRequired: false, FilesToDownload: Array.Empty<ClientManifestFile>());
+        }
+
+        if (manifest.Files.Count > MaxManifestFileCountForTests)
+        {
+            throw new InvalidDataException($"Manifest exceeds maximum allowed file count ({MaxManifestFileCountForTests}).");
+        }
+
+        var belowMin = !string.IsNullOrWhiteSpace(manifest.MinVersion) && CompareVersions(effectiveLocal, manifest.MinVersion) < 0;
+        var newerAvailable = CompareVersions(effectiveLocal, manifest.Version) < 0;
         var toDownload = new List<ClientManifestFile>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        long totalSize = 0;
 
         foreach (var entry in manifest.Files)
         {
@@ -397,14 +604,47 @@ public static class ClientHostUpdater
                 throw new InvalidDataException($"Unsafe manifest file path: '{entry.Path}'.");
             }
 
-            var target = Path.Combine(clientDir, entry.Path.Replace('/', Path.DirectorySeparatorChar));
+            var norm = entry.Path.Replace('\\', '/');
+            if (!seen.Add(norm))
+            {
+                throw new InvalidDataException($"Duplicate manifest file path: '{entry.Path}'.");
+            }
+
+            if (ClientUpdateTransactionStore.IsProtectedMetadataPath(norm))
+            {
+                throw new InvalidDataException($"Manifest path cannot target updater metadata: '{entry.Path}'.");
+            }
+
+            if (entry.Size < 0 || entry.Size > MaxSingleArchiveEntryBytes)
+            {
+                throw new InvalidDataException($"Invalid manifest size ({entry.Size}) for '{entry.Path}'.");
+            }
+
+            totalSize += entry.Size;
+            if (totalSize > MaxTotalManifestBytesForTests)
+            {
+                throw new InvalidDataException($"Manifest total size exceeds allowed cap ({MaxTotalManifestBytesForTests} bytes).");
+            }
+
+            var target = Path.GetFullPath(Path.Combine(fullDir, norm.Replace('/', Path.DirectorySeparatorChar)));
+            if (!target.StartsWith(fullDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException($"Manifest path escapes client directory: '{entry.Path}'.");
+            }
+
+            if (ClientUpdateTransactionStore.ShouldPreserveUserTarget(norm, target))
+            {
+                continue;
+            }
+
+            ClientUpdateTransactionStore.ThrowIfReparsePointInTree(fullDir, target);
             if (!File.Exists(target) || !string.Equals(ComputeFileSha256(target), entry.Sha256, StringComparison.OrdinalIgnoreCase))
             {
                 toDownload.Add(entry);
             }
         }
 
-        var updateAvailable = toDownload.Count > 0 || newerAvailable;
+        var updateAvailable = toDownload.Count > 0 || newerAvailable || versionInfo.HasConflict;
         var forceRequired = updateAvailable && (manifest.ForceUpdate || belowMin);
         return new ClientUpdatePlan(updateAvailable, forceRequired, toDownload);
     }
@@ -530,10 +770,10 @@ public static class ClientHostUpdater
         }
 
         res.EnsureSuccessStatusCode();
-        var jsonBytes = await res.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        var jsonBytes = await ReadBoundedBytesAsync(res.Content, MaxManifestBytes, $"{label} JSON", cancellationToken).ConfigureAwait(false);
 
         var sigUrl = jsonUrl + ".sig";
-        using var sigRes = await http.GetAsync(sigUrl, cancellationToken).ConfigureAwait(false);
+        using var sigRes = await http.GetAsync(sigUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         if (!sigRes.IsSuccessStatusCode)
         {
             if (sigRes.StatusCode == HttpStatusCode.NotFound)
@@ -549,8 +789,44 @@ public static class ClientHostUpdater
             throw new InvalidDataException($"{label} signature missing ({(int)sigRes.StatusCode}).");
         }
 
-        var sigBytes = await sigRes.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        var sigBytes = await ReadBoundedBytesAsync(sigRes.Content, MaxSignatureBytes, $"{label} signature", cancellationToken).ConfigureAwait(false);
         return (jsonBytes, sigBytes, false);
+    }
+
+    private static async Task<byte[]> ReadBoundedBytesAsync(HttpContent content, int maxBytes, string label, CancellationToken cancellationToken)
+    {
+        if (content.Headers.ContentLength is { } len && len > maxBytes)
+        {
+            throw new InvalidDataException($"{label} exceeds maximum allowed size ({maxBytes} bytes).");
+        }
+
+        await using var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        using var ms = new MemoryStream();
+        var buffer = ArrayPool<byte>.Shared.Rent(16384);
+        try
+        {
+            while (true)
+            {
+                var read = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false);
+                if (read <= 0)
+                {
+                    break;
+                }
+
+                if (ms.Length + read > maxBytes)
+                {
+                    throw new InvalidDataException($"{label} exceeds maximum allowed size ({maxBytes} bytes).");
+                }
+
+                await ms.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+            }
+
+            return ms.ToArray();
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     internal static ClientUpdateManifest ParseAndValidatePerFileManifest(byte[] manifestBytes)
@@ -563,11 +839,46 @@ public static class ClientHostUpdater
             throw new InvalidDataException("Client update manifest is missing version or files.");
         }
 
+        if (manifest.GenerationId is not null && !IsSafeGenerationId(manifest.GenerationId))
+        {
+            throw new InvalidDataException("Client update manifest contains an unsafe generationId.");
+        }
+
+        if (manifest.Files.Count > MaxManifestFileCountForTests)
+        {
+            throw new InvalidDataException($"Client update manifest exceeds file limit ({MaxManifestFileCountForTests}).");
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        long totalSize = 0;
+
         foreach (var entry in manifest.Files)
         {
             if (!IsSafeRelativePath(entry.Path))
             {
                 throw new InvalidDataException($"Unsafe manifest file path: '{entry.Path}'.");
+            }
+
+            var norm = entry.Path.Replace('\\', '/');
+            if (!seen.Add(norm))
+            {
+                throw new InvalidDataException($"Duplicate manifest file path: '{entry.Path}'.");
+            }
+
+            if (ClientUpdateTransactionStore.IsProtectedMetadataPath(norm))
+            {
+                throw new InvalidDataException($"Manifest path cannot target updater metadata: '{entry.Path}'.");
+            }
+
+            if (entry.Size < 0 || entry.Size > MaxSingleArchiveEntryBytes)
+            {
+                throw new InvalidDataException($"Invalid manifest size ({entry.Size}) for '{entry.Path}'.");
+            }
+
+            totalSize += entry.Size;
+            if (totalSize > MaxTotalManifestBytesForTests)
+            {
+                throw new InvalidDataException($"Client update manifest total size exceeds cap ({MaxTotalManifestBytesForTests} bytes).");
             }
 
             if (!IsValidSha256Hex(entry.Sha256))
@@ -642,7 +953,7 @@ public static class ClientHostUpdater
         ApplyUpdateAsync(http, baseUrl, clientDir, manifest, plan, progress: null, cancellationToken);
 
     /// <summary>Downloads, verifies, and applies a planned client update, reporting per-file progress.</summary>
-    public static async Task ApplyUpdateAsync(
+    public static async Task<ClientApplyResult> ApplyUpdateAsync(
         HttpClient http,
         string baseUrl,
         string clientDir,
@@ -651,8 +962,10 @@ public static class ClientHostUpdater
         IProgress<ClientUpdateProgress>? progress,
         CancellationToken cancellationToken = default)
     {
-        var filesBase = baseUrl.TrimEnd('/') + "/api/client-update/files/";
-        await ApplyUpdateWithHandoffAsync(
+        var filesBase = !string.IsNullOrWhiteSpace(manifest.GenerationId)
+            ? $"{baseUrl.TrimEnd('/')}/api/client-update/generations/{Uri.EscapeDataString(manifest.GenerationId)}/files/"
+            : $"{baseUrl.TrimEnd('/')}/api/client-update/files/";
+        return await ApplyUpdateWithHandoffAsync(
             http,
             filesBase,
             clientDir,
@@ -661,6 +974,7 @@ public static class ClientHostUpdater
             progress,
             allowRunnerHandoff: false,
             relaunchArgs: null,
+            contentAddressedFiles: false,
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -694,7 +1008,7 @@ public static class ClientHostUpdater
     /// Streams update files (by path or content-addressed <c>&lt;sha256&gt;</c> object key) to staging with SHA-256 verification,
     /// then commits atomically or hands off to the out-of-process runner when binaries are locked.
     /// </summary>
-    public static async Task<ClientApplyResult> ApplyUpdateWithHandoffAsync(
+    public static Task<ClientApplyResult> ApplyUpdateWithHandoffAsync(
         HttpClient http,
         string filesBaseUrl,
         string clientDir,
@@ -704,6 +1018,35 @@ public static class ClientHostUpdater
         bool allowRunnerHandoff,
         string? relaunchArgs,
         bool contentAddressedFiles,
+        CancellationToken cancellationToken = default) =>
+        ApplyUpdateWithHandoffAsync(
+            http,
+            filesBaseUrl,
+            clientDir,
+            manifest,
+            plan,
+            progress,
+            allowRunnerHandoff,
+            relaunchArgs,
+            contentAddressedFiles,
+            relaunchServerKey: null,
+            relaunchSeason: null,
+            lockTimeout: null,
+            cancellationToken);
+
+    internal static async Task<ClientApplyResult> ApplyUpdateWithHandoffAsync(
+        HttpClient http,
+        string filesBaseUrl,
+        string clientDir,
+        ClientUpdateManifest manifest,
+        ClientUpdatePlan plan,
+        IProgress<ClientUpdateProgress>? progress,
+        bool allowRunnerHandoff,
+        string? relaunchArgs,
+        bool contentAddressedFiles,
+        string? relaunchServerKey,
+        string? relaunchSeason,
+        TimeSpan? lockTimeout = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(http);
@@ -711,17 +1054,56 @@ public static class ClientHostUpdater
         ArgumentNullException.ThrowIfNull(plan);
 
         var rootFull = Path.GetFullPath(clientDir);
+        if (ClientUpdateTransactionStore.IsRecoveryRequired(rootFull))
+        {
+            throw new IOException("Previous client update requires recovery before applying a new update.");
+        }
+
+        await using var lockHandle = await ClientUpdateTransactionStore.AcquireUpdateLockAsync(rootFull, lockTimeout, cancellationToken).ConfigureAwait(false);
+
+        if (ClientUpdateTransactionStore.IsRecoveryRequired(rootFull))
+        {
+            throw new IOException("Previous client update requires recovery before applying a new update.");
+        }
+
+        var previousVersion = ReadLocalVersion(rootFull);
         var normalizedBase = filesBaseUrl.EndsWith('/') ? filesBaseUrl : filesBaseUrl + "/";
-        var stagingRoot = Path.Combine(rootFull, StagingFolderName, Guid.NewGuid().ToString("N"));
+        var txId = Guid.NewGuid().ToString("N");
+        var stagingRoot = Path.Combine(rootFull, StagingFolderName, txId);
         var stagedFilesDir = Path.Combine(stagingRoot, "files");
         var backupDir = Path.Combine(stagingRoot, "backup");
+        var versionBackupDir = Path.Combine(stagingRoot, "backup-versions");
         Directory.CreateDirectory(stagedFilesDir);
 
-        var stagedEntries = new List<ClientApplyPlanFile>(plan.FilesToDownload.Count);
-        var keepStaging = false;
+        var requiredBytes = plan.FilesToDownload.Sum(f => Math.Max(0L, f.Size)) * 2L + ClientUpdateTransactionStore.MinimumFreeSpaceReserveBytes;
+        ClientUpdateTransactionStore.EnsureSufficientDiskSpace(rootFull, requiredBytes);
 
+        var stagedEntries = new List<ClientApplyPlanFile>(plan.FilesToDownload.Count);
+        var journal = new ClientUpdateJournal(
+            ClientUpdateTransactionStore.JournalSchemaVersion,
+            txId,
+            rootFull,
+            stagingRoot,
+            backupDir,
+            versionBackupDir,
+            previousVersion,
+            manifest.Version.Trim(),
+            manifest.GenerationId,
+            ClientUpdateState.Downloading,
+            Array.Empty<ClientUpdateJournalFile>(),
+            Array.Empty<ClientVersionBackupEntry>(),
+            relaunchServerKey,
+            relaunchSeason,
+            RunnerPid: null,
+            LastError: null,
+            DateTimeOffset.UtcNow);
+        ClientUpdateTransactionStore.WriteJournalAtomic(rootFull, journal);
+
+        var keepStaging = false;
         try
         {
+            ClientUpdateTransactionStore.FaultInjectionForTests?.Invoke(ClientUpdateCheckpoint.BeforeDownload, rootFull);
+
             var total = plan.FilesToDownload.Count;
             var completed = 0;
 
@@ -732,13 +1114,33 @@ public static class ClientHostUpdater
                     throw new InvalidDataException($"Unsafe manifest file path: '{entry.Path}'.");
                 }
 
-                var target = Path.GetFullPath(Path.Combine(rootFull, entry.Path.Replace('/', Path.DirectorySeparatorChar)));
+                var norm = entry.Path.Replace('\\', '/');
+                if (ClientUpdateTransactionStore.IsProtectedMetadataPath(norm))
+                {
+                    throw new InvalidDataException($"Manifest path cannot target updater metadata: '{entry.Path}'.");
+                }
+
+                if (entry.Size < 0 || entry.Size > MaxSingleArchiveEntryBytes)
+                {
+                    throw new InvalidDataException($"Invalid manifest size ({entry.Size}) for '{entry.Path}'.");
+                }
+
+                var target = Path.GetFullPath(Path.Combine(rootFull, norm.Replace('/', Path.DirectorySeparatorChar)));
                 if (!target.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 {
                     throw new InvalidDataException($"Manifest path escapes client directory: '{entry.Path}'.");
                 }
 
-                var stagedPath = Path.GetFullPath(Path.Combine(stagedFilesDir, entry.Path.Replace('/', Path.DirectorySeparatorChar)));
+                if (ClientUpdateTransactionStore.ShouldPreserveUserTarget(norm, target))
+                {
+                    completed++;
+                    progress?.Report(new ClientUpdateProgress(completed, total, entry.Path));
+                    continue;
+                }
+
+                ClientUpdateTransactionStore.ThrowIfReparsePointInTree(rootFull, target);
+
+                var stagedPath = Path.GetFullPath(Path.Combine(stagedFilesDir, norm.Replace('/', Path.DirectorySeparatorChar)));
                 if (!stagedPath.StartsWith(stagedFilesDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 {
                     throw new InvalidDataException($"Staged path escapes staging directory: '{entry.Path}'.");
@@ -746,30 +1148,56 @@ public static class ClientHostUpdater
 
                 var fileUrl = contentAddressedFiles
                     ? normalizedBase + entry.Sha256.ToLowerInvariant()
-                    : normalizedBase + string.Join('/', entry.Path.Split('/').Select(Uri.EscapeDataString));
+                    : normalizedBase + string.Join('/', norm.Split('/').Select(Uri.EscapeDataString));
                 await StreamDownloadAndVerifyAsync(http, fileUrl, stagedPath, entry.Sha256, entry.Size, cancellationToken).ConfigureAwait(false);
-                stagedEntries.Add(new ClientApplyPlanFile(stagedPath, entry.Path, target, entry.Sha256));
+                stagedEntries.Add(new ClientApplyPlanFile(stagedPath, norm, target, entry.Sha256, entry.Size));
 
                 completed++;
                 progress?.Report(new ClientUpdateProgress(completed, total, entry.Path));
             }
 
+            ClientUpdateTransactionStore.FaultInjectionForTests?.Invoke(ClientUpdateCheckpoint.AfterDownload, rootFull);
+
+            journal = journal with { State = ClientUpdateState.Staged };
+            ClientUpdateTransactionStore.WriteJournalAtomic(rootFull, journal);
+
+            VerifyStagedEntries(stagedEntries, stagedFilesDir);
+            journal = journal with { State = ClientUpdateState.Verified };
+            ClientUpdateTransactionStore.WriteJournalAtomic(rootFull, journal);
+
             var apply = await CommitOrHandoffStagedEntriesAsync(
-                rootFull,
-                stagingRoot,
-                backupDir,
-                manifest.Version,
+                journal,
                 stagedEntries,
                 allowRunnerHandoff,
                 relaunchArgs,
+                relaunchServerKey,
+                relaunchSeason,
+                lockHandle,
                 cancellationToken).ConfigureAwait(false);
-            keepStaging = apply.RestartRequired;
+            keepStaging = apply.RestartRequired || ClientUpdateTransactionStore.IsRecoveryRequired(rootFull);
             return apply;
+        }
+        catch
+        {
+            var latest = ClientUpdateTransactionStore.TryReadJournal(rootFull);
+            if (latest is { State: ClientUpdateState.Applying or ClientUpdateState.RollingBack or ClientUpdateState.RecoveryRequired or ClientUpdateState.RestartPending })
+            {
+                keepStaging = true;
+            }
+            else if (latest is { State: ClientUpdateState.Downloading or ClientUpdateState.Staged or ClientUpdateState.Verified })
+            {
+                ClientUpdateTransactionStore.DeleteJournalIfExists(rootFull);
+            }
+
+            throw;
         }
         finally
         {
-            if (!keepStaging)
+            var latest = ClientUpdateTransactionStore.TryReadJournal(rootFull);
+            var activeOrRecovery = latest is { State: ClientUpdateState.Applying or ClientUpdateState.RestartPending or ClientUpdateState.HealthChecking or ClientUpdateState.RollingBack or ClientUpdateState.RecoveryRequired };
+            if (!keepStaging && !activeOrRecovery)
             {
+                ClientUpdateTransactionStore.DeleteJournalIfExists(rootFull);
                 TryDeleteDirectory(stagingRoot);
             }
         }
@@ -778,7 +1206,7 @@ public static class ClientHostUpdater
     /// <summary>
     /// Streams, SHA-256 verifies, safely unpacks, and commits (or hands off to runner) a signed hub <c>HNMO-client.zip</c> archive.
     /// </summary>
-    public static async Task<ClientArchiveApplyResult> ApplyArchiveWithHandoffAsync(
+    public static Task<ClientArchiveApplyResult> ApplyArchiveWithHandoffAsync(
         HttpClient http,
         string archiveUrl,
         string clientDir,
@@ -787,64 +1215,157 @@ public static class ClientHostUpdater
         IProgress<ClientUpdateProgress>? progress,
         bool allowRunnerHandoff,
         string? relaunchArgs,
+        CancellationToken cancellationToken = default) =>
+        ApplyArchiveWithHandoffAsync(
+            http,
+            archiveUrl,
+            clientDir,
+            manifest,
+            onlyChangedFiles,
+            progress,
+            allowRunnerHandoff,
+            relaunchArgs,
+            relaunchServerKey: null,
+            relaunchSeason: null,
+            lockTimeout: null,
+            cancellationToken);
+
+    internal static async Task<ClientArchiveApplyResult> ApplyArchiveWithHandoffAsync(
+        HttpClient http,
+        string archiveUrl,
+        string clientDir,
+        ClientArchiveManifest manifest,
+        bool onlyChangedFiles,
+        IProgress<ClientUpdateProgress>? progress,
+        bool allowRunnerHandoff,
+        string? relaunchArgs,
+        string? relaunchServerKey,
+        string? relaunchSeason,
+        TimeSpan? lockTimeout = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(manifest);
 
         var rootFull = Path.GetFullPath(clientDir);
-        var stagingRoot = Path.Combine(rootFull, StagingFolderName, Guid.NewGuid().ToString("N"));
+        if (ClientUpdateTransactionStore.IsRecoveryRequired(rootFull))
+        {
+            throw new IOException("Previous client update requires recovery before applying a new update.");
+        }
+
+        await using var lockHandle = await ClientUpdateTransactionStore.AcquireUpdateLockAsync(rootFull, lockTimeout, cancellationToken).ConfigureAwait(false);
+
+        if (ClientUpdateTransactionStore.IsRecoveryRequired(rootFull))
+        {
+            throw new IOException("Previous client update requires recovery before applying a new update.");
+        }
+
+        var previousVersion = ReadLocalVersion(rootFull);
+        var txId = Guid.NewGuid().ToString("N");
+        var stagingRoot = Path.Combine(rootFull, StagingFolderName, txId);
         var stagedFilesDir = Path.Combine(stagingRoot, "files");
         var backupDir = Path.Combine(stagingRoot, "backup");
+        var versionBackupDir = Path.Combine(stagingRoot, "backup-versions");
         var stagedZipPath = Path.Combine(stagingRoot, "HNMO-client.zip");
         Directory.CreateDirectory(stagedFilesDir);
+
+        var requiredBytes = Math.Max(0L, manifest.Size) * 3L + ClientUpdateTransactionStore.MinimumFreeSpaceReserveBytes;
+        ClientUpdateTransactionStore.EnsureSufficientDiskSpace(rootFull, requiredBytes);
+
+        var journal = new ClientUpdateJournal(
+            ClientUpdateTransactionStore.JournalSchemaVersion,
+            txId,
+            rootFull,
+            stagingRoot,
+            backupDir,
+            versionBackupDir,
+            previousVersion,
+            manifest.Version.Trim(),
+            ManifestGenerationId: null,
+            ClientUpdateState.Downloading,
+            Array.Empty<ClientUpdateJournalFile>(),
+            Array.Empty<ClientVersionBackupEntry>(),
+            relaunchServerKey,
+            relaunchSeason,
+            RunnerPid: null,
+            LastError: null,
+            DateTimeOffset.UtcNow);
+        ClientUpdateTransactionStore.WriteJournalAtomic(rootFull, journal);
 
         var keepStaging = false;
         try
         {
+            ClientUpdateTransactionStore.FaultInjectionForTests?.Invoke(ClientUpdateCheckpoint.BeforeDownload, rootFull);
+
             progress?.Report(new ClientUpdateProgress(0, 2, manifest.File));
             await StreamDownloadAndVerifyAsync(http, archiveUrl, stagedZipPath, manifest.Sha256, manifest.Size, cancellationToken).ConfigureAwait(false);
             progress?.Report(new ClientUpdateProgress(1, 2, manifest.File));
 
             var stagedEntries = ExtractAndStageArchiveEntries(stagedZipPath, rootFull, stagedFilesDir, onlyChangedFiles, cancellationToken);
             TryDeleteFile(stagedZipPath);
+            ClientUpdateTransactionStore.FaultInjectionForTests?.Invoke(ClientUpdateCheckpoint.AfterDownload, rootFull);
+
+            journal = journal with { State = ClientUpdateState.Staged };
+            ClientUpdateTransactionStore.WriteJournalAtomic(rootFull, journal);
+
+            VerifyStagedEntries(stagedEntries, stagedFilesDir);
+            journal = journal with { State = ClientUpdateState.Verified };
+            ClientUpdateTransactionStore.WriteJournalAtomic(rootFull, journal);
 
             var apply = await CommitOrHandoffStagedEntriesAsync(
-                rootFull,
-                stagingRoot,
-                backupDir,
-                manifest.Version,
+                journal,
                 stagedEntries,
                 allowRunnerHandoff,
                 relaunchArgs,
+                relaunchServerKey,
+                relaunchSeason,
+                lockHandle,
                 cancellationToken).ConfigureAwait(false);
-            keepStaging = apply.RestartRequired;
+            keepStaging = apply.RestartRequired || ClientUpdateTransactionStore.IsRecoveryRequired(rootFull);
             progress?.Report(new ClientUpdateProgress(2, 2, manifest.File));
             return new ClientArchiveApplyResult(apply, stagedEntries.Count);
         }
+        catch
+        {
+            var latest = ClientUpdateTransactionStore.TryReadJournal(rootFull);
+            if (latest is { State: ClientUpdateState.Applying or ClientUpdateState.RollingBack or ClientUpdateState.RecoveryRequired or ClientUpdateState.RestartPending })
+            {
+                keepStaging = true;
+            }
+            else if (latest is { State: ClientUpdateState.Downloading or ClientUpdateState.Staged or ClientUpdateState.Verified })
+            {
+                ClientUpdateTransactionStore.DeleteJournalIfExists(rootFull);
+            }
+
+            throw;
+        }
         finally
         {
-            if (!keepStaging)
+            var latest = ClientUpdateTransactionStore.TryReadJournal(rootFull);
+            var activeOrRecovery = latest is { State: ClientUpdateState.Applying or ClientUpdateState.RestartPending or ClientUpdateState.HealthChecking or ClientUpdateState.RollingBack or ClientUpdateState.RecoveryRequired };
+            if (!keepStaging && !activeOrRecovery)
             {
+                ClientUpdateTransactionStore.DeleteJournalIfExists(rootFull);
                 TryDeleteDirectory(stagingRoot);
             }
         }
     }
 
     private static async Task<ClientApplyResult> CommitOrHandoffStagedEntriesAsync(
-        string rootFull,
-        string stagingRoot,
-        string backupDir,
-        string version,
+        ClientUpdateJournal journal,
         List<ClientApplyPlanFile> stagedEntries,
         bool allowRunnerHandoff,
         string? relaunchArgs,
+        string? relaunchServerKey,
+        string? relaunchSeason,
+        IAsyncDisposable lockHandle,
         CancellationToken cancellationToken)
     {
+        var rootFull = journal.ClientDir;
         if (stagedEntries.Count == 0)
         {
-            WriteLocalVersionFiles(rootFull, version);
-            return new ClientApplyResult(AppliedImmediately: true, RestartRequired: false, PlanPath: null, RunnerPid: null);
+            CommitStagedFilesWithJournal(journal, stagedEntries, completeHealthCheckImmediately: true);
+            return new ClientApplyResult(AppliedImmediately: true, RestartRequired: false, PlanPath: null, RunnerPid: null, FinalState: ClientUpdateState.Committed);
         }
 
         var hasLockedTarget = stagedEntries.Any(e => IsTargetLockedForReplace(e.TargetPath));
@@ -855,24 +1376,43 @@ public static class ClientHostUpdater
                 throw new IOException("One or more client files are currently in use and cannot be replaced without closing HNMO.");
             }
 
-            var planPath = Path.Combine(stagingRoot, "client-update-plan.json");
+            var planPath = Path.Combine(journal.StagingRoot, "client-update-plan.json");
             var exePath = Path.Combine(rootFull, "HNMO.exe");
             var applyPlan = new ClientApplyPlan(
                 rootFull,
-                stagingRoot,
-                backupDir,
-                version,
+                journal.StagingRoot,
+                journal.BackupDir,
+                journal.TargetVersion,
                 stagedEntries,
                 File.Exists(exePath) ? exePath : Environment.ProcessPath,
-                relaunchArgs);
+                relaunchArgs,
+                journal.PreviousVersion,
+                relaunchServerKey,
+                relaunchSeason,
+                journal.ManifestGenerationId);
             await File.WriteAllTextAsync(planPath, JsonSerializer.Serialize(applyPlan, new JsonSerializerOptions { WriteIndented = true }), cancellationToken).ConfigureAwait(false);
 
-            var runnerPid = SpawnOutOfProcessRunner(stagingRoot, rootFull, planPath);
-            return new ClientApplyResult(AppliedImmediately: false, RestartRequired: true, PlanPath: planPath, RunnerPid: runnerPid);
+            var pendingJournal = journal with { State = ClientUpdateState.RestartPending };
+            ClientUpdateTransactionStore.WriteJournalAtomic(rootFull, pendingJournal);
+
+            // Release our exclusive install lock right before runner waits on parent exit.
+            await lockHandle.DisposeAsync().ConfigureAwait(false);
+
+            var runnerPid = SpawnOutOfProcessRunner(journal.StagingRoot, rootFull, planPath);
+            try
+            {
+                ClientUpdateTransactionStore.WriteJournalAtomic(rootFull, pendingJournal with { RunnerPid = runnerPid });
+            }
+            catch
+            {
+                // Non-fatal if runner already grabbed journal ownership.
+            }
+
+            return new ClientApplyResult(AppliedImmediately: false, RestartRequired: true, PlanPath: planPath, RunnerPid: runnerPid, FinalState: ClientUpdateState.RestartPending);
         }
 
-        CommitStagedFilesAtomically(rootFull, backupDir, version, stagedEntries);
-        return new ClientApplyResult(AppliedImmediately: true, RestartRequired: false, PlanPath: null, RunnerPid: null);
+        CommitStagedFilesWithJournal(journal, stagedEntries, completeHealthCheckImmediately: true);
+        return new ClientApplyResult(AppliedImmediately: true, RestartRequired: false, PlanPath: null, RunnerPid: null, FinalState: ClientUpdateState.Committed);
     }
 
     private static List<ClientApplyPlanFile> ExtractAndStageArchiveEntries(
@@ -932,11 +1472,23 @@ public static class ClientHostUpdater
                 continue;
             }
 
+            if (ClientUpdateTransactionStore.IsProtectedMetadataPath(rel))
+            {
+                throw new InvalidDataException($"Archive path cannot target updater metadata: '{rel}'.");
+            }
+
             var target = Path.GetFullPath(Path.Combine(rootFull, rel.Replace('/', Path.DirectorySeparatorChar)));
             if (!target.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidDataException($"Archive path escapes client directory: '{rel}'.");
             }
+
+            if (ClientUpdateTransactionStore.ShouldPreserveUserTarget(rel, target))
+            {
+                continue;
+            }
+
+            ClientUpdateTransactionStore.ThrowIfReparsePointInTree(rootFull, target);
 
             var stagedPath = Path.GetFullPath(Path.Combine(stagedFilesDir, rel.Replace('/', Path.DirectorySeparatorChar)));
             if (!stagedPath.StartsWith(stagedFilesDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
@@ -950,12 +1502,12 @@ public static class ClientHostUpdater
             }
 
             Directory.CreateDirectory(Path.GetDirectoryName(stagedPath)!);
-            var shaHex = ExtractArchiveEntryWithSha256(entry, stagedPath, rel, ref totalBytes, cancellationToken);
+            var (shaHex, extractedBytes) = ExtractArchiveEntryWithSha256(entry, stagedPath, rel, ref totalBytes, cancellationToken);
             if (!onlyChangedFiles
                 || !File.Exists(target)
                 || !string.Equals(ComputeFileSha256(target), shaHex, StringComparison.OrdinalIgnoreCase))
             {
-                stagedEntries.Add(new ClientApplyPlanFile(stagedPath, rel, target, shaHex));
+                stagedEntries.Add(new ClientApplyPlanFile(stagedPath, rel, target, shaHex, extractedBytes));
             }
             else
             {
@@ -966,7 +1518,7 @@ public static class ClientHostUpdater
         return stagedEntries;
     }
 
-    private static string ExtractArchiveEntryWithSha256(
+    private static (string ShaHex, long EntryBytes) ExtractArchiveEntryWithSha256(
         ZipArchiveEntry entry,
         string stagedPath,
         string relPath,
@@ -1000,7 +1552,7 @@ public static class ClientHostUpdater
                 hasher.AppendData(buffer, 0, read);
             }
 
-            return Convert.ToHexString(hasher.GetHashAndReset());
+            return (Convert.ToHexString(hasher.GetHashAndReset()), entryBytes);
         }
         finally
         {
@@ -1016,7 +1568,8 @@ public static class ClientHostUpdater
 
     /// <summary>
     /// Executes an out-of-process staged swap plan (invoked by <c>HNMO.exe --apply-client-update</c>),
-    /// waiting for <paramref name="waitPid"/> to exit, replacing locked files with rollback protection, and relaunching.
+    /// waiting for <paramref name="waitPid"/> to exit, re-verifying staged hashes, replacing locked files
+    /// with durable journal &amp; rollback protection, and relaunching.
     /// </summary>
     public static async Task<int> RunApplyStagedPlanAsync(
         string planFilePath,
@@ -1029,11 +1582,30 @@ public static class ClientHostUpdater
             return 1;
         }
 
-        var plan = JsonSerializer.Deserialize<ClientApplyPlan>(await File.ReadAllTextAsync(planFilePath).ConfigureAwait(false));
-        if (plan is null || string.IsNullOrWhiteSpace(plan.ClientDir))
+        ClientApplyPlan? plan;
+        try
+        {
+            plan = JsonSerializer.Deserialize<ClientApplyPlan>(await File.ReadAllTextAsync(planFilePath).ConfigureAwait(false));
+        }
+        catch (Exception)
         {
             return 1;
         }
+
+        if (plan is null || string.IsNullOrWhiteSpace(plan.ClientDir) || string.IsNullOrWhiteSpace(plan.StagingRoot))
+        {
+            return 1;
+        }
+
+        var fullClientDir = Path.GetFullPath(plan.ClientDir);
+        var stagingContainer = Path.GetFullPath(ClientUpdateTransactionStore.StagingContainerDir(fullClientDir));
+        var fullPlanPath = Path.GetFullPath(planFilePath);
+        if (!fullPlanPath.StartsWith(stagingContainer + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+        {
+            return 1;
+        }
+
+        ClientUpdateTransactionStore.ThrowIfReparsePointInTree(fullClientDir, fullPlanPath);
 
         if (waitPid > 0 && waitPid != Environment.ProcessId)
         {
@@ -1049,6 +1621,11 @@ public static class ClientHostUpdater
             }
         }
 
+        await using var lockHandle = await ClientUpdateTransactionStore.AcquireUpdateLockAsync(
+            fullClientDir,
+            TimeSpan.FromSeconds(15),
+            CancellationToken.None).ConfigureAwait(false);
+
         // Wait briefly for OS handles (AV/Explorer/child cleanup) to release after process exit.
         var deadline = DateTime.UtcNow + (maxLockWait ?? TimeSpan.FromSeconds(10));
         while (DateTime.UtcNow < deadline && plan.Files.Any(f => IsFileHandleLocked(f.TargetPath)))
@@ -1056,61 +1633,110 @@ public static class ClientHostUpdater
             await Task.Delay(200).ConfigureAwait(false);
         }
 
+        var stagedFilesDir = Path.Combine(Path.GetFullPath(plan.StagingRoot), "files");
+        var versionBackupDir = Path.Combine(Path.GetFullPath(plan.StagingRoot), "backup-versions");
+        var previousVersion = !string.IsNullOrWhiteSpace(plan.PreviousVersion)
+            ? plan.PreviousVersion!
+            : ReadLocalVersion(fullClientDir);
+
+        var existingJournal = ClientUpdateTransactionStore.TryReadJournal(fullClientDir);
+        var journal = existingJournal ?? new ClientUpdateJournal(
+            ClientUpdateTransactionStore.JournalSchemaVersion,
+            Path.GetFileName(Path.GetFullPath(plan.StagingRoot)),
+            fullClientDir,
+            Path.GetFullPath(plan.StagingRoot),
+            Path.GetFullPath(plan.BackupDir),
+            versionBackupDir,
+            previousVersion,
+            plan.Version.Trim(),
+            plan.ManifestGenerationId,
+            ClientUpdateState.Verified,
+            Array.Empty<ClientUpdateJournalFile>(),
+            Array.Empty<ClientVersionBackupEntry>(),
+            plan.RelaunchServerKey,
+            plan.RelaunchSeason,
+            Environment.ProcessId,
+            LastError: null,
+            DateTimeOffset.UtcNow);
+
         try
         {
-            CommitStagedFilesAtomically(plan.ClientDir, plan.BackupDir, plan.Version, plan.Files);
-            WriteLastUpdateStatus(plan.ClientDir, ok: true, plan.Version, error: null);
-            TryDeleteDirectory(Path.Combine(plan.StagingRoot, "files"));
-            TryDeleteDirectory(plan.BackupDir);
-            TryDeleteFile(planFilePath);
+            VerifyStagedEntries(plan.Files, stagedFilesDir);
+            var leaveForRelaunchHealthCheck = relaunchAfter && !string.IsNullOrWhiteSpace(plan.RelaunchExe) && File.Exists(plan.RelaunchExe);
+            CommitStagedFilesWithJournal(journal, plan.Files, completeHealthCheckImmediately: !leaveForRelaunchHealthCheck);
+            TryDeleteFile(fullPlanPath);
 
-            if (relaunchAfter && !string.IsNullOrWhiteSpace(plan.RelaunchExe) && File.Exists(plan.RelaunchExe))
+            if (leaveForRelaunchHealthCheck)
             {
-                var psi = new ProcessStartInfo(plan.RelaunchExe)
+                // Leave journal in RestartPending + backup intact until relaunched process passes startup HealthChecking.
+                TryDeleteDirectory(stagedFilesDir);
+                var psi = new ProcessStartInfo(plan.RelaunchExe!)
                 {
-                    WorkingDirectory = plan.ClientDir,
+                    WorkingDirectory = fullClientDir,
                     UseShellExecute = false,
                 };
                 if (!string.IsNullOrWhiteSpace(plan.RelaunchArgs))
                 {
-                    psi.Arguments = plan.RelaunchArgs;
+                    var extra = new List<string> { plan.RelaunchArgs! };
+                    if (!string.IsNullOrWhiteSpace(plan.RelaunchServerKey))
+                    {
+                        extra.Add($"--relaunch-server \"{plan.RelaunchServerKey!.Replace("\"", "\\\"", StringComparison.Ordinal)}\"");
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(plan.RelaunchSeason))
+                    {
+                        extra.Add($"--relaunch-season \"{plan.RelaunchSeason!.Replace("\"", "\\\"", StringComparison.Ordinal)}\"");
+                    }
+
+                    psi.Arguments = string.Join(' ', extra);
+                }
+                else
+                {
+                    if (!string.IsNullOrWhiteSpace(plan.RelaunchServerKey))
+                    {
+                        psi.ArgumentList.Add("--relaunch-server");
+                        psi.ArgumentList.Add(plan.RelaunchServerKey);
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(plan.RelaunchSeason))
+                    {
+                        psi.ArgumentList.Add("--relaunch-season");
+                        psi.ArgumentList.Add(plan.RelaunchSeason);
+                    }
                 }
 
+                await lockHandle.DisposeAsync().ConfigureAwait(false);
                 Process.Start(psi);
+                return 0;
             }
 
+            ClientUpdateTransactionStore.DeleteJournalIfExists(fullClientDir);
+            ClientUpdateTransactionStore.CleanupCompletedJobFolders(fullClientDir, preserveJobRoot: null);
             return 0;
         }
         catch (Exception ex)
         {
-            WriteLastUpdateStatus(plan.ClientDir, ok: false, plan.Version, error: ex.Message);
-            return 1;
+            var recovery = ClientUpdateTransactionStore.IsRecoveryRequired(fullClientDir);
+            ClientUpdateTransactionStore.WriteLastUpdateStatus(
+                fullClientDir,
+                ok: false,
+                previousVersion,
+                ex.Message,
+                recovery ? ClientUpdateState.RecoveryRequired : ClientUpdateState.Failed);
+            if (!recovery)
+            {
+                ClientUpdateTransactionStore.DeleteJournalIfExists(fullClientDir);
+                ClientUpdateTransactionStore.CleanupCompletedJobFolders(fullClientDir, preserveJobRoot: null);
+            }
+
+            return recovery ? 2 : 1;
         }
     }
 
-    /// <summary>Removes completed staging folders on startup while preserving any active runner state.</summary>
+    /// <summary>Recovers or cleans up staging directories safely on startup (never destroying recovery evidence).</summary>
     public static void CleanupStaleStagingDirectories(string clientDir)
     {
-        try
-        {
-            var stagingRoot = Path.Combine(clientDir, StagingFolderName);
-            if (!Directory.Exists(stagingRoot))
-            {
-                return;
-            }
-
-            foreach (var dir in Directory.EnumerateDirectories(stagingRoot))
-            {
-                if (!File.Exists(Path.Combine(dir, "client-update-plan.json")))
-                {
-                    TryDeleteDirectory(dir);
-                }
-            }
-        }
-        catch (Exception)
-        {
-            // Non-critical startup cleanup.
-        }
+        ClientUpdateTransactionStore.RecoverOnStartup(clientDir);
     }
 
     /// <summary>Computes the uppercase hex SHA-256 digest of a file on disk via streaming.</summary>
@@ -1120,63 +1746,175 @@ public static class ClientHostUpdater
         return Convert.ToHexString(SHA256.HashData(stream));
     }
 
-    private static void CommitStagedFilesAtomically(
-        string clientDir,
-        string backupDir,
-        string newVersion,
-        IReadOnlyList<ClientApplyPlanFile> files)
+    private static void VerifyStagedEntries(IReadOnlyList<ClientApplyPlanFile> files, string stagedFilesDir)
     {
-        var moved = new List<(string Target, string? Backup)>(files.Count);
+        var fullStagedRoot = Path.GetFullPath(stagedFilesDir);
+        var seenTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in files)
+        {
+            if (!IsSafeRelativePath(entry.RelativePath) || ClientUpdateTransactionStore.IsProtectedMetadataPath(entry.RelativePath))
+            {
+                throw new InvalidDataException($"Unsafe staged relative path: '{entry.RelativePath}'.");
+            }
+
+            var stagedFull = Path.GetFullPath(entry.StagedPath);
+            if (!stagedFull.StartsWith(fullStagedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException($"Staged file escapes staging root: '{entry.RelativePath}'.");
+            }
+
+            if (!File.Exists(stagedFull))
+            {
+                throw new FileNotFoundException($"Staged update file missing: {entry.RelativePath}", stagedFull);
+            }
+
+            ClientUpdateTransactionStore.ThrowIfReparsePointInTree(fullStagedRoot, stagedFull);
+
+            var targetFull = Path.GetFullPath(entry.TargetPath);
+            if (!seenTargets.Add(targetFull))
+            {
+                throw new InvalidDataException($"Duplicate target path in staged plan: '{entry.RelativePath}'.");
+            }
+
+            if (entry.ExpectedSize >= 0 && new FileInfo(stagedFull).Length != entry.ExpectedSize)
+            {
+                throw new InvalidDataException($"Staged file size mismatch for '{entry.RelativePath}'.");
+            }
+
+            var actualSha = ComputeFileSha256(stagedFull);
+            if (!string.Equals(actualSha, entry.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException($"Staged SHA-256 mismatch for '{entry.RelativePath}': expected {entry.Sha256}, got {actualSha}.");
+            }
+        }
+    }
+
+    private static void CommitStagedFilesWithJournal(
+        ClientUpdateJournal baseJournal,
+        IReadOnlyList<ClientApplyPlanFile> files,
+        bool completeHealthCheckImmediately)
+    {
+        var clientDir = Path.GetFullPath(baseJournal.ClientDir);
+        var backupDir = Path.GetFullPath(baseJournal.BackupDir);
         Directory.CreateDirectory(backupDir);
+
+        var requiredBackupBytes = files.Sum(f => File.Exists(f.TargetPath) ? new FileInfo(f.TargetPath).Length : 0L)
+            + ClientUpdateTransactionStore.MinimumFreeSpaceReserveBytes;
+        ClientUpdateTransactionStore.EnsureSufficientDiskSpace(clientDir, requiredBackupBytes);
+
+        var versionBackups = ClientUpdateTransactionStore.BackupVersionMarkers(clientDir, baseJournal.VersionBackupDir);
+        var journalFiles = files.Select(f => new ClientUpdateJournalFile(
+            f.RelativePath,
+            f.StagedPath,
+            Path.GetFullPath(f.TargetPath),
+            f.Sha256,
+            f.ExpectedSize,
+            BackupPath: Path.Combine(backupDir, f.RelativePath.Replace('/', Path.DirectorySeparatorChar)),
+            TargetExistedBefore: File.Exists(f.TargetPath),
+            AppliedToTarget: false,
+            RolledBack: false)).ToList();
+
+        var activeJournal = baseJournal with
+        {
+            State = ClientUpdateState.Applying,
+            Files = journalFiles,
+            VersionBackups = versionBackups,
+            LastError = null,
+        };
+
+        ClientUpdateTransactionStore.FaultInjectionForTests?.Invoke(ClientUpdateCheckpoint.BeforeJournalWrite, clientDir);
+        ClientUpdateTransactionStore.WriteJournalAtomic(clientDir, activeJournal);
 
         try
         {
-            foreach (var f in files)
+            for (var i = 0; i < journalFiles.Count; i++)
             {
-                if (!File.Exists(f.StagedPath))
+                var entry = journalFiles[i];
+                var targetFull = entry.TargetPath;
+                if (!targetFull.StartsWith(clientDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new FileNotFoundException($"Staged update file missing: {f.RelativePath}", f.StagedPath);
+                    throw new InvalidDataException($"Target path escapes client directory: '{entry.RelativePath}'.");
                 }
 
-                Directory.CreateDirectory(Path.GetDirectoryName(f.TargetPath)!);
-                string? backupPath = null;
-                if (File.Exists(f.TargetPath))
+                if (ClientUpdateTransactionStore.ShouldPreserveUserTarget(entry.RelativePath, targetFull))
                 {
-                    backupPath = Path.Combine(backupDir, f.RelativePath.Replace('/', Path.DirectorySeparatorChar));
-                    Directory.CreateDirectory(Path.GetDirectoryName(backupPath)!);
-                    File.Move(f.TargetPath, backupPath, overwrite: true);
+                    journalFiles[i] = entry with { AppliedToTarget = true };
+                    activeJournal = activeJournal with { Files = journalFiles };
+                    ClientUpdateTransactionStore.WriteJournalAtomic(clientDir, activeJournal);
+                    continue;
                 }
 
-                moved.Add((f.TargetPath, backupPath));
-                File.Move(f.StagedPath, f.TargetPath, overwrite: true);
+                ClientUpdateTransactionStore.ThrowIfReparsePointInTree(clientDir, targetFull);
+                if (!File.Exists(entry.StagedPath))
+                {
+                    throw new FileNotFoundException($"Staged update file missing: {entry.RelativePath}", entry.StagedPath);
+                }
+
+                Directory.CreateDirectory(Path.GetDirectoryName(targetFull)!);
+                string? recordedBackup = null;
+                if (File.Exists(targetFull))
+                {
+                    ClientUpdateTransactionStore.FaultInjectionForTests?.Invoke(ClientUpdateCheckpoint.BeforeFileBackup, clientDir);
+                    recordedBackup = entry.BackupPath!;
+                    Directory.CreateDirectory(Path.GetDirectoryName(recordedBackup)!);
+                    File.Move(targetFull, recordedBackup, overwrite: true);
+                }
+
+                entry = entry with
+                {
+                    TargetExistedBefore = recordedBackup is not null,
+                    BackupPath = recordedBackup,
+                };
+                journalFiles[i] = entry;
+                activeJournal = activeJournal with { Files = journalFiles };
+                ClientUpdateTransactionStore.WriteJournalAtomic(clientDir, activeJournal);
+
+                ClientUpdateTransactionStore.FaultInjectionForTests?.Invoke(ClientUpdateCheckpoint.BeforeFileMove, clientDir);
+                File.Move(entry.StagedPath, targetFull, overwrite: true);
+
+                journalFiles[i] = entry with { AppliedToTarget = true };
+                activeJournal = activeJournal with { Files = journalFiles };
+                ClientUpdateTransactionStore.WriteJournalAtomic(clientDir, activeJournal);
+
+                if (i == 0)
+                {
+                    ClientUpdateTransactionStore.FaultInjectionForTests?.Invoke(ClientUpdateCheckpoint.MidApplyAfterFirstMove, clientDir);
+                }
             }
 
             BeforeVersionStampForTests?.Invoke(clientDir);
-            WriteLocalVersionFiles(clientDir, newVersion);
-        }
-        catch
-        {
-            for (var i = moved.Count - 1; i >= 0; i--)
+            ClientUpdateTransactionStore.FaultInjectionForTests?.Invoke(ClientUpdateCheckpoint.BeforeVersionStamp, clientDir);
+            WriteLocalVersionFiles(clientDir, baseJournal.TargetVersion);
+            ClientUpdateTransactionStore.FaultInjectionForTests?.Invoke(ClientUpdateCheckpoint.AfterVersionStamp, clientDir);
+
+            if (completeHealthCheckImmediately)
             {
-                var (target, backup) = moved[i];
-                try
-                {
-                    if (backup is not null && File.Exists(backup))
-                    {
-                        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                        File.Move(backup, target, overwrite: true);
-                    }
-                    else if (File.Exists(target))
-                    {
-                        File.Delete(target);
-                    }
-                }
-                catch (Exception)
-                {
-                    // Best-effort restore for every moved entry.
-                }
+                activeJournal = activeJournal with { State = ClientUpdateState.HealthChecking };
+                ClientUpdateTransactionStore.WriteJournalAtomic(clientDir, activeJournal);
+
+                var committedJournal = activeJournal with { State = ClientUpdateState.Committed };
+                ClientUpdateTransactionStore.WriteJournalAtomic(clientDir, committedJournal);
+                ClientUpdateTransactionStore.WriteLastUpdateStatus(clientDir, ok: true, baseJournal.TargetVersion, error: null, ClientUpdateState.Committed);
+                ClientUpdateTransactionStore.DeleteJournalIfExists(clientDir);
+            }
+            else
+            {
+                var pendingHealth = activeJournal with { State = ClientUpdateState.RestartPending };
+                ClientUpdateTransactionStore.WriteJournalAtomic(clientDir, pendingHealth);
+                ClientUpdateTransactionStore.WriteLastUpdateStatus(clientDir, ok: true, baseJournal.TargetVersion, error: null, ClientUpdateState.RestartPending);
+            }
+        }
+        catch (Exception ex)
+        {
+            var failedJournal = activeJournal with { LastError = ex.Message };
+            var rollbackClean = ClientUpdateTransactionStore.TryRollbackJournal(failedJournal, out var rbErr);
+            if (!rollbackClean)
+            {
+                throw new IOException($"{ex.Message} (Rollback also failed and requires recovery: {rbErr})", ex);
             }
 
+            ClientUpdateTransactionStore.DeleteJournalIfExists(clientDir);
+            ClientUpdateTransactionStore.WriteLastUpdateStatus(clientDir, ok: false, baseJournal.PreviousVersion, ex.Message, ClientUpdateState.Failed);
             throw;
         }
     }
@@ -1189,34 +1927,74 @@ public static class ClientHostUpdater
         long expectedSize,
         CancellationToken cancellationToken)
     {
+        if (expectedSize < 0)
+        {
+            throw new InvalidDataException($"Manifest entry for '{Path.GetFileName(stagedPath)}' has negative expected size.");
+        }
+
         Directory.CreateDirectory(Path.GetDirectoryName(stagedPath)!);
         var tempPart = stagedPath + ".part";
         var buffer = ArrayPool<byte>.Shared.Rent(81920);
         try
         {
-            using var res = await http.GetAsync(fileUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+            using var headerCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            headerCts.CancelAfter(ChunkIdleTimeoutForTests);
+            using var res = await http.GetAsync(fileUrl, HttpCompletionOption.ResponseHeadersRead, headerCts.Token).ConfigureAwait(false);
             res.EnsureSuccessStatusCode();
+
+            if (res.Content.Headers.ContentLength is { } contentLen)
+            {
+                if (contentLen > MaxSingleArchiveEntryBytes)
+                {
+                    throw new InvalidDataException($"Payload for '{Path.GetFileName(stagedPath)}' exceeds maximum allowed size.");
+                }
+
+                if (contentLen != expectedSize)
+                {
+                    throw new InvalidDataException(
+                        string.Format(CultureInfo.InvariantCulture, "Content-Length mismatch for '{0}': expected {1}, got {2}.", Path.GetFileName(stagedPath), expectedSize, contentLen));
+                }
+            }
 
             long totalBytes = 0;
             using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            await using (var network = await res.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false))
+            await using (var network = await res.Content.ReadAsStreamAsync(headerCts.Token).ConfigureAwait(false))
             await using (var fs = new FileStream(tempPart, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
             {
                 while (true)
                 {
-                    var read = await network.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false);
+                    using var readCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    readCts.CancelAfter(ChunkIdleTimeoutForTests);
+                    int read;
+                    try
+                    {
+                        read = await network.ReadAsync(buffer.AsMemory(0, buffer.Length), readCts.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested && readCts.IsCancellationRequested)
+                    {
+                        throw new TimeoutException($"Timed out reading '{Path.GetFileName(stagedPath)}'.", ex);
+                    }
+
                     if (read <= 0)
                     {
                         break;
                     }
 
+                    totalBytes += read;
+                    if (totalBytes > expectedSize || totalBytes > MaxSingleArchiveEntryBytes)
+                    {
+                        throw new InvalidDataException(
+                            string.Format(CultureInfo.InvariantCulture, "Size mismatch for '{0}': expected {1}, exceeded during stream ({2}).", Path.GetFileName(stagedPath), expectedSize, totalBytes));
+                    }
+
                     await fs.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
                     hasher.AppendData(buffer, 0, read);
-                    totalBytes += read;
                 }
+
+                await fs.FlushAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            if (expectedSize > 0 && totalBytes != expectedSize)
+            if (totalBytes != expectedSize)
             {
                 throw new InvalidDataException(
                     string.Format(CultureInfo.InvariantCulture, "Size mismatch for '{0}': expected {1}, got {2}.", Path.GetFileName(stagedPath), expectedSize, totalBytes));
@@ -1263,6 +2041,25 @@ public static class ClientHostUpdater
         if (Directory.Exists(runtimesSrc))
         {
             CopyDirectory(runtimesSrc, Path.Combine(runnerDir, "runtimes"));
+        }
+
+        // Copy satellite resource directories (e.g. vi, de, zh) if present while skipping game/data/staging dirs.
+        foreach (var subDir in Directory.EnumerateDirectories(sourceDir))
+        {
+            var name = Path.GetFileName(subDir);
+            if (name.Equals("runtimes", StringComparison.OrdinalIgnoreCase)
+                || name.Equals(StagingFolderName, StringComparison.OrdinalIgnoreCase)
+                || name.Equals("game", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("Data", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("Data_S9", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (Directory.EnumerateFiles(subDir, "*.resources.dll", SearchOption.AllDirectories).Any())
+            {
+                CopyDirectory(subDir, Path.Combine(runnerDir, name));
+            }
         }
 
         var procPath = Environment.ProcessPath ?? "dotnet";
@@ -1359,9 +2156,15 @@ public static class ClientHostUpdater
 
         try
         {
+            var info = new FileInfo(path);
+            if (info.Length is 0 or > MaxVersionFileBytes)
+            {
+                return null;
+            }
+
             var text = File.ReadAllText(path, Encoding.UTF8).Trim().TrimStart('\uFEFF');
             var firstLine = text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim();
-            return !string.IsNullOrWhiteSpace(firstLine) ? firstLine : null;
+            return TryParseStrictVersion(firstLine, out _) ? firstLine : null;
         }
         catch (Exception)
         {
@@ -1377,19 +2180,6 @@ public static class ClientHostUpdater
         File.Move(tmp, targetPath, overwrite: true);
     }
 
-    private static void WriteLastUpdateStatus(string clientDir, bool ok, string version, string? error)
-    {
-        try
-        {
-            var statusPath = Path.Combine(clientDir, ".hnmo-update-last.json");
-            WriteAtomicText(statusPath, JsonSerializer.Serialize(new { ok, version, error, utc = DateTimeOffset.UtcNow }));
-        }
-        catch (Exception)
-        {
-            // Status recording is best-effort.
-        }
-    }
-
     private static void CopyDirectory(string sourceDir, string targetDir)
     {
         foreach (var file in Directory.EnumerateFiles(sourceDir, "*", SearchOption.AllDirectories))
@@ -1401,31 +2191,9 @@ public static class ClientHostUpdater
         }
     }
 
-    private static void TryDeleteFile(string path)
-    {
-        try
-        {
-            if (File.Exists(path))
-            {
-                File.Delete(path);
-            }
-        }
-        catch (Exception)
-        {
-        }
-    }
+    private static void TryDeleteFile(string path) =>
+        ClientUpdateTransactionStore.TryDeleteFile(path);
 
-    private static void TryDeleteDirectory(string path)
-    {
-        try
-        {
-            if (Directory.Exists(path))
-            {
-                Directory.Delete(path, recursive: true);
-            }
-        }
-        catch (Exception)
-        {
-        }
-    }
+    private static void TryDeleteDirectory(string path) =>
+        ClientUpdateTransactionStore.TryDeleteDirectory(path);
 }

@@ -42,6 +42,7 @@ public partial class MainForm : Form
 
     private readonly DpapiCredentialStore _credentialStore = new();
     private readonly HttpClient _httpClient;
+    private readonly HttpClient _downloadHttpClient;
     private readonly bool _ownsHttpClient;
     private readonly string _clientDir;
     private readonly List<SavedServerEntry> _servers = new();
@@ -57,7 +58,10 @@ public partial class MainForm : Form
     private string _language = "en";
     private string? _pendingTicketUser;
     private string? _pendingTicket;
+    private CancellationTokenSource? _updateCts;
     private bool _isUpdating;
+    private bool _recoveryRequired;
+    private string? _recoveryErrorMessage;
     private bool _isCachedNewsBadgeShown;
     private bool _isResumeButtonShown;
 
@@ -77,12 +81,33 @@ public partial class MainForm : Form
     /// <param name="httpClient">Optional externally owned HTTP client.</param>
     /// <param name="clientDirOverride">Optional client folder override for tests.</param>
     internal MainForm(JoinRequest? joinRequest, HttpClient? httpClient, string? clientDirOverride = null)
+        : this(joinRequest, httpClient, clientDirOverride, null, null)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="MainForm"/> class with optional test and update-relaunch context.
+    /// </summary>
+    /// <param name="joinRequest">Optional <c>hnmo://join?...</c> link from command line.</param>
+    /// <param name="httpClient">Optional externally owned HTTP client.</param>
+    /// <param name="clientDirOverride">Optional client folder override for tests.</param>
+    /// <param name="relaunchServerKey">Optional non-secret server key restored after update runner relaunch.</param>
+    /// <param name="relaunchSeason">Optional non-secret season id restored after update runner relaunch.</param>
+    internal MainForm(
+        JoinRequest? joinRequest,
+        HttpClient? httpClient,
+        string? clientDirOverride,
+        string? relaunchServerKey,
+        string? relaunchSeason)
     {
         this.InitializeComponent();
         this._ownsHttpClient = httpClient is null;
         this._httpClient = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        this._downloadHttpClient = httpClient ?? ClientHostUpdater.CreateDownloadHttpClient();
         this._clientDir = string.IsNullOrWhiteSpace(clientDirOverride) ? HostProfileLoader.LauncherDirectory : clientDirOverride;
-        ClientHostUpdater.CleanupStaleStagingDirectories(this._clientDir);
+        var recovery = ClientUpdateTransactionStore.RecoverOnStartup(this._clientDir);
+        this._recoveryRequired = recovery.RecoveryRequired;
+        this._recoveryErrorMessage = recovery.Message;
         this.TryLoadLauncherIcon();
         this.TryLoadHeroImage();
         this._hostProfile = HostProfileLoader.Load(this._clientDir);
@@ -97,6 +122,25 @@ public partial class MainForm : Form
         if (joinRequest is not null)
         {
             selected = this.StageJoinRequest(joinRequest);
+        }
+        else
+        {
+            var restoreServerKey = !string.IsNullOrWhiteSpace(relaunchServerKey)
+                ? relaunchServerKey
+                : recovery.RelaunchServerKey;
+            var restoreSeason = !string.IsNullOrWhiteSpace(relaunchSeason)
+                ? relaunchSeason
+                : recovery.RelaunchSeason;
+            if (!string.IsNullOrWhiteSpace(restoreServerKey))
+            {
+                selected = this._servers.FirstOrDefault(x =>
+                    string.Equals(x.Key, restoreServerKey, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(x.ServerId, restoreServerKey, StringComparison.OrdinalIgnoreCase));
+                if (selected is not null && !string.IsNullOrWhiteSpace(restoreSeason))
+                {
+                    selected.SelectedSeason = restoreSeason;
+                }
+            }
         }
 
         this._bodyScrollHost.SizeChanged += (_, _) => this.RelayoutShellContent();
@@ -158,6 +202,24 @@ public partial class MainForm : Form
     /// <summary>Gets or sets a value indicating whether modal MessageBox popups are suppressed during tests.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool SuppressMessageBoxesForTests { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether update confirmation prompts auto-accept during tests.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal bool SkipConfirmUpdateForTests { get; set; }
+
+    /// <summary>Gets or sets an optional test confirmation callback overriding <see cref="ConfirmClientUpdate"/>.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Func<SavedServerEntry, bool>? ConfirmUpdateOverrideForTests { get; set; }
+
+    /// <summary>Gets or sets an optional test hook intercepting actual game process launch after launch gates pass.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Func<SavedServerEntry, string?, string?, bool>? LaunchHookForTests { get; set; }
+
+    /// <summary>Gets the count of launch attempts rejected by the central update/recovery launch gate (for tests).</summary>
+    internal int LaunchBlockedCountForTests { get; private set; }
+
+    /// <summary>Gets a value indicating whether an interrupted update rollback requires manual recovery.</summary>
+    internal bool IsRecoveryRequired => this._recoveryRequired;
 
     /// <summary>Gets the last dialog message captured when <see cref="SuppressMessageBoxesForTests"/> is true.</summary>
     internal string? LastDialogMessageForTests { get; private set; }
@@ -241,6 +303,11 @@ public partial class MainForm : Form
     /// <param name="entry">The server to select.</param>
     internal void SelectServer(SavedServerEntry entry)
     {
+        if (this._isUpdating)
+        {
+            return;
+        }
+
         this.ClearTransientProgress();
         this._selectedServer = entry;
         this.RebuildServerCards();
@@ -265,6 +332,27 @@ public partial class MainForm : Form
 
     /// <summary>Executes client update flow directly for integration tests.</summary>
     internal Task<bool> RunClientUpdateForTestsAsync(SavedServerEntry entry) => this.RunClientUpdateAsync(entry);
+
+    /// <summary>Executes primary CTA flow directly for integration tests.</summary>
+    internal Task ExecutePrimaryCtaForTestsAsync(SavedServerEntry entry) => this.ExecutePrimaryCtaAsync(entry);
+
+    /// <summary>Executes the joined-server / one-click / IPC flow directly for integration tests.</summary>
+    internal Task HandleJoinedServerForTestsAsync(SavedServerEntry entry) => this.HandleJoinedServerAsync(entry);
+
+    /// <summary>Executes server card click handler directly for navigation lock tests.</summary>
+    internal void OnServerCardClickedForTests(SavedServerEntry entry) => this.OnServerCardClicked(entry);
+
+    /// <summary>Cancels any in-flight update or repair transaction for cancellation tests.</summary>
+    internal void CancelActiveUpdateForTests()
+    {
+        try
+        {
+            this._updateCts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
 
     /// <summary>Executes repair flow directly for integration tests.</summary>
     internal Task RepairForTestsAsync() => this.RepairAsync();
@@ -704,12 +792,18 @@ public partial class MainForm : Form
         base.OnShown(e);
         if (this._hostProfile.Status == HostProfileStatus.Invalid)
         {
-            MessageBox.Show(
-                this,
+            this.ShowMessageBoxOrCapture(
                 $"The server profile can't be used:{Environment.NewLine}{this._hostProfile.Error}",
                 "Invalid server profile",
-                MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
+        }
+
+        if (this._recoveryRequired)
+        {
+            this.ShowMessageBoxOrCapture(
+                this._recoveryErrorMessage ?? LauncherLocalization.Get("RecoveryRequiredMsg", this._language),
+                LauncherLocalization.Get("UpdateConfirmTitle", this._language),
+                MessageBoxIcon.Warning);
         }
 
         if (this._pendingTicket is not null && this._selectedServer is { } joined)
@@ -739,6 +833,14 @@ public partial class MainForm : Form
         if (!disposing)
         {
             return;
+        }
+
+        try
+        {
+            this._updateCts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
         }
 
         try
@@ -779,6 +881,7 @@ public partial class MainForm : Form
         if (this._ownsHttpClient)
         {
             this._httpClient.Dispose();
+            this._downloadHttpClient.Dispose();
         }
     }
 
@@ -922,8 +1025,18 @@ public partial class MainForm : Form
     private async Task HandleJoinedServerAsync(SavedServerEntry entry)
     {
         await this.RefreshServerDetailsAsync(entry).ConfigureAwait(true);
+        if (this.IsDisposed || this._isClosingOrDisposed)
+        {
+            return;
+        }
+
         if (this._pendingTicket is { Length: > 0 } ticket && this._pendingTicketUser is { Length: > 0 } user)
         {
+            if (!await this.EnsureUpdateClearedBeforeLaunchAsync(entry).ConfigureAwait(true))
+            {
+                return;
+            }
+
             this._pendingTicket = null;
             this._pendingTicketUser = null;
             var launchTicket = ticket;
@@ -932,7 +1045,10 @@ public partial class MainForm : Form
                 var (ok, gameTicket, errorMsg) = await this.RedeemDesktopTicketAsync(entry, user, ticket).ConfigureAwait(true);
                 if (!ok || string.IsNullOrWhiteSpace(gameTicket))
                 {
-                    MessageBox.Show(this, errorMsg ?? "Sign-in ticket rejected.", LauncherLocalization.Get("AppTitle", this._language), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    this.ShowMessageBoxOrCapture(
+                        errorMsg ?? "Sign-in ticket rejected.",
+                        LauncherLocalization.Get("AppTitle", this._language),
+                        MessageBoxIcon.Warning);
                     return;
                 }
 
@@ -1354,6 +1470,11 @@ public partial class MainForm : Form
 
     private void OnServerCardClicked(SavedServerEntry clicked)
     {
+        if (this._isUpdating)
+        {
+            return;
+        }
+
         this.SelectServer(clicked);
         if (!string.IsNullOrWhiteSpace(clicked.WebsiteUrl) || clicked.IsLanDiscovered)
         {
@@ -1754,7 +1875,7 @@ public partial class MainForm : Form
 
     private void RealmChipClick(object? sender, EventArgs e)
     {
-        if (this._selectedServer is not { } s || sender is not Button { Tag: ServerSeasonOption season })
+        if (this._isUpdating || this._selectedServer is not { } s || sender is not Button { Tag: ServerSeasonOption season })
         {
             return;
         }
@@ -1885,7 +2006,7 @@ public partial class MainForm : Form
 
     private void ResumeButtonClick(object? sender, EventArgs e)
     {
-        if (this._resumeButton.Tag is not SavedServerEntry target)
+        if (this._isUpdating || this._resumeButton.Tag is not SavedServerEntry target)
         {
             return;
         }
@@ -1995,7 +2116,7 @@ public partial class MainForm : Form
 
     private void PlayButtonClick(object? sender, EventArgs e)
     {
-        if (this._selectedServer is not { } s)
+        if (this._isUpdating || this._selectedServer is not { } s)
         {
             return;
         }
@@ -2006,8 +2127,9 @@ public partial class MainForm : Form
     private async Task ExecutePrimaryCtaAsync(SavedServerEntry s)
     {
         var cta = this.CurrentPrimaryCta;
-        if (cta == PrimaryCtaAction.Updating)
+        if (cta == PrimaryCtaAction.Updating || this._isUpdating)
         {
+            this.LaunchBlockedCountForTests++;
             return;
         }
 
@@ -2017,23 +2139,9 @@ public partial class MainForm : Form
             return;
         }
 
-        if (cta == PrimaryCtaAction.UpdateAndPlay)
+        if (!await this.EnsureUpdateClearedBeforeLaunchAsync(s).ConfigureAwait(true))
         {
-            if (string.IsNullOrWhiteSpace(s.WebsiteUrl) && string.IsNullOrWhiteSpace(this.HubLatestUrl))
-            {
-                return;
-            }
-
-            if (!this.ConfirmClientUpdate(s))
-            {
-                return;
-            }
-
-            var updated = await this.RunClientUpdateAsync(s).ConfigureAwait(true);
-            if (!updated)
-            {
-                return;
-            }
+            return;
         }
 
         if (this._passwordRowPanel.Visible && this._rememberMeCheckBox.Checked)
@@ -2048,8 +2156,124 @@ public partial class MainForm : Form
         this.LaunchGameForServer(s, null, null);
     }
 
+    private async Task<bool> EnsureUpdateClearedBeforeLaunchAsync(SavedServerEntry s)
+    {
+        if (this._isUpdating)
+        {
+            this.LaunchBlockedCountForTests++;
+            return false;
+        }
+
+        this.RefreshRecoveryStateFromDisk();
+        if (this._recoveryRequired)
+        {
+            this.LaunchBlockedCountForTests++;
+            this.ShowMessageBoxOrCapture(
+                this._recoveryErrorMessage ?? LauncherLocalization.Get("RecoveryRequiredMsg", this._language),
+                LauncherLocalization.Get("UpdateConfirmTitle", this._language),
+                MessageBoxIcon.Warning);
+            return false;
+        }
+
+        var localInfo = ClientHostUpdater.ReadLocalVersionInfo(this._clientDir);
+        var serverNeedsUpdate = localInfo.HasConflict
+            || PakRepairAndUpdater.NeedsUpdateForServer(localInfo.Version, s.ServerVersion);
+
+        var manifestCheck = (MandatoryRequired: false, TargetVersion: (string?)null);
+        var hasCustomHub = !string.IsNullOrWhiteSpace(this.HubLatestUrl)
+            && !string.Equals(this.HubLatestUrl, PakRepairAndUpdater.DefaultHubLatestUrl, StringComparison.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(s.WebsiteUrl) || hasCustomHub)
+        {
+            try
+            {
+                using var checkCts = CancellationTokenSource.CreateLinkedTokenSource(this._lifetimeCts.Token);
+                if (this._ownsHttpClient)
+                {
+                    checkCts.CancelAfter(TimeSpan.FromSeconds(3));
+                }
+
+                manifestCheck = await PakRepairAndUpdater.CheckMandatoryManifestUpdateAsync(
+                    this._httpClient,
+                    s.WebsiteUrl,
+                    this.HubLatestUrl,
+                    this._clientDir,
+                    this.TrustedPublicKeysPem,
+                    checkCts.Token).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException) when (this._lifetimeCts.IsCancellationRequested)
+            {
+                this.LaunchBlockedCountForTests++;
+                return false;
+            }
+            catch (OperationCanceledException)
+            {
+                // Pre-launch manifest check timeout falls back to server-advertised version gate.
+            }
+        }
+
+        if (!serverNeedsUpdate && !manifestCheck.MandatoryRequired)
+        {
+            return true;
+        }
+
+        if (string.IsNullOrWhiteSpace(s.WebsiteUrl) && string.IsNullOrWhiteSpace(this.HubLatestUrl))
+        {
+            this.LaunchBlockedCountForTests++;
+            this.ShowMessageBoxOrCapture(
+                LauncherLocalization.Get("UpdateNoSource", this._language),
+                LauncherLocalization.Get("UpdateConfirmTitle", this._language),
+                MessageBoxIcon.Warning);
+            return false;
+        }
+
+        if (!this.ConfirmClientUpdate(s))
+        {
+            this.LaunchBlockedCountForTests++;
+            return false;
+        }
+
+        var updated = await this.RunClientUpdateAsync(s).ConfigureAwait(true);
+        if (!updated)
+        {
+            this.LaunchBlockedCountForTests++;
+            return false;
+        }
+
+        return !this._recoveryRequired && !this._isUpdating;
+    }
+
+    private void RefreshRecoveryStateFromDisk()
+    {
+        var recovery = ClientUpdateTransactionStore.RecoverOnStartup(this._clientDir);
+        this._recoveryRequired = recovery.RecoveryRequired;
+        if (recovery.RecoveryRequired && !string.IsNullOrWhiteSpace(recovery.Message))
+        {
+            this._recoveryErrorMessage = recovery.Message;
+        }
+        else if (!recovery.RecoveryRequired)
+        {
+            this._recoveryErrorMessage = null;
+        }
+    }
+
     private bool ConfirmClientUpdate(SavedServerEntry s)
     {
+        if (this.ConfirmUpdateOverrideForTests is not null)
+        {
+            return this.ConfirmUpdateOverrideForTests(s);
+        }
+
+        if (this.SkipConfirmUpdateForTests)
+        {
+            return true;
+        }
+
+        if (this.SuppressMessageBoxesForTests)
+        {
+            this.LastDialogMessageForTests = LauncherLocalization.Get("MandatoryUpdateRequired", this._language);
+            return false;
+        }
+
         var localVersion = ClientHostUpdater.ReadLocalVersion(this._clientDir);
         var targetVersion = string.IsNullOrWhiteSpace(s.ServerVersion) ? "latest" : s.ServerVersion!;
 
@@ -2116,15 +2340,21 @@ public partial class MainForm : Form
     private async Task<bool> RunClientUpdateAsync(SavedServerEntry s)
     {
         this._isUpdating = true;
+        this._repairButton.Enabled = false;
+        this._resumeButton.Enabled = false;
         this._updateProgressBar.Visible = true;
         this._updateProgressBar.Value = 5;
         this.ApplyPrimaryCtaState(s, true);
 
+        using var updateCts = CancellationTokenSource.CreateLinkedTokenSource(this._lifetimeCts.Token);
+        this._updateCts = updateCts;
+
         try
         {
             var progress = this.CreateUpdateProgressReporter();
+            var relaunchSeason = string.IsNullOrWhiteSpace(s.SelectedSeason) ? "s6" : s.SelectedSeason;
             var result = await PakRepairAndUpdater.ExecuteUpdateAsync(
-                this._httpClient,
+                this._downloadHttpClient,
                 s.WebsiteUrl,
                 this.HubLatestUrl,
                 this._clientDir,
@@ -2132,7 +2362,12 @@ public partial class MainForm : Form
                 progress,
                 allowRunnerHandoff: true,
                 relaunchArgs: null,
-                trustedPublicKeysPem: this.TrustedPublicKeysPem).ConfigureAwait(true);
+                relaunchServerKey: s.Key,
+                relaunchSeason: relaunchSeason,
+                trustedPublicKeysPem: this.TrustedPublicKeysPem,
+                cancellationToken: updateCts.Token).ConfigureAwait(true);
+
+            this.RefreshRecoveryStateFromDisk();
 
             if (result.RestartRequired)
             {
@@ -2154,9 +2389,13 @@ public partial class MainForm : Form
         }
         finally
         {
+            this._updateCts = null;
             this._isUpdating = false;
+            this.RefreshRecoveryStateFromDisk();
             if (!this.IsDisposed)
             {
+                this._repairButton.Enabled = true;
+                this._resumeButton.Enabled = true;
                 this.ClearTransientProgress();
                 this.BindSelectedServer();
             }
@@ -2165,6 +2404,50 @@ public partial class MainForm : Form
 
     private void LaunchGameForServer(SavedServerEntry s, string? ticketUser, string? ticket)
     {
+        if (this._isUpdating)
+        {
+            this.LaunchBlockedCountForTests++;
+            return;
+        }
+
+        var journal = ClientUpdateTransactionStore.TryReadJournal(this._clientDir);
+        if (journal?.State == ClientUpdateState.RecoveryRequired)
+        {
+            this._recoveryRequired = true;
+            this._recoveryErrorMessage = journal.LastError;
+        }
+
+        if (this._recoveryRequired)
+        {
+            this.LaunchBlockedCountForTests++;
+            this.ShowMessageBoxOrCapture(
+                this._recoveryErrorMessage ?? LauncherLocalization.Get("RecoveryRequiredMsg", this._language),
+                LauncherLocalization.Get("UpdateConfirmTitle", this._language),
+                MessageBoxIcon.Warning);
+            return;
+        }
+
+        var localInfo = ClientHostUpdater.ReadLocalVersionInfo(this._clientDir);
+        if (localInfo.HasConflict || PakRepairAndUpdater.NeedsUpdateForServer(localInfo.Version, s.ServerVersion))
+        {
+            this.LaunchBlockedCountForTests++;
+            this.ShowMessageBoxOrCapture(
+                LauncherLocalization.Get("MandatoryUpdateRequired", this._language),
+                LauncherLocalization.Get("UpdateConfirmTitle", this._language),
+                MessageBoxIcon.Warning);
+            return;
+        }
+
+        if (this.LaunchHookForTests is not null)
+        {
+            if (!this.LaunchHookForTests(s, ticketUser, ticket))
+            {
+                this.LaunchBlockedCountForTests++;
+            }
+
+            return;
+        }
+
         var exePath = GameExeLocator.Resolve(null, this._clientDir);
         if (exePath is null)
         {
@@ -2243,23 +2526,31 @@ public partial class MainForm : Form
     private async Task RepairAsync()
     {
         this._isUpdating = true;
+        this._repairButton.Enabled = false;
+        this._resumeButton.Enabled = false;
         this._updateProgressBar.Visible = true;
         this._updateProgressBar.Value = 5;
         this.SetTransientProgress(LauncherLocalization.Get("RepairingDownloading", this._language));
         this.BindSelectedServer();
 
+        using var updateCts = CancellationTokenSource.CreateLinkedTokenSource(this._lifetimeCts.Token);
+        this._updateCts = updateCts;
+
         try
         {
             var progress = this.CreateUpdateProgressReporter();
             var result = await PakRepairAndUpdater.RepairAndVerifyAsync(
-                this._httpClient,
+                this._downloadHttpClient,
                 this._selectedServer?.WebsiteUrl,
                 this.HubLatestUrl,
                 this._clientDir,
                 this._language,
                 progress,
                 allowRunnerHandoff: true,
-                trustedPublicKeysPem: this.TrustedPublicKeysPem).ConfigureAwait(true);
+                trustedPublicKeysPem: this.TrustedPublicKeysPem,
+                cancellationToken: updateCts.Token).ConfigureAwait(true);
+
+            this.RefreshRecoveryStateFromDisk();
 
             if (result.RestartRequired)
             {
@@ -2277,9 +2568,13 @@ public partial class MainForm : Form
         }
         finally
         {
+            this._updateCts = null;
             this._isUpdating = false;
+            this.RefreshRecoveryStateFromDisk();
             if (!this.IsDisposed)
             {
+                this._repairButton.Enabled = true;
+                this._resumeButton.Enabled = true;
                 this.ClearTransientProgress();
                 this.BindSelectedServer();
             }

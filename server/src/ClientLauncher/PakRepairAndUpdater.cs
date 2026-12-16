@@ -346,7 +346,7 @@ public static class PakRepairAndUpdater
     /// Fetches an Ed25519-signed manifest from <paramref name="websiteUrl"/> or fallback <paramref name="hubLatestJsonUrl"/>,
     /// streams SHA-256 verified files to staging, and commits atomically (or via out-of-process runner when locked).
     /// </summary>
-    public static async Task<ClientUpdateExecutionResult> ExecuteUpdateAsync(
+    public static Task<ClientUpdateExecutionResult> ExecuteUpdateAsync(
         HttpClient httpClient,
         string? websiteUrl,
         string? hubLatestJsonUrl,
@@ -356,10 +356,47 @@ public static class PakRepairAndUpdater
         bool allowRunnerHandoff = false,
         string? relaunchArgs = null,
         IReadOnlyList<byte[]>? trustedPublicKeysPem = null,
+        CancellationToken cancellationToken = default) =>
+        ExecuteUpdateAsync(
+            httpClient,
+            websiteUrl,
+            hubLatestJsonUrl,
+            clientDir,
+            language,
+            progress,
+            allowRunnerHandoff,
+            relaunchArgs,
+            relaunchServerKey: null,
+            relaunchSeason: null,
+            trustedPublicKeysPem,
+            cancellationToken);
+
+    internal static async Task<ClientUpdateExecutionResult> ExecuteUpdateAsync(
+        HttpClient httpClient,
+        string? websiteUrl,
+        string? hubLatestJsonUrl,
+        string clientDir,
+        string language,
+        IProgress<ClientUpdateProgress>? progress,
+        bool allowRunnerHandoff,
+        string? relaunchArgs,
+        string? relaunchServerKey,
+        string? relaunchSeason,
+        IReadOnlyList<byte[]>? trustedPublicKeysPem = null,
         CancellationToken cancellationToken = default)
     {
         try
         {
+            var preRecovery = ClientUpdateTransactionStore.RecoverOnStartup(clientDir);
+            if (preRecovery.RecoveryRequired)
+            {
+                return new ClientUpdateExecutionResult(
+                    ClientUpdateOutcome.Failed,
+                    null,
+                    0,
+                    preRecovery.Message ?? LauncherLocalization.Get("RecoveryRequiredMsg", language));
+            }
+
             var source = await ResolveSignedUpdateSourceAsync(
                 httpClient,
                 websiteUrl,
@@ -375,11 +412,12 @@ public static class PakRepairAndUpdater
                 return new ClientUpdateExecutionResult(ClientUpdateOutcome.ManifestUnavailable, null, 0, missingMsg);
             }
 
-            var localVersion = ClientHostUpdater.ReadLocalVersion(clientDir);
+            var localInfo = ClientHostUpdater.ReadLocalVersionInfo(clientDir);
+            var localVersion = localInfo.Version;
 
             if (source.ArchiveManifest is { } archive && source.ArchiveUrl is { } archiveUrl)
             {
-                if (ClientHostUpdater.CompareVersions(localVersion, archive.Version) >= 0)
+                if (!localInfo.HasConflict && ClientHostUpdater.CompareVersions(localVersion, archive.Version) >= 0)
                 {
                     var upToDateMsg = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase)
                         ? "Client đã ở phiên bản mới nhất."
@@ -396,6 +434,9 @@ public static class PakRepairAndUpdater
                     progress,
                     allowRunnerHandoff,
                     relaunchArgs,
+                    relaunchServerKey,
+                    relaunchSeason,
+                    lockTimeout: null,
                     cancellationToken).ConfigureAwait(false);
 
                 var okMsg = archiveResult.Apply.RestartRequired
@@ -408,7 +449,7 @@ public static class PakRepairAndUpdater
 
             var manifest = source.PerFileManifest!;
             var filesBase = source.FilesBaseUrl!;
-            var plan = ClientHostUpdater.PlanUpdate(manifest, clientDir, localVersion);
+            var plan = ClientHostUpdater.PlanUpdate(manifest, clientDir, localVersion: null, allowDowngrade: false);
             if (!plan.UpdateAvailable)
             {
                 var upToDateMsg = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase)
@@ -427,6 +468,9 @@ public static class PakRepairAndUpdater
                 allowRunnerHandoff,
                 relaunchArgs,
                 source.ContentAddressedFiles,
+                relaunchServerKey,
+                relaunchSeason,
+                lockTimeout: null,
                 cancellationToken).ConfigureAwait(false);
 
             var perFileMsg = apply.RestartRequired
@@ -436,10 +480,65 @@ public static class PakRepairAndUpdater
                     : $"Updated to {manifest.Version} ({plan.FilesToDownload.Count} file(s)).";
             return new ClientUpdateExecutionResult(ClientUpdateOutcome.Updated, manifest.Version, plan.FilesToDownload.Count, perFileMsg, apply.RestartRequired);
         }
-        catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or IOException or JsonException or TaskCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return new ClientUpdateExecutionResult(ClientUpdateOutcome.Failed, null, 0, LauncherLocalization.Get("UpdateCancelled", language));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or IOException or JsonException or TaskCanceledException or TimeoutException)
         {
             return new ClientUpdateExecutionResult(ClientUpdateOutcome.Failed, null, 0, ex.Message);
         }
+    }
+
+    internal static async Task<(bool MandatoryRequired, string? TargetVersion)> CheckMandatoryManifestUpdateAsync(
+        HttpClient httpClient,
+        string? websiteUrl,
+        string? hubLatestJsonUrl,
+        string clientDir,
+        IReadOnlyList<byte[]>? trustedPublicKeysPem,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(websiteUrl) && string.IsNullOrWhiteSpace(hubLatestJsonUrl))
+        {
+            return (false, null);
+        }
+
+        try
+        {
+            var source = await ResolveSignedUpdateSourceAsync(
+                httpClient,
+                websiteUrl,
+                hubLatestJsonUrl,
+                trustedPublicKeysPem,
+                cancellationToken).ConfigureAwait(false);
+            if (source is null)
+            {
+                return (false, null);
+            }
+
+            if (source.PerFileManifest is { } manifest)
+            {
+                var plan = ClientHostUpdater.PlanUpdate(manifest, clientDir, localVersion: null, allowDowngrade: false);
+                return (plan.ForceRequired, plan.ForceRequired ? manifest.Version : null);
+            }
+
+            if (source.ArchiveManifest is { } archive)
+            {
+                var localInfo = ClientHostUpdater.ReadLocalVersionInfo(clientDir);
+                var needed = localInfo.HasConflict || ClientHostUpdater.CompareVersions(localInfo.Version, archive.Version) < 0;
+                return (needed, needed ? archive.Version : null);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // Offline or unreachable check falls back to server-advertised version gate.
+        }
+
+        return (false, null);
     }
 
     /// <summary>
@@ -457,6 +556,18 @@ public static class PakRepairAndUpdater
         IReadOnlyList<byte[]>? trustedPublicKeysPem = null,
         CancellationToken cancellationToken = default)
     {
+        var preRecovery = ClientUpdateTransactionStore.RecoverOnStartup(clientDir);
+        if (preRecovery.RecoveryRequired)
+        {
+            var initialBlocked = VerifyLocalFiles(clientDir, trustedPublicKeysPem);
+            return new PakRepairExecutionResult(
+                false,
+                false,
+                0,
+                preRecovery.Message ?? LauncherLocalization.Get("RecoveryRequiredMsg", language),
+                initialBlocked);
+        }
+
         var initial = VerifyLocalFiles(clientDir, trustedPublicKeysPem);
         if (initial.IsValid)
         {
@@ -511,7 +622,7 @@ public static class PakRepairAndUpdater
 
             var manifest = source.PerFileManifest!;
             var filesBase = source.FilesBaseUrl!;
-            var plan = ClientHostUpdater.PlanUpdate(manifest, clientDir, ClientHostUpdater.ReadLocalVersion(clientDir));
+            var plan = ClientHostUpdater.PlanUpdate(manifest, clientDir, localVersion: null, allowDowngrade: false);
             if (plan.FilesToDownload.Count == 0)
             {
                 return new PakRepairExecutionResult(false, false, 0, initial.Message, initial);
@@ -542,7 +653,11 @@ public static class PakRepairAndUpdater
             var after = VerifyLocalFiles(clientDir, trustedPublicKeysPem);
             return new PakRepairExecutionResult(after.IsValid, false, plan.FilesToDownload.Count, after.Message, after);
         }
-        catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or IOException or JsonException or TaskCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return new PakRepairExecutionResult(false, false, 0, LauncherLocalization.Get("UpdateCancelled", language), initial);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or IOException or JsonException or TaskCanceledException or TimeoutException)
         {
             return new PakRepairExecutionResult(false, false, 0, $"{initial.Message}{Environment.NewLine}{ex.Message}", initial);
         }
@@ -591,7 +706,11 @@ public static class PakRepairAndUpdater
                 }
                 else if (serverManifest is not null)
                 {
-                    return ResolvedUpdateSource.FromPerFile(serverManifest, websiteUrl.TrimEnd('/') + "/api/client-update/files/", contentAddressed: false);
+                    var trimmedBase = websiteUrl.TrimEnd('/');
+                    var filesBase = !string.IsNullOrWhiteSpace(serverManifest.GenerationId)
+                        ? $"{trimmedBase}/api/client-update/generations/{Uri.EscapeDataString(serverManifest.GenerationId)}/files/"
+                        : $"{trimmedBase}/api/client-update/files/";
+                    return ResolvedUpdateSource.FromPerFile(serverManifest, filesBase, contentAddressed: false);
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

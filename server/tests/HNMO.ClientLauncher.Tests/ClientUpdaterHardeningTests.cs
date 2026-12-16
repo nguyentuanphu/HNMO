@@ -114,9 +114,13 @@ public class ClientUpdaterHardeningTests
             File.WriteAllText(Path.Combine(dir, "version.txt"), "1.0.6");
             Assert.That(ClientHostUpdater.ReadLocalVersion(dir), Is.EqualTo("1.0.6"));
 
-            // Legacy updater wrote higher client-version.txt alongside older version.txt
+            // Dual conflicting version.txt (1.0.6) and client-version.txt (1.0.7) NEVER auto-picks unverified higher marker
             File.WriteAllText(Path.Combine(dir, "client-version.txt"), "1.0.7");
-            Assert.That(ClientHostUpdater.ReadLocalVersion(dir), Is.EqualTo("1.0.7"));
+            var conflictInfo = ClientHostUpdater.ReadLocalVersionInfo(dir);
+            Assert.That(conflictInfo.HasConflict, Is.True);
+            Assert.That(conflictInfo.NeedsVerification, Is.True);
+            Assert.That(conflictInfo.Version, Is.EqualTo("1.0.6"));
+            Assert.That(ClientHostUpdater.ReadLocalVersion(dir), Is.EqualTo("1.0.6"));
 
             // C++ release-version.txt fallback when primary files are absent
             File.Delete(Path.Combine(dir, "version.txt"));

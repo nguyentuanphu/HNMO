@@ -51,7 +51,9 @@ internal static class Program
                 }
             }
 
+#pragma warning disable VSTHRD002 // CLI --apply-client-update runs before any WinForms SynchronizationContext exists.
             Environment.ExitCode = ClientHostUpdater.RunApplyStagedPlanAsync(planPath, waitPid, relaunchAfter).GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
             return;
         }
 
@@ -62,9 +64,25 @@ internal static class Program
         }
 
         JoinRequest? joinRequest = null;
+        string? relaunchServerKey = null;
+        string? relaunchSeason = null;
         if (args.Length > 0 && UriSchemeRegistrar.TryParseJoinUri(args[0], out joinRequest))
         {
             // Keep only the parsed JoinRequest in memory; do not retain raw args[0] with ticket.
+        }
+
+        for (var i = 0; i < args.Length - 1; i++)
+        {
+            if (string.Equals(args[i], "--relaunch-server", StringComparison.OrdinalIgnoreCase))
+            {
+                relaunchServerKey = args[i + 1];
+                i++;
+            }
+            else if (string.Equals(args[i], "--relaunch-season", StringComparison.OrdinalIgnoreCase))
+            {
+                relaunchSeason = args[i + 1];
+                i++;
+            }
         }
 
         using var singleInstance = new System.Threading.Mutex(initiallyOwned: true, name: SingleInstanceMutexName, out var isPrimaryInstance);
@@ -78,7 +96,7 @@ internal static class Program
             return;
         }
 
-        using var form = new MainForm(joinRequest);
+        using var form = new MainForm(joinRequest, null, null, relaunchServerKey, relaunchSeason);
         using var pipeCts = new System.Threading.CancellationTokenSource();
         _ = RunJoinPipeServerAsync(form, pipeCts.Token);
         try
