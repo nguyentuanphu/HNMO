@@ -231,7 +231,7 @@ public static class ServerCatalog
             Host = baseUri.Host,
             Port = root.TryGetProperty("connectPort", out var cp) && cp.TryGetInt32(out var p) ? p : 44406,
             WebsiteUrl = baseUri.GetLeftPart(UriPartial.Authority),
-            LogoUrl = root.TryGetProperty("logoUrl", out var l) ? l.GetString() : null,
+            LogoUrl = ResolveLogoUrl(baseUri, root.TryGetProperty("logoUrl", out var l) ? l.GetString() : null),
             Description = root.TryGetProperty("description", out var d) ? d.GetString() ?? string.Empty : string.Empty,
             Status = root.TryGetProperty("status", out var st) ? st.GetString() ?? "online" : "online",
             MaintenanceNote = root.TryGetProperty("maintenanceNote", out var mn) ? mn.GetString() ?? string.Empty : string.Empty,
@@ -266,6 +266,60 @@ public static class ServerCatalog
         }
 
         return entry;
+    }
+
+    /// <summary>
+    /// Resolves a server-supplied <c>logoUrl</c> against <paramref name="baseUri"/>, accepting only safe
+    /// <c>https://</c> or loopback <c>http://</c> URLs without credentials.
+    /// </summary>
+    /// <param name="baseUri">The host website base URI.</param>
+    /// <param name="rawLogoUrl">The raw <c>logoUrl</c> value returned by <c>/api/website/launcher-info</c>.</param>
+    /// <returns>An absolute <c>https://</c> or loopback <c>http://</c> URL, or <c>null</c> when empty or unsafe.</returns>
+    public static string? ResolveLogoUrl(Uri baseUri, string? rawLogoUrl)
+    {
+        ArgumentNullException.ThrowIfNull(baseUri);
+        if (string.IsNullOrWhiteSpace(rawLogoUrl))
+        {
+            return null;
+        }
+
+        var trimmed = rawLogoUrl.Trim();
+        if (trimmed.Length > 500
+            || trimmed.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))
+            || trimmed.Contains('\\', StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        Uri? candidate;
+        if (trimmed.StartsWith("/", StringComparison.Ordinal))
+        {
+            if (trimmed.StartsWith("//", StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            if (!Uri.TryCreate(baseUri, trimmed, out candidate)
+                || !string.Equals(candidate.Authority, baseUri.Authority, StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+        }
+        else if (!Uri.TryCreate(trimmed, UriKind.Absolute, out candidate))
+        {
+            return null;
+        }
+
+        if (!string.IsNullOrEmpty(candidate.UserInfo))
+        {
+            return null;
+        }
+
+        var isLocalHttp = candidate.Scheme == Uri.UriSchemeHttp
+            && (candidate.IsLoopback || string.Equals(candidate.Host, "localhost", StringComparison.OrdinalIgnoreCase));
+        return candidate.Scheme == Uri.UriSchemeHttps || isLocalHttp
+            ? candidate.AbsoluteUri
+            : null;
     }
 
     /// <summary>Measures TCP connect latency in milliseconds, or null if unreachable.</summary>

@@ -144,6 +144,37 @@ public class DesktopLauncherSignInTests
         Assert.That(unsafeDoc.RootElement.GetProperty("logoUrl").GetString(), Is.EqualTo(string.Empty));
     }
 
+    [TestCase("/images/logo.png", "/images/logo.png")]
+    [TestCase("http://127.0.0.1:55530/logo.png", "http://127.0.0.1:55530/logo.png")]
+    [TestCase("http://localhost:8080/logo.png", "http://localhost:8080/logo.png")]
+    [TestCase("//evil.com/logo.png", "")]
+    [TestCase(@"/\evil.com/logo.png", "")]
+    [TestCase("http://evil.com/logo.png", "")]
+    [TestCase("https://user:secret@cdn.example.com/logo.png", "")]
+    [TestCase("data:image/svg+xml,<svg/>", "")]
+    public async Task LauncherInfo_ValidatesLogoUrl_AllowingRelativeAndLoopbackAndRejectingUnsafeAsync(string configuredLogo, string expectedLogo)
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        using (var ctx = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false))
+        {
+            var gameCfg = ctx.CreateNew<PlugInConfiguration>();
+            gameCfg.TypeId = typeof(GameNamePlugIn).GUID;
+            gameCfg.IsActive = true;
+            gameCfg.CustomConfiguration = JsonSerializer.Serialize(new GameNameConfiguration
+            {
+                Name = "HNMO Legends",
+                LogoUrl = configuredLogo,
+            });
+            await ctx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var controller = new WebsiteController(new Dictionary<int, IGameServer>(), persistence: persistence);
+        var result = await controller.GetLauncherInfoAsync().ConfigureAwait(false) as OkObjectResult;
+        Assert.That(result, Is.Not.Null);
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(result!.Value));
+        Assert.That(doc.RootElement.GetProperty("logoUrl").GetString(), Is.EqualTo(expectedLogo));
+    }
+
     private sealed class MutableTimeProvider(DateTimeOffset initial) : TimeProvider
     {
         private DateTimeOffset _now = initial;

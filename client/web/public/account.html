@@ -797,6 +797,8 @@
   </script>
   <script type="module" src="/js/siteLanguage.js"></script>
   <script type="module">
+    import { resolveDesktopLaunchTarget } from '/js/desktopLaunch.js';
+
     const PLAY_TEXT = {
       en: {
         title: 'Play in browser',
@@ -881,10 +883,9 @@
         if (res.ok) info = await res.json();
       } catch {}
       const host = location.hostname || 'localhost';
-      const port = info?.connectPort || 44406;
+      const { season, port } = resolveDesktopLaunchTarget(location.search, info);
       const name = info?.name || document.title || 'HNMO Server';
       const serverId = info?.serverId || '';
-      const season = 's6';
       const params = new URLSearchParams({ host, port: String(port), name, season, url: location.origin });
       if (serverId) params.set('serverId', serverId);
 

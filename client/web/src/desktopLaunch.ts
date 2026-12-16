@@ -1,0 +1,73 @@
+/** Metadata entry for a selectable game season from /api/website/launcher-info. */
+export interface LauncherSeasonInfo {
+  id?: unknown;
+  name?: unknown;
+  port?: unknown;
+  online?: unknown;
+}
+
+/** Subset of /api/website/launcher-info needed to build an hnmo://join target. */
+export interface LauncherInfoSummary {
+  connectPort?: unknown;
+  seasons?: unknown;
+}
+
+export interface DesktopLaunchTarget {
+  season: string;
+  port: number;
+}
+
+const DEFAULT_SEASON = 's6';
+const DEFAULT_CONNECT_PORT = 44406;
+const SAFE_SEASON_ID = /^[a-z0-9_-]{1,16}$/;
+const FALLBACK_SEASONS = new Set(['s6', 's9']);
+
+function readValidPort(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 65535
+    ? value
+    : null;
+}
+
+function readSafeSeasonId(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const normalized = value.trim().toLowerCase();
+  return SAFE_SEASON_ID.test(normalized) ? normalized : null;
+}
+
+/**
+ * Resolves the target desktop launch season and connect port from the page's `?season=` query
+ * parameter and `/api/website/launcher-info` metadata, failing closed to `s6`.
+ */
+export function resolveDesktopLaunchTarget(search: string, info: LauncherInfoSummary | null | undefined): DesktopLaunchTarget {
+  const basePort = readValidPort(info?.connectPort) ?? DEFAULT_CONNECT_PORT;
+  const rawQuery = typeof search === 'string' ? search : '';
+  const requested = readSafeSeasonId(new URLSearchParams(rawQuery).get('season'));
+
+  const seasons = Array.isArray(info?.seasons)
+    ? (info.seasons as LauncherSeasonInfo[])
+      .map((entry) => {
+        const id = readSafeSeasonId(entry?.id);
+        return id ? { id, port: readValidPort(entry?.port) } : null;
+      })
+      .filter((entry): entry is { id: string; port: number | null } => entry !== null)
+    : [];
+
+  if (seasons.length > 0) {
+    if (requested) {
+      const matched = seasons.find((entry) => entry.id === requested);
+      if (matched) {
+        return { season: matched.id, port: matched.port ?? basePort };
+      }
+    }
+
+    const fallback = seasons.find((entry) => entry.id === DEFAULT_SEASON);
+    if (fallback) {
+      return { season: fallback.id, port: fallback.port ?? basePort };
+    }
+
+    return { season: DEFAULT_SEASON, port: basePort };
+  }
+
+  const season = requested && FALLBACK_SEASONS.has(requested) ? requested : DEFAULT_SEASON;
+  return { season, port: basePort };
+}
