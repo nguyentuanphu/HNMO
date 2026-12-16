@@ -468,7 +468,7 @@ public sealed partial class EscrowHostVndEngine
 
             if (hv.HostFeeVnd > 0)
             {
-                data.FeeLedger.Insert(0, new EscrowFeeLedgerEntry
+                EscrowEngine.RecordFeeLedgerLocked(data, new EscrowFeeLedgerEntry
                 {
                     TimestampUtc = utcNow,
                     TimestampSydney = EscrowEngine.ToSydneyText(utcNow),
@@ -477,10 +477,6 @@ public sealed partial class EscrowHostVndEngine
                     Currency = "VND",
                     FeeAmount = hv.HostFeeVnd,
                 });
-                if (data.FeeLedger.Count > MaxFeeLedgerEntries)
-                {
-                    data.FeeLedger = data.FeeLedger.Take(MaxFeeLedgerEntries).ToList();
-                }
             }
 
             EscrowEngine.ApplyReputationLocked(data, c.SellerLogin, completedDelta: 1, cancelledDelta: 0);
@@ -503,6 +499,11 @@ public sealed partial class EscrowHostVndEngine
             if (c?.HostVnd is null)
             {
                 return (false, ("NotFound", (EscrowContract?)null));
+            }
+
+            if (c.FrozenByAdmin || c.Status == EscrowContractStatus.Frozen)
+            {
+                return (false, ("Frozen", (EscrowContract?)null));
             }
 
             var isParticipant = string.Equals(c.SellerLogin, actorLogin, StringComparison.OrdinalIgnoreCase)
