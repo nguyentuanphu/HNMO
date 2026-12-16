@@ -375,4 +375,98 @@ public sealed class LicencePageTests
             Licence.FeatureGateStatePathForTests = null;
         }
     }
+
+    /// <summary>Matches Hub shop schema: <c>addon: "feature"</c> with <c>features: [...]</c> arrays are shown when gates are ON and hidden when OFF, empty, or killed by parent/sub-feature in <c>globalDisable</c> or <c>disabledFeatures</c>.</summary>
+    [Test]
+    public void HubFeaturesArraySchemaRespectsGatesEmptyAndKillSwitches()
+    {
+        static HubLicencePackage MakeFeatureAddon(string id, string addon = "feature") =>
+            new(
+                id,
+                "addon",
+                id,
+                id,
+                "Feature add-on",
+                "Gói tính năng",
+                0,
+                0,
+                ["s6"],
+                "once",
+                null,
+                new Dictionary<string, long>(StringComparer.Ordinal) { ["vnd"] = 500_000 },
+                false,
+                1,
+                addon);
+
+        var packPkg = MakeFeatureAddon("addon-pack");
+        var emptyPkg = MakeFeatureAddon("addon-empty");
+        var legacyKeyPkg = MakeFeatureAddon("addon-legacy-key");
+        var legacyGatePkg = MakeFeatureAddon("addon-legacy-gate");
+        var legacySuffixPkg = MakeFeatureAddon("addon-legacy-suffix", "feature:directory");
+
+        const string basePackages = """
+            [
+              {"id":"addon-pack","kind":"addon","addon":"feature","features":["scale-bots","ultimate-autoplay:boss-alerts"]},
+              {"id":"addon-empty","kind":"addon","addon":"feature","features":[]},
+              {"id":"addon-legacy-key","kind":"addon","addon":"feature","featureKey":"payments-vip"},
+              {"id":"addon-legacy-gate","kind":"addon","addon":"feature","featureGate":"studio-content"},
+              {"id":"addon-legacy-suffix","kind":"addon","addon":"feature:directory"}
+            ]
+            """;
+
+        var offSnap = HubFeaturePolicyAdapter.Read(
+            $$"""{"enforceFeatureGates":false,"packages":{{basePackages}}}""");
+        Assert.That(offSnap.ShouldShowAddon(packPkg), Is.False, "gates OFF must hide features[] add-on");
+        Assert.That(offSnap.ShouldShowAddon(emptyPkg), Is.False);
+
+        var onSnap = HubFeaturePolicyAdapter.Read(
+            $$"""{"enforceFeatureGates":true,"packages":{{basePackages}}}""");
+        Assert.That(onSnap.ShouldShowAddon(packPkg), Is.True, "gates ON with no killed features should show features[] add-on");
+        Assert.That(onSnap.AddOnFeatureKeyLists["addon-pack"], Is.EqualTo(new[] { "scale-bots", "ultimate-autoplay:boss-alerts" }));
+        Assert.That(onSnap.ShouldShowAddon(emptyPkg), Is.False, "addon:'feature' with empty features[] must stay hidden");
+        Assert.That(onSnap.ShouldShowAddon(legacyKeyPkg), Is.True);
+        Assert.That(onSnap.ShouldShowAddon(legacyGatePkg), Is.True);
+        Assert.That(onSnap.ShouldShowAddon(legacySuffixPkg), Is.True);
+
+        var globalParentKilled = HubFeaturePolicyAdapter.Read(
+            $$"""{"enforceFeatureGates":true,"globalDisable":["ultimate-autoplay"],"packages":{{basePackages}}}""");
+        Assert.That(globalParentKilled.ShouldShowAddon(packPkg), Is.False, "parent in globalDisable must hide sub-feature");
+
+        var globalSubKilled = HubFeaturePolicyAdapter.Read(
+            $$"""{"enforceFeatureGates":true,"globalDisable":["ultimate-autoplay:boss-alerts"],"packages":{{basePackages}}}""");
+        Assert.That(globalSubKilled.ShouldShowAddon(packPkg), Is.False, "exact sub-feature in globalDisable must hide add-on");
+
+        var hostDisabledFirst = HubFeaturePolicyAdapter.Read(
+            $$"""{"enforceFeatureGates":true,"disabledFeatures":["scale-bots"],"packages":{{basePackages}}}""");
+        Assert.That(hostDisabledFirst.ShouldShowAddon(packPkg), Is.False, "host disabledFeatures on first entry must hide add-on");
+
+        var hostDisabledSub = HubFeaturePolicyAdapter.Read(
+            $$"""{"enforceFeatureGates":true,"disabledFeatures":["ultimate-autoplay:boss-alerts"],"packages":{{basePackages}}}""");
+        Assert.That(hostDisabledSub.ShouldShowAddon(packPkg), Is.False, "host disabledFeatures on sub-feature must hide add-on");
+    }
+
+    /// <summary>Rendered <c>&lt;Licence /&gt;</c> honours Hub <c>features: [...]</c> arrays on add-on cards.</summary>
+    [Test]
+    public void RenderedLicencePageFiltersFeaturesArrayAddOnsByPolicy()
+    {
+        const string catalogueJson = """
+            {
+              "enforceFeatureGates": true,
+              "disabledFeatures": ["ultimate-autoplay:boss-alerts"],
+              "packages": [
+                {"id":"standard-year","kind":"plan","name":{"en":"Standard"},"description":{"en":"Plan"},"maxPlayers":200,"seasons":["s6"],"billing":"year","durationDays":365,"prices":{"vnd":4990000},"order":1},
+                {"id":"addon-bots","kind":"addon","addon":"feature","features":["scale-bots"],"name":{"en":"Scale Bots"},"description":{"en":"Bots"},"billing":"once","prices":{"vnd":400000},"order":2},
+                {"id":"addon-mixed","kind":"addon","addon":"feature","features":["scale-bots","ultimate-autoplay:boss-alerts"],"name":{"en":"Boss Bundle"},"description":{"en":"Bundle"},"billing":"once","prices":{"vnd":600000},"order":3}
+              ],
+              "providers":{"stripe":true,"payos":false,"bank":true}
+            }
+            """;
+
+        this.UseHubWithCachedPackages(catalogueJson);
+        this._settingsMock.Setup(s => s.GetLicenseStatus(It.IsAny<string?>())).Returns(new LicenseStatusInfo(100, "Licensed.", "1234567890abcdef", "license.hnmo", true, true, "Host"));
+
+        var page = this._context.Render<Licence>();
+        page.WaitForAssertion(() => Assert.That(page.FindAll("#licence-addons [data-package='addon-bots']"), Has.Count.EqualTo(1)));
+        Assert.That(page.FindAll("#licence-addons [data-package='addon-mixed']"), Is.Empty);
+    }
 }
