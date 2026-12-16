@@ -1381,6 +1381,48 @@
   <data name="BotConfiguration_ProofOfConceptAccounts_Description" xml:space="preserve">
     <value>除自动生成的机器人外，额外托管为机器人的现有账号登录名，以逗号分隔。</value>
   </data>
+  <data name="BotConfiguration_ForbidBossAndGoldenTargets_Name" xml:space="preserve">
+    <value>禁止击杀Boss并让位真人</value>
+  </data>
+  <data name="BotConfiguration_ForbidBossAndGoldenTargets_Description" xml:space="preserve">
+    <value>启用后，机器人会跳过世界Boss和黄金怪，并在附近有真人玩家打怪时让出挂机点。</value>
+  </data>
+  <data name="BotConfiguration_MaxWearItemLevel_Name" xml:space="preserve">
+    <value>最高装备强化等级</value>
+  </data>
+  <data name="BotConfiguration_MaxWearItemLevel_Description" xml:space="preserve">
+    <value>机器人可穿戴或强化装备与翅膀的最高等级（0-15）。</value>
+  </data>
+  <data name="BotConfiguration_AllowExcellentGear_Name" xml:space="preserve">
+    <value>允许穿戴卓越装备</value>
+  </data>
+  <data name="BotConfiguration_AllowExcellentGear_Description" xml:space="preserve">
+    <value>启用后，机器人可穿戴卓越品质装备。</value>
+  </data>
+  <data name="BotConfiguration_AllowAncientGear_Name" xml:space="preserve">
+    <value>允许穿戴套装装备</value>
+  </data>
+  <data name="BotConfiguration_AllowAncientGear_Description" xml:space="preserve">
+    <value>启用后，机器人可穿戴远古套装装备。</value>
+  </data>
+  <data name="BotConfiguration_AutoEquipMilestoneWings_Name" xml:space="preserve">
+    <value>自动装备里程碑翅膀</value>
+  </data>
+  <data name="BotConfiguration_AutoEquipMilestoneWings_Description" xml:space="preserve">
+    <value>启用后，机器人在180/280/400级自动获得里程碑翅膀（受最高装备等级限制）。</value>
+  </data>
+  <data name="BotConfiguration_HideBotsFromPublicListings_Name" xml:space="preserve">
+    <value>在公开列表中隐藏机器人</value>
+  </data>
+  <data name="BotConfiguration_HideBotsFromPublicListings_Description" xml:space="preserve">
+    <value>启用后，机器人不会出现在在线排行榜、服务器状态玩家列表、网站追踪器和Discord角色查询中。</value>
+  </data>
+  <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve">
+    <value>负载指示计入机器人</value>
+  </data>
+  <data name="BotConfiguration_IncludeBotsInLoadIndicators_Description" xml:space="preserve">
+    <value>启用后，在线机器人会计入服务器负载和连接人数。</value>
+  </data>
   <data name="BotSelfDefensePlugIn_Name" xml:space="preserve">
     <value>机器人自卫</value>
   </data>

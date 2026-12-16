@@ -90,12 +90,22 @@ public class OfflineWhisperPlugIn : IPlayerStateChangedPlugIn, ISupportCustomCon
             return false;
         }
 
-        string? exactName;
+        DataModel.Entities.Account? receiverAccount;
         using (var context = sender.GameContext.PersistenceContextProvider.CreateNewPlayerContext(sender.GameContext.Configuration))
         {
-            exactName = (await context.GetAccountByCharacterNameAsync(receiverName).ConfigureAwait(false))?
-                .Characters.FirstOrDefault(c => string.Equals(c.Name, receiverName, StringComparison.OrdinalIgnoreCase))?.Name;
+            receiverAccount = await context.GetAccountByCharacterNameAsync(receiverName).ConfigureAwait(false);
         }
+
+        if (receiverAccount?.IsBot == true)
+        {
+            await sender.ShowBlueMessageAsync(sender.Culture.TwoLetterISOLanguageName == "vi"
+                ? $"{receiverName} hiện không nhận tin nhắn ngoại tuyến."
+                : $"{receiverName} does not accept offline whispers.").ConfigureAwait(false);
+            return false;
+        }
+
+        var exactName = receiverAccount?
+            .Characters.FirstOrDefault(c => string.Equals(c.Name, receiverName, StringComparison.OrdinalIgnoreCase))?.Name;
 
         if (exactName is null)
         {

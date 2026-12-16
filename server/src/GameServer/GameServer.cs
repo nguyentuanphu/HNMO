@@ -146,7 +146,7 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
     /// These are the logged in players, which are limited by <see cref="MaximumConnections"/>.
     /// Connections which are still at the login screen are not included.
     /// </remarks>
-    public int CurrentConnections => this.Context.LoggedInPlayerCount;
+    public int CurrentConnections => this.Context.LoadIndicatorPlayerCount;
 
     /// <inheritdoc/>
     int IManageableServer.Id => this.Id;
