@@ -237,4 +237,5 @@ mu_add_test(
         test_hnmo_pak.cpp
     LINK_LIBS
         mu_test_season_data
+        mu_test_path_resolve
 )

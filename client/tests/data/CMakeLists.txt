@@ -404,6 +404,7 @@ mu_add_test(
     LINK_LIBS
         MuCryptopp
         mu_test_season_data
+        mu_test_path_resolve
 )
 target_compile_definitions(season_data_root_tests PRIVATE
     MU_TEST_S9_DATA_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data_S9"

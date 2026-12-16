@@ -114,6 +114,7 @@ mu_add_test(
     LINK_LIBS
         SDL3::SDL3
         mu_test_season_data
+        mu_test_path_resolve
 )
 
 mu_add_test(

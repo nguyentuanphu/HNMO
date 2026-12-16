@@ -467,50 +467,106 @@ std::string NormalizeCmakeSourceToken(std::string token, const std::filesystem::
     return (cmakeDir / token).lexically_normal().generic_string();
 }
 
+std::vector<std::string> CollectBalancedCalls(const std::string& text, const std::string& fnName)
+{
+    std::vector<std::string> bodies;
+    std::size_t pos = 0;
+    while ((pos = text.find(fnName, pos)) != std::string::npos)
+    {
+        const bool wordBefore =
+            pos == 0 || (!std::isalnum(static_cast<unsigned char>(text[pos - 1])) && text[pos - 1] != '_');
+        std::size_t open = pos + fnName.size();
+        while (open < text.size() &&
+               (text[open] == ' ' || text[open] == '\t' || text[open] == '\r' || text[open] == '\n'))
+            ++open;
+        if (!wordBefore || open >= text.size() || text[open] != '(')
+        {
+            pos += fnName.size();
+            continue;
+        }
+        int depth = 0;
+        std::size_t i = open;
+        for (; i < text.size(); ++i)
+        {
+            if (text[i] == '(')
+                ++depth;
+            else if (text[i] == ')')
+            {
+                if (--depth == 0)
+                {
+                    bodies.push_back(text.substr(open + 1, i - open - 1));
+                    break;
+                }
+            }
+        }
+        pos = i + 1;
+    }
+    return bodies;
+}
+
+std::set<std::string> CollectObjectLibraryNames(const std::string& rawCmakeText)
+{
+    const std::string text = StripCmakeComments(rawCmakeText);
+    std::set<std::string> names;
+    for (const std::string& body : CollectBalancedCalls(text, "mu_add_test_objects"))
+    {
+        const auto tokens = SplitWhitespaceTokens(body);
+        for (std::size_t i = 0; i + 1 < tokens.size(); ++i)
+        {
+            if (tokens[i] == "NAME")
+            {
+                names.insert(tokens[i + 1]);
+                break;
+            }
+        }
+    }
+    for (const std::string& body : CollectBalancedCalls(text, "add_library"))
+    {
+        const auto tokens = SplitWhitespaceTokens(body);
+        if (tokens.size() >= 2 && tokens[1] == "OBJECT")
+            names.insert(tokens[0]);
+    }
+    return names;
+}
+
 std::vector<std::string> CheckCmakePakTestLinkage(const std::string& rawCmakeText,
                                                   const std::filesystem::path& cmakeDir,
                                                   const std::filesystem::path& clientRoot,
-                                                  const std::string& label)
+                                                  const std::string& label,
+                                                  const std::set<std::string>& knownObjectLibs)
 {
     const std::string text = StripCmakeComments(rawCmakeText);
     const std::regex pakSymbolRegex(
         R"(\b(?:Data::)?(?:SeasonData::)?(ReadPakOrDiskBytes|OpenReadPakOrDisk|PakContains|PakDirectoryExists|ListPakFiles|ListPakSubdirectories|InitializePak|IsPakActive)\b)");
 
-    std::map<std::string, std::set<std::string>> extraLibs;
-    auto collectBalancedCalls = [&](const std::string& fnName) {
-        std::vector<std::string> bodies;
-        std::size_t pos = 0;
-        while ((pos = text.find(fnName, pos)) != std::string::npos)
-        {
-            const bool wordBefore = pos == 0 || (!std::isalnum(static_cast<unsigned char>(text[pos - 1])) && text[pos - 1] != '_');
-            std::size_t open = pos + fnName.size();
-            while (open < text.size() && (text[open] == ' ' || text[open] == '\t' || text[open] == '\r' || text[open] == '\n'))
-                ++open;
-            if (!wordBefore || open >= text.size() || text[open] != '(')
-            {
-                pos += fnName.size();
-                continue;
-            }
-            int depth = 0;
-            std::size_t i = open;
-            for (; i < text.size(); ++i)
-            {
-                if (text[i] == '(') ++depth;
-                else if (text[i] == ')')
-                {
-                    if (--depth == 0)
-                    {
-                        bodies.push_back(text.substr(open + 1, i - open - 1));
-                        break;
-                    }
-                }
-            }
-            pos = i + 1;
-        }
-        return bodies;
-    };
+    std::vector<std::string> failures;
 
-    for (const std::string& body : collectBalancedCalls("target_link_libraries"))
+    for (const std::string& body : CollectBalancedCalls(text, "mu_add_test_objects"))
+    {
+        const auto tokens = SplitWhitespaceTokens(body);
+        std::string objName;
+        std::set<std::string> objLibs;
+        enum class Section { None, Name, Sources, LinkLibs } section = Section::None;
+        for (const std::string& tok : tokens)
+        {
+            if (tok == "NAME") { section = Section::Name; continue; }
+            if (tok == "SOURCES") { section = Section::Sources; continue; }
+            if (tok == "LINK_LIBS") { section = Section::LinkLibs; continue; }
+            if (section == Section::Name && objName.empty()) objName = tok;
+            else if (section == Section::LinkLibs) objLibs.insert(tok);
+        }
+        for (const std::string& lib : objLibs)
+        {
+            if (knownObjectLibs.count(lib) > 0)
+            {
+                failures.push_back(label + " OBJECT library '" + objName + "' must not list OBJECT library '" + lib +
+                                   "' in LINK_LIBS (CMake does not propagate OBJECT files across OBJECT libraries).");
+            }
+        }
+    }
+
+    std::map<std::string, std::set<std::string>> extraLibs;
+    for (const std::string& body : CollectBalancedCalls(text, "target_link_libraries"))
     {
         const auto tokens = SplitWhitespaceTokens(body);
         if (tokens.empty())
@@ -531,7 +587,7 @@ std::vector<std::string> CheckCmakePakTestLinkage(const std::string& rawCmakeTex
     };
     std::vector<TargetDecl> targets;
 
-    for (const std::string& body : collectBalancedCalls("mu_add_test"))
+    for (const std::string& body : CollectBalancedCalls(text, "mu_add_test"))
     {
         const auto tokens = SplitWhitespaceTokens(body);
         TargetDecl decl;
@@ -554,7 +610,7 @@ std::vector<std::string> CheckCmakePakTestLinkage(const std::string& rawCmakeTex
         }
     }
 
-    for (const std::string& body : collectBalancedCalls("add_executable"))
+    for (const std::string& body : CollectBalancedCalls(text, "add_executable"))
     {
         const auto tokens = SplitWhitespaceTokens(body);
         if (tokens.empty())
@@ -571,14 +627,21 @@ std::vector<std::string> CheckCmakePakTestLinkage(const std::string& rawCmakeTex
         targets.push_back(std::move(decl));
     }
 
-    std::vector<std::string> failures;
     const std::string gameSrcPrefix = (clientRoot / "src" / "source").lexically_normal().generic_string();
     for (const TargetDecl& target : targets)
     {
         if (target.libs.count("MuClient") || target.libs.count("mu_test_winmain"))
             continue;
 
-        bool hasSeasonDataObj = target.libs.count("mu_test_season_data") > 0;
+        const bool hasSeasonDataObj = target.libs.count("mu_test_season_data") > 0;
+        const bool hasPathResolve = target.libs.count("mu_test_path_resolve") > 0;
+        if (hasSeasonDataObj && !hasPathResolve)
+        {
+            failures.push_back(label + " target '" + target.name +
+                               "' links 'mu_test_season_data' without 'mu_test_path_resolve' (needed on macOS/Linux).");
+            continue;
+        }
+
         bool hasDirectSeasonData = false;
         bool hasDirectPak = false;
         std::vector<std::string> pakUsers;
@@ -607,12 +670,12 @@ std::vector<std::string> CheckCmakePakTestLinkage(const std::string& rawCmakeTex
             continue;
 
         const bool hasDirectLinks = hasDirectSeasonData && hasDirectPak &&
-            target.libs.count("OpenSSL::Crypto") && target.libs.count("ZLIB::ZLIB") &&
-            target.libs.count("mu_test_path_resolve");
-        if (!hasSeasonDataObj && !hasDirectLinks)
+            target.libs.count("OpenSSL::Crypto") && target.libs.count("ZLIB::ZLIB") && hasPathResolve;
+        if (!(hasSeasonDataObj && hasPathResolve) && !hasDirectLinks)
         {
             failures.push_back(label + " target '" + target.name + "' compiles '" + pakUsers.front() +
-                               "' which uses SeasonData pak APIs, but does not link MuClient or mu_test_season_data.");
+                               "' which uses SeasonData pak APIs, but does not link MuClient or "
+                               "(mu_test_season_data + mu_test_path_resolve).");
         }
     }
     return failures;
@@ -625,7 +688,8 @@ TEST_CASE("standalone test targets compiling SeasonData callers link pak depende
     const std::filesystem::path testsRoot = clientRoot / "tests";
     REQUIRE(std::filesystem::is_directory(testsRoot));
 
-    std::vector<std::string> allFailures;
+    std::vector<std::pair<std::string, std::pair<std::filesystem::path, std::string>>> cmakeFiles;
+    std::set<std::string> knownObjectLibs;
     for (const auto& entry : std::filesystem::recursive_directory_iterator(testsRoot))
     {
         if (!entry.is_regular_file() || entry.path().filename() != "CMakeLists.txt")
@@ -634,7 +698,16 @@ TEST_CASE("standalone test targets compiling SeasonData callers link pak depende
         REQUIRE(in.good());
         const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         const std::string rel = std::filesystem::relative(entry.path(), clientRoot).generic_string();
-        for (std::string& failure : CheckCmakePakTestLinkage(text, entry.path().parent_path(), clientRoot, rel))
+        for (const std::string& objName : CollectObjectLibraryNames(text))
+            knownObjectLibs.insert(objName);
+        cmakeFiles.push_back({rel, {entry.path().parent_path(), text}});
+    }
+
+    std::vector<std::string> allFailures;
+    for (const auto& [rel, dirAndText] : cmakeFiles)
+    {
+        for (std::string& failure :
+             CheckCmakePakTestLinkage(dirAndText.second, dirAndText.first, clientRoot, rel, knownObjectLibs))
         {
             allFailures.push_back(std::move(failure));
         }
@@ -646,7 +719,7 @@ TEST_CASE("standalone test targets compiling SeasonData callers link pak depende
     }
     CHECK(allFailures.empty());
 
-    // Negative controls: verify the guard rejects both missing mu_test_season_data and incomplete direct pak links.
+    // Negative controls: reject missing pak libs, incomplete direct deps, missing mu_test_path_resolve, and nested OBJECT libs.
     const std::string missingSeasonDataCmake =
         "mu_add_test(\n"
         "    NAME broken_render_test\n"
@@ -654,9 +727,29 @@ TEST_CASE("standalone test targets compiling SeasonData callers link pak depende
         "    LINK_LIBS SDL3::SDL3\n"
         ")\n";
     const auto missingResult = CheckCmakePakTestLinkage(
-        missingSeasonDataCmake, testsRoot / "render", clientRoot, "negative_missing");
+        missingSeasonDataCmake, testsRoot / "render", clientRoot, "negative_missing", knownObjectLibs);
     REQUIRE(missingResult.size() == 1);
     CHECK(missingResult[0].find("broken_render_test") != std::string::npos);
+
+    const std::string missingPathResolveCmake =
+        "mu_add_test(\n"
+        "    NAME broken_missing_path_resolve\n"
+        "    SOURCES ${CMAKE_SOURCE_DIR}/src/source/Render/PostProcessing/ColorGradingTable.cpp\n"
+        "    LINK_LIBS SDL3::SDL3 mu_test_season_data\n"
+        ")\n";
+    const auto missingPathResolveResult = CheckCmakePakTestLinkage(
+        missingPathResolveCmake, testsRoot / "render", clientRoot, "negative_path_resolve", knownObjectLibs);
+    REQUIRE(missingPathResolveResult.size() == 1);
+    CHECK(missingPathResolveResult[0].find("broken_missing_path_resolve") != std::string::npos);
+
+    const std::string nestedObjectLibCmake =
+        "mu_add_test_objects(NAME broken_nested_object_lib\n"
+        "    SOURCES ${MU_GAME_SOURCE}/Data/SeasonData/SeasonDataRoot.cpp\n"
+        "    LINK_LIBS OpenSSL::Crypto mu_test_path_resolve)\n";
+    const auto nestedObjectResult = CheckCmakePakTestLinkage(
+        nestedObjectLibCmake, testsRoot, clientRoot, "negative_nested_object", knownObjectLibs);
+    REQUIRE(nestedObjectResult.size() == 1);
+    CHECK(nestedObjectResult[0].find("broken_nested_object_lib") != std::string::npos);
 
     const std::string partialDirectDepsCmake =
         "mu_add_test(\n"
@@ -668,7 +761,7 @@ TEST_CASE("standalone test targets compiling SeasonData callers link pak depende
         "    LINK_LIBS OpenSSL::Crypto\n"
         ")\n";
     const auto partialResult = CheckCmakePakTestLinkage(
-        partialDirectDepsCmake, testsRoot / "render", clientRoot, "negative_partial");
+        partialDirectDepsCmake, testsRoot / "render", clientRoot, "negative_partial", knownObjectLibs);
     REQUIRE(partialResult.size() == 1);
     CHECK(partialResult[0].find("broken_direct_pak_deps") != std::string::npos);
 }

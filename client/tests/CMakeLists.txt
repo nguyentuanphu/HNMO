@@ -147,7 +147,7 @@ find_package(ZLIB REQUIRED)
 mu_add_test_objects(NAME mu_test_season_data SOURCES
     ${MU_GAME_SOURCE}/Data/SeasonData/HnmoPak.cpp
     ${MU_GAME_SOURCE}/Data/SeasonData/SeasonDataRoot.cpp
-    LINK_LIBS OpenSSL::Crypto ZLIB::ZLIB mu_test_path_resolve)
+    LINK_LIBS OpenSSL::Crypto ZLIB::ZLIB)
 target_include_directories(mu_test_season_data PUBLIC ${CMAKE_SOURCE_DIR}/src/ThirdParty)
 
 function(mu_add_test)
