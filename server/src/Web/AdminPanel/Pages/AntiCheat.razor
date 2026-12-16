@@ -66,7 +66,7 @@ else
                     <label class="form-label" title="@L("Max concurrent authenticated players per IP (0 = unlimited).", "Số kết nối tối đa trên mỗi IP (0 = không giới hạn).")">@L("Max Connections / IP", "Giới Hạn IP")</label>
                     <input type="number" class="form-control form-control-sm" min="0" max="100" @bind="this._configuration.MaxConnectionsPerIp" />
                     <div class="form-text" id="anti-cheat-ip-link">
-                        <a href="login-limits">@L("Unified IP/PC limits", "Giới hạn IP/máy")</a> ·
+                        <a href="login-limits">@L("Unified IP/PC limits (auto-enables Anti-Cheat on save)", "Giới hạn IP/máy (tự bật Anti-Cheat khi lưu)")</a> ·
                         <a href="connection-limits">@L("Connection limits", "Giới hạn kết nối")</a>
                     </div>
                 </div>
