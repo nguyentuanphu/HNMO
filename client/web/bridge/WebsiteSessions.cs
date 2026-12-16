@@ -72,7 +72,34 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
     internal static int MaxBodyLengthFor(PathString path) =>
         path.Equals("/portal/escrow/direct/receipt", StringComparison.OrdinalIgnoreCase)
             ? 1_048_576
-            : 65_536;
+            : path.Equals("/test-topup/stripe/webhook", StringComparison.OrdinalIgnoreCase)
+                ? 131_072
+                : 65_536;
+
+    internal static async Task<MemoryStream?> ReadBoundedBodyAsync(HttpRequest request, int maxBytes, CancellationToken cancellationToken)
+    {
+        if (request.ContentLength > maxBytes)
+        {
+            return null;
+        }
+
+        var bounded = new MemoryStream();
+        var buffer = new byte[4096];
+        int read;
+        while ((read = await request.Body.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            if (bounded.Length + read > maxBytes)
+            {
+                await bounded.DisposeAsync().ConfigureAwait(false);
+                return null;
+            }
+
+            await bounded.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+        }
+
+        bounded.Position = 0;
+        return bounded;
+    }
 
     internal void UpdatePassword(string? token, string newPassword)
     {
@@ -100,17 +127,10 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
         if (!this.TryGet(token, out var session)) { context.Response.StatusCode = 401; return; }
         // Parse a bounded body before adding the account-bound identity. Caller fields cannot select another account.
         var maxBodyLength = MaxBodyLengthFor(context.Request.Path);
-        if (context.Request.ContentLength > maxBodyLength) { context.Response.StatusCode = 413; return; }
         var original = context.Request.Body;
         var originalLength = context.Request.ContentLength;
-        using var bounded = new MemoryStream();
-        var buffer = new byte[4096];
-        int read;
-        while ((read = await original.ReadAsync(buffer, context.RequestAborted).ConfigureAwait(false)) > 0)
-        {
-            if (bounded.Length + read > maxBodyLength) { context.Response.StatusCode = 413; return; }
-            await bounded.WriteAsync(buffer.AsMemory(0, read), context.RequestAborted).ConfigureAwait(false);
-        }
+        using var bounded = await ReadBoundedBodyAsync(context.Request, maxBodyLength, context.RequestAborted).ConfigureAwait(false);
+        if (bounded is null) { context.Response.StatusCode = 413; return; }
 
         Dictionary<string, JsonElement>? body;
         try { body = bounded.Length == 0 ? [] : JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(bounded.ToArray()); }

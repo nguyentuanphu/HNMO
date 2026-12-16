@@ -549,70 +549,9 @@ app.UseForwardedHeaders(forwardedHeaders);
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
 app.UseRateLimiter();
 
-// Password guessing on the website, per account (audit 2.8): a website request names its account (loginName); after
-// ten refused passwords in 15 minutes the account's requests are refused for 15 minutes, from every address.
-app.Use(async (context, next) =>
-{
-    var path = context.Request.Path.Value ?? string.Empty;
-    if (!HttpMethods.IsPost(context.Request.Method)
-        || !(path.StartsWith("/portal/", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/website/", StringComparison.OrdinalIgnoreCase))
-        || context.Request.ContentType?.Contains("json", StringComparison.OrdinalIgnoreCase) != true
-        || context.Request.ContentLength is > 65_536)
-    {
-        await next(context).ConfigureAwait(false);
-        return;
-    }
-
-    context.Request.EnableBuffering();
-    string? login = null;
-    try
-    {
-        using var document = await System.Text.Json.JsonDocument.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted).ConfigureAwait(false);
-        if (document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object)
-        {
-            foreach (var prop in document.RootElement.EnumerateObject())
-            {
-                if (prop.Name.Equals("loginName", StringComparison.OrdinalIgnoreCase)
-                    && prop.Value.ValueKind == System.Text.Json.JsonValueKind.String)
-                {
-                    login = prop.Value.GetString();
-                    break;
-                }
-            }
-        }
-    }
-    catch (System.Text.Json.JsonException)
-    {
-        // Not ours to judge: the endpoint answers it.
-    }
-
-    context.Request.Body.Position = 0;
-    if (string.IsNullOrWhiteSpace(login))
-    {
-        await next(context).ConfigureAwait(false);
-        return;
-    }
-
-    if (AccountGuessGuard.Shared.IsLocked(login))
-    {
-        context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-        await context.Response.WriteAsJsonAsync(new { error = "locked", message = "Too many wrong passwords for this account. Try again in 15 minutes.", messageVi = "Nhập sai mật khẩu quá nhiều lần. Hãy thử lại sau 15 phút." }).ConfigureAwait(false);
-        return;
-    }
-
-    await next(context).ConfigureAwait(false);
-    if (context.Response.StatusCode == StatusCodes.Status401Unauthorized)
-    {
-        if (AccountGuessGuard.Shared.RecordFailure(login))
-        {
-            app.Logger.LogWarning("Website requests for an account are locked for 15 minutes after too many wrong passwords.");
-        }
-    }
-    else if (context.Response.StatusCode is >= 200 and < 300)
-    {
-        AccountGuessGuard.Shared.RecordSuccess(login);
-    }
-});
+// Password guessing on the website, per account (audit 2.8) + strict 64 KB bounded JSON guard before buffering/parsing:
+// any /portal/* or /website/* POST exceeding its route cap fails closed with 413 regardless of X-HNMO-Session or chunked encoding.
+app.Use((context, next) => AccountGuessGuard.InvokeWithBodyLimitAsync(context, next, app.Logger));
 var visitorLimits = new VisitorLimits(app.Configuration.GetSection("Limits").Get<VisitorLimitOptions>() ?? new VisitorLimitOptions());
 
 string? LiveSeasonAdminUrl(int offset, Func<HostSettings?, bool> enabledSelector, bool fallbackEnabled, string fallbackUrl)

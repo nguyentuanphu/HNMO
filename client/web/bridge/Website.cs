@@ -113,17 +113,23 @@ internal static class Website
         Forward(app, "/website/lucky-number", "api/website/lucky-number", options, clients, resolveBaseUrl: ResolveTargetForSeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/marriage", "api/website/marriage", options, clients, resolveBaseUrl: ResolveTargetForSeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/resets", "api/website/resets", options, clients, resolveBaseUrl: ResolveTargetForSeason, rateLimitPolicy: readPolicy);
-        MapStripeTestWebhook(app, options, clients);
+        MapStripeTestWebhook(app, options, clients, ResolveTargetForSeason);
         Forward(app, "/website/test-topup", "api/website/test-topup/catalogue", options, clients, resolveBaseUrl: ResolveTargetForSeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/topup-milestones", "api/website/topup-milestones", options, clients, resolveBaseUrl: ResolveTargetForSeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/market", "api/website/market", options, clients, resolveBaseUrl: ResolveTargetForSeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/escrow", "api/website/escrow", options, clients, resolveBaseUrl: ResolveTargetForSeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/combat-guide", "api/website/combat-guide", options, clients, resolveBaseUrl: ResolveTargetForSeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/build-calculator", "api/website/build-calculator", options, clients, resolveBaseUrl: ResolveTargetForSeason, rateLimitPolicy: readPolicy);
-        ForwardPost(app, "/website/build-calculator", "api/website/build-calculator", options, clients);
+        ForwardPost(app, "/website/build-calculator", "api/website/build-calculator", options, clients, resolveBaseUrl: ResolveTargetForSeason);
         app.MapPost("/website/escrow/direct/webhook/{contractId}", async (string contractId, HttpContext context) =>
         {
             context.Response.Headers.CacheControl = "no-store";
+            var baseUrl = ResolveTargetForSeason(context);
+            if (string.IsNullOrWhiteSpace(baseUrl))
+            {
+                return Results.Json(new { error = "season_disabled" }, statusCode: 503);
+            }
+
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
             try
@@ -134,7 +140,7 @@ internal static class Website
                     return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
                 }
 
-                var target = new Uri(new Uri(options.ApiBaseUrl), $"api/website/escrow/direct/webhook/{Uri.EscapeDataString(contractId)}");
+                var target = new Uri(new Uri(baseUrl), $"api/website/escrow/direct/webhook/{Uri.EscapeDataString(contractId)}");
                 using var req = new HttpRequestMessage(HttpMethod.Post, target)
                 {
                     Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json"),
@@ -163,8 +169,8 @@ internal static class Website
         Forward(app, "/website/mounts", "api/website/mounts", options, clients, resolveBaseUrl: ResolveTargetForSeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/party-spots", "api/website/party-spots", options, clients, resolveBaseUrl: ResolveTargetForSeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/event-alerts", "api/website/event-alerts", options, clients, resolveBaseUrl: ResolveTargetForSeason, rateLimitPolicy: readPolicy);
-        ForwardPost(app, "/website/event-alerts/subscribe", "api/website/event-alerts/subscribe", options, clients);
-        ForwardPost(app, "/website/event-alerts/unsubscribe", "api/website/event-alerts/unsubscribe", options, clients);
+        ForwardPost(app, "/website/event-alerts/subscribe", "api/website/event-alerts/subscribe", options, clients, resolveBaseUrl: ResolveTargetForSeason);
+        ForwardPost(app, "/website/event-alerts/unsubscribe", "api/website/event-alerts/unsubscribe", options, clients, resolveBaseUrl: ResolveTargetForSeason);
         Forward(app, "/website/content", "api/website/content", options, clients, resolveBaseUrl: ResolveTargetForSeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/news", "api/website/news", options, clients, resolveBaseUrl: ResolveTargetForSeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/items", "api/website/items", options, clients, resolveBaseUrl: ResolveTargetForSeason, rateLimitPolicy: readPolicy);
@@ -193,11 +199,23 @@ internal static class Website
         return System.Text.Encoding.UTF8.GetString(ms.ToArray());
     }
 
-    private static void ForwardPost(WebApplication app, string route, string apiPath, PortalOptions options, IHttpClientFactory clients)
+    private static void ForwardPost(
+        WebApplication app,
+        string route,
+        string apiPath,
+        PortalOptions options,
+        IHttpClientFactory clients,
+        Func<HttpContext, string?>? resolveBaseUrl = null)
     {
         app.MapPost(route, async (HttpContext context) =>
         {
             context.Response.Headers.CacheControl = "no-store";
+            var baseUrl = resolveBaseUrl is null ? options.ApiBaseUrl : resolveBaseUrl(context);
+            if (string.IsNullOrWhiteSpace(baseUrl))
+            {
+                return Results.Json(new { error = "season_disabled" }, statusCode: 503);
+            }
+
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
             try
@@ -208,7 +226,7 @@ internal static class Website
                     return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
                 }
 
-                var target = new Uri(new Uri(options.ApiBaseUrl), apiPath);
+                var target = new Uri(new Uri(baseUrl), apiPath);
                 using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
                 using var response = await clients.CreateClient().PostAsync(target, content, timeout.Token).ConfigureAwait(false);
                 var reply = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
@@ -221,11 +239,21 @@ internal static class Website
         }).RequireRateLimiting("per-visitor");
     }
 
-    private static void MapStripeTestWebhook(WebApplication app, PortalOptions options, IHttpClientFactory clients)
+    private static void MapStripeTestWebhook(
+        WebApplication app,
+        PortalOptions options,
+        IHttpClientFactory clients,
+        Func<HttpContext, string?>? resolveBaseUrl = null)
     {
         app.MapPost("/test-topup/stripe/webhook", async (HttpContext context) =>
         {
             const int MaximumBodyLength = 128 * 1024;
+            var baseUrl = resolveBaseUrl is null ? options.ApiBaseUrl : resolveBaseUrl(context);
+            if (string.IsNullOrWhiteSpace(baseUrl))
+            {
+                return Results.Json(new { error = "season_disabled" }, statusCode: 503);
+            }
+
             var signature = context.Request.Headers["Stripe-Signature"].ToString();
             if (signature.Length is 0 or > 4096 || context.Request.ContentLength > MaximumBodyLength)
             {
@@ -249,7 +277,7 @@ internal static class Website
                     await raw.WriteAsync(chunk.AsMemory(0, read), timeout.Token).ConfigureAwait(false);
                 }
 
-                var target = new Uri(new Uri(options.ApiBaseUrl), "api/website/test-topup/stripe/webhook");
+                var target = new Uri(new Uri(baseUrl), "api/website/test-topup/stripe/webhook");
                 using var request = new HttpRequestMessage(HttpMethod.Post, target) { Content = new ByteArrayContent(raw.ToArray()) };
                 request.Headers.TryAddWithoutValidation("Stripe-Signature", signature);
                 request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");

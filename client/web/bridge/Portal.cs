@@ -1133,9 +1133,15 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
                 str = Points("str"), agi = Points("agi"), vit = Points("vit"), ene = Points("ene"), cmd = Points("cmd"),
             }
             : new { loginName = Field("loginName", 10), password = Field("password", 20) };
+        var apiBase = this.ResolveSeasonApiBase(context, out var disabledError);
+        if (disabledError is not null)
+        {
+            return disabledError;
+        }
+
         try
         {
-            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, $"api/website/resets/{action}", request), context.RequestAborted).ConfigureAwait(false);
+            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, $"api/website/resets/{action}", request, baseUrl: apiBase), context.RequestAborted).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
             if (IsUpstreamKeyRejected(response, text))
             {
@@ -1190,9 +1196,15 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
             },
             _ => new { loginName = Field("loginName", 10), password = Field("password", 20), address },
         };
+        var apiBase = this.ResolveSeasonApiBase(context, out var disabledError);
+        if (disabledError is not null)
+        {
+            return disabledError;
+        }
+
         try
         {
-            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, $"api/website/account-safety/{action}", request), context.RequestAborted).ConfigureAwait(false);
+            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, $"api/website/account-safety/{action}", request, baseUrl: apiBase), context.RequestAborted).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
             if (IsUpstreamKeyRejected(response, text))
             {

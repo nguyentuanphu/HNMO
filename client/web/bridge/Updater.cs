@@ -707,12 +707,12 @@ internal sealed class HnmoUpdater
         object requestBody = hasLicence
             ? new
             {
-                licenceId = ReadLicenceId(licenceText),
+                licenceId = ReadLicenceId(licenceText!),
                 machineId,
                 legacyMachineId,
                 buildStamp = this.ReadBuildStamp(),
                 target,
-                licence = Convert.ToBase64String(Encoding.UTF8.GetBytes(licenceText)),
+                licence = Convert.ToBase64String(Encoding.UTF8.GetBytes(licenceText!)),
             }
             : new
             {
@@ -1726,11 +1726,14 @@ internal static class UpdateApplier
             // S1: never go back under a version that still runs. One that answers now is confirmed; one that doesn't yet ends this start.
             if (IsHnmoRunning(root, folder, out var plan))
             {
-                if (marker.Started && !marker.FilesBack && plan is not null && HnmoUpdater.ReadVersion(root) == marker.ToVersion
-                    && IsHealthyAsync(plan.WebPort, plan.AdminPort).GetAwaiter().GetResult()
-                    && TryConfirm(root, folder, $"HNMO {marker.ToVersion} was found running and answering: the update is confirmed, nothing goes back."))
+                if (marker.Started && !marker.FilesBack && plan is not null && HnmoUpdater.ReadVersion(root) == marker.ToVersion)
                 {
-                    continue;
+                    var (extraTcpPorts, extraAdminPorts) = ResolveExtraHostPorts(Path.Combine(root, "save"), plan.AdminPort, plan);
+                    if (IsHealthyAsync(plan.WebPort, plan.AdminPort, extraAdminPorts, extraTcpPorts).GetAwaiter().GetResult()
+                        && TryConfirm(root, folder, $"HNMO {marker.ToVersion} was found running and answering: the update is confirmed, nothing goes back."))
+                    {
+                        continue;
+                    }
                 }
 
                 return (PendingKind.NewVersionRunning, folder, marker);
@@ -1826,9 +1829,11 @@ internal static class UpdateApplier
                 ?? throw new InvalidDataException("The update plan can't be read.");
             var marker = ReadVerifyMarker(updateFolder) ?? throw new InvalidDataException("The update's marker can't be read.");
             attempt = marker.RollBackAttempts;
+            var (extraTcpPorts, extraAdminPorts) = ResolveExtraHostPorts(saveDir, plan.AdminPort, plan);
+            var allPorts = new[] { plan.WebPort, plan.AdminPort }.Concat(extraAdminPorts).Concat(extraTcpPorts).Where(p => p > 0).Distinct().ToArray();
             await WaitForExitAsync(waitForProcess).ConfigureAwait(false);
             await WaitForTrayToEndAsync(root).ConfigureAwait(false);
-            await WaitForPortsFreeAsync(plan.WebPort, plan.AdminPort).ConfigureAwait(false);
+            await WaitForPortsFreeAsync(allPorts).ConfigureAwait(false);
             if (!marker.FilesBack)
             {
                 var count = RollBackFiles(root, updateFolder);
@@ -1881,8 +1886,10 @@ internal static class UpdateApplier
             ?? throw new InvalidDataException("The update plan can't be read.");
         var saveDir = Path.Combine(plan.Root, "save");
         AppendUpdateLog(saveDir, $"Update {plan.FromVersion} → {plan.ToVersion}: another installer holds save/updates/runner/{RunnerLockFileName}, so nothing was installed; HNMO {plan.FromVersion} starts again.");
+        var (extraTcpPorts, extraAdminPorts) = ResolveExtraHostPorts(saveDir, plan.AdminPort, plan);
+        var allPorts = new[] { plan.WebPort, plan.AdminPort }.Concat(extraAdminPorts).Concat(extraTcpPorts).Where(p => p > 0).Distinct().ToArray();
         await WaitForExitAsync(waitForProcess).ConfigureAwait(false);
-        await WaitForPortsFreeAsync(plan.WebPort, plan.AdminPort).ConfigureAwait(false);
+        await WaitForPortsFreeAsync(allPorts).ConfigureAwait(false);
         await WaitForTrayToEndAsync(plan.Root).ConfigureAwait(false);
         StartHnmo(plan.Root);
         WriteResult(saveDir, "failed", $"The update to {plan.ToVersion} wasn't installed: another installer was running. HNMO {plan.FromVersion} runs as before; try again in a minute.");

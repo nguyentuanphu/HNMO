@@ -105,5 +105,111 @@ internal sealed class AccountGuessGuard(TimeProvider clock)
         }
     }
 
+    internal static async Task InvokeWithBodyLimitAsync(
+        HttpContext context,
+        Func<Task> next,
+        ILogger? logger = null,
+        AccountGuessGuard? guard = null)
+    {
+        var path = context.Request.Path.Value ?? string.Empty;
+        var isPortalOrWebsite = path.StartsWith("/portal/", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/website/", StringComparison.OrdinalIgnoreCase);
+        var isStripeWebhook = path.Equals("/test-topup/stripe/webhook", StringComparison.OrdinalIgnoreCase);
+        if (!HttpMethods.IsPost(context.Request.Method) || (!isPortalOrWebsite && !isStripeWebhook))
+        {
+            await next().ConfigureAwait(false);
+            return;
+        }
+
+        var maxBytes = WebsiteSessions.MaxBodyLengthFor(context.Request.Path);
+        if (context.Request.ContentLength > maxBytes)
+        {
+            context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+            return;
+        }
+
+        var originalBody = context.Request.Body;
+        var originalLength = context.Request.ContentLength;
+        using var bounded = await WebsiteSessions.ReadBoundedBodyAsync(context.Request, maxBytes, context.RequestAborted).ConfigureAwait(false);
+        if (bounded is null)
+        {
+            context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+            return;
+        }
+
+        context.Request.Body = bounded;
+        context.Request.ContentLength = bounded.Length;
+        try
+        {
+            string? login = null;
+            if (isPortalOrWebsite
+                && bounded.Length <= 65_536
+                && context.Request.ContentType?.Contains("json", StringComparison.OrdinalIgnoreCase) == true)
+            {
+                try
+                {
+                    using var document = await System.Text.Json.JsonDocument.ParseAsync(bounded, cancellationToken: context.RequestAborted).ConfigureAwait(false);
+                    if (document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object)
+                    {
+                        foreach (var prop in document.RootElement.EnumerateObject())
+                        {
+                            if (prop.Name.Equals("loginName", StringComparison.OrdinalIgnoreCase)
+                                && prop.Value.ValueKind == System.Text.Json.JsonValueKind.String)
+                            {
+                                login = prop.Value.GetString();
+                                break;
+                            }
+                        }
+                    }
+                }
+                catch (System.Text.Json.JsonException)
+                {
+                    // Not ours to judge: the endpoint answers it.
+                }
+
+                bounded.Position = 0;
+            }
+
+            if (string.IsNullOrWhiteSpace(login))
+            {
+                await next().ConfigureAwait(false);
+                return;
+            }
+
+            var activeGuard = guard ?? Shared;
+            if (activeGuard.IsLocked(login))
+            {
+                context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                await context.Response.WriteAsJsonAsync(
+                    new
+                    {
+                        error = "locked",
+                        message = "Too many wrong passwords for this account. Try again in 15 minutes.",
+                        messageVi = "Nhập sai mật khẩu quá nhiều lần. Hãy thử lại sau 15 phút.",
+                    },
+                    context.RequestAborted).ConfigureAwait(false);
+                return;
+            }
+
+            await next().ConfigureAwait(false);
+            if (context.Response.StatusCode == StatusCodes.Status401Unauthorized)
+            {
+                if (activeGuard.RecordFailure(login))
+                {
+                    logger?.LogWarning("Website requests for an account are locked for 15 minutes after too many wrong passwords.");
+                }
+            }
+            else if (context.Response.StatusCode is >= 200 and < 300)
+            {
+                activeGuard.RecordSuccess(login);
+            }
+        }
+        finally
+        {
+            context.Request.Body = originalBody;
+            context.Request.ContentLength = originalLength;
+        }
+    }
+
     private sealed record Entry(DateTimeOffset WindowStart, int Failures, DateTimeOffset LockedUntil);
 }

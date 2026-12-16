@@ -399,4 +399,182 @@ public class ShieldAndBridgeHardeningTests
             }
         }
     }
+
+    [Test]
+    public async Task OversizedPortalLoginTicketReturns413BeforeAccountGuessGuardRunsAsync()
+    {
+        var guard = new AccountGuessGuard(TimeProvider.System);
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseKestrel();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var app = builder.Build();
+        app.Use((ctx, next) => AccountGuessGuard.InvokeWithBodyLimitAsync(ctx, next, app.Logger, guard));
+        app.MapPost("/portal/login-ticket", () => Results.Unauthorized());
+        await app.StartAsync();
+
+        var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+        using var client = new HttpClient { BaseAddress = new Uri(address) };
+
+        // 70 KB unauthenticated JSON body with Content-Length -> must fail with 413 (not reach endpoint or bypass guard).
+        var padded = new string('x', 70_000);
+        var payload = $"{{\"loginName\":\"attacker1\",\"password\":\"wrong\",\"pad\":\"{padded}\"}}";
+        using (var content = new StringContent(payload, Encoding.UTF8, "application/json"))
+        {
+            using var resp = await client.PostAsync("/portal/login-ticket", content);
+            Assert.That((int)resp.StatusCode, Is.EqualTo(413));
+        }
+
+        // Same 70 KB payload sent chunked (Transfer-Encoding: chunked, ContentLength == null) -> still 413!
+        using (var chunkedContent = new PushStreamContentCompat(payload))
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, "/portal/login-ticket") { Content = chunkedContent };
+            req.Headers.TransferEncodingChunked = true;
+            using var resp = await client.SendAsync(req);
+            Assert.That((int)resp.StatusCode, Is.EqualTo(413));
+        }
+
+        // Normal <=64 KB unauthenticated POST reaches AccountGuessGuard and locks after 10 failures.
+        for (var i = 0; i < AccountGuessGuard.MaximumFailures; i++)
+        {
+            using var okSized = new StringContent("{\"loginName\":\"victim42\",\"password\":\"bad\"}", Encoding.UTF8, "application/json");
+            using var resp = await client.PostAsync("/portal/login-ticket", okSized);
+            Assert.That((int)resp.StatusCode, Is.EqualTo(401));
+        }
+
+        using var lockedReq = new StringContent("{\"loginName\":\"victim42\",\"password\":\"bad\"}", Encoding.UTF8, "application/json");
+        using var lockedResp = await client.PostAsync("/portal/login-ticket", lockedReq);
+        Assert.That((int)lockedResp.StatusCode, Is.EqualTo(429));
+    }
+
+    [Test]
+    public async Task PortalAndWebsitePostEndpointsRouteBySeasonAndRejectDisabledS9Async()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "hnmo-season-post-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRoot);
+        var keyFile = Path.Combine(tempRoot, "api.key");
+        File.WriteAllText(keyFile, "test-api-key");
+
+        var handler = new RecordingUpstreamHandler();
+        string? s9Url = "http://s9.local:55091/";
+        string? arenaUrl = "http://arena.local:55092/";
+
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseKestrel();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddRateLimiter(options =>
+            options.AddPolicy("per-visitor", _ => System.Threading.RateLimiting.RateLimitPartition.GetNoLimiter("test")));
+        builder.Services.AddSingleton<IHttpClientFactory>(new SingleHandlerClientFactory(handler));
+        await using var app = builder.Build();
+        app.UseRateLimiter();
+
+        var portalOptions = new PortalOptions
+        {
+            ApiBaseUrl = "http://s6.local:55090/",
+            ApiKeyFile = keyFile,
+            SeasonNineApiBaseUrl = () => s9Url,
+            ArenaApiBaseUrl = () => arenaUrl,
+        };
+        var portal = new Portal(portalOptions, tempRoot, new HttpClient(handler), NullLogger<Portal>.Instance);
+        Website.Map(app, portalOptions, app.Services.GetRequiredService<IHttpClientFactory>(), () => s9Url, () => arenaUrl);
+        Portal.Map(app, portal);
+
+        await app.StartAsync();
+        try
+        {
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+            using var client = new HttpClient { BaseAddress = new Uri(address) };
+
+            await AssertSeasonTargetAsync(client, handler, "/portal/resets/account?season=s9", "{\"loginName\":\"a\",\"password\":\"b\"}", "http://s9.local:55091/api/website/resets/account");
+            await AssertSeasonTargetAsync(client, handler, "/portal/safety/account?season=s9", "{\"loginName\":\"a\",\"password\":\"b\"}", "http://s9.local:55091/api/website/account-safety/account");
+            await AssertSeasonTargetAsync(client, handler, "/website/build-calculator?season=s9", "{\"level\":400}", "http://s9.local:55091/api/website/build-calculator");
+            await AssertSeasonTargetAsync(client, handler, "/website/escrow/direct/webhook/c1?season=s9", "{\"event\":\"paid\"}", "http://s9.local:55091/api/website/escrow/direct/webhook/c1");
+            await AssertSeasonTargetAsync(client, handler, "/website/event-alerts/subscribe?season=s9", "{\"token\":\"t\"}", "http://s9.local:55091/api/website/event-alerts/subscribe");
+            await AssertSeasonTargetAsync(client, handler, "/website/event-alerts/unsubscribe?season=s9", "{\"token\":\"t\"}", "http://s9.local:55091/api/website/event-alerts/unsubscribe");
+
+            using (var stripeReq = new HttpRequestMessage(HttpMethod.Post, "/test-topup/stripe/webhook?season=s9")
+            {
+                Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+            })
+            {
+                stripeReq.Headers.TryAddWithoutValidation("Stripe-Signature", "t=1,v1=abc");
+                using var stripeResp = await client.SendAsync(stripeReq);
+                Assert.That((int)stripeResp.StatusCode, Is.EqualTo(200));
+                Assert.That(handler.LastRequestUri, Is.EqualTo("http://s9.local:55091/api/website/test-topup/stripe/webhook"));
+            }
+
+            // Disable S9 and verify fail-closed 503 across all S9 POST endpoints.
+            s9Url = null;
+            foreach (var route in new[]
+            {
+                "/portal/resets/account?season=s9",
+                "/portal/safety/account?season=s9",
+                "/website/build-calculator?season=s9",
+                "/website/escrow/direct/webhook/c1?season=s9",
+                "/website/event-alerts/subscribe?season=s9",
+                "/website/event-alerts/unsubscribe?season=s9",
+                "/test-topup/stripe/webhook?season=s9",
+            })
+            {
+                using var content = new StringContent("{\"loginName\":\"a\",\"password\":\"b\"}", Encoding.UTF8, "application/json");
+                using var resp = await client.PostAsync(route, content);
+                Assert.That((int)resp.StatusCode, Is.EqualTo(503), $"Disabled S9 must return 503 for {route}");
+            }
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    private static async Task AssertSeasonTargetAsync(
+        HttpClient client,
+        RecordingUpstreamHandler handler,
+        string path,
+        string json,
+        string expectedUpstream)
+    {
+        using var content = new StringContent(json, Encoding.UTF8, "application/json");
+        using var resp = await client.PostAsync(path, content);
+        Assert.That((int)resp.StatusCode, Is.EqualTo(200), $"POST {path}");
+        Assert.That(handler.LastRequestUri, Is.EqualTo(expectedUpstream), $"POST {path}");
+    }
+
+    private sealed class PushStreamContentCompat(string text) : HttpContent
+    {
+        private readonly byte[] _bytes = Encoding.UTF8.GetBytes(text);
+
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+        {
+            for (var offset = 0; offset < this._bytes.Length; offset += 4096)
+            {
+                var len = Math.Min(4096, this._bytes.Length - offset);
+                await stream.WriteAsync(this._bytes.AsMemory(offset, len)).ConfigureAwait(false);
+            }
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
+    }
+
+    private sealed class RecordingUpstreamHandler : HttpMessageHandler
+    {
+        public string? LastRequestUri { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            this.LastRequestUri = request.RequestUri?.AbsoluteUri;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"ok\":true}", Encoding.UTF8, "application/json"),
+            });
+        }
+    }
+
+    private sealed class SingleHandlerClientFactory(HttpMessageHandler handler) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+    }
 }

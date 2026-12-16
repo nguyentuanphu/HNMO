@@ -31,6 +31,7 @@ internal static class ClientUpdateService
     public static string UpdateRoot(string saveDir) => Path.Combine(saveDir, "client-update");
     public static string FilesRoot(string saveDir) => Path.Combine(UpdateRoot(saveDir), "files");
     public static string ManifestPath(string saveDir) => Path.Combine(UpdateRoot(saveDir), "manifest.json");
+    public static string ManifestSigPath(string saveDir) => Path.Combine(UpdateRoot(saveDir), "manifest.json.sig");
 
     public static Manifest? ReadManifest(string saveDir)
     {

@@ -1404,6 +1404,14 @@ internal static class ControlEndpoints
             return manifest is null ? Results.NotFound() : Results.Ok(manifest);
         });
 
+        app.MapGet("/api/client-update/manifest.json.sig", () =>
+        {
+            var sigPath = HNMO.Web.ClientUpdateService.ManifestSigPath(saveDir);
+            return File.Exists(sigPath)
+                ? Results.File(sigPath, "application/octet-stream")
+                : Results.NotFound();
+        });
+
         app.MapGet("/api/client-update/files/{**path}", (string? path) =>
         {
             var resolved = HNMO.Web.ClientUpdateService.TryResolveFile(saveDir, path);
@@ -1433,11 +1441,21 @@ internal static class ControlEndpoints
             });
         });
 
-        app.MapPost("/api/control/client-update/publish", (HttpContext ctx, ControlClientUpdatePublishRequest req) =>
+        app.MapPost("/api/control/client-update/publish", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
             {
                 return Forbidden();
+            }
+
+            ControlClientUpdatePublishRequest? req;
+            try
+            {
+                req = await ctx.Request.ReadFromJsonAsync<ControlClientUpdatePublishRequest>(ctx.RequestAborted).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+            {
+                return Results.BadRequest(new { error = "Invalid request body." });
             }
 
             if (req is null || string.IsNullOrWhiteSpace(req.Version))
@@ -1469,11 +1487,26 @@ internal static class ControlEndpoints
             return Results.Ok(tunnel.GetStatus());
         });
 
-        app.MapPost("/api/control/tunnel/start", async (HttpContext ctx, CloudflaredStartRequest body) =>
+        app.MapPost("/api/control/tunnel/start", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
             {
                 return Forbidden();
+            }
+
+            CloudflaredStartRequest? body;
+            try
+            {
+                body = await ctx.Request.ReadFromJsonAsync<CloudflaredStartRequest>(ctx.RequestAborted).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+            {
+                return Results.BadRequest(new { error = "Invalid request body." });
+            }
+
+            if (body is null)
+            {
+                return Results.BadRequest(new { error = "Invalid request body." });
             }
 
             var (ok, statusCode, error, status) = await tunnel

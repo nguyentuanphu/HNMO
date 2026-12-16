@@ -95,13 +95,15 @@ internal sealed class VisitorLimits(VisitorLimitOptions options)
 /// <summary>Allows <c>rate</c> events per second on average, with bursts up to <c>burst</c>.</summary>
 internal sealed class TokenBucket(double rate, double burst)
 {
+    private readonly double _rate = rate;
+    private readonly double _burst = burst;
     private double _tokens = burst;
     private long _last = Environment.TickCount64;
 
     public bool TryTake()
     {
         var now = Environment.TickCount64;
-        this._tokens = Math.Min(burst, this._tokens + ((now - this._last) / 1000.0 * rate));
+        this._tokens = Math.Min(this._burst, this._tokens + ((now - this._last) / 1000.0 * this._rate));
         this._last = now;
         if (this._tokens < 1)
         {
