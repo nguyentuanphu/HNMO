@@ -111,7 +111,9 @@ mu_add_test(
         ${CMAKE_SOURCE_DIR}/src/source/Render/PostProcessing/BloomSource.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Render/PostProcessing/ColorGradingTable.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Render/PostProcessing/SceneBoundary.cpp
-    LINK_LIBS SDL3::SDL3
+    LINK_LIBS
+        SDL3::SDL3
+        mu_test_season_data
 )
 
 mu_add_test(
