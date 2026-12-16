@@ -10,6 +10,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Character;
+using HNMO.GameLogic.Views.NPC;
 using HNMO.GameLogic.Views.World;
 using HNMO.Interfaces;
 using HNMO.PlugIns;
@@ -39,7 +40,9 @@ public sealed class RecordingViewPlugInContainer :
     IObjectsOutOfScopePlugIn,
     IObjectMovedPlugIn,
     IShowMessagePlugIn,
-    IShowSkillAnimationPlugIn
+    IShowSkillAnimationPlugIn,
+    IOpenNpcWindowPlugIn,
+    INpcDialogClosedPlugIn
 {
     /// <summary>
     /// The attributes whose changes are recorded as <c>stat</c> events. The engine pushes an update
@@ -266,6 +269,20 @@ public sealed class RecordingViewPlugInContainer :
     public ValueTask ShowNovaStartAsync(IAttacker attacker)
     {
         this.Log.Append("nova_start", new ActorEventField("attacker", ActorObjects.GetName(attacker)));
+        return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public ValueTask OpenNpcWindowAsync(NpcWindow window)
+    {
+        this.Log.Append("npc_window", new ActorEventField("window", window.ToString()));
+        return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public ValueTask DialogClosedAsync(MonsterDefinition npc)
+    {
+        this.Log.Append("npc_closed", new ActorEventField("npc", npc.Designation.ToString() ?? string.Empty));
         return ValueTask.CompletedTask;
     }
 

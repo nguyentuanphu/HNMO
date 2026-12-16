@@ -9,6 +9,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using HNMO.AttributeSystem;
+using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
@@ -42,6 +43,12 @@ public sealed partial class MuunCompanion
 
     /// <summary>The item group of the Muuns, the stone and the converter.</summary>
     internal const byte MuunGroup = 13;
+
+    /// <summary>Default cooldown between periodic Muun attack skill casts when <see cref="SeasonNineSystemsCatalog.MuunSpec.SkillDelayMs"/> is unset.</summary>
+    internal const int DefaultAttackSkillDelayMs = 10_000;
+
+    /// <summary>Maximum tile distance for periodic Muun attack skills (options 50 and 53).</summary>
+    internal const int AttackSkillRange = 7;
 
     private const int DefaultLevelUpCost = 10;
 
@@ -507,6 +514,73 @@ public sealed partial class MuunCompanion
         }
     }
 
+    /// <summary>
+    /// Triggers the active Muun's periodic attack skill (option type 50 all-target or 53 non-PvP) when its
+    /// <see cref="SeasonNineSystemsCatalog.MuunSpec.SkillDelayMs"/> cooldown (default 10 000 ms) has elapsed and
+    /// a valid target is in range.
+    /// </summary>
+    /// <param name="player">The owning player.</param>
+    /// <param name="preferredTarget">Optional explicit target (disallowed PvP targets are not substituted with fallback monsters).</param>
+    /// <returns><c>true</c> when an attack skill cast landed.</returns>
+    public async ValueTask<bool> TryPerformAttackSkillAsync(Player player, IAttackable? preferredTarget = null)
+    {
+        if (!this.IsOn
+            || !player.IsAlive
+            || player.CurrentMap is not { } map
+            || player.PlayerState.CurrentState != PlayerState.EnteredWorld
+            || player.IsAtSafezone())
+        {
+            return false;
+        }
+
+        if (this.ActiveMuun(player, this.LoadState(player)) is not { } muun
+            || this.FindOption(muun.Spec.OptionIndex) is not { } option
+            || !IsAttackSkillOption(option.OptionType))
+        {
+            return false;
+        }
+
+        var bonus = this.BonusOf(player, muun);
+        if (bonus <= 0)
+        {
+            return false;
+        }
+
+        var delayMs = muun.Spec.SkillDelayMs > 0 ? muun.Spec.SkillDelayMs : DefaultAttackSkillDelayMs;
+        var nowUtc = this.UtcNow();
+        var applied = this._applied.GetOrCreateValue(player);
+        lock (this._gate)
+        {
+            if (applied.LastAttackSkillUtc is { } lastUtc
+                && (nowUtc - lastUtc) < TimeSpan.FromMilliseconds(delayMs))
+            {
+                return false;
+            }
+        }
+
+        var target = ResolveAttackSkillTarget(player, map, option.OptionType, preferredTarget);
+        if (target is null)
+        {
+            return false;
+        }
+
+        lock (this._gate)
+        {
+            if (applied.LastAttackSkillUtc is { } lastUtc
+                && (nowUtc - lastUtc) < TimeSpan.FromMilliseconds(delayMs))
+            {
+                return false;
+            }
+
+            applied.LastAttackSkillUtc = nowUtc;
+        }
+
+        var skillEntry = CreateAttackSkillEntry(player, bonus);
+        var damageFactor = Math.Max(0.5, bonus / 8.0);
+        var hitInfo = await target.AttackByAsync(player, skillEntry, isCombo: false, damageFactor: damageFactor).ConfigureAwait(false);
+        return hitInfo is not null;
+    }
+
     /// <summary>Sends the Muun state to the player.</summary>
     /// <param name="player">The player.</param>
     /// <param name="requested">Whether the player asked for it.</param>
@@ -561,7 +635,7 @@ public sealed partial class MuunCompanion
                     : option.Name.Replace("%d", shown.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal),
                 bonusVi = string.IsNullOrEmpty(option.Name) ? string.Empty : DescribeOptionVi(option.OptionType, shown),
                 bonus = shown,
-                applies = conditionMet && bonus > 0 && StatOf(option.OptionType) is not null,
+                applies = conditionMet && bonus > 0 && (StatOf(option.OptionType) is not null || IsAttackSkillOption(option.OptionType)),
                 conditionEn,
                 conditionVi,
                 canEvolve = !IsEvolved(muun.Spec) && muun.Item.Level >= maximum,
@@ -748,6 +822,76 @@ public sealed partial class MuunCompanion
         return sb.ToString();
     }
 
+    private static IAttackable? ResolveAttackSkillTarget(Player owner, GameMap map, int optionType, IAttackable? preferredTarget)
+    {
+        if (preferredTarget is not null)
+        {
+            return CanAttackSkillTarget(owner, optionType, preferredTarget) ? preferredTarget : null;
+        }
+
+        if (owner.LastAttackedTarget.TryGetTarget(out var lastTarget)
+            && CanAttackSkillTarget(owner, optionType, lastTarget))
+        {
+            return lastTarget;
+        }
+
+        return map.GetAttackablesInRange(owner.Position, AttackSkillRange)
+            .OfType<NPC.Monster>()
+            .Where(m => CanAttackSkillTarget(owner, optionType, m))
+            .OrderBy(m => m.Position.EuclideanDistanceTo(owner.Position))
+            .FirstOrDefault();
+    }
+
+    private static bool CanAttackSkillTarget(Player owner, int optionType, IAttackable? candidate)
+    {
+        if (candidate is null
+            || !candidate.IsAlive
+            || ReferenceEquals(candidate, owner)
+            || !ReferenceEquals(candidate.CurrentMap, owner.CurrentMap)
+            || candidate.IsAtSafezone()
+            || !candidate.IsInRange(owner.Position, AttackSkillRange)
+            || candidate is NPC.Monster { Definition.ObjectKind: NpcObjectKind.Guard })
+        {
+            return false;
+        }
+
+        if (candidate is Player targetPlayer)
+        {
+            if (IsPvmOnlyOption(optionType))
+            {
+                return false;
+            }
+
+            if (owner.Party?.PartyList.Contains(targetPlayer) is true
+                || !targetPlayer.MayBeHitBy(owner))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static SkillEntry CreateAttackSkillEntry(Player owner, int bonus)
+    {
+        var wizDmg = owner.Attributes?[Stats.MaximumWizBaseDmg] ?? 0f;
+        var curseDmg = owner.Attributes?[Stats.MaximumCurseBaseDmg] ?? 0f;
+        var physDmg = owner.Attributes?[Stats.MaximumPhysBaseDmg] ?? 0f;
+        var damageType = wizDmg > physDmg && wizDmg >= curseDmg
+            ? DamageType.Wizardry
+            : curseDmg > physDmg
+                ? DamageType.Curse
+                : DamageType.Physical;
+        return new SkillEntry
+        {
+            Skill = new Persistence.BasicModel.Skill
+            {
+                DamageType = damageType,
+                AttackDamage = bonus,
+            },
+        };
+    }
+
     private (Item Item, SeasonNineSystemsCatalog.MuunSpec Spec)? BagMuun(Player player, byte slot)
     {
         if (!IsBagSlot(slot) || player.Inventory?.GetItem(slot) is not { Definition: { } definition } item
@@ -923,5 +1067,7 @@ public sealed partial class MuunCompanion
         public ConstantElement? Element { get; set; }
 
         public float Value { get; set; }
+
+        public DateTime? LastAttackSkillUtc { get; set; }
     }
 }

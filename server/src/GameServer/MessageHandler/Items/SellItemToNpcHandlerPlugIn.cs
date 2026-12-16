@@ -18,6 +18,8 @@ using HNMO.PlugIns;
 [Guid("8bbf8737-8731-4975-baa8-e14f77451b85")]
 internal class SellItemToNpcHandlerPlugIn : IPacketHandlerPlugIn
 {
+    private static readonly HnmoPacketRateLimiter RateLimiter = new(burst: 10, perSecond: 4.0);
+
     private readonly SellItemToNpcAction _sellAction = new();
 
     /// <inheritdoc/>
@@ -29,6 +31,11 @@ internal class SellItemToNpcHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (!RateLimiter.TryTake(player))
+        {
+            return;
+        }
+
         SellItemToNpcRequest message = packet;
         await this._sellAction.SellItemAsync(player, message.ItemSlot).ConfigureAwait(false);
     }

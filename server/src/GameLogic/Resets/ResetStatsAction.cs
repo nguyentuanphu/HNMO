@@ -8,6 +8,7 @@ using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Login;
+using HNMO.GameLogic.Views.NPC;
 
 /// <summary>
 /// Action to reset a character's stats back to base values and refund the invested points.
@@ -15,15 +16,18 @@ using HNMO.GameLogic.Views.Login;
 public class ResetStatsAction
 {
     private readonly Player _player;
+    private readonly NonPlayerCharacter? _npc;
     private readonly LogoutAction _logoutAction = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ResetStatsAction"/> class.
     /// </summary>
     /// <param name="player">Player to reset stats for.</param>
-    public ResetStatsAction(Player player)
+    /// <param name="npc">Optional NPC through which the stat reset was requested.</param>
+    public ResetStatsAction(Player player, NonPlayerCharacter? npc = null)
     {
         this._player = player;
+        this._npc = npc;
     }
 
     /// <summary>
@@ -38,7 +42,11 @@ public class ResetStatsAction
             return;
         }
 
-        if (this._player.PlayerState.CurrentState != PlayerState.EnteredWorld)
+        var validState = this._npc is null
+            ? this._player.PlayerState.CurrentState == PlayerState.EnteredWorld
+            : this._player.PlayerState.CurrentState == PlayerState.NpcDialogOpened
+              && ReferenceEquals(this._player.OpenedNpc, this._npc);
+        if (!validState)
         {
             await this.ShowMessageAsync(nameof(PlayerMessage.CantResetStatsWithOpenedWindows)).ConfigureAwait(false);
             return;
@@ -78,15 +86,33 @@ public class ResetStatsAction
 
         if (configuration.MoveHome)
         {
+            if (this._npc is not null)
+            {
+                this._player.OpenedNpc = null;
+            }
+
             await this.MoveHomeAsync().ConfigureAwait(false);
         }
 
         if (configuration.LogOut)
         {
+            if (this._npc is not null)
+            {
+                this._player.OpenedNpc = null;
+            }
+
             await this._logoutAction.LogoutAsync(this._player, LogoutType.BackToCharacterSelection).ConfigureAwait(false);
         }
         else
         {
+            if (this._npc is not null
+                && ReferenceEquals(this._player.OpenedNpc, this._npc)
+                && await this._player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false))
+            {
+                this._player.OpenedNpc = null;
+                await this._player.InvokeViewPlugInAsync<INpcDialogClosedPlugIn>(p => p.DialogClosedAsync(this._npc.Definition)).ConfigureAwait(false);
+            }
+
             await this.UpdateClientStatsAsync().ConfigureAwait(false);
         }
     }

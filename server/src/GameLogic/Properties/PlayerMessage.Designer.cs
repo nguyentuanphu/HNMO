@@ -3218,6 +3218,15 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Cannot reset stats while items are equipped. Please unequip all items first..
+        /// </summary>
+        public static string CantResetStatsWithEquippedItems {
+            get {
+                return ResourceManager.GetString("CantResetStatsWithEquippedItems", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The /resetstats command is disabled..
         /// </summary>
         public static string StatResetChatCommandDisabled {

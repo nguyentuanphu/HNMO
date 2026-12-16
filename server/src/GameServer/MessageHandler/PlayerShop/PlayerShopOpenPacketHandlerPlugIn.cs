@@ -19,6 +19,8 @@ using HNMO.PlugIns;
 [BelongsToGroup(StoreHandlerGroupPlugIn.GroupKey)]
 internal class PlayerShopOpenPacketHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private static readonly HnmoPacketRateLimiter RateLimiter = new(burst: 6, perSecond: 2.0);
+
     private readonly OpenStoreAction _openStoreAction = new();
 
     /// <inheritdoc/>
@@ -30,6 +32,11 @@ internal class PlayerShopOpenPacketHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (!RateLimiter.TryTake(player))
+        {
+            return;
+        }
+
         PlayerShopOpen message = packet;
         var storeName = message.StoreName;
 

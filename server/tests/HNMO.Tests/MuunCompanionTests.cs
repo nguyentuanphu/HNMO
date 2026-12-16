@@ -6,6 +6,7 @@ namespace HNMO.Tests;
 
 using System.IO;
 using System.Text.Json;
+using HNMO.AttributeSystem;
 using HNMO.DataModel;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
@@ -874,6 +875,112 @@ public class MuunCompanionTests
         }).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Options 50 and 53 report <c>applies = true</c> in <see cref="MuunCompanion.WriteState"/> when their condition
+    /// holds and <c>false</c> when strict conditions fail.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AttackSkillOptionsWriteAppliesCorrectlyAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync().ConfigureAwait(false);
+        var lycan = await AddAsync(player, 243, FirstBagSlot, level: 1).ConfigureAwait(false);
+        var hound = await AddAsync(player, 260, (byte)(FirstBagSlot + 1), level: 1).ConfigureAwait(false);
+
+        await plugIn.Muuns.EquipAsync(player, lycan.ItemSlot).ConfigureAwait(false);
+        using (var activeState = JsonDocument.Parse(plugIn.Muuns.WriteState(player)))
+        {
+            Assert.That(activeState.RootElement.GetProperty("active").GetProperty("applies").GetBoolean(), Is.True);
+        }
+
+        plugIn.Muuns.UtcNow = () => Morning;
+        using (var unmetHourState = JsonDocument.Parse(plugIn.Muuns.WriteState(player)))
+        {
+            Assert.That(unmetHourState.RootElement.GetProperty("active").GetProperty("applies").GetBoolean(), Is.False);
+        }
+
+        // Hound (option 53) requires total level 201..750.
+        plugIn.Muuns.UtcNow = () => Evening;
+        await plugIn.Muuns.EquipAsync(player, hound.ItemSlot).ConfigureAwait(false);
+        player.Attributes![Stats.Level] = 50;
+        using (var lowLevelState = JsonDocument.Parse(plugIn.Muuns.WriteState(player)))
+        {
+            Assert.That(lowLevelState.RootElement.GetProperty("active").GetProperty("applies").GetBoolean(), Is.False);
+        }
+
+        player.Attributes[Stats.Level] = 250;
+        using (var metLevelState = JsonDocument.Parse(plugIn.Muuns.WriteState(player)))
+        {
+            Assert.That(metLevelState.RootElement.GetProperty("active").GetProperty("applies").GetBoolean(), Is.True);
+        }
+    }
+
+    /// <summary>
+    /// Option 50 casts periodic attack skills on both monsters and PvP targets while honoring <c>SkillDelayMs</c> (10 000 ms).
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AttackSkillOption50HitsMonstersAndPlayersWith10sCooldownAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync().ConfigureAwait(false);
+        await player.GameContext.AddPlayerAsync(player).ConfigureAwait(false);
+        var now = Evening;
+        plugIn.Muuns.UtcNow = () => now;
+        PrepareCombatAttacker(player, level: 100);
+
+        var lycan = await AddAsync(player, 243, FirstBagSlot, level: 1).ConfigureAwait(false);
+        await plugIn.Muuns.EquipAsync(player, lycan.ItemSlot).ConfigureAwait(false);
+
+        var monster = await SpawnMonsterAsync(player).ConfigureAwait(false);
+        var rival = await CreateCombatTargetPlayerAsync(player.GameContext, level: 100).ConfigureAwait(false);
+
+        // Periodic tick casts option 50 on the nearby monster.
+        var hpBefore = monster.Health;
+        await plugIn.ExecuteTaskAsync((GameContext)player.GameContext).ConfigureAwait(false);
+        Assert.That(monster.Health, Is.LessThan(hpBefore), "option 50 should hit monster on periodic tick");
+
+        // Cooldown (SkillDelayMs = 10000) blocks a second cast 5s later.
+        now = now.AddSeconds(5);
+        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player, monster).ConfigureAwait(false), Is.False);
+
+        // After 10 000 ms, option 50 also hits a PvP player target.
+        now = now.AddSeconds(5);
+        var rivalHpBefore = rival.Attributes![Stats.CurrentHealth];
+        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player, rival).ConfigureAwait(false), Is.True);
+        Assert.That(rival.Attributes[Stats.CurrentHealth], Is.LessThan(rivalHpBefore), "option 50 allows PvP targets");
+    }
+
+    /// <summary>
+    /// Option 53 (<see cref="MuunCompanion.IsPvmOnlyOption"/>) hits monsters but refuses PvP targets.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AttackSkillOption53HitsMonstersOnlyAndRefusesPvpTargetsAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync().ConfigureAwait(false);
+        await player.GameContext.AddPlayerAsync(player).ConfigureAwait(false);
+        var now = Evening;
+        plugIn.Muuns.UtcNow = () => now;
+        PrepareCombatAttacker(player, level: 250);
+
+        var hound = await AddAsync(player, 260, FirstBagSlot, level: 1).ConfigureAwait(false);
+        await plugIn.Muuns.EquipAsync(player, hound.ItemSlot).ConfigureAwait(false);
+
+        var monster = await SpawnMonsterAsync(player).ConfigureAwait(false);
+        var rival = await CreateCombatTargetPlayerAsync(player.GameContext, level: 250).ConfigureAwait(false);
+
+        var monsterHpBefore = monster.Health;
+        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player, monster).ConfigureAwait(false), Is.True);
+        Assert.That(monster.Health, Is.LessThan(monsterHpBefore), "option 53 hits monsters");
+
+        // Advance past 10 000 ms and point LastAttackedTarget at a PvP player.
+        now = now.AddSeconds(11);
+        player.LastAttackedTarget.SetTarget(rival);
+        var rivalHpBefore = rival.Attributes![Stats.CurrentHealth];
+        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player, rival).ConfigureAwait(false), Is.False, "explicit PvP target is refused for option 53");
+        Assert.That(rival.Attributes[Stats.CurrentHealth], Is.EqualTo(rivalHpBefore));
+    }
+
     private static async Task WithCleanTagsAsync(Func<Task> test)
     {
         HNMO.Interfaces.GiftItemRegistry.ResetForTests();
@@ -915,7 +1022,7 @@ public class MuunCompanionTests
             CustomConfiguration = JsonSerializer.Serialize(new SeasonNineSystemsConfiguration { Enabled = true, MuunExchangeEnabled = exchange, MuunLevelUpEnergyCosts = [levelUpCost, levelUpCost * 2, levelUpCost * 3] }),
         };
         var gameContext = GameContextTestHelper.CreateGameContext([configuration]);
-        foreach (var number in new short[] { MuunCompanion.EvolutionStoneNumber, 212, 213, 214, 215, MuunCompanion.EnergyConverterNumber, MuunCompanion.WizardryStoneNumber, 278, 280, 282 })
+        foreach (var number in new short[] { MuunCompanion.EvolutionStoneNumber, 212, 213, 214, 215, MuunCompanion.EnergyConverterNumber, MuunCompanion.WizardryStoneNumber, 243, 260, 278, 280, 282 })
         {
             gameContext.Configuration.Items.Add(new BasicModel.ItemDefinition { Group = MuunCompanion.MuunGroup, Number = number, Width = 1, Height = 1, Durability = (byte)(number is MuunCompanion.WizardryStoneNumber or MuunCompanion.EvolutionStoneNumber ? 255 : 1) });
         }
@@ -926,5 +1033,53 @@ public class MuunCompanionTests
         plugIn.Muuns.UtcNow = () => Evening;
         var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
         return (plugIn, player);
+    }
+
+    private static void PrepareCombatAttacker(Player player, int level)
+    {
+        player.Attributes![Stats.Level] = level;
+        player.Attributes.AddElement(new SimpleElement(level, AggregateType.AddRaw), Stats.TotalLevel);
+        player.Attributes.AddElement(new SimpleElement(100_000, AggregateType.AddRaw), Stats.AttackRatePvm);
+        player.Attributes.AddElement(new SimpleElement(100_000, AggregateType.AddRaw), Stats.AttackRatePvp);
+        player.Attributes.AddElement(new SimpleElement(500, AggregateType.AddRaw), Stats.MinimumPhysBaseDmg);
+        player.Attributes.AddElement(new SimpleElement(500, AggregateType.AddRaw), Stats.MaximumPhysBaseDmg);
+    }
+
+    private static async Task<Monster> SpawnMonsterAsync(Player nearPlayer)
+    {
+        var map = nearPlayer.CurrentMap!;
+        var def = new BasicModel.MonsterDefinition { Id = Guid.NewGuid(), Number = 2, ObjectKind = NpcObjectKind.Monster, Designation = "Muun Target" };
+        def.Attributes.Add(new BasicModel.MonsterAttribute { AttributeDefinition = Stats.Level, Value = 1 });
+        def.Attributes.Add(new BasicModel.MonsterAttribute { AttributeDefinition = Stats.MaximumHealth, Value = 100_000 });
+        def.Attributes.Add(new BasicModel.MonsterAttribute { AttributeDefinition = Stats.DefenseBase, Value = 0 });
+        def.Attributes.Add(new BasicModel.MonsterAttribute { AttributeDefinition = Stats.DefensePvm, Value = 0 });
+        def.Attributes.Add(new BasicModel.MonsterAttribute { AttributeDefinition = Stats.DefenseRatePvm, Value = 0 });
+        def.Attributes.Add(new BasicModel.MonsterAttribute { AttributeDefinition = Stats.DamageReceiveDecrement, Value = 1 });
+        var spawnArea = new BasicModel.MonsterSpawnArea
+        {
+            MonsterDefinition = def,
+            GameMap = map.Definition,
+            X1 = nearPlayer.Position.X,
+            X2 = nearPlayer.Position.X,
+            Y1 = nearPlayer.Position.Y,
+            Y2 = nearPlayer.Position.Y,
+            Quantity = 1,
+        };
+        var monster = new Monster(spawnArea, def, map, NullDropGenerator.Instance, new Mock<INpcIntelligence>().Object, nearPlayer.GameContext.PlugInManager, nearPlayer.GameContext.PathFinderPool);
+        monster.Initialize();
+        monster.Attributes[Stats.CurrentHealth] = 100_000;
+        await map.AddAsync(monster).ConfigureAwait(false);
+        return monster;
+    }
+
+    private static async Task<Player> CreateCombatTargetPlayerAsync(IGameContext gameContext, int level)
+    {
+        var target = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        target.Attributes![Stats.Level] = level;
+        target.Attributes.AddElement(new SimpleElement(level, AggregateType.AddRaw), Stats.TotalLevel);
+        target.Attributes[Stats.CurrentShield] = 0;
+        target.Attributes.AddElement(new SimpleElement(100_000, AggregateType.AddRaw), Stats.MaximumHealth);
+        target.Attributes[Stats.CurrentHealth] = 100_000;
+        return target;
     }
 }

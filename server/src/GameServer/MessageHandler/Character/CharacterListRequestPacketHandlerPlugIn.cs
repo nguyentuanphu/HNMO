@@ -18,6 +18,8 @@ using HNMO.PlugIns;
 [BelongsToGroup(CharacterGroupHandlerPlugIn.GroupKey)]
 internal class CharacterListRequestPacketHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private static readonly HnmoPacketRateLimiter RateLimiter = new(burst: 6, perSecond: 2.0);
+
     private readonly RequestCharacterListAction _requestCharacterListAction = new();
 
     /// <inheritdoc/>
@@ -29,6 +31,11 @@ internal class CharacterListRequestPacketHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (!RateLimiter.TryTake(player))
+        {
+            return;
+        }
+
         await this._requestCharacterListAction.RequestCharacterListAsync(player).ConfigureAwait(false);
     }
 }
