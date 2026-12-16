@@ -172,12 +172,12 @@ else
                         <div class="row g-2 mb-2">
                             <div class="col-md-7">
                                 <label class="form-label" for="profile-tunnel-url">@L("Tunnel / custom public URL (optional, HTTP/HTTPS)", "URL Tunnel / công khai tùy chỉnh (tùy chọn, HTTP/HTTPS)")</label>
-                                <input id="profile-tunnel-url" class="form-control form-control-sm" type="url" maxlength="200" placeholder="https://play.example.com" @bind="this._tunnelUrl" @bind:event="oninput" />
+                                <input id="profile-tunnel-url" class="form-control form-control-sm" type="url" maxlength="200" placeholder="https://" @bind="this._tunnelUrl" @bind:event="oninput" />
                                 <div class="form-text">@L("Overrides the LAN IP/port link above when players connect through a reverse proxy or HTTPS tunnel.", "Ghi đè liên kết IP/cổng LAN ở trên khi người chơi vào qua reverse proxy hoặc HTTPS tunnel.")</div>
                             </div>
                             <div class="col-md-5">
                                 <label class="form-label" for="profile-directory-label">@L("Public directory region / tag (optional)", "Khu vực / nhãn Danh bạ (tùy chọn)")</label>
-                                <input id="profile-directory-label" class="form-control form-control-sm" maxlength="40" placeholder="VN / SEA / EU" @bind="this._directoryLabel" @bind:event="oninput" />
+                                <input id="profile-directory-label" class="form-control form-control-sm" maxlength="40" placeholder="@L("Region or tag", "Khu vực hoặc nhãn")" @bind="this._directoryLabel" @bind:event="oninput" />
                             </div>
                         </div>
 
