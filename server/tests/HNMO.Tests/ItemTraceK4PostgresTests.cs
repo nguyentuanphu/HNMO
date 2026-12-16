@@ -8,7 +8,10 @@ using System.IO;
 using System.Threading;
 using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.Persistence.AdminAuth;
 using HNMO.Persistence.EntityFramework;
+using HNMO.Persistence.EntityFramework.AdminAuth;
+using HNMO.Web.AdminPanel.Operations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -78,6 +81,100 @@ public class ItemTraceK4PostgresTests
         await conn.OpenAsync().ConfigureAwait(false);
         await using var cmd = new NpgsqlCommand("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'hnmo' AND table_name IN ('item_origin', 'item_trace_event', 'item_trace_meta');", conn);
         Assert.That(Convert.ToInt32(await cmd.ExecuteScalarAsync().ConfigureAwait(false)), Is.EqualTo(3));
+    }
+
+    /// <summary>
+    /// Real PostgreSQL integration test (T1): seeds &gt;100 gift audit rows across multiple admins, currencies,
+    /// delivered vs obligations, and an overflowing row, then verifies <see cref="AdminAuditRepository"/> +
+    /// <see cref="WeeklyAdminGiftSummary.BuildReportAsync"/> preserve totals atomically without currency mixing.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task WeeklyAdminGiftSummaryReadsRealPostgresAuditWithCurrencyIsolationAndOverflowSafetyAsync()
+    {
+        var users = new Mock<IAdminUserRepository>();
+        users.Setup(u => u.EnsureStorageAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var repo = new AdminAuditRepository(users.Object);
+        var now = DateTime.UtcNow;
+
+        for (var i = 0; i < 110; i++)
+        {
+            await repo.AddAsync(new AdminAuditEntry
+            {
+                Id = Guid.NewGuid(),
+                StartedAt = now.AddMinutes(-i - 1),
+                CompletedAt = now.AddMinutes(-i - 1),
+                PrincipalId = "alice-id",
+                PrincipalName = "alice",
+                Frontend = "panel",
+                Operation = GiftAuditContract.PlayersGiveItem,
+                ArgumentsJson = "{\"itemCount\":1}",
+                ResultJson = "{}",
+                Outcome = "Succeeded",
+            }).ConfigureAwait(false);
+        }
+
+        await repo.AddAsync(new AdminAuditEntry
+        {
+            Id = Guid.NewGuid(),
+            StartedAt = now.AddMinutes(-2),
+            CompletedAt = now.AddMinutes(-2),
+            PrincipalId = "bob-id",
+            PrincipalName = "bob",
+            Frontend = "panel",
+            Operation = GiftAuditContract.CashShopGrant,
+            ArgumentsJson = "{\"coinCount\":250,\"coinType\":\"WCoinC\"}",
+            ResultJson = "{}",
+            Outcome = "Succeeded",
+        }).ConfigureAwait(false);
+        await repo.AddAsync(new AdminAuditEntry
+        {
+            Id = Guid.NewGuid(),
+            StartedAt = now.AddMinutes(-3),
+            CompletedAt = now.AddMinutes(-3),
+            PrincipalId = "bob-id",
+            PrincipalName = "bob",
+            Frontend = "panel",
+            Operation = GiftAuditContract.CashShopGrant,
+            ArgumentsJson = "{\"coinCount\":80,\"coinType\":\"GoblinPoints\"}",
+            ResultJson = "{}",
+            Outcome = "Succeeded",
+        }).ConfigureAwait(false);
+        await repo.AddAsync(new AdminAuditEntry
+        {
+            Id = Guid.NewGuid(),
+            StartedAt = now.AddMinutes(-4),
+            CompletedAt = now.AddMinutes(-4),
+            PrincipalId = "bob-id",
+            PrincipalName = "bob",
+            Frontend = "panel",
+            Operation = GiftAuditContract.GiftCodeClaim,
+            ArgumentsJson = $"{{\"zen\":{long.MaxValue}}}",
+            ResultJson = "{}",
+            Outcome = "Succeeded",
+        }).ConfigureAwait(false);
+        await repo.AddAsync(new AdminAuditEntry
+        {
+            Id = Guid.NewGuid(),
+            StartedAt = now.AddMinutes(-5),
+            CompletedAt = now.AddMinutes(-5),
+            PrincipalId = "bob-id",
+            PrincipalName = "bob",
+            Frontend = "panel",
+            Operation = GiftAuditContract.GiftCodeClaim,
+            ArgumentsJson = "{\"itemCount\":10,\"coinCount\":5,\"coinType\":\"WCoinC\",\"zen\":1}",
+            ResultJson = "{}",
+            Outcome = "Succeeded",
+        }).ConfigureAwait(false);
+
+        var report = await WeeklyAdminGiftSummary.BuildReportAsync(repo, now).ConfigureAwait(false);
+
+        Assert.That(report.Status, Is.EqualTo(WeeklyGiftSummaryStatus.Incomplete));
+        var alice = report.Delivered.Single(l => l.AdminName == "alice");
+        Assert.That((alice.Items, alice.ObservedActions, alice.AcceptedActions), Is.EqualTo((110L, 110, 110)));
+        var bob = report.Delivered.Single(l => l.AdminName == "bob");
+        Assert.That((bob.Items, bob.CoinsByType["WCoinC"], bob.CoinsByType["GoblinPoints"], bob.Zen), Is.EqualTo((0L, 250L, 80L, long.MaxValue)));
+        Assert.That((bob.ObservedActions, bob.AcceptedActions, bob.RejectedActions, bob.UnknownAmounts), Is.EqualTo((4, 3, 1, 1)));
     }
 
     /// <summary>
