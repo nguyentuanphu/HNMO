@@ -250,6 +250,7 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
         {
             clients = this._connectedClients.ToList();
         }
+
         foreach (var client in clients)
         {
             try

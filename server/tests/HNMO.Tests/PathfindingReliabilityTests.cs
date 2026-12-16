@@ -20,7 +20,7 @@ using MonsterAttribute = HNMO.Persistence.BasicModel.MonsterAttribute;
 using MonsterDefinition = HNMO.Persistence.BasicModel.MonsterDefinition;
 
 /// <summary>
-/// Fail-first tests for Commit 3 pathfinding and <see cref="Monster.WalkToAsync"/> concurrency fixes.
+/// Fail-first tests for Commit 3 pathfinding and <see cref="Monster.WalkToAsync(Point, Memory{WalkingStep})"/> concurrency fixes.
 /// </summary>
 [TestFixture]
 public class PathfindingReliabilityTests
@@ -148,7 +148,7 @@ public class PathfindingReliabilityTests
     }
 
     /// <summary>
-    /// Verifies that concurrent calls to <see cref="Monster.WalkToAsync"/> do not throw, corrupt position/target
+    /// Verifies that concurrent calls to <see cref="Monster.WalkToAsync(Point, Memory{WalkingStep})"/> do not throw, corrupt position/target
     /// consistency, or strand an active walker after stopping.
     /// </summary>
     /// <returns>The async task.</returns>

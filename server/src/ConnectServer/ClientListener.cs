@@ -164,6 +164,18 @@ internal class ClientListener
     }
 
     /// <summary>
+    /// Returns a thread-safe snapshot of currently connected clients.
+    /// </summary>
+    /// <returns>A snapshot list of connected clients.</returns>
+    internal IReadOnlyList<Client> SnapshotClients()
+    {
+        lock (this._clientListLock)
+        {
+            return this.Clients.ToList();
+        }
+    }
+
+    /// <summary>
     /// Starts the listener of HNMO's web bridge (see <see cref="ProxyHeader"/>), if there is one: its connections
     /// carry the browser's address in a required "PROXY" line. A failed bind is tried again (<see cref="BridgeListenerHost"/>).
     /// </summary>
@@ -217,14 +229,6 @@ internal class ClientListener
                 e.Cancel = true;
                 break;
             }
-        }
-    }
-
-    internal IReadOnlyList<Client> SnapshotClients()
-    {
-        lock (this._clientListLock)
-        {
-            return this.Clients.ToList();
         }
     }
 

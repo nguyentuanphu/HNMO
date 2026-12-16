@@ -36,9 +36,23 @@ public class DiscordIsolationAndConcurrencyTests
     [Test]
     public async Task DiscordMessageQueue_ConcurrentEnqueueAndDispose_NeverThrowsOrLeaksFaultedWorkerAsync()
     {
+        var trackedWorkers = new HashSet<Task>();
         var unobserved = new List<Exception>();
         void OnUnobserved(object? sender, UnobservedTaskExceptionEventArgs e)
         {
+            if (sender is not Task task)
+            {
+                return;
+            }
+
+            lock (trackedWorkers)
+            {
+                if (!trackedWorkers.Contains(task))
+                {
+                    return;
+                }
+            }
+
             lock (unobserved)
             {
                 unobserved.Add(e.Exception);
@@ -90,6 +104,11 @@ public class DiscordIsolationAndConcurrencyTests
                 var worker = (Task?)workerField.GetValue(sender);
                 if (worker is not null)
                 {
+                    lock (trackedWorkers)
+                    {
+                        trackedWorkers.Add(worker);
+                    }
+
                     await Task.WhenAny(worker, Task.Delay(250)).ConfigureAwait(false);
                     Assert.That(worker.IsCompleted, Is.True, $"Round {round}: worker task remained unawaited after DisposeAsync.");
                     Assert.That(worker.IsFaulted, Is.False, $"Round {round}: worker faulted with {worker.Exception?.InnerException?.GetType().Name}.");

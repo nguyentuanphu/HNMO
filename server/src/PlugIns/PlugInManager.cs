@@ -96,6 +96,11 @@ public class PlugInManager
     public ReferenceHandler? CustomConfigReferenceHandler { get; }
 
     /// <summary>
+    /// Gets the logger for generated plugin proxies.
+    /// </summary>
+    internal ILogger Logger => this._logger;
+
+    /// <summary>
     /// Discovers the plugin types of the specified assembly, which are the classes marked with the <see cref="PlugInAttribute"/>.
     /// </summary>
     /// <remarks>
@@ -256,8 +261,6 @@ public class PlugInManager
             }
         }
     }
-
-    internal ILogger Logger => this._logger;
 
     /// <summary>
     /// Gets the plugin point which implements <typeparamref name="TPlugIn"/>.

@@ -240,17 +240,6 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// Registers the container hosted services exactly once.
-    /// </summary>
-    internal static IServiceCollection RegisterHostedServerContainers(IServiceCollection services)
-    {
-        return services
-            .AddHostedService<ChatServerContainer>()
-            .AddHostedService(provider => provider.GetRequiredService<GameServerContainer>())
-            .AddHostedService(provider => provider.GetRequiredService<ConnectServerContainer>());
-    }
-
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
@@ -1581,6 +1570,19 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         {
             logger?.Warning(ex, "Could not write test account cleanup entries to AdminAuditEntry.");
         }
+    }
+
+    /// <summary>
+    /// Registers the container hosted services exactly once.
+    /// </summary>
+    /// <param name="services">The service collection.</param>
+    /// <returns>The updated service collection.</returns>
+    internal static IServiceCollection RegisterHostedServerContainers(IServiceCollection services)
+    {
+        return services
+            .AddHostedService<ChatServerContainer>()
+            .AddHostedService(provider => provider.GetRequiredService<GameServerContainer>())
+            .AddHostedService(provider => provider.GetRequiredService<ConnectServerContainer>());
     }
 
     private static async Task<IReadOnlySet<string>?> LoadHostAdminLoginNamesAsync()
