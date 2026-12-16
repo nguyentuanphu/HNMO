@@ -233,11 +233,46 @@ public class MoneyAuditEscrowReproTests
         Assert.That(tc.TopUpCredit("u1", 10, "DUP-REF", Now).Error, Is.EqualTo("DuplicateReference"));
         Assert.That(tc.TopUpCredit("u1", long.MaxValue, "OVF-REF", Now).Error, Is.EqualTo("InvalidAmount"));
 
-        // Push past MaxLedgerEntries (5000) so oldest TopUp rows prune from TradeCreditLedger
-        for (var i = 0; i < 5020; i++)
+        // Pre-seed the first 4,995 entries in one atomic batch, then run the remaining 25 boundary TopUpCredit calls normally past MaxLedgerEntries (5000).
+        const int preSeedCount = 4995;
+        var seedSydney = EscrowEngine.ToSydneyText(Now);
+        store.Mutate(d =>
+        {
+            if (!d.TradeCreditAccounts.TryGetValue("u2", out var acct))
+            {
+                acct = new TradeCreditAccountState { LoginName = "u2" };
+                d.TradeCreditAccounts["u2"] = acct;
+            }
+
+            acct.GeneralUnits += preSeedCount * 2L;
+            d.TradeCreditTotalTopUpUnits += preSeedCount * 2L;
+            d.TradeCreditTotalsInitialized = true;
+            for (var i = preSeedCount - 1; i >= 0; i--)
+            {
+                var refKey = $"TOP-{i}";
+                d.ProcessedTradeCreditTopUpReferences.Add(refKey);
+                d.TradeCreditLedger.Add(new TradeCreditLedgerEntry
+                {
+                    TimestampUtc = Now.AddSeconds(i),
+                    TimestampSydney = seedSydney,
+                    AccountLogin = "u2",
+                    Kind = "TopUp",
+                    Units = 2,
+                    VndAmount = 2000,
+                    Reference = refKey,
+                    Note = "Fixed-rate VND top-up to Trade Credit (non-cashoutable)",
+                });
+            }
+
+            return (true, true);
+        });
+
+        for (var i = preSeedCount; i < 5020; i++)
         {
             Assert.That(tc.TopUpCredit("u2", 2, $"TOP-{i}", Now.AddSeconds(i)).Error, Is.EqualTo("Ok"));
         }
+
+        Assert.That(tc.TopUpCredit("u2", 2, "TOP-0", Now.AddHours(1)).Error, Is.EqualTo("DuplicateReference"), "pruned ledger reference must remain idempotent");
 
         Assert.That(store.Read(d => d.TradeCreditLedger.Count), Is.EqualTo(5000));
         var rec = tc.Reconcile(Now.AddHours(1));
