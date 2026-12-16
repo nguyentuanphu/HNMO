@@ -5,6 +5,8 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Bots;
 using HNMO.Persistence;
@@ -27,6 +29,13 @@ public partial class BotsSettings : ComponentBase
     private bool _isLoading = true;
     private bool _isSaving;
     private bool _botMonitorAvailable;
+    private bool _forbidBossAndGoldenTargets = true;
+    private int _maxWearItemLevel = 9;
+    private bool _allowExcellentGear = true;
+    private bool _allowAncientGear;
+    private bool _autoEquipMilestoneWings = true;
+    private bool _hideBotsFromPublicListings = true;
+    private bool _includeBotsInLoadIndicators = true;
 
     [Inject]
     private IDataSource<GameConfiguration> GameConfigurationSource { get; set; } = null!;
@@ -78,11 +87,13 @@ public partial class BotsSettings : ComponentBase
                 this._isActive = this._savedActive = persisted.IsActive;
                 this._configuration = persisted.GetConfiguration<BotConfiguration>(new ByDataSourceReferenceHandler(this.GameConfigurationSource))
                     ?? new BotConfiguration();
+                this.LoadFairnessAndVisibilityOptions(persisted.CustomConfiguration);
             }
             else
             {
                 this._isActive = this._savedActive = false;
                 this._configuration = new BotConfiguration();
+                this.LoadFairnessAndVisibilityOptions(null);
             }
 
             if (this.ServiceProvider.GetService(typeof(BotAccountService)) is BotAccountService botService)
@@ -144,9 +155,10 @@ public partial class BotsSettings : ComponentBase
         this._isSaving = true;
         try
         {
+            this._maxWearItemLevel = Math.Clamp(this._maxWearItemLevel, 0, 15);
             var serialized = new PlugInConfiguration();
             serialized.SetConfiguration(cfg, new ByDataSourceReferenceHandler(this.GameConfigurationSource));
-            var json = serialized.CustomConfiguration ?? "{}";
+            var json = this.MergeFairnessAndVisibilityOptions(serialized.CustomConfiguration ?? "{}");
             var id = typeof(BotFeaturePlugIn).GUID;
             var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
             if (preview["confirmationToken"]?.GetValue<string>() is { } token)
@@ -179,5 +191,80 @@ public partial class BotsSettings : ComponentBase
         {
             this._isSaving = false;
         }
+    }
+
+    private void LoadFairnessAndVisibilityOptions(string? customConfigurationJson)
+    {
+        this._forbidBossAndGoldenTargets = true;
+        this._maxWearItemLevel = 9;
+        this._allowExcellentGear = true;
+        this._allowAncientGear = false;
+        this._autoEquipMilestoneWings = true;
+        this._hideBotsFromPublicListings = true;
+        this._includeBotsInLoadIndicators = true;
+
+        if (string.IsNullOrWhiteSpace(customConfigurationJson))
+        {
+            return;
+        }
+
+        try
+        {
+            if (JsonNode.Parse(customConfigurationJson) is not JsonObject obj)
+            {
+                return;
+            }
+
+            this._forbidBossAndGoldenTargets = ReadBool(obj, "ForbidBossAndGoldenTargets", true);
+            this._maxWearItemLevel = Math.Clamp(ReadInt(obj, "MaxWearItemLevel", 9), 0, 15);
+            this._allowExcellentGear = ReadBool(obj, "AllowExcellentGear", true);
+            this._allowAncientGear = ReadBool(obj, "AllowAncientGear", false);
+            this._autoEquipMilestoneWings = ReadBool(obj, "AutoEquipMilestoneWings", true);
+            this._hideBotsFromPublicListings = ReadBool(obj, "HideBotsFromPublicListings", true);
+            this._includeBotsInLoadIndicators = ReadBool(obj, "IncludeBotsInLoadIndicators", true);
+        }
+        catch (JsonException)
+        {
+            // Keep safe defaults if legacy JSON could not be parsed for optional fields.
+        }
+    }
+
+    private string MergeFairnessAndVisibilityOptions(string baseJson)
+    {
+        var obj = JsonNode.Parse(baseJson) as JsonObject ?? new JsonObject();
+        obj["ForbidBossAndGoldenTargets"] = this._forbidBossAndGoldenTargets;
+        obj["MaxWearItemLevel"] = Math.Clamp(this._maxWearItemLevel, 0, 15);
+        obj["AllowExcellentGear"] = this._allowExcellentGear;
+        obj["AllowAncientGear"] = this._allowAncientGear;
+        obj["AutoEquipMilestoneWings"] = this._autoEquipMilestoneWings;
+        obj["HideBotsFromPublicListings"] = this._hideBotsFromPublicListings;
+        obj["IncludeBotsInLoadIndicators"] = this._includeBotsInLoadIndicators;
+        return obj.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+    }
+
+    private static bool ReadBool(JsonObject obj, string key, bool fallback)
+    {
+        foreach (var (prop, node) in obj)
+        {
+            if (string.Equals(prop, key, StringComparison.OrdinalIgnoreCase) && node is JsonValue v && v.TryGetValue<bool>(out var value))
+            {
+                return value;
+            }
+        }
+
+        return fallback;
+    }
+
+    private static int ReadInt(JsonObject obj, string key, int fallback)
+    {
+        foreach (var (prop, node) in obj)
+        {
+            if (string.Equals(prop, key, StringComparison.OrdinalIgnoreCase) && node is JsonValue v && v.TryGetValue<int>(out var value))
+            {
+                return value;
+            }
+        }
+
+        return fallback;
     }
 }

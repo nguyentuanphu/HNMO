@@ -171,6 +171,68 @@ public sealed class AdminPanelConsolidationTests
         Assert.That(saved.ProofOfConceptAccounts, Is.EqualTo("Ann, Bob"));
     }
 
+    /// <summary><see cref="BotsSettings"/> exposes and round-trips all 7 fairness, gear-cap, and public-visibility controls.</summary>
+    [Test]
+    public async Task BotsSettingsSavesFairnessAndVisibilityJsonPropertiesAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        GameConfiguration config;
+        using (var setup = provider.CreateNewContext())
+        {
+            config = setup.CreateNew<GameConfiguration>();
+            var botPlugin = setup.CreateNew<PlugInConfiguration>();
+            botPlugin.TypeId = typeof(BotFeaturePlugIn).GUID;
+            botPlugin.IsActive = true;
+            botPlugin.CustomConfiguration = """
+                {
+                  "Enabled": true,
+                  "ForbidBossAndGoldenTargets": false,
+                  "MaxWearItemLevel": 13,
+                  "AllowExcellentGear": false,
+                  "AllowAncientGear": true,
+                  "AutoEquipMilestoneWings": false,
+                  "HideBotsFromPublicListings": false,
+                  "IncludeBotsInLoadIndicators": false
+                }
+                """;
+            config.PlugInConfigurations.Add(botPlugin);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using var bunit = CreateBunitContext(provider, config, m => m.RegisterPlugIn<HNMO.GameLogic.IFeaturePlugIn, BotFeaturePlugIn>());
+        var page = bunit.Render<BotsSettings>();
+
+        page.WaitForElement("#bots-forbid-boss-golden", LoadTimeout);
+        Assert.That(page.FindAll("#bots-fairness"), Has.Count.EqualTo(1));
+        Assert.That(page.Find("#bots-forbid-boss-golden").HasAttribute("checked"), Is.False);
+        Assert.That(page.Find("#bots-max-wear-level").GetAttribute("value"), Is.EqualTo("13"));
+        Assert.That(page.Find("#bots-allow-anc").HasAttribute("checked"), Is.True);
+
+        page.Find("#bots-forbid-boss-golden").Change(true);
+        page.Find("#bots-max-wear-level").Change("11");
+        page.Find("#bots-allow-exc").Change(true);
+        page.Find("#bots-allow-anc").Change(false);
+        page.Find("#bots-auto-wings").Change(true);
+        page.Find("#bots-hide-public").Change(true);
+        page.Find("#bots-include-load").Change(false);
+        await page.Find("#bots-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+
+        page.WaitForAssertion(() =>
+        {
+            using var checkCtx = provider.CreateNewTypedContext(typeof(PlugInConfiguration), false);
+            var row = checkCtx.GetAsync<PlugInConfiguration>().GetAwaiter().GetResult()
+                .Single(p => p.TypeId == typeof(BotFeaturePlugIn).GUID);
+            var json = System.Text.Json.Nodes.JsonNode.Parse(row.CustomConfiguration!)!.AsObject();
+            Assert.That(json["ForbidBossAndGoldenTargets"]?.GetValue<bool>(), Is.True);
+            Assert.That(json["MaxWearItemLevel"]?.GetValue<int>(), Is.EqualTo(11));
+            Assert.That(json["AllowExcellentGear"]?.GetValue<bool>(), Is.True);
+            Assert.That(json["AllowAncientGear"]?.GetValue<bool>(), Is.False);
+            Assert.That(json["AutoEquipMilestoneWings"]?.GetValue<bool>(), Is.True);
+            Assert.That(json["HideBotsFromPublicListings"]?.GetValue<bool>(), Is.True);
+            Assert.That(json["IncludeBotsInLoadIndicators"]?.GetValue<bool>(), Is.False);
+        }, LoadTimeout);
+    }
+
     /// <summary><see cref="AdminNavCatalog"/> mismatches reported in QA are corrected in EN and VI.</summary>
     [Test]
     public void AdminNavCatalogDescriptionsMatchTargetPages()

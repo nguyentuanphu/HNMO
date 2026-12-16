@@ -147,6 +147,47 @@ else
                 <input id="bots-poc-accounts" class="form-control form-control-sm" placeholder="Ann, Bob" @bind="cfg.ProofOfConceptAccounts" />
                 <div class="form-text">@L("Animates existing accounts alongside the generated bot population. Leave blank for normal servers.", "Điều khiển nhân vật đầu tiên của các tài khoản có sẵn. Để trống với máy chủ thông thường.")</div>
             </div>
+        </div>
+    </section>
+
+    <section class="card mb-3" id="bots-fairness">
+        <div class="card-header">
+            <h2 class="h5 mb-0">@L("4. Fairness, Gear Caps & Public Visibility", "4. Công bằng, Giới hạn đồ & Hiển thị công khai")</h2>
+        </div>
+        <div class="card-body">
+            <div class="row g-3 mb-3">
+                <div class="col-md-4">
+                    <label class="form-label" for="bots-max-wear-level">@L("Max bot item upgrade level (0–15)", "Cấp cường hóa trang bị tối đa cho bot (0–15)")</label>
+                    <input id="bots-max-wear-level" type="number" class="form-control form-control-sm" min="0" max="15" @bind="this._maxWearItemLevel" />
+                    <div class="form-text">@L("Caps what upgrade level bots can equip or bless/soul to.", "Giới hạn cấp độ nâng cấp tối đa bot được mặc và tự ép ngọc.")</div>
+                </div>
+                <div class="col-md-8 d-flex flex-column gap-2 pt-md-2">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="bots-forbid-boss-golden" @bind="this._forbidBossAndGoldenTargets" />
+                        <label class="form-check-label" for="bots-forbid-boss-golden">@L("Forbid World Boss & Golden Monster targets (yield spots to real players)", "Cấm bot đánh Boss Thế Giới & Quái Hoàng Kim (nhường bãi cho người chơi thật)")</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="bots-allow-exc" @bind="this._allowExcellentGear" />
+                        <label class="form-check-label" for="bots-allow-exc">@L("Allow bots to equip Excellent gear", "Cho phép bot trang bị đồ Hoàn Hảo (Excellent)")</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="bots-allow-anc" @bind="this._allowAncientGear" />
+                        <label class="form-check-label" for="bots-allow-anc">@L("Allow bots to equip Ancient (Set) gear", "Cho phép bot trang bị đồ Thần (Ancient)")</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="bots-auto-wings" @bind="this._autoEquipMilestoneWings" />
+                        <label class="form-check-label" for="bots-auto-wings">@L("Auto-equip milestone wings at Lv 180 / 280 / 400", "Tự trang bị Cánh theo mốc cấp 180 / 280 / 400")</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="bots-hide-public" @bind="this._hideBotsFromPublicListings" />
+                        <label class="form-check-label" for="bots-hide-public">@L("Hide bots from public listings (Shift+R Online tab, status player list, tracker, Discord /char)", "Ẩn bot khỏi danh sách công khai (tab Online Shift+R, danh sách người chơi, tracker, Discord /char)")</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="bots-include-load" @bind="this._includeBotsInLoadIndicators" />
+                        <label class="form-check-label" for="bots-include-load">@L("Include bots in public server load indicators & online count", "Tính bot vào chỉ báo tải máy chủ & số lượng online công khai")</label>
+                    </div>
+                </div>
+            </div>
 
             <div class="d-flex flex-wrap gap-2 align-items-center">
                 <button type="button" class="btn btn-primary" id="bots-save" title="@Resources.PageHelpHintSave" disabled="@this._isSaving" @onclick="this.SaveAsync">
@@ -163,7 +204,7 @@ else
 
 <section class="card mb-3" id="bots-monitor">
     <div class="card-header d-flex justify-content-between align-items-center">
-        <h2 class="h5 mb-0">@L("4. Live Bot Players Online", "4. Bot đang trực tuyến")</h2>
+        <h2 class="h5 mb-0">@L("5. Live Bot Players Online", "5. Bot đang trực tuyến")</h2>
         <a href="logged-in" class="btn btn-sm btn-outline-secondary" id="bots-link-logged-in">@L("Open Online Accounts", "Mở Tài khoản online")</a>
     </div>
     <div class="card-body">
