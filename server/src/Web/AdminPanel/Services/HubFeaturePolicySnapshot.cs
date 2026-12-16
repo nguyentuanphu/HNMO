@@ -30,6 +30,14 @@ internal sealed class HubFeaturePolicySnapshot
     /// <summary>Gets the feature key associated with each feature-linked add-on package ID.</summary>
     public IReadOnlyDictionary<string, string> AddOnFeatureKeys { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Gets all feature keys associated with each feature-linked add-on package ID.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> AddOnFeatureKeyLists { get; init; } =
+        new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Checks whether a feature ID (or its parent feature prefix before <c>:</c>) is in a disabled list.</summary>
+    /// <param name="featureId">The feature or sub-feature identifier.</param>
+    /// <param name="disabled">The list of disabled feature IDs.</param>
+    /// <returns><see langword="true"/> if disabled; otherwise <see langword="false"/>.</returns>
     internal static bool IsDisabledInSet(string featureId, IReadOnlyList<string> disabled)
     {
         if (disabled.Count == 0)
@@ -46,6 +54,9 @@ internal sealed class HubFeaturePolicySnapshot
         return sep > 0 && disabled.Contains(featureId[..sep], StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <summary>Determines whether a package is linked to one or more gated Hub features.</summary>
+    /// <param name="package">The catalogue package.</param>
+    /// <returns><see langword="true"/> when feature-linked; otherwise <see langword="false"/>.</returns>
     internal bool IsFeatureLinkedAddon(HubLicencePackage package)
     {
         if (this.FeatureLinkedAddOnIds.Contains(package.Id))
@@ -57,6 +68,9 @@ internal sealed class HubFeaturePolicySnapshot
             || package.Addon.StartsWith("feature:", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>Determines whether a shop add-on package should be visible under the current Hub feature policy.</summary>
+    /// <param name="package">The catalogue package.</param>
+    /// <returns><see langword="true"/> if allowed by policy; otherwise <see langword="false"/>.</returns>
     internal bool ShouldShowAddon(HubLicencePackage package)
     {
         if (!this.IsFeatureLinkedAddon(package))
@@ -69,24 +83,56 @@ internal sealed class HubFeaturePolicySnapshot
             return false;
         }
 
-        var key = this.GetFeatureKey(package);
-        if (!string.IsNullOrWhiteSpace(key) && IsDisabledInSet(key, this.HubGlobalDisable))
+        var keys = this.GetFeatureKeys(package);
+        if (keys.Count == 0)
         {
             return false;
+        }
+
+        foreach (var key in keys)
+        {
+            if (IsDisabledInSet(key, this.HubGlobalDisable)
+                || IsDisabledInSet(key, this.HubHostDisabledFeatures))
+            {
+                return false;
+            }
         }
 
         return true;
     }
 
-    private string? GetFeatureKey(HubLicencePackage package)
+    private IReadOnlyList<string> GetFeatureKeys(HubLicencePackage package)
     {
-        if (this.AddOnFeatureKeys.TryGetValue(package.Id, out var key) && !string.IsNullOrWhiteSpace(key))
+        var keys = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void AddKey(string? raw)
         {
-            return key;
+            var trimmed = raw?.Trim();
+            if (!string.IsNullOrEmpty(trimmed) && seen.Add(trimmed))
+            {
+                keys.Add(trimmed);
+            }
         }
 
-        return package.Addon.StartsWith("feature:", StringComparison.OrdinalIgnoreCase)
-            ? package.Addon["feature:".Length..].Trim()
-            : null;
+        if (this.AddOnFeatureKeyLists.TryGetValue(package.Id, out var list))
+        {
+            foreach (var entry in list)
+            {
+                AddKey(entry);
+            }
+        }
+
+        if (this.AddOnFeatureKeys.TryGetValue(package.Id, out var single))
+        {
+            AddKey(single);
+        }
+
+        if (package.Addon.StartsWith("feature:", StringComparison.OrdinalIgnoreCase))
+        {
+            AddKey(package.Addon["feature:".Length..]);
+        }
+
+        return keys;
     }
 }

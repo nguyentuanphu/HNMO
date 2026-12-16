@@ -43,6 +43,7 @@ internal static class HubFeaturePolicyAdapter
         var hubEnabled = new List<string>();
         var featureLinkedAddOnIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var addOnFeatureKeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var addOnFeatureKeyLists = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
 
         if (!string.IsNullOrWhiteSpace(packagesJson))
         {
@@ -69,17 +70,21 @@ internal static class HubFeaturePolicyAdapter
                     {
                         foreach (var item in arr.OfType<JsonObject>())
                         {
-                            var id = item["id"]?.GetValue<string>();
-                            var addon = item["addon"]?.GetValue<string>();
-                            var featureKey = item["featureKey"]?.GetValue<string>() ?? item["featureGate"]?.GetValue<string>();
-                            if (string.IsNullOrWhiteSpace(featureKey)
-                                && addon is not null
-                                && addon.StartsWith("feature:", StringComparison.OrdinalIgnoreCase))
+                            var id = ReadTrimmedString(item["id"]);
+                            var addon = ReadTrimmedString(item["addon"]);
+                            var features = new List<string>();
+                            ReadStringArray(item["features"], features);
+
+                            var featureKey = ReadTrimmedString(item["featureKey"]) ?? ReadTrimmedString(item["featureGate"]);
+                            AddUniqueFeatureKey(features, featureKey);
+
+                            if (addon is not null && addon.StartsWith("feature:", StringComparison.OrdinalIgnoreCase))
                             {
-                                featureKey = addon["feature:".Length..].Trim();
+                                AddUniqueFeatureKey(features, addon["feature:".Length..]);
                             }
 
-                            var isFeatureLinked = !string.IsNullOrWhiteSpace(featureKey)
+                            var isFeatureLinked = features.Count > 0
+                                || item.ContainsKey("features")
                                 || item.ContainsKey("featureKey")
                                 || item.ContainsKey("featureGate")
                                 || string.Equals(addon, "feature", StringComparison.OrdinalIgnoreCase)
@@ -87,9 +92,10 @@ internal static class HubFeaturePolicyAdapter
                             if (!string.IsNullOrWhiteSpace(id) && isFeatureLinked)
                             {
                                 featureLinkedAddOnIds.Add(id);
-                                if (!string.IsNullOrWhiteSpace(featureKey))
+                                if (features.Count > 0)
                                 {
-                                    addOnFeatureKeys[id] = featureKey.Trim();
+                                    addOnFeatureKeys[id] = features[0];
+                                    addOnFeatureKeyLists[id] = features;
                                 }
                             }
                         }
@@ -112,6 +118,7 @@ internal static class HubFeaturePolicyAdapter
             HostPausedFeatures = paused.PauseFeatures,
             FeatureLinkedAddOnIds = featureLinkedAddOnIds,
             AddOnFeatureKeys = addOnFeatureKeys,
+            AddOnFeatureKeyLists = addOnFeatureKeyLists,
         };
     }
 
@@ -169,6 +176,18 @@ internal static class HubFeaturePolicyAdapter
                     target.Add(trimmed);
                 }
             }
+        }
+    }
+
+    private static string? ReadTrimmedString(JsonNode? node) =>
+        node is JsonValue val && val.TryGetValue<string>(out var text) ? text.Trim() : null;
+
+    private static void AddUniqueFeatureKey(List<string> target, string? rawKey)
+    {
+        var trimmed = rawKey?.Trim();
+        if (!string.IsNullOrEmpty(trimmed) && !target.Contains(trimmed, StringComparer.OrdinalIgnoreCase))
+        {
+            target.Add(trimmed);
         }
     }
 }
