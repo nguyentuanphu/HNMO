@@ -161,6 +161,40 @@ public sealed class HostProfilePageTests
         Assert.That(stored!.Name, Is.EqualTo("Old name"));
     }
 
+    /// <summary>Invalid or non-HTTPS Zalo/Facebook links are refused with an error and not saved; valid HTTPS links and hex colors save cleanly.</summary>
+    [Test]
+    public void ValidatesZaloFacebookAndColorsBeforeSaving()
+    {
+        var page = this._context.Render<HostProfile>();
+        page.WaitForState(() => page.FindAll("#profile-save").Count == 1, Timeout);
+
+        page.Find("#profile-zalo").Input("http://zalo.me/bad");
+        page.Find("#profile-facebook").Input("not-a-url");
+        page.Find("#profile-save").Click();
+
+        var errors = page.Find("#profile-errors").TextContent;
+        Assert.That(errors, Does.Contain("Zalo").And.Contain("HTTPS"));
+        Assert.That(errors, Does.Contain("Facebook").And.Contain("HTTPS"));
+        var unchanged = PlugInSettings.ReadStoredAsync<GameNameConfiguration>(this._provider, typeof(GameNamePlugIn), default).GetAwaiter().GetResult().Settings;
+        Assert.That(unchanged!.ZaloLink, Is.EqualTo("https://zalo.example/x"));
+
+        page.Find("#profile-zalo").Input("https://zalo.me/g/valid");
+        page.Find("#profile-facebook").Input("https://facebook.com/hnmo");
+        page.Find("#profile-color-accent").Input("#ABCDEF");
+        page.Find("#profile-save").Click();
+
+        GameNameConfiguration? saved = null;
+        page.WaitForState(
+            () =>
+            {
+                saved = PlugInSettings.ReadStoredAsync<GameNameConfiguration>(this._provider, typeof(GameNamePlugIn), default).GetAwaiter().GetResult().Settings;
+                return saved?.FacebookLink == "https://facebook.com/hnmo";
+            },
+            Timeout);
+        Assert.That(saved!.ZaloLink, Is.EqualTo("https://zalo.me/g/valid"));
+        Assert.That(saved.AccentColor, Is.EqualTo("#ABCDEF"));
+    }
+
     /// <summary>The private e-mail is kept in the host's admin user, checked for its shape.</summary>
     [Test]
     public async Task SavesThePrivateEmailAsync()
