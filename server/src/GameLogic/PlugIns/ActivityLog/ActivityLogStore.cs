@@ -184,7 +184,7 @@ public sealed class ActivityLogStore
 
         lock (this._gate)
         {
-            this.EnsureLoadedLocked();
+            this.EnsureLoadedLocked(refreshSharedBackend: true);
             var pending = this._retry.Concat(this._pending).Select(entry => entry.Entry);
             IEnumerable<ActivityLogEntry> seq = pending.Concat(this._entries.Values).DistinctBy(entry => entry.Id);
 
@@ -416,10 +416,10 @@ public sealed class ActivityLogStore
         };
     }
 
-    private IHnmoPlayerStateRowBackend EnsureLoadedLocked()
+    private IHnmoPlayerStateRowBackend EnsureLoadedLocked(bool refreshSharedBackend = false)
     {
         var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(this._resolvedStatePath);
-        if (ReferenceEquals(this._loadedBackend, backend))
+        if (ReferenceEquals(this._loadedBackend, backend) && !refreshSharedBackend)
         {
             return backend;
         }
