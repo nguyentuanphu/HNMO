@@ -153,29 +153,13 @@ internal static class ClientDownloadPage
             }
         }
 
-        if (candidate is "s6")
+        if (candidate is "s6" or "s9" or "arena" or "classic")
         {
-            return new ClientDownloadSeasonSelection("s6", "Season 6.3", validBase, true);
-        }
-
-        if (candidate is "classic")
-        {
-            var classicPort = validBase;
-            if (seasons is not null)
-            {
-                var s6 = seasons.FirstOrDefault(s => string.Equals(NormalizeSeasonId(s.Id), "s6", StringComparison.Ordinal));
-                if (s6 is not null && s6.Port is >= 1 and <= 65535)
-                {
-                    classicPort = s6.Port;
-                }
-            }
-
-            return new ClientDownloadSeasonSelection("classic", "Classic", classicPort, true);
-        }
-
-        if (candidate is "s9")
-        {
-            return new ClientDownloadSeasonSelection("s9", "Season 9", FallbackSeasonPort("s9", validBase), true);
+            return new ClientDownloadSeasonSelection(
+                candidate,
+                DefaultSeasonLabel(candidate),
+                FallbackSeasonPort(candidate, validBase),
+                true);
         }
 
         return new ClientDownloadSeasonSelection(null, string.Empty, validBase, false);
@@ -811,21 +795,20 @@ internal static class ClientDownloadPage
         return SafeSeasonIdPattern.IsMatch(normalized) ? normalized : null;
     }
 
-    private static int FallbackSeasonPort(string seasonId, int basePort)
+    private static int FallbackSeasonPort(string seasonId, int basePort) => seasonId switch
     {
-        if (string.Equals(seasonId, "s9", StringComparison.Ordinal))
-        {
-            return basePort + 100 <= 65535 ? basePort + 100 : 44506;
-        }
-
-        return basePort;
-    }
+        "s9" => basePort + 100 <= 65535 ? basePort + 100 : 44506,
+        "arena" => basePort + 200 <= 65535 ? basePort + 200 : 44606,
+        "classic" => basePort + 300 <= 65535 ? basePort + 300 : 44706,
+        _ => basePort,
+    };
 
     private static string DefaultSeasonLabel(string seasonId) => seasonId switch
     {
         "s6" => "Season 6.3",
         "s9" => "Season 9",
-        "classic" => "Classic",
+        "arena" => "Arena",
+        "classic" => "Classic 0.97d",
         _ => seasonId.ToUpperInvariant(),
     };
 

@@ -22,6 +22,7 @@ test('resolveDesktopLaunchTarget selects requested valid season and its port', (
   assert.deepEqual(resolveDesktopLaunchTarget('?season=s6', sampleInfo), { season: 's6', port: 44406 });
   assert.deepEqual(resolveDesktopLaunchTarget('', sampleInfo), { season: 's6', port: 44406 });
   assert.deepEqual(resolveDesktopLaunchTarget('?season=s9', null), { season: 's9', port: 44406 });
+  assert.deepEqual(resolveDesktopLaunchTarget('?season=arena', null), { season: 'arena', port: 44406 });
   assert.deepEqual(resolveDesktopLaunchTarget('?season=classic', null), { season: 'classic', port: 44406 });
 });
 
@@ -43,6 +44,7 @@ test('resolveDesktopLaunchTarget fails closed to s6 on invalid or unknown season
 
 test('buildClientDownloadHref and applyDesktopDownloadLinks rewrite download links with active season', () => {
   assert.equal(buildClientDownloadHref('?season=s9', sampleInfo), '/download/client?season=s9');
+  assert.equal(buildClientDownloadHref('?season=arena', null), '/download/client?season=arena');
   assert.equal(buildClientDownloadHref('?season=classic', null), '/download/client?season=classic');
   assert.equal(buildClientDownloadHref('?season=evil', sampleInfo), '/download/client?season=s6');
 

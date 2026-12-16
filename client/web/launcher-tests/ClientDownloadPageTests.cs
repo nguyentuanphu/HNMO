@@ -255,11 +255,40 @@ public class ClientDownloadPageTests
             Assert.That(s9NoListDoc.RootElement.GetProperty("displayName").GetString()!.Length, Is.LessThanOrEqualTo(ClientDownloadPage.MaxDisplayNameLength));
         }
 
+        using (var arenaDoc = JsonDocument.Parse(ClientDownloadPage.BuildServerProfileJson("My MU", "play.example.com", 44406, "arena", seasons)))
+        {
+            Assert.That(arenaDoc.RootElement.GetProperty("port").GetInt32(), Is.EqualTo(44606));
+            Assert.That(arenaDoc.RootElement.GetProperty("season").GetString(), Is.EqualTo("arena"));
+            Assert.That(arenaDoc.RootElement.GetProperty("displayName").GetString(), Does.Contain("Arena"));
+        }
+
         using (var classicDoc = JsonDocument.Parse(ClientDownloadPage.BuildServerProfileJson("My MU", "play.example.com", 44406, "classic", seasons)))
         {
-            Assert.That(classicDoc.RootElement.GetProperty("port").GetInt32(), Is.EqualTo(44406));
+            Assert.That(classicDoc.RootElement.GetProperty("port").GetInt32(), Is.EqualTo(44706));
             Assert.That(classicDoc.RootElement.GetProperty("season").GetString(), Is.EqualTo("classic"));
-            Assert.That(classicDoc.RootElement.GetProperty("displayName").GetString(), Does.Contain("Classic"));
+            Assert.That(classicDoc.RootElement.GetProperty("displayName").GetString(), Does.Contain("Classic 0.97d"));
+        }
+
+        ClientDownloadSeason[] allSeasons =
+        [
+            new("s6", "Season 6.3", 44406),
+            new("s9", "Season 9", 44506),
+            new("arena", "Arena", 44606),
+            new("classic", "Classic 0.97d", 44706),
+        ];
+
+        using (var arenaListDoc = JsonDocument.Parse(ClientDownloadPage.BuildServerProfileJson("My MU", "play.example.com", 44406, "ARENA", allSeasons)))
+        {
+            Assert.That(arenaListDoc.RootElement.GetProperty("port").GetInt32(), Is.EqualTo(44606));
+            Assert.That(arenaListDoc.RootElement.GetProperty("season").GetString(), Is.EqualTo("arena"));
+            Assert.That(arenaListDoc.RootElement.GetProperty("displayName").GetString(), Does.Contain("Arena"));
+        }
+
+        using (var classicListDoc = JsonDocument.Parse(ClientDownloadPage.BuildServerProfileJson("My MU", "play.example.com", 44406, "CLASSIC", allSeasons)))
+        {
+            Assert.That(classicListDoc.RootElement.GetProperty("port").GetInt32(), Is.EqualTo(44706));
+            Assert.That(classicListDoc.RootElement.GetProperty("season").GetString(), Is.EqualTo("classic"));
+            Assert.That(classicListDoc.RootElement.GetProperty("displayName").GetString(), Does.Contain("Classic 0.97d"));
         }
     }
 
@@ -308,6 +337,18 @@ public class ClientDownloadPageTests
         Assert.That(s9Html, Does.Contain("src=\"/images/logo.png\""));
         Assert.That(s9Html, Does.Not.Contain("HNMO <Test>"));
 
+        var arenaHtml = ClientDownloadPage.RenderHtml(
+            "HNMO",
+            "play.example.com",
+            44406,
+            "https://download.hnmo.au/releases/1.0.6/HNMO-client.zip",
+            "arena",
+            seasons);
+        Assert.That(arenaHtml, Does.Contain("href=\"/home.html?season=arena\""));
+        Assert.That(arenaHtml, Does.Contain("href=\"/download/hnmo-server.json?season=arena\""));
+        Assert.That(arenaHtml, Does.Contain("play.example.com:44606"));
+        Assert.That(arenaHtml, Does.Contain("Arena"));
+
         var classicHtml = ClientDownloadPage.RenderHtml(
             "HNMO",
             "play.example.com",
@@ -317,7 +358,8 @@ public class ClientDownloadPageTests
             seasons);
         Assert.That(classicHtml, Does.Contain("href=\"/home.html?season=classic\""));
         Assert.That(classicHtml, Does.Contain("href=\"/download/hnmo-server.json?season=classic\""));
-        Assert.That(classicHtml, Does.Contain("play.example.com:44406"));
+        Assert.That(classicHtml, Does.Contain("play.example.com:44706"));
+        Assert.That(classicHtml, Does.Contain("Classic 0.97d"));
 
         var invalidHtml = ClientDownloadPage.RenderHtml(
             "HNMO",
