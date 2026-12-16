@@ -66,7 +66,8 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
     internal static bool IsAccountPath(PathString path) => path.StartsWithSegments("/portal/account") || path.StartsWithSegments("/portal/gift-box")
         || path.StartsWithSegments("/portal/gift-codes") || path.StartsWithSegments("/portal/resets") || path.StartsWithSegments("/portal/safety")
         || path.StartsWithSegments("/portal/topup-milestones") || path.StartsWithSegments("/portal/market") || path.StartsWithSegments("/portal/jewel-bank")
-        || path.StartsWithSegments("/portal/lucky-number") || path.StartsWithSegments("/portal/escrow") || path == "/portal/login-ticket";
+        || path.StartsWithSegments("/portal/lucky-number") || path.StartsWithSegments("/portal/escrow") || path == "/portal/login-ticket"
+        || path == "/portal/desktop-ticket";
 
     /// <summary>Adapts existing password-verified handlers; the server still rechecks password, bans and ownership on every operation.</summary>
     internal async Task InvokeAsync(HttpContext context, Func<Task> next)

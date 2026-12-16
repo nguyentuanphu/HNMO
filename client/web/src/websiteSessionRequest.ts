@@ -2,7 +2,7 @@ const privatePaths = ['/portal/account/', '/portal/gift-box/', '/portal/gift-cod
 
 /** Only existing same-origin account operations may receive the website session marker. */
 export function isWebsiteSessionRequest(url: URL, origin: string): boolean {
-  return url.origin === origin && (url.pathname === '/portal/login-ticket' || privatePaths.some(path => url.pathname.startsWith(path)));
+  return url.origin === origin && (url.pathname === '/portal/login-ticket' || url.pathname === '/portal/desktop-ticket' || privatePaths.some(path => url.pathname.startsWith(path)));
 }
 
 /** Keep action fields, including a new password, while removing the old per-form identity. */
