@@ -32,6 +32,8 @@ public partial class EscrowContracts : ComponentBase
     private EscrowConfiguration? _configuration;
     private List<EscrowContract> _contracts = [];
     private List<EscrowReputationEntry> _reputations = [];
+    private List<EscrowFeeLedgerEntry> _feeLedger = [];
+    private Dictionary<string, (long TotalFee, int Count)> _feeTotalsByCurrency = [];
     private List<TradeCreditCashOutRequest> _tcCashOuts = [];
     private List<EscrowOwedDelivery> _stuckBound = [];
     private List<EscrowContract> _boundAlerts = [];
@@ -170,6 +172,10 @@ public partial class EscrowContracts : ComponentBase
             engine.ExpireDueContracts(DateTime.UtcNow);
             this._contracts = engine.Store.Read(d => d.Contracts.OrderByDescending(x => x.CreatedAtUtc).Take(100).ToList());
             this._reputations = engine.Store.Read(d => d.Reputations.Values.OrderByDescending(r => r.Score).ThenBy(r => r.LoginName).Take(50).ToList());
+            this._feeLedger = engine.Store.Read(d => d.FeeLedger.Take(50).ToList());
+            this._feeTotalsByCurrency = engine.Store.Read(d => d.FeeLedger
+                .GroupBy(f => string.IsNullOrWhiteSpace(f.Currency) ? "Unknown" : f.Currency, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => (TotalFee: g.Sum(x => x.FeeAmount), Count: g.Count()), StringComparer.OrdinalIgnoreCase));
             this._stuckBound = engine.PeekStuckBoundItems().ToList();
             this._frozenBound = engine.PeekFrozenBoundDeliveries().ToList();
             this._payoutBeingClaimed = engine.ContractsWithPayoutBeingClaimed();
@@ -301,6 +307,12 @@ public partial class EscrowContracts : ComponentBase
     {
         var engine = this.ResolveEngine();
         var note = string.IsNullOrWhiteSpace(this._adminReason) ? "Admin force cancel" : this._adminReason.Trim();
+        var existing = engine.Store.Read(d => d.Contracts.FirstOrDefault(x => string.Equals(x.ContractId, contractId, StringComparison.OrdinalIgnoreCase)));
+        if (existing is { FrozenByAdmin: true } && existing.Status != EscrowContractStatus.Frozen)
+        {
+            engine.SetFrozen(contractId, true, note);
+        }
+
         var (err, _) = engine.CancelContract("ADMIN", contractId, isAdmin: true, note, DateTime.UtcNow);
         if (err == "Ok")
         {
