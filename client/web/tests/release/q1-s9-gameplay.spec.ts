@@ -2,21 +2,35 @@ import { test, expect, type Browser, type Page } from '@playwright/test';
 import { expectNoPageErrors, moveAndLand } from '../e2e/helpers.js';
 import { computeHpRatio, validateQ1CombatAndShop, validateQ1S9Realm } from '../releaseCheckValidators.mjs';
 
-interface Fighter { id: number; name?: string; kind: string; dead: boolean; cell: { x: number; y: number } }
+interface Fighter { id: number; name?: string; kind: string; monsterNumber?: number | null; dead: boolean; cell: { x: number; y: number } }
+interface BagItem { group: number; number: number; width: number; height: number; durability?: number }
 interface GameWin {
   __game: {
     online: {
       hero: { cell: { x: number; y: number }; isWalking: boolean };
       characters: Map<number, Fighter>;
       walkTo(cell: { x: number; y: number }): boolean;
+      talkTo?(character: unknown): void;
     };
-    combat?: { attack(target: Fighter | undefined): void; target?: Fighter | null };
+    world?: { flags: Uint8Array } | null;
+    combat?: { attack(target: Fighter | undefined): void; cancel?(): void; target?: Fighter | null };
     ground?: {
-      drops: Map<number, { item: unknown | null; cell: { x: number; y: number } }>;
+      drops: Map<number, { id: number; item: unknown | null; cell: { x: number; y: number } }>;
       pickUp(drop: unknown): void;
+      pickingUp?: boolean;
     };
     stats?: { life?: number; maxLife?: number; experience?: number };
-    inventory?: { items?: Map<number, unknown> | unknown[] };
+    inventory?: {
+      items?: Map<number, BagItem> | unknown[];
+      shop?: Map<number, unknown>;
+      sellingSlot?: number | null;
+      sell?(slot: number): boolean;
+      firstEmptySlot?(
+        storage: Map<number, BagItem>,
+        grid: { firstSlot: number; columns: number; rows: number },
+        item: { width: number; height: number },
+      ): number | null;
+    };
     cashShop?: {
       coins?: { wCoinC?: number; wCoinP?: number; goblinPoints?: number };
       storageItems?: { name?: string; itemCode?: number }[];
@@ -31,8 +45,7 @@ interface GameWin {
   };
 }
 
-// Seeded S9 test400 starts with 0 WCoinC and 180 GoblinPoints from level milestones (<= 400),
-// which is below the cheapest GoblinPoint package (200). When an Admin URL is configured, grant
+// Seeded S9 test0 starts with 0 WCoinC and 0 GoblinPoints. When an Admin URL is configured, grant
 // 500 WCoinC before entering the world so the S9 Cash Shop buy + use flow has an affordable package.
 async function grantS9WCoinC(
   browser: Browser,
@@ -90,8 +103,209 @@ async function readInventoryCount(page: Page): Promise<number> {
   });
 }
 
+async function readBagSpace(page: Page): Promise<{ freeCells: number; has2x2: boolean; hasThinPotion: boolean }> {
+  return page.evaluate(() => {
+    const inv = (window as unknown as GameWin).__game?.inventory;
+    const items = inv?.items;
+    if (!(items instanceof Map)) return { freeCells: 0, has2x2: false, hasThinPotion: false };
+    const bag = new Array<boolean>(64).fill(false);
+    let thickHealing = 0;
+    let thinHealing = 0;
+    for (const [slot, item] of items.entries()) {
+      if (slot < 12 || slot >= 76) continue;
+      if (item.group === 14 && [0, 1, 2, 3, 70, 71, 72].includes(item.number)) {
+        if ((item.durability ?? 0) >= 10) thickHealing += 1;
+        else if ((item.durability ?? 0) <= 3) thinHealing += 1;
+      }
+      const idx = slot - 12;
+      const r0 = Math.floor(idx / 8);
+      const c0 = idx % 8;
+      const w = item.width ?? 1;
+      const h = item.height ?? 1;
+      for (let dy = 0; dy < h; dy += 1) {
+        for (let dx = 0; dx < w; dx += 1) {
+          const r = r0 + dy;
+          const c = c0 + dx;
+          if (r < 8 && c < 8) bag[r * 8 + c] = true;
+        }
+      }
+    }
+    const freeCells = bag.filter((occupied) => !occupied).length;
+    const has2x2 = inv?.firstEmptySlot
+      ? inv.firstEmptySlot(items, { firstSlot: 12, columns: 8, rows: 8 }, { width: 2, height: 2 }) !== null
+      : freeCells >= 12;
+    return { freeCells, has2x2, hasThinPotion: thinHealing > 0 && thickHealing >= 1 };
+  });
+}
+
+async function isHeroInSafeZone(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const g = (window as unknown as GameWin).__game;
+    const cell = g.online.hero.cell;
+    const flags = g.world?.flags;
+    return Boolean(flags && (flags[cell.y * 256 + cell.x] & 0x01) !== 0 && !g.online.hero.isWalking);
+  });
+}
+
+// Walk long distances in <=10-cell BFS hops over world.flags so software-WebGL (~4 fps) runs
+// never accumulate >5-cell walk packet drift, and works at any level without /move lorencia.
+async function walkToCellInShortHops(
+  page: Page,
+  dest: { x: number; y: number },
+  { stopInSafeZone = false, maxHops = 24 }: { stopInSafeZone?: boolean; maxHops?: number } = {},
+): Promise<void> {
+  await page.evaluate(() => (window as unknown as GameWin).__game.combat?.cancel?.());
+  for (let hop = 0; hop < maxHops; hop++) {
+    if (stopInSafeZone && await isHeroInSafeZone(page)) return;
+    const doneOrMoved = await page.evaluate(({ target, wantSafeZone }) => {
+      const g = (window as unknown as GameWin).__game;
+      const flags = g.world?.flags;
+      const { x: sx, y: sy } = g.online.hero.cell;
+      if (!flags) return 'stalled';
+      if (!wantSafeZone && Math.hypot(sx - target.x, sy - target.y) <= 2) return 'arrived';
+      const SIZE = 256;
+      const BLOCKING = 0x04 | 0x08;
+      const SAFEZONE = 0x01;
+      const destIdx = target.y * SIZE + target.x;
+      const startIdx = sy * SIZE + sx;
+      const visited = new Uint8Array(SIZE * SIZE);
+      const parent = new Int32Array(SIZE * SIZE);
+      parent.fill(-1);
+      const queue = new Int32Array(SIZE * SIZE);
+      let head = 0;
+      let tail = 0;
+      queue[tail++] = startIdx;
+      visited[startIdx] = 1;
+      let targetIdx = -1;
+      let bestSafeIdx = -1;
+      const dirs: readonly [number, number][] = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
+      while (head < tail) {
+        const cur = queue[head++];
+        if (cur === destIdx) {
+          targetIdx = cur;
+          break;
+        }
+        const cx = cur % SIZE;
+        const cy = (cur / SIZE) | 0;
+        if (wantSafeZone && bestSafeIdx === -1 && cur !== startIdx
+          && (flags[cur] & SAFEZONE) !== 0 && (flags[cur] & BLOCKING) === 0) {
+          bestSafeIdx = cur;
+        }
+        for (const [dx, dy] of dirs) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (nx < 0 || ny < 0 || nx >= SIZE || ny >= SIZE) continue;
+          const next = ny * SIZE + nx;
+          if (visited[next] || (flags[next] & BLOCKING) !== 0) continue;
+          visited[next] = 1;
+          parent[next] = cur;
+          queue[tail++] = next;
+        }
+      }
+      const goalIdx = targetIdx !== -1 ? targetIdx : bestSafeIdx;
+      if (goalIdx === -1 || goalIdx === startIdx) return 'stalled';
+      const path: { x: number; y: number }[] = [];
+      for (let p = goalIdx; p !== -1 && p !== startIdx; p = parent[p]) {
+        path.push({ x: p % SIZE, y: (p / SIZE) | 0 });
+      }
+      path.reverse();
+      if (!path.length) return 'stalled';
+      const stepGoal = path[Math.min(10, path.length - 1)];
+      return g.online.walkTo(stepGoal) ? 'moved' : 'stalled';
+    }, { target: dest, wantSafeZone: stopInSafeZone });
+
+    if (doneOrMoved === 'arrived') return;
+    if (doneOrMoved === 'moved') {
+      await expect.poll(
+        () => page.evaluate(() => (window as unknown as GameWin).__game.online.hero.isWalking),
+        { timeout: 30_000 },
+      ).toBe(false);
+    }
+  }
+}
+
+// Seeded test0 starts with 35 bag cells occupied (slots 12..46) plus 4 fragmented pets (59, 60, 62, 70),
+// and repeated runs leave dropped gear in rows 5..7. If contiguous 2x2 drop room runs low or a nearly-empty
+// healing stack (durability <= 2) would vanish when pressing Q, sell surplus items / thin stacks to Hanzo
+// the Blacksmith (Lorencia safe zone) so drops fit and Q recovery keeps inventory slot count monotonic.
+async function ensureBagSpaceViaTownMerchant(page: Page): Promise<void> {
+  const initial = await readBagSpace(page);
+  if (initial.freeCells >= 16 && initial.has2x2 && !initial.hasThinPotion) return;
+
+  const HANZO_NUMBER = 251;
+  await walkToCellInShortHops(page, { x: 118, y: 140 });
+
+  const findHanzoId = () => page.evaluate(
+    (num) => [...(window as unknown as GameWin).__game.online.characters.values()].find((c) => c.monsterNumber === num)?.id ?? null,
+    HANZO_NUMBER,
+  );
+  await expect.poll(findHanzoId, { timeout: 60_000 }).not.toBeNull();
+  const hanzoId = (await findHanzoId())!;
+  await page.evaluate((id) => {
+    const g = (window as unknown as GameWin).__game;
+    g.online.talkTo?.(g.online.characters.get(id));
+  }, hanzoId);
+
+  const npcShop = page.locator('.rml-npc_shop #panel');
+  await expect(npcShop).toBeVisible({ timeout: 60_000 });
+  await expect.poll(
+    () => page.evaluate(() => (window as unknown as GameWin).__game?.inventory?.shop?.size ?? 0),
+    { timeout: 30_000 },
+  ).toBeGreaterThan(0);
+
+  const sellCandidates = await page.evaluate(() => {
+    const items = (window as unknown as GameWin).__game?.inventory?.items;
+    if (!(items instanceof Map)) return [] as number[];
+    const isHealing = (it: BagItem) => it.group === 14 && [0, 1, 2, 3, 70, 71, 72].includes(it.number);
+    const isMana = (it: BagItem) => it.group === 14 && [4, 5, 6].includes(it.number);
+    const thickHealingCount = [...items.entries()]
+      .filter(([slot, it]) => slot >= 12 && isHealing(it) && (it.durability ?? 0) >= 10)
+      .length;
+    const tier0ThinPotions: number[] = [];
+    const tier1: number[] = [];
+    const tier2: number[] = [];
+    const tier3: number[] = [];
+    for (const [slot, item] of items.entries()) {
+      if (slot < 12) continue;
+      if (isHealing(item)) {
+        if (thickHealingCount >= 1 && (item.durability ?? 0) <= 3) {
+          tier0ThinPotions.push(slot);
+        }
+        continue;
+      }
+      if (isMana(item)) continue;
+      if (item.group >= 0 && item.group <= 11) {
+        tier1.push(slot);
+      } else if (slot >= 47) {
+        tier2.push(slot);
+      } else if ((item.group === 14 && [13, 14, 16, 22].includes(item.number)) || (item.group === 12 && item.number === 15)) {
+        tier3.push(slot);
+      }
+    }
+    return [...tier0ThinPotions, ...tier1, ...tier2, ...tier3];
+  });
+
+  for (const slot of sellCandidates) {
+    const space = await readBagSpace(page);
+    if (space.freeCells >= 16 && space.has2x2 && !space.hasThinPotion) break;
+    const sent = await page.evaluate((s) => (window as unknown as GameWin).__game?.inventory?.sell?.(s) ?? false, slot);
+    if (!sent) continue;
+    await expect.poll(
+      () => page.evaluate(() => (window as unknown as GameWin).__game?.inventory?.sellingSlot ?? null),
+      { timeout: 10_000 },
+    ).toBeNull();
+  }
+
+  await page.keyboard.press('Escape');
+  await expect(npcShop).toHaveCount(0, { timeout: 15_000 });
+  if (await page.locator('.rml-my_inventory #panel').isVisible().catch(() => false)) {
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.rml-my_inventory #panel')).toHaveCount(0, { timeout: 15_000 });
+  }
+}
+
 test('Q1: S9 character enters world, kills monster, picks up drop, buys from S9 shop, and HP orb drops and recovers', async ({ browser, page }) => {
-  test.setTimeout(6 * 60_000);
+  test.setTimeout(7 * 60_000);
   const errors: string[] = [];
   page.on('pageerror', (err) => errors.push(err.message));
   let killedCount = 0;
@@ -107,7 +321,7 @@ test('Q1: S9 character enters world, kills monster, picks up drop, buys from S9 
   validateQ1S9Realm(seasons, 's9');
 
   // Login via devlogin and select the Season 9 server group explicitly.
-  const account = process.env.HNMO_Q1_ACCOUNT ?? process.env.ACCOUNT ?? 'test400';
+  const account = process.env.HNMO_Q1_ACCOUNT ?? process.env.ACCOUNT ?? 'test0';
   const adminBase = (process.env.HNMO_Q1_ADMIN_URL ?? process.env.HNMO_ADMIN_URL ?? '').trim().replace(/\/+$/, '');
   if (adminBase) {
     const adminUser = (process.env.HNMO_Q1_ADMIN_USER ?? process.env.HNMO_ADMIN_USER ?? '').trim();
@@ -149,6 +363,7 @@ test('Q1: S9 character enters world, kills monster, picks up drop, buys from S9 
   const initialHpRatio = computeHpRatio(await readHero(page));
   expect(initialHpRatio).toBeGreaterThan(0);
 
+  await ensureBagSpaceViaTownMerchant(page);
   const inventoryBeforeDrop = await readInventoryCount(page);
 
   const expBefore = await page.evaluate(() => (window as unknown as GameWin).__game?.stats?.experience ?? 0);
@@ -167,16 +382,19 @@ test('Q1: S9 character enters world, kills monster, picks up drop, buys from S9 
   };
   await walkToSpiders();
 
-  const MAX_COMBAT_SWINGS = 40;
+  const MAX_COMBAT_SWINGS = 90;
+  const attemptedDrops = new Set<number>();
   let minHpRatio = initialHpRatio;
   let swings = 0;
+  let emergencyHeals = 0;
   let escalatedToStrongerMobs = false;
   const strongerMobSpot = [{ x: 162, y: 78 }, { x: 175, y: 68 }, { x: 185, y: 85 }, { x: 165, y: 55 }];
-  const deadline = Date.now() + 150_000;
+  const deadline = Date.now() + 180_000;
   while (Date.now() < deadline && swings < MAX_COMBAT_SWINGS) {
     const ratio = computeHpRatio(await readHero(page));
     if (ratio < minHpRatio) minHpRatio = ratio;
-    if (ratio > 0 && ratio < 0.7) {
+    if (ratio > 0 && ratio < 0.45 && emergencyHeals < 1) {
+      emergencyHeals += 1;
       await page.keyboard.press('q');
     }
 
@@ -190,16 +408,35 @@ test('Q1: S9 character enters world, kills monster, picks up drop, buys from S9 
       await walkToSpiders();
     }
 
-    // Pick up any dropped non-Zen item nearby.
-    const picked = await page.evaluate(() => {
+    // Pick up the closest un-attempted non-Zen drop, waiting for walk + server ack before fighting again.
+    const dropId = await page.evaluate((tried) => {
       const g = (window as unknown as GameWin).__game;
-      const drop = [...(g.ground?.drops.values() ?? [])].find((d) => d.item !== null);
-      if (!drop) return false;
+      const h = g.online.hero.cell;
+      const triedSet = new Set(tried);
+      const candidates = [...(g.ground?.drops.values() ?? [])]
+        .filter((d) => d.item !== null && !triedSet.has(d.id))
+        .sort((a, b) => Math.hypot(a.cell.x - h.x, a.cell.y - h.y) - Math.hypot(b.cell.x - h.x, b.cell.y - h.y));
+      const drop = candidates[0];
+      if (!drop) return null;
+      g.combat?.cancel?.();
       g.ground!.pickUp(drop);
-      return true;
-    });
-    if (picked) {
-      await page.waitForTimeout(1_500);
+      return drop.id;
+    }, [...attemptedDrops]);
+    if (dropId !== null) {
+      attemptedDrops.add(dropId);
+      const countBeforePick = await readInventoryCount(page);
+      await expect.poll(
+        () => page.evaluate(() => {
+          const g = (window as unknown as GameWin).__game;
+          return !g.online.hero.isWalking && !(g.ground?.pickingUp ?? false);
+        }),
+        { timeout: 10_000 },
+      ).toBe(true);
+      await expect.poll(
+        async () => (await readInventoryCount(page)) > countBeforePick
+          || (await page.evaluate((id) => !(window as unknown as GameWin).__game.ground?.drops.has(id), dropId)),
+        { timeout: 5_000 },
+      ).toBe(true).catch(() => undefined);
     }
 
     const expNow = await page.evaluate(() => (window as unknown as GameWin).__game?.stats?.experience ?? 0);
@@ -233,6 +470,7 @@ test('Q1: S9 character enters world, kills monster, picks up drop, buys from S9 
     const preferStronger = effectiveKills >= 1 && invNow > inventoryBeforeDrop && minHpRatio >= initialHpRatio;
     await page.evaluate(({ preferStronger, allowSwing }) => {
       const g = (window as unknown as GameWin).__game;
+      if (g.ground?.pickingUp) return;
       const o = g.online;
       const current = g.combat?.target;
       const h = o.hero.cell;
@@ -261,8 +499,10 @@ test('Q1: S9 character enters world, kills monster, picks up drop, buys from S9 
         if (aSpider !== bSpider) return aSpider - bSpider;
         return Math.hypot(a.cell.x - h.x, a.cell.y - h.y) - Math.hypot(b.cell.x - h.x, b.cell.y - h.y);
       });
-      if (starterMobs[0]) {
-        g.combat?.attack(starterMobs[0]);
+      allMobs.sort((a, b) => Math.hypot(a.cell.x - h.x, a.cell.y - h.y) - Math.hypot(b.cell.x - h.x, b.cell.y - h.y));
+      const fallbackTarget = starterMobs[0] ?? allMobs[0];
+      if (fallbackTarget) {
+        g.combat?.attack(fallbackTarget);
       }
     }, { preferStronger, allowSwing: swings % 3 === 0 });
     await page.waitForTimeout(1_000);
@@ -274,6 +514,13 @@ test('Q1: S9 character enters world, kills monster, picks up drop, buys from S9 
     throw new Error(
       `Expected combat damage before HP recovery after ${swings} swings on ${account}, ` +
       `but monsters dealt 0 damage (minHpRatio=${minHpRatio}, initialHpRatio=${initialHpRatio}).`,
+    );
+  }
+  const invAfterCombat = await readInventoryCount(page);
+  if (invAfterCombat <= inventoryBeforeDrop) {
+    throw new Error(
+      `Expected drop pickup to increase inventory after ${swings} swings (${attemptedDrops.size} drop(s) tried, ` +
+      `inventoryBeforeDrop=${inventoryBeforeDrop}, invAfterCombat=${invAfterCombat}).`,
     );
   }
 
@@ -288,12 +535,10 @@ test('Q1: S9 character enters world, kills monster, picks up drop, buys from S9 
   await expect.poll(async () => computeHpRatio(await readHero(page)), { timeout: 20_000 }).toBeGreaterThan(minHpRatio);
   const recoveredHpRatio = computeHpRatio(await readHero(page));
 
-  // Walk back into Lorencia safe zone before opening Cash Shop (X).
-  await page.evaluate(() => (window as unknown as GameWin).__game.online.walkTo({ x: 140, y: 125 }));
-  await expect.poll(
-    () => page.evaluate(() => (window as unknown as GameWin).__game.online.hero.isWalking),
-    { timeout: 45_000 },
-  ).toBe(false);
+  // Return to Lorencia safe zone in short hops before opening Cash Shop (X).
+  // Avoid /move lorencia because starter characters under level 10 cannot warp.
+  await walkToCellInShortHops(page, { x: 140, y: 125 }, { stopInSafeZone: true });
+  await expect.poll(() => isHeroInSafeZone(page), { timeout: 15_000 }).toBe(true);
   const guide = page.locator('.rml-hnmo_onboarding .ob-close');
   if (await guide.isVisible().catch(() => false)) {
     await guide.click();
@@ -345,7 +590,7 @@ test('Q1: S9 character enters world, kills monster, picks up drop, buys from S9 
   });
   expect(
     target,
-    'Account has no affordable Cash Shop package (seeded S9 test400 has 0 WCoinC / 180 GoblinPoints; configure HNMO_Q1_ADMIN_URL/USER/PASS or seed WCoinC).',
+    `Account ${account} has no affordable Cash Shop package (configure HNMO_Q1_ADMIN_URL/USER/PASS or seed WCoinC).`,
   ).not.toBeNull();
 
   if (target!.zone > 0) {
