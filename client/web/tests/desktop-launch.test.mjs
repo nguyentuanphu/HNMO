@@ -40,9 +40,29 @@ test('resolveDesktopLaunchTarget fails closed to s6 on invalid or unknown season
   );
 });
 
-test('account.html delegates desktop launch season/port resolution to desktopLaunch.js', () => {
+test('resolveDesktopLaunchTarget selects S9 when S6 is absent or offline in seasons list', () => {
+  const s9OnlyInfo = {
+    connectPort: 44506,
+    seasons: [{ id: 's9', name: 'Season 9', port: 44506, online: true }],
+  };
+  assert.deepEqual(resolveDesktopLaunchTarget('', s9OnlyInfo), { season: 's9', port: 44506 });
+  assert.deepEqual(resolveDesktopLaunchTarget('?season=s6', s9OnlyInfo), { season: 's9', port: 44506 });
+
+  const s6OfflineInfo = {
+    connectPort: 44406,
+    seasons: [
+      { id: 's6', name: 'Season 6.3', port: 44406, online: false },
+      { id: 's9', name: 'Season 9', port: 44506, online: true },
+    ],
+  };
+  assert.deepEqual(resolveDesktopLaunchTarget('', s6OfflineInfo), { season: 's9', port: 44506 });
+  assert.deepEqual(resolveDesktopLaunchTarget('?season=s9', s6OfflineInfo), { season: 's9', port: 44506 });
+});
+
+test('account.html renders desktop season selector and delegates resolution to desktopLaunch.js', () => {
   const html = fs.readFileSync(path.join(webDir, 'public', 'account.html'), 'utf8');
   assert.match(html, /import\s*\{\s*resolveDesktopLaunchTarget\s*\}\s*from\s*'\/js\/desktopLaunch\.js'/);
-  assert.match(html, /resolveDesktopLaunchTarget\(location\.search,\s*info\)/);
+  assert.match(html, /resolveDesktopLaunchTarget\(/);
+  assert.match(html, /id="desktopSeasonSelect"/);
   assert.doesNotMatch(html, /const season = 's6';/);
 });

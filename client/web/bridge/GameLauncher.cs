@@ -329,6 +329,33 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 "Thiếu gói dữ liệu Season 9 (Data_S9) trong bản cài đặt này.");
         }
 
+        if (normalized == HnmoSeasonInstance.SeasonSix && !s6Enabled)
+        {
+            return (
+                false,
+                "seasonDisabled",
+                "Season 6.3 is turned off in host settings. Enable it on the Seasons page in the Admin Panel first.",
+                "Season 6.3 đang tắt trong cài đặt máy chủ. Hãy bật trên trang Các Season trong Admin Panel trước.");
+        }
+
+        if (normalized == HnmoSeasonInstance.SeasonNine && !s9Enabled)
+        {
+            return (
+                false,
+                "seasonDisabled",
+                "Season 9 is turned off in host settings. Enable it on the Seasons page in the Admin Panel first.",
+                "Season 9 đang tắt trong cài đặt máy chủ. Hãy bật trên trang Các Season trong Admin Panel trước.");
+        }
+
+        if (normalized == HnmoSeasonInstance.Arena && !this.IsArenaEnabled())
+        {
+            return (
+                false,
+                "seasonDisabled",
+                "Arena is turned off in host settings. Enable it on the Seasons page in the Admin Panel first.",
+                "Đấu trường (Arena) đang tắt trong cài đặt máy chủ. Hãy bật trên trang Các Season trong Admin Panel trước.");
+        }
+
         return (true, string.Empty, string.Empty, string.Empty);
     }
 

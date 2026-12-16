@@ -711,7 +711,19 @@ internal sealed class HostWindowForm : Form
             Margin = new Padding(0),
             Padding = new Padding(0),
         };
-        var btnRestart = this.MakeBtn("↻ " + this.T("Restart", "Khởi động lại"), async () => await this._tray.PostJsonAsync($"/api/control/realms/{season}/restart", new { }).ConfigureAwait(true));
+        var btnRestart = this.MakeBtn("↻ " + this.T("Restart", "Khởi động lại"), async () =>
+        {
+            var (ok, _, error) = await this._tray.PostJsonWithStatusAsync($"/api/control/realms/{season}/restart", new { }).ConfigureAwait(true);
+            if (!ok)
+            {
+                MessageBox.Show(
+                    this,
+                    !string.IsNullOrWhiteSpace(error) ? error : this.T("Could not restart this realm.", "Không thể khởi động lại cụm máy chủ này."),
+                    "HNMO",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+            }
+        });
         btnRestart.MinimumSize = new Size(106, 30);
         btnRestart.Height = 30;
         btnRestart.Padding = new Padding(4, 0, 4, 0);
@@ -720,9 +732,14 @@ internal sealed class HostWindowForm : Form
         {
             var action = state == "stopped" || state == "off" ? "start" : "stop";
             var (ok, _, error) = await this._tray.PostJsonWithStatusAsync($"/api/control/realms/{season}/{action}", new { }).ConfigureAwait(true);
-            if (!ok && !string.IsNullOrWhiteSpace(error))
+            if (!ok)
             {
-                MessageBox.Show(this, error, "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(
+                    this,
+                    !string.IsNullOrWhiteSpace(error) ? error : this.T("Could not start or stop this realm.", "Không thể bật hoặc tắt cụm máy chủ này."),
+                    "HNMO",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
             }
         });
         btnToggle.MinimumSize = new Size(64, 30);

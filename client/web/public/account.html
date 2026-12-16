@@ -139,6 +139,7 @@
         <button type="button" id="playSignOutButton" data-pt="signOut" style="background:transparent;color:var(--gold)">Sign out</button>
       </div>
       <div class="safety-row" style="margin-top:.65rem;align-items:center">
+        <select id="desktopSeasonSelect" hidden aria-label="Season" title="Season"></select>
         <button type="button" id="playDesktopButton" data-pt="playDesktop" style="background:transparent;color:var(--gold);border:1px solid var(--gold)">Play on desktop</button>
         <a id="downloadDesktopLink" href="https://hnmo.au/downloads/#players" target="_blank" rel="noopener" data-pt="downloadDesktop" style="font-size:.9rem;color:var(--muted)">Get the desktop client</a>
       </div>
@@ -808,6 +809,7 @@
         signedInAs: 'Signed in as', playNow: 'Play now', signOut: 'Sign out',
         backToLauncher: 'Back to the launcher',
         playDesktop: 'Play on desktop', downloadDesktop: 'Get the desktop client',
+        seasonLabel: 'Season',
         pressDesktopAgain: 'then press Play on desktop again.',
         signedInMsg: 'Signed in. Click Play now to enter the game.',
         loginWrong: 'Wrong account name or password.',
@@ -823,6 +825,7 @@
         signedInAs: 'Đang đăng nhập:', playNow: 'Chơi ngay', signOut: 'Đăng xuất',
         backToLauncher: 'Quay lại trình khởi chạy',
         playDesktop: 'Chơi trên máy tính', downloadDesktop: 'Tải game máy tính',
+        seasonLabel: 'Phiên bản',
         pressDesktopAgain: 'sau đó bấm Chơi trên máy tính lại.',
         signedInMsg: 'Đã đăng nhập. Bấm Chơi ngay để vào game.',
         loginWrong: 'Sai tên tài khoản hoặc mật khẩu.',
@@ -846,6 +849,11 @@
 
     function applyPlayLanguage() {
       for (const element of document.querySelectorAll('#play [data-pt]')) element.textContent = pt(element.dataset.pt);
+      const desktopSeasonEl = $('desktopSeasonSelect');
+      if (desktopSeasonEl) {
+        desktopSeasonEl.setAttribute('aria-label', pt('seasonLabel'));
+        desktopSeasonEl.title = pt('seasonLabel');
+      }
       for (const b of document.querySelectorAll('[data-play-lang]')) b.setAttribute('aria-pressed', String(b.dataset.playLang === playLang));
       if (lastPlayStatus) sayPlay(pt(lastPlayStatus.key), lastPlayStatus.ok);
     }
@@ -876,15 +884,50 @@
       return data;
     }
 
-    async function launchDesktopAsync() {
-      $('desktopFallbackNotice').hidden = true;
-      let info = null;
+    function syncDesktopSeasonOptions(info) {
+      const select = $('desktopSeasonSelect');
+      if (!select) return;
+      const list = Array.isArray(info?.seasons) ? info.seasons.filter((s) => s && typeof s.id === 'string' && s.online !== false) : [];
+      if (list.length <= 1) {
+        select.replaceChildren();
+        select.hidden = true;
+        return;
+      }
+
+      const currentValue = select.value;
+      const resolved = resolveDesktopLaunchTarget(currentValue ? `?season=${encodeURIComponent(currentValue)}` : location.search, info);
+      select.replaceChildren(...list.map((s) => {
+        const option = document.createElement('option');
+        option.value = s.id;
+        option.textContent = s.name || s.id;
+        return option;
+      }));
+      select.value = list.some((s) => s.id === resolved.season) ? resolved.season : list[0].id;
+      select.hidden = false;
+    }
+
+    async function loadDesktopLauncherInfoAsync() {
       try {
         const res = await fetch('/api/website/launcher-info', { cache: 'no-store' });
-        if (res.ok) info = await res.json();
+        if (res.ok) {
+          const info = await res.json();
+          syncDesktopSeasonOptions(info);
+          return info;
+        }
       } catch {}
+      return null;
+    }
+
+    void loadDesktopLauncherInfoAsync();
+
+    async function launchDesktopAsync() {
+      $('desktopFallbackNotice').hidden = true;
+      const info = await loadDesktopLauncherInfoAsync();
       const host = location.hostname || 'localhost';
-      const { season, port } = resolveDesktopLaunchTarget(location.search, info);
+      const select = $('desktopSeasonSelect');
+      const selected = select && !select.hidden && select.value ? select.value : '';
+      const effectiveSearch = selected ? `?season=${encodeURIComponent(selected)}` : location.search;
+      const { season, port } = resolveDesktopLaunchTarget(effectiveSearch, info);
       const name = info?.name || document.title || 'HNMO Server';
       const serverId = info?.serverId || '';
       const params = new URLSearchParams({ host, port: String(port), name, season, url: location.origin });

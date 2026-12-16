@@ -13,6 +13,7 @@ using HNMO.GameServer;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.Worlds;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -20,13 +21,15 @@ using Microsoft.AspNetCore.Mvc;
 /// <param name="servers">The running game servers.</param>
 /// <param name="worldRegistry">Optional multi-world registry.</param>
 /// <param name="persistence">Optional persistence provider for host website metadata.</param>
+/// <param name="hostSettingsService">Optional host settings service for active season toggles and ports.</param>
 [ApiController]
 [AllowAnonymous]
 [Route("api/website")]
 public sealed class WebsiteController(
     IDictionary<int, IGameServer> servers,
     WorldRegistryService? worldRegistry = null,
-    IPersistenceContextProvider? persistence = null) : ControllerBase
+    IPersistenceContextProvider? persistence = null,
+    IHostSettingsService? hostSettingsService = null) : ControllerBase
 {
     /// <summary>Reads configured worlds grouped with their sub-servers and Sydney opening times.</summary>
     /// <returns>Grouped worlds list.</returns>
@@ -60,8 +63,6 @@ public sealed class WebsiteController(
 
         var running = servers.Values.OfType<IGameServer>().OrderBy(s => s.Id).ToArray();
         var nowUtc = DateTimeOffset.UtcNow;
-        var registry = worldRegistry ?? new WorldRegistryService();
-        var worlds = registry.BuildGroupedSnapshot(running, nowUtc);
         var playersOnline = running.Sum(s => s.CurrentConnections);
 
         WebsiteConfiguration? siteConfig = null;
@@ -101,8 +102,9 @@ public sealed class WebsiteController(
             news = siteConfig!.ContentRoadmapEn!.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(3).ToArray();
         }
 
-        var hostSettingsPath = HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
-        var hostSettings = HostSettingsStore.TryLoad(hostSettingsPath) ?? new HostSettings();
+        var hostSettings = hostSettingsService?.Load()
+            ?? HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))
+            ?? new HostSettings();
         var s6Port = hostSettings.ConnectServerPort is >= 1 and <= 65535 ? hostSettings.ConnectServerPort : 44406;
         var s9Port = s6Port + HnmoSeasonInstance.SeasonNinePortOffset <= 65535 ? s6Port + HnmoSeasonInstance.SeasonNinePortOffset : 44506;
         var connectPort = !hostSettings.SeasonSixEnabled && hostSettings.SeasonNineEnabled ? s9Port : s6Port;
@@ -121,14 +123,14 @@ public sealed class WebsiteController(
             });
         }
 
-        if (hostSettings.SeasonNineEnabled || worlds.Any(w => string.Equals(w.Season, "s9", StringComparison.OrdinalIgnoreCase)))
+        if (hostSettings.SeasonNineEnabled)
         {
             seasonsList.Add(new
             {
                 id = "s9",
                 name = "Season 9",
                 port = s9Port,
-                online = HnmoSeasonInstance.IsSeasonNine ? running.Length > 0 : (hostSettings.SeasonNineEnabled || worlds.Any(w => string.Equals(w.Season, "s9", StringComparison.OrdinalIgnoreCase))),
+                online = HnmoSeasonInstance.IsSeasonNine ? running.Length > 0 : true,
             });
         }
 

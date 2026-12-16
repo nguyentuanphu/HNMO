@@ -534,6 +534,20 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Unknown realm.", messageKey = "unknownRealm" });
             }
 
+            var check = launcher.CheckStartRealm(normalized);
+            if (!check.Allowed)
+            {
+                return Results.BadRequest(new
+                {
+                    ok = false,
+                    season = normalized,
+                    message = $"{check.MessageEn} / {check.MessageVi}",
+                    messageEn = check.MessageEn,
+                    messageVi = check.MessageVi,
+                    messageKey = check.MessageKey,
+                });
+            }
+
             _ = Task.Run(() => launcher.RestartRealmAsync(normalized, CancellationToken.None));
             return Results.Ok(new { ok = true, season = normalized });
         });
@@ -985,10 +999,17 @@ internal static class ControlEndpoints
 
         // HNMO updates (owner's choice, 2026-11-21: the host presses "Update"; Updater.cs). The HNMO folder is the one
         // above the web folder; a folder without manifest.json (a developer's checkout) can't update itself.
-        var adminPort = Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var adminUri) ? adminUri.Port : 8095;
+        var adminPort = ResolveUpdaterAdminPort(launcher, options);
         // The build this launcher runs (version.json when it started), kept apart from what is installed later.
         PackageBuildInfo.CaptureRunning(Path.GetFullPath(Path.Combine(contentRoot, "..")));
-        var updater = new HnmoUpdater(Path.GetFullPath(Path.Combine(contentRoot, "..")), saveDir, options.WebPort, adminPort, app.Services.GetRequiredService<IHttpClientFactory>(), logger);
+        var updater = new HnmoUpdater(
+            Path.GetFullPath(Path.Combine(contentRoot, "..")),
+            saveDir,
+            options.WebPort,
+            adminPort,
+            app.Services.GetRequiredService<IHttpClientFactory>(),
+            logger,
+            resolveAdminPort: () => ResolveUpdaterAdminPort(launcher, options));
 
         // The host update flow (owner, 12 Dec 2026; HostUpdateService.cs): a weekly look at the latest file, the banners and
         // the popup, and the install by itself at the host's quiet time through this updater.
@@ -1442,7 +1463,7 @@ internal static class ControlEndpoints
             if (portalOptions is not null)
             {
                 portalOptions.ConnectServerPort = req.ConnectServerPort;
-                portalOptions.ApiBaseUrl = options.AdminUrl;
+                portalOptions.ApiBaseUrl = options.PrimaryAdminUrl;
             }
 
             var setupPayload = JsonSerializer.Serialize(new
@@ -1571,6 +1592,14 @@ internal static class ControlEndpoints
                 return Results.BadRequest();
             }
         });
+    }
+
+    internal static int ResolveUpdaterAdminPort(GameLauncher? launcher, LauncherOptions options)
+    {
+        var primary = launcher?.PrimaryAdminUrl ?? options.PrimaryAdminUrl;
+        return Uri.TryCreate(primary, UriKind.Absolute, out var adminUri) && adminUri.Port > 0
+            ? adminUri.Port
+            : 8095;
     }
 
     /// <summary>

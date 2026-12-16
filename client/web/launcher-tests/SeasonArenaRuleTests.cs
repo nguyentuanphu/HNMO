@@ -10,6 +10,7 @@ using System.Text.Json;
 using HNMO.Interfaces;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -51,7 +52,7 @@ public sealed class SeasonArenaRuleTests
 
     [TestCase(true, false, false, false, false, true)]
     [TestCase(false, true, false, false, true, false)]
-    [TestCase(true, true, false, true, true, true)]
+    [TestCase(true, true, false, false, true, true)]
     [TestCase(true, true, true, true, false, false)]
     public void RealmStartStopGuardsEnforceSeasonAndArenaRules(
         bool s6,
@@ -96,6 +97,10 @@ public sealed class SeasonArenaRuleTests
                 Assert.That(startArena.MessageKey, Is.EqualTo("arenaRequiresBoth"));
                 Assert.That(startArena.MessageEn, Does.Contain("both Season 6.3 and Season 9"));
                 Assert.That(startArena.MessageVi, Does.Contain("cả Season 6.3 và Season 9"));
+            }
+            else if (!arena)
+            {
+                Assert.That(startArena.MessageKey, Is.EqualTo("seasonDisabled"));
             }
 
             var stopS6 = launcher.CheckStopRealm(HnmoSeasonInstance.SeasonSix);
@@ -258,6 +263,243 @@ public sealed class SeasonArenaRuleTests
             Assert.That(handler.RequestedUrls.Any(u => u.Contains("18095", StringComparison.Ordinal)), Is.False, "Must never hit S6 AdminUrl 18095 when S6 is off");
 
             await app.StopAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                try { Directory.Delete(tempDir, recursive: true); } catch { }
+            }
+        }
+    }
+
+    [Test]
+    public async Task HostAccountEndpoints_UsePrimaryAdminUrlOnSeasonNineSoloAsync()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-hostacct-s9-{Guid.NewGuid():N}");
+        var saveDir = Path.Combine(tempDir, "save");
+        Directory.CreateDirectory(saveDir);
+
+        // Bind S9 AdminPanel listener at basePort + 1, leaving basePort (S6) unbound so any 8095/basePort call fails.
+        using var portProbe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        portProbe.Start();
+        var s6Port = ((IPEndPoint)portProbe.LocalEndpoint).Port;
+        portProbe.Stop();
+        var s9Port = s6Port + 1;
+
+        var builderAdmin = WebApplication.CreateBuilder();
+        builderAdmin.WebHost.UseUrls($"http://127.0.0.1:{s9Port}");
+        await using var s9Admin = builderAdmin.Build();
+        var hitPaths = new List<string>();
+        s9Admin.MapGet("/api/host-setup/first-account", () =>
+        {
+            hitPaths.Add("GET:first-account");
+            return Results.Json(new { databaseReady = true, needsFirstAccount = true });
+        });
+        s9Admin.MapPost("/api/host-setup/first-account", () =>
+        {
+            hitPaths.Add("POST:first-account");
+            return Results.Json(new { status = "Done", websiteKey = "s9-generated-api-key-1234", signInToken = "tok-abc" });
+        });
+        s9Admin.MapPost("/api/host-setup/reset-password", () =>
+        {
+            hitPaths.Add("POST:reset-password");
+            return Results.Json(new { status = "Done" });
+        });
+        s9Admin.MapGet("/api/status", (HttpRequest req) =>
+        {
+            hitPaths.Add("GET:status");
+            var key = req.Headers["X-Api-Key"].ToString();
+            return key == "stale-s6-key" ? Results.Unauthorized() : Results.Json(new { ok = true });
+        });
+        await s9Admin.StartAsync().ConfigureAwait(false);
+
+        var options = new LauncherOptions
+        {
+            Enabled = true,
+            HostSetupToken = "test-host-token",
+            AdminUrl = $"http://127.0.0.1:{s6Port}",
+            ConnectServerPort = 44406,
+            SeasonSixEnabled = false,
+            SeasonNineEnabled = true,
+            ArenaEnabled = false,
+        };
+
+        var bridgeBuilder = WebApplication.CreateBuilder();
+        bridgeBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var bridge = bridgeBuilder.Build();
+        var websiteKeyPath = Path.Combine(saveDir, "api-key.txt");
+        // Seed a stale key so WebsiteKeyFile.SaveIfMissing invokes IsKeyAccepted against PrimaryAdminUrl/api/status.
+        File.WriteAllText(websiteKeyPath, "stale-s6-key");
+        HostAccountEndpoints.Map(bridge, options, new HttpClient(), websiteKeyPath, saveDir);
+        await bridge.StartAsync().ConfigureAwait(false);
+
+        try
+        {
+            using var client = new HttpClient { BaseAddress = new Uri(bridge.Urls.Single()) };
+            client.DefaultRequestHeaders.Add("X-HNMO-Host-Token", "test-host-token");
+
+            var state = await client.GetFromJsonAsync<JsonElement>("/api/control/host-account").ConfigureAwait(false);
+            Assert.That(state.GetProperty("adminReachable").GetBoolean(), Is.True, "S9-only must reach PrimaryAdminUrl, not unbound S6 port");
+            Assert.That(state.GetProperty("databaseReady").GetBoolean(), Is.True);
+            Assert.That(state.GetProperty("needsFirstAccount").GetBoolean(), Is.True);
+            Assert.That(state.GetProperty("adminUrl").GetString(), Is.EqualTo($"http://127.0.0.1:{s9Port}"));
+
+            using var createResp = await client.PostAsJsonAsync("/api/control/host-account", new { name = "admin", email = "host@example.com", password = "ValidPassword123!" }).ConfigureAwait(false);
+            Assert.That(createResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(File.Exists(websiteKeyPath), Is.True);
+            Assert.That(File.ReadAllText(websiteKeyPath), Is.EqualTo("s9-generated-api-key-1234"));
+
+            using var resetResp = await client.PostAsJsonAsync("/api/control/host-account/reset", new { name = "admin", password = "NewPassword123!" }).ConfigureAwait(false);
+            Assert.That(resetResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(hitPaths, Does.Contain("GET:first-account"));
+            Assert.That(hitPaths, Does.Contain("POST:first-account"));
+            Assert.That(hitPaths, Does.Contain("POST:reset-password"));
+            Assert.That(hitPaths, Does.Contain("GET:status"));
+        }
+        finally
+        {
+            await bridge.StopAsync().ConfigureAwait(false);
+            await s9Admin.StopAsync().ConfigureAwait(false);
+            if (Directory.Exists(tempDir))
+            {
+                try { Directory.Delete(tempDir, recursive: true); } catch { }
+            }
+        }
+    }
+
+    [Test]
+    public async Task ControlEndpoints_RejectStartAndRestartOnDisabledRealmsWithExplicitErrorAsync()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-offrealm-{Guid.NewGuid():N}");
+        var saveDir = Path.Combine(tempDir, "save");
+        var webRoot = Path.Combine(tempDir, "public");
+        Directory.CreateDirectory(saveDir);
+        Directory.CreateDirectory(webRoot);
+        var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
+        try
+        {
+            // Case A: S6 disabled (S9 solo) -> /realms/s6/start & /restart must fail with 400 seasonDisabled.
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = true,
+                ArenaEnabled = false,
+                AdminPort = 18095,
+                ConnectServerPort = 44406,
+            });
+            var options = new LauncherOptions
+            {
+                Enabled = true,
+                SavePath = saveDir,
+                ServerPath = Path.Combine(tempDir, "server"),
+                SettingsFilePath = settingsPath,
+                HostSetupToken = "test-host-token",
+                AdminUrl = "http://127.0.0.1:18095",
+                ConnectServerPort = 44406,
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = true,
+                ArenaEnabled = false,
+            };
+            var launcher = new GameLauncher(options, tempDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+
+            var builder = WebApplication.CreateBuilder();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.AddHttpClient();
+            builder.Services.AddRateLimiter(r => r.AddFixedWindowLimiter("per-visitor", l => { l.PermitLimit = 100; l.Window = TimeSpan.FromMinutes(1); }));
+            await using var app = builder.Build();
+            app.UseRateLimiter();
+            ControlEndpoints.Map(app, launcher, null, options, tempDir, webRoot, new HttpClient(), NullLogger.Instance);
+            await app.StartAsync().ConfigureAwait(false);
+
+            using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+            client.DefaultRequestHeaders.Add("X-HNMO-Host-Token", "test-host-token");
+
+            var s6Check = launcher.CheckStartRealm(HnmoSeasonInstance.SeasonSix);
+            Assert.That(s6Check.Allowed, Is.False);
+            Assert.That(s6Check.MessageKey, Is.EqualTo("seasonDisabled"));
+
+            using var s6StartResp = await client.PostAsJsonAsync("/api/control/realms/s6/start", new { }).ConfigureAwait(false);
+            Assert.That(s6StartResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            var s6Body = await s6StartResp.Content.ReadAsStringAsync().ConfigureAwait(false);
+            Assert.That(s6Body, Does.Contain("seasonDisabled"));
+            Assert.That(s6Body, Does.Contain("Admin Panel"));
+
+            using var s6RestartResp = await client.PostAsJsonAsync("/api/control/realms/s6/restart", new { }).ConfigureAwait(false);
+            Assert.That(s6RestartResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+
+            // Case B: S6 on, S9 off -> /realms/s9/start must fail with 400 seasonDisabled.
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = false,
+                ArenaEnabled = false,
+                AdminPort = 18095,
+                ConnectServerPort = 44406,
+            });
+            using var s9StartResp = await client.PostAsJsonAsync("/api/control/realms/s9/start", new { }).ConfigureAwait(false);
+            Assert.That(s9StartResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(await s9StartResp.Content.ReadAsStringAsync().ConfigureAwait(false), Does.Contain("seasonDisabled"));
+
+            // Case C: S6 on, S9 on, Arena off -> /realms/arena/start must fail with 400 seasonDisabled.
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+                ArenaEnabled = false,
+                AdminPort = 18095,
+                ConnectServerPort = 44406,
+            });
+            using var arenaStartResp = await client.PostAsJsonAsync("/api/control/realms/arena/start", new { }).ConfigureAwait(false);
+            Assert.That(arenaStartResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(await arenaStartResp.Content.ReadAsStringAsync().ConfigureAwait(false), Does.Contain("seasonDisabled"));
+
+            await app.StopAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                try { Directory.Delete(tempDir, recursive: true); } catch { }
+            }
+        }
+    }
+
+    [Test]
+    public void ResolveUpdaterAdminPort_UsesPrimaryAdminUrlWhenSeasonSixDisabled()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-updport-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Combine(tempDir, "save"));
+        var settingsPath = Path.Combine(tempDir, "save", HostSettingsStore.FileName);
+        try
+        {
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = true,
+                AdminPort = 18095,
+            });
+            var options = new LauncherOptions
+            {
+                Enabled = true,
+                SavePath = Path.Combine(tempDir, "save"),
+                ServerPath = Path.Combine(tempDir, "server"),
+                SettingsFilePath = settingsPath,
+                AdminUrl = "http://127.0.0.1:18095",
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = true,
+            };
+            var launcher = new GameLauncher(options, tempDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+            Assert.That(ControlEndpoints.ResolveUpdaterAdminPort(launcher, options), Is.EqualTo(18096));
+            Assert.That(ControlEndpoints.ResolveUpdaterAdminPort(null, options), Is.EqualTo(18096));
+
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = false,
+                AdminPort = 18095,
+            });
+            Assert.That(ControlEndpoints.ResolveUpdaterAdminPort(launcher, options), Is.EqualTo(18095));
         }
         finally
         {

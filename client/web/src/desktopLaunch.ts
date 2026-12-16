@@ -47,25 +47,24 @@ export function resolveDesktopLaunchTarget(search: string, info: LauncherInfoSum
     ? (info.seasons as LauncherSeasonInfo[])
       .map((entry) => {
         const id = readSafeSeasonId(entry?.id);
-        return id ? { id, port: readValidPort(entry?.port) } : null;
+        return id ? { id, port: readValidPort(entry?.port), online: entry?.online !== false } : null;
       })
-      .filter((entry): entry is { id: string; port: number | null } => entry !== null)
+      .filter((entry): entry is { id: string; port: number | null; online: boolean } => entry !== null)
     : [];
 
   if (seasons.length > 0) {
+    const available = seasons.filter((entry) => entry.online);
+    const pool = available.length > 0 ? available : seasons;
+
     if (requested) {
-      const matched = seasons.find((entry) => entry.id === requested);
+      const matched = pool.find((entry) => entry.id === requested);
       if (matched) {
         return { season: matched.id, port: matched.port ?? basePort };
       }
     }
 
-    const fallback = seasons.find((entry) => entry.id === DEFAULT_SEASON);
-    if (fallback) {
-      return { season: fallback.id, port: fallback.port ?? basePort };
-    }
-
-    return { season: DEFAULT_SEASON, port: basePort };
+    const fallback = pool.find((entry) => entry.id === DEFAULT_SEASON) ?? pool[0];
+    return { season: fallback.id, port: fallback.port ?? basePort };
   }
 
   const season = requested && FALLBACK_SEASONS.has(requested) ? requested : DEFAULT_SEASON;
