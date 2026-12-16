@@ -313,6 +313,22 @@ public class ItemTraceK4Tests
         Assert.That(report.Obligations.Single().ObservedActions, Is.EqualTo(3), "c1 deduplicated + 2 malformed-id rows kept separate");
     }
 
+    /// <summary>Dashboard shows incomplete warning banner alongside known subtotals when an audit row is malformed.</summary>
+    [Test]
+    public void DashboardShowsIncompleteBannerWhenAuditRowIsMalformed()
+    {
+        var audit = new ReadCountingAudit();
+        audit.AddAsync(Entry("alice", "players_give_item", DateTime.UtcNow.AddHours(-1), "{\"itemCount\":3}")).AsTask().GetAwaiter().GetResult();
+        audit.AddAsync(Entry("bob", "players_give_item", DateTime.UtcNow.AddHours(-1), "not json")).AsTask().GetAwaiter().GetResult();
+        using var context = CreateDashboardContext(audit, administrator: true);
+
+        var page = context.Render<Index>();
+        page.WaitForState(() => page.FindAll("[data-weekly-incomplete]").Count > 0, TimeSpan.FromSeconds(10));
+
+        Assert.That(page.Find("[data-weekly-incomplete]").TextContent, Does.Contain("1"));
+        Assert.That(page.Find("#dashboard-weekly-admin-gifts").TextContent, Does.Contain("alice"));
+    }
+
     /// <summary>The dashboard shows the weekly gift card to an Administrator only, and doesn't load it for anyone else.</summary>
     /// <param name="administrator">Whether the user has the Administrator policy.</param>
     [TestCase(true)]
