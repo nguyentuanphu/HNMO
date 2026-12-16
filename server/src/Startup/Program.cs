@@ -72,6 +72,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     private IHost? _serverHost;
     private CancellationTokenSource? _exitCts;
     private WebApplication? _startingAdminHost;
+    private ChatLogBatchSink? _chatLogBatchSink;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Program"/> class.
@@ -268,6 +269,11 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             }
 
             serverHost.Dispose();
+        }
+
+        if (Interlocked.Exchange(ref this._chatLogBatchSink, null) is { } chatLogBatchSink)
+        {
+            await chatLogBatchSink.DisposeAsync().ConfigureAwait(false);
         }
     }
 
@@ -1345,29 +1351,19 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             PostgresDbLogRetentionStore.RegisterExporter(dbConn);
             HNMO.Interfaces.ItemTraceScan.Configure(new PostgresItemTraceScanner(dbConn));
             HNMO.Interfaces.ItemTraceRegistry.OnWriteProblem = (message, exception) => this._logger.Warning(exception, message);
-            HNMO.GameLogic.PlugIns.Chat.ChatLog.PersistentSink = entry =>
-            {
-                _ = Task.Run(() =>
-                {
-                    try
-                    {
-                        PostgresDbLogRetentionStore.AppendChatLine(
-                            dbConn,
-                            entry.TimeUtc,
-                            entry.ServerId,
-                            entry.MapName,
-                            entry.Sender,
-                            entry.AccountId,
-                            (int)entry.Kind,
-                            entry.Receiver,
-                            entry.Text);
-                    }
-                    catch
-                    {
-                        // Avoid disrupting game chat if DB is busy or offline.
-                    }
-                });
-            };
+            var batchSink = new ChatLogBatchSink(entry =>
+                PostgresDbLogRetentionStore.AppendChatLine(
+                    dbConn,
+                    entry.TimeUtc,
+                    entry.ServerId,
+                    entry.MapName,
+                    entry.Sender,
+                    entry.AccountId,
+                    (int)entry.Kind,
+                    entry.Receiver,
+                    entry.Text));
+            this._chatLogBatchSink = batchSink;
+            HNMO.GameLogic.PlugIns.Chat.ChatLog.PersistentSink = entry => batchSink.Enqueue(entry);
         }
 
         if (reinit || !await contextProvider.DatabaseExistsAsync().ConfigureAwait(false))

@@ -26,6 +26,7 @@ public sealed class DiscordChatQueue : IAsyncDisposable
     private readonly Channel<string> _queue;
     private readonly CancellationTokenSource _cancellation = new();
     private Task? _worker;
+    private bool _disposed;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DiscordChatQueue"/> class.
@@ -52,12 +53,14 @@ public sealed class DiscordChatQueue : IAsyncDisposable
     /// <param name="line">The line.</param>
     public void Enqueue(string line)
     {
-        if (this._worker is null)
+        lock (this._queue)
         {
-            lock (this._queue)
+            if (this._disposed)
             {
-                this._worker ??= Task.Run(this.RunAsync);
+                return;
             }
+
+            this._worker ??= Task.Run(this.RunAsync);
         }
 
         this._queue.Writer.TryWrite(line.Length > MaximumMessageLength ? line[..MaximumMessageLength] : line);
@@ -66,9 +69,21 @@ public sealed class DiscordChatQueue : IAsyncDisposable
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
-        this._queue.Writer.TryComplete();
+        Task? worker;
+        lock (this._queue)
+        {
+            if (this._disposed)
+            {
+                return;
+            }
+
+            this._disposed = true;
+            this._queue.Writer.TryComplete();
+            worker = this._worker;
+        }
+
         await this._cancellation.CancelAsync().ConfigureAwait(false);
-        if (this._worker is { } worker)
+        if (worker is not null)
         {
             await worker.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }

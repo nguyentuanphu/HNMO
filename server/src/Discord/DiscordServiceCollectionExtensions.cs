@@ -94,8 +94,13 @@ public static class DiscordServiceCollectionExtensions
                     () => provider.GetRequiredService<IPersistenceContextProvider>().CreateNewFriendServerContext(),
                     serverId => provider.GetRequiredService<IServerProvider>().Servers.OfType<IGameServer>().FirstOrDefault(server => server.Id == serverId)?.Description,
                     culture))
-                .AddSingleton(new DiscordStatusFormatter(culture))
-                .AddSingleton(settings.Bot.LayoutFile is { Length: > 0 } layoutFile ? DiscordServerLayout.Load(layoutFile) : DiscordServerLayout.LoadDefault())
+                .AddSingleton(new DiscordStatusFormatter(culture, HnmoSeasonInstance.Current))
+                .AddSingleton(settings.Bot.LayoutFile is { Length: > 0 } layoutFile
+                    ? DiscordServerLayout.Load(
+                        HnmoSeasonInstance.IsSecondary && System.IO.File.Exists(HnmoSeasonInstance.SaveFileFor(HnmoSeasonInstance.Current, layoutFile))
+                            ? HnmoSeasonInstance.SaveFileFor(HnmoSeasonInstance.Current, layoutFile)
+                            : layoutFile)
+                    : DiscordServerLayout.LoadDefault())
                 .AddSingleton(provider => new DiscordServerProvisioner(provider.GetRequiredService<ILogger<DiscordServerProvisioner>>()))
                 .AddSingleton(provider => new DiscordBot(
                     settings.Bot,

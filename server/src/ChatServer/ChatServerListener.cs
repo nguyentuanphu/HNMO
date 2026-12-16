@@ -20,6 +20,7 @@ public class ChatServerListener
     private readonly PlugInManager _plugInManager;
     private readonly ILoggerFactory _loggerFactory;
     private readonly TimeSpan? _idleTimeout;
+    private readonly PreAuthIpGate _preAuthIpGate = new();
     private Listener? _chatClientListener;
     private BridgeListenerHost? _bridgeListener;
     private IDisposable? _registration;
@@ -55,8 +56,9 @@ public class ChatServerListener
     public void Start()
     {
         this._chatClientListener = new Listener(this._endpoint.NetworkPort, this.CreateDecryptor, _ => null, this._loggerFactory, this._idleTimeout);
-        this._chatClientListener.ClientAccepted += async args => await this.ClientAccepted.SafeInvokeAsync(args).ConfigureAwait(false);
+        this._chatClientListener.ClientAccepted += this.OnListenerClientAcceptedAsync;
         this._chatClientListener.ClientAccepting += async args => await this.ClientAccepting.SafeInvokeAsync(args).ConfigureAwait(false);
+        this._chatClientListener.ClientEndpointAccepting += this.OnClientEndpointAcceptingAsync;
         this._chatClientListener.Start();
 
         // The web bridge's listener (see ProxyHeader): its connections carry the browser's address first. A failed bind
@@ -67,8 +69,9 @@ public class ChatServerListener
             bridgePort =>
             {
                 var listener = new Listener(bridgePort, this.CreateDecryptor, _ => null, this._loggerFactory, bridge: true, idleTimeout: this._idleTimeout);
-                listener.ClientAccepted += async args => await this.ClientAccepted.SafeInvokeAsync(args).ConfigureAwait(false);
+                listener.ClientAccepted += this.OnListenerClientAcceptedAsync;
                 listener.ClientAccepting += async args => await this.ClientAccepting.SafeInvokeAsync(args).ConfigureAwait(false);
+                listener.ClientEndpointAccepting += this.OnClientEndpointAcceptingAsync;
                 return listener;
             },
             this._loggerFactory.CreateLogger<ChatServerListener>());
@@ -113,5 +116,31 @@ public class ChatServerListener
         var encryptionFactoryPlugIn = this._plugInManager.GetStrategy<ClientVersion, INetworkEncryptionFactoryPlugIn>(this._endpoint.ClientVersion)
                                       ?? this._plugInManager.GetStrategy<ClientVersion, INetworkEncryptionFactoryPlugIn>(default);
         return encryptionFactoryPlugIn?.CreateDecryptor(pipeReader, DataDirection.ClientToServer);
+    }
+
+    private ValueTask OnClientEndpointAcceptingAsync(ClientAcceptingEventArgs e)
+    {
+        if (!this._preAuthIpGate.TryAcquire(e.RemoteEndPoint, out var lease))
+        {
+            e.Cancel = true;
+            return ValueTask.CompletedTask;
+        }
+
+        if (lease is not null)
+        {
+            e.RegisterCleanup(lease.Dispose);
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    private async ValueTask OnListenerClientAcceptedAsync(ClientAcceptedEventArgs args)
+    {
+        if (args.AcceptedConnection is Connection rawConnection)
+        {
+            rawConnection.MalformedPacketReceived += _ => this._preAuthIpGate.RecordMalformedPacket(rawConnection.EndPoint);
+        }
+
+        await this.ClientAccepted.SafeInvokeAsync(args).ConfigureAwait(false);
     }
 }

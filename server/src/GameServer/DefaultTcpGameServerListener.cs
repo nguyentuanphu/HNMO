@@ -42,6 +42,7 @@ public class DefaultTcpGameServerListener : IGameServerListener
     private readonly ILoggerFactory _loggerFactory;
     private readonly int? _listenerPort;
     private readonly TimeSpan? _idleTimeout;
+    private readonly PreAuthIpGate _preAuthIpGate = new();
     private Listener? _listener;
     private BridgeListenerHost? _bridgeListener;
     private IDisposable? _registration;
@@ -147,6 +148,7 @@ public class DefaultTcpGameServerListener : IGameServerListener
         this._listener = new Listener(port, this.CreateDecryptor, this.CreateEncryptor, this._loggerFactory, this._idleTimeout);
         this._listener.ClientAccepted += this.OnClientAcceptedAsync;
         this._listener.ClientAccepting += this.OnClientAcceptingAsync;
+        this._listener.ClientEndpointAccepting += this.OnClientEndpointAcceptingAsync;
         if (this.PublishedPort != port)
         {
             this._logger.LogWarning("GameServer endpoint of port {0} has registered an alternative public port of {1}.", port, this.PublishedPort);
@@ -309,6 +311,7 @@ public class DefaultTcpGameServerListener : IGameServerListener
                 var listener = new Listener(bridgePort, this.CreateDecryptor, this.CreateEncryptor, this._loggerFactory, bridge: true, idleTimeout: this._idleTimeout);
                 listener.ClientAccepted += this.OnClientAcceptedAsync;
                 listener.ClientAccepting += this.OnClientAcceptingAsync;
+                listener.ClientEndpointAccepting += this.OnClientEndpointAcceptingAsync;
                 return listener;
             },
             this._logger);
@@ -371,6 +374,22 @@ public class DefaultTcpGameServerListener : IGameServerListener
         return ValueTask.CompletedTask;
     }
 
+    private ValueTask OnClientEndpointAcceptingAsync(ClientAcceptingEventArgs e)
+    {
+        if (!this._preAuthIpGate.TryAcquire(e.RemoteEndPoint, out var lease))
+        {
+            e.Cancel = true;
+            return ValueTask.CompletedTask;
+        }
+
+        if (lease is not null)
+        {
+            e.RegisterCleanup(lease.Dispose);
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
     private async ValueTask OnClientAcceptedAsync(ClientAcceptedEventArgs e)
     {
         var connection = e.AcceptedConnection;
@@ -382,6 +401,7 @@ public class DefaultTcpGameServerListener : IGameServerListener
         if (connection is Connection tcpConnection)
         {
             tcpConnection.IdleProbeRequested += () => tcpConnection.SendPingRequestAsync();
+            tcpConnection.MalformedPacketReceived += _ => this._preAuthIpGate.RecordMalformedPacket(tcpConnection.EndPoint);
         }
 
         await this.OnPlayerConnectedAsync(remotePlayer).ConfigureAwait(false);

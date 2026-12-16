@@ -216,7 +216,7 @@ public sealed partial class DiscordBot
     /// <returns><c>true</c>, if a binding was removed.</returns>
     public async ValueTask<bool> RemoveChatBindingAsync(ulong channelId)
     {
-        var removed = await this._chatBridge.Store.RemoveAsync(channelId, null).ConfigureAwait(false) > 0;
+        var removed = await this._chatBridge.RemoveBindingsAsync(channelId, null).ConfigureAwait(false) > 0;
         if (removed)
         {
             this._logger.LogInformation("The binding of the Discord channel {channelId} was removed in the admin panel.", channelId);

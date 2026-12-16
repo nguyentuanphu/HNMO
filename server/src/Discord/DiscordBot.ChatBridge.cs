@@ -425,7 +425,7 @@ public sealed partial class DiscordBot
     {
         try
         {
-            if (await this._chatBridge.Store.RemoveAsync(channelId, serverId).ConfigureAwait(false) is var count and > 0)
+            if (await this._chatBridge.RemoveBindingsAsync(channelId, serverId).ConfigureAwait(false) is var count and > 0)
             {
                 this._logger.LogInformation("Removed {count} binding(s) of guild chats, because the Discord channel {channelId} or server {serverId} isn't available anymore.", count, channelId, serverId);
             }
@@ -440,7 +440,7 @@ public sealed partial class DiscordBot
     {
         try
         {
-            await this._chatBridge.Store.ReloadAsync().ConfigureAwait(false);
+            await this._chatBridge.ReloadBindingsAsync().ConfigureAwait(false);
         }
         catch (Exception ex)
         {

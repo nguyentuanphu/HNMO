@@ -49,6 +49,7 @@ public sealed class DiscordMessageFormatter
     private readonly CultureInfo _culture;
     private readonly Func<byte, string?> _getServerName;
     private readonly Func<Guid, ValueTask<string?>> _getGuildName;
+    private readonly string _seasonLabel;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DiscordMessageFormatter"/> class.
@@ -57,10 +58,23 @@ public sealed class DiscordMessageFormatter
     /// <param name="getServerName">The function which gets the name of a game server by its identifier.</param>
     /// <param name="getGuildName">The function which gets the name of a guild by its persistent identifier.</param>
     public DiscordMessageFormatter(CultureInfo culture, Func<byte, string?> getServerName, Func<Guid, ValueTask<string?>> getGuildName)
+        : this(culture, getServerName, getGuildName, HnmoSeasonInstance.Current)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="DiscordMessageFormatter"/> class for a specific season instance.
+    /// </summary>
+    /// <param name="culture">The culture of the messages.</param>
+    /// <param name="getServerName">The function which gets the name of a game server by its identifier.</param>
+    /// <param name="getGuildName">The function which gets the name of a guild by its persistent identifier.</param>
+    /// <param name="season">The season key.</param>
+    internal DiscordMessageFormatter(CultureInfo culture, Func<byte, string?> getServerName, Func<Guid, ValueTask<string?>> getGuildName, string? season)
     {
         this._culture = culture;
         this._getServerName = getServerName;
         this._getGuildName = getGuildName;
+        this._seasonLabel = DiscordStatusFormatter.SeasonLabelFor(season);
     }
 
     private bool IsVietnamese => this._culture.TwoLetterISOLanguageName == "vi";
@@ -188,7 +202,10 @@ public sealed class DiscordMessageFormatter
     private DiscordEmbed CreateEmbed(GameEvent gameEvent, string title, string description, int color)
     {
         var serverName = this._getServerName(gameEvent.ServerId);
-        var footer = serverName is null ? null : this.Format(nameof(Resources.ServerFooter), serverName);
+        var footerText = serverName is null ? null : this.Format(nameof(Resources.ServerFooter), serverName);
+        var footer = string.IsNullOrEmpty(this._seasonLabel)
+            ? footerText
+            : footerText is null ? this._seasonLabel : $"[{this._seasonLabel}] {footerText}";
         return new DiscordEmbed(title, description, color, gameEvent.TimestampUtc, footer);
     }
 

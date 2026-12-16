@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.PeriodicTasks;
 
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
@@ -19,7 +20,7 @@ public abstract class PeriodicTaskBasePlugIn<TConfiguration, TState> : IPeriodic
     where TConfiguration : PeriodicTaskConfiguration
     where TState : PeriodicTaskGameServerState
 {
-    private static readonly ConcurrentDictionary<Type, ConcurrentDictionary<IGameContext, TState>> States = new();
+    private static readonly ConcurrentDictionary<Type, ConditionalWeakTable<IGameContext, TState>> States = new();
 
     private long _forceGeneration;
 
@@ -218,9 +219,9 @@ public abstract class PeriodicTaskBasePlugIn<TConfiguration, TState> : IPeriodic
     {
         var type = this.GetType();
 
-        var statesPerType = States.GetOrAdd(type, newType => new());
+        var statesPerType = States.GetOrAdd(type, static _ => new ConditionalWeakTable<IGameContext, TState>());
 
-        return statesPerType.GetOrAdd(gameContext, _ => this.CreateState(gameContext));
+        return statesPerType.GetValue(gameContext, key => this.CreateState(key));
     }
 
     /// <summary>

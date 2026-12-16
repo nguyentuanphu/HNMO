@@ -125,6 +125,11 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
     /// </summary>
     public event AsyncEventHandler? IdleProbeRequested;
 
+    /// <summary>
+    /// Occurs when an incoming packet or encrypted frame is rejected as malformed before completing the connection.
+    /// </summary>
+    public event Action<Exception>? MalformedPacketReceived;
+
     /// <inheritdoc />
     public Guid Id { get; } = Guid.NewGuid();
 
@@ -278,6 +283,7 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
         this.PacketReceived = null;
         this.Disconnected = null;
         this.IdleProbeRequested = null;
+        this.MalformedPacketReceived = null;
         this.StopCapturing();
     }
 
@@ -293,6 +299,16 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
         if (exception is InvalidBlockChecksumException)
         {
             InvalidBlocksCounter.Add(1, new KeyValuePair<string, object?>("RemoteEndPoint", this._remoteEndPoint));
+        }
+
+        if (exception is InvalidBlockChecksumException
+            or InvalidBlockSizeException
+            or InvalidPacketCounterException
+            or InvalidPacketHeaderException
+            or System.IO.InvalidDataException
+            or ArgumentException)
+        {
+            this.MalformedPacketReceived?.Invoke(exception);
         }
 
         if (exception != null)

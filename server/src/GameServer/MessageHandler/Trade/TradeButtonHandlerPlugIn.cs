@@ -19,6 +19,8 @@ using TradeButtonState = HNMO.GameLogic.Views.Trade.TradeButtonState;
 [Guid("4e70bdec-c890-4e7d-93a9-1801f821f322")]
 internal class TradeButtonHandlerPlugIn : IPacketHandlerPlugIn
 {
+    private static readonly HnmoPacketRateLimiter RateLimiter = new(burst: 8, perSecond: 3.0);
+
     private readonly TradeButtonAction _buttonAction = new();
 
     /// <inheritdoc/>
@@ -30,6 +32,11 @@ internal class TradeButtonHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (!RateLimiter.TryTake(player))
+        {
+            return;
+        }
+
         TradeButtonStateChange message = packet;
         if (packet.Length < 4)
         {
