@@ -249,7 +249,7 @@ public sealed class EscrowContractsPlugIn :
     /// <inheritdoc />
     public async ValueTask PlayerStateChangedAsync(Player player, State previousState, State currentState)
     {
-        if (currentState == PlayerState.EnteredWorld && this.Configuration is { Enabled: true })
+        if (currentState == PlayerState.EnteredWorld && this.Configuration is { Enabled: true } && CanMutateEscrowState(player))
         {
             await this.ClaimOwedAsync(player, silentWhenEmpty: true).ConfigureAwait(false);
         }
@@ -327,6 +327,17 @@ public sealed class EscrowContractsPlugIn :
 
         using (doc)
         {
+            if (action != 0 && !CanMutateEscrowState(player))
+            {
+                await this.SendStateAsync(
+                    player,
+                    requested: true,
+                    noticeEn: "Finish trading, NPC dialog, chaos mix, or duel before using Escrow.",
+                    noticeVi: "Vui lòng đóng giao dịch, NPC, xoay đồ hoặc đấu trường trước khi dùng Ký gửi.",
+                    isError: true).ConfigureAwait(false);
+                return;
+            }
+
             var root = doc?.RootElement;
             switch (action)
             {
@@ -1862,10 +1873,33 @@ public sealed class EscrowContractsPlugIn :
         await this.SendStateAsync(player, true, $"Cancelled {cancelled.ContractId}; escrowed goods returned.", $"Đã hủy hợp đồng {cancelled.ContractId}; vật phẩm đã hoàn về.").ConfigureAwait(false);
     }
 
+    private static bool CanMutateEscrowState(Player player) =>
+        player.PlayerState.CurrentState == PlayerState.EnteredWorld
+        && player.BackupInventory is null
+        && !player.IsTemplatePlayer
+        && player.Account?.IsBot != true
+        && player.IsAlive
+        && player.DuelRoom is null;
+
     private async ValueTask ClaimOwedAsync(Player player, bool silentWhenEmpty)
     {
         if (player.Account?.LoginName is not { Length: > 0 } login)
         {
+            return;
+        }
+
+        if (!CanMutateEscrowState(player))
+        {
+            if (!silentWhenEmpty)
+            {
+                await this.SendStateAsync(
+                    player,
+                    requested: true,
+                    noticeEn: "Finish trading, NPC dialog, chaos mix, or duel before claiming Escrow items.",
+                    noticeVi: "Vui lòng đóng giao dịch, NPC, xoay đồ hoặc đấu trường trước khi nhận vật phẩm Ký gửi.",
+                    isError: true).ConfigureAwait(false);
+            }
+
             return;
         }
 
