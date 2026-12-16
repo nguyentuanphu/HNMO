@@ -174,13 +174,25 @@ TEST_CASE("HnmoPak verifies Ed25519 signature, selects S9 overlay, and rejects t
     auto pak = Data::SeasonData::HnmoPak::Open(pakPath, manifestPath, sigPath, publicPem, err);
     REQUIRE(pak.has_value());
     REQUIRE(pak->EntryCount() == 2);
+    REQUIRE(pak->HasOpenStream());
 
     std::vector<uint8_t> readBytes;
     REQUIRE(pak->ReadEntry(false, "Data\\Item\\Sword.bmd", readBytes, err));
     REQUIRE(std::string(readBytes.begin(), readBytes.end()) == s6Data);
+    REQUIRE(pak->HasOpenStream());
 
     REQUIRE(pak->ReadEntry(true, "Data\\Item\\Sword.bmd", readBytes, err));
     REQUIRE(std::string(readBytes.begin(), readBytes.end()) == s9Data);
+
+    // Explicit handle close still permits transparent reopen on subsequent ReadEntry calls.
+    pak->CloseCachedStream();
+    REQUIRE_FALSE(pak->HasOpenStream());
+    REQUIRE(pak->ReadEntry(false, "Data\\Item\\Sword.bmd", readBytes, err));
+    REQUIRE(std::string(readBytes.begin(), readBytes.end()) == s6Data);
+    REQUIRE(pak->HasOpenStream());
+
+    // Release cached handle before overwriting or removing pakPath on Windows.
+    pak.reset();
 
     // Negative control 1: tampered index byte -> Open refuses with Repair files
     auto badPak = pakBytes;

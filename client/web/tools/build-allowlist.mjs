@@ -23,6 +23,8 @@ const { parseBMD, parseWorldObjects } = await import(pathToFileURL(path.join(jsD
 const { ALL_MAP_NUMBERS, filesFolder, worldModelFiles } = await import(pathToFileURL(path.join(jsDir, 'world.js')).href);
 const { tileFileNames } = await import(pathToFileURL(path.join(jsDir, 'terrain.js')).href);
 
+const EXCLUDED_NON_GAME_FILE = /^(thumbs\.db|desktop\.ini|descript\.ion|\.ds_store)$|\.(psd|attbak|bak|tmp|xcf|pdn|orig)$/i;
+
 // Index all files in dataDir (lowerRel -> actualRel)
 const allFiles = new Map();
 const allFilesList = [];
@@ -34,6 +36,7 @@ function walk(dir, prefix = '') {
       if (rel.toLowerCase() === 'packs') continue;
       walk(full, rel);
     } else if (entry.isFile()) {
+      if (EXCLUDED_NON_GAME_FILE.test(entry.name)) continue;
       allFiles.set(rel.toLowerCase(), rel);
       allFilesList.push({ full, rel, lower: rel.toLowerCase(), size: fs.statSync(full).size });
     }
@@ -71,6 +74,11 @@ function addLogical(relPath) {
     if (actual.toLowerCase().endsWith('.bmd')) {
       bmdQueue.push(actual);
     }
+  }
+  const lowerActual = actual.toLowerCase();
+  if (/\.(opus|wav|mp3|ogg)$/.test(lowerActual)) {
+    const m4a = allFiles.get(`${lowerActual.slice(0, -path.extname(lowerActual).length)}.m4a`);
+    if (m4a) allowlist.add(m4a);
   }
   return true;
 }

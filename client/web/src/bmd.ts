@@ -14,9 +14,14 @@ import { recordMissingAsset } from './render/missingAssets.js';
 
 const ALPHA_TEST = 0.25;
 
+export interface Ktx2TextureLoader {
+  loadAsync(url: string): Promise<THREE.Texture>;
+  dispose(): void;
+}
+
 const fileCache = new Map<string, Promise<Uint8Array>>();
 const textureCache = new Map<string, Promise<THREE.Texture | null>>();
-let ktx2Loader: KTX2Loader | null = null;
+let ktx2Loader: Ktx2TextureLoader | null = null;
 let dataBasePrefix = '';
 
 /**
@@ -48,6 +53,19 @@ onSeasonChange(() => {
 export function setKtx2Renderer(renderer: THREE.WebGLRenderer): void {
   ktx2Loader?.dispose();
   ktx2Loader = new KTX2Loader().setTranscoderPath('/vendor/basis/').detectSupport(renderer);
+}
+
+/** Ensures a KTX2 transcoder is initialized when an auxiliary renderer creates textures before the main loop. */
+export function ensureKtx2Renderer(renderer: THREE.WebGLRenderer): void {
+  if (!ktx2Loader) setKtx2Renderer(renderer);
+}
+
+/** Overrides the KTX2 loader (or resets cached asset manifest/textures) for automated tests. */
+export function setKtx2LoaderForTests(loader: Ktx2TextureLoader | null): void {
+  ktx2Loader = loader;
+  manifestPromise = null;
+  fileCache.clear();
+  textureCache.clear();
 }
 
 /** Clears the decoded texture cache (for example after changing texture quality). */
@@ -128,7 +146,7 @@ async function decodeTexture(url: string, isTga: boolean): Promise<THREE.Texture
 
 async function tryLoadKtx2(url: string): Promise<THREE.Texture | null> {
   if (!ktx2Loader) return null;
-  const ktx2Url = url.replace(/\.(ozj|ozt|jpe?g|tga)$/i, '.ktx2');
+  const ktx2Url = url.replace(/\.(ozj|ozt|ozp|jpe?g|tga|png)$/i, '.ktx2');
   if (ktx2Url === url) return null;
   try {
     const response = await trackLoad(fetch(resolveDataUrl(ktx2Url)));
@@ -159,12 +177,20 @@ function loadTextureFrom(dir: string, name: string): Promise<THREE.Texture | nul
         const ktx2 = await tryLoadKtx2(url);
         if (ktx2) return ktx2;
       }
-      const texture = await decodeTexture(url, isTga);
-      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-      texture.generateMipmaps = true;
-      texture.minFilter = THREE.LinearMipmapLinearFilter;
-      texture.magFilter = THREE.LinearFilter;
-      return texture;
+      try {
+        const texture = await decodeTexture(url, isTga);
+        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+        texture.generateMipmaps = true;
+        texture.minFilter = THREE.LinearMipmapLinearFilter;
+        texture.magFilter = THREE.LinearFilter;
+        return texture;
+      } catch (err) {
+        if (quality !== 'compressed') {
+          const ktx2 = await tryLoadKtx2(url);
+          if (ktx2) return ktx2;
+        }
+        throw err;
+      }
     })().catch(() => null);
     textureCache.set(cacheKey, load);
   }
@@ -177,7 +203,7 @@ function loadAssetManifest(): Promise<Set<string> | null> {
   if (!manifestPromise) {
     manifestPromise = (async () => {
       try {
-        if (typeof fetch !== 'function' || typeof window === 'undefined') return null;
+        if (typeof fetch !== 'function') return null;
         const response = await fetch(resolveDataUrl('/data/manifest.json'));
         if (!response.ok) return null;
         const doc = await response.json() as { files?: unknown };
@@ -193,13 +219,16 @@ function loadAssetManifest(): Promise<Set<string> | null> {
 
 const MANIFEST_FALLBACK_EXT: Record<string, string> = { '.jpg': '.ozj', '.jpeg': '.ozj', '.tga': '.ozt', '.png': '.ozp' };
 
-function manifestHas(manifest: Set<string>, dir: string, name: string): boolean {
+export function manifestHas(manifest: Set<string>, dir: string, name: string): boolean {
   const rel = `${dir}/${name}`.replace(/\\/g, '/').toLowerCase();
   if (manifest.has(rel)) return true;
   const dot = rel.lastIndexOf('.');
   if (dot >= 0) {
-    const alt = MANIFEST_FALLBACK_EXT[rel.slice(dot)];
-    if (alt && manifest.has(rel.slice(0, dot) + alt)) return true;
+    const ext = rel.slice(dot);
+    const stem = rel.slice(0, dot);
+    const alt = MANIFEST_FALLBACK_EXT[ext];
+    if (alt && manifest.has(stem + alt)) return true;
+    if ((alt || ext === '.ozj' || ext === '.ozt' || ext === '.ozp') && manifest.has(`${stem}.ktx2`)) return true;
   }
   return false;
 }

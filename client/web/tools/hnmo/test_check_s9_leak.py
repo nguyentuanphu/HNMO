@@ -44,6 +44,47 @@ def hpk_bytes(paths: list[str], magic: bytes = b"HPK1", version: int = 1) -> byt
     return header + body
 
 
+def hpk2_bytes(
+    paths: list[str],
+    magic: bytes = b"HPK2",
+    version: int = 2,
+    external_indices: set[int] | None = None,
+    comp_method: int = 1,
+    blob_flags_override: int | None = None,
+) -> bytes:
+    """A synthetic HPK2 pack with blob table + entry index matching DataPack.cs."""
+    external = external_indices or set()
+    blobs_raw = [f"payload of {p}".encode() for p in paths]
+    blob_table_size = 60 * len(paths)
+    index_size = sum(2 + len(p.lower().encode()) + 2 + len(p.encode()) + 5 for p in paths)
+    payload_start = 48 + blob_table_size + index_size
+
+    blob_table = bytearray()
+    payload_buf = bytearray()
+    offset = payload_start
+    for i, raw in enumerate(blobs_raw):
+        sha = hashlib.sha256(raw).digest()
+        is_ext = i in external
+        flags = blob_flags_override if blob_flags_override is not None else (1 if is_ext else 0)
+        blob_comp = 0 if (is_ext and comp_method == 0) else comp_method
+        stored = b"" if is_ext else (raw if blob_comp == 0 else (b"\x28\xb5\x2f\xfd" + raw))  # synthetic non-empty payload for index validation
+        blob_offset = -1 if is_ext else offset
+        blob_table += struct.pack("<32sqqqBBH", sha, blob_offset, len(stored), len(raw), blob_comp, flags, 0)
+        if not is_ext:
+            payload_buf += stored
+            offset += len(stored)
+
+    index = bytearray()
+    for i, path in enumerate(paths):
+        lower, orig = path.lower().encode(), path.encode()
+        index += struct.pack("<H", len(lower)) + lower + struct.pack("<H", len(orig)) + orig
+        index += struct.pack("<IB", i, 0)
+
+    body = bytes(blob_table) + bytes(index) + bytes(payload_buf)
+    header = magic + struct.pack("<III", version, len(paths), len(paths)) + hashlib.sha256(body).digest()
+    return header + body
+
+
 def zip_bytes(entries: dict[str, bytes]) -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -66,9 +107,9 @@ class GuardTests(unittest.TestCase):
         path.write_bytes(data)
         return path
 
-    def run_guard(self, *targets: Path) -> int:
+    def run_guard(self, *targets: Path, extra_args: tuple[str, ...] = ()) -> int:
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-            return guard.main(["check-s9-leak.py", *map(str, targets)])
+            return guard.main(["check-s9-leak.py", *extra_args, *map(str, targets)])
 
     def clean_package(self) -> Path:
         pkg = self.root / "HNMO"
@@ -171,13 +212,42 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(self.run_guard(pkg), 1)
         self.assertEqual(self.run_guard(pkg / "Data/packs/world9.hpk"), 1)
 
+    def test_hpk2_clean_and_leaky_and_external_cas(self):
+        pkg = self.clean_package()
+        (pkg / "Data/packs/world1.hpk").write_bytes(hpk2_bytes(CLEAN, external_indices={1}, comp_method=0))
+        (pkg / "Data/packs/world2.hpk").write_bytes(hpk2_bytes(CLEAN, external_indices={1}, comp_method=1))
+        (pkg / "Data/packs/cas.hpk").write_bytes(hpk2_bytes([], comp_method=0))
+        self.assertEqual(self.run_guard(pkg), 0)
+        zipped_clean = self.write("hpk2-clean.zip", zip_bytes({"HNMO/Data/packs/world1.hpk": hpk2_bytes(CLEAN)}))
+        self.assertEqual(self.run_guard(zipped_clean), 0)
+        (pkg / "Data/packs/world9.hpk").write_bytes(hpk2_bytes(CLEAN + [LEAK]))
+        self.assertEqual(self.run_guard(pkg), 1)
+        zipped_leaky = self.write("hpk2-leaky.zip", zip_bytes({"HNMO/Data/packs/world9.hpk": hpk2_bytes(CLEAN + [LEAK])}))
+        self.assertEqual(self.run_guard(zipped_leaky), 1)
+
+    def test_reject_editor_files_flag_catches_psd_and_attbak(self):
+        pkg = self.clean_package()
+        (pkg / "Data_S9/packs/world7.hpk").parent.mkdir(parents=True, exist_ok=True)
+        (pkg / "Data_S9/packs/world7.hpk").write_bytes(hpk2_bytes(["World7/EncTerrain7.attbak"]))
+        # Default S9-only check ignores Data_S9 editor files; --reject-editor-files catches them.
+        self.assertEqual(self.run_guard(pkg), 0)
+        self.assertEqual(self.run_guard(pkg, extra_args=("--reject-editor-files",)), 1)
+        (pkg / "Data_S9/packs/world7.hpk").write_bytes(hpk2_bytes(["World7/EncTerrain7.map"]))
+        self.write("HNMO/Data_S9/Object7/au_02.psd")
+        self.assertEqual(self.run_guard(pkg, extra_args=("--reject-editor-files",)), 1)
+
     # --- fail closed ---------------------------------------------------------------------------------------
     def test_corrupt_archives_are_errors(self):
         good = hpk_bytes(CLEAN)
+        good2 = hpk2_bytes(CLEAN)
         cases = {
-            "bad-magic.hpk": hpk_bytes(CLEAN, magic=b"HPK2"),
+            "bad-magic.hpk": hpk_bytes(CLEAN, magic=b"HPKX"),
             "bad-version.hpk": hpk_bytes(CLEAN, version=2),
+            "bad-hpk2-version.hpk": hpk2_bytes(CLEAN, version=9),
+            "bad-hpk2-comp.hpk": hpk2_bytes(CLEAN, comp_method=99),
+            "bad-hpk2-flags.hpk": hpk2_bytes(CLEAN, blob_flags_override=4),
             "truncated.hpk": good[:60],
+            "truncated-hpk2.hpk": good2[:80],
             "empty.hpk": b"",
             "corrupt.zip": b"PK\x03\x04 not really a zip",
         }

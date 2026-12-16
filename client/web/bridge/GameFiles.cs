@@ -8,6 +8,7 @@
 
 using System.Buffers;
 using System.Collections.Concurrent;
+using HNMO.Packaging;
 
 internal sealed class GameFiles : IDisposable
 {
@@ -15,7 +16,7 @@ internal sealed class GameFiles : IDisposable
     private const int OztPrefixBytes = 4;
     private const int OzpPrefixBytes = 4;
 
-    private static readonly string[] SourceTextureExtensions = [".ozj", ".ozt", ".jpg", ".jpeg", ".png", ".tga"];
+    private static readonly string[] SourceTextureExtensions = [".ozj", ".ozt", ".ozp", ".jpg", ".jpeg", ".png", ".tga"];
 
     private static readonly Dictionary<string, string> FallbackExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -33,6 +34,7 @@ internal sealed class GameFiles : IDisposable
         [".png"] = "image/png",
         [".ktx2"] = "image/ktx2",
         [".opus"] = "audio/ogg",
+        [".m4a"] = "audio/mp4",
         [".wav"] = "audio/wav",
         [".mp3"] = "audio/mpeg",
     };
@@ -51,11 +53,11 @@ internal sealed class GameFiles : IDisposable
 
     private readonly ConcurrentDictionary<string, byte> _reportedMissing = new(StringComparer.OrdinalIgnoreCase);
 
-    public GameFiles(string root, ILogger? logger = null)
+    public GameFiles(string root, ILogger? logger = null, GameFiles? baseFiles = null)
     {
         this._root = Path.GetFullPath(root);
         this._logger = logger;
-        this._packs = DataPackArchive.TryLoad(Path.Combine(this._root, "packs"));
+        this._packs = DataPackArchive.TryLoad(Path.Combine(this._root, "packs"), baseFiles?._packs);
     }
 
     public string Root => this._root;
@@ -139,19 +141,50 @@ internal sealed class GameFiles : IDisposable
             return;
         }
 
-        context.Response.Headers.ETag = entry.ETag;
         context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
-        context.Response.Headers.AcceptRanges = "bytes";
+        if (entry.Compression == HpkCompression.Zstd)
+        {
+            context.Response.Headers.Append("Vary", "Accept-Encoding");
+        }
+
+        var rangeHeader = context.Request.GetTypedHeaders().Range;
+        var hasRangeHeader = !string.IsNullOrEmpty(context.Request.Headers.Range);
+        var serveCompressed = entry.Compression == HpkCompression.Zstd
+            && !hasRangeHeader
+            && AcceptsZstd(context.Request.Headers.AcceptEncoding);
+
+        var etag = serveCompressed ? entry.EffectiveCompressedETag : entry.ETag;
+        context.Response.Headers.ETag = etag;
+        if (!serveCompressed)
+        {
+            context.Response.Headers.AcceptRanges = "bytes";
+        }
 
         var ifNoneMatch = context.Request.Headers.IfNoneMatch;
         for (var i = 0; i < ifNoneMatch.Count; i++)
         {
             var tag = ifNoneMatch[i]?.Trim();
-            if (tag == "*" || string.Equals(tag, entry.ETag, StringComparison.Ordinal))
+            if (tag == "*" || string.Equals(tag, etag, StringComparison.Ordinal))
             {
                 context.Response.StatusCode = StatusCodes.Status304NotModified;
                 return;
             }
+        }
+
+        if (serveCompressed)
+        {
+            var compressedLength = entry.EffectiveCompressedLength;
+            context.Response.ContentType = entry.ContentType;
+            context.Response.Headers.ContentEncoding = "zstd";
+            context.Response.ContentLength = compressedLength;
+
+            if (HttpMethods.IsHead(context.Request.Method) || compressedLength == 0)
+            {
+                return;
+            }
+
+            await StreamRawRangeAsync(context, entry, 0, compressedLength).ConfigureAwait(false);
+            return;
         }
 
         var totalLength = entry.Length;
@@ -159,7 +192,6 @@ internal sealed class GameFiles : IDisposable
         var rangeLength = totalLength;
         var isPartial = false;
 
-        var rangeHeader = context.Request.GetTypedHeaders().Range;
         if (rangeHeader is { Unit.Value: "bytes", Ranges.Count: 1 })
         {
             var range = rangeHeader.Ranges.First();
@@ -213,6 +245,20 @@ internal sealed class GameFiles : IDisposable
             return;
         }
 
+        if (entry.Compression == HpkCompression.None)
+        {
+            await StreamRawRangeAsync(context, entry, rangeStart, rangeLength).ConfigureAwait(false);
+            return;
+        }
+
+        var uncompressed = packs.ReadEntryBytes(entry, verifyContentHash: true);
+        await context.Response.Body.WriteAsync(
+            uncompressed.AsMemory((int)rangeStart, (int)rangeLength),
+            context.RequestAborted).ConfigureAwait(false);
+    }
+
+    private static async Task StreamRawRangeAsync(HttpContext context, PackEntry entry, long rangeStart, long rangeLength)
+    {
         const int chunkSize = 65536;
         var buffer = ArrayPool<byte>.Shared.Rent((int)Math.Min(chunkSize, rangeLength));
         try
@@ -237,6 +283,65 @@ internal sealed class GameFiles : IDisposable
         {
             ArrayPool<byte>.Shared.Return(buffer);
         }
+    }
+
+    private static bool AcceptsZstd(Microsoft.Extensions.Primitives.StringValues acceptEncodingValues)
+    {
+        var explicitZstdSeen = false;
+        var explicitZstdAccepted = false;
+        var wildcardAccepted = false;
+
+        for (var i = 0; i < acceptEncodingValues.Count; i++)
+        {
+            var header = acceptEncodingValues[i];
+            if (string.IsNullOrWhiteSpace(header))
+            {
+                continue;
+            }
+
+            foreach (var rawPart in header.Split(','))
+            {
+                var part = rawPart.Trim();
+                if (part.Length == 0)
+                {
+                    continue;
+                }
+
+                var semi = part.IndexOf(';');
+                var coding = (semi < 0 ? part : part[..semi]).Trim();
+                if (!coding.Equals("zstd", StringComparison.OrdinalIgnoreCase) && coding != "*")
+                {
+                    continue;
+                }
+
+                var q = 1.0;
+                if (semi >= 0)
+                {
+                    foreach (var rawParam in part[(semi + 1)..].Split(';'))
+                    {
+                        var param = rawParam.Trim();
+                        if (param.StartsWith("q=", StringComparison.OrdinalIgnoreCase) &&
+                            double.TryParse(param[2..], System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var parsedQ))
+                        {
+                            q = parsedQ;
+                            break;
+                        }
+                    }
+                }
+
+                if (coding.Equals("zstd", StringComparison.OrdinalIgnoreCase))
+                {
+                    explicitZstdSeen = true;
+                    explicitZstdAccepted = explicitZstdAccepted || q > 0;
+                }
+                else if (coding == "*")
+                {
+                    wildcardAccepted = wildcardAccepted || q > 0;
+                }
+            }
+        }
+
+        return explicitZstdSeen ? explicitZstdAccepted : wildcardAccepted;
     }
 
     private static bool TryResolveInPack(DataPackArchive packs, string lowerPath, out PackEntry entry)

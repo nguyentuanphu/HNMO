@@ -1,0 +1,389 @@
+using System.Text;
+using HNMO.Packaging;
+using Microsoft.AspNetCore.Http;
+using NUnit.Framework;
+
+namespace HNMO.Launcher.Tests;
+
+[TestFixture]
+public class DataPackHpk2Tests
+{
+    private string _root = string.Empty;
+
+    [SetUp]
+    public void SetUp()
+    {
+        this._root = Path.Combine(Path.GetTempPath(), $"hnmo-hpk2-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(this._root);
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        if (Directory.Exists(this._root))
+        {
+            Directory.Delete(this._root, recursive: true);
+        }
+    }
+
+    [Test]
+    public void RoundTripHpk2_DeduplicatesCasCompressesExcludesEditorJunkAndSupportsM4a()
+    {
+        var dataDir = Path.Combine(this._root, "Data");
+        Directory.CreateDirectory(Path.Combine(dataDir, "World1"));
+        Directory.CreateDirectory(Path.Combine(dataDir, "Object1"));
+        Directory.CreateDirectory(Path.Combine(dataDir, "World2"));
+        Directory.CreateDirectory(Path.Combine(dataDir, "Object7"));
+        Directory.CreateDirectory(Path.Combine(dataDir, "Music"));
+        Directory.CreateDirectory(Path.Combine(dataDir, "Sound"));
+        Directory.CreateDirectory(Path.Combine(dataDir, "Interface"));
+
+        var compressibleWorldBytes = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("MAP_CELL_PATTERN_0123456789|", 200)));
+        var crossPackSharedBytes = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("SHARED_ROCK_TEXTURE_JPEG_PAYLOAD_", 150)));
+        var rawM4a = Enumerable.Range(0, 512).Select(i => (byte)((i * 37) & 0xFF)).ToArray();
+        var rawOpus = Enumerable.Range(0, 384).Select(i => (byte)((i * 73) & 0xFF)).ToArray();
+
+        // Intra-pack duplicate (World1 + Object1 both live in world1.hpk).
+        File.WriteAllBytes(Path.Combine(dataDir, "World1", "terrain_a.bin"), compressibleWorldBytes);
+        File.WriteAllBytes(Path.Combine(dataDir, "Object1", "terrain_a_copy.bin"), compressibleWorldBytes);
+
+        // Cross-pack duplicate across world1.hpk and world2.hpk -> factored into cas.hpk.
+        File.WriteAllBytes(Path.Combine(dataDir, "World1", "shared_rock.jpg"), crossPackSharedBytes);
+        File.WriteAllBytes(Path.Combine(dataDir, "World2", "shared_rock.jpg"), crossPackSharedBytes);
+
+        // Audio assets (.m4a must stay uncompressed with audio/mp4 MIME; .opus skips Zstd).
+        File.WriteAllBytes(Path.Combine(dataDir, "Music", "theme.m4a"), rawM4a);
+        File.WriteAllBytes(Path.Combine(dataDir, "Sound", "hit.opus"), rawOpus);
+
+        // Editor & OS junk that must be stripped automatically.
+        File.WriteAllBytes(Path.Combine(dataDir, "Object7", "au_02.psd"), [1, 2, 3, 4]);
+        File.WriteAllBytes(Path.Combine(dataDir, "World1", "EncTerrain1.attbak"), [1, 2, 3]);
+        File.WriteAllBytes(Path.Combine(dataDir, "World1", "edit.bak"), [1, 2, 3]);
+        File.WriteAllBytes(Path.Combine(dataDir, "World1", "scratch.tmp"), [1, 2, 3]);
+        File.WriteAllBytes(Path.Combine(dataDir, "World1", "layer.xcf"), [1, 2, 3]);
+        File.WriteAllBytes(Path.Combine(dataDir, "World1", "Thumbs.db"), [1, 2, 3]);
+        File.WriteAllBytes(Path.Combine(dataDir, "World1", ".DS_Store"), [1, 2, 3]);
+
+        // KTX2 pair check: default keeps source; opt-in --strip-ktx2-sources removes non-terrain/UI pair only.
+        var ozjStub = new byte[48];
+        ozjStub[24] = 0xFF;
+        ozjStub[25] = 0xD8;
+        File.WriteAllBytes(Path.Combine(dataDir, "World1", "rock_tex.ozj"), ozjStub);
+        File.WriteAllBytes(Path.Combine(dataDir, "World1", "rock_tex.ktx2"), [0xAB, 0x4B, 0x54, 0x58, 1, 2, 3, 4]);
+        File.WriteAllBytes(Path.Combine(dataDir, "World1", "TileGrass01.ozj"), ozjStub);
+        File.WriteAllBytes(Path.Combine(dataDir, "World1", "TileGrass01.ktx2"), [0xAB, 0x4B, 0x54, 0x58, 9, 8, 7, 6]);
+        File.WriteAllBytes(Path.Combine(dataDir, "Interface", "panel.ozj"), ozjStub);
+        File.WriteAllBytes(Path.Combine(dataDir, "Interface", "panel.ktx2"), [0xAB, 0x4B, 0x54, 0x58, 5, 4, 3, 2]);
+
+        var packsDefault = Path.Combine(dataDir, "packs");
+        DataPackArchive.BuildPacks(dataDir, packsDefault, allowlistPath: null);
+
+        Assert.That(File.Exists(Path.Combine(packsDefault, "cas.hpk")), Is.True, "Cross-pack duplicate must emit cas.hpk.");
+        var casParsed = HpkCodec.ReadPack(Path.Combine(packsDefault, "cas.hpk"), verifyBodyHash: true);
+        Assert.That(casParsed.Format, Is.EqualTo(HpkFormat.Hpk2));
+        Assert.That(casParsed.Entries, Is.Empty);
+        Assert.That(casParsed.Blobs, Has.Count.EqualTo(2));
+
+        foreach (var packFile in Directory.GetFiles(packsDefault, "*.hpk"))
+        {
+            Assert.DoesNotThrow(() => HpkCodec.VerifyPackIntegrity(packFile), packFile);
+        }
+
+        using (var archive = DataPackArchive.TryLoad(packsDefault))
+        {
+            Assert.That(archive, Is.Not.Null);
+            Assert.That(archive!.TryGetEntry("object7/au_02.psd", out _), Is.False);
+            Assert.That(archive.TryGetEntry("world1/encterrain1.attbak", out _), Is.False);
+            Assert.That(archive.TryGetEntry("world1/edit.bak", out _), Is.False);
+            Assert.That(archive.TryGetEntry("world1/scratch.tmp", out _), Is.False);
+            Assert.That(archive.TryGetEntry("world1/layer.xcf", out _), Is.False);
+            Assert.That(archive.TryGetEntry("world1/thumbs.db", out _), Is.False);
+            Assert.That(archive.TryGetEntry("world1/.ds_store", out _), Is.False);
+
+            // Safe default retains raw KTX2 source alongside .ktx2.
+            Assert.That(archive.TryGetEntry("world1/rock_tex.ozj", out _), Is.True);
+            Assert.That(archive.TryGetEntry("world1/rock_tex.ktx2", out var ktx2Entry), Is.True);
+            Assert.That(ktx2Entry.Compression, Is.EqualTo(HpkCompression.None));
+
+            Assert.That(archive.TryGetEntry("world1/terrain_a.bin", out var a1), Is.True);
+            Assert.That(a1.Compression, Is.EqualTo(HpkCompression.Zstd));
+            Assert.That(a1.CompressedLength, Is.LessThan(a1.Length));
+            Assert.That(archive.ReadEntryBytes(a1), Is.EqualTo(compressibleWorldBytes));
+            Assert.That(archive.TryGetEntry("object1/terrain_a_copy.bin", out var a2), Is.True);
+            Assert.That(archive.ReadEntryBytes(a2), Is.EqualTo(compressibleWorldBytes));
+
+            Assert.That(archive.TryGetEntry("world2/shared_rock.jpg", out var shared2), Is.True);
+            Assert.That(archive.ReadEntryBytes(shared2), Is.EqualTo(crossPackSharedBytes));
+
+            Assert.That(archive.TryGetEntry("music/theme.m4a", out var m4aEntry), Is.True);
+            Assert.That(m4aEntry.ContentType, Is.EqualTo("audio/mp4"));
+            Assert.That(m4aEntry.Compression, Is.EqualTo(HpkCompression.None));
+            Assert.That(archive.ReadEntryBytes(m4aEntry), Is.EqualTo(rawM4a));
+
+            Assert.That(archive.TryGetEntry("sound/hit.opus", out var opusEntry), Is.True);
+            Assert.That(opusEntry.ContentType, Is.EqualTo("audio/ogg"));
+            Assert.That(opusEntry.Compression, Is.EqualTo(HpkCompression.None));
+            Assert.That(archive.ReadEntryBytes(opusEntry), Is.EqualTo(rawOpus));
+        }
+
+        // Opt-in --strip-ktx2-sources omits non-terrain/non-UI paired .ozj while keeping terrain tile & Interface .ozj.
+        var packsStripped = Path.Combine(this._root, "packs_stripped");
+        DataPackArchive.BuildPacks(dataDir, packsStripped, allowlistPath: null, new HpkPackOptions { StripKtx2Sources = true });
+        using (var stripped = DataPackArchive.TryLoad(packsStripped))
+        {
+            Assert.That(stripped, Is.Not.Null);
+            Assert.That(stripped!.TryGetEntry("world1/rock_tex.ozj", out _), Is.False);
+            Assert.That(stripped.TryGetEntry("world1/rock_tex.ktx2", out _), Is.True);
+            Assert.That(stripped.TryGetEntry("world1/tilegrass01.ozj", out _), Is.True, "Terrain tile source must never be stripped.");
+            Assert.That(stripped.TryGetEntry("interface/panel.ozj", out _), Is.True, "Interface source must never be stripped.");
+        }
+    }
+
+    [Test]
+    public void CrossSeasonBasePacks_DeduplicatesDataS9AgainstDataAndFailsClosedIfBaseMissing()
+    {
+        var dataDir = Path.Combine(this._root, "Data");
+        var s9Dir = Path.Combine(this._root, "Data_S9");
+        Directory.CreateDirectory(Path.Combine(dataDir, "World1"));
+        Directory.CreateDirectory(Path.Combine(s9Dir, "World1"));
+        Directory.CreateDirectory(Path.Combine(s9Dir, "World92"));
+
+        var sharedPayload = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("SHARED_CROSS_SEASON_ASSET_DATA_", 120)));
+        var s9UniquePayload = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("SEASON9_ONLY_TERRAIN_HEIGHT_", 80)));
+
+        File.WriteAllBytes(Path.Combine(dataDir, "World1", "shared_base.bmd"), sharedPayload);
+        File.WriteAllBytes(Path.Combine(s9Dir, "World1", "shared_base.bmd"), sharedPayload);
+        File.WriteAllBytes(Path.Combine(s9Dir, "World92", "s9_only.bmd"), s9UniquePayload);
+
+        var basePacks = Path.Combine(dataDir, "packs");
+        var s9Packs = Path.Combine(s9Dir, "packs");
+        DataPackArchive.BuildPacks(dataDir, basePacks, allowlistPath: null);
+        DataPackArchive.BuildPacks(
+            s9Dir,
+            s9Packs,
+            allowlistPath: null,
+            new HpkPackOptions { BasePacksDirectory = basePacks });
+
+        var s9World1Parsed = HpkCodec.ReadPack(Path.Combine(s9Packs, "world1.hpk"));
+        Assert.That(s9World1Parsed.Entries, Has.Count.EqualTo(1));
+        Assert.That(s9World1Parsed.Blobs, Has.Count.EqualTo(1));
+        Assert.That(s9World1Parsed.Blobs[0].Flags, Is.EqualTo(HpkBlobFlags.External));
+        Assert.That(s9World1Parsed.Blobs[0].Offset, Is.EqualTo(-1));
+
+        // 1. Linked fallbackCas via GameFiles(baseFiles).
+        using (var baseFiles = new GameFiles(dataDir))
+        using (var s9Files = new GameFiles(s9Dir, logger: null, baseFiles: baseFiles))
+        {
+            Assert.That(s9Files.TryGetSize("World1/shared_base.bmd", out var sharedSize), Is.True);
+            Assert.That(sharedSize, Is.EqualTo(sharedPayload.Length));
+            Assert.That(s9Files.TryGetSize("World92/s9_only.bmd", out var uniqueSize), Is.True);
+            Assert.That(uniqueSize, Is.EqualTo(s9UniquePayload.Length));
+        }
+
+        // 2. Standalone TryLoad resolves sibling ../Data/packs automatically without leaking Data-only paths.
+        using (var standaloneS9 = DataPackArchive.TryLoad(s9Packs))
+        {
+            Assert.That(standaloneS9, Is.Not.Null);
+            Assert.That(standaloneS9!.TryGetEntry("world1/shared_base.bmd", out var extEntry), Is.True);
+            Assert.That(standaloneS9.ReadEntryBytes(extEntry), Is.EqualTo(sharedPayload));
+            Assert.That(standaloneS9.TryGetEntry("world92/s9_only.bmd", out var s9Entry), Is.True);
+            Assert.That(standaloneS9.ReadEntryBytes(s9Entry), Is.EqualTo(s9UniquePayload));
+        }
+
+        // 3. Fail closed when external base pack is deleted.
+        Directory.Delete(basePacks, recursive: true);
+        Assert.Throws<InvalidDataException>(() => DataPackArchive.TryLoad(s9Packs));
+    }
+
+    [Test]
+    public void BackwardCompatibility_ReadsHpk1AndHpk2Together()
+    {
+        var dataV1 = Path.Combine(this._root, "DataV1");
+        var dataV2 = Path.Combine(this._root, "DataV2");
+        var combinedPacks = Path.Combine(this._root, "combined", "packs");
+        Directory.CreateDirectory(Path.Combine(dataV1, "World1"));
+        Directory.CreateDirectory(Path.Combine(dataV2, "World2"));
+        Directory.CreateDirectory(combinedPacks);
+
+        var bytes1 = Encoding.UTF8.GetBytes("LEGACY_HPK1_ENTRY_PAYLOAD");
+        var bytes2 = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("MODERN_HPK2_ENTRY_PAYLOAD_", 40)));
+        File.WriteAllBytes(Path.Combine(dataV1, "World1", "legacy.bmd"), bytes1);
+        File.WriteAllBytes(Path.Combine(dataV2, "World2", "modern.bmd"), bytes2);
+
+        var packs1 = Path.Combine(dataV1, "packs");
+        var packs2 = Path.Combine(dataV2, "packs");
+        DataPackArchive.BuildPacks(dataV1, packs1, allowlistPath: null, new HpkPackOptions { FormatVersion = 1 });
+        DataPackArchive.BuildPacks(dataV2, packs2, allowlistPath: null, new HpkPackOptions { FormatVersion = 2 });
+
+        File.Copy(Path.Combine(packs1, "world1.hpk"), Path.Combine(combinedPacks, "world1.hpk"));
+        File.Copy(Path.Combine(packs2, "world2.hpk"), Path.Combine(combinedPacks, "world2.hpk"));
+
+        Assert.That(HpkCodec.ReadPack(Path.Combine(combinedPacks, "world1.hpk")).Format, Is.EqualTo(HpkFormat.Hpk1));
+        Assert.That(HpkCodec.ReadPack(Path.Combine(combinedPacks, "world2.hpk")).Format, Is.EqualTo(HpkFormat.Hpk2));
+
+        using var archive = DataPackArchive.TryLoad(combinedPacks);
+        Assert.That(archive, Is.Not.Null);
+        Assert.That(archive!.TryGetEntry("world1/legacy.bmd", out var e1), Is.True);
+        Assert.That(e1.Compression, Is.EqualTo(HpkCompression.None));
+        Assert.That(archive.ReadEntryBytes(e1), Is.EqualTo(bytes1));
+
+        Assert.That(archive.TryGetEntry("world2/modern.bmd", out var e2), Is.True);
+        Assert.That(e2.Compression, Is.EqualTo(HpkCompression.Zstd));
+        Assert.That(archive.ReadEntryBytes(e2), Is.EqualTo(bytes2));
+    }
+
+    [Test]
+    public void CorruptHpk2_RejectsCorruptZstdTamperedContentAndOversizedHeaderCounts()
+    {
+        var dataDir = Path.Combine(this._root, "Data");
+        Directory.CreateDirectory(Path.Combine(dataDir, "World1"));
+        Directory.CreateDirectory(Path.Combine(dataDir, "Sound"));
+
+        var zstdPayload = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("CORRUPTION_CHECK_ZSTD_", 64)));
+        var rawPayload = Enumerable.Range(0, 256).Select(i => (byte)(i & 0xFF)).ToArray();
+        File.WriteAllBytes(Path.Combine(dataDir, "World1", "mesh.bmd"), zstdPayload);
+        File.WriteAllBytes(Path.Combine(dataDir, "Sound", "click.opus"), rawPayload);
+
+        var packsDir = Path.Combine(dataDir, "packs");
+        DataPackArchive.BuildPacks(dataDir, packsDir, allowlistPath: null);
+
+        // Corrupt compressed Zstd payload in world1.hpk -> ReadEntryBytes fails with InvalidDataException.
+        var world1Pack = Path.Combine(packsDir, "world1.hpk");
+        var world1Bytes = File.ReadAllBytes(world1Pack);
+        world1Bytes[^2] ^= 0xFF;
+        File.WriteAllBytes(world1Pack, world1Bytes);
+
+        // Tamper uncompressed payload in sound.hpk -> SHA-256 mismatch throws InvalidDataException.
+        var soundPack = Path.Combine(packsDir, "sound.hpk");
+        var soundBytes = File.ReadAllBytes(soundPack);
+        soundBytes[^3] ^= 0xAA;
+        File.WriteAllBytes(soundPack, soundBytes);
+
+        using (var archive = DataPackArchive.TryLoad(packsDir))
+        {
+            Assert.That(archive, Is.Not.Null);
+            Assert.That(archive!.TryGetEntry("world1/mesh.bmd", out var meshEntry), Is.True);
+            Assert.Throws<InvalidDataException>(() => archive.ReadEntryBytes(meshEntry));
+
+            Assert.That(archive.TryGetEntry("sound/click.opus", out var soundEntry), Is.True);
+            Assert.Throws<InvalidDataException>(() => archive.ReadEntryBytes(soundEntry));
+        }
+
+        // Body SHA-256 verification fails on both corrupted archives.
+        Assert.Throws<InvalidDataException>(() => HpkCodec.ReadPack(world1Pack, verifyBodyHash: true));
+
+        // Corrupt HPK2 header with huge blobCount must reject cleanly without allocating huge arrays.
+        var badHeaderPath = Path.Combine(this._root, "bad_header.hpk");
+        var badHeader = new byte[64];
+        Encoding.ASCII.GetBytes("HPK2").CopyTo(badHeader, 0);
+        BitConverter.GetBytes(2u).CopyTo(badHeader, 4);
+        BitConverter.GetBytes(0u).CopyTo(badHeader, 8);
+        BitConverter.GetBytes(0xFFFFFFFFu).CopyTo(badHeader, 12);
+        File.WriteAllBytes(badHeaderPath, badHeader);
+        Assert.Throws<InvalidDataException>(() => HpkCodec.ReadPack(badHeaderPath));
+    }
+
+    [Test]
+    public async Task GameFilesHttp_NegotiatesZstdDecompressesForRangeRequestsAndServesM4a()
+    {
+        var dataDir = Path.Combine(this._root, "Data");
+        Directory.CreateDirectory(Path.Combine(dataDir, "World1"));
+        Directory.CreateDirectory(Path.Combine(dataDir, "Music"));
+
+        var bmdPayload = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ|", 32)));
+        var m4aPayload = Enumerable.Range(0, 200).Select(i => (byte)((i * 13) & 0xFF)).ToArray();
+        File.WriteAllBytes(Path.Combine(dataDir, "World1", "terrain.bmd"), bmdPayload);
+        File.WriteAllBytes(Path.Combine(dataDir, "Music", "bgm.m4a"), m4aPayload);
+
+        var packsDir = Path.Combine(dataDir, "packs");
+        DataPackArchive.BuildPacks(dataDir, packsDir, allowlistPath: null);
+        Directory.Delete(Path.Combine(dataDir, "World1"), recursive: true);
+        Directory.Delete(Path.Combine(dataDir, "Music"), recursive: true);
+
+        using var gameFiles = new GameFiles(dataDir);
+
+        // 1. Accept-Encoding: zstd -> compressed stream + Content-Encoding: zstd + Vary + -z ETag + no Accept-Ranges.
+        string zstdETag;
+        {
+            var body = new MemoryStream();
+            var ctx = new DefaultHttpContext { Response = { Body = body } };
+            ctx.Request.Method = HttpMethods.Get;
+            ctx.Request.Headers.AcceptEncoding = "gzip, deflate, zstd";
+
+            Assert.That(await gameFiles.TryServeAsync(ctx, "World1/terrain.bmd"), Is.True);
+            Assert.That(ctx.Response.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+            Assert.That(ctx.Response.Headers.ContentEncoding.ToString(), Is.EqualTo("zstd"));
+            Assert.That(ctx.Response.Headers.Vary.ToString(), Does.Contain("Accept-Encoding"));
+            Assert.That(ctx.Response.Headers.AcceptRanges.ToString(), Is.Empty);
+            zstdETag = ctx.Response.Headers.ETag.ToString();
+            Assert.That(zstdETag, Does.EndWith("-z\""));
+
+            var compressed = body.ToArray();
+            Assert.That(compressed.Length, Is.LessThan(bmdPayload.Length));
+            var decompressed = HpkCodec.DecompressPayload(compressed, compressed.Length, bmdPayload.Length);
+            Assert.That(decompressed, Is.EqualTo(bmdPayload));
+        }
+
+        // 2. Non-zstd client -> uncompressed payload + Vary + Accept-Ranges + distinct raw ETag.
+        string rawETag;
+        {
+            var body = new MemoryStream();
+            var ctx = new DefaultHttpContext { Response = { Body = body } };
+            ctx.Request.Method = HttpMethods.Get;
+            ctx.Request.Headers.AcceptEncoding = "gzip, zstd;q=0";
+
+            Assert.That(await gameFiles.TryServeAsync(ctx, "World1/terrain.bmd"), Is.True);
+            Assert.That(ctx.Response.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+            Assert.That(ctx.Response.Headers.ContentEncoding.ToString(), Is.Empty);
+            Assert.That(ctx.Response.Headers.AcceptRanges.ToString(), Is.EqualTo("bytes"));
+            rawETag = ctx.Response.Headers.ETag.ToString();
+            Assert.That(rawETag, Is.Not.EqualTo(zstdETag));
+            Assert.That(body.ToArray(), Is.EqualTo(bmdPayload));
+        }
+
+        // 3. ETag conditional 304 respects representation encoding.
+        {
+            var ctx304 = new DefaultHttpContext { Response = { Body = new MemoryStream() } };
+            ctx304.Request.Method = HttpMethods.Get;
+            ctx304.Request.Headers.AcceptEncoding = "zstd";
+            ctx304.Request.Headers.IfNoneMatch = zstdETag;
+            Assert.That(await gameFiles.TryServeAsync(ctx304, "World1/terrain.bmd"), Is.True);
+            Assert.That(ctx304.Response.StatusCode, Is.EqualTo(StatusCodes.Status304NotModified));
+
+            var ctx200Mismatch = new DefaultHttpContext { Response = { Body = new MemoryStream() } };
+            ctx200Mismatch.Request.Method = HttpMethods.Get;
+            ctx200Mismatch.Request.Headers.AcceptEncoding = "zstd";
+            ctx200Mismatch.Request.Headers.IfNoneMatch = rawETag;
+            Assert.That(await gameFiles.TryServeAsync(ctx200Mismatch, "World1/terrain.bmd"), Is.True);
+            Assert.That(ctx200Mismatch.Response.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+        }
+
+        // 4. Range request on compressed asset bypasses zstd encoding and serves 206 byte slice.
+        {
+            var body = new MemoryStream();
+            var ctx = new DefaultHttpContext { Response = { Body = body } };
+            ctx.Request.Method = HttpMethods.Get;
+            ctx.Request.Headers.AcceptEncoding = "zstd";
+            ctx.Request.Headers.Range = "bytes=10-29";
+
+            Assert.That(await gameFiles.TryServeAsync(ctx, "World1/terrain.bmd"), Is.True);
+            Assert.That(ctx.Response.StatusCode, Is.EqualTo(StatusCodes.Status206PartialContent));
+            Assert.That(ctx.Response.Headers.ContentEncoding.ToString(), Is.Empty);
+            Assert.That(ctx.Response.Headers.ContentRange.ToString(), Is.EqualTo($"bytes 10-29/{bmdPayload.Length}"));
+            Assert.That(body.ToArray(), Is.EqualTo(bmdPayload[10..30]));
+        }
+
+        // 5. Range request on .m4a serves audio/mp4 with 206 Partial Content.
+        {
+            var body = new MemoryStream();
+            var ctx = new DefaultHttpContext { Response = { Body = body } };
+            ctx.Request.Method = HttpMethods.Get;
+            ctx.Request.Headers.Range = "bytes=5-14";
+
+            Assert.That(await gameFiles.TryServeAsync(ctx, "Music/bgm.m4a"), Is.True);
+            Assert.That(ctx.Response.StatusCode, Is.EqualTo(StatusCodes.Status206PartialContent));
+            Assert.That(ctx.Response.ContentType, Is.EqualTo("audio/mp4"));
+            Assert.That(body.ToArray(), Is.EqualTo(m4aPayload[5..15]));
+        }
+    }
+}

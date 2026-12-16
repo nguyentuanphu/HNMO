@@ -304,7 +304,24 @@ std::optional<HnmoPak> HnmoPak::Open(
         }
     }
 
+    pak.m_ioState->stream = std::move(pakIn);
+    pak.m_ioState->stream.clear();
     return pak;
+}
+
+bool HnmoPak::HasOpenStream() const
+{
+    std::lock_guard<std::mutex> lock(m_ioState->mutex);
+    return m_ioState->stream.is_open();
+}
+
+void HnmoPak::CloseCachedStream() const
+{
+    std::lock_guard<std::mutex> lock(m_ioState->mutex);
+    if (m_ioState->stream.is_open())
+    {
+        m_ioState->stream.close();
+    }
 }
 
 bool HnmoPak::Contains(bool seasonNine, std::string_view path) const
@@ -474,17 +491,32 @@ bool HnmoPak::ReadEntry(
 
     std::vector<uint8_t> payload(static_cast<std::size_t>(entry->compressedSize));
     {
-        std::lock_guard<std::mutex> lock(*m_ioMutex);
-        std::ifstream in(m_pakPath, std::ios::binary);
-        if (!in)
+        std::lock_guard<std::mutex> lock(m_ioState->mutex);
+        auto readSlice = [&](std::ifstream& in) -> bool
         {
-            errorOut = "Data files failed verification (cannot open hnmo.pak). Please run Repair files in HNMO Launcher.";
-            return false;
+            in.clear();
+            in.seekg(static_cast<std::streamoff>(entry->offset), std::ios::beg);
+            if (!in)
+            {
+                return false;
+            }
+            return payload.empty()
+                || static_cast<bool>(in.read(reinterpret_cast<char*>(payload.data()), static_cast<std::streamsize>(payload.size())));
+        };
+
+        bool readOk = m_ioState->stream.is_open() && readSlice(m_ioState->stream);
+        if (!readOk)
+        {
+            m_ioState->stream.close();
+            m_ioState->stream.open(m_pakPath, std::ios::binary);
+            readOk = m_ioState->stream.is_open() && readSlice(m_ioState->stream);
         }
-        in.seekg(static_cast<std::streamoff>(entry->offset), std::ios::beg);
-        if (!payload.empty() && !in.read(reinterpret_cast<char*>(payload.data()), static_cast<std::streamsize>(payload.size())))
+
+        if (!readOk)
         {
-            errorOut = "Data files failed verification (read failed). Please run Repair files in HNMO Launcher.";
+            errorOut = m_ioState->stream.is_open()
+                ? "Data files failed verification (read failed). Please run Repair files in HNMO Launcher."
+                : "Data files failed verification (cannot open hnmo.pak). Please run Repair files in HNMO Launcher.";
             return false;
         }
     }

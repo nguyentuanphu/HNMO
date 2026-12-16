@@ -173,9 +173,89 @@ public class WorldEditorTests
         var packOnlyDir = Path.Combine(this._tempRoot, "packOnlyServer");
         Directory.CreateDirectory(Path.Combine(packOnlyDir, "packs"));
         File.Copy(packPath, Path.Combine(packOnlyDir, "packs", "world1.hpk"));
-        var packReader = new WorldEditorDataService(packOnlyDir, Path.Combine(this._tempRoot, "emptyWeb"));
+        using var packReader = new WorldEditorDataService(packOnlyDir, Path.Combine(this._tempRoot, "emptyWeb"));
         var readFromPack = await packReader.TryReadDataBytesAsync("World1/EncTerrain1.obj", CancellationToken.None);
         Assert.That(readFromPack, Is.Not.Null);
         Assert.That(readFromPack!.Value.Bytes.Length, Is.EqualTo(34));
+
+        // Verify RebuildWorldPack wrote HPK2 format and excluded editor leftovers.
+        var magic = File.ReadAllBytes(packPath)[..4];
+        Assert.That(System.Text.Encoding.ASCII.GetString(magic), Is.EqualTo("HPK2"));
+    }
+
+    /// <summary>Verifies <see cref="WorldEditorDataService"/> reads HPK2 packs (including Zstd and external CAS blobs), excludes editor junk, and invalidates cached handles cleanly across rebuilds.</summary>
+    /// <returns>Asynchronous task.</returns>
+    [Test]
+    public async Task Hpk2AndLegacyHpk1RebuildAndCacheInvalidationRoundTripAsync()
+    {
+        var serverDir = Path.Combine(this._tempRoot, "srv");
+        var webDir = Path.Combine(this._tempRoot, "web");
+        var packsDir = Path.Combine(serverDir, "packs");
+        var basePacksDir = Path.Combine(this._tempRoot, "Data", "packs");
+        var s9ServerDir = Path.Combine(this._tempRoot, "Data_S9");
+        var s9PacksDir = Path.Combine(s9ServerDir, "packs");
+        Directory.CreateDirectory(packsDir);
+        Directory.CreateDirectory(basePacksDir);
+        Directory.CreateDirectory(s9PacksDir);
+
+        // 1. Legacy HPK1 pack read compatibility.
+        var hpk1Path = Path.Combine(packsDir, "legacy.hpk");
+        var legacyBytes = "LEGACY_OBJ_BYTES"u8.ToArray();
+        HNMO.Packaging.HpkCodec.WriteHpk1(
+            hpk1Path,
+            [new HNMO.Packaging.Hpk1WriteEntrySpec("world1/legacy.obj", "World1/legacy.obj", 0, legacyBytes)]);
+
+        using var editor = new WorldEditorDataService(serverDir, webDir);
+        var legacyRead = await editor.TryReadDataBytesAsync("World1/legacy.obj", CancellationToken.None);
+        Assert.That(legacyRead, Is.Not.Null);
+        Assert.That(legacyRead!.Value.Bytes, Is.EqualTo(legacyBytes));
+
+        // 2. Editor junk in loose directory must be excluded during RebuildWorldPack, and cache invalidates cleanly.
+        Directory.CreateDirectory(Path.Combine(webDir, "World1"));
+        File.WriteAllBytes(Path.Combine(webDir, "World1", "edited.psd"), [9, 9, 9]);
+        File.WriteAllBytes(Path.Combine(webDir, "World1", "EncTerrain1.attbak"), [8, 8, 8]);
+        File.WriteAllBytes(Path.Combine(webDir, "World1", "TerrainHeight.OZB"), new byte[128]);
+        var (world1Pack, entryCount) = editor.RebuildWorldPack(0);
+        Assert.That(entryCount, Is.EqualTo(1));
+        Assert.That(System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(world1Pack)[..4]), Is.EqualTo("HPK2"));
+        using (var packedOnly = new WorldEditorDataService(serverDir, Path.Combine(this._tempRoot, "emptyWeb")))
+        {
+            Assert.That(await packedOnly.TryReadDataBytesAsync("World1/edited.psd", CancellationToken.None), Is.Null);
+            Assert.That(await packedOnly.TryReadDataBytesAsync("World1/EncTerrain1.attbak", CancellationToken.None), Is.Null);
+            var packedTerrain = await packedOnly.TryReadDataBytesAsync("World1/TerrainHeight.OZB", CancellationToken.None);
+            Assert.That(packedTerrain, Is.Not.Null);
+            Assert.That(packedTerrain!.Value.Bytes.Length, Is.EqualTo(128));
+        }
+
+        // Subsequent rebuild overwrites world1.hpk cleanly after cache read (no Windows file lock failure).
+        File.Delete(Path.Combine(webDir, "World1", "edited.psd"));
+        File.Delete(Path.Combine(webDir, "World1", "EncTerrain1.attbak"));
+        var reloaded = await editor.TryReadDataBytesAsync("World1/TerrainHeight.OZB", CancellationToken.None);
+        Assert.That(reloaded, Is.Not.Null);
+        Assert.That(reloaded!.Value.Bytes.Length, Is.EqualTo(128));
+        File.WriteAllBytes(Path.Combine(webDir, "World1", "TerrainHeight.OZB"), Enumerable.Repeat((byte)0x55, 256).ToArray());
+        var (_, updatedCount) = editor.RebuildWorldPack(0);
+        Assert.That(updatedCount, Is.EqualTo(1));
+        File.Delete(Path.Combine(webDir, "World1", "TerrainHeight.OZB"));
+        var afterRebuild = await editor.TryReadDataBytesAsync("World1/TerrainHeight.OZB", CancellationToken.None);
+        Assert.That(afterRebuild!.Value.Bytes.Length, Is.EqualTo(256));
+
+        // 3. External CAS blob stored in sibling Data/packs is resolved transparently for Data_S9.
+        var sharedRaw = Enumerable.Repeat((byte)0x2A, 256).ToArray();
+        var sharedHash = HNMO.Packaging.HpkSha256.Compute(sharedRaw);
+        var (storedShared, comp) = HNMO.Packaging.HpkCodec.CompressPayload(sharedRaw, "World1/cas_tile.bmd", "application/octet-stream");
+        HNMO.Packaging.HpkCodec.WriteHpk2(
+            Path.Combine(basePacksDir, "cas.hpk"),
+            [new HNMO.Packaging.HpkWriteBlobSpec(sharedHash, storedShared, sharedRaw.LongLength, comp, HNMO.Packaging.HpkBlobFlags.None)],
+            []);
+        HNMO.Packaging.HpkCodec.WriteHpk2(
+            Path.Combine(s9PacksDir, "world1.hpk"),
+            [new HNMO.Packaging.HpkWriteBlobSpec(sharedHash, [], sharedRaw.LongLength, HNMO.Packaging.HpkCompression.None, HNMO.Packaging.HpkBlobFlags.External)],
+            [new HNMO.Packaging.HpkWriteEntrySpec("world1/cas_tile.bmd", "World1/cas_tile.bmd", 0, 0)]);
+
+        using var s9Editor = new WorldEditorDataService(s9ServerDir, Path.Combine(this._tempRoot, "emptyWebS9"));
+        var s9CasRead = await s9Editor.TryReadDataBytesAsync("World1/cas_tile.bmd", CancellationToken.None);
+        Assert.That(s9CasRead, Is.Not.Null);
+        Assert.That(s9CasRead!.Value.Bytes, Is.EqualTo(sharedRaw));
     }
 }

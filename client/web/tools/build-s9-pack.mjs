@@ -34,8 +34,8 @@ function canonicalFolder(top) {
   return FOLDER_NAMES.find((name) => name.toLowerCase() === top.toLowerCase()) ?? top;
 }
 
-/** Folder notes Windows and file managers leave beside the files (thumbnail caches, comments): never game data. */
-export const FOLDER_NOTES = /^(thumbs\.db|desktop\.ini|descript\.ion)$/i;
+/** Folder notes and editor leftovers that are never game data. */
+export const FOLDER_NOTES = /^(thumbs\.db|desktop\.ini|descript\.ion|\.ds_store)$|\.(psd|attbak|bak|tmp|xcf|pdn|orig)$/i;
 
 function walk(root, relative = '') {
   const files = [];

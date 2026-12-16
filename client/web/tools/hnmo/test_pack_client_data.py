@@ -18,17 +18,48 @@ class PackClientDataTests(unittest.TestCase):
 
             (root / "Data" / "Item" / "sword.bmd").write_bytes(b"s6-sword-data" * 10)
             (root / "Data_S9" / "Item" / "sword.bmd").write_bytes(b"s9-sword-data" * 10)
+            # Duplicate bytes across seasons at different paths should share the same pak offset (CAS dedup).
+            shared_payload = b"shared-mesh-payload-" * 32
+            (root / "Data" / "Item" / "IngameShop" / "wing.bmd") if False else None
+            (root / "Data" / "Item" / "IngameShop").mkdir(parents=True)
+            (root / "Data_S9" / "Item" / "Wing").mkdir(parents=True)
+            (root / "Data" / "Item" / "IngameShop" / "wing.bmd").write_bytes(shared_payload)
+            (root / "Data_S9" / "Item" / "Wing" / "wing.bmd").write_bytes(shared_payload)
+            # Unneeded editor/backup files must never enter hnmo.pak.
+            (root / "Data_S9" / "Object7").mkdir(parents=True)
+            (root / "Data_S9" / "Object7" / "au_02.psd").write_bytes(b"8BPS-junk")
+            (root / "Data_S9" / "World7").mkdir(parents=True)
+            (root / "Data_S9" / "World7" / "EncTerrain7.attbak").write_bytes(b"attbak-junk")
+            (root / "Data" / "Item" / "tmp.bak").write_bytes(b"bak-junk")
             (root / "shaders" / "basic.vert").write_bytes(b"void main() {}")
 
             pak = root / "Data" / "hnmo.pak"
             manifest = root / "Data" / "hnmo.pak.manifest.json"
             res = mod.pack(root, pak, manifest)
-            self.assertEqual(res["entryCount"], 3)
+            self.assertEqual(res["entryCount"], 5)
             self.assertEqual(res["format"], "HNMOPAK1")
             self.assertNotIn("entries", res)
             self.assertLess(manifest.stat().st_size, 512)
 
             mod.verify_pak(pak, manifest)
+
+            # Verify CAS offset sharing between Data and Data_S9 entries with identical bytes.
+            import struct
+            raw_pak = pak.read_bytes()
+            idx = raw_pak[res["indexOffset"] :]
+            pos = 0
+            offsets = {}
+            for _ in range(res["entryCount"]):
+                _layer, _flags, plen, offset, _csize, _rsize, _sha = mod.ENTRY_STRUCT.unpack_from(idx, pos)
+                pos += mod.ENTRY_STRUCT.size
+                epath = idx[pos : pos + plen].decode("utf-8")
+                pos += plen
+                offsets[(_layer, epath)] = offset
+            self.assertEqual(
+                offsets[(0, "data/item/ingameshop/wing.bmd")],
+                offsets[(1, "data/item/wing/wing.bmd")],
+            )
+            self.assertFalse(any(p.endswith((".psd", ".attbak", ".bak")) for _, p in offsets))
 
             # Negative control: tampering a single byte inside hnmo.pak must fail verification
             data = bytearray(pak.read_bytes())

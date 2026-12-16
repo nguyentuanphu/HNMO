@@ -128,15 +128,60 @@ if (args.Length >= 3 && args[0] == "--pack-icons")
 if (args.Length >= 3 && args[0] == "--pack")
 {
     string? allowlist = null;
-    for (var i = 3; i < args.Length - 1; i++)
+    string? basePacks = null;
+    uint formatVersion = HNMO.Packaging.HpkCodec.FormatVersion2;
+    int zstdLevel = HNMO.Packaging.HpkCodec.DefaultZstdLevel;
+    bool stripKtx2Sources = false;
+    bool deduplicateCrossPack = true;
+
+    for (var i = 3; i < args.Length; i++)
     {
-        if (args[i] == "--allowlist")
+        switch (args[i])
         {
-            allowlist = args[i + 1];
+            case "--allowlist" when i + 1 < args.Length:
+                allowlist = args[++i];
+                break;
+            case "--base-packs" when i + 1 < args.Length:
+                basePacks = args[++i];
+                break;
+            case "--format" when i + 1 < args.Length:
+                if (!uint.TryParse(args[++i], System.Globalization.CultureInfo.InvariantCulture, out formatVersion))
+                {
+                    Console.Error.WriteLine($"Invalid --format value: '{args[i]}'");
+                    Environment.Exit(2);
+                }
+
+                break;
+            case "--zstd-level" when i + 1 < args.Length:
+                if (!int.TryParse(args[++i], System.Globalization.CultureInfo.InvariantCulture, out zstdLevel))
+                {
+                    Console.Error.WriteLine($"Invalid --zstd-level value: '{args[i]}'");
+                    Environment.Exit(2);
+                }
+
+                break;
+            case "--strip-ktx2-sources":
+                stripKtx2Sources = true;
+                break;
+            case "--no-cross-pack-cas":
+                deduplicateCrossPack = false;
+                break;
+            default:
+                Console.Error.WriteLine($"Unknown or incomplete --pack option: '{args[i]}'");
+                Environment.Exit(2);
+                break;
         }
     }
 
-    DataPackArchive.BuildPacks(args[1], args[2], allowlist);
+    var packOptions = new HNMO.Packaging.HpkPackOptions
+    {
+        FormatVersion = formatVersion,
+        ZstdLevel = zstdLevel,
+        BasePacksDirectory = basePacks,
+        StripKtx2Sources = stripKtx2Sources,
+        DeduplicateCrossPack = deduplicateCrossPack,
+    };
+    DataPackArchive.BuildPacks(args[1], args[2], allowlist, packOptions);
     return;
 }
 
@@ -400,7 +445,7 @@ var gameFiles = new GameFiles(dataPath, app.Logger);
 app.Lifetime.ApplicationStopping.Register(gameFiles.Dispose);
 var s9Root = Path.GetFullPath(s9DataPath);
 var s9Files = !string.Equals(s9Root, gameFiles.Root, StringComparison.OrdinalIgnoreCase) && Directory.Exists(s9Root)
-    ? new GameFiles(s9Root, app.Logger)
+    ? new GameFiles(s9Root, app.Logger, gameFiles)
     : null;
 launcherOptions.SeasonNineDataAvailable = s9Files is not null;
 if (s9Files is not null)

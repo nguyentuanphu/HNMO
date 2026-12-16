@@ -3,9 +3,11 @@
 # HNMO.Web (web server + relay), ready to start with one click. Nothing has to be
 # installed on the computer that runs it: .NET is included.
 #
-# Usage: web/tools/package-hnmo.sh <path to the server source (the HNMO server)> [runtime] [output folder] [--no-data]
+# Usage: web/tools/package-hnmo.sh <path to the server source (the HNMO server)> [runtime] [output folder] [--no-data] [--strip-ktx2-sources] [--keep-m4a-ios]
 #   runtime: portable (one folder for Windows, Linux and macOS), or one system: win-x64 (default), linux-x64, osx-arm64, ...
 #   --no-data: leave the game data out (copy src/bin/Data into HNMO/Data yourself)
+#   --strip-ktx2-sources: drop paired .ozj/.ozt/.jpg/.tga/.png sources once .ktx2 is generated (or set HNMO_STRIP_KTX2_SOURCES=1)
+#   --keep-m4a-ios: also encode .m4a (AAC) audio fallbacks alongside .opus for iOS WKWebView (or set HNMO_KEEP_M4A_IOS=1)
 # Environment:
 #   POSTGRES_UNIX_DIR: portable PostgreSQL folders named by .NET runtime identifier.
 #   POSTGRES_DIR: a portable PostgreSQL (with bin/, lib/, share/) to put into the folder,
@@ -24,13 +26,24 @@
 # (tools/build-metadata.py: the checked-out commit, clean/dirty, local/CI, the target).
 set -euo pipefail
 
-SERVER_SOURCE="${1:?Give the path of the server source (the server folder of HNMO)}"
-RUNTIME="${2:-win-x64}"
+POSITIONAL=()
+WITH_DATA=1
+STRIP_KTX2_SOURCES="${HNMO_STRIP_KTX2_SOURCES:-0}"
+KEEP_M4A_IOS="${HNMO_KEEP_M4A_IOS:-0}"
+for arg in "$@"; do
+  case "$arg" in
+    --no-data) WITH_DATA=0 ;;
+    --strip-ktx2-sources) STRIP_KTX2_SOURCES=1 ;;
+    --keep-m4a-ios) KEEP_M4A_IOS=1 ;;
+    *) POSITIONAL+=("$arg") ;;
+  esac
+done
+
+SERVER_SOURCE="${POSITIONAL[0]:?Give the path of the server source (the server folder of HNMO)}"
+RUNTIME="${POSITIONAL[1]:-win-x64}"
 WEB="$(cd "$(dirname "$0")/.." && pwd)"
 CLIENT_REPO="$(cd "$WEB/.." && pwd)"
-OUT="${3:-$CLIENT_REPO/dist/HNMO-$RUNTIME}"
-WITH_DATA=1
-for arg in "$@"; do [ "$arg" = "--no-data" ] && WITH_DATA=0; done
+OUT="${POSITIONAL[2]:-$CLIENT_REPO/dist/HNMO-$RUNTIME}"
 REPO_ROOT="$(cd "$CLIENT_REPO/.." && pwd)"
 
 # Which source this is, before anything is built: a CI build of a changed checkout stops here (build-metadata.py).
@@ -356,17 +369,38 @@ elif [ "$WITH_DATA" = 1 ]; then
     for dir in Sound Music; do [ -d "$OUT/Data_S9/$dir" ] && S9_SOUND_DIRS+=("$OUT/Data_S9/$dir"); done
   fi
   [ -n "${S9_WORK:-}" ] && rm -rf "$S9_WORK"
+  # Strip unneeded editor/source leftovers (.psd, .attbak, .bak, .tmp, .xcf, .pdn, .orig) and OS folder caches from staged Data and Data_S9 before packing.
+  for staged_dir in "$OUT/Data" "$OUT/Data_S9"; do
+    if [ -d "$staged_dir" ]; then
+      find "$staged_dir" -type f \( \
+        -iname '*.psd' -o -iname '*.attbak' -o -iname '*.bak' -o -iname '*.tmp' \
+        -o -iname '*.xcf' -o -iname '*.pdn' -o -iname '*.orig' \
+        -o -iname 'thumbs.db' -o -iname 'desktop.ini' -o -iname 'descript.ion' -o -iname '.ds_store' \
+      \) -delete
+    fi
+  done
   # Sounds and music as Opus: about 250 MB less (WAV effects shrink ~95 %). The web game asks for
   # the .opus names when Data/Audio/Opus.json is there and the browser plays Opus. Set
   # HNMO_KEEP_WAV=1 to keep the original files.
   if [ "${HNMO_KEEP_WAV:-0}" != 1 ] && command -v ffmpeg >/dev/null; then
     echo "Converting the sounds and music to Opus"
+    export KEEP_M4A_IOS
     convert_audio() {
-      local file="$1" rate out
+      local file="$1" rate out m4a_out m4a_ok=1
       out="${file%.*}.opus"
+      m4a_out="${file%.*}.m4a"
       case "$file" in */[Mm]usic/*) rate=96k ;; *) rate=48k ;; esac
+      if [ "${KEEP_M4A_IOS:-0}" = 1 ] && [ ! -s "$m4a_out" ]; then
+        if ! ffmpeg -nostdin -v error -y -i "$file" -c:a aac -b:a "$rate" -movflags +faststart "$m4a_out" || [ ! -s "$m4a_out" ]; then
+          rm -f "$m4a_out"
+          m4a_ok=0
+          echo "  kept $file (could not convert .m4a fallback)" >&2
+        fi
+      fi
       if ffmpeg -nostdin -v error -y -i "$file" -c:a libopus -b:a "$rate" -vbr on "$out" && [ -s "$out" ]; then
-        rm -f "$file"
+        if [ "$m4a_ok" = 1 ]; then
+          rm -f "$file"
+        fi
       else
         rm -f "$out"; echo "  kept $file (could not convert)" >&2
       fi
@@ -384,7 +418,11 @@ elif [ "$WITH_DATA" = 1 ]; then
 
   # S9 leak guard on the loose Data tree, before it is packed into .hpk (the final check below also reads the
   # pack indexes, this one names the loose file). Data_S9 is a separate folder: Season 9 files belong there.
-  python3 "$WEB/tools/hnmo/check-s9-leak.py" "$OUT/Data"
+  python3 "$WEB/tools/hnmo/check-s9-leak.py" --reject-editor-files "$OUT/Data"
+  PACK_ARGS=()
+  if [ "$STRIP_KTX2_SOURCES" = 1 ]; then
+    PACK_ARGS+=(--strip-ktx2-sources)
+  fi
   DATA_BEFORE_FILES="$(find "$OUT/Data" -type f | wc -l | tr -d ' ')"
   DATA_BEFORE_MB="$(du -sm "$OUT/Data" | awk '{print $1}')"
   ALLOWLIST_FILE="$(mktemp)"
@@ -395,7 +433,7 @@ elif [ "$WITH_DATA" = 1 ]; then
     node "$WEB/tools/convert-textures-ktx2.mjs" "$OUT/Data" "$ALLOWLIST_FILE"
   fi
   dotnet run --project "$WEB/bridge/HNMO.Web.csproj" -c Release -p:HnmoServerSource="$SERVER_SOURCE" -- \
-    --pack "$OUT/Data" "$OUT/Data/packs" --allowlist "$ALLOWLIST_FILE"
+    --pack "$OUT/Data" "$OUT/Data/packs" --allowlist "$ALLOWLIST_FILE" "${PACK_ARGS[@]}"
   rm -f "$ALLOWLIST_FILE"
   find "$OUT/Data" -mindepth 1 -maxdepth 1 ! -name 'packs' -exec rm -rf {} +
   DATA_AFTER_FILES="$(find "$OUT/Data" -type f | wc -l | tr -d ' ')"
@@ -406,13 +444,17 @@ elif [ "$WITH_DATA" = 1 ]; then
     S9_BEFORE_MB="$(du -sm "$OUT/Data_S9" | awk '{print $1}')"
     S9_ALLOWLIST_FILE="$(mktemp)"
     echo "Building web Data_S9 allowlist and packing Data_S9/packs"
-    (cd "$OUT/Data_S9" && find . -type f ! -path './packs/*' | sed 's|^\./||') > "$S9_ALLOWLIST_FILE"
+    (cd "$OUT/Data_S9" && find . -type f ! -path './packs/*' \
+      ! -iname '*.psd' ! -iname '*.attbak' ! -iname '*.bak' ! -iname '*.tmp' \
+      ! -iname '*.xcf' ! -iname '*.pdn' ! -iname '*.orig' \
+      ! -iname 'thumbs.db' ! -iname 'desktop.ini' ! -iname 'descript.ion' ! -iname '.ds_store' \
+      | sed 's|^\./||') > "$S9_ALLOWLIST_FILE"
     if [ "${HNMO_SKIP_KTX2:-0}" != 1 ]; then
       echo "Converting Data_S9 3D textures to KTX2 (UASTC/ETC1S with mipmaps)"
       node "$WEB/tools/convert-textures-ktx2.mjs" "$OUT/Data_S9" "$S9_ALLOWLIST_FILE"
     fi
     dotnet run --project "$WEB/bridge/HNMO.Web.csproj" --no-build -c Release -p:HnmoServerSource="$SERVER_SOURCE" -- \
-      --pack "$OUT/Data_S9" "$OUT/Data_S9/packs" --allowlist "$S9_ALLOWLIST_FILE"
+      --pack "$OUT/Data_S9" "$OUT/Data_S9/packs" --allowlist "$S9_ALLOWLIST_FILE" --base-packs "$OUT/Data/packs" "${PACK_ARGS[@]}"
     rm -f "$S9_ALLOWLIST_FILE"
     find "$OUT/Data_S9" -mindepth 1 -maxdepth 1 ! -name 'packs' -exec rm -rf {} +
     S9_AFTER_FILES="$(find "$OUT/Data_S9" -type f | wc -l | tr -d ' ')"
@@ -485,9 +527,9 @@ if [ -n "$LEAKED" ]; then
   echo "$LEAKED" >&2
   exit 1
 fi
-# S9 leak guard on the finished folder: loose files, zips (nested too) and the Data/packs/*.hpk indexes.
+# S9 leak guard and editor-junk check on the finished folder: loose files, zips (nested too) and the Data/packs/*.hpk indexes.
 # HNMO.zip and HNMO-macos.zip are made by the workflow, which should run this same script on them.
-python3 "$WEB/tools/hnmo/check-s9-leak.py" "$OUT"
+python3 "$WEB/tools/hnmo/check-s9-leak.py" --reject-editor-files "$OUT"
 
 # The update manifest (every file with its size and SHA-256), for the updater: it downloads only the files that changed
 # (owner, 2026-11-21). Written after everything else is in place.

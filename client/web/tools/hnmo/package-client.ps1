@@ -51,11 +51,14 @@ if ($CrtDir) {
 Copy-Item -LiteralPath $LauncherExe -Destination (Join-Path $Out 'HNMO.exe')
 Set-Content -LiteralPath (Join-Path $Out 'version.txt') -Value $Version -Encoding ascii -NoNewline
 
-# Drop editor/OS leftovers that Main.exe never opens (Thumbs.db, .psd, .pdn, .bak, .orig, .tmp).
+# Drop editor/OS leftovers that Main.exe never opens (Thumbs.db, desktop.ini, .psd, .attbak, .xcf, .pdn, .bak, .orig, .tmp).
 foreach ($dataDir in @((Join-Path $Out 'Data'), (Join-Path $Out 'Data_S9'))) {
   if (Test-Path -LiteralPath $dataDir -PathType Container) {
-    Get-ChildItem -LiteralPath $dataDir -Recurse -File |
-      Where-Object { $_.Name -ieq 'Thumbs.db' -or $_.Extension -in @('.psd', '.pdn', '.bak', '.orig', '.tmp') } |
+    Get-ChildItem -LiteralPath $dataDir -Recurse -File -Force |
+      Where-Object {
+        $_.Name -in @('Thumbs.db', 'desktop.ini', 'descript.ion', '.DS_Store') -or
+        $_.Extension -in @('.psd', '.attbak', '.xcf', '.pdn', '.bak', '.orig', '.tmp')
+      } |
       Remove-Item -Force
   }
 }
