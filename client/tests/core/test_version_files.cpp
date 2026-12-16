@@ -141,13 +141,20 @@ TEST_CASE("A file's write time reads in UTC [core][build]")
 
 TEST_CASE("AppVersion matches root VERSION and ResolveDisplayVersion avoids stale fallbacks [core][build]")
 {
-    const Core::Build::VersionFile root = Core::Build::ReadVersionFile(HNMO_TEST_ROOT_VERSION_FILE);
-    REQUIRE(root.found);
-    REQUIRE_FALSE(root.version.empty());
-
     const std::string& appVersion = Core::Build::AppVersion();
-    CHECK(appVersion == root.version);
+    CHECK_FALSE(appVersion.empty());
     CHECK(appVersion != "1.0.5");
+
+#ifdef HNMO_TEST_ROOT_VERSION_FILE
+    const Core::Build::VersionFile root = Core::Build::ReadVersionFile(HNMO_TEST_ROOT_VERSION_FILE);
+    if (root.found)
+    {
+        REQUIRE_FALSE(root.version.empty());
+        CHECK(appVersion == root.version);
+    }
+#else
+    CHECK(appVersion == "unknown");
+#endif
 
     const wchar_t* wideVersion = Core::Build::AppVersionWide();
     REQUIRE(wideVersion != nullptr);

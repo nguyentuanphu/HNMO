@@ -481,14 +481,22 @@ static void BlitTextureToSwapchain(SDL_GPUCommandBuffer* commandBuffer, SDL_GPUT
                               *channelOrder};
 }
 
-[[nodiscard]] static bool SubmitFramePixelDownload(SDL_GPUCommandBuffer* commandBuffer, SDL_GPUTexture* sourceTexture,
-                                                   SDL_GPUTextureFormat format)
+enum class FramePixelDownloadSubmitResult : std::uint8_t
+{
+    NotSubmitted,
+    SubmittedSucceeded,
+    SubmittedFailed,
+};
+
+[[nodiscard]] static FramePixelDownloadSubmitResult SubmitFramePixelDownload(SDL_GPUCommandBuffer* commandBuffer,
+                                                                           SDL_GPUTexture* sourceTexture,
+                                                                           SDL_GPUTextureFormat format)
 {
     const auto download = EncodeFramePixelDownload(commandBuffer, sourceTexture, format);
     if (!download)
     {
         s_frameReadbackState.Fail();
-        return false;
+        return FramePixelDownloadSubmitResult::NotSubmitted;
     }
 
     SDL_GPUFence* fence = nullptr;
@@ -501,7 +509,8 @@ static void BlitTextureToSwapchain(SDL_GPUCommandBuffer* commandBuffer, SDL_GPUT
         mu::log::Get("render")->warn("SDL_gpu -- frame readback fence acquisition failed: {}", SDL_GetError());
         SDL_ReleaseGPUTransferBuffer(s_device, download->transferBuffer);
         s_frameReadbackState.Fail();
-        return true;
+        // SDL_SubmitGPUCommandBufferAndAcquireFence already consumed commandBuffer even on NULL return.
+        return FramePixelDownloadSubmitResult::SubmittedFailed;
     }
 
     SDL_GPUFence* fences[] = {fence};
@@ -536,11 +545,11 @@ static void BlitTextureToSwapchain(SDL_GPUCommandBuffer* commandBuffer, SDL_GPUT
             mu::log::Get("render")->warn("SDL_gpu -- frame readback pixel conversion failed");
         }
         s_frameReadbackState.Fail();
-        return true;
+        return FramePixelDownloadSubmitResult::SubmittedSucceeded;
     }
 
     s_frameReadbackState.Complete(std::move(pixels));
-    return true;
+    return FramePixelDownloadSubmitResult::SubmittedSucceeded;
 }
 
 // Diagnostics: per-frame counters, reset in BeginFrame, logged every 300 frames.
@@ -3627,10 +3636,18 @@ public:
             }
             else
             {
-                if (SubmitFramePixelDownload(s_cmdBuf, s_frameReadbackTexture, frameReadbackFormat))
+                switch (SubmitFramePixelDownload(s_cmdBuf, s_frameReadbackTexture, frameReadbackFormat))
                 {
+                case FramePixelDownloadSubmitResult::SubmittedSucceeded:
                     s_deviceHealth.RecordSuccess();
                     s_cmdBuf = nullptr;
+                    break;
+                case FramePixelDownloadSubmitResult::SubmittedFailed:
+                    RecordGpuFailure("SDL_SubmitGPUCommandBufferAndAcquireFence");
+                    s_cmdBuf = nullptr;
+                    break;
+                case FramePixelDownloadSubmitResult::NotSubmitted:
+                    break;
                 }
                 ReleaseFrameReadbackTexture();
             }

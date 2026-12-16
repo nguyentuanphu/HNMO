@@ -114,7 +114,7 @@ const std::string& AppVersion()
 #ifdef HNMO_APP_VERSION
     static const std::string version = HNMO_APP_VERSION;
 #else
-    static const std::string version = "0.0.0";
+    static const std::string version = "unknown";
 #endif
     return version;
 }

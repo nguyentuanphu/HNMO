@@ -504,7 +504,7 @@ DWORD GenerateCheckSum(const BYTE* pbyBuffer, DWORD dwSize, WORD wKey)
         return dwResult;
     }
 
-    for (std::size_t dwChecked = 0; dwChecked + sizeof(DWORD) <= static_cast<std::size_t>(dwSize);
+    for (std::size_t dwChecked = 0; dwChecked <= static_cast<std::size_t>(dwSize) - sizeof(DWORD);
          dwChecked += sizeof(DWORD))
     {
         DWORD dwTemp;

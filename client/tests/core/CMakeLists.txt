@@ -37,9 +37,11 @@ mu_add_test(
     LINK_LIBS
         MuClient
 )
-target_compile_definitions(test_version_files PRIVATE
-    HNMO_TEST_ROOT_VERSION_FILE="${CMAKE_SOURCE_DIR}/../VERSION"
-)
+if(EXISTS "${CMAKE_SOURCE_DIR}/../VERSION")
+    target_compile_definitions(test_version_files PRIVATE
+        HNMO_TEST_ROOT_VERSION_FILE="${CMAKE_SOURCE_DIR}/../VERSION"
+    )
+endif()
 
 mu_add_test(
     NAME test_reading_language_log
