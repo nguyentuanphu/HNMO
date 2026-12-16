@@ -1,0 +1,9 @@
+node_modules/
+# Built from src/ by "npm run build:launcher" (tsc)
+public/js/
+android/.gradle/
+android/gradle/
+android/build/
+android/app/build/
+ios/App/Pods/
+ios/App/build/

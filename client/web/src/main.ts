@@ -5,6 +5,7 @@ import { getMissingAssetCount, getMissingAssets, type MissingAssetEntry } from '
 import { setHostTimeZone } from './hostTimeZone.js';
 import { availableLanguages, currentLanguage, initLanguage, onLanguageChange, savedLanguage, setLanguage, translate, type Language } from './i18n.js';
 import { applyGameName, loadGameName } from './gameName.js';
+import { installMobileBridge } from './mobileBridge.js';
 import * as THREE from 'three';
 import { TERRAIN_SCALE, TERRAIN_SIZE, TerrainFlag } from './formats.js';
 import { sampleHeight, sampleLight, setTerrainLights } from './terrain.js';
@@ -461,6 +462,11 @@ const state: GameState = { world: null, hero: null, online: null, mapNumber: nul
 state.cooldowns = skillCooldowns;
 state.chat = chat;
 window.__game = state; // for automated tests and debugging from the console
+const mobileBridge = installMobileBridge({
+  onNetworkRestored: () => {
+    window.dispatchEvent(new Event('online'));
+  },
+});
 
 // HNMO extra: the performance report (Settings, or Ctrl+Shift+P): what the frames cost on the player's computer.
 let settingsWindow: SettingsWindow | null = null;
@@ -2320,6 +2326,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.combat = new Combat(connection, online, inventory, character.classIndex, {
     onDamage: (target, texts) => {
       overlay.addNumbers(() => Combat.anchorOf(target, 0), texts);
+      if (texts.some((t) => t.text !== 'MISS')) {
+        if (target !== online.hero && texts.some((t) => t.scale >= 50)) mobileBridge.haptic('crit');
+        else if (target === online.hero) mobileBridge.haptic('hit');
+      }
       if (target.dead) return;
       if (target.kind === 'player' || target === online.hero) sounds.playerHurt(target === online.hero ? character.classIndex : target.classIndex ?? 0, false);
       else {
@@ -2363,6 +2373,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     onHeroAttacked: (attacker) => state.autoPlay?.attackedBy(attacker),
     onSkill: (caster, castSkill, target, cell) => {
       sounds.skill(castSkill);
+      if (caster === online.hero) mobileBridge.haptic('skill');
       const skill = skillEffectOf(castSkill);
       // Triple Shot's fan of arrows goes through the arrows' own layer (CreateArrows).
       const hands = caster === online.hero
@@ -2416,7 +2427,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       if (caster !== online.hero && caster.kind === 'player' && (perf.hideOtherPlayers || perf.reducedEffects)) return;
       playChainLightning(effects, ownerFromCharacter(caster), targets.map(ownerFromCharacter));
     },
-    onHeroDied: () => chat.add('You died.', 'system'),
+    onHeroDied: () => {
+      chat.add('You died.', 'system');
+      mobileBridge.haptic('death');
+    },
     onRespawn: async (map, x, y) => {
       deaths.revived(online.hero);
       online.goal = null;
@@ -2429,7 +2443,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   });
   // Using items: Q W E R and the HUD's potion slots, a right click in the bag.
   const itemUser = new ItemUser(connection, inventory, (text) => chat.add(text, 'system'));
-  itemUser.onUsed = (item) => sounds.used(item);
+  itemUser.onUsed = (item) => {
+    sounds.used(item);
+    mobileBridge.haptic(item.group === 14 ? 'potion' : 'click');
+  };
   stats.onChange((change) => { if (change === 'levelUp') sounds.levelUp(); });
   sounds.audio.stopMusic(loginMusic(false)); // the login theme stops on entering the world
   const useHotkey = (slot: number) => {
@@ -3954,7 +3971,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   }
   const measurePing = () => {
     const start = performance.now();
-    void fetch('/website/settings', { method: 'HEAD', cache: 'no-store' })
+    void fetch('/health', { method: 'GET', cache: 'no-store' })
       .then(() => { state.pingMs = Math.max(1, Math.round(performance.now() - start)); })
       .catch(() => { /* offline */ });
   };
