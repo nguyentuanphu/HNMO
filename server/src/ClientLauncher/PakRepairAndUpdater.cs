@@ -24,6 +24,55 @@ public sealed record PakVerifyResult(bool IsValid, string Message, IReadOnlyList
 public sealed record HubReleaseInfo(string Version, string? DownloadUrl, string? ManifestUrl);
 
 /// <summary>
+/// Primary CTA mode resolved for the Mock-up V2 player launcher.
+/// </summary>
+public enum PrimaryCtaAction
+{
+    /// <summary>Server is reachable and client is ready to launch.</summary>
+    Play,
+
+    /// <summary>Server requires or offers a newer client version.</summary>
+    UpdateAndPlay,
+
+    /// <summary>Server is unreachable; user can retry connection.</summary>
+    RetryConnection,
+
+    /// <summary>Update download and verification is currently in progress.</summary>
+    Updating,
+}
+
+/// <summary>
+/// Outcome of executing an update-and-play cycle against a host server.
+/// </summary>
+public enum ClientUpdateOutcome
+{
+    /// <summary>Local files already match the server manifest.</summary>
+    UpToDate,
+
+    /// <summary>Delta/manifest files were downloaded, verified, and applied.</summary>
+    Updated,
+
+    /// <summary>No client update manifest was published by the server.</summary>
+    ManifestUnavailable,
+
+    /// <summary>Download or SHA-256 verification failed.</summary>
+    Failed,
+}
+
+/// <summary>
+/// Result of running <see cref="PakRepairAndUpdater.ExecuteUpdateAsync"/>.
+/// </summary>
+/// <param name="Outcome">Outcome state.</param>
+/// <param name="TargetVersion">Manifest version when available.</param>
+/// <param name="FilesUpdated">Count of downloaded files.</param>
+/// <param name="Message">Localized status message.</param>
+public sealed record ClientUpdateExecutionResult(
+    ClientUpdateOutcome Outcome,
+    string? TargetVersion,
+    int FilesUpdated,
+    string Message);
+
+/// <summary>
 /// Verifies <c>Data\hnmo.pak</c> integrity, checks hub updates, and applies delta updates.
 /// </summary>
 public static class PakRepairAndUpdater
@@ -174,5 +223,81 @@ public static class PakRepairAndUpdater
         var downloadUrl = root.TryGetProperty("clientUrl", out var cu) ? cu.GetString() : null;
         var manifestUrl = root.TryGetProperty("clientManifestUrl", out var mu) ? mu.GetString() : null;
         return new HubReleaseInfo(version!, downloadUrl, manifestUrl);
+    }
+
+    /// <summary>
+    /// Resolves the unified Mock-up V2 primary CTA mode for the selected server.
+    /// </summary>
+    /// <param name="server">Selected server entry, or null.</param>
+    /// <param name="localVersion">Local client version string.</param>
+    /// <param name="isUpdating">Whether an update is currently running.</param>
+    /// <returns>The primary CTA action.</returns>
+    public static PrimaryCtaAction ResolvePrimaryCta(SavedServerEntry? server, string localVersion, bool isUpdating)
+    {
+        if (isUpdating)
+        {
+            return PrimaryCtaAction.Updating;
+        }
+
+        if (server is null || string.Equals(server.Status, "offline", StringComparison.OrdinalIgnoreCase))
+        {
+            return PrimaryCtaAction.RetryConnection;
+        }
+
+        return NeedsUpdateForServer(localVersion, server.ServerVersion)
+            ? PrimaryCtaAction.UpdateAndPlay
+            : PrimaryCtaAction.Play;
+    }
+
+    /// <summary>
+    /// Fetches the server's client update manifest, downloads and SHA-256 verifies any changed files,
+    /// and updates the local version stamp.
+    /// </summary>
+    /// <param name="httpClient">HTTP client.</param>
+    /// <param name="websiteUrl">Server website base URL.</param>
+    /// <param name="clientDir">Client installation root directory.</param>
+    /// <param name="language">UI language (<c>en</c> or <c>vi</c>).</param>
+    /// <param name="progress">Optional progress reporter.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Execution result.</returns>
+    public static async Task<ClientUpdateExecutionResult> ExecuteUpdateAsync(
+        HttpClient httpClient,
+        string websiteUrl,
+        string clientDir,
+        string language,
+        IProgress<ClientUpdateProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var manifest = await ClientHostUpdater.FetchManifestAsync(httpClient, websiteUrl, cancellationToken).ConfigureAwait(false);
+            if (manifest is null)
+            {
+                var missingMsg = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase)
+                    ? "Máy chủ chưa phát hành gói cập nhật client."
+                    : "This server has not published a client update bundle yet.";
+                return new ClientUpdateExecutionResult(ClientUpdateOutcome.ManifestUnavailable, null, 0, missingMsg);
+            }
+
+            var localVersion = ClientHostUpdater.ReadLocalVersion(clientDir);
+            var plan = ClientHostUpdater.PlanUpdate(manifest, clientDir, localVersion);
+            if (!plan.UpdateAvailable)
+            {
+                var upToDateMsg = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase)
+                    ? "Client đã ở phiên bản mới nhất."
+                    : "Client is already up to date.";
+                return new ClientUpdateExecutionResult(ClientUpdateOutcome.UpToDate, manifest.Version, 0, upToDateMsg);
+            }
+
+            await ClientHostUpdater.ApplyUpdateAsync(httpClient, websiteUrl, clientDir, manifest, plan, progress, cancellationToken).ConfigureAwait(false);
+            var okMsg = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase)
+                ? $"Đã cập nhật lên {manifest.Version} ({plan.FilesToDownload.Count} tệp)."
+                : $"Updated to {manifest.Version} ({plan.FilesToDownload.Count} file(s)).";
+            return new ClientUpdateExecutionResult(ClientUpdateOutcome.Updated, manifest.Version, plan.FilesToDownload.Count, okMsg);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or IOException or JsonException or TaskCanceledException)
+        {
+            return new ClientUpdateExecutionResult(ClientUpdateOutcome.Failed, null, 0, ex.Message);
+        }
     }
 }

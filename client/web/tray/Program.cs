@@ -132,8 +132,82 @@ internal sealed class TrayAppContext : ApplicationContext
         _ = await this.PostJsonForResultAsync(path, body).ConfigureAwait(true);
     }
 
+    public async Task<JsonElement?> GetJsonAsync(string path)
+    {
+        if (this._http is null)
+        {
+            return null;
+        }
+
+        var (webPort, _) = TrayState.ReadPorts(this._rootDir);
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{webPort}{path}");
+            if (TrayState.ReadHostToken(this._rootDir) is { Length: > 0 } token)
+            {
+                req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", token);
+            }
+
+            using var res = await this._http.SendAsync(req).ConfigureAwait(true);
+            if (!res.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            var text = await res.Content.ReadAsStringAsync().ConfigureAwait(true);
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return null;
+            }
+
+            using var doc = JsonDocument.Parse(text);
+            return doc.RootElement.Clone();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public async Task<bool> DownloadFileAsync(string path, string destinationPath)
+    {
+        if (this._http is null)
+        {
+            return false;
+        }
+
+        var (webPort, _) = TrayState.ReadPorts(this._rootDir);
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{webPort}{path}");
+            if (TrayState.ReadHostToken(this._rootDir) is { Length: > 0 } token)
+            {
+                req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", token);
+            }
+
+            using var res = await this._http.SendAsync(req).ConfigureAwait(true);
+            if (!res.IsSuccessStatusCode)
+            {
+                return false;
+            }
+
+            var bytes = await res.Content.ReadAsByteArrayAsync().ConfigureAwait(true);
+            await File.WriteAllBytesAsync(destinationPath, bytes).ConfigureAwait(true);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public async Task<JsonElement?> PostJsonForResultAsync(string path, object body)
     {
+        if (this._http is null)
+        {
+            return null;
+        }
+
         var (webPort, _) = TrayState.ReadPorts(this._rootDir);
         try
         {

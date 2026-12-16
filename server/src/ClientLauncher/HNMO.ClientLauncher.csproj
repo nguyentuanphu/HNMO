@@ -20,6 +20,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Content Include="HNMO.ico" />
+    <EmbeddedResource Include="Resources\hero.jpg" LogicalName="HNMO.ClientLauncher.Resources.hero.jpg" />
   </ItemGroup>
   <PropertyGroup>
     <ApplicationManifest>HNMO.ClientLauncher.exe.manifest</ApplicationManifest>

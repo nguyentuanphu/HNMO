@@ -39,6 +39,14 @@ public sealed record ClientUpdatePlan(
     IReadOnlyList<ClientManifestFile> FilesToDownload);
 
 /// <summary>
+/// Progress report emitted while downloading and verifying client update files.
+/// </summary>
+/// <param name="CompletedFiles">Number of files verified and written so far.</param>
+/// <param name="TotalFiles">Total files to download.</param>
+/// <param name="CurrentFile">Relative path of the file just processed.</param>
+public sealed record ClientUpdateProgress(int CompletedFiles, int TotalFiles, string CurrentFile);
+
+/// <summary>
 /// Fetches and verifies desktop client updates from the host's own server by SHA-256 (i130).
 /// </summary>
 public static class ClientHostUpdater
@@ -136,16 +144,29 @@ public static class ClientHostUpdater
         return await JsonSerializer.DeserializeAsync<ClientUpdateManifest>(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
+    public static Task ApplyUpdateAsync(
+        HttpClient http,
+        string baseUrl,
+        string clientDir,
+        ClientUpdateManifest manifest,
+        ClientUpdatePlan plan,
+        CancellationToken cancellationToken = default) =>
+        ApplyUpdateAsync(http, baseUrl, clientDir, manifest, plan, progress: null, cancellationToken);
+
+    /// <summary>Downloads and verifies each planned file by SHA-256, reporting per-file progress.</summary>
     public static async Task ApplyUpdateAsync(
         HttpClient http,
         string baseUrl,
         string clientDir,
         ClientUpdateManifest manifest,
         ClientUpdatePlan plan,
+        IProgress<ClientUpdateProgress>? progress,
         CancellationToken cancellationToken = default)
     {
         var rootFull = Path.GetFullPath(clientDir);
         var filesBase = baseUrl.TrimEnd('/') + "/api/client-update/files/";
+        var total = plan.FilesToDownload.Count;
+        var completed = 0;
 
         foreach (var entry in plan.FilesToDownload)
         {
@@ -173,6 +194,8 @@ public static class ClientHostUpdater
             var tmp = target + ".tmp";
             await File.WriteAllBytesAsync(tmp, bytes, cancellationToken).ConfigureAwait(false);
             File.Move(tmp, target, overwrite: true);
+            completed++;
+            progress?.Report(new ClientUpdateProgress(completed, total, entry.Path));
         }
 
         await File.WriteAllTextAsync(Path.Combine(rootFull, VersionFileName), manifest.Version, cancellationToken).ConfigureAwait(false);
