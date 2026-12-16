@@ -167,9 +167,13 @@ test('Q1: S9 character enters world, kills monster, picks up drop, buys from S9 
   };
   await walkToSpiders();
 
+  const MAX_COMBAT_SWINGS = 40;
   let minHpRatio = initialHpRatio;
-  const deadline = Date.now() + 120_000;
-  while (Date.now() < deadline) {
+  let swings = 0;
+  let escalatedToStrongerMobs = false;
+  const strongerMobSpot = [{ x: 162, y: 78 }, { x: 175, y: 68 }, { x: 185, y: 85 }, { x: 165, y: 55 }];
+  const deadline = Date.now() + 150_000;
+  while (Date.now() < deadline && swings < MAX_COMBAT_SWINGS) {
     const ratio = computeHpRatio(await readHero(page));
     if (ratio < minHpRatio) minHpRatio = ratio;
     if (ratio > 0 && ratio < 0.7) {
@@ -182,6 +186,7 @@ test('Q1: S9 character enters world, kills monster, picks up drop, buys from S9 
       return c.x >= 115 && c.x <= 148 && c.y >= 110 && c.y <= 150;
     });
     if (inTown) {
+      escalatedToStrongerMobs = false;
       await walkToSpiders();
     }
 
@@ -204,27 +209,72 @@ test('Q1: S9 character enters world, kills monster, picks up drop, buys from S9 
       break;
     }
 
-    // Attack nearest Spider or Budge Dragon (never suicide into Bull Fighters/Hounds at level 1).
-    await page.evaluate(() => {
+    // Once a kill and drop are recorded, if weak spiders keep missing (0 damage), move deeper
+    // north/east in Lorencia toward stronger monsters (Hound/Bull Fighter/Lich/Giant) and stand
+    // within melee range across swings so at least one hit lands before HP recovery.
+    if (effectiveKills >= 1 && invNow > inventoryBeforeDrop && minHpRatio >= initialHpRatio && !escalatedToStrongerMobs) {
+      escalatedToStrongerMobs = true;
+      for (const goal of strongerMobSpot) {
+        await page.evaluate((cell) => (window as unknown as GameWin).__game.online.walkTo(cell), goal);
+        await expect.poll(
+          () => page.evaluate(() => (window as unknown as GameWin).__game.online.hero.isWalking),
+          { timeout: 60_000 },
+        ).toBe(false);
+        const hasStronger = await page.evaluate(() =>
+          [...(window as unknown as GameWin).__game.online.characters.values()].some(
+            (c) => c.kind === 'monster' && !c.dead && /giant|lich|skeleton|hound|bull/i.test(c.name ?? ''),
+          ),
+        );
+        if (hasStronger) break;
+      }
+    }
+
+    swings += 1;
+    const preferStronger = effectiveKills >= 1 && invNow > inventoryBeforeDrop && minHpRatio >= initialHpRatio;
+    await page.evaluate(({ preferStronger, allowSwing }) => {
       const g = (window as unknown as GameWin).__game;
       const o = g.online;
       const current = g.combat?.target;
-      if (current && !current.dead && o.characters.has(current.id)) return;
       const h = o.hero.cell;
-      const mobs = [...o.characters.values()].filter(
-        (c) => c.kind === 'monster' && !c.dead && /spider|budge/i.test(c.name ?? ''),
-      );
-      mobs.sort((a, b) => {
+      const allMobs = [...o.characters.values()].filter((c) => c.kind === 'monster' && !c.dead);
+      if (preferStronger) {
+        const strong = allMobs
+          .filter((c) => /giant|lich|skeleton|hound|bull/i.test(c.name ?? ''))
+          .sort((a, b) => Math.hypot(a.cell.x - h.x, a.cell.y - h.y) - Math.hypot(b.cell.x - h.x, b.cell.y - h.y));
+        const target = strong[0] ?? allMobs[0];
+        if (target) {
+          // Walk into aggro/melee range and let stronger monsters swing between strikes.
+          const dist = Math.hypot(target.cell.x - h.x, target.cell.y - h.y);
+          if (dist > 2) {
+            o.walkTo(target.cell);
+          } else if (allowSwing) {
+            g.combat?.attack(target);
+          }
+        }
+        return;
+      }
+      if (current && !current.dead && o.characters.has(current.id)) return;
+      const starterMobs = allMobs.filter((c) => /spider|budge/i.test(c.name ?? ''));
+      starterMobs.sort((a, b) => {
         const aSpider = /spider/i.test(a.name ?? '') ? 0 : 1;
         const bSpider = /spider/i.test(b.name ?? '') ? 0 : 1;
         if (aSpider !== bSpider) return aSpider - bSpider;
         return Math.hypot(a.cell.x - h.x, a.cell.y - h.y) - Math.hypot(b.cell.x - h.x, b.cell.y - h.y);
       });
-      if (mobs[0]) {
-        g.combat?.attack(mobs[0]);
+      if (starterMobs[0]) {
+        g.combat?.attack(starterMobs[0]);
       }
-    });
+    }, { preferStronger, allowSwing: swings % 3 === 0 });
     await page.waitForTimeout(1_000);
+  }
+
+  const finalRatio = computeHpRatio(await readHero(page));
+  if (finalRatio < minHpRatio) minHpRatio = finalRatio;
+  if (minHpRatio >= initialHpRatio) {
+    throw new Error(
+      `Expected combat damage before HP recovery after ${swings} swings on ${account}, ` +
+      `but monsters dealt 0 damage (minHpRatio=${minHpRatio}, initialHpRatio=${initialHpRatio}).`,
+    );
   }
 
   const expAfter = await page.evaluate(() => (window as unknown as GameWin).__game?.stats?.experience ?? 0);
