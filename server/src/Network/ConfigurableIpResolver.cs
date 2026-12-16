@@ -37,9 +37,9 @@ public class ConfigurableIpResolver : IIpAddressResolver
     private IpResolverType _resolverType;
     private string? _parameter;
     private IIpAddressResolver? _effectiveResolver;
-    private IPAddress? _lastGoodAddress;
-    private IPAddress? _fallbackInUse;
-    private bool _lookupFailing;
+    private volatile IPAddress? _lastGoodAddress;
+    private volatile IPAddress? _fallbackInUse;
+    private volatile bool _lookupFailing;
     private Task<IPAddress?>? _initialLookupTask;
 
     /// <summary>

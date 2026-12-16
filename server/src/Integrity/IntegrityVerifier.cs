@@ -112,7 +112,17 @@ public static class IntegrityVerifier
             }
             catch (FormatException)
             {
+                if (manifestBytes is { Length: > 0 })
+                {
+                    return new IntegrityResult(IntegrityStatus.SignatureInvalid, "HNMO integrity: the manifest signature file is malformed — it cannot be decoded.", Array.Empty<string>());
+                }
+
                 signature = null;
+            }
+
+            if (signature is { Length: 0 } && manifestBytes is { Length: > 0 })
+            {
+                return new IntegrityResult(IntegrityStatus.SignatureInvalid, "HNMO integrity: the manifest signature file is empty — it was altered.", Array.Empty<string>());
             }
         }
 

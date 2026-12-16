@@ -36,12 +36,23 @@ public sealed record FeaturePolicyClaims(
             return false;
         }
 
-        if (ContainsId(this.GlobalDisable, id) || ContainsId(this.DisabledFeatures, id))
+        if (ContainsWithParentPrefix(this.GlobalDisable, id) || ContainsWithParentPrefix(this.DisabledFeatures, id))
         {
             return false;
         }
 
-        return !this.EnforceFeatureGates || ContainsId(this.EnabledFeatures, id);
+        return !this.EnforceFeatureGates || ContainsWithParentPrefix(this.EnabledFeatures, id);
+    }
+
+    private static bool ContainsWithParentPrefix(IReadOnlyList<string> list, string normalizedId)
+    {
+        if (ContainsId(list, normalizedId))
+        {
+            return true;
+        }
+
+        var sep = normalizedId.IndexOf(':');
+        return sep > 0 && ContainsId(list, normalizedId[..sep]);
     }
 
     private static bool ContainsId(IReadOnlyList<string> list, string normalizedId)

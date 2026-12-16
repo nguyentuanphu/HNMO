@@ -335,6 +335,54 @@ public class SecurityCoreAndStartupGateTests
             Is.EqualTo(FeaturePolicyStatus.UnsupportedVersion));
     }
 
+    /// <summary>Verifies <c>:</c> sub-feature parent-prefix kill-switch and entitlement evaluation semantics.</summary>
+    [Test]
+    public void FeaturePolicyClaims_ParentPrefixKillSwitchAndEntitlementSemantics()
+    {
+        var now = new DateTimeOffset(2026, 12, 16, 12, 0, 0, TimeSpan.Zero);
+
+        var globalKilledJson = this.BuildFeaturePolicyJson(
+            machine: "0011223344556677",
+            enforceFeatureGates: false,
+            globalDisable: new[] { "ultimate-autoplay" },
+            enabledFeatures: new[] { "ultimate-autoplay:boss-alerts", "studio-content" },
+            disabledFeatures: new[] { "ultimate-autoplay" },
+            revision: 1,
+            issuedAt: now,
+            expiresAt: now.AddDays(1));
+        var globalKilled = FeaturePolicyVerifier.Verify(globalKilledJson, this._publicKeyPem, "0011223344556677", now).Claims!;
+        Assert.That(globalKilled.IsFeatureAllowed("ultimate-autoplay"), Is.False);
+        Assert.That(globalKilled.IsFeatureAllowed("ultimate-autoplay:boss-alerts"), Is.False, "parent kill-switch in GlobalDisable must block child sub-features");
+        Assert.That(globalKilled.IsFeatureAllowed("studio-content:maps"), Is.True);
+
+        var hostDisabledJson = this.BuildFeaturePolicyJson(
+            machine: "0011223344556677",
+            enforceFeatureGates: false,
+            globalDisable: Array.Empty<string>(),
+            enabledFeatures: new[] { "payments-vip" },
+            disabledFeatures: new[] { "payments-vip" },
+            revision: 2,
+            issuedAt: now,
+            expiresAt: now.AddDays(1));
+        var hostDisabled = FeaturePolicyVerifier.Verify(hostDisabledJson, this._publicKeyPem, "0011223344556677", now).Claims!;
+        Assert.That(hostDisabled.IsFeatureAllowed("payments-vip"), Is.False);
+        Assert.That(hostDisabled.IsFeatureAllowed("payments-vip:stripe"), Is.False, "parent kill-switch in DisabledFeatures must block child sub-features even when EnforceFeatureGates is false");
+
+        var gatedParentEnabledJson = this.BuildFeaturePolicyJson(
+            machine: "0011223344556677",
+            enforceFeatureGates: true,
+            globalDisable: Array.Empty<string>(),
+            enabledFeatures: new[] { "ultimate-autoplay" },
+            disabledFeatures: new[] { "ultimate-autoplay:pvp-helper" },
+            revision: 3,
+            issuedAt: now,
+            expiresAt: now.AddDays(1));
+        var gatedParent = FeaturePolicyVerifier.Verify(gatedParentEnabledJson, this._publicKeyPem, "0011223344556677", now).Claims!;
+        Assert.That(gatedParent.IsFeatureAllowed("ultimate-autoplay:boss-alerts"), Is.True, "child sub-feature inherits entitled parent when not disabled");
+        Assert.That(gatedParent.IsFeatureAllowed("ultimate-autoplay:pvp-helper"), Is.False, "explicit child disable wins over entitled parent");
+        Assert.That(gatedParent.IsFeatureAllowed("scale-bots:ai"), Is.False);
+    }
+
     private byte[] BuildFeaturePolicyJson(
         string machine,
         bool enforceFeatureGates,

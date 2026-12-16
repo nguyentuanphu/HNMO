@@ -39,6 +39,7 @@ __SEARCH_PATHS__
 
   <Module file="$(InPath)/HNMO.Network.dll">
     <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Metadata" skipMethods="true" skipProperties="true" skipFields="true" />
   </Module>
 
   <Module file="$(InPath)/HNMO.Startup.dll">
@@ -58,11 +59,14 @@ __SEARCH_PATHS__
     <SkipType name="*PlugIn*" skipMethods="false" skipProperties="false" skipFields="false" skipEvents="false" skipStringHiding="false" />
     <!-- Keep serialized DTOs / EF configuration / record payloads used via System.Text.Json reflection. -->
     <SkipType name="*Dto" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Request" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="*Payload*" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="*Receipt*" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="*Proof" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="*Record" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="*Entry" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Reward" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Letter" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="*Snapshot*" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="*State" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="*Details" skipMethods="true" skipProperties="true" skipFields="true" />
@@ -71,16 +75,19 @@ __SEARCH_PATHS__
     <SkipType name="*Definition" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="*Unlocks" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="HNMO.GameLogic.DeveloperHubRequest" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="HNMO.GameLogic.FolderSeats+SeatRecord" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="HNMO.GameLogic.FolderSeats/SeatRecord" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="HNMO.GameLogic.PlugIns.AccountSafety.*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="HNMO.GameLogic.PlugIns.Moderation.BanManagerService+*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="HNMO.GameLogic.PlugIns.Onboarding.OnboardingStore+*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="HNMO.GameLogic.PlugIns.Moderation.BanManagerService/*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="HNMO.GameLogic.PlugIns.Onboarding.OnboardingStore/*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="HNMO.GameLogic.PlugIns.PlayerRanking.PlayerRankingEngine/BulkStatInput" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="HNMO.GameLogic.ServerImporter.MssqlLegacyDatabaseReader/*" skipMethods="true" skipProperties="true" skipFields="true" />
   </Module>
 
   <Module file="$(InPath)/HNMO.GameServer.dll">
     <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
     <!-- Keep handler plugin class metadata/GUIDs while obfuscating internal helper methods, fields, and strings. -->
     <SkipType name="*PlugIn*" skipMethods="false" skipProperties="false" skipFields="false" skipEvents="false" skipStringHiding="false" />
+    <SkipType name="*Request" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="*WirePayload*" skipMethods="true" skipProperties="true" skipFields="true" />
   </Module>
 
