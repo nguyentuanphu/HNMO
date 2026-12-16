@@ -59,6 +59,14 @@ public class TrayStateTests
         Assert.That(TrayState.StatusText(TrayStatus.Ready, en), Is.EqualTo("HNMO is ready"));
         Assert.That(TrayState.StatusText(TrayStatus.Ready, vi), Is.EqualTo("HNMO đã sẵn sàng"));
         Assert.That(TrayState.StatusText(TrayStatus.Starting, vi), Is.EqualTo("HNMO đang khởi động..."));
+        Assert.That(TrayState.StatusText(TrayStatus.Starting, "en"), Is.EqualTo("HNMO is starting..."));
+        Assert.That(TrayState.StatusText(TrayStatus.Starting, "vi"), Is.EqualTo("HNMO đang khởi động..."));
+        Assert.That(TrayState.StatusText(TrayStatus.Ready, "vi"), Is.EqualTo("HNMO đã sẵn sàng"));
+        Assert.That(TrayState.StatusText(TrayStatus.Stopping, "vi"), Is.EqualTo("HNMO đang tắt..."));
+        Assert.That(TrayState.StatusText(TrayStatus.Stopped, "vi"), Is.EqualTo("HNMO đã dừng"));
+        Assert.That(TrayState.StatusText(TrayStatus.Error, "vi"), Is.EqualTo("HNMO dừng bất thường"));
+        Assert.That(TrayState.StatusBadgeText(TrayStatus.Starting, "vi"), Is.EqualTo("Đang khởi động"));
+        Assert.That(TrayState.RealmStateLabel("starting", 42, "vi"), Is.EqualTo("Đang khởi động (42s)"));
     }
 
     [Test]

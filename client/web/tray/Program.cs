@@ -87,7 +87,7 @@ internal sealed class TrayAppContext : ApplicationContext
         this._notifyIcon = new NotifyIcon
         {
             Icon = this._currentIcon,
-            Text = TrayState.StatusText(TrayStatus.Starting),
+            Text = TrayState.StatusText(TrayStatus.Starting, this.Settings.Language),
             ContextMenuStrip = menu,
             Visible = true,
         };
@@ -469,7 +469,7 @@ internal sealed class TrayAppContext : ApplicationContext
         var oldIcon = this._currentIcon;
         this._currentIcon = CreateStatusIcon(status);
         this._notifyIcon.Icon = this._currentIcon;
-        this._notifyIcon.Text = TrayState.StatusText(status);
+        this._notifyIcon.Text = TrayState.StatusText(status, this.Settings.Language);
         oldIcon?.Dispose();
         this._controlForm.UpdateStatus(status);
     }

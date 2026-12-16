@@ -11,4 +11,8 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="HNMO.ClientLauncher.Tests" />
+  </ItemGroup>
+
 </Project>

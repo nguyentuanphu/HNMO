@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <WarningsAsErrors>nullable;CS4014;VSTHRD110;VSTHRD100</WarningsAsErrors>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
@@ -43,5 +44,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\ClientLauncher\HNMO.ClientLauncher.csproj" />
+    <ProjectReference Include="..\..\..\client\web\tray\HNMO.Tray.csproj" />
   </ItemGroup>
 </Project>

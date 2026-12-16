@@ -240,6 +240,16 @@ public static class TrayState
         _ => "HNMO",
     };
 
+    public static string StatusText(TrayStatus status, string? language) => status switch
+    {
+        TrayStatus.Starting => L("HNMO is starting...", "HNMO đang khởi động...", language),
+        TrayStatus.Ready => L("HNMO is ready", "HNMO đã sẵn sàng", language),
+        TrayStatus.Stopping => L("HNMO is stopping...", "HNMO đang tắt...", language),
+        TrayStatus.Stopped => L("HNMO is stopped", "HNMO đã dừng", language),
+        TrayStatus.Error => L("HNMO stopped unexpectedly", "HNMO dừng bất thường", language),
+        _ => "HNMO",
+    };
+
     public static string StatusBadgeText(TrayStatus status, string? language = null) => status switch
     {
         TrayStatus.Ready => L("Ready", "Sẵn sàng", language),
