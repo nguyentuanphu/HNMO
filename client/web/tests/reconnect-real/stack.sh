@@ -62,7 +62,7 @@ start_pg() {
   if [ ! -d "$ROOT/pg/base" ]; then
     as_user "$PG/initdb" -D "$ROOT/pg" -U postgres --pwfile="$DBPW_FILE" -A scram-sha-256 -E UTF8 --locale=C >/dev/null
   fi
-  as_user "$PG/pg_ctl" status -D "$ROOT/pg" >/dev/null 2>&1 || as_user "$PG/pg_ctl" start -D "$ROOT/pg" -l "$ROOT/save/logs/postgres.log" -o "-p $DBPORT -c listen_addresses=127.0.0.1 -c unix_socket_directories=$ROOT/pg-sock -c max_connections=300" -w -t 60 >/dev/null
+  as_user "$PG/pg_ctl" status -D "$ROOT/pg" >/dev/null 2>&1 || as_user "$PG/pg_ctl" start -D "$ROOT/pg" -l "$ROOT/save/logs/postgres.log" -o "-p $DBPORT -c listen_addresses=127.0.0.1 -c unix_socket_directories=$ROOT/pg-sock -c max_connections=300 -c max_prepared_transactions=64" -w -t 60 >/dev/null
 }
 
 start_game() { # season

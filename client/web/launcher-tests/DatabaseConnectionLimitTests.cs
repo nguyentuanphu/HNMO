@@ -40,6 +40,26 @@ public class DatabaseConnectionLimitTests
     }
 
     [Test]
+    public void TheDatabaseStartsWithPreparedTransactionsEnabled()
+    {
+        Assert.That(DatabaseConnectionLimits.ServerMaxPreparedTransactions, Is.EqualTo(64));
+        Assert.That(DatabaseConnectionLimits.PreparedTransactionsStartSettings, Is.EqualTo("-c max_prepared_transactions=64"));
+
+        foreach (int? maxConnections in new int?[] { 300, 150, null })
+        {
+            var settings = GameLauncher.DatabaseStartSettings(55432, "/tmp/hnmo-save/database", maxConnections);
+            Assert.That(settings, Does.Contain("-c max_prepared_transactions=64"));
+            Assert.That(settings, Does.Not.Contain("max_prepared_transactions=0"));
+        }
+
+        // Negative controls: explicit zero is distinct from the launcher default, and negative values fail closed.
+        var disabled = DatabaseConnectionLimits.PreparedTransactionsSettingsFor(0);
+        Assert.That(disabled, Is.EqualTo("-c max_prepared_transactions=0"));
+        Assert.That(disabled, Is.Not.EqualTo(DatabaseConnectionLimits.PreparedTransactionsStartSettings));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DatabaseConnectionLimits.PreparedTransactionsSettingsFor(-1));
+    }
+
+    [Test]
     public void AllProgramsPoolsStayWellBelowTheLimit()
     {
         // Season 6.3: 30 + 20 + 3 x 5 + 10. Season 9 and the Arena: the same in their own database, plus the admin
@@ -168,7 +188,8 @@ public class DatabaseConnectionLimitTests
         try
         {
             await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
-            Assert.That(await ShowMaxConnectionsAsync(bin, port).ConfigureAwait(false), Is.EqualTo("300"));
+            Assert.That(await ShowSettingAsync(bin, port, "max_connections").ConfigureAwait(false), Is.EqualTo("300"));
+            Assert.That(await ShowSettingAsync(bin, port, "max_prepared_transactions").ConfigureAwait(false), Is.EqualTo("64"));
             Assert.That(launcher.DatabaseMaxConnections, Is.EqualTo(300), "given to the server programs");
         }
         finally
@@ -194,12 +215,14 @@ public class DatabaseConnectionLimitTests
             Run(bin, "initdb", "-D", database, "-U", "postgres", "--pwfile", passwordFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C");
             var configBefore = await File.ReadAllTextAsync(Path.Combine(database, "postgresql.conf")).ConfigureAwait(false);
             Run(bin, "pg_ctl", "start", "-D", database, "-l", Path.Combine(folder, "old.log"), "-o", $"-p {port} -c listen_addresses=127.0.0.1" + SocketSetting(database), "-w", "-t", "60");
-            Assert.That(await ShowMaxConnectionsAsync(bin, port).ConfigureAwait(false), Is.EqualTo("100"), "the earlier version's start");
+            Assert.That(await ShowSettingAsync(bin, port, "max_connections").ConfigureAwait(false), Is.EqualTo("100"), "the earlier version's start");
+            Assert.That(await ShowSettingAsync(bin, port, "max_prepared_transactions").ConfigureAwait(false), Is.EqualTo("0"), "earlier start left prepared transactions disabled");
             Stop(bin, folder);
 
             await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
 
-            Assert.That(await ShowMaxConnectionsAsync(bin, port).ConfigureAwait(false), Is.EqualTo("300"));
+            Assert.That(await ShowSettingAsync(bin, port, "max_connections").ConfigureAwait(false), Is.EqualTo("300"));
+            Assert.That(await ShowSettingAsync(bin, port, "max_prepared_transactions").ConfigureAwait(false), Is.EqualTo("64"));
             Assert.That(launcher.DatabaseMaxConnections, Is.EqualTo(300), "given to the server programs");
             Assert.That(await File.ReadAllTextAsync(Path.Combine(database, "postgresql.conf")).ConfigureAwait(false), Is.EqualTo(configBefore), "nothing in the save folder is written");
         }
@@ -229,6 +252,55 @@ public class DatabaseConnectionLimitTests
             await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
 
             Assert.That(launcher.DatabaseMaxConnections, Is.EqualTo(100));
+        }
+        finally
+        {
+            Stop(bin, folder);
+            Delete(folder);
+        }
+    }
+
+    // An already-initialized cluster (e.g. an earlier install whose postgresql.conf leaves max_prepared_transactions=0)
+    // fails PREPARE TRANSACTION under the old start, succeeds after the launcher starts it, and does not block on a
+    // subsequent restart when a leftover prepared transaction remains from a crash.
+    [Test]
+    public async Task AnExistingClusterAllowsPreparedTransactionsAndSurvivesLeftoverAcrossRestartAsync()
+    {
+        var bin = PostgresBin();
+        var folder = NewFolder();
+        var launcher = NewLauncher(folder, bin, out var port);
+        var database = Path.Combine(folder, "save", "database");
+        const string gid = "hnmo:s9:0123456789abcdef0123456789abcdef";
+        try
+        {
+            var passwordFile = Path.Combine(folder, "pw.txt");
+            await File.WriteAllTextAsync(passwordFile, TestPassword).ConfigureAwait(false);
+            Run(bin, "initdb", "-D", database, "-U", "postgres", "--pwfile", passwordFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C");
+            Run(bin, "pg_ctl", "start", "-D", database, "-l", Path.Combine(folder, "old.log"), "-o", $"-p {port} -c listen_addresses=127.0.0.1" + SocketSetting(database), "-w", "-t", "60");
+
+            // Negative control: before the launcher enables max_prepared_transactions, PREPARE TRANSACTION fails.
+            var (oldExit, _, oldError) = await RunPsqlAsync(bin, port, $"BEGIN; SELECT 1; PREPARE TRANSACTION '{gid}';").ConfigureAwait(false);
+            Assert.That(oldExit, Is.Not.Zero);
+            Assert.That(oldError, Does.Contain("prepared transactions are disabled"));
+            Stop(bin, folder);
+
+            // First start with the launcher: prepared transactions are now enabled on the existing cluster.
+            await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+            Assert.That(int.Parse(await ShowSettingAsync(bin, port, "max_prepared_transactions").ConfigureAwait(false)), Is.GreaterThanOrEqualTo(64));
+
+            var (prepExit, _, prepError) = await RunPsqlAsync(bin, port, $"BEGIN; SELECT 1; PREPARE TRANSACTION '{gid}';").ConfigureAwait(false);
+            Assert.That(prepExit, Is.Zero, prepError);
+
+            // Simulate crash/shutdown while the prepared transaction is still open, then start again.
+            Stop(bin, folder);
+            await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+
+            var (listExit, listOutput, listError) = await RunPsqlAsync(bin, port, $"SELECT gid FROM pg_prepared_xacts WHERE gid = '{gid}';").ConfigureAwait(false);
+            Assert.That(listExit, Is.Zero, listError);
+            Assert.That(listOutput, Is.EqualTo(gid));
+
+            var (rbExit, _, rbError) = await RunPsqlAsync(bin, port, $"ROLLBACK PREPARED '{gid}';").ConfigureAwait(false);
+            Assert.That(rbExit, Is.Zero, rbError);
         }
         finally
         {
@@ -279,18 +351,25 @@ public class DatabaseConnectionLimitTests
 
     private static string SocketSetting(string database) => OperatingSystem.IsWindows() ? string.Empty : $" -c unix_socket_directories='{database}'";
 
-    private static async Task<string> ShowMaxConnectionsAsync(string bin, int port)
+    private static async Task<string> ShowSettingAsync(string bin, int port, string settingName)
     {
-        var start = new ProcessStartInfo(Tool(bin, "psql"), ["-h", "127.0.0.1", "-p", port.ToString(), "-U", "postgres", "-d", "postgres", "-t", "-A", "-c", "SHOW max_connections;"])
+        var (exitCode, output, error) = await RunPsqlAsync(bin, port, $"SHOW {settingName};").ConfigureAwait(false);
+        Assert.That(exitCode, Is.Zero, error);
+        return output;
+    }
+
+    private static async Task<(int ExitCode, string Output, string Error)> RunPsqlAsync(string bin, int port, string sql)
+    {
+        var start = new ProcessStartInfo(Tool(bin, "psql"), ["-h", "127.0.0.1", "-p", port.ToString(), "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", sql])
         {
             UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
         };
         start.Environment["PGPASSWORD"] = TestPassword;
         using var process = Process.Start(start)!;
         var output = await process.StandardOutput.ReadToEndAsync().ConfigureAwait(false);
+        var error = await process.StandardError.ReadToEndAsync().ConfigureAwait(false);
         await process.WaitForExitAsync().ConfigureAwait(false);
-        Assert.That(process.ExitCode, Is.Zero, await process.StandardError.ReadToEndAsync().ConfigureAwait(false));
-        return output.Trim();
+        return (process.ExitCode, output.Trim(), error.Trim());
     }
 
     private static void Stop(string bin, string folder)
