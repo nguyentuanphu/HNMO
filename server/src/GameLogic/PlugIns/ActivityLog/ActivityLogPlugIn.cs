@@ -129,7 +129,7 @@ public sealed partial class ActivityLogPlugIn :
     public void RecordTrade(ITrader trader, ITrader partner, IReadOnlyList<Item> traderItems, IReadOnlyList<Item> partnerItems, long traderZen, long partnerZen)
     {
         var cfg = this.EffectiveConfig();
-        if (!cfg.Enabled)
+        if (!cfg.Enabled || ShouldSkipBot(trader) || ShouldSkipBot(partner))
         {
             return;
         }
@@ -162,7 +162,7 @@ public sealed partial class ActivityLogPlugIn :
     public void RecordPersonalStore(Player seller, Player buyer, Item item, long zen, string? otherPrice)
     {
         var cfg = this.EffectiveConfig();
-        if (!cfg.Enabled)
+        if (!cfg.Enabled || ShouldSkipBot(seller) || ShouldSkipBot(buyer))
         {
             return;
         }
@@ -187,7 +187,7 @@ public sealed partial class ActivityLogPlugIn :
     /// <param name="details">What was found.</param>
     public void RecordAntiCheat(Player player, string violationType, string details)
     {
-        if (!this.EffectiveConfig().Enabled)
+        if (!this.EffectiveConfig().Enabled || ShouldSkipBot(player))
         {
             return;
         }
@@ -211,7 +211,7 @@ public sealed partial class ActivityLogPlugIn :
     public void RecordDrop(Player player, Item item, string mapName)
     {
         var cfg = this.EffectiveConfig();
-        if (!cfg.Enabled || (cfg.OnlyValuableDropsAndPickups && !IsValuableItem(item, cfg.MinValuableDropLevel)))
+        if (!cfg.Enabled || ShouldSkipBot(player) || (cfg.OnlyValuableDropsAndPickups && !IsValuableItem(item, cfg.MinValuableDropLevel)))
         {
             return;
         }
@@ -227,7 +227,7 @@ public sealed partial class ActivityLogPlugIn :
     public void RecordPickup(Player player, Item item, string mapName, Item? stackTarget = null)
     {
         var cfg = this.EffectiveConfig();
-        if (!cfg.Enabled || (cfg.OnlyValuableDropsAndPickups && !IsValuableItem(item, cfg.MinValuableDropLevel)))
+        if (!cfg.Enabled || ShouldSkipBot(player) || (cfg.OnlyValuableDropsAndPickups && !IsValuableItem(item, cfg.MinValuableDropLevel)))
         {
             return;
         }
@@ -244,7 +244,7 @@ public sealed partial class ActivityLogPlugIn :
     public void RecordChaosMix(Player player, CraftingResult result, Item? resultItem, string npcName)
     {
         var cfg = this.EffectiveConfig();
-        if (!cfg.Enabled)
+        if (!cfg.Enabled || ShouldSkipBot(player))
         {
             return;
         }
@@ -269,7 +269,7 @@ public sealed partial class ActivityLogPlugIn :
     public void RecordNpcBuy(Player player, Item item, string npcName, long price)
     {
         var cfg = this.EffectiveConfig();
-        if (!cfg.Enabled)
+        if (!cfg.Enabled || ShouldSkipBot(player))
         {
             return;
         }
@@ -295,7 +295,7 @@ public sealed partial class ActivityLogPlugIn :
     public void RecordNpcSell(Player player, Item item, string npcName, long price)
     {
         var cfg = this.EffectiveConfig();
-        if (!cfg.Enabled)
+        if (!cfg.Enabled || ShouldSkipBot(player))
         {
             return;
         }
@@ -312,6 +312,11 @@ public sealed partial class ActivityLogPlugIn :
             Details = $"Npc={npcName}",
         });
     }
+
+    private static bool ShouldSkipBot(ITrader? trader)
+        => trader is Player player
+           && Bots.BotFairnessRules.IsBot(player)
+           && Bots.BotFairnessRules.ShouldHideBotsFromPublicListings(player.GameContext);
 
     private static string LoginOf(ITrader trader) =>
         trader is Player { IsTemplatePlayer: false, Account: { IsBot: false, LoginName: { Length: > 0 } login } }

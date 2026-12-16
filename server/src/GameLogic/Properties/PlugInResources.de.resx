@@ -1443,6 +1443,48 @@
   <data name="BotConfiguration_ProofOfConceptAccounts_Description" xml:space="preserve">
     <value>Kommagetrennte Anmeldenamen bestehender Konten, die zusätzlich zur generierten Population als Bots belebt werden.</value>
   </data>
+  <data name="BotConfiguration_ForbidBossAndGoldenTargets_Name" xml:space="preserve">
+    <value>Bosse verbieten &amp; Spielern weichen</value>
+  </data>
+  <data name="BotConfiguration_ForbidBossAndGoldenTargets_Description" xml:space="preserve">
+    <value>Wenn aktiviert, meiden Bots Weltbosse und goldene Monster und wechseln den Jagdplatz, wenn menschliche Spieler in der Nähe jagen.</value>
+  </data>
+  <data name="BotConfiguration_MaxWearItemLevel_Name" xml:space="preserve">
+    <value>Max. Ausrüstungsstufe</value>
+  </data>
+  <data name="BotConfiguration_MaxWearItemLevel_Description" xml:space="preserve">
+    <value>Maximale Aufwertungsstufe (0-15), die Bots für Ausrüstung und Flügel nutzen können.</value>
+  </data>
+  <data name="BotConfiguration_AllowExcellentGear_Name" xml:space="preserve">
+    <value>Exzellente Ausrüstung erlauben</value>
+  </data>
+  <data name="BotConfiguration_AllowExcellentGear_Description" xml:space="preserve">
+    <value>Wenn aktiviert, dürfen Bots exzellente Ausrüstung anlegen.</value>
+  </data>
+  <data name="BotConfiguration_AllowAncientGear_Name" xml:space="preserve">
+    <value>Antike Ausrüstung erlauben</value>
+  </data>
+  <data name="BotConfiguration_AllowAncientGear_Description" xml:space="preserve">
+    <value>Wenn aktiviert, dürfen Bots antike Set-Gegenstände anlegen.</value>
+  </data>
+  <data name="BotConfiguration_AutoEquipMilestoneWings_Name" xml:space="preserve">
+    <value>Meilenstein-Flügel automatisch anlegen</value>
+  </data>
+  <data name="BotConfiguration_AutoEquipMilestoneWings_Description" xml:space="preserve">
+    <value>Wenn aktiviert, erhalten Bots ab Stufe 180, 280 und 400 automatisch Meilenstein-Flügel (begrenzt durch die max. Ausrüstungsstufe).</value>
+  </data>
+  <data name="BotConfiguration_HideBotsFromPublicListings_Name" xml:space="preserve">
+    <value>Bots in öffentlichen Listen verbergen</value>
+  </data>
+  <data name="BotConfiguration_HideBotsFromPublicListings_Description" xml:space="preserve">
+    <value>Wenn aktiviert, werden Bots aus Online-Ranglisten, Status-Spielerlisten, dem Website-Tracker und Discord-Abfragen ausgeblendet.</value>
+  </data>
+  <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve">
+    <value>Bots in Auslastungsanzeigen zählen</value>
+  </data>
+  <data name="BotConfiguration_IncludeBotsInLoadIndicators_Description" xml:space="preserve">
+    <value>Wenn aktiviert, zählen aktive Bots bei Serverauslastung und Verbindungszahlen mit.</value>
+  </data>
   <data name="BotSelfDefensePlugIn_Name" xml:space="preserve">
     <value>Selbstverteidigung der Bots</value>
   </data>

@@ -227,7 +227,7 @@ public sealed class WebsiteController(
                     isOpen = ownerWorld?.IsOpen ?? true,
                     openingDateUtc = ownerWorld?.OpeningDateUtc,
                     openingDateSydney = ownerWorld?.OpeningDateSydney ?? string.Empty,
-                    players = context.PlayerCount,
+                    players = server.CurrentConnections,
                     capacity = context.ServerConfiguration.MaximumPlayers,
                     context.ExperienceRate,
                     context.MasterExperienceRate,

@@ -25,7 +25,7 @@ public sealed partial class ActivityLogPlugIn
 
     internal void RecordLoot(Player player, Item item, string source)
     {
-        if (this.ShouldRecordFloorItem(item))
+        if (!ShouldSkipBot(player) && this.ShouldRecordFloorItem(item))
         {
             this.RecordItemStates(ActivityKind.Loot, player, source, after: CaptureItems([item]));
         }
@@ -33,18 +33,23 @@ public sealed partial class ActivityLogPlugIn
 
     internal void RecordGrant(Player player, Item item, string source)
     {
-        if (this.IsEnabled)
+        if (this.IsEnabled && !ShouldSkipBot(player))
         {
             this.RecordItemStates(ActivityKind.Grant, player, source, after: CaptureItems([item]));
         }
     }
 
     internal void RecordPartialPickup(Player player, ActivityItemState before, Item target, double quantity)
-        => this.RecordItemStates(ActivityKind.Pickup, player, "PartialStack", [before], CaptureItems([target]), quantity);
+    {
+        if (!ShouldSkipBot(player))
+        {
+            this.RecordItemStates(ActivityKind.Pickup, player, "PartialStack", [before], CaptureItems([target]), quantity);
+        }
+    }
 
     internal void RecordCraft(Player player, CraftingResult result, string recipe, ActivityItemState[] before, IEnumerable<Item>? finished)
     {
-        if (!this.IsEnabled)
+        if (!this.IsEnabled || ShouldSkipBot(player))
         {
             return;
         }
@@ -62,7 +67,7 @@ public sealed partial class ActivityLogPlugIn
 
     internal void RecordConsumption(Player player, ActivityItemState consumedBefore, Item? consumedAfter, ActivityItemState? targetBefore, Item? targetAfter)
     {
-        if (!this.IsEnabled)
+        if (!this.IsEnabled || ShouldSkipBot(player))
         {
             return;
         }
@@ -85,7 +90,7 @@ public sealed partial class ActivityLogPlugIn
 
     internal void RecordPvpKill(Player killer, Player defeated)
     {
-        if (!this.IsEnabled || ReferenceEquals(killer, defeated))
+        if (!this.IsEnabled || ReferenceEquals(killer, defeated) || ShouldSkipBot(killer) || ShouldSkipBot(defeated))
         {
             return;
         }

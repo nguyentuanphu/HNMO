@@ -238,6 +238,9 @@ internal sealed class BotNavigator : AsyncDisposable
     /// </summary>
     private static readonly TimeSpan BarrenMapDuration = TimeSpan.FromMinutes(3);
 
+    /// <summary>Cooldown between yielding a hunting ground to nearby human hunters.</summary>
+    private static readonly TimeSpan HumanYieldCooldown = TimeSpan.FromSeconds(20);
+
     /// <summary>Cooldown for following the party leader to another map (shorter, so the group regroups quickly).</summary>
     private static readonly TimeSpan FollowWarpCooldown = TimeSpan.FromSeconds(20);
 
@@ -300,6 +303,7 @@ internal sealed class BotNavigator : AsyncDisposable
     private bool _hasDestination;
     private DateTimeOffset _lastWarpUtc = DateTimeOffset.MinValue;
     private DateTimeOffset _nextFollowWarpSearchUtc = DateTimeOffset.MinValue;
+    private DateTimeOffset _lastHumanYieldUtc = DateTimeOffset.MinValue;
     private Point _lastPosition;
     private DateTime _lastMoveUtc = DateTime.MinValue;
     private DateTime _nextEquipCheckUtc = DateTime.MinValue;
@@ -662,7 +666,8 @@ internal sealed class BotNavigator : AsyncDisposable
                 continue;
             }
 
-            if (!CombatHandler.IsSafeTarget(this._player, monster.Definition))
+            if (!CombatHandler.IsSafeTarget(this._player, monster.Definition)
+                || !BotFairnessRules.IsTargetAllowedForBot(this._player, monster.Definition, monster))
             {
                 // Too dangerous (judged by its real damage, not its level) - leave it and let the warp /
                 // area logic relocate the bot to a map whose monsters it can handle.
@@ -776,7 +781,11 @@ internal sealed class BotNavigator : AsyncDisposable
 
         var monsterNearLeader = map.GetAttackablesInRange(leader.Position, HuntingRange)
             .OfType<Monster>()
-            .Any(m => m.IsAlive && !m.IsAtSafezone() && m.SummonedBy is null && CombatHandler.IsSafeTarget(this._player, m.Definition));
+            .Any(m => m.IsAlive
+                      && !m.IsAtSafezone()
+                      && m.SummonedBy is null
+                      && CombatHandler.IsSafeTarget(this._player, m.Definition)
+                      && BotFairnessRules.IsTargetAllowedForBot(this._player, m.Definition, m));
         if (monsterNearLeader && distanceToLeader <= FollowerLeashDistance)
         {
             // Something fightable near the leader: hold position and let the combat handler engage,
@@ -1037,7 +1046,11 @@ internal sealed class BotNavigator : AsyncDisposable
         // nor suppresses the stuck watchdog.
         var monstersNearby = map.GetAttackablesInRange(this._player.Position, TravelStopRange)
             .OfType<Monster>()
-            .Count(m => m.IsAlive && !m.IsAtSafezone() && m.SummonedBy is null && CombatHandler.IsSafeTarget(this._player, m.Definition));
+            .Count(m => m.IsAlive
+                        && !m.IsAtSafezone()
+                        && m.SummonedBy is null
+                        && CombatHandler.IsSafeTarget(this._player, m.Definition)
+                        && BotFairnessRules.IsTargetAllowedForBot(this._player, m.Definition, m));
 
         // The bot counts as stuck when it has been frozen on the spot: quickly when there is nothing to
         // fight (a wedged walk or blocked path), and after a much longer grace when huntable monsters are
@@ -1148,6 +1161,22 @@ internal sealed class BotNavigator : AsyncDisposable
             && await this.TryWarpToBetterMapAsync().ConfigureAwait(false))
         {
             return;
+        }
+
+        if (!inSafezone && BotFairnessRules.ShouldYieldHuntingSpotsToHumans(this._player.GameContext))
+        {
+            var nearbyPlayers = map.GetAttackablesInRange(this._player.Position, HuntingSpotOccupancy.SpotRange).OfType<Player>();
+            var now = this._timeProvider.GetUtcNow();
+            if (now - this._lastHumanYieldUtc >= HumanYieldCooldown
+                && HuntingSpotOccupancy.HasNearbyHumanHunter(this._player, nearbyPlayers))
+            {
+                this._lastHumanYieldUtc = now;
+                this._emptyGroundSince = null;
+                this._player.HuntingSpot = null;
+                this._hasDestination = false;
+                await this.PickGroundAndTravelAsync(map, cancellationToken).ConfigureAwait(false);
+                return;
+            }
         }
 
         // Inside the safezone the bot can't fight anyway, so it must keep walking out of town instead of
@@ -1996,35 +2025,48 @@ internal sealed class BotNavigator : AsyncDisposable
             return;
         }
 
-        if (inventory.EquippedAmmunitionItem is { } ammo)
-        {
-            if (ammo.Durability < HealPotionRefillBelow && ammo.Definition is { } ammoDefinition)
-            {
-                ammo.Durability = Math.Max((byte)1, ammoDefinition.Durability);
-            }
-
-            return;
-        }
-
-        // Ammo ran out completely (an empty stack gets destroyed): if a bow is equipped, put a fresh
-        // stack of arrows into the other hand.
         var bow = inventory.EquippedItems.FirstOrDefault(i =>
             i.Definition is { Group: 4, IsAmmunition: false });
+        var requiredAmmoNumber = bow?.Definition is { } bowDefinition
+            ? BotFairnessRules.GetRequiredAmmunitionNumber(bowDefinition)
+            : BotFairnessRules.ArrowsItemNumber;
+
+        if (inventory.EquippedAmmunitionItem is { } ammo)
+        {
+            if (ammo.Definition?.Number == requiredAmmoNumber)
+            {
+                if (ammo.Durability < HealPotionRefillBelow && ammo.Definition is { } ammoDefinition)
+                {
+                    ammo.Durability = Math.Max((byte)1, ammoDefinition.Durability);
+                }
+
+                return;
+            }
+
+            if (bow is null)
+            {
+                return;
+            }
+
+            await inventory.RemoveItemAsync(ammo).ConfigureAwait(false);
+            await this._player.PersistenceContext.DeleteAsync(ammo).ConfigureAwait(false);
+        }
+
         if (bow is null)
         {
             return;
         }
 
-        var arrows = this._player.GameContext.Configuration.Items
-            .FirstOrDefault(d => d.Group == 4 && d.Number == 15);
-        if (arrows is null)
+        var matchingAmmo = this._player.GameContext.Configuration.Items
+            .FirstOrDefault(d => d.Group == 4 && d.Number == requiredAmmoNumber);
+        if (matchingAmmo is null)
         {
             return;
         }
 
         var item = this._player.PersistenceContext.CreateNew<Item>();
-        item.Definition = arrows;
-        item.Durability = Math.Max((byte)1, arrows.Durability);
+        item.Definition = matchingAmmo;
+        item.Durability = Math.Max((byte)1, matchingAmmo.Durability);
         var targetSlot = bow.ItemSlot == InventoryConstants.RightHandSlot
             ? InventoryConstants.LeftHandSlot
             : InventoryConstants.RightHandSlot;
@@ -2034,7 +2076,7 @@ internal sealed class BotNavigator : AsyncDisposable
         }
         else
         {
-            ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Bot, "Bot arrows", this._player);
+            ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Bot, "Bot ammunition", this._player);
         }
     }
 

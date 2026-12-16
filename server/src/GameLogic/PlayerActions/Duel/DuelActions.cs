@@ -37,6 +37,15 @@ public class DuelActions
             return;
         }
 
+        if (target is Offline.OfflinePlayer || Bots.BotFairnessRules.IsBot(target))
+        {
+            await player.ShowBlueMessageAsync(player.Culture.TwoLetterISOLanguageName == "vi"
+                ? $"{target.Name} hiện không thể nhận lời mời đấu."
+                : $"{target.Name} cannot accept duel requests right now.").ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<IShowDuelRequestResultPlugIn>(p => p.ShowDuelRequestResultAsync(DuelStartResult.Refused, target)).ConfigureAwait(false);
+            return;
+        }
+
         if (PlugIns.Qol.QolPlugIn.AreRequestsBlocked(target))
         {
             await player.ShowBlueMessageAsync(player.Culture.TwoLetterISOLanguageName == "vi"
