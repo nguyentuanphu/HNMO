@@ -320,9 +320,9 @@ public sealed class LicencePageTests
         });
     }
 
-    /// <summary>When <c>enforceFeatureGates</c> is off (default), all features stay unlocked, linked add-ons stay hidden, and kill-switch/overrides persist cleanly.</summary>
+    /// <summary>When <c>enforceFeatureGates</c> is off (default), all features stay unlocked, linked add-ons stay hidden, Hub kill-switches hide add-ons, and host-side overrides are pause-only.</summary>
     [Test]
-    public async Task FeatureGatesDefaultOffHidesFeatureAddOnsAndPersistsKillSwitchOverridesAsync()
+    public async Task FeatureGatesDefaultOffHidesFeatureAddOnsAndRespectsHubPolicyAsync()
     {
         var stateFile = Path.Combine(this._dir.FullName, "feature-gate-state.json");
         Licence.FeatureGateStatePathForTests = () => stateFile;
@@ -332,7 +332,7 @@ public sealed class LicencePageTests
                 {"enforceFeatureGates":false,"packages":[
                   {"id":"standard-year","kind":"plan","name":{"en":"Standard"},"description":{"en":"Plan"},"maxPlayers":200,"seasons":["s6"],"billing":"year","durationDays":365,"prices":{"vnd":4990000},"order":1},
                   {"id":"players-100","kind":"addon","addon":"players","name":{"en":"+100 players"},"description":{"en":"More players"},"addPlayers":100,"billing":"once","prices":{"vnd":990000},"order":2},
-                  {"id":"addon-vip","kind":"addon","addon":"feature","featureKey":"vip","name":{"en":"VIP Unlock"},"description":{"en":"VIP gate"},"billing":"once","prices":{"vnd":500000},"order":3}
+                  {"id":"addon-payments-vip","kind":"addon","addon":"feature","featureKey":"payments-vip","name":{"en":"VIP Unlock"},"description":{"en":"VIP gate"},"billing":"once","prices":{"vnd":500000},"order":3}
                 ],"providers":{"stripe":true,"payos":false,"bank":true}}
                 """;
             this.UseHubWithCachedPackages(gatedOffCatalogue);
@@ -341,31 +341,34 @@ public sealed class LicencePageTests
             var page = this._context.Render<Licence>();
             page.WaitForAssertion(() => Assert.That(page.FindAll("#licence-addons .licence-package"), Has.Count.EqualTo(1)));
             Assert.That(page.Find("#server-plan-feature-gate-state").TextContent, Does.Contain("gates OFF"));
-            Assert.That(page.FindAll("#licence-addons [data-package='addon-vip']"), Is.Empty);
+            Assert.That(page.FindAll("#licence-addons [data-package='addon-payments-vip']"), Is.Empty);
+            Assert.That(page.FindAll("#server-plan-killswitch-all"), Is.Empty, "host must not bypass hub gates");
+            Assert.That(page.FindAll("#server-plan-override-allow"), Is.Empty, "host must not force-allow hub-gated features");
             AssertNoOldWords(page.Find("#server-plan-feature-switches").OuterHtml, "en", "feature gates default off");
 
-            const string gatedOnCatalogue = """
-                {"enforceFeatureGates":true,"packages":[
+            const string gatedOnWithKillCatalogue = """
+                {"enforceFeatureGates":true,"globalDisable":["directory"],"packages":[
                   {"id":"standard-year","kind":"plan","name":{"en":"Standard"},"description":{"en":"Plan"},"maxPlayers":200,"seasons":["s6"],"billing":"year","durationDays":365,"prices":{"vnd":4990000},"order":1},
                   {"id":"players-100","kind":"addon","addon":"players","name":{"en":"+100 players"},"description":{"en":"More players"},"addPlayers":100,"billing":"once","prices":{"vnd":990000},"order":2},
-                  {"id":"addon-vip","kind":"addon","addon":"feature","featureKey":"vip","name":{"en":"VIP Unlock"},"description":{"en":"VIP gate"},"billing":"once","prices":{"vnd":500000},"order":3}
+                  {"id":"addon-payments-vip","kind":"addon","addon":"feature","featureKey":"payments-vip","name":{"en":"VIP Unlock"},"description":{"en":"VIP gate"},"billing":"once","prices":{"vnd":500000},"order":3},
+                  {"id":"addon-directory","kind":"addon","addon":"feature:directory","name":{"en":"Directory"},"description":{"en":"Public listing"},"billing":"once","prices":{"vnd":300000},"order":4}
                 ],"providers":{"stripe":true,"payos":false,"bank":true}}
                 """;
             DeveloperHub.ResetShopCache();
-            this.UseHubWithCachedPackages(gatedOnCatalogue);
+            this.UseHubWithCachedPackages(gatedOnWithKillCatalogue);
             var gatedPage = this._context.Render<Licence>();
-            gatedPage.WaitForAssertion(() => Assert.That(gatedPage.FindAll("#licence-addons [data-package='addon-vip']"), Has.Count.EqualTo(1)));
-            Assert.That(gatedPage.Find("#server-plan-feature-gate-state").TextContent, Does.Contain("Enforced"));
+            gatedPage.WaitForAssertion(() => Assert.That(gatedPage.FindAll("#licence-addons [data-package='addon-payments-vip']"), Has.Count.EqualTo(1)));
+            Assert.That(gatedPage.FindAll("#licence-addons [data-package='addon-directory']"), Is.Empty, "globally killed feature add-on must stay hidden");
+            Assert.That(gatedPage.Find("#server-plan-feature-gate-state").TextContent, Does.Contain("Enforced by Hub"));
+            Assert.That(gatedPage.Find("#server-plan-hub-global-disable").TextContent, Does.Contain("directory"));
 
-            gatedPage.Find("#server-plan-killswitch-all").Change(true);
-            gatedPage.Find("#server-plan-override-allow").Change("vip, market");
-            gatedPage.Find("#server-plan-override-pause").Change("direct-vnd");
+            gatedPage.Find("#server-plan-override-pause").Change("payments-vip, scale-bots");
             await gatedPage.Find("#server-plan-override-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
 
-            gatedPage.WaitForAssertion(() => Assert.That(gatedPage.Find("#server-plan-feature-gate-state").TextContent, Does.Contain("gates OFF")));
-            Assert.That(gatedPage.FindAll("#licence-addons [data-package='addon-vip']"), Is.Empty);
+            gatedPage.WaitForAssertion(() => Assert.That(gatedPage.Find("#server-plan-feature-gate-state").TextContent, Does.Contain("Enforced by Hub")));
             var saved = await File.ReadAllTextAsync(stateFile).ConfigureAwait(false);
-            Assert.That(saved, Does.Contain("EmergencyKillSwitchAll").And.Contain("market").And.Contain("direct-vnd"));
+            Assert.That(saved, Does.Contain("payments-vip").And.Contain("scale-bots"));
+            Assert.That(saved, Does.Not.Contain("EmergencyKillSwitchAll").And.Not.Contain("AllowFeatures"));
         }
         finally
         {

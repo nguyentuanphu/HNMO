@@ -253,6 +253,15 @@ public sealed class HostProfilePageTests
             await page.Find("#profile-phone-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
             Assert.That(page.FindAll("#profile-phone-error"), Has.Count.EqualTo(1));
 
+            page.Find("#profile-tunnel-url").Input("https://user:secret@tunnel.example.com/mu");
+            await page.Find("#profile-phone-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+            Assert.That(page.FindAll("#profile-phone-error"), Has.Count.EqualTo(1));
+            Assert.That(page.Find("#profile-phone-url").GetAttribute("value"), Does.Not.Contain("secret"));
+
+            page.Find("#profile-tunnel-url").Input("https://tunnel.example.com/with space");
+            await page.Find("#profile-phone-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+            Assert.That(page.FindAll("#profile-phone-error"), Has.Count.EqualTo(1));
+
             page.Find("#profile-tunnel-url").Input("https://tunnel.example.com/mu");
             page.Find("#profile-directory-label").Input("SEA");
             page.Find("#profile-directory-opt-in").Change(true);

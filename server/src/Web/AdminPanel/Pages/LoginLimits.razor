@@ -62,8 +62,9 @@
     <div class="card-body">
         <div class="row g-3">
             <div class="col-md-4">
-                <label class="form-label" for="login-limits-ip">@L("Game windows per IP (0 = no limit)", "Số cửa sổ game mỗi IP (0 = không giới hạn)")</label>
+                <label class="form-label" for="login-limits-ip">@L("Game windows per IP (0 = no limit, max 500)", "Số cửa sổ game mỗi IP (0 = không giới hạn, tối đa 500)")</label>
                 <input id="login-limits-ip" type="number" class="form-control" min="0" max="500" @bind="this._settings.MaxWindowsPerIp" />
+                <div class="form-text">@L("Anti-Cheat plugin fallback cap is 100 when login-limits.json is absent.", "Ngưỡng dự phòng trong plug-in Anti-Cheat tối đa 100 nếu chưa có login-limits.json.")</div>
             </div>
             <div class="col-md-4">
                 <label class="form-label" for="login-limits-pc">@L("Game windows per PC (0 = no limit)", "Số cửa sổ game mỗi máy (0 = không giới hạn)")</label>

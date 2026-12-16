@@ -253,13 +253,14 @@ public partial class HostProfile : ComponentBase
         }
 
         var addr = this._publicAddress.Trim();
-        if (addr.Length == 0 || string.Equals(addr, "0.0.0.0", StringComparison.Ordinal))
+        if (addr.Length == 0 || string.Equals(addr, "0.0.0.0", StringComparison.Ordinal) || addr.Any(char.IsWhiteSpace) || addr.Contains('@', StringComparison.Ordinal))
         {
             return string.Empty;
         }
 
         var formattedHost = addr.Contains(':', StringComparison.Ordinal) && !addr.StartsWith('[') ? $"[{addr}]" : addr;
-        return this._webPort == 80 ? $"http://{formattedHost}/" : $"http://{formattedHost}:{this._webPort}/";
+        var candidate = this._webPort == 80 ? $"http://{formattedHost}/" : $"http://{formattedHost}:{this._webPort}/";
+        return TryValidateHttpUrl(candidate, out var normalizedFallback) ? normalizedFallback : string.Empty;
     }
 
     private void RefreshQrSvg()
@@ -280,8 +281,16 @@ public partial class HostProfile : ComponentBase
     private static bool TryValidateHttpUrl(string value, out string normalized)
     {
         normalized = string.Empty;
-        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri)
-            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        var trimmed = value.Trim();
+        if (trimmed.Length == 0 || trimmed.Any(char.IsWhiteSpace))
+        {
+            return false;
+        }
+
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+            || !string.IsNullOrEmpty(uri.UserInfo)
+            || string.IsNullOrWhiteSpace(uri.Host))
         {
             return false;
         }
@@ -302,7 +311,7 @@ public partial class HostProfile : ComponentBase
         this._phoneReachError = null;
         if (tunnel.Length > 0 && !TryValidateHttpUrl(tunnel, out tunnel))
         {
-            this._phoneReachError = L("The tunnel URL must start with http:// or https://.", "URL tunnel phải bắt đầu bằng http:// hoặc https://.");
+            this._phoneReachError = L("The tunnel URL must be a valid http:// or https:// URL without credentials or spaces.", "URL tunnel phải là địa chỉ http:// hoặc https:// hợp lệ, không chứa tài khoản hay khoảng trắng.");
             return Task.CompletedTask;
         }
 

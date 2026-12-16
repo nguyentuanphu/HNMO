@@ -28,11 +28,11 @@ else
                 <h2 class="h5 mb-0">@L("1. Ultimate Autoplay (Alt+Z)", "1. Autoplay Toàn Diện (Alt+Z)")</h2>
                 <small class="text-muted">@L("Switch each feature to Off, Free, VIP Only (Lv 1+ / Bronze+), or Higher VIP (Lv 2+ / Silver+).", "Đặt từng tính năng về Tắt, Miễn phí, Chỉ VIP (cấp 1+ / Đồng+), hoặc VIP Cao cấp (cấp 2+ / Bạc+).")</small>
             </div>
-            <div class="btn-group btn-group-sm" role="group">
-                <button type="button" class="btn btn-outline-primary" id="uap-preset-split" title="@L("Standard/sparkles free, Extras for VIP 1+, Ultimate for Higher VIP 2+", "Cơ bản/vệt sáng miễn phí, Extras cho VIP 1+, Ultimate cho VIP 2+")" @onclick="this.ApplyRecommendedSplit">@L("Recommended 3-Tier Split", "Phân quyền 3 cấp đề xuất")</button>
-                <button type="button" class="btn btn-outline-success" id="uap-preset-free" title="@L("Every function free for every player", "Mọi tính năng miễn phí cho mọi người chơi")" @onclick="this.ApplyAllFree">@L("All Free", "Tất cả Miễn phí")</button>
-                <button type="button" class="btn btn-outline-warning" id="uap-preset-vip" title="@L("Every function for Higher VIP players only", "Mọi tính năng chỉ cho VIP Cao cấp")" @onclick="this.ApplyAllHigherVip">@L("All Higher VIP", "Tất cả VIP Cao cấp")</button>
-                <button type="button" class="btn btn-outline-secondary" id="uap-preset-off" title="@L("Disable Ultimate Autoplay and switch every feature Off (safe default)", "Tắt Autoplay Toàn Diện và tắt toàn bộ các mục (mặc định an toàn)")" @onclick="this.ApplyAllOff">@L("Turn All Off", "Tắt Tất Cả")</button>
+            <div class="d-flex flex-wrap gap-1" role="group">
+                <button type="button" class="btn btn-sm btn-outline-primary" id="uap-preset-split" title="@L("Standard/sparkles free, Extras for VIP 1+, Ultimate for Higher VIP 2+", "Cơ bản/vệt sáng miễn phí, Extras cho VIP 1+, Ultimate cho VIP 2+")" @onclick="this.ApplyRecommendedSplit">@L("Recommended 3-Tier Split", "Phân quyền 3 cấp đề xuất")</button>
+                <button type="button" class="btn btn-sm btn-outline-success" id="uap-preset-free" title="@L("Every function free for every player", "Mọi tính năng miễn phí cho mọi người chơi")" @onclick="this.ApplyAllFree">@L("All Free", "Tất cả Miễn phí")</button>
+                <button type="button" class="btn btn-sm btn-outline-warning" id="uap-preset-vip" title="@L("Every function for Higher VIP players only", "Mọi tính năng chỉ cho VIP Cao cấp")" @onclick="this.ApplyAllHigherVip">@L("All Higher VIP", "Tất cả VIP Cao cấp")</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="uap-preset-off" title="@L("Disable Ultimate Autoplay and switch every feature Off (safe default)", "Tắt Autoplay Toàn Diện và tắt toàn bộ các mục (mặc định an toàn)")" @onclick="this.ApplyAllOff">@L("Turn All Off", "Tắt Tất Cả")</button>
             </div>
         </div>
         <div class="card-body">
