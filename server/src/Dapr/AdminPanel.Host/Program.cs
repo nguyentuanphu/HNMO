@@ -47,9 +47,11 @@ var metricsRegistry = new MetricsRegistry();
 builder.AddOpenTelemetryMetrics(metricsRegistry);
 
 var app = builder.BuildAndConfigure(false);
+app.UseAdminPanelForwardedHeaders();
 app.UseStaticFiles();
 app.UseWebsiteThemePictures();
 app.UseRouting();
+app.UseAdminPanelEdgeProtection();
 app.UseAdminMcpProtection();
 app.UseAdminPanelAuth();
 app.UseAntiforgery();

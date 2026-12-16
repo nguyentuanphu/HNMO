@@ -53,6 +53,8 @@ public static class WebApplicationExtensions
         _ = DataInitialization.Id;
 
         var services = builder.Services;
+        builder.WebHost.ConfigureAdminPanelKestrel();
+        services.ConfigureAdminPanelSecurityServices(builder.Configuration);
 
         var supportedCultures = CultureHelper
             .GetAvailableCultures<Properties.Resources>()
@@ -156,6 +158,8 @@ public static class WebApplicationExtensions
             app.UseBadRequestStatus();
         }
 
+        app.UseAdminPanelForwardedHeaders();
+
         // Through the public website: the admin path as the path base, closed while no admin user exists.
         app.UseWebsitePrefix();
 
@@ -164,6 +168,7 @@ public static class WebApplicationExtensions
         app.UseWebsiteThemePictures();
 
         app.UseRouting();
+        app.UseAdminPanelEdgeProtection();
         app.UseAdminPanelAuth();
 
         // The log files may contain sensitive information, so they are only served to authorized users.

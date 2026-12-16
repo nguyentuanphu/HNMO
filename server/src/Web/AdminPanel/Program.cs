@@ -11,6 +11,7 @@ namespace HNMO.Web.AdminPanel;
 using HNMO.DataModel.Configuration;
 using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -35,6 +36,7 @@ public class Program
             })
             .ConfigureWebHostDefaults(webBuilder =>
             {
+                webBuilder.ConfigureAdminPanelKestrel();
                 webBuilder.UseStaticWebAssets();
                 webBuilder.UseStartup<Startup>();
             })

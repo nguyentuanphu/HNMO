@@ -238,6 +238,7 @@ public static class HostSetupEndpoints
                     var tz = HNMO.Interfaces.HostSettings.ResolveTimeZone(hostSettings?.TimeZoneId);
                     var nowLocal = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, tz);
                     var uptimeSeconds = Math.Max(0, (int)(DateTime.UtcNow - HNMO.Network.EndpointRegistry.ProcessStartedUtc).TotalSeconds);
+                    var toggleState = HNMO.GameLogic.PlugIns.HostWindowRuntimeState.Load(ResolveHostWindowStateFile(context));
 
                     return Results.Json(new
                     {
@@ -247,8 +248,8 @@ public static class HostSetupEndpoints
                         serverTime = nowLocal.ToString("HH:mm:ss"),
                         timeZone = tz.DisplayName,
                         players,
-                        maintenanceMode = _maintenanceMode,
-                        weekendBoost = _weekendBoost,
+                        maintenanceMode = toggleState.MaintenanceMode,
+                        weekendBoost = toggleState.WeekendBoost,
                     });
                 })
             .AllowAnonymous()
@@ -368,16 +369,8 @@ public static class HostSetupEndpoints
                         return Results.StatusCode(StatusCodes.Status403Forbidden);
                     }
 
-                    _maintenanceMode = request.Enabled;
-                    HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogPlugIn.RecordExternal(new HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogEntry
-                    {
-                        Id = $"host-maint-{Guid.NewGuid():N}",
-                        TimestampUtc = DateTime.UtcNow,
-                        Kind = HNMO.GameLogic.PlugIns.ActivityLog.ActivityKind.Administration,
-                        Account = "host",
-                        Details = $"Host set maintenance mode: {(request.Enabled ? "ON" : "OFF")}.",
-                    });
-                    return Results.Ok(new { ok = true, enabled = _maintenanceMode });
+                    var updated = SetMaintenanceMode(request.Enabled, ResolveHostWindowStateFile(context), ResolveActivityLogFile(context));
+                    return Results.Ok(new { ok = true, enabled = updated.MaintenanceMode });
                 })
             .AllowAnonymous()
             .DisableAntiforgery();
@@ -391,16 +384,8 @@ public static class HostSetupEndpoints
                         return Results.StatusCode(StatusCodes.Status403Forbidden);
                     }
 
-                    _weekendBoost = request.Enabled;
-                    HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogPlugIn.RecordExternal(new HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogEntry
-                    {
-                        Id = $"host-boost-{Guid.NewGuid():N}",
-                        TimestampUtc = DateTime.UtcNow,
-                        Kind = HNMO.GameLogic.PlugIns.ActivityLog.ActivityKind.Administration,
-                        Account = "host",
-                        Details = $"Host set weekend 2x EXP boost: {(request.Enabled ? "ON" : "OFF")}.",
-                    });
-                    return Results.Ok(new { ok = true, enabled = _weekendBoost });
+                    var updated = SetWeekendBoost(request.Enabled, ResolveHostWindowStateFile(context), ResolveActivityLogFile(context));
+                    return Results.Ok(new { ok = true, enabled = updated.WeekendBoost });
                 })
             .AllowAnonymous()
             .DisableAntiforgery();
@@ -408,8 +393,51 @@ public static class HostSetupEndpoints
         return endpoints;
     }
 
-    private static volatile bool _maintenanceMode;
-    private static volatile bool _weekendBoost;
+    /// <summary>
+    /// Persists and applies the host-window maintenance toggle, recording an activity log entry.
+    /// </summary>
+    /// <param name="enabled">Desired maintenance mode state.</param>
+    /// <param name="stateFile">Optional isolated state file path for tests.</param>
+    /// <param name="activityLogFile">Optional isolated activity log file path for tests.</param>
+    /// <returns>The updated <see cref="HNMO.GameLogic.PlugIns.HostWindowToggleState"/>.</returns>
+    public static HNMO.GameLogic.PlugIns.HostWindowToggleState SetMaintenanceMode(bool enabled, string? stateFile = null, string? activityLogFile = null)
+    {
+        var updated = HNMO.GameLogic.PlugIns.HostWindowRuntimeState.SetMaintenanceMode(enabled, stateFile);
+        HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogPlugIn.RecordExternal(
+            new HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogEntry
+            {
+                Id = $"host-maint-{Guid.NewGuid():N}",
+                TimestampUtc = DateTime.UtcNow,
+                Kind = HNMO.GameLogic.PlugIns.ActivityLog.ActivityKind.Administration,
+                Account = "host",
+                Details = $"Host set maintenance mode: {(enabled ? "ON" : "OFF")}.",
+            },
+            activityLogFile);
+        return updated;
+    }
+
+    /// <summary>
+    /// Persists and applies the host-window weekend 2x EXP boost toggle, recording an activity log entry.
+    /// </summary>
+    /// <param name="enabled">Desired weekend boost state.</param>
+    /// <param name="stateFile">Optional isolated state file path for tests.</param>
+    /// <param name="activityLogFile">Optional isolated activity log file path for tests.</param>
+    /// <returns>The updated <see cref="HNMO.GameLogic.PlugIns.HostWindowToggleState"/>.</returns>
+    public static HNMO.GameLogic.PlugIns.HostWindowToggleState SetWeekendBoost(bool enabled, string? stateFile = null, string? activityLogFile = null)
+    {
+        var updated = HNMO.GameLogic.PlugIns.HostWindowRuntimeState.SetWeekendBoost(enabled, stateFile);
+        HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogPlugIn.RecordExternal(
+            new HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogEntry
+            {
+                Id = $"host-boost-{Guid.NewGuid():N}",
+                TimestampUtc = DateTime.UtcNow,
+                Kind = HNMO.GameLogic.PlugIns.ActivityLog.ActivityKind.Administration,
+                Account = "host",
+                Details = $"Host set weekend 2x EXP boost: {(enabled ? "ON" : "OFF")}.",
+            },
+            activityLogFile);
+        return updated;
+    }
 
     /// <summary>
     /// Decides whether the caller is the launcher on this computer.
@@ -558,6 +586,20 @@ public static class HostSetupEndpoints
             ? service.CreateOneTimeSignInToken(request.Name.Trim())
             : null;
         return ToResult(created.Status, created.WebsiteKey, signInToken);
+    }
+
+    private static string? ResolveHostWindowStateFile(HttpContext context)
+    {
+        var config = context.RequestServices.GetService(typeof(Microsoft.Extensions.Configuration.IConfiguration)) as Microsoft.Extensions.Configuration.IConfiguration;
+        var path = config?["AdminPanel:HostWindowStateFile"];
+        return string.IsNullOrWhiteSpace(path) ? null : path;
+    }
+
+    private static string? ResolveActivityLogFile(HttpContext context)
+    {
+        var config = context.RequestServices.GetService(typeof(Microsoft.Extensions.Configuration.IConfiguration)) as Microsoft.Extensions.Configuration.IConfiguration;
+        var path = config?["AdminPanel:ActivityLogFile"];
+        return string.IsNullOrWhiteSpace(path) ? null : path;
     }
 
     private static IResult ToResult(HostAccountStatus status, string? websiteKey = null, string? signInToken = null)
