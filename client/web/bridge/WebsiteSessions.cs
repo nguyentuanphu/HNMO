@@ -69,6 +69,27 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
         || path.StartsWithSegments("/portal/lucky-number") || path.StartsWithSegments("/portal/escrow") || path == "/portal/login-ticket"
         || path == "/portal/desktop-ticket";
 
+    internal static int MaxBodyLengthFor(PathString path) =>
+        path.Equals("/portal/escrow/direct/receipt", StringComparison.OrdinalIgnoreCase)
+            ? 1_048_576
+            : 65_536;
+
+    internal void UpdatePassword(string? token, string newPassword)
+    {
+        if (token is not { Length: 64 } || !token.All(Uri.IsHexDigit) || string.IsNullOrEmpty(newPassword))
+        {
+            return;
+        }
+
+        lock (this._gate)
+        {
+            if (this._entries.TryGetValue(Hash(token), out var found))
+            {
+                found.Password = newPassword;
+            }
+        }
+    }
+
     /// <summary>Adapts existing password-verified handlers; the server still rechecks password, bans and ownership on every operation.</summary>
     internal async Task InvokeAsync(HttpContext context, Func<Task> next)
     {
@@ -78,8 +99,8 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
         var token = context.Request.Cookies[CookieName];
         if (!this.TryGet(token, out var session)) { context.Response.StatusCode = 401; return; }
         // Parse a bounded body before adding the account-bound identity. Caller fields cannot select another account.
-        const int MaximumBodyLength = 65536;
-        if (context.Request.ContentLength > MaximumBodyLength) { context.Response.StatusCode = 413; return; }
+        var maxBodyLength = MaxBodyLengthFor(context.Request.Path);
+        if (context.Request.ContentLength > maxBodyLength) { context.Response.StatusCode = 413; return; }
         var original = context.Request.Body;
         var originalLength = context.Request.ContentLength;
         using var bounded = new MemoryStream();
@@ -87,7 +108,7 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
         int read;
         while ((read = await original.ReadAsync(buffer, context.RequestAborted).ConfigureAwait(false)) > 0)
         {
-            if (bounded.Length + read > MaximumBodyLength) { context.Response.StatusCode = 413; return; }
+            if (bounded.Length + read > maxBodyLength) { context.Response.StatusCode = 413; return; }
             await bounded.WriteAsync(buffer.AsMemory(0, read), context.RequestAborted).ConfigureAwait(false);
         }
 
@@ -140,7 +161,7 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
     internal sealed class Session(string loginName, string password, DateTimeOffset until, DateTimeOffset idleUntil)
     {
         internal string LoginName { get; } = loginName;
-        internal string Password { get; } = password;
+        internal string Password { get; set; } = password;
         internal DateTimeOffset Until { get; } = until;
         internal DateTimeOffset IdleUntil { get; set; } = idleUntil;
     }

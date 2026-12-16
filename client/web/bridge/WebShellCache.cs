@@ -16,9 +16,19 @@ internal static class WebShellCache
     /// <param name="path">The request path (after the default file rewrite).</param>
     /// <returns><c>true</c> when the answer must be revalidated on every load.</returns>
     public static bool MustRevalidate(PathString path)
-        => path.Equals("/index.html", StringComparison.OrdinalIgnoreCase)
-           || path.Equals("/sw-game.js", StringComparison.OrdinalIgnoreCase)
-           || path.StartsWithSegments("/js", StringComparison.OrdinalIgnoreCase);
+    {
+        var p = path.Value;
+        if (string.IsNullOrEmpty(p))
+        {
+            return false;
+        }
+
+        return p.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
+            || p.EndsWith(".css", StringComparison.OrdinalIgnoreCase)
+            || p.Equals("/sw-game.js", StringComparison.OrdinalIgnoreCase)
+            || p.Equals("/sw-alerts.js", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/js", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>Adds the revalidation header to the answer of a static file when its path needs it.</summary>
     /// <param name="context">The response context.</param>

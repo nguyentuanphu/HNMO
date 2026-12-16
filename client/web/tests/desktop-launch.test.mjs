@@ -40,9 +40,13 @@ test('resolveDesktopLaunchTarget fails closed to s6 on invalid or unknown season
   );
 });
 
-test('account.html delegates desktop launch season/port resolution to desktopLaunch.js', () => {
+test('account.html delegates desktop launch season/port resolution to accountPlay.js and desktopLaunch.js', () => {
   const html = fs.readFileSync(path.join(webDir, 'public', 'account.html'), 'utf8');
-  assert.match(html, /import\s*\{\s*resolveDesktopLaunchTarget\s*\}\s*from\s*'\/js\/desktopLaunch\.js'/);
-  assert.match(html, /resolveDesktopLaunchTarget\(location\.search,\s*info\)/);
+  const accountPlay = fs.readFileSync(path.join(webDir, 'public', 'js', 'accountPlay.js'), 'utf8');
+  assert.match(html, /<script type="module" src="\/js\/accountPlay\.js"><\/script>/);
+  assert.match(accountPlay, /import\s*\{\s*resolveDesktopLaunchTarget\s*\}\s*from\s*'\.\/desktopLaunch\.js'/);
+  assert.match(accountPlay, /resolveDesktopLaunchTarget\(location\.search,\s*info\)/);
+  assert.match(accountPlay, /'X-HNMO-Session':\s*'1'/);
+  assert.match(accountPlay, /\/portal\/desktop-ticket/);
   assert.doesNotMatch(html, /const season = 's6';/);
 });

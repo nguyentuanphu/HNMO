@@ -53,7 +53,9 @@ internal sealed class VisitorLimits(VisitorLimitOptions options)
     {
         lock (visitor)
         {
-            visitor.Open--;
+            visitor.Open = Math.Max(0, visitor.Open - 1);
+            var now = DateTime.UtcNow;
+            visitor.Opened.RemoveAll(time => now - time > TimeSpan.FromMinutes(1));
             if (visitor.Open <= 0 && visitor.Opened.Count == 0)
             {
                 this._visitors.TryRemove(new KeyValuePair<IPAddress, Visitor>(address, visitor));

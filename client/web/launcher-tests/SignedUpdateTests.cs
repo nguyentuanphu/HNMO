@@ -1574,7 +1574,7 @@ public class SignedUpdateTests
         this.Install("1.0.2", BaseFiles(), key);
         var hub = new Hub(Release.Make("1.0.3", Changed(BaseFiles(), "server/app.dll", "dll v2"), key)) { DownloadBase = $"https://127.0.0.1:{server.Port}/api/update-file" };
         var factory = new RealDownloadsFactory(hub);
-        var updater = new HnmoUpdater(this._root, this._save, 8080, 8095, factory, NullLogger.Instance, () => "m1", () => "m2", new UpdateTrust([key.PublicPem]));
+        var updater = new HnmoUpdater(this._root, this._save, FreePort(), FreePort(), factory, NullLogger.Instance, () => "m1", () => "m2", new UpdateTrust([key.PublicPem]));
         Assert.That((await updater.StatusAsync(true, CancellationToken.None)).Available, Is.True);
         var ex = Assert.ThrowsAsync<HttpRequestException>(() => updater.StageAuthorizedUpdateForTestAsync(CancellationToken.None));
         Assert.That(ex!.InnerException, Is.InstanceOf<System.Security.Authentication.AuthenticationException>(), "U17: the normal certificate check refuses it");
@@ -1783,10 +1783,17 @@ public class SignedUpdateTests
         return map;
     }
 
+    private static int FreePort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
     private HnmoUpdater Updater(Hub hub, TestKey key) => this.Updater(hub, new UpdateTrust([key.PublicPem]));
 
     private HnmoUpdater Updater(Hub hub, UpdateTrust trust) =>
-        new(this._root, this._save, 8080, 8095, new StubFactory(hub), NullLogger.Instance, () => "aaaa1111bbbb2222", () => "cccc3333dddd4444", trust);
+        new(this._root, this._save, FreePort(), FreePort(), new StubFactory(hub), NullLogger.Instance, () => "aaaa1111bbbb2222", () => "cccc3333dddd4444", trust);
 
     private sealed record FileSpec(string Text, bool Exec = false, long? SizeOverride = null);
 
@@ -1991,8 +1998,8 @@ public class SignedUpdateTests
         var updater = new HnmoUpdater(
             this._root,
             this._save,
-            8080,
-            8095,
+            FreePort(),
+            FreePort(),
             new CrossOriginStorageFactory(new Hub(release), storageRequests, release),
             NullLogger.Instance,
             () => "aaaa1111bbbb2222",

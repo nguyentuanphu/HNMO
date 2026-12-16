@@ -16,16 +16,40 @@ internal sealed class AccountGuessGuard(TimeProvider clock)
     /// <summary>How long an account stays locked on the website.</summary>
     public static readonly TimeSpan LockTime = TimeSpan.FromMinutes(15);
 
+    public const int MaximumTrackedEntries = 10_000;
+
     private readonly ConcurrentDictionary<string, Entry> _entries = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The guard of this web server.</summary>
     public static AccountGuessGuard Shared { get; } = new(TimeProvider.System);
 
+    /// <summary>Gets the number of currently tracked entries (for diagnostics and tests).</summary>
+    internal int TrackedCount => this._entries.Count;
+
     /// <summary>Whether the website refuses requests for the account now.</summary>
     /// <param name="loginName">The login name.</param>
     /// <returns><c>true</c> while it's locked.</returns>
-    public bool IsLocked(string loginName) =>
-        this._entries.TryGetValue(loginName.Trim(), out var entry) && entry.LockedUntil > clock.GetUtcNow();
+    public bool IsLocked(string loginName)
+    {
+        var key = loginName.Trim();
+        if (!this._entries.TryGetValue(key, out var entry))
+        {
+            return false;
+        }
+
+        var now = clock.GetUtcNow();
+        if (entry.LockedUntil > now)
+        {
+            return true;
+        }
+
+        if (now - entry.WindowStart > Window)
+        {
+            this._entries.TryRemove(new KeyValuePair<string, Entry>(key, entry));
+        }
+
+        return false;
+    }
 
     /// <summary>Counts a refused password for the account.</summary>
     /// <param name="loginName">The login name.</param>
@@ -33,6 +57,7 @@ internal sealed class AccountGuessGuard(TimeProvider clock)
     public bool RecordFailure(string loginName)
     {
         var now = clock.GetUtcNow();
+        this.PruneIfNeeded(now);
         var entry = this._entries.AddOrUpdate(
             loginName.Trim(),
             _ => new Entry(now, 1, DateTimeOffset.MinValue),
@@ -49,9 +74,34 @@ internal sealed class AccountGuessGuard(TimeProvider clock)
     /// <param name="loginName">The login name.</param>
     public void RecordSuccess(string loginName)
     {
-        if (this._entries.TryGetValue(loginName.Trim(), out var entry) && entry.LockedUntil <= clock.GetUtcNow())
+        var key = loginName.Trim();
+        if (this._entries.TryGetValue(key, out var entry) && entry.LockedUntil <= clock.GetUtcNow())
         {
-            this._entries.TryRemove(loginName.Trim(), out _);
+            this._entries.TryRemove(key, out _);
+        }
+    }
+
+    private void PruneIfNeeded(DateTimeOffset now)
+    {
+        if (this._entries.Count < 1024)
+        {
+            return;
+        }
+
+        foreach (var (key, entry) in this._entries)
+        {
+            if (entry.LockedUntil <= now && now - entry.WindowStart > Window)
+            {
+                this._entries.TryRemove(new KeyValuePair<string, Entry>(key, entry));
+            }
+        }
+
+        if (this._entries.Count >= MaximumTrackedEntries)
+        {
+            foreach (var key in this._entries.OrderBy(kv => kv.Value.WindowStart).Take(this._entries.Count - MaximumTrackedEntries + 128).Select(kv => kv.Key))
+            {
+                this._entries.TryRemove(key, out _);
+            }
         }
     }
 

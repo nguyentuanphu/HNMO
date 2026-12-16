@@ -197,6 +197,16 @@ if (launcherOptions.WebPort == 8080 && builder.Configuration["Urls"] is { } urls
 }
 var portalOptions = builder.Configuration.GetSection("Portal").Get<PortalOptions>() ?? new PortalOptions();
 
+builder.WebHost.ConfigureKestrel(kestrel =>
+{
+    kestrel.Limits.MaxConcurrentConnections = 2000;
+    kestrel.Limits.MaxConcurrentUpgradedConnections = 1000;
+    kestrel.Limits.RequestHeadersTimeout = TimeSpan.FromSeconds(5);
+    kestrel.Limits.KeepAliveTimeout = TimeSpan.FromSeconds(60);
+    kestrel.Limits.MinRequestBodyDataRate = new Microsoft.AspNetCore.Server.Kestrel.Core.MinDataRate(240, TimeSpan.FromSeconds(5));
+    kestrel.Limits.MaxRequestBodySize = 1_100_000;
+});
+
 bool HasArg(string prefix) => args.Any(a => a.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
 
 static async Task<bool> AlreadyRunningHnmoAsync(int webPort)
@@ -335,21 +345,48 @@ if (args.Contains("--service", StringComparer.OrdinalIgnoreCase)
     launcherOptions.OpenBrowserUrl = null;
 }
 
-builder.Host.ConfigureHostOptions(host => host.ShutdownTimeout = TimeSpan.FromSeconds(5));
+builder.Host.ConfigureHostOptions(host => host.ShutdownTimeout = TimeSpan.FromSeconds(30));
 builder.Services.AddHttpClient();
 // Update downloads (Updater.cs) follow no redirect: the hub's download token is never sent to another address.
 builder.Services.AddHttpClient(HnmoUpdater.DownloadClientName)
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpForwarder();
-// Request rates per visitor address for the account and payment endpoints (VisitorLimits.cs covers the game connections).
+// Request rates per visitor address for the account, relay upgrade, read and payment endpoints (VisitorLimits.cs covers active game connections).
 builder.Services.AddRateLimiter(limiter =>
 {
     limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    static string VisitorKey(HttpContext context) =>
+        context.Connection.RemoteIpAddress is { } address && !IPAddress.IsLoopback(address) ? address.ToString() : "local";
+
     limiter.AddPolicy("per-visitor", context => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
-        context.Connection.RemoteIpAddress is { } address && !IPAddress.IsLoopback(address) ? address.ToString() : "local",
+        VisitorKey(context),
         key => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
         {
             PermitLimit = key == "local" ? 1000 : 30,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+        }));
+    limiter.AddPolicy("auth-strict", context => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+        VisitorKey(context),
+        key => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+        {
+            PermitLimit = key == "local" ? 1000 : 8,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+        }));
+    limiter.AddPolicy("relay-upgrade", context => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+        VisitorKey(context),
+        key => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+        {
+            PermitLimit = key == "local" ? 1000 : 15,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+        }));
+    limiter.AddPolicy("website-read", context => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+        VisitorKey(context),
+        key => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+        {
+            PermitLimit = key == "local" ? 1000 : 60,
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0,
         }));
@@ -471,9 +508,39 @@ if (!string.IsNullOrWhiteSpace(knownProxiesRaw))
 {
     foreach (var entry in knownProxiesRaw.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries))
     {
-        if (IPAddress.TryParse(entry.Trim(), out var proxyIp))
+        var trimmed = entry.Trim();
+        if (trimmed.Contains('/') && System.Net.IPNetwork.TryParse(trimmed, out var network))
+        {
+            forwardedHeaders.KnownIPNetworks.Add(network);
+        }
+        else if (IPAddress.TryParse(trimmed, out var proxyIp))
         {
             forwardedHeaders.KnownProxies.Add(proxyIp);
+        }
+    }
+}
+
+var trustCloudflare = string.Equals(
+    Environment.GetEnvironmentVariable("HNMO_TRUST_CLOUDFLARE") ?? app.Configuration["HNMO:TrustCloudflare"],
+    "1",
+    StringComparison.OrdinalIgnoreCase)
+    || string.Equals(Environment.GetEnvironmentVariable("HNMO_TRUST_CLOUDFLARE") ?? app.Configuration["HNMO:TrustCloudflare"], "true", StringComparison.OrdinalIgnoreCase);
+if (trustCloudflare)
+{
+    string[] cloudflareCidrs =
+    [
+        "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22",
+        "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20",
+        "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13",
+        "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+        "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32",
+        "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32",
+    ];
+    foreach (var cidr in cloudflareCidrs)
+    {
+        if (System.Net.IPNetwork.TryParse(cidr, out var cfNet))
+        {
+            forwardedHeaders.KnownIPNetworks.Add(cfNet);
         }
     }
 }
@@ -501,10 +568,17 @@ app.Use(async (context, next) =>
     try
     {
         using var document = await System.Text.Json.JsonDocument.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted).ConfigureAwait(false);
-        if (document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
-            && document.RootElement.TryGetProperty("loginName", out var name) && name.ValueKind == System.Text.Json.JsonValueKind.String)
+        if (document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object)
         {
-            login = name.GetString();
+            foreach (var prop in document.RootElement.EnumerateObject())
+            {
+                if (prop.Name.Equals("loginName", StringComparison.OrdinalIgnoreCase)
+                    && prop.Value.ValueKind == System.Text.Json.JsonValueKind.String)
+                {
+                    login = prop.Value.GetString();
+                    break;
+                }
+            }
         }
     }
     catch (System.Text.Json.JsonException)
@@ -541,14 +615,35 @@ app.Use(async (context, next) =>
 });
 var visitorLimits = new VisitorLimits(app.Configuration.GetSection("Limits").Get<VisitorLimitOptions>() ?? new VisitorLimitOptions());
 
+string? LiveSeasonAdminUrl(int offset, Func<HostSettings?, bool> enabledSelector, bool fallbackEnabled, string fallbackUrl)
+{
+    var live = File.Exists(settingsPath) ? HostSettingsStore.TryLoad(settingsPath) : null;
+    if (!(live is not null ? enabledSelector(live) : fallbackEnabled))
+    {
+        return null;
+    }
+
+    if (live is { AdminPort: > 0 })
+    {
+        return new UriBuilder(launcherOptions.AdminUrl) { Port = live.AdminPort + offset }.Uri.ToString().TrimEnd('/');
+    }
+
+    return fallbackUrl;
+}
+
+string? LiveSeasonNineAdminUrl() => LiveSeasonAdminUrl(1, s => s!.SeasonNineEnabled, launcherOptions.SeasonNineEnabled, launcherOptions.SeasonNineAdminUrl);
+string? LiveArenaAdminUrl() => LiveSeasonAdminUrl(2, s => s!.ArenaEnabled, launcherOptions.ArenaEnabled, launcherOptions.ArenaAdminUrl);
+portalOptions.SeasonNineApiBaseUrl = LiveSeasonNineAdminUrl;
+portalOptions.ArenaApiBaseUrl = LiveArenaAdminUrl;
+
 // The admin panel at the website's secret admin path (AdminGateway.cs); before everything else.
 AdminGateway.Use(app, new AdminGateway(
     portalOptions,
     app.Services.GetRequiredService<Yarp.ReverseProxy.Forwarder.IHttpForwarder>(),
     app.Services.GetRequiredService<IHttpClientFactory>(),
     app.Services.GetRequiredService<ILogger<AdminGateway>>(),
-    () => launcherOptions.SeasonNineEnabled ? launcherOptions.SeasonNineAdminUrl : null,
-    () => launcherOptions.ArenaEnabled ? launcherOptions.ArenaAdminUrl : null));
+    LiveSeasonNineAdminUrl,
+    LiveArenaAdminUrl));
 
 app.MapGet("/health", () => "ok");
 
@@ -618,7 +713,7 @@ app.MapGet("/download", async (HttpContext ctx, IHttpClientFactory clients) =>
     }
 
     return Results.Redirect("/home.html");
-});
+}).RequireRateLimiting("website-read");
 var startingLauncher = app.Services.GetRequiredService<GameLauncher>();
 startingLauncher.WebReadiness = realmReadiness;
 StartingPage.Map(app, startingLauncher, webRoot, () => launcherOptions.HostSetupToken);
@@ -631,17 +726,30 @@ app.MapGet("/", (HttpContext context) =>
 // The game's name players see: set in the admin panel (the "Game name" plug-in), asked from its public
 // endpoint and kept for 30 seconds; the default while the admin panel doesn't answer.
 const string DefaultGameName = "HenryN Mu Online";
-var gameNameSource = (app.Configuration["GameName:AdminUrl"] ?? app.Configuration["Launcher:AdminUrl"] ?? "http://127.0.0.1:8095").TrimEnd('/') + "/api/game-name";
+var configuredGameNameAdmin = app.Configuration["GameName:AdminUrl"];
+string CurrentGameNameSource() => (configuredGameNameAdmin ?? launcherOptions.AdminUrl).TrimEnd('/') + "/api/game-name";
 var gameNameClient = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+var gameInfoLock = new SemaphoreSlim(1, 1);
 var gameInfo = Tuple.Create(DefaultGameName, new Dictionary<string, string>(), DateTime.MinValue); // swapped whole
 async Task RefreshGameInfoAsync(HttpContext context)
 {
-    if (DateTime.UtcNow >= gameInfo.Item3)
+    if (DateTime.UtcNow < gameInfo.Item3)
     {
+        return;
+    }
+
+    await gameInfoLock.WaitAsync(context.RequestAborted).ConfigureAwait(false);
+    try
+    {
+        if (DateTime.UtcNow < gameInfo.Item3)
+        {
+            return;
+        }
+
         var (name, links) = (gameInfo.Item1, gameInfo.Item2);
         try
         {
-            using var document = System.Text.Json.JsonDocument.Parse(await gameNameClient.GetStringAsync(gameNameSource, context.RequestAborted));
+            using var document = System.Text.Json.JsonDocument.Parse(await gameNameClient.GetStringAsync(CurrentGameNameSource(), context.RequestAborted).ConfigureAwait(false));
             var root = document.RootElement;
             if (root.TryGetProperty("name", out var value) && value.GetString() is { Length: > 0 } fetched) name = fetched.Trim();
             links = new Dictionary<string, string>();
@@ -661,6 +769,10 @@ async Task RefreshGameInfoAsync(HttpContext context)
 
         gameInfo = Tuple.Create(name, links, DateTime.UtcNow.AddSeconds(30));
     }
+    finally
+    {
+        gameInfoLock.Release();
+    }
 }
 
 app.MapGet("/game-name.json", async (HttpContext context) =>
@@ -668,7 +780,7 @@ app.MapGet("/game-name.json", async (HttpContext context) =>
     await RefreshGameInfoAsync(context).ConfigureAwait(false);
     context.Response.Headers.CacheControl = "no-cache";
     return Results.Json(new { name = gameInfo.Item1, links = gameInfo.Item2 });
-});
+}).RequireRateLimiting("website-read");
 app.MapGet("/download/hnmo-server.json", async (HttpContext ctx) =>
 {
     await RefreshGameInfoAsync(ctx).ConfigureAwait(false);
@@ -677,7 +789,7 @@ app.MapGet("/download/hnmo-server.json", async (HttpContext ctx) =>
     ctx.Response.Headers.CacheControl = "no-store";
     ctx.Response.Headers.ContentDisposition = "attachment; filename=\"hnmo-server.json\"";
     return Results.Text(json, "application/json; charset=utf-8");
-});
+}).RequireRateLimiting("website-read");
 app.MapGet("/download/client", async (HttpContext ctx, IHttpClientFactory clients) =>
 {
     await RefreshGameInfoAsync(ctx).ConfigureAwait(false);
@@ -687,7 +799,7 @@ app.MapGet("/download/client", async (HttpContext ctx, IHttpClientFactory client
     return Results.Content(
         ClientDownloadPage.RenderHtml(gameInfo.Item1, ClientDownloadPage.SanitizeHost(ctx.Request.Host.Host), launcherOptions.ConnectServerPort, clientUrl, status),
         "text/html; charset=utf-8");
-});
+}).RequireRateLimiting("website-read");
 
 // The web app manifest: the game can be put on a phone's home screen and opens full screen, landscape,
 // with the game's name.
@@ -720,11 +832,11 @@ app.MapGet("/manifest.webmanifest", async (HttpContext context) =>
 // SePay), the player's waiting top-ups and their status go to the admin panel, which only listens on this computer.
 // Only these five paths pass, with
 // the body and the webhooks' key headers; the admin panel checks the keys.
-var topUpBase = (app.Configuration["GameName:AdminUrl"] ?? app.Configuration["Launcher:AdminUrl"] ?? "http://127.0.0.1:8095").TrimEnd('/') + "/api/topup/";
+string CurrentTopUpBase() => (configuredGameNameAdmin ?? launcherOptions.AdminUrl).TrimEnd('/') + "/api/topup/";
 var topUpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
 async Task ForwardTopUpAsync(HttpContext context, string action)
 {
-    using var request = new HttpRequestMessage(new HttpMethod(context.Request.Method), topUpBase + action);
+    using var request = new HttpRequestMessage(new HttpMethod(context.Request.Method), CurrentTopUpBase() + action);
     if (HttpMethods.IsPost(context.Request.Method))
     {
         using var reader = new StreamReader(context.Request.Body);
@@ -757,7 +869,7 @@ async Task ForwardTopUpAsync(HttpContext context, string action)
     }
 }
 
-app.MapGet("/topup/info", (HttpContext context) => ForwardTopUpAsync(context, "info"));
+app.MapGet("/topup/info", (HttpContext context) => ForwardTopUpAsync(context, "info")).RequireRateLimiting("website-read");
 app.MapPost("/topup/pending", (HttpContext context) => ForwardTopUpAsync(context, "pending")).RequireRateLimiting("per-visitor");
 app.MapGet("/topup/status", (HttpContext context) => ForwardTopUpAsync(context, "status" + context.Request.QueryString.Value)).RequireRateLimiting("per-visitor");
 app.MapPost("/topup/casso", (HttpContext context) => ForwardTopUpAsync(context, "casso")).RequireRateLimiting("per-visitor");
@@ -955,10 +1067,11 @@ Website.Map(
     app,
     portalOptions,
     app.Services.GetRequiredService<IHttpClientFactory>(),
-    launcherOptions.SeasonNineEnabled ? launcherOptions.SeasonNineAdminUrl : null,
-    launcherOptions.ArenaEnabled ? launcherOptions.ArenaAdminUrl : null,
-    app.Configuration.GetValue<bool>("Launcher:ClassicEnabled") ? app.Configuration["Launcher:ClassicAdminUrl"] : null);
-Portal.Map(app, new Portal(portalOptions, contentRoot, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), app.Services.GetRequiredService<ILogger<Portal>>()));
+    LiveSeasonNineAdminUrl,
+    LiveArenaAdminUrl,
+    () => app.Configuration.GetValue<bool>("Launcher:ClassicEnabled") ? app.Configuration["Launcher:ClassicAdminUrl"] : null,
+    readPolicy: "website-read");
+Portal.Map(app, new Portal(portalOptions, contentRoot, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), app.Services.GetRequiredService<ILogger<Portal>>()), authPolicy: "auth-strict");
 ControlEndpoints.Map(app, app.Services.GetRequiredService<GameLauncher>(), app.Services.GetRequiredService<ControlMaintenanceService>(), launcherOptions, contentRoot, webRoot, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), app.Logger, portalOptions, realmReadiness);
 HostAccountEndpoints.Map(app, launcherOptions, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), Path.GetFullPath(Path.Combine(contentRoot, portalOptions.ApiKeyFile)), Path.GetFullPath(Path.Combine(contentRoot, launcherOptions.SavePath)));
 app.Logger.LogInformation(
@@ -1026,7 +1139,7 @@ app.Map("/relay", async context =>
     using var socket = await context.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
     var browser = context.Connection.RemoteIpAddress is { } remoteAddress ? new IPEndPoint(remoteAddress, context.Connection.RemotePort) : null;
     await RelayAsync(socket, decision, encrypted, browser, context.RequestAborted).ConfigureAwait(false);
-});
+}).RequireRateLimiting("relay-upgrade");
 
 // Liveness (/health) only says this web server runs. Readiness: per Realm, whether a browser's way through /relay works
 // now (RealmReadiness). 200 when every enabled Realm is web ready, 503 otherwise; ?probe=1 checks now. This computer only.
@@ -1114,9 +1227,10 @@ async Task RelayAsync(WebSocket socket, RelayDecision decision, bool encrypted, 
         }
     }
 
+    using var sessionCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
     var encryptor = encrypted ? new PipelinedXor32Encryptor(new PipelinedSimpleModulusEncryptor(pipe.Output, PipelinedSimpleModulusEncryptor.DefaultClientKey).Writer) : null;
     var decryptor = encrypted ? new PipelinedSimpleModulusDecryptor(pipe.Input, PipelinedSimpleModulusDecryptor.DefaultClientKey) : null;
-    var connection = new Connection(pipe, decryptor, encryptor, NullLogger<Connection>.Instance);
+    var connection = new Connection(pipe, decryptor, encryptor, NullLogger<Connection>.Instance, remoteEndPoint: null, idleTimeout: TimeSpan.FromMinutes(3));
     var sendLock = new SemaphoreSlim(1, 1);
 
     connection.PacketReceived += packet => SendToBrowserAsync(packet.ToArray());
@@ -1124,24 +1238,48 @@ async Task RelayAsync(WebSocket socket, RelayDecision decision, bool encrypted, 
 
     async ValueTask SendToBrowserAsync(byte[] bytes)
     {
-        await sendLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (socket.State == WebSocketState.Open)
+            await sendLock.WaitAsync(sessionCts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
+        try
+        {
+            if (socket.State == WebSocketState.Open && !sessionCts.IsCancellationRequested)
             {
-                await socket.SendAsync(bytes, WebSocketMessageType.Binary, true, cancellationToken).ConfigureAwait(false);
+                using var sendTimeout = CancellationTokenSource.CreateLinkedTokenSource(sessionCts.Token);
+                sendTimeout.CancelAfter(TimeSpan.FromSeconds(15));
+                await socket.SendAsync(bytes, WebSocketMessageType.Binary, true, sendTimeout.Token).ConfigureAwait(false);
             }
+        }
+        catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or ObjectDisposedException)
+        {
+            sessionCts.Cancel();
         }
         finally
         {
-            sendLock.Release();
+            try
+            {
+                sendLock.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
         }
     }
 
     var receiving = connection.BeginReceiveAsync();
     try
     {
-        await ForwardBrowserPacketsAsync(socket, connection, cancellationToken).ConfigureAwait(false);
+        await ForwardBrowserPacketsAsync(socket, connection, sessionCts.Token).ConfigureAwait(false);
     }
     catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or InvalidOperationException)
     {
@@ -1149,55 +1287,79 @@ async Task RelayAsync(WebSocket socket, RelayDecision decision, bool encrypted, 
     }
     finally
     {
+        sessionCts.Cancel();
         await connection.DisconnectAsync().ConfigureAwait(false);
         await receiving.ConfigureAwait(false);
         await CloseQuietlyAsync(socket, WebSocketCloseStatus.NormalClosure, "relay closed").ConfigureAwait(false);
+        pipe.Dispose();
+        sendLock.Dispose();
     }
 }
 
 async Task ForwardBrowserPacketsAsync(WebSocket socket, Connection connection, CancellationToken cancellationToken)
 {
-    var buffer = new byte[MaximumPacketSize];
+    const int MaxFramesPerMessage = 64;
+    var buffer = ArrayPool<byte>.Shared.Rent(MaximumPacketSize);
     var budget = visitorLimits.NewBucket();
-    while (socket.State == WebSocketState.Open && connection.Connected)
+    try
     {
-        var length = 0;
-        ValueWebSocketReceiveResult result;
-        do
+        while (socket.State == WebSocketState.Open && connection.Connected && !cancellationToken.IsCancellationRequested)
         {
-            if (length >= buffer.Length)
+            var length = 0;
+            var frames = 0;
+            ValueWebSocketReceiveResult result;
+            using var assemblyTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            assemblyTimeout.CancelAfter(TimeSpan.FromSeconds(30));
+            do
             {
-                throw new InvalidOperationException("Packet too large.");
+                if (length >= MaximumPacketSize)
+                {
+                    throw new InvalidOperationException("Packet too large.");
+                }
+
+                if (++frames > MaxFramesPerMessage)
+                {
+                    throw new InvalidOperationException("Too many WebSocket fragments in one packet.");
+                }
+
+                // Charge rate budget per WebSocket frame to block 1-byte/0-byte frame floods.
+                if (!budget.TryTake())
+                {
+                    app.Logger.LogWarning("Closed a game connection: it sent frames/packets too fast (more than {Rate} a second).", visitorLimits.Options.PacketsPerSecond);
+                    throw new InvalidOperationException("The browser sent packets too fast.");
+                }
+
+                result = await socket.ReceiveAsync(buffer.AsMemory(length, MaximumPacketSize - length), assemblyTimeout.Token).ConfigureAwait(false);
+                if (result.MessageType == WebSocketMessageType.Close)
+                {
+                    return;
+                }
+
+                if (result.Count == 0 && !result.EndOfMessage)
+                {
+                    throw new InvalidOperationException("Zero-byte non-terminating WebSocket frame.");
+                }
+
+                length += result.Count;
+            }
+            while (!result.EndOfMessage);
+
+            if (!IsWholePacket(buffer.AsSpan(0, length)))
+            {
+                throw new InvalidOperationException("The browser sent a malformed packet.");
             }
 
-            result = await socket.ReceiveAsync(buffer.AsMemory(length), cancellationToken).ConfigureAwait(false);
-            if (result.MessageType == WebSocketMessageType.Close)
+            using (await connection.OutputLock.LockAsync().ConfigureAwait(false))
             {
-                return;
+                buffer.AsSpan(0, length).CopyTo(connection.Output.GetSpan(length));
+                connection.Output.Advance(length);
+                await connection.Output.FlushAsync(cancellationToken).ConfigureAwait(false);
             }
-
-            length += result.Count;
         }
-        while (!result.EndOfMessage);
-
-        if (!IsWholePacket(buffer.AsSpan(0, length)))
-        {
-            throw new InvalidOperationException("The browser sent a malformed packet.");
-        }
-
-        // A flood of packets (far more than playing sends) ends the connection.
-        if (!budget.TryTake())
-        {
-            app.Logger.LogWarning("Closed a game connection: it sent packets too fast (more than {Rate} a second).", visitorLimits.Options.PacketsPerSecond);
-            throw new InvalidOperationException("The browser sent packets too fast.");
-        }
-
-        using (await connection.OutputLock.LockAsync().ConfigureAwait(false))
-        {
-            buffer.AsSpan(0, length).CopyTo(connection.Output.GetSpan(length));
-            connection.Output.Advance(length);
-            await connection.Output.FlushAsync(cancellationToken).ConfigureAwait(false);
-        }
+    }
+    finally
+    {
+        ArrayPool<byte>.Shared.Return(buffer);
     }
 }
 
@@ -1225,7 +1387,7 @@ static async ValueTask CloseQuietlyAsync(WebSocket socket, WebSocketCloseStatus 
             await socket.CloseAsync(status, reason, CancellationToken.None).ConfigureAwait(false);
         }
     }
-    catch (WebSocketException)
+    catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or ObjectDisposedException)
     {
         // The browser is already gone.
     }

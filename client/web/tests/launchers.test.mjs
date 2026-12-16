@@ -88,14 +88,17 @@ test('first-run console shows a progress bar and ends with the address to open',
 
 test('starting page: EN/VI strings, polling URL, redirect, and the launcher opens it early', () => {
   const page = fs.readFileSync(path.resolve(__dirname, '../public/starting.html'), 'utf8');
-  assert.match(page, /\/starting\/progress/);
-  assert.match(page, /window\.location\.replace\(safeNext\(info\.nextUrl\)\)/);
+  assert.match(page, /<script type="module" src="\/js\/startingPage\.js"><\/script>/);
+  const script = fs.readFileSync(path.resolve(__dirname, '../public/js/startingPage.js'), 'utf8');
+  assert.match(script, /\/starting\/progress/);
+  assert.match(script, /window\.location\.replace\(safeNext\(info\.nextUrl\)\)/);
   for (const text of ['is starting', 'The first start can take several minutes', 'đang khởi động', 'Lần khởi động đầu có thể mất vài phút', 'Waiting for HNMO', 'Đang chờ HNMO']) {
-    assert.ok(page.includes(text), text);
+    assert.ok(script.includes(text), text);
   }
   for (const key of ['preparing', 'creatingDatabase', 'startingDatabase', 'startingServer', 'waitingPorts', 'ready', 'failed']) {
-    assert.ok((page.match(new RegExp(`\\b${key}:`, 'g')) ?? []).length >= 2, `phase ${key} in both languages`);
+    assert.ok((script.match(new RegExp(`\\b${key}:`, 'g')) ?? []).length >= 2, `phase ${key} in both languages`);
   }
+  assert.doesNotMatch(script, /innerHTML/, 'server text is only ever set as text');
   assert.doesNotMatch(page, /innerHTML/, 'server text is only ever set as text');
   const launcher = fs.readFileSync(path.resolve(__dirname, '../bridge/GameLauncher.cs'), 'utf8');
   assert.match(launcher, /ApplicationStarted\.Register\(this\.OpenStartingPageOnce\)/);

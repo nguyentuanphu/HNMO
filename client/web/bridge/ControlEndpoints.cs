@@ -55,13 +55,15 @@ internal static class HostRestartCountdown
         Func<CancellationToken, Task> restartAllAsync)
     {
         CancellationToken token;
+        CancellationTokenSource myCts;
         lock (Gate)
         {
             _cts?.Cancel();
             _cts?.Dispose();
-            _cts = new CancellationTokenSource();
+            myCts = new CancellationTokenSource();
+            _cts = myCts;
             _targetUtc = DateTimeOffset.UtcNow.AddMinutes(totalMinutes);
-            token = _cts.Token;
+            token = myCts.Token;
         }
 
         var schedule = NoticeMinutesFor(totalMinutes);
@@ -92,10 +94,14 @@ internal static class HostRestartCountdown
             {
                 lock (Gate)
                 {
-                    _cts?.Dispose();
-                    _cts = null;
-                    _targetUtc = null;
+                    if (ReferenceEquals(_cts, myCts))
+                    {
+                        _cts = null;
+                        _targetUtc = null;
+                    }
                 }
+
+                myCts.Dispose();
             }
         });
     }
@@ -247,6 +253,25 @@ internal static class ControlEndpoints
     {
         var saveDir = Path.GetFullPath(Path.Combine(contentRoot, options.SavePath));
         var setupMarker = Path.Combine(saveDir, "setup-complete.json");
+        var tunnel = new CloudflaredTunnelService(contentRoot, logger);
+        app.Lifetime.ApplicationStopping.Register(tunnel.Dispose);
+
+        static IEnumerable<string> ActiveAdminTargets(LauncherOptions opts)
+        {
+            var live = !string.IsNullOrWhiteSpace(opts.SettingsFilePath)
+                ? HostSettingsStore.TryLoad(opts.SettingsFilePath)
+                : null;
+            yield return opts.AdminUrl;
+            if (live?.SeasonNineEnabled ?? opts.SeasonNineEnabled)
+            {
+                yield return opts.SeasonNineAdminUrl;
+            }
+
+            if (live?.ArenaEnabled ?? opts.ArenaEnabled)
+            {
+                yield return opts.ArenaAdminUrl;
+            }
+        }
 
         static bool IsLoopback(HttpContext ctx) => HostOnly.IsHostRequest(ctx);
 
@@ -716,7 +741,7 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
-            foreach (var target in new[] { options.AdminUrl, options.SeasonNineAdminUrl, options.ArenaAdminUrl })
+            foreach (var target in ActiveAdminTargets(options))
             {
                 try
                 {
@@ -746,7 +771,7 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
-            foreach (var target in new[] { options.AdminUrl, options.SeasonNineAdminUrl, options.ArenaAdminUrl })
+            foreach (var target in ActiveAdminTargets(options))
             {
                 try
                 {
@@ -789,7 +814,7 @@ internal static class ControlEndpoints
                     var text = minLeft == 0
                         ? "Server restarting now! / Máy chủ đang khởi động lại ngay!"
                         : $"Server restarting in {minLeft} min. / Máy chủ sẽ khởi động lại sau {minLeft} phút.";
-                    foreach (var target in new[] { options.AdminUrl, options.SeasonNineAdminUrl, options.ArenaAdminUrl })
+                    foreach (var target in ActiveAdminTargets(options))
                     {
                         try
                         {
@@ -1434,6 +1459,41 @@ internal static class ControlEndpoints
             });
         });
 
+        app.MapGet("/api/control/tunnel/status", (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            return Results.Ok(tunnel.GetStatus());
+        });
+
+        app.MapPost("/api/control/tunnel/start", async (HttpContext ctx, CloudflaredStartRequest body) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            var (ok, statusCode, error, status) = await tunnel
+                .StartAsync(options.WebPort, body.Mode, body.Token, body.PublicUrl, ctx.RequestAborted)
+                .ConfigureAwait(false);
+            return ok
+                ? Results.Ok(status)
+                : Results.Json(new { error, status }, statusCode: statusCode);
+        });
+
+        app.MapPost("/api/control/tunnel/stop", async (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            return Results.Ok(await tunnel.StopAsync().ConfigureAwait(false));
+        });
+
         app.MapPost("/api/auto-error", async (HttpContext ctx) =>
         {
             if (ctx.Request.ContentLength is > 512)
@@ -1481,7 +1541,7 @@ internal static class ControlEndpoints
             {
                 return Results.BadRequest();
             }
-        });
+        }).RequireRateLimiting("per-visitor");
     }
 
     /// <summary>
@@ -1558,6 +1618,31 @@ internal static class ControlEndpoints
                 options.DatabasePort = dbPort;
             }
 
+            if (root.TryGetProperty("DatabasePassword", out var dpw) && dpw.ValueKind == JsonValueKind.String && dpw.GetString() is { Length: > 0 } dbPassword)
+            {
+                options.DatabasePassword = dbPassword;
+            }
+
+            if (root.TryGetProperty("SeasonNineEnabled", out var s9) && s9.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            {
+                options.SeasonNineEnabled = s9.GetBoolean();
+            }
+
+            if (root.TryGetProperty("ArenaEnabled", out var ar) && ar.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            {
+                options.ArenaEnabled = ar.GetBoolean();
+            }
+
+            if (root.TryGetProperty("GameAddress", out var ga) && ga.ValueKind == JsonValueKind.String)
+            {
+                options.GameAddress = ga.GetString() ?? string.Empty;
+            }
+
+            if (root.TryGetProperty("GameAddressRefreshSeconds", out var gr) && gr.TryGetInt32(out var refresh) && refresh > 0)
+            {
+                options.GameAddressRefreshSeconds = refresh;
+            }
+
             if (root.TryGetProperty("OpenBrowserUrl", out var ob) && ob.GetString() is { Length: > 0 } openUrl)
             {
                 options.OpenBrowserUrl = openUrl;
@@ -1617,6 +1702,52 @@ internal static class ControlEndpoints
 
     internal static async Task RunPgDumpAsync(string pgDumpPath, int port, string password, string outFile, CancellationToken cancellationToken)
     {
+        var psqlPath = Path.Combine(Path.GetDirectoryName(pgDumpPath) ?? string.Empty, Path.GetFileName(pgDumpPath).StartsWith("pg_dump", StringComparison.OrdinalIgnoreCase) && OperatingSystem.IsWindows() ? "psql.exe" : "psql");
+        var databases = await GameLauncher.DiscoverHnmoDatabasesAsync(psqlPath, port, password, cancellationToken).ConfigureAwait(false);
+        if (databases.Count <= 1 && string.Equals(databases.FirstOrDefault() ?? "hnmo", "hnmo", StringComparison.Ordinal))
+        {
+            await RunSinglePgDumpAsync(pgDumpPath, port, password, "hnmo", outFile, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        var tempFiles = new List<string>(databases.Count);
+        var tempOut = outFile + ".multi.tmp";
+        try
+        {
+            await using (var combined = new StreamWriter(tempOut, append: false, System.Text.Encoding.UTF8))
+            {
+                foreach (var db in databases)
+                {
+                    var part = $"{outFile}.{db}.part.tmp";
+                    tempFiles.Add(part);
+                    await RunSinglePgDumpAsync(pgDumpPath, port, password, db, part, cancellationToken).ConfigureAwait(false);
+                    await combined.WriteLineAsync($"-- HNMO_DB_BEGIN {db}").ConfigureAwait(false);
+                    using (var reader = new StreamReader(part, System.Text.Encoding.UTF8))
+                    {
+                        while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
+                        {
+                            await combined.WriteLineAsync(line).ConfigureAwait(false);
+                        }
+                    }
+
+                    await combined.WriteLineAsync($"-- HNMO_DB_END {db}").ConfigureAwait(false);
+                }
+            }
+
+            File.Move(tempOut, outFile, overwrite: true);
+        }
+        finally
+        {
+            TryDeleteFile(tempOut);
+            foreach (var part in tempFiles)
+            {
+                TryDeleteFile(part);
+            }
+        }
+    }
+
+    private static async Task RunSinglePgDumpAsync(string pgDumpPath, int port, string password, string database, string outFile, CancellationToken cancellationToken)
+    {
         var psi = new ProcessStartInfo(pgDumpPath)
         {
             UseShellExecute = false,
@@ -1631,14 +1762,14 @@ internal static class ControlEndpoints
         psi.ArgumentList.Add("postgres");
         psi.ArgumentList.Add("-f");
         psi.ArgumentList.Add(outFile);
-        psi.ArgumentList.Add("hnmo");
+        psi.ArgumentList.Add(database);
         psi.Environment["PGPASSWORD"] = password;
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("pg_dump could not start.");
         await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
         if (proc.ExitCode != 0)
         {
             var err = await proc.StandardError.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-            throw new InvalidOperationException($"pg_dump failed: {err}");
+            throw new InvalidOperationException($"pg_dump failed ({database}): {err}");
         }
     }
 

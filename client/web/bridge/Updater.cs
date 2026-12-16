@@ -54,7 +54,9 @@ internal sealed record UpdatePlan(
     int WebPort,
     int AdminPort,
     string? NewManifest = null,
-    string? NewManifestSignature = null);
+    string? NewManifestSignature = null,
+    int[]? ExtraPorts = null,
+    int[]? ExtraAdminPorts = null);
 
 /// <summary>The state the admin panel shows.</summary>
 /// <remarks>
@@ -1127,6 +1129,7 @@ internal sealed class HnmoUpdater
             await File.WriteAllTextAsync(newManifest, JsonSerializer.Serialize(next), cancellationToken).ConfigureAwait(false);
         }
 
+        var (extraPorts, extraAdminPorts) = UpdateApplier.ResolveExtraHostPorts(this._saveDir, this._adminPort);
         var plan = new UpdatePlan(
             this._root,
             installed.Version,
@@ -1139,7 +1142,9 @@ internal sealed class HnmoUpdater
             this._webPort,
             this._adminPort,
             newManifest,
-            newSignature);
+            newSignature,
+            extraPorts,
+            extraAdminPorts);
         UpdateApplier.Preflight(plan, this._trust);
         var planFile = Path.Combine(updateFolder, "plan.json");
         await File.WriteAllTextAsync(planFile, JsonSerializer.Serialize(plan, Json), cancellationToken).ConfigureAwait(false);
@@ -1442,8 +1447,10 @@ internal static class UpdateApplier
 {
     // How long the new version may take to start (the first start of a big save game can take a few minutes);
     // HNMO_UPDATE_START_MINUTES changes it (tests).
-    internal static TimeSpan StartTimeout { get; set; } = TimeSpan.FromMinutes(
-        int.TryParse(Environment.GetEnvironmentVariable("HNMO_UPDATE_START_MINUTES"), out var minutes) && minutes > 0 ? minutes : 10);
+    internal static TimeSpan StartTimeout { get; set; } =
+        int.TryParse(Environment.GetEnvironmentVariable("HNMO_UPDATE_START_SECONDS"), out var seconds) && seconds > 0
+            ? TimeSpan.FromSeconds(seconds)
+            : TimeSpan.FromMinutes(int.TryParse(Environment.GetEnvironmentVariable("HNMO_UPDATE_START_MINUTES"), out var minutes) && minutes > 0 ? minutes : 10);
 
     /// <summary>Gets or sets what starts HNMO instead of its start script (tests: a stand-in that answers on the ports).</summary>
     internal static Action<string>? StartHnmoForTests { get; set; }
@@ -1465,9 +1472,12 @@ internal static class UpdateApplier
             File.AppendAllText(log, $"{ControlOperations.FormatSydneyTime(DateTimeOffset.UtcNow)} {text}{Environment.NewLine}");
         }
 
+        var (extraTcpPorts, extraAdminPorts) = ResolveExtraHostPorts(saveDir, plan.AdminPort, plan);
+        var allPorts = new[] { plan.WebPort, plan.AdminPort }.Concat(extraAdminPorts).Concat(extraTcpPorts).Where(p => p > 0).Distinct().ToArray();
+
         Log($"Update {plan.FromVersion} → {plan.ToVersion}: waiting for HNMO to stop.");
         await WaitForExitAsync(waitForProcess).ConfigureAwait(false);
-        await WaitForPortsFreeAsync(plan.WebPort, plan.AdminPort).ConfigureAwait(false);
+        await WaitForPortsFreeAsync(allPorts).ConfigureAwait(false);
 
         // Until the new version is seen running, the journal stays and a marker says so: if this installer stops (killed,
         // power cut) before it confirms the new version, the next start puts the old version back (SF1). That this
@@ -1484,10 +1494,10 @@ internal static class UpdateApplier
         catch (Exception ex)
         {
             Log($"Installing failed ({ex.Message}): the old files are back.");
-            await WaitForTrayToEndAsync(plan.Root).ConfigureAwait(false);
-            StartHnmo(plan.Root);
             WriteResult(saveDir, "failed", $"The update to {plan.ToVersion} couldn't be installed ({ex.Message}); HNMO {plan.FromVersion} runs as before.");
             DeleteVerifyState(updateFolder);
+            await WaitForTrayToEndAsync(plan.Root).ConfigureAwait(false);
+            StartHnmo(plan.Root);
             return 1;
         }
 
@@ -1495,7 +1505,7 @@ internal static class UpdateApplier
         WriteVerifyMarker(updateFolder, marker);
         await WaitForTrayToEndAsync(plan.Root).ConfigureAwait(false);
         StartHnmo(plan.Root);
-        if (await WaitForHnmoAsync(plan.WebPort, plan.AdminPort).ConfigureAwait(false))
+        if (await WaitForHnmoAsync(plan.WebPort, plan.AdminPort, extraAdminPorts, extraTcpPorts).ConfigureAwait(false))
         {
             var (pruned, oldBackups) = Confirm(plan);
             Log($"HNMO {plan.ToVersion} runs.{(pruned > 0 ? $" {pruned} emptied folder(s) taken away." : string.Empty)}{(oldBackups > 0 ? $" {oldBackups} older backup(s) taken away." : string.Empty)}");
@@ -1506,7 +1516,7 @@ internal static class UpdateApplier
         // The new version didn't start: the old files, the old version, then the save game from before. The marker and
         // the journal go last (M1): stopped on the way, the next start finishes the way back.
         Log($"HNMO {plan.ToVersion} didn't start within {StartTimeout.TotalMinutes} minutes: going back to {plan.FromVersion}.");
-        await StopHnmoAsync(plan.WebPort, saveDir).ConfigureAwait(false);
+        await StopHnmoAsync(plan.WebPort, saveDir, allPorts).ConfigureAwait(false);
         await WaitForTrayToEndAsync(plan.Root).ConfigureAwait(false);
         PutBack(moved);
         marker = marker with { FilesBack = true };
@@ -1901,7 +1911,8 @@ internal static class UpdateApplier
                 return null;
             }
 
-            if (await IsHealthyAsync(webPort, adminPort).ConfigureAwait(false))
+            var (extraTcpPorts, extraAdminPorts) = ResolveExtraHostPorts(Path.Combine(root, "save"), adminPort);
+            if (await IsHealthyAsync(webPort, adminPort, extraAdminPorts, extraTcpPorts).ConfigureAwait(false))
             {
                 using var startLock = HoldStartLock(root, TimeSpan.FromSeconds(2)); // N-a: not while a start looks
                 if (startLock is not null && FindStartedByInstaller(root) == folder)
@@ -1972,14 +1983,100 @@ internal static class UpdateApplier
         Confirm(plan);
     }
 
-    private static async Task<bool> IsHealthyAsync(int webPort, int adminPort)
+    internal static (int[] ExtraTcpPorts, int[] ExtraAdminPorts) ResolveExtraHostPorts(string saveDir, int baseAdminPort, UpdatePlan? plan = null)
+    {
+        if (plan is { ExtraPorts: { Length: > 0 } ep } || plan is { ExtraAdminPorts: { Length: > 0 } eap })
+        {
+            return (plan?.ExtraPorts ?? [], plan?.ExtraAdminPorts ?? []);
+        }
+
+        var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
+        if (!File.Exists(settingsPath))
+        {
+            return ([], []);
+        }
+
+        var settings = HostSettingsStore.TryLoad(settingsPath);
+        if (settings is null)
+        {
+            return ([], []);
+        }
+
+        var tcpPorts = new List<int>();
+        var adminPorts = new List<int>();
+        if (settings.DatabasePort > 0)
+        {
+            tcpPorts.Add(settings.DatabasePort);
+        }
+
+        if (settings.ConnectServerPort > 0)
+        {
+            tcpPorts.Add(settings.ConnectServerPort);
+            if (settings.SeasonNineEnabled)
+            {
+                tcpPorts.Add(settings.ConnectServerPort + HnmoSeasonInstance.SeasonNinePortOffset);
+            }
+
+            if (settings.ArenaEnabled)
+            {
+                tcpPorts.Add(settings.ConnectServerPort + HnmoSeasonInstance.ArenaPortOffset);
+            }
+        }
+
+        var effectiveAdmin = settings.AdminPort > 0 ? settings.AdminPort : baseAdminPort;
+        if (effectiveAdmin > 0)
+        {
+            if (settings.SeasonNineEnabled)
+            {
+                adminPorts.Add(effectiveAdmin + 1);
+            }
+
+            if (settings.ArenaEnabled)
+            {
+                adminPorts.Add(effectiveAdmin + 2);
+            }
+        }
+
+        return (tcpPorts.Distinct().ToArray(), adminPorts.Distinct().ToArray());
+    }
+
+    private static Task<bool> IsHealthyAsync(int webPort, int adminPort) => IsHealthyAsync(webPort, adminPort, null, null);
+
+    internal static async Task<bool> IsHealthyAsync(int webPort, int adminPort, IReadOnlyList<int>? extraAdminPorts, IReadOnlyList<int>? requiredTcpPorts)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
         try
         {
             var game = (await http.GetAsync($"http://127.0.0.1:{webPort}/health").ConfigureAwait(false)).IsSuccessStatusCode;
             var admin = (int)(await http.GetAsync($"http://127.0.0.1:{adminPort}/").ConfigureAwait(false)).StatusCode < 500;
-            return game && admin;
+            if (!game || !admin)
+            {
+                return false;
+            }
+
+            if (extraAdminPorts is not null)
+            {
+                foreach (var extraAdmin in extraAdminPorts)
+                {
+                    if (extraAdmin > 0 && (int)(await http.GetAsync($"http://127.0.0.1:{extraAdmin}/").ConfigureAwait(false)).StatusCode >= 500)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            if (requiredTcpPorts is not null)
+            {
+                foreach (var tcpPort in requiredTcpPorts)
+                {
+                    if (tcpPort > 0 && !IsListening(tcpPort))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
@@ -3026,7 +3123,7 @@ internal static class UpdateApplier
                 action();
                 return;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 5)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 15)
             {
                 Thread.Sleep(LockedFileRetryDelay); // a program still holding the file (Windows) lets go of it
             }
@@ -3208,33 +3305,28 @@ internal static class UpdateApplier
         return false;
     }
 
-    private static async Task<bool> WaitForHnmoAsync(int webPort, int adminPort)
+    private static Task<bool> WaitForHnmoAsync(int webPort, int adminPort, IReadOnlyList<int>? extraAdminPorts = null, IReadOnlyList<int>? requiredTcpPorts = null)
     {
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+        return WaitForHnmoCoreAsync(webPort, adminPort, extraAdminPorts, requiredTcpPorts);
+    }
+
+    private static async Task<bool> WaitForHnmoCoreAsync(int webPort, int adminPort, IReadOnlyList<int>? extraAdminPorts, IReadOnlyList<int>? requiredTcpPorts)
+    {
         var until = DateTime.UtcNow + StartTimeout;
         while (DateTime.UtcNow < until)
         {
             MarkProgress();
             await Task.Delay(StartHnmoForTests is null ? 3000 : 100).ConfigureAwait(false);
-            try
+            if (await IsHealthyAsync(webPort, adminPort, extraAdminPorts, requiredTcpPorts).ConfigureAwait(false))
             {
-                var game = (await http.GetAsync($"http://127.0.0.1:{webPort}/health").ConfigureAwait(false)).IsSuccessStatusCode;
-                var admin = (int)(await http.GetAsync($"http://127.0.0.1:{adminPort}/").ConfigureAwait(false)).StatusCode < 500;
-                if (game && admin)
-                {
-                    return true;
-                }
-            }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-            {
-                // not yet
+                return true;
             }
         }
 
         return false;
     }
 
-    private static async Task StopHnmoAsync(int webPort, string saveDir)
+    private static async Task StopHnmoAsync(int webPort, string saveDir, params int[] portsToFree)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         UpdaterHostToken.Add(http, saveDir);
@@ -3247,7 +3339,7 @@ internal static class UpdateApplier
             // not running
         }
 
-        await WaitForPortsFreeAsync(webPort).ConfigureAwait(false);
+        await WaitForPortsFreeAsync(portsToFree.Length > 0 ? portsToFree : [webPort]).ConfigureAwait(false);
     }
 
     private static async Task<bool> RestoreAsync(int webPort, string zip, string saveDir)
