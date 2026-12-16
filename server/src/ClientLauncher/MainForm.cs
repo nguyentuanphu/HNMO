@@ -45,6 +45,7 @@ public partial class MainForm : Form
     private SavedServerEntry? _boundLogoServer;
     private string? _boundLogoUrl;
     private int _logoRequestGeneration;
+    private string _clientDirectory = HostProfileLoader.LauncherDirectory;
     private string _language = "en";
     private string? _pendingTicketUser;
     private string? _pendingTicket;
@@ -107,6 +108,9 @@ public partial class MainForm : Form
     /// <summary>Gets a value indicating whether the primary Play button is enabled.</summary>
     public bool IsPlayButtonEnabled => this._playButton.Enabled;
 
+    /// <summary>Gets the current text displayed on the primary Play button.</summary>
+    public string PlayButtonText => this._playButton.Text;
+
     /// <summary>Gets the effective foreground color used when painting the Play button in its current state.</summary>
     public Color PlayButtonEffectiveForeColor => this._playButton.Enabled ? this._playButton.ForeColor : PlayButtonDisabledForeColor;
 
@@ -129,6 +133,15 @@ public partial class MainForm : Form
         this._servers.AddRange(servers);
         var selected = selectedIndex >= 0 && selectedIndex < this._servers.Count ? this._servers[selectedIndex] : null;
         this.RefreshServerList(selected);
+    }
+
+    /// <summary>Overrides the client installation folder inspected for local version checks (for tests).</summary>
+    /// <param name="clientDirectory">Directory containing local client version files.</param>
+    public void SetClientDirectoryForTest(string clientDirectory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(clientDirectory);
+        this._clientDirectory = clientDirectory;
+        this.BindSelectedServer();
     }
 
     /// <summary>Refreshes a server entry without writing user AppData (for tests).</summary>
@@ -602,7 +615,7 @@ public partial class MainForm : Form
             this.SetLogoImage(BuildMonogramLogo(s.Name));
         }
 
-        var localVersion = ClientHostUpdater.ReadLocalVersion(HostProfileLoader.LauncherDirectory);
+        var localVersion = ClientHostUpdater.ReadLocalVersion(this._clientDirectory);
         var needsUpdate = PakRepairAndUpdater.NeedsUpdateForServer(localVersion, s.ServerVersion);
 
         this._serverStatusLabel.Text = s.Status switch

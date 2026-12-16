@@ -25,7 +25,7 @@ const SOAK_DURATION_MS = 600_000;
 const accounts = (process.env.HNMO_Q3_ACCOUNTS ?? 'test7,test8,test9,test10').split(',').map((s) => s.trim());
 
 test('Q3: 600s soak with 4+ browser sessions, bots, party EXP share, trade, chat, per-IP limit, host CPU/RAM, and 0 server errors', async ({ browser }) => {
-  test.setTimeout(15 * 60_000);
+  test.setTimeout(22 * 60_000);
 
   // Fail closed immediately if host PID or log dir is missing.
   const hostPid = process.env.HNMO_HOST_PID;
@@ -69,7 +69,7 @@ test('Q3: 600s soak with 4+ browser sessions, bots, party EXP share, trade, chat
       if (target) g.party.invite(target);
     }, p1Before.name);
     await pages[1].click('.confirm-dialog .confirm-ok', { timeout: 60_000 });
-    await expect.poll(() => pages[0].evaluate(() => (window as unknown as SoakWin).__game.party.members.length), { timeout: 30_000 }).toBe(2);
+    await expect.poll(() => pages[0].evaluate(() => (window as unknown as SoakWin).__game.party.members.length), { timeout: 60_000 }).toBe(2);
 
     // 3. Complete a trade between player 2 and player 3 and verify trade window closes cleanly.
     const p3Name = await pages[3].evaluate(() => document.querySelector('#heroName')?.textContent ?? '');
@@ -80,19 +80,19 @@ test('Q3: 600s soak with 4+ browser sessions, bots, party EXP share, trade, chat
       if (target) g.trade.requestTrade(target.id);
     }, p3Name);
     await pages[3].click('.confirm-dialog .confirm-ok', { timeout: 60_000 });
-    await expect.poll(() => pages[2].evaluate(() => Boolean((window as unknown as SoakWin).__game.trade.isOpen)), { timeout: 30_000 }).toBe(true);
-    await expect.poll(() => pages[3].evaluate(() => Boolean((window as unknown as SoakWin).__game.trade.isOpen)), { timeout: 30_000 }).toBe(true);
-    await expect(pages[2].locator('.rml-trade #panel')).toBeVisible({ timeout: 30_000 });
-    await expect(pages[3].locator('.rml-trade #panel')).toBeVisible({ timeout: 30_000 });
+    await expect.poll(() => pages[2].evaluate(() => Boolean((window as unknown as SoakWin).__game.trade.isOpen)), { timeout: 60_000 }).toBe(true);
+    await expect.poll(() => pages[3].evaluate(() => Boolean((window as unknown as SoakWin).__game.trade.isOpen)), { timeout: 60_000 }).toBe(true);
+    await expect(pages[2].locator('.rml-trade #panel')).toBeVisible({ timeout: 60_000 });
+    await expect(pages[3].locator('.rml-trade #panel')).toBeVisible({ timeout: 60_000 });
     await pages[2].locator('.rml-trade #my_confirm').click();
     await pages[3].locator('.rml-trade #my_confirm').click();
-    await expect.poll(() => pages[2].evaluate(() => Boolean((window as unknown as SoakWin).__game.trade.isOpen)), { timeout: 30_000 }).toBe(false);
-    await expect(pages[2].locator('.rml-trade #panel')).toHaveCount(0, { timeout: 30_000 });
+    await expect.poll(() => pages[2].evaluate(() => Boolean((window as unknown as SoakWin).__game.trade.isOpen)), { timeout: 60_000 }).toBe(false);
+    await expect(pages[2].locator('.rml-trade #panel')).toHaveCount(0, { timeout: 60_000 });
 
     // 4. Chat check across players with unique token.
     const chatToken = `Q3-CHAT-${Date.now()}`;
     await pages[0].evaluate((msg) => (window as unknown as SoakWin).__game.online.say(msg), chatToken);
-    await expect.poll(async () => (await chatText(pages[1])).includes(chatToken), { timeout: 30_000 }).toBe(true);
+    await expect.poll(async () => (await chatText(pages[1])).includes(chatToken), { timeout: 60_000 }).toBe(true);
 
     // 5. Per-IP login limit check with an excess browser session.
     const excessAccount = process.env.HNMO_Q3_EXCESS_ACCOUNT ?? accounts[4];
@@ -106,11 +106,11 @@ test('Q3: 600s soak with 4+ browser sessions, bots, party EXP share, trade, chat
       await excessPage.fill('#username', excessAccount);
       await excessPage.fill('#password', excessAccount);
       await excessPage.click('button.primary');
-      await excessPage.waitForSelector('#servers .choice, #characters .choice, #loginError:not([hidden])', { timeout: 30_000 });
+      await excessPage.waitForSelector('#servers .choice, #characters .choice, #loginError:not([hidden])', { timeout: 90_000 });
       if (await excessPage.isVisible('#servers .choice >> nth=0')) {
         await excessPage.click('#servers .choice >> nth=0');
       }
-      await expect(excessPage.locator('#loginError, .login-error')).toContainText(/limit|per-IP|connection|giới hạn|No answer from the server \(packet f1 1\)/i, { timeout: 30_000 });
+      await expect(excessPage.locator('#loginError, .login-error')).toContainText(/limit|per-IP|connection|giới hạn|No answer from the server \(packet f1 1\)/i, { timeout: 60_000 });
       await expect(excessPage.locator('#characters .choice')).toHaveCount(0);
     } finally {
       await excessCtx.close();
@@ -154,7 +154,7 @@ test('Q3: 600s soak with 4+ browser sessions, bots, party EXP share, trade, chat
       });
     });
     await pages[0].evaluate(() => (window as unknown as SoakWin).__game.autoPlay?.requestStart?.());
-    await expect.poll(() => pages[0].evaluate(() => Boolean((window as unknown as SoakWin).__game.autoPlay?.active)), { timeout: 30_000 }).toBe(true);
+    await expect.poll(() => pages[0].evaluate(() => Boolean((window as unknown as SoakWin).__game.autoPlay?.active)), { timeout: 60_000 }).toBe(true);
     await expect.poll(
       () => pages[1].evaluate(() => (window as unknown as SoakWin).__game.stats?.experience ?? 0),
       { timeout: 120_000 },

@@ -202,6 +202,101 @@ public sealed class WebsiteSessionTests
         Assert.That(WebsiteSessions.IsSameOrigin(context), Is.False);
     }
 
+    /// <summary>Website session middleware binds desktop-ticket minting while leaving launcher redeem anonymous.</summary>
+    [Test]
+    public void DesktopTicketPathIsSessionProtectedAndRedeemIsExcluded()
+    {
+        Assert.That(WebsiteSessions.IsAccountPath("/portal/desktop-ticket"), Is.True);
+        Assert.That(WebsiteSessions.IsAccountPath("/portal/desktop-ticket/redeem"), Is.False);
+    }
+
+    /// <summary>Real bridge endpoints verify website cookie on desktop-ticket (S6/S9), strip spoofed identities, and enforce CSRF/redeem rules.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task RealPortalDesktopTicketCookieRoundTripAndGuardsAsync()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "hnmo-desktop-session-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        await File.WriteAllTextAsync(Path.Combine(folder, "key"), "operator-key");
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddRateLimiter(options => options.AddFixedWindowLimiter("per-visitor", limiter => { limiter.PermitLimit = 1000; limiter.Window = TimeSpan.FromMinutes(1); }));
+        await using var app = builder.Build();
+        var backend = new DesktopTicketBackend();
+        using var api = new HttpClient(backend);
+        app.UseRouting();
+        app.UseRateLimiter();
+        Portal.Map(app, new Portal(new PortalOptions { ApiBaseUrl = "http://api.test/", ApiKeyFile = "key" }, folder, api, NullLogger<Portal>.Instance));
+        try
+        {
+            await app.StartAsync();
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            using var cookies = new HttpClientHandler { CookieContainer = new CookieContainer() };
+            using var browser = new HttpClient(cookies) { BaseAddress = new Uri(address) };
+            browser.DefaultRequestHeaders.Add("X-HNMO-Session", "1");
+            browser.DefaultRequestHeaders.Add("Origin", address);
+
+            var signIn = await browser.PostAsJsonAsync("/portal/session", new { loginName = "ann", password = "secret" });
+            Assert.That(signIn.IsSuccessStatusCode, Is.True);
+
+            // Missing cookie + valid header/origin -> 401.
+            using var unauth = new HttpClient { BaseAddress = new Uri(address) };
+            unauth.DefaultRequestHeaders.Add("X-HNMO-Session", "1");
+            unauth.DefaultRequestHeaders.Add("Origin", address);
+            Assert.That((await unauth.PostAsJsonAsync("/portal/desktop-ticket", new { serverId = "srv-alpha", season = "s6" })).StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+            // Invalid cookie -> 401.
+            using var badCookieHandler = new HttpClientHandler { UseCookies = false };
+            using var badCookie = new HttpClient(badCookieHandler) { BaseAddress = new Uri(address) };
+            badCookie.DefaultRequestHeaders.Add("X-HNMO-Session", "1");
+            badCookie.DefaultRequestHeaders.Add("Origin", address);
+            badCookie.DefaultRequestHeaders.Add("Cookie", $"{WebsiteSessions.CookieName}={new string('f', 64)}");
+            Assert.That((await badCookie.PostAsJsonAsync("/portal/desktop-ticket", new { serverId = "srv-alpha", season = "s6" })).StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+            // Cross-origin with valid cookie + header -> 403.
+            browser.DefaultRequestHeaders.Remove("Origin");
+            browser.DefaultRequestHeaders.Add("Origin", "https://attacker.test");
+            Assert.That((await browser.PostAsJsonAsync("/portal/desktop-ticket", new { serverId = "srv-alpha", season = "s6" })).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            browser.DefaultRequestHeaders.Remove("Origin");
+            browser.DefaultRequestHeaders.Add("Origin", address);
+
+            // Cookie present without X-HNMO-Session and without credentials -> 400 (cookie auth never activates without opt-in header).
+            using var noMarker = new HttpClient(new HttpClientHandler { CookieContainer = cookies.CookieContainer }) { BaseAddress = new Uri(address) };
+            noMarker.DefaultRequestHeaders.Add("Origin", address);
+            Assert.That((await noMarker.PostAsJsonAsync("/portal/desktop-ticket", new { serverId = "srv-alpha", season = "s6" })).StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+
+            // Cookie + X-HNMO-Session + same-origin mints S6 & S9 tickets for cookie account even if body tries to spoof victim.
+            var s6Resp = await browser.PostAsJsonAsync("/portal/desktop-ticket", new { loginName = "victim", password = "wrong", serverId = "srv-alpha", season = "s6" });
+            Assert.That(s6Resp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            using var s6Doc = JsonDocument.Parse(await s6Resp.Content.ReadAsStringAsync());
+            var s6Ticket = s6Doc.RootElement.GetProperty("ticket").GetString()!;
+            Assert.That(s6Doc.RootElement.GetProperty("loginName").GetString(), Is.EqualTo("ann"));
+            Assert.That(s6Ticket, Is.Not.Empty);
+
+            var s9Resp = await browser.PostAsJsonAsync("/portal/desktop-ticket", new { loginName = "victim", password = "wrong", serverId = "srv-alpha", season = "s9" });
+            Assert.That(s9Resp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            using var s9Doc = JsonDocument.Parse(await s9Resp.Content.ReadAsStringAsync());
+            var s9Ticket = s9Doc.RootElement.GetProperty("ticket").GetString()!;
+            Assert.That(s9Doc.RootElement.GetProperty("loginName").GetString(), Is.EqualTo("ann"));
+            Assert.That(s9Ticket, Is.Not.EqualTo(s6Ticket));
+
+            // Launcher redeem (anonymous, no cookie, no X-HNMO-Session) enforces account/server/season and single-use.
+            using var launcher = new HttpClient { BaseAddress = new Uri(address) };
+            Assert.That((await launcher.PostAsJsonAsync("/portal/desktop-ticket/redeem", new { loginName = "bob", ticket = s6Ticket, serverId = "srv-alpha", season = "s6" })).StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That((await launcher.PostAsJsonAsync("/portal/desktop-ticket/redeem", new { loginName = "ann", ticket = s6Ticket, serverId = "srv-other", season = "s6" })).StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That((await launcher.PostAsJsonAsync("/portal/desktop-ticket/redeem", new { loginName = "ann", ticket = s6Ticket, serverId = "srv-alpha", season = "s9" })).StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That((await launcher.PostAsJsonAsync("/portal/desktop-ticket/redeem", new { loginName = "ann", ticket = s6Ticket, serverId = "srv-alpha", season = "s6" })).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await launcher.PostAsJsonAsync("/portal/desktop-ticket/redeem", new { loginName = "ann", ticket = s6Ticket, serverId = "srv-alpha", season = "s6" })).StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That((await launcher.PostAsJsonAsync("/portal/desktop-ticket/redeem", new { loginName = "ann", ticket = s9Ticket, serverId = "srv-alpha", season = "s9" })).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
+        finally
+        {
+            await app.StopAsync();
+            Directory.Delete(folder, true);
+        }
+    }
+
     private static DefaultHttpContext Context(string token, string body)
     {
         var context = new DefaultHttpContext(); context.Request.Path = "/portal/gift-codes/redeem"; context.Request.Headers["X-HNMO-Session"] = "1";
@@ -246,6 +341,74 @@ public sealed class WebsiteSessionTests
             this.LastLogin = doc.RootElement.GetProperty("loginName").GetString(); this.LastPassword = doc.RootElement.GetProperty("password").GetString();
             return new HttpResponseMessage(!rejectDelayed && this.Valid && this.LastLogin == "ann" && this.LastPassword == "secret" ? HttpStatusCode.OK : HttpStatusCode.Unauthorized)
             { Content = JsonContent.Create(new { loginName = "ann", page = 0 }) };
+        }
+    }
+
+    private sealed class DesktopTicketBackend : HttpMessageHandler
+    {
+        private readonly Dictionary<string, (string LoginName, string ServerId, string Season, bool Used)> _tickets = new(StringComparer.Ordinal);
+        private int _counter;
+
+        /// <inheritdoc/>
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            using var doc = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+            var root = doc.RootElement;
+            string Field(string key) => root.TryGetProperty(key, out var prop) && prop.ValueKind == JsonValueKind.String ? prop.GetString() ?? string.Empty : string.Empty;
+            var path = request.RequestUri!.AbsolutePath;
+            if (path is "/api/website/account/overview" or "/api/website/login-ticket")
+            {
+                var ok = Field("loginName") == "ann" && Field("password") == "secret";
+                return new HttpResponseMessage(ok ? HttpStatusCode.OK : HttpStatusCode.Unauthorized)
+                {
+                    Content = JsonContent.Create(ok ? new { loginName = "ann", page = 0, ticket = "web-1" } : (object)new { error = "login" }),
+                };
+            }
+
+            if (path == "/api/website/login-ticket/desktop")
+            {
+                var loginName = Field("loginName");
+                var serverId = Field("serverId");
+                var season = Field("season");
+                var ticket = $"dt-{++this._counter}";
+                this._tickets[ticket] = (loginName, serverId, season, false);
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new { loginName, serverId, season, ticket, expiresInSeconds = 60 }),
+                };
+            }
+
+            if (path == "/api/website/login-ticket/desktop/redeem")
+            {
+                var ticket = Field("ticket");
+                if (!this._tickets.TryGetValue(ticket, out var entry) || entry.Used)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = JsonContent.Create(new { error = "invalid_or_reused" }) };
+                }
+
+                if (Field("loginName") != entry.LoginName)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = JsonContent.Create(new { error = "wrong_account" }) };
+                }
+
+                if (Field("serverId") != entry.ServerId)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = JsonContent.Create(new { error = "wrong_server" }) };
+                }
+
+                if (Field("season") != entry.Season)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = JsonContent.Create(new { error = "wrong_season" }) };
+                }
+
+                this._tickets[ticket] = entry with { Used = true };
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new { ok = true, entry.LoginName, entry.ServerId, entry.Season, gameTicket = "game-1" }),
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
         }
     }
 }
