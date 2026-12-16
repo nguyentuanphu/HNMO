@@ -274,16 +274,15 @@ namespace UI::RmlBridge
 
     std::string GetThemeDisplayName(const std::string& themeName)
     {
-        const std::string iniPath = "Data/Interface/RmlUi/themes/" + ToLower(themeName) + "/theme.ini";
-        wchar_t buffer[128] = {};
-        GetPrivateProfileStringW(L"Meta", L"DisplayName", L"", buffer, static_cast<DWORD>(std::size(buffer)),
-            WidenAscii(iniPath).c_str());
-        std::string displayName = NarrowAscii(buffer);
-        if (!displayName.empty())
-            return displayName;
+        const auto themeDir = std::filesystem::path("Data/Interface/RmlUi/themes") / ToLower(themeName);
+        if (const auto configured = ThemeInheritance::ReadSetting(themeDir, "Meta", "DisplayName");
+            configured && !configured->empty())
+        {
+            return *configured;
+        }
 
         // No theme.ini/[Meta]/DisplayName -- fall back to the folder name, capitalized.
-        displayName = themeName;
+        std::string displayName = themeName;
         if (!displayName.empty())
             displayName[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(displayName[0])));
         return displayName;
@@ -314,23 +313,26 @@ namespace UI::RmlBridge
     }
     } // namespace
 
-    namespace
-    {
     std::optional<std::string> ReadThemedMarkup(const std::string& sourceUrl, const char* documentPath)
     {
-        std::ifstream file(Core::Text::PathFromUtf8(ResolveThemeResource(sourceUrl)), std::ios::binary);
-        if (!file)
-            file.open(Core::Text::PathFromUtf8(documentPath), std::ios::binary);
-        if (!file)
+        std::vector<std::uint8_t> bytes;
+        const std::string resolved = ResolveThemeResource(sourceUrl);
+        bool loaded = !resolved.empty()
+            && Data::SeasonData::ReadPakOrDiskBytes(Core::Text::PathFromUtf8(resolved).wstring(), bytes);
+        if (!loaded && documentPath != nullptr && documentPath[0] != '\0')
+        {
+            loaded = Data::SeasonData::ReadPakOrDiskBytes(Core::Text::PathFromUtf8(documentPath).wstring(), bytes);
+        }
+        if (!loaded)
         {
             g_ErrorReport.Write(L"> [RmlTheme] Failed to open '%hs' or '%hs'.\r\n", sourceUrl.c_str(), documentPath);
             return std::nullopt;
         }
-        std::ostringstream buffer;
-        buffer << file.rdbuf();
-        return buffer.str();
+        return std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size());
     }
 
+    namespace
+    {
     void ApplyModelName(std::string& markup, const std::string& placeholder, const std::string& modelName)
     {
         if (placeholder.empty())

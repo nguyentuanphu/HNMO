@@ -3,8 +3,10 @@
 #include "Scenes/SeasonNineSceneState.h"
 
 #include "Core/Platform/PathResolve.h"
+#include "Core/Text/Utf8Path.h"
 #include "Core/Utilities/Log/MuLogger.h"
 #include "Data/GameConfig/GameConfig.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "World/MapInfra/MapManager.h"
 
@@ -33,14 +35,9 @@ bool s_characterSeasonNine = false;
 std::optional<S9::ScenePose> ReadPose(int folder)
 {
     const std::string path = "Data_S9/World" + std::to_string(folder) + "/Camera_Angle_Position.bmd";
-#ifdef _WIN32
-    std::ifstream input(path, std::ios::binary);
-#else
-    std::ifstream input(MuResolvePath(path.c_str()), std::ios::binary);
-#endif
-    if (!input)
+    std::vector<std::uint8_t> bytes;
+    if (!Data::SeasonData::ReadPakOrDiskBytes(Core::Text::PathFromUtf8(path).wstring(), bytes))
         return std::nullopt;
-    const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
     return S9::ReadCameraFile(bytes);
 }
 

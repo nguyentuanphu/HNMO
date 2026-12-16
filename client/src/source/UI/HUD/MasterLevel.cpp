@@ -288,18 +288,29 @@ void mu::ui::window::CMasterLevel::OpenMasterSkillTooltip(const wchar_t* path)
 
 int mu::ui::window::CMasterLevel::OpenMasterSkillTreeExtra(const wchar_t* path)
 {
-    Core::Utilities::FileHandle fp(_wfopen(path, L"rt"));
-    if (!fp)
+    std::vector<std::uint8_t> bytes;
+    if (!path || !Data::SeasonData::ReadPakOrDiskBytes(path, bytes))
     {
         // The file is optional: only the Season 6.3 data has it.
         return 0;
     }
 
     int added = 0;
-    char line[256];
-    while (fgets(line, sizeof(line), fp.get()) != nullptr)
+    std::size_t lineStart = 0;
+    while (lineStart < bytes.size())
     {
-        if (line[0] == '#' || line[0] == '\n' || line[0] == '\r')
+        std::size_t lineEnd = lineStart;
+        while (lineEnd < bytes.size() && bytes[lineEnd] != '\n' && bytes[lineEnd] != '\r')
+        {
+            ++lineEnd;
+        }
+        const std::string lineStr(reinterpret_cast<const char*>(bytes.data() + lineStart), lineEnd - lineStart);
+        lineStart = lineEnd;
+        while (lineStart < bytes.size() && (bytes[lineStart] == '\n' || bytes[lineStart] == '\r'))
+        {
+            ++lineStart;
+        }
+        if (lineStr.empty() || lineStr[0] == '#')
         {
             continue;
         }
@@ -308,7 +319,7 @@ int mu::ui::window::CMasterLevel::OpenMasterSkillTreeExtra(const wchar_t* path)
         // only in the MSVC CRT, so this parses the same way on every platform.
         int fields[8] = {};
         int parsed = 0;
-        for (const char* cursor = line; parsed < 8; ++parsed)
+        for (const char* cursor = lineStr.c_str(); parsed < 8; ++parsed)
         {
             char* end = nullptr;
             const long value = std::strtol(cursor, &end, 10);

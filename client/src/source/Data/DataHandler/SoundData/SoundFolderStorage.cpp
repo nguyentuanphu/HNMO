@@ -3,6 +3,7 @@
 #include "SoundFolderStorage.h"
 
 #include "Data/DataHandler/TextFile.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 
 #include <optional>
 #include <string>
@@ -19,7 +20,8 @@ SoundFoldersLoadResult LoadSoundFoldersFile(const std::filesystem::path& file)
 {
     SoundFoldersLoadResult result;
     std::error_code error;
-    if (!std::filesystem::exists(file, error))
+    const bool inPak = Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(file.wstring());
+    if (!inPak && !std::filesystem::exists(file, error))
     {
         return result;
     }

@@ -106,10 +106,13 @@ void SetSeasonRootFolder(const std::filesystem::path& folder);
 // Loads and verifies Data/hnmo.pak (if present) using the embedded Ed25519 public key.
 // Returns true when no pak is present (loose files mode) or when pak verification succeeds.
 // Returns false with a user-facing message (including "Repair files") if pak verification fails.
+class HnmoPak;
 [[nodiscard]] bool InitializePak(std::string& errorOut, const std::filesystem::path& dataDir = L"Data");
+void SetPakForTests(HnmoPak pak);
 void ResetPakForTests();
 [[nodiscard]] bool IsPakActive();
 [[nodiscard]] bool PakContains(std::wstring_view path);
+[[nodiscard]] bool PakDirectoryExists(const std::filesystem::path& directory);
 [[nodiscard]] bool ReadPakOrDiskBytes(
     std::wstring_view path,
     std::vector<uint8_t>& outBytes,

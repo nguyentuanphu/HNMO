@@ -351,6 +351,7 @@ mu_add_test(
 target_compile_definitions(theme_file_interface_tests PRIVATE
     MU_FONT_DIR="${CMAKE_SOURCE_DIR}/src/bin/fonts"
     MU_RMLUI_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data/Interface/RmlUi"
+    MU_CLIENT_SOURCE_DIR="${CMAKE_SOURCE_DIR}/src/source"
 )
 
 mu_add_test(

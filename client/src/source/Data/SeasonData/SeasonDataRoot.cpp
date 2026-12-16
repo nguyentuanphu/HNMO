@@ -378,6 +378,12 @@ bool InitializePak(std::string& errorOut, const std::filesystem::path& dataDir)
     return true;
 }
 
+void SetPakForTests(HnmoPak pak)
+{
+    std::lock_guard<std::mutex> lock(s_pakMutex);
+    s_pak = std::make_shared<HnmoPak>(std::move(pak));
+}
+
 void ResetPakForTests()
 {
     std::lock_guard<std::mutex> lock(s_pakMutex);
@@ -403,6 +409,22 @@ bool PakContains(std::wstring_view path)
         return false;
     }
     return pak->Contains(seasonNine, key);
+}
+
+bool PakDirectoryExists(const std::filesystem::path& directory)
+{
+    const auto pak = CurrentPak();
+    if (!pak)
+    {
+        return false;
+    }
+    bool seasonNine = false;
+    std::string prefix;
+    if (!TryExtractPakKey(directory.wstring(), seasonNine, prefix) || seasonNine)
+    {
+        return false;
+    }
+    return pak->DirectoryExists(prefix);
 }
 
 std::vector<std::string> ListPakFiles(const std::filesystem::path& directory, std::string_view extension)

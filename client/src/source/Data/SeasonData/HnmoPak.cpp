@@ -322,6 +322,28 @@ bool HnmoPak::HasLayer1(std::string_view path) const
     return m_layer1.find(NormalizeKey(path)) != m_layer1.end();
 }
 
+bool HnmoPak::DirectoryExists(std::string_view directoryPrefix) const
+{
+    std::string prefix = NormalizeKey(directoryPrefix);
+    while (!prefix.empty() && prefix.back() == '/')
+    {
+        prefix.pop_back();
+    }
+    if (prefix.empty())
+    {
+        return !m_layer0.empty();
+    }
+    for (const auto& [key, entry] : m_layer0)
+    {
+        (void)entry;
+        if (key.size() > prefix.size() + 1 && key.compare(0, prefix.size(), prefix) == 0 && key[prefix.size()] == '/')
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 std::vector<std::string> HnmoPak::ListFilesInDirectory(std::string_view directoryPrefix, std::string_view extension) const
 {
     std::string prefix = NormalizeKey(directoryPrefix);
@@ -401,6 +423,19 @@ HnmoPak HnmoPak::CreateFromLayer0KeysForTests(const std::vector<std::string>& ke
     return pak;
 }
 
+HnmoPak HnmoPak::CreateFromEntriesForTests(const std::vector<std::pair<std::string, std::string>>& entries)
+{
+    HnmoPak pak;
+    for (const auto& [rawPath, content] : entries)
+    {
+        std::string key = NormalizeKey(rawPath);
+        std::vector<uint8_t> bytes(content.begin(), content.end());
+        pak.m_layer0.emplace(key, PakEntry{});
+        pak.m_testContents.emplace(std::move(key), std::move(bytes));
+    }
+    return pak;
+}
+
 bool HnmoPak::ReadEntry(
     bool seasonNine,
     std::string_view path,
@@ -408,6 +443,14 @@ bool HnmoPak::ReadEntry(
     std::string& errorOut) const
 {
     const auto key = NormalizeKey(path);
+    if (!seasonNine)
+    {
+        if (auto testIt = m_testContents.find(key); testIt != m_testContents.end())
+        {
+            outBytes = testIt->second;
+            return true;
+        }
+    }
     const PakEntry* entry = nullptr;
     if (seasonNine)
     {

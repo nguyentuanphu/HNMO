@@ -136,7 +136,9 @@ void ThemeInheritance::Build(std::filesystem::path directory)
     {
         const std::string name = Lower(directory.filename().string());
         std::error_code error;
-        if (!IsValidName(name) || !std::filesystem::is_directory(directory, error))
+        const bool onDisk = std::filesystem::is_directory(directory, error);
+        const bool inPak = Data::SeasonData::IsPakActive() && Data::SeasonData::PakDirectoryExists(directory);
+        if (!IsValidName(name) || (!onDisk && !inPak))
         {
             m_Error = "Invalid or missing theme: " + directory.generic_string();
             return;
