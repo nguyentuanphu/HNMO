@@ -4,6 +4,7 @@
 
 namespace HNMO.ClientLauncher;
 
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
@@ -45,6 +46,13 @@ public static class ClientHostUpdater
 {
     public const string VersionFileName = "client-version.txt";
 
+    /// <summary>
+    /// Fallback version file shipped alongside the launcher executable in clean client packages.
+    /// </summary>
+    public const string FallbackVersionFileName = "version.txt";
+
+    private const string UnknownVersion = "0.0.0";
+
     public static bool IsSafeRelativePath(string? relativePath)
     {
         if (string.IsNullOrWhiteSpace(relativePath) || relativePath.Length > 260)
@@ -76,23 +84,73 @@ public static class ClientHostUpdater
         return string.Compare(a?.Trim() ?? string.Empty, b?.Trim() ?? string.Empty, StringComparison.OrdinalIgnoreCase);
     }
 
-    public static string ReadLocalVersion(string clientDir)
+    /// <summary>
+    /// Reads the installed client version from <see cref="VersionFileName"/>, falling back to
+    /// <see cref="FallbackVersionFileName"/> only when the primary file is missing.
+    /// </summary>
+    /// <param name="clientDir">The client installation directory.</param>
+    /// <returns>The trimmed version string, or <c>"0.0.0"</c> when missing, empty, or unreadable.</returns>
+    public static string ReadLocalVersion(string clientDir) => ReadLocalVersion(clientDir, log: null);
+
+    /// <summary>
+    /// Reads the installed client version from <see cref="VersionFileName"/>, falling back to
+    /// <see cref="FallbackVersionFileName"/> only when the primary file is missing, and logs warnings
+    /// via <see cref="Trace"/> and <paramref name="log"/>.
+    /// </summary>
+    /// <param name="clientDir">The client installation directory.</param>
+    /// <param name="log">Optional sink receiving warning messages for unreadable files or version mismatches.</param>
+    /// <returns>The trimmed version string, or <c>"0.0.0"</c> when missing, empty, or unreadable.</returns>
+    public static string ReadLocalVersion(string clientDir, Action<string>? log)
     {
-        var path = Path.Combine(clientDir, VersionFileName);
-        if (!File.Exists(path))
+        if (string.IsNullOrWhiteSpace(clientDir))
         {
-            return "0.0.0";
+            return UnknownVersion;
         }
 
-        try
+        var primaryPath = Path.Combine(clientDir, VersionFileName);
+        var fallbackPath = Path.Combine(clientDir, FallbackVersionFileName);
+
+        if (!File.Exists(primaryPath))
         {
-            var v = File.ReadAllText(path).Trim();
-            return v.Length > 0 ? v : "0.0.0";
+            var fallback = TryReadVersionFile(fallbackPath, out var fallbackError);
+            if (fallbackError is not null)
+            {
+                Warn(log, $"Failed to read '{fallbackPath}': {fallbackError}");
+                return UnknownVersion;
+            }
+
+            return fallback ?? UnknownVersion;
         }
-        catch
+
+        var primary = TryReadVersionFile(primaryPath, out var primaryError);
+        if (primaryError is not null)
         {
-            return "0.0.0";
+            Warn(log, $"Failed to read '{primaryPath}': {primaryError}");
+            return UnknownVersion;
         }
+
+        if (primary is null)
+        {
+            Warn(log, $"Primary version file '{primaryPath}' is empty.");
+            return UnknownVersion;
+        }
+
+        if (File.Exists(fallbackPath))
+        {
+            var fallback = TryReadVersionFile(fallbackPath, out var fallbackReadError);
+            if (fallbackReadError is not null)
+            {
+                Warn(log, $"Failed to read '{fallbackPath}' while comparing with '{primaryPath}': {fallbackReadError}");
+            }
+            else if (fallback is not null && !string.Equals(primary, fallback, StringComparison.OrdinalIgnoreCase))
+            {
+                Warn(
+                    log,
+                    $"Version mismatch in '{clientDir}': {VersionFileName}='{primary}' disagrees with {FallbackVersionFileName}='{fallback}'; using {VersionFileName}.");
+            }
+        }
+
+        return primary;
     }
 
     public static ClientUpdatePlan PlanUpdate(ClientUpdateManifest manifest, string clientDir, string? localVersion = null)
@@ -182,5 +240,32 @@ public static class ClientHostUpdater
     {
         using var stream = File.OpenRead(filePath);
         return Convert.ToHexString(SHA256.HashData(stream));
+    }
+
+    private static string? TryReadVersionFile(string path, out string? error)
+    {
+        if (!File.Exists(path))
+        {
+            error = null;
+            return null;
+        }
+
+        try
+        {
+            var value = File.ReadAllText(path).Trim();
+            error = null;
+            return value.Length > 0 ? value : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            error = ex.Message;
+            return null;
+        }
+    }
+
+    private static void Warn(Action<string>? log, string message)
+    {
+        Trace.TraceWarning(message);
+        log?.Invoke(message);
     }
 }
