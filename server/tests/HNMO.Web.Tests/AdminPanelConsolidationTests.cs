@@ -105,6 +105,7 @@ public sealed class AdminPanelConsolidationTests
 
         page.WaitForElement("#autoplay-mu-helper input[type=number]", LoadTimeout);
         Assert.That(page.FindAll("#uap-admin-settings"), Has.Count.EqualTo(1));
+        Assert.That(page.FindAll("#autoplay-default-off-note"), Has.Count.EqualTo(1));
         Assert.That(page.FindAll("#autoplay-mu-helper"), Has.Count.EqualTo(1));
         Assert.That(page.FindAll("#autoplay-offlevel"), Has.Count.EqualTo(1));
         Assert.That(page.Find("#autoplay-offlevel-state").TextContent.Trim(), Is.EqualTo("Off now"));
@@ -112,6 +113,10 @@ public sealed class AdminPanelConsolidationTests
         Assert.That(page.Find("#autoplay-link-delegated-reset").GetAttribute("href"), Is.EqualTo("resets-relife#resets-delegated"));
         Assert.That(page.Find("#autoplay-link-missions-half").GetAttribute("href"), Is.EqualTo("missions-rewards#online-half"));
         Assert.That(page.Find("#autoplay-link-goblin-points").GetAttribute("href"), Is.EqualTo("coins-currencies#coins-goblin-points"));
+
+        page.Find("#uap-preset-off").Click();
+        Assert.That(page.Find("#uap-enabled").HasAttribute("checked"), Is.False);
+        page.Find("#uap-admin-save").Click();
 
         page.Find("#autoplay-offlevel-active").Change(true);
         page.Find("#autoplay-offlevel-save").Click();

@@ -134,5 +134,71 @@ else
                 </p>
             </div></div>
         </section>
+
+        <section class="col-12" id="profile-phone-reach" aria-labelledby="profile-phone-reach-title">
+            <div class="card"><div class="card-body">
+                <h2 class="h5" id="profile-phone-reach-title">@L("Play on Phone, QR Code & Public Directory", "Chơi trên Điện thoại, Mã QR & Danh bạ Công khai")</h2>
+                <p class="text-muted small mb-3">
+                    @L("Share the link or scan the QR code below on a phone browser on the same Wi-Fi/LAN or via an HTTPS tunnel URL.", "Chia sẻ đường dẫn hoặc quét mã QR bên dưới bằng trình duyệt điện thoại trên cùng mạng Wi-Fi/LAN hoặc qua URL tunnel HTTPS.")
+                </p>
+
+                <div class="row g-3 align-items-start">
+                    <div class="col-12 col-md-auto">
+                        @if (!string.IsNullOrEmpty(this._phoneQrSvg))
+                        {
+                            <div class="border rounded p-2 bg-white d-inline-block" id="profile-phone-qr" aria-label="@L("Phone play QR code", "Mã QR chơi trên điện thoại")">
+                                @((MarkupString)this._phoneQrSvg)
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="border rounded p-3 text-muted small" id="profile-phone-qr-empty">
+                                @L("Set a Public address or Tunnel URL to generate a QR code.", "Nhập Địa chỉ công khai hoặc Tunnel URL để tạo mã QR.")
+                            </div>
+                        }
+                    </div>
+                    <div class="col-12 col-md">
+                        <div class="mb-2">
+                            <label class="form-label" for="profile-phone-url">@L("Phone / browser play URL", "Đường dẫn chơi trên điện thoại / trình duyệt")</label>
+                            <div class="input-group input-group-sm">
+                                <input id="profile-phone-url" class="form-control font-monospace" readonly value="@this.EffectivePhonePlayUrl" />
+                                @if (!string.IsNullOrEmpty(this.EffectivePhonePlayUrl))
+                                {
+                                    <a class="btn btn-outline-primary" id="profile-phone-open" href="@this.EffectivePhonePlayUrl" target="_blank" rel="noopener noreferrer">@L("Open", "Mở")</a>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="row g-2 mb-2">
+                            <div class="col-md-7">
+                                <label class="form-label" for="profile-tunnel-url">@L("Tunnel / custom public URL (optional, HTTP/HTTPS)", "URL Tunnel / công khai tùy chỉnh (tùy chọn, HTTP/HTTPS)")</label>
+                                <input id="profile-tunnel-url" class="form-control form-control-sm" type="url" maxlength="200" placeholder="https://play.example.com" @bind="this._tunnelUrl" @bind:event="oninput" />
+                                <div class="form-text">@L("Overrides the LAN IP/port link above when players connect through a reverse proxy or HTTPS tunnel.", "Ghi đè liên kết IP/cổng LAN ở trên khi người chơi vào qua reverse proxy hoặc HTTPS tunnel.")</div>
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label" for="profile-directory-label">@L("Public directory region / tag (optional)", "Khu vực / nhãn Danh bạ (tùy chọn)")</label>
+                                <input id="profile-directory-label" class="form-control form-control-sm" maxlength="40" placeholder="VN / SEA / EU" @bind="this._directoryLabel" @bind:event="oninput" />
+                            </div>
+                        </div>
+
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" id="profile-directory-opt-in" @bind="this._directoryOptIn" />
+                            <label class="form-check-label" for="profile-directory-opt-in">
+                                @L("Opt in to list this server in HNMO Public Directory (off by default)", "Tự nguyện hiển thị server trong Danh bạ Công khai HNMO (mặc định tắt)")
+                            </label>
+                        </div>
+
+                        @if (!string.IsNullOrEmpty(this._phoneReachError))
+                        {
+                            <p class="text-danger small mb-2" id="profile-phone-error">@this._phoneReachError</p>
+                        }
+
+                        <button type="button" class="btn btn-sm btn-primary" id="profile-phone-save" disabled="@this._saving" @onclick="this.SavePhoneReachAsync" title="@L("Save phone-reach, tunnel URL, and directory opt-in settings", "Lưu cài đặt truy cập điện thoại, URL tunnel và danh bạ công khai")">
+                            @L("Save phone-reach settings", "Lưu cài đặt điện thoại")
+                        </button>
+                    </div>
+                </div>
+            </div></div>
+        </section>
     </div>
 }

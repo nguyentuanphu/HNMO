@@ -243,4 +243,51 @@ public sealed class HostProfilePageTests
         Assert.That(page.Find("#profile-public-address").TextContent, Is.EqualTo("play.example.com"));
         Assert.That(page.Find("#profile-game-address").TextContent, Is.EqualTo("public"));
     }
+
+    /// <summary>Phone-reach renders QR code + play URL and validates/persists tunnel and directory opt-in settings.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task PhoneReachGeneratesQrCodeAndPersistsTunnelAndDirectoryOptInAsync()
+    {
+        var stateFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-host-phone-{Guid.NewGuid():N}.json");
+        HostProfile.StateFilePathForTests = () => stateFile;
+        try
+        {
+            var page = this._context.Render<HostProfile>();
+            page.WaitForState(() => page.FindAll("#profile-phone-reach").Count == 1, Timeout);
+
+            Assert.That(page.Find("#profile-phone-url").GetAttribute("value"), Does.StartWith("http://play.example.com"));
+            Assert.That(page.Find("#profile-phone-qr").InnerHtml, Does.Contain("<svg"));
+
+            page.Find("#profile-tunnel-url").Input("ftp://bad.example.com");
+            await page.Find("#profile-phone-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+            Assert.That(page.FindAll("#profile-phone-error"), Has.Count.EqualTo(1));
+
+            page.Find("#profile-tunnel-url").Input("https://tunnel.example.com/mu");
+            page.Find("#profile-directory-label").Input("SEA");
+            page.Find("#profile-directory-opt-in").Change(true);
+            await page.Find("#profile-phone-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+
+            page.WaitForState(() => page.FindAll("#profile-phone-error").Count == 0
+                && page.Find("#profile-phone-url").GetAttribute("value") == "https://tunnel.example.com/mu", Timeout);
+            Assert.That(page.Find("#profile-phone-qr").InnerHtml, Does.Contain("<svg"));
+
+            var savedJson = await System.IO.File.ReadAllTextAsync(stateFile).ConfigureAwait(false);
+            Assert.That(savedJson, Does.Contain("https://tunnel.example.com/mu"));
+            Assert.That(savedJson, Does.Contain("PublicDirectoryOptIn"));
+        }
+        finally
+        {
+            HostProfile.StateFilePathForTests = null;
+            if (System.IO.File.Exists(stateFile))
+            {
+                System.IO.File.Delete(stateFile);
+            }
+
+            if (System.IO.File.Exists(stateFile + ".bak"))
+            {
+                System.IO.File.Delete(stateFile + ".bak");
+            }
+        }
+    }
 }

@@ -106,6 +106,15 @@ public partial class AutoPlay : ComponentBase
 
     private void ApplyAllHigherVip() => this.SetAllModes(UltimateFeatureMode.HigherVip);
 
+    private void ApplyAllOff()
+    {
+        this.SetAllModes(UltimateFeatureMode.Off);
+        if (this._configuration is not null)
+        {
+            this._configuration.Enabled = false;
+        }
+    }
+
     private void SetAllModes(UltimateFeatureMode mode)
     {
         if (this._configuration is null)

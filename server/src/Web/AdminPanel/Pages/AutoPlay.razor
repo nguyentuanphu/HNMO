@@ -12,6 +12,10 @@
 <h1>@L("Autoplay & MU Helper", "Autoplay & Tự đánh")</h1>
 <PageHelp Text="@L("One place for all player autoplay controls: Ultimate Autoplay (Alt+Z Free/VIP/Higher VIP policy), Classic MU Helper (Z level caps and Zen cost tiers), /offlevel offline leveling, and quick links to delegated auto-reset, online coin weighting, and Goblin Points during offline leveling.", "Một nơi tập trung mọi cài đặt tự đánh: Autoplay Toàn Diện (Alt+Z phân quyền Miễn phí/VIP/VIP Cao cấp), MU Helper cổ điển (Z giới hạn cấp và chi phí Zen), treo máy /offlevel và liên kết nhanh tới ủy thác reset, tỉ lệ coin online và Goblin Point khi treo máy.")" />
 
+<div class="alert alert-info py-2 mb-3" id="autoplay-default-off-note" role="status">
+    @L("Unified 1-page Autoplay control: player helpers (Classic MU Helper Z and /offlevel) start OFF by default per character. Use the presets below (or Turn All Off) to set who may unlock Ultimate Autoplay (Alt+Z).", "Điều khiển Autoplay tập trung 1 trang: công cụ tự đánh của nhân vật (MU Helper phím Z và /offlevel) mặc định TẮT cho tới khi người chơi bật. Dùng các mẫu nhanh bên dưới (hoặc Tắt tất cả) để phân quyền Autoplay Toàn Diện (Alt+Z).")
+</div>
+
 @if (this._isLoading || this._configuration is not { } cfg)
 {
     <p>@L("Loading...", "Đang tải...")</p>
@@ -28,6 +32,7 @@ else
                 <button type="button" class="btn btn-outline-primary" id="uap-preset-split" title="@L("Standard/sparkles free, Extras for VIP 1+, Ultimate for Higher VIP 2+", "Cơ bản/vệt sáng miễn phí, Extras cho VIP 1+, Ultimate cho VIP 2+")" @onclick="this.ApplyRecommendedSplit">@L("Recommended 3-Tier Split", "Phân quyền 3 cấp đề xuất")</button>
                 <button type="button" class="btn btn-outline-success" id="uap-preset-free" title="@L("Every function free for every player", "Mọi tính năng miễn phí cho mọi người chơi")" @onclick="this.ApplyAllFree">@L("All Free", "Tất cả Miễn phí")</button>
                 <button type="button" class="btn btn-outline-warning" id="uap-preset-vip" title="@L("Every function for Higher VIP players only", "Mọi tính năng chỉ cho VIP Cao cấp")" @onclick="this.ApplyAllHigherVip">@L("All Higher VIP", "Tất cả VIP Cao cấp")</button>
+                <button type="button" class="btn btn-outline-secondary" id="uap-preset-off" title="@L("Disable Ultimate Autoplay and switch every feature Off (safe default)", "Tắt Autoplay Toàn Diện và tắt toàn bộ các mục (mặc định an toàn)")" @onclick="this.ApplyAllOff">@L("Turn All Off", "Tắt Tất Cả")</button>
             </div>
         </div>
         <div class="card-body">
