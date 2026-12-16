@@ -6,16 +6,22 @@ namespace HNMO.Web.AdminPanel.Services;
 
 using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.CashShop;
+using HNMO.GameLogic.Crywolf;
+using HNMO.GameLogic.Discord;
+using HNMO.GameLogic.MiniGames.Doppelganger;
+using HNMO.GameLogic.MiniGames.ImperialGuardian;
 using HNMO.GameLogic.MuHelper;
 using HNMO.GameLogic.PlayerShopCurrencies;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.AccountSafety;
+using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.AntiCheat;
 using HNMO.GameLogic.PlugIns.Arena;
 using HNMO.GameLogic.PlugIns.BannedWords;
 using HNMO.GameLogic.PlugIns.BufferNpc;
 using HNMO.GameLogic.PlugIns.BugReports;
 using HNMO.GameLogic.PlugIns.CatchupCap;
+using HNMO.GameLogic.PlugIns.Chat;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.CombiningLeftovers;
 using HNMO.GameLogic.PlugIns.Community;
@@ -30,10 +36,13 @@ using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.GameLogic.PlugIns.Guilds;
 using HNMO.GameLogic.PlugIns.ItemMarket;
+using HNMO.GameLogic.PlugIns.ItemRegistration;
+using HNMO.GameLogic.PlugIns.ItemStacks;
 using HNMO.GameLogic.PlugIns.JewelBank;
 using HNMO.GameLogic.PlugIns.LuckyNumber;
 using HNMO.GameLogic.PlugIns.Marriage;
 using HNMO.GameLogic.PlugIns.Missions;
+using HNMO.GameLogic.PlugIns.MossMerchant;
 using HNMO.GameLogic.PlugIns.MountChain;
 using HNMO.GameLogic.PlugIns.News;
 using HNMO.GameLogic.PlugIns.OfflineTrade;
@@ -54,6 +63,7 @@ using HNMO.GameLogic.PlugIns.TopUpMilestones;
 using HNMO.GameLogic.PlugIns.UltimateAutoPlay;
 using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.GameLogic.PlugIns.WorldBosses;
+using HNMO.GameLogic.Raklion;
 using HNMO.GameLogic.Resets;
 
 /// <summary>
@@ -81,8 +91,10 @@ public static class PlugInPages
 
         // Dedicated custom AdminPanel pages
         [typeof(AccountSafetyPlugIn).GUID] = "account-safety",
+        [typeof(ActivityLogPlugIn).GUID] = "activity-log",
         [typeof(AntiCheatPlugIn).GUID] = "anti-cheat",
         [typeof(ArenaPlugIn).GUID] = "arena",
+        [typeof(ArenaShopPlugIn).GUID] = "arena",
         [typeof(BankTopUpPlugIn).GUID] = "bank-topups",
         [typeof(BannedWordsPlugIn).GUID] = "banned-words",
         [typeof(BonusEventsPlugIn).GUID] = "gameplay-rules",
@@ -91,10 +103,15 @@ public static class PlugInPages
         [typeof(CashShopFeaturePlugIn).GUID] = "cash-shop-catalog",
         [typeof(CatchupCapPlugIn).GUID] = "catchup",
         [typeof(ChaosRatesPlugIn).GUID] = "vault-chaos-rewards",
+        [typeof(ChatSpamGuardPlugIn).GUID] = "banned-words",
+        [typeof(ClearInventoryChatCommandPlugIn).GUID] = "chat-commands",
         [typeof(CombatLimitsPlugIn).GUID] = "gameplay-rules",
         [typeof(CombiningLeftoversPlugIn).GUID] = "leftovers",
         [typeof(CommunityPlugIn).GUID] = "community",
+        [typeof(CrywolfPlugIn).GUID] = "s6-events",
         [typeof(CustomRanksPlugIn).GUID] = "custom-ranks",
+        [typeof(DiscordIntegrationFeaturePlugIn).GUID] = "discord",
+        [typeof(DoppelgangerFeaturePlugIn).GUID] = "timetable",
         [typeof(DuplicateItemsPlugIn).GUID] = "duplicate-items",
         [typeof(EconomyDashboardPlugIn).GUID] = "economy-dashboard",
         [typeof(EscrowContractsPlugIn).GUID] = "escrow-contracts",
@@ -103,24 +120,37 @@ public static class PlugInPages
         [typeof(GameEventPublisherPlugIn).GUID] = "discord",
         [typeof(GameNamePlugIn).GUID] = "host-profile",
         [typeof(GiftCodesPlugIn).GUID] = "gift-codes",
+        [typeof(GuildLimitsPlugIn).GUID] = "gameplay-rules",
         [typeof(GuildsPlugIn).GUID] = "guilds-levels-ladder",
         [typeof(HnmoStateRetentionPlugIn).GUID] = "state-retention",
+        [typeof(ImperialGuardianFeaturePlugIn).GUID] = "timetable",
+        [typeof(ItemRegistrationFeaturePlugIn).GUID] = "item-definitions",
+        [typeof(ItemStackPlugIn).GUID] = "item-definitions",
         [typeof(JewelBankPlugIn).GUID] = "jewel-bank",
+        [typeof(KundunHealthRefillPlugIn).GUID] = "world-bosses-rankings",
         [typeof(LuckyNumberPlugIn).GUID] = "lucky-number",
         [typeof(MapRulesPlugIn).GUID] = "gameplay-rules",
         [typeof(MarketPlugIn).GUID] = "market",
         [typeof(MarriagePlugIn).GUID] = "marriage",
         [typeof(MissionsPlugIn).GUID] = "missions-rewards",
         [typeof(MonsterAiPlugIn).GUID] = "gameplay-rules",
+        [typeof(MossGamblePlugIn).GUID] = "s6-events",
         [typeof(MountChainPlugIn).GUID] = "mounts",
         [typeof(MultiVaultPlugIn).GUID] = "vault-chaos-rewards",
         [typeof(NewsPlugIn).GUID] = "news",
+        [typeof(NpcChatCommandPlugIn).GUID] = "chat-commands",
         [typeof(OfflineTradePlugIn).GUID] = "off-trade",
+        [typeof(OfflineWhisperPlugIn).GUID] = "chat-log",
         [typeof(OnboardingPlugIn).GUID] = "onboarding-starter-kit",
+        [typeof(OpenWarehouseChatCommandPlugIn).GUID] = "chat-commands",
         [typeof(PartyOptionsPlugIn).GUID] = "party-options",
+        [typeof(PkClearChatCommandPlugIn).GUID] = "chat-commands",
         [typeof(PlayerRankingPlugIn).GUID] = "rankings-settings",
+        [typeof(PostChatCommandPlugIn).GUID] = "chat-commands",
         [typeof(QolPlugIn).GUID] = "qol-settings",
+        [typeof(RaklionPlugIn).GUID] = "timetable",
         [typeof(RateTuningPlugIn).GUID] = "rate-tuning",
+        [typeof(ResetFeaturePlugIn).GUID] = "resets-relife",
         [typeof(ResetOptionsPlugIn).GUID] = "resets-relife",
         [typeof(S6EventsPlugIn).GUID] = "s6-events",
         [typeof(SeasonNineEventsPlugIn).GUID] = "s9-events",
