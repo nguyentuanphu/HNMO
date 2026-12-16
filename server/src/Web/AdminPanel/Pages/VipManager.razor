@@ -10,6 +10,11 @@
 <div class="vip-manager">
 <h1>@Resources.VipManagerTitle</h1>
 <PageHelp Text="@Resources.VipManagerHelp" />
+<div class="alert alert-info py-2 mb-3" id="vip-scope-clarity" role="status">
+    @this.Name(
+        "Packages saved here apply to this season's realm database. Players buy VIP with coins (W Coin C, W Coin P, or Goblin Points) on the website Account page (VIP tab, offline) or in-game (Alt+U on Web). Buying the same level extends expiry; changing levels requires expiry or admin removal first.",
+        "Các gói lưu ở đây áp dụng cho cơ sở dữ liệu của mùa (season) hiện tại. Người chơi mua VIP bằng coin (W Coin C, W Coin P hoặc Goblin Points) tại trang Tài khoản trên website (mục VIP, khi offline) hoặc trong game (Alt+U bản Web). Mua cùng hạng sẽ cộng dồn hạn sử dụng; đổi hạng cần hết hạn hoặc Admin gỡ trước.")
+</div>
 @if (this._message is { } message) { <p class="alert alert-info" role="status">@message</p> }
 @if (this._loading && this._snapshot is null)
 {
