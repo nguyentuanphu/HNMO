@@ -10,6 +10,8 @@
 #include "UI/RmlBridge/RmlNativeText.h"
 #include "UI/RmlBridge/RmlScaleInputs.h"
 #include "Data/GameConfig/GameConfig.h"
+#include "Data/SeasonData/HnmoPak.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "UI/Scaling/UITransform.h"
 #include "UI/Options/OptionWindow.h"
 #include "UI/Dialogs/GenericConfirmDialog.h"
@@ -635,4 +637,26 @@ TEST_CASE("font fallback tokens that name each other end at the bundled face [ui
     const UI::RmlBridge::ThemeInheritance theme(fixture.Theme("child"));
     CHECK(UI::RmlBridge::ResolveThemeFontToken(theme, "font-a") == std::optional<std::string>("Liberation Sans"));
     CHECK(UI::RmlBridge::ResolveThemeFontToken(theme, "font-a-style") == std::optional<std::string>("normal"));
+}
+
+TEST_CASE("DiscoverAvailableThemes merges active PAK themes with loose disk themes without shadowing [ui][rml-theme]")
+{
+    struct ScopedPak
+    {
+        explicit ScopedPak(Data::SeasonData::HnmoPak pak) { Data::SeasonData::SetPakForTests(std::move(pak)); }
+        ~ScopedPak() { Data::SeasonData::ResetPakForTests(); }
+    };
+
+    Fixture fixture;
+    fixture.Write(fixture.Theme("custom") / "base.rcss", "body { color: #112233; }\n");
+    fixture.Write(fixture.Theme("legacy") / "base.rcss", "body { color: #445566; }\n");
+    fixture.ActivateRoot();
+
+    const ScopedPak scopedPak(Data::SeasonData::HnmoPak::CreateFromEntriesForTests({
+        {"Data/Interface/RmlUi/themes/legacy/base.rcss", "body { color: #010203; }\n"},
+        {"Data/Interface/RmlUi/themes/modern/base.rcss", "body { color: #040506; }\n"},
+    }));
+
+    const std::vector<std::string> themes = UI::RmlBridge::DiscoverAvailableThemes();
+    CHECK(themes == std::vector<std::string>{"custom", "legacy", "modern"});
 }

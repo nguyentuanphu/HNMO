@@ -271,3 +271,27 @@ TEST_CASE("logger falls back to pid-scoped HNMO-error log when primary lock is h
 #endif
     std::filesystem::remove_all(directory);
 }
+
+TEST_CASE("logger falls back to writable appdata directory when primary directory is unwritable")
+{
+    const auto base = TestDirectory("mu_logger_appdata_fallback");
+    const auto blocker = base / "blocker";
+    const auto fallbackDir = base / "fallback_logs";
+    std::filesystem::remove_all(base);
+    std::filesystem::create_directories(base);
+    std::ofstream(blocker) << "not a directory";
+
+    mu::log::Init(blocker / "logs", fallbackDir);
+    const auto logger = mu::log::Get("core");
+    REQUIRE(logger != nullptr);
+    MU_LOG_ERROR(logger, "startup error reaches fallback log");
+    logger->flush();
+    mu::log::Shutdown();
+
+    CHECK_FALSE(std::filesystem::exists(blocker / "logs" / "HNMO-error.log"));
+    const std::string fallbackLog = ReadFile(fallbackDir / "HNMO-error.log");
+    CHECK(fallbackLog.find("startup error reaches fallback log") != std::string::npos);
+    CHECK(fallbackLog.find("using fallback log") != std::string::npos);
+    CHECK_FALSE(mu::log::DefaultFallbackLogDirectory().empty());
+    std::filesystem::remove_all(base);
+}

@@ -1961,22 +1961,44 @@ static void WriteStartupDiagnostics(const wchar_t* executableVersion, const WORD
     g_ErrorReport.AddSeparator();
 }
 
-static void SetWorkingDirectoryToBasePath()
+WorkingDirectoryResult TryApplyWorkingDirectory(const std::filesystem::path& candidateDir)
+{
+    WorkingDirectoryResult result;
+    result.executableDir = candidateDir;
+    if (candidateDir.empty())
+    {
+        result.error = std::make_error_code(std::errc::invalid_argument);
+        return result;
+    }
+    result.resolvedDir = Data::SeasonData::ResolveWorkingDirectory(candidateDir);
+    if (result.resolvedDir.empty())
+    {
+        result.error = std::make_error_code(std::errc::invalid_argument);
+        return result;
+    }
+    std::filesystem::current_path(result.resolvedDir, result.error);
+    result.ok = !result.error;
+    return result;
+}
+
+static WorkingDirectoryResult SetWorkingDirectoryToBasePath()
 {
 #if defined(__APPLE__)
     // The working directory hasn't moved yet, so a relative start path still leads to the client here and is kept
     // absolute for every later caller (WinApiShims.h).
-    if (const std::filesystem::path executable = Core::Platform::GetExecutablePath(); !executable.empty())
+    const std::filesystem::path executable = Core::Platform::GetExecutablePath();
+    if (executable.empty())
     {
-        std::error_code error;
-        std::filesystem::current_path(Data::SeasonData::ResolveWorkingDirectory(executable.parent_path()), error);
+        return {false, {}, {}, std::make_error_code(std::errc::no_such_file_or_directory)};
     }
+    return TryApplyWorkingDirectory(executable.parent_path());
 #else
-    if (const char* basePath = SDL_GetBasePath(); basePath != nullptr)
+    const char* basePath = SDL_GetBasePath();
+    if (basePath == nullptr)
     {
-        std::error_code error;
-        std::filesystem::current_path(Data::SeasonData::ResolveWorkingDirectory(std::filesystem::path(basePath)), error);
+        return {false, {}, {}, std::make_error_code(std::errc::no_such_file_or_directory)};
     }
+    return TryApplyWorkingDirectory(std::filesystem::path(basePath));
 #endif
 }
 
@@ -2016,22 +2038,42 @@ static void SelectConnectServer(wchar_t* commandLine)
                         fromCommandLine ? L"the command line" : L"config.ini");
 }
 
-static void InitializeWorkingDirectoryAndLog()
+static WorkingDirectoryResult InitializeWorkingDirectoryAndLog()
 {
-    SetWorkingDirectoryToBasePath();
-    mu::log::Init();
+    const WorkingDirectoryResult result = SetWorkingDirectoryToBasePath();
+    mu::log::Init(result.resolvedDir, mu::log::DefaultFallbackLogDirectory());
+    if (!result.ok)
+    {
+        if (const auto logger = mu::log::Get("core"))
+        {
+            MU_LOG_ERROR(logger, "Failed to switch working directory '{}': {} ({})",
+                         result.resolvedDir.string(), result.error.message(), result.error.value());
+        }
+    }
+    return result;
 }
 
 // Everything up to the first frame, as SDL_AppInit calls it; false when the client can't start. Each step that
 // succeeds pushes how to undo it, so ShutdownClient undoes a failed startup and a normal quit the same way.
 bool StartClient(char* szCmdLine)
 {
-    InitializeWorkingDirectoryAndLog();
+    const WorkingDirectoryResult cwdResult = InitializeWorkingDirectoryAndLog();
     g_teardown.Push([] { mu::log::Shutdown(); });
     // Installed before SDL starts so init failures are captured; SDL_Quit may still log, so it outlives SDL.
     static std::optional<Core::Log::Sdl::ScopedLogOutput> sdlLogOutput;
     sdlLogOutput.emplace();
     g_teardown.Push([] { sdlLogOutput.reset(); });
+
+    if (!cwdResult.ok)
+    {
+        const std::string detail =
+            "Could not open client folder" +
+            (cwdResult.resolvedDir.empty() ? std::string{} : " '" + cwdResult.resolvedDir.string() + "'") + ": " +
+            cwdResult.error.message() + " (" + std::to_string(cwdResult.error.value()) +
+            "). Please run Repair files or reinstall HNMO.";
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "HNMO", detail.c_str(), nullptr);
+        return false;
+    }
 
     wchar_t lpszExeVersion[256] = L"unknown";
 
@@ -2062,7 +2104,9 @@ bool StartClient(char* szCmdLine)
     WriteStartupDiagnostics(lpszExeVersion, wVersion);
     {
         std::string pakError;
-        if (!Data::SeasonData::InitializePak(pakError))
+        const bool requirePak = Data::SeasonData::DetectPackagedClientLayout(
+            !cwdResult.executableDir.empty() ? cwdResult.executableDir : cwdResult.resolvedDir);
+        if (!Data::SeasonData::InitializePak(pakError, L"Data", requirePak))
         {
             g_ErrorReport.Write(L"> Data pak verification failed: %hs\r\n", pakError.c_str());
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "HNMO", pakError.c_str(), nullptr);
@@ -2181,7 +2225,14 @@ bool StartClient(char* szCmdLine)
 #endif
 
 #if defined(__APPLE__)
-    SetWorkingDirectoryToBasePath();
+    if (const WorkingDirectoryResult appleCwd = SetWorkingDirectoryToBasePath(); !appleCwd.ok)
+    {
+        if (const auto logger = mu::log::Get("core"))
+        {
+            MU_LOG_ERROR(logger, "Failed to restore working directory '{}': {} ({})",
+                         appleCwd.resolvedDir.string(), appleCwd.error.message(), appleCwd.error.value());
+        }
+    }
 #endif
 
     // Hidden until the first frame is about to draw (IterateClient), so the setup below shows no black window.

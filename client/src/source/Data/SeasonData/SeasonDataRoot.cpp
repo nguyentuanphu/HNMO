@@ -125,45 +125,121 @@ bool TryExtractPakKey(std::wstring_view path, bool& seasonNine, std::string& pak
     };
 
     std::string_view sv = stripLeadingSlash(norm);
-    if (sv.rfind("data_s9/", 0) == 0)
+    while (!sv.empty() && sv.back() == '/')
     {
-        seasonNine = true;
-        pakKey = std::string("data/") + std::string(sv.substr(8));
-        return true;
-    }
-    if (sv.rfind("data/", 0) == 0)
-    {
-        seasonNine = false;
-        pakKey = std::string(sv);
-        return true;
-    }
-    if (sv.rfind("shaders/", 0) == 0)
-    {
-        seasonNine = false;
-        pakKey = std::string(sv);
-        return true;
+        sv.remove_suffix(1);
     }
 
+    auto hasTraversalSegment = [](std::string_view key) {
+        std::size_t pos = 0;
+        while (pos <= key.size())
+        {
+            const std::size_t slash = key.find('/', pos);
+            const std::size_t end = (slash == std::string_view::npos) ? key.size() : slash;
+            if (key.substr(pos, end - pos) == "..")
+            {
+                return true;
+            }
+            if (slash == std::string_view::npos)
+            {
+                break;
+            }
+            pos = slash + 1;
+        }
+        return false;
+    };
+
+    auto finish = [&](bool s9, std::string candidate) {
+        if (hasTraversalSegment(candidate))
+        {
+            return false;
+        }
+        seasonNine = s9;
+        pakKey = std::move(candidate);
+        return true;
+    };
+
+    if (sv == "data_s9")
+    {
+        return finish(true, "data");
+    }
+    if (sv.rfind("data_s9/", 0) == 0)
+    {
+        return finish(true, std::string("data/") + std::string(sv.substr(8)));
+    }
+    if (sv == "data" || sv.rfind("data/", 0) == 0 || sv == "shaders" || sv.rfind("shaders/", 0) == 0)
+    {
+        return finish(false, std::string(sv));
+    }
+
+    if (sv.size() >= 8 && sv.compare(sv.size() - 8, 8, "/data_s9") == 0)
+    {
+        return finish(true, "data");
+    }
     if (const auto pos = sv.rfind("/data_s9/"); pos != std::string_view::npos)
     {
-        seasonNine = true;
-        pakKey = std::string("data/") + std::string(sv.substr(pos + 9));
-        return true;
+        return finish(true, std::string("data/") + std::string(sv.substr(pos + 9)));
+    }
+    if (sv.size() >= 5 && sv.compare(sv.size() - 5, 5, "/data") == 0)
+    {
+        return finish(false, "data");
     }
     if (const auto pos = sv.rfind("/data/"); pos != std::string_view::npos)
     {
-        seasonNine = false;
-        pakKey = std::string(sv.substr(pos + 1));
-        return true;
+        return finish(false, std::string(sv.substr(pos + 1)));
+    }
+    if (sv.size() >= 8 && sv.compare(sv.size() - 8, 8, "/shaders") == 0)
+    {
+        return finish(false, "shaders");
     }
     if (const auto pos = sv.rfind("/shaders/"); pos != std::string_view::npos)
     {
-        seasonNine = false;
-        pakKey = std::string(sv.substr(pos + 1));
-        return true;
+        return finish(false, std::string(sv.substr(pos + 1)));
     }
 
     return false;
+}
+
+bool IsRegularFile(const std::filesystem::path& path)
+{
+    std::error_code ec;
+    return std::filesystem::is_regular_file(path, ec) && !ec;
+}
+
+bool HasAnyPakArtifact(const std::filesystem::path& dataDir)
+{
+    for (const wchar_t* name : {L"hnmo.pak", L"hnmo.pak.manifest.json", L"hnmo.pak.manifest.json.sig"})
+    {
+        std::error_code ec;
+        const auto type = std::filesystem::symlink_status(dataDir / name, ec).type();
+        if (!ec && type != std::filesystem::file_type::not_found)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool HasLooseDevAssets(const std::filesystem::path& clientRoot)
+{
+    std::error_code ec;
+    const std::filesystem::path dataDir = clientRoot / DataFolder;
+    return (std::filesystem::is_directory(dataDir / L"Local", ec) && !ec) ||
+           (std::filesystem::is_directory(dataDir / L"Interface", ec) && !ec);
+}
+
+std::filesystem::path NormalizeDirPath(const std::filesystem::path& baseDir)
+{
+    if (baseDir.empty())
+    {
+        return baseDir;
+    }
+    std::filesystem::path dir = baseDir.lexically_normal();
+    while (!dir.has_filename() && dir.has_parent_path() && dir != dir.parent_path())
+    {
+        dir = dir.parent_path();
+    }
+    return dir;
 }
 
 std::shared_ptr<const SeasonRoot> CurrentRoot()
@@ -348,21 +424,45 @@ std::size_t SeasonRootFileCount()
     return CurrentRoot()->Count();
 }
 
-bool InitializePak(std::string& errorOut, const std::filesystem::path& dataDir)
+bool InitializePak(std::string& errorOut, const std::filesystem::path& dataDir, bool requirePak)
 {
     const auto pakPath = dataDir / L"hnmo.pak";
     const auto manifestPath = dataDir / L"hnmo.pak.manifest.json";
     const auto sigPath = dataDir / L"hnmo.pak.manifest.json.sig";
 
-    std::error_code ec;
-    const bool hasPak = std::filesystem::exists(pakPath, ec);
-    const bool hasManifest = std::filesystem::exists(manifestPath, ec);
-    const bool hasSig = std::filesystem::exists(sigPath, ec);
+    const auto statusType = [](const std::filesystem::path& path, std::error_code& outEc) {
+        outEc.clear();
+        return std::filesystem::symlink_status(path, outEc).type();
+    };
+    const auto isPresent = [](std::filesystem::file_type type, const std::error_code& ec) {
+        return !ec && type != std::filesystem::file_type::not_found;
+    };
+
+    std::error_code pakEc;
+    std::error_code manifestEc;
+    std::error_code sigEc;
+    const bool hasPak = isPresent(statusType(pakPath, pakEc), pakEc);
+    const bool hasManifest = isPresent(statusType(manifestPath, manifestEc), manifestEc);
+    const bool hasSig = isPresent(statusType(sigPath, sigEc), sigEc);
     if (!hasPak && !hasManifest && !hasSig)
     {
         std::lock_guard<std::mutex> lock(s_pakMutex);
         s_pak.reset();
+        if (requirePak)
+        {
+            errorOut = "Data files missing (Data/hnmo.pak is required). Please run Repair files in HNMO Launcher.";
+            return false;
+        }
         return true;
+    }
+
+    if (!IsRegularFile(pakPath) || !IsRegularFile(manifestPath) || !IsRegularFile(sigPath))
+    {
+        std::lock_guard<std::mutex> lock(s_pakMutex);
+        s_pak.reset();
+        errorOut =
+            "Data files failed verification (incomplete or non-regular hnmo.pak set). Please run Repair files in HNMO Launcher.";
+        return false;
     }
 
     auto opened = HnmoPak::Open(pakPath, manifestPath, sigPath, DefaultPakPublicKeyPem, errorOut);
@@ -420,11 +520,11 @@ bool PakDirectoryExists(const std::filesystem::path& directory)
     }
     bool seasonNine = false;
     std::string prefix;
-    if (!TryExtractPakKey(directory.wstring(), seasonNine, prefix) || seasonNine)
+    if (!TryExtractPakKey(directory.wstring(), seasonNine, prefix))
     {
         return false;
     }
-    return pak->DirectoryExists(prefix);
+    return pak->DirectoryExists(prefix, seasonNine);
 }
 
 std::vector<std::string> ListPakFiles(const std::filesystem::path& directory, std::string_view extension)
@@ -436,11 +536,11 @@ std::vector<std::string> ListPakFiles(const std::filesystem::path& directory, st
     }
     bool seasonNine = false;
     std::string prefix;
-    if (!TryExtractPakKey(directory.wstring(), seasonNine, prefix) || seasonNine)
+    if (!TryExtractPakKey(directory.wstring(), seasonNine, prefix))
     {
         return {};
     }
-    return pak->ListFilesInDirectory(prefix, extension);
+    return pak->ListFilesInDirectory(prefix, extension, seasonNine);
 }
 
 std::vector<std::string> ListPakSubdirectories(const std::filesystem::path& directory)
@@ -452,11 +552,11 @@ std::vector<std::string> ListPakSubdirectories(const std::filesystem::path& dire
     }
     bool seasonNine = false;
     std::string prefix;
-    if (!TryExtractPakKey(directory.wstring(), seasonNine, prefix) || seasonNine)
+    if (!TryExtractPakKey(directory.wstring(), seasonNine, prefix))
     {
         return {};
     }
-    return pak->ListSubdirectories(prefix);
+    return pak->ListSubdirectories(prefix, seasonNine);
 }
 
 bool ReadPakOrDiskBytes(
@@ -610,15 +710,10 @@ FILE* OpenReadPakOrDisk(const wchar_t* path)
 
 std::filesystem::path ResolveWorkingDirectory(const std::filesystem::path& baseDir)
 {
-    if (baseDir.empty())
+    const std::filesystem::path dir = NormalizeDirPath(baseDir);
+    if (dir.empty())
     {
-        return baseDir;
-    }
-
-    std::filesystem::path dir = baseDir.lexically_normal();
-    while (!dir.has_filename() && dir.has_parent_path() && dir != dir.parent_path())
-    {
-        dir = dir.parent_path();
+        return dir;
     }
 
     if (EqualsIgnoreCase(dir.filename().wstring(), L"game") && dir.has_parent_path())
@@ -626,12 +721,11 @@ std::filesystem::path ResolveWorkingDirectory(const std::filesystem::path& baseD
         const std::filesystem::path parentDir = dir.parent_path();
         if (parentDir != dir)
         {
-            std::error_code ec;
-            const bool localHasPak = std::filesystem::exists(dir / DataFolder / L"hnmo.pak", ec);
-            if (!ec && !localHasPak)
+            const bool localHasValidPak = IsRegularFile(dir / DataFolder / L"hnmo.pak");
+            if (!localHasValidPak && !HasLooseDevAssets(dir))
             {
-                const bool parentHasPak = std::filesystem::exists(parentDir / DataFolder / L"hnmo.pak", ec);
-                if (!ec && parentHasPak)
+                const std::filesystem::path parentData = parentDir / DataFolder;
+                if (HasAnyPakArtifact(parentData) || IsRegularFile(parentDir / L"HNMO.exe"))
                 {
                     return parentDir;
                 }
@@ -640,5 +734,29 @@ std::filesystem::path ResolveWorkingDirectory(const std::filesystem::path& baseD
     }
 
     return dir;
+}
+
+bool DetectPackagedClientLayout(const std::filesystem::path& baseDir)
+{
+    const std::filesystem::path normalizedBase = NormalizeDirPath(baseDir);
+    if (normalizedBase.empty())
+    {
+        return false;
+    }
+    const std::filesystem::path resolved = ResolveWorkingDirectory(normalizedBase);
+    if (HasAnyPakArtifact(resolved / DataFolder))
+    {
+        return true;
+    }
+    if (EqualsIgnoreCase(normalizedBase.filename().wstring(), L"game") &&
+        !HasLooseDevAssets(normalizedBase) && !HasLooseDevAssets(resolved))
+    {
+        return true;
+    }
+    if (IsRegularFile(resolved / L"HNMO.exe") && !HasLooseDevAssets(resolved))
+    {
+        return true;
+    }
+    return false;
 }
 } // namespace Data::SeasonData

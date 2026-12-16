@@ -4,8 +4,10 @@
 
 #include <array>
 #include <cstdio>
+#include <cstdlib>
 #include <mutex>
 #include <string_view>
+#include <system_error>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -241,40 +243,132 @@ std::shared_ptr<spdlog::logger> CreateLogger(LoggerState& state, const std::stri
     return logger;
 }
 
+bool TryOpenLogSinkInDirectory(
+    const std::filesystem::path& directory,
+    ScopedLogLock& outLock,
+    spdlog::sink_ptr& outSink,
+    std::filesystem::path& outFile,
+    std::string& outError)
+{
+    outLock.Release();
+    outError.clear();
+    if (directory.empty())
+    {
+        outError = "empty log directory";
+        return false;
+    }
+
+    std::error_code dirError;
+    std::filesystem::create_directories(directory, dirError);
+
+    ScopedLogLock candidateLock;
+    std::filesystem::path candidateFile = directory / "HNMO-error.log";
+    if (TryAcquireLogLock(directory / "HNMO-error.lock", candidateLock) == LockAttempt::Contended)
+    {
+        const std::string pidSuffix = std::to_string(CurrentProcessId());
+        candidateFile = directory / ("HNMO-error." + pidSuffix + ".log");
+        TryAcquireLogLock(directory / ("HNMO-error." + pidSuffix + ".lock"), candidateLock);
+    }
+
+    try
+    {
+        outSink = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(candidateFile.string(), 5 * 1024 * 1024, 3);
+        outFile = std::move(candidateFile);
+        outLock = std::move(candidateLock);
+        return true;
+    }
+    catch (const spdlog::spdlog_ex& exception)
+    {
+        outFile = std::move(candidateFile);
+        outError = exception.what();
+        outSink.reset();
+        return false;
+    }
+}
+
 } // namespace
 
-void Init(const std::filesystem::path& logDirectory)
+std::filesystem::path DefaultFallbackLogDirectory()
+{
+#ifdef _WIN32
+    if (const wchar_t* localAppData = _wgetenv(L"LOCALAPPDATA"); localAppData != nullptr && localAppData[0] != L'\0')
+    {
+        return std::filesystem::path(localAppData) / "HNMO" / "logs";
+    }
+#elif defined(__APPLE__)
+    if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0')
+    {
+        return std::filesystem::path(home) / "Library" / "Application Support" / "HNMO" / "logs";
+    }
+#else
+    if (const char* xdgState = std::getenv("XDG_STATE_HOME"); xdgState != nullptr && xdgState[0] != '\0')
+    {
+        return std::filesystem::path(xdgState) / "HNMO" / "logs";
+    }
+    if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0')
+    {
+        return std::filesystem::path(home) / ".local" / "state" / "HNMO" / "logs";
+    }
+#endif
+    std::error_code tempError;
+    const std::filesystem::path tempDir = std::filesystem::temp_directory_path(tempError);
+    return tempError ? std::filesystem::path{} : (tempDir / "HNMO" / "logs");
+}
+
+void Init(const std::filesystem::path& logDirectory, const std::filesystem::path& fallbackDirectory)
 {
     LoggerState& state = State();
     std::lock_guard lock(state.mutex);
     if (state.explicitlyInitialized)
         return;
 
-    const std::filesystem::path directory = logDirectory.empty() ? std::filesystem::current_path() : logDirectory;
-    std::error_code error;
-    std::filesystem::create_directories(directory, error);
-
+    std::error_code cwdError;
+    const std::filesystem::path directory =
+        logDirectory.empty() ? std::filesystem::current_path(cwdError) : logDirectory;
     ScopedLogLock primaryLock;
-    std::filesystem::path file = directory / "HNMO-error.log";
-    if (TryAcquireLogLock(directory / "HNMO-error.lock", primaryLock) == LockAttempt::Contended)
-    {
-        const std::string pidSuffix = std::to_string(CurrentProcessId());
-        file = directory / ("HNMO-error." + pidSuffix + ".log");
-        TryAcquireLogLock(directory / ("HNMO-error." + pidSuffix + ".lock"), primaryLock);
-    }
-    state.fileLock = std::move(primaryLock);
-
+    std::filesystem::path file;
     std::string fileError;
     spdlog::sink_ptr sink;
-    try
+
+    if (directory.empty())
     {
-        sink = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(file.string(), 5 * 1024 * 1024, 3);
+        fileError = cwdError ? cwdError.message() : "working directory unavailable";
     }
-    catch (const spdlog::spdlog_ex& exception)
+    else
     {
-        fileError = exception.what();
+        TryOpenLogSinkInDirectory(directory, primaryLock, sink, file, fileError);
+    }
+
+    std::string primaryWarning;
+    if (!fileError.empty() && !fallbackDirectory.empty() && fallbackDirectory != directory)
+    {
+        const std::string primaryTarget = file.empty() ? directory.string() : file.string();
+        const std::string primaryReason = fileError;
+        ScopedLogLock fallbackLock;
+        spdlog::sink_ptr fallbackSink;
+        std::filesystem::path fallbackFile;
+        std::string fallbackError;
+        if (TryOpenLogSinkInDirectory(fallbackDirectory, fallbackLock, fallbackSink, fallbackFile, fallbackError))
+        {
+            primaryLock = std::move(fallbackLock);
+            sink = std::move(fallbackSink);
+            file = std::move(fallbackFile);
+            fileError.clear();
+            primaryWarning = "Log folder '" + primaryTarget + "' is unavailable (" + primaryReason +
+                             "); using fallback log '" + file.string() + "'";
+        }
+        else
+        {
+            fileError =
+                primaryReason + "; fallback '" + fallbackDirectory.string() + "' failed (" + fallbackError + ")";
+        }
+    }
+
+    if (!sink)
+    {
         sink = std::make_shared<spdlog::sinks::stderr_sink_mt>();
     }
+    state.fileLock = std::move(primaryLock);
     // Without a file the early lines are on stderr already.
     const std::size_t dropped = state.early->ForwardTo(sink, fileError.empty());
     state.sink->set_sinks({sink});
@@ -287,8 +381,11 @@ void Init(const std::filesystem::path& logDirectory)
     const auto& core = state.loggers.at("core");
     if (dropped > 0)
         core->warn("{} log lines from before the log opened were dropped", dropped);
+    if (!primaryWarning.empty())
+        core->warn("{}", primaryWarning);
     if (!fileError.empty())
-        core->warn("No log file: {} could not be opened ({}); logging to stderr", file.string(), fileError);
+        core->warn("No log file: {} could not be opened ({}); logging to stderr",
+                   file.empty() ? directory.string() : file.string(), fileError);
     state.early = std::make_shared<EarlySink>();
 
     state.explicitlyInitialized = true;

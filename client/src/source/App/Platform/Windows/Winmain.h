@@ -53,6 +53,8 @@
 
 #include <atomic>
 #include <cstddef>
+#include <filesystem>
+#include <system_error>
 
 extern bool ashies;
 extern int weather;
@@ -113,6 +115,16 @@ extern void UpdateCursorClip();
 // falling back to 32 if the query fails. Used by every fullscreen-mode change
 // site so we don't hardcode a value that doesn't match the user's display.
 extern DWORD GetDesktopBitsPerPel();
+
+struct WorkingDirectoryResult
+{
+    bool ok = false;
+    std::filesystem::path executableDir;
+    std::filesystem::path resolvedDir;
+    std::error_code error;
+};
+
+[[nodiscard]] extern WorkingDirectoryResult TryApplyWorkingDirectory(const std::filesystem::path& candidateDir);
 
 //#if defined _DEBUG || defined PBG_LOG_PACKET_WINSOCKERROR
 //	#include "Core/Utilities/Log/DebugAngel.h"

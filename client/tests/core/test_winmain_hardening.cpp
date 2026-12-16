@@ -125,3 +125,42 @@ TEST_CASE("Destroy and CPU_AVG expose atomic state cleanly [core][winmain]")
     Destroy.store(savedDestroy, std::memory_order_relaxed);
     CPU_AVG.store(savedCpu, std::memory_order_relaxed);
 }
+
+TEST_CASE("TryApplyWorkingDirectory rejects invalid directories and updates CWD cleanly [core][winmain]")
+{
+    const auto savedCwd = std::filesystem::current_path();
+    struct RestoreCwd
+    {
+        std::filesystem::path prev;
+        ~RestoreCwd()
+        {
+            std::error_code ec;
+            std::filesystem::current_path(prev, ec);
+        }
+    } restore{savedCwd};
+
+    const auto missingDir = std::filesystem::temp_directory_path() / "hnmo_missing_cwd_nc4_nonexistent";
+    std::filesystem::remove_all(missingDir);
+    const WorkingDirectoryResult missingResult = TryApplyWorkingDirectory(missingDir);
+    CHECK_FALSE(missingResult.ok);
+    CHECK(static_cast<bool>(missingResult.error));
+    CHECK(missingResult.resolvedDir == missingDir);
+    CHECK(std::filesystem::current_path() == savedCwd);
+
+    const WorkingDirectoryResult emptyResult = TryApplyWorkingDirectory(std::filesystem::path{});
+    CHECK_FALSE(emptyResult.ok);
+    CHECK(static_cast<bool>(emptyResult.error));
+    CHECK(std::filesystem::current_path() == savedCwd);
+
+    const auto validBase = std::filesystem::temp_directory_path() / "hnmo_valid_cwd_nc4";
+    std::filesystem::remove_all(validBase);
+    std::filesystem::create_directories(validBase / "game");
+    const WorkingDirectoryResult validResult = TryApplyWorkingDirectory(validBase / "game");
+    CHECK(validResult.ok);
+    CHECK_FALSE(static_cast<bool>(validResult.error));
+    CHECK(std::filesystem::weakly_canonical(std::filesystem::current_path()) ==
+          std::filesystem::weakly_canonical(validBase / "game"));
+
+    std::filesystem::current_path(savedCwd);
+    std::filesystem::remove_all(validBase);
+}
