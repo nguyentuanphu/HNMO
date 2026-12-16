@@ -6,6 +6,8 @@ namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
 using System.IO;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
@@ -27,11 +29,18 @@ using QRCoder;
 /// </summary>
 public partial class Licence : ComponentBase, IDisposable
 {
+    private const string FeatureGateOverrideSection = "hostFeatureGateOverrides";
+
     private readonly CancellationTokenSource _closing = new();
     private HostSettings? _settings;
     private LicenseStatusInfo? _status;
     private DeveloperHubState _hub = new();
     private HubLicenceCatalogue? _catalogue;
+    private HostFeatureGateOverrides _featureGateOverrides = new();
+    private bool _hubEnforceFeatureGates;
+    private HashSet<string> _featureLinkedAddOnIds = new(StringComparer.OrdinalIgnoreCase);
+    private string _overrideAllowText = string.Empty;
+    private string _overridePauseText = string.Empty;
     private string _currency = "vnd";
     private string _billing = "year";
     private string? _payUrl;
@@ -68,6 +77,12 @@ public partial class Licence : ComponentBase, IDisposable
 
     [Inject]
     private NavigationManager Navigation { get; set; } = null!;
+
+    /// <summary>Gets or sets the host feature-gate override state file path (tests only).</summary>
+    internal static Func<string>? FeatureGateStatePathForTests { get; set; }
+
+    /// <summary>Gets a value indicating whether hub feature gates are actively enforced on this host.</summary>
+    private bool EffectiveFeatureGatesEnforced => this._hubEnforceFeatureGates && !this._featureGateOverrides.EmergencyKillSwitchAll;
 
     /// <summary>Gets a value indicating whether the hub is off on this server (tests and offline hosts).</summary>
     private static bool HubOff => DeveloperHub.Url.Length == 0;
@@ -161,6 +176,7 @@ public partial class Licence : ComponentBase, IDisposable
         this._settings = this.SettingsService.Load();
         this._status = this.SettingsService.GetLicenseStatus(this._settings.LicenseFilePath);
         this._hub = DeveloperHub.ReadState();
+        this.LoadFeatureGateState();
         if (this._hub.Purchase?.Bank is { } bank && this._bank is null)
         {
             this.ShowBank(bank);
@@ -171,7 +187,105 @@ public partial class Licence : ComponentBase, IDisposable
         (this._catalogue?.Packages ?? []).Where(p => p.Kind == "plan" && p.Billing == this._billing && p.Prices.ContainsKey(this._currency));
 
     private IEnumerable<HubLicencePackage> AddOns() =>
-        (this._catalogue?.Packages ?? []).Where(p => p.Kind == "addon" && p.Prices.ContainsKey(this._currency));
+        (this._catalogue?.Packages ?? []).Where(p =>
+            p.Kind == "addon"
+            && p.Prices.ContainsKey(this._currency)
+            && (this.EffectiveFeatureGatesEnforced || !this.IsFeatureLinkedAddon(p)));
+
+    private bool IsFeatureLinkedAddon(HubLicencePackage package)
+    {
+        if (this._featureLinkedAddOnIds.Contains(package.Id))
+        {
+            return true;
+        }
+
+        return string.Equals(package.Addon, "feature", StringComparison.OrdinalIgnoreCase)
+            || package.Addon.StartsWith("feature:", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void LoadFeatureGateState()
+    {
+        this._hubEnforceFeatureGates = false;
+        this._featureLinkedAddOnIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(this._hub.PackagesJson))
+        {
+            try
+            {
+                if (JsonNode.Parse(this._hub.PackagesJson) is JsonObject root)
+                {
+                    if (root["enforceFeatureGates"] is JsonValue val && val.TryGetValue<bool>(out var enforced))
+                    {
+                        this._hubEnforceFeatureGates = enforced;
+                    }
+
+                    if (root["packages"] is JsonArray arr)
+                    {
+                        foreach (var item in arr.OfType<JsonObject>())
+                        {
+                            var id = item["id"]?.GetValue<string>();
+                            var addon = item["addon"]?.GetValue<string>();
+                            var hasFeatureKey = item.ContainsKey("featureKey") || item.ContainsKey("featureGate")
+                                || string.Equals(addon, "feature", StringComparison.OrdinalIgnoreCase)
+                                || (addon?.StartsWith("feature:", StringComparison.OrdinalIgnoreCase) ?? false);
+                            if (!string.IsNullOrWhiteSpace(id) && hasFeatureKey)
+                            {
+                                this._featureLinkedAddOnIds.Add(id);
+                            }
+                        }
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                // Treat malformed/legacy catalogue JSON as enforceFeatureGates = false.
+            }
+        }
+
+        try
+        {
+            var path = FeatureGateStatePathForTests?.Invoke() ?? Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName);
+            this._featureGateOverrides = HnmoStateStore.Open(path)?.ReadSection<HostFeatureGateOverrides>(FeatureGateOverrideSection, JsonSerializerOptions.Default)
+                ?? new HostFeatureGateOverrides();
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException or UnauthorizedAccessException)
+        {
+            this._featureGateOverrides = new HostFeatureGateOverrides();
+        }
+
+        this._overrideAllowText = string.Join(", ", this._featureGateOverrides.AllowFeatures ?? []);
+        this._overridePauseText = string.Join(", ", this._featureGateOverrides.PauseFeatures ?? []);
+    }
+
+    private async Task SaveFeatureGateOverridesAsync()
+    {
+        if (this._busy || !await this.AllowedAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
+        this._featureGateOverrides.AllowFeatures = this._overrideAllowText
+            .Split([',', ';', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        this._featureGateOverrides.PauseFeatures = this._overridePauseText
+            .Split([',', ';', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var path = FeatureGateStatePathForTests?.Invoke() ?? Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName);
+        HnmoStateStore.Open(path)?.WriteSection(FeatureGateOverrideSection, this._featureGateOverrides, JsonSerializerOptions.Default);
+        this.ToastService.ShowSuccess(L("Saved feature gate overrides.", "Đã lưu cấu hình ghi đè tính năng."));
+        this.Say(L("Saved host feature override and pause settings.", "Đã lưu cài đặt ghi đè và tạm ngưng tính năng trên máy này."), error: false);
+    }
+
+    internal sealed class HostFeatureGateOverrides
+    {
+        public bool EmergencyKillSwitchAll { get; set; }
+
+        public List<string> AllowFeatures { get; set; } = [];
+
+        public List<string> PauseFeatures { get; set; } = [];
+    }
 
     /// <summary>The folders this licence can still add (the limit is 50 including the first).</summary>
     private int RemainingFolders => Math.Max(0, DeveloperHub.MaximumFolders - (this._status?.Folders ?? 1));
