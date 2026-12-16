@@ -116,6 +116,12 @@ public interface IGameContext
     int LoggedInPlayerCount { get; }
 
     /// <summary>
+    /// Gets the player count reported in public server load indicators and ConnectServer status,
+    /// honoring <see cref="Bots.BotConfiguration.IncludeBotsInLoadIndicators"/>.
+    /// </summary>
+    int LoadIndicatorPlayerCount => this.LoggedInPlayerCount;
+
+    /// <summary>
     /// Gets the number of players which wait for their login: they are connected, but didn't log in yet.
     /// </summary>
     /// <remarks>

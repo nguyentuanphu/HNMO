@@ -796,7 +796,11 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
         using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
         using (this.RepositoryProvider.ContextStack.UseContext(this))
         {
-            var entry = await CreateCharacterSummaryQuery(this.Context.Set<Character>().Where(character => character.Name == characterName), levelAttributeId, masterLevelAttributeId, resetsAttributeId)
+            var characters = this.Context.Set<Account>()
+                .Where(account => !account.IsBot)
+                .SelectMany(account => account.RawCharacters)
+                .Where(character => character.Name == characterName);
+            var entry = await CreateCharacterSummaryQuery(characters, levelAttributeId, masterLevelAttributeId, resetsAttributeId)
                 .FirstOrDefaultAsync(cancellationToken)
                 .ConfigureAwait(false);
 

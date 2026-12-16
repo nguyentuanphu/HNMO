@@ -110,7 +110,8 @@ internal static class BotWingHandler
     /// <param name="player">The bot player.</param>
     internal static (ItemDefinition Definition, byte ItemLevel, int OptionLevel, int Tier)? PlanNextGrant(Player player)
     {
-        if (player.Inventory is not { } inventory
+        if (!BotFairnessRules.ShouldAutoEquipMilestoneWings(player)
+            || player.Inventory is not { } inventory
             || player.SelectedCharacter?.CharacterClass is not { } characterClass
             || player.Attributes is not { } attributes)
         {
@@ -125,6 +126,8 @@ internal static class BotWingHandler
             >= FirstTierLevel => 1,
             _ => 0,
         };
+
+        var maxWearItemLevel = BotFairnessRules.GetEffectiveMaxWearItemLevel(player.GameContext);
 
         // Walk down from the earned tier to the best one the class currently qualifies for: a bot
         // which did not evolve into its master class yet simply isn't qualified for the third tier
@@ -156,8 +159,9 @@ internal static class BotWingHandler
                 2 => (SecondTierItemLevel, 4),
                 _ => ((byte)0, 3),
             };
+            var cappedItemLevel = (byte)Math.Min(itemLevel, maxWearItemLevel);
 
-            return (definition, itemLevel, optionLevel, tier);
+            return (definition, cappedItemLevel, optionLevel, tier);
         }
 
         return null;

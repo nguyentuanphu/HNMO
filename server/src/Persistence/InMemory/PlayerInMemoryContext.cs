@@ -581,6 +581,7 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
             .ConfigureAwait(false);
 
         return accounts
+            .Where(account => !account.IsBot)
             .SelectMany(account => account.Characters)
             .Where(character => character.Name == characterName)
             .Select(character => ToSummary(character, levelAttributeId, masterLevelAttributeId, resetsAttributeId))

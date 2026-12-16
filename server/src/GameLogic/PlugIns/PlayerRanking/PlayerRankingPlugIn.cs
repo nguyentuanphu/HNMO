@@ -66,9 +66,12 @@ public sealed class PlayerRankingPlugIn :
             ? await this.GetOrRefreshSnapshotAsync(player.GameContext, cfg, topCount).ConfigureAwait(false)
             : new CachedSnapshot(DateTimeOffset.UtcNow, [], [], []);
 
+        var hideBots = Bots.BotFairnessRules.ShouldHideBotsFromPublicListings(player.GameContext);
         var onlinePlayers = await player.GameContext.GetPlayersAsync().ConfigureAwait(false);
         var onlineNames = new HashSet<string>(
-            onlinePlayers.Where(p => p.SelectedCharacter is not null).Select(p => p.SelectedCharacter!.Name),
+            onlinePlayers
+                .Where(p => p.SelectedCharacter is not null && (!hideBots || p.Account?.IsBot != true))
+                .Select(p => p.SelectedCharacter!.Name),
             StringComparer.OrdinalIgnoreCase);
 
         var characters = snapshot.Characters.Select((c, index) => new
@@ -83,7 +86,7 @@ public sealed class PlayerRankingPlugIn :
         }).ToList();
 
         var online = cfg.ShowOnlineLeaderboard
-            ? PlayerRankingEngine.BuildOnlineRanking(onlinePlayers, topCount)
+            ? PlayerRankingEngine.BuildOnlineRanking(onlinePlayers, topCount, hideBots)
             : [];
 
         var myName = player.SelectedCharacter?.Name ?? string.Empty;
