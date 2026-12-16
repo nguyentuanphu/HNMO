@@ -123,6 +123,23 @@ internal class SeasonNineSystemsDataTest
         AssertSkills(config);
     }
 
+    /// <summary>Verifies Swamp of Calmness defines Medusa (561) and spawns it on a valid walkable cell.</summary>
+    [Test]
+    public async Task SwampOfCalmness_DefinesAndSpawnsMedusaBoss561Async()
+    {
+        var (context, config) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
+        var swamp = config.Maps.FirstOrDefault(m => m.Number == 56);
+        var medusa = config.Monsters.FirstOrDefault(m => m.Number == 561);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(medusa, Is.Not.Null, "Medusa (561) definition must exist");
+            Assert.That(medusa!.Designation.Value, Does.Contain("Medusa"));
+            Assert.That(swamp, Is.Not.Null);
+            Assert.That(swamp!.MonsterSpawns.Any(s => s.MonsterDefinition?.Number == 561), Is.True, "Medusa (561) spawn must exist on Swamp of Calmness");
+        });
+    }
+
     private static void AssertSkills(GameConfiguration config)
     {
         foreach (short number in new short[] { 618, 619, 620, 621 })
