@@ -158,7 +158,7 @@ public sealed class HostOverviewService
         var settings = this._settings.Load();
         var saveDir = Path.GetDirectoryName(Path.GetFullPath(this._settings.SettingsFilePath)) ?? ".";
         var database = ProbeAsync(settings.DatabaseHost, settings.DatabasePort, cancellationToken);
-        var connect = ProbeAsync("127.0.0.1", settings.ConnectServerPort, cancellationToken);
+        var connect = ProbeAsync("127.0.0.1", settings.GetPrimaryConnectServerPort(), cancellationToken);
         var current = HnmoSeasonInstance.Current;
         var localRunning = servers.Any(s => s.ServerState == ServerState.Started);
         var six = current == HnmoSeasonInstance.SeasonSix

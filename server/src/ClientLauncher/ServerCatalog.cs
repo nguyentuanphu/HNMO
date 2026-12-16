@@ -265,6 +265,17 @@ public static class ServerCatalog
             }
         }
 
+        SynchronizeSelectedSeasonPort(entry);
+
+        return entry;
+    }
+
+    /// <summary>Synchronizes <see cref="SavedServerEntry.SelectedSeason"/> and <see cref="SavedServerEntry.Port"/> with the active season selection.</summary>
+    /// <param name="entry">The saved server entry to update.</param>
+    /// <returns><see langword="true"/> when <see cref="SavedServerEntry.Port"/> changed.</returns>
+    public static bool SynchronizeSelectedSeasonPort(SavedServerEntry entry)
+    {
+        var previousPort = entry.Port;
         var (preferredId, preferredPort) = ResolvePreferredSeason(entry);
         entry.SelectedSeason = preferredId;
         if (preferredPort > 0)
@@ -272,7 +283,33 @@ public static class ServerCatalog
             entry.Port = preferredPort;
         }
 
-        return entry;
+        return entry.Port != previousPort;
+    }
+
+    /// <summary>Applies refreshed website metadata onto a saved server entry while synchronizing the active season port.</summary>
+    /// <param name="target">The saved server entry to update.</param>
+    /// <param name="live">The freshly fetched server details.</param>
+    /// <returns><see langword="true"/> when <see cref="SavedServerEntry.Port"/> changed.</returns>
+    public static bool ApplyLauncherInfo(SavedServerEntry target, SavedServerEntry live)
+    {
+        var previousPort = target.Port;
+        target.ServerId = string.IsNullOrWhiteSpace(live.ServerId) ? target.ServerId : live.ServerId;
+        target.Name = live.Name;
+        target.Description = live.Description;
+        target.News = live.News;
+        target.Status = live.Status;
+        target.MaintenanceNote = live.MaintenanceNote;
+        target.PlayersOnline = live.PlayersOnline;
+        target.ServerVersion = live.ServerVersion;
+        target.LogoUrl = live.LogoUrl;
+        target.Seasons = live.Seasons;
+        if (target.Seasons.Count == 0 && live.Port > 0)
+        {
+            target.Port = live.Port;
+        }
+
+        SynchronizeSelectedSeasonPort(target);
+        return target.Port != previousPort;
     }
 
     /// <summary>

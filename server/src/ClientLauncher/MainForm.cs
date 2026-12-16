@@ -388,6 +388,8 @@ public partial class MainForm : Form
 
     private async Task RefreshServerDetailsAsync(SavedServerEntry entry, bool saveCatalog)
     {
+        ServerCatalog.SynchronizeSelectedSeasonPort(entry);
+        var initialPort = entry.Port;
         entry.PingMs = await ServerCatalog.MeasurePingAsync(entry.Host, entry.Port).ConfigureAwait(true);
         if (!string.IsNullOrWhiteSpace(entry.WebsiteUrl))
         {
@@ -396,16 +398,7 @@ public partial class MainForm : Form
                 var live = await ServerCatalog.FetchLauncherInfoAsync(this._httpClient, entry.WebsiteUrl!).ConfigureAwait(true);
                 if (live is not null)
                 {
-                    entry.ServerId = string.IsNullOrWhiteSpace(live.ServerId) ? entry.ServerId : live.ServerId;
-                    entry.Name = live.Name;
-                    entry.Description = live.Description;
-                    entry.News = live.News;
-                    entry.Status = live.Status;
-                    entry.MaintenanceNote = live.MaintenanceNote;
-                    entry.PlayersOnline = live.PlayersOnline;
-                    entry.ServerVersion = live.ServerVersion;
-                    entry.LogoUrl = live.LogoUrl;
-                    entry.Seasons = live.Seasons;
+                    ServerCatalog.ApplyLauncherInfo(entry, live);
                 }
             }
             catch (Exception)
@@ -418,6 +411,11 @@ public partial class MainForm : Form
             entry.Status = entry.PingMs.HasValue ? "online" : "offline";
         }
 
+        if (entry.Port != initialPort)
+        {
+            entry.PingMs = await ServerCatalog.MeasurePingAsync(entry.Host, entry.Port).ConfigureAwait(true);
+        }
+
         if (saveCatalog)
         {
             ServerCatalog.Save(this._servers);
@@ -428,6 +426,23 @@ public partial class MainForm : Form
         if (!string.IsNullOrWhiteSpace(entry.LogoUrl))
         {
             _ = this.LoadServerLogoAsync(entry);
+        }
+    }
+
+    private async Task RefreshServerPingAsync(SavedServerEntry entry)
+    {
+        var measuredPort = entry.Port;
+        var pingMs = await ServerCatalog.MeasurePingAsync(entry.Host, measuredPort).ConfigureAwait(true);
+        if (this.IsDisposed || entry.Port != measuredPort)
+        {
+            return;
+        }
+
+        entry.PingMs = pingMs;
+        ServerCatalog.Save(this._servers);
+        if (this.SelectedServer == entry)
+        {
+            this.BindSelectedServer();
         }
     }
 
@@ -763,8 +778,13 @@ public partial class MainForm : Form
         }
 
         s.SelectedSeason = season.Id;
+        var portChanged = ServerCatalog.SynchronizeSelectedSeasonPort(s);
         ServerCatalog.Save(this._servers);
         this.RebuildRealmChips(s);
+        if (portChanged)
+        {
+            _ = this.RefreshServerPingAsync(s);
+        }
     }
 
     private void UsePasswordToggleClick(object? sender, EventArgs e)
@@ -947,8 +967,8 @@ public partial class MainForm : Form
             return;
         }
 
-        var (resolvedSeason, port) = ServerCatalog.ResolvePreferredSeason(s);
-        s.SelectedSeason = resolvedSeason;
+        ServerCatalog.SynchronizeSelectedSeasonPort(s);
+        var port = s.Port;
 
         s.LastPlayedUtc = DateTimeOffset.UtcNow;
         ServerCatalog.Save(this._servers);

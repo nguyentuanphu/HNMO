@@ -938,29 +938,30 @@ internal static class ControlEndpoints
             var hostSettings = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
                 ? HostSettingsStore.TryLoad(options.SettingsFilePath)
                 : null;
+            var primaryConnectPort = ResolvePrimaryConnectServerPort(launcher, options, hostSettings);
             var addr = hostSettings?.GameAddress?.Trim();
             if (string.IsNullOrWhiteSpace(addr) || addr.Equals("public", StringComparison.OrdinalIgnoreCase))
             {
                 return Results.Ok(new
                 {
                     reachable = false,
-                    en = "No public address is set. Players on your home Wi-Fi or Tailscale can join, or set your public IP/domain in Host Settings and forward TCP ports " + options.WebPort + " and " + options.ConnectServerPort + " on your router.",
-                    vi = "Chưa đặt địa chỉ công khai. Người chơi trong Wi-Fi nhà hoặc Tailscale có thể vào ngay, hoặc hãy đặt IP/tên miền công khai trong Cài đặt và mở cổng TCP " + options.WebPort + ", " + options.ConnectServerPort + " trên router.",
+                    en = "No public address is set. Players on your home Wi-Fi or Tailscale can join, or set your public IP/domain in Host Settings and forward TCP ports " + options.WebPort + " and " + primaryConnectPort + " on your router.",
+                    vi = "Chưa đặt địa chỉ công khai. Người chơi trong Wi-Fi nhà hoặc Tailscale có thể vào ngay, hoặc hãy đặt IP/tên miền công khai trong Cài đặt và mở cổng TCP " + options.WebPort + ", " + primaryConnectPort + " trên router.",
                 });
             }
 
             var webOk = await ProbeTcpAsync(addr, options.WebPort, ctx.RequestAborted).ConfigureAwait(false);
-            var csOk = await ProbeTcpAsync(addr, options.ConnectServerPort, ctx.RequestAborted).ConfigureAwait(false);
+            var csOk = await ProbeTcpAsync(addr, primaryConnectPort, ctx.RequestAborted).ConfigureAwait(false);
             var reachable = webOk && csOk;
             return Results.Ok(new
             {
                 reachable,
                 en = reachable
-                    ? $"Outside players can join at {addr}:{options.WebPort} (game port {options.ConnectServerPort} is open)."
-                    : $"Outside players cannot reach {addr} yet (web {options.WebPort}: {(webOk ? "open" : "closed")}, game {options.ConnectServerPort}: {(csOk ? "open" : "closed")}). Forward those TCP ports on your router and allow them in Windows Firewall.",
+                    ? $"Outside players can join at {addr}:{options.WebPort} (game port {primaryConnectPort} is open)."
+                    : $"Outside players cannot reach {addr} yet (web {options.WebPort}: {(webOk ? "open" : "closed")}, game {primaryConnectPort}: {(csOk ? "open" : "closed")}). Forward those TCP ports on your router and allow them in Windows Firewall.",
                 vi = reachable
-                    ? $"Người chơi bên ngoài có thể vào qua {addr}:{options.WebPort} (cổng game {options.ConnectServerPort} đang mở)."
-                    : $"Người chơi bên ngoài chưa kết nối được tới {addr} (web {options.WebPort}: {(webOk ? "mở" : "đóng")}, game {options.ConnectServerPort}: {(csOk ? "mở" : "đóng")}). Hãy mở chuyển tiếp các cổng TCP này trên router và cho phép qua Windows Firewall.",
+                    ? $"Người chơi bên ngoài có thể vào qua {addr}:{options.WebPort} (cổng game {primaryConnectPort} đang mở)."
+                    : $"Người chơi bên ngoài chưa kết nối được tới {addr} (web {options.WebPort}: {(webOk ? "mở" : "đóng")}, game {primaryConnectPort}: {(csOk ? "mở" : "đóng")}). Hãy mở chuyển tiếp các cổng TCP này trên router và cho phép qua Windows Firewall.",
             });
         });
         app.MapPost("/api/control/stop", async (HttpContext ctx) =>
@@ -1462,7 +1463,7 @@ internal static class ControlEndpoints
             options.OpenBrowserUrl = $"http://{publicAddr}:{req.WebPort}/";
             if (portalOptions is not null)
             {
-                portalOptions.ConnectServerPort = req.ConnectServerPort;
+                portalOptions.ConnectServerPort = options.PrimaryConnectServerPort;
                 portalOptions.ApiBaseUrl = options.PrimaryAdminUrl;
             }
 
@@ -1601,6 +1602,11 @@ internal static class ControlEndpoints
             ? adminUri.Port
             : 8095;
     }
+
+    internal static int ResolvePrimaryConnectServerPort(GameLauncher? launcher, LauncherOptions options, HostSettings? hostSettings = null) =>
+        hostSettings?.GetPrimaryConnectServerPort()
+        ?? launcher?.PrimaryConnectServerPort
+        ?? options.PrimaryConnectServerPort;
 
     /// <summary>
     /// The answer to a restore that failed. A backup that turns out to need the host's choice of install id only once the

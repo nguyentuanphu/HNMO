@@ -299,6 +299,74 @@ public sealed class HostOverviewServiceTests
         Assert.That(HostOverviewService.Problems(overview, []), Is.Empty);
     }
 
+    /// <summary>On Season 9 solo, LoadAsync probes GetPrimaryConnectServerPort() (ConnectServerPort + 100) rather than closed S6 port.</summary>
+    [Test]
+    public async Task LoadAsync_ProbesPrimaryConnectServerPortOnSeasonNineSoloAsync()
+    {
+        using var dbListener = new TcpListener(IPAddress.Loopback, 0);
+        dbListener.Start();
+        var dbPort = ((IPEndPoint)dbListener.LocalEndpoint).Port;
+
+        var (s6Port, s9Listener) = AllocateClosedBasePortWithOpenOffset(HnmoSeasonInstance.SeasonNinePortOffset);
+        using var _ = s9Listener;
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-overview-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var settingsPath = Path.Combine(tempDir, HostSettingsStore.FileName);
+            var settings = new HostSettings
+            {
+                DatabaseHost = "127.0.0.1",
+                DatabasePort = dbPort,
+                ConnectServerPort = s6Port,
+                AdminPort = 18095,
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = true,
+            };
+            var service = new HostOverviewService(new StubHostSettingsService(settingsPath, settings), new StubHttpClientFactory());
+            var overview = await service.LoadAsync([], null, CancellationToken.None);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(overview.DatabaseUp, Is.True);
+                Assert.That(overview.ConnectServerUp, Is.True);
+                Assert.That(overview.Problems.Any(p => p.TextEn.Contains("connect server", StringComparison.OrdinalIgnoreCase)), Is.False);
+            });
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                try { Directory.Delete(tempDir, recursive: true); } catch { }
+            }
+        }
+    }
+
+    private static (int BasePort, TcpListener OffsetListener) AllocateClosedBasePortWithOpenOffset(int offset)
+    {
+        for (var candidate = 25000; candidate < 55000; candidate += 200)
+        {
+            TcpListener? baseProbe = null;
+            TcpListener? offsetListener = null;
+            try
+            {
+                baseProbe = new TcpListener(IPAddress.Loopback, candidate);
+                baseProbe.Start();
+                offsetListener = new TcpListener(IPAddress.Loopback, candidate + offset);
+                offsetListener.Start();
+                baseProbe.Stop();
+                return (candidate, offsetListener);
+            }
+            catch (SocketException)
+            {
+                baseProbe?.Stop();
+                offsetListener?.Stop();
+            }
+        }
+
+        throw new InvalidOperationException("No free port pair found for ConnectServer probe test.");
+    }
+
     private sealed class RecordingLoggerProvider : ILoggerProvider
     {
         public ConcurrentQueue<(LogLevel Level, string Message)> Messages { get; } = new();
@@ -324,5 +392,25 @@ public sealed class HostOverviewServiceTests
                 }
             }
         }
+    }
+
+    private sealed class StubHostSettingsService(string settingsPath, HostSettings settings) : IHostSettingsService
+    {
+        public string SettingsFilePath => settingsPath;
+
+        public HostSettings Load() => settings;
+
+        public IReadOnlyList<string> Validate(HostSettings value, IReadOnlySet<int>? currentlyBoundPorts = null) => [];
+
+        public Task SaveAsync(HostSettings value, string? newDatabasePassword, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public LicenseStatusInfo GetLicenseStatus(string? configuredPath) => new(10, "Default license", "TEST-MACHINE", "license.hnmo", false);
+
+        public Task<string> SaveLicenseFileAsync(string? configuredPath, byte[] content, CancellationToken cancellationToken = default) => Task.FromResult("license.hnmo");
+    }
+
+    private sealed class StubHttpClientFactory : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new();
     }
 }

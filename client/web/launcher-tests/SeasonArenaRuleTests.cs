@@ -509,4 +509,113 @@ public sealed class SeasonArenaRuleTests
             }
         }
     }
+
+    [Test]
+    public async Task TestOutside_ProbesPrimaryConnectServerPortOnSeasonNineSoloAsync()
+    {
+        using var webListener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        webListener.Start();
+        var webPort = ((IPEndPoint)webListener.LocalEndpoint).Port;
+
+        var (s6Port, s9ConnectListener) = AllocateClosedBasePortWithOpenOffset(HnmoSeasonInstance.SeasonNinePortOffset);
+        using var _ = s9ConnectListener;
+        var s9Port = s6Port + HnmoSeasonInstance.SeasonNinePortOffset;
+
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-outside-{Guid.NewGuid():N}");
+        var saveDir = Path.Combine(tempDir, "save");
+        var webRoot = Path.Combine(tempDir, "public");
+        Directory.CreateDirectory(saveDir);
+        Directory.CreateDirectory(webRoot);
+        var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
+        try
+        {
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = true,
+                GameAddress = "127.0.0.1",
+                WebPort = webPort,
+                ConnectServerPort = s6Port,
+                AdminPort = 18095,
+            });
+            var options = new LauncherOptions
+            {
+                Enabled = true,
+                SavePath = saveDir,
+                ServerPath = Path.Combine(tempDir, "server"),
+                SettingsFilePath = settingsPath,
+                HostSetupToken = "test-host-token",
+                WebPort = webPort,
+                AdminUrl = "http://127.0.0.1:18095",
+                ConnectServerPort = s6Port,
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = true,
+            };
+            var launcher = new GameLauncher(options, tempDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+            Assert.That(ControlEndpoints.ResolvePrimaryConnectServerPort(launcher, options), Is.EqualTo(s9Port));
+            Assert.That(
+                ControlEndpoints.ResolvePrimaryConnectServerPort(
+                    null,
+                    new LauncherOptions { ConnectServerPort = s6Port, SeasonSixEnabled = true, SeasonNineEnabled = true },
+                    new HostSettings { ConnectServerPort = s6Port, SeasonSixEnabled = true, SeasonNineEnabled = true }),
+                Is.EqualTo(s6Port));
+
+            var builder = WebApplication.CreateBuilder();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.AddHttpClient();
+            builder.Services.AddRateLimiter(r => r.AddFixedWindowLimiter("per-visitor", l => { l.PermitLimit = 100; l.Window = TimeSpan.FromMinutes(1); }));
+            await using var app = builder.Build();
+            app.UseRateLimiter();
+            ControlEndpoints.Map(app, launcher, null, options, tempDir, webRoot, new HttpClient(), NullLogger.Instance);
+            await app.StartAsync().ConfigureAwait(false);
+
+            using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+            client.DefaultRequestHeaders.Add("X-HNMO-Host-Token", "test-host-token");
+
+            using var resp = await client.PostAsJsonAsync("/api/control/host-window/test-outside", new { }).ConfigureAwait(false);
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            var json = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(json);
+            Assert.Multiple(() =>
+            {
+                Assert.That(doc.RootElement.GetProperty("reachable").GetBoolean(), Is.True);
+                Assert.That(doc.RootElement.GetProperty("en").GetString(), Does.Contain(s9Port.ToString()));
+                Assert.That(doc.RootElement.GetProperty("vi").GetString(), Does.Contain(s9Port.ToString()));
+            });
+
+            await app.StopAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                try { Directory.Delete(tempDir, recursive: true); } catch { }
+            }
+        }
+    }
+
+    private static (int BasePort, System.Net.Sockets.TcpListener OffsetListener) AllocateClosedBasePortWithOpenOffset(int offset)
+    {
+        for (var candidate = 26000; candidate < 55000; candidate += 200)
+        {
+            System.Net.Sockets.TcpListener? baseProbe = null;
+            System.Net.Sockets.TcpListener? offsetListener = null;
+            try
+            {
+                baseProbe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, candidate);
+                baseProbe.Start();
+                offsetListener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, candidate + offset);
+                offsetListener.Start();
+                baseProbe.Stop();
+                return (candidate, offsetListener);
+            }
+            catch (System.Net.Sockets.SocketException)
+            {
+                baseProbe?.Stop();
+                offsetListener?.Stop();
+            }
+        }
+
+        throw new InvalidOperationException("No free port pair found.");
+    }
 }
