@@ -78,7 +78,7 @@ public sealed class EscrowContractsPlugIn :
         }
 
         var engine = plugin.GetEngine();
-        if (engine.GetItemTradeLockUntil(login, item.Definition.Group, item.Definition.Number, item.Level, DateTime.UtcNow) is not { } untilUtc)
+        if (engine.GetItemTradeLockUntil(login, item.Definition.Group, item.Definition.Number, item.Level, DateTime.UtcNow, item.Serial) is not { } untilUtc)
         {
             return false;
         }
@@ -510,14 +510,14 @@ public sealed class EscrowContractsPlugIn :
                     || string.Equals(c.SellerLogin, login, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(c.AcceptedByLogin, login, StringComparison.OrdinalIgnoreCase))
                 .Take(100)
-                .Select(c => EscrowHostVndEngine.ProjectForViewer(EscrowDirectVndEngine.ProjectForViewer(c, login), login).WithoutOtherLogins(login))
+                .Select(c => EscrowHostVndEngine.ProjectForViewer(EscrowDirectVndEngine.ProjectForViewer(c, login, redactForList: true), login).WithoutOtherLogins(login))
                 .ToList(),
             historyContracts = data.Contracts
                 .Where(c => c.Status is not EscrowContractStatus.Open and not EscrowContractStatus.Frozen and not EscrowContractStatus.ReservedForPayment and not EscrowContractStatus.BuyerMarkedPaid and not EscrowContractStatus.Disputed)
                 .Where(c => string.Equals(c.SellerLogin, login, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(c.AcceptedByLogin, login, StringComparison.OrdinalIgnoreCase))
                 .Take(50)
-                .Select(c => EscrowHostVndEngine.ProjectForViewer(EscrowDirectVndEngine.ProjectForViewer(c, login), login).WithoutOtherLogins(login))
+                .Select(c => EscrowHostVndEngine.ProjectForViewer(EscrowDirectVndEngine.ProjectForViewer(c, login, redactForList: true), login).WithoutOtherLogins(login))
                 .ToList(),
             owedDeliveries = data.OwedDeliveries
                 .Where(o => string.Equals(o.RecipientLogin, login, StringComparison.OrdinalIgnoreCase))
@@ -758,7 +758,10 @@ public sealed class EscrowContractsPlugIn :
         "DirectVndDisabledOrUnacknowledged" => ("Direct P2P VND contracts are disabled or missing admin legal acknowledgement.", "Hợp đồng VND trực tiếp đang tắt hoặc chưa được xác nhận pháp lý."),
         "InvalidVndPrice" => ("Direct VND price must be at least 1,000 VND.", "Giá VND trực tiếp phải tối thiểu 1.000 VNĐ."),
         "MissingBankDetails" => ("Seller bank BIN, account number, and holder name are required.", "Cần nhập đủ mã BIN ngân hàng, số tài khoản và tên chủ TK."),
-        "InvalidSellerBond" => ($"Seller security bond must be between 0 and {cfg.DirectVndMaxSellerBondCoins}.", $"Tiền cọc người bán phải từ 0 đến {cfg.DirectVndMaxSellerBondCoins}."),
+        "InvalidSellerBond" => ($"Seller security bond must be between 0 and {Math.Max(0, cfg.DirectVndMaxSellerBondCoins)}.", $"Tiền cọc người bán phải từ 0 đến {Math.Max(0, cfg.DirectVndMaxSellerBondCoins)}."),
+        "InvalidJewelQuantity" => ("Jewel quantity must be between 1 and 2,147,483,647.", "Số lượng ngọc phải từ 1 đến 2.147.483.647."),
+        "CoinOverflow" => ("Coin bond + fee exceeds maximum supported integer amount.", "Tổng tiền cọc và phí vượt quá giới hạn tối đa."),
+        "DuplicateReference" => ("This payment reference has already been credited.", "Mã giao dịch thanh toán này đã được ghi nhận trước đó."),
         "NotReserved" => ("Contract is not currently reserved for payment.", "Hợp đồng hiện không ở trạng thái chờ chuyển khoản."),
         "AlreadyExtended" => ("Payment window can only be extended once.", "Thời gian thanh toán chỉ được gia hạn 1 lần."),
         "PaymentWindowExpired" => ("Payment window has already expired.", "Thời gian chuyển khoản đã hết hạn."),
@@ -803,7 +806,11 @@ public sealed class EscrowContractsPlugIn :
     {
         var directVnd = string.Equals(mode, EscrowDirectVndEngine.ModeName, StringComparison.Ordinal);
         var hostVnd = string.Equals(mode, EscrowHostVndEngine.ModeName, StringComparison.Ordinal);
-        if (root is not { } json || player.Account?.LoginName is not { Length: > 0 } login || player.SelectedCharacter?.Name is not { Length: > 0 } charName)
+        if (root is not { } json
+            || player.IsTemplatePlayer
+            || player.Account?.IsBot == true
+            || player.Account?.LoginName is not { Length: > 0 } login
+            || player.SelectedCharacter?.Name is not { Length: > 0 } charName)
         {
             return;
         }
@@ -852,18 +859,34 @@ public sealed class EscrowContractsPlugIn :
             slotList.Add((byte)singleNum);
         }
 
-        var escrowedZen = Math.Max(0, ReadLong(json, "escrowedZen"));
+        var rawZen = ReadLong(json, "escrowedZen");
+        var rawPrice = ReadLong(json, "priceAmount");
+        if (rawZen < 0 || rawPrice <= 0)
+        {
+            await this.SendStateAsync(player, true, "Escrowed Zen and asking price must be valid non-negative/positive amounts.", "Zen ký gửi và giá bán phải là số hợp lệ.", true).ConfigureAwait(false);
+            return;
+        }
+
+        var escrowedZen = rawZen;
         var targetBuyer = ReadString(json, "targetBuyer");
         var priceCurrency = Enum.TryParse<EscrowCurrency>(ReadString(json, "priceCurrency"), true, out var pc) ? pc : EscrowCurrency.WCoinC;
-        var priceAmount = Math.Max(0, ReadLong(json, "priceAmount"));
-        var deadlineHours = (int)Math.Max(0, ReadLong(json, "deadlineHours"));
+        var priceAmount = rawPrice;
+        var deadlineHours = (int)Math.Clamp(ReadLong(json, "deadlineHours"), 0, int.MaxValue);
         var confirmHighValue = ReadBool(json, "confirmHighValue");
 
         var jewelsList = new List<EscrowJewelLine>();
         var jKey = ReadString(json, "escrowedJewelKey");
-        var jQty = (int)Math.Max(0, ReadLong(json, "escrowedJewelQty"));
-        if (!string.IsNullOrWhiteSpace(jKey) && jQty > 0)
+        var rawJewelQty = ReadLong(json, "escrowedJewelQty");
+        if (!string.IsNullOrWhiteSpace(jKey) && rawJewelQty != 0)
         {
+            if (rawJewelQty < 0 || rawJewelQty > int.MaxValue)
+            {
+                var (en, vi) = TranslateError("InvalidJewelQuantity", cfg);
+                await this.SendStateAsync(player, true, en, vi, true).ConfigureAwait(false);
+                return;
+            }
+
+            var jQty = checked((int)rawJewelQty);
             // K3: only the escrow jewels' free balances can go in; a key from the client is never used as it is (a bound
             // balance, "bound:…", must not leave the account).
             if (EscrowJewelKeys.ToBankKey(jKey, BankConfiguration(player)) is not { } bankKey)
@@ -947,9 +970,36 @@ public sealed class EscrowContractsPlugIn :
         var coinType = MapCoinType(cfg.DirectVndServiceFeeCurrency);
         if (directVnd)
         {
-            sellerBond = Math.Max(0, ReadLong(json, "sellerBondCoins"));
+            var rawBond = ReadLong(json, "sellerBondCoins");
+            var maxBond = Math.Max(0, cfg.DirectVndMaxSellerBondCoins);
+            if (rawBond < 0 || rawBond > maxBond)
+            {
+                var (en, vi) = TranslateError("InvalidSellerBond", cfg);
+                await this.SendStateAsync(player, true, en, vi, true).ConfigureAwait(false);
+                return;
+            }
+
+            sellerBond = rawBond;
             var fee = EscrowDirectVndEngine.ComputeServiceFeeCoins(cfg, priceAmount);
-            sellerCoinDebit = (int)Math.Min(int.MaxValue, sellerBond + fee.SellerFeePaid);
+            try
+            {
+                var totalCoinsLong = checked(sellerBond + fee.SellerFeePaid);
+                if (totalCoinsLong < 0 || totalCoinsLong > int.MaxValue)
+                {
+                    var (en, vi) = TranslateError("CoinOverflow", cfg);
+                    await this.SendStateAsync(player, true, en, vi, true).ConfigureAwait(false);
+                    return;
+                }
+
+                sellerCoinDebit = checked((int)totalCoinsLong);
+            }
+            catch (OverflowException)
+            {
+                var (en, vi) = TranslateError("CoinOverflow", cfg);
+                await this.SendStateAsync(player, true, en, vi, true).ConfigureAwait(false);
+                return;
+            }
+
             if (!TryDebitAccountCoins(player, coinType, sellerCoinDebit))
             {
                 await this.SendStateAsync(player, true, $"Insufficient {cfg.DirectVndServiceFeeCurrency} for bond/service fee ({sellerCoinDebit} needed).", $"Không đủ {cfg.DirectVndServiceFeeCurrency} cho tiền cọc/phí dịch vụ (cần {sellerCoinDebit}).", true).ConfigureAwait(false);
@@ -1178,7 +1228,11 @@ public sealed class EscrowContractsPlugIn :
 
     private async ValueTask ReserveDirectVndFromPlayerAsync(Player player, JsonElement? root)
     {
-        if (root is not { } json || player.Account?.LoginName is not { Length: > 0 } login || player.SelectedCharacter?.Name is not { Length: > 0 } charName)
+        if (root is not { } json
+            || player.IsTemplatePlayer
+            || player.Account?.IsBot == true
+            || player.Account?.LoginName is not { Length: > 0 } login
+            || player.SelectedCharacter?.Name is not { Length: > 0 } charName)
         {
             return;
         }
@@ -1205,7 +1259,7 @@ public sealed class EscrowContractsPlugIn :
             charName,
             contractId,
             now,
-            fee => TryDebitAccountCoins(player, coinType, (int)Math.Min(int.MaxValue, fee)));
+            fee => fee <= int.MaxValue && TryDebitAccountCoins(player, coinType, checked((int)fee)));
 
         if (err != "Ok" || reserved is null)
         {
@@ -1214,6 +1268,30 @@ public sealed class EscrowContractsPlugIn :
                 : TranslateError(err, cfg);
             await this.SendStateAsync(player, true, en, vi, true).ConfigureAwait(false);
             return;
+        }
+
+        if (reserved.BuyerTotalDebit > 0)
+        {
+            var saved = false;
+            try
+            {
+                saved = await player.SaveProgressAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                player.Logger.LogWarning(ex, "Escrow: saving buyer coin debit failed for Direct VND reservation {ContractId}.", reserved.ContractId);
+            }
+
+            if (!saved)
+            {
+                if (direct.ReleaseReservationOnSaveFailure(reserved.ContractId, login))
+                {
+                    RefundAccountCoins(player, coinType, (int)Math.Min(int.MaxValue, reserved.BuyerTotalDebit));
+                }
+
+                await this.SendStateAsync(player, true, "Could not save your coin balance; reservation cancelled.", "Không lưu được số dư xu; đã hủy giữ hợp đồng.", true).ConfigureAwait(false);
+                return;
+            }
         }
 
         ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
@@ -1245,6 +1323,17 @@ public sealed class EscrowContractsPlugIn :
             return;
         }
 
+        ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+        {
+            Id = $"esc-dvext-{Guid.NewGuid():N}",
+            TimestampUtc = DateTime.UtcNow,
+            Kind = ActivityKind.Trade,
+            Account = login,
+            Character = player.SelectedCharacter?.Name ?? string.Empty,
+            PartnerAccount = updated.SellerLogin,
+            Details = $"Extended Direct VND deadline on {updated.ContractId} to {updated.DirectVnd?.PaymentDeadlineSydney}",
+        });
+
         await this.SendStateAsync(player, true, $"Extended deadline to {updated.DirectVnd?.PaymentDeadlineSydney}.", $"Đã gia hạn thanh toán tới {updated.DirectVnd?.PaymentDeadlineSydney}.").ConfigureAwait(false);
     }
 
@@ -1255,19 +1344,31 @@ public sealed class EscrowContractsPlugIn :
             return;
         }
 
+        var now = DateTime.UtcNow;
         var (err, updated) = this.GetDirectEngine().MarkBuyerPaid(
             login,
             ReadString(json, "contractId"),
             ReadString(json, "receiptMime"),
             ReadString(json, "receiptBase64"),
             ReadString(json, "note"),
-            DateTime.UtcNow);
+            now);
         if (err != "Ok" || updated is null)
         {
             var (en, vi) = TranslateError(err, this.GetEngine().Configuration);
             await this.SendStateAsync(player, true, en, vi, true).ConfigureAwait(false);
             return;
         }
+
+        ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+        {
+            Id = $"esc-dvpaid-{Guid.NewGuid():N}",
+            TimestampUtc = now,
+            Kind = ActivityKind.Trade,
+            Account = login,
+            Character = player.SelectedCharacter?.Name ?? string.Empty,
+            PartnerAccount = updated.SellerLogin,
+            Details = $"Buyer marked Direct VND paid on {updated.ContractId} ({updated.PriceAmount:N0} VND)",
+        });
 
         await this.SendStateAsync(player, true, $"Marked {updated.ContractId} paid. Waiting for seller confirmation.", $"Đã báo chuyển khoản cho {updated.ContractId}. Đang chờ người bán xác nhận.").ConfigureAwait(false);
     }
@@ -1344,7 +1445,11 @@ public sealed class EscrowContractsPlugIn :
 
     private async ValueTask ReserveHostVndFromPlayerAsync(Player player, JsonElement? root)
     {
-        if (root is not { } json || player.Account?.LoginName is not { Length: > 0 } login || player.SelectedCharacter?.Name is not { Length: > 0 } charName)
+        if (root is not { } json
+            || player.IsTemplatePlayer
+            || player.Account?.IsBot == true
+            || player.Account?.LoginName is not { Length: > 0 } login
+            || player.SelectedCharacter?.Name is not { Length: > 0 } charName)
         {
             return;
         }
@@ -1369,6 +1474,17 @@ public sealed class EscrowContractsPlugIn :
             await this.SendStateAsync(player, true, en, vi, true).ConfigureAwait(false);
             return;
         }
+
+        ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+        {
+            Id = $"esc-hvres-{Guid.NewGuid():N}",
+            TimestampUtc = now,
+            Kind = ActivityKind.Trade,
+            Account = login,
+            Character = charName,
+            PartnerAccount = reserved.SellerLogin,
+            Details = $"Reserved Host VND {reserved.ContractId} ({reserved.HostVnd?.PaymentReference}) until {reserved.HostVnd?.PaymentDeadlineSydney}",
+        });
 
         await this.SendStateAsync(player, true, $"Reserved {reserved.ContractId}. Pay Host VietQR {reserved.PriceAmount:N0} VND with ref {reserved.HostVnd?.PaymentReference}.", $"Đã giữ {reserved.ContractId}. Chuyển qua VietQR chủ server {reserved.PriceAmount:N0} VNĐ kèm nội dung {reserved.HostVnd?.PaymentReference}.").ConfigureAwait(false);
     }
@@ -1449,7 +1565,11 @@ public sealed class EscrowContractsPlugIn :
 
     internal async ValueTask AcceptContractFromPlayerAsync(Player player, JsonElement? root)
     {
-        if (root is not { } json || player.Account?.LoginName is not { Length: > 0 } login || player.SelectedCharacter?.Name is not { Length: > 0 } charName)
+        if (root is not { } json
+            || player.IsTemplatePlayer
+            || player.Account?.IsBot == true
+            || player.Account?.LoginName is not { Length: > 0 } login
+            || player.SelectedCharacter?.Name is not { Length: > 0 } charName)
         {
             return;
         }
@@ -1620,7 +1740,8 @@ public sealed class EscrowContractsPlugIn :
                     charName,
                     contractId,
                     confirmHighValue,
-                    now);
+                    now,
+                    attemptScope);
             }
             else
             {
@@ -1667,6 +1788,19 @@ public sealed class EscrowContractsPlugIn :
             };
             await this.SendStateAsync(player, true, en, vi, true).ConfigureAwait(false);
             return;
+        }
+
+        if (completed.PriceCurrency is EscrowCurrency.WCoinC or EscrowCurrency.WCoinP or EscrowCurrency.GoblinPoints
+            && completed.BuyerTotalDebit > 0)
+        {
+            try
+            {
+                await player.SaveProgressAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                player.Logger.LogWarning(ex, "Escrow: immediate save after buyer coin debit failed for {ContractId} ({Login}).", completed.ContractId, login);
+            }
         }
 
         // Payout seller coins immediately via MissionCoinGranter (works online/offline idempotently).
