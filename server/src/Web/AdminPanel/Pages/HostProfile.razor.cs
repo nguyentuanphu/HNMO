@@ -119,7 +119,13 @@ public partial class HostProfile : ComponentBase
         brand.ShortDescription = brand.ShortDescription.Trim();
         brand.WebsiteLink = brand.WebsiteLink.Trim();
         brand.DiscordLink = brand.DiscordLink.Trim();
+        brand.ZaloLink = brand.ZaloLink.Trim();
+        brand.FacebookLink = brand.FacebookLink.Trim();
         brand.LogoUrl = brand.LogoUrl.Trim();
+        brand.AccentColor = brand.AccentColor.Trim();
+        brand.BackgroundColor = brand.BackgroundColor.Trim();
+        brand.PanelColor = brand.PanelColor.Trim();
+        brand.TextColor = brand.TextColor.Trim();
         this._errors.Clear();
         this._errors.AddRange(Validate(brand));
         if (this._errors.Count > 0)

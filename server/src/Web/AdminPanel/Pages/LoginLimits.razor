@@ -14,6 +14,12 @@
     <span>@L($"Blocked today: {this._blockedToday}", $"Bị chặn hôm nay: {this._blockedToday}")</span>
 </div>
 
+<p class="small text-muted mb-3" id="login-limits-related">
+    @L("Related security guards:", "Các lớp bảo vệ liên quan:")
+    <a href="connection-limits">@L("Connection limits (per-IP & login timeout)", "Giới hạn kết nối (IP & chờ đăng nhập)")</a> ·
+    <a href="anti-cheat">@L("Anti-Cheat (attack cadence, agility guard & IP audit)", "Chống gian lận (nhịp đánh, giới hạn nhanh nhẹn & nhật ký IP)")</a>
+</p>
+
 @if (!string.IsNullOrEmpty(this._message))
 {
     <div class="alert alert-success" role="status" id="login-limits-saved">@this._message</div>

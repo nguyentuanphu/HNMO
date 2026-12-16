@@ -20,8 +20,6 @@ public partial class ServerControl : ComponentBase, IDisposable
     private readonly CancellationTokenSource _stop = new();
     private ControlStatusDto? _status;
     private List<PortStatusDto> _ports = [];
-    private List<string> _logLines = [];
-    private string _selectedLogFile = "launcher.log";
     private string? _confirmRestoreFile;
     private string? _error;
     private string? _message;
@@ -246,24 +244,6 @@ public partial class ServerControl : ComponentBase, IDisposable
         await this.PostActionAsync("/api/control/service", L("Service setting updated.", "Đã cập nhật dịch vụ."), new { action = install ? "install" : "uninstall" }).ConfigureAwait(true);
     }
 
-    private async Task LoadLogsAsync()
-    {
-        try
-        {
-            using var request = CreateLauncherRequest(HttpMethod.Get, $"/api/control/logs?file={Uri.EscapeDataString(this._selectedLogFile)}");
-            using var response = await this.Http.SendAsync(request, this._stop.Token).ConfigureAwait(true);
-            if (response.IsSuccessStatusCode)
-            {
-                var payload = await response.Content.ReadFromJsonAsync<LogPayloadDto>(cancellationToken: this._stop.Token).ConfigureAwait(true);
-                this._logLines = payload?.Lines ?? [];
-            }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-        {
-            this._error = L("Unable to load logs.", "Không thể tải nhật ký.");
-        }
-    }
-
     private async Task LoadPortsAsync()
     {
         try
@@ -319,6 +299,4 @@ public partial class ServerControl : ComponentBase, IDisposable
     private sealed record PortsSummaryDto(int Web, int Admin, int ConnectServer, int Database);
 
     private sealed record PortStatusDto(string Service, int Port, bool Listening, string? Owner);
-
-    private sealed record LogPayloadDto(List<string>? Lines);
 }
