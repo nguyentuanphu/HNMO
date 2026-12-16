@@ -4,6 +4,11 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns;
 using HNMO.Web.Shared.Models;
 using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Components;
@@ -14,6 +19,10 @@ using Microsoft.AspNetCore.Components;
 public partial class Plugins
 {
     private PlugInConfigurationViewItem? _pendingModalPlugin;
+    private bool _featureGateEnforced;
+    private bool _emergencyKillSwitch;
+    private int _overrideAllowCount;
+    private int _overridePauseCount;
 
     /// <summary>
     /// Gets or sets the plug-in identifier.
@@ -32,6 +41,7 @@ public partial class Plugins
     protected override async Task OnParametersSetAsync()
     {
         await base.OnParametersSetAsync().ConfigureAwait(true);
+        this.LoadFeatureGateBanner();
 
         if (Guid.TryParse(this.PlugInId, out var id))
         {
@@ -61,6 +71,41 @@ public partial class Plugins
         }
 
         return base.OnAfterRenderAsync(firstRender);
+    }
+
+    private void LoadFeatureGateBanner()
+    {
+        var hubEnforced = false;
+        try
+        {
+            var hubJson = DeveloperHub.ReadState().PackagesJson;
+            if (!string.IsNullOrWhiteSpace(hubJson) && JsonNode.Parse(hubJson) is JsonObject root
+                && root["enforceFeatureGates"] is JsonValue val && val.TryGetValue<bool>(out var enforced))
+            {
+                hubEnforced = enforced;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException or UnauthorizedAccessException)
+        {
+            hubEnforced = false;
+        }
+
+        try
+        {
+            var path = Licence.FeatureGateStatePathForTests?.Invoke() ?? Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName);
+            var overrides = HnmoStateStore.Open(path)?.ReadSection<Licence.HostFeatureGateOverrides>("hostFeatureGateOverrides", JsonSerializerOptions.Default);
+            this._emergencyKillSwitch = overrides?.EmergencyKillSwitchAll ?? false;
+            this._overrideAllowCount = overrides?.AllowFeatures.Count ?? 0;
+            this._overridePauseCount = overrides?.PauseFeatures.Count ?? 0;
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException or UnauthorizedAccessException)
+        {
+            this._emergencyKillSwitch = false;
+            this._overrideAllowCount = 0;
+            this._overridePauseCount = 0;
+        }
+
+        this._featureGateEnforced = hubEnforced && !this._emergencyKillSwitch;
     }
 
     private static string L(string en, string vi) =>
