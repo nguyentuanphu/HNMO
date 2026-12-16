@@ -1076,6 +1076,186 @@ public class ClientUpdaterIntegrityTests
         }
     }
 
+    /// <summary>
+    /// Regression test for <c>AppContext.BaseDirectory</c> trailing-separator handling and #569 Section F:
+    /// exercises <c>PlanUpdate</c>, <c>ApplyUpdateWithHandoffAsync</c>, <c>ApplyArchiveWithHandoffAsync</c>,
+    /// and <c>RunApplyStagedPlanAsync</c> under a Unicode + spaced installation path ending with a trailing backslash,
+    /// plus sibling-directory prefix rejection.
+    /// </summary>
+    [Test]
+    public async Task TrailingSeparatorUnicodeSpacedPath_PlanApplyArchiveAndRunnerSwap_SucceedCleanlyAsync()
+    {
+        var baseTmp = Path.Combine(Path.GetTempPath(), "hnmo-secf-" + Guid.NewGuid().ToString("N"));
+        var dirNoSlash = Path.Combine(baseTmp, "Tiệm HNMO (Client S9)");
+        var dirWithTrailingSlash = dirNoSlash + Path.DirectorySeparatorChar;
+        var siblingDir = Path.Combine(baseTmp, "Tiệm HNMO (Client S9) EvilSibling");
+        Directory.CreateDirectory(Path.Combine(dirNoSlash, "Data"));
+        Directory.CreateDirectory(siblingDir);
+        File.WriteAllText(Path.Combine(dirNoSlash, "version.txt"), "1.0.6");
+
+        try
+        {
+            // Verify IsPathInsideDirectory handles trailing separator AND blocks sibling prefix spoofing
+            Assert.That(ClientUpdateTransactionStore.IsPathInsideDirectory(dirWithTrailingSlash, Path.Combine(dirNoSlash, "Data", "x.bin")), Is.True);
+            Assert.That(ClientUpdateTransactionStore.IsPathInsideDirectory(dirWithTrailingSlash, Path.Combine(siblingDir, "x.bin")), Is.False);
+            Assert.That(ClientUpdateTransactionStore.IsPathInsideDirectory(AppContext.BaseDirectory, Path.Combine(AppContext.BaseDirectory, "test.dll")), Is.True);
+
+            // 1. PlanUpdate + ApplyUpdateWithHandoffAsync with trailing-separator Unicode + spaced path
+            var fileBytes = "UNICODE-TRAILING-SLASH-V108"u8.ToArray();
+            var manifest = new ClientUpdateManifest(
+                Version: "1.0.8",
+                MinVersion: "1.0.0",
+                ForceUpdate: false,
+                BrandName: "HNMO",
+                Files: new[] { new ClientManifestFile("Data/bình.pak", Convert.ToHexString(SHA256.HashData(fileBytes)), fileBytes.Length) });
+
+            var plan = ClientHostUpdater.PlanUpdate(manifest, dirWithTrailingSlash, localVersion: null, allowDowngrade: false);
+            Assert.That(plan.UpdateAvailable, Is.True);
+            Assert.That(plan.FilesToDownload, Has.Count.EqualTo(1));
+
+            using (var http = new HttpClient(new StubHandler(req =>
+            {
+                if (req.RequestUri!.AbsolutePath.EndsWith(".pak", StringComparison.OrdinalIgnoreCase))
+                {
+                    return BytesResponse(fileBytes, "application/octet-stream");
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            })))
+            {
+                var res = await ClientHostUpdater.ApplyUpdateWithHandoffAsync(
+                    http,
+                    "https://srv.test/api/client-update/files/",
+                    dirWithTrailingSlash,
+                    manifest,
+                    plan,
+                    progress: null,
+                    allowRunnerHandoff: false,
+                    relaunchArgs: null,
+                    contentAddressedFiles: false).ConfigureAwait(false);
+                Assert.That(res.AppliedImmediately, Is.True);
+                Assert.That(File.ReadAllBytes(Path.Combine(dirNoSlash, "Data", "bình.pak")), Is.EqualTo(fileBytes));
+                Assert.That(ClientHostUpdater.ReadLocalVersion(dirWithTrailingSlash), Is.EqualTo("1.0.8"));
+            }
+
+            // 2. ApplyArchiveWithHandoffAsync with trailing-separator Unicode + spaced path
+            var archiveEntryBytes = "ZIP-UNICODE-V109"u8.ToArray();
+            byte[] zipBytes;
+            using (var zipMs = new MemoryStream())
+            {
+                using (var archive = new ZipArchive(zipMs, ZipArchiveMode.Create, leaveOpen: true))
+                {
+                    var e = archive.CreateEntry("Data/arch.bin");
+                    await using var es = e.Open();
+                    await es.WriteAsync(archiveEntryBytes).ConfigureAwait(false);
+                }
+
+                zipBytes = zipMs.ToArray();
+            }
+
+            var archiveManifest = new ClientArchiveManifest(
+                SchemaVersion: 1,
+                ArtifactType: "hnmo-desktop-client",
+                File: "HNMO-client.zip",
+                Platform: "win",
+                Arch: "x64",
+                Version: "1.0.9",
+                Commit: "deadbeef",
+                Size: zipBytes.Length,
+                Sha256: Convert.ToHexString(SHA256.HashData(zipBytes)).ToLowerInvariant(),
+                KeyId: ClientHostUpdater.ComputeKeyId(_pubKeyPem)!);
+
+            using (var zipHttp = new HttpClient(new StubHandler(_ => BytesResponse(zipBytes, "application/zip"))))
+            {
+                var archRes = await ClientHostUpdater.ApplyArchiveWithHandoffAsync(
+                    zipHttp,
+                    "https://srv.test/HNMO-client.zip",
+                    dirWithTrailingSlash,
+                    archiveManifest,
+                    onlyChangedFiles: true,
+                    progress: null,
+                    allowRunnerHandoff: false,
+                    relaunchArgs: null).ConfigureAwait(false);
+                Assert.That(archRes.Apply.AppliedImmediately, Is.True);
+                Assert.That(File.ReadAllBytes(Path.Combine(dirNoSlash, "Data", "arch.bin")), Is.EqualTo(archiveEntryBytes));
+                Assert.That(ClientHostUpdater.ReadLocalVersion(dirWithTrailingSlash), Is.EqualTo("1.0.9"));
+            }
+
+            // 3. RunApplyStagedPlanAsync under trailing-separator Unicode + spaced path
+            var jobRoot = Path.Combine(dirNoSlash, ".hnmo-update-staging", "unicode-runner");
+            var stagedFiles = Path.Combine(jobRoot, "files");
+            Directory.CreateDirectory(Path.Combine(stagedFiles, "Data"));
+            var nextRunBytes = "RUNNER-UNICODE-V110"u8.ToArray();
+            var stagedRunFile = Path.Combine(stagedFiles, "Data", "run.bin");
+            var targetRunFile = Path.Combine(dirNoSlash, "Data", "run.bin");
+            File.WriteAllBytes(stagedRunFile, nextRunBytes);
+            var planPath = Path.Combine(jobRoot, "client-update-plan.json");
+            File.WriteAllText(planPath, JsonSerializer.Serialize(new ClientApplyPlan(
+                dirWithTrailingSlash,
+                jobRoot + Path.DirectorySeparatorChar,
+                Path.Combine(jobRoot, "backup"),
+                "1.0.10",
+                new[] { new ClientApplyPlanFile(stagedRunFile, "Data/run.bin", targetRunFile, Convert.ToHexString(SHA256.HashData(nextRunBytes)), nextRunBytes.Length) },
+                RelaunchExe: null,
+                RelaunchArgs: null,
+                PreviousVersion: "1.0.9")));
+
+            var runnerExit = await ClientHostUpdater.RunApplyStagedPlanAsync(planPath, waitPid: 0, relaunchAfter: false).ConfigureAwait(false);
+            Assert.That(runnerExit, Is.EqualTo(0));
+            Assert.That(File.ReadAllBytes(targetRunFile), Is.EqualTo(nextRunBytes));
+            Assert.That(ClientHostUpdater.ReadLocalVersion(dirWithTrailingSlash), Is.EqualTo("1.0.10"));
+        }
+        finally
+        {
+            Directory.Delete(baseTmp, true);
+        }
+    }
+
+    /// <summary>
+    /// Verifies that dual-marker version conflicts surface <see cref="PrimaryCtaAction.UpdateAndPlay"/>
+    /// and the update hero badge consistently on <see cref="MainForm"/> rather than displaying Play.
+    /// </summary>
+    [Test]
+    [Apartment(ApartmentState.STA)]
+    public void DualMarkerConflict_MainFormSurfacesUpdateCtaConsistentlyWithoutPlayBaitAndSwitch()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "hnmo-cta-conflict-" + Guid.NewGuid().ToString("N")) + Path.DirectorySeparatorChar;
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "version.txt"), "1.0.6");
+        File.WriteAllText(Path.Combine(dir, "client-version.txt"), "1.0.7");
+
+        try
+        {
+            using var http = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound)));
+            using var form = new MainForm(null, http, dir)
+            {
+                HubLatestUrl = null,
+                SuppressMessageBoxesForTests = true,
+            };
+            form.CreateControl();
+
+            var srv = new SavedServerEntry
+            {
+                ServerId = "srv-conflict",
+                Name = "Conflict Test Realm",
+                Host = "127.0.0.1",
+                Port = 44406,
+                WebsiteUrl = "https://conflict.test",
+                Status = "online",
+                ServerVersion = "1.0.6",
+            };
+            form.SetTestServers(new[] { srv });
+
+            Assert.That(form.CurrentPrimaryCta, Is.EqualTo(PrimaryCtaAction.UpdateAndPlay));
+            Assert.That(form.PrimaryButtonText, Is.EqualTo(LauncherLocalization.Get("UpdateAndPlayCta", "en")));
+            Assert.That(form.HeroBadgeText, Does.Contain(LauncherLocalization.Get("UpdateAvailable", "en")));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
     private static void ResetStaticHooks()
     {
         ClientHostUpdater.BeforeVersionStampForTests = null;

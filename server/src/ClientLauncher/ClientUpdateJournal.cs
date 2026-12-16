@@ -204,18 +204,33 @@ internal static class ClientUpdateTransactionStore
     internal static TimeSpan DefaultLockAcquireTimeout { get; set; } = TimeSpan.FromSeconds(2);
 
     /// <summary>Gets the full staging container folder path for <paramref name="clientDir"/>.</summary>
+    /// <param name="clientDir">Root directory of the desktop client installation.</param>
     public static string StagingContainerDir(string clientDir) =>
         Path.Combine(Path.GetFullPath(clientDir), StagingFolderName);
 
     /// <summary>Gets the durable journal file path for <paramref name="clientDir"/>.</summary>
+    /// <param name="clientDir">Root directory of the desktop client installation.</param>
     public static string JournalPath(string clientDir) =>
         Path.Combine(StagingContainerDir(clientDir), JournalFileName);
 
     /// <summary>Gets the per-installation OS lock file path for <paramref name="clientDir"/>.</summary>
+    /// <param name="clientDir">Root directory of the desktop client installation.</param>
     public static string LockFilePath(string clientDir) =>
         Path.Combine(StagingContainerDir(clientDir), LockFileName);
 
+    /// <summary>Returns whether <paramref name="candidatePath"/> resolves strictly inside <paramref name="directoryPath"/> without trailing-separator mismatches.</summary>
+    /// <param name="directoryPath">Containing directory root (with or without a trailing directory separator).</param>
+    /// <param name="candidatePath">Candidate path to verify against <paramref name="directoryPath"/>.</param>
+    public static bool IsPathInsideDirectory(string directoryPath, string candidatePath)
+    {
+        var dir = Path.GetFullPath(directoryPath);
+        var prefix = Path.EndsInDirectorySeparator(dir) ? dir : dir + Path.DirectorySeparatorChar;
+        var candidate = Path.GetFullPath(candidatePath);
+        return candidate.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>Returns whether a manifest-relative path attempts to target updater internal metadata.</summary>
+    /// <param name="normalizedRelPath">Normalized manifest-relative path.</param>
     public static bool IsProtectedMetadataPath(string normalizedRelPath)
     {
         var clean = normalizedRelPath.Replace('\\', '/').TrimStart('/');
@@ -225,6 +240,8 @@ internal static class ClientUpdateTransactionStore
     }
 
     /// <summary>Returns whether an existing user configuration or credential file must be preserved across updates.</summary>
+    /// <param name="normalizedRelPath">Normalized relative target path inside the installation.</param>
+    /// <param name="targetPath">Resolved full destination path on disk.</param>
     public static bool ShouldPreserveUserTarget(string normalizedRelPath, string targetPath)
     {
         var clean = normalizedRelPath.Replace('\\', '/').TrimStart('/');
@@ -251,10 +268,12 @@ internal static class ClientUpdateTransactionStore
     }
 
     /// <summary>Throws if any path segment inside <paramref name="rootFull"/> up to <paramref name="candidatePath"/> is a symlink or reparse point.</summary>
+    /// <param name="rootFull">Installation root directory boundary.</param>
+    /// <param name="candidatePath">Descendant path to walk back toward <paramref name="rootFull"/>.</param>
     public static void ThrowIfReparsePointInTree(string rootFull, string candidatePath)
     {
-        var fullRoot = Path.GetFullPath(rootFull).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var current = Path.GetFullPath(candidatePath);
+        var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rootFull));
+        var current = Path.TrimEndingDirectorySeparator(Path.GetFullPath(candidatePath));
 
         while (!string.IsNullOrEmpty(current)
             && current.Length >= fullRoot.Length
@@ -281,6 +300,8 @@ internal static class ClientUpdateTransactionStore
     }
 
     /// <summary>Throws an <see cref="IOException"/> if available disk space is below <paramref name="requiredBytes"/>.</summary>
+    /// <param name="clientDir">Target client installation directory.</param>
+    /// <param name="requiredBytes">Minimum free bytes required before staging or apply.</param>
     public static void EnsureSufficientDiskSpace(string clientDir, long requiredBytes)
     {
         if (requiredBytes <= 0)
@@ -313,6 +334,9 @@ internal static class ClientUpdateTransactionStore
     }
 
     /// <summary>Asynchronously acquires both the intra-process gate and exclusive per-installation OS lock file.</summary>
+    /// <param name="clientDir">Root directory of the client installation being updated.</param>
+    /// <param name="timeout">Optional lock acquisition timeout.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
     public static async Task<IAsyncDisposable> AcquireUpdateLockAsync(
         string clientDir,
         TimeSpan? timeout = null,
@@ -381,6 +405,8 @@ internal static class ClientUpdateTransactionStore
     }
 
     /// <summary>Synchronously acquires both the intra-process gate and exclusive per-installation OS lock file.</summary>
+    /// <param name="clientDir">Root directory of the client installation being recovered.</param>
+    /// <param name="timeout">Optional lock acquisition timeout.</param>
     public static IDisposable AcquireUpdateLock(string clientDir, TimeSpan? timeout = null)
     {
         var fullClientDir = Path.GetFullPath(clientDir);
@@ -441,6 +467,7 @@ internal static class ClientUpdateTransactionStore
     }
 
     /// <summary>Reads the durable update journal for <paramref name="clientDir"/>, or <see langword="null"/> if absent or invalid.</summary>
+    /// <param name="clientDir">Root directory of the client installation.</param>
     public static ClientUpdateJournal? TryReadJournal(string clientDir)
     {
         var path = JournalPath(clientDir);
@@ -462,6 +489,8 @@ internal static class ClientUpdateTransactionStore
     }
 
     /// <summary>Atomically persists <paramref name="journal"/> using write-through storage.</summary>
+    /// <param name="clientDir">Root directory of the client installation.</param>
+    /// <param name="journal">Updated transaction journal snapshot to persist.</param>
     public static void WriteJournalAtomic(string clientDir, ClientUpdateJournal journal)
     {
         var fullClientDir = Path.GetFullPath(clientDir);
@@ -485,12 +514,14 @@ internal static class ClientUpdateTransactionStore
     }
 
     /// <summary>Deletes the durable journal file if it exists.</summary>
+    /// <param name="clientDir">Root directory of the client installation.</param>
     public static void DeleteJournalIfExists(string clientDir)
     {
         TryDeleteFile(JournalPath(clientDir));
     }
 
     /// <summary>Returns whether a previous rollback failed and requires recovery before launch.</summary>
+    /// <param name="clientDir">Root directory of the client installation.</param>
     public static bool IsRecoveryRequired(string clientDir)
     {
         var journal = TryReadJournal(clientDir);
@@ -498,6 +529,8 @@ internal static class ClientUpdateTransactionStore
     }
 
     /// <summary>Copies existing version stamp files to <paramref name="versionBackupDir"/> and records pre-update existence.</summary>
+    /// <param name="clientDir">Root directory of the client installation.</param>
+    /// <param name="versionBackupDir">Staging directory where previous version stamps are archived.</param>
     public static List<ClientVersionBackupEntry> BackupVersionMarkers(string clientDir, string versionBackupDir)
     {
         var fullClientDir = Path.GetFullPath(clientDir);
@@ -531,6 +564,9 @@ internal static class ClientUpdateTransactionStore
     }
 
     /// <summary>Restores previously backed-up version markers or removes newly created ones on rollback.</summary>
+    /// <param name="clientDir">Root directory of the client installation.</param>
+    /// <param name="versionBackups">Recorded version marker backup snapshots, if any.</param>
+    /// <param name="previousVersion">Fallback version string when backup metadata is unavailable.</param>
     public static void RestoreVersionMarkers(string clientDir, IReadOnlyList<ClientVersionBackupEntry>? versionBackups, string previousVersion)
     {
         if (versionBackups is { Count: > 0 })
@@ -560,6 +596,8 @@ internal static class ClientUpdateTransactionStore
     }
 
     /// <summary>Idempotently rolls back modified or added files in reverse order while preserving evidence on failure.</summary>
+    /// <param name="journal">Transaction journal describing backed-up and applied entries.</param>
+    /// <param name="error">Error detail when rollback fails and preserves recovery evidence.</param>
     public static bool TryRollbackJournal(ClientUpdateJournal journal, out string? error)
     {
         error = null;
@@ -640,6 +678,7 @@ internal static class ClientUpdateTransactionStore
     }
 
     /// <summary>Recovers interrupted updates or finalizes health checking for runner handoffs on startup.</summary>
+    /// <param name="clientDir">Root directory of the client installation.</param>
     public static ClientUpdateRecoveryResult RecoverOnStartup(string clientDir)
     {
         var fullClientDir = Path.GetFullPath(clientDir);
@@ -752,6 +791,11 @@ internal static class ClientUpdateTransactionStore
     }
 
     /// <summary>Best-effort records the latest completed or failed update outcome for diagnostic correlation.</summary>
+    /// <param name="clientDir">Root directory of the client installation.</param>
+    /// <param name="ok">Whether the transaction succeeded.</param>
+    /// <param name="version">Effective version recorded for the status entry.</param>
+    /// <param name="error">Optional error description on failure.</param>
+    /// <param name="state">Final transaction state.</param>
     public static void WriteLastUpdateStatus(string clientDir, bool ok, string version, string? error, ClientUpdateState state)
     {
         try
@@ -776,6 +820,8 @@ internal static class ClientUpdateTransactionStore
     }
 
     /// <summary>Deletes completed or stale staging job folders without deleting active or recovery-required evidence.</summary>
+    /// <param name="clientDir">Root directory of the client installation.</param>
+    /// <param name="preserveJobRoot">Optional active transaction directory to retain.</param>
     public static void CleanupCompletedJobFolders(string clientDir, string? preserveJobRoot)
     {
         try
@@ -816,6 +862,7 @@ internal static class ClientUpdateTransactionStore
     }
 
     /// <summary>Deletes a file if present, suppressing non-fatal I/O errors during best-effort cleanup.</summary>
+    /// <param name="path">Target file path to delete.</param>
     public static void TryDeleteFile(string path)
     {
         try
@@ -831,6 +878,7 @@ internal static class ClientUpdateTransactionStore
     }
 
     /// <summary>Deletes a directory recursively if present, suppressing non-fatal I/O errors during best-effort cleanup.</summary>
+    /// <param name="path">Target directory path to remove recursively.</param>
     public static void TryDeleteDirectory(string path)
     {
         try

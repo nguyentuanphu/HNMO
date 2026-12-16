@@ -172,14 +172,7 @@ public partial class MainForm : Form
         (this._playButton.Size, this._signInWebsiteButton.Size, this._repairButton.Size, this._reportProblemButton.Size);
 
     /// <summary>Gets the resolved V2 primary CTA mode for the currently selected server.</summary>
-    public PrimaryCtaAction CurrentPrimaryCta
-    {
-        get
-        {
-            var localVersion = ClientHostUpdater.ReadLocalVersion(this._clientDir);
-            return PakRepairAndUpdater.ResolvePrimaryCta(this._selectedServer, localVersion, this._isUpdating);
-        }
-    }
+    public PrimaryCtaAction CurrentPrimaryCta => this.ResolveSelectedPrimaryCta(this._selectedServer);
 
     /// <summary>Gets the current text displayed on the unified primary CTA button.</summary>
     public string PrimaryButtonText => this._playButton.Text;
@@ -1529,8 +1522,8 @@ public partial class MainForm : Form
             this._serverLogoBox.Image = BuildMonogramLogo(this._serverNameLabel.Text);
         }
 
-        var localVersion = ClientHostUpdater.ReadLocalVersion(this._clientDir);
-        var needsUpdate = PakRepairAndUpdater.NeedsUpdateForServer(localVersion, s.ServerVersion);
+        var localInfo = ClientHostUpdater.ReadLocalVersionInfo(this._clientDir);
+        var needsUpdate = localInfo.HasConflict || PakRepairAndUpdater.NeedsUpdateForServer(localInfo.Version, s.ServerVersion);
 
         var statusLabel = s.Status switch
         {
@@ -1699,9 +1692,8 @@ public partial class MainForm : Form
 
     private void ApplyPrimaryCtaState(SavedServerEntry? s, bool needsUpdate)
     {
-        var localVersion = ClientHostUpdater.ReadLocalVersion(this._clientDir);
-        var cta = PakRepairAndUpdater.ResolvePrimaryCta(s, localVersion, this._isUpdating);
-        _ = needsUpdate; // Kept aligned with ResolvePrimaryCta
+        var cta = this.ResolveSelectedPrimaryCta(s);
+        _ = needsUpdate; // Kept aligned with ResolveSelectedPrimaryCta
 
         switch (cta)
         {
@@ -1744,6 +1736,18 @@ public partial class MainForm : Form
         }
 
         this._playButton.Invalidate();
+    }
+
+    private PrimaryCtaAction ResolveSelectedPrimaryCta(SavedServerEntry? s)
+    {
+        var localInfo = ClientHostUpdater.ReadLocalVersionInfo(this._clientDir);
+        var cta = PakRepairAndUpdater.ResolvePrimaryCta(s, localInfo.Version, this._isUpdating);
+        if (cta == PrimaryCtaAction.Play && localInfo.HasConflict)
+        {
+            return PrimaryCtaAction.UpdateAndPlay;
+        }
+
+        return cta;
     }
 
     private void TopBarBottomBorderPaint(object? sender, PaintEventArgs e)

@@ -627,7 +627,7 @@ public static class ClientHostUpdater
             }
 
             var target = Path.GetFullPath(Path.Combine(fullDir, norm.Replace('/', Path.DirectorySeparatorChar)));
-            if (!target.StartsWith(fullDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            if (!ClientUpdateTransactionStore.IsPathInsideDirectory(fullDir, target))
             {
                 throw new InvalidDataException($"Manifest path escapes client directory: '{entry.Path}'.");
             }
@@ -1126,7 +1126,7 @@ public static class ClientHostUpdater
                 }
 
                 var target = Path.GetFullPath(Path.Combine(rootFull, norm.Replace('/', Path.DirectorySeparatorChar)));
-                if (!target.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                if (!ClientUpdateTransactionStore.IsPathInsideDirectory(rootFull, target))
                 {
                     throw new InvalidDataException($"Manifest path escapes client directory: '{entry.Path}'.");
                 }
@@ -1141,7 +1141,7 @@ public static class ClientHostUpdater
                 ClientUpdateTransactionStore.ThrowIfReparsePointInTree(rootFull, target);
 
                 var stagedPath = Path.GetFullPath(Path.Combine(stagedFilesDir, norm.Replace('/', Path.DirectorySeparatorChar)));
-                if (!stagedPath.StartsWith(stagedFilesDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                if (!ClientUpdateTransactionStore.IsPathInsideDirectory(stagedFilesDir, stagedPath))
                 {
                     throw new InvalidDataException($"Staged path escapes staging directory: '{entry.Path}'.");
                 }
@@ -1478,7 +1478,7 @@ public static class ClientHostUpdater
             }
 
             var target = Path.GetFullPath(Path.Combine(rootFull, rel.Replace('/', Path.DirectorySeparatorChar)));
-            if (!target.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            if (!ClientUpdateTransactionStore.IsPathInsideDirectory(rootFull, target))
             {
                 throw new InvalidDataException($"Archive path escapes client directory: '{rel}'.");
             }
@@ -1491,7 +1491,7 @@ public static class ClientHostUpdater
             ClientUpdateTransactionStore.ThrowIfReparsePointInTree(rootFull, target);
 
             var stagedPath = Path.GetFullPath(Path.Combine(stagedFilesDir, rel.Replace('/', Path.DirectorySeparatorChar)));
-            if (!stagedPath.StartsWith(stagedFilesDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            if (!ClientUpdateTransactionStore.IsPathInsideDirectory(stagedFilesDir, stagedPath))
             {
                 throw new InvalidDataException($"Staged archive path escapes staging directory: '{rel}'.");
             }
@@ -1600,7 +1600,7 @@ public static class ClientHostUpdater
         var fullClientDir = Path.GetFullPath(plan.ClientDir);
         var stagingContainer = Path.GetFullPath(ClientUpdateTransactionStore.StagingContainerDir(fullClientDir));
         var fullPlanPath = Path.GetFullPath(planFilePath);
-        if (!fullPlanPath.StartsWith(stagingContainer + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+        if (!ClientUpdateTransactionStore.IsPathInsideDirectory(stagingContainer, fullPlanPath))
         {
             return 1;
         }
@@ -1758,7 +1758,7 @@ public static class ClientHostUpdater
             }
 
             var stagedFull = Path.GetFullPath(entry.StagedPath);
-            if (!stagedFull.StartsWith(fullStagedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            if (!ClientUpdateTransactionStore.IsPathInsideDirectory(fullStagedRoot, stagedFull))
             {
                 throw new InvalidDataException($"Staged file escapes staging root: '{entry.RelativePath}'.");
             }
@@ -1831,7 +1831,7 @@ public static class ClientHostUpdater
             {
                 var entry = journalFiles[i];
                 var targetFull = entry.TargetPath;
-                if (!targetFull.StartsWith(clientDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                if (!ClientUpdateTransactionStore.IsPathInsideDirectory(clientDir, targetFull))
                 {
                     throw new InvalidDataException($"Target path escapes client directory: '{entry.RelativePath}'.");
                 }
