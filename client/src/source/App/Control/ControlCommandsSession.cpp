@@ -682,7 +682,7 @@ std::string Quit(const Request& request, std::unique_ptr<Act>&)
 
     // The main loop leaves on the next frame and ShutdownRuntime unlinks
     // the socket, so the caller gets its answer before the client goes.
-    Destroy = true;
+    Destroy.store(true, std::memory_order_relaxed);
 
     json result;
     result["quitting"] = true;

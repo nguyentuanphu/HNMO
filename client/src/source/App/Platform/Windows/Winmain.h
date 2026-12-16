@@ -51,6 +51,9 @@
 
 #define WM_NPROTECT_EXIT_TWO  (WM_USER + 10001)
 
+#include <atomic>
+#include <cstddef>
+
 extern bool ashies;
 extern int weather;
 extern float Time_Effect;
@@ -62,7 +65,7 @@ extern HFONT     g_hFont;
 extern HFONT     g_hFontBold;
 extern HFONT     g_hFontBig;
 extern HFONT     g_hFixFont;
-extern bool      Destroy;
+extern std::atomic<bool> Destroy;
 extern int       RandomTable[];
 
 extern wchar_t m_Username[11];
@@ -72,10 +75,13 @@ extern int  m_SoundOnOff;
 extern int  m_MusicOnOff;
 extern int  m_Resolution;
 extern int m_RememberMe;
-extern double CPU_AVG;
+extern std::atomic<double> CPU_AVG;
 
 extern void CheckHack(void);
+extern BOOL GetFileNameOfFilePath(wchar_t* lpszFile, const wchar_t* lpszPath, std::size_t cchFile = MAX_PATH);
+extern DWORD GenerateCheckSum(const BYTE* pbyBuffer, DWORD dwSize, WORD wKey);
 extern DWORD GetCheckSum(WORD wKey);
+extern BOOL GetConnectServerInfo(const wchar_t* szCmdLine, wchar_t* lpszURL, WORD* pwPort);
 extern void StopMp3(const char* Name, BOOL bEnforce = false);
 extern void PlayMp3(const char* Name, BOOL bEnforce = false);
 extern bool IsEndMp3();

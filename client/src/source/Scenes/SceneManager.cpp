@@ -93,7 +93,6 @@ extern DWORD g_dwMouseUseUIID;
 extern wchar_t GrabFileName[256];
 extern CHARACTER* Hero;
 extern int HeroTile;
-extern bool Destroy;
 extern double WorldTime;
 extern float FPS_ANIMATION_FACTOR;
 extern size_t g_LastActiveCharacterCount;
@@ -764,7 +763,7 @@ static void UpdateDiagnostics()
     }
     constexpr double MillisecondsPerSecond = 1000.0;
     summary.frameMs = s_avgFps > 0 ? MillisecondsPerSecond / s_avgFps : 0;
-    summary.cpu = CPU_AVG;
+    summary.cpu = CPU_AVG.load(std::memory_order_relaxed);
     summary.vsync = IsVSyncEnabled();
     summary.history = std::span<const float>(s_frameTimesMs, static_cast<size_t>(s_frameCount));
     summary.oldestSample = s_frameCount < FRAME_HISTORY_SIZE ? 0 : s_frameIndex;
@@ -1223,7 +1222,7 @@ void MainScene(HDC hDC)
 
     UpdateWaterAnimation();
 
-    if (Destroy)
+    if (Destroy.load(std::memory_order_relaxed))
     {
         return;
     }
@@ -1339,7 +1338,7 @@ void RenderScene(HDC hDC)
 
         if (g_iNoMouseTime > 31)
         {
-            Destroy = true;
+            Destroy.store(true, std::memory_order_relaxed);
         }
     }
     catch (const std::exception& e)

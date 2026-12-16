@@ -432,9 +432,8 @@ ConnectAttempt s_connectAttempt;
 
 void ReportConnectFailure(const ConnectAttempt& attempt)
 {
-    wchar_t connectError[256];
-    mu_swprintf_s(connectError, L"Cannot connect to %ls:%d. Server may be offline.", attempt.host.c_str(),
-                  attempt.port);
+    const std::wstring connectError =
+        L"Cannot connect to " + attempt.host + L":" + std::to_wstring(attempt.port) + L". Server may be offline.";
     // The dialog names the address; the log, which players post, follows Network::DescribeEndpointForLog.
     g_ErrorReport.Write(L"NET: Cannot connect to %hs. Server may be offline.\r\n",
                         Network::DescribeEndpointForLog(mu_wchar_to_utf8(attempt.host.c_str()), attempt.port).c_str());
@@ -449,7 +448,7 @@ void ReportConnectFailure(const ConnectAttempt& attempt)
         if (!connectErrorDisplayed)
         {
             connectErrorDisplayed = true;
-            MessageBoxW(nullptr, connectError, L"Connection Error", MB_ICONERROR | MB_OK);
+            MessageBoxW(nullptr, connectError.c_str(), L"Connection Error", MB_ICONERROR | MB_OK);
         }
     }
 }

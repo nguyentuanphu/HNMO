@@ -40,6 +40,7 @@
 #include "RangeAllocator.h"
 #include "SdlGpuPixelFormat.h"
 #include "SdlGpuAmbientOcclusion.h"
+#include "SdlGpuDeviceHealth.h"
 #include "ShadowPassSelection.h"
 #include "SdlGpuSunShadowMap.h"
 #include "SdlGpuPostProcessing.h"
@@ -288,6 +289,7 @@ static_assert(sizeof(FogUniform) == 48, "FogUniform must be 48 bytes (HLSL cbuff
 // ---------------------------------------------------------------------------
 
 static SDL_GPUDevice* s_device = nullptr;
+static Render::SdlGpuDeviceHealth s_deviceHealth;
 static Render::Renderer::BitmapGpuResources s_bitmapGpuResources;
 static SDL_Window* s_window = nullptr;
 
@@ -1921,6 +1923,40 @@ std::pair<int, int> GetBlendFactors(BlendMode mode)
     }
 }
 
+static void ResetTransientRendererState() noexcept
+{
+    s_textureUpdates.clear();
+    s_pendingRenderTargetReleases.clear();
+    s_pendingOffscreenCaptures.clear();
+    s_renderCmds.clear();
+    s_skinningUniforms.clear();
+    s_shadowUniforms.clear();
+    s_pendingFrameCaptureTextureId = 0u;
+    s_frameActive = false;
+    s_texturesInvalidated = false;
+    s_nextOwnedDynamicTextureId = kFirstOwnedDynamicTextureId;
+    s_cmdBuf = nullptr;
+    s_swapchainTexture = nullptr;
+    s_swapW = 0u;
+    s_swapH = 0u;
+    s_deviceHealth.Reset();
+}
+
+static void RecordGpuFailure(const char* operation)
+{
+    const Render::DeviceFailureOutcome outcome = s_deviceHealth.RecordFailure();
+    if (outcome.newlyLost)
+    {
+        mu::log::Get("render")->error(
+            "SDL_gpu -- device marked lost after {} consecutive failures (last failure in {}: {})",
+            outcome.consecutiveFailures, operation, SDL_GetError());
+    }
+    else if (outcome.shouldLog)
+    {
+        mu::log::Get("render")->error("SDL_gpu -- {} failed: {}", operation, SDL_GetError());
+    }
+}
+
 // ---------------------------------------------------------------------------
 // MuRendererSDLGpu: Concrete SDL_gpu backend implementing IMuRenderer.
 // ---------------------------------------------------------------------------
@@ -1938,6 +1974,7 @@ public:
                                    std::string_view renderBackend, float normalPointSize,
                                    float bigPointSize, float fixedPointSize)
     {
+        s_deviceHealth.Reset();
         s_window = static_cast<SDL_Window*>(pNativeWindow);
         if (!s_window)
         {
@@ -2181,6 +2218,7 @@ public:
         {
             s_frameReadbackState.Reset();
             s_frameReadbackTexture = nullptr;
+            ResetTransientRendererState();
             return;
         }
 
@@ -2289,6 +2327,7 @@ public:
         s_window = nullptr;
         s_disableD3D12Culling = false;
         s_disableD3D12TriangleMerging = false;
+        ResetTransientRendererState();
 
         mu::log::Get("render")->info("SDL_gpu -- Shutdown complete");
     }
@@ -2296,7 +2335,7 @@ public:
     // Waits on the same frame-in-flight fence as BeginFrame's acquire, so the acquire after it returns at once.
     void WaitForSwapchain() override
     {
-        if (!s_device || !s_window)
+        if (!s_device || !s_window || s_deviceHealth.IsDeviceLost())
         {
             return;
         }
@@ -2312,7 +2351,7 @@ public:
     // -----------------------------------------------------------------------
     void BeginFrame() override
     {
-        if (!s_device || !s_window)
+        if (!s_device || !s_window || s_deviceHealth.IsDeviceLost())
         {
             FailPendingFrameReadback();
             return;
@@ -2331,7 +2370,7 @@ public:
         s_cmdBuf = SDL_AcquireGPUCommandBuffer(s_device);
         if (!s_cmdBuf)
         {
-            mu::log::Get("render")->error("SDL_gpu -- SDL_AcquireGPUCommandBuffer failed: {}", SDL_GetError());
+            RecordGpuFailure("SDL_AcquireGPUCommandBuffer");
             FailPendingFrameReadback();
             return;
         }
@@ -2421,8 +2460,7 @@ public:
         // this returns at once there; it still paces the frames drawn outside it (the title and loading screens).
         if (!SDL_WaitAndAcquireGPUSwapchainTexture(s_cmdBuf, s_window, &s_swapchainTexture, &s_swapW, &s_swapH))
         {
-            mu::log::Get("render")->error("SDL_gpu -- SDL_WaitAndAcquireGPUSwapchainTexture failed: {}",
-                                          SDL_GetError());
+            RecordGpuFailure("SDL_WaitAndAcquireGPUSwapchainTexture");
             SDL_CancelGPUCommandBuffer(s_cmdBuf);
             s_cmdBuf = nullptr;
             FailPendingFrameReadback();
@@ -2434,7 +2472,7 @@ public:
         if (!s_swapchainTexture)
         {
             // A requested readback stays pending for the next frame that renders;
-            // its consumer decides how long to wait.
+            // its consumer decides how long to wait. Valid minimized/hidden skips do not count as device failures.
             SDL_CancelGPUCommandBuffer(s_cmdBuf);
             s_cmdBuf = nullptr;
             return;
@@ -3591,6 +3629,7 @@ public:
             {
                 if (SubmitFramePixelDownload(s_cmdBuf, s_frameReadbackTexture, frameReadbackFormat))
                 {
+                    s_deviceHealth.RecordSuccess();
                     s_cmdBuf = nullptr;
                 }
                 ReleaseFrameReadbackTexture();
@@ -3600,7 +3639,14 @@ public:
         if (s_cmdBuf)
         {
             FRAME_PROFILE(RendererSubmit);
-            SDL_SubmitGPUCommandBuffer(s_cmdBuf);
+            if (SDL_SubmitGPUCommandBuffer(s_cmdBuf))
+            {
+                s_deviceHealth.RecordSuccess();
+            }
+            else
+            {
+                RecordGpuFailure("SDL_SubmitGPUCommandBuffer");
+            }
             s_cmdBuf = nullptr;
         }
 
@@ -4177,6 +4223,11 @@ public:
     [[nodiscard]] SDL_Window* GetWindow() override
     {
         return s_window;
+    }
+
+    [[nodiscard]] bool IsDeviceLost() const override
+    {
+        return s_deviceHealth.IsDeviceLost();
     }
 
     // RmlUi port: current frame's command buffer + swapchain texture, for
@@ -8420,6 +8471,11 @@ void WaitForSDLGpuIdle()
 void ShutdownSDLGpuRenderer()
 {
     MuRendererSDLGpu::Shutdown();
+}
+
+[[nodiscard]] std::size_t PendingRenderTargetReleaseCount() noexcept
+{
+    return s_pendingRenderTargetReleases.size();
 }
 
 } // namespace mu

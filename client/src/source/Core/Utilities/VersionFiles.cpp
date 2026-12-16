@@ -108,4 +108,43 @@ std::string DescribeFileTime(const std::filesystem::path& file)
         return {};
     return text;
 }
+
+const std::string& AppVersion()
+{
+#ifdef HNMO_APP_VERSION
+    static const std::string version = HNMO_APP_VERSION;
+#else
+    static const std::string version = "0.0.0";
+#endif
+    return version;
+}
+
+const wchar_t* AppVersionWide()
+{
+    static const std::wstring wideVersion = []()
+    {
+        const std::string& narrow = AppVersion();
+        std::wstring wide;
+        wide.reserve(narrow.size());
+        for (unsigned char ch : narrow)
+        {
+            wide.push_back(static_cast<wchar_t>(ch));
+        }
+        return wide;
+    }();
+    return wideVersion.c_str();
+}
+
+const wchar_t* ResolveDisplayVersion(const wchar_t* exeVersion, const wchar_t* fallback)
+{
+    if (exeVersion != nullptr && exeVersion[0] != L'\0')
+    {
+        return exeVersion;
+    }
+    if (fallback != nullptr && fallback[0] != L'\0')
+    {
+        return fallback;
+    }
+    return AppVersionWide();
+}
 } // namespace Core::Build

@@ -14,6 +14,18 @@ project(MuMain)
 # single, stable anchor instead of scattered "../" navigations.
 cmake_path(GET CMAKE_CURRENT_SOURCE_DIR PARENT_PATH REPO_ROOT)
 
+set(HNMO_VERSION_FILE "${REPO_ROOT}/../VERSION")
+if(EXISTS "${HNMO_VERSION_FILE}")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${HNMO_VERSION_FILE}")
+  file(READ "${HNMO_VERSION_FILE}" HNMO_APP_VERSION)
+  string(STRIP "${HNMO_APP_VERSION}" HNMO_APP_VERSION)
+else()
+  message(FATAL_ERROR "Missing VERSION file at ${HNMO_VERSION_FILE}")
+endif()
+if(NOT HNMO_APP_VERSION)
+  message(FATAL_ERROR "VERSION file at ${HNMO_VERSION_FILE} is empty")
+endif()
+
 include("${REPO_ROOT}/cmake/EnsureSubmodule.cmake")
 include("${REPO_ROOT}/cmake/StdafxPrecompiledHeader.cmake")
 
@@ -455,6 +467,9 @@ if (APPLE)
     MACOSX_BUNDLE_BUNDLE_NAME "MU Online"
     MACOSX_BUNDLE_GUI_IDENTIFIER "org.hnmo.mumain"
     MACOSX_BUNDLE_ICON_FILE "MuMain.icns"
+    MACOSX_BUNDLE_SHORT_VERSION_STRING "${HNMO_APP_VERSION}"
+    MACOSX_BUNDLE_BUNDLE_VERSION "${HNMO_APP_VERSION}"
+    MACOSX_BUNDLE_LONG_VERSION_STRING "${HNMO_APP_VERSION}"
     MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/source/App/Platform/macOS/Info.plist.in"
   )
 else()
@@ -783,6 +798,7 @@ target_compile_definitions(MuClient PUBLIC
   _LANGUAGE_ENG
   UNICODE
   "MU_DOTNET_LIB_EXT=\"${CMAKE_SHARED_LIBRARY_SUFFIX}\""
+  "HNMO_APP_VERSION=\"${HNMO_APP_VERSION}\""
   $<$<EQUAL:${CMAKE_SIZEOF_VOID_P},4>:_USE_32BIT_TIME_T>  # Use 32-bit time_t only for 32-bit builds
   $<$<CONFIG:Debug>:_DEBUG;_FOREIGN_DEBUG>
   $<$<CONFIG:Release>:NDEBUG;_FOREIGN_NDEBUG;LDS_PATCH_GLOBAL_100520>

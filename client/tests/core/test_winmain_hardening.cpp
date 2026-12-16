@@ -1,0 +1,127 @@
+#include "stdafx.h"
+
+#include "doctest.h"
+
+#include "App/Platform/Windows/Winmain.h"
+#include "Core/Platform/ServerPort.h"
+#include "Network/Server/WSclient.h"
+
+#include <array>
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+
+extern BOOL g_bGameServerConnected;
+
+TEST_CASE("GetFileNameOfFilePath handles null, empty, quoted, and oversized paths [core][winmain]")
+{
+    wchar_t out[MAX_PATH] = {};
+
+    CHECK(GetFileNameOfFilePath(out, nullptr) == FALSE);
+    CHECK(out[0] == L'\0');
+    CHECK(GetFileNameOfFilePath(nullptr, L"Main.exe") == FALSE);
+    CHECK(GetFileNameOfFilePath(out, L"Main.exe", 0) == FALSE);
+
+    out[0] = L'x';
+    CHECK(GetFileNameOfFilePath(out, L"") == TRUE);
+    CHECK(out[0] == L'\0');
+
+    CHECK(GetFileNameOfFilePath(out, L"\"C:\\Program Files\\HNMO\\Main.exe\" --enable-taskpool") == TRUE);
+    CHECK(std::wstring(out) == L"Main.exe");
+
+    CHECK(GetFileNameOfFilePath(out, L"Main.exe /u 127.0.0.1") == TRUE);
+    CHECK(std::wstring(out) == L"Main.exe");
+
+    CHECK(GetFileNameOfFilePath(out, L"C:\\HNMO\\") == TRUE);
+    CHECK(std::wstring(out).empty());
+
+    std::array<wchar_t, 12> guarded{};
+    guarded.fill(L'#');
+    CHECK(GetFileNameOfFilePath(guarded.data(), L"C:\\dir\\VeryLongExecutableName.exe", 8) == FALSE);
+    CHECK(guarded[0] == L'\0');
+    for (std::size_t i = 8; i < guarded.size(); ++i)
+    {
+        CHECK(guarded[i] == L'#');
+    }
+}
+
+TEST_CASE("GenerateCheckSum avoids underflow on null or short buffers [core][winmain]")
+{
+    constexpr WORD kKey = 0x1234;
+    const DWORD emptyHash = static_cast<DWORD>(kKey) << 9;
+
+    CHECK(GenerateCheckSum(nullptr, 16, kKey) == emptyHash);
+
+    const std::array<BYTE, 3> tinyBuffer = {0x11, 0x22, 0x33};
+    CHECK(GenerateCheckSum(tinyBuffer.data(), 0, kKey) == emptyHash);
+    CHECK(GenerateCheckSum(tinyBuffer.data(), 1, kKey) == emptyHash);
+    CHECK(GenerateCheckSum(tinyBuffer.data(), 2, kKey) == emptyHash);
+    CHECK(GenerateCheckSum(tinyBuffer.data(), 3, kKey) == emptyHash);
+
+    const std::array<BYTE, 8> twoWords = {1, 2, 3, 4, 5, 6, 7, 8};
+    const DWORD oneWordHash = GenerateCheckSum(twoWords.data(), 4, kKey);
+    const DWORD sevenByteHash = GenerateCheckSum(twoWords.data(), 7, kKey);
+    const DWORD twoWordHash = GenerateCheckSum(twoWords.data(), 8, kKey);
+
+    CHECK(oneWordHash != emptyHash);
+    CHECK(sevenByteHash == oneWordHash);
+    CHECK(twoWordHash != oneWordHash);
+}
+
+TEST_CASE("GetConnectServerInfo rejects null arguments and parses valid options [core][winmain]")
+{
+    wchar_t url[Core::Platform::MaxServerHostLength + 1] = {};
+    WORD port = 0;
+
+    CHECK(GetConnectServerInfo(nullptr, url, &port) == FALSE);
+    CHECK(GetConnectServerInfo(L"/u127.0.0.1 /p44405", nullptr, &port) == FALSE);
+    CHECK(GetConnectServerInfo(L"/u127.0.0.1 /p44405", url, nullptr) == FALSE);
+
+    CHECK(GetConnectServerInfo(L"Main.exe /u127.0.0.1 /p44405", url, &port) == TRUE);
+    CHECK(std::wstring(url) == L"127.0.0.1");
+    CHECK(port == 44405);
+
+    const std::wstring hugeHost(Core::Platform::MaxServerHostLength + 10, L'a');
+    const std::wstring oversizedCmd = L"/u" + hugeHost + L" /p44405";
+    CHECK(GetConnectServerInfo(oversizedCmd.c_str(), url, &port) == FALSE);
+}
+
+TEST_CASE("CheckHack returns safely when disconnected or client state is null [core][winmain]")
+{
+    const BOOL savedConnected = g_bGameServerConnected;
+    auto* const savedSocket = SocketClient;
+    auto* const savedAttr = CharacterAttribute;
+
+    g_bGameServerConnected = FALSE;
+    SocketClient = nullptr;
+    CharacterAttribute = nullptr;
+    CheckHack();
+
+    g_bGameServerConnected = TRUE;
+    CheckHack();
+
+    CharacterAttribute = savedAttr;
+    CheckHack();
+
+    g_bGameServerConnected = savedConnected;
+    SocketClient = savedSocket;
+    CharacterAttribute = savedAttr;
+}
+
+TEST_CASE("Destroy and CPU_AVG expose atomic state cleanly [core][winmain]")
+{
+    const bool savedDestroy = Destroy.load(std::memory_order_relaxed);
+    const double savedCpu = CPU_AVG.load(std::memory_order_relaxed);
+
+    Destroy.store(true, std::memory_order_relaxed);
+    CHECK(Destroy.load(std::memory_order_relaxed) == true);
+    Destroy.store(false, std::memory_order_relaxed);
+    CHECK(Destroy.load(std::memory_order_relaxed) == false);
+
+    CPU_AVG.store(42.5, std::memory_order_relaxed);
+    CHECK(CPU_AVG.load(std::memory_order_relaxed) == doctest::Approx(42.5));
+
+    Destroy.store(savedDestroy, std::memory_order_relaxed);
+    CPU_AVG.store(savedCpu, std::memory_order_relaxed);
+}
