@@ -437,19 +437,13 @@ public static class ClientHostUpdater
         IReadOnlyList<byte[]>? trustedPublicKeysPem = null,
         CancellationToken cancellationToken = default)
     {
-        var payload = await FetchRawJsonWithSignatureAsync(http, manifestUrl, "Client update manifest", cancellationToken).ConfigureAwait(false);
-        if (payload is null)
+        var (manifest, sigNotFound) = await TryFetchManifestAtUrlAsync(http, manifestUrl, trustedPublicKeysPem, cancellationToken).ConfigureAwait(false);
+        if (sigNotFound)
         {
-            return null;
+            throw new InvalidDataException("Client update manifest signature missing (404).");
         }
 
-        var (manifestBytes, sigBytes) = payload.Value;
-        if (!VerifyDetachedEd25519(manifestBytes, sigBytes, trustedPublicKeysPem, out var sigError, out _))
-        {
-            throw new InvalidDataException($"Client update manifest signature verification failed: {sigError}");
-        }
-
-        return ParseAndValidatePerFileManifest(manifestBytes);
+        return manifest;
     }
 
     /// <summary>
@@ -478,7 +472,52 @@ public static class ClientHostUpdater
         return ParseAndValidateArchiveManifest(manifestBytes, signerKeyId, expectedVersion);
     }
 
+    internal static async Task<(ClientUpdateManifest? Manifest, bool SignatureNotFound)> TryFetchManifestAtUrlAsync(
+        HttpClient http,
+        string manifestUrl,
+        IReadOnlyList<byte[]>? trustedPublicKeysPem,
+        CancellationToken cancellationToken)
+    {
+        var payload = await TryFetchRawJsonWithSignatureAsync(http, manifestUrl, "Client update manifest", cancellationToken).ConfigureAwait(false);
+        if (payload is null)
+        {
+            return (null, false);
+        }
+
+        if (payload.Value.SignatureNotFound)
+        {
+            return (null, true);
+        }
+
+        if (!VerifyDetachedEd25519(payload.Value.JsonBytes, payload.Value.SigBytes, trustedPublicKeysPem, out var sigError, out _))
+        {
+            throw new InvalidDataException($"Client update manifest signature verification failed: {sigError}");
+        }
+
+        return (ParseAndValidatePerFileManifest(payload.Value.JsonBytes), false);
+    }
+
     internal static async Task<(byte[] JsonBytes, byte[] SigBytes)?> FetchRawJsonWithSignatureAsync(
+        HttpClient http,
+        string jsonUrl,
+        string label,
+        CancellationToken cancellationToken)
+    {
+        var result = await TryFetchRawJsonWithSignatureAsync(http, jsonUrl, label, cancellationToken).ConfigureAwait(false);
+        if (result is null)
+        {
+            return null;
+        }
+
+        if (result.Value.SignatureNotFound)
+        {
+            throw new InvalidDataException($"{label} signature missing (404).");
+        }
+
+        return (result.Value.JsonBytes, result.Value.SigBytes);
+    }
+
+    internal static async Task<(byte[] JsonBytes, byte[] SigBytes, bool SignatureNotFound)?> TryFetchRawJsonWithSignatureAsync(
         HttpClient http,
         string jsonUrl,
         string label,
@@ -497,6 +536,11 @@ public static class ClientHostUpdater
         using var sigRes = await http.GetAsync(sigUrl, cancellationToken).ConfigureAwait(false);
         if (!sigRes.IsSuccessStatusCode)
         {
+            if (sigRes.StatusCode == HttpStatusCode.NotFound)
+            {
+                return (jsonBytes, Array.Empty<byte>(), true);
+            }
+
             if (IsTransientStatus(sigRes.StatusCode))
             {
                 sigRes.EnsureSuccessStatusCode();
@@ -506,7 +550,7 @@ public static class ClientHostUpdater
         }
 
         var sigBytes = await sigRes.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-        return (jsonBytes, sigBytes);
+        return (jsonBytes, sigBytes, false);
     }
 
     internal static ClientUpdateManifest ParseAndValidatePerFileManifest(byte[] manifestBytes)

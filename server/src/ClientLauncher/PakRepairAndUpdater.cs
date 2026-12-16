@@ -571,10 +571,25 @@ public static class PakRepairAndUpdater
     {
         if (!string.IsNullOrWhiteSpace(websiteUrl))
         {
+            var serverManifestUrl = websiteUrl.TrimEnd('/') + "/api/client-update/manifest.json";
             try
             {
-                var serverManifest = await ClientHostUpdater.FetchManifestAsync(httpClient, websiteUrl, trustedPublicKeysPem, cancellationToken).ConfigureAwait(false);
-                if (serverManifest is not null)
+                var (serverManifest, sigNotFound) = await ClientHostUpdater.TryFetchManifestAtUrlAsync(
+                    httpClient,
+                    serverManifestUrl,
+                    trustedPublicKeysPem,
+                    cancellationToken).ConfigureAwait(false);
+
+                if (sigNotFound)
+                {
+                    if (string.IsNullOrWhiteSpace(hubLatestJsonUrl))
+                    {
+                        throw new InvalidDataException("Client update manifest signature missing (404).");
+                    }
+
+                    Trace.TraceWarning($"Client update manifest signature returned 404 at '{websiteUrl}'; falling back to release hub.");
+                }
+                else if (serverManifest is not null)
                 {
                     return ResolvedUpdateSource.FromPerFile(serverManifest, websiteUrl.TrimEnd('/') + "/api/client-update/files/", contentAddressed: false);
                 }

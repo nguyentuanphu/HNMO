@@ -645,6 +645,10 @@ public class ClientUpdaterHardeningTests
                 return serverMode switch
                 {
                     "500" => new HttpResponseMessage(HttpStatusCode.InternalServerError),
+                    "404-sig" when req.RequestUri.AbsolutePath.EndsWith(".sig", StringComparison.Ordinal) => new HttpResponseMessage(HttpStatusCode.NotFound),
+                    "404-sig" => BytesResponse(Encoding.UTF8.GetBytes("{\"version\":\"1.0.8\",\"files\":[]}"), "application/json"),
+                    "403-sig" when req.RequestUri.AbsolutePath.EndsWith(".sig", StringComparison.Ordinal) => new HttpResponseMessage(HttpStatusCode.Forbidden),
+                    "403-sig" => BytesResponse(Encoding.UTF8.GetBytes("{\"version\":\"1.0.8\",\"files\":[]}"), "application/json"),
                     "503-sig" when req.RequestUri.AbsolutePath.EndsWith(".sig", StringComparison.Ordinal) => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable),
                     "503-sig" => BytesResponse(Encoding.UTF8.GetBytes("{\"version\":\"1.0.8\",\"files\":[]}"), "application/json"),
                     "http-ex" => throw new HttpRequestException("Connection refused"),
@@ -746,9 +750,9 @@ public class ClientUpdaterHardeningTests
             Assert.That(PakRepairAndUpdater.VerifyLocalFiles(clientDir, new[] { _pubKeyPem }).IsValid, Is.True);
             Assert.That(ClientHostUpdater.ReadLocalVersion(clientDir), Is.EqualTo("1.0.8"));
 
-            // 2. Game server down with 500, 503 (.sig), HttpRequestException, TaskCanceledException -> all fall back cleanly to hub 1.0.9 zip!
+            // 2. Game server down or unsigned host transition (500, 404 .sig, 503 .sig, HttpRequestException, TaskCanceledException) -> all fall back cleanly to signed hub 1.0.9 zip!
             activeHubVersion = "1.0.9";
-            foreach (var failureMode in new[] { "500", "503-sig", "http-ex", "timeout" })
+            foreach (var failureMode in new[] { "500", "404-sig", "503-sig", "http-ex", "timeout" })
             {
                 File.WriteAllText(Path.Combine(clientDir, "version.txt"), "1.0.8");
                 serverMode = failureMode;
@@ -766,18 +770,47 @@ public class ClientUpdaterHardeningTests
                 Assert.That(File.ReadAllText(Path.Combine(clientDir, "release-version.txt")), Is.EqualTo("1.0.9"));
             }
 
+            // 2b. RepairAndVerifyAsync with host manifest.json (200) + missing .sig (404) ALSO falls back cleanly to signed hub!
+            serverMode = "404-sig";
+            File.WriteAllBytes(Path.Combine(clientDir, "Data", "hnmo.pak"), "broken-404sig"u8.ToArray());
+            var repair404SigRes = await PakRepairAndUpdater.RepairAndVerifyAsync(
+                http,
+                websiteUrl: "https://down-srv.test",
+                hubLatestJsonUrl: "https://hub.test/latest.json",
+                clientDir: clientDir,
+                language: "en",
+                trustedPublicKeysPem: new[] { _pubKeyPem }).ConfigureAwait(false);
+            Assert.That(repair404SigRes.IsValid, Is.True, repair404SigRes.Message);
+            Assert.That(PakRepairAndUpdater.VerifyLocalFiles(clientDir, new[] { _pubKeyPem }).IsValid, Is.True);
+
+            // 2c. Without Hub configured, server 404 .sig MUST still fail closed (signature check required).
+            File.WriteAllText(Path.Combine(clientDir, "version.txt"), "1.0.8");
+            var noHubMissingSigRes = await PakRepairAndUpdater.ExecuteUpdateAsync(
+                http,
+                websiteUrl: "https://down-srv.test",
+                hubLatestJsonUrl: null,
+                clientDir: clientDir,
+                language: "en",
+                trustedPublicKeysPem: new[] { _pubKeyPem }).ConfigureAwait(false);
+            Assert.That(noHubMissingSigRes.Outcome, Is.EqualTo(ClientUpdateOutcome.Failed));
+            Assert.That(noHubMissingSigRes.Message, Does.Contain("signature"));
+
             // UpToDate short-circuit when already on 1.0.9
+            File.WriteAllText(Path.Combine(clientDir, "version.txt"), "1.0.9");
             var upToDateRes = await PakRepairAndUpdater.ExecuteUpdateAsync(
                 http, "https://down-srv.test", "https://hub.test/latest.json", clientDir, "en", trustedPublicKeysPem: new[] { _pubKeyPem }).ConfigureAwait(false);
             Assert.That(upToDateRes.Outcome, Is.EqualTo(ClientUpdateOutcome.UpToDate));
 
-            // 3. Forged server signature MUST still fail closed (never silently ignore signature forgery by falling back to hub).
-            File.WriteAllText(Path.Combine(clientDir, "version.txt"), "1.0.8");
-            serverMode = "forged-sig";
-            var forgedServerRes = await PakRepairAndUpdater.ExecuteUpdateAsync(
-                http, "https://down-srv.test", "https://hub.test/latest.json", clientDir, "en", trustedPublicKeysPem: new[] { _pubKeyPem }).ConfigureAwait(false);
-            Assert.That(forgedServerRes.Outcome, Is.EqualTo(ClientUpdateOutcome.Failed));
-            Assert.That(forgedServerRes.Message, Does.Contain("signature"));
+            // 3. Forged or 403 server signature MUST still fail closed even with hub configured (never silently ignore non-404 signature errors).
+            foreach (var badSigMode in new[] { "forged-sig", "403-sig" })
+            {
+                File.WriteAllText(Path.Combine(clientDir, "version.txt"), "1.0.8");
+                serverMode = badSigMode;
+                var forgedServerRes = await PakRepairAndUpdater.ExecuteUpdateAsync(
+                    http, "https://down-srv.test", "https://hub.test/latest.json", clientDir, "en", trustedPublicKeysPem: new[] { _pubKeyPem }).ConfigureAwait(false);
+                Assert.That(forgedServerRes.Outcome, Is.EqualTo(ClientUpdateOutcome.Failed), $"Mode {badSigMode}");
+                Assert.That(forgedServerRes.Message, Does.Contain("signature"));
+            }
 
             // 4. Negative hub controls: missing domain prefix, forged archive .sig, corrupt zip hash, ZipSlip
             serverMode = "404";
