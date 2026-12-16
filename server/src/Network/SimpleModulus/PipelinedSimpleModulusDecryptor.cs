@@ -83,6 +83,11 @@ public class PipelinedSimpleModulusDecryptor : PipelinedSimpleModulusBase, IPipe
     /// <returns><see langword="true" />, if the flush was successful or not required.<see langword="false" />, if the pipe reader is completed and no longer reading data.</returns>
     protected override async ValueTask<bool> ReadPacketAsync(ReadOnlySequence<byte> packet)
     {
+        if (packet.Length < 3)
+        {
+            throw new InvalidBlockSizeException((byte)packet.Length, 3);
+        }
+
         // The next line is getting a span from the writer which is at least as big as the packet.
         // As I found out, it's initially about 2 kb in size and gets smaller within further
         // usage. If the previous span was used up, a new piece of memory is getting provided for us.
@@ -97,6 +102,11 @@ public class PipelinedSimpleModulusDecryptor : PipelinedSimpleModulusBase, IPipe
         else
         {
             var contentSize = this.GetContentSize(this.HeaderBuffer, false);
+            if (contentSize <= 0)
+            {
+                throw new InvalidBlockSizeException(0, this.EncryptedBlockSize);
+            }
+
             if ((contentSize % this.EncryptedBlockSize) != 0)
             {
                 throw new ArgumentException(
@@ -120,6 +130,11 @@ public class PipelinedSimpleModulusDecryptor : PipelinedSimpleModulusBase, IPipe
         // we just want to work on a span with the exact size of the packet.
         var decrypted = span.Slice(0, maximumDecryptedSize);
         var decryptedContentSize = this.DecryptPacketContent(packet.Slice(headerSize), decrypted.Slice(headerSize - counterSize)); // if we have a counter, we trick a bit by passing in a bigger span
+        if (decryptedContentSize <= counterSize)
+        {
+            throw new InvalidBlockSizeException((byte)Math.Max(0, decryptedContentSize), this.DecryptedBlockSize);
+        }
+
         decrypted[0] = this.HeaderBuffer[0];
         decrypted = decrypted.Slice(0, decryptedContentSize + headerSize - counterSize);
         decrypted.SetPacketSize();
@@ -131,7 +146,7 @@ public class PipelinedSimpleModulusDecryptor : PipelinedSimpleModulusBase, IPipe
     {
         int sizeCounter = 0;
         var rest = input;
-        do
+        while (rest.Length >= this.EncryptedBlockSize)
         {
             rest.Slice(0, this.EncryptedBlockSize).CopyTo(this._inputBuffer);
             var outputBlock = output.Slice(sizeCounter, this.DecryptedBlockSize);
@@ -148,7 +163,11 @@ public class PipelinedSimpleModulusDecryptor : PipelinedSimpleModulusBase, IPipe
 
             rest = rest.Slice(this.EncryptedBlockSize);
         }
-        while (rest.Length > 0);
+
+        if (rest.Length != 0)
+        {
+            throw new InvalidBlockSizeException((byte)rest.Length, this.EncryptedBlockSize);
+        }
 
         this.Counter?.Increase();
         return sizeCounter;

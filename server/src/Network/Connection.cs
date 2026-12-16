@@ -53,7 +53,9 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
     private readonly object _captureLifecycleLock = new();
 
     private IDuplexPipe? _duplexPipe;
-    private bool _disconnected;
+    private int _disconnected;
+    private int _completed;
+    private int _countedInMetric;
     private ExtendedPipeWriter? _outputWriter;
     private long _lastReceiveTimestamp = Stopwatch.GetTimestamp();
     private int _idleProbeSent;
@@ -125,7 +127,7 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
     public Guid Id { get; } = Guid.NewGuid();
 
     /// <inheritdoc />
-    public bool Connected => this.SocketConnection != null ? this.SocketConnection.ShutdownKind == PipeShutdownKind.None && !this._disconnected : !this._disconnected;
+    public bool Connected => this.SocketConnection != null ? this.SocketConnection.ShutdownKind == PipeShutdownKind.None && Volatile.Read(ref this._disconnected) == 0 : Volatile.Read(ref this._disconnected) == 0;
 
     /// <inheritdoc />
     public EndPoint? EndPoint => this._remoteEndPoint;
@@ -147,13 +149,25 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
     /// <summary>
     /// Gets the socket connection, if the <see cref="_duplexPipe"/> is an instance of <see cref="SocketConnection"/>. Otherwise, it returns null.
     /// </summary>
-    private SocketConnection? SocketConnection => this._duplexPipe as SocketConnection;
+    private SocketConnection? SocketConnection => Volatile.Read(ref this._duplexPipe) as SocketConnection;
 
     /// <summary>
     /// Gets the <see cref="ExtendedPipeWriter"/> of the <see cref="Output"/>, which is also
     /// the place where the outgoing data packets are captured.
     /// </summary>
-    private ExtendedPipeWriter OutputWriter => this.GetOrCreateOutputWriter(this._duplexPipe!);
+    private ExtendedPipeWriter OutputWriter
+    {
+        get
+        {
+            var duplexPipe = Volatile.Read(ref this._duplexPipe);
+            if (duplexPipe is null || Volatile.Read(ref this._disconnected) != 0)
+            {
+                throw new InvalidOperationException("Writing is not allowed after writer was completed.");
+            }
+
+            return this.GetOrCreateOutputWriter(duplexPipe);
+        }
+    }
 
     /// <inheritdoc/>
     public override string ToString() => this._remoteEndPoint?.ToString() ?? $"{base.ToString()} {this.GetHashCode()}";
@@ -164,7 +178,11 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
         this.StartIdleWatchdog();
         try
         {
-            ConnectionCounter.Add(1);
+            if (Interlocked.Exchange(ref this._countedInMetric, 1) == 0)
+            {
+                ConnectionCounter.Add(1);
+            }
+
             await this.ReadSourceAsync().ConfigureAwait(false);
         }
         catch (OperationCanceledException)
@@ -184,25 +202,30 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
     public async ValueTask DisconnectAsync()
     {
         using var scope = this._logger.BeginScope(this._remoteEndPoint);
-        if (this._disconnected)
+        if (Interlocked.Exchange(ref this._disconnected, 1) != 0)
         {
             this._logger.LogDebug("Connection already disconnected.");
             return;
         }
 
-        ConnectionCounter.Add(-1);
+        if (Interlocked.Exchange(ref this._countedInMetric, 0) == 1)
+        {
+            ConnectionCounter.Add(-1);
+        }
+
         this.StopIdleWatchdog();
         this._logger.LogDebug("Disconnecting...");
-        if (this._duplexPipe is not null)
+        var duplexPipe = Interlocked.Exchange(ref this._duplexPipe, null);
+        if (duplexPipe is not null)
         {
             await this.Source.CompleteAsync().ConfigureAwait(false);
-            await this.Output.CompleteAsync().ConfigureAwait(false);
-            (this._duplexPipe as IDisposable)?.Dispose();
-            this._duplexPipe = null;
+            var outputWriter = this.GetOrCreateOutputWriter(duplexPipe);
+            outputWriter.CancelPendingFlush();
+            await outputWriter.CompleteAsync().ConfigureAwait(false);
+            (duplexPipe as IDisposable)?.Dispose();
         }
 
         this._logger.LogDebug("Disconnected");
-        this._disconnected = true;
 
         await this.Disconnected.SafeInvokeAsync().ConfigureAwait(false);
     }
@@ -238,6 +261,11 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
     /// <inheritdoc />
     protected override async ValueTask OnCompleteAsync(Exception? exception)
     {
+        if (Interlocked.Exchange(ref this._completed, 1) != 0)
+        {
+            return;
+        }
+
         using var scope = this._logger.BeginScope(this._remoteEndPoint);
         if (exception is InvalidBlockChecksumException)
         {
@@ -269,7 +297,12 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
             }
         }
 
-        await this.Output.CompleteAsync(exception).ConfigureAwait(false);
+        var duplexPipe = Volatile.Read(ref this._duplexPipe);
+        if (duplexPipe is not null && Volatile.Read(ref this._disconnected) == 0)
+        {
+            await this.GetOrCreateOutputWriter(duplexPipe).CompleteAsync(exception).ConfigureAwait(false);
+        }
+
         await this.DisconnectAsync().ConfigureAwait(false);
     }
 
@@ -337,8 +370,8 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
     {
         lock (this._captureLifecycleLock)
         {
-            if (this._outgoingCapture is not null || this._captureSinks.IsEmpty || this._disconnected
-                || this._duplexPipe is not { } duplexPipe)
+            if (this._outgoingCapture is not null || this._captureSinks.IsEmpty || Volatile.Read(ref this._disconnected) != 0
+                || Volatile.Read(ref this._duplexPipe) is not { } duplexPipe)
             {
                 return;
             }
@@ -417,7 +450,7 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
 
     private void OnIdleWatchdogElapsed(object? state)
     {
-        if (this._disconnected || state is not TimeSpan timeout)
+        if (Volatile.Read(ref this._disconnected) != 0 || state is not TimeSpan timeout)
         {
             return;
         }
