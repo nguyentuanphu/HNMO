@@ -1408,15 +1408,37 @@ internal static class ControlEndpoints
 
         app.MapGet("/api/client-update/manifest.json.sig", () =>
         {
-            var sigPath = HNMO.Web.ClientUpdateService.ManifestSigPath(saveDir);
-            return File.Exists(sigPath)
-                ? Results.File(sigPath, "application/octet-stream")
-                : Results.NotFound();
+            var sigPath = HNMO.Web.ClientUpdateService.TryResolveManifestSigPath(saveDir);
+            return sigPath is null
+                ? Results.NotFound()
+                : Results.File(sigPath, "application/octet-stream");
         });
 
         app.MapGet("/api/client-update/files/{**path}", (string? path) =>
         {
             var resolved = HNMO.Web.ClientUpdateService.TryResolveFile(saveDir, path);
+            return resolved is null
+                ? Results.NotFound()
+                : Results.File(resolved, "application/octet-stream");
+        });
+
+        app.MapGet("/api/client-update/generations/{generationId}/manifest.json", (string generationId) =>
+        {
+            var manifest = HNMO.Web.ClientUpdateService.ReadManifest(saveDir, generationId);
+            return manifest is null ? Results.NotFound() : Results.Ok(manifest);
+        });
+
+        app.MapGet("/api/client-update/generations/{generationId}/manifest.json.sig", (string generationId) =>
+        {
+            var sigPath = HNMO.Web.ClientUpdateService.TryResolveManifestSigPath(saveDir, generationId);
+            return sigPath is null
+                ? Results.NotFound()
+                : Results.File(sigPath, "application/octet-stream");
+        });
+
+        app.MapGet("/api/client-update/generations/{generationId}/files/{**path}", (string generationId, string? path) =>
+        {
+            var resolved = HNMO.Web.ClientUpdateService.TryResolveFile(saveDir, path, generationId);
             return resolved is null
                 ? Results.NotFound()
                 : Results.File(resolved, "application/octet-stream");
