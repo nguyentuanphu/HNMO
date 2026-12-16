@@ -689,6 +689,109 @@ public class C4LauncherTests
     }
 
     [Test]
+    public void ProblemReporter_R2F02_RedactsMultilineSecretsDsnsPathsAndEnforcesRateCap()
+    {
+        var tmpDir = Path.Combine(Path.GetTempPath(), $"hnmo_report_r2f02_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tmpDir);
+        ProblemReporter.ResetRateLimits();
+        try
+        {
+            File.WriteAllText(Path.Combine(tmpDir, ClientHostUpdater.VersionFileName), "1.0.8");
+            File.WriteAllText(
+                Path.Combine(tmpDir, "HNMO-error.log"),
+                "2026-12-16T01:00:00Z INFO startup ok at C:\\Users\\alice\\AppData\\Local\\HNMO\\client.exe\n" +
+                "2026-12-16T01:00:01Z ERROR load fail /Users/bob/Games/HNMO/Data and /home/charlie/hnmo/log\n" +
+                "-----BEGIN RSA PRIVATE KEY-----\n" +
+                "MIIBOgIBAAJBALeaksInPemBlockSentinelLineOne\n" +
+                "PemBlockSentinelLineTwoAAAAAAAAAAAAAAAAAAAAAA\n" +
+                "-----END RSA PRIVATE KEY-----\n" +
+                "\"credentials\": {\n" +
+                "  \"user\": \"hidden_json_user\",\n" +
+                "  \"secretKey\": \"JSON-BLOCK-SECRET-SENTINEL\"\n" +
+                "}\n" +
+                "\"authToken\": \"MULTILINE-QUOTE-SECRET-PART1\n" +
+                "MULTILINE-QUOTE-SECRET-PART2\"\n" +
+                "Authorization:\n" +
+                "  Bearer HEADER-MULTILINE-BEARER-SENTINEL\n" +
+                "X-HNMO-Host-Token:\n" +
+                "  HEADER-CONTINUATION-TOKEN-SENTINEL\n" +
+                "{\"accessToken\":\"CAMEL-ACCESS-SENTINEL\",\"clientSecret\":\"CAMEL-CLIENT-SENTINEL\"}\n" +
+                "Connecting to postgres://pg_user:PG-DSN-SECRET-999@db.internal:5432/hnmo?sslmode=require\n" +
+                "postgresql://pg_multi:\n" +
+                "PG-MULTILINE-PASS@10.0.0.9:55432/hnmo\n" +
+                "Host=127.0.0.1;Port=55432;Username=ado_user;Password=ADO-CONNSTR-SECRET;Database=hnmo\n" +
+                "jwt=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqd3Rfc2VudGluZWwifQ.sig999\n" +
+                "GET https://hnmo.example/play?ticket=QUERY-TICKET-SENTINEL&token=QUERY-TOK-SENTINEL\n" +
+                "2026-12-16T01:00:02Z INFO safe tail line reached\n");
+
+            var clock = new TestTimeProvider(new DateTimeOffset(2026, 12, 16, 1, 0, 0, TimeSpan.Zero));
+            var zipPath = Path.Combine(tmpDir, "r2f02.zip");
+            ProblemReporter.CreateReport(tmpDir, zipPath, clock, ProblemReporter.MaxReportsPerWindow);
+
+            using (var archive = ZipFile.OpenRead(zipPath))
+            {
+                using var sr = new StreamReader(archive.GetEntry("HNMO-error.log")!.Open(), Encoding.UTF8);
+                var logText = sr.ReadToEnd();
+
+                Assert.That(logText, Does.Contain("startup ok"));
+                Assert.That(logText, Does.Contain("safe tail line reached"));
+                Assert.That(logText, Does.Contain(@"C:\Users\<redacted>\AppData\Local\HNMO\client.exe"));
+                Assert.That(logText, Does.Contain("/Users/<redacted>/Games/HNMO/Data"));
+                Assert.That(logText, Does.Contain("/home/<redacted>/hnmo/log"));
+
+                foreach (var leakedSentinel in new[]
+                {
+                    "alice",
+                    "bob",
+                    "charlie",
+                    "PemBlockSentinelLineOne",
+                    "PemBlockSentinelLineTwo",
+                    "hidden_json_user",
+                    "JSON-BLOCK-SECRET-SENTINEL",
+                    "MULTILINE-QUOTE-SECRET-PART1",
+                    "MULTILINE-QUOTE-SECRET-PART2",
+                    "HEADER-MULTILINE-BEARER-SENTINEL",
+                    "HEADER-CONTINUATION-TOKEN-SENTINEL",
+                    "CAMEL-ACCESS-SENTINEL",
+                    "CAMEL-CLIENT-SENTINEL",
+                    "pg_user",
+                    "PG-DSN-SECRET-999",
+                    "pg_multi",
+                    "PG-MULTILINE-PASS",
+                    "ado_user",
+                    "ADO-CONNSTR-SECRET",
+                    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
+                    "QUERY-TICKET-SENTINEL",
+                    "QUERY-TOK-SENTINEL",
+                })
+                {
+                    Assert.That(logText, Does.Not.Contain(leakedSentinel), $"Secret/PII '{leakedSentinel}' leaked into archive.");
+                }
+            }
+
+            // Fill remaining slots (4 more = 5 total within window).
+            for (var i = 2; i <= ProblemReporter.MaxReportsPerWindow; i++)
+            {
+                ProblemReporter.CreateReport(tmpDir, Path.Combine(tmpDir, $"r_{i}.zip"), clock, ProblemReporter.MaxReportsPerWindow);
+            }
+
+            // 6th report inside window must be refused by rate limit.
+            Assert.Throws<InvalidOperationException>(() =>
+                ProblemReporter.CreateReport(tmpDir, Path.Combine(tmpDir, "r_blocked.zip"), clock, ProblemReporter.MaxReportsPerWindow));
+
+            // Advancing clock past window resets quota cleanly.
+            clock.Advance(ProblemReporter.RateLimitWindow + TimeSpan.FromSeconds(1));
+            var afterWindow = ProblemReporter.CreateReport(tmpDir, Path.Combine(tmpDir, "r_after.zip"), clock, ProblemReporter.MaxReportsPerWindow);
+            Assert.That(File.Exists(afterWindow.ZipPath), Is.True);
+        }
+        finally
+        {
+            ProblemReporter.ResetRateLimits();
+            Directory.Delete(tmpDir, recursive: true);
+        }
+    }
+
+    [Test]
     public void ResolveLogoUrl_ResolvesRelativeAndSafeAbsolute_AndRejectsUnsafe()
     {
         var httpsBase = new Uri("https://play.hnmo.au");
@@ -738,6 +841,15 @@ public class C4LauncherTests
         Assert.That(entry, Is.Not.Null);
         Assert.That(entry!.LogoUrl, Is.EqualTo("http://127.0.0.1:55530/images/host-logo.png"));
         Assert.That(entry.Seasons.Count, Is.EqualTo(2));
+    }
+
+    private sealed class TestTimeProvider(DateTimeOffset initialUtc) : TimeProvider
+    {
+        private DateTimeOffset _utcNow = initialUtc;
+
+        public override DateTimeOffset GetUtcNow() => this._utcNow;
+
+        public void Advance(TimeSpan delta) => this._utcNow += delta;
     }
 
     private sealed class StubJsonHandler(string json) : System.Net.Http.HttpMessageHandler

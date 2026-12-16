@@ -1007,23 +1007,35 @@ public partial class MainForm : Form
 
     private void ReportProblemButtonClick(object? sender, EventArgs e)
     {
-        var result = ProblemReporter.CreateReport(HostProfileLoader.LauncherDirectory);
-        this.SetTransientProgress(result.ZipPath);
-        var summary = ProblemReporter.FormatReportSummary(result, this._language);
-        MessageBox.Show(
-            this,
-            summary,
-            LauncherLocalization.Get("ReportProblem", this._language),
-            MessageBoxButtons.OK,
-            MessageBoxIcon.Information);
-        this.ClearTransientProgress();
         try
         {
-            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{result.ZipPath}\"") { UseShellExecute = true });
+            var result = ProblemReporter.CreateReport(HostProfileLoader.LauncherDirectory);
+            this.SetTransientProgress(result.ZipPath);
+            var summary = ProblemReporter.FormatReportSummary(result, this._language);
+            MessageBox.Show(
+                this,
+                summary,
+                LauncherLocalization.Get("ReportProblem", this._language),
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+            this.ClearTransientProgress();
+            try
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{result.ZipPath}\"") { UseShellExecute = true });
+            }
+            catch (Exception)
+            {
+                // Ignore in headless environments.
+            }
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException)
         {
-            // Ignore in headless environments.
+            MessageBox.Show(
+                this,
+                ex.Message,
+                LauncherLocalization.Get("ReportProblem", this._language),
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
         }
     }
 

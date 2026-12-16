@@ -1,0 +1,418 @@
+// <copyright file="SecurityLicenseParser.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Security.Core;
+
+using System.Globalization;
+using System.Text.Json;
+
+/// <summary>
+/// Pure, reflection-free parser and cryptographic verifier for HNMO <c>license.hnmo</c> payloads.
+/// </summary>
+public static class SecurityLicenseParser
+{
+    /// <summary>Default player cap when no valid license is active.</summary>
+    public const int DefaultMaximumPlayers = 10;
+
+    /// <summary>Default allowed concurrent folders when a license omits <c>folders</c>.</summary>
+    public const int DefaultFolders = 1;
+
+    /// <summary>Maximum allowed concurrent folders clamped on any license.</summary>
+    public const int MaximumFolders = 50;
+
+    /// <summary>Normalizes a season identifier (<c>s9</c>, <c>arena</c>, defaulting to <c>s6</c>).</summary>
+    /// <param name="value">Raw season value.</param>
+    /// <returns>Canonical season key.</returns>
+    public static string NormalizeSeasonKey(string? value) => value?.Trim().ToLowerInvariant() switch
+    {
+        "s9" => "s9",
+        "arena" => "arena",
+        _ => "s6",
+    };
+
+    /// <summary>
+    /// Verifies and parses <paramref name="licenseBytes"/> against a set of candidate PEM public keys.
+    /// </summary>
+    /// <param name="licenseBytes">Raw <c>license.hnmo</c> UTF-8 JSON bytes.</param>
+    /// <param name="publicKeysPem">Candidate PEM public keys tried in priority order.</param>
+    /// <param name="machineId">Current machine identity string.</param>
+    /// <param name="today">Current UTC date.</param>
+    /// <param name="legacyMachineId">Optional legacy machine identity string.</param>
+    /// <param name="season">Current season identifier (defaults to <c>s6</c>).</param>
+    /// <returns>Structured validation result.</returns>
+    public static LicenseValidationResult VerifyWithKeys(
+        byte[]? licenseBytes,
+        IReadOnlyList<byte[]> publicKeysPem,
+        string machineId,
+        DateOnly today,
+        string? legacyMachineId = null,
+        string? season = null)
+    {
+        if (publicKeysPem.Count == 0)
+        {
+            return Default(LicenseValidationStatus.InvalidSignature, $"No public key is embedded: up to {DefaultMaximumPlayers} players at once.");
+        }
+
+        LicenseValidationResult? firstResult = null;
+        foreach (var keyPem in publicKeysPem)
+        {
+            if (keyPem.Length == 0)
+            {
+                continue;
+            }
+
+            var current = Verify(licenseBytes, keyPem, machineId, today, legacyMachineId, season);
+            firstResult ??= current;
+            if (current.IsValid || current.Status != LicenseValidationStatus.InvalidSignature)
+            {
+                return current;
+            }
+        }
+
+        return firstResult ?? Default(LicenseValidationStatus.InvalidSignature, $"No public key is embedded: up to {DefaultMaximumPlayers} players at once.");
+    }
+
+    /// <summary>
+    /// Verifies and parses <paramref name="licenseBytes"/> against a single SPKI PEM Ed25519 public key.
+    /// </summary>
+    /// <param name="licenseBytes">Raw <c>license.hnmo</c> UTF-8 JSON bytes.</param>
+    /// <param name="publicKeyPem">Ed25519 public key in PEM format.</param>
+    /// <param name="machineId">Current machine identity string.</param>
+    /// <param name="today">Current UTC date.</param>
+    /// <param name="legacyMachineId">Optional legacy machine identity string.</param>
+    /// <param name="season">Current season identifier (defaults to <c>s6</c>).</param>
+    /// <returns>Structured validation result.</returns>
+    public static LicenseValidationResult Verify(
+        byte[]? licenseBytes,
+        byte[] publicKeyPem,
+        string machineId,
+        DateOnly today,
+        string? legacyMachineId = null,
+        string? season = null)
+    {
+        if (licenseBytes is null)
+        {
+            return Default(LicenseValidationStatus.Missing, $"No license: up to {DefaultMaximumPlayers} players at once.");
+        }
+
+        if (!TryParseEnvelope(licenseBytes, out var payloadBytes, out var signatureBytes))
+        {
+            return Default(LicenseValidationStatus.Malformed, $"The license file can't be read: up to {DefaultMaximumPlayers} players at once.");
+        }
+
+        if (!Ed25519Verifier.VerifyPem(payloadBytes, signatureBytes, publicKeyPem))
+        {
+            return Default(LicenseValidationStatus.InvalidSignature, $"The license's signature is not valid: up to {DefaultMaximumPlayers} players at once.");
+        }
+
+        if (!TryParsePayload(payloadBytes, out var payload))
+        {
+            return Default(LicenseValidationStatus.Malformed, $"The license file can't be read: up to {DefaultMaximumPlayers} players at once.");
+        }
+
+        if (!payload.HasMaxPlayers)
+        {
+            return Default(LicenseValidationStatus.Malformed, $"The license file can't be read: up to {DefaultMaximumPlayers} players at once.");
+        }
+
+        if (payload.MaxPlayers < 1)
+        {
+            return Default(LicenseValidationStatus.InvalidPlayerCount, "The license allows no players; ignored.");
+        }
+
+        if (payload.Expires is { } end && today > end)
+        {
+            return new LicenseValidationResult(
+                LicenseValidationStatus.Expired,
+                false,
+                DefaultMaximumPlayers,
+                payload.Licensee,
+                end,
+                $"The license of {payload.Licensee} expired on {end:yyyy-MM-dd}: up to {DefaultMaximumPlayers} players at once.");
+        }
+
+        if (!string.IsNullOrEmpty(payload.Machine)
+            && !string.Equals(payload.Machine, machineId, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(payload.Machine, legacyMachineId, StringComparison.OrdinalIgnoreCase))
+        {
+            return new LicenseValidationResult(
+                LicenseValidationStatus.MachineMismatch,
+                false,
+                DefaultMaximumPlayers,
+                payload.Licensee,
+                payload.Expires,
+                $"The license of {payload.Licensee} is for another computer (this one is {machineId}): up to {DefaultMaximumPlayers} players at once.");
+        }
+
+        if (payload.Seasons is { } allowedSeasons)
+        {
+            var currentSeason = NormalizeSeasonKey(season);
+            if (!allowedSeasons.Contains(currentSeason))
+            {
+                return new LicenseValidationResult(
+                    LicenseValidationStatus.SeasonMismatch,
+                    false,
+                    DefaultMaximumPlayers,
+                    payload.Licensee,
+                    payload.Expires,
+                    $"The license of {payload.Licensee} doesn't include this season ({currentSeason}): up to {DefaultMaximumPlayers} players at once.",
+                    allowedSeasons);
+            }
+        }
+
+        var until = payload.Expires is { } last ? $" until {last:yyyy-MM-dd}" : string.Empty;
+        return new LicenseValidationResult(
+            LicenseValidationStatus.Valid,
+            true,
+            payload.MaxPlayers,
+            payload.Licensee,
+            payload.Expires,
+            $"Licensed to {payload.Licensee}: up to {payload.MaxPlayers} players at once{until}.",
+            payload.Seasons,
+            payload.Folders);
+    }
+
+    private static LicenseValidationResult Default(LicenseValidationStatus status, string message)
+        => new(status, false, DefaultMaximumPlayers, null, null, message);
+
+    private static ReadOnlySpan<byte> StripUtf8Bom(ReadOnlySpan<byte> bytes)
+        => bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF
+            ? bytes[3..]
+            : bytes;
+
+    private static bool TryParseEnvelope(ReadOnlySpan<byte> bytes, out byte[] payloadBytes, out byte[] signatureBytes)
+    {
+        payloadBytes = Array.Empty<byte>();
+        signatureBytes = Array.Empty<byte>();
+        string? payloadB64 = null;
+        string? signatureB64 = null;
+
+        try
+        {
+            var reader = new Utf8JsonReader(StripUtf8Bom(bytes), new JsonReaderOptions { CommentHandling = JsonCommentHandling.Disallow });
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+            {
+                return false;
+            }
+
+            while (reader.Read())
+            {
+                if (reader.TokenType == JsonTokenType.EndObject)
+                {
+                    break;
+                }
+
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                {
+                    return false;
+                }
+
+                if (reader.ValueTextEquals("payload"u8))
+                {
+                    if (!reader.Read() || reader.TokenType != JsonTokenType.String)
+                    {
+                        return false;
+                    }
+
+                    payloadB64 = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("signature"u8))
+                {
+                    if (!reader.Read() || reader.TokenType != JsonTokenType.String)
+                    {
+                        return false;
+                    }
+
+                    signatureB64 = reader.GetString();
+                }
+                else
+                {
+                    if (!reader.Read())
+                    {
+                        return false;
+                    }
+
+                    reader.Skip();
+                }
+            }
+
+            if (payloadB64 is null || signatureB64 is null)
+            {
+                return false;
+            }
+
+            payloadBytes = Convert.FromBase64String(payloadB64);
+            signatureBytes = Convert.FromBase64String(signatureB64);
+            return true;
+        }
+        catch (Exception ex) when (ex is JsonException or FormatException)
+        {
+            return false;
+        }
+    }
+
+    private static bool TryParsePayload(ReadOnlySpan<byte> payloadBytes, out ParsedPayload payload)
+    {
+        payload = new ParsedPayload { Folders = DefaultFolders };
+        try
+        {
+            var reader = new Utf8JsonReader(StripUtf8Bom(payloadBytes), new JsonReaderOptions { CommentHandling = JsonCommentHandling.Disallow });
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+            {
+                return false;
+            }
+
+            while (reader.Read())
+            {
+                if (reader.TokenType == JsonTokenType.EndObject)
+                {
+                    return true;
+                }
+
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                {
+                    return false;
+                }
+
+                if (reader.ValueTextEquals("maxPlayers"u8))
+                {
+                    if (!reader.Read() || reader.TokenType != JsonTokenType.Number || !reader.TryGetInt32(out var maxPlayers))
+                    {
+                        return false;
+                    }
+
+                    payload.HasMaxPlayers = true;
+                    payload.MaxPlayers = maxPlayers;
+                }
+                else if (reader.ValueTextEquals("licensee"u8))
+                {
+                    if (!reader.Read())
+                    {
+                        return false;
+                    }
+
+                    payload.Licensee = reader.TokenType switch
+                    {
+                        JsonTokenType.String => reader.GetString(),
+                        JsonTokenType.Null => null,
+                        _ => throw new JsonException("Invalid licensee token."),
+                    };
+                }
+                else if (reader.ValueTextEquals("expires"u8))
+                {
+                    if (!reader.Read())
+                    {
+                        return false;
+                    }
+
+                    if (reader.TokenType == JsonTokenType.String)
+                    {
+                        var dateStr = reader.GetString();
+                        if (!DateOnly.TryParseExact(dateStr, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedDate))
+                        {
+                            return false;
+                        }
+
+                        payload.Expires = parsedDate;
+                    }
+                    else
+                    {
+                        reader.Skip();
+                    }
+                }
+                else if (reader.ValueTextEquals("machine"u8))
+                {
+                    if (!reader.Read())
+                    {
+                        return false;
+                    }
+
+                    if (reader.TokenType == JsonTokenType.String)
+                    {
+                        payload.Machine = reader.GetString();
+                    }
+                    else
+                    {
+                        reader.Skip();
+                    }
+                }
+                else if (reader.ValueTextEquals("folders"u8))
+                {
+                    if (!reader.Read())
+                    {
+                        return false;
+                    }
+
+                    if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out var count))
+                    {
+                        payload.Folders = Math.Clamp(count, DefaultFolders, MaximumFolders);
+                    }
+                    else
+                    {
+                        reader.Skip();
+                    }
+                }
+                else if (reader.ValueTextEquals("seasons"u8))
+                {
+                    if (!reader.Read())
+                    {
+                        return false;
+                    }
+
+                    if (reader.TokenType == JsonTokenType.StartArray)
+                    {
+                        var seasons = new List<string>();
+                        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                        {
+                            if (reader.TokenType == JsonTokenType.String)
+                            {
+                                var normalized = NormalizeSeasonKey(reader.GetString());
+                                if (!seasons.Contains(normalized))
+                                {
+                                    seasons.Add(normalized);
+                                }
+                            }
+                            else
+                            {
+                                reader.Skip();
+                            }
+                        }
+
+                        payload.Seasons = seasons;
+                    }
+                    else
+                    {
+                        reader.Skip();
+                    }
+                }
+                else
+                {
+                    if (!reader.Read())
+                    {
+                        return false;
+                    }
+
+                    reader.Skip();
+                }
+            }
+
+            return false;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private struct ParsedPayload
+    {
+        public bool HasMaxPlayers;
+        public int MaxPlayers;
+        public string? Licensee;
+        public DateOnly? Expires;
+        public string? Machine;
+        public List<string>? Seasons;
+        public int Folders;
+    }
+}
