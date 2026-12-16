@@ -180,4 +180,80 @@ public class JewelBankControllerTests
             Assert.That(ch.GetProperty("zen").GetInt32(), Is.EqualTo(4000));
         }
     }
+
+    /// <summary>Account endpoint projects bounded newest-first (max 50) Jewel Bank history isolated to the signed-in account.</summary>
+    /// <returns>Async task.</returns>
+    [Test]
+    public async Task AccountEndpointProjectsBoundedPerAccountHistoryNewestFirstAsync()
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        var gameConfig = new GameConfiguration();
+        var configSource = new Mock<IDataSource<GameConfiguration>>();
+        configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+        var loginServer = new Mock<ILoginServer>();
+        loginServer.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+        var serverProvider = new Mock<IServerProvider>();
+        serverProvider.Setup(s => s.Servers).Returns([]);
+
+        var jbCfg = new JewelBankConfiguration { FileName = Path.Combine(this._tempDir, "hnmo-state.json"), AllowWebsite = true };
+        using (var plugCtx = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), true))
+        {
+            var row = plugCtx.CreateNew<PlugInConfiguration>();
+            row.TypeId = typeof(JewelBankPlugIn).GUID;
+            row.IsActive = true;
+            row.SetConfiguration(jbCfg, null);
+            await plugCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using (var acctCtx = persistence.CreateNewPlayerContext(gameConfig))
+        {
+            var account = acctCtx.CreateNew<Account>();
+            account.LoginName = "hero1";
+            account.PasswordHash = BCrypt.Net.BCrypt.HashPassword("pass123", 4);
+            await acctCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var store = JewelBankStore.Open(jbCfg.FileName);
+        var baseTime = new DateTime(2026, 12, 16, 12, 0, 0, DateTimeKind.Utc);
+        store.Mutate(d =>
+        {
+            for (var i = 0; i < 55; i++)
+            {
+                d.Log.Insert(0, new JewelBankLogEntry
+                {
+                    AtUtc = baseTime.AddMinutes(i),
+                    LoginName = "hero1",
+                    Action = "Deposit",
+                    Detail = "bless",
+                    Amount = i + 1,
+                    Source = "game",
+                });
+            }
+
+            d.Log.Insert(0, new JewelBankLogEntry
+            {
+                AtUtc = baseTime.AddMinutes(99),
+                LoginName = "otherSecret",
+                Action = "Withdraw",
+                Detail = "soul",
+                Amount = 88,
+                Source = "website",
+            });
+            return (true, true);
+        });
+
+        var controller = new WebsiteJewelBankController(persistence, configSource.Object, loginServer.Object, serverProvider.Object, NullLogger<WebsiteJewelBankController>.Instance)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+        var result = (ContentResult)await controller.AccountAsync(new JewelBankAccountRequest("hero1", "pass123")).ConfigureAwait(false);
+        Assert.That(result.Content, Does.Not.Contain("otherSecret").And.Not.Contain("\"amount\":88"));
+
+        using var doc = JsonDocument.Parse(result.Content!);
+        var history = doc.RootElement.GetProperty("state").GetProperty("history");
+        Assert.That(history.GetArrayLength(), Is.EqualTo(50));
+        Assert.That(history[0].GetProperty("amount").GetInt32(), Is.EqualTo(55));
+        Assert.That(history[0].GetProperty("jewelNameEn").GetString(), Does.Contain("Bless"));
+        Assert.That(history[49].GetProperty("amount").GetInt32(), Is.EqualTo(6));
+    }
 }

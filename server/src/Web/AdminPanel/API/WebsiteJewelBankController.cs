@@ -274,7 +274,7 @@ public sealed class WebsiteJewelBankController(
         string? messageVi = null)
     {
         var (balances, pending) = await this.ReadBankAsync(account).ConfigureAwait(false);
-        var stateJson = JewelBankStateWriter.WriteAccountState(engine, balances, pending, 0, 0, bagJewels: null, result, messageEn, messageVi);
+        var stateJson = JewelBankStateWriter.WriteAccountState(engine, balances, pending, 0, 0, bagJewels: null, result, messageEn, messageVi, account.LoginName);
         var busy = false;
         try
         {
