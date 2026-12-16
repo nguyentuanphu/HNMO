@@ -7,7 +7,7 @@
     <RootNamespace>HNMO.Web</RootNamespace>
     <AssemblyName>HNMO</AssemblyName>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <SatelliteResourceLanguages>en;vi;de;pt;pt-BR;zh-CN</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <PropertyGroup>

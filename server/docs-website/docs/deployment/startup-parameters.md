@@ -92,7 +92,7 @@ always drops and recreates, regardless of this setting.
 
 Logging can be configured in the `appsettings.json` file. By default, not a lot is
 configured. To extend the configuration, have a look at the
-[Serilog documentation](https://github.com/serilog/serilog-settings-configuration).
+[Serilog documentation](https://serilog.net/).
 The server makes good use of scopes, so you can configure it to log only the
 actions of certain players, for example. In the all-in-one deployment, the admin
 panel can edit the logging configuration, too — see

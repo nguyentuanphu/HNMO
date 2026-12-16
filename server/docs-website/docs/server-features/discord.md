@@ -207,7 +207,7 @@ into the channels of the one which you choose in the setup.
 #### Your own layout
 
 The layout is defined in a JSON file. To use your own, copy the
-[default layout](https://github.com/nguyentuanphu/HNMO/blob/master/src/Discord/Provisioning/DefaultLayout.json),
+default layout (`src/Discord/Provisioning/DefaultLayout.json`),
 adapt it and enter its path as *Layout file* in the advanced settings of the Discord page. Each role,
 category and channel has a key, which has to be unique, and a name. Channels can
 have these properties:
@@ -315,7 +315,7 @@ reason.
 
 ## The game client
 
-[the desktop client](https://github.com/nguyentuanphu/HNMO), the open source game client, has
+The desktop client, the open source game client, has
 its own Discord features. It asks the server how it's connected to Discord, when
 the character enters the game:
 

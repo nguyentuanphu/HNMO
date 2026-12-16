@@ -12,12 +12,12 @@ container which acts as reverse proxy.
 
 ## Install git
 
-See [the git install guide](https://github.com/git-guides/install-git).
+See [the git downloads page](https://git-scm.com/downloads).
 
 ## Clone the repository
 
 ```bash
-git clone https://github.com/nguyentuanphu/HNMO.git
+git clone <HNMO repository URL> HNMO
 ```
 
 It creates a new folder `HNMO` with the repository contents inside.
@@ -102,7 +102,7 @@ It makes sense to add a cron job (e.g. once a week) on your host machine for tha
 ## Optional: monitoring with Grafana
 
 `docker-compose.monitoring.yml` adds an observability backend, the `otel-lgtm`
-container ([grafana/otel-lgtm](https://github.com/grafana/docker-otel-lgtm)) with
+container ([grafana/otel-lgtm](https://hub.docker.com/r/grafana/otel-lgtm)) with
 an OpenTelemetry collector, Loki, Prometheus, Tempo and Grafana. HNMO then
 exports its logs, metrics and traces with
 [OpenTelemetry](https://opentelemetry.io/) (OTLP), and Grafana is available under

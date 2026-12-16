@@ -20,7 +20,6 @@ because the expected open list lengths and estimated costs are always different.
 The implementation can be used in a scoped way, which means that the pathfinder
 is only used for a scoped area of the map. This is useful if you want to calculate
 paths very quickly and you know that the path is only needed in a small area.
-You can read about that on my blog post: [Optimized Pathfinding](https://github.com/nguyentuanphu/HNMO).
 
 ## Safezones
 

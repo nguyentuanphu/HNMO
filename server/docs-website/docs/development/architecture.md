@@ -17,12 +17,12 @@ For the big picture, have a look at the architecture overview:
 
 There are interfaces for the interoperability between the different "servers" or
 subsystems in
-[HNMO.Interfaces](https://github.com/nguyentuanphu/HNMO/tree/master/src/Interfaces).
+HNMO.Interfaces (`src/Interfaces`).
 
 ## Communication between game client and server
 
 The network communication between game client and game server takes place through
-the [Connection class](https://github.com/nguyentuanphu/HNMO/tree/master/src/Network/Connection.cs).
+the Connection class (`src/Network/Connection.cs`).
 `HNMO.Network` contains everything required to connect from and to a
 game server using the game network protocol. It also contains the message
 structs of the messages in `HNMO.Network.Packets`.
@@ -43,7 +43,7 @@ The other way — data sent to the game client — is done by views
 (`HNMO.GameServer.RemoteView`). These views use the `Connection` class
 to send the data in the specified protocol. The game logic has no knowledge about
 this protocol and just works with the
-[view interface plugins](https://github.com/nguyentuanphu/HNMO/tree/master/src/GameLogic/Views/IViewPlugIn.cs).
+view interface plugins (`src/GameLogic/Views/IViewPlugIn.cs`).
 
 ### Benefits of this architecture
 
@@ -51,7 +51,7 @@ The game logic itself does not know how the player actions are triggered or how
 the "view" looks like.
 
 Instead of working with the network, there could be an implementation of
-[view plugins](https://github.com/nguyentuanphu/HNMO/tree/master/src/GameLogic/Views/IViewPlugIn.cs)
+view plugins (`src/GameLogic/Views/IViewPlugIn.cs`)
 which is literally a graphical user interface. Also, instead of calling the
 player actions by packet handler plugins, a user interface could call them
 instead. So this project could be a base for a (non-MU) game client which could
@@ -70,7 +70,7 @@ TCP ports for different client versions, too.
 
 Notable events of the game, like the start of a mini game or a rare item drop,
 can be published to the whole server as typed
-[`GameEvent`](https://github.com/nguyentuanphu/HNMO/tree/master/src/Interfaces/GameEvent.cs)
+`GameEvent` (`src/Interfaces/GameEvent.cs`)
 records through `IEventPublisher.GameEventAsync`. They are produced by the
 *Game Event Publisher* plugin, which translates the corresponding plugin points
 of the game logic into events.
@@ -113,15 +113,15 @@ to access data. These abstractions are located in the
 `HNMO.Persistence` namespace.
 
 We use a context-based approach to access data: the
-[GameConfiguration](https://github.com/nguyentuanphu/HNMO/tree/master/src/DataModel/Configuration/GameConfiguration.cs)
+GameConfiguration (`src/DataModel/Configuration/GameConfiguration.cs`)
 is loaded through a
-[GameConfigurationRepository](https://github.com/nguyentuanphu/HNMO/tree/master/src/Persistence/EntityFramework/GameConfigurationRepository.cs)
+GameConfigurationRepository (`src/Persistence/EntityFramework/GameConfigurationRepository.cs`)
 while "using" a
-[context](https://github.com/nguyentuanphu/HNMO/tree/master/src/Persistence/IContext.cs),
+context (`src/Persistence/IContext.cs`),
 and each connected player uses its own
-[player context](https://github.com/nguyentuanphu/HNMO/tree/master/src/Persistence/IPlayerContext.cs)
+player context (`src/Persistence/IPlayerContext.cs`)
 to load its
-[Account](https://github.com/nguyentuanphu/HNMO/tree/master/src/DataModel/Entities/Account.cs).
+Account (`src/DataModel/Entities/Account.cs`).
 
 When saving an account, we actually save its context. The context then takes care
 that every required change is done at the database. When accessing or creating
@@ -129,13 +129,13 @@ new persistent objects, the context needs to be "in use" on the current thread,
 because the actual context implementation may need to track these objects. It
 takes care of a lot of things, e.g. creating new objects. Contexts can be created
 with the
-[PersistenceContextProvider](https://github.com/nguyentuanphu/HNMO/tree/master/src/Persistence/IPersistenceContextProvider.cs).
+PersistenceContextProvider (`src/Persistence/IPersistenceContextProvider.cs`).
 
 ### Current implementation and supported database
 
 At the moment the persistence layer is implemented by
-[HNMO.Persistence.EntityFramework](https://github.com/nguyentuanphu/HNMO/tree/master/src/Persistence/EntityFramework),
-which uses [Entity Framework Core](https://github.com/dotnet/efcore) and
+HNMO.Persistence.EntityFramework (`src/Persistence/EntityFramework`),
+which uses [Entity Framework Core](https://learn.microsoft.com/ef/core/) and
 [PostgreSQL](https://www.postgresql.org/) as database.
 
 ### Future
@@ -171,13 +171,13 @@ On this site:
 The deeper, code-bound technical documentation stays next to the code in the
 repository:
 
-* [The plugin system](https://github.com/nguyentuanphu/HNMO/blob/master/src/PlugIns/Readme.md) — how to define a plugin point, implement a
+* The plugin system (`src/PlugIns/Readme.md`) — how to define a plugin point, implement a
   plugin, and load custom ones
-* [Master skill system](https://github.com/nguyentuanphu/HNMO/blob/master/docs/MasterSystem.md)
-* [GameMap](https://github.com/nguyentuanphu/HNMO/blob/master/docs/GameMap.md) — how
+* Master skill system (`docs/MasterSystem.md`)
+* GameMap (`docs/GameMap.md`) — how
   the area of interest management works
-* [Packet structure tests](https://github.com/nguyentuanphu/HNMO/blob/master/docs/PacketStructureTests.md)
-* [Progress](https://github.com/nguyentuanphu/HNMO/blob/master/docs/Progress.md) —
+* Packet structure tests (`docs/PacketStructureTests.md`)
+* Progress (`docs/Progress.md`) —
   the feature implementation progress
-* [Attribute system](https://github.com/nguyentuanphu/HNMO/tree/master/src/AttributeSystem)
+* Attribute system (`src/AttributeSystem`)
   — damage calculation and player attributes are based on it
