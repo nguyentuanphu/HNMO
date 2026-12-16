@@ -344,18 +344,20 @@ namespace HNMO.ClientLauncher
             this._playButton.ForeColor = bgDark;
             this._playButton.Font = new System.Drawing.Font("Segoe UI", 10.5F, System.Drawing.FontStyle.Bold);
             this._playButton.Location = new System.Drawing.Point(24, 416);
-            this._playButton.Size = new System.Drawing.Size(218, 52);
+            this._playButton.Size = new System.Drawing.Size(192, 52);
             this._playButton.Text = "Play";
             this._playButton.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
+            this._playButton.Paint += this.PlayButtonPaint;
             this._playButton.Click += this.PlayButtonClick;
 
             this._signInWebsiteButton.BackColor = bgSide;
             this._signInWebsiteButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this._signInWebsiteButton.FlatAppearance.BorderColor = gold;
             this._signInWebsiteButton.ForeColor = gold;
-            this._signInWebsiteButton.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold);
-            this._signInWebsiteButton.Location = new System.Drawing.Point(250, 420);
-            this._signInWebsiteButton.Size = new System.Drawing.Size(156, 44);
+            this._signInWebsiteButton.Font = new System.Drawing.Font("Segoe UI", 8.5F, System.Drawing.FontStyle.Bold);
+            this._signInWebsiteButton.Location = new System.Drawing.Point(224, 416);
+            this._signInWebsiteButton.Padding = new System.Windows.Forms.Padding(4, 2, 4, 2);
+            this._signInWebsiteButton.Size = new System.Drawing.Size(186, 52);
             this._signInWebsiteButton.Text = "Sign in on the website";
             this._signInWebsiteButton.Click += this.SignInWebsiteButtonClick;
 
@@ -364,9 +366,11 @@ namespace HNMO.ClientLauncher
             this._repairButton.FlatAppearance.BorderColor = borderColor;
             this._repairButton.ForeColor = textLight;
             this._repairButton.Font = new System.Drawing.Font("Segoe UI", 8.5F);
-            this._repairButton.Location = new System.Drawing.Point(414, 416);
-            this._repairButton.Size = new System.Drawing.Size(158, 24);
+            this._repairButton.Location = new System.Drawing.Point(418, 414);
+            this._repairButton.Padding = new System.Windows.Forms.Padding(0);
+            this._repairButton.Size = new System.Drawing.Size(154, 27);
             this._repairButton.Text = "Repair files";
+            this._repairButton.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
             this._repairButton.Click += this.RepairButtonClick;
 
             this._reportProblemButton.BackColor = bgCard;
@@ -374,14 +378,16 @@ namespace HNMO.ClientLauncher
             this._reportProblemButton.FlatAppearance.BorderColor = borderColor;
             this._reportProblemButton.ForeColor = textLight;
             this._reportProblemButton.Font = new System.Drawing.Font("Segoe UI", 8.5F);
-            this._reportProblemButton.Location = new System.Drawing.Point(414, 444);
-            this._reportProblemButton.Size = new System.Drawing.Size(158, 24);
+            this._reportProblemButton.Location = new System.Drawing.Point(418, 445);
+            this._reportProblemButton.Padding = new System.Windows.Forms.Padding(0);
+            this._reportProblemButton.Size = new System.Drawing.Size(154, 27);
             this._reportProblemButton.Text = "Report a problem";
+            this._reportProblemButton.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
             this._reportProblemButton.Click += this.ReportProblemButtonClick;
 
             this._playInBrowserLink.LinkColor = gold;
             this._playInBrowserLink.ActiveLinkColor = textLight;
-            this._playInBrowserLink.Location = new System.Drawing.Point(24, 476);
+            this._playInBrowserLink.Location = new System.Drawing.Point(24, 478);
             this._playInBrowserLink.Size = new System.Drawing.Size(320, 22);
             this._playInBrowserLink.Text = "Play in the browser instead";
             this._playInBrowserLink.LinkClicked += this.PlayInBrowserLinkClicked;
