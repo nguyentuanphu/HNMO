@@ -8,6 +8,8 @@ using System.Buffers;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
+using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
@@ -33,6 +35,26 @@ public sealed record ClientUpdateManifest(
     [property: JsonPropertyName("forceUpdate")] bool ForceUpdate,
     [property: JsonPropertyName("brandName")] string? BrandName,
     [property: JsonPropertyName("files")] IReadOnlyList<ClientManifestFile> Files);
+
+/// <summary>
+/// Signed desktop client archive manifest (<c>HNMO-client.manifest.json</c>) published on release buckets.
+/// </summary>
+public sealed record ClientArchiveManifest(
+    [property: JsonPropertyName("schemaVersion")] int SchemaVersion,
+    [property: JsonPropertyName("artifactType")] string ArtifactType,
+    [property: JsonPropertyName("file")] string File,
+    [property: JsonPropertyName("platform")] string Platform,
+    [property: JsonPropertyName("arch")] string Arch,
+    [property: JsonPropertyName("version")] string Version,
+    [property: JsonPropertyName("commit")] string Commit,
+    [property: JsonPropertyName("size")] long Size,
+    [property: JsonPropertyName("sha256")] string Sha256,
+    [property: JsonPropertyName("keyId")] string KeyId);
+
+/// <summary>
+/// Result of staging and committing a signed desktop client archive (<c>HNMO-client.zip</c>).
+/// </summary>
+public sealed record ClientArchiveApplyResult(ClientApplyResult Apply, int FilesApplied);
 
 /// <summary>
 /// Result of comparing local desktop client files against a manifest.
@@ -95,7 +117,12 @@ public static class ClientHostUpdater
     /// <summary>Release version file read by the C++ client executable (<c>VersionFiles.h</c>).</summary>
     public const string ReleaseVersionFileName = "release-version.txt";
 
+    /// <summary>Domain prefix signed inside <c>HNMO-client.manifest.json.sig</c> (matching <c>package-signing.py</c>).</summary>
+    public const string ClientManifestSignDomain = "HNMO-CLIENT-MANIFEST-V1\n";
+
     private const string StagingFolderName = ".hnmo-update-staging";
+    private const long MaxArchiveExtractedBytes = 4L * 1024 * 1024 * 1024;
+    private const long MaxSingleArchiveEntryBytes = 2L * 1024 * 1024 * 1024;
 
     /// <summary>Optional test hook executed mid-commit after the first file move to exercise rollback.</summary>
     internal static Action<string>? BeforeVersionStampForTests { get; set; }
@@ -209,8 +236,21 @@ public static class ClientHostUpdater
         byte[]? signatureFileBytes,
         IReadOnlyList<byte[]>? trustedPublicKeysPem,
         out string? error,
+        string? domainPrefix = null) =>
+        VerifyDetachedEd25519(payloadBytes, signatureFileBytes, trustedPublicKeysPem, out error, out _, domainPrefix);
+
+    /// <summary>
+    /// Verifies a detached Ed25519 signature and reports the matching signer <paramref name="signerKeyId"/> when present.
+    /// </summary>
+    public static bool VerifyDetachedEd25519(
+        byte[] payloadBytes,
+        byte[]? signatureFileBytes,
+        IReadOnlyList<byte[]>? trustedPublicKeysPem,
+        out string? error,
+        out string? signerKeyId,
         string? domainPrefix = null)
     {
+        signerKeyId = null;
         var keys = ResolveTrustedKeys(trustedPublicKeysPem);
         if (keys.Count == 0)
         {
@@ -318,6 +358,7 @@ public static class ClientHostUpdater
             if (IntegrityVerifier.VerifySignature(signedData, rawSig, pem))
             {
                 error = null;
+                signerKeyId = keyId;
                 return true;
             }
 
@@ -325,11 +366,12 @@ public static class ClientHostUpdater
             return false;
         }
 
-        foreach (var pem in keys.Values)
+        foreach (var pair in keys)
         {
-            if (IntegrityVerifier.VerifySignature(signedData, rawSig, pem))
+            if (IntegrityVerifier.VerifySignature(signedData, rawSig, pair.Value))
             {
                 error = null;
+                signerKeyId = pair.Key;
                 return true;
             }
         }
@@ -395,34 +437,86 @@ public static class ClientHostUpdater
         IReadOnlyList<byte[]>? trustedPublicKeysPem = null,
         CancellationToken cancellationToken = default)
     {
-        using var res = await http.GetAsync(manifestUrl, cancellationToken).ConfigureAwait(false);
-        if (res.StatusCode == System.Net.HttpStatusCode.NotFound)
+        var payload = await FetchRawJsonWithSignatureAsync(http, manifestUrl, "Client update manifest", cancellationToken).ConfigureAwait(false);
+        if (payload is null)
+        {
+            return null;
+        }
+
+        var (manifestBytes, sigBytes) = payload.Value;
+        if (!VerifyDetachedEd25519(manifestBytes, sigBytes, trustedPublicKeysPem, out var sigError, out _))
+        {
+            throw new InvalidDataException($"Client update manifest signature verification failed: {sigError}");
+        }
+
+        return ParseAndValidatePerFileManifest(manifestBytes);
+    }
+
+    /// <summary>
+    /// Fetches and strictly Ed25519-verifies a hub <c>HNMO-client.manifest.json</c> + <c>.sig</c>
+    /// signed with <see cref="ClientManifestSignDomain"/>.
+    /// </summary>
+    public static async Task<ClientArchiveManifest?> FetchClientArchiveManifestAsync(
+        HttpClient http,
+        string manifestUrl,
+        string? expectedVersion = null,
+        IReadOnlyList<byte[]>? trustedPublicKeysPem = null,
+        CancellationToken cancellationToken = default)
+    {
+        var payload = await FetchRawJsonWithSignatureAsync(http, manifestUrl, "Client archive manifest", cancellationToken).ConfigureAwait(false);
+        if (payload is null)
+        {
+            return null;
+        }
+
+        var (manifestBytes, sigBytes) = payload.Value;
+        if (!VerifyDetachedEd25519(manifestBytes, sigBytes, trustedPublicKeysPem, out var sigError, out var signerKeyId, ClientManifestSignDomain))
+        {
+            throw new InvalidDataException($"Client archive manifest signature verification failed: {sigError}");
+        }
+
+        return ParseAndValidateArchiveManifest(manifestBytes, signerKeyId, expectedVersion);
+    }
+
+    internal static async Task<(byte[] JsonBytes, byte[] SigBytes)?> FetchRawJsonWithSignatureAsync(
+        HttpClient http,
+        string jsonUrl,
+        string label,
+        CancellationToken cancellationToken)
+    {
+        using var res = await http.GetAsync(jsonUrl, cancellationToken).ConfigureAwait(false);
+        if (res.StatusCode == HttpStatusCode.NotFound)
         {
             return null;
         }
 
         res.EnsureSuccessStatusCode();
-        var manifestBytes = await res.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        var jsonBytes = await res.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
 
-        var sigUrl = manifestUrl + ".sig";
+        var sigUrl = jsonUrl + ".sig";
         using var sigRes = await http.GetAsync(sigUrl, cancellationToken).ConfigureAwait(false);
         if (!sigRes.IsSuccessStatusCode)
         {
-            throw new InvalidDataException($"Client update manifest signature missing ({(int)sigRes.StatusCode}).");
+            if (IsTransientStatus(sigRes.StatusCode))
+            {
+                sigRes.EnsureSuccessStatusCode();
+            }
+
+            throw new InvalidDataException($"{label} signature missing ({(int)sigRes.StatusCode}).");
         }
 
         var sigBytes = await sigRes.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-        if (!VerifyDetachedEd25519(manifestBytes, sigBytes, trustedPublicKeysPem, out var sigError))
-        {
-            throw new InvalidDataException($"Client update manifest signature verification failed: {sigError}");
-        }
+        return (jsonBytes, sigBytes);
+    }
 
+    internal static ClientUpdateManifest ParseAndValidatePerFileManifest(byte[] manifestBytes)
+    {
         var manifest = JsonSerializer.Deserialize<ClientUpdateManifest>(manifestBytes)
             ?? throw new InvalidDataException("Client update manifest JSON is empty or malformed.");
 
-        if (string.IsNullOrWhiteSpace(manifest.Version))
+        if (string.IsNullOrWhiteSpace(manifest.Version) || manifest.Files is null)
         {
-            throw new InvalidDataException("Client update manifest has no version.");
+            throw new InvalidDataException("Client update manifest is missing version or files.");
         }
 
         foreach (var entry in manifest.Files)
@@ -432,7 +526,7 @@ public static class ClientHostUpdater
                 throw new InvalidDataException($"Unsafe manifest file path: '{entry.Path}'.");
             }
 
-            if (string.IsNullOrWhiteSpace(entry.Sha256) || entry.Sha256.Length != 64)
+            if (!IsValidSha256Hex(entry.Sha256))
             {
                 throw new InvalidDataException($"Invalid SHA-256 hash for manifest entry '{entry.Path}'.");
             }
@@ -440,6 +534,58 @@ public static class ClientHostUpdater
 
         return manifest;
     }
+
+    internal static ClientArchiveManifest ParseAndValidateArchiveManifest(
+        byte[] manifestBytes,
+        string? signerKeyId,
+        string? expectedVersion)
+    {
+        var archive = JsonSerializer.Deserialize<ClientArchiveManifest>(manifestBytes)
+            ?? throw new InvalidDataException("Client archive manifest JSON is empty or malformed.");
+
+        if (archive.SchemaVersion != 1 || !string.Equals(archive.ArtifactType, "hnmo-desktop-client", StringComparison.Ordinal))
+        {
+            throw new InvalidDataException("Client archive manifest has invalid schemaVersion or artifactType.");
+        }
+
+        if (string.IsNullOrWhiteSpace(archive.File)
+            || string.IsNullOrWhiteSpace(archive.Platform)
+            || string.IsNullOrWhiteSpace(archive.Arch)
+            || string.IsNullOrWhiteSpace(archive.Version)
+            || string.IsNullOrWhiteSpace(archive.KeyId)
+            || !IsValidSha256Hex(archive.Sha256)
+            || archive.Size <= 0)
+        {
+            throw new InvalidDataException("Client archive manifest is missing required fields.");
+        }
+
+        if (archive.File.Contains('/') || archive.File.Contains('\\') || !IsSafeRelativePath(archive.File))
+        {
+            throw new InvalidDataException($"Unsafe client archive file name: '{archive.File}'.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(signerKeyId)
+            && !string.Equals(archive.KeyId, signerKeyId, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException($"Client archive manifest keyId '{archive.KeyId}' does not match signature keyId '{signerKeyId}'.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(expectedVersion)
+            && !string.Equals(archive.Version.Trim(), expectedVersion.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException($"Client archive manifest version '{archive.Version}' does not match expected '{expectedVersion}'.");
+        }
+
+        return archive;
+    }
+
+    internal static bool IsTransientStatus(HttpStatusCode statusCode) =>
+        (int)statusCode >= 500
+        || statusCode == HttpStatusCode.RequestTimeout
+        || statusCode == HttpStatusCode.TooManyRequests;
+
+    internal static bool IsValidSha256Hex(string? sha256) =>
+        sha256 is { Length: 64 } && sha256.All(Uri.IsHexDigit);
 
     /// <summary>Downloads, verifies, and applies a planned client update in-process (atomic rollback on failure).</summary>
     public static Task ApplyUpdateAsync(
@@ -478,6 +624,32 @@ public static class ClientHostUpdater
     /// Streams all update files to staging with incremental SHA-256 verification, then atomically commits
     /// with backup/rollback or spawns an out-of-process runner when launcher/game binaries are locked.
     /// </summary>
+    public static Task<ClientApplyResult> ApplyUpdateWithHandoffAsync(
+        HttpClient http,
+        string filesBaseUrl,
+        string clientDir,
+        ClientUpdateManifest manifest,
+        ClientUpdatePlan plan,
+        IProgress<ClientUpdateProgress>? progress,
+        bool allowRunnerHandoff,
+        string? relaunchArgs,
+        CancellationToken cancellationToken = default) =>
+        ApplyUpdateWithHandoffAsync(
+            http,
+            filesBaseUrl,
+            clientDir,
+            manifest,
+            plan,
+            progress,
+            allowRunnerHandoff,
+            relaunchArgs,
+            contentAddressedFiles: false,
+            cancellationToken);
+
+    /// <summary>
+    /// Streams update files (by path or content-addressed <c>&lt;sha256&gt;</c> object key) to staging with SHA-256 verification,
+    /// then commits atomically or hands off to the out-of-process runner when binaries are locked.
+    /// </summary>
     public static async Task<ClientApplyResult> ApplyUpdateWithHandoffAsync(
         HttpClient http,
         string filesBaseUrl,
@@ -487,6 +659,7 @@ public static class ClientHostUpdater
         IProgress<ClientUpdateProgress>? progress,
         bool allowRunnerHandoff,
         string? relaunchArgs,
+        bool contentAddressedFiles,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(http);
@@ -527,7 +700,9 @@ public static class ClientHostUpdater
                     throw new InvalidDataException($"Staged path escapes staging directory: '{entry.Path}'.");
                 }
 
-                var fileUrl = normalizedBase + string.Join('/', entry.Path.Split('/').Select(Uri.EscapeDataString));
+                var fileUrl = contentAddressedFiles
+                    ? normalizedBase + entry.Sha256.ToLowerInvariant()
+                    : normalizedBase + string.Join('/', entry.Path.Split('/').Select(Uri.EscapeDataString));
                 await StreamDownloadAndVerifyAsync(http, fileUrl, stagedPath, entry.Sha256, entry.Size, cancellationToken).ConfigureAwait(false);
                 stagedEntries.Add(new ClientApplyPlanFile(stagedPath, entry.Path, target, entry.Sha256));
 
@@ -535,39 +710,17 @@ public static class ClientHostUpdater
                 progress?.Report(new ClientUpdateProgress(completed, total, entry.Path));
             }
 
-            if (stagedEntries.Count == 0)
-            {
-                WriteLocalVersionFiles(rootFull, manifest.Version);
-                return new ClientApplyResult(AppliedImmediately: true, RestartRequired: false, PlanPath: null, RunnerPid: null);
-            }
-
-            var hasLockedTarget = stagedEntries.Any(e => IsTargetLockedForReplace(e.TargetPath));
-            if (hasLockedTarget)
-            {
-                if (!allowRunnerHandoff)
-                {
-                    throw new IOException("One or more client files are currently in use and cannot be replaced without closing HNMO.");
-                }
-
-                var planPath = Path.Combine(stagingRoot, "client-update-plan.json");
-                var exePath = Path.Combine(rootFull, "HNMO.exe");
-                var applyPlan = new ClientApplyPlan(
-                    rootFull,
-                    stagingRoot,
-                    backupDir,
-                    manifest.Version,
-                    stagedEntries,
-                    File.Exists(exePath) ? exePath : Environment.ProcessPath,
-                    relaunchArgs);
-                await File.WriteAllTextAsync(planPath, JsonSerializer.Serialize(applyPlan, new JsonSerializerOptions { WriteIndented = true }), cancellationToken).ConfigureAwait(false);
-
-                var runnerPid = SpawnOutOfProcessRunner(stagingRoot, rootFull, planPath);
-                keepStaging = true;
-                return new ClientApplyResult(AppliedImmediately: false, RestartRequired: true, PlanPath: planPath, RunnerPid: runnerPid);
-            }
-
-            CommitStagedFilesAtomically(rootFull, backupDir, manifest.Version, stagedEntries);
-            return new ClientApplyResult(AppliedImmediately: true, RestartRequired: false, PlanPath: null, RunnerPid: null);
+            var apply = await CommitOrHandoffStagedEntriesAsync(
+                rootFull,
+                stagingRoot,
+                backupDir,
+                manifest.Version,
+                stagedEntries,
+                allowRunnerHandoff,
+                relaunchArgs,
+                cancellationToken).ConfigureAwait(false);
+            keepStaging = apply.RestartRequired;
+            return apply;
         }
         finally
         {
@@ -577,6 +730,245 @@ public static class ClientHostUpdater
             }
         }
     }
+
+    /// <summary>
+    /// Streams, SHA-256 verifies, safely unpacks, and commits (or hands off to runner) a signed hub <c>HNMO-client.zip</c> archive.
+    /// </summary>
+    public static async Task<ClientArchiveApplyResult> ApplyArchiveWithHandoffAsync(
+        HttpClient http,
+        string archiveUrl,
+        string clientDir,
+        ClientArchiveManifest manifest,
+        bool onlyChangedFiles,
+        IProgress<ClientUpdateProgress>? progress,
+        bool allowRunnerHandoff,
+        string? relaunchArgs,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        ArgumentNullException.ThrowIfNull(manifest);
+
+        var rootFull = Path.GetFullPath(clientDir);
+        var stagingRoot = Path.Combine(rootFull, StagingFolderName, Guid.NewGuid().ToString("N"));
+        var stagedFilesDir = Path.Combine(stagingRoot, "files");
+        var backupDir = Path.Combine(stagingRoot, "backup");
+        var stagedZipPath = Path.Combine(stagingRoot, "HNMO-client.zip");
+        Directory.CreateDirectory(stagedFilesDir);
+
+        var keepStaging = false;
+        try
+        {
+            progress?.Report(new ClientUpdateProgress(0, 2, manifest.File));
+            await StreamDownloadAndVerifyAsync(http, archiveUrl, stagedZipPath, manifest.Sha256, manifest.Size, cancellationToken).ConfigureAwait(false);
+            progress?.Report(new ClientUpdateProgress(1, 2, manifest.File));
+
+            var stagedEntries = ExtractAndStageArchiveEntries(stagedZipPath, rootFull, stagedFilesDir, onlyChangedFiles, cancellationToken);
+            TryDeleteFile(stagedZipPath);
+
+            var apply = await CommitOrHandoffStagedEntriesAsync(
+                rootFull,
+                stagingRoot,
+                backupDir,
+                manifest.Version,
+                stagedEntries,
+                allowRunnerHandoff,
+                relaunchArgs,
+                cancellationToken).ConfigureAwait(false);
+            keepStaging = apply.RestartRequired;
+            progress?.Report(new ClientUpdateProgress(2, 2, manifest.File));
+            return new ClientArchiveApplyResult(apply, stagedEntries.Count);
+        }
+        finally
+        {
+            if (!keepStaging)
+            {
+                TryDeleteDirectory(stagingRoot);
+            }
+        }
+    }
+
+    private static async Task<ClientApplyResult> CommitOrHandoffStagedEntriesAsync(
+        string rootFull,
+        string stagingRoot,
+        string backupDir,
+        string version,
+        List<ClientApplyPlanFile> stagedEntries,
+        bool allowRunnerHandoff,
+        string? relaunchArgs,
+        CancellationToken cancellationToken)
+    {
+        if (stagedEntries.Count == 0)
+        {
+            WriteLocalVersionFiles(rootFull, version);
+            return new ClientApplyResult(AppliedImmediately: true, RestartRequired: false, PlanPath: null, RunnerPid: null);
+        }
+
+        var hasLockedTarget = stagedEntries.Any(e => IsTargetLockedForReplace(e.TargetPath));
+        if (hasLockedTarget)
+        {
+            if (!allowRunnerHandoff)
+            {
+                throw new IOException("One or more client files are currently in use and cannot be replaced without closing HNMO.");
+            }
+
+            var planPath = Path.Combine(stagingRoot, "client-update-plan.json");
+            var exePath = Path.Combine(rootFull, "HNMO.exe");
+            var applyPlan = new ClientApplyPlan(
+                rootFull,
+                stagingRoot,
+                backupDir,
+                version,
+                stagedEntries,
+                File.Exists(exePath) ? exePath : Environment.ProcessPath,
+                relaunchArgs);
+            await File.WriteAllTextAsync(planPath, JsonSerializer.Serialize(applyPlan, new JsonSerializerOptions { WriteIndented = true }), cancellationToken).ConfigureAwait(false);
+
+            var runnerPid = SpawnOutOfProcessRunner(stagingRoot, rootFull, planPath);
+            return new ClientApplyResult(AppliedImmediately: false, RestartRequired: true, PlanPath: planPath, RunnerPid: runnerPid);
+        }
+
+        CommitStagedFilesAtomically(rootFull, backupDir, version, stagedEntries);
+        return new ClientApplyResult(AppliedImmediately: true, RestartRequired: false, PlanPath: null, RunnerPid: null);
+    }
+
+    private static List<ClientApplyPlanFile> ExtractAndStageArchiveEntries(
+        string stagedZipPath,
+        string rootFull,
+        string stagedFilesDir,
+        bool onlyChangedFiles,
+        CancellationToken cancellationToken)
+    {
+        using var zip = ZipFile.OpenRead(stagedZipPath);
+        var fileEntries = new List<(ZipArchiveEntry Entry, string NormalizedPath)>(zip.Entries.Count);
+        foreach (var entry in zip.Entries)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (string.IsNullOrEmpty(entry.Name) || entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\'))
+            {
+                continue;
+            }
+
+            var norm = entry.FullName.Replace('\\', '/').TrimStart('/');
+            if (norm.StartsWith("./", StringComparison.Ordinal))
+            {
+                norm = norm[2..];
+            }
+
+            fileEntries.Add((entry, norm));
+        }
+
+        if (fileEntries.Count == 0)
+        {
+            throw new InvalidDataException("Client archive contains no files.");
+        }
+
+        // CI packaging zips the HNMO-client folder itself (HNMO-client/HNMO.exe, etc.); strip uniform wrapper prefix.
+        var hasRootWrapper = fileEntries.All(x => x.NormalizedPath.StartsWith("HNMO-client/", StringComparison.OrdinalIgnoreCase));
+        var stagedEntries = new List<ClientApplyPlanFile>(fileEntries.Count);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        long totalBytes = 0;
+
+        foreach (var (entry, rawNorm) in fileEntries)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var rel = hasRootWrapper ? rawNorm["HNMO-client/".Length..] : rawNorm;
+            if (!IsSafeRelativePath(rel))
+            {
+                throw new InvalidDataException($"Unsafe entry path in client archive: '{rawNorm}'.");
+            }
+
+            if (!seen.Add(rel))
+            {
+                throw new InvalidDataException($"Duplicate entry path in client archive: '{rel}'.");
+            }
+
+            // Skip static version stamp files inside archive; CommitStagedFilesAtomically writes synchronized version stamps after commit.
+            if (IsVersionStampRelativePath(rel))
+            {
+                continue;
+            }
+
+            var target = Path.GetFullPath(Path.Combine(rootFull, rel.Replace('/', Path.DirectorySeparatorChar)));
+            if (!target.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException($"Archive path escapes client directory: '{rel}'.");
+            }
+
+            var stagedPath = Path.GetFullPath(Path.Combine(stagedFilesDir, rel.Replace('/', Path.DirectorySeparatorChar)));
+            if (!stagedPath.StartsWith(stagedFilesDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException($"Staged archive path escapes staging directory: '{rel}'.");
+            }
+
+            if (entry.Length > MaxSingleArchiveEntryBytes)
+            {
+                throw new InvalidDataException($"Client archive entry '{rel}' exceeds maximum allowed size.");
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(stagedPath)!);
+            var shaHex = ExtractArchiveEntryWithSha256(entry, stagedPath, rel, ref totalBytes, cancellationToken);
+            if (!onlyChangedFiles
+                || !File.Exists(target)
+                || !string.Equals(ComputeFileSha256(target), shaHex, StringComparison.OrdinalIgnoreCase))
+            {
+                stagedEntries.Add(new ClientApplyPlanFile(stagedPath, rel, target, shaHex));
+            }
+            else
+            {
+                TryDeleteFile(stagedPath);
+            }
+        }
+
+        return stagedEntries;
+    }
+
+    private static string ExtractArchiveEntryWithSha256(
+        ZipArchiveEntry entry,
+        string stagedPath,
+        string relPath,
+        ref long totalBytes,
+        CancellationToken cancellationToken)
+    {
+        var buffer = ArrayPool<byte>.Shared.Rent(81920);
+        try
+        {
+            long entryBytes = 0;
+            using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            using var src = entry.Open();
+            using var dst = new FileStream(stagedPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920);
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var read = src.Read(buffer, 0, buffer.Length);
+                if (read <= 0)
+                {
+                    break;
+                }
+
+                entryBytes += read;
+                totalBytes += read;
+                if (entryBytes > MaxSingleArchiveEntryBytes || totalBytes > MaxArchiveExtractedBytes)
+                {
+                    throw new InvalidDataException($"Client archive exceeded extracted size limit while extracting '{relPath}'.");
+                }
+
+                dst.Write(buffer, 0, read);
+                hasher.AppendData(buffer, 0, read);
+            }
+
+            return Convert.ToHexString(hasher.GetHashAndReset());
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    private static bool IsVersionStampRelativePath(string rel) =>
+        rel.Equals(VersionFileName, StringComparison.OrdinalIgnoreCase)
+        || rel.Equals(LegacyClientVersionFileName, StringComparison.OrdinalIgnoreCase)
+        || rel.Equals(ReleaseVersionFileName, StringComparison.OrdinalIgnoreCase)
+        || rel.Equals($"game/{ReleaseVersionFileName}", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Executes an out-of-process staged swap plan (invoked by <c>HNMO.exe --apply-client-update</c>),

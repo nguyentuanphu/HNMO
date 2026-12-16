@@ -241,6 +241,69 @@ public class HostWindowFormTests
         }
     }
 
+    /// <summary>
+    /// Verifies DPI AutoScaleMode and responsive WorkingArea clamping across 800x600, 1024x768 @ 125% DPI,
+    /// and 1280x720 @ 150% DPI without horizontal column overlap or header/VI button clipping.
+    /// </summary>
+    [Test]
+    public void HostWindow_Fits800x600_1024x768_And_1280x720DpiScalesWithoutClippingOrOverlap()
+    {
+        var viewports = new (int Width, int Height, float Scale)[]
+        {
+            (800, 560, 1.00F),
+            (1024, 728, 1.00F),
+            (1024, 728, 1.25F),
+            (1280, 680, 1.00F),
+            (1280, 680, 1.25F),
+            (1280, 680, 1.50F),
+        };
+
+        foreach (var (waW, waH, scale) in viewports)
+        {
+            using var form = CreateForm("vi", out var tempDir);
+            try
+            {
+                Assert.That(form.AutoScaleMode, Is.EqualTo(AutoScaleMode.Dpi));
+                form.UpdateStatus(TrayStatus.Ready);
+                form.ApplySummary(CreateSampleSummary());
+
+                if (scale > 1.01F)
+                {
+                    form.Scale(new SizeF(scale, scale));
+                }
+
+                var wa = new Rectangle(0, 0, waW, waH);
+                form.ApplyResponsiveBounds(wa);
+                form.PerformLayout();
+
+                Assert.That(form.Width, Is.LessThanOrEqualTo(waW), $"HostWindowForm exceeded width {waW} at {scale:P0} DPI");
+                Assert.That(form.Height, Is.LessThanOrEqualTo(waH), $"HostWindowForm exceeded height {waH} at {scale:P0} DPI");
+                Assert.That(form.MinimumSize.Width, Is.LessThanOrEqualTo(waW));
+                Assert.That(form.MinimumSize.Height, Is.LessThanOrEqualTo(waH));
+
+                var inviteBtn = GetPrivateField<Button>(form, "_inviteBtn");
+                var opsBtn = GetPrivateField<Button>(form, "_operationsBtn");
+                var overflowBtn = GetPrivateField<Button>(form, "_overflowBtn");
+                Assert.That(inviteBtn.Top, Is.EqualTo(opsBtn.Top));
+                Assert.That(opsBtn.Top, Is.EqualTo(overflowBtn.Top));
+                Assert.That(inviteBtn.Right, Is.LessThan(opsBtn.Left));
+                Assert.That(opsBtn.Right, Is.LessThan(overflowBtn.Left));
+
+                var grid = GetPrivateField<TableLayoutPanel>(form, "_contentGrid");
+                var leftCol = grid.GetControlFromPosition(0, 0)!;
+                var rightCol = grid.GetControlFromPosition(1, 0)!;
+                Assert.That(leftCol.Right, Is.LessThanOrEqualTo(rightCol.Left), $"Two columns overlapped at {waW}x{waH} ({scale:P0})");
+
+                var opsSchedBtn = GetPrivateField<Button>(form, "_opsScheduleBtn");
+                Assert.That(opsSchedBtn.Right, Is.LessThanOrEqualTo(opsSchedBtn.Parent!.ClientSize.Width));
+            }
+            finally
+            {
+                TryDeleteDir(tempDir);
+            }
+        }
+    }
+
     private static HostWindowForm CreateForm(string language, out string tempDir)
     {
         tempDir = Path.Combine(Path.GetTempPath(), "hnmo-host-form-test-" + Guid.NewGuid().ToString("N"));

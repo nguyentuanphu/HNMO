@@ -133,8 +133,10 @@ internal sealed class HostWindowForm : Form
     {
         this._tray = tray;
         this.Text = "HNMO";
-        this.MinimumSize = new Size(980, 680);
-        this.Size = new Size(1060, 740);
+        this.AutoScaleDimensions = new SizeF(96F, 96F);
+        this.AutoScaleMode = AutoScaleMode.Dpi;
+        this.MinimumSize = new Size(680, 420);
+        this.Size = new Size(1020, 720);
         this.StartPosition = FormStartPosition.CenterScreen;
         this.BackColor = BgDark;
         this.ForeColor = TextLight;
@@ -163,7 +165,7 @@ internal sealed class HostWindowForm : Form
             Dock = DockStyle.Top,
             Height = 104,
             BackColor = BgDark,
-            Padding = new Padding(24, 12, 24, 10),
+            Padding = new Padding(18, 12, 18, 10),
         };
         this._headerPanel.Paint += (_, e) =>
         {
@@ -192,11 +194,19 @@ internal sealed class HostWindowForm : Form
         this._metaLabel = new Label
         {
             Location = new Point(0, 68),
-            AutoSize = true,
+            Size = new Size(560, 20),
+            AutoSize = false,
+            AutoEllipsis = true,
             Font = new Font("Segoe UI", 9f),
             ForeColor = TextMuted,
             Text = this.FormatMetaText(),
             UseMnemonic = false,
+        };
+        headerLeft.SizeChanged += (_, _) =>
+        {
+            var maxHeaderLeftW = Math.Max(140, headerLeft.ClientSize.Width - 10);
+            this._serverTitleLabel.MaximumSize = new Size(maxHeaderLeftW, 0);
+            this._metaLabel.Width = maxHeaderLeftW;
         };
         headerLeft.Controls.AddRange([this._statusBadgeLabel, this._serverTitleLabel, this._metaLabel]);
 
@@ -263,6 +273,7 @@ internal sealed class HostWindowForm : Form
             TextAlign = ContentAlignment.MiddleLeft,
             ForeColor = NoticeText,
             Font = new Font("Segoe UI", 9.5f),
+            AutoEllipsis = true,
             UseMnemonic = false,
         };
         this._diagnoseBannerBtn = CreateActionButton(this.T("View diagnostics", "Xem chẩn đoán"), BgButton, TextLight, BorderLine, 128, 30);
@@ -281,6 +292,7 @@ internal sealed class HostWindowForm : Form
             TextAlign = ContentAlignment.MiddleLeft,
             ForeColor = NoticeText,
             Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+            AutoEllipsis = true,
             UseMnemonic = false,
         };
         this._cancelRestartBtn = CreateActionButton(this.T("Cancel", "Hủy lịch"), BgButton, TextLight, BorderLine, 92, 30);
@@ -293,7 +305,8 @@ internal sealed class HostWindowForm : Form
         this._bannersContainer.Controls.Add(this._countdownBannerPanel);
         this._bannersContainer.SizeChanged += (_, _) =>
         {
-            var bannerWidth = Math.Max(420, this._bannersContainer.ClientSize.Width - 48);
+            var scale = Math.Max(1f, this.DeviceDpi / 96f);
+            var bannerWidth = Math.Max(280, this._bannersContainer.ClientSize.Width - (int)Math.Round(48f * scale));
             this._relayBannerPanel.Width = bannerWidth;
             this._countdownBannerPanel.Width = bannerWidth;
         };
@@ -303,14 +316,14 @@ internal sealed class HostWindowForm : Form
         {
             Dock = DockStyle.Fill,
             AutoScroll = true,
-            Padding = new Padding(24, 14, 24, 24),
+            Padding = new Padding(18, 14, 18, 20),
         };
 
         // 3 KPI Cards
         this._kpiTable = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 112,
+            Height = 120,
             ColumnCount = 3,
             RowCount = 1,
             Margin = new Padding(0, 0, 0, 14),
@@ -459,28 +472,51 @@ internal sealed class HostWindowForm : Form
         opsCard.Padding = new Padding(16);
         this._opsCardTitle = new Label { Dock = DockStyle.Top, Height = 28, Font = new Font("Segoe UI", 12f, FontStyle.Bold), ForeColor = TextLight, Text = this.T("Operations", "Vận hành"), UseMnemonic = false };
         var opsStack = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(0, 4, 0, 0) };
-        this._opsScheduleBtn = CreateActionButton(this.T("◷  Schedule restart (5 / 10 / 30m)", "◷  Hẹn khởi động lại (5 / 10 / 30p)"), BgCardInner, TextLight, BorderLine, 304, 38);
+        this._opsScheduleBtn = CreateActionButton(this.T("◷  Schedule restart (5 / 10 / 30m)", "◷  Hẹn khởi động lại (5 / 10 / 30p)"), BgCardInner, TextLight, BorderLine, 180, 38);
+        this._opsScheduleBtn.AutoSize = false;
+        this._opsScheduleBtn.MinimumSize = new Size(0, 38);
+        this._opsScheduleBtn.AutoEllipsis = true;
         this._opsScheduleBtn.TextAlign = ContentAlignment.MiddleLeft;
         this._opsScheduleBtn.Margin = new Padding(0, 0, 0, 6);
         this._opsScheduleBtn.Click += (_, _) => this.ShowScheduleRestartDialog();
 
-        this._opsMaintenanceBtn = CreateActionButton(this.T("◇  Maintenance mode: Off", "◇  Chế độ bảo trì: Tắt"), BgCardInner, TextLight, BorderLine, 304, 38);
+        this._opsMaintenanceBtn = CreateActionButton(this.T("◇  Maintenance mode: Off", "◇  Chế độ bảo trì: Tắt"), BgCardInner, TextLight, BorderLine, 180, 38);
+        this._opsMaintenanceBtn.AutoSize = false;
+        this._opsMaintenanceBtn.MinimumSize = new Size(0, 38);
+        this._opsMaintenanceBtn.AutoEllipsis = true;
         this._opsMaintenanceBtn.TextAlign = ContentAlignment.MiddleLeft;
         this._opsMaintenanceBtn.Margin = new Padding(0, 0, 0, 6);
         this._opsMaintenanceBtn.Click += async (_, _) => await this.ToggleMaintenanceWithConfirmAsync().ConfigureAwait(true);
 
-        this._opsPlayersBtn = CreateActionButton(this.T("☺  Online players (0)", "☺  Người chơi online (0)"), BgCardInner, TextLight, BorderLine, 304, 38);
+        this._opsPlayersBtn = CreateActionButton(this.T("☺  Online players (0)", "☺  Người chơi online (0)"), BgCardInner, TextLight, BorderLine, 180, 38);
+        this._opsPlayersBtn.AutoSize = false;
+        this._opsPlayersBtn.MinimumSize = new Size(0, 38);
+        this._opsPlayersBtn.AutoEllipsis = true;
         this._opsPlayersBtn.TextAlign = ContentAlignment.MiddleLeft;
         this._opsPlayersBtn.Margin = new Padding(0, 0, 0, 6);
         this._opsPlayersBtn.Click += (_, _) => this.ShowPlayersDialog();
 
-        this._opsLogsBtn = CreateActionButton(this.T("▤  View server logs", "▤  Xem nhật ký máy chủ"), BgCardInner, TextLight, BorderLine, 304, 38);
+        this._opsLogsBtn = CreateActionButton(this.T("▤  View server logs", "▤  Xem nhật ký máy chủ"), BgCardInner, TextLight, BorderLine, 180, 38);
+        this._opsLogsBtn.AutoSize = false;
+        this._opsLogsBtn.MinimumSize = new Size(0, 38);
+        this._opsLogsBtn.AutoEllipsis = true;
         this._opsLogsBtn.TextAlign = ContentAlignment.MiddleLeft;
         this._opsLogsBtn.Margin = new Padding(0);
         this._opsLogsBtn.Click += async (_, _) => await this.ShowLogsDialogAsync().ConfigureAwait(true);
 
         opsStack.Controls.AddRange([this._opsScheduleBtn, this._opsMaintenanceBtn, this._opsPlayersBtn, this._opsLogsBtn]);
         opsCard.Controls.AddRange([opsStack, this._opsCardTitle]);
+
+        void ResizeOpsButtons()
+        {
+            var w = Math.Max(140, opsStack.ClientSize.Width - 2);
+            this._opsScheduleBtn.Width = w;
+            this._opsMaintenanceBtn.Width = w;
+            this._opsPlayersBtn.Width = w;
+            this._opsLogsBtn.Width = w;
+        }
+
+        opsStack.SizeChanged += (_, _) => ResizeOpsButtons();
 
         rightCol.Controls.AddRange([connectionsCard, opsCard]);
 
@@ -489,17 +525,25 @@ internal sealed class HostWindowForm : Form
 
         this._contentGrid.SizeChanged += (_, _) =>
         {
-            var leftWidth = Math.Max(420, (int)(this._contentGrid.ClientSize.Width * 0.62) - 10);
-            var rightWidth = Math.Max(280, this._contentGrid.ClientSize.Width - leftWidth - 20);
+            var scale = Math.Max(1f, this.DeviceDpi / 96f);
+            var pad = (int)Math.Round(16f * scale);
+            var gap = (int)Math.Round(16f * scale);
+            var avail = Math.Max(460, this._contentGrid.ClientSize.Width - pad);
+            var leftWidth = Math.Max(260, (int)(avail * 0.60));
+            var rightWidth = avail - leftWidth - gap;
+            var minRight = (int)Math.Round(220f * scale);
+            if (rightWidth < minRight)
+            {
+                rightWidth = Math.Min(minRight, avail / 2);
+                leftWidth = Math.Max(220, avail - rightWidth - gap);
+            }
+
             realmsCard.Width = leftWidth;
             backupsCard.Width = leftWidth;
             recentCard.Width = leftWidth;
             connectionsCard.Width = rightWidth;
             opsCard.Width = rightWidth;
-            this._opsScheduleBtn.Width = Math.Max(220, rightWidth - 34);
-            this._opsMaintenanceBtn.Width = Math.Max(220, rightWidth - 34);
-            this._opsPlayersBtn.Width = Math.Max(220, rightWidth - 34);
-            this._opsLogsBtn.Width = Math.Max(220, rightWidth - 34);
+            ResizeOpsButtons();
             this.RenderRealmsRows();
             this.RenderBackupRows();
         };
@@ -537,6 +581,49 @@ internal sealed class HostWindowForm : Form
         this._tray.Settings.Language = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
         this._tray.SaveSettings();
         this.ApplyLocalization();
+    }
+
+    /// <summary>Clamps MinimumSize and Size so the host window stays cleanly within the screen working area.</summary>
+    internal void ApplyResponsiveBounds(Rectangle workingArea, bool clampPosition = false)
+    {
+        if (workingArea.Width <= 0 || workingArea.Height <= 0)
+        {
+            return;
+        }
+
+        var scale = Math.Max(1f, this.DeviceDpi / 96f);
+        var baseMinW = (int)Math.Round(680f * scale);
+        var baseMinH = (int)Math.Round(420f * scale);
+        this.MinimumSize = new Size(Math.Min(baseMinW, workingArea.Width), Math.Min(baseMinH, workingArea.Height));
+
+        var targetW = Math.Min(this.Width, workingArea.Width);
+        var targetH = Math.Min(this.Height, workingArea.Height);
+        if (targetW != this.Width || targetH != this.Height)
+        {
+            this.Size = new Size(targetW, targetH);
+        }
+
+        if (clampPosition && this.Left > -10000 && this.Top > -10000)
+        {
+            var x = Math.Clamp(this.Left, workingArea.Left, Math.Max(workingArea.Left, workingArea.Right - this.Width));
+            var y = Math.Clamp(this.Top, workingArea.Top, Math.Max(workingArea.Top, workingArea.Bottom - this.Height));
+            if (x != this.Left || y != this.Top)
+            {
+                this.Location = new Point(x, y);
+            }
+        }
+    }
+
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        this.ApplyResponsiveBounds(Screen.FromControl(this).WorkingArea, clampPosition: this.StartPosition != FormStartPosition.Manual);
+    }
+
+    protected override void OnDpiChangedAfterParent(EventArgs e)
+    {
+        base.OnDpiChangedAfterParent(e);
+        this.ApplyResponsiveBounds(Screen.FromControl(this).WorkingArea, clampPosition: false);
     }
 
     public void UpdateStatus(TrayStatus status)
@@ -904,7 +991,7 @@ internal sealed class HostWindowForm : Form
     private void RenderRealmsRows()
     {
         this._realmsRowsPanel.Controls.Clear();
-        var rowWidth = Math.Max(340, this._realmsRowsPanel.ClientSize.Width - 8);
+        var rowWidth = Math.Max(220, this._realmsRowsPanel.ClientSize.Width - 8);
         foreach (var realm in this._realms)
         {
             var row = new Panel
@@ -926,19 +1013,21 @@ internal sealed class HostWindowForm : Form
             var titleLbl = new Label
             {
                 Location = new Point(12, 6),
-                Size = new Size(Math.Max(140, rowWidth - 260), 20),
+                Size = new Size(Math.Max(90, rowWidth - 260), 20),
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                 ForeColor = TextLight,
                 Text = realm.Name,
+                AutoEllipsis = true,
                 UseMnemonic = false,
             };
             var subLbl = new Label
             {
                 Location = new Point(12, 27),
-                Size = new Size(Math.Max(140, rowWidth - 260), 18),
+                Size = new Size(Math.Max(90, rowWidth - 260), 18),
                 Font = new Font("Segoe UI", 8.5f),
                 ForeColor = TextMuted,
                 Text = subText,
+                AutoEllipsis = true,
                 UseMnemonic = false,
             };
 
@@ -946,7 +1035,7 @@ internal sealed class HostWindowForm : Form
             var statePill = CreatePillLabel(pillBack, pillFore);
             statePill.Text = "●  " + TrayState.RealmStateLabel(realm.State, realm.ElapsedSeconds, this.CurrentLanguage);
             SizePill(statePill);
-            statePill.Location = new Point(Math.Max(160, rowWidth - statePill.Width - 118), 14);
+            statePill.Location = new Point(Math.Max(140, rowWidth - statePill.Width - 118), 14);
 
             Button actionBtn;
             if (isUp)
@@ -967,9 +1056,9 @@ internal sealed class HostWindowForm : Form
             }
 
             var actionWidth = Math.Max(actionBtn.Width, actionBtn.GetPreferredSize(Size.Empty).Width);
-            actionBtn.Location = new Point(Math.Max(220, rowWidth - actionWidth - 12), 10);
-            statePill.Location = new Point(Math.Max(140, actionBtn.Left - statePill.Width - 10), 14);
-            var textMaxWidth = Math.Max(110, statePill.Left - 20);
+            actionBtn.Location = new Point(Math.Max(160, rowWidth - actionWidth - 12), 10);
+            statePill.Location = new Point(Math.Max(100, actionBtn.Left - statePill.Width - 10), 14);
+            var textMaxWidth = Math.Max(70, statePill.Left - 18);
             titleLbl.Width = textMaxWidth;
             subLbl.Width = textMaxWidth;
 
@@ -988,7 +1077,7 @@ internal sealed class HostWindowForm : Form
                 $"{this._backups.Count} backup(s)  ·  Total {TrayState.FormatBackupSize(totalBytes)}",
                 $"{this._backups.Count} bản sao lưu  ·  Tổng {TrayState.FormatBackupSize(totalBytes)}");
 
-        var rowWidth = Math.Max(340, this._backupsRowsPanel.ClientSize.Width - 8);
+        var rowWidth = Math.Max(220, this._backupsRowsPanel.ClientSize.Width - 8);
         if (this._backups.Count == 0)
         {
             this._backupsRowsPanel.Controls.Add(new Label
@@ -1021,19 +1110,21 @@ internal sealed class HostWindowForm : Form
         var nameLbl = new Label
         {
             Location = new Point(12, 7),
-            Size = new Size(Math.Max(160, rowWidth - 270), 20),
+            Size = new Size(Math.Max(90, rowWidth - 270), 20),
             Font = new Font("Segoe UI", 9f, FontStyle.Bold),
             ForeColor = TextLight,
             Text = backup.FileName,
+            AutoEllipsis = true,
             UseMnemonic = false,
         };
         var metaLbl = new Label
         {
             Location = new Point(12, 29),
-            Size = new Size(Math.Max(160, rowWidth - 270), 18),
+            Size = new Size(Math.Max(90, rowWidth - 270), 18),
             Font = new Font("Segoe UI", 8.5f),
             ForeColor = TextMuted,
             Text = $"{TrayState.FormatOrDash(backup.CreatedSydney)}  ·  {TrayState.FormatBackupSize(backup.SizeBytes)}",
+            AutoEllipsis = true,
             UseMnemonic = false,
         };
 
@@ -1042,13 +1133,13 @@ internal sealed class HostWindowForm : Form
             backup.HasDatabaseDump ? GreenAccent : AmberAccent);
         dumpPill.Text = "●  " + TrayState.FormatBackupDumpBadge(backup.HasDatabaseDump, this.CurrentLanguage);
         SizePill(dumpPill);
-        dumpPill.Location = new Point(Math.Max(170, rowWidth - dumpPill.Width - 98), 16);
+        dumpPill.Location = new Point(Math.Max(140, rowWidth - dumpPill.Width - 98), 16);
 
         var restoreBtn = CreateActionButton(this.T("Restore", "Khôi phục"), BgButton, TextLight, BorderLine, 82, 30);
         var restoreWidth = Math.Max(restoreBtn.Width, restoreBtn.GetPreferredSize(Size.Empty).Width);
-        restoreBtn.Location = new Point(Math.Max(220, rowWidth - restoreWidth - 12), 13);
-        dumpPill.Location = new Point(Math.Max(150, restoreBtn.Left - dumpPill.Width - 10), 16);
-        var textWidth = Math.Max(120, dumpPill.Left - 20);
+        restoreBtn.Location = new Point(Math.Max(160, rowWidth - restoreWidth - 12), 13);
+        dumpPill.Location = new Point(Math.Max(100, restoreBtn.Left - dumpPill.Width - 10), 16);
+        var textWidth = Math.Max(70, dumpPill.Left - 18);
         nameLbl.Width = textWidth;
         metaLbl.Width = textWidth;
         restoreBtn.Click += async (_, _) => await this.ConfirmAndRestoreBackupAsync(backup).ConfigureAwait(true);
@@ -1865,12 +1956,12 @@ internal sealed class HostWindowForm : Form
 
     private static (Panel Card, Label Title, Label Value, Label Subtitle) BuildKpiCard(string title, string value, string subtitle)
     {
-        var card = CreateRoundedCard(0, 108, BgCard, BorderLine);
+        var card = CreateRoundedCard(0, 116, BgCard, BorderLine);
         card.Dock = DockStyle.Fill;
-        card.Padding = new Padding(16, 12, 16, 12);
-        var titleLbl = new Label { Dock = DockStyle.Top, Height = 22, Font = new Font("Segoe UI", 9f, FontStyle.Bold), ForeColor = TextMuted, Text = title, UseMnemonic = false };
+        card.Padding = new Padding(14, 10, 14, 10);
+        var titleLbl = new Label { Dock = DockStyle.Top, Height = 22, Font = new Font("Segoe UI", 9f, FontStyle.Bold), ForeColor = TextMuted, Text = title, AutoEllipsis = true, UseMnemonic = false };
         var valLbl = new Label { Dock = DockStyle.Top, Height = 38, Font = new Font("Segoe UI", 20f, FontStyle.Bold), ForeColor = TextLight, Text = value, UseMnemonic = false };
-        var subLbl = new Label { Dock = DockStyle.Fill, Font = new Font("Segoe UI", 8.5f), ForeColor = TextMuted, Text = subtitle, UseMnemonic = false };
+        var subLbl = new Label { Dock = DockStyle.Fill, Font = new Font("Segoe UI", 8.5f), ForeColor = TextMuted, Text = subtitle, AutoEllipsis = true, UseMnemonic = false };
         card.Controls.Add(subLbl);
         card.Controls.Add(valLbl);
         card.Controls.Add(titleLbl);
@@ -1882,6 +1973,9 @@ internal sealed class HostWindowForm : Form
         var dlg = new Form
         {
             Text = title,
+            AutoScaleDimensions = new SizeF(96F, 96F),
+            AutoScaleMode = AutoScaleMode.Dpi,
+            AutoScroll = true,
             Size = new Size(width, height),
             StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog,
@@ -1890,6 +1984,14 @@ internal sealed class HostWindowForm : Form
             BackColor = BgCard,
             ForeColor = TextLight,
             Font = new Font("Segoe UI", 9.5f),
+        };
+        dlg.Load += (_, _) =>
+        {
+            var wa = Screen.FromControl(dlg).WorkingArea;
+            if (wa.Width > 0 && wa.Height > 0 && (dlg.Width > wa.Width || dlg.Height > wa.Height))
+            {
+                dlg.Size = new Size(Math.Min(dlg.Width, wa.Width), Math.Min(dlg.Height, wa.Height));
+            }
         };
         var heading = new Label
         {

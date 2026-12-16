@@ -20,6 +20,7 @@ partial class MainForm
     private Button _settingsButton = null!;
     private Button _supportButton = null!;
     private Button _langToggleButton = null!;
+    private Panel _bodyScrollHost = null!;
     private TableLayoutPanel _shellTable = null!;
     private Panel _leftColumnPanel = null!;
     private Panel _heroPanel = null!;
@@ -66,8 +67,10 @@ partial class MainForm
     private Button _repairButton = null!;
     private Button _reportProblemButton = null!;
 
+    /// <summary>Releases managed and native resources owned by the form.</summary>
     protected override void Dispose(bool disposing)
     {
+        this.CleanupNativeAndAsyncResources(disposing);
         if (disposing && (this.components is not null))
         {
             this.components.Dispose();
@@ -93,7 +96,7 @@ partial class MainForm
         this.AutoScaleDimensions = new SizeF(96F, 96F);
         this.AutoScaleMode = AutoScaleMode.Dpi;
         this.ClientSize = new Size(980, 684);
-        this.MinimumSize = new Size(940, 660);
+        this.MinimumSize = new Size(760, 420);
         this.BackColor = windowBg;
         this.ForeColor = textLight;
         this.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
@@ -203,19 +206,27 @@ partial class MainForm
         this._topBarPanel.Controls.Add(this._brandTitleLabel);
         this._topBarPanel.Controls.Add(this._brandTilePanel);
 
-        // Main two-column shell
+        // Main two-column shell inside scrollable viewport host
+        this._bodyScrollHost = new Panel
+        {
+            Dock = DockStyle.Fill,
+            AutoScroll = true,
+            BackColor = windowBg,
+        };
+        this._bodyScrollHost.SuspendLayout();
+
         this._shellTable = new TableLayoutPanel
         {
+            Location = new Point(0, 0),
             Size = new Size(980, 628),
-            Dock = DockStyle.Fill,
             ColumnCount = 2,
             RowCount = 1,
-            Padding = new Padding(22, 18, 22, 20),
+            Padding = new Padding(16, 14, 16, 16),
             BackColor = windowBg,
         };
         this._shellTable.SuspendLayout();
-        this._shellTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 56.5F));
-        this._shellTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 43.5F));
+        this._shellTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 54F));
+        this._shellTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 46F));
         this._shellTable.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
         // Left column (Hero + Server Profile / News Preview)
@@ -223,7 +234,7 @@ partial class MainForm
         {
             Size = new Size(510, 590),
             Dock = DockStyle.Fill,
-            Margin = new Padding(0, 0, 14, 0),
+            Margin = new Padding(0, 0, 12, 0),
             BackColor = windowBg,
         };
         this._leftColumnPanel.SuspendLayout();
@@ -277,9 +288,11 @@ partial class MainForm
         {
             Location = new Point(24, 242),
             Size = new Size(462, 40),
-            Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BackColor = Color.Transparent,
-            WrapContents = false,
+            WrapContents = true,
             Margin = new Padding(0),
             Padding = new Padding(0),
         };
@@ -401,7 +414,7 @@ partial class MainForm
         this._newsHeaderLabel = new Label
         {
             Location = new Point(18, 124),
-            Size = new Size(140, 22),
+            AutoSize = true,
             ForeColor = textLight,
             Font = new Font("Segoe UI", 10F, FontStyle.Bold),
             Text = "Server news",
@@ -411,6 +424,7 @@ partial class MainForm
         {
             Location = new Point(164, 124),
             AutoSize = true,
+            AutoEllipsis = true,
             Padding = new Padding(6, 2, 6, 2),
             BackColor = Color.FromArgb(42, 36, 22),
             ForeColor = gold,
@@ -707,11 +721,13 @@ partial class MainForm
         this._reportProblemButton = new Button { Text = "Report a problem" };
         this._reportProblemButton.Click += this.ReportProblemButtonClick;
 
-        this.Controls.Add(this._shellTable);
+        this.Controls.Add(this._bodyScrollHost);
+        this._bodyScrollHost.Controls.Add(this._shellTable);
         this.Controls.Add(this._topBarPanel);
         this._playBoxCard.ResumeLayout(false);
         this._leftColumnPanel.ResumeLayout(false);
         this._shellTable.ResumeLayout(false);
+        this._bodyScrollHost.ResumeLayout(false);
         this.ResumeLayout(false);
         this.PerformLayout();
     }

@@ -12,6 +12,8 @@ using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -46,7 +48,11 @@ public partial class MainForm : Form
     private readonly List<SavedServerEntry> _lanServers = new();
     private readonly Dictionary<string, Image> _logoCache = new(StringComparer.Ordinal);
     private readonly HostProfileResult _hostProfile;
+    private readonly CancellationTokenSource _lifetimeCts = new();
+    private volatile bool _isClosingOrDisposed;
     private Image? _heroImage;
+    private Icon? _ownedLauncherIcon;
+    private IntPtr _launcherIconHandle;
     private SavedServerEntry? _selectedServer;
     private string _language = "en";
     private string? _pendingTicketUser;
@@ -93,9 +99,16 @@ public partial class MainForm : Form
             selected = this.StageJoinRequest(joinRequest);
         }
 
+        this._bodyScrollHost.SizeChanged += (_, _) => this.RelayoutShellContent();
+        this._heroPanel.SizeChanged += (_, _) => this.LayoutHeroActionsRow();
+        this._heroActionsPanel.SizeChanged += (_, _) => this.LayoutHeroActionsRow();
+        this._newsPreviewCard.SizeChanged += (_, _) => this.LayoutNewsHeaderRow();
         this._serverCardsPanel.SizeChanged += (_, _) => this.RelayoutServerCards();
         this.RefreshServerList(selected ?? this._servers.FirstOrDefault());
         this.ApplyLocalization();
+        this.RelayoutShellContent();
+        this.LayoutHeroActionsRow();
+        this.LayoutNewsHeaderRow();
     }
 
     /// <summary>Gets a value indicating whether the password fallback row is currently expanded.</summary>
@@ -156,6 +169,12 @@ public partial class MainForm : Form
     /// <summary>Gets or sets optional trusted Ed25519 public key PEMs for tests.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal IReadOnlyList<byte[]>? TrustedPublicKeysPem { get; set; }
+
+    /// <summary>Gets the number of decoded server logo bitmaps currently cached (for tests).</summary>
+    internal int LogoCacheCountForTests => this._logoCache.Count;
+
+    /// <summary>Gets the count of in-flight logo bitmaps disposed safely because the form closed during load (for tests).</summary>
+    internal int DiscardedBitmapsAfterDisposeForTests { get; private set; }
 
     /// <summary>Gets the currently selected server entry, if any.</summary>
     internal SavedServerEntry? SelectedServer => this._selectedServer;
@@ -226,6 +245,8 @@ public partial class MainForm : Form
         this._selectedServer = entry;
         this.RebuildServerCards();
         this.BindSelectedServer();
+        this.LayoutNewsHeaderRow();
+        this.LayoutHeroActionsRow();
     }
 
     /// <summary>Adds or updates server entries in memory for tests without touching persistent disk catalog.</summary>
@@ -248,10 +269,61 @@ public partial class MainForm : Form
     /// <summary>Executes repair flow directly for integration tests.</summary>
     internal Task RepairForTestsAsync() => this.RepairAsync();
 
+    /// <summary>Executes server logo fetch directly for lifecycle race tests.</summary>
+    internal Task LoadServerLogoForTestsAsync(SavedServerEntry entry) => this.LoadServerLogoAsync(entry);
+
+    /// <summary>Clamps window MinimumSize and Size to stay inside the target working area while keeping scrollable body access.</summary>
+    internal void ApplyResponsiveBounds(Rectangle workingArea, bool clampPosition = false)
+    {
+        if (workingArea.Width <= 0 || workingArea.Height <= 0)
+        {
+            return;
+        }
+
+        var scale = Math.Max(1F, this.DeviceDpi / 96F);
+        var baseMinW = (int)Math.Round(760F * scale);
+        var baseMinH = (int)Math.Round(420F * scale);
+        this.MinimumSize = new Size(Math.Min(baseMinW, workingArea.Width), Math.Min(baseMinH, workingArea.Height));
+
+        var targetW = Math.Min(this.Width, workingArea.Width);
+        var targetH = Math.Min(this.Height, workingArea.Height);
+        if (targetW != this.Width || targetH != this.Height)
+        {
+            this.Size = new Size(targetW, targetH);
+        }
+
+        if (clampPosition && this.Left > -10000 && this.Top > -10000)
+        {
+            var x = Math.Clamp(this.Left, workingArea.Left, Math.Max(workingArea.Left, workingArea.Right - this.Width));
+            var y = Math.Clamp(this.Top, workingArea.Top, Math.Max(workingArea.Top, workingArea.Bottom - this.Height));
+            if (x != this.Left || y != this.Top)
+            {
+                this.Location = new Point(x, y);
+            }
+        }
+
+        this.RelayoutShellContent();
+        this.LayoutNewsHeaderRow();
+    }
+
+    /// <summary>Clamps bounds cleanly to the active screen working area on initial load.</summary>
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        this.ApplyResponsiveBounds(Screen.FromControl(this).WorkingArea, clampPosition: this.StartPosition != FormStartPosition.Manual);
+    }
+
+    /// <summary>Re-clamps responsive bounds when moving to a display with a different DPI scale factor.</summary>
+    protected override void OnDpiChangedAfterParent(EventArgs e)
+    {
+        base.OnDpiChangedAfterParent(e);
+        this.ApplyResponsiveBounds(Screen.FromControl(this).WorkingArea, clampPosition: false);
+    }
+
     /// <summary>Builds the Mock-up V2 Support modal content without blocking tests.</summary>
     internal Form CreateSupportDialog()
     {
-        var dialog = new Form
+        var dialog = this.ConfigureResponsiveModalDialog(new Form
         {
             Width = 460,
             Height = 420,
@@ -263,7 +335,7 @@ public partial class MainForm : Form
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
             MinimizeBox = false,
-        };
+        });
 
         var stack = new FlowLayoutPanel
         {
@@ -438,7 +510,7 @@ public partial class MainForm : Form
     /// <summary>Builds the Mock-up V2 <c>⋯</c> Server List Actions modal without blocking tests.</summary>
     internal Form CreateServerMenuDialog()
     {
-        var dialog = new Form
+        var dialog = this.ConfigureResponsiveModalDialog(new Form
         {
             Width = 420,
             Height = 250,
@@ -450,7 +522,7 @@ public partial class MainForm : Form
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
             MinimizeBox = false,
-        };
+        });
 
         var stack = new FlowLayoutPanel
         {
@@ -503,7 +575,7 @@ public partial class MainForm : Form
     /// <summary>Builds the Mock-up V2 full News feed modal without blocking tests.</summary>
     internal Form CreateNewsModal(SavedServerEntry s)
     {
-        var dialog = new Form
+        var dialog = this.ConfigureResponsiveModalDialog(new Form
         {
             Width = 540,
             Height = 460,
@@ -515,7 +587,7 @@ public partial class MainForm : Form
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
             MinimizeBox = false,
-        };
+        });
 
         var stack = new FlowLayoutPanel
         {
@@ -651,8 +723,47 @@ public partial class MainForm : Form
     /// <inheritdoc />
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        this.CleanupNativeAndAsyncResources(disposing: true);
+        base.OnFormClosed(e);
+    }
+
+    private void CleanupNativeAndAsyncResources(bool disposing)
+    {
+        this._isClosingOrDisposed = true;
+        if (this._launcherIconHandle != IntPtr.Zero)
+        {
+            DestroyIcon(this._launcherIconHandle);
+            this._launcherIconHandle = IntPtr.Zero;
+        }
+
+        if (!disposing)
+        {
+            return;
+        }
+
+        try
+        {
+            this._lifetimeCts.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+
+        try
+        {
+            this._lifetimeCts.Dispose();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+
         this._pendingTicket = null;
         this._pendingTicketUser = null;
+        if (this._serverLogoBox is not null && !this._serverLogoBox.IsDisposed)
+        {
+            this._serverLogoBox.Image = null;
+        }
+
         this._heroImage?.Dispose();
         this._heroImage = null;
         foreach (var img in this._logoCache.Values)
@@ -661,13 +772,19 @@ public partial class MainForm : Form
         }
 
         this._logoCache.Clear();
+
+        this._ownedLauncherIcon?.Dispose();
+        this._ownedLauncherIcon = null;
+
         if (this._ownsHttpClient)
         {
             this._httpClient.Dispose();
         }
-
-        base.OnFormClosed(e);
     }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DestroyIcon(IntPtr hIcon);
 
     private static bool AreSameServer(SavedServerEntry a, SavedServerEntry b)
     {
@@ -876,7 +993,9 @@ public partial class MainForm : Form
             if (File.Exists(pngPath))
             {
                 using var bmp = new Bitmap(pngPath);
-                this.Icon = Icon.FromHandle(bmp.GetHicon());
+                this._launcherIconHandle = bmp.GetHicon();
+                this._ownedLauncherIcon = Icon.FromHandle(this._launcherIconHandle);
+                this.Icon = this._ownedLauncherIcon;
             }
         }
         catch (Exception)
@@ -996,6 +1115,26 @@ public partial class MainForm : Form
 
     private async Task LoadServerLogoAsync(SavedServerEntry entry)
     {
+        if (this._isClosingOrDisposed || this.IsDisposed || this.Disposing)
+        {
+            return;
+        }
+
+        CancellationToken ct;
+        try
+        {
+            ct = this._lifetimeCts.Token;
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
+        if (ct.IsCancellationRequested)
+        {
+            return;
+        }
+
         var logoUrl = entry.LogoUrl;
         if (string.IsNullOrWhiteSpace(logoUrl)
             || !Uri.TryCreate(logoUrl, UriKind.Absolute, out var uri))
@@ -1011,7 +1150,11 @@ public partial class MainForm : Form
 
         if (this._logoCache.TryGetValue(logoUrl, out var cached))
         {
-            if (this._selectedServer == entry)
+            if (this._selectedServer == entry
+                && !this._isClosingOrDisposed
+                && !this.IsDisposed
+                && !this.Disposing
+                && !this._serverLogoBox.IsDisposed)
             {
                 this._serverLogoBox.Image = cached;
             }
@@ -1021,8 +1164,8 @@ public partial class MainForm : Form
 
         try
         {
-            using var response = await this._httpClient.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(true);
-            if (!response.IsSuccessStatusCode)
+            using var response = await this._httpClient.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(true);
+            if (!response.IsSuccessStatusCode || this._isClosingOrDisposed || this.IsDisposed || this.Disposing || ct.IsCancellationRequested)
             {
                 return;
             }
@@ -1032,8 +1175,13 @@ public partial class MainForm : Form
                 return;
             }
 
-            var bytes = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(true);
-            if (bytes.Length == 0 || bytes.Length > MaxLogoBytes)
+            var bytes = await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(true);
+            if (bytes.Length == 0
+                || bytes.Length > MaxLogoBytes
+                || this._isClosingOrDisposed
+                || this.IsDisposed
+                || this.Disposing
+                || ct.IsCancellationRequested)
             {
                 return;
             }
@@ -1041,6 +1189,18 @@ public partial class MainForm : Form
             using var ms = new MemoryStream(bytes);
             using var loaded = Image.FromStream(ms);
             var copy = new Bitmap(loaded);
+            if (this._isClosingOrDisposed || this.IsDisposed || this.Disposing || ct.IsCancellationRequested || this._serverLogoBox.IsDisposed)
+            {
+                copy.Dispose();
+                this.DiscardedBitmapsAfterDisposeForTests++;
+                return;
+            }
+
+            if (this._logoCache.TryGetValue(logoUrl, out var existingLogo) && !ReferenceEquals(existingLogo, copy))
+            {
+                existingLogo.Dispose();
+            }
+
             this._logoCache[logoUrl] = copy;
             if (this._selectedServer == entry)
             {
@@ -1049,7 +1209,7 @@ public partial class MainForm : Form
         }
         catch (Exception)
         {
-            // Keep monogram fallback on invalid or unreachable logo.
+            // Keep monogram fallback on cancellation, disposal, or unreachable/invalid logo.
         }
     }
 
@@ -1066,6 +1226,8 @@ public partial class MainForm : Form
 
         this.RebuildServerCards();
         this.BindSelectedServer();
+        this.LayoutNewsHeaderRow();
+        this.LayoutHeroActionsRow();
     }
 
     private void RebuildServerCards()
@@ -1411,6 +1573,7 @@ public partial class MainForm : Form
         this._newsPreviewTitleLabel.ForeColor = TextLight;
         this._newsPreviewTitleLabel.Text = top.GetTitle(this._language);
         this._newsPreviewSummaryLabel.Text = top.GetSummary(this._language);
+        this.LayoutNewsHeaderRow();
     }
 
     private void ApplyPrimaryCtaState(SavedServerEntry? s, bool needsUpdate)
@@ -1621,6 +1784,80 @@ public partial class MainForm : Form
         this._reportProblemButton.Text = LauncherLocalization.Get("ReportProblem", this._language);
         this.RebuildServerCards();
         this.BindSelectedServer();
+        this.LayoutNewsHeaderRow();
+        this.LayoutHeroActionsRow();
+    }
+
+    private void RelayoutShellContent()
+    {
+        if (this._bodyScrollHost is null || this._shellTable is null)
+        {
+            return;
+        }
+
+        var scale = Math.Max(1F, this.DeviceDpi / 96F);
+        var minContentWidth = (int)Math.Round(740F * scale);
+        var minContentHeight = (int)Math.Round(590F * scale);
+        var viewW = this._bodyScrollHost.ClientSize.Width;
+        var viewH = this._bodyScrollHost.ClientSize.Height;
+        var targetH = Math.Max(viewH, minContentHeight);
+        var targetW = Math.Max(minContentWidth, viewW);
+        if (this._shellTable.Width != targetW || this._shellTable.Height != targetH)
+        {
+            this._shellTable.Size = new Size(targetW, targetH);
+        }
+    }
+
+    private void LayoutHeroActionsRow()
+    {
+        if (this._heroPanel is null || this._heroActionsPanel is null)
+        {
+            return;
+        }
+
+        var scale = Math.Max(1F, this.DeviceDpi / 96F);
+        var sidePad = (int)Math.Round(24F * scale);
+        var bottomPad = (int)Math.Round(22F * scale);
+        var maxWidth = Math.Max(180, this._heroPanel.ClientSize.Width - (sidePad * 2));
+        this._heroActionsPanel.MaximumSize = new Size(maxWidth, 120);
+        this._heroActionsPanel.Location = new Point(
+            sidePad,
+            Math.Max(164, this._heroPanel.ClientSize.Height - bottomPad - this._heroActionsPanel.Height));
+    }
+
+    private void LayoutNewsHeaderRow()
+    {
+        if (this._newsHeaderLabel is null || this._cachedNewsBadgeLabel is null || this._viewAllNewsButton is null)
+        {
+            return;
+        }
+
+        var gap = (int)Math.Round(8F * Math.Max(1F, this.DeviceDpi / 96F));
+        this._cachedNewsBadgeLabel.Left = this._newsHeaderLabel.Right + gap;
+        this._cachedNewsBadgeLabel.Top = this._newsHeaderLabel.Top;
+        var maxBadgeWidth = Math.Max(48, this._viewAllNewsButton.Left - this._cachedNewsBadgeLabel.Left - gap);
+        this._cachedNewsBadgeLabel.MaximumSize = new Size(maxBadgeWidth, Math.Max(22, this._newsHeaderLabel.Height + 6));
+    }
+
+    private Form ConfigureResponsiveModalDialog(Form dialog)
+    {
+        dialog.AutoScaleDimensions = new SizeF(96F, 96F);
+        dialog.AutoScaleMode = AutoScaleMode.Dpi;
+        dialog.AutoScroll = true;
+        dialog.Load += (_, _) =>
+        {
+            var wa = Screen.FromControl(this).WorkingArea;
+            if (wa.Width <= 0 || wa.Height <= 0)
+            {
+                return;
+            }
+
+            if (dialog.Width > wa.Width || dialog.Height > wa.Height)
+            {
+                dialog.Size = new Size(Math.Min(dialog.Width, wa.Width), Math.Min(dialog.Height, wa.Height));
+            }
+        };
+        return dialog;
     }
 
     private void SupportButtonClick(object? sender, EventArgs e)
@@ -1664,7 +1901,7 @@ public partial class MainForm : Form
 
     private void ShowAddServerPrompt()
     {
-        using var prompt = new Form
+        using var prompt = this.ConfigureResponsiveModalDialog(new Form
         {
             Width = 440,
             Height = 164,
@@ -1675,7 +1912,7 @@ public partial class MainForm : Form
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
             MinimizeBox = false,
-        };
+        });
         var label = new Label { Left = 14, Top = 14, Width = 400, Height = 34, ForeColor = TextLight, Text = LauncherLocalization.Get("EnterServerUrl", this._language) };
         var box = new TextBox { Left = 14, Top = 52, Width = 400, BackColor = BgCard, ForeColor = TextLight, Text = "http://localhost:8080" };
         var ok = new Button { Text = "OK", Left = 334, Width = 80, Top = 88, BackColor = Gold, ForeColor = DarkInk, FlatStyle = FlatStyle.Flat, DialogResult = DialogResult.OK, UseVisualStyleBackColor = false };
@@ -1816,7 +2053,7 @@ public partial class MainForm : Form
         var localVersion = ClientHostUpdater.ReadLocalVersion(this._clientDir);
         var targetVersion = string.IsNullOrWhiteSpace(s.ServerVersion) ? "latest" : s.ServerVersion!;
 
-        using var confirm = new Form
+        using var confirm = this.ConfigureResponsiveModalDialog(new Form
         {
             Width = 440,
             Height = 190,
@@ -1828,7 +2065,7 @@ public partial class MainForm : Form
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
             MinimizeBox = false,
-        };
+        });
 
         var bodyLbl = new Label
         {
@@ -1966,6 +2203,8 @@ public partial class MainForm : Form
         launcher.LaunchClient();
         this.RebuildServerCards();
         this.BindSelectedServer();
+        this.LayoutNewsHeaderRow();
+        this.LayoutHeroActionsRow();
     }
 
     private void SignInWebsiteButtonClick(object? sender, EventArgs e)

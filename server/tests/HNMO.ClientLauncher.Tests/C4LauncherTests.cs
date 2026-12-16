@@ -857,6 +857,100 @@ public class C4LauncherTests
         }
     }
 
+    [Test]
+    [Apartment(ApartmentState.STA)]
+    public void MainFormAndSettingsDialog_Fit800x600_1024x768_And_1280x720DpiScalesWithoutClippingOrHandleLeak()
+    {
+        var viewports = new (int Width, int Height, float Scale)[]
+        {
+            (800, 560, 1.00F),
+            (1024, 728, 1.00F),
+            (1024, 728, 1.25F),
+            (1280, 680, 1.00F),
+            (1280, 680, 1.25F),
+            (1280, 680, 1.50F),
+        };
+
+        var prevSync = SynchronizationContext.Current;
+        try
+        {
+            foreach (var (waW, waH, scale) in viewports)
+            {
+                var workingArea = new Rectangle(0, 0, waW, waH);
+                using var form = new MainForm();
+                form.SetTestServers(new[]
+                {
+                    new SavedServerEntry
+                    {
+                        ServerId = "dpi-s1",
+                        Name = "Alpha Realms",
+                        Host = "127.0.0.1",
+                        Port = 49406,
+                        Status = "offline",
+                        ServerVersion = "1.0.8",
+                        LastPlayedUtc = DateTimeOffset.UtcNow.AddHours(-1),
+                        LastPlayedSeason = "s6",
+                        Notices = new List<ServerNoticeItem>
+                        {
+                            new()
+                            {
+                                Kind = "Event",
+                                KindVi = "Sự kiện",
+                                Title = "Weekend Event",
+                                TitleVi = "Sự kiện cuối tuần",
+                                Summary = "Bonus EXP.",
+                                SummaryVi = "Tăng kinh nghiệm.",
+                            },
+                        },
+                    },
+                });
+                form.CreateControl();
+                Assert.That(form.AutoScaleMode, Is.EqualTo(AutoScaleMode.Dpi));
+
+                if (scale > 1.01F)
+                {
+                    form.Scale(new SizeF(scale, scale));
+                }
+
+                form.ApplyResponsiveBounds(workingArea);
+                form.SetLanguage("vi");
+                form.PerformLayout();
+
+                Assert.That(form.Width, Is.LessThanOrEqualTo(waW), $"MainForm exceeded width {waW} at {scale:P0} DPI");
+                Assert.That(form.Height, Is.LessThanOrEqualTo(waH), $"MainForm exceeded height {waH} at {scale:P0} DPI");
+                Assert.That(form.MinimumSize.Width, Is.LessThanOrEqualTo(waW));
+                Assert.That(form.MinimumSize.Height, Is.LessThanOrEqualTo(waH));
+
+                var (_, signInSize, _, _) = form.ActionButtonSizes;
+                Assert.That(signInSize.Width, Is.GreaterThanOrEqualTo(140), $"Secondary Web button shrank below 140px at {waW}x{waH} ({scale:P0})");
+
+                using (var settings = new ClientSettingsDialog("vi"))
+                {
+                    settings.CreateControl();
+                    Assert.That(settings.AutoScaleMode, Is.EqualTo(AutoScaleMode.Dpi));
+                    Assert.That(settings.AutoScroll, Is.True);
+                    Assert.That(settings.HasLiveIconHandleForTests, Is.True);
+
+                    if (scale > 1.01F)
+                    {
+                        settings.Scale(new SizeF(scale, scale));
+                    }
+
+                    settings.ApplyResponsiveBounds(workingArea);
+                    Assert.That(settings.Width, Is.LessThanOrEqualTo(waW));
+                    Assert.That(settings.Height, Is.LessThanOrEqualTo(waH));
+
+                    settings.Dispose();
+                    Assert.That(settings.HasLiveIconHandleForTests, Is.False);
+                }
+            }
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(prevSync);
+        }
+    }
+
     private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>

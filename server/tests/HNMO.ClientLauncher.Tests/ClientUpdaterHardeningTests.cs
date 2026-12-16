@@ -6,6 +6,7 @@ namespace HNMO.ClientLauncher.Tests;
 
 using System.Buffers.Binary;
 using System.IO;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
 using System.Runtime.Versioning;
@@ -177,7 +178,7 @@ public class ClientUpdaterHardeningTests
             var latest = await PakRepairAndUpdater.FetchHubLatestAsync(okHttp, "https://hub.test/latest.json", new[] { _pubKeyPem }).ConfigureAwait(false);
             Assert.That(latest, Is.Not.Null);
             Assert.That(latest!.Version, Is.EqualTo("1.0.8"));
-            Assert.That(latest.ClientManifestUrl, Is.EqualTo("https://hub.test/releases/1.0.8/manifest-windows-x64-client.json"));
+            Assert.That(latest.ClientManifestUrl, Is.EqualTo("https://hub.test/releases/1.0.8/HNMO-client.manifest.json"));
             Assert.That(latest.ClientUrl, Is.EqualTo("https://hub.test/releases/1.0.8/HNMO-client.zip"));
         }
 
@@ -556,6 +557,342 @@ public class ClientUpdaterHardeningTests
         }
     }
 
+    [Test]
+    public async Task HubFallback_RealBucketZipAndContentAddressedAndTransportErrors_WorkEndToEndAsync()
+    {
+        var clientDir = Path.Combine(Path.GetTempPath(), "hnmo-hub-fallback-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(clientDir, "game"));
+        Directory.CreateDirectory(Path.Combine(clientDir, "Data"));
+        File.WriteAllText(Path.Combine(clientDir, "version.txt"), "1.0.6");
+
+        var launcherBytes = "MZ-LAUNCHER-V8"u8.ToArray();
+        var gameBytes = "MZ-GAME-V8"u8.ToArray();
+        var (pak8, pakManifest8) = BuildValidPak("pak-v8"u8.ToArray());
+        var pakSig8 = SignJsonDetached(_keyPair, _pubKeyPem, pakManifest8, PakRepairAndUpdater.PakSignDomain);
+
+        var (pak9, pakManifest9) = BuildValidPak("pak-v9"u8.ToArray());
+        var pakSig9 = SignJsonDetached(_keyPair, _pubKeyPem, pakManifest9, PakRepairAndUpdater.PakSignDomain);
+        var patch9Bytes = "PATCH-V9-BLOB"u8.ToArray();
+
+        static byte[] BuildZip(params (string EntryPath, byte[] Data)[] files)
+        {
+            using var ms = new MemoryStream();
+            using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                foreach (var (path, data) in files)
+                {
+                    var entry = zip.CreateEntry(path, CompressionLevel.NoCompression);
+                    using var stream = entry.Open();
+                    stream.Write(data, 0, data.Length);
+                }
+            }
+
+            return ms.ToArray();
+        }
+
+        byte[] BuildArchiveManifestBytes(string version, byte[] zipBytes) =>
+            Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                artifactType = "hnmo-desktop-client",
+                file = "HNMO-client.zip",
+                platform = "windows",
+                arch = "x64",
+                version,
+                commit = "abc1234",
+                size = zipBytes.LongLength,
+                sha256 = Convert.ToHexString(SHA256.HashData(zipBytes)).ToLowerInvariant(),
+                keyId = ClientHostUpdater.ComputeKeyId(_pubKeyPem),
+            }));
+
+        // Matches hnmo-package.yml (7z nested HNMO-client/... folder inside HNMO-client.zip)
+        var zip8 = BuildZip(
+            ("HNMO-client/HNMO.exe", launcherBytes),
+            ("HNMO-client/game/HNMO-game.exe", gameBytes),
+            ("HNMO-client/Data/hnmo.pak", pak8),
+            ("HNMO-client/Data/hnmo.pak.manifest.json", pakManifest8),
+            ("HNMO-client/Data/hnmo.pak.manifest.json.sig", pakSig8),
+            ("HNMO-client/version.txt", "1.0.8"u8.ToArray()));
+        var manifest8Bytes = BuildArchiveManifestBytes("1.0.8", zip8);
+        var manifest8Sig = SignJsonDetached(_keyPair, _pubKeyPem, manifest8Bytes, ClientHostUpdater.ClientManifestSignDomain);
+        var latest8Bytes = Encoding.UTF8.GetBytes("{\"schemaVersion\":1,\"artifactType\":\"hnmo-latest\",\"channel\":\"official\",\"version\":\"1.0.8\"}");
+        var latest8Sig = SignJsonDetached(_keyPair, _pubKeyPem, latest8Bytes, PakRepairAndUpdater.LatestSignDomain);
+
+        var zip9 = BuildZip(
+            ("HNMO-client/HNMO.exe", launcherBytes),
+            ("HNMO-client/game/HNMO-game.exe", gameBytes),
+            ("HNMO-client/Data/hnmo.pak", pak9),
+            ("HNMO-client/Data/hnmo.pak.manifest.json", pakManifest9),
+            ("HNMO-client/Data/hnmo.pak.manifest.json.sig", pakSig9),
+            ("HNMO-client/Data/patch9.bin", patch9Bytes),
+            ("HNMO-client/version.txt", "1.0.9"u8.ToArray()));
+        var manifest9Bytes = BuildArchiveManifestBytes("1.0.9", zip9);
+        var manifest9Sig = SignJsonDetached(_keyPair, _pubKeyPem, manifest9Bytes, ClientHostUpdater.ClientManifestSignDomain);
+        var latest9Bytes = Encoding.UTF8.GetBytes("{\"schemaVersion\":1,\"artifactType\":\"hnmo-latest\",\"channel\":\"official\",\"version\":\"1.0.9\"}");
+        var latest9Sig = SignJsonDetached(_keyPair, _pubKeyPem, latest9Bytes, PakRepairAndUpdater.LatestSignDomain);
+
+        var activeHubVersion = "1.0.8";
+        var serverMode = "none";
+        var tamperHubArchiveSig = false;
+        var serveMissingDomainPrefix = false;
+        var serveCorruptZipByte = false;
+        var serveZipSlip = false;
+
+        using var http = new HttpClient(new AsyncStubHandler(req =>
+        {
+            if (req.RequestUri!.Host == "down-srv.test")
+            {
+                return serverMode switch
+                {
+                    "500" => new HttpResponseMessage(HttpStatusCode.InternalServerError),
+                    "503-sig" when req.RequestUri.AbsolutePath.EndsWith(".sig", StringComparison.Ordinal) => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable),
+                    "503-sig" => BytesResponse(Encoding.UTF8.GetBytes("{\"version\":\"1.0.8\",\"files\":[]}"), "application/json"),
+                    "http-ex" => throw new HttpRequestException("Connection refused"),
+                    "timeout" => throw new TaskCanceledException("Simulated request timeout"),
+                    "forged-sig" when req.RequestUri.AbsolutePath.EndsWith(".sig", StringComparison.Ordinal) =>
+                        BytesResponse(Encoding.UTF8.GetBytes("{\"schemaVersion\":1,\"algorithm\":\"Ed25519\",\"keyId\":\"0000000000000000\",\"signature\":\"" + Convert.ToBase64String(new byte[64]) + "\"}"), "application/json"),
+                    "forged-sig" => BytesResponse(Encoding.UTF8.GetBytes("{\"version\":\"1.0.8\",\"files\":[]}"), "application/json"),
+                    _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+                };
+            }
+
+            if (serveZipSlip)
+            {
+                var slipZip = BuildZip(("HNMO-client/../../evil.txt", "pwn"u8.ToArray()));
+                var slipMan = BuildArchiveManifestBytes("1.0.9", slipZip);
+                var slipSig = SignJsonDetached(_keyPair, _pubKeyPem, slipMan, ClientHostUpdater.ClientManifestSignDomain);
+                return req.RequestUri.AbsolutePath switch
+                {
+                    "/latest.json" => BytesResponse(latest9Bytes, "application/json"),
+                    "/latest.json.sig" => BytesResponse(latest9Sig, "application/json"),
+                    "/releases/1.0.9/HNMO-client.manifest.json" => BytesResponse(slipMan, "application/json"),
+                    "/releases/1.0.9/HNMO-client.manifest.json.sig" => BytesResponse(slipSig, "application/json"),
+                    "/releases/1.0.9/HNMO-client.zip" => BytesResponse(slipZip, "application/zip"),
+                    _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+                };
+            }
+
+            if (activeHubVersion == "perfile-ca")
+            {
+                var blob = "CA-BLOB-108"u8.ToArray();
+                var shaLower = Convert.ToHexString(SHA256.HashData(blob)).ToLowerInvariant();
+                var caLatest = Encoding.UTF8.GetBytes("{\"schemaVersion\":1,\"artifactType\":\"hnmo-latest\",\"channel\":\"official\",\"version\":\"1.0.8\",\"clientManifestUrl\":\"https://hub.test/releases/1.0.8/client-perfile.json\"}");
+                var caLatestSig = SignJsonDetached(_keyPair, _pubKeyPem, caLatest, PakRepairAndUpdater.LatestSignDomain);
+                var perFileMan = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
+                {
+                    version = "1.0.8",
+                    minVersion = "1.0.0",
+                    forceUpdate = false,
+                    brandName = "HNMO",
+                    files = new[]
+                    {
+                        new { path = "Data/ca.bin", sha256 = shaLower, size = blob.Length },
+                    },
+                }));
+                var perFileSig = SignJsonDetached(_keyPair, _pubKeyPem, perFileMan);
+                return req.RequestUri.AbsolutePath switch
+                {
+                    "/latest.json" => BytesResponse(caLatest, "application/json"),
+                    "/latest.json.sig" => BytesResponse(caLatestSig, "application/json"),
+                    "/releases/1.0.8/client-perfile.json" => BytesResponse(perFileMan, "application/json"),
+                    "/releases/1.0.8/client-perfile.json.sig" => BytesResponse(perFileSig, "application/json"),
+                    _ when req.RequestUri.AbsolutePath == $"/files/{shaLower}" => BytesResponse(blob, "application/octet-stream"),
+                    _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+                };
+            }
+
+            var isV9 = activeHubVersion == "1.0.9";
+            var latestB = isV9 ? latest9Bytes : latest8Bytes;
+            var latestS = isV9 ? latest9Sig : latest8Sig;
+            var manB = isV9 ? manifest9Bytes : manifest8Bytes;
+            var manS = serveMissingDomainPrefix
+                ? SignJsonDetached(_keyPair, _pubKeyPem, manB, domainPrefix: null)
+                : tamperHubArchiveSig
+                    ? Encoding.UTF8.GetBytes("{\"schemaVersion\":1,\"algorithm\":\"Ed25519\",\"keyId\":\"0000000000000000\",\"signature\":\"" + Convert.ToBase64String(new byte[64]) + "\"}")
+                    : (isV9 ? manifest9Sig : manifest8Sig);
+            var zipB = isV9 ? zip9 : zip8;
+            if (serveCorruptZipByte)
+            {
+                zipB = (byte[])zipB.Clone();
+                zipB[^1] ^= 0xFF;
+            }
+
+            return req.RequestUri.AbsolutePath switch
+            {
+                "/latest.json" => BytesResponse(latestB, "application/json"),
+                "/latest.json.sig" => BytesResponse(latestS, "application/json"),
+                "/releases/1.0.8/HNMO-client.manifest.json" when !isV9 => BytesResponse(manB, "application/json"),
+                "/releases/1.0.8/HNMO-client.manifest.json.sig" when !isV9 => BytesResponse(manS, "application/json"),
+                "/releases/1.0.8/HNMO-client.zip" when !isV9 => BytesResponse(zipB, "application/zip"),
+                "/releases/1.0.9/HNMO-client.manifest.json" when isV9 => BytesResponse(manB, "application/json"),
+                "/releases/1.0.9/HNMO-client.manifest.json.sig" when isV9 => BytesResponse(manS, "application/json"),
+                "/releases/1.0.9/HNMO-client.zip" when isV9 => BytesResponse(zipB, "application/zip"),
+                _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+            };
+        }));
+
+        try
+        {
+            // 1. Corrupt local pak & delete .sig -> Repair against real R2 hub layout with NO game server up (websiteUrl = null).
+            File.WriteAllBytes(Path.Combine(clientDir, "Data", "hnmo.pak"), "broken"u8.ToArray());
+            var repairRes = await PakRepairAndUpdater.RepairAndVerifyAsync(
+                http,
+                websiteUrl: null,
+                hubLatestJsonUrl: "https://hub.test/latest.json",
+                clientDir: clientDir,
+                language: "en",
+                trustedPublicKeysPem: new[] { _pubKeyPem }).ConfigureAwait(false);
+            Assert.That(repairRes.IsValid, Is.True, repairRes.Message);
+            Assert.That(PakRepairAndUpdater.VerifyLocalFiles(clientDir, new[] { _pubKeyPem }).IsValid, Is.True);
+            Assert.That(ClientHostUpdater.ReadLocalVersion(clientDir), Is.EqualTo("1.0.8"));
+
+            // 2. Game server down with 500, 503 (.sig), HttpRequestException, TaskCanceledException -> all fall back cleanly to hub 1.0.9 zip!
+            activeHubVersion = "1.0.9";
+            foreach (var failureMode in new[] { "500", "503-sig", "http-ex", "timeout" })
+            {
+                File.WriteAllText(Path.Combine(clientDir, "version.txt"), "1.0.8");
+                serverMode = failureMode;
+                var execRes = await PakRepairAndUpdater.ExecuteUpdateAsync(
+                    http,
+                    websiteUrl: "https://down-srv.test",
+                    hubLatestJsonUrl: "https://hub.test/latest.json",
+                    clientDir: clientDir,
+                    language: "en",
+                    allowRunnerHandoff: false,
+                    trustedPublicKeysPem: new[] { _pubKeyPem }).ConfigureAwait(false);
+                Assert.That(execRes.Outcome, Is.EqualTo(ClientUpdateOutcome.Updated), $"Mode {failureMode}: {execRes.Message}");
+                Assert.That(File.ReadAllBytes(Path.Combine(clientDir, "Data", "patch9.bin")), Is.EqualTo(patch9Bytes));
+                Assert.That(ClientHostUpdater.ReadLocalVersion(clientDir), Is.EqualTo("1.0.9"));
+                Assert.That(File.ReadAllText(Path.Combine(clientDir, "release-version.txt")), Is.EqualTo("1.0.9"));
+            }
+
+            // UpToDate short-circuit when already on 1.0.9
+            var upToDateRes = await PakRepairAndUpdater.ExecuteUpdateAsync(
+                http, "https://down-srv.test", "https://hub.test/latest.json", clientDir, "en", trustedPublicKeysPem: new[] { _pubKeyPem }).ConfigureAwait(false);
+            Assert.That(upToDateRes.Outcome, Is.EqualTo(ClientUpdateOutcome.UpToDate));
+
+            // 3. Forged server signature MUST still fail closed (never silently ignore signature forgery by falling back to hub).
+            File.WriteAllText(Path.Combine(clientDir, "version.txt"), "1.0.8");
+            serverMode = "forged-sig";
+            var forgedServerRes = await PakRepairAndUpdater.ExecuteUpdateAsync(
+                http, "https://down-srv.test", "https://hub.test/latest.json", clientDir, "en", trustedPublicKeysPem: new[] { _pubKeyPem }).ConfigureAwait(false);
+            Assert.That(forgedServerRes.Outcome, Is.EqualTo(ClientUpdateOutcome.Failed));
+            Assert.That(forgedServerRes.Message, Does.Contain("signature"));
+
+            // 4. Negative hub controls: missing domain prefix, forged archive .sig, corrupt zip hash, ZipSlip
+            serverMode = "404";
+            serveMissingDomainPrefix = true;
+            var badDomainRes = await PakRepairAndUpdater.ExecuteUpdateAsync(
+                http, null, "https://hub.test/latest.json", clientDir, "en", trustedPublicKeysPem: new[] { _pubKeyPem }).ConfigureAwait(false);
+            Assert.That(badDomainRes.Outcome, Is.EqualTo(ClientUpdateOutcome.Failed));
+
+            serveMissingDomainPrefix = false;
+            tamperHubArchiveSig = true;
+            var badSigRes = await PakRepairAndUpdater.ExecuteUpdateAsync(
+                http, null, "https://hub.test/latest.json", clientDir, "en", trustedPublicKeysPem: new[] { _pubKeyPem }).ConfigureAwait(false);
+            Assert.That(badSigRes.Outcome, Is.EqualTo(ClientUpdateOutcome.Failed));
+
+            tamperHubArchiveSig = false;
+            serveCorruptZipByte = true;
+            var badHashRes = await PakRepairAndUpdater.ExecuteUpdateAsync(
+                http, null, "https://hub.test/latest.json", clientDir, "en", trustedPublicKeysPem: new[] { _pubKeyPem }).ConfigureAwait(false);
+            Assert.That(badHashRes.Outcome, Is.EqualTo(ClientUpdateOutcome.Failed));
+            Assert.That(badHashRes.Message, Does.Contain("SHA-256 mismatch"));
+
+            serveCorruptZipByte = false;
+            serveZipSlip = true;
+            var slipRes = await PakRepairAndUpdater.ExecuteUpdateAsync(
+                http, null, "https://hub.test/latest.json", clientDir, "en", trustedPublicKeysPem: new[] { _pubKeyPem }).ConfigureAwait(false);
+            Assert.That(slipRes.Outcome, Is.EqualTo(ClientUpdateOutcome.Failed));
+            Assert.That(slipRes.Message, Does.Contain("Unsafe entry path"));
+
+            // 5. Content-addressed per-file hub fallback downloads from <hubRoot>/files/<sha256> cleanly.
+            serveZipSlip = false;
+            File.WriteAllText(Path.Combine(clientDir, "version.txt"), "1.0.7");
+            activeHubVersion = "perfile-ca";
+            var caRes = await PakRepairAndUpdater.ExecuteUpdateAsync(
+                http, null, "https://hub.test/latest.json", clientDir, "en", trustedPublicKeysPem: new[] { _pubKeyPem }).ConfigureAwait(false);
+            Assert.That(caRes.Outcome, Is.EqualTo(ClientUpdateOutcome.Updated), caRes.Message);
+            Assert.That(File.ReadAllBytes(Path.Combine(clientDir, "Data", "ca.bin")), Is.EqualTo("CA-BLOB-108"u8.ToArray()));
+        }
+        finally
+        {
+            Directory.Delete(clientDir, true);
+        }
+    }
+
+    [Test]
+    [Apartment(ApartmentState.STA)]
+    public void MainForm_LoadServerLogoAsync_CancelsOnCloseAndDisposesLateBitmap()
+    {
+        var tcs = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var observedTokens = new System.Collections.Concurrent.ConcurrentBag<CancellationToken>();
+
+        using var http = new HttpClient(new AsyncTaskStubHandler((_, ct) =>
+        {
+            observedTokens.Add(ct);
+            return tcs.Task;
+        }));
+
+        // 1. Closing MainForm cancels in-flight HTTP request immediately.
+        using (var form = new MainForm(null, http))
+        {
+            var entry = new SavedServerEntry
+            {
+                ServerId = "logo-cancel",
+                Name = "Cancel Realm",
+                Host = "127.0.0.1",
+                Port = 49406,
+            };
+            form.SetTestServers(new[] { entry });
+            form.ShowInTaskbar = false;
+            form.Location = new System.Drawing.Point(-2000, -2000);
+            form.Show();
+
+            entry.LogoUrl = "https://logo.test/icon.png";
+            var loadTask = form.LoadServerLogoForTestsAsync(entry);
+            Assert.That(observedTokens, Is.Not.Empty);
+            Assert.That(observedTokens.All(t => t.CanBeCanceled && !t.IsCancellationRequested), Is.True);
+
+            form.Close();
+            Assert.That(observedTokens.All(t => t.IsCancellationRequested), Is.True);
+
+            tcs.TrySetCanceled();
+            RunWithWinFormsPump(() => loadTask, TimeSpan.FromSeconds(5));
+            Assert.That(form.LogoCacheCountForTests, Is.EqualTo(0));
+        }
+
+        // 2. Late response completing after Close() discards decoded Bitmap safely with zero exceptions or cache leak.
+        using var pngBmp = new System.Drawing.Bitmap(1, 1);
+        using var pngMs = new MemoryStream();
+        pngBmp.Save(pngMs, System.Drawing.Imaging.ImageFormat.Png);
+        var pngBytes = pngMs.ToArray();
+
+        var lateTcs = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var lateHttp = new HttpClient(new AsyncTaskStubHandler((_, _) => lateTcs.Task));
+        using var lateForm = new MainForm(null, lateHttp);
+        var lateEntry = new SavedServerEntry
+        {
+            ServerId = "logo-late",
+            Name = "Late Realm",
+            Host = "127.0.0.1",
+            Port = 49406,
+        };
+        lateForm.SetTestServers(new[] { lateEntry });
+        lateForm.ShowInTaskbar = false;
+        lateForm.Location = new System.Drawing.Point(-2000, -2000);
+        lateForm.Show();
+
+        lateEntry.LogoUrl = "https://logo.test/late.png";
+        var lateTask = lateForm.LoadServerLogoForTestsAsync(lateEntry);
+        lateForm.Close();
+
+        // Fulfill with a real PNG after Close() already cancelled lifetime CTS and tore down UI controls.
+        lateTcs.SetResult(BytesResponse(pngBytes, "image/png"));
+        RunWithWinFormsPump(() => lateTask, TimeSpan.FromSeconds(5));
+        Assert.That(lateForm.LogoCacheCountForTests, Is.EqualTo(0));
+    }
+
     private static void RunWithWinFormsPump(Func<Task> work, TimeSpan timeout)
     {
         var task = work();
@@ -594,5 +931,26 @@ public class ClientUpdaterHardeningTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(responder(request));
+    }
+
+    private sealed class AsyncStubHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Task.FromResult(responder(request));
+            }
+            catch (Exception ex)
+            {
+                return Task.FromException<HttpResponseMessage>(ex);
+            }
+        }
+    }
+
+    private sealed class AsyncTaskStubHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            responder(request, cancellationToken);
     }
 }
