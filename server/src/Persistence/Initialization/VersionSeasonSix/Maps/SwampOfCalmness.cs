@@ -333,6 +333,9 @@ internal class SwampOfCalmness : BaseMapInitializer
         yield return this.CreateMonsterSpawn(472, this.NpcDictionary[559], 026, 116); // Shadow Master
         yield return this.CreateMonsterSpawn(473, this.NpcDictionary[559], 014, 104); // Shadow Master
         yield return this.CreateMonsterSpawn(474, this.NpcDictionary[559], 013, 093); // Shadow Master
+
+        // Boss: Medusa (561)
+        yield return this.CreateMonsterSpawn(500, this.NpcDictionary[561], 141, 045); // Medusa
     }
 
     /// <inheritdoc/>
@@ -724,5 +727,38 @@ internal class SwampOfCalmness : BaseMapInitializer
             monster.AddAttributes(attributes, this.Context, this.GameConfiguration);
             monster.SetGuid(monster.Number);
         } // 559 Shadow Master
+
+        {
+            var monster = this.Context.CreateNew<MonsterDefinition>();
+            this.GameConfiguration.Monsters.Add(monster);
+            monster.Number = 561;
+            monster.Designation = new LocalizedString("Medusa||vi=Nữ Vương Medusa||de=Medusa||zh-CN=美杜莎");
+            monster.MoveRange = 4;
+            monster.AttackRange = 4;
+            monster.ViewRange = 9;
+            monster.MoveDelay = new TimeSpan(600 * TimeSpan.TicksPerMillisecond);
+            monster.AttackDelay = new TimeSpan(1600 * TimeSpan.TicksPerMillisecond);
+            monster.RespawnDelay = new TimeSpan(14400 * TimeSpan.TicksPerSecond);
+            monster.Attribute = 2;
+            monster.NumberOfMaximumItemDrops = 3;
+            monster.AttackSkill = this.GameConfiguration.Skills.FirstOrDefault(s => s.Number == (short)SkillNumber.MonsterSkill);
+            var attributes = new Dictionary<AttributeDefinition, float>
+            {
+                { Stats.Level, 148 },
+                { Stats.MaximumHealth, 3500000 },
+                { Stats.MinimumPhysBaseDmg, 1850 },
+                { Stats.MaximumPhysBaseDmg, 2400 },
+                { Stats.DefenseBase, 950 },
+                { Stats.AttackRatePvm, 1900 },
+                { Stats.DefenseRatePvm, 1100 },
+                { Stats.PoisonResistance, 250f / 255 },
+                { Stats.IceResistance, 150f / 255 },
+                { Stats.LightningResistance, 150f / 255 },
+                { Stats.FireResistance, 150f / 255 },
+            };
+
+            monster.AddAttributes(attributes, this.Context, this.GameConfiguration);
+            monster.SetGuid(monster.Number);
+        } // 561 Medusa
     }
 }
