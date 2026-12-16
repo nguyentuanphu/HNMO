@@ -116,5 +116,50 @@ else if (this._snapshot is { } snapshot)
             }
         </div>
     }
+
+    <hr />
+    <section class="mt-3" id="vip-audit-section">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <h2 class="h5 mb-0">@this.Name("VIP Purchase & Change Audit", "Nhật ký Mua & Thay đổi VIP") @this.Name($"({this.FilteredAudit.Count} / {MaxAuditEntriesShown} max)", $"({this.FilteredAudit.Count} / tối đa {MaxAuditEntriesShown})")</h2>
+            <input id="vip-audit-filter" class="form-control form-control-sm w-auto" maxlength="40" title="@this.Name("Filter VIP audit history by account, action, actor, or reason", "Lọc nhật ký VIP theo tài khoản, thao tác, người thực hiện hoặc lý do")" placeholder="@this.Name("Filter audit...", "Lọc nhật ký...")" @bind="this._auditFilter" @bind:event="oninput" @bind:after="() => this._auditPage = 0" />
+        </div>
+        @if (this.PagedAudit.Count == 0)
+        {
+            <p class="text-muted small mb-0" id="vip-audit-empty">@this.Name("No VIP audit entries recorded yet.", "Chưa có nhật ký VIP nào.")</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-2" id="vip-audit-table">
+                    <thead>
+                        <tr>
+                            <th>@Resources.VipManagerUntil</th>
+                            <th>@Resources.VipManagerAccount</th>
+                            <th>@this.Name("Action", "Thao tác")</th>
+                            <th>@this.Name("Actor", "Người thực hiện")</th>
+                            <th>@Resources.VipManagerReason</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var entry in this.PagedAudit)
+                        {
+                            <tr>
+                                <td class="small text-nowrap">@this.Sydney(entry.AtUtc)</td>
+                                <td>@entry.LoginName</td>
+                                <td><span class="badge bg-secondary">@entry.Action</span></td>
+                                <td class="small">@entry.Actor</td>
+                                <td class="small">@entry.Reason</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <button type="button" id="vip-audit-prev" class="btn btn-sm btn-secondary" title="@Resources.VipManagerPagerHint" disabled="@(this._auditPage == 0)" @onclick="() => this.ChangeAuditPage(-1)">@Resources.VipManagerPrevious</button>
+                <button type="button" id="vip-audit-next" class="btn btn-sm btn-secondary" title="@Resources.VipManagerPagerHint" disabled="@((this._auditPage + 1) * AuditPageSize >= this.FilteredAudit.Count)" @onclick="() => this.ChangeAuditPage(1)">@Resources.VipManagerNext</button>
+                <span class="small text-muted">@this.Name($"Page {this._auditPage + 1}", $"Trang {this._auditPage + 1}")</span>
+            </div>
+        }
+    </section>
 }
 </div>

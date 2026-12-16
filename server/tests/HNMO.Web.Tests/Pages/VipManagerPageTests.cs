@@ -172,4 +172,54 @@ public class VipManagerPageTests
     [Test]
     public void RequiresAdministrator()
         => Assert.That(typeof(VipManager).GetCustomAttributes(typeof(AuthorizeAttribute), true).Cast<AuthorizeAttribute>().Select(attribute => attribute.Policy), Does.Contain(AdminPolicies.Administrator));
+
+    /// <summary>VIP Audit log displays capped (max 250), paginated (25/page), and filterable entries from <see cref="VipState.Audit"/>.</summary>
+    [Test]
+    public void RendersPaginatedCappedVipAuditHistory()
+    {
+        var stateFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-vip-audit-{Guid.NewGuid():N}.json");
+        VipManager.AuditStatePathForTests = () => stateFile;
+        try
+        {
+            var entries = Enumerable.Range(1, 260)
+                .Select(i => new VipAuditEntry(DateTime.UtcNow.AddMinutes(-i), $"user{i:D3}", "purchase", "wallet", $"Reason {i:D3}"))
+                .ToList();
+            HNMO.GameLogic.PlugIns.HnmoStateStore.Open(stateFile)!.WriteSection(
+                "vip",
+                new VipState { Audit = entries },
+                new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase });
+
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            Resources.Culture = CultureInfo.CurrentUICulture;
+            var page = this._context.Render<VipManager>();
+            page.WaitForAssertion(() => Assert.That(page.FindAll("#vip-audit-table tbody tr"), Has.Count.EqualTo(25)));
+
+            Assert.That(page.Find("#vip-audit-section h2").TextContent, Does.Contain("250 / 250"));
+            Assert.That(page.Find("#vip-audit-table tbody tr").TextContent, Does.Contain("user001"));
+            Assert.That(page.FindAll("input,button,textarea,select").All(control => !string.IsNullOrWhiteSpace(control.GetAttribute("title"))), Is.True);
+
+            page.Find("#vip-audit-next").Click();
+            page.WaitForAssertion(() => Assert.That(page.Find("#vip-audit-table tbody tr").TextContent, Does.Contain("user026")));
+
+            page.Find("#vip-audit-filter").Input("user100");
+            page.WaitForAssertion(() =>
+            {
+                Assert.That(page.FindAll("#vip-audit-table tbody tr"), Has.Count.EqualTo(1));
+                Assert.That(page.Find("#vip-audit-table tbody tr").TextContent, Does.Contain("user100"));
+            });
+        }
+        finally
+        {
+            VipManager.AuditStatePathForTests = null;
+            if (System.IO.File.Exists(stateFile))
+            {
+                System.IO.File.Delete(stateFile);
+            }
+
+            if (System.IO.File.Exists(stateFile + ".bak"))
+            {
+                System.IO.File.Delete(stateFile + ".bak");
+            }
+        }
+    }
 }

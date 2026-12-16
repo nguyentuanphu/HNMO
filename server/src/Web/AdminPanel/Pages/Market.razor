@@ -244,7 +244,7 @@ else
 
     <section class="card" id="market-audit">
         <div class="card-body">
-            <h2 class="h5">@L("Recent audit log", "Nhật ký giao dịch gần đây")</h2>
+            <h2 class="h5">@L("Recent audit log", "Nhật ký giao dịch gần đây") (@this._audit.Count)</h2>
             @if (this._audit.Count == 0)
             {
                 <p class="text-muted mb-0">@L("No market activity recorded yet.", "Chưa có hoạt động giao dịch nào.")</p>
