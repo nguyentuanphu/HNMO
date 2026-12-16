@@ -1,4 +1,5 @@
 import { resolveDesktopLaunchTarget, type LauncherInfoSummary } from './desktopLaunch.js';
+import { applyDesktopDownloadLinks } from './desktopLaunch.js';
 
 const PLAY_TEXT: Record<'en' | 'vi', Record<string, string>> = {
   en: {
@@ -157,19 +158,26 @@ async function requestTicketFromSession(): Promise<{ ticket?: string; loginName?
   return data;
 }
 
-async function launchDesktopAsync(): Promise<void> {
-  byId('desktopFallbackNotice').hidden = true;
-  type LauncherInfoPayload = LauncherInfoSummary & { name?: string; serverId?: string };
-  let info: LauncherInfoPayload | null = null;
+type LauncherInfoPayload = LauncherInfoSummary & { name?: string; serverId?: string };
+
+async function fetchLauncherInfoAsync(): Promise<LauncherInfoPayload | null> {
   try {
     const res = await fetch('/api/website/launcher-info', { cache: 'no-store' });
-    if (res.ok) info = (await res.json()) as LauncherInfoPayload;
+    if (res.ok) return (await res.json()) as LauncherInfoPayload;
   } catch {
     // offline fallback
   }
 
+  return null;
+}
+
+async function launchDesktopAsync(): Promise<void> {
+  byId('desktopFallbackNotice').hidden = true;
+  const info = await fetchLauncherInfoAsync();
+
   const host = location.hostname || 'localhost';
   const { season, port } = resolveDesktopLaunchTarget(location.search, info);
+  applyDesktopDownloadLinks(document, season);
   const name = info?.name || document.title || 'HNMO Server';
   const serverId = info?.serverId || '';
   const params = new URLSearchParams({ host, port: String(port), name, season, url: location.origin });
@@ -242,6 +250,13 @@ const searchParams = new URLSearchParams(location.search);
 if (searchParams.get('from') === 'launcher' || searchParams.get('return') === 'launcher') {
   byId('backToLauncherButton').hidden = false;
 }
+
+applyDesktopDownloadLinks(document, resolveDesktopLaunchTarget(location.search, null).season);
+void fetchLauncherInfoAsync().then((info) => {
+  if (!info) return;
+  const { season } = resolveDesktopLaunchTarget(location.search, info);
+  applyDesktopDownloadLinks(document, season);
+});
 
 byId('playLogin').addEventListener('submit', async (event) => {
   event.preventDefault();

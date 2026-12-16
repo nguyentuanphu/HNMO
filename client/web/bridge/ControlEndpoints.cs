@@ -1331,13 +1331,13 @@ internal static class ControlEndpoints
             var gameAddress = (req.GameAddress ?? string.Empty).Trim();
             if (!HostSettingsValidator.IsValidGameAddress(gameAddress))
             {
-                return Results.BadRequest(new { message = "GameAddress must be empty, \"public\", a DNS name or an IPv4 address.", messageKey = "invalidGameAddress" });
+                return Results.BadRequest(new { message = "GameAddress must be empty, \"public\", a DNS name or an IPv4 address.", messageKey = "haInvalidGameAddress" });
             }
 
-            var gameAddressRefreshSeconds = req.GameAddressRefreshSeconds ?? 300;
-            if (gameAddressRefreshSeconds != 0 && gameAddressRefreshSeconds is < 30 or > 86400)
+            var refreshSeconds = req.GameAddressRefreshSeconds ?? 300;
+            if (refreshSeconds != 0 && refreshSeconds is < 30 or > 86400)
             {
-                return Results.BadRequest(new { message = "GameAddressRefreshSeconds must be 0 (off) or between 30 and 86400 seconds.", messageKey = "invalidGameAddressRefreshSeconds" });
+                return Results.BadRequest(new { message = "GameAddressRefreshSeconds must be 0 or between 30 and 86400.", messageKey = "haInvalidGameAddressRefresh" });
             }
 
             Directory.CreateDirectory(saveDir);
@@ -1363,7 +1363,7 @@ internal static class ControlEndpoints
             settings["DatabasePort"] = req.DatabasePort;
             settings["PublicAddress"] = publicAddr;
             settings["GameAddress"] = gameAddress;
-            settings["GameAddressRefreshSeconds"] = gameAddressRefreshSeconds;
+            settings["GameAddressRefreshSeconds"] = refreshSeconds;
             settings["WebUrls"] = $"http://0.0.0.0:{req.WebPort}";
             settings["OpenBrowserUrl"] = $"http://{publicAddr}:{req.WebPort}/";
             settings["LauncherEnabled"] = true;
@@ -1374,6 +1374,8 @@ internal static class ControlEndpoints
             options.AdminUrl = $"http://127.0.0.1:{req.AdminPort}";
             options.ConnectServerPort = req.ConnectServerPort;
             options.DatabasePort = req.DatabasePort;
+            options.GameAddress = gameAddress;
+            options.GameAddressRefreshSeconds = refreshSeconds;
             options.OpenBrowserUrl = $"http://{publicAddr}:{req.WebPort}/";
             if (portalOptions is not null)
             {

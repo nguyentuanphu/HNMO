@@ -225,6 +225,142 @@ public class ClientDownloadPageTests
         Assert.That(activeHtml, Does.Contain("Phiên bản macOS sắp ra mắt"));
     }
 
+    [Test]
+    public void T34_BuildServerProfileJson_SelectsSeasonPortAndProfileForS6S9AndClassic()
+    {
+        ClientDownloadSeason[] seasons =
+        [
+            new("s6", "Season 6.3", 44406),
+            new("s9", "Season 9", 44506),
+        ];
+
+        using (var s6Doc = JsonDocument.Parse(ClientDownloadPage.BuildServerProfileJson("My MU", "play.example.com", 44406, "s6", seasons)))
+        {
+            Assert.That(s6Doc.RootElement.GetProperty("port").GetInt32(), Is.EqualTo(44406));
+            Assert.That(s6Doc.RootElement.GetProperty("season").GetString(), Is.EqualTo("s6"));
+            Assert.That(s6Doc.RootElement.GetProperty("displayName").GetString(), Does.Contain("Season 6.3"));
+        }
+
+        using (var s9Doc = JsonDocument.Parse(ClientDownloadPage.BuildServerProfileJson("My MU", "play.example.com", 44406, "S9", seasons)))
+        {
+            Assert.That(s9Doc.RootElement.GetProperty("port").GetInt32(), Is.EqualTo(44506));
+            Assert.That(s9Doc.RootElement.GetProperty("season").GetString(), Is.EqualTo("s9"));
+            Assert.That(s9Doc.RootElement.GetProperty("displayName").GetString(), Does.Contain("Season 9"));
+        }
+
+        using (var s9NoListDoc = JsonDocument.Parse(ClientDownloadPage.BuildServerProfileJson(new string('A', 64), "play.example.com", 44406, "s9")))
+        {
+            Assert.That(s9NoListDoc.RootElement.GetProperty("port").GetInt32(), Is.EqualTo(44506));
+            Assert.That(s9NoListDoc.RootElement.GetProperty("season").GetString(), Is.EqualTo("s9"));
+            Assert.That(s9NoListDoc.RootElement.GetProperty("displayName").GetString()!.Length, Is.LessThanOrEqualTo(ClientDownloadPage.MaxDisplayNameLength));
+        }
+
+        using (var classicDoc = JsonDocument.Parse(ClientDownloadPage.BuildServerProfileJson("My MU", "play.example.com", 44406, "classic", seasons)))
+        {
+            Assert.That(classicDoc.RootElement.GetProperty("port").GetInt32(), Is.EqualTo(44406));
+            Assert.That(classicDoc.RootElement.GetProperty("season").GetString(), Is.EqualTo("classic"));
+            Assert.That(classicDoc.RootElement.GetProperty("displayName").GetString(), Does.Contain("Classic"));
+        }
+    }
+
+    [Test]
+    public void T34_BuildServerProfileJson_InvalidSeasonFailsClosed()
+    {
+        foreach (var bad in new[] { "", "unknown", "../s9", "s9;alert(1)", "<script>" })
+        {
+            using var doc = JsonDocument.Parse(ClientDownloadPage.BuildServerProfileJson("My MU", "play.example.com", 44406, bad));
+            Assert.That(doc.RootElement.GetProperty("port").GetInt32(), Is.EqualTo(44406), $"season: {bad}");
+            Assert.That(doc.RootElement.GetProperty("displayName").GetString(), Is.EqualTo("My MU"));
+            Assert.That(doc.RootElement.TryGetProperty("season", out _), Is.False);
+        }
+    }
+
+    [Test]
+    public void T34_RenderHtml_UsesActiveThemeI18nLauncherInfoAndSafeSeasonSelection()
+    {
+        ClientDownloadSeason[] seasons =
+        [
+            new("s6", "Season 6.3", 44406),
+            new("s9", "Season 9", 44506),
+        ];
+
+        var s9Html = ClientDownloadPage.RenderHtml(
+            "HNMO <Test>",
+            "play.example.com",
+            44406,
+            "https://download.hnmo.au/releases/1.0.6/HNMO-client.zip",
+            "s9",
+            seasons,
+            "/images/logo.png",
+            "azure");
+
+        Assert.That(s9Html, Does.Contain("/website-themes.css"));
+        Assert.That(s9Html, Does.Contain("/js/websiteThemeEntry.js"));
+        Assert.That(s9Html, Does.Contain("data-website-theme=\"azure\""));
+        Assert.That(s9Html, Does.Contain("/api/website/launcher-info"));
+        Assert.That(s9Html, Does.Contain("hnmo.language"));
+        Assert.That(s9Html, Does.Contain("id=\"langEn\""));
+        Assert.That(s9Html, Does.Contain("id=\"langVi\""));
+        Assert.That(s9Html, Does.Not.Contain("--bg: #0b0e16"));
+        Assert.That(s9Html, Does.Contain("href=\"/home.html?season=s9\""));
+        Assert.That(s9Html, Does.Contain("href=\"/download/hnmo-server.json?season=s9\""));
+        Assert.That(s9Html, Does.Contain("play.example.com:44506"));
+        Assert.That(s9Html, Does.Contain("src=\"/images/logo.png\""));
+        Assert.That(s9Html, Does.Not.Contain("HNMO <Test>"));
+
+        var classicHtml = ClientDownloadPage.RenderHtml(
+            "HNMO",
+            "play.example.com",
+            44406,
+            "https://download.hnmo.au/releases/1.0.6/HNMO-client.zip",
+            "classic",
+            seasons);
+        Assert.That(classicHtml, Does.Contain("href=\"/home.html?season=classic\""));
+        Assert.That(classicHtml, Does.Contain("href=\"/download/hnmo-server.json?season=classic\""));
+        Assert.That(classicHtml, Does.Contain("play.example.com:44406"));
+
+        var invalidHtml = ClientDownloadPage.RenderHtml(
+            "HNMO",
+            "play.example.com",
+            44406,
+            "javascript:alert(1)",
+            "<script>alert(1)</script>",
+            seasons,
+            "javascript:alert(1)",
+            "evil-theme");
+        Assert.That(invalidHtml, Does.Contain("href=\"/home.html\""));
+        Assert.That(invalidHtml, Does.Contain("href=\"/download/hnmo-server.json\""));
+        Assert.That(invalidHtml, Does.Contain("play.example.com:44406"));
+        Assert.That(invalidHtml, Does.Not.Contain("javascript:alert(1)"));
+        Assert.That(invalidHtml, Does.Not.Contain("<script>alert(1)</script>"));
+        Assert.That(invalidHtml, Does.Not.Contain("data-website-theme=\"evil-theme\""));
+    }
+
+    [Test]
+    public void T34_ParseMetadata_ExtractsAndSanitizesLauncherInfoAndTheme()
+    {
+        const string infoJson = """
+        {
+          "name": "  Real MU\nHost  ",
+          "logoUrl": "https://cdn.example.com/logo.png",
+          "connectPort": 45406,
+          "seasons": [
+            { "id": "s6", "name": "Season 6.3", "port": 45406, "online": true },
+            { "id": "s9", "name": "Season 9", "port": 45506, "online": true },
+            { "id": "../bad", "name": "Bad", "port": 9999 }
+          ]
+        }
+        """;
+        const string settingsJson = """{ "theme": "Parchment" }""";
+
+        var meta = ClientDownloadPage.ParseMetadata(infoJson, settingsJson);
+        Assert.That(meta.GameName, Is.EqualTo("Real MUHost"));
+        Assert.That(meta.LogoUrl, Is.EqualTo("https://cdn.example.com/logo.png"));
+        Assert.That(meta.ConnectPort, Is.EqualTo(45406));
+        Assert.That(meta.Theme, Is.EqualTo("parchment"));
+        Assert.That(meta.Seasons.Select(s => s.Id), Is.EqualTo(new[] { "s6", "s9" }));
+    }
+
     private static HttpResponseMessage JsonReply(HttpStatusCode status, string json)
         => new(status) { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json") };
 

@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Password guessing on the website, per account (audit 2.8): the per-visitor rate limit stops one address, not many

@@ -608,6 +608,10 @@ const dynamicCopy: Record<string, [string, string, string, string]> = {
   tunnelMissing: ['cloudflared is not installed on this machine.', 'Máy tính này chưa cài đặt cloudflared.', 'cloudflared ist nicht installiert.', '本机未安装 cloudflared。'],
   tunnelRunning: ['Tunnel active', 'Tunnel đang chạy', 'Tunnel aktiv', '隧道运行中'],
   tunnelStopped: ['Tunnel stopped', 'Tunnel đã tắt', 'Tunnel gestoppt', '隧道已停止'],
+  cfgSetupGameAddress: ['Game address (optional, public / DNS / IP)', 'Địa chỉ game (tùy chọn, public / tên miền / IP)', 'Spieladresse (optional, public / DNS / IP)', '游戏地址（可选，public / 域名 / IP）'],
+  cfgSetupGameAddressRefresh: ['Address refresh (sec, optional)', 'Chu kỳ tra lại địa chỉ (giây, tùy chọn)', 'Adress-Aktualisierung (Sek., optional)', '地址刷新间隔（秒，可选）'],
+  haInvalidGameAddress: ['Game address must be empty, "public", a DNS name, or an IPv4 address.', 'Địa chỉ game phải để trống, "public", tên miền hoặc IPv4.', 'Die Spieladresse muss leer, „public“, ein DNS-Name oder eine IPv4-Adresse sein.', '游戏地址必须为空、“public”、域名或 IPv4 地址。'],
+  haInvalidGameAddressRefresh: ['Address refresh interval must be 0 or between 30 and 86400 seconds.', 'Chu kỳ tra lại địa chỉ phải là 0 hoặc từ 30 đến 86400 giây.', 'Das Aktualisierungsintervall muss 0 oder zwischen 30 und 86400 Sekunden liegen.', '地址刷新间隔必须为 0 或在 30 到 86400 秒之间。'],
 };
 
 const locales: Locale[] = ['en', 'vi', 'de', 'zh'];
@@ -1660,6 +1664,13 @@ byId('haForm')?.addEventListener('submit', async (event) => {
     showMsg(copy('haDifferent'), true);
     return;
   }
+  const gameAddress = byId<HTMLInputElement>('cfgSetupGameAddress')?.value.trim() ?? '';
+  const refreshRaw = byId<HTMLInputElement>('cfgSetupGameAddressRefresh')?.value.trim() ?? '';
+  const refreshSeconds = refreshRaw ? Number(refreshRaw) : 300;
+  if (refreshRaw && (!Number.isInteger(refreshSeconds) || (refreshSeconds !== 0 && (refreshSeconds < 30 || refreshSeconds > 86400)))) {
+    showMsg(copy('haInvalidGameAddressRefresh'), true);
+    return;
+  }
   hostAccountBusy = true;
   try {
     const res = await fetch('/api/control/host-account', {
@@ -1675,6 +1686,7 @@ byId('haForm')?.addEventListener('submit', async (event) => {
         hostName: byId<HTMLInputElement>('haHostName')?.value.trim() ?? '',
         hostContact: byId<HTMLInputElement>('haHostContact')?.value.trim() ?? '',
         heardFrom: byId<HTMLSelectElement>('haHeardFrom')?.value ?? '',
+        ...(gameAddress ? { gameAddress, gameAddressRefreshSeconds: refreshSeconds } : {}),
       }),
     }).catch(() => null);
     const data = res ? ((await res.json().catch(() => ({}))) as { websiteConnection?: string; signInToken?: string; status?: string }) : {};
@@ -1701,6 +1713,8 @@ byId('haForm')?.addEventListener('submit', async (event) => {
       NotAllowed: 'haExists',
       DatabaseNotReady: 'haNotReady',
       RateLimited: 'haRate',
+      InvalidGameAddress: 'haInvalidGameAddress',
+      InvalidGameAddressRefresh: 'haInvalidGameAddressRefresh',
     };
     showMsg(copy(keys[data.status ?? ''] || 'haFailed'), true);
     void refreshHostAccount();

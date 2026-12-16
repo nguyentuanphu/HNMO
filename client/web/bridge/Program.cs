@@ -720,11 +720,41 @@ app.MapGet("/game-name.json", async (HttpContext context) =>
     context.Response.Headers.CacheControl = "no-cache";
     return Results.Json(new { name = gameInfo.Item1, links = gameInfo.Item2 });
 }).RequireRateLimiting("website-read");
-app.MapGet("/download/hnmo-server.json", async (HttpContext ctx) =>
+List<ClientDownloadSeason> BuildDownloadSeasons(ClientDownloadMetadata metadata, int basePort)
+{
+    var list = metadata.Seasons.ToList();
+    if (!list.Any(s => string.Equals(s.Id, "s6", StringComparison.OrdinalIgnoreCase)))
+    {
+        list.Insert(0, new ClientDownloadSeason("s6", "Season 6.3", basePort, realmReadiness.Get(HnmoSeasonInstance.SeasonSix).WebReady));
+    }
+
+    var liveDownloadSettings = File.Exists(settingsPath) ? HostSettingsStore.TryLoad(settingsPath) : null;
+    var s9On = liveDownloadSettings?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+    if (s9On && !list.Any(s => string.Equals(s.Id, "s9", StringComparison.OrdinalIgnoreCase)))
+    {
+        list.Add(new ClientDownloadSeason("s9", "Season 9", launcherOptions.SeasonNineConnectServerPort, realmReadiness.Get(HnmoSeasonInstance.SeasonNine).WebReady));
+    }
+
+    var arenaOn = liveDownloadSettings?.ArenaEnabled ?? launcherOptions.ArenaEnabled;
+    if (arenaOn && !list.Any(s => string.Equals(s.Id, "arena", StringComparison.OrdinalIgnoreCase)))
+    {
+        list.Add(new ClientDownloadSeason("arena", "Arena", launcherOptions.ArenaConnectServerPort, realmReadiness.Get(HnmoSeasonInstance.Arena).WebReady));
+    }
+
+    return list;
+}
+
+app.MapGet("/download/hnmo-server.json", async (HttpContext ctx, IHttpClientFactory clients) =>
 {
     await RefreshGameInfoAsync(ctx).ConfigureAwait(false);
+    var http = clients.CreateClient();
+    var metadata = await ClientDownloadPage.FetchMetadataAsync(http, portalOptions.ApiBaseUrl, ctx.RequestAborted).ConfigureAwait(false);
+    var basePort = metadata.ConnectPort ?? launcherOptions.ConnectServerPort;
+    var seasons = BuildDownloadSeasons(metadata, basePort);
+    var displayName = !string.IsNullOrWhiteSpace(metadata.GameName) ? metadata.GameName : gameInfo.Item1;
     var safeHost = ClientDownloadPage.SanitizeHost(ctx.Request.Host.Host);
-    var json = ClientDownloadPage.BuildServerProfileJson(gameInfo.Item1, safeHost, launcherOptions.ConnectServerPort);
+    var season = ctx.Request.Query["season"].ToString();
+    var json = ClientDownloadPage.BuildServerProfileJson(displayName, safeHost, basePort, season, seasons);
     ctx.Response.Headers.CacheControl = "no-store";
     ctx.Response.Headers.ContentDisposition = "attachment; filename=\"hnmo-server.json\"";
     return Results.Text(json, "application/json; charset=utf-8");
@@ -732,11 +762,29 @@ app.MapGet("/download/hnmo-server.json", async (HttpContext ctx) =>
 app.MapGet("/download/client", async (HttpContext ctx, IHttpClientFactory clients) =>
 {
     await RefreshGameInfoAsync(ctx).ConfigureAwait(false);
-    var status = await GetHubDownloadStatusAsync(clients).ConfigureAwait(false);
+    var http = clients.CreateClient();
+    var statusTask = GetHubDownloadStatusAsync(clients);
+    var metadataTask = ClientDownloadPage.FetchMetadataAsync(http, portalOptions.ApiBaseUrl, ctx.RequestAborted);
+    await Task.WhenAll(statusTask, metadataTask).ConfigureAwait(false);
+    var status = await statusTask.ConfigureAwait(false);
+    var metadata = await metadataTask.ConfigureAwait(false);
     var clientUrl = status.ClientUrl ?? ClientDownloadPage.FallbackClientUrl(HNMO.Interfaces.DeveloperHubAddress.Url);
+    var basePort = metadata.ConnectPort ?? launcherOptions.ConnectServerPort;
+    var seasons = BuildDownloadSeasons(metadata, basePort);
+    var displayName = !string.IsNullOrWhiteSpace(metadata.GameName) ? metadata.GameName : gameInfo.Item1;
+    var season = ctx.Request.Query["season"].ToString();
     ctx.Response.Headers.CacheControl = "no-store";
     return Results.Content(
-        ClientDownloadPage.RenderHtml(gameInfo.Item1, ClientDownloadPage.SanitizeHost(ctx.Request.Host.Host), launcherOptions.ConnectServerPort, clientUrl, status),
+        ClientDownloadPage.RenderHtml(
+            displayName,
+            ClientDownloadPage.SanitizeHost(ctx.Request.Host.Host),
+            basePort,
+            clientUrl,
+            season,
+            seasons,
+            metadata.LogoUrl,
+            metadata.Theme,
+            status),
         "text/html; charset=utf-8");
 }).RequireRateLimiting("website-read");
 

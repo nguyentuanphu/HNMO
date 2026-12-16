@@ -131,6 +131,60 @@ public class HostAccountSetupMarkerTests
         }
     }
 
+    [Test]
+    public async Task SetupEndpointSavesOptionalGameAddressAndRejectsInvalidValuesAsync()
+    {
+        var root = NewRoot();
+        var webRoot = Path.Combine(root, "public");
+        Directory.CreateDirectory(webRoot);
+        var options = new LauncherOptions { Enabled = true, HostSetupToken = Secret, SavePath = "save" };
+        await using var bridge = await StartAsync(app =>
+            ControlEndpoints.Map(app, null, null, options, root, webRoot, new HttpClient(), NullLogger.Instance));
+        try
+        {
+            using var client = HostClient(bridge);
+
+            using var bad = await client.PostAsJsonAsync("/api/control/setup", new
+            {
+                gameName = "HNMO",
+                publicAddress = "localhost",
+                webPort = 8080,
+                adminPort = 8095,
+                connectServerPort = 44406,
+                databasePort = 5432,
+                language = "en",
+                gameAddress = "http://bad.example",
+                gameAddressRefreshSeconds = 300,
+            });
+            Assert.That((int)bad.StatusCode, Is.EqualTo(400));
+
+            using var ok = await client.PostAsJsonAsync("/api/control/setup", new
+            {
+                gameName = "HNMO",
+                publicAddress = "play.example.com",
+                webPort = 8080,
+                adminPort = 8095,
+                connectServerPort = 44406,
+                databasePort = 5432,
+                language = "en",
+                gameAddress = " play.example.com ",
+                gameAddressRefreshSeconds = 60,
+            });
+            Assert.That(ok.IsSuccessStatusCode, Is.True);
+            Assert.That(options.GameAddress, Is.EqualTo("play.example.com"));
+            Assert.That(options.GameAddressRefreshSeconds, Is.EqualTo(60));
+
+            var settingsPath = Path.Combine(root, "save", "hnmo-settings.json");
+            using var settingsDoc = JsonDocument.Parse(await File.ReadAllTextAsync(settingsPath));
+            Assert.That(settingsDoc.RootElement.GetProperty("GameAddress").GetString(), Is.EqualTo("play.example.com"));
+            Assert.That(settingsDoc.RootElement.GetProperty("GameAddressRefreshSeconds").GetInt32(), Is.EqualTo(60));
+        }
+        finally
+        {
+            TryDelete(root);
+        }
+    }
+
     private static string NewRoot() => Path.Combine(Path.GetTempPath(), "hnmo-k1-ready-" + Guid.NewGuid().ToString("N"));
 
     private static void TryDelete(string root)
