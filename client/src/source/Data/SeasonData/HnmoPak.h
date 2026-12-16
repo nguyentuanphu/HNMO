@@ -39,6 +39,9 @@ public:
 
     bool Contains(bool seasonNine, std::string_view path) const;
     bool HasLayer1(std::string_view path) const;
+    std::vector<std::string> ListFilesInDirectory(std::string_view directoryPrefix, std::string_view extension = {}) const;
+    std::vector<std::string> ListSubdirectories(std::string_view directoryPrefix) const;
+    static HnmoPak CreateFromLayer0KeysForTests(const std::vector<std::string>& keys);
 
     bool ReadEntry(
         bool seasonNine,

@@ -115,4 +115,13 @@ void ResetPakForTests();
     std::vector<uint8_t>& outBytes,
     std::string* errorOut = nullptr);
 [[nodiscard]] FILE* OpenReadPakOrDisk(const wchar_t* path);
+[[nodiscard]] std::vector<std::string> ListPakFiles(
+    const std::filesystem::path& directory,
+    std::string_view extension = {});
+[[nodiscard]] std::vector<std::string> ListPakSubdirectories(const std::filesystem::path& directory);
+
+// Resolves the working directory from the executable's directory: moves up one level when running from
+// a packaged `game/` subfolder beside `../Data/hnmo.pak` (with no `./Data/hnmo.pak`), keeping dev builds
+// in place.
+[[nodiscard]] std::filesystem::path ResolveWorkingDirectory(const std::filesystem::path& baseDir);
 } // namespace Data::SeasonData

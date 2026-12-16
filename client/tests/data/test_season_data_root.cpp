@@ -8,6 +8,7 @@
 
 #include <doctest.h>
 
+#include "Data/SeasonData/HnmoPak.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
 #include "Render/Terrain/ModulusTerrainFile.h"
 #include "World/MapInfra/SeasonNineMaps.h"
@@ -338,4 +339,54 @@ TEST_CASE("a Season 9 Realm reads the shared files Data_S9 has from there, Seaso
     CHECK(SeasonData::Resolve(L"Data\\Item\\Sword02.bmd") == L"Data\\Item\\Sword02.bmd");
     SeasonData::SetActiveSeason(Season::SeasonSix);
     CHECK(SeasonData::Resolve(L"Data\\Item\\Sword01.bmd") == L"Data\\Item\\Sword01.bmd");
+}
+
+TEST_CASE("packaged game/ subfolder resolves working directory to parent client/ beside Data/hnmo.pak [data][season_data]")
+{
+    const TempFolder root;
+    const auto clientDir = root.path / "HNMO-client";
+    const auto gameDir = clientDir / "game";
+    std::filesystem::create_directories(gameDir);
+    WriteFile(clientDir / "Data" / "hnmo.pak");
+
+    // Packaged layout (with or without trailing slash, any case): resolves up to client/.
+    CHECK(SeasonData::ResolveWorkingDirectory(gameDir) == clientDir);
+    CHECK(SeasonData::ResolveWorkingDirectory(gameDir / "") == clientDir);
+
+    const auto mixedCaseGame = root.path / "HNMO-client-upper" / "Game";
+    std::filesystem::create_directories(mixedCaseGame);
+    WriteFile((root.path / "HNMO-client-upper") / "Data" / "hnmo.pak");
+    CHECK(SeasonData::ResolveWorkingDirectory(mixedCaseGame) == (root.path / "HNMO-client-upper"));
+
+    // Dev build folder (e.g. Release/) without ../Data/hnmo.pak stays in the executable folder.
+    const auto releaseDir = root.path / "out" / "Release";
+    std::filesystem::create_directories(releaseDir);
+    CHECK(SeasonData::ResolveWorkingDirectory(releaseDir) == releaseDir);
+
+    // A game/ folder that already carries its own ./Data/hnmo.pak stays put.
+    const auto selfContainedGame = root.path / "standalone" / "game";
+    WriteFile(root.path / "standalone" / "Data" / "hnmo.pak");
+    WriteFile(selfContainedGame / "Data" / "hnmo.pak");
+    CHECK(SeasonData::ResolveWorkingDirectory(selfContainedGame) == selfContainedGame);
+}
+
+TEST_CASE("HnmoPak lists immediate files by extension and immediate subdirectories [data][season_data]")
+{
+    const auto pak = SeasonData::HnmoPak::CreateFromLayer0KeysForTests({
+        "data/items/Group00_Sword.json",
+        "data/items/Group01_Axe.json",
+        "data/items/Models/Group00_Sword.json",
+        "data/items/Models/SharedModels.json",
+        "data/items/notes.txt",
+        "data/interface/rmlui/themes/legacy/base.rcss",
+        "data/interface/rmlui/themes/modern/base.rcss",
+        "data/interface/rmlui/themes/readme.txt",
+    });
+
+    CHECK(pak.ListFilesInDirectory("Data\\Items", ".json") ==
+          std::vector<std::string>{"group00_sword.json", "group01_axe.json"});
+    CHECK(pak.ListFilesInDirectory("Data/Items/Models/", ".json") ==
+          std::vector<std::string>{"group00_sword.json", "sharedmodels.json"});
+    CHECK(pak.ListSubdirectories("Data/Interface/RmlUi/themes") ==
+          std::vector<std::string>{"legacy", "modern"});
 }

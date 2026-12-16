@@ -17,6 +17,7 @@
 #include <optional>
 
 #include "Core/Text/Utf8Path.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 
 #ifndef _WIN32
 #include "Core/Platform/PathResolve.h"
@@ -51,6 +52,13 @@ std::vector<std::filesystem::path> FindJsonFiles(const std::filesystem::path& di
         if (entry.is_regular_file() && entry.path().extension() == JsonExtension)
         {
             files.push_back(entry.path());
+        }
+    }
+    if (files.empty() && Data::SeasonData::IsPakActive())
+    {
+        for (const std::string& name : Data::SeasonData::ListPakFiles(directory, JsonExtension))
+        {
+            files.push_back(directory / Core::Text::PathFromUtf8(name));
         }
     }
     std::sort(files.begin(), files.end());
@@ -326,7 +334,8 @@ ItemOptionsLoadResult LoadItemOptionsDirectory(const std::filesystem::path& dire
 {
     ItemOptionsLoadResult result;
     std::vector<std::filesystem::path> files = FindJsonFiles(directory);
-    std::erase_if(files, [](const std::filesystem::path& file) { return file.filename() == OptionRulesFileName; });
+    std::erase_if(files, [](const std::filesystem::path& file)
+                  { return IsFileNamed(file.filename().string(), OptionRulesFileName); });
     if (files.empty())
     {
         AddFatal(result.issues, directory.generic_string(), "no option definition files found");
@@ -441,7 +450,8 @@ ItemNameCasesLoadResult LoadItemNameCasesFile(const std::filesystem::path& file)
 {
     ItemNameCasesLoadResult result;
     std::error_code error;
-    if (!std::filesystem::exists(file, error))
+    const bool inPak = Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(file.wstring());
+    if (!inPak && !std::filesystem::exists(file, error))
     {
         return result;
     }
@@ -594,8 +604,13 @@ namespace
 // Whether a model file of the data is in the client folder.
 bool ModelFileExists(const std::string& file)
 {
+    const std::filesystem::path pakPath = Core::Text::PathFromUtf8(file);
+    if (Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(pakPath.wstring()))
+    {
+        return true;
+    }
 #ifdef _WIN32
-    const std::filesystem::path path = Core::Text::PathFromUtf8(file);
+    const std::filesystem::path path = pakPath;
 #else
     // The data does not always spell the files in the case they have on disk.
     const std::filesystem::path path = MuResolvePath(file.c_str());

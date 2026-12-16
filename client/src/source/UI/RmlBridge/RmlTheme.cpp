@@ -9,6 +9,7 @@
 #include "Core/Platform/WinIni.h"
 #include "Render/RmlUi/RmlUiRuntime.h"
 #include "Core/Text/Utf8Path.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "GameLogic/SeasonNine/S9InterfaceImporter.h"
 
@@ -198,6 +199,8 @@ namespace UI::RmlBridge
             const auto base = theme.ResolveFile("base.rcss");
             if (!base)
                 return false;
+            if (Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(base->wstring()))
+                return true;
             std::ifstream file(*base, std::ios::binary);
             return file.good();
         }
@@ -247,13 +250,23 @@ namespace UI::RmlBridge
     {
         std::vector<std::string> themes;
         std::error_code ec;
-        for (const auto& entry : std::filesystem::directory_iterator("Data/Interface/RmlUi/themes", ec))
+        const std::filesystem::path themesDir("Data/Interface/RmlUi/themes");
+        for (const auto& entry : std::filesystem::directory_iterator(themesDir, ec))
         {
             if (!entry.is_directory())
                 continue;
             std::string name = ToLower(entry.path().filename().string());
             if (ThemeExists(name))
                 themes.push_back(std::move(name));
+        }
+        if (themes.empty() && Data::SeasonData::IsPakActive())
+        {
+            for (const std::string& dir : Data::SeasonData::ListPakSubdirectories(themesDir))
+            {
+                std::string name = ToLower(dir);
+                if (ThemeExists(name))
+                    themes.push_back(std::move(name));
+            }
         }
         std::sort(themes.begin(), themes.end());
         return themes;

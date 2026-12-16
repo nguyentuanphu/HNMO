@@ -11,6 +11,7 @@
 
 #include "GameConfigConstants.h"
 #include "GameConfigValidation.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "Core/Platform/WinCompat.h"
 #include "Core/Platform/WinIni.h"  // private-profile (.ini) API
 #include "Core/Platform/Dpapi.h"   // Legacy credential format migration
@@ -53,7 +54,9 @@ GameConfig::GameConfig()
 #else
     const char* overridePath = nullptr;
 #endif
-    m_configPath = GameConfigValidation::ResolveConfigPath(exePath, overridePath);
+    const std::filesystem::path resolvedDirectory =
+        Data::SeasonData::ResolveWorkingDirectory(std::filesystem::path(exePath));
+    m_configPath = GameConfigValidation::ResolveConfigPath(resolvedDirectory, overridePath);
 
     Load();
 }

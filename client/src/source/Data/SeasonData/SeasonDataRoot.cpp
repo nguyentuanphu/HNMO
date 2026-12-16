@@ -405,6 +405,38 @@ bool PakContains(std::wstring_view path)
     return pak->Contains(seasonNine, key);
 }
 
+std::vector<std::string> ListPakFiles(const std::filesystem::path& directory, std::string_view extension)
+{
+    const auto pak = CurrentPak();
+    if (!pak)
+    {
+        return {};
+    }
+    bool seasonNine = false;
+    std::string prefix;
+    if (!TryExtractPakKey(directory.wstring(), seasonNine, prefix) || seasonNine)
+    {
+        return {};
+    }
+    return pak->ListFilesInDirectory(prefix, extension);
+}
+
+std::vector<std::string> ListPakSubdirectories(const std::filesystem::path& directory)
+{
+    const auto pak = CurrentPak();
+    if (!pak)
+    {
+        return {};
+    }
+    bool seasonNine = false;
+    std::string prefix;
+    if (!TryExtractPakKey(directory.wstring(), seasonNine, prefix) || seasonNine)
+    {
+        return {};
+    }
+    return pak->ListSubdirectories(prefix);
+}
+
 bool ReadPakOrDiskBytes(
     std::wstring_view path,
     std::vector<uint8_t>& outBytes,
@@ -552,5 +584,39 @@ FILE* OpenReadPakOrDisk(const wchar_t* path)
 #else
     return std::fopen(MuResolvePath(WideToUtf8(path).c_str()).c_str(), "rb");
 #endif
+}
+
+std::filesystem::path ResolveWorkingDirectory(const std::filesystem::path& baseDir)
+{
+    if (baseDir.empty())
+    {
+        return baseDir;
+    }
+
+    std::filesystem::path dir = baseDir.lexically_normal();
+    while (!dir.has_filename() && dir.has_parent_path() && dir != dir.parent_path())
+    {
+        dir = dir.parent_path();
+    }
+
+    if (EqualsIgnoreCase(dir.filename().wstring(), L"game") && dir.has_parent_path())
+    {
+        const std::filesystem::path parentDir = dir.parent_path();
+        if (parentDir != dir)
+        {
+            std::error_code ec;
+            const bool localHasPak = std::filesystem::exists(dir / DataFolder / L"hnmo.pak", ec);
+            if (!ec && !localHasPak)
+            {
+                const bool parentHasPak = std::filesystem::exists(parentDir / DataFolder / L"hnmo.pak", ec);
+                if (!ec && parentHasPak)
+                {
+                    return parentDir;
+                }
+            }
+        }
+    }
+
+    return dir;
 }
 } // namespace Data::SeasonData
