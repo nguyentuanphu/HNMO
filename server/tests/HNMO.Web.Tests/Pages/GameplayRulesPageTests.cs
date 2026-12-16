@@ -38,6 +38,7 @@ public sealed class GameplayRulesPageTests
     private PlugInConfiguration _mapPlugin = null!;
     private PlugInConfiguration _bonusPlugin = null!;
     private PlugInConfiguration _combatPlugin = null!;
+    private PlugInConfiguration _guildLimitsPlugin = null!;
 
     /// <summary>Sets up bUnit context and plugin configurations.</summary>
     /// <returns>The task.</returns>
@@ -64,9 +65,14 @@ public sealed class GameplayRulesPageTests
             this._combatPlugin.TypeId = typeof(CombatLimitsPlugIn).GUID;
             this._combatPlugin.IsActive = true;
 
+            this._guildLimitsPlugin = setup.CreateNew<PlugInConfiguration>();
+            this._guildLimitsPlugin.TypeId = typeof(GuildLimitsPlugIn).GUID;
+            this._guildLimitsPlugin.IsActive = true;
+
             config.PlugInConfigurations.Add(this._mapPlugin);
             config.PlugInConfigurations.Add(this._bonusPlugin);
             config.PlugInConfigurations.Add(this._combatPlugin);
+            config.PlugInConfigurations.Add(this._guildLimitsPlugin);
             await setup.SaveChangesAsync().ConfigureAwait(false);
         }
 
@@ -76,6 +82,7 @@ public sealed class GameplayRulesPageTests
         manager.RegisterPlugIn<IPlayerAttackRestrictionPlugIn, MapRulesPlugIn>();
         manager.RegisterPlugIn<IPeriodicTaskPlugIn, BonusEventsPlugIn>();
         manager.RegisterPlugIn<IFeaturePlugIn, CombatLimitsPlugIn>();
+        manager.RegisterPlugIn<IGuildCreatingPlugIn, GuildLimitsPlugIn>();
         var writes = new PluginWriteOperations(
             provider,
             source.Object,
@@ -140,6 +147,18 @@ public sealed class GameplayRulesPageTests
             Assert.That(saved?.Enabled, Is.True);
             Assert.That(saved?.MaxDamagePerHit, Is.EqualTo(15000));
             Assert.That(saved?.PvpDamageReductionPercent, Is.EqualTo(35));
+        }, LoadTimeout);
+
+        cut.Find("#gr-guild-create-level").Change("200");
+        cut.Find("#gr-guild-max-members").Change("60");
+        cut.Find("#gr-guild-min-alliance").Change("15");
+        cut.Find("#gr-guild-limits-save").Click();
+        cut.WaitForAssertion(() =>
+        {
+            var saved = JsonSerializer.Deserialize<GuildLimitsConfiguration>(this._guildLimitsPlugin.CustomConfiguration ?? "{}");
+            Assert.That(saved?.MinimumCreateLevel, Is.EqualTo(200));
+            Assert.That(saved?.MaximumMembers, Is.EqualTo(60));
+            Assert.That(saved?.MinimumAllianceGuildMembers, Is.EqualTo(15));
         }, LoadTimeout);
     }
 

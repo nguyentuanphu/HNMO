@@ -217,4 +217,31 @@ else
             <button type="button" class="btn btn-sm btn-primary" id="gr-monster-ai-save" disabled="@this._isSaving" @onclick="this.SaveMonsterAiAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">@L("Save monster AI rules", "Lưu quy tắc AI quái")</button>
         </div>
     </section>
+
+    <section class="card mt-3" id="gr-guild-limits-card">
+        <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h2 class="h5 mb-0">@L("5. Guild creation & size limits", "5. Giới hạn lập & thành viên bang hội")</h2>
+                <div class="form-check">
+                    <input class="form-check-input" id="gr-guild-active" type="checkbox" @bind="this._guildLimitsActive" />
+                    <label class="form-check-label" for="gr-guild-active">@L("Enabled", "Bật")</label>
+                </div>
+            </div>
+            <div class="row g-2 mb-3">
+                <div class="col-md-4">
+                    <label class="form-label" for="gr-guild-create-level" title="@L("Minimum character level required to create a guild (0 = any level).", "Cấp nhân vật tối thiểu để lập bang hội (0 = không giới hạn).")">@L("Minimum creation level", "Cấp tối thiểu lập bang")</label>
+                    <input class="form-control form-control-sm" id="gr-guild-create-level" type="number" min="0" max="1000" @bind="this._guildLimitsConfig.MinimumCreateLevel" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="gr-guild-max-members" title="@L("Maximum members allowed per guild (0 = unlimited).", "Số thành viên tối đa mỗi bang (0 = không giới hạn).")">@L("Maximum members per guild", "Thành viên tối đa / bang")</label>
+                    <input class="form-control form-control-sm" id="gr-guild-max-members" type="number" min="0" max="500" @bind="this._guildLimitsConfig.MaximumMembers" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="gr-guild-min-alliance" title="@L("Minimum members each guild must have before joining an alliance (0 = any).", "Số thành viên tối thiểu mỗi bang cần có để lập liên minh (0 = bất kỳ).")">@L("Min members to join alliance", "Tối thiểu để liên minh")</label>
+                    <input class="form-control form-control-sm" id="gr-guild-min-alliance" type="number" min="0" max="500" @bind="this._guildLimitsConfig.MinimumAllianceGuildMembers" />
+                </div>
+            </div>
+            <button type="button" class="btn btn-sm btn-primary" id="gr-guild-limits-save" disabled="@this._isSaving" @onclick="this.SaveGuildLimitsAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">@L("Save guild limits", "Lưu giới hạn bang hội")</button>
+        </div>
+    </section>
 }
