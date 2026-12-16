@@ -836,40 +836,49 @@ public sealed partial class MuunCompanion
         }
 
         return map.GetAttackablesInRange(owner.Position, AttackSkillRange)
-            .OfType<NPC.Monster>()
-            .Where(m => CanAttackSkillTarget(owner, optionType, m))
-            .OrderBy(m => m.Position.EuclideanDistanceTo(owner.Position))
+            .Where(candidate => CanAttackSkillTarget(owner, optionType, candidate))
+            .OrderBy(candidate => candidate is Player or NPC.Monster { SummonedBy: not null } ? 1 : 0)
+            .ThenBy(candidate => candidate.Position.EuclideanDistanceTo(owner.Position))
             .FirstOrDefault();
     }
 
     private static bool CanAttackSkillTarget(Player owner, int optionType, IAttackable? candidate)
     {
         if (candidate is null
-            || !candidate.IsAlive
+            || !candidate.IsActive()
             || ReferenceEquals(candidate, owner)
             || !ReferenceEquals(candidate.CurrentMap, owner.CurrentMap)
             || candidate.IsAtSafezone()
             || !candidate.IsInRange(owner.Position, AttackSkillRange)
-            || candidate is NPC.Monster { Definition.ObjectKind: NpcObjectKind.Guard })
+            || candidate is NPC.SoccerBall
+            || candidate is NPC.Monster { Definition.ObjectKind: NpcObjectKind.Guard or NpcObjectKind.Trap or NpcObjectKind.PassiveNpc })
         {
             return false;
         }
 
         if (candidate is Player targetPlayer)
         {
-            if (IsPvmOnlyOption(optionType))
-            {
-                return false;
-            }
+            return CanAttackPvpPlayer(owner, optionType, targetPlayer);
+        }
 
-            if (owner.Party?.PartyList.Contains(targetPlayer) is true
-                || !targetPlayer.MayBeHitBy(owner))
-            {
-                return false;
-            }
+        if (candidate is NPC.Monster { SummonedBy: { } summoner })
+        {
+            return CanAttackPvpPlayer(owner, optionType, summoner);
         }
 
         return true;
+    }
+
+    private static bool CanAttackPvpPlayer(Player owner, int optionType, Player targetPlayer)
+    {
+        return !IsPvmOnlyOption(optionType)
+            && !ReferenceEquals(targetPlayer, owner)
+            && targetPlayer.IsAlive
+            && targetPlayer.PlayerState.CurrentState == PlayerState.EnteredWorld
+            && ReferenceEquals(targetPlayer.CurrentMap, owner.CurrentMap)
+            && !targetPlayer.IsAtSafezone()
+            && owner.Party?.PartyList.Contains(targetPlayer) is not true
+            && targetPlayer.MayBeHitBy(owner);
     }
 
     private static SkillEntry CreateAttackSkillEntry(Player owner, int bonus)

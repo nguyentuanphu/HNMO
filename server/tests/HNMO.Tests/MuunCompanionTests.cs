@@ -17,6 +17,7 @@ using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
 using Moq;
 using HNMO.GameLogic.PlugIns.SeasonNineSystems;
+using HNMO.Pathfinding;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using BasicModel = HNMO.Persistence.BasicModel;
@@ -981,6 +982,107 @@ public class MuunCompanionTests
         Assert.That(rival.Attributes[Stats.CurrentHealth], Is.EqualTo(rivalHpBefore));
     }
 
+    /// <summary>
+    /// Option 50 never targets the owner's summon, a party member's summon, or a rival summon whose summoner
+    /// cannot be hit in PvP, while its range scan can still fall back to nearby hostile PvP targets.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AttackSkillOption50FallbackScansNearbyPlayersAndProtectsSummonsAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync().ConfigureAwait(false);
+        await player.GameContext.AddPlayerAsync(player).ConfigureAwait(false);
+        player.SelectedCharacter!.Name = "Owner";
+        var now = Evening;
+        plugIn.Muuns.UtcNow = () => now;
+        PrepareCombatAttacker(player, level: 100);
+
+        var lycan = await AddAsync(player, 243, FirstBagSlot, level: 1).ConfigureAwait(false);
+        await plugIn.Muuns.EquipAsync(player, lycan.ItemSlot).ConfigureAwait(false);
+
+        var ally = await CreateCombatTargetPlayerAsync(player.GameContext, level: 100, name: "Ally").ConfigureAwait(false);
+        var rival = await CreateCombatTargetPlayerAsync(player.GameContext, level: 100, name: "Rival").ConfigureAwait(false);
+
+        await using var party = player.GameContext.PartyManager.CreateParty();
+        Assert.That(await party.AddAsync(player).ConfigureAwait(false), Is.True);
+        Assert.That(await party.AddAsync(ally).ConfigureAwait(false), Is.True);
+
+        var map = player.CurrentMap!;
+        await using var ownSummon = await SpawnMonsterAsync(player, new SummonedMonsterIntelligence(player)).ConfigureAwait(false);
+        await using var partySummon = await SpawnMonsterAsync(player, new SummonedMonsterIntelligence(ally)).ConfigureAwait(false);
+        await using var enemySummon = await SpawnMonsterAsync(player, new SummonedMonsterIntelligence(rival)).ConfigureAwait(false);
+
+        // Place rival in safezone while rival's summon stands next to owner: PvP rules follow the summoner.
+        map.Terrain.ApplyTerrainAttribute(3, 3, TerrainAttributeType.Safezone, true);
+        rival.Position = new Point(3, 3);
+
+        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player).ConfigureAwait(false), Is.False, "must not auto-target own, party, or safezone-owned enemy summons");
+        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player, ownSummon).ConfigureAwait(false), Is.False, "own summon refused");
+        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player, partySummon).ConfigureAwait(false), Is.False, "party summon refused");
+        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player, enemySummon).ConfigureAwait(false), Is.False, "safezone-owned enemy summon refused");
+        Assert.That(ownSummon.Health, Is.EqualTo(100_000));
+        Assert.That(partySummon.Health, Is.EqualTo(100_000));
+        Assert.That(enemySummon.Health, Is.EqualTo(100_000));
+
+        // Dead summoner also protects enemy summon.
+        rival.Position = new Point(1, 0);
+        rival.IsAlive = false;
+        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player, enemySummon).ConfigureAwait(false), Is.False, "dead summoner protects summon");
+
+        // Alive enemy summoner outside safezone allows option 50 against enemy summon.
+        rival.IsAlive = true;
+        var enemySummonHpBefore = enemySummon.Health;
+        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player, enemySummon).ConfigureAwait(false), Is.True);
+        Assert.That(enemySummon.Health, Is.LessThan(enemySummonHpBefore), "option 50 may hit hostile enemy summon in combat zone");
+
+        // Remove enemy summon and verify option 50 fallback scan reaches nearby rival player after cooldown.
+        await map.RemoveAsync(enemySummon).ConfigureAwait(false);
+        now = now.AddSeconds(11);
+        var rivalHpBefore = rival.Attributes![Stats.CurrentHealth];
+        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player).ConfigureAwait(false), Is.True, "option 50 fallback scan should reach hostile PvP player");
+        Assert.That(rival.Attributes[Stats.CurrentHealth], Is.LessThan(rivalHpBefore));
+        Assert.That(ownSummon.Health, Is.EqualTo(100_000));
+        Assert.That(partySummon.Health, Is.EqualTo(100_000));
+    }
+
+    /// <summary>
+    /// Option 53 (<see cref="MuunCompanion.IsPvmOnlyOption"/>) never attacks own, party, or rival player summons.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AttackSkillOption53RefusesOwnPartyAndEnemySummonsAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync().ConfigureAwait(false);
+        await player.GameContext.AddPlayerAsync(player).ConfigureAwait(false);
+        player.SelectedCharacter!.Name = "Owner53";
+        var now = Evening;
+        plugIn.Muuns.UtcNow = () => now;
+        PrepareCombatAttacker(player, level: 250);
+
+        var hound = await AddAsync(player, 260, FirstBagSlot, level: 1).ConfigureAwait(false);
+        await plugIn.Muuns.EquipAsync(player, hound.ItemSlot).ConfigureAwait(false);
+
+        var ally = await CreateCombatTargetPlayerAsync(player.GameContext, level: 250, name: "Ally53").ConfigureAwait(false);
+        var rival = await CreateCombatTargetPlayerAsync(player.GameContext, level: 250, name: "Rival53").ConfigureAwait(false);
+        rival.Position = new Point(10, 10);
+
+        await using var party = player.GameContext.PartyManager.CreateParty();
+        Assert.That(await party.AddAsync(player).ConfigureAwait(false), Is.True);
+        Assert.That(await party.AddAsync(ally).ConfigureAwait(false), Is.True);
+
+        await using var ownSummon = await SpawnMonsterAsync(player, new SummonedMonsterIntelligence(player)).ConfigureAwait(false);
+        await using var partySummon = await SpawnMonsterAsync(player, new SummonedMonsterIntelligence(ally)).ConfigureAwait(false);
+        await using var enemySummon = await SpawnMonsterAsync(player, new SummonedMonsterIntelligence(rival)).ConfigureAwait(false);
+
+        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player).ConfigureAwait(false), Is.False, "option 53 fallback scan must skip summons");
+        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player, ownSummon).ConfigureAwait(false), Is.False);
+        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player, partySummon).ConfigureAwait(false), Is.False);
+        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player, enemySummon).ConfigureAwait(false), Is.False, "option 53 must refuse hostile player's summon");
+        Assert.That(ownSummon.Health, Is.EqualTo(100_000));
+        Assert.That(partySummon.Health, Is.EqualTo(100_000));
+        Assert.That(enemySummon.Health, Is.EqualTo(100_000));
+    }
+
     private static async Task WithCleanTagsAsync(Func<Task> test)
     {
         HNMO.Interfaces.GiftItemRegistry.ResetForTests();
@@ -1045,10 +1147,17 @@ public class MuunCompanionTests
         player.Attributes.AddElement(new SimpleElement(500, AggregateType.AddRaw), Stats.MaximumPhysBaseDmg);
     }
 
-    private static async Task<Monster> SpawnMonsterAsync(Player nearPlayer)
+    private static async Task<Monster> SpawnMonsterAsync(Player nearPlayer, INpcIntelligence? intelligence = null)
     {
         var map = nearPlayer.CurrentMap!;
-        var def = new BasicModel.MonsterDefinition { Id = Guid.NewGuid(), Number = 2, ObjectKind = NpcObjectKind.Monster, Designation = "Muun Target" };
+        var def = new BasicModel.MonsterDefinition
+        {
+            Id = Guid.NewGuid(),
+            Number = 2,
+            ObjectKind = NpcObjectKind.Monster,
+            Designation = "Muun Target",
+            AttackDelay = TimeSpan.FromMinutes(10),
+        };
         def.Attributes.Add(new BasicModel.MonsterAttribute { AttributeDefinition = Stats.Level, Value = 1 });
         def.Attributes.Add(new BasicModel.MonsterAttribute { AttributeDefinition = Stats.MaximumHealth, Value = 100_000 });
         def.Attributes.Add(new BasicModel.MonsterAttribute { AttributeDefinition = Stats.DefenseBase, Value = 0 });
@@ -1065,16 +1174,21 @@ public class MuunCompanionTests
             Y2 = nearPlayer.Position.Y,
             Quantity = 1,
         };
-        var monster = new Monster(spawnArea, def, map, NullDropGenerator.Instance, new Mock<INpcIntelligence>().Object, nearPlayer.GameContext.PlugInManager, nearPlayer.GameContext.PathFinderPool);
+        var monster = new Monster(spawnArea, def, map, NullDropGenerator.Instance, intelligence ?? new Mock<INpcIntelligence>().Object, nearPlayer.GameContext.PlugInManager, nearPlayer.GameContext.PathFinderPool);
         monster.Initialize();
         monster.Attributes[Stats.CurrentHealth] = 100_000;
         await map.AddAsync(monster).ConfigureAwait(false);
         return monster;
     }
 
-    private static async Task<Player> CreateCombatTargetPlayerAsync(IGameContext gameContext, int level)
+    private static async Task<Player> CreateCombatTargetPlayerAsync(IGameContext gameContext, int level, string? name = null)
     {
         var target = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        if (name is not null && target.SelectedCharacter is not null)
+        {
+            target.SelectedCharacter.Name = name;
+        }
+
         target.Attributes![Stats.Level] = level;
         target.Attributes.AddElement(new SimpleElement(level, AggregateType.AddRaw), Stats.TotalLevel);
         target.Attributes[Stats.CurrentShield] = 0;
