@@ -17,12 +17,48 @@ public static class GiftCodeStateWriter
     /// <summary>The account's last redemptions sent to the game client.</summary>
     public const int ClientRecent = 5;
 
+    /// <summary>Maximum number of newest-first gift-code redemptions projected for website account history.</summary>
+    public const int PlayerHistoryLimit = 50;
+
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         Converters = { new JsonStringEnumConverter() },
     };
+
+    /// <summary>Projects bounded newest-first per-account gift-code redemptions using only player-safe fields.</summary>
+    /// <param name="engine">The gift-code engine.</param>
+    /// <param name="loginName">The account login name.</param>
+    /// <param name="maxEntries">Maximum entries to return (clamped to <see cref="PlayerHistoryLimit"/>).</param>
+    /// <returns>Projected history entries without salts, hashes, or other players.</returns>
+    public static IReadOnlyList<object> ProjectHistory(GiftCodeEngine engine, string? loginName, int maxEntries = PlayerHistoryLimit)
+    {
+        ArgumentNullException.ThrowIfNull(engine);
+        if (string.IsNullOrWhiteSpace(loginName))
+        {
+            return [];
+        }
+
+        var limit = Math.Clamp(maxEntries, 1, PlayerHistoryLimit);
+        lock (engine.Store.Lock)
+        {
+            return engine.Store.Data.Log
+                .Where(e => string.Equals(e.Login, loginName, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(e => e.AtUtc)
+                .Take(limit)
+                .Select(e => (object)new
+                {
+                    atUtc = DateTime.SpecifyKind(e.AtUtc, DateTimeKind.Utc),
+                    redeemedAt = DateTime.SpecifyKind(e.AtUtc, DateTimeKind.Utc),
+                    code = e.Code,
+                    characterName = e.CharacterName,
+                    character = e.CharacterName,
+                    source = e.Source,
+                })
+                .ToList();
+        }
+    }
 
     /// <summary>
     /// Writes the state of a player.

@@ -117,7 +117,7 @@ public sealed class JewelBankPlugIn :
         var masterSpent = ResetApplier.CountSpentMasterPoints(player.SelectedCharacter);
         await this.ImportJsonOnceAsync(player).ConfigureAwait(false);
         var (balances, pending) = await ReadBankAsync(player.PersistenceContext, player.Account!.GetId()).ConfigureAwait(false);
-        var json = JewelBankStateWriter.WriteAccountState(engine, balances, pending, masterFree, masterSpent, bagJewels, actionResult, messageEn, messageVi);
+        var json = JewelBankStateWriter.WriteAccountState(engine, balances, pending, masterFree, masterSpent, bagJewels, actionResult, messageEn, messageVi, login);
         await player.InvokeViewPlugInAsync<IHnmoJewelBankViewPlugIn>(p => p.ShowJewelBankAsync(json, requested)).ConfigureAwait(false);
     }
 
