@@ -93,5 +93,5 @@ Files: AttackAreaTargetInDirectionTrapIntelligence.cs, AttackAreaWhenPressedTrap
 
 ## PRs
 
-- #212: Monster data: five stats with an extra zero (https://github.com/nguyentuanphu/HNMO/pull/212).
-- #214: Elvenland monsters 418-425 as in the suites (https://github.com/nguyentuanphu/HNMO/pull/214).
+- #212: Monster data: five stats with an extra zero.
+- #214: Elvenland monsters 418-425 as in the suites.

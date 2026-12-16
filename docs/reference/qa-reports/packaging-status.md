@@ -1,6 +1,6 @@
 # HNMO packaging status: PR #508 and PR #509 (i135)
 
-Checked live 3 Dec 2026, 10:35 to 10:37 UTC, read-only `gh` (repo nguyentuanphu/HNMO). Nothing was rerun, dispatched, edited, commented or pushed.
+Checked live 3 Dec 2026, 10:35 to 10:37 UTC, read-only `gh` against the HNMO repo. Nothing was rerun, dispatched, edited, commented or pushed.
 
 **Verdict: #508 NO-GO, #509 NO-GO. i130 stays on HOLD.** Neither PR has a complete green HNMO package run at its current head.
 
@@ -93,7 +93,7 @@ A rerun job can download artifacts the earlier attempt uploaded, as long as they
 
 - **#508**: rerun `package` (144171450791). That also reruns its dependents windows-start, linux-start, macos-package and macos-start; release stays skipped. `package` needs all four postgres-* artifacts, and macos-package needs `macos-launcher`.
   - **Deadline:** `package` must reach its download step before **2026-12-04 09:52:24 UTC** (postgres-linux-arm64), and macos-package must download macos-launcher before **2026-12-04 10:07:52 UTC**. Starting the rerun several hours before that is safe.
-  - **After the deadline:** rerun the whole run (`gh run rerun 47080009004 -R nguyentuanphu/HNMO`). That rebuilds postgres too.
+  - **After the deadline:** rerun the whole run (`gh run rerun 47080009004`). That rebuilds postgres too.
 - **#509**: rerun `macos-package` (144166627873). That also reruns macos-start. It needs `HNMO` (expires 2026-12-17) and **`macos-launcher` (expires 2026-12-04 09:37:41 UTC)**.
   - **Deadline:** macos-package must download it before then.
   - **After the deadline:** a single-job rerun will fail at the download, so rerun the whole run instead.
@@ -104,18 +104,18 @@ A rerun job can download artifacts the earlier attempt uploaded, as long as they
 
 ```sh
 # #508: package plus dependents (before 2026-12-04 09:52 UTC)
-gh run rerun 47080009004 -R nguyentuanphu/HNMO --job 144171450791
+gh run rerun 47080009004 --job 144171450791
 
 # #509: macos-package plus macos-start (before 2026-12-04 09:37 UTC)
-gh run rerun 47077418916 -R nguyentuanphu/HNMO --job 144166627873
+gh run rerun 47077418916 --job 144166627873
 
 # Fallback after the retention-1 artifacts expire: full rerun
-gh run rerun 47080009004 -R nguyentuanphu/HNMO
-gh run rerun 47077418916 -R nguyentuanphu/HNMO
+gh run rerun 47080009004
+gh run rerun 47077418916
 ```
 
 **UI steps:**
-1. Open https://github.com/nguyentuanphu/HNMO/actions/runs/47080009004 (or …/47077418916).
+1. Open Actions run `47080009004` (or `47077418916`).
 2. Click the failed job (`package` or `macos-package`).
 3. Use the re-run icon on that job, choose "Re-run job", and confirm.
 4. For a full run, use "Re-run all jobs".
@@ -123,13 +123,13 @@ gh run rerun 47077418916 -R nguyentuanphu/HNMO
 **Read-only verification afterwards:**
 
 ```sh
-gh run view 47080009004 -R nguyentuanphu/HNMO --json attempt,status,conclusion,headSha,jobs
-gh run view 47077418916 -R nguyentuanphu/HNMO --json attempt,status,conclusion,headSha,jobs
-gh api "repos/nguyentuanphu/HNMO/actions/runs/47080009004/attempts/2/jobs" --jq '.jobs[]|[.id,.name,.conclusion,.runner_name]|@tsv'
-gh api "repos/nguyentuanphu/HNMO/actions/runs/47077418916/attempts/2/jobs" --jq '.jobs[]|[.id,.name,.conclusion,.runner_name]|@tsv'
-gh api repos/nguyentuanphu/HNMO/actions/runs/47080009004/artifacts --jq '.artifacts[]|[.id,.name,.expired,.expires_at,.digest]|@tsv'   # expect HNMO and HNMO-macos
-gh api repos/nguyentuanphu/HNMO/actions/runs/47077418916/artifacts --jq '.artifacts[]|[.id,.name,.expired,.expires_at,.digest]|@tsv'   # expect HNMO-macos
-gh pr view 508 -R nguyentuanphu/HNMO --json headRefOid ; gh pr view 509 -R nguyentuanphu/HNMO --json headRefOid   # heads unchanged
+gh run view 47080009004 --json attempt,status,conclusion,headSha,jobs
+gh run view 47077418916 --json attempt,status,conclusion,headSha,jobs
+gh api "repos/<owner>/<repo>/actions/runs/47080009004/attempts/2/jobs" --jq '.jobs[]|[.id,.name,.conclusion,.runner_name]|@tsv'
+gh api "repos/<owner>/<repo>/actions/runs/47077418916/attempts/2/jobs" --jq '.jobs[]|[.id,.name,.conclusion,.runner_name]|@tsv'
+gh api "repos/<owner>/<repo>/actions/runs/47080009004/artifacts" --jq '.artifacts[]|[.id,.name,.expired,.expires_at,.digest]|@tsv'   # expect HNMO and HNMO-macos
+gh api "repos/<owner>/<repo>/actions/runs/47077418916/artifacts" --jq '.artifacts[]|[.id,.name,.expired,.expires_at,.digest]|@tsv'   # expect HNMO-macos
+gh pr view 508 --json headRefOid ; gh pr view 509 --json headRefOid   # heads unchanged
 ```
 
 A run passes when attempt 2 has `package`, windows-start, both linux-start legs, macos-package and macos-start all `success` (release `skipped`), and `HNMO-macos` exists.

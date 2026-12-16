@@ -3,7 +3,7 @@
 A small console tool which measures the startup and loading costs of HNMO:
 plugin discovery and proxy compilation, EF Core model building, and loading the
 game configuration and accounts. It provides the baseline for
-[#1109](https://github.com/nguyentuanphu/HNMO/issues/1109).
+#1109.
 
 Each measurement runs in a fresh process, so the first ("cold") numbers include
 JIT compilation and first-time initialization, like at server start.

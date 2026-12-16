@@ -9,22 +9,22 @@ Làm trên worktree local riêng từ head #509, giữ nguyên i129/i135 và cá
 Bằng chứng CI
 
 - #509, run 47077418867, e2e (7), job 144152174282. `object-message.spec.ts:93` fail cả lần đầu và retry tại dòng 105, `Expected: > 0; Received: 0`. Log tổng hợp lúc 09:48:26 UTC ngày 03/12. Source dòng 102–105 dispatch packet, đợi DOM có label, rồi mới đọc `remainingMs` qua một browser round trip khác. Shard kết thúc 1 failed, 4 flaky. Packaging, Desktop Client (C++), Web client và Editor localization đều SUCCESS trên SHA này. Log không đo được khoảng cách thực giữa các lần đọc trong browser, nên nguyên nhân cụ thể của lần fail vẫn cần trace để xác nhận.
-  [Log #509](https://github.com/nguyentuanphu/HNMO/actions/runs/47077418867/job/144152174282)
-  [Spec #509](https://github.com/nguyentuanphu/HNMO/blob/d731cf663df2779d81e496c44ed834e80d697f44/client/web/tests/e2e/object-message.spec.ts#L93-L109)
+  Run `47077418867` / job `144152174282`
+  `client/web/tests/e2e/object-message.spec.ts#L93-L109` (`d731cf663df2779d81e496c44ed834e80d697f44`)
 
 - #508, run 47107911077, e2e (7), job 144258521958. Shard SUCCESS, 38 passed và 2 flaky. Case expiry ở dòng 102 qua lần đầu. Case hiển thị một balloon ở dòng 54 vẫn flaky tại dòng 74, `toHaveCount(1)` nhận `0` sau các lần đọc riêng. Workflow tổng thể vẫn FAILURE. Dùng kết quả này làm bằng chứng cho case expiry trên shard, còn thời điểm biến mất cần đo trực tiếp.
-  [Log #508](https://github.com/nguyentuanphu/HNMO/actions/runs/47107911077/job/144258521958)
-  [Spec #508](https://github.com/nguyentuanphu/HNMO/blob/86d4350c7d6e5ec05b6efd970db011f795a1baef/client/web/tests/e2e/object-message.spec.ts#L37-L119)
+  Run `47107911077` / job `144258521958`
+  `client/web/tests/e2e/object-message.spec.ts#L37-L119` (`86d4350c7d6e5ec05b6efd970db011f795a1baef`)
 
 Thứ tự áp dụng bản vá đã đối chiếu
 
 1. `31270d30dc3b4bb7fe12fa3729ef8b16120c033b` là commit sửa expiry trực tiếp. Chỉ đổi `client/web/tests/e2e/object-message.spec.ts`. Helper nhận một hoặc nhiều dòng, dispatch liên tiếp trong cùng `page.evaluate()` và lấy `remainingMs` ngay sau đó. Case expiry đổi sang `lifetime > 6000` và polling `lifetime + 30_000`. Chuyển phần dispatch và snapshot đồng bộ. Thay assertion eventual expiry bằng phép đo có hạn trên và hạn dưới ở bước 3.
-   [Commit 31270d30](https://github.com/nguyentuanphu/HNMO/commit/31270d30dc3b4bb7fe12fa3729ef8b16120c033b)
+   Commit `31270d30dc3b4bb7fe12fa3729ef8b16120c033b`
 
 2. `47974ae8b3723969aeaf7a207de1792793092b9a` bổ sung cách đọc state và `.label-speech` trong cùng một lượt trong page. Chuyển hunk `two lines`, vốn dựa vào helper nhận mảng ở bước 1. Bỏ qua hunk real-click. Ba commit nằm giữa là `2a5cdcd9` (pet-zen), `6a5a7021` (auto-play-town) và `ffc185134` (trade). Không có dependency từ các commit đó cho hunk này. Cũng không cần kéo cả #508, bản vá bridge hay account safety. Đã thử `git apply` thành công trên bản sao spec đúng SHA #509 với patch 31270d30 rồi hunk `two lines` của 47974ae8.
-   [Commit 47974ae8](https://github.com/nguyentuanphu/HNMO/commit/47974ae8b3723969aeaf7a207de1792793092b9a)
-   [Khoảng commit](https://github.com/nguyentuanphu/HNMO/compare/31270d30dc3b4bb7fe12fa3729ef8b16120c033b...47974ae8b3723969aeaf7a207de1792793092b9a)
-   [Handover #506](https://github.com/nguyentuanphu/HNMO/issues/506#issuecomment-7378688057)
+   Commit `47974ae8b3723969aeaf7a207de1792793092b9a`
+   Range `31270d30dc3b4bb7fe12fa3729ef8b16120c033b...47974ae8b3723969aeaf7a207de1792793092b9a`
+   Handover `#506` (comment 7378688057)
 
 3. Bổ sung regression đo thời gian trong browser. Dùng cùng cơ chế quan sát DOM cho case một balloon vì case đó vẫn flaky trên #508. Giữ kiểm tra đúng speaker, đúng nội dung, một label và chat không đổi. Mặc định diff chỉ nằm trong spec. Nếu phép đo chứng minh lỗi runtime thì tách riêng bản sửa web tối thiểu và kèm trace trước/sau. Kiểm tra `git diff --check "$base"` và `git diff --name-status "$base"` trước khi bàn giao, kể cả thay đổi đã commit local.
 
@@ -33,9 +33,9 @@ Thứ tự áp dụng bản vá đã đối chiếu
 - `src/game/online.ts:163–166` nhận `ObjectMessage`, tìm speaker và gọi callback. `src/main.ts:2327–2328, 827–830` nối callback vào `show(..., performance.now())`. `src/game/speechBalloons.ts` giống hệt trên hai SHA, blob `40f88e53e3a571550dd320d9c3947eda71be2439`. `show()` trim message, từ chối speaker rỗng hoặc text rỗng và đặt deadline bằng `now + (160 + 2 * text.length) * 40 ms`. Dòng mới hợp lệ gia hạn từ lúc nhận dòng mới và giữ tối đa hai dòng.
 - `src/main.ts:425–428` đọc debug bằng `list(performance.now())`. Tại deadline, debug ngừng trả balloon ngay khi được đọc, kể cả khi frame chưa dọn DOM. `updateLabels()` ở dòng 831–880 prune trước rồi tạo/cập nhật/xóa `.label-speech` trong frame, với điều kiện speaker còn trong viewport đối tượng, trong phạm vi 18 ô và qua kiểm tra projection. Lệnh gọi ở dòng 1043, sau cập nhật camera. Frame có FPS gate. DOM có thể xuất hiện sau lúc tạo state và biến mất sau lúc debug hết hạn. Speaker rời phạm vi hoặc map đổi cũng có thể xóa label sớm, nên giữ fixture đứng yên và tách các trường hợp đó khỏi phép đo expiry.
 - `lifetime > 6000` chỉ là cận dưới của snapshot lúc tạo. Với text TTL khoảng 7 giây, một regression khiến state sống 15 giây vẫn có thể qua polling `lifetime + 30_000`. DOM chỉ bị kiểm tra sau khi state đã biến mất. Vì vậy, dùng timeout Playwright để chờ kết quả trả về, và dùng timestamp trong browser để phán định cả hai deadline.
-  [Clock và TTL](https://github.com/nguyentuanphu/HNMO/blob/d731cf663df2779d81e496c44ed834e80d697f44/client/web/src/game/speechBalloons.ts)
-  [Packet handler](https://github.com/nguyentuanphu/HNMO/blob/d731cf663df2779d81e496c44ed834e80d697f44/client/web/src/game/online.ts#L155-L170)
-  [DOM và cleanup](https://github.com/nguyentuanphu/HNMO/blob/d731cf663df2779d81e496c44ed834e80d697f44/client/web/src/main.ts#L826-L880)
+  Clock & TTL: `client/web/src/game/speechBalloons.ts` (`d731cf663df2779d81e496c44ed834e80d697f44`)
+  Packet handler: `client/web/src/game/online.ts#L155-L170` (`d731cf663df2779d81e496c44ed834e80d697f44`)
+  DOM & cleanup: `client/web/src/main.ts#L826-L880` (`d731cf663df2779d81e496c44ed834e80d697f44`)
 
 - Trong một `page.evaluate()` cho mỗi lượt đo, import encoder và dựng packet trước. Đăng ký observer trước dispatch, lấy `t0 = performance.now()` ngay trước dispatch đồng bộ, rồi chụp snapshot state tức thì. Dùng payload ASCII duy nhất và speaker cố định trong camera, đủ gần, không có traffic speech khác. Tính TTL kỳ vọng độc lập từ payload đã trim, không lấy `remainingMs` hoặc import helper TTL của ứng dụng làm giá trị kỳ vọng.
 - Theo dõi trong page bằng `requestAnimationFrame` và `MutationObserver`, ghi thời điểm state tạo, label đầu tiên có đúng text và có layout/visibility, mẫu cuối còn state/DOM và mẫu đầu mất từng phần. Phân biệt DOM đã hiện với thời điểm paint nếu chỉ có bằng chứng DOM. Kiểm tra state và label còn tồn tại gần sát trước deadline, rồi cả hai biến mất đúng cửa sổ và không xuất hiện lại. Ghi timestamps, số label, `visibilityState`, frame/sample gaps và trạng thái map/speaker. Dọn observer, callback và timer cả khi fail.

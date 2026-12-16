@@ -66,7 +66,7 @@ The name of a packet tells you which client it has to work with:
   must be tested with it.
 * **`Extended` suffix** — extended from the original, or entirely new, for the
   custom protocol of the open source client
-  ([the desktop client](https://github.com/nguyentuanphu/HNMO)).
+  (the desktop client).
 * **Version suffix (`075`, `095`)** — compatible with the older "vintage"
   clients, matching the `Version075` and `Version095d` data initialization.
 
@@ -338,7 +338,7 @@ client.
   plugins. This is what `CONTRIBUTING.md` means.
 
 The same caution applies to the open source client
-([the desktop client](https://github.com/nguyentuanphu/HNMO)): useful for observing behaviour and
+(the desktop client): useful for observing behaviour and
 protocol facts, but it is being actively refactored, and its legacy code
 hard-codes a great deal without so much as a constant name. **It is not a design
 or style reference for the server.**
