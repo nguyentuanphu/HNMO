@@ -7,6 +7,8 @@
   <Target Name="HnmoObfuscateCompiledAssembly"
           AfterTargets="CoreCompile"
           BeforeTargets="CopyFilesToOutputDirectory;ComputeResolvedFilesToPublishList;PrepareForBundle"
+          Inputs="@(IntermediateAssembly)"
+          Outputs="$(IntermediateOutputPath)hnmo-obf.stamp"
           Condition="'$(HnmoObfuscate)' == 'true' and '$(HnmoObfuscarConfig)' != '' and Exists('$(HnmoObfuscarConfig)') and ('$(HnmoObfuscateProject)' == '' or '$(MSBuildProjectName)' == '$(HnmoObfuscateProject)')">
     <PropertyGroup>
       <_HnmoObfSearchFile>$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)hnmo-obf-search.txt'))</_HnmoObfSearchFile>
@@ -24,5 +26,6 @@
                       Lines="@(_HnmoRefDir-&gt;Distinct())"
                       Overwrite="true" />
     <Exec Command="node &quot;$(_HnmoObfScript)&quot; --config &quot;$(HnmoObfuscarConfig)&quot; --in-dir &quot;$(_HnmoObfInDir)&quot; --net-major $(_HnmoObfNetMajor) $(_HnmoObfDesktopArg) --search-file &quot;$(_HnmoObfSearchFile)&quot;" />
+    <Touch Files="$(IntermediateOutputPath)hnmo-obf.stamp" AlwaysCreate="true" />
   </Target>
 </Project>

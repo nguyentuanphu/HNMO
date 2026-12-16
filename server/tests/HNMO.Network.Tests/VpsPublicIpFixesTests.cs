@@ -130,6 +130,65 @@ public class VpsPublicIpFixesTests
     }
 
     /// <summary>
+    /// Rejects HTML/XML 200 OK error or captive-portal bodies containing IPv4 text and fails over to the next provider.
+    /// </summary>
+    /// <returns>The asynchronous operation.</returns>
+    [Test]
+    public async Task PublicIpResolver_RejectsHtmlAndIpv6BodiesContainingIpv4AndFailsOverAsync()
+    {
+        var htmlAndInvalidPayloads = new[]
+        {
+            "<html><head><title>Captive Portal</title></head><body>Gateway 10.0.0.1</body></html>",
+            "<!DOCTYPE html><p>Upstream 192.168.1.1 error</p>",
+            "192.168.1.50<br/>",
+            "{\"error\":\"upstream 10.0.0.1 failed\"}",
+            "::ffff:198.51.100.42",
+            "2001:db8::198.51.100.42",
+            "198.51.100.42.5",
+            "line1\n198.51.100.42",
+        };
+
+        foreach (var badPayload in htmlAndInvalidPayloads)
+        {
+            Assert.That(PublicIpResolver.TryParseStrictIPv4(badPayload, out _), Is.False, $"Should reject: {badPayload}");
+        }
+
+        Assert.That(PublicIpResolver.TryParseStrictIPv4("Current IP Address: 198.51.100.42", out var plainIp), Is.True);
+        Assert.That(plainIp, Is.EqualTo(PublicOne));
+
+        var requested = new List<string>();
+        using var handler = new StubHttpHandler(url =>
+        {
+            requested.Add(url);
+            if (url.Contains("ipify", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("<!DOCTYPE html><html><head><title>Portal</title></head><body>10.20.30.40</body></html>", Encoding.UTF8, "text/html"),
+                };
+            }
+
+            if (url.Contains("icanhazip", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("<html><body>Proxy error 192.168.0.1</body></html>", Encoding.UTF8, "text/html"),
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("198.51.100.42\n", Encoding.UTF8, "text/plain"),
+            };
+        });
+
+        var resolver = new PublicIpResolver(NullLogger<PublicIpResolver>.Instance, handler);
+        var resolved = await resolver.ResolveIPv4Async().ConfigureAwait(false);
+        Assert.That(resolved, Is.EqualTo(PublicOne));
+        Assert.That(requested, Is.EqualTo(PublicIpResolver.DefaultProviderUrls));
+    }
+
+    /// <summary>
     /// B3: AdvertisedAddressRefresher uses fast backoff while IsUsingFallback is active even when steady interval is null.
     /// </summary>
     /// <returns>The asynchronous operation.</returns>

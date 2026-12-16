@@ -162,14 +162,30 @@ public class PublicIpResolver : IIpAddressResolver
         }
 
         var trimmed = response.Trim();
+        if (trimmed.Length > 128)
+        {
+            return false;
+        }
+
         if (IPAddress.TryParse(trimmed, out var direct) && direct.AddressFamily == AddressFamily.InterNetwork)
         {
             ipAddress = direct;
             return true;
         }
 
-        var match = Regex.Match(trimmed, @"\b((?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b");
-        if (match.Success && IPAddress.TryParse(match.Value, out var extracted) && extracted.AddressFamily == AddressFamily.InterNetwork)
+        // Reject HTML/XML markup, JSON, multi-line bodies, and IPv6 literals before scanning short plain-text bodies.
+        if (trimmed.IndexOfAny(['<', '>', '{', '}', '[', ']', '\r', '\n']) >= 0
+            || trimmed.Contains("<!", StringComparison.Ordinal)
+            || trimmed.Contains("::", StringComparison.Ordinal)
+            || Regex.IsMatch(trimmed, @"(?:^|:)[0-9a-fA-F]{1,4}:[0-9a-fA-F]{1,4}|:[0-9a-fA-F]*\."))
+        {
+            return false;
+        }
+
+        var matches = Regex.Matches(trimmed, @"(?<![\d.])((?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?![\d.])");
+        if (matches.Count == 1
+            && IPAddress.TryParse(matches[0].Value, out var extracted)
+            && extracted.AddressFamily == AddressFamily.InterNetwork)
         {
             ipAddress = extracted;
             return true;

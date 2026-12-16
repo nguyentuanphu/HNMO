@@ -67,4 +67,11 @@
       <LastGenOutput>Resources.Designer.cs</LastGenOutput>
     </EmbeddedResource>
   </ItemGroup>
+  <!-- Pre-bundle Obfuscar hook for Release single-file publishes (no loose HNMO.dll in publish output). -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' and '$(_IsPublishing)' == 'true' and '$(PublishSingleFile)' == 'true' and '$(HNMO_SKIP_OBFUSCAR)' != '1'">
+    <HnmoObfuscate Condition="'$(HnmoObfuscate)' == ''">true</HnmoObfuscate>
+    <HnmoObfuscarConfig Condition="'$(HnmoObfuscarConfig)' == ''">$(MSBuildThisFileDirectory)..\..\..\client\web\tools\hnmo\obfuscar-client.xml.in</HnmoObfuscarConfig>
+  </PropertyGroup>
+  <Import Project="..\..\..\client\web\tools\hnmo\HnmoObfuscar.targets"
+          Condition="Exists('$(MSBuildThisFileDirectory)..\..\..\client\web\tools\hnmo\HnmoObfuscar.targets')" />
 </Project>
