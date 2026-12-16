@@ -10,6 +10,7 @@ using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -18,8 +19,6 @@ using System.Windows.Forms;
 /// </summary>
 public partial class MainForm : Form
 {
-    private const int MaxLogoBytes = 512 * 1024;
-
     private static readonly Color BgDark = Color.FromArgb(18, 22, 31);
     private static readonly Color BgCard = Color.FromArgb(31, 39, 55);
     private static readonly Color BgChipSelected = Color.FromArgb(43, 53, 75);
@@ -34,11 +33,18 @@ public partial class MainForm : Form
     private static readonly Color StatusRed = Color.FromArgb(248, 113, 113);
 
     private readonly DpapiCredentialStore _credentialStore = new();
-    private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromSeconds(10) };
+    private readonly HttpClient _httpClient;
+    private readonly bool _ownsHttpClient;
+    private readonly ServerLogoLoader _logoLoader;
+    private readonly bool _ownsLogoLoader;
+    private readonly CancellationTokenSource _lifetimeCts = new();
     private readonly List<SavedServerEntry> _servers = new();
     private readonly List<SavedServerEntry> _lanServers = new();
-    private readonly Dictionary<string, Image> _logoCache = new(StringComparer.Ordinal);
     private readonly HostProfileResult _hostProfile;
+    private CancellationTokenSource? _activeLogoCts;
+    private SavedServerEntry? _boundLogoServer;
+    private string? _boundLogoUrl;
+    private int _logoRequestGeneration;
     private string _language = "en";
     private string? _pendingTicketUser;
     private string? _pendingTicket;
@@ -48,7 +54,33 @@ public partial class MainForm : Form
     /// </summary>
     /// <param name="joinRequest">Optional <c>hnmo://join?...</c> link from command line.</param>
     public MainForm(JoinRequest? joinRequest = null)
+        : this(joinRequest, new ServerLogoLoader(), null, ownsLogoLoader: true, ownsHttpClient: true)
     {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="MainForm"/> class with injected HTTP helpers.
+    /// </summary>
+    /// <param name="joinRequest">Optional <c>hnmo://join?...</c> link from command line.</param>
+    /// <param name="logoLoader">Logo loader instance used for server branding images.</param>
+    /// <param name="httpClient">Optional HTTP client used for portal API requests.</param>
+    public MainForm(JoinRequest? joinRequest, ServerLogoLoader logoLoader, HttpClient? httpClient = null)
+        : this(joinRequest, logoLoader, httpClient, ownsLogoLoader: false, ownsHttpClient: httpClient is null)
+    {
+    }
+
+    private MainForm(
+        JoinRequest? joinRequest,
+        ServerLogoLoader logoLoader,
+        HttpClient? httpClient,
+        bool ownsLogoLoader,
+        bool ownsHttpClient)
+    {
+        ArgumentNullException.ThrowIfNull(logoLoader);
+        this._logoLoader = logoLoader;
+        this._ownsLogoLoader = ownsLogoLoader;
+        this._httpClient = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        this._ownsHttpClient = ownsHttpClient;
         this.InitializeComponent();
         this.TryLoadLauncherIcon();
         this._hostProfile = HostProfileLoader.Load();
@@ -81,9 +113,29 @@ public partial class MainForm : Form
     /// <summary>Gets the current text shown in the transient status/progress label.</summary>
     public string ProgressLabelText => this._progressLabel.Text;
 
+    /// <summary>Gets the image currently displayed in the server logo box.</summary>
+    public Image? CurrentServerLogoImage => this._serverLogoBox.Image;
+
     /// <summary>Gets the configured client sizes of the bottom action buttons for layout verification.</summary>
     public (Size PlaySize, Size SignInSize, Size RepairSize, Size ReportSize) ActionButtonSizes =>
         (this._playButton.Size, this._signInWebsiteButton.Size, this._repairButton.Size, this._reportProblemButton.Size);
+
+    /// <summary>Replaces the in-memory server list and selects an entry (for tests without persisting AppData).</summary>
+    /// <param name="servers">Entries to load into the list.</param>
+    /// <param name="selectedIndex">Index to select.</param>
+    public void SetServersForTest(IEnumerable<SavedServerEntry> servers, int selectedIndex = 0)
+    {
+        this._servers.Clear();
+        this._servers.AddRange(servers);
+        var selected = selectedIndex >= 0 && selectedIndex < this._servers.Count ? this._servers[selectedIndex] : null;
+        this.RefreshServerList(selected);
+    }
+
+    /// <summary>Refreshes a server entry without writing user AppData (for tests).</summary>
+    /// <param name="entry">Entry to refresh.</param>
+    /// <returns>Completion task for portal metadata refresh (logo load runs in background).</returns>
+    public Task RefreshServerDetailsInMemoryAsync(SavedServerEntry entry) =>
+        this.RefreshServerDetailsAsync(entry, saveCatalog: false);
 
     /// <summary>Selects the language (<c>en</c> or <c>vi</c>) and updates all labels.</summary>
     public void SetLanguage(string language)
@@ -150,13 +202,27 @@ public partial class MainForm : Form
     {
         this._pendingTicket = null;
         this._pendingTicketUser = null;
-        foreach (var img in this._logoCache.Values)
+        this.CancelActiveLogoLoad();
+        this._lifetimeCts.Cancel();
+        this._lifetimeCts.Dispose();
+
+        var activeImage = this._serverLogoBox.Image;
+        this._serverLogoBox.Image = null;
+        if (activeImage is not null && !this._logoLoader.ContainsBitmap(activeImage))
         {
-            img.Dispose();
+            activeImage.Dispose();
         }
 
-        this._logoCache.Clear();
-        this._httpClient.Dispose();
+        if (this._ownsLogoLoader)
+        {
+            this._logoLoader.Dispose();
+        }
+
+        if (this._ownsHttpClient)
+        {
+            this._httpClient.Dispose();
+        }
+
         base.OnFormClosed(e);
     }
 
@@ -304,7 +370,10 @@ public partial class MainForm : Form
         }
     }
 
-    private async Task RefreshServerDetailsAsync(SavedServerEntry entry)
+    private Task RefreshServerDetailsAsync(SavedServerEntry entry) =>
+        this.RefreshServerDetailsAsync(entry, saveCatalog: true);
+
+    private async Task RefreshServerDetailsAsync(SavedServerEntry entry, bool saveCatalog)
     {
         entry.PingMs = await ServerCatalog.MeasurePingAsync(entry.Host, entry.Port).ConfigureAwait(true);
         if (!string.IsNullOrWhiteSpace(entry.WebsiteUrl))
@@ -336,71 +405,109 @@ public partial class MainForm : Form
             entry.Status = entry.PingMs.HasValue ? "online" : "offline";
         }
 
-        ServerCatalog.Save(this._servers);
+        if (saveCatalog)
+        {
+            ServerCatalog.Save(this._servers);
+        }
+
         this._serversListBox.Invalidate();
         this.BindSelectedServer();
         if (!string.IsNullOrWhiteSpace(entry.LogoUrl))
         {
-            await this.LoadServerLogoAsync(entry).ConfigureAwait(true);
+            _ = this.LoadServerLogoAsync(entry);
         }
     }
 
     private async Task LoadServerLogoAsync(SavedServerEntry entry)
     {
+        if (this.IsDisposed || this.Disposing || this._lifetimeCts.IsCancellationRequested)
+        {
+            return;
+        }
+
         var logoUrl = entry.LogoUrl;
-        if (string.IsNullOrWhiteSpace(logoUrl)
-            || !Uri.TryCreate(logoUrl, UriKind.Absolute, out var uri))
+        if (string.IsNullOrWhiteSpace(logoUrl))
         {
             return;
         }
 
-        var isLocalHttp = uri.Scheme == Uri.UriSchemeHttp && (uri.IsLoopback || string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase));
-        if (uri.Scheme != Uri.UriSchemeHttps && !isLocalHttp)
+        if (this._logoLoader.TryGetCached(logoUrl, out var cached) && cached is not null)
         {
-            return;
-        }
-
-        if (this._logoCache.TryGetValue(logoUrl, out var cached))
-        {
-            if (this.SelectedServer == entry)
+            if (!this.IsDisposed && !this.Disposing && ReferenceEquals(this.SelectedServer, entry))
             {
-                this._serverLogoBox.Image = cached;
+                this.SetLogoImage(cached);
             }
 
             return;
         }
+
+        if (!ReferenceEquals(this.SelectedServer, entry))
+        {
+            return;
+        }
+
+        this.CancelActiveLogoLoad();
+        var generation = ++this._logoRequestGeneration;
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(this._lifetimeCts.Token);
+        this._activeLogoCts = cts;
 
         try
         {
-            using var response = await this._httpClient.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(true);
-            if (!response.IsSuccessStatusCode)
+            var bitmap = await this._logoLoader.FetchAndDecodeAsync(logoUrl, cts.Token).ConfigureAwait(true);
+            if (bitmap is null)
             {
                 return;
             }
 
-            if (response.Content.Headers.ContentLength is > MaxLogoBytes)
+            if (this.IsDisposed
+                || this.Disposing
+                || generation != this._logoRequestGeneration
+                || !ReferenceEquals(this.SelectedServer, entry)
+                || !string.Equals(entry.LogoUrl, logoUrl, StringComparison.Ordinal))
             {
+                bitmap.Dispose();
                 return;
             }
 
-            var bytes = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(true);
-            if (bytes.Length == 0 || bytes.Length > MaxLogoBytes)
+            this._logoLoader.StoreInCache(logoUrl, bitmap, img => ReferenceEquals(this._serverLogoBox.Image, img));
+            this.SetLogoImage(bitmap);
+        }
+        finally
+        {
+            if (ReferenceEquals(this._activeLogoCts, cts))
             {
-                return;
+                this._activeLogoCts = null;
             }
 
-            using var ms = new MemoryStream(bytes);
-            using var loaded = Image.FromStream(ms);
-            var copy = new Bitmap(loaded);
-            this._logoCache[logoUrl] = copy;
-            if (this.SelectedServer == entry)
+            cts.Dispose();
+        }
+    }
+
+    private void CancelActiveLogoLoad()
+    {
+        var current = this._activeLogoCts;
+        this._activeLogoCts = null;
+        if (current is not null)
+        {
+            try
             {
-                this._serverLogoBox.Image = copy;
+                current.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
             }
         }
-        catch (Exception)
+    }
+
+    private void SetLogoImage(Image nextImage)
+    {
+        var previous = this._serverLogoBox.Image;
+        this._serverLogoBox.Image = nextImage;
+        if (previous is not null
+            && !ReferenceEquals(previous, nextImage)
+            && !this._logoLoader.ContainsBitmap(previous))
         {
-            // Keep monogram fallback on invalid or unreachable logo.
+            previous.Dispose();
         }
     }
 
@@ -460,10 +567,19 @@ public partial class MainForm : Form
     private void BindSelectedServer()
     {
         var s = this.SelectedServer;
+        if (!ReferenceEquals(s, this._boundLogoServer)
+            || !string.Equals(s?.LogoUrl, this._boundLogoUrl, StringComparison.Ordinal))
+        {
+            this._boundLogoServer = s;
+            this._boundLogoUrl = s?.LogoUrl;
+            this._logoRequestGeneration++;
+            this.CancelActiveLogoLoad();
+        }
+
         if (s is null)
         {
             this._serverNameLabel.Text = LauncherLocalization.Get("AppTitle", this._language);
-            this._serverLogoBox.Image = BuildMonogramLogo("HN");
+            this.SetLogoImage(BuildMonogramLogo("HN"));
             this._serverStatusLabel.Text = string.Empty;
             this._serverStatsLabel.Text = string.Empty;
             this._serverDescriptionLabel.Text = LauncherLocalization.Get("NoServersYet", this._language);
@@ -477,13 +593,13 @@ public partial class MainForm : Form
         }
 
         this._serverNameLabel.Text = s.Name;
-        if (!string.IsNullOrWhiteSpace(s.LogoUrl) && this._logoCache.TryGetValue(s.LogoUrl!, out var cachedLogo))
+        if (!string.IsNullOrWhiteSpace(s.LogoUrl) && this._logoLoader.TryGetCached(s.LogoUrl!, out var cachedLogo) && cachedLogo is not null)
         {
-            this._serverLogoBox.Image = cachedLogo;
+            this.SetLogoImage(cachedLogo);
         }
         else
         {
-            this._serverLogoBox.Image = BuildMonogramLogo(s.Name);
+            this.SetLogoImage(BuildMonogramLogo(s.Name));
         }
 
         var localVersion = ClientHostUpdater.ReadLocalVersion(HostProfileLoader.LauncherDirectory);
@@ -674,6 +790,11 @@ public partial class MainForm : Form
     {
         this.ClearTransientProgress();
         this.BindSelectedServer();
+        if (this.SelectedServer is { LogoUrl.Length: > 0 } selected
+            && !this._logoLoader.TryGetCached(selected.LogoUrl!, out _))
+        {
+            _ = this.LoadServerLogoAsync(selected);
+        }
     }
 
     private void LanListBoxDoubleClick(object? sender, EventArgs e)
