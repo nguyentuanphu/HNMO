@@ -214,13 +214,13 @@ public partial class MultiLookupField<TObject> : IDisposable
     /// <summary>
     /// Toggles the selection of an item. Keeps the dropdown open.
     /// </summary>
-    private void ToggleItem(TObject item)
+    private async Task ToggleItemAsync(TObject item)
     {
         this.Value ??= new List<TObject>();
 
         if (this.Value.Contains(item))
         {
-            this.Value.Remove(item);
+            await this.RemoveFromValueListAsync(item).ConfigureAwait(true);
         }
         else
         {
@@ -234,15 +234,26 @@ public partial class MultiLookupField<TObject> : IDisposable
     /// <summary>
     /// Removes an item from the selected list.
     /// </summary>
-    private void RemoveItem(TObject item)
+    private async Task RemoveItemAsync(TObject item)
     {
         if (this.Value is null)
         {
             return;
         }
 
-        this.Value.Remove(item);
+        await this.RemoveFromValueListAsync(item).ConfigureAwait(true);
         this.CurrentValue = this.Value;
+    }
+
+    private async Task RemoveFromValueListAsync(TObject item)
+    {
+        if (this.Value is IAsyncRemovableList<TObject> asyncList)
+        {
+            await asyncList.RemoveAsync(item).ConfigureAwait(true);
+            return;
+        }
+
+        this.Value?.Remove(item);
     }
 
     /// <summary>

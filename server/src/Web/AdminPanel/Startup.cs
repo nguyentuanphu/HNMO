@@ -60,6 +60,8 @@ public class Startup
         services.AddSignalR().AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new TimeSpanConverter()));
 
         services.AddAdminPanelControllers();
+        services.ConfigureAdminPanelSecurityServices(this.Configuration);
+        services.AddAdminPanelAuth(this.Configuration);
 
         services.AddToasts();
         services.AddScoped<ModalService>();
@@ -89,7 +91,6 @@ public class Startup
         services.TryAddSingleton<WorldEditorDataService>();
         services.TryAddSingleton<HostOverviewService>();
         services.TryAddSingleton(_ => WebsiteThemePictures.Resolve());
-        services.AddAdminPanelAuth(this.Configuration);
     }
 
     /// <summary>
@@ -112,11 +113,13 @@ public class Startup
             app.UseHsts();
         }
 
+        app.UseAdminPanelForwardedHeaders();
         app.UseHttpsRedirection();
         app.UseStaticFiles();
         app.UseWebsiteThemePictures();
 
         app.UseRouting();
+        app.UseAdminPanelEdgeProtection();
         app.UseAdminPanelAuth();
 
         // The log files may contain sensitive information, so they are only served to authorized users.

@@ -55,7 +55,8 @@ public class LoginAction
 
         // Password guessing: too many wrong passwords lock the account (or address) for a while.
         var address = (player as IHasIpAddress)?.IpAddress;
-        if (await this.RefuseIfModerationBlockedAsync(player, username, address, null).ConfigureAwait(false))
+        if (await this.RefuseIfModerationBlockedAsync(player, username, address, null).ConfigureAwait(false)
+            || await RefuseIfMaintenanceModeAsync(player, username).ConfigureAwait(false))
         {
             return;
         }
@@ -127,7 +128,8 @@ public class LoginAction
         using var loggerScope = player.Logger.BeginScope(this.GetType());
 
         var address = (player as IHasIpAddress)?.IpAddress;
-        if (await this.RefuseIfModerationBlockedAsync(player, username, address, null).ConfigureAwait(false))
+        if (await this.RefuseIfModerationBlockedAsync(player, username, address, null).ConfigureAwait(false)
+            || await RefuseIfMaintenanceModeAsync(player, username).ConfigureAwait(false))
         {
             return;
         }
@@ -739,6 +741,18 @@ public class LoginAction
             // After the state change: the context is disposed when the try block is left.
             reservedPlace?.Dispose();
         }
+    }
+
+    private static async ValueTask<bool> RefuseIfMaintenanceModeAsync(Player player, string username)
+    {
+        if (!PlugIns.HostWindowRuntimeState.IsMaintenanceModeActive())
+        {
+            return false;
+        }
+
+        player.Logger.LogWarning("Login of [{Username}] refused: server is in maintenance mode.", username);
+        await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.ServerIsFull)).ConfigureAwait(false);
+        return true;
     }
 
     /// <summary>
