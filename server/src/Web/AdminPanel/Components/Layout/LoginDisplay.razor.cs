@@ -17,7 +17,7 @@ using Microsoft.JSInterop;
 
 /// <summary>
 /// The admin profile menu at the top right: the signed in user, the pages of the
-/// "Admin profile &amp; money" menu group this person may open, and sign out.
+/// "Host Profile" menu group this person may open, and sign out.
 /// </summary>
 public partial class LoginDisplay : IAsyncDisposable
 {

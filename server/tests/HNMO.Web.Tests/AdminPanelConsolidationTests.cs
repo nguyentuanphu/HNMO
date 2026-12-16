@@ -1,0 +1,254 @@
+// <copyright file="AdminPanelConsolidationTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.Tests;
+
+using System.Globalization;
+using System.Text.Json;
+using System.Threading;
+using Bunit;
+using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Bots;
+using HNMO.GameLogic.MuHelper;
+using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.PlugIns.UltimateAutoPlay;
+using HNMO.Persistence;
+using HNMO.Persistence.InMemory;
+using HNMO.PlugIns;
+using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.AdminPanel.Pages;
+using HNMO.Web.AdminPanel.Services;
+using HNMO.Web.Shared.Components.Toast;
+using HNMO.Web.Shared.Services;
+using HNMO.Web.Tests.Mcp;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+
+/// <summary>
+/// Regression tests for the 1.0.8 AdminPanel consolidation (nav restructure, unified /autoplay and /bots,
+/// ServerControl log deduplication, and security cross-links).
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public sealed class AdminPanelConsolidationTests
+{
+    private static readonly TimeSpan LoadTimeout = TimeSpan.FromSeconds(10);
+    private CultureInfo _previousCulture = null!;
+
+    /// <summary>Sets culture to English.</summary>
+    [SetUp]
+    public void SetUp()
+    {
+        this._previousCulture = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+    }
+
+    /// <summary>Restores culture.</summary>
+    [TearDown]
+    public void TearDown()
+    {
+        CultureInfo.CurrentUICulture = this._previousCulture;
+    }
+
+    /// <summary><see cref="AutoPlay"/> exposes both <c>/autoplay</c> and legacy <c>/ultimate-autoplay</c>, consolidates all 3 autoplay layers, and saves switches.</summary>
+    [Test]
+    public async Task AutoPlayConsolidatesAllLayersAndPreservesLegacyRouteAsync()
+    {
+        var routes = typeof(AutoPlay)
+            .GetCustomAttributes(typeof(RouteAttribute), inherit: false)
+            .Cast<RouteAttribute>()
+            .Select(r => r.Template)
+            .ToArray();
+        Assert.That(routes, Is.EquivalentTo(new[] { "/autoplay", "/ultimate-autoplay" }));
+
+        var provider = new InMemoryPersistenceContextProvider();
+        GameConfiguration config;
+        using (var setup = provider.CreateNewContext())
+        {
+            config = setup.CreateNew<GameConfiguration>();
+
+            var uap = setup.CreateNew<PlugInConfiguration>();
+            uap.TypeId = typeof(UltimateAutoPlayPlugIn).GUID;
+            uap.IsActive = true;
+            uap.CustomConfiguration = JsonSerializer.Serialize(new UltimateAutoPlayConfiguration());
+            config.PlugInConfigurations.Add(uap);
+
+            var helper = setup.CreateNew<PlugInConfiguration>();
+            helper.TypeId = typeof(MuHelperFeaturePlugIn).GUID;
+            helper.IsActive = true;
+            helper.CustomConfiguration = JsonSerializer.Serialize(new MuHelperConfiguration { MinLevel = 80 });
+            config.PlugInConfigurations.Add(helper);
+
+            var offlevel = setup.CreateNew<PlugInConfiguration>();
+            offlevel.TypeId = typeof(OfflineLevelingChatCommandPlugIn).GUID;
+            offlevel.IsActive = false;
+            config.PlugInConfigurations.Add(offlevel);
+
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using var bunit = CreateBunitContext(
+            provider,
+            config,
+            m =>
+            {
+                m.RegisterPlugIn<HNMO.GameLogic.IFeaturePlugIn, MuHelperFeaturePlugIn>();
+                m.RegisterPlugIn<HNMO.GameLogic.PlugIns.IPlayerStateChangedPlugIn, UltimateAutoPlayPlugIn>();
+                m.RegisterPlugIn<HNMO.GameLogic.PlugIns.ChatCommands.IChatCommandPlugIn, OfflineLevelingChatCommandPlugIn>();
+            });
+        var page = bunit.Render<AutoPlay>();
+
+        page.WaitForElement("#autoplay-mu-helper input[type=number]", LoadTimeout);
+        Assert.That(page.FindAll("#uap-admin-settings"), Has.Count.EqualTo(1));
+        Assert.That(page.FindAll("#autoplay-mu-helper"), Has.Count.EqualTo(1));
+        Assert.That(page.FindAll("#autoplay-offlevel"), Has.Count.EqualTo(1));
+        Assert.That(page.Find("#autoplay-offlevel-state").TextContent.Trim(), Is.EqualTo("Off now"));
+        Assert.That(page.Find("#autoplay-link-offlevel-sessions").GetAttribute("href"), Is.EqualTo("logged-in"));
+        Assert.That(page.Find("#autoplay-link-delegated-reset").GetAttribute("href"), Is.EqualTo("resets-relife#resets-delegated"));
+        Assert.That(page.Find("#autoplay-link-missions-half").GetAttribute("href"), Is.EqualTo("missions-rewards#online-half"));
+        Assert.That(page.Find("#autoplay-link-goblin-points").GetAttribute("href"), Is.EqualTo("coins-currencies#coins-goblin-points"));
+
+        page.Find("#autoplay-offlevel-active").Change(true);
+        page.Find("#autoplay-offlevel-save").Click();
+        page.WaitForAssertion(() => Assert.That(page.Find("#autoplay-offlevel-state").TextContent.Trim(), Is.EqualTo("On now")), LoadTimeout);
+    }
+
+    /// <summary><see cref="BotsSettings"/> exposes all grouped <see cref="BotConfiguration"/> controls, forbidden maps, and live monitor section.</summary>
+    [Test]
+    public async Task BotsSettingsRendersAllGroupsAndSavesConfigurationAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        GameConfiguration config;
+        using (var setup = provider.CreateNewContext())
+        {
+            config = setup.CreateNew<GameConfiguration>();
+            var map = setup.CreateNew<GameMapDefinition>();
+            map.Number = 0;
+            map.Name = "Lorencia";
+            config.Maps.Add(map);
+
+            var botPlugin = setup.CreateNew<PlugInConfiguration>();
+            botPlugin.TypeId = typeof(BotFeaturePlugIn).GUID;
+            botPlugin.IsActive = false;
+            botPlugin.CustomConfiguration = JsonSerializer.Serialize(new BotConfiguration { NumberOfAccounts = 12 });
+            config.PlugInConfigurations.Add(botPlugin);
+
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using var bunit = CreateBunitContext(provider, config, m => m.RegisterPlugIn<HNMO.GameLogic.IFeaturePlugIn, BotFeaturePlugIn>());
+        var page = bunit.Render<BotsSettings>();
+
+        page.WaitForElement("#bots-accounts", LoadTimeout);
+        Assert.That(page.FindAll("#bots-scaling"), Has.Count.EqualTo(1));
+        Assert.That(page.FindAll("#bots-lifecycle"), Has.Count.EqualTo(1));
+        Assert.That(page.FindAll("#bots-maps-poc"), Has.Count.EqualTo(1));
+        Assert.That(page.FindAll("#bots-monitor"), Has.Count.EqualTo(1));
+        Assert.That(page.Find("#bots-map-0").GetAttribute("type"), Is.EqualTo("checkbox"));
+
+        page.Find("#bots-plugin-active").Change(true);
+        page.Find("#bots-enabled").Change(true);
+        page.Find("#bots-accounts").Change("25");
+        page.Find("#bots-map-0").Change(true);
+        page.Find("#bots-poc-accounts").Change("Ann, Bob");
+        page.Find("#bots-save").Click();
+
+        page.WaitForAssertion(() => Assert.That(page.Find("#bots-status-badge").TextContent.Trim(), Is.EqualTo("On now")), LoadTimeout);
+        using var verifyContext = provider.CreateNewTypedContext(typeof(PlugInConfiguration), false);
+        var storedRow = (await verifyContext.GetAsync<PlugInConfiguration>().ConfigureAwait(false))
+            .Single(p => p.TypeId == typeof(BotFeaturePlugIn).GUID);
+        var source = bunit.Services.GetRequiredService<IDataSource<GameConfiguration>>();
+        var saved = storedRow.GetConfiguration<BotConfiguration>(new ByDataSourceReferenceHandler(source));
+        Assert.That(storedRow.IsActive, Is.True);
+        Assert.That(saved!.Enabled, Is.True);
+        Assert.That(saved.NumberOfAccounts, Is.EqualTo(25));
+        Assert.That(saved.MapsForbiddenForBots.Select(m => m.Number), Does.Contain((short)0));
+        Assert.That(saved.ProofOfConceptAccounts, Is.EqualTo("Ann, Bob"));
+    }
+
+    /// <summary><see cref="AdminNavCatalog"/> mismatches reported in QA are corrected in EN and VI.</summary>
+    [Test]
+    public void AdminNavCatalogDescriptionsMatchTargetPages()
+    {
+        Assert.That(AdminNavCatalog.FindByRoute("qol-settings")!.TitleEn, Is.EqualTo("QoL Commands & Mining"));
+        Assert.That(AdminNavCatalog.FindByRoute("qol-settings")!.DescriptionEn, Does.Not.Contain("auto-play").IgnoreCase);
+        Assert.That(AdminNavCatalog.FindByRoute("gameplay-rules")!.DescriptionEn, Does.Not.Contain("helper").IgnoreCase.And.Not.Contain("party EXP"));
+        Assert.That(AdminNavCatalog.FindByRoute("host-settings")!.TitleEn, Does.Not.Contain("VietQR"));
+        Assert.That(AdminNavCatalog.FindByRoute("topup-milestones")!.DescriptionEn, Does.Not.Contain("VietQR"));
+        Assert.That(AdminNavCatalog.FindByRoute("s6-events")!.TitleEn, Is.EqualTo("S6 Events & Exchanges"));
+        Assert.That(AdminNavCatalog.FindByRoute("state-retention")!.TitleEn, Does.Not.Contain("Backups"));
+        Assert.That(AdminNavCatalog.FindByRoute("ultimate-autoplay"), Is.Null, "replaced by unified /autoplay");
+        Assert.That(AdminNavCatalog.FindByRoute("autoplay")!.GroupId, Is.EqualTo("rules"));
+        Assert.That(AdminNavCatalog.FindByRoute("bots")!.GroupId, Is.EqualTo("players"));
+    }
+
+    /// <summary><see cref="ServerControl"/> links directly to <c>server-logs</c> instead of an inline log dropdown.</summary>
+    [Test]
+    public void ServerControlLogsCardLinksToServerLogs()
+    {
+        var previousUrl = ServerControl.LauncherUrlForTests;
+        try
+        {
+            ServerControl.LauncherUrlForTests = () => "http://127.0.0.1:18080";
+            using var handler = new System.Net.Http.HttpClient(new StubStatusHandler());
+            using var context = new BunitContext();
+            context.Services.AddSingleton(Mock.Of<IToastService>());
+            context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+
+            var page = context.Render<ServerControl>(p => p.Add(c => c.Client, handler));
+            Assert.That(page.Find("#server-control-logs-live").GetAttribute("href"), Is.EqualTo("server-logs?tab=live"));
+            Assert.That(page.Find("#server-control-logs-files").GetAttribute("href"), Is.EqualTo("server-logs?tab=files"));
+            Assert.That(page.FindAll("#server-control-logs select"), Is.Empty);
+        }
+        finally
+        {
+            ServerControl.LauncherUrlForTests = previousUrl;
+        }
+    }
+
+    private sealed class StubStatusHandler : System.Net.Http.HttpMessageHandler
+    {
+        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new System.Net.Http.StringContent(
+                    "{\"webGame\":true,\"database\":true,\"gameServer\":true,\"launcherEnabled\":true,\"isLaunching\":false,\"autoStartEnabled\":false,\"serviceInstalled\":false,\"backupTotalBytes\":0,\"backups\":[]}",
+                    System.Text.Encoding.UTF8,
+                    "application/json"),
+            });
+    }
+
+    private static BunitContext CreateBunitContext(InMemoryPersistenceContextProvider provider, GameConfiguration config, Action<PlugInManager> registerPlugIns)
+    {
+        var source = new Mock<IDataSource<GameConfiguration>>();
+        source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+        source.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => provider.CreateNewContext());
+        var manager = new PlugInManager([], NullLoggerFactory.Instance, null, null);
+        registerPlugIns(manager);
+
+        var writes = new PluginWriteOperations(
+            provider,
+            source.Object,
+            manager,
+            AdminOperationTestServices.CreateExecutor(),
+            new AdminChangeConfirmation(TimeProvider.System),
+            new AdminWriteSettings { ReadOnly = false });
+
+        var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
+        context.Services.AddSingleton<IPersistenceContextProvider>(provider);
+        context.Services.AddSingleton(source.Object);
+        context.Services.AddSingleton(writes);
+        context.Services.AddSingleton(Mock.Of<IToastService>());
+        context.Services.AddSingleton<IChangeNotificationService, ChangeNotificationService>();
+        context.Services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
+        context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+        return context;
+    }
+}

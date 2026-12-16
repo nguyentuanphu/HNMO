@@ -50,6 +50,7 @@ public class AdminRedesignTests
         "config-updates",
         "merchants/legacy",
         "licence", // the old address of Server plan (6 Dec 2026), opens /server-plan
+        "ultimate-autoplay", // the old address of Autoplay & MU Helper, opens /autoplay
     };
 
     /// <summary>Verifies every catalog route is unique and has complete EN/VI metadata.</summary>
@@ -136,8 +137,8 @@ public class AdminRedesignTests
     }
 
     /// <summary>
-    /// Every menu group has an EN and VI name, the Admin profile group is split into Brand, Money,
-    /// Team &amp; permissions and Reports, and every entry names the group it is listed in.
+    /// Every menu group has an EN and VI name, the Host Profile group is split into 5 sections,
+    /// and every entry names the group it is listed in.
     /// </summary>
     [Test]
     public void MenuGroupsAreBilingualAndProfileHasItsSections()
@@ -150,7 +151,16 @@ public class AdminRedesignTests
         }
 
         var profile = AdminNavCatalog.Groups.Single(g => g.Id == "profile");
-        Assert.That(profile.Entries.Where(e => e.SectionEn is not null).Select(e => e.SectionEn), Is.EqualTo(new[] { "Brand", "Money", "Team & permissions", "Reports" }));
+        Assert.That(
+            profile.Entries.Where(e => e.SectionEn is not null).Select(e => e.SectionEn),
+            Is.EqualTo(new[]
+            {
+                "Identity & Mail",
+                "License & Plan",
+                "Money, Top-ups & VIP",
+                "Host Control & Infrastructure",
+                "Team, Access & Support",
+            }));
         Assert.That(profile.Entries.Where(e => e.SectionEn is not null).All(e => !string.IsNullOrEmpty(e.SectionVi)), Is.True);
         Assert.That(AdminNavCatalog.FindGroupOf("team")?.Id, Is.EqualTo("profile"));
         Assert.That(AdminNavCatalog.FindGroupOf("/network-analyzer")?.Id, Is.EqualTo("system"));

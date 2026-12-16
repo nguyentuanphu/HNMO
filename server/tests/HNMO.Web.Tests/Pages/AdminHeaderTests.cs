@@ -114,15 +114,24 @@ public class AdminHeaderTests
     }
 
     /// <summary>
-    /// The profile menu lists the Admin profile &amp; money pages under Brand, Money, Team &amp; permissions and
-    /// Reports, leaves out pages the person can't open, and ends with sign out.
+    /// The profile menu lists the Host Profile pages under Identity &amp; Mail, License &amp; Plan, Money, Top-ups &amp; VIP,
+    /// Host Control &amp; Infrastructure and Team, Access &amp; Support, leaves out pages the person can't open, and ends with sign out.
     /// </summary>
     /// <returns>The async task.</returns>
     [Test]
     public async Task ProfileMenuListsTheProfilePagesTheUserMayOpenAsync()
     {
         var all = LoginDisplay.BuildSections(_ => true);
-        Assert.That(all.Select(s => s.Name), Is.EqualTo(new[] { "Brand", "Money", "Team & permissions", "Reports" }));
+        Assert.That(
+            all.Select(s => s.Name),
+            Is.EqualTo(new[]
+            {
+                "Identity & Mail",
+                "License & Plan",
+                "Money, Top-ups & VIP",
+                "Host Control & Infrastructure",
+                "Team, Access & Support",
+            }));
 
         var limited = LoginDisplay.BuildSections(e => AdminNavAccess.PolicyFor(e.Route) is null);
         Assert.That(limited.SelectMany(s => s.Entries).Select(e => e.Route), Does.Contain("account/security").And.Not.Contain("users"));

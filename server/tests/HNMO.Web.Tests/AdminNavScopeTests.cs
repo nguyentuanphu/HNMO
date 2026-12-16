@@ -43,13 +43,13 @@ public class AdminNavScopeTests
     {
         foreach (var group in AdminNavCatalog.Groups.Where(g => g.Id is "profile" or "shared" or "help"))
         {
-            foreach (var entry in group.Entries.Where(e => e.Route is not ("topup-milestones" or "coins-currencies")))
+            foreach (var entry in group.Entries.Where(e => e.Route is not ("topup-milestones" or "vip" or "coins-currencies" or "updates" or "db-log-retention")))
             {
                 Assert.That(entry.Scope, Is.EqualTo(AdminNavScope.Shared), entry.Route);
             }
         }
 
-        foreach (var route in new[] { "banned-words", "event-alerts", "topup-milestones", "guilds", "servers", "plugins", "setup" })
+        foreach (var route in new[] { "banned-words", "event-alerts", "topup-milestones", "vip", "updates", "db-log-retention", "guilds", "servers", "plugins", "setup" })
         {
             Assert.That(AdminNavCatalog.FindByRoute(route)!.Scope, Is.EqualTo(AdminNavScope.ThisSeason), route);
         }
@@ -57,7 +57,7 @@ public class AdminNavScopeTests
 
     /// <summary>
     /// The plug-in pages saved per season sit in season groups (banned words in Players, event alerts in Events &amp; rewards);
-    /// top-up milestones stays in the Money part of Admin profile &amp; money with its "This season" badge.
+    /// top-up milestones and VIP stay in Money, Top-ups &amp; VIP of Host Profile with their "This season" badge.
     /// </summary>
     [Test]
     public void PagesSavedPerSeasonSitInTheirGroups()
@@ -65,15 +65,18 @@ public class AdminNavScopeTests
         Assert.That(AdminNavCatalog.FindGroupOf("banned-words")!.Id, Is.EqualTo("players"));
         Assert.That(AdminNavCatalog.FindGroupOf("event-alerts")!.Id, Is.EqualTo("events"));
         Assert.That(AdminNavCatalog.FindGroupOf("topup-milestones")!.Id, Is.EqualTo("profile"));
+        Assert.That(AdminNavCatalog.FindGroupOf("vip")!.Id, Is.EqualTo("profile"));
         Assert.That(AdminNavCatalog.Groups.Single(g => g.Id == "shared").Entries.Select(e => e.Route), Does.Not.Contain("banned-words").And.Not.Contain("event-alerts"));
 
         var profile = AdminNavCatalog.Groups.Single(g => g.Id == "profile").Entries.ToList();
-        var money = profile.FindIndex(e => e.SectionEn == "Money");
+        var money = profile.FindIndex(e => e.SectionEn == "Money, Top-ups & VIP");
         var milestones = profile.FindIndex(e => e.Route == "topup-milestones");
+        var vip = profile.FindIndex(e => e.Route == "vip");
         var nextSection = profile.FindIndex(money + 1, e => e.SectionEn is not null);
-        Assert.That(milestones, Is.GreaterThan(money).And.LessThan(nextSection), "in the Money section");
+        Assert.That(milestones, Is.GreaterThan(money).And.LessThan(nextSection), "in the Money, Top-ups & VIP section");
+        Assert.That(vip, Is.GreaterThan(money).And.LessThan(nextSection), "in the Money, Top-ups & VIP section");
 
-        foreach (var route in new[] { "banned-words", "event-alerts", "topup-milestones" })
+        foreach (var route in new[] { "banned-words", "event-alerts", "topup-milestones", "vip" })
         {
             var entry = AdminNavCatalog.FindByRoute(route)!;
             Assert.That(entry.Scope, Is.EqualTo(AdminNavScope.ThisSeason), route);

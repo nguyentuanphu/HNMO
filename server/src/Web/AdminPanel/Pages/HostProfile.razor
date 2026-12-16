@@ -43,6 +43,39 @@ else
                         <input id="profile-logo" class="form-control" maxlength="500" @bind="brand.LogoUrl" @bind:event="oninput" />
                     </div>
 
+                    <details id="profile-brand-colors" class="border rounded p-2 mb-3">
+                        <summary class="fw-semibold">@L("Community links & custom website colors", "Liên kết cộng đồng & màu sắc tùy chỉnh")</summary>
+                        <div class="row g-2 mt-1">
+                            <div class="col-md-6">
+                                <label class="form-label" for="profile-zalo">@L("Zalo invitation link", "Liên kết Zalo")</label>
+                                <input id="profile-zalo" class="form-control form-control-sm" type="url" maxlength="200" placeholder="https://" @bind="brand.ZaloLink" @bind:event="oninput" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="profile-facebook">@L("Facebook page link", "Liên kết Facebook")</label>
+                                <input id="profile-facebook" class="form-control form-control-sm" type="url" maxlength="200" placeholder="https://" @bind="brand.FacebookLink" @bind:event="oninput" />
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label class="form-label" for="profile-color-accent">@L("Accent color", "Màu nhấn")</label>
+                                <input id="profile-color-accent" class="form-control form-control-sm font-monospace" maxlength="7" placeholder="#C89B3C" @bind="brand.AccentColor" @bind:event="oninput" />
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label class="form-label" for="profile-color-bg">@L("Background color", "Màu nền")</label>
+                                <input id="profile-color-bg" class="form-control form-control-sm font-monospace" maxlength="7" placeholder="#121216" @bind="brand.BackgroundColor" @bind:event="oninput" />
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label class="form-label" for="profile-color-panel">@L("Panel color", "Màu khung")</label>
+                                <input id="profile-color-panel" class="form-control form-control-sm font-monospace" maxlength="7" placeholder="#1B1B22" @bind="brand.PanelColor" @bind:event="oninput" />
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label class="form-label" for="profile-color-text">@L("Text color", "Màu chữ")</label>
+                                <input id="profile-color-text" class="form-control form-control-sm font-monospace" maxlength="7" placeholder="#999999" @bind="brand.TextColor" @bind:event="oninput" />
+                            </div>
+                            <div class="col-12">
+                                <small class="text-muted">@L("Leave colors blank to use the selected Website appearance theme defaults. Hex format: #RRGGBB.", "Để trống màu sắc để dùng mặc định theo Giao diện website. Định dạng hex: #RRGGBB.")</small>
+                            </div>
+                        </div>
+                    </details>
+
                     @if (this._errors.Count > 0)
                     {
                         <ul class="text-danger" id="profile-errors">
@@ -54,7 +87,8 @@ else
                     }
 
                     <button type="button" class="btn btn-primary" id="profile-save" title="@L("Saves the public profile; the website shows it within a minute", "Lưu hồ sơ công khai; website hiện trong vòng một phút")" disabled="@this._saving" @onclick="this.SaveAsync">@L("Save", "Lưu")</button>
-                    <span class="small text-muted ms-2">@L("Colors and the other links are under Plug-ins, Game name.", "Màu sắc và các liên kết khác ở Plug-in, Tên game.")</span>
+                    <a class="btn btn-sm btn-outline-secondary ms-2" href="website-appearance">@L("Choose website theme", "Chọn giao diện website")</a>
+                    <a class="btn btn-sm btn-outline-secondary ms-1" href="email-settings">@L("Email (SMTP)", "Cài đặt Email (SMTP)")</a>
                 }
                 else
                 {

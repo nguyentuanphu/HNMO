@@ -2,8 +2,8 @@
 @using HNMO.Web.AdminPanel.Properties
 @using HNMO.Web.AdminPanel.Services
 
-@* The admin profile menu at the top right (#506 Phase 2): the pages of the "Admin profile & money" group
-   (brand, money, team & permissions, reports) that this person may open (i128), then sign out. *@
+@* The admin profile menu at the top right (#506 Phase 2): the pages of the "Host Profile" group
+   that this person may open (i128), then sign out. *@
 <AuthorizeView>
     <Authorized>
         @if (context.User.Identity?.IsAuthenticated is true)
@@ -11,7 +11,7 @@
             <div class="hn-profile@(this._open ? " is-open" : string.Empty)" id="profile-menu">
                 <button type="button" class="btn btn-sm btn-outline-secondary hn-profile__button" id="profile-menu-button"
                         aria-haspopup="true" aria-expanded="@(this._open ? "true" : "false")" aria-controls="profile-menu-items"
-                        title="@L("Admin profile, money, team and sign out", "Hồ sơ quản trị, tiền, đội ngũ và đăng xuất")"
+                        title="@L("Host profile, money, infrastructure, team and sign out", "Hồ sơ Host, tiền tệ, hạ tầng, đội ngũ và đăng xuất")"
                         @onclick="this.ToggleMenu">
                     <span class="oi oi-person" aria-hidden="true"></span>
                     <span class="hn-profile__name">@context.User.Identity.Name</span>

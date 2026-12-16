@@ -227,77 +227,11 @@ else
     </div>
 }
 
-    <div class="card mb-3" id="license-card">
+    <div class="card mb-3" id="host-settings-license-link">
         <div class="card-header fw-bold">@Resources.HostSettingsLicenseSection</div>
-        <div class="card-body row g-3">
-            @if (this._licenseStatus is { } license)
-            {
-                <div class="col-12" id="license-status">
-                    @if (license.IsValid)
-                    {
-                        <div class="alert alert-success mb-2" role="status">
-                            @L($"Current plan: Paid ({license.Licensee}): up to {license.MaximumPlayers} players at once", $"Gói hiện tại: Trả phí ({license.Licensee}): tối đa {license.MaximumPlayers} người chơi cùng lúc")@(license.Expires is { } until ? L($", plan ends on {until:yyyy-MM-dd}.", $", gói kết thúc ngày {until:yyyy-MM-dd}.") : ".")
-                        </div>
-                    }
-                    else
-                    {
-                        <div class="alert alert-secondary mb-2" role="status">
-                            @L($"Current plan: Free: up to {license.MaximumPlayers} players at once.", $"Gói hiện tại: Miễn phí: tối đa {license.MaximumPlayers} người chơi cùng lúc.")
-                            @if (license.Exists)
-                            {
-                                var (problemEn, problemVi) = HNMO.Web.AdminPanel.Services.ServerPlanText.Problem(license, freeLimitsNow: false);
-                                <small class="text-muted">(@L(problemEn, problemVi))</small>
-                            }
-                        </div>
-                    }
-                    <div class="d-flex flex-wrap gap-2 align-items-center">
-                        <span>@L("This computer's id (the HNMO developer needs it for a plan tied to this computer):", "Mã máy này (nhà phát triển HNMO cần mã này cho gói gắn với máy này):")</span>
-                        <code id="machine-id">@license.MachineId</code>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" id="copy-machine-id" title="@L("Copies this computer's id", "Chép mã máy này")" @onclick="this.CopyMachineIdAsync">@(this._copied ? L("Copied", "Đã copy") : L("Copy", "Copy"))</button>
-                    </div>
-                </div>
-            }
-            <div class="col-md-6">
-                <label class="form-label" for="license-upload">@L("Upload a plan file (.hnmo)", "Tải tệp gói lên (.hnmo)")</label>
-                <Microsoft.AspNetCore.Components.Forms.InputFile id="license-upload" class="form-control" accept=".hnmo" OnChange="this.OnLicenseUploadAsync" />
-            </div>
-            <div class="col-md-6">
-                <label class="form-label" for="license-text">@L("…or paste its content", "…hoặc dán nội dung file")</label>
-                <textarea id="license-text" class="form-control" rows="2" @bind="this._licenseText" placeholder='{"payload": "...", "signature": "..."}'></textarea>
-                <button type="button" class="btn btn-sm btn-primary mt-2" id="license-paste-save" title="@L("Checks the pasted plan file and uses it at once if it is good", "Kiểm tra tệp gói vừa dán và dùng ngay nếu hợp lệ")" @onclick="this.SaveLicenseTextAsync">@L("Check and use this plan", "Kiểm tra và dùng gói này")</button>
-            </div>
-            <div class="col-12">
-                <small class="text-muted">@L("A plan file is checked before it is saved; a good one is used at once (no restart). It is kept in the HNMO folder, so the server works offline.", "Tệp gói được kiểm tra trước khi lưu; tệp đúng được dùng ngay (không cần khởi động lại). Tệp được giữ trong thư mục HNMO, nên server vẫn chạy offline.")</small>
-            </div>
-            <div class="col-12">
-                <details id="license-request" class="border rounded p-2">
-                    <summary class="fw-semibold">@L("Ask the HNMO developer for a plan", "Xin gói từ nhà phát triển HNMO")</summary>
-                    @if (this._hubState.Request is { } request)
-                    {
-                        <div class="d-flex flex-wrap gap-2 align-items-center mt-2" id="license-request-status">
-                            <span>@L($"Last request: {HNMO.Interfaces.HostSettings.ConvertFromUtc(request.SentUtc):yyyy-MM-dd HH:mm}, {request.Status}.", $"Yêu cầu gần nhất: {HNMO.Interfaces.HostSettings.ConvertFromUtc(request.SentUtc):yyyy-MM-dd HH:mm}, {request.Status}.")</span>
-                            @if (request.Status == "open")
-                            {
-                                <button type="button" id="license-request-check" class="btn btn-sm btn-outline-secondary" disabled="@this._requestSending" @onclick="this.CheckRequestAsync">@L("Check now", "Kiểm tra ngay")</button>
-                            }
-                        </div>
-                    }
-                    <div class="row g-2 mt-1">
-                        <div class="col-md-4"><input id="license-request-name" class="form-control" placeholder="@L("Your name or server name", "Tên bạn hoặc tên server")" @bind="this._requestName" /></div>
-                        <div class="col-md-4"><input id="license-request-contact" class="form-control" placeholder="@L("How to reach you (Zalo, Facebook, e-mail)", "Cách liên lạc (Zalo, Facebook, email)")" @bind="this._requestContact" /></div>
-                        <div class="col-md-4"><input id="license-request-players" type="number" min="1" class="form-control" placeholder="@L("Players at once", "Số người chơi cùng lúc")" @bind="this._requestPlayers" /></div>
-                        <div class="col-12"><textarea id="license-request-message" class="form-control" rows="2" placeholder="@L("A note (optional)", "Ghi chú (không bắt buộc)")" @bind="this._requestMessage"></textarea></div>
-                        <div class="col-12 d-flex gap-2 align-items-center">
-                            <button type="button" id="license-request-send" title="@L("Sends the plan request to the HNMO developer", "Gửi yêu cầu gói tới nhà phát triển HNMO")" class="btn btn-sm btn-outline-primary" disabled="@this._requestSending" @onclick="this.RequestLicenseAsync">@L("Send the request", "Gửi yêu cầu")</button>
-                            <small class="text-muted">@L("It carries this computer's id and the HNMO version. The plan the developer issues comes here by itself (checked every hour).", "Yêu cầu gửi kèm mã máy này và phiên bản HNMO. Gói nhà phát triển cấp sẽ tự về đây (kiểm tra mỗi giờ).")</small>
-                        </div>
-                    </div>
-                </details>
-            </div>
-            <div class="col-md-6">
-                <label class="form-label" for="license-path" title="@L("Where the plan file is kept", "Nơi giữ tệp gói")">@L("Plan file path (advanced)", "Đường dẫn tệp gói (nâng cao)")</label>
-                <input id="license-path" type="text" class="form-control" @bind="this._settings.LicenseFilePath" />
-            </div>
+        <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span class="text-muted">@L("Plan status, machine ID, offline .hnmo upload/paste, and developer plan requests are consolidated on the Server plan page.", "Trạng thái gói, mã máy, tải/dán tệp .hnmo và yêu cầu gói đã được gộp về trang Gói máy chủ.")</span>
+            <a class="btn btn-sm btn-outline-primary" id="host-settings-open-server-plan" href="server-plan">@L("Open Server plan", "Mở Gói máy chủ")</a>
         </div>
     </div>
 
