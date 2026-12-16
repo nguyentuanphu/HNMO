@@ -33,9 +33,9 @@ internal sealed class AdvertisedAddressRefreshService : IHostedService, IDisposa
     /// <inheritdoc />
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        if (this._resolver is ConfigurableIpResolver configurable
-            && AdvertisedAddressRefresher.ParseInterval(Environment.GetEnvironmentVariable(AdvertisedAddressRefresher.IntervalVariable)) is { } interval)
+        if (this._resolver is ConfigurableIpResolver { IsRefreshable: true } configurable)
         {
+            var interval = AdvertisedAddressRefresher.ParseInterval(Environment.GetEnvironmentVariable(AdvertisedAddressRefresher.IntervalVariable));
             this._refresher = new AdvertisedAddressRefresher(configurable, interval, this._loggerFactory.CreateLogger<AdvertisedAddressRefresher>());
             this._refresher.Start();
         }

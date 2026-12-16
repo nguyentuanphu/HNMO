@@ -32,6 +32,7 @@ public class ConfigurableIpResolver : IIpAddressResolver
     private readonly bool _allowRuntimeReconfiguration;
     private readonly Func<IpResolverType, string?, IIpAddressResolver>? _resolverFactory;
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
+    private readonly object _initialTaskLock = new();
 
     private IpResolverType _resolverType;
     private string? _parameter;
@@ -39,6 +40,7 @@ public class ConfigurableIpResolver : IIpAddressResolver
     private IPAddress? _lastGoodAddress;
     private IPAddress? _fallbackInUse;
     private bool _lookupFailing;
+    private Task<IPAddress?>? _initialLookupTask;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ConfigurableIpResolver"/> class.
@@ -85,21 +87,27 @@ public class ConfigurableIpResolver : IIpAddressResolver
     public event EventHandler<AdvertisedAddressChangedEventArgs>? AddressChanged;
 
     /// <summary>
-    /// Gets a value indicating whether the address is looked up (a public IP service, a host name, this computer's
-    /// name), so that it can change while the server runs. A fixed IP and the loopback address never change.
-    /// </summary>
-    public bool IsRefreshable => this.GetEffectiveResolver() is not CustomIpResolver;
-
-    /// <summary>
     /// Gets the address which is advertised while no lookup has worked yet: 127.127.127.127, the address of
     /// <c>-resolveIP:loopback</c>. Being one of this computer's own, every client is told the address it used.
     /// </summary>
     public static IPAddress FallbackAddress => LoopbackIpResolver.LoopbackAddress;
 
     /// <summary>
+    /// Gets a value indicating whether the address is looked up (a public IP service, a host name, this computer's
+    /// name), so that it can change while the server runs. A fixed IP and the loopback address never change.
+    /// </summary>
+    public bool IsRefreshable => this.GetEffectiveResolver() is not CustomIpResolver;
+
+    /// <summary>
     /// Gets or sets how long a lookup may take before it counts as failed. Default 15 seconds.
     /// </summary>
     public TimeSpan LookupTimeout { get; set; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// Gets or sets the maximum synchronous/startup wait before <see cref="ResolveInitialNonBlockingAsync"/>
+    /// seeds <see cref="FallbackAddress"/> and lets the lookup finish in the background. Defaults to 250ms.
+    /// </summary>
+    public TimeSpan InitialLookupWaitBudget { get; set; } = TimeSpan.FromMilliseconds(250);
 
     /// <summary>
     /// Gets the last address which was found, if any.
@@ -115,6 +123,16 @@ public class ConfigurableIpResolver : IIpAddressResolver
     public async ValueTask<IPAddress> ResolveIPv4Async()
     {
         var resolver = this.GetEffectiveResolver();
+        if (resolver is CustomIpResolver)
+        {
+            return await resolver.ResolveIPv4Async().ConfigureAwait(false);
+        }
+
+        if (this._lastGoodAddress is { } cached && ReferenceEquals(resolver, this._effectiveResolver))
+        {
+            return cached;
+        }
+
         if (this._fallbackInUse is { } fallbackInUse && ReferenceEquals(resolver, this._effectiveResolver))
         {
             // The first lookup failed: the refresh timer looks it up again, so that every server (and every chat
@@ -122,26 +140,148 @@ public class ConfigurableIpResolver : IIpAddressResolver
             return fallbackInUse;
         }
 
+        await this._refreshLock.WaitAsync().ConfigureAwait(false);
         try
         {
-            var address = await this.LookUpAsync(resolver, fresh: false, CancellationToken.None).ConfigureAwait(false);
-            this.Remember(resolver, address);
-            return address;
-        }
-        catch (Exception ex) when (ReferenceEquals(resolver, this._effectiveResolver))
-        {
-            // Nobody cancels this lookup, so a cancellation is a timeout (HttpClient reports its timeout as one).
-            if (this._lastGoodAddress is { } last)
+            resolver = this.GetEffectiveResolver();
+            if (resolver is CustomIpResolver)
             {
-                this.ReportLookupFailure(ex, last);
-                return last;
+                return await resolver.ResolveIPv4Async().ConfigureAwait(false);
             }
 
-            var fallback = FallbackAddress;
-            this._fallbackInUse = fallback;
-            this._lookupFailing = true;
-            this._logger.LogWarning(ex, "The advertised address could not be looked up at start; {Fallback} is used meanwhile (every client is told the address it reached this computer on), and it is looked up again on the refresh timer.", fallback);
-            return fallback;
+            if (this._lastGoodAddress is { } resolvedAfterWait && ReferenceEquals(resolver, this._effectiveResolver))
+            {
+                return resolvedAfterWait;
+            }
+
+            if (this._fallbackInUse is { } fallbackAfterWait && ReferenceEquals(resolver, this._effectiveResolver))
+            {
+                return fallbackAfterWait;
+            }
+
+            try
+            {
+                var address = await this.LookUpAsync(resolver, fresh: false, CancellationToken.None).ConfigureAwait(false);
+                this.Remember(resolver, address);
+                return address;
+            }
+            catch (Exception ex) when (ReferenceEquals(resolver, this._effectiveResolver))
+            {
+                // Nobody cancels this lookup, so a cancellation is a timeout (HttpClient reports its timeout as one).
+                if (this._lastGoodAddress is { } last)
+                {
+                    this.ReportLookupFailure(ex, last);
+                    return last;
+                }
+
+                var fallback = FallbackAddress;
+                this._fallbackInUse = fallback;
+                this._lookupFailing = true;
+                this._logger.LogWarning(ex, "The advertised address could not be looked up at start; {Fallback} is used meanwhile (every client is told the address it reached this computer on), and it is looked up again on the refresh timer.", fallback);
+                return fallback;
+            }
+        }
+        finally
+        {
+            this._refreshLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Returns the advertised address without letting an unresponsive external lookup stall server startup.
+    /// Fast/synchronous resolvers finish inline within <see cref="InitialLookupWaitBudget"/>; slower lookups
+    /// immediately return <see cref="FallbackAddress"/> and raise <see cref="AddressChanged"/> once resolved.
+    /// </summary>
+    /// <returns>The resolved address or <see cref="FallbackAddress"/>.</returns>
+    public async ValueTask<IPAddress> ResolveInitialNonBlockingAsync()
+    {
+        var resolver = this.GetEffectiveResolver();
+        if (resolver is CustomIpResolver)
+        {
+            return await resolver.ResolveIPv4Async().ConfigureAwait(false);
+        }
+
+        if (this._lastGoodAddress is { } cached && ReferenceEquals(resolver, this._effectiveResolver))
+        {
+            return cached;
+        }
+
+        if (this._fallbackInUse is { } activeFallback && ReferenceEquals(resolver, this._effectiveResolver))
+        {
+            return activeFallback;
+        }
+
+        Task<IPAddress?> sharedTask;
+        lock (this._initialTaskLock)
+        {
+            if (this._initialLookupTask is null || this._initialLookupTask.IsCompleted)
+            {
+                this._initialLookupTask = this.RunInitialLookupLockedAsync();
+            }
+
+            sharedTask = this._initialLookupTask;
+        }
+
+        if (!sharedTask.IsCompleted && this.InitialLookupWaitBudget > TimeSpan.Zero)
+        {
+            await Task.WhenAny(sharedTask, Task.Delay(this.InitialLookupWaitBudget)).ConfigureAwait(false);
+        }
+
+        if (sharedTask.IsCompletedSuccessfully
+            && ReferenceEquals(resolver, this._effectiveResolver)
+            && await sharedTask.ConfigureAwait(false) is { } resolved)
+        {
+            return resolved;
+        }
+
+        if (this._lastGoodAddress is { } concurrentGood && ReferenceEquals(resolver, this._effectiveResolver))
+        {
+            return concurrentGood;
+        }
+
+        lock (this._initialTaskLock)
+        {
+            if (this._lastGoodAddress is { } lockedGood && ReferenceEquals(resolver, this._effectiveResolver))
+            {
+                return lockedGood;
+            }
+
+            this._fallbackInUse ??= FallbackAddress;
+            return this._fallbackInUse;
+        }
+    }
+
+    /// <summary>
+    /// Legacy alias seeding fallback immediately without wait budget and queueing background resolution.
+    /// </summary>
+    /// <returns>The immediate address to bind and advertise right now.</returns>
+    public IPAddress ResolveImmediateAndQueueRefresh()
+    {
+        var resolver = this.GetEffectiveResolver();
+        if (resolver is CustomIpResolver customResolver)
+        {
+            return customResolver.ResolvedAddress;
+        }
+
+        if (this._lastGoodAddress is { } cached && ReferenceEquals(resolver, this._effectiveResolver))
+        {
+            return cached;
+        }
+
+        if (this._fallbackInUse is { } activeFallback && ReferenceEquals(resolver, this._effectiveResolver))
+        {
+            return activeFallback;
+        }
+
+        lock (this._initialTaskLock)
+        {
+            this._fallbackInUse ??= FallbackAddress;
+            if (this._initialLookupTask is null || this._initialLookupTask.IsCompleted)
+            {
+                this._initialLookupTask = this.RunInitialLookupLockedAsync();
+            }
+
+            return this._lastGoodAddress ?? this._fallbackInUse;
         }
     }
 
@@ -216,10 +356,73 @@ public class ConfigurableIpResolver : IIpAddressResolver
     private async Task<IPAddress> LookUpAsync(IIpAddressResolver resolver, bool fresh, CancellationToken cancellationToken)
     {
         var lookup = fresh && resolver is PublicIpResolver publicResolver
-            ? publicResolver.ResolveFreshIPv4Async()
+            ? publicResolver.ResolveFreshIPv4Async(cancellationToken)
             : resolver.ResolveIPv4Async();
         var timeout = this.LookupTimeout > TimeSpan.Zero ? this.LookupTimeout : Timeout.InfiniteTimeSpan;
         return await lookup.AsTask().WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<IPAddress?> RunInitialLookupLockedAsync()
+    {
+        var resolver = this.GetEffectiveResolver();
+        await this._refreshLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            resolver = this.GetEffectiveResolver();
+            if (resolver is CustomIpResolver)
+            {
+                return await resolver.ResolveIPv4Async().ConfigureAwait(false);
+            }
+
+            if (this._lastGoodAddress is { } cached && ReferenceEquals(resolver, this._effectiveResolver))
+            {
+                return cached;
+            }
+
+            try
+            {
+                var address = await this.LookUpAsync(resolver, fresh: false, CancellationToken.None).ConfigureAwait(false);
+                if (!ReferenceEquals(resolver, this._effectiveResolver))
+                {
+                    return null;
+                }
+
+                IPAddress? previous;
+                lock (this._initialTaskLock)
+                {
+                    previous = this._lastGoodAddress ?? this._fallbackInUse;
+                    this.Remember(resolver, address);
+                }
+
+                if (previous is not null && !previous.Equals(address))
+                {
+                    this._logger.LogInformation("The advertised address changed from {OldAddress} to {NewAddress}; the servers are registered again with the new one.", previous, address);
+                    this.AddressChanged?.Invoke(this, new AdvertisedAddressChangedEventArgs(previous, address));
+                }
+
+                return address;
+            }
+            catch (Exception ex) when (ReferenceEquals(resolver, this._effectiveResolver))
+            {
+                lock (this._initialTaskLock)
+                {
+                    if (this._lastGoodAddress is { } last)
+                    {
+                        this.ReportLookupFailure(ex, last);
+                        return last;
+                    }
+
+                    var fallback = FallbackAddress;
+                    this._fallbackInUse = fallback;
+                    this.ReportLookupFailure(ex, fallback);
+                    return fallback;
+                }
+            }
+        }
+        finally
+        {
+            this._refreshLock.Release();
+        }
     }
 
     private void Remember(IIpAddressResolver resolver, IPAddress address)
@@ -266,12 +469,16 @@ public class ConfigurableIpResolver : IIpAddressResolver
             throw new ArgumentException("When using a custom resolver type, a parameter with an IP or host name is required.", nameof(parameter));
         }
 
-        this._effectiveResolver = null;
-        this._lastGoodAddress = null;
-        this._fallbackInUse = null;
-        this._lookupFailing = false;
-        this._resolverType = resolverType;
-        this._parameter = parameter;
+        lock (this._initialTaskLock)
+        {
+            this._effectiveResolver = null;
+            this._lastGoodAddress = null;
+            this._fallbackInUse = null;
+            this._lookupFailing = false;
+            this._initialLookupTask = null;
+            this._resolverType = resolverType;
+            this._parameter = parameter;
+        }
 
         if (raiseEvent)
         {

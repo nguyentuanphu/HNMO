@@ -4,9 +4,8 @@
 
 namespace HNMO.Integrity;
 
-using System.Text;
-using System.Text.Json;
 using HNMO.Interfaces;
+using HNMO.Security.Core;
 
 /// <summary>
 /// The player limit of an HNMO folder. Without a license, <see cref="DefaultMaximumPlayers"/> players may be
@@ -20,16 +19,16 @@ using HNMO.Interfaces;
 /// A licence may add <c>"folders": 1..50</c> (signed like the rest; 1 when missing): how many HNMO folders may run at once
 /// on its computer while the HNMO developer's hub has the folder limit switched on.
 /// </remarks>
-public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Licensee, DateOnly? Expires, string Message, IReadOnlyList<string>? Seasons = null, int Folders = PlayerLicense.DefaultFolders)
+public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Licensee, DateOnly? Expires, string Message, IReadOnlyList<string>? Seasons = null, int Folders = PlayerLicense.DefaultFolders, IReadOnlyList<string>? Features = null)
 {
     /// <summary>The HNMO folders a licence lets run at once on its computer when it names none (older licences).</summary>
-    public const int DefaultFolders = 1;
+    public const int DefaultFolders = SecurityLicenseParser.DefaultFolders;
 
     /// <summary>The most HNMO folders a licence may let run at once on its computer.</summary>
-    public const int MaximumFolders = 50;
+    public const int MaximumFolders = SecurityLicenseParser.MaximumFolders;
 
     /// <summary>The players in the game at once without a license.</summary>
-    public const int DefaultMaximumPlayers = 10;
+    public const int DefaultMaximumPlayers = SecurityLicenseParser.DefaultMaximumPlayers;
 
     /// <summary>The license file's name, next to the start files of the folder (or in the server folder).</summary>
     public const string FileName = "license.hnmo";
@@ -66,6 +65,7 @@ public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Lic
     /// <param name="today">Today's date.</param>
     /// <returns>The license, or the default limit with the reason.</returns>
     /// <param name="legacyMachineId">The id earlier versions used for this computer, also accepted (<see cref="LegacyMachineId"/>).</param>
+    /// <param name="season">The season of this program (<see cref="HnmoSeasonInstance.Current"/> when null).</param>
     public static PlayerLicense CheckWithEmbeddedKeys(byte[]? fileBytes, string machineId, DateOnly today, string? legacyMachineId = null, string? season = null)
     {
         var buildKey = IntegrityVerifier.LoadEmbeddedPublicKeyPem();
@@ -95,7 +95,7 @@ public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Lic
     }
 
     /// <summary>
-    /// Reads and checks a license file.
+    /// Reads and checks a license file via <see cref="HNMO.Security.Core"/> and <c>HNMO.Security.Native</c> (when loaded).
     /// </summary>
     /// <param name="fileBytes">The file's content; <c>null</c> when there is none.</param>
     /// <param name="publicKeyPem">The public key (PEM).</param>
@@ -107,71 +107,29 @@ public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Lic
     /// names its seasons covers only those; one that names none covers all (older licences).</param>
     public static PlayerLicense Check(byte[]? fileBytes, byte[] publicKeyPem, string machineId, DateOnly today, string? legacyMachineId = null, string? season = null)
     {
-        if (fileBytes is null)
+        var resolvedSeason = HnmoSeasonInstance.Parse(season ?? HnmoSeasonInstance.Current);
+
+        // If native binary is loaded, run C-ABI license gate first; if signature/constraint fails natively, clamp immediately.
+        if (IntegrityVerifier.IsNativeSecurityLoaded && fileBytes is not null)
         {
-            return Default($"No license: up to {DefaultMaximumPlayers} players at once.");
+            var nativeCheck = IntegrityVerifier.GetSecurityBridge().ValidateLicense(fileBytes, publicKeyPem, machineId, today, legacyMachineId, resolvedSeason);
+            if (!nativeCheck.IsValid)
+            {
+                // Run managed parser cleanly to produce the exact contextual diagnostic message matching native status.
+                var detailedError = SecurityLicenseParser.Verify(fileBytes, publicKeyPem, machineId, today, legacyMachineId, resolvedSeason);
+                return new PlayerLicense(false, DefaultMaximumPlayers, detailedError.Licensee, detailedError.Expires, detailedError.Message, detailedError.Seasons);
+            }
         }
 
-        try
-        {
-            using var file = JsonDocument.Parse(fileBytes);
-            var payload = Convert.FromBase64String(file.RootElement.GetProperty("payload").GetString() ?? string.Empty);
-            var signature = Convert.FromBase64String(file.RootElement.GetProperty("signature").GetString() ?? string.Empty);
-            if (!IntegrityVerifier.VerifySignature(payload, signature, publicKeyPem))
-            {
-                return Default($"The license's signature is not valid: up to {DefaultMaximumPlayers} players at once.");
-            }
-
-            using var license = JsonDocument.Parse(payload);
-            var root = license.RootElement;
-            var maximum = root.GetProperty("maxPlayers").GetInt32();
-            var licensee = root.TryGetProperty("licensee", out var name) ? name.GetString() : null;
-            DateOnly? expires = root.TryGetProperty("expires", out var date) && date.ValueKind == JsonValueKind.String
-                ? DateOnly.ParseExact(date.GetString()!, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
-                : null;
-            var machine = root.TryGetProperty("machine", out var bound) && bound.ValueKind == JsonValueKind.String ? bound.GetString() : null;
-            if (maximum < 1)
-            {
-                return Default("The license allows no players; ignored.");
-            }
-
-            if (expires is { } end && today > end)
-            {
-                return Default($"The license of {licensee} expired on {end:yyyy-MM-dd}: up to {DefaultMaximumPlayers} players at once.");
-            }
-
-            if (!string.IsNullOrEmpty(machine)
-                && !string.Equals(machine, machineId, StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(machine, legacyMachineId, StringComparison.OrdinalIgnoreCase))
-            {
-                return Default($"The license of {licensee} is for another computer (this one is {machineId}): up to {DefaultMaximumPlayers} players at once.");
-            }
-
-            List<string>? seasons = null;
-            if (root.TryGetProperty("seasons", out var list) && list.ValueKind == JsonValueKind.Array)
-            {
-                seasons = list.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => HnmoSeasonInstance.Parse(e.GetString())).Distinct().ToList();
-                var current = HnmoSeasonInstance.Parse(season ?? HnmoSeasonInstance.Current);
-                if (!seasons.Contains(current))
-                {
-                    return Default($"The license of {licensee} doesn't include this season ({current}): up to {DefaultMaximumPlayers} players at once.") with { Seasons = seasons };
-                }
-            }
-
-            var until = expires is { } last ? $" until {last:yyyy-MM-dd}" : string.Empty;
-            return new PlayerLicense(true, maximum, licensee, expires, $"Licensed to {licensee}: up to {maximum} players at once{until}.", seasons, FoldersOf(root));
-        }
-        catch (Exception error) when (error is JsonException or FormatException or KeyNotFoundException or InvalidOperationException)
-        {
-            return Default($"The license file can't be read: up to {DefaultMaximumPlayers} players at once.");
-        }
+        var parsed = SecurityLicenseParser.Verify(fileBytes, publicKeyPem, machineId, today, legacyMachineId, resolvedSeason);
+        return new PlayerLicense(
+            parsed.IsValid,
+            parsed.MaximumPlayers,
+            parsed.Licensee,
+            parsed.Expires,
+            parsed.Message,
+            parsed.Seasons,
+            parsed.Folders,
+            parsed.Features);
     }
-
-    /// <summary>The folders a licence's payload allows: its <c>folders</c> within 1..50, or 1 when it names none.</summary>
-    /// <param name="payload">The licence JSON.</param>
-    /// <returns>The folders.</returns>
-    private static int FoldersOf(JsonElement payload)
-        => payload.TryGetProperty("folders", out var folders) && folders.ValueKind == JsonValueKind.Number && folders.TryGetInt32(out var count)
-            ? Math.Clamp(count, DefaultFolders, MaximumFolders)
-            : DefaultFolders;
 }

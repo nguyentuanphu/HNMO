@@ -1,0 +1,94 @@
+// <copyright file="StartupIntegrityGate.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Startup;
+
+using HNMO.Integrity;
+
+/// <summary>
+/// Evaluates build integrity and stamp validation at startup according to <c>Integrity:OnMismatch</c>.
+/// Fails closed on tampered signatures, invalid manifests, invalid build stamps, and mismatched files
+/// unless <c>Integrity:OnMismatch</c> explicitly opts out with <c>warn</c>.
+/// </summary>
+internal static class StartupIntegrityGate
+{
+    /// <summary>Parses <c>Integrity:OnMismatch</c> (<c>warn</c> permits file mismatches with warning; anything else refuses).</summary>
+    /// <param name="configuredValue">Raw configuration value.</param>
+    /// <returns><c>true</c> only when explicitly set to <c>warn</c>.</returns>
+    public static bool ParseAllowOnMismatch(string? configuredValue)
+        => string.Equals(configuredValue?.Trim(), "warn", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Parses <c>Integrity:RequireSigned</c> / <c>HNMO_REQUIRE_SIGNED</c>.</summary>
+    /// <param name="configuredValue">Config string.</param>
+    /// <param name="envValue">Environment variable override.</param>
+    /// <returns><c>true</c> if unsigned builds must also be refused.</returns>
+    public static bool ParseRequireSigned(string? configuredValue, string? envValue = null)
+        => IsTruthy(configuredValue) || IsTruthy(envValue);
+
+    /// <summary>Evaluates whether server startup may proceed for the given integrity result and settings.</summary>
+    /// <param name="result">Build integrity verification result.</param>
+    /// <param name="onMismatchConfig">Configured <c>Integrity:OnMismatch</c> value (<c>refuse</c> vs <c>warn</c>).</param>
+    /// <param name="requireSigned">Whether <see cref="IntegrityStatus.Unsigned"/> is also refused.</param>
+    /// <param name="buildStampValid">Whether compiled-in <see cref="HnmoBuildStamp"/> validated cleanly.</param>
+    /// <returns>Gate decision containing refusal status, telemetry integrity string, and refusal reason.</returns>
+    public static StartupIntegrityDecision Evaluate(
+        IntegrityResult result,
+        string? onMismatchConfig,
+        bool requireSigned = false,
+        bool buildStampValid = true)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        if (!buildStampValid)
+        {
+            return new StartupIntegrityDecision(
+                Allowed: false,
+                TelemetryStatus: "modified",
+                RefusalReason: "HNMO integrity: build stamp validation failed; refusing startup.");
+        }
+
+        if (result.Status == IntegrityStatus.Unsigned)
+        {
+            if (requireSigned)
+            {
+                return new StartupIntegrityDecision(
+                    Allowed: false,
+                    TelemetryStatus: "unsigned",
+                    RefusalReason: "HNMO integrity: signed manifest required (Integrity:RequireSigned=true); refusing unsigned build startup.");
+            }
+
+            return new StartupIntegrityDecision(
+                Allowed: true,
+                TelemetryStatus: "unsigned",
+                RefusalReason: null);
+        }
+
+        var allowOnMismatch = ParseAllowOnMismatch(onMismatchConfig);
+        if (result.ShouldRefuseStartup(allowOnMismatch))
+        {
+            var mismatchDetail = result.MismatchedFiles.Count > 0
+                ? $" Files: {string.Join(", ", result.MismatchedFiles)}"
+                : string.Empty;
+            return new StartupIntegrityDecision(
+                Allowed: false,
+                TelemetryStatus: "modified",
+                RefusalReason: $"{result.Message}{mismatchDetail} Set Integrity:OnMismatch=warn only if you intentionally modified signed files.");
+        }
+
+        var telemetry = result.Status == IntegrityStatus.Ok ? "ok" : "modified";
+        return new StartupIntegrityDecision(
+            Allowed: true,
+            TelemetryStatus: telemetry,
+            RefusalReason: null);
+    }
+
+    private static bool IsTruthy(string? value)
+        => value?.Trim().ToLowerInvariant() is "1" or "true" or "yes";
+
+    /// <summary>Outcome of evaluating <see cref="StartupIntegrityGate"/>.</summary>
+    /// <param name="Allowed">Whether startup may continue.</param>
+    /// <param name="TelemetryStatus">Status reported to <see cref="HNMO.GameLogic.DeveloperHub.Integrity"/>.</param>
+    /// <param name="RefusalReason">Non-null refusal message when <paramref name="Allowed"/> is <c>false</c>.</param>
+    internal sealed record StartupIntegrityDecision(bool Allowed, string TelemetryStatus, string? RefusalReason);
+}

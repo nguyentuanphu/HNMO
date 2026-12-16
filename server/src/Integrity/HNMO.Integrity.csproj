@@ -18,8 +18,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="BouncyCastle.Cryptography" />
     <ProjectReference Include="..\Interfaces\HNMO.Interfaces.csproj" />
+    <ProjectReference Include="..\Security\HNMO.Security.Core\HNMO.Security.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>

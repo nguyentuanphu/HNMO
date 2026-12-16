@@ -32,6 +32,8 @@ public partial class HostProfile : ComponentBase
     private string _email = string.Empty;
     private string? _emailError;
     private string _publicAddress = string.Empty;
+    private string _gameAddress = string.Empty;
+    private int _gameAddressRefreshSeconds = 300;
     private bool _isLoading = true;
     private bool _saving;
 
@@ -80,7 +82,10 @@ public partial class HostProfile : ComponentBase
     {
         try
         {
-            this._publicAddress = this.SettingsService.Load().PublicAddress;
+            var settings = this.SettingsService.Load();
+            this._publicAddress = settings.PublicAddress;
+            this._gameAddress = settings.GameAddress?.Trim() ?? string.Empty;
+            this._gameAddressRefreshSeconds = settings.GameAddressRefreshSeconds;
             var (_, isActive, saved) = await PlugInSettings.ReadStoredAsync<GameNameConfiguration>(this.ContextProvider, typeof(GameNamePlugIn), default).ConfigureAwait(true);
             this._brand = isActive || saved is null ? Clone(saved ?? new GameNameConfiguration()) : null;
             this._user = await this.CurrentUser.GetCurrentUserAsync().ConfigureAwait(true);

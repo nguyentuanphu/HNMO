@@ -34,6 +34,11 @@
     <div id="host-settings-timezone-restart-notice" class="alert alert-warning" role="status">@this._timeZoneNotice</div>
 }
 
+@if (!string.IsNullOrEmpty(this._gameAddressNotice))
+{
+    <div id="host-settings-game-address-restart-notice" class="alert alert-info" role="status">@this._gameAddressNotice</div>
+}
+
 <div class="alert alert-warning py-2">@Resources.HostSettingsRestartNote</div>
 
 @if (!this.IsHostComputer)
@@ -197,6 +202,26 @@
             <div class="col-md-6">
                 <label class="form-label" title="@Resources.HostSettingsNewDatabasePasswordHint">@Resources.HostSettingsNewDatabasePassword</label>
                 <input id="db-password-new" type="password" class="form-control" @bind="this._newDatabasePassword" autocomplete="new-password" />
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="card mb-3" id="host-settings-remote-readonly">
+        <div class="card-header fw-bold">@L("Current host settings (read-only)", "Cài đặt máy chủ hiện tại (chỉ xem)")</div>
+        <div class="card-body">
+            <dl class="row mb-2">
+                <dt class="col-sm-4">@Resources.HostSettingsPublicAddress</dt>
+                <dd class="col-sm-8"><code id="remote-public-address">@(string.IsNullOrWhiteSpace(this._settings.PublicAddress) ? "localhost" : this._settings.PublicAddress)</code></dd>
+                <dt class="col-sm-4">@L("Game address (behind a router or cloud NAT)", "Địa chỉ game (sau router hoặc NAT của cloud)")</dt>
+                <dd class="col-sm-8"><code id="remote-game-address">@(string.IsNullOrWhiteSpace(this._settings.GameAddress) ? L("Local echo (NIC / loopback)", "Tự động theo máy chủ (NIC / loopback)") : this._settings.GameAddress)</code></dd>
+                <dt class="col-sm-4">@L("Look up again every (s)", "Tra lại mỗi (giây)")</dt>
+                <dd class="col-sm-8"><code id="remote-game-address-refresh">@(this._settings.GameAddressRefreshSeconds <= 0 ? L("Off", "Tắt") : L($"{this._settings.GameAddressRefreshSeconds}s", $"{this._settings.GameAddressRefreshSeconds} giây"))</code></dd>
+            </dl>
+            <div class="small text-muted">
+                @L("To edit ports, game address, paths, or database settings on a VPS, open an SSH tunnel and browse from loopback:", "Để chỉnh sửa cổng, địa chỉ game, đường dẫn hoặc cơ sở dữ liệu trên VPS, hãy mở SSH tunnel rồi truy cập qua loopback:")
+                <div class="mt-1"><code>@($"ssh -N -L {this._settings.AdminPort}:127.0.0.1:{this._settings.AdminPort} <user>@<vps-ip>")</code> → <code>@($"http://127.0.0.1:{this._settings.AdminPort}/host-settings")</code></div>
             </div>
         </div>
     </div>

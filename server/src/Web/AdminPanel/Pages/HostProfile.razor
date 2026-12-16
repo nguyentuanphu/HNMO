@@ -88,6 +88,11 @@ else
 
                 <hr />
                 <p class="mb-1">@L("Public address", "Địa chỉ công khai"): <code id="profile-public-address">@this._publicAddress</code> <a href="host-settings">@L("change", "đổi")</a></p>
+                <p class="mb-1">@L("Game address", "Địa chỉ game"): <code id="profile-game-address">@(string.IsNullOrWhiteSpace(this._gameAddress) ? L("Local echo (this computer)", "Tự động theo máy này") : this._gameAddress)</code>@if (!string.IsNullOrWhiteSpace(this._gameAddress))
+                    {
+                        <span class="text-muted small"> (@(string.Equals(this._gameAddress, "public", StringComparison.OrdinalIgnoreCase) ? L("Gateway public IP auto-detect", "Gateway tự nhận IP công khai") : L("Gateway mode", "Chế độ Gateway")), @(this._gameAddressRefreshSeconds <= 0 ? L("refresh off", "không tự làm mới") : L($"every {this._gameAddressRefreshSeconds}s", $"mỗi {this._gameAddressRefreshSeconds} giây")))</span>
+                    }
+                    <a href="host-settings">@L("change", "đổi")</a></p>
                 <p class="mb-0 small">
                     <a href="account/security">@L("Two-factor sign-in and this account's security", "Đăng nhập hai lớp và bảo mật tài khoản này")</a> ·
                     <a href="api-keys">@L("API keys", "Khóa API")</a> ·

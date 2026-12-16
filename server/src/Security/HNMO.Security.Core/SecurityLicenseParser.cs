@@ -21,6 +21,48 @@ public static class SecurityLicenseParser
     /// <summary>Maximum allowed concurrent folders clamped on any license.</summary>
     public const int MaximumFolders = 50;
 
+    /// <summary>Maximum allowed length of a normalized feature identifier.</summary>
+    public const int MaxFeatureIdLength = 48;
+
+    /// <summary>Validates and normalizes a feature identifier matching <c>[a-z0-9][a-z0-9:_-]{1,47}</c>.</summary>
+    /// <param name="value">Raw feature identifier.</param>
+    /// <returns>The normalized lowercase identifier, or <c>null</c> if invalid.</returns>
+    public static string? NormalizeFeatureId(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var normalized = value.Trim().ToLowerInvariant();
+        if (normalized.Length < 2 || normalized.Length > MaxFeatureIdLength)
+        {
+            return null;
+        }
+
+        var first = normalized[0];
+        if (!((first >= 'a' && first <= 'z') || (first >= '0' && first <= '9')))
+        {
+            return null;
+        }
+
+        for (int i = 1; i < normalized.Length; i++)
+        {
+            var ch = normalized[i];
+            var ok = (ch >= 'a' && ch <= 'z')
+                || (ch >= '0' && ch <= '9')
+                || ch == ':'
+                || ch == '_'
+                || ch == '-';
+            if (!ok)
+            {
+                return null;
+            }
+        }
+
+        return normalized;
+    }
+
     /// <summary>Normalizes a season identifier (<c>s9</c>, <c>arena</c>, defaulting to <c>s6</c>).</summary>
     /// <param name="value">Raw season value.</param>
     /// <returns>Canonical season key.</returns>
@@ -170,7 +212,8 @@ public static class SecurityLicenseParser
             payload.Expires,
             $"Licensed to {payload.Licensee}: up to {payload.MaxPlayers} players at once{until}.",
             payload.Seasons,
-            payload.Folders);
+            payload.Folders,
+            payload.Features);
     }
 
     private static LicenseValidationResult Default(LicenseValidationStatus status, string message)
@@ -386,6 +429,56 @@ public static class SecurityLicenseParser
                         reader.Skip();
                     }
                 }
+                else if (reader.ValueTextEquals("features"u8))
+                {
+                    if (!reader.Read())
+                    {
+                        return false;
+                    }
+
+                    if (reader.TokenType == JsonTokenType.StartArray)
+                    {
+                        var features = new List<string>();
+                        var seen = new HashSet<string>(StringComparer.Ordinal);
+                        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                        {
+                            if (reader.TokenType == JsonTokenType.String)
+                            {
+                                var normalized = NormalizeFeatureId(reader.GetString());
+                                if (normalized is not null && seen.Add(normalized))
+                                {
+                                    features.Add(normalized);
+                                }
+                            }
+                            else
+                            {
+                                reader.Skip();
+                            }
+                        }
+
+                        payload.Features = features;
+                    }
+                    else
+                    {
+                        reader.Skip();
+                    }
+                }
+                else if (reader.ValueTextEquals("revision"u8))
+                {
+                    if (!reader.Read())
+                    {
+                        return false;
+                    }
+
+                    if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt64(out var rev))
+                    {
+                        payload.Revision = rev;
+                    }
+                    else
+                    {
+                        reader.Skip();
+                    }
+                }
                 else
                 {
                     if (!reader.Read())
@@ -413,6 +506,8 @@ public static class SecurityLicenseParser
         public DateOnly? Expires;
         public string? Machine;
         public List<string>? Seasons;
+        public List<string>? Features;
         public int Folders;
+        public long? Revision;
     }
 }

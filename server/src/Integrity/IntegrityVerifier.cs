@@ -6,32 +6,69 @@ namespace HNMO.Integrity;
 
 using System.Collections.Generic;
 using System.IO;
-using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using System.Text.Json;
-using Org.BouncyCastle.Crypto.Parameters;
-using Org.BouncyCastle.Crypto.Signers;
-using Org.BouncyCastle.OpenSsl;
+using System.Threading;
+using HNMO.Security.Core;
 
 /// <summary>
 /// Verifies the HNMO build integrity manifest: a signed list of the key shipped files and
 /// their SHA-256 hashes. The manifest is signed at package time with the private Ed25519 key
 /// (which never ships); the public key ships (embedded in this assembly). At startup the server
 /// re-hashes the files and checks the signature, so a tampered or rebranded folder is detected.
+/// Routes cryptographic and manifest verification through <see cref="HNMO.Security.Core"/> (and
+/// <c>HNMO.Security.Native</c> when present on the host OS).
 /// </summary>
 public static class IntegrityVerifier
 {
     /// <summary>
     /// The file name of the integrity manifest written into the folder at package time.
     /// </summary>
-    public const string ManifestFileName = "HNMO.integrity.json";
+    public const string ManifestFileName = SecurityManifestVerifier.ManifestFileName;
 
     /// <summary>
     /// The file name of the detached signature (base64) of the manifest.
     /// </summary>
-    public const string SignatureFileName = "HNMO.integrity.sig";
+    public const string SignatureFileName = SecurityManifestVerifier.SignatureFileName;
 
     private const string EmbeddedPublicKeyResourceSuffix = "integrity-pub.pem";
+    private static readonly Lock BridgeSync = new();
+    private static NativeSecurityBridge _securityBridge = CreateDefaultBridge();
+
+    /// <summary>
+    /// Gets a value indicating whether the NativeAOT <c>HNMO.Security.Native</c> binary is currently loaded
+    /// instead of the pure managed <see cref="HNMO.Security.Core"/> fallback.
+    /// </summary>
+    public static bool IsNativeSecurityLoaded
+    {
+        get
+        {
+            lock (BridgeSync)
+            {
+                return _securityBridge.IsNativeLoaded;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Attempts to load the <c>HNMO.Security.Native</c> shared library from <paramref name="nativeLibraryPath"/>,
+    /// falling back gracefully to pure managed <see cref="HNMO.Security.Core"/> when unavailable (e.g., cross-platform dev).
+    /// </summary>
+    /// <param name="nativeLibraryPath">Explicit path to native library, or <c>null</c> to reset to default probe.</param>
+    /// <returns><c>true</c> if the native library loaded cleanly; otherwise <c>false</c>.</returns>
+    public static bool TryUseNativeLibrary(string? nativeLibraryPath = null)
+    {
+        var next = nativeLibraryPath is null ? CreateDefaultBridge() : NativeSecurityBridge.Create(nativeLibraryPath);
+        NativeSecurityBridge? previous;
+        lock (BridgeSync)
+        {
+            previous = _securityBridge;
+            _securityBridge = next;
+        }
+
+        previous?.Dispose();
+        return next.IsNativeLoaded;
+    }
 
     /// <summary>
     /// Loads the Ed25519 public key (PEM) embedded in this assembly.
@@ -99,58 +136,51 @@ public static class IntegrityVerifier
     /// <param name="readFile">Returns the bytes of a listed file by its manifest path, or <c>null</c> if missing.</param>
     /// <returns>The verification result.</returns>
     public static IntegrityResult Verify(byte[]? manifestBytes, byte[]? signature, byte[] publicKeyPem, Func<string, byte[]?> readFile)
+        => Verify(manifestBytes, signature, publicKeyPem, readFile, IntegritySignatureMode.RawManifest);
+
+    /// <summary>
+    /// Verifies a manifest and signature using either raw manifest bytes or the <c>HNMO-INTEGRITY-V1</c> domain prefix.
+    /// </summary>
+    /// <param name="manifestBytes">The manifest bytes, or <c>null</c> if absent.</param>
+    /// <param name="signature">The raw Ed25519 signature, or <c>null</c> if absent.</param>
+    /// <param name="publicKeyPem">The Ed25519 public key in PEM form.</param>
+    /// <param name="readFile">Returns the bytes of a listed file by its manifest path, or <c>null</c> if missing.</param>
+    /// <param name="mode">The signature domain mode.</param>
+    /// <returns>The verification result.</returns>
+    public static IntegrityResult Verify(
+        byte[]? manifestBytes,
+        byte[]? signature,
+        byte[] publicKeyPem,
+        Func<string, byte[]?> readFile,
+        IntegritySignatureMode mode)
     {
         if (manifestBytes is null || manifestBytes.Length == 0 || signature is null || signature.Length == 0)
         {
             return new IntegrityResult(IntegrityStatus.Unsigned, "HNMO integrity: no signed manifest found (unsigned/development build).", Array.Empty<string>());
         }
 
-        if (!VerifySignature(manifestBytes, signature, publicKeyPem))
+        // First validate signature and manifest structure via NativeSecurityBridge (invokes C-ABI when native DLL is present).
+        var bridgeStatus = GetSecurityBridge().VerifyManifestSignatureAndStructure(manifestBytes, signature, publicKeyPem, mode, out _);
+        if (bridgeStatus == SecurityIntegrityStatus.SignatureInvalid)
         {
             return new IntegrityResult(IntegrityStatus.SignatureInvalid, "HNMO integrity: the manifest signature is INVALID — the manifest or signature was altered.", Array.Empty<string>());
         }
 
-        IReadOnlyList<IntegrityManifestEntry> entries;
-        string buildStamp;
-        try
+        if (bridgeStatus == SecurityIntegrityStatus.ManifestInvalid)
         {
-            (buildStamp, entries) = ParseManifest(manifestBytes);
-        }
-        catch (JsonException)
-        {
-            return new IntegrityResult(IntegrityStatus.ManifestInvalid, "HNMO integrity: the manifest could not be parsed.", Array.Empty<string>());
-        }
+            if (!SecurityManifestVerifier.TryParseManifest(manifestBytes, out _, out var parsed) || parsed.Count > 0)
+            {
+                return new IntegrityResult(IntegrityStatus.ManifestInvalid, "HNMO integrity: the manifest could not be parsed.", Array.Empty<string>());
+            }
 
-        // A signed list must name files: a signed file-less JSON (another kind of release file) would otherwise
-        // verify any folder as an empty list.
-        if (entries.Count == 0)
-        {
             return new IntegrityResult(IntegrityStatus.ManifestInvalid, "HNMO integrity: the signed manifest lists no files.", Array.Empty<string>());
         }
 
-        var mismatches = new List<string>();
-        foreach (var entry in entries)
-        {
-            var bytes = readFile(entry.Path);
-            if (bytes is null)
-            {
-                mismatches.Add(entry.Path + " (missing)");
-                continue;
-            }
-
-            var actual = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
-            if (!string.Equals(actual, entry.Sha256, StringComparison.OrdinalIgnoreCase))
-            {
-                mismatches.Add(entry.Path + " (changed)");
-            }
-        }
-
-        if (mismatches.Count > 0)
-        {
-            return new IntegrityResult(IntegrityStatus.FileMismatch, $"HNMO integrity: {mismatches.Count} file(s) do not match the signed manifest ({buildStamp}).", mismatches);
-        }
-
-        return new IntegrityResult(IntegrityStatus.Ok, $"HNMO integrity: verified {entries.Count} file(s) against the signed manifest ({buildStamp}).", Array.Empty<string>());
+        var coreResult = SecurityManifestVerifier.Verify(manifestBytes, signature, publicKeyPem, readFile, mode);
+        return new IntegrityResult(
+            MapStatus(coreResult.Status),
+            coreResult.Message,
+            coreResult.MismatchedFiles);
     }
 
     /// <summary>Verifies an Ed25519 signature over a message with a public key (PEM).</summary>
@@ -159,61 +189,59 @@ public static class IntegrityVerifier
     /// <param name="publicKeyPem">The public key in PEM form.</param>
     /// <returns><c>true</c> for a valid signature.</returns>
     public static bool VerifySignature(byte[] message, byte[] signature, byte[] publicKeyPem)
-    {
-        try
-        {
-            using var reader = new StringReader(Encoding.UTF8.GetString(publicKeyPem));
-            var keyObject = new PemReader(reader).ReadObject();
-            if (keyObject is not Ed25519PublicKeyParameters publicKey)
-            {
-                return false;
-            }
+        => GetSecurityBridge().VerifyEd25519Pem(message, signature, publicKeyPem);
 
-            var verifier = new Ed25519Signer();
-            verifier.Init(false, publicKey);
-            verifier.BlockUpdate(message, 0, message.Length);
-            return verifier.VerifySignature(signature);
-        }
-        catch (Exception exception) when (exception is IOException or FormatException or ArgumentException)
+    /// <summary>Gets the active security verification bridge (native C-ABI when loaded, otherwise managed core).</summary>
+    /// <returns>The active <see cref="NativeSecurityBridge"/> instance.</returns>
+    internal static NativeSecurityBridge GetSecurityBridge()
+    {
+        lock (BridgeSync)
         {
-            return false;
+            return _securityBridge;
         }
     }
 
-    private static (string BuildStamp, IReadOnlyList<IntegrityManifestEntry> Entries) ParseManifest(byte[] manifestBytes)
+    private static NativeSecurityBridge CreateDefaultBridge()
     {
-        using var document = JsonDocument.Parse(manifestBytes);
-        var root = document.RootElement;
-        if (root.ValueKind != JsonValueKind.Object)
-        {
-            throw new JsonException("the manifest is not a JSON object");
-        }
+        var baseDir = AppContext.BaseDirectory;
+        var nativeFileName = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
+            ? "HNMO.Security.Native.dll"
+            : RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
+                ? "libHNMO.Security.Native.dylib"
+                : "libHNMO.Security.Native.so";
 
-        var buildStamp = root.TryGetProperty("buildStamp", out var stampElement) && stampElement.ValueKind == JsonValueKind.String ? stampElement.GetString() ?? string.Empty : string.Empty;
-        var entries = new List<IntegrityManifestEntry>();
-        if (root.TryGetProperty("files", out var files) && files.ValueKind == JsonValueKind.Array)
+        string[] candidates =
+        [
+            Path.Combine(baseDir, nativeFileName),
+            Path.Combine(baseDir, "Native", nativeFileName),
+            Path.Combine(baseDir, "runtimes", RuntimeInformation.RuntimeIdentifier, "native", nativeFileName),
+        ];
+
+        foreach (var candidate in candidates)
         {
-            foreach (var file in files.EnumerateArray())
+            if (File.Exists(candidate))
             {
-                if (file.ValueKind != JsonValueKind.Object)
+                var bridge = NativeSecurityBridge.Create(candidate);
+                if (bridge.IsNativeLoaded)
                 {
-                    throw new JsonException("a files entry is not an object");
+                    return bridge;
                 }
 
-                var path = file.TryGetProperty("path", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
-                var hash = file.TryGetProperty("sha256", out var h) && h.ValueKind == JsonValueKind.String ? h.GetString() : null;
-                if (string.IsNullOrEmpty(path) || string.IsNullOrEmpty(hash))
-                {
-                    // An entry that can't be checked is never skipped quietly.
-                    throw new JsonException("a files entry has no path or sha256");
-                }
-
-                entries.Add(new IntegrityManifestEntry(path, hash));
+                bridge.Dispose();
             }
         }
 
-        return (buildStamp, entries);
+        return NativeSecurityBridge.Create();
     }
+
+    private static IntegrityStatus MapStatus(SecurityIntegrityStatus status) => status switch
+    {
+        SecurityIntegrityStatus.Ok => IntegrityStatus.Ok,
+        SecurityIntegrityStatus.Unsigned => IntegrityStatus.Unsigned,
+        SecurityIntegrityStatus.SignatureInvalid => IntegrityStatus.SignatureInvalid,
+        SecurityIntegrityStatus.ManifestInvalid => IntegrityStatus.ManifestInvalid,
+        _ => IntegrityStatus.FileMismatch,
+    };
 
     private static byte[]? LoadEmbeddedPem(string suffix)
     {

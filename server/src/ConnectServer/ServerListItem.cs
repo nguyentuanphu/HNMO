@@ -14,6 +14,7 @@ internal class ServerListItem : IGameServerEntry
 {
     private readonly ServerList _owner;
 
+    private volatile byte[] _connectInfo;
     private byte _serverLoadPercentage;
     private int _currentConnections;
 
@@ -25,7 +26,7 @@ internal class ServerListItem : IGameServerEntry
     {
         this.LoadIndex = -1;
         this._owner = owner;
-        this.ConnectInfo = new byte[] { 0xC1, 0x16, 0xF4, 0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+        this._connectInfo = new byte[] { 0xC1, 0x16, 0xF4, 0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
     }
 
     /// <summary>
@@ -63,27 +64,28 @@ internal class ServerListItem : IGameServerEntry
     }
 
     /// <summary>
-    /// Gets the connect information.
+    /// Gets the connect information packet bytes (swapped atomically on endpoint updates).
     /// </summary>
-    public byte[] ConnectInfo { get; }
+    public byte[] ConnectInfo => this._connectInfo;
 
     /// <summary>
-    /// Gets or sets the ip end point.
+    /// Gets or sets the ip end point atomically without mutating an in-flight <see cref="ConnectInfo"/> buffer.
     /// </summary>
     public IPEndPoint EndPoint
     {
         get
         {
-            ConnectionInfoRef connectInfo = this.ConnectInfo.AsSpan();
+            ConnectionInfoRef connectInfo = this._connectInfo.AsSpan();
             return new IPEndPoint(IPAddress.Parse(connectInfo.IpAddress), connectInfo.Port);
         }
 
         set
         {
-            this.ConnectInfo.AsSpan().Clear();
-            ConnectionInfo connectInfo = new ConnectionInfo(this.ConnectInfo);
+            var next = new byte[] { 0xC1, 0x16, 0xF4, 0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+            ConnectionInfo connectInfo = new ConnectionInfo(next);
             connectInfo.IpAddress = value.Address.ToString();
             connectInfo.Port = (ushort)value.Port;
+            this._connectInfo = next;
         }
     }
 

@@ -381,7 +381,8 @@ internal sealed class Program : IDisposable
         var enforced = LicensedPlayerLimit.ApplyLicence(fileBytes, DateTime.UtcNow);
         if (enforced > LicensedPlayerLimit.DefaultMaximum || !license.IsValid)
         {
-            this._logger.Information("HNMO license: {Message} (this computer's id: {MachineId})", license.Message, PlayerLicense.MachineId);
+            var securityBackend = IntegrityVerifier.IsNativeSecurityLoaded ? "native" : "managed";
+            this._logger.Information("HNMO license: {Message} (this computer's id: {MachineId}, security core: {Backend})", license.Message, PlayerLicense.MachineId, securityBackend);
         }
 
         this.StartFolderSeat();
@@ -414,16 +415,30 @@ internal sealed class Program : IDisposable
     }
 
     /// <summary>
-    /// Verifies the signed HNMO build integrity manifest, if one is present. Rather than loudly refusing
-    /// startup when modified, invalid builds record their status for telemetry and silently enforce the
-    /// unlicensed player cap across startup, login, and weekly checks.
+    /// Verifies the signed HNMO build integrity manifest and enforces <c>Integrity:OnMismatch</c>
+    /// (<c>refuse</c> by default for tampered/mismatched signed builds; <c>warn</c> only downgrades
+    /// <see cref="IntegrityStatus.FileMismatch"/> while capping <see cref="LicensedPlayerLimit"/>).
     /// </summary>
     private void VerifyBuildIntegrity()
     {
+        var onMismatch = this._configuration["Integrity:OnMismatch"];
+        var requireSigned = StartupIntegrityGate.ParseRequireSigned(
+            this._configuration["Integrity:RequireSigned"],
+            Environment.GetEnvironmentVariable("HNMO_REQUIRE_SIGNED"));
+        var buildStampValid = HnmoBuildStamp.IsValid();
+
         var publicKeyPem = IntegrityVerifier.LoadEmbeddedPublicKeyPem();
         if (publicKeyPem is null)
         {
-            DeveloperHub.Integrity = "unsigned";
+            DeveloperHub.Integrity = buildStampValid ? "unsigned" : "modified";
+            if (!buildStampValid || requireSigned)
+            {
+                LicensedPlayerLimit.ConfigureBuildIntegrity(() => IntegrityStatus.ManifestInvalid);
+                LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow);
+                throw new StartupCancelledException("HNMO integrity: embedded public key or valid build stamp is missing; refusing startup.");
+            }
+
+            this._logger.Warning("HNMO integrity: embedded public key resource not found (unsigned build).");
             return;
         }
 
@@ -453,9 +468,23 @@ internal sealed class Program : IDisposable
         var initialStatus = CheckIntegrity();
         LicensedPlayerLimit.ConfigureBuildIntegrity(CheckIntegrity);
         LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow);
+
+        var decision = StartupIntegrityGate.Evaluate(cachedResult, onMismatch, requireSigned, buildStampValid);
+        DeveloperHub.Integrity = decision.TelemetryStatus;
+
+        if (!decision.Allowed)
+        {
+            this._logger.Error("{Message}", decision.RefusalReason);
+            throw new StartupCancelledException(decision.RefusalReason ?? cachedResult.Message);
+        }
+
         if (initialStatus == IntegrityStatus.Ok)
         {
-            this._logger.Information(cachedResult.Message);
+            this._logger.Information("{Message} (security core: {Backend})", cachedResult.Message, IntegrityVerifier.IsNativeSecurityLoaded ? "native" : "managed");
+        }
+        else
+        {
+            this._logger.Warning("{Message}", cachedResult.Message);
         }
     }
 

@@ -20,15 +20,28 @@ using System.Net.Http;
 /// <param name="PublicAddress">The address players use to reach this computer.</param>
 /// <param name="AdminPathUrl">The admin panel behind the web port (the Website plug-in's admin path), or <c>null</c> when it is off.</param>
 /// <param name="AdminPathIsLocalOnly">Whether the public address is this computer, so the path is not reachable from outside yet.</param>
-public sealed record HostAddresses(string PlayUrl, string ControlUrl, string AdminUrl, string PublicAddress, string? AdminPathUrl, bool AdminPathIsLocalOnly)
+/// <param name="GameAddress">Configured ConnectServer/GameServer gateway host setting (empty, <c>public</c>, hostname, or IPv4).</param>
+/// <param name="GameAddressRefreshSeconds">Configured refresh interval in seconds (<c>0</c> = off).</param>
+/// <param name="AdvertisedIp">Live advertised IP currently registered by listeners, if available.</param>
+public sealed record HostAddresses(
+    string PlayUrl,
+    string ControlUrl,
+    string AdminUrl,
+    string PublicAddress,
+    string? AdminPathUrl,
+    bool AdminPathIsLocalOnly,
+    string GameAddress = "",
+    int GameAddressRefreshSeconds = 300,
+    string? AdvertisedIp = null)
 {
     /// <summary>
     /// Builds the addresses from the host settings. Nothing is guessed: an empty admin path means the path is off.
     /// </summary>
     /// <param name="settings">The host settings.</param>
     /// <param name="adminPath">The Website plug-in's admin path (empty: off).</param>
+    /// <param name="advertisedIp">Optional live advertised IP from registered listeners.</param>
     /// <returns>The addresses.</returns>
-    public static HostAddresses From(HostSettings settings, string? adminPath)
+    public static HostAddresses From(HostSettings settings, string? adminPath, string? advertisedIp = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         var address = string.IsNullOrWhiteSpace(settings.PublicAddress) ? "localhost" : settings.PublicAddress.Trim();
@@ -40,7 +53,10 @@ public sealed record HostAddresses(string PlayUrl, string ControlUrl, string Adm
             $"http://127.0.0.1:{settings.AdminPort}/",
             address,
             path.Length == 0 ? null : $"http://{address}:{settings.WebPort}/{path}/",
-            local);
+            local,
+            settings.GameAddress?.Trim() ?? string.Empty,
+            settings.GameAddressRefreshSeconds,
+            string.IsNullOrWhiteSpace(advertisedIp) ? null : advertisedIp.Trim());
     }
 }
 
@@ -148,6 +164,10 @@ public sealed class HostOverviewService
         var backup = Safe(() => ControlOperations.ListBackups(saveDir).FirstOrDefault());
         var incidents = Safe(() => CrashWatchStore.ListIncidents(saveDir)) ?? [];
         var seat = FolderSeat.Status;
+        var advertisedIp = HNMO.Network.EndpointRegistry.Snapshot()
+            .OrderBy(e => e.Role == "GameServer" ? 0 : 1)
+            .Select(e => e.AdvertisedHost)
+            .FirstOrDefault(h => !string.IsNullOrWhiteSpace(h));
         var result = new HostOverview(
             await database.ConfigureAwait(false),
             await connect.ConfigureAwait(false),
@@ -158,7 +178,7 @@ public sealed class HostOverviewService
             ],
             ServerStatistics.GetOnlinePlayerCount(servers),
             Uptime(),
-            HostAddresses.From(settings, adminPath),
+            HostAddresses.From(settings, adminPath, advertisedIp),
             licence,
             seat,
             DeveloperHub.Version,

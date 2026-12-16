@@ -96,6 +96,10 @@ download_verified() {
 echo "Building HNMO for $RUNTIME into $OUT"
 rm -rf "$OUT"
 mkdir -p "$OUT"
+NET_MAJOR="$(sed -n 's#.*<TargetFramework>net\([0-9]*\)\..*#\1#p' "$WEB/bridge/HNMO.Web.csproj" | head -1)"
+NET_MAJOR="${NET_MAJOR:-10}"
+OBF_TARGETS="$WEB/tools/hnmo/HnmoObfuscar.targets"
+OBF_RUNNER="$WEB/tools/hnmo/run-obfuscar.mjs"
 
 if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
   # One folder for every system: the server and the web server as portable .NET programs (built once),
@@ -116,7 +120,6 @@ if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
   find "$OUT/server" "$OUT/web" -maxdepth 1 \( -name "*.pdb" -o -name "HNMO.*.xml" \) -delete
   # The newest installed runtime of the version HNMO is built for (net10.0 -> 10.x), not simply the
   # newest one: a newer major version (11) doesn't run it.
-  NET_MAJOR="$(sed -n 's#.*<TargetFramework>net\([0-9]*\)\..*#\1#p' "$WEB/bridge/HNMO.Web.csproj" | head -1)"
   ASPNET_VERSION="${HNMO_RUNTIME_VERSION:-$(dotnet --list-runtimes | awk -v major="$NET_MAJOR" '$1 == "Microsoft.AspNetCore.App" && index($2, major ".") == 1 {v=$2} END{print v}')}"
   if [ -z "$ASPNET_VERSION" ]; then echo "No .NET $NET_MAJOR runtime installed here (dotnet --list-runtimes)" >&2; exit 1; fi
   if [ "$RUNTIME" = macos ]; then
@@ -146,74 +149,57 @@ else
     -p:AllowedReferenceRelatedFileExtensions=.no-related-files \
     -o "$OUT/server" -v quiet
   find "$OUT/server" -maxdepth 1 \( -name "*.pdb" -o -name "HNMO.*.xml" \) -delete
+  BRIDGE_OBF_ARGS=()
+  if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ]; then
+    BRIDGE_OBF_ARGS=(
+      "-p:CustomAfterMicrosoftCommonTargets=$OBF_TARGETS"
+      "-p:HnmoObfuscate=true"
+      "-p:HnmoObfuscateProject=HNMO.Web"
+      "-p:HnmoObfuscarConfig=$WEB/tools/hnmo/obfuscar-bridge.xml.in"
+    )
+  fi
   dotnet publish "$WEB/bridge/HNMO.Web.csproj" -c Release -r "$RUNTIME" --self-contained \
     -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+    "${BRIDGE_OBF_ARGS[@]}" \
     -p:HnmoServerSource="$SERVER_SOURCE" -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
     -p:AllowedReferenceRelatedFileExtensions=.no-related-files -o "$OUT/web" -v quiet
   find "$OUT/web" -maxdepth 1 \( -name "*.pdb" -o -name "*.xml" \) -delete
 fi
 
-# Layer 3 hardening: obfuscate internal/private symbols in HNMO.GameLogic, HNMO.Startup and
-# HNMO.Persistence while excluding EF Core entities/models/migrations, Blazor components,
-# packet handlers, and plug-in types/configurations/strategies.
+# Optionally bundle prebuilt/native AOT security core library for the target runtime.
+native_lib_name="HNMO.Security.Native.dll"
+case "$RUNTIME" in
+  linux-*) native_lib_name="libHNMO.Security.Native.so" ;;
+  osx-*) native_lib_name="libHNMO.Security.Native.dylib" ;;
+esac
+NATIVE_PREBUILT="$SERVER_SOURCE/bin/Release/Native/$RUNTIME/publish/$native_lib_name"
+if [ "${HNMO_BUILD_NATIVE_SECURITY:-0}" = 1 ] && [ "$RUNTIME" != portable ] && [ "$RUNTIME" != macos ] && [ -f "$SERVER_SOURCE/src/Security/HNMO.Security.Native/HNMO.Security.Native.csproj" ]; then
+  echo "Building NativeAOT HNMO.Security.Native for $RUNTIME"
+  dotnet publish "$SERVER_SOURCE/src/Security/HNMO.Security.Native/HNMO.Security.Native.csproj" -c Release -r "$RUNTIME" -v quiet
+fi
+if [ "$RUNTIME" = portable ]; then
+  for nrid in win-x64 linux-x64 linux-arm64 osx-x64 osx-arm64; do
+    nfile_name="libHNMO.Security.Native.so"
+    [ "$nrid" = win-x64 ] && nfile_name="HNMO.Security.Native.dll"
+    case "$nrid" in osx-*) nfile_name="libHNMO.Security.Native.dylib" ;; esac
+    nsrc="$SERVER_SOURCE/bin/Release/Native/$nrid/publish/$nfile_name"
+    if [ -f "$nsrc" ]; then
+      mkdir -p "$OUT/server/runtimes/$nrid/native"
+      cp -f "$nsrc" "$OUT/server/runtimes/$nrid/native/$nfile_name"
+    fi
+  done
+elif [ -f "$NATIVE_PREBUILT" ]; then
+  cp -f "$NATIVE_PREBUILT" "$OUT/server/$native_lib_name"
+fi
+
+# Layer 3 hardening: obfuscate server assemblies (and bridge/tray) cleanly via modular Obfuscar templates.
 if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ]; then
   echo "Obfuscating server assemblies (Obfuscar)"
-  to_native_path() {
-    if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi
-  }
-
-  OBFUSCAR_BIN=""
-  OBFUSCAR_TMP_TOOL=""
-  if command -v obfuscar.console >/dev/null 2>&1; then
-    OBFUSCAR_BIN="$(command -v obfuscar.console)"
-  elif [ -x "$HOME/.dotnet/tools/obfuscar.console" ] || [ -x "$HOME/.dotnet/tools/obfuscar.console.exe" ]; then
-    OBFUSCAR_BIN="$HOME/.dotnet/tools/obfuscar.console"
-  else
-    OBFUSCAR_TMP_TOOL="$(mktemp -d)"
-    dotnet tool install --tool-path "$OBFUSCAR_TMP_TOOL" Obfuscar.GlobalTool --version 2.2.50 >/dev/null
-    OBFUSCAR_BIN="$OBFUSCAR_TMP_TOOL/obfuscar.console"
-  fi
-
-  OBF_WORK="$(mktemp -d)"
-  OBF_OUT="$OBF_WORK/out"
-  mkdir -p "$OBF_OUT"
-  SEARCH_XML="  <AssemblySearchPath path=\"$(to_native_path "$OUT/server")\" />"
+  node "$OBF_RUNNER" --config "$WEB/tools/hnmo/obfuscar.xml.in" --in-dir "$OUT/server" --net-major "$NET_MAJOR"
   if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
-    NET_BASE="$(dirname "$(dotnet --list-runtimes | awk -v major="$NET_MAJOR" '$1 == "Microsoft.NETCore.App" && index($2, major ".") == 1 {p=$NF; sub(/\[/,"",p); gsub(/\]/,"",p); dir=p} END{print dir}')" 2>/dev/null || true)"
-    # A portable server has no framework assemblies of its own: Obfuscar reads them from the newest installed .NET and
-    # ASP.NET Core runtimes of this major version, one of each (a machine with two .NET runtimes of the major version
-    # would otherwise give two .NET folders and no ASP.NET Core one).
-    for fwname in Microsoft.NETCore.App Microsoft.AspNetCore.App; do
-      fwline="$(dotnet --list-runtimes | awk -v name="$fwname" -v major="$NET_MAJOR" '$1 == name && index($2, major ".") == 1' | sort -V -k2,2 | tail -n 1)"
-      [ -n "$fwline" ] || { echo "ERROR: no $fwname $NET_MAJOR runtime for Obfuscar" >&2; exit 1; }
-      fwver="$(printf '%s' "$fwline" | awk '{print $2}')"
-      fwdir="$(printf '%s' "$fwline" | sed -n 's#.*\[\(.*\)\].*#\1#p')/$fwver"
-      [ -d "$fwdir" ] || { echo "ERROR: $fwdir not found for Obfuscar" >&2; exit 1; }
-      SEARCH_XML="$SEARCH_XML"$'\n'"  <AssemblySearchPath path=\"$(to_native_path "$fwdir")\" />"
-    done
+    echo "Obfuscating web bridge assembly (Obfuscar)"
+    node "$OBF_RUNNER" --config "$WEB/tools/hnmo/obfuscar-bridge.xml.in" --in-dir "$OUT/web" --net-major "$NET_MAJOR"
   fi
-
-  IN_NATIVE="$(to_native_path "$OUT/server")"
-  OUT_NATIVE="$(to_native_path "$OBF_OUT")"
-  export OBF_IN_NATIVE="$IN_NATIVE" OBF_OUT_NATIVE="$OUT_NATIVE" OBF_SEARCH_XML="$SEARCH_XML"
-  node -e '
-const fs = require("fs");
-let tpl = fs.readFileSync(process.argv[1], "utf8");
-tpl = tpl.replace("__IN_PATH__", () => process.env.OBF_IN_NATIVE);
-tpl = tpl.replace("__OUT_PATH__", () => process.env.OBF_OUT_NATIVE);
-tpl = tpl.replace("__SEARCH_PATHS__", () => process.env.OBF_SEARCH_XML);
-fs.writeFileSync(process.argv[2], tpl, "utf8");
-' "$WEB/tools/hnmo/obfuscar.xml.in" "$OBF_WORK/obfuscar.xml"
-
-  "$OBFUSCAR_BIN" "$(to_native_path "$OBF_WORK/obfuscar.xml")"
-  for asm in HNMO.GameLogic.dll HNMO.Startup.dll HNMO.Persistence.dll; do
-    if [ ! -f "$OBF_OUT/$asm" ]; then
-      echo "ERROR: Obfuscar did not produce $asm" >&2
-      exit 1
-    fi
-    cp -f "$OBF_OUT/$asm" "$OUT/server/$asm"
-  done
-  rm -rf "$OBF_WORK" ${OBFUSCAR_TMP_TOOL:+"$OBFUSCAR_TMP_TOOL"}
 fi
 
 # Strip any precompressed .br/.gz copies from server/wwwroot and pack ItemEditor icons into items.zip.
@@ -452,7 +438,11 @@ cp "$WEB/tools/hnmo/start-hnmo.sh" "$WEB/tools/hnmo/stop-hnmo.sh" "$WEB/tools/hn
 mkdir -p "$OUT/launcher"
 cp "$WEB/tools/hnmo/launcher/hnmo-tray.ps1" "$WEB/tools/hnmo/launcher/start-hidden.vbs" "$OUT/launcher/"
 if [ "$RUNTIME" = "win-x64" ] || [ "$RUNTIME" = "portable" ]; then
-  dotnet publish "$WEB/tray/HNMO.Tray.csproj" -c Release -r win-x64 --no-self-contained -o "$OUT/launcher/" -p:PublishSingleFile=false
+  dotnet publish "$WEB/tray/HNMO.Tray.csproj" -c Release -r win-x64 --no-self-contained -o "$OUT/launcher/" -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false
+  if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ] && [ -f "$OUT/launcher/Start HNMO.dll" ]; then
+    echo "Obfuscating tray launcher (Obfuscar)"
+    node "$OBF_RUNNER" --config "$WEB/tools/hnmo/obfuscar-tray.xml.in" --in-dir "$OUT/launcher" --net-major "$NET_MAJOR" --desktop
+  fi
 fi
 # Windows reads batch files reliably only with Windows line endings (CRLF), whereas Unix/macOS scripts require LF.
 sed -i 's/\r*$/\r/' "$OUT/Start HNMO.bat" "$OUT/launcher/start-hidden.vbs" "$OUT/launcher/hnmo-tray.ps1"

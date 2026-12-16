@@ -249,6 +249,11 @@ public static class LicensedPlayerLimit
     private static (int Maximum, string? Licensee, int Folders) EvaluateSource(DateTime nowUtc)
     {
         const int free = PlayerLicense.DefaultFolders;
+        if (!HnmoBuildStamp.IsValid())
+        {
+            return (DefaultMaximum, null, free);
+        }
+
         var integrity = _integrityStatusProvider?.Invoke() ?? IntegrityStatus.Ok;
         if (integrity is IntegrityStatus.SignatureInvalid or IntegrityStatus.ManifestInvalid or IntegrityStatus.FileMismatch)
         {
