@@ -2968,18 +2968,6 @@
   <data name="ArenaEnabledHint" xml:space="preserve">
     <value>启动器将同时运行 HNMO 竞技场（独立数据库，连接端口 +200，管理面板高两个端口；账号共享）。更改后请重启 HNMO。</value>
   </data>
-  <data name="ClassicButton" xml:space="preserve">
-    <value>经典 0.97d</value>
-  </data>
-  <data name="ClassicButtonHint" xml:space="preserve">
-    <value>独立经典 0.97d 大区：四大经典职业（黑巫师、黑骑士、妖精、魔剑士）、血色城堡 1-6 与恶魔广场 1-4。</value>
-  </data>
-  <data name="ClassicOff" xml:space="preserve">
-    <value>已关闭：请在“赛季与大区”设置中开启 Classic 0.97d 并重启 HNMO。</value>
-  </data>
-  <data name="ClassicEnabledHint" xml:space="preserve">
-    <value>启动器将同时运行经典 0.97d 大区（独立数据库，连接端口 +300，管理面板高三个端口；与 Season 6.3 共享账号、代币和 VIP）。更改后请重启 HNMO。</value>
-  </data>
   <data name="SeasonsPageTitle" xml:space="preserve">
     <value>赛季与大区设置</value>
   </data>
