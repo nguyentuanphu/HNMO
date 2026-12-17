@@ -63,12 +63,27 @@ function makeNode(tag, opts = {}) {
   return node;
 }
 
-test('parseHnmoDeepLink and normalizeOriginUrl parse hnmo:// and HTTPS Universal Links cleanly', async () => {
-  const { parseHnmoDeepLink, normalizeOriginUrl } = await import('../public/js/mobileBridge.js');
+test('parseHnmoDeepLink, normalizeOriginUrl, and LAN HTTP allowlist enforce private/LAN ranges strictly', async () => {
+  const { parseHnmoDeepLink, normalizeOriginUrl, isPrivateOrLanHostname, isAllowedNativeServerOrigin } = await import('../public/js/mobileBridge.js');
 
   assert.equal(normalizeOriginUrl('192.168.1.50:8080'), 'http://192.168.1.50:8080');
+  assert.equal(normalizeOriginUrl('nas.local:8080'), 'http://nas.local:8080');
   assert.equal(normalizeOriginUrl('play.hnmo.au'), 'https://play.hnmo.au');
   assert.equal(normalizeOriginUrl('javascript:alert(1)'), undefined);
+  assert.equal(isPrivateOrLanHostname('10.1.2.3'), true);
+  assert.equal(isPrivateOrLanHostname('172.16.0.1'), true);
+  assert.equal(isPrivateOrLanHostname('172.31.255.254'), true);
+  assert.equal(isPrivateOrLanHostname('172.15.255.255'), false);
+  assert.equal(isPrivateOrLanHostname('172.32.0.1'), false);
+  assert.equal(isPrivateOrLanHostname('100.64.0.1'), true);
+  assert.equal(isPrivateOrLanHostname('100.127.255.254'), true);
+  assert.equal(isPrivateOrLanHostname('100.63.255.255'), false);
+  assert.equal(isPrivateOrLanHostname('100.128.0.1'), false);
+  assert.equal(isPrivateOrLanHostname('myserver.local'), true);
+  assert.equal(isPrivateOrLanHostname('app.hnmo.local'), false);
+  assert.equal(isAllowedNativeServerOrigin('http://192.168.1.50:8080'), true);
+  assert.equal(isAllowedNativeServerOrigin('http://public.example:8080'), false);
+  assert.equal(isAllowedNativeServerOrigin('https://public.example'), true);
 
   const join = parseHnmoDeepLink('hnmo://join?url=https://play.hnmo.au&season=s9&ticket=tk1&user=hero&serverId=2');
   assert.deepEqual(join, {
@@ -404,14 +419,27 @@ test('MobileBridge enforces https-only external scheme allowlist, requires confi
     assert.deepEqual(assignedUrls, []);
     assert.equal(storage.has('hnmo.pendingJoin'), false);
 
-    // 3. Insecure http:// hnmo://join?url= is rejected in native mode
+    // 3. Public http:// hnmo://join?url= is rejected in native mode; LAN http:// confirms with unencrypted note and navigates
+    for (const badHttp of [
+      'hnmo://join?url=http://public.example:8080&season=classic',
+      'hnmo://join?url=http://172.32.0.1:8080&season=classic',
+      'hnmo://join?url=http://100.63.0.1:8080&season=classic',
+    ]) {
+      globalThis.window.dispatchEvent(new globalThis.CustomEvent('hnmo-deep-link', { detail: { url: badHttp } }));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.deepEqual(assignedUrls, []);
+
+    confirmAnswer = true;
     globalThis.window.dispatchEvent(new globalThis.CustomEvent('hnmo-deep-link', {
       detail: { url: 'hnmo://join?url=http://192.168.1.50:8080&season=classic' },
     }));
     await new Promise((resolve) => setTimeout(resolve, 10));
-    assert.deepEqual(assignedUrls, []);
+    assert.match(confirmPrompts.at(-1) ?? '', /LAN connection, not encrypted/i);
+    assert.deepEqual(assignedUrls, ['http://192.168.1.50:8080/index.html#season=classic']);
 
-    // 4. Same-origin (or confirmed) hnmo://join with season=classic and NO ticket keeps #season=classic
+    // 4. Same-origin hnmo://join with season=classic and NO ticket keeps #season=classic
+    assignedUrls.length = 0;
     globalThis.window.dispatchEvent(new globalThis.CustomEvent('hnmo-deep-link', {
       detail: { url: 'hnmo://join?url=https://play.hnmo.au&season=classic' },
     }));

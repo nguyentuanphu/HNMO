@@ -17,6 +17,10 @@ const {
   buildTargetAccountUrl,
   bootMobileLauncher,
 } = await import('../public/js/mobileLauncher.js');
+const {
+  isPrivateOrLanHostname,
+  isAllowedNativeServerOrigin,
+} = await import('../public/js/mobileBridge.js');
 
 const BINARY_IMAGE_EXT = /\.(png|jpe?g|webp|gif|ico|bmp|avif)$/i;
 
@@ -144,15 +148,20 @@ test('native config, AndroidManifest, Info.plist, and native bridges enforce HTT
   const manifest = fs.readFileSync(path.join(mobileRoot, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.match(manifest, /android:allowBackup="false"/);
   assert.match(manifest, /android:usesCleartextTraffic="false"/);
+  assert.match(manifest, /android:networkSecurityConfig="@xml\/network_security_config"/);
   assert.match(manifest, /android:name="au\.hnmo\.mobile\.STORE_MODE"[\s\S]*?android:value="false"/);
 
   const netSec = fs.readFileSync(path.join(mobileRoot, 'android/app/src/main/res/xml/network_security_config.xml'), 'utf8');
   assert.match(netSec, /<base-config\s+cleartextTrafficPermitted="false"/);
+  assert.match(netSec, /<domain-config\s+cleartextTrafficPermitted="true">/);
+  assert.match(netSec, /<domain\s+includeSubdomains="true">local<\/domain>/);
+  assert.match(netSec, /<domain\s+includeSubdomains="true">localhost<\/domain>/);
+  assert.doesNotMatch(netSec, /\/\d+\s*<\/domain>/);
 
   const infoPlist = fs.readFileSync(path.join(mobileRoot, 'ios/App/App/Info.plist'), 'utf8');
   assert.match(infoPlist, /<key>HNMOStoreMode<\/key>\s*<false\/>/);
-  assert.match(infoPlist, /<key>NSAllowsLocalNetworking<\/key>\s*<false\/>/);
-  assert.doesNotMatch(infoPlist, /Allows LAN IP HTTP hosts/);
+  assert.match(infoPlist, /<key>NSAllowsArbitraryLoads<\/key>\s*<false\/>/);
+  assert.match(infoPlist, /<key>NSAllowsLocalNetworking<\/key>\s*<true\/>/);
 
   const kt = fs.readFileSync(path.join(mobileRoot, 'android/app/src/main/java/au/hnmo/mobile/MainActivity.kt'), 'utf8');
   // M1: Must NOT expose global addJavascriptInterface("HNMONativeAndroid") which leaks to third-party iframes
@@ -164,10 +173,12 @@ test('native config, AndroidManifest, Info.plist, and native bridges enforce HTT
   assert.match(kt, /isAuthorizedBridgeOrigin\(\s*(?:originStr|sourceOrigin\.toString\(\))\s*\)/);
   assert.match(kt, /isAuthorizedLauncherOrigin\(\s*originStr\s*\)/);
   assert.match(kt, /isHttpsExternalUri|scheme\?\.equals\("https"/);
+  assert.match(kt, /isPrivateOrLanHost/);
 
   const swift = fs.readFileSync(path.join(mobileRoot, 'ios/App/App/HnmoBridgeViewController.swift'), 'utf8');
   assert.match(swift, /HNMOStoreMode"\)\s*as\?\s*Bool\)\s*\?\?\s*false/);
   assert.match(swift, /isAuthorizedBridgeOrigin|isAuthorizedOrigin/);
+  assert.match(swift, /isPrivateOrLanHost/);
   assert.doesNotMatch(swift, /guard\s+url\.scheme\s*==\s*"http"\s*\|\|\s*url\.scheme\s*==\s*"https"\s*else\s*\{\s*UIApplication\.shared\.open/);
   // A1: Support capacitor://<localHost> bundled launcher origin AND forward WKNavigationDelegate methods
   assert.match(swift, /capacitor:\/\/\\\(localHost\)|capacitor:\/\/app\.hnmo\.local/);
@@ -183,21 +194,25 @@ test('native config, AndroidManifest, Info.plist, and native bridges enforce HTT
       `HnmoBridgeViewController.swift must forward WKNavigationDelegate.${delegateMethod} to originalNavigationDelegate`,
     );
   }
-  // WKUIDelegate JS dialog panels (alert/confirm/prompt) must present UIAlertController and call completionHandler
-  for (const uiPanel of [
+  // WKUIDelegate JS dialog panels + Capacitor originalUiDelegate permission forwarding (camera/media/QR)
+  assert.match(swift, /originalUiDelegate\s*=\s*webView\?\.uiDelegate/);
+  for (const uiMethod of [
     'runJavaScriptAlertPanelWithMessage',
     'runJavaScriptConfirmPanelWithMessage',
     'runJavaScriptTextInputPanelWithPrompt',
     'UIAlertController',
+    'requestMediaCapturePermissionFor',
+    'requestDeviceOrientationAndMotionPermissionFor',
+    'webViewDidClose',
   ]) {
     assert.ok(
-      swift.includes(uiPanel),
-      `HnmoBridgeViewController.swift must implement WKUIDelegate ${uiPanel}`,
+      swift.includes(uiMethod),
+      `HnmoBridgeViewController.swift must implement/forward WKUIDelegate.${uiMethod}`,
     );
   }
 
   const launcherHtml = fs.readFileSync(path.join(mobileRoot, 'public/launcher.html'), 'utf8');
-  for (const id of ['deepLinkConfirmDialog', 'confirmHostTitle', 'confirmHostOrigin', 'confirmHostMeta', 'confirmHostAccept', 'confirmHostCancel']) {
+  for (const id of ['deepLinkConfirmDialog', 'confirmHostTitle', 'confirmHostOrigin', 'confirmHostMeta', 'confirmHostAccept', 'confirmHostCancel', 'lanHttpWarning']) {
     assert.match(launcherHtml, new RegExp(`id="${id}"`), `launcher.html missing #${id}`);
   }
   assert.doesNotMatch(launcherHtml, /http:\/\/192\.168\./);
@@ -435,13 +450,29 @@ test('launcher requires confirmation before saving/navigating on unrecognized hn
     assert.equal(confirmCalls.length, 2);
     assert.deepEqual(assignedUrls, ['https://trusted-guild.example/index.html#season=classic']);
 
-    // 3. Insecure http:// deep link is rejected in native mode without navigating
+    // 3. Public http:// deep links are rejected in native mode; LAN http:// requires confirmation and shows EN/VI warning
     assignedUrls.length = 0;
+    for (const badPublic of [
+      'hnmo://join?url=http://public.example:8080&season=classic',
+      'hnmo://join?url=http://172.15.0.1:8080&season=classic',
+      'hnmo://join?url=http://172.32.0.1:8080&season=classic',
+      'hnmo://join?url=http://100.63.0.1:8080&season=classic',
+      'hnmo://join?url=http://100.128.0.1:8080&season=classic',
+      'hnmo://join?url=http://8.8.8.8:8080&season=classic',
+    ]) {
+      globalThis.window.dispatchEvent(new globalThis.CustomEvent('hnmo-deep-link', { detail: { url: badPublic } }));
+    }
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(assignedUrls, []);
+
+    nextConfirmResult = true;
     globalThis.window.dispatchEvent(new globalThis.CustomEvent('hnmo-deep-link', {
       detail: { url: 'hnmo://join?url=http://192.168.1.99:8080&season=classic' },
     }));
     await new Promise((r) => setTimeout(r, 20));
-    assert.deepEqual(assignedUrls, []);
+    assert.equal(confirmCalls.length, 3);
+    assert.match(confirmCalls[2], /LAN connection, not encrypted/i);
+    assert.deepEqual(assignedUrls, ['http://192.168.1.99:8080/index.html#season=classic']);
 
     // 4. Account button preserves season=classic from input link without requiring ticket
     assignedUrls.length = 0;
@@ -473,7 +504,8 @@ test('bootMobileLauncher syncs saved hosts via WebMessageListener hnmoNativeChan
       [
         'hnmo.mobile.savedServers.v1',
         JSON.stringify([
-          { url: 'http://192.168.1.10:8080', name: 'Insecure LAN', realms: ['s6'] },
+          { url: 'http://evil-public.example:8080', name: 'Public HTTP', realms: ['s6'] },
+          { url: 'http://192.168.1.10:8080', name: 'LAN HTTP', realms: ['s6'] },
           { url: 'https://guild.example', name: 'Guild', realms: ['classic'] },
         ]),
       ],
@@ -482,7 +514,7 @@ test('bootMobileLauncher syncs saved hosts via WebMessageListener hnmoNativeChan
     const ids = [
       'serverList', 'serverUrlInput', 'serverNameInput', 'probeServerBtn',
       'connectServerBtn', 'scanQrBtn', 'probeStatus', 'probeTitle',
-      'probeMeta', 'probeRealms', 'openAccountBtn',
+      'probeMeta', 'probeRealms', 'openAccountBtn', 'lanHttpWarning',
     ];
     const elements = new Map(ids.map((id) => [id, makeMockEl('div', id)]));
     globalThis.Event = class FakeEvent { constructor(type) { this.type = type; } };
@@ -543,7 +575,155 @@ test('bootMobileLauncher syncs saved hosts via WebMessageListener hnmoNativeChan
     bootMobileLauncher();
     assert.equal(postedMessages.length, 1);
     assert.equal(postedMessages[0].action, 'syncSavedHosts');
-    assert.deepEqual(JSON.parse(postedMessages[0].originsJson), ['https://guild.example']);
+    assert.deepEqual(JSON.parse(postedMessages[0].originsJson), ['http://192.168.1.10:8080', 'https://guild.example']);
+  } finally {
+    globalThis.window = prevWindow;
+    globalThis.document = prevDocument;
+    if (prevNavDesc) Object.defineProperty(globalThis, 'navigator', prevNavDesc);
+    globalThis.fetch = prevFetch;
+    globalThis.Event = prevEvent;
+    globalThis.CustomEvent = prevCustomEvent;
+    globalThis.getComputedStyle = prevGetComputedStyle;
+  }
+});
+
+test('private/LAN http:// allowlist accepts RFC1918/Tailscale/mDNS/loopback, rejects public http://, and shows EN/VI LAN warning', async () => {
+  // Allowed private/LAN & loopback hosts on http://
+  for (const allowedHttp of [
+    'http://10.0.0.1:8080',
+    'http://10.255.255.254',
+    'http://172.16.0.1:8080',
+    'http://172.31.255.254',
+    'http://192.168.0.1',
+    'http://192.168.1.50:8080',
+    'http://100.64.0.1:8080',
+    'http://100.127.255.254',
+    'http://myserver.local:8080',
+    'http://nas.local',
+    'http://localhost:8081',
+    'http://127.0.0.1:8081',
+    'http://[::1]:8081',
+  ]) {
+    const parsed = new URL(allowedHttp);
+    assert.equal(isPrivateOrLanHostname(parsed.hostname), true, `expected private/LAN host: ${allowedHttp}`);
+    assert.equal(isAllowedNativeServerOrigin(allowedHttp), true, `expected allowed origin: ${allowedHttp}`);
+  }
+
+  // Boundary & public hosts MUST be rejected on http:// while allowed on https://
+  for (const host of [
+    'play.hnmo.au',
+    'evil.example',
+    '8.8.8.8',
+    '11.0.0.1',
+    '172.15.255.255',
+    '172.32.0.1',
+    '100.63.255.255',
+    '100.128.0.1',
+    '192.167.1.1',
+    '192.169.1.1',
+    'app.hnmo.local',
+  ]) {
+    const httpUrl = `http://${host}:8080`;
+    assert.equal(isAllowedNativeServerOrigin(httpUrl), false, `public http:// must be rejected: ${httpUrl}`);
+    assert.equal(isAllowedNativeServerOrigin(`https://${host}`), true, `https:// should be allowed: https://${host}`);
+  }
+
+  // Launcher UI displays EN/VI unencrypted LAN warning whenever LAN http:// is entered and blocks public http:// connect
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  const prevNavDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const prevFetch = globalThis.fetch;
+  const prevEvent = globalThis.Event;
+  const prevCustomEvent = globalThis.CustomEvent;
+  const prevGetComputedStyle = globalThis.getComputedStyle;
+
+  try {
+    const storage = new Map();
+    const assignedUrls = [];
+    const elements = new Map(
+      [
+        'serverList', 'serverUrlInput', 'serverNameInput', 'probeServerBtn',
+        'connectServerBtn', 'scanQrBtn', 'probeStatus', 'probeTitle',
+        'probeMeta', 'probeRealms', 'openAccountBtn', 'lanHttpWarning',
+      ].map((id) => [id, makeMockEl(id.endsWith('Input') ? 'input' : id.endsWith('Btn') ? 'button' : 'div', id)]),
+    );
+    globalThis.Event = class FakeEvent { constructor(type) { this.type = type; } };
+    globalThis.CustomEvent = class FakeCustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+    globalThis.getComputedStyle = (el) => el.style;
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      writable: true,
+      value: { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)', onLine: false, maxTouchPoints: 5 },
+    });
+    globalThis.fetch = async () => new Response('ok', { status: 200 });
+    globalThis.document = {
+      readyState: 'complete',
+      documentElement: makeMockEl('html'),
+      head: makeMockEl('head'),
+      body: makeMockEl('body'),
+      activeElement: null,
+      hidden: false,
+      createElement: (tag) => makeMockEl(tag),
+      getElementById: (id) => elements.get(id) ?? null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent: () => true,
+    };
+    const winObj = {
+      location: { href: 'capacitor://app.hnmo.local/launcher.html', origin: 'capacitor://app.hnmo.local', pathname: '/launcher.html', assign: (u) => assignedUrls.push(String(u)) },
+      screen: { width: 844, height: 390 },
+      innerWidth: 844,
+      innerHeight: 390,
+      history: { length: 1 },
+      localStorage: {
+        getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+        setItem: (k, v) => storage.set(k, String(v)),
+        removeItem: (k) => storage.delete(k),
+      },
+      HNMONative: { platform: 'ios', isTablet: false, storeMode: false, getSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) },
+      confirm: () => true,
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent: () => true,
+      setInterval: () => 1,
+      clearInterval() {},
+      setTimeout,
+    };
+    winObj.self = winObj;
+    winObj.top = winObj;
+    globalThis.window = winObj;
+
+    bootMobileLauncher();
+
+    const urlInput = elements.get('serverUrlInput');
+    const lanWarning = elements.get('lanHttpWarning');
+    urlInput.value = 'http://192.168.1.50:8080';
+    urlInput.dispatchEvent({ type: 'input' });
+    assert.equal(lanWarning.hidden, false);
+    assert.match(lanWarning.textContent, /LAN connection, not encrypted/);
+    assert.match(lanWarning.textContent, /Kết nối LAN, không mã hóa/);
+
+    urlInput.value = 'https://play.hnmo.au';
+    urlInput.dispatchEvent({ type: 'input' });
+    assert.equal(lanWarning.hidden, true);
+
+    // Public http:// host must be refused on Test Host & Play Now; Tailscale CGNAT http://100.64.10.5 must succeed
+    urlInput.value = 'http://172.32.0.1:8080';
+    elements.get('probeServerBtn').click();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.match(elements.get('probeTitle').textContent, /HTTPS required/i);
+    assert.match(elements.get('probeMeta').textContent, /Public hosts require https:\/\//i);
+
+    elements.get('connectServerBtn').click();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(assignedUrls, []);
+
+    urlInput.value = 'http://100.64.10.5:8080';
+    elements.get('connectServerBtn').click();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(assignedUrls, ['http://100.64.10.5:8080/index.html']);
   } finally {
     globalThis.window = prevWindow;
     globalThis.document = prevDocument;

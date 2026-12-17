@@ -118,18 +118,55 @@ class MainActivity : BridgeActivity() {
         return normalizeHttpsOrigin(bridge?.localUrl) ?: "https://app.hnmo.local"
     }
 
-    private fun normalizeHttpsOrigin(raw: String?): String? {
+    private fun isPrivateOrLanHost(rawHost: String): Boolean {
+        val cleaned = rawHost.trim().removePrefix("[").removeSuffix("]").trimEnd('.').lowercase()
+        if (cleaned.isEmpty()) return false
+        if (cleaned.endsWith(".local")) {
+            val prefix = cleaned.removeSuffix(".local")
+            return prefix.isNotEmpty() && cleaned != "app.hnmo.local" && !prefix.endsWith(".")
+        }
+        if (cleaned == "localhost" || cleaned.endsWith(".localhost") || cleaned == "::1" || cleaned == "0:0:0:0:0:0:0:1") {
+            return true
+        }
+        val parts = cleaned.split('.')
+        if (parts.size != 4) return false
+        val octets = parts.map { it.toIntOrNull() ?: return false }
+        if (octets.any { it !in 0..255 }) return false
+        val a = octets[0]
+        val b = octets[1]
+        return when {
+            a == 10 -> true // 10.0.0.0/8
+            a == 172 && b in 16..31 -> true // 172.16.0.0/12
+            a == 192 && b == 168 -> true // 192.168.0.0/16
+            a == 100 && b in 64..127 -> true // 100.64.0.0/10 (Tailscale CGNAT)
+            a == 127 -> true // 127.0.0.0/8 loopback
+            else -> false
+        }
+    }
+
+    private fun normalizeAllowedOrigin(raw: String?, allowPrivateLanHttp: Boolean = true): String? {
         if (raw.isNullOrBlank()) return null
         return try {
             val uri = Uri.parse(raw.trim())
-            if (!uri.scheme.equals("https", ignoreCase = true)) return null
+            val scheme = uri.scheme?.lowercase() ?: return null
             if (!uri.userInfo.isNullOrEmpty()) return null
             val host = uri.host?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
             val port = uri.port
-            if (port != -1 && port != 443) "https://$host:$port" else "https://$host"
+            when (scheme) {
+                "https" -> if (port != -1 && port != 443) "https://$host:$port" else "https://$host"
+                "http" -> {
+                    if (!allowPrivateLanHttp || !isPrivateOrLanHost(host)) return null
+                    if (port != -1 && port != 80) "http://$host:$port" else "http://$host"
+                }
+                else -> null
+            }
         } catch (_: Exception) {
             null
         }
+    }
+
+    private fun normalizeHttpsOrigin(raw: String?): String? {
+        return normalizeAllowedOrigin(raw, allowPrivateLanHttp = false)
     }
 
     private fun isGoogleAuthHost(host: String): Boolean {
@@ -142,20 +179,30 @@ class MainActivity : BridgeActivity() {
     }
 
     private fun isAuthorizedBridgeOrigin(url: String?): Boolean {
-        val origin = normalizeHttpsOrigin(url) ?: return false
-        val host = Uri.parse(origin).host?.lowercase() ?: return false
+        val origin = normalizeAllowedOrigin(url, allowPrivateLanHttp = true) ?: return false
+        val uri = Uri.parse(origin)
+        val scheme = uri.scheme?.lowercase() ?: return false
+        val host = uri.host?.lowercase() ?: return false
         if (isGoogleAuthHost(host)) return false
-        if (origin == launcherOrigin() || origin == OFFICIAL_HTTPS_ORIGIN) return true
-        if (host.endsWith(".hnmo.au")) return true
+        if (scheme == "https") {
+            if (origin == launcherOrigin() || origin == OFFICIAL_HTTPS_ORIGIN) return true
+            if (host.endsWith(".hnmo.au")) return true
+        }
         return savedHttpsOrigins.contains(origin)
     }
 
     private fun isAllowedNavigationUrl(uri: Uri): Boolean {
-        if (!uri.scheme.equals("https", ignoreCase = true)) return false
+        val scheme = uri.scheme?.lowercase() ?: return false
         if (!uri.userInfo.isNullOrEmpty()) return false
         val host = uri.host?.lowercase()?.takeIf { it.isNotEmpty() } ?: return false
-        if (isGoogleAuthHost(host)) return true
-        return isAuthorizedBridgeOrigin(uri.toString())
+        if (scheme == "https") {
+            if (isGoogleAuthHost(host)) return true
+            return isAuthorizedBridgeOrigin(uri.toString())
+        }
+        if (scheme == "http") {
+            return isPrivateOrLanHost(host) && isAuthorizedBridgeOrigin(uri.toString())
+        }
+        return false
     }
 
     private fun isHttpsExternalUri(uri: Uri?): Boolean {
@@ -170,7 +217,7 @@ class MainActivity : BridgeActivity() {
         val stored = prefs.getStringSet(PREFS_ALLOWED_ORIGINS_KEY, emptySet()) ?: emptySet()
         val normalized = mutableSetOf(launcherOrigin(), OFFICIAL_HTTPS_ORIGIN)
         for (entry in stored) {
-            val origin = normalizeHttpsOrigin(entry) ?: continue
+            val origin = normalizeAllowedOrigin(entry, allowPrivateLanHttp = true) ?: continue
             val host = Uri.parse(origin).host?.lowercase() ?: continue
             if (!isGoogleAuthHost(host)) {
                 normalized.add(origin)
@@ -185,7 +232,7 @@ class MainActivity : BridgeActivity() {
             val array = JSONArray(rawJson)
             val next = mutableSetOf(launcherOrigin(), OFFICIAL_HTTPS_ORIGIN)
             for (i in 0 until array.length()) {
-                val origin = normalizeHttpsOrigin(array.optString(i)) ?: continue
+                val origin = normalizeAllowedOrigin(array.optString(i), allowPrivateLanHttp = true) ?: continue
                 val host = Uri.parse(origin).host?.lowercase() ?: continue
                 if (!isGoogleAuthHost(host)) {
                     next.add(origin)
@@ -206,7 +253,7 @@ class MainActivity : BridgeActivity() {
         val rules = mutableSetOf(launcherOrigin(), OFFICIAL_HTTPS_ORIGIN, "https://*.hnmo.au")
         synchronized(savedHttpsOrigins) {
             for (origin in savedHttpsOrigins) {
-                val normalized = normalizeHttpsOrigin(origin) ?: continue
+                val normalized = normalizeAllowedOrigin(origin, allowPrivateLanHttp = true) ?: continue
                 val host = Uri.parse(normalized).host?.lowercase() ?: continue
                 if (!isGoogleAuthHost(host)) {
                     rules.add(normalized)
@@ -464,28 +511,29 @@ class MainActivity : BridgeActivity() {
                     return true
                 }
 
-                // Strictly reject non-HTTPS schemes (http:, javascript:, file:, intent:, tel:, data:, content:)
-                if (!isHttpsExternalUri(uri)) {
-                    return true
-                }
-
-                val host = uri.host?.lowercase() ?: return true
-                if (isExternalPaymentOrSocialHost(host)) {
-                    if (isMainFrame) {
-                        openInCustomTab(uri)
+                // Payment & social links route to Custom Tabs strictly over https://
+                if (isHttpsExternalUri(uri)) {
+                    val httpsHost = uri.host?.lowercase() ?: return true
+                    if (isExternalPaymentOrSocialHost(httpsHost)) {
+                        if (isMainFrame) {
+                            openInCustomTab(uri)
+                        }
+                        return true
                     }
-                    return true
                 }
 
+                // Permit verified HTTPS hosts and saved RFC1918/CGNAT/.local LAN http:// hosts inside WebView;
+                // public http:// and non-http(s) schemes (javascript:, file:, intent:, tel:, data:) stay blocked.
                 if (isAllowedNavigationUrl(uri)) {
-                    if (isAuthorizedLauncherOrigin(uri.toString()) || host == "play.hnmo.au" || host.endsWith(".hnmo.au")) {
+                    val allowedHost = uri.host?.lowercase() ?: return true
+                    if (isAuthorizedLauncherOrigin(uri.toString()) || (scheme == "https" && (allowedHost == "play.hnmo.au" || allowedHost.endsWith(".hnmo.au")))) {
                         return super.shouldOverrideUrlLoading(view, request)
                     }
-                    // Saved verified community HTTPS host or Google OAuth: keep inside WebView without exposing CapacitorHttp.
+                    // Saved verified community host (HTTPS or LAN HTTP) or Google OAuth: keep inside WebView without exposing CapacitorHttp.
                     return false
                 }
 
-                if (isMainFrame && request.hasGesture()) {
+                if (isMainFrame && request.hasGesture() && isHttpsExternalUri(uri)) {
                     openInCustomTab(uri)
                 }
                 return true
@@ -647,9 +695,10 @@ class MainActivity : BridgeActivity() {
             val uri = Uri.parse(rawUrl.trim())
             val scheme = uri.scheme?.lowercase() ?: return null
             if (scheme == "hnmo") {
-                normalizeHttpsOrigin(uri.getQueryParameter("url"))
+                normalizeAllowedOrigin(uri.getQueryParameter("url"), allowPrivateLanHttp = true)
             } else {
-                normalizeHttpsOrigin(uri.getQueryParameter("url")) ?: normalizeHttpsOrigin(rawUrl)
+                normalizeAllowedOrigin(uri.getQueryParameter("url"), allowPrivateLanHttp = true)
+                    ?: normalizeAllowedOrigin(rawUrl, allowPrivateLanHttp = true)
             }
         } catch (_: Exception) {
             null
@@ -665,7 +714,7 @@ class MainActivity : BridgeActivity() {
         webView.post {
             val currentUrl = webView.url
             val targetOrigin = resolveTargetOriginFromDeepLink(rawUrl)
-            val currentOrigin = normalizeHttpsOrigin(currentUrl)
+            val currentOrigin = normalizeAllowedOrigin(currentUrl, allowPrivateLanHttp = true)
             val onLauncher = isAuthorizedLauncherOrigin(currentUrl)
             val sameSavedOrigin = currentOrigin != null && targetOrigin == currentOrigin && isAuthorizedBridgeOrigin(currentUrl)
 
