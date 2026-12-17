@@ -30,11 +30,56 @@ env:
   HNMO_DEVELOPER_HUB: "off"
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      needs_macos: ${{ steps.filter.outputs.needs_macos }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          sparse-checkout: |
+            .github
+          fetch-depth: 2
+      - name: Check whether macOS jobs are needed
+        id: filter
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "needs_macos=true" >> "$GITHUB_OUTPUT"
+            echo "Event '${{ github.event_name }}' always runs macOS jobs."
+            exit 0
+          fi
+          HEAD_SHA="${{ github.sha }}"
+          if git rev-parse --verify -q "${HEAD_SHA}^2" >/dev/null 2>&1; then
+            BASE_SHA="$(git rev-parse "${HEAD_SHA}^1")"
+          else
+            BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          fi
+          if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            git fetch --no-tags --filter=blob:none --depth=1 origin "$BASE_SHA"
+          fi
+          if ! git cat-file -e "${HEAD_SHA}^{commit}" 2>/dev/null; then
+            git fetch --no-tags --filter=blob:none --depth=1 origin "$HEAD_SHA"
+          fi
+          changed_files="$(git -c core.quotePath=false diff --name-only --no-renames "$BASE_SHA" "$HEAD_SHA")"
+          MACOS_PATH_RE='^(client/src/|client/tests/|client/CMake|client/cmake/|client/web/tools/|VERSION$|LICENSE|client/web/bridge/|client/web/tray/|client/web/launcher-tests/|server/src/ClientLauncher/|server/src/ClientLauncher\.Core/|server/src/ClientLauncher\.MacOs/|server/src/Security/|server/src/Integrity/|server/src/Native/|server/tests/HNMO\.ClientLauncher|server/src/HNMO\.sln$|\.github/workflows/(hnmo-package|desktop-client)\.yml$)'
+          if [ -n "$changed_files" ] && printf '%s\n' "$changed_files" | grep -Eq "$MACOS_PATH_RE"; then
+            echo "needs_macos=true" >> "$GITHUB_OUTPUT"
+            echo "needs_macos=true (matching PR paths):"
+            printf '%s\n' "$changed_files" | grep -E "$MACOS_PATH_RE" | head -n 50
+          else
+            echo "needs_macos=false" >> "$GITHUB_OUTPUT"
+            echo "needs_macos=false (no macOS-relevant paths touched; skipping macOS jobs for this PR)."
+          fi
+
   postgres:
+    needs: changes
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ github.event_name == 'pull_request' && fromJSON('[{"runner":"ubuntu-22.04","rid":"linux-x64"},{"runner":"ubuntu-22.04-arm","rid":"linux-arm64"},{"runner":"macos-15","rid":"osx-arm64"}]') || fromJSON('[{"runner":"ubuntu-22.04","rid":"linux-x64"},{"runner":"ubuntu-22.04-arm","rid":"linux-arm64"},{"runner":"macos-15-intel","rid":"osx-x64"},{"runner":"macos-15","rid":"osx-arm64"}]') }}
+        include: ${{ github.event_name != 'pull_request' && fromJSON('[{"runner":"ubuntu-22.04","rid":"linux-x64"},{"runner":"ubuntu-22.04-arm","rid":"linux-arm64"},{"runner":"macos-15-intel","rid":"osx-x64"},{"runner":"macos-15","rid":"osx-arm64"}]') || (needs.changes.outputs.needs_macos == 'true' && fromJSON('[{"runner":"ubuntu-22.04","rid":"linux-x64"},{"runner":"ubuntu-22.04-arm","rid":"linux-arm64"},{"runner":"macos-15","rid":"osx-arm64"}]') || fromJSON('[{"runner":"ubuntu-22.04","rid":"linux-x64"},{"runner":"ubuntu-22.04-arm","rid":"linux-arm64"}]')) }}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -80,7 +125,7 @@ jobs:
           retention-days: 1
 
   package:
-    needs: postgres
+    needs: [changes, postgres]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -110,7 +155,10 @@ jobs:
       - name: Build the HNMO folder (Windows, Linux, macOS)
         run: |
           for rid in linux-x64 linux-arm64 osx-x64 osx-arm64; do
-            if [ "$rid" = "osx-x64" ] && [ "${{ github.event_name }}" = "pull_request" ]; then continue; fi
+            if [ "${{ github.event_name }}" = "pull_request" ]; then
+              if [ "$rid" = "osx-x64" ]; then continue; fi
+              if [ "$rid" = "osx-arm64" ] && [ "${{ needs.changes.outputs.needs_macos }}" != "true" ]; then continue; fi
+            fi
             mkdir -p "pg/$rid"
             tar -xzf "pg-artifacts/postgres-$rid.tar.gz" -C "pg/$rid"
           done
@@ -137,11 +185,11 @@ jobs:
   # the artifact leaves it out (Data, Data_S9: the sign and release jobs put the portable copy back before they read it).
   # Built from the same commit on every run; only the release job, on a push to main, uploads them.
   package-per-os:
-    needs: [postgres, package]
+    needs: [changes, postgres, package]
     strategy:
       fail-fast: false
       matrix:
-        target: [win-x64, macos, linux-x64, linux-arm64]
+        target: ${{ (github.event_name != 'pull_request' || needs.changes.outputs.needs_macos == 'true') && fromJSON('["win-x64","macos","linux-x64","linux-arm64"]') || fromJSON('["win-x64","linux-x64","linux-arm64"]') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -179,7 +227,10 @@ jobs:
             export POSTGRES_DIR="$GITHUB_WORKSPACE/pg/pgsql"
           else
             for rid in linux-x64 linux-arm64 osx-x64 osx-arm64; do
-              if [ "$rid" = "osx-x64" ] && [ "${{ github.event_name }}" = "pull_request" ]; then continue; fi
+              if [ "${{ github.event_name }}" = "pull_request" ]; then
+                if [ "$rid" = "osx-x64" ]; then continue; fi
+                if [ "$rid" = "osx-arm64" ] && [ "${{ needs.changes.outputs.needs_macos }}" != "true" ]; then continue; fi
+              fi
               mkdir -p "pg/$rid"
               tar -xzf "pg-artifacts/postgres-$rid.tar.gz" -C "pg/$rid"
             done
@@ -500,7 +551,7 @@ jobs:
           retention-days: 14
 
   pack-per-os-archives:
-    needs: [sign, unsigned, sign-per-os, package-per-os]
+    needs: [changes, sign, unsigned, sign-per-os, package-per-os]
     if: ${{ !cancelled() && (needs.sign.result == 'success' || needs.unsigned.result == 'success') && (needs.sign-per-os.result == 'success' || needs.package-per-os.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -526,8 +577,16 @@ jobs:
         run: |
           set -euo pipefail
           version="$(tr -d '[:space:]' < VERSION)"
+          include_macos=1
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ "${{ needs.changes.outputs.needs_macos }}" != "true" ]; then
+            include_macos=0
+          fi
+          targets=(win-x64 linux-x64 linux-arm64)
+          if [ "$include_macos" = 1 ]; then
+            targets=(win-x64 macos linux-x64 linux-arm64)
+          fi
           unzip -q HNMO.zip -d portable && rm -f HNMO.zip HNMO-linux.deb
-          for target in win-x64 macos linux-x64 linux-arm64; do
+          for target in "${targets[@]}"; do
             mkdir -p "per-os/$target"
             tar -xf "per-os-tars/HNMO-$target.tar" -C "per-os/$target" && rm -f "per-os-tars/HNMO-$target.tar"
             for dir in Data Data_S9; do
@@ -536,7 +595,9 @@ jobs:
           done
           (cd per-os/win-x64 && zip -qr ../../HNMO-windows-x64.zip HNMO)
           cp HNMO-windows-x64.zip HNMO.zip
-          (cd per-os/macos && zip -qr ../../HNMO-macos-folder.zip HNMO)
+          if [ "$include_macos" = 1 ]; then
+            (cd per-os/macos && zip -qr ../../HNMO-macos-folder.zip HNMO)
+          fi
           tar -czf HNMO-linux-x64.tar.gz -C per-os/linux-x64 HNMO
           (cd per-os/linux-x64 && zip -qr ../../HNMO-linux-x64.zip HNMO)
           client/web/tools/hnmo/package-deb.sh HNMO-linux-x64.zip "$version" HNMO-linux-x64.deb amd64
@@ -550,16 +611,32 @@ jobs:
           set -euo pipefail
           python3 client/web/tools/hnmo/test_check_per_os_archives.py -v
           python3 client/web/tools/hnmo/check-per-os-archives.py --target win-x64 HNMO-windows-x64.zip HNMO.zip
-          python3 client/web/tools/hnmo/check-per-os-archives.py --target macos HNMO-macos-folder.zip
+          if [ "${{ github.event_name }}" != "pull_request" ] || [ "${{ needs.changes.outputs.needs_macos }}" = "true" ]; then
+            python3 client/web/tools/hnmo/check-per-os-archives.py --target macos HNMO-macos-folder.zip
+          fi
           python3 client/web/tools/hnmo/check-per-os-archives.py --target linux-x64 HNMO-linux-x64.tar.gz HNMO-linux-x64.deb HNMO-linux.deb
           python3 client/web/tools/hnmo/check-per-os-archives.py --target linux-arm64 HNMO-linux-arm64.tar.gz HNMO-linux-arm64.deb
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request' || needs.changes.outputs.needs_macos == 'true'
         with:
           name: HNMO-first-download
           path: |
             HNMO.zip
             HNMO-windows-x64.zip
             HNMO-macos-folder.zip
+            HNMO-linux.deb
+            HNMO-linux-x64.deb
+            HNMO-linux-x64.tar.gz
+            HNMO-linux-arm64.deb
+            HNMO-linux-arm64.tar.gz
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' && needs.changes.outputs.needs_macos != 'true'
+        with:
+          name: HNMO-first-download
+          path: |
+            HNMO.zip
+            HNMO-windows-x64.zip
             HNMO-linux.deb
             HNMO-linux-x64.deb
             HNMO-linux-x64.tar.gz
@@ -594,20 +671,12 @@ jobs:
   # (win-x64), Linux (linux-x64, linux-arm64) and macOS (macos), from the signed packages on a push to main and the unsigned ones otherwise, with the
   # portable package's game data (the per-OS artifacts leave it out). Not a condition of the portable release (SF4).
   per-os-start:
-    needs: [package, package-per-os, sign-per-os]
+    needs: [changes, package, package-per-os, sign-per-os]
     if: ${{ !cancelled() && needs.package-per-os.result == 'success' && (needs.sign-per-os.result == 'success' || needs.sign-per-os.result == 'skipped') }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - target: win-x64
-            runner: windows-latest
-          - target: linux-x64
-            runner: ubuntu-22.04
-          - target: linux-arm64
-            runner: ubuntu-22.04-arm
-          - target: macos
-            runner: macos-15
+        include: ${{ (github.event_name != 'pull_request' || needs.changes.outputs.needs_macos == 'true') && fromJSON('[{"target":"win-x64","runner":"windows-latest"},{"target":"linux-x64","runner":"ubuntu-22.04"},{"target":"linux-arm64","runner":"ubuntu-22.04-arm"},{"target":"macos","runner":"macos-15"}]') || fromJSON('[{"target":"win-x64","runner":"windows-latest"},{"target":"linux-x64","runner":"ubuntu-22.04"},{"target":"linux-arm64","runner":"ubuntu-22.04-arm"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
@@ -668,8 +737,8 @@ jobs:
         run: client/web/tools/hnmo/smoke-unix-package.sh --folder "$RUNNER_TEMP/hnmo per-os (1)/HNMO"
 
   macos-package:
-    needs: pack-per-os-archives
-    if: ${{ !cancelled() && needs.pack-per-os-archives.result == 'success' }}
+    needs: [changes, pack-per-os-archives]
+    if: ${{ !cancelled() && needs.pack-per-os-archives.result == 'success' && (github.event_name != 'pull_request' || needs.changes.outputs.needs_macos == 'true') }}
     runs-on: macos-15
     timeout-minutes: 20
     steps:
@@ -803,8 +872,8 @@ jobs:
           }
 
   macos-start:
-    needs: macos-package
-    if: ${{ !cancelled() && needs.macos-package.result == 'success' }}
+    needs: [changes, macos-package]
+    if: ${{ !cancelled() && needs.macos-package.result == 'success' && (github.event_name != 'pull_request' || needs.changes.outputs.needs_macos == 'true') }}
     strategy:
       fail-fast: false
       matrix:
