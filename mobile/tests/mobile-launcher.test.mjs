@@ -92,7 +92,7 @@ test('mobile/src/mobileBridge.ts stays byte-identical to canonical client/web/sr
   assert.equal(mirror, canonical);
 });
 
-test('no binary image files (PNG/JPG/WebP/GIF/ICO) are tracked in git under mobile/', () => {
+test('no binary image files (PNG/JPG/WebP/GIF/ICO) are tracked in git or present in mobile branch history', () => {
   const tracked = execFileSync('git', ['ls-files', 'mobile/'], { cwd: repoRoot, encoding: 'utf8' })
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -103,6 +103,29 @@ test('no binary image files (PNG/JPG/WebP/GIF/ICO) are tracked in git under mobi
     [],
     `Binary images must NOT be committed in mobile/; generate from SVG at build time instead: ${binaries.join(', ')}`,
   );
+
+  // H1: Verify clean branch history against origin/main (when present) has zero committed binary images
+  const hasOriginMain = (() => {
+    try {
+      execFileSync('git', ['rev-parse', '--verify', 'origin/main'], { cwd: repoRoot, stdio: 'ignore' });
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+  if (hasOriginMain) {
+    const historyImgs = execFileSync(
+      'git',
+      ['log', '--stat', 'origin/main..HEAD', '--', '*.png', '*.jpg', '*.jpeg', '*.webp', '*.gif', '*.ico', '*.bmp', '*.avif'],
+      { cwd: repoRoot, encoding: 'utf8' },
+    ).trim();
+    assert.equal(
+      historyImgs,
+      '',
+      `Branch history origin/main..HEAD must never contain binary images:\n${historyImgs}`,
+    );
+  }
+
   assert.equal(fs.existsSync(path.join(mobileRoot, 'resources', 'icon.svg')), true);
   assert.equal(fs.existsSync(path.join(mobileRoot, 'scripts', 'generate-assets.mjs')), true);
   const gitignore = fs.readFileSync(path.join(mobileRoot, '.gitignore'), 'utf8');
@@ -110,11 +133,13 @@ test('no binary image files (PNG/JPG/WebP/GIF/ICO) are tracked in git under mobi
   assert.match(gitignore, /resources\/\*\.png|resources\/icon\.png/);
 });
 
-test('native config, AndroidManifest, Info.plist, and native bridges enforce HTTPS security and test-build store defaults', () => {
+test('native config, AndroidManifest, Info.plist, and native bridges enforce HTTPS security, WebMessageListener origin/frame isolation, iOS delegate forwarding, and test-build store defaults', () => {
   const capConfig = fs.readFileSync(path.join(mobileRoot, 'capacitor.config.ts'), 'utf8');
   assert.doesNotMatch(capConfig, /allowNavigation:\s*\[\s*['"]\*['"]\s*\]/);
   assert.doesNotMatch(capConfig, /\bcleartext:\s*true\b/);
   assert.match(capConfig, /\bcleartext:\s*false\b/);
+  // A1: WKWebView rejects custom https scheme handlers and falls back to capacitor://
+  assert.match(capConfig, /iosScheme:\s*'capacitor'/);
 
   const manifest = fs.readFileSync(path.join(mobileRoot, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.match(manifest, /android:allowBackup="false"/);
@@ -128,13 +153,34 @@ test('native config, AndroidManifest, Info.plist, and native bridges enforce HTT
   assert.match(infoPlist, /<key>HNMOStoreMode<\/key>\s*<false\/>/);
 
   const kt = fs.readFileSync(path.join(mobileRoot, 'android/app/src/main/java/au/hnmo/mobile/MainActivity.kt'), 'utf8');
-  assert.match(kt, /isAuthorizedBridgeOrigin|isAuthorizedOrigin/);
+  // M1: Must NOT expose global addJavascriptInterface("HNMONativeAndroid") which leaks to third-party iframes
+  assert.doesNotMatch(kt, /addJavascriptInterface/);
+  assert.doesNotMatch(kt, /HNMONativeAndroid/);
+  assert.match(kt, /WebViewCompat\.addWebMessageListener/);
+  assert.match(kt, /allowedOriginRules/);
+  assert.match(kt, /if\s*\(\s*!isMainFrame\s*\)/);
+  assert.match(kt, /isAuthorizedBridgeOrigin\(\s*(?:originStr|sourceOrigin\.toString\(\))\s*\)/);
+  assert.match(kt, /isAuthorizedLauncherOrigin\(\s*originStr\s*\)/);
   assert.match(kt, /isHttpsExternalUri|scheme\?\.equals\("https"/);
 
   const swift = fs.readFileSync(path.join(mobileRoot, 'ios/App/App/HnmoBridgeViewController.swift'), 'utf8');
   assert.match(swift, /HNMOStoreMode"\)\s*as\?\s*Bool\)\s*\?\?\s*false/);
   assert.match(swift, /isAuthorizedBridgeOrigin|isAuthorizedOrigin/);
   assert.doesNotMatch(swift, /guard\s+url\.scheme\s*==\s*"http"\s*\|\|\s*url\.scheme\s*==\s*"https"\s*else\s*\{\s*UIApplication\.shared\.open/);
+  // A1: Support capacitor://<localHost> bundled launcher origin AND forward WKNavigationDelegate methods
+  assert.match(swift, /capacitor:\/\/\\\(localHost\)|capacitor:\/\/app\.hnmo\.local/);
+  for (const delegateMethod of [
+    'didStartProvisionalNavigation',
+    'didCommit',
+    'didFail',
+    'didFailProvisionalNavigation',
+    'webViewWebContentProcessDidTerminate',
+  ]) {
+    assert.ok(
+      swift.includes(delegateMethod),
+      `HnmoBridgeViewController.swift must forward WKNavigationDelegate.${delegateMethod} to originalNavigationDelegate`,
+    );
+  }
 
   const launcherHtml = fs.readFileSync(path.join(mobileRoot, 'public/launcher.html'), 'utf8');
   for (const id of ['deepLinkConfirmDialog', 'confirmHostTitle', 'confirmHostOrigin', 'confirmHostMeta', 'confirmHostAccept', 'confirmHostCancel']) {
@@ -388,6 +434,96 @@ test('launcher requires confirmation before saving/navigating on unrecognized hn
     elements.get('serverUrlInput').value = 'https://play.hnmo.au/index.html#season=classic';
     elements.get('openAccountBtn').click();
     assert.deepEqual(assignedUrls, ['https://play.hnmo.au/account.html?from=launcher&season=classic']);
+  } finally {
+    globalThis.window = prevWindow;
+    globalThis.document = prevDocument;
+    if (prevNavDesc) Object.defineProperty(globalThis, 'navigator', prevNavDesc);
+    globalThis.fetch = prevFetch;
+    globalThis.Event = prevEvent;
+    globalThis.CustomEvent = prevCustomEvent;
+    globalThis.getComputedStyle = prevGetComputedStyle;
+  }
+});
+
+test('bootMobileLauncher syncs saved hosts via WebMessageListener hnmoNativeChannel only on top frame', () => {
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  const prevNavDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const prevFetch = globalThis.fetch;
+  const prevEvent = globalThis.Event;
+  const prevCustomEvent = globalThis.CustomEvent;
+  const prevGetComputedStyle = globalThis.getComputedStyle;
+
+  try {
+    const storage = new Map([
+      ['hnmo.mobile.savedServers.v1', JSON.stringify([{ url: 'https://guild.example', name: 'Guild', realms: ['classic'] }])],
+    ]);
+    const postedMessages = [];
+    const ids = [
+      'serverList', 'serverUrlInput', 'serverNameInput', 'probeServerBtn',
+      'connectServerBtn', 'scanQrBtn', 'probeStatus', 'probeTitle',
+      'probeMeta', 'probeRealms', 'openAccountBtn',
+    ];
+    const elements = new Map(ids.map((id) => [id, makeMockEl('div', id)]));
+    globalThis.Event = class FakeEvent { constructor(type) { this.type = type; } };
+    globalThis.CustomEvent = class FakeCustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+    globalThis.getComputedStyle = (el) => el.style;
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      writable: true,
+      value: { userAgent: 'Mozilla/5.0 (Linux; Android 14)', onLine: false, maxTouchPoints: 5 },
+    });
+    globalThis.fetch = async () => new Response('ok', { status: 200 });
+    globalThis.document = {
+      readyState: 'complete',
+      documentElement: makeMockEl('html'),
+      head: makeMockEl('head'),
+      body: makeMockEl('body'),
+      activeElement: null,
+      hidden: false,
+      createElement: (tag) => makeMockEl(tag),
+      getElementById: (id) => elements.get(id) ?? null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent: () => true,
+    };
+
+    const winObj = {
+      location: { href: 'https://app.hnmo.local/launcher.html', origin: 'https://app.hnmo.local', pathname: '/launcher.html', assign() {} },
+      screen: { width: 844, height: 390 },
+      innerWidth: 844,
+      innerHeight: 390,
+      history: { length: 1 },
+      localStorage: {
+        getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+        setItem: (k, v) => storage.set(k, String(v)),
+        removeItem: (k) => storage.delete(k),
+      },
+      hnmoNativeChannel: {
+        postMessage: (msg) => postedMessages.push(JSON.parse(msg)),
+        onmessage: null,
+      },
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent: () => true,
+      setInterval: () => 1,
+      clearInterval() {},
+      setTimeout,
+    };
+    winObj.self = winObj;
+    winObj.top = { foreign: true }; // Framed (third-party or nested iframe)
+    globalThis.window = winObj;
+
+    bootMobileLauncher();
+    assert.deepEqual(postedMessages, []); // Must NOT post from non-top frame
+
+    winObj.top = winObj;
+    bootMobileLauncher();
+    assert.equal(postedMessages.length, 1);
+    assert.equal(postedMessages[0].action, 'syncSavedHosts');
+    assert.deepEqual(JSON.parse(postedMessages[0].originsJson), ['https://guild.example']);
   } finally {
     globalThis.window = prevWindow;
     globalThis.document = prevDocument;

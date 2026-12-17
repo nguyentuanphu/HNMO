@@ -70,30 +70,60 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
         pushSafeAreaInsetsToWeb()
     }
 
-    private func launcherOrigin() -> String {
-        if let rawLocal = bridge?.config.localURL {
-            if let normalized = normalizeHttpsOrigin("\(rawLocal)") {
-                return normalized
-            }
+    private func localHostName() -> String {
+        if let rawLocal = bridge?.config.localURL,
+           let host = URLComponents(string: "\(rawLocal)")?.host?.lowercased(),
+           !host.isEmpty {
+            return host
         }
-        return "https://app.hnmo.local"
+        return "app.hnmo.local"
     }
 
-    private func normalizeHttpsOrigin(_ raw: String?) -> String? {
+    private func launcherOrigins() -> Set<String> {
+        let localHost = localHostName()
+        var origins: Set<String> = [
+            "capacitor://\(localHost)",
+            "https://\(localHost)",
+        ]
+        if let rawLocal = bridge?.config.localURL,
+           let normalized = normalizeOrigin("\(rawLocal)", allowCapacitorScheme: true) {
+            origins.insert(normalized)
+        }
+        return origins
+    }
+
+    private func launcherOrigin() -> String {
+        if let rawLocal = bridge?.config.localURL,
+           let normalized = normalizeOrigin("\(rawLocal)", allowCapacitorScheme: true) {
+            return normalized
+        }
+        return "capacitor://\(localHostName())"
+    }
+
+    private func normalizeOrigin(_ raw: String?, allowCapacitorScheme: Bool = false) -> String? {
         guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
               !trimmed.isEmpty,
               let components = URLComponents(string: trimmed),
-              components.scheme?.lowercased() == "https",
+              let scheme = components.scheme?.lowercased(),
               components.user == nil,
               components.password == nil,
               let host = components.host?.lowercased(),
               !host.isEmpty else {
             return nil
         }
+        if scheme == "capacitor" {
+            guard allowCapacitorScheme, host == localHostName() else { return nil }
+            return "capacitor://\(host)"
+        }
+        guard scheme == "https" else { return nil }
         if let port = components.port, port != 443 {
             return "https://\(host):\(port)"
         }
         return "https://\(host)"
+    }
+
+    private func normalizeHttpsOrigin(_ raw: String?) -> String? {
+        return normalizeOrigin(raw, allowCapacitorScheme: false)
     }
 
     private func isGoogleAuthHost(_ host: String) -> Bool {
@@ -102,26 +132,30 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
     }
 
     private func isAuthorizedLauncherOrigin(_ raw: String?) -> Bool {
-        return normalizeHttpsOrigin(raw) == launcherOrigin()
+        guard let origin = normalizeOrigin(raw, allowCapacitorScheme: true) else { return false }
+        return launcherOrigins().contains(origin)
     }
 
     private func isAuthorizedBridgeOrigin(_ raw: String?) -> Bool {
+        if isAuthorizedLauncherOrigin(raw) { return true }
         guard let origin = normalizeHttpsOrigin(raw),
               let host = URLComponents(string: origin)?.host?.lowercased() else {
             return false
         }
         if isGoogleAuthHost(host) { return false }
-        if origin == launcherOrigin() || origin == officialHttpsOrigin { return true }
+        if origin == officialHttpsOrigin { return true }
         if host.hasSuffix(".hnmo.au") { return true }
         return savedHttpsOrigins.contains(origin)
     }
 
     private func originFromSecurityOrigin(_ securityOrigin: WKSecurityOrigin) -> String? {
-        guard securityOrigin.protocol.lowercased() == "https",
-              !securityOrigin.host.isEmpty else {
-            return nil
-        }
+        let scheme = securityOrigin.protocol.lowercased()
         let host = securityOrigin.host.lowercased()
+        guard !host.isEmpty else { return nil }
+        if scheme == "capacitor" {
+            return host == localHostName() ? "capacitor://\(host)" : nil
+        }
+        guard scheme == "https" else { return nil }
         let port = securityOrigin.port
         if port > 0 && port != 443 {
             return "https://\(host):\(port)"
@@ -134,6 +168,9 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
     }
 
     private func isAllowedNavigationUrl(_ url: URL) -> Bool {
+        if isAuthorizedLauncherOrigin(url.absoluteString) {
+            return true
+        }
         guard url.scheme?.lowercased() == "https",
               url.user == nil,
               url.password == nil,
@@ -232,7 +269,18 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
             return
         }
 
-        // Strictly reject non-HTTPS schemes (http:, javascript:, file:, tel:, intent:, data:)
+        // Bundled local launcher runs under capacitor://app.hnmo.local (or https://app.hnmo.local); delegate to Capacitor asset handler.
+        if isAuthorizedLauncherOrigin(url.absoluteString) {
+            if let orig = originalNavigationDelegate,
+               orig.responds(to: #selector(WKNavigationDelegate.webView(_:decidePolicyFor:decisionHandler:) as (WKNavigationDelegate) -> ((WKWebView, WKNavigationAction, @escaping (WKNavigationActionPolicy) -> Void) -> Void)?)) {
+                orig.webView?(webView, decidePolicyFor: navigationAction, decisionHandler: decisionHandler)
+                return
+            }
+            decisionHandler(.allow)
+            return
+        }
+
+        // Strictly reject non-HTTPS remote schemes (http:, javascript:, file:, tel:, intent:, data:)
         guard scheme == "https", url.user == nil, url.password == nil, let host = url.host?.lowercased(), !host.isEmpty else {
             decisionHandler(.cancel)
             return
@@ -247,7 +295,7 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
         }
 
         if isAllowedNavigationUrl(url) {
-            if isAuthorizedLauncherOrigin(url.absoluteString) || host == "play.hnmo.au" || host.hasSuffix(".hnmo.au") {
+            if host == "play.hnmo.au" || host.hasSuffix(".hnmo.au") {
                 if let orig = originalNavigationDelegate,
                    orig.responds(to: #selector(WKNavigationDelegate.webView(_:decidePolicyFor:decisionHandler:) as (WKNavigationDelegate) -> ((WKWebView, WKNavigationAction, @escaping (WKNavigationActionPolicy) -> Void) -> Void)?)) {
                     orig.webView?(webView, decidePolicyFor: navigationAction, decisionHandler: decisionHandler)
@@ -265,6 +313,14 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
         decisionHandler(.cancel)
     }
 
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        originalNavigationDelegate?.webView?(webView, didStartProvisionalNavigation: navigation)
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        originalNavigationDelegate?.webView?(webView, didCommit: navigation)
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         originalNavigationDelegate?.webView?(webView, didFinish: navigation)
         let currentUrl = webView.url?.absoluteString
@@ -275,6 +331,18 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
             pendingDeepLinkUrl = nil
             forwardDeepLinkToWeb(pending)
         }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        originalNavigationDelegate?.webView?(webView, didFail: navigation, withError: error)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        originalNavigationDelegate?.webView?(webView, didFailProvisionalNavigation: navigation, withError: error)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        originalNavigationDelegate?.webViewWebContentProcessDidTerminate?(webView)
     }
 
     func webView(
@@ -343,15 +411,15 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
     private func buildUnifiedNativeUserScript() -> WKUserScript {
         let isTablet = UIDevice.current.userInterfaceIdiom != .phone
         let insets = view.safeAreaInsets
-        let launcher = launcherOrigin()
-        let originsList = Array(savedHttpsOrigins.union([launcher, officialHttpsOrigin])).sorted()
+        let launchers = launcherOrigins()
+        let originsList = Array(savedHttpsOrigins.union(launchers).union([officialHttpsOrigin])).sorted()
         let originsJson = (try? String(data: JSONSerialization.data(withJSONObject: originsList), encoding: .utf8)) ?? "[]"
-        let launcherQuoted = (try? String(data: JSONSerialization.data(withJSONObject: [launcher]), encoding: .utf8).map { String($0.dropFirst().dropLast()) }) ?? "\"https://app.hnmo.local\""
+        let launchersJson = (try? String(data: JSONSerialization.data(withJSONObject: Array(launchers).sorted()), encoding: .utf8)) ?? "[\"capacitor://app.hnmo.local\"]"
 
         let js = """
         (function(){
           var allowedOrigins = \(originsJson);
-          var launcherOrigin = \(launcherQuoted);
+          var launcherOrigins = \(launchersJson);
           var isAuthorized = function(origin) {
             if (allowedOrigins.indexOf(origin) !== -1) return true;
             try {
@@ -385,7 +453,7 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
             goToLauncher: function(){ post({ action: 'goToLauncher' }); },
             getSafeAreaInsets: function(){ return window.__hnmoSafeArea; }
           };
-          if (window.location.origin === launcherOrigin) {
+          if (launcherOrigins.indexOf(window.location.origin) !== -1) {
             nativeApi.syncSavedHosts = function(json){ post({ action: 'syncSavedHosts', originsJson: String(json) }); };
           }
           window.HNMONative = Object.assign(window.HNMONative || {}, nativeApi);
