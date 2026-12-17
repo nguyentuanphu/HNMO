@@ -70,6 +70,28 @@
 
     private static readonly HttpClient LauncherHttp = new() { Timeout = TimeSpan.FromSeconds(5) };
 
+    internal static HttpClient? HttpForTests { get; set; }
+
+    internal static Func<string>? LauncherUrlForTests { get; set; }
+
+    private static string LauncherUrl
+    {
+        get
+        {
+            if (LauncherUrlForTests?.Invoke() is { } url)
+            {
+                return url;
+            }
+
+            if (int.TryParse(Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName), out var port) && port is > 0 and <= 65535)
+            {
+                return $"http://127.0.0.1:{port}";
+            }
+
+            return $"http://127.0.0.1:{HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.WebPort ?? 8080}";
+        }
+    }
+
     private PackageBuildInfo _installed = new();
 
     private LauncherBuilds? _launcher;
@@ -140,8 +162,15 @@
     {
         try
         {
-            var port = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.WebPort ?? 8080;
-            this._launcher = await LauncherHttp.GetFromJsonAsync<LauncherBuilds>(new Uri($"http://127.0.0.1:{port}/api/control/update"), new JsonSerializerOptions(JsonSerializerDefaults.Web)).ConfigureAwait(true);
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri($"{LauncherUrl}/api/control/update"));
+            if (Environment.GetEnvironmentVariable(HNMO.Web.AdminPanel.Auth.HostSetupEndpoints.TokenVariableName) is { Length: > 0 } hostToken)
+            {
+                request.Headers.TryAddWithoutValidation(HNMO.Web.AdminPanel.Auth.HostSetupEndpoints.TokenHeaderName, hostToken);
+            }
+
+            using var response = await (HttpForTests ?? LauncherHttp).SendAsync(request).ConfigureAwait(true);
+            response.EnsureSuccessStatusCode();
+            this._launcher = await response.Content.ReadFromJsonAsync<LauncherBuilds>(new JsonSerializerOptions(JsonSerializerDefaults.Web)).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or NotSupportedException)
         {

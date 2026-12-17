@@ -33,6 +33,7 @@ using Moq;
 public sealed class HostHomePageTests
 {
     private string? _oldHub;
+    private string? _oldHostToken;
     private CultureInfo _oldCulture = null!;
     private DirectoryInfo _dir = null!;
     private BunitContext _context = null!;
@@ -47,6 +48,7 @@ public sealed class HostHomePageTests
     public async Task SetUpAsync()
     {
         this._oldHub = Environment.GetEnvironmentVariable("HNMO_DEVELOPER_HUB");
+        this._oldHostToken = Environment.GetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN");
         this._oldCulture = CultureInfo.CurrentUICulture;
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
         this._dir = Directory.CreateTempSubdirectory();
@@ -92,6 +94,7 @@ public sealed class HostHomePageTests
     {
         await this._context.DisposeAsync().ConfigureAwait(false);
         Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", this._oldHub);
+        Environment.SetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN", this._oldHostToken);
         CultureInfo.CurrentUICulture = this._oldCulture;
         this._dir.Delete(recursive: true);
     }
@@ -176,6 +179,117 @@ public sealed class HostHomePageTests
         bare.AddAdministratorAuthorization();
         var page = bare.Render<HostOverviewPanel>();
         Assert.That(page.Markup.Trim(), Is.Empty);
+    }
+
+    /// <summary>Pressing Check now in the Dashboard Version card sends <c>X-HNMO-Host-Token</c> and displays the reported version.</summary>
+    [Test]
+    public void CheckNowSendsHostTokenAndShowsVersionInOverviewCard()
+    {
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "https://hub.example.test");
+        Environment.SetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN", "overview-secret-token");
+
+        var now = new DateTime(2026, 12, 17, 9, 0, 0, DateTimeKind.Utc);
+        var requireToken = false;
+        string? seenToken = null;
+
+        var settings = new Mock<IHostSettingsService>();
+        settings.Setup(s => s.Load()).Returns(() => this._host);
+        settings.Setup(s => s.SettingsFilePath).Returns(Path.Combine(this._dir.FullName, "hnmo-settings.json"));
+        settings.Setup(s => s.GetLicenseStatus(It.IsAny<string?>())).Returns(() => this._licence);
+        var servers = new Mock<IServerProvider>();
+        servers.Setup(s => s.Servers).Returns(new List<IManageableServer>());
+        var http = new Mock<IHttpClientFactory>();
+        http.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient(new CallbackHandler(req =>
+        {
+            if (!requireToken)
+            {
+                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            }
+
+            seenToken = req.Headers.TryGetValues("X-HNMO-Host-Token", out var vals) ? vals.SingleOrDefault() : null;
+            if (!string.Equals(seenToken, "overview-secret-token", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.Forbidden);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"latestTag":"1.0.7","publishedAtSydney":"17/12/2026 20:00","isUpdateAvailable":true,"downloadUrl":"https://example.test/1.0.7"}"""),
+            };
+        })));
+
+        using var checkContext = new BunitContext();
+        checkContext.JSInterop.Mode = JSRuntimeMode.Loose;
+        checkContext.Services.AddLogging();
+        checkContext.Services.AddSingleton(settings.Object);
+        checkContext.Services.AddSingleton(servers.Object);
+        checkContext.Services.AddSingleton<IPersistenceContextProvider>(new InMemoryPersistenceContextProvider());
+        checkContext.Services.AddSingleton(new HostOverviewService(settings.Object, http.Object, () => now));
+        checkContext.AddAdministratorAuthorization();
+        checkContext.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+        var page = checkContext.Render<HostOverviewPanel>();
+        page.WaitForState(() => page.FindAll("#host-version-unknown").Count == 1, TimeSpan.FromSeconds(10));
+
+        requireToken = true;
+        now = now.AddMinutes(2);
+        page.Find("#host-version-check").Click();
+        page.WaitForState(() => !page.Find("#host-version-check").HasAttribute("disabled"), TimeSpan.FromSeconds(10));
+
+        Assert.That(seenToken, Is.EqualTo("overview-secret-token"));
+        Assert.That(page.FindAll("#host-version-latest"), Has.Count.EqualTo(1));
+        Assert.That(page.Find("#host-version-latest").TextContent, Does.Contain("1.0.7").And.Contain("update available"));
+    }
+
+    /// <summary>The Dashboard System card sends <c>X-HNMO-Host-Token</c> to <c>/api/control/update</c> so the available build loads.</summary>
+    [Test]
+    public void SystemInfoCardSendsHostTokenToLauncherUpdateEndpoint()
+    {
+        Environment.SetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN", "system-card-secret-token");
+
+        string? seenToken = null;
+        SystemInfoCard.LauncherUrlForTests = () => "http://127.0.0.1:18481";
+        SystemInfoCard.HttpForTests = new HttpClient(new CallbackHandler(req =>
+        {
+            Assert.That(req.RequestUri!.AbsolutePath, Is.EqualTo("/api/control/update"));
+            seenToken = req.Headers.TryGetValues("X-HNMO-Host-Token", out var vals) ? vals.SingleOrDefault() : null;
+            if (!string.Equals(seenToken, "system-card-secret-token", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.Forbidden);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"latest":"1.0.7","availableBuild":{"version":"1.0.7","buildLine":"main"}}"""),
+            };
+        }));
+
+        try
+        {
+            var db = new Mock<IMigratableDatabaseContextProvider>();
+            db.Setup(p => p.CanConnectToDatabaseAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+
+            using var cardContext = new BunitContext();
+            cardContext.JSInterop.Mode = JSRuntimeMode.Loose;
+            cardContext.Services.AddSingleton(db.Object);
+
+            var card = cardContext.Render<SystemInfoCard>();
+            card.WaitForAssertion(() => Assert.That(card.Find("#system-build-available").TextContent, Is.Not.EqualTo(HNMO.Web.AdminPanel.Properties.Resources.Loading)), TimeSpan.FromSeconds(10));
+
+            Assert.That(seenToken, Is.EqualTo("system-card-secret-token"));
+            Assert.That(card.Find("#system-build-available").TextContent, Does.Contain("1.0.7"));
+        }
+        finally
+        {
+            SystemInfoCard.HttpForTests = null;
+            SystemInfoCard.LauncherUrlForTests = null;
+        }
+    }
+
+    private sealed class CallbackHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(respond(request));
     }
 
     private sealed class Fake(HostHomePageTests owner) : HttpMessageHandler
