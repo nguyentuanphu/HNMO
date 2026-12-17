@@ -262,13 +262,109 @@ public static class TrayState
 
     public static string RealmStateLabel(string? state, int? elapsedSeconds, string? language = null) => state switch
     {
-        "ready" => L("Ready", "Sẵn sàng", language),
+        "ready" => L("Running", "Đang chạy", language),
         "starting" => elapsedSeconds is { } sec ? $"{L("Starting", "Đang khởi động", language)} ({sec}s)" : L("Starting", "Đang khởi động", language),
         "restarting" => elapsedSeconds is { } rsec ? $"{L("Restarting", "Đang khởi động lại", language)} ({rsec}s)" : L("Restarting", "Đang khởi động lại", language),
         "stopped" => L("Stopped", "Đã dừng", language),
-        _ => L("Off", "Đang tắt", language),
+        _ => L("Off", "Đã dừng", language),
     };
 
     public static string FormatRecentEntry(DateTime timestamp, string message) =>
         $"[{timestamp:HH:mm:ss}] {TruncateNotice(message, 120)}";
+
+    public static string FormatCountdownClock(int? remainingSeconds)
+    {
+        if (remainingSeconds is null or < 0)
+        {
+            return "0:00";
+        }
+
+        var mins = remainingSeconds.Value / 60;
+        var secs = remainingSeconds.Value % 60;
+        return $"{mins}:{secs:D2}";
+    }
+
+    public static string FormatBackupSize(long sizeBytes)
+    {
+        if (sizeBytes < 0)
+        {
+            return "0 KB";
+        }
+
+        if (sizeBytes >= 1024L * 1024L)
+        {
+            return $"{sizeBytes / (1024.0 * 1024.0):0.0} MB";
+        }
+
+        return $"{Math.Max(1L, (sizeBytes + 512L) / 1024L)} KB";
+    }
+
+    public static string FormatBackupClockTime(string? createdSydney)
+    {
+        if (string.IsNullOrWhiteSpace(createdSydney))
+        {
+            return "—";
+        }
+
+        var trimmed = createdSydney.Trim();
+        return trimmed.Length >= 16 && trimmed[10] == ' ' ? trimmed.Substring(11, 5) : trimmed;
+    }
+
+    public static string FormatBackupDumpBadge(bool hasDatabaseDump, string? language = null) => hasDatabaseDump
+        ? L("DB dump included", "Có sao lưu CSDL", language)
+        : L("Config only (no DB)", "Chỉ cấu hình (không CSDL)", language);
+
+    public static string BuildRestoreConfirmationMessage(
+        string fileName,
+        string createdSydney,
+        long sizeBytes,
+        bool hasDatabaseDump,
+        string? language = null)
+    {
+        var sizeText = FormatBackupSize(sizeBytes);
+        var scope = hasDatabaseDump
+            ? L("Target: Save configuration + PostgreSQL database (database.sql).", "Mục tiêu: Khôi phục cấu hình lưu + cơ sở dữ liệu PostgreSQL (database.sql).", language)
+            : L("Target: Save configuration files ONLY (this backup has no database.sql dump; player database will remain unchanged).", "Mục tiêu: CHỈ khôi phục tệp cấu hình (bản sao lưu này không có database.sql; dữ liệu người chơi trong CSDL giữ nguyên).", language);
+        return $"{fileName}\n{L("Created", "Thời gian", language)}: {FormatOrDash(createdSydney)}  ·  {L("Size", "Dung lượng", language)}: {sizeText}\n\n{scope}";
+    }
+
+    public static (string Text, string Tone) ResolveHostBadge(
+        TrayStatus status,
+        bool? desktopReady,
+        bool webGame,
+        bool maintenanceMode,
+        string? language = null)
+    {
+        if (status == TrayStatus.Starting)
+        {
+            return (L("Starting", "Đang khởi động", language), "warn");
+        }
+
+        if (status == TrayStatus.Stopping)
+        {
+            return (L("Stopping", "Đang tắt", language), "warn");
+        }
+
+        if (status == TrayStatus.Stopped)
+        {
+            return (L("Stopped", "Đã dừng", language), "neutral");
+        }
+
+        if (status == TrayStatus.Error)
+        {
+            return (L("Error", "Lỗi", language), "bad");
+        }
+
+        if (maintenanceMode)
+        {
+            return (L("Maintenance", "Đang bảo trì", language), "warn");
+        }
+
+        if (desktopReady == true && !webGame)
+        {
+            return (L("Check connection", "Cần kiểm tra kết nối", language), "warn");
+        }
+
+        return (L("Host running", "Host đang hoạt động", language), "healthy");
+    }
 }
