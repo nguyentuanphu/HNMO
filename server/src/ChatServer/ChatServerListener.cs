@@ -146,59 +146,16 @@ public class ChatServerListener
 
     private ValueTask OnClientEndpointAcceptingAsync(ClientAcceptingEventArgs e)
     {
-        if (!this._preAuthIpGate.TryAcquire(e.RemoteEndPoint, out var lease))
-        {
-            e.Cancel = true;
-            return ValueTask.CompletedTask;
-        }
-
-        if (lease is not null)
-        {
-            e.RegisterCleanup(lease.Dispose);
-        }
-
+        this._preAuthIpGate.TryAdmit(e);
         return ValueTask.CompletedTask;
     }
 
     private async ValueTask OnListenerClientAcceptedAsync(ClientAcceptedEventArgs args)
     {
-        if (args.AcceptedConnection is Connection rawConnection)
+        if (args.AcceptedConnection is Connection rawConnection
+            && !await this._preAuthIpGate.AttachConnectionAsync(rawConnection, this._logger).ConfigureAwait(false))
         {
-            if (this._preAuthIpGate.IsConnectionBlocked(rawConnection))
-            {
-                await rawConnection.DisconnectAsync().ConfigureAwait(false);
-                return;
-            }
-
-            rawConnection.MalformedPacketReceived += ex =>
-            {
-                if (this._preAuthIpGate.RecordMalformedPacket(rawConnection, rawConnection.EndPoint))
-                {
-                    this._logger.LogWarning(
-                        ex,
-                        "Chat pre-auth gate blocked {RemoteEndPoint} after exceeding malformed packet strikes.",
-                        rawConnection.EndPoint);
-                    _ = Task.Run(() => rawConnection.DisconnectAsync().AsTask());
-                }
-            };
-            rawConnection.ShouldAcceptPacket = () =>
-            {
-                if (this._preAuthIpGate.IsConnectionBlocked(rawConnection))
-                {
-                    return false;
-                }
-
-                if (!this._preAuthIpGate.IsExempt(rawConnection.EndPoint)
-                    && !this._preAuthIpGate.TryConsumeConnectionRate(rawConnection))
-                {
-                    this._logger.LogWarning(
-                        "Chat pre-auth gate disconnected {RemoteEndPoint} after exceeding packet rate.",
-                        rawConnection.EndPoint);
-                    return false;
-                }
-
-                return true;
-            };
+            return;
         }
 
         await this.ClientAccepted.SafeInvokeAsync(args).ConfigureAwait(false);

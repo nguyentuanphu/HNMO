@@ -7,6 +7,7 @@ namespace HNMO.Network;
 using System.Net;
 using System.Runtime.CompilerServices;
 using System.Threading;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Thread-safe Layer-4 pre-authentication gate that limits configurable per-IP connection bursts and
@@ -42,11 +43,6 @@ public sealed class PreAuthIpGate
     public const int DefaultMalformedIpStrikeThreshold = 25;
 
     /// <summary>
-    /// Default duration of a temporary IP ban triggered by exceeding <see cref="DefaultMalformedIpStrikeThreshold"/>.
-    /// </summary>
-    public static readonly TimeSpan DefaultBanDuration = TimeSpan.FromMinutes(2);
-
-    /// <summary>
     /// Default per-connection rate-tracking token burst size.
     /// </summary>
     public const int DefaultConnectionRateBurst = 60;
@@ -60,6 +56,11 @@ public sealed class PreAuthIpGate
     /// Default maximum tracked IP entries before idle/oldest eviction runs.
     /// </summary>
     public const int DefaultMaxTrackedEntries = 50_000;
+
+    /// <summary>
+    /// Default duration of a temporary IP ban triggered by exceeding <see cref="DefaultMalformedIpStrikeThreshold"/>.
+    /// </summary>
+    public static readonly TimeSpan DefaultBanDuration = TimeSpan.FromMinutes(2);
 
     private readonly Lock _syncRoot = new();
     private readonly Dictionary<string, IpEntry> _entries = new(StringComparer.Ordinal);
@@ -266,6 +267,152 @@ public sealed class PreAuthIpGate
     }
 
     /// <summary>
+    /// Admits or cancels an endpoint accept attempt, registering the slot lease for cleanup.
+    /// </summary>
+    /// <param name="e">The client accepting event args.</param>
+    /// <returns><see langword="true"/> if admitted; <see langword="false"/> when rejected (with <c>Cancel</c> set on <paramref name="e"/>).</returns>
+    public bool TryAdmit(ClientAcceptingEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        if (!this.TryAcquire(e.RemoteEndPoint, out var lease))
+        {
+            e.Cancel = true;
+            return false;
+        }
+
+        if (lease is not null)
+        {
+            e.RegisterCleanup(lease.Dispose);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Checks IP/connection bans, tracks the active socket for immediate IP-ban teardown, and wires malformed-packet
+    /// and pre-packet rate enforcement onto <paramref name="connection"/>.
+    /// </summary>
+    /// <param name="connection">The accepted network connection.</param>
+    /// <param name="logger">Logger used when disconnecting offending sockets or IPs.</param>
+    /// <param name="shouldEnforceConnectionRate">Optional predicate controlling when per-connection packet rate limits apply (defaults to always for non-exempt peers).</param>
+    /// <returns><see langword="true"/> if the connection may proceed; <see langword="false"/> if already blocked and disconnected.</returns>
+    public async ValueTask<bool> AttachConnectionAsync(Connection connection, ILogger logger, Func<bool>? shouldEnforceConnectionRate = null)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(logger);
+
+        if (this.IsBlocked(connection, connection.EndPoint))
+        {
+            await connection.DisconnectAsync().ConfigureAwait(false);
+            return false;
+        }
+
+        this.TrackConnection(connection);
+        connection.MalformedPacketReceived += ex =>
+        {
+            if (this.RecordMalformedPacket(connection, connection.EndPoint))
+            {
+                logger.LogWarning(ex, "Pre-auth gate blocked {RemoteEndPoint} after exceeding malformed packet strikes.", connection.EndPoint);
+                _ = Task.Run(() => connection.DisconnectAsync().AsTask());
+            }
+        };
+        connection.ShouldAcceptPacket = () =>
+        {
+            if (this.IsBlocked(connection, connection.EndPoint))
+            {
+                return false;
+            }
+
+            if ((shouldEnforceConnectionRate is null || shouldEnforceConnectionRate())
+                && !this.IsExempt(connection.EndPoint)
+                && !this.TryConsumeConnectionRate(connection))
+            {
+                logger.LogWarning("Pre-auth gate disconnected {RemoteEndPoint} after exceeding packet rate.", connection.EndPoint);
+                return false;
+            }
+
+            return true;
+        };
+
+        return true;
+    }
+
+    /// <summary>
+    /// Checks whether <paramref name="remoteEndPoint"/> is currently banned at the IP level.
+    /// </summary>
+    /// <param name="remoteEndPoint">The endpoint to inspect.</param>
+    /// <returns><see langword="true"/> if non-exempt and banned; otherwise <see langword="false"/>.</returns>
+    public bool IsIpBlocked(EndPoint? remoteEndPoint)
+    {
+        var address = NormalizeAddress(remoteEndPoint);
+        if (address is null || this.IsExemptAddress(address))
+        {
+            return false;
+        }
+
+        var ip = address.ToString();
+        var now = this._nowMs();
+        lock (this._syncRoot)
+        {
+            return this._entries.TryGetValue(ip, out var entry) && entry.BannedUntilMs > now;
+        }
+    }
+
+    /// <summary>
+    /// Checks whether either <paramref name="connection"/> or its <paramref name="remoteEndPoint"/> IP is currently blocked.
+    /// </summary>
+    /// <param name="connection">The connection instance.</param>
+    /// <param name="remoteEndPoint">The connection's remote endpoint.</param>
+    /// <returns><see langword="true"/> if either the connection or its IP is blocked.</returns>
+    public bool IsBlocked(object? connection, EndPoint? remoteEndPoint)
+        => this.IsConnectionBlocked(connection) || this.IsIpBlocked(remoteEndPoint);
+
+    /// <summary>
+    /// Registers an accepted non-exempt <paramref name="connection"/> so its IP entry can close open sockets if banned later.
+    /// </summary>
+    /// <param name="connection">The accepted connection.</param>
+    public void TrackConnection(IConnection? connection)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        var address = NormalizeAddress(connection.EndPoint);
+        if (address is null || this.IsExemptAddress(address))
+        {
+            return;
+        }
+
+        var ip = address.ToString();
+        var now = this._nowMs();
+        lock (this._syncRoot)
+        {
+            if (this._entries.Count >= this._maxTrackedEntries && !this._entries.ContainsKey(ip))
+            {
+                this.PruneLocked(now);
+            }
+
+            if (!this._entries.TryGetValue(ip, out var entry))
+            {
+                entry = new IpEntry(ip, this._burstPerIp, now);
+                this._entries[ip] = entry;
+            }
+
+            PruneDeadConnectionsLocked(entry);
+            for (var i = 0; i < entry.ActiveConnections.Count; i++)
+            {
+                if (entry.ActiveConnections[i].TryGetTarget(out var existing) && ReferenceEquals(existing, connection))
+                {
+                    return;
+                }
+            }
+
+            entry.ActiveConnections.Add(new WeakReference<IConnection>(connection));
+        }
+    }
+
+    /// <summary>
     /// Checks whether <paramref name="remoteEndPoint"/> is exempt from pre-auth IP rate/concurrency limits.
     /// </summary>
     /// <param name="remoteEndPoint">The endpoint to inspect.</param>
@@ -310,6 +457,7 @@ public sealed class PreAuthIpGate
         var trackIp = address is not null && !this.IsExemptAddress(address);
         var connBlocked = false;
         var ipBanned = false;
+        List<IConnection>? toDisconnect = null;
 
         lock (this._syncRoot)
         {
@@ -321,10 +469,11 @@ public sealed class PreAuthIpGate
 
             if (trackIp)
             {
-                ipBanned = this.RecordIpStrikeLocked(address!.ToString(), now);
+                ipBanned = this.RecordIpStrikeLocked(address!.ToString(), now, out toDisconnect);
             }
         }
 
+        QueueDisconnectConnections(toDisconnect);
         return connBlocked || ipBanned;
     }
 
@@ -394,6 +543,60 @@ public sealed class PreAuthIpGate
             entry.Tokens -= tokens;
             return true;
         }
+    }
+
+    private static void PruneDeadConnectionsLocked(IpEntry entry)
+    {
+        for (var i = entry.ActiveConnections.Count - 1; i >= 0; i--)
+        {
+            if (!entry.ActiveConnections[i].TryGetTarget(out var target) || !target.Connected)
+            {
+                entry.ActiveConnections.RemoveAt(i);
+            }
+        }
+    }
+
+    private static List<IConnection>? CollectAndClearActiveConnectionsLocked(IpEntry entry)
+    {
+        if (entry.ActiveConnections.Count == 0)
+        {
+            return null;
+        }
+
+        List<IConnection>? list = null;
+        for (var i = 0; i < entry.ActiveConnections.Count; i++)
+        {
+            if (entry.ActiveConnections[i].TryGetTarget(out var target) && target.Connected)
+            {
+                (list ??= []).Add(target);
+            }
+        }
+
+        entry.ActiveConnections.Clear();
+        return list;
+    }
+
+    private static void QueueDisconnectConnections(List<IConnection>? toDisconnect)
+    {
+        if (toDisconnect is null || toDisconnect.Count == 0)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            foreach (var connection in toDisconnect)
+            {
+                try
+                {
+                    await connection.DisconnectAsync().ConfigureAwait(false);
+                }
+                catch
+                {
+                    // Connection already closing/disposed.
+                }
+            }
+        });
     }
 
     private static IPAddress? NormalizeAddress(EndPoint? endPoint)
@@ -484,14 +687,20 @@ public sealed class PreAuthIpGate
         }
 
         var now = this._nowMs();
+        bool ipBanned;
+        List<IConnection>? toDisconnect;
         lock (this._syncRoot)
         {
-            return this.RecordIpStrikeLocked(address.ToString(), now);
+            ipBanned = this.RecordIpStrikeLocked(address.ToString(), now, out toDisconnect);
         }
+
+        QueueDisconnectConnections(toDisconnect);
+        return ipBanned;
     }
 
-    private bool RecordIpStrikeLocked(string ip, long now)
+    private bool RecordIpStrikeLocked(string ip, long now, out List<IConnection>? toDisconnect)
     {
+        toDisconnect = null;
         if (this._entries.Count >= this._maxTrackedEntries && !this._entries.ContainsKey(ip))
         {
             this.PruneLocked(now);
@@ -506,6 +715,7 @@ public sealed class PreAuthIpGate
         entry.LastSeenMs = now;
         if (entry.BannedUntilMs > now)
         {
+            toDisconnect = CollectAndClearActiveConnectionsLocked(entry);
             return true;
         }
 
@@ -523,6 +733,7 @@ public sealed class PreAuthIpGate
         {
             entry.BannedUntilMs = now + this._banDurationMs;
             entry.Strikes = 0;
+            toDisconnect = CollectAndClearActiveConnectionsLocked(entry);
             return true;
         }
 
@@ -559,6 +770,11 @@ public sealed class PreAuthIpGate
             if (entry.Concurrent > 0)
             {
                 entry.Concurrent--;
+            }
+
+            if (entry.Concurrent == 0)
+            {
+                PruneDeadConnectionsLocked(entry);
             }
 
             entry.LastSeenMs = this._nowMs();
@@ -655,6 +871,8 @@ public sealed class PreAuthIpGate
         public long FirstStrikeMs { get; set; }
 
         public long BannedUntilMs { get; set; }
+
+        public List<WeakReference<IConnection>> ActiveConnections { get; } = [];
     }
 
     private sealed class ConnectionEntry(double initialTokens, long nowMs)

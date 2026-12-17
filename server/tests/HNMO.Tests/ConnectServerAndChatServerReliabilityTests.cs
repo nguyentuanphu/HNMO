@@ -376,24 +376,99 @@ public class ConnectServerAndChatServerReliabilityTests
             "Short auth packet must disconnect cleanly instead of throwing IndexOutOfRangeException.");
 
         // Case 2: 300-byte packet exceeding ChatClient's 255-byte internal buffer.
-        var bigPipe = new DuplexPipe();
-        var bigLoggerFactory = new RecordingLoggerFactory();
-        using var bigConn = new Connection(bigPipe, null, null, bigLoggerFactory.CreateLogger<Connection>());
-        var bigClient = new ChatClient(bigConn, manager, bigLoggerFactory.CreateLogger<ChatClient>());
+        var oversizedPipe = new DuplexPipe();
+        var oversizedLoggerFactory = new RecordingLoggerFactory();
+        using var oversizedConn = new Connection(oversizedPipe, null, null, oversizedLoggerFactory.CreateLogger<Connection>());
+        var oversizedClient = new ChatClient(oversizedConn, manager, oversizedLoggerFactory.CreateLogger<ChatClient>());
 
         var oversized = new byte[300];
         oversized[0] = 0xC2;
         oversized[1] = (byte)(oversized.Length >> 8);
         oversized[2] = (byte)oversized.Length;
         oversized[3] = 0x00;
-        await bigPipe.ReceivePipe.Writer.WriteAsync(oversized).ConfigureAwait(false);
+        await oversizedPipe.ReceivePipe.Writer.WriteAsync(oversized).ConfigureAwait(false);
 
-        await WaitUntilAsync(() => !bigConn.Connected).ConfigureAwait(false);
-        Assert.That(bigConn.Connected, Is.False);
+        await WaitUntilAsync(() => !oversizedConn.Connected).ConfigureAwait(false);
+        Assert.That(oversizedConn.Connected, Is.False);
         Assert.That(
-            bigLoggerFactory.Entries.Any(e => e.Exception is ArgumentException),
+            oversizedLoggerFactory.Entries.Any(e => e.Exception is ArgumentException),
             Is.False,
             "Oversized ChatClient packet must disconnect cleanly instead of throwing ArgumentException.");
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="ClientListener"/> enforces <see cref="PreAuthIpGate"/> per-IP malformed bans
+    /// and rejects subsequent accepts from non-exempt offending IPs immediately.
+    /// </summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task ConnectServer_ClientListener_MalformedFloodFromNonExemptIp_BansIpAsync()
+    {
+        var (port, bridgePort) = GetFreePortPair();
+        ProxyHeader.BridgePortOffset = bridgePort - port;
+        var settings = new Mock<IConnectServerSettings>();
+        settings.SetupGet(s => s.ClientListenerPort).Returns(port);
+        settings.SetupGet(s => s.ListenerBacklog).Returns(64);
+        settings.SetupGet(s => s.Timeout).Returns(TimeSpan.FromMinutes(1));
+        settings.SetupGet(s => s.MaximumReceiveSize).Returns(255);
+        var server = new Mock<HNMO.ConnectServer.IConnectServer>();
+        server.SetupGet(s => s.Settings).Returns(settings.Object);
+
+        var listener = new ClientListener(server.Object, NullLoggerFactory.Instance);
+        var acceptedCount = 0;
+        listener.ConnectedClientsChanged += (_, _) => Interlocked.Increment(ref acceptedCount);
+        listener.StartListener();
+        try
+        {
+            var attackerIp = IPAddress.Parse("198.51.100.66");
+            var buffer = new byte[64];
+            for (var i = 0; i < PreAuthIpGate.DefaultMalformedIpStrikeThreshold; i++)
+            {
+                using var bad = new TcpClient(AddressFamily.InterNetwork);
+                await bad.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TestTimeout).ConfigureAwait(false);
+                await bad.GetStream().WriteAsync(ProxyHeader.Line(new IPEndPoint(attackerIp, 48000 + i), new IPEndPoint(IPAddress.Loopback, port))).ConfigureAwait(false);
+                await bad.GetStream().WriteAsync(new byte[] { 0xC1, 0x01, 0xFF }).ConfigureAwait(false);
+                try
+                {
+                    while (await bad.GetStream().ReadAsync(buffer).AsTask().WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false) > 0)
+                    {
+                    }
+                }
+                catch (Exception ex) when (ex is System.IO.IOException or TimeoutException or ObjectDisposedException)
+                {
+                }
+            }
+
+            var before26 = Volatile.Read(ref acceptedCount);
+            using var probe = new TcpClient(AddressFamily.InterNetwork);
+            await probe.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TestTimeout).ConfigureAwait(false);
+            await probe.GetStream().WriteAsync(ProxyHeader.Line(new IPEndPoint(attackerIp, 48999), new IPEndPoint(IPAddress.Loopback, port))).ConfigureAwait(false);
+
+            var closedCleanly = false;
+            try
+            {
+                while (await probe.GetStream().ReadAsync(buffer).AsTask().WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false) > 0)
+                {
+                }
+
+                closedCleanly = true;
+            }
+            catch (System.IO.IOException)
+            {
+                closedCleanly = true;
+            }
+            catch (TimeoutException)
+            {
+                closedCleanly = false;
+            }
+
+            Assert.That(closedCleanly, Is.True, "26th ConnectServer socket from banned IP must be rejected immediately.");
+            Assert.That(Volatile.Read(ref acceptedCount), Is.EqualTo(before26), "Banned IP must not reach ClientAccepted on 26th connection.");
+        }
+        finally
+        {
+            listener.StopListener();
+        }
     }
 
     private static Mock<HNMO.ConnectServer.IConnectServer> CreateConnectServerMock(int maxServerListRequests, int maxIpRequests)

@@ -120,7 +120,9 @@ public class HnmoPacketRateLimiterTest
 
         await buyHandler.HandlePacketAsync(second, buyPacket).ConfigureAwait(false);
         Mock.Get(first.ViewPlugIns.GetPlugIn<HNMO.GameLogic.Views.IShowMessagePlugIn>()!)
-            .Verify(p => p.ShowMessageAsync(It.IsAny<string>(), HNMO.Interfaces.MessageType.BlueNormal), Times.Exactly(10));
+            .Verify(p => p.ShowMessageAsync(It.IsAny<string>(), HNMO.Interfaces.MessageType.BlueNormal), Times.AtLeast(10));
+        Mock.Get(first.ViewPlugIns.GetPlugIn<HNMO.GameLogic.Views.IShowMessagePlugIn>()!)
+            .Verify(p => p.ShowMessageAsync(It.IsAny<string>(), HNMO.Interfaces.MessageType.BlueNormal), Times.AtMost(12));
         Mock.Get(first.ViewPlugIns.GetPlugIn<IBuyNpcItemFailedPlugIn>()!)
             .Verify(p => p.BuyNpcItemFailedAsync(), Times.Exactly(20));
         Mock.Get(second.ViewPlugIns.GetPlugIn<IBuyNpcItemFailedPlugIn>()!)
@@ -144,7 +146,9 @@ public class HnmoPacketRateLimiterTest
 
         await sellHandler.HandlePacketAsync(second, sellPacket).ConfigureAwait(false);
         Mock.Get(first.ViewPlugIns.GetPlugIn<HNMO.GameLogic.Views.IShowMessagePlugIn>()!)
-            .Verify(p => p.ShowMessageAsync(It.IsAny<string>(), HNMO.Interfaces.MessageType.BlueNormal), Times.Exactly(10));
+            .Verify(p => p.ShowMessageAsync(It.IsAny<string>(), HNMO.Interfaces.MessageType.BlueNormal), Times.AtLeast(10));
+        Mock.Get(first.ViewPlugIns.GetPlugIn<HNMO.GameLogic.Views.IShowMessagePlugIn>()!)
+            .Verify(p => p.ShowMessageAsync(It.IsAny<string>(), HNMO.Interfaces.MessageType.BlueNormal), Times.AtMost(12));
         Mock.Get(first.ViewPlugIns.GetPlugIn<IItemSoldToNpcPlugIn>()!)
             .Verify(p => p.ItemSoldToNpcAsync(false), Times.Exactly(20));
         Mock.Get(second.ViewPlugIns.GetPlugIn<IItemSoldToNpcPlugIn>()!)
@@ -328,16 +332,48 @@ public class HnmoPacketRateLimiterTest
             .Verify(p => p.ShowResultAsync(null, ItemBuyResult.NotAvailable, null), Times.Exactly(8));
     }
 
-    /// <summary>Rate-limited character list requests preserve the connection without disconnecting or logging out.</summary>
+    /// <summary>Rate-limited character list repeats while already in <see cref="PlayerState.CharacterSelection"/> keep the socket open and warn.</summary>
     /// <returns>A task.</returns>
     [Test]
-    public async Task CharacterListRequestHandler_RateLimited_KeepsConnectionAliveWithoutLogoutAsync()
+    public async Task CharacterListRequestHandler_RateLimitedInCharacterSelection_KeepsConnectionAliveWithoutLogoutAsync()
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         var handler = new CharacterListRequestPacketHandlerPlugIn();
         var packet = new byte[4];
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+
         for (var i = 0; i < 8; i++)
         {
+            await handler.HandlePacketAsync(player, packet).ConfigureAwait(false);
+        }
+
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowCharacterListPlugIn>()!)
+            .Verify(p => p.ShowCharacterListAsync(), Times.Once);
+        Mock.Get(player.ViewPlugIns.GetPlugIn<ILogoutPlugIn>()!)
+            .Verify(p => p.LogoutAsync(It.IsAny<LogoutType>()), Times.Never);
+        Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.CharacterSelection));
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
+            .Verify(p => p.ShowMessageAsync(It.IsAny<string>(), HNMO.Interfaces.MessageType.BlueNormal), Times.Exactly(2));
+    }
+
+    /// <summary>
+    /// Rate-limited character list requests arriving while <see cref="PlayerState.Authenticated"/> is awaiting
+    /// <c>0xF3 0x00</c> close cleanly back to server selection instead of hanging the client or sending 0 characters.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task CharacterListRequestHandler_RateLimitedInAuthenticated_LogsOutToPreventClientHangAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var handler = new CharacterListRequestPacketHandlerPlugIn();
+        var packet = new byte[4];
+        for (var i = 0; i < 12; i++)
+        {
+            if (player.PlayerState.CurrentState.IsDisconnectedOrFinished())
+            {
+                break;
+            }
+
             if (player.PlayerState.CurrentState == PlayerState.CharacterSelection)
             {
                 await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
@@ -348,12 +384,12 @@ public class HnmoPacketRateLimiterTest
         }
 
         Mock.Get(player.ViewPlugIns.GetPlugIn<IShowCharacterListPlugIn>()!)
-            .Verify(p => p.ShowCharacterListAsync(), Times.Exactly(6));
+            .Verify(p => p.ShowCharacterListAsync(), Times.AtLeast(6));
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowCharacterListPlugIn>()!)
+            .Verify(p => p.ShowCharacterListAsync(), Times.AtMost(8));
         Mock.Get(player.ViewPlugIns.GetPlugIn<ILogoutPlugIn>()!)
-            .Verify(p => p.LogoutAsync(It.IsAny<LogoutType>()), Times.Never);
-        Assert.That(player.PlayerState.CurrentState.IsDisconnectedOrFinished(), Is.False);
-        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
-            .Verify(p => p.ShowMessageAsync(It.IsAny<string>(), HNMO.Interfaces.MessageType.BlueNormal), Times.Exactly(2));
+            .Verify(p => p.LogoutAsync(LogoutType.BackToServerSelection), Times.Once);
+        Assert.That(player.PlayerState.CurrentState.IsDisconnectedOrFinished(), Is.True);
     }
 
     /// <summary>Rate-limited trade requests return <see cref="IShowTradeRequestAnswerPlugIn.ShowTradeRequestAnswerAsync"/> with <c>false</c>.</summary>

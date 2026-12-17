@@ -22,6 +22,7 @@ internal class ClientListener
     private readonly Lock _clientListLock = new();
     private readonly IConnectServerSettings _connectServerSettings;
     private readonly IPacketHandler<Client> _packetHandler;
+    private readonly PreAuthIpGate _preAuthIpGate;
     private Listener? _listener;
     private BridgeListenerHost? _bridgeListener;
     private IDisposable? _registration;
@@ -31,12 +32,14 @@ internal class ClientListener
     /// </summary>
     /// <param name="connectServer">The connect server.</param>
     /// <param name="loggerFactory">The logger factory.</param>
-    public ClientListener(IConnectServer connectServer, ILoggerFactory loggerFactory)
+    /// <param name="preAuthGateOptions">Optional pre-auth gate configuration; <see langword="null"/> resolves from host settings and environment.</param>
+    public ClientListener(IConnectServer connectServer, ILoggerFactory loggerFactory, PreAuthGateOptions? preAuthGateOptions = null)
     {
         this._loggerFactory = loggerFactory;
         this._connectServerSettings = connectServer.Settings;
         this._logger = this._loggerFactory.CreateLogger<ClientListener>();
         this._packetHandler = new ClientPacketHandler(connectServer, loggerFactory);
+        this._preAuthIpGate = new PreAuthIpGate(preAuthGateOptions ?? ResolveDefaultPreAuthGateOptions());
         this.Clients = new List<Client>();
         this.ClientSocketAcceptPlugins = new List<IAfterSocketAcceptPlugin>();
         this.ClientSocketDisconnectPlugins = new List<IAfterDisconnectPlugin>();
@@ -219,8 +222,34 @@ internal class ClientListener
             bridge.BoundUtc));
     }
 
+    private static PreAuthGateOptions ResolveDefaultPreAuthGateOptions()
+    {
+        var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+        var baseOptions = hostSettings is null
+            ? new PreAuthGateOptions()
+            : new PreAuthGateOptions
+            {
+                MaxConcurrentPerIp = Math.Max(1, hostSettings.PreAuthMaxConcurrentPerIp),
+                BurstPerIp = Math.Max(1, hostSettings.PreAuthBurstPerIp),
+                ReplenishPerSecond = hostSettings.PreAuthReplenishPerSecond > 0 ? hostSettings.PreAuthReplenishPerSecond : PreAuthIpGate.DefaultReplenishPerSecond,
+                MalformedStrikeThreshold = Math.Max(1, hostSettings.PreAuthMalformedStrikeThreshold),
+                MalformedIpStrikeThreshold = Math.Max(1, hostSettings.PreAuthMalformedIpStrikeThreshold),
+                BanDuration = hostSettings.PreAuthBanSeconds > 0 ? TimeSpan.FromSeconds(hostSettings.PreAuthBanSeconds) : PreAuthIpGate.DefaultBanDuration,
+                ConnectionRateBurst = Math.Max(1, hostSettings.PreAuthConnectionRateBurst),
+                ConnectionRateReplenishPerSecond = hostSettings.PreAuthConnectionRateReplenishPerSecond > 0 ? hostSettings.PreAuthConnectionRateReplenishPerSecond : PreAuthIpGate.DefaultConnectionRateReplenishPerSecond,
+                ExemptLoopback = hostSettings.PreAuthExemptLoopback,
+                ExemptIps = hostSettings.PreAuthExemptIps ?? [],
+            };
+        return PreAuthGateOptions.ApplyEnvironmentOverrides(baseOptions);
+    }
+
     private async ValueTask OnClientAcceptingAsync(ClientAcceptingEventArgs e)
     {
+        if (!this._preAuthIpGate.TryAdmit(e))
+        {
+            return;
+        }
+
         for (var i = 0; i < this.ClientSocketAcceptPlugins.Count; ++i)
         {
             var plugin = this.ClientSocketAcceptPlugins[i];
@@ -235,6 +264,17 @@ internal class ClientListener
     private async ValueTask OnClientAcceptedAsync(ClientAcceptedEventArgs e)
     {
         var connection = e.AcceptedConnection;
+        if (connection is Connection rawConnection
+            && !await this._preAuthIpGate.AttachConnectionAsync(rawConnection, this._logger).ConfigureAwait(false))
+        {
+            return;
+        }
+        else if (this._preAuthIpGate.IsBlocked(connection, connection.EndPoint))
+        {
+            await connection.DisconnectAsync().ConfigureAwait(false);
+            return;
+        }
+
         var client = new Client(connection, this._connectServerSettings.Timeout, this._packetHandler, this._connectServerSettings.MaximumReceiveSize, this._loggerFactory.CreateLogger<Client>());
         var ipEndpoint = connection.EndPoint as IPEndPoint;
         client.Address = ipEndpoint?.Address ?? IPAddress.None;

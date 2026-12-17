@@ -772,8 +772,11 @@ public class HnmoShieldTests
                 Assert.That(gate.RecordMalformedPacket(new object(), strikeIp), Is.False);
                 Assert.That(gate.RecordMalformedPacket(new object(), strikeIp), Is.False);
                 Assert.That(gate.RecordMalformedPacket(new object(), strikeIp), Is.True);
+                Assert.That(gate.IsIpBlocked(strikeIp), Is.True);
+                Assert.That(gate.IsBlocked(null, strikeIp), Is.True);
                 Assert.That(gate.TryAcquire(strikeIp, out _), Is.False, "Banned IP must be refused during BanDuration.");
                 nowMs += 30_001;
+                Assert.That(gate.IsIpBlocked(strikeIp), Is.False);
                 Assert.That(gate.TryAcquire(strikeIp, out var recoveredLease), Is.True, "Ban must expire cleanly after BanDuration.");
                 recoveredLease?.Dispose();
 
@@ -988,6 +991,73 @@ public class HnmoShieldTests
             await cleanPeer.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TestTimeout).ConfigureAwait(false);
             await cleanPeer.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"PROXY TCP4 198.51.100.77 127.0.0.1 47002 {port}\r\n")).ConfigureAwait(false);
             Assert.That(await secondConnected.Task.WaitAsync(TestTimeout).ConfigureAwait(false), Is.True);
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    /// <summary>
+    /// Verifies that triggering a per-IP malformed-packet ban also closes already-open sockets from that IP.
+    /// </summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task PreAuthIpGate_IpBan_ClosesExistingOpenConnectionsAndBlocksNewAcceptsAsync()
+    {
+        var playerContext = new Mock<IPlayerContext> { DefaultValue = DefaultValue.Mock };
+        await using var gameContext = LoginTestSetup.CreateGameServerContext(
+            LoginTestSetup.CreatePersistence(playerContext.Object),
+            new Mock<ILoginServer>().Object,
+            maximumPlayers: 100);
+        var (port, bridgePort) = GetFreePortPair();
+        ProxyHeader.BridgePortOffset = bridgePort - port;
+
+        var resolver = new Mock<IIpAddressResolver>();
+        resolver.Setup(r => r.ResolveIPv4Async()).ReturnsAsync(IPAddress.Loopback);
+        var endpoint = new Persistence.BasicModel.GameServerEndpoint
+        {
+            NetworkPort = port,
+            Client = new Persistence.BasicModel.GameClientDefinition { Season = 6, Episode = 3, Language = ClientLanguage.English },
+        };
+        var serverInfo = new ServerInfo(0, "open-conn-ban-test", 0, 100);
+        var options = new PreAuthGateOptions
+        {
+            MalformedIpStrikeThreshold = 3,
+            BurstPerIp = 20,
+            MaxConcurrentPerIp = 20,
+        };
+        var listener = new DefaultTcpGameServerListener(endpoint, serverInfo, gameContext, new Mock<IGameServerStateObserver>().Object, resolver.Object, NullLoggerFactory.Instance, listenerPort: null, idleTimeout: null, preAuthGateOptions: options);
+
+        var openConnected = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        listener.PlayerConnected += args =>
+        {
+            if ((args.ConntectedPlayer as RemotePlayer)?.IpAddress == "198.51.100.88")
+            {
+                openConnected.TrySetResult(true);
+            }
+
+            return ValueTask.CompletedTask;
+        };
+
+        await listener.StartAsync().ConfigureAwait(false);
+        try
+        {
+            using var existingOpen = new TcpClient(AddressFamily.InterNetwork);
+            await existingOpen.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TestTimeout).ConfigureAwait(false);
+            await existingOpen.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"PROXY TCP4 198.51.100.88 127.0.0.1 47100 {port}\r\n")).ConfigureAwait(false);
+            Assert.That(await openConnected.Task.WaitAsync(TestTimeout).ConfigureAwait(false), Is.True);
+
+            for (var i = 0; i < 3; i++)
+            {
+                using var bad = new TcpClient(AddressFamily.InterNetwork);
+                await bad.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TestTimeout).ConfigureAwait(false);
+                await bad.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"PROXY TCP4 198.51.100.88 127.0.0.1 {47101 + i} {port}\r\n")).ConfigureAwait(false);
+                await bad.GetStream().WriteAsync(new byte[] { 0xC3, 0x04, 0xFF, 0xFF }).ConfigureAwait(false);
+                await WaitForCloseAsync(bad).ConfigureAwait(false);
+            }
+
+            Assert.That(await DidCloseWithinAsync(existingOpen, TimeSpan.FromSeconds(2)).ConfigureAwait(false), Is.True, "Already-open connection from newly banned IP must be closed.");
         }
         finally
         {

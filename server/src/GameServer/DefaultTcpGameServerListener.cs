@@ -378,17 +378,7 @@ public class DefaultTcpGameServerListener : IGameServerListener
 
     private ValueTask OnClientEndpointAcceptingAsync(ClientAcceptingEventArgs e)
     {
-        if (!this._preAuthIpGate.TryAcquire(e.RemoteEndPoint, out var lease))
-        {
-            e.Cancel = true;
-            return ValueTask.CompletedTask;
-        }
-
-        if (lease is not null)
-        {
-            e.RegisterCleanup(lease.Dispose);
-        }
-
+        this._preAuthIpGate.TryAdmit(e);
         return ValueTask.CompletedTask;
     }
 
@@ -398,9 +388,9 @@ public class DefaultTcpGameServerListener : IGameServerListener
         var remoteEndPoint = connection.EndPoint as IPEndPoint;
         this.Log(l => l.LogDebug($"Game Client connected, Address {remoteEndPoint}"));
 
-        if (connection is Connection blockedCheck && this._preAuthIpGate.IsConnectionBlocked(blockedCheck))
+        if (this._preAuthIpGate.IsBlocked(connection, connection.EndPoint))
         {
-            await blockedCheck.DisconnectAsync().ConfigureAwait(false);
+            await connection.DisconnectAsync().ConfigureAwait(false);
             return;
         }
 
@@ -409,31 +399,13 @@ public class DefaultTcpGameServerListener : IGameServerListener
         if (connection is Connection tcpConnection)
         {
             tcpConnection.IdleProbeRequested += () => tcpConnection.SendPingRequestAsync();
-            tcpConnection.MalformedPacketReceived += ex =>
+            if (!await this._preAuthIpGate.AttachConnectionAsync(
+                    tcpConnection,
+                    this._logger,
+                    () => remotePlayer.PlayerState.CurrentState.IsWaitingForLogin()).ConfigureAwait(false))
             {
-                if (this._preAuthIpGate.RecordMalformedPacket(tcpConnection, tcpConnection.EndPoint))
-                {
-                    this.Log(l => l.LogWarning(ex, "Pre-auth gate blocked {RemoteEndPoint} after exceeding malformed packet strikes.", tcpConnection.EndPoint));
-                    _ = Task.Run(() => tcpConnection.DisconnectAsync().AsTask());
-                }
-            };
-            tcpConnection.ShouldAcceptPacket = () =>
-            {
-                if (this._preAuthIpGate.IsConnectionBlocked(tcpConnection))
-                {
-                    return false;
-                }
-
-                if (remotePlayer.PlayerState.CurrentState.IsWaitingForLogin()
-                    && !this._preAuthIpGate.IsExempt(tcpConnection.EndPoint)
-                    && !this._preAuthIpGate.TryConsumeConnectionRate(tcpConnection))
-                {
-                    this.Log(l => l.LogWarning("Pre-auth gate disconnected {RemoteEndPoint} after exceeding pre-auth packet rate.", tcpConnection.EndPoint));
-                    return false;
-                }
-
-                return true;
-            };
+                return;
+            }
         }
 
         await this.OnPlayerConnectedAsync(remotePlayer).ConfigureAwait(false);
