@@ -56,7 +56,11 @@ public sealed class UnavailableAdminUserExternalLoginRepository : IAdminUserExte
         => ValueTask.FromResult(new AdminExternalLoginMutationResult(AdminExternalLoginMutationStatus.StorageUnavailable));
 
     /// <inheritdoc />
-    public ValueTask<bool> UnlinkAsync(Guid adminUserId, string provider = ExternalLoginProviders.Google, CancellationToken cancellationToken = default)
+    public ValueTask<bool> UnlinkAsync(
+        Guid adminUserId,
+        string provider = ExternalLoginProviders.Google,
+        string? actorLoginName = null,
+        CancellationToken cancellationToken = default)
         => ValueTask.FromResult(false);
 
     /// <inheritdoc />

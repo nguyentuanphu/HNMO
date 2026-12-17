@@ -25,7 +25,7 @@ else
         <div class="mb-2 d-flex align-items-center gap-2">
             <input id="admin-users-reauth-secret" type="password" class="form-control form-control-sm w-auto"
                    autocomplete="current-password"
-                   placeholder="@L("Your password or 2FA code (for Administrator changes)", "Mật khẩu hoặc mã 2FA của bạn (khi đổi Quản trị)")"
+                   placeholder="@Resources.GoogleActorsReauthPlaceholder"
                    @bind="@this._reauthSecret" />
         </div>
         <table class="table table-striped table-hover">
@@ -34,7 +34,7 @@ else
                 <th class="col-2">@Resources.LoginName</th>
                 <th class="col-2">@Resources.Role</th>
                 <th class="col-1">@Resources.TwoFactor</th>
-                <th class="col-2">@L("Google", "Google")</th>
+                <th class="col-2">@Resources.GoogleColumnHeader</th>
                 <th class="col-2">@Resources.LastLogin</th>
                 <th class="col-3">@Resources.Actions</th>
             </tr>
@@ -67,17 +67,17 @@ else
                     <td>
                         @if (ext is { InvitePending: false })
                         {
-                            <span class="badge text-bg-success me-1">@L("Linked", "Đã liên kết")</span>
+                            <span class="badge text-bg-success me-1">@Resources.GoogleStatusLinked</span>
                             <small class="text-secondary">@AdminGoogleAuthService.MaskEmail(ext.VerifiedEmail)</small>
                         }
                         else if (ext is { InvitePending: true })
                         {
-                            <span class="badge text-bg-info me-1">@L("Pending", "Đang chờ")</span>
+                            <span class="badge text-bg-info me-1">@Resources.GoogleStatusPending</span>
                             <small class="text-secondary">@AdminGoogleAuthService.MaskEmail(ext.VerifiedEmail ?? ext.NormalizedEmail)</small>
                         }
                         else
                         {
-                            <span class="badge text-bg-secondary">@L("None", "Chưa có")</span>
+                            <span class="badge text-bg-secondary">@Resources.GoogleStatusNone</span>
                         }
                     </td>
                     <td>@(user.LastLoginAt?.ToString("yyyy-MM-dd HH:mm") ?? "-")</td>
@@ -87,11 +87,11 @@ else
                         {
                             <div class="input-group input-group-sm my-1">
                                 <input id="google-invite-email-@user.LoginName" type="email" class="form-control"
-                                       placeholder="@L("Google email address", "Địa chỉ email Google")"
+                                       placeholder="@Resources.GoogleInviteEmailPlaceholder"
                                        @bind="@this._inviteGoogleEmail" />
                                 <button id="google-invite-submit-@user.LoginName" type="button" class="btn btn-outline-primary"
-                                        title="@L("Save Google invitation for this account", "Lưu lời mời đăng nhập Google cho tài khoản này")"
-                                        @onclick="@(() => this.OnInviteGoogleAsync(user))">@L("Invite", "Mời")</button>
+                                        title="@Resources.GoogleInviteSaveHint"
+                                        @onclick="@(() => this.OnInviteGoogleAsync(user))">@Resources.GoogleInviteSaveButton</button>
                                 <button title="@HelpResources.PageHelpHintCancel" type="button" class="btn btn-secondary"
                                         @onclick="@(() => { this._invitingGoogleUser = null; this._inviteGoogleEmail = string.Empty; })">@Resources.Cancel</button>
                             </div>
@@ -99,16 +99,16 @@ else
                         else
                         {
                             <button id="google-invite-toggle-@user.LoginName" type="button" class="btn btn-sm btn-outline-info me-1"
-                                    title="@L("Invite a verified Google email for this admin", "Mời một email Google đã xác minh cho quản trị viên này")"
+                                    title="@Resources.GoogleInviteToggleHint"
                                     @onclick="@(() => { this._invitingGoogleUser = user.LoginName; this._inviteGoogleEmail = ext?.VerifiedEmail ?? string.Empty; this._confirmReset2faUser = null; this._confirmDeleteUser = null; })">
-                                @L("Invite Google", "Mời Google")
+                                @Resources.GoogleInviteToggleButton
                             </button>
                         }
                         @if (ext is not null)
                         {
                             <button id="google-unlink-@user.LoginName" type="button" class="btn btn-sm btn-outline-warning me-1"
-                                    title="@L("Unlink Google login and revoke active sessions", "Hủy liên kết Google và thu hồi các phiên đang hoạt động")"
-                                    @onclick="@(() => this.OnUnlinkGoogleAsync(user))">@L("Unlink Google", "Hủy Google")</button>
+                                    title="@Resources.GoogleUnlinkButtonHint"
+                                    @onclick="@(() => this.OnUnlinkGoogleAsync(user))">@Resources.GoogleUnlinkShortButton</button>
                         }
                         @if (user.IsTwoFactorEnabled)
                         {

@@ -119,6 +119,10 @@ namespace HNMO.Persistence.EntityFramework.Migrations.AdminPanel
                         .HasMaxLength(254)
                         .HasColumnType("character varying(254)");
 
+                    b.Property<string>("ExternalLoginNotice")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
                     b.Property<bool>("IsDisabled")
                         .HasColumnType("boolean");
 
@@ -180,7 +184,13 @@ namespace HNMO.Persistence.EntityFramework.Migrations.AdminPanel
                     b.Property<Guid>("AdminUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("ConsumedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("ExpiresUtc")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<bool>("InvitePending")

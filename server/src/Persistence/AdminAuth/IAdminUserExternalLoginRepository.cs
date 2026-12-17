@@ -81,12 +81,17 @@ public interface IAdminUserExternalLoginRepository
         Guid actorUserId,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Removes any external login or pending invite for <paramref name="adminUserId"/> and rotates its security stamp.</summary>
+    /// <summary>Removes any external login or pending invite for <paramref name="adminUserId"/>, rotates its security stamp, and optionally records an unlink notice.</summary>
     /// <param name="adminUserId">The target admin user identifier.</param>
     /// <param name="provider">The provider identifier.</param>
+    /// <param name="actorLoginName">Optional acting administrator login name to include in the user's security notice.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns><c>true</c> if a record was removed; otherwise <c>false</c>.</returns>
-    ValueTask<bool> UnlinkAsync(Guid adminUserId, string provider = ExternalLoginProviders.Google, CancellationToken cancellationToken = default);
+    ValueTask<bool> UnlinkAsync(
+        Guid adminUserId,
+        string provider = ExternalLoginProviders.Google,
+        string? actorLoginName = null,
+        CancellationToken cancellationToken = default);
 
     /// <summary>Updates <see cref="AdminUserExternalLogin.LastLoginAtUtc"/> after a login completes.</summary>
     /// <param name="loginId">The external login identifier.</param>

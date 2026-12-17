@@ -10,6 +10,7 @@ using System.Text.Json;
 using HNMO.Interfaces;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
@@ -196,7 +197,7 @@ public partial class TeamPermissions : ComponentBase
         if (!await this.UserManagementService.EnsureMayChangeHostAsync(user).ConfigureAwait(true))
         {
             this._statusError = true;
-            this._statusMessage = this.L("Only the host can change the host account.", "Chỉ host mới được thay đổi tài khoản host.");
+            this._statusMessage = Resources.AdminUsersHostOnly;
             return;
         }
 
@@ -206,7 +207,7 @@ public partial class TeamPermissions : ComponentBase
             this._inviteGoogleEmail = string.Empty;
             this._reauthSecret = string.Empty;
             this._statusError = false;
-            this._statusMessage = this.L("Google login invitation saved.", "Đã lưu lời mời đăng nhập Google.");
+            this._statusMessage = Resources.GoogleInviteCreated;
             await this.ReloadAsync().ConfigureAwait(true);
         }
     }
@@ -216,7 +217,7 @@ public partial class TeamPermissions : ComponentBase
         if (!await this.UserManagementService.EnsureMayChangeHostAsync(user).ConfigureAwait(true))
         {
             this._statusError = true;
-            this._statusMessage = this.L("Only the host can change the host account.", "Chỉ host mới được thay đổi tài khoản host.");
+            this._statusMessage = Resources.AdminUsersHostOnly;
             return;
         }
 
@@ -224,7 +225,7 @@ public partial class TeamPermissions : ComponentBase
         {
             this._reauthSecret = string.Empty;
             this._statusError = false;
-            this._statusMessage = this.L("Google account unlinked.", "Đã hủy liên kết tài khoản Google.");
+            this._statusMessage = Resources.GoogleUnlinkedSuccess;
             await this.ReloadAsync().ConfigureAwait(true);
         }
     }

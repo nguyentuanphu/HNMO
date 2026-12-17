@@ -104,7 +104,8 @@ public static class ConnectionConfigurator
     /// </summary>
     /// <param name="provider">The provider to use meanwhile.</param>
     /// <returns>The object which brings back the previous provider when it's disposed.</returns>
-    internal static IDisposable UseTemporarily(IDatabaseConnectionSettingProvider provider)
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public static IDisposable UseTemporarily(IDatabaseConnectionSettingProvider provider)
     {
         var previous = _provider;
         _provider = provider;

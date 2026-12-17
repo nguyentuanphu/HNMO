@@ -13,6 +13,14 @@ namespace HNMO.Persistence.EntityFramework.Migrations.AdminPanel
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.AddColumn<string>(
+                name: "ExternalLoginNotice",
+                schema: "admin",
+                table: "AdminUser",
+                type: "character varying(512)",
+                maxLength: 512,
+                nullable: true);
+
             migrationBuilder.CreateTable(
                 name: "AdminUserExternalLogin",
                 schema: "admin",
@@ -28,7 +36,9 @@ namespace HNMO.Persistence.EntityFramework.Migrations.AdminPanel
                     CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
                     LinkedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                     LinkedByUserId = table.Column<Guid>(type: "uuid", nullable: true),
-                    LastLoginAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true)
+                    LastLoginAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    ExpiresUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    ConsumedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -71,6 +81,11 @@ namespace HNMO.Persistence.EntityFramework.Migrations.AdminPanel
             migrationBuilder.DropTable(
                 name: "AdminUserExternalLogin",
                 schema: "admin");
+
+            migrationBuilder.DropColumn(
+                name: "ExternalLoginNotice",
+                schema: "admin",
+                table: "AdminUser");
         }
     }
 }

@@ -23,6 +23,9 @@ using Microsoft.JSInterop;
 /// </remarks>
 public partial class Login : IAsyncDisposable
 {
+    /// <summary>Persistent component state key carrying external 2FA context from SSR into interactive SignalR circuits.</summary>
+    public const string ExternalTwoFactorStateKey = "hnmo:ext-2fa";
+
     private readonly PasswordInput _passwordInput = new();
     private readonly TwoFactorInput _twoFactorInput = new();
 
@@ -32,8 +35,12 @@ public partial class Login : IAsyncDisposable
     private bool _isBusy;
     private bool _isExternalTwoFactor;
     private string? _externalTwoFactorCookie;
+    private bool _isFromAfar;
+    private string? _trustedBrowserCookie;
+    private bool _canUseGoogle;
     private bool _needsHostAccount;
     private string _controlUrl = "http://127.0.0.1:8080/control";
+    private PersistingComponentStateSubscription? _persistingSubscription;
     private IJSObjectReference? _authModule;
 
     /// <summary>
@@ -88,14 +95,18 @@ public partial class Login : IAsyncDisposable
 
     private AdminGoogleAuthService? GoogleAuth => this.ServiceProvider.GetService<AdminGoogleAuthService>();
 
+    private AdminGoogleAuthStateStore? GoogleStateStore => this.ServiceProvider.GetService<AdminGoogleAuthStateStore>();
+
     [Inject]
     private Microsoft.AspNetCore.Http.IHttpContextAccessor HttpContextAccessor { get; set; } = null!;
 
+    private PersistentComponentState? ApplicationState => this.ServiceProvider.GetService<PersistentComponentState>();
+
     /// <summary>Gets a value indicating whether the page was opened from afar (through the website), not on the host computer.</summary>
-    private bool IsFromAfar => !Services.HostComputerRequest.IsFromHostComputer(this.HttpContextAccessor.HttpContext);
+    private bool IsFromAfar => this._isFromAfar;
 
     /// <summary>Gets this browser's trusted-browser cookie, if it has one (owner, 2026-11-21).</summary>
-    private string? TrustedBrowserCookie => this.HttpContextAccessor.HttpContext?.Request.Cookies[TrustedBrowserService.CookieName];
+    private string? TrustedBrowserCookie => this._trustedBrowserCookie;
 
     [Inject]
     private AdminAuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
@@ -118,6 +129,44 @@ public partial class Login : IAsyncDisposable
     protected override async Task OnInitializedAsync()
     {
         await base.OnInitializedAsync().ConfigureAwait(true);
+
+        var currentHttp = this.HttpContextAccessor.HttpContext;
+        if (this.ApplicationState is { } appState
+            && appState.TryTakeFromJson<string>(ExternalTwoFactorStateKey, out var handoffId)
+            && !string.IsNullOrEmpty(handoffId)
+            && this.GoogleStateStore?.TryTakeLoginCircuitHandoff(handoffId, out var restored) == true
+            && restored is not null)
+        {
+            this._isFromAfar = restored.IsFromAfar;
+            this._trustedBrowserCookie = restored.TrustedBrowserCookie;
+            this._canUseGoogle = restored.CanUseGoogleOnThisRequest;
+            this._externalTwoFactorCookie = restored.ExternalTwoFactorCookie;
+        }
+        else
+        {
+            this._isFromAfar = !Services.HostComputerRequest.IsFromHostComputer(currentHttp);
+            this._trustedBrowserCookie = currentHttp?.Request.Cookies[TrustedBrowserService.CookieName];
+            this._canUseGoogle = this.GoogleAuth?.IsAvailableForRequest(currentHttp) == true;
+            this._externalTwoFactorCookie = currentHttp?.Request.Cookies[AdminAuthenticationDefaults.PendingExternalTwoFactorCookieName];
+        }
+
+        if (this.ApplicationState is { } registerState
+            && currentHttp is not null
+            && this.GoogleStateStore is { } stateStore)
+        {
+            this._persistingSubscription = registerState.RegisterOnPersisting(() =>
+            {
+                // Persist only an opaque single-use handoff ID; never serialize cookie secrets into PersistentComponentState.
+                var id = stateStore.CreateLoginCircuitHandoff(
+                    this._externalTwoFactorCookie,
+                    this._isFromAfar,
+                    this._trustedBrowserCookie,
+                    this._canUseGoogle);
+                registerState.PersistAsJson(ExternalTwoFactorStateKey, id);
+                return Task.CompletedTask;
+            });
+        }
+
         if (this.AuditSettings?.IsDemo is not true
             && !await this.UserAvailability.AnyUserExistsAsync().ConfigureAwait(true))
         {
@@ -131,7 +180,6 @@ public partial class Login : IAsyncDisposable
         this._googleErrorMessage = MapGoogleError(this.ErrorQuery);
         if (string.Equals(this.StepQuery, "2fa", StringComparison.OrdinalIgnoreCase))
         {
-            this._externalTwoFactorCookie = this.HttpContextAccessor.HttpContext?.Request.Cookies[AdminAuthenticationDefaults.PendingExternalTwoFactorCookieName];
             var (valid, _, extReturnUrl) = await this.LoginService
                 .TryLoadPendingExternalTwoFactorAsync(this._externalTwoFactorCookie)
                 .ConfigureAwait(true);
@@ -150,6 +198,8 @@ public partial class Login : IAsyncDisposable
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
+        this._persistingSubscription?.Dispose();
+        this._persistingSubscription = null;
         if (this._authModule is { } module)
         {
             this._authModule = null;

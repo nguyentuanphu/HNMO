@@ -10,22 +10,12 @@ namespace HNMO.Web.AdminPanel.Auth;
 public enum AdminGoogleSignInMode
 {
     /// <summary>
-    /// Uses Hub Relay (Model A) whenever the Developer Hub URL is active, or falls back to Direct OIDC (Model B) if configured.
+    /// Default mode: disables Google Sign-In on the AdminPanel (Password + TOTP only).
     /// </summary>
-    Auto,
+    Disabled = 0,
 
     /// <summary>
-    /// Model A: Hub-brokered OIDC/PKCE relay with Ed25519 signed assertions.
+    /// Model B: Per-host self-configured Google OAuth 2.0 OIDC with JWKS validation (explicit opt-in).
     /// </summary>
-    HubRelay,
-
-    /// <summary>
-    /// Model B: Per-host self-configured Google OAuth 2.0 OIDC with JWKS validation.
-    /// </summary>
-    Direct,
-
-    /// <summary>
-    /// Disables Google Sign-In on the AdminPanel (Password + TOTP only).
-    /// </summary>
-    Disabled,
+    Direct = 1,
 }

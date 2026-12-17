@@ -160,13 +160,17 @@ public sealed class AdminUserExternalLoginRepository : IAdminUserExternalLoginRe
             return new AdminExternalLoginResolveResult(AdminExternalLoginResolveStatus.Succeeded, existing, user, emailUpdated);
         }
 
-        // Not bound by sub yet: check ONLY explicit pending invitations matching normalizedEmail.
+        // Not bound by sub yet: check ONLY explicit, non-expired, unconsumed pending invitations matching normalizedEmail.
+        var now = DateTime.UtcNow;
         var pending = await context.AdminUserExternalLogins
             .FirstOrDefaultAsync(
                 l => l.Provider == normalizedProvider
                     && l.NormalizedEmail == normalizedEmail
                     && l.InvitePending
-                    && l.ProviderSubject == null,
+                    && l.ProviderSubject == null
+                    && l.ConsumedAtUtc == null
+                    && l.ExpiresUtc != null
+                    && l.ExpiresUtc > now,
                 cancellationToken)
             .ConfigureAwait(false);
 
@@ -176,7 +180,6 @@ public sealed class AdminUserExternalLoginRepository : IAdminUserExternalLoginRe
         }
 
         var invitedUser = await context.AdminUsers
-            .AsNoTracking()
             .FirstOrDefaultAsync(u => u.Id == pending.AdminUserId, cancellationToken)
             .ConfigureAwait(false);
         if (invitedUser is null)
@@ -194,12 +197,16 @@ public sealed class AdminUserExternalLoginRepository : IAdminUserExternalLoginRe
             return new AdminExternalLoginResolveResult(AdminExternalLoginResolveStatus.UserLockedOut, User: invitedUser);
         }
 
-        var now = DateTime.UtcNow;
         pending.ProviderSubject = trimmedSubject;
         pending.VerifiedEmail = trimmedEmail;
         pending.InvitePending = false;
         pending.LinkedAtUtc ??= now;
+        pending.ConsumedAtUtc = now;
         pending.LastLoginAtUtc = now;
+        if (invitedUser.ExternalLoginNotice?.StartsWith(AdminExternalLoginNotice.InvitedKind + "|", StringComparison.Ordinal) == true)
+        {
+            invitedUser.ExternalLoginNotice = null;
+        }
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         if (tx is not null)
@@ -279,6 +286,7 @@ public sealed class AdminUserExternalLoginRepository : IAdminUserExternalLoginRe
             existing.NormalizedEmail = normalizedEmail;
             existing.VerifiedEmail = trimmedEmail;
             existing.InvitePending = false;
+            existing.ExpiresUtc = null;
             existing.LinkedAtUtc ??= now;
             existing.LinkedByUserId = actorUserId;
             stored = existing;
@@ -339,8 +347,8 @@ public sealed class AdminUserExternalLoginRepository : IAdminUserExternalLoginRe
         await using var context = new AdminPanelContext();
         await using var tx = await context.BeginSerializedMutationAsync(cancellationToken).ConfigureAwait(false);
 
-        var userExists = await context.AdminUsers.AnyAsync(u => u.Id == adminUserId, cancellationToken).ConfigureAwait(false);
-        if (!userExists)
+        var targetUser = await context.AdminUsers.FirstOrDefaultAsync(u => u.Id == adminUserId, cancellationToken).ConfigureAwait(false);
+        if (targetUser is null)
         {
             return new AdminExternalLoginMutationResult(AdminExternalLoginMutationStatus.NotFound);
         }
@@ -352,11 +360,20 @@ public sealed class AdminUserExternalLoginRepository : IAdminUserExternalLoginRe
             return new AdminExternalLoginMutationResult(AdminExternalLoginMutationStatus.EmailInUse);
         }
 
+        var actorName = actorUserId == Guid.Empty
+            ? "admin"
+            : await context.AdminUsers.AsNoTracking()
+                .Where(u => u.Id == actorUserId)
+                .Select(u => u.LoginName)
+                .FirstOrDefaultAsync(cancellationToken)
+                .ConfigureAwait(false) ?? "admin";
+
         var existing = await context.AdminUserExternalLogins
             .FirstOrDefaultAsync(l => l.AdminUserId == adminUserId && l.Provider == normalizedProvider, cancellationToken)
             .ConfigureAwait(false);
 
         var now = DateTime.UtcNow;
+        var expiresUtc = now.AddHours(24);
         AdminUserExternalLogin stored;
         if (existing is not null)
         {
@@ -369,6 +386,9 @@ public sealed class AdminUserExternalLoginRepository : IAdminUserExternalLoginRe
             existing.VerifiedEmail = null;
             existing.InvitePending = true;
             existing.ProviderSubject = null;
+            existing.CreatedAtUtc = now;
+            existing.ExpiresUtc = expiresUtc;
+            existing.ConsumedAtUtc = null;
             existing.LinkedAtUtc = null;
             existing.LinkedByUserId = actorUserId;
             stored = existing;
@@ -385,11 +405,19 @@ public sealed class AdminUserExternalLoginRepository : IAdminUserExternalLoginRe
                 VerifiedEmail = null,
                 InvitePending = true,
                 CreatedAtUtc = now,
+                ExpiresUtc = expiresUtc,
+                ConsumedAtUtc = null,
                 LinkedAtUtc = null,
                 LinkedByUserId = actorUserId,
             };
             context.AdminUserExternalLogins.Add(stored);
         }
+
+        targetUser.ExternalLoginNotice = AdminExternalLoginNotice.Format(
+            AdminExternalLoginNotice.InvitedKind,
+            trimmedEmail,
+            actorName,
+            now);
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         if (tx is not null)
@@ -401,7 +429,11 @@ public sealed class AdminUserExternalLoginRepository : IAdminUserExternalLoginRe
     }
 
     /// <inheritdoc />
-    public async ValueTask<bool> UnlinkAsync(Guid adminUserId, string provider = ExternalLoginProviders.Google, CancellationToken cancellationToken = default)
+    public async ValueTask<bool> UnlinkAsync(
+        Guid adminUserId,
+        string provider = ExternalLoginProviders.Google,
+        string? actorLoginName = null,
+        CancellationToken cancellationToken = default)
     {
         if (!await this.EnsureStorageAsync(cancellationToken).ConfigureAwait(false))
         {
@@ -425,6 +457,22 @@ public sealed class AdminUserExternalLoginRepository : IAdminUserExternalLoginRe
         if (user is not null)
         {
             user.SecurityStamp = Guid.NewGuid().ToString("N");
+            if (!string.IsNullOrWhiteSpace(actorLoginName)
+                && !string.Equals(actorLoginName.Trim(), user.LoginName, StringComparison.OrdinalIgnoreCase))
+            {
+                var emailForNotice = !string.IsNullOrWhiteSpace(existing.VerifiedEmail)
+                    ? existing.VerifiedEmail
+                    : existing.NormalizedEmail;
+                user.ExternalLoginNotice = AdminExternalLoginNotice.Format(
+                    AdminExternalLoginNotice.UnlinkedKind,
+                    emailForNotice,
+                    actorLoginName,
+                    DateTime.UtcNow);
+            }
+            else if (user.ExternalLoginNotice?.StartsWith(AdminExternalLoginNotice.InvitedKind + "|", StringComparison.Ordinal) == true)
+            {
+                user.ExternalLoginNotice = null;
+            }
         }
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

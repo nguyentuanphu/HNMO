@@ -5761,4 +5761,160 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="GoogleUnlinkedSuccess" xml:space="preserve">
     <value>Đã hủy liên kết Google và thu hồi các phiên đang hoạt động.</value>
   </data>
+  <data name="HostSettingsGoogleSection" xml:space="preserve">
+    <value>Đăng nhập Google cho AdminPanel</value>
+  </data>
+  <data name="HostSettingsGoogleModeLabel" xml:space="preserve">
+    <value>Chế độ đăng nhập</value>
+  </data>
+  <data name="HostSettingsGoogleModeHint" xml:space="preserve">
+    <value>Chọn cách quản trị viên đăng nhập bằng Google. Tên đăng nhập, mật khẩu và 2FA luôn hoạt động độc lập.</value>
+  </data>
+  <data name="HostSettingsGoogleModeOff" xml:space="preserve">
+    <value>Tắt (chỉ Mật khẩu + 2FA)</value>
+  </data>
+  <data name="HostSettingsGoogleModeDirect" xml:space="preserve">
+    <value>Google OIDC trực tiếp (Client ID &amp; Secret riêng)</value>
+  </data>
+  <data name="HostSettingsGoogleAllowedOriginLabel" xml:space="preserve">
+    <value>Tên miền HTTPS công khai được phép</value>
+  </data>
+  <data name="HostSettingsGoogleAllowedOriginHint" xml:space="preserve">
+    <value>Tên miền HTTPS công khai được phép nhận phản hồi OAuth từ xa (cách nhau bằng dấu phẩy).</value>
+  </data>
+  <data name="HostSettingsGoogleAllowedOriginPlaceholder" xml:space="preserve">
+    <value>vd. https://mu.example.com</value>
+  </data>
+  <data name="HostSettingsGoogleClientIdLabel" xml:space="preserve">
+    <value>Admin Google Client ID (chế độ trực tiếp)</value>
+  </data>
+  <data name="HostSettingsGoogleClientIdHint" xml:space="preserve">
+    <value>Google OAuth Web Client ID tùy chọn cho OIDC trực tiếp (không dùng chung với trang người chơi).</value>
+  </data>
+  <data name="HostSettingsGoogleClientIdPlaceholder" xml:space="preserve">
+    <value>vd. 12345.apps.googleusercontent.com</value>
+  </data>
+  <data name="HostSettingsGoogleClientSecretLabel" xml:space="preserve">
+    <value>Admin Google Client Secret (chế độ trực tiếp)</value>
+  </data>
+  <data name="HostSettingsGoogleClientSecretHint" xml:space="preserve">
+    <value>Google OAuth Client Secret tùy chọn (được mã hóa khi lưu; để trống để giữ giá trị hiện tại).</value>
+  </data>
+  <data name="HostSettingsGoogleSecretProtectorUnavailable" xml:space="preserve">
+    <value>Chức năng mã hóa Google Client Secret hiện không khả dụng.</value>
+  </data>
+  <data name="HostSettingsGoogleRedirectUrisTitle" xml:space="preserve">
+    <value>Redirect URI được phép trong Google Cloud Console</value>
+  </data>
+  <data name="HostSettingsGoogleRedirectUrisHint" xml:space="preserve">
+    <value>Đăng ký chính xác các URL callback này trong Google OAuth Web Client ID trước khi bật chế độ Trực tiếp.</value>
+  </data>
+  <data name="HostSettingsGoogleClearSecretLabel" xml:space="preserve">
+    <value>Xóa Client Secret đã lưu</value>
+  </data>
+  <data name="HostSettingsGoogleClearSecretPlaceholder" xml:space="preserve">
+    <value>Mật khẩu hoặc mã 2FA để xóa secret</value>
+  </data>
+  <data name="HostSettingsGoogleClearSecretButton" xml:space="preserve">
+    <value>Xóa client secret</value>
+  </data>
+  <data name="HostSettingsGoogleClearSecretHint" xml:space="preserve">
+    <value>Xác nhận mật khẩu hoặc mã 2FA để xóa Google Client Secret đã lưu.</value>
+  </data>
+  <data name="HostSettingsGoogleClearSecretDone" xml:space="preserve">
+    <value>Đã xóa Google Client Secret đã lưu.</value>
+  </data>
+  <data name="HostSettingsGoogleNoSecretStored" xml:space="preserve">
+    <value>Hiện chưa lưu Google Client Secret nào.</value>
+  </data>
+  <data name="GoogleSecuritySectionTitle" xml:space="preserve">
+    <value>Đăng nhập Google</value>
+  </data>
+  <data name="GoogleLinkedAccountLabel" xml:space="preserve">
+    <value>Đã liên kết Google:</value>
+  </data>
+  <data name="GooglePendingInviteLabel" xml:space="preserve">
+    <value>Đang chờ xác nhận lời mời Google:</value>
+  </data>
+  <data name="GoogleNoLinkedAccount" xml:space="preserve">
+    <value>Chưa liên kết tài khoản Google nào.</value>
+  </data>
+  <data name="GoogleReauthSecretLabel" xml:space="preserve">
+    <value>Xác nhận mật khẩu hiện tại hoặc mã 2FA trước khi đổi</value>
+  </data>
+  <data name="GoogleReauthSecretPlaceholder" xml:space="preserve">
+    <value>Mật khẩu hoặc mã 6 số</value>
+  </data>
+  <data name="GoogleLinkButton" xml:space="preserve">
+    <value>Liên kết tài khoản Google</value>
+  </data>
+  <data name="GoogleLinkButtonHint" xml:space="preserve">
+    <value>Xác thực mật khẩu/2FA rồi liên kết với Google</value>
+  </data>
+  <data name="GoogleUnlinkButton" xml:space="preserve">
+    <value>Hủy liên kết Google</value>
+  </data>
+  <data name="GoogleUnlinkButtonHint" xml:space="preserve">
+    <value>Hủy liên kết Google và thu hồi phiên đăng nhập</value>
+  </data>
+  <data name="GoogleUnlinkConfirmButton" xml:space="preserve">
+    <value>Xác nhận hủy liên kết?</value>
+  </data>
+  <data name="GoogleUnlinkConfirmHint" xml:space="preserve">
+    <value>Xác nhận hủy liên kết đăng nhập Google</value>
+  </data>
+  <data name="GoogleAccountLinkedStatus" xml:space="preserve">
+    <value>Đã liên kết tài khoản Google.</value>
+  </data>
+  <data name="GoogleColumnHeader" xml:space="preserve">
+    <value>Tài khoản Google</value>
+  </data>
+  <data name="GoogleStatusLinked" xml:space="preserve">
+    <value>Đã liên kết</value>
+  </data>
+  <data name="GoogleStatusPending" xml:space="preserve">
+    <value>Đang chờ</value>
+  </data>
+  <data name="GoogleStatusNone" xml:space="preserve">
+    <value>Chưa có</value>
+  </data>
+  <data name="GoogleInviteEmailPlaceholder" xml:space="preserve">
+    <value>Địa chỉ email Google</value>
+  </data>
+  <data name="GoogleInviteSaveButton" xml:space="preserve">
+    <value>Mời</value>
+  </data>
+  <data name="GoogleInviteSaveHint" xml:space="preserve">
+    <value>Lưu lời mời đăng nhập Google cho tài khoản này</value>
+  </data>
+  <data name="GoogleInviteToggleButton" xml:space="preserve">
+    <value>Mời Google</value>
+  </data>
+  <data name="GoogleInviteToggleHint" xml:space="preserve">
+    <value>Mời một email Google đã xác minh cho thành viên này</value>
+  </data>
+  <data name="GoogleUnlinkShortButton" xml:space="preserve">
+    <value>Hủy Google</value>
+  </data>
+  <data name="GoogleActorsReauthPlaceholder" xml:space="preserve">
+    <value>Mật khẩu hoặc mã 2FA của bạn (khi mời/hủy Google hoặc đổi Quản trị)</value>
+  </data>
+  <data name="GoogleNoticeInvitedMessage" xml:space="preserve">
+    <value>Quản trị viên '{0}' đã mời tài khoản Google {1} liên kết với tài khoản của bạn. Hãy đăng nhập Google trước khi lời mời 24 giờ hết hạn hoặc kiểm tra cài đặt.</value>
+  </data>
+  <data name="GoogleNoticeUnlinkedMessage" xml:space="preserve">
+    <value>Quản trị viên '{0}' đã hủy liên kết Google Sign-In ({1}) của bạn. Hãy đăng nhập bằng mật khẩu và 2FA, và liên hệ chủ máy nếu bạn không yêu cầu.</value>
+  </data>
+  <data name="GoogleNoticeLinkedMessage" xml:space="preserve">
+    <value>Quản trị viên '{0}' đã cập nhật tài khoản Google liên kết ({1}) của bạn.</value>
+  </data>
+  <data name="GoogleNoticeDismissButton" xml:space="preserve">
+    <value>Đã hiểu</value>
+  </data>
+  <data name="GoogleNoticeDismissHint" xml:space="preserve">
+    <value>Xác nhận và ẩn thông báo đăng nhập Google này</value>
+  </data>
+  <data name="GoogleNoticeAccountLink" xml:space="preserve">
+    <value>Bảo mật tài khoản</value>
+  </data>
 </root>

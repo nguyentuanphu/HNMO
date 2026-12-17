@@ -5721,4 +5721,160 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="GoogleUnlinkedSuccess" xml:space="preserve">
     <value>Google account unlinked and active sessions invalidated.</value>
   </data>
+  <data name="HostSettingsGoogleSection" xml:space="preserve">
+    <value>AdminPanel Google Sign-In</value>
+  </data>
+  <data name="HostSettingsGoogleModeLabel" xml:space="preserve">
+    <value>Sign-in mode</value>
+  </data>
+  <data name="HostSettingsGoogleModeHint" xml:space="preserve">
+    <value>Choose how admins may sign in with Google. Username, password, and 2FA always remain available.</value>
+  </data>
+  <data name="HostSettingsGoogleModeOff" xml:space="preserve">
+    <value>Disabled (Password + 2FA only)</value>
+  </data>
+  <data name="HostSettingsGoogleModeDirect" xml:space="preserve">
+    <value>Direct Google OIDC (own Client ID &amp; Secret)</value>
+  </data>
+  <data name="HostSettingsGoogleAllowedOriginLabel" xml:space="preserve">
+    <value>Allowed public origin(s)</value>
+  </data>
+  <data name="HostSettingsGoogleAllowedOriginHint" xml:space="preserve">
+    <value>Explicit HTTPS public origins accepted for remote OAuth callbacks (comma-separated).</value>
+  </data>
+  <data name="HostSettingsGoogleAllowedOriginPlaceholder" xml:space="preserve">
+    <value>e.g. https://mu.example.com</value>
+  </data>
+  <data name="HostSettingsGoogleClientIdLabel" xml:space="preserve">
+    <value>Admin Google Client ID (direct mode)</value>
+  </data>
+  <data name="HostSettingsGoogleClientIdHint" xml:space="preserve">
+    <value>Optional Google OAuth Web Client ID for direct OIDC (never shared with the player website).</value>
+  </data>
+  <data name="HostSettingsGoogleClientIdPlaceholder" xml:space="preserve">
+    <value>e.g. 12345.apps.googleusercontent.com</value>
+  </data>
+  <data name="HostSettingsGoogleClientSecretLabel" xml:space="preserve">
+    <value>Admin Google Client Secret (direct mode)</value>
+  </data>
+  <data name="HostSettingsGoogleClientSecretHint" xml:space="preserve">
+    <value>Optional Google OAuth Client Secret (stored encrypted; leave empty to keep the current value).</value>
+  </data>
+  <data name="HostSettingsGoogleSecretProtectorUnavailable" xml:space="preserve">
+    <value>Google Client Secret encryption is currently unavailable.</value>
+  </data>
+  <data name="HostSettingsGoogleRedirectUrisTitle" xml:space="preserve">
+    <value>Authorized redirect URI(s) for Google Cloud Console</value>
+  </data>
+  <data name="HostSettingsGoogleRedirectUrisHint" xml:space="preserve">
+    <value>Register these exact callback URL(s) in your Google OAuth Web Client ID before enabling Direct mode.</value>
+  </data>
+  <data name="HostSettingsGoogleClearSecretLabel" xml:space="preserve">
+    <value>Clear saved Client Secret</value>
+  </data>
+  <data name="HostSettingsGoogleClearSecretPlaceholder" xml:space="preserve">
+    <value>Your password or 2FA code to clear secret</value>
+  </data>
+  <data name="HostSettingsGoogleClearSecretButton" xml:space="preserve">
+    <value>Clear secret</value>
+  </data>
+  <data name="HostSettingsGoogleClearSecretHint" xml:space="preserve">
+    <value>Verify your password or 2FA code, then clear the stored Google Client Secret.</value>
+  </data>
+  <data name="HostSettingsGoogleClearSecretDone" xml:space="preserve">
+    <value>Saved Google Client Secret has been cleared.</value>
+  </data>
+  <data name="HostSettingsGoogleNoSecretStored" xml:space="preserve">
+    <value>No Google Client Secret is currently saved.</value>
+  </data>
+  <data name="GoogleSecuritySectionTitle" xml:space="preserve">
+    <value>Google Sign-In</value>
+  </data>
+  <data name="GoogleLinkedAccountLabel" xml:space="preserve">
+    <value>Linked Google account:</value>
+  </data>
+  <data name="GooglePendingInviteLabel" xml:space="preserve">
+    <value>Pending Google invite:</value>
+  </data>
+  <data name="GoogleNoLinkedAccount" xml:space="preserve">
+    <value>No Google account is linked.</value>
+  </data>
+  <data name="GoogleReauthSecretLabel" xml:space="preserve">
+    <value>Verify your current password or 6-digit code before changing</value>
+  </data>
+  <data name="GoogleReauthSecretPlaceholder" xml:space="preserve">
+    <value>Password or 6-digit code</value>
+  </data>
+  <data name="GoogleLinkButton" xml:space="preserve">
+    <value>Link Google account</value>
+  </data>
+  <data name="GoogleLinkButtonHint" xml:space="preserve">
+    <value>Verify password/2FA then continue to Google to link</value>
+  </data>
+  <data name="GoogleUnlinkButton" xml:space="preserve">
+    <value>Unlink Google</value>
+  </data>
+  <data name="GoogleUnlinkButtonHint" xml:space="preserve">
+    <value>Unlink Google Sign-In and revoke active sessions</value>
+  </data>
+  <data name="GoogleUnlinkConfirmButton" xml:space="preserve">
+    <value>Confirm unlink?</value>
+  </data>
+  <data name="GoogleUnlinkConfirmHint" xml:space="preserve">
+    <value>Confirm unlinking Google Sign-In</value>
+  </data>
+  <data name="GoogleAccountLinkedStatus" xml:space="preserve">
+    <value>Google account linked.</value>
+  </data>
+  <data name="GoogleColumnHeader" xml:space="preserve">
+    <value>Google Account</value>
+  </data>
+  <data name="GoogleStatusLinked" xml:space="preserve">
+    <value>Linked</value>
+  </data>
+  <data name="GoogleStatusPending" xml:space="preserve">
+    <value>Pending</value>
+  </data>
+  <data name="GoogleStatusNone" xml:space="preserve">
+    <value>None</value>
+  </data>
+  <data name="GoogleInviteEmailPlaceholder" xml:space="preserve">
+    <value>Google email address</value>
+  </data>
+  <data name="GoogleInviteSaveButton" xml:space="preserve">
+    <value>Invite</value>
+  </data>
+  <data name="GoogleInviteSaveHint" xml:space="preserve">
+    <value>Save Google invitation for this account</value>
+  </data>
+  <data name="GoogleInviteToggleButton" xml:space="preserve">
+    <value>Invite Google</value>
+  </data>
+  <data name="GoogleInviteToggleHint" xml:space="preserve">
+    <value>Invite a verified Google email for this member</value>
+  </data>
+  <data name="GoogleUnlinkShortButton" xml:space="preserve">
+    <value>Unlink Google</value>
+  </data>
+  <data name="GoogleActorsReauthPlaceholder" xml:space="preserve">
+    <value>Your password or 2FA code (for Google &amp; Administrator changes)</value>
+  </data>
+  <data name="GoogleNoticeInvitedMessage" xml:space="preserve">
+    <value>Administrator '{0}' invited Google account {1} to link to your admin profile. Sign in with Google before the 24-hour link expires, or review your settings.</value>
+  </data>
+  <data name="GoogleNoticeUnlinkedMessage" xml:space="preserve">
+    <value>Administrator '{0}' unlinked your Google Sign-In ({1}). Sign in with your password and 2FA, and contact the host if this was unexpected.</value>
+  </data>
+  <data name="GoogleNoticeLinkedMessage" xml:space="preserve">
+    <value>Administrator '{0}' updated your linked Google account ({1}).</value>
+  </data>
+  <data name="GoogleNoticeDismissButton" xml:space="preserve">
+    <value>Dismiss notice</value>
+  </data>
+  <data name="GoogleNoticeDismissHint" xml:space="preserve">
+    <value>Acknowledge and hide this Google Sign-In notice</value>
+  </data>
+  <data name="GoogleNoticeAccountLink" xml:space="preserve">
+    <value>Account security</value>
+  </data>
 </root>

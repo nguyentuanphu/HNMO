@@ -16819,5 +16819,161 @@ namespace HNMO.Web.AdminPanel.Properties {
 
         /// <summary>Looks up a localized string.</summary>
         public static string GoogleUnlinkedSuccess => ResourceManager.GetString("GoogleUnlinkedSuccess", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsGoogleSection => ResourceManager.GetString("HostSettingsGoogleSection", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsGoogleModeLabel => ResourceManager.GetString("HostSettingsGoogleModeLabel", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsGoogleModeHint => ResourceManager.GetString("HostSettingsGoogleModeHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsGoogleModeOff => ResourceManager.GetString("HostSettingsGoogleModeOff", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsGoogleModeDirect => ResourceManager.GetString("HostSettingsGoogleModeDirect", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsGoogleAllowedOriginLabel => ResourceManager.GetString("HostSettingsGoogleAllowedOriginLabel", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsGoogleAllowedOriginHint => ResourceManager.GetString("HostSettingsGoogleAllowedOriginHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsGoogleAllowedOriginPlaceholder => ResourceManager.GetString("HostSettingsGoogleAllowedOriginPlaceholder", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsGoogleClientIdLabel => ResourceManager.GetString("HostSettingsGoogleClientIdLabel", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsGoogleClientIdHint => ResourceManager.GetString("HostSettingsGoogleClientIdHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsGoogleClientIdPlaceholder => ResourceManager.GetString("HostSettingsGoogleClientIdPlaceholder", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsGoogleClientSecretLabel => ResourceManager.GetString("HostSettingsGoogleClientSecretLabel", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsGoogleClientSecretHint => ResourceManager.GetString("HostSettingsGoogleClientSecretHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsGoogleSecretProtectorUnavailable => ResourceManager.GetString("HostSettingsGoogleSecretProtectorUnavailable", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsGoogleRedirectUrisTitle => ResourceManager.GetString("HostSettingsGoogleRedirectUrisTitle", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsGoogleRedirectUrisHint => ResourceManager.GetString("HostSettingsGoogleRedirectUrisHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsGoogleClearSecretLabel => ResourceManager.GetString("HostSettingsGoogleClearSecretLabel", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsGoogleClearSecretPlaceholder => ResourceManager.GetString("HostSettingsGoogleClearSecretPlaceholder", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsGoogleClearSecretButton => ResourceManager.GetString("HostSettingsGoogleClearSecretButton", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsGoogleClearSecretHint => ResourceManager.GetString("HostSettingsGoogleClearSecretHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsGoogleClearSecretDone => ResourceManager.GetString("HostSettingsGoogleClearSecretDone", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsGoogleNoSecretStored => ResourceManager.GetString("HostSettingsGoogleNoSecretStored", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleSecuritySectionTitle => ResourceManager.GetString("GoogleSecuritySectionTitle", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleLinkedAccountLabel => ResourceManager.GetString("GoogleLinkedAccountLabel", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GooglePendingInviteLabel => ResourceManager.GetString("GooglePendingInviteLabel", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleNoLinkedAccount => ResourceManager.GetString("GoogleNoLinkedAccount", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleReauthSecretLabel => ResourceManager.GetString("GoogleReauthSecretLabel", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleReauthSecretPlaceholder => ResourceManager.GetString("GoogleReauthSecretPlaceholder", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleLinkButton => ResourceManager.GetString("GoogleLinkButton", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleLinkButtonHint => ResourceManager.GetString("GoogleLinkButtonHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleUnlinkButton => ResourceManager.GetString("GoogleUnlinkButton", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleUnlinkButtonHint => ResourceManager.GetString("GoogleUnlinkButtonHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleUnlinkConfirmButton => ResourceManager.GetString("GoogleUnlinkConfirmButton", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleUnlinkConfirmHint => ResourceManager.GetString("GoogleUnlinkConfirmHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleAccountLinkedStatus => ResourceManager.GetString("GoogleAccountLinkedStatus", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleColumnHeader => ResourceManager.GetString("GoogleColumnHeader", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleStatusLinked => ResourceManager.GetString("GoogleStatusLinked", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleStatusPending => ResourceManager.GetString("GoogleStatusPending", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleStatusNone => ResourceManager.GetString("GoogleStatusNone", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleInviteEmailPlaceholder => ResourceManager.GetString("GoogleInviteEmailPlaceholder", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleInviteSaveButton => ResourceManager.GetString("GoogleInviteSaveButton", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleInviteSaveHint => ResourceManager.GetString("GoogleInviteSaveHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleInviteToggleButton => ResourceManager.GetString("GoogleInviteToggleButton", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleInviteToggleHint => ResourceManager.GetString("GoogleInviteToggleHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleUnlinkShortButton => ResourceManager.GetString("GoogleUnlinkShortButton", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleActorsReauthPlaceholder => ResourceManager.GetString("GoogleActorsReauthPlaceholder", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleNoticeInvitedMessage => ResourceManager.GetString("GoogleNoticeInvitedMessage", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleNoticeUnlinkedMessage => ResourceManager.GetString("GoogleNoticeUnlinkedMessage", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleNoticeLinkedMessage => ResourceManager.GetString("GoogleNoticeLinkedMessage", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleNoticeDismissButton => ResourceManager.GetString("GoogleNoticeDismissButton", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleNoticeDismissHint => ResourceManager.GetString("GoogleNoticeDismissHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleNoticeAccountLink => ResourceManager.GetString("GoogleNoticeAccountLink", resourceCulture)!;
     }
 }

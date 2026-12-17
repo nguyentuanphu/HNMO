@@ -109,7 +109,7 @@ public partial class AccountSecurity : IAsyncDisposable
         this._isTwoFactorRequired = this.AuthOptions.Value.RequireTwoFactor;
         if (string.Equals(this.GoogleStatusQuery, "linked", StringComparison.OrdinalIgnoreCase))
         {
-            this._googleStatusMessage = L("Google account linked.", "Đã liên kết tài khoản Google.");
+            this._googleStatusMessage = Resources.GoogleAccountLinkedStatus;
         }
 
         this._googleErrorMessage = this.ErrorQuery switch

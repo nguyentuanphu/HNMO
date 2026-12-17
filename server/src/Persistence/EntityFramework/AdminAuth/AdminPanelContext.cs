@@ -185,6 +185,7 @@ public class AdminPanelContext : DbContext
             entity.Property(u => u.PasswordHash).IsRequired();
             entity.Property(u => u.SecurityStamp).IsRequired();
             entity.Property(u => u.Roles).IsRequired().HasMaxLength(200);
+            entity.Property(u => u.ExternalLoginNotice).HasMaxLength(512);
         });
 
         modelBuilder.Entity<ApiKey>(entity =>
@@ -257,6 +258,8 @@ public class AdminPanelContext : DbContext
             entity.Property(e => e.NormalizedEmail).IsRequired().HasMaxLength(254);
             entity.Property(e => e.VerifiedEmail).HasMaxLength(254);
             entity.Property(e => e.InvitePending).HasDefaultValue(false);
+            entity.Property(e => e.ExpiresUtc);
+            entity.Property(e => e.ConsumedAtUtc);
             entity.HasOne<AdminUser>()
                 .WithMany()
                 .HasForeignKey(e => e.AdminUserId)

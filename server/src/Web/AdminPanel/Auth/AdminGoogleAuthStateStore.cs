@@ -40,6 +40,9 @@ public sealed class AdminGoogleAuthStateStore
     /// <summary>Minimum retention window for seen assertion/JWT <c>jti</c> identifiers.</summary>
     public static readonly TimeSpan MinimumJtiRetention = TimeSpan.FromMinutes(5);
 
+    /// <summary>Lifetime of an opaque SSR-to-SignalR login circuit handoff token.</summary>
+    public static readonly TimeSpan LoginCircuitHandoffLifetime = TimeSpan.FromMinutes(5);
+
     /// <summary>Minimum interval between forced JWKS refreshes on unknown <c>kid</c>.</summary>
     public static readonly TimeSpan UnknownKidRefreshCooldown = TimeSpan.FromSeconds(30);
 
@@ -50,6 +53,7 @@ public sealed class AdminGoogleAuthStateStore
     private readonly ITimeLimitedDataProtector _extTwoFactorProtector;
     private readonly ConcurrentDictionary<string, OAuthTransaction> _transactions = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, PendingExternalTwoFactor> _pendingTwoFactor = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, LoginCircuitState> _loginCircuitHandoffs = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, ExternalLinkChallenge> _linkChallenges = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DateTimeOffset> _seenJtis = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, JwksCacheBucket> _jwksCache = new(StringComparer.OrdinalIgnoreCase);
@@ -82,9 +86,59 @@ public sealed class AdminGoogleAuthStateStore
         => Base64UrlEncode(SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(codeVerifier)));
 
     /// <summary>
+    /// Stores sensitive SSR request context (such as trusted-browser or pending-2FA cookies) strictly server-side
+    /// and returns an opaque single-use random handoff token safe for <c>PersistentComponentState</c>.
+    /// </summary>
+    /// <param name="externalTwoFactorCookie">Pending external 2FA cookie value, if present.</param>
+    /// <param name="isFromAfar">Whether the SSR request originated remotely rather than on the host computer.</param>
+    /// <param name="trustedBrowserCookie">Trusted browser cookie value, if present.</param>
+    /// <param name="canUseGoogleOnThisRequest">Whether Google Sign-In is available for the SSR request transport.</param>
+    /// <returns>Opaque 256-bit base64url lookup token.</returns>
+    public string CreateLoginCircuitHandoff(
+        string? externalTwoFactorCookie,
+        bool isFromAfar,
+        string? trustedBrowserCookie,
+        bool canUseGoogleOnThisRequest)
+    {
+        this.PruneExpired();
+
+        var handoffId = GenerateRandomBase64Url(32);
+        this._loginCircuitHandoffs[handoffId] = new LoginCircuitState(
+            externalTwoFactorCookie,
+            isFromAfar,
+            trustedBrowserCookie,
+            canUseGoogleOnThisRequest,
+            DateTimeOffset.UtcNow + LoginCircuitHandoffLifetime);
+        return handoffId;
+    }
+
+    /// <summary>
+    /// Atomically consumes a server-side SSR-to-SignalR login handoff entry by its opaque <paramref name="handoffId"/>.
+    /// </summary>
+    /// <param name="handoffId">Opaque handoff token read from <c>PersistentComponentState</c>.</param>
+    /// <param name="state">Restored server-side state if present and unexpired.</param>
+    /// <returns><see langword="true"/> when valid; otherwise <see langword="false"/>.</returns>
+    public bool TryTakeLoginCircuitHandoff(string? handoffId, out LoginCircuitState? state)
+    {
+        state = null;
+        if (string.IsNullOrEmpty(handoffId) || !this._loginCircuitHandoffs.TryRemove(handoffId, out var found))
+        {
+            return false;
+        }
+
+        if (found.ExpiresAtUtc < DateTimeOffset.UtcNow)
+        {
+            return false;
+        }
+
+        state = found;
+        return true;
+    }
+
+    /// <summary>
     /// Creates and stores a single-use OAuth transaction and returns its encrypted correlation cookie payload.
     /// </summary>
-    /// <param name="mode">Resolved OAuth flow mode (<see cref="AdminGoogleSignInMode.HubRelay"/> or <see cref="AdminGoogleSignInMode.Direct"/>).</param>
+    /// <param name="mode">Resolved OAuth flow mode (<see cref="AdminGoogleSignInMode.Direct"/>).</param>
     /// <param name="callbackUrl">Exact expected callback URL (<c>aud</c> / <c>redirect_uri</c>).</param>
     /// <param name="returnUrl">Sanitized relative return URL.</param>
     /// <param name="flowKind">Sign-in vs explicit link flow.</param>
@@ -439,6 +493,14 @@ public sealed class AdminGoogleAuthStateStore
             }
         }
 
+        foreach (var pair in this._loginCircuitHandoffs)
+        {
+            if (pair.Value.ExpiresAtUtc < now)
+            {
+                this._loginCircuitHandoffs.TryRemove(pair.Key, out _);
+            }
+        }
+
         this.PruneExpiredJtis(now);
     }
 
@@ -459,9 +521,22 @@ public sealed class AdminGoogleAuthStateStore
     /// <param name="CallbackUrl">The callback URL sent when starting the transaction.</param>
     public sealed record OAuthCookiePayload(string State, string BrowserNonce, string CallbackUrl);
 
+    /// <summary>Server-side SSR-to-SignalR login request context keyed by an opaque handoff token.</summary>
+    /// <param name="ExternalTwoFactorCookie">Pending external 2FA cookie value, if any.</param>
+    /// <param name="IsFromAfar">Whether the SSR request arrived remotely rather than on the host computer.</param>
+    /// <param name="TrustedBrowserCookie">Trusted browser cookie value, if any.</param>
+    /// <param name="CanUseGoogleOnThisRequest">Whether Google Sign-In is available over this request's transport.</param>
+    /// <param name="ExpiresAtUtc">Short-lived expiration timestamp.</param>
+    public sealed record LoginCircuitState(
+        string? ExternalTwoFactorCookie,
+        bool IsFromAfar,
+        string? TrustedBrowserCookie,
+        bool CanUseGoogleOnThisRequest,
+        DateTimeOffset ExpiresAtUtc);
+
     /// <summary>Server-side OAuth transaction metadata.</summary>
     /// <param name="State">Single-use state key.</param>
-    /// <param name="Mode">Flow mode (<see cref="AdminGoogleSignInMode.HubRelay"/> or <see cref="AdminGoogleSignInMode.Direct"/>).</param>
+    /// <param name="Mode">Flow mode (<see cref="AdminGoogleSignInMode.Direct"/>).</param>
     /// <param name="CodeVerifier">PKCE S256 verifier.</param>
     /// <param name="Nonce">Raw OIDC nonce (Model B).</param>
     /// <param name="NonceHash">SHA-256 base64url hash of <paramref name="Nonce"/> (Model A).</param>

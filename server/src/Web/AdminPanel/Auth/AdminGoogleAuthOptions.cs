@@ -9,8 +9,8 @@ namespace HNMO.Web.AdminPanel.Auth;
 /// </summary>
 public sealed class AdminGoogleAuthOptions
 {
-    /// <summary>Gets or sets the configured Google sign-in mode.</summary>
-    public AdminGoogleSignInMode Mode { get; set; } = AdminGoogleSignInMode.Auto;
+    /// <summary>Gets or sets the configured Google sign-in mode (defaults to <see cref="AdminGoogleSignInMode.Disabled"/>).</summary>
+    public AdminGoogleSignInMode Mode { get; set; } = AdminGoogleSignInMode.Disabled;
 
     /// <summary>Gets or sets the AdminPanel's own Google OAuth Web Client ID (Model B only; never shared with player website).</summary>
     public string? ClientId { get; set; }
@@ -26,15 +26,6 @@ public sealed class AdminGoogleAuthOptions
 
     /// <summary>Gets or sets additional allowed public origins for OAuth callbacks behind reverse proxies.</summary>
     public List<string> AllowedOrigins { get; set; } = [];
-
-    /// <summary>
-    /// Gets or sets a value indicating whether remote Google sign-in may succeed without local TOTP (<c>amr == "mfa"</c>).
-    /// Default is <see langword="false"/>.
-    /// </summary>
-    public bool AllowGoogleWithoutLocalTotpFromAfar { get; set; }
-
-    /// <summary>Gets or sets an optional Hub Ed25519 public key PEM override (tests).</summary>
-    public string? HubEd25519PublicKeyPem { get; set; }
 
     /// <summary>Gets or sets the Google OAuth 2.0 authorization endpoint (Model B).</summary>
     public string DirectAuthorizeEndpoint { get; set; } = "https://accounts.google.com/o/oauth2/v2/auth";

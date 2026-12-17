@@ -133,13 +133,17 @@ internal sealed class InMemoryAdminUserExternalLoginRepository : IAdminUserExter
         }
 
         Guid? pendingUserId = null;
+        var now = DateTime.UtcNow;
         lock (this._lock)
         {
             var pending = this._logins.FirstOrDefault(l =>
                 string.Equals(l.Provider, provider, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(l.NormalizedEmail, normalizedEmail, StringComparison.Ordinal)
                 && l.InvitePending
-                && l.ProviderSubject is null);
+                && l.ProviderSubject is null
+                && l.ConsumedAtUtc is null
+                && l.ExpiresUtc is { } exp
+                && exp > now);
             pendingUserId = pending?.AdminUserId;
         }
 
@@ -172,25 +176,35 @@ internal sealed class InMemoryAdminUserExternalLoginRepository : IAdminUserExter
                 return new AdminExternalLoginResolveResult(AdminExternalLoginResolveStatus.NotLinked);
             }
 
+            now = DateTime.UtcNow;
             var pending = this._logins.FirstOrDefault(l =>
                 l.AdminUserId == userId
                 && string.Equals(l.Provider, provider, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(l.NormalizedEmail, normalizedEmail, StringComparison.Ordinal)
                 && l.InvitePending
-                && l.ProviderSubject is null);
+                && l.ProviderSubject is null
+                && l.ConsumedAtUtc is null
+                && l.ExpiresUtc is { } exp
+                && exp > now);
             if (pending is null)
             {
                 return new AdminExternalLoginResolveResult(AdminExternalLoginResolveStatus.NotLinked);
             }
 
-            var now = DateTime.UtcNow;
             pending.ProviderSubject = subject;
             pending.VerifiedEmail = trimmedEmail;
             pending.InvitePending = false;
             pending.LinkedAtUtc ??= now;
+            pending.ConsumedAtUtc = now;
             pending.LastLoginAtUtc = now;
             matched = Clone(pending);
             claimedInvite = true;
+        }
+
+        if (claimedInvite && invitedUser.ExternalLoginNotice?.StartsWith(AdminExternalLoginNotice.InvitedKind + "|", StringComparison.Ordinal) == true)
+        {
+            invitedUser.ExternalLoginNotice = null;
+            await this._users.UpdateAsync(invitedUser, cancellationToken).ConfigureAwait(false);
         }
 
         return new AdminExternalLoginResolveResult(
@@ -255,6 +269,7 @@ internal sealed class InMemoryAdminUserExternalLoginRepository : IAdminUserExter
                 existing.NormalizedEmail = normalizedEmail;
                 existing.VerifiedEmail = trimmedEmail;
                 existing.InvitePending = false;
+                existing.ExpiresUtc = null;
                 existing.LinkedAtUtc ??= now;
                 existing.LinkedByUserId = actorUserId;
                 return new AdminExternalLoginMutationResult(AdminExternalLoginMutationStatus.Succeeded, Clone(existing));
@@ -297,12 +312,21 @@ internal sealed class InMemoryAdminUserExternalLoginRepository : IAdminUserExter
             return new AdminExternalLoginMutationResult(AdminExternalLoginMutationStatus.NotFound);
         }
 
-        var normalizedEmail = email.Trim().ToLowerInvariant();
+        var trimmedEmail = email.Trim();
+        var normalizedEmail = trimmedEmail.ToLowerInvariant();
         if (!HNMO.Web.AdminPanel.Auth.FirstHostAccountService.IsValidEmail(normalizedEmail))
         {
             return new AdminExternalLoginMutationResult(AdminExternalLoginMutationStatus.InvalidEmail);
         }
 
+        var actorUser = actorUserId == Guid.Empty
+            ? null
+            : await this._users.GetByIdAsync(actorUserId, cancellationToken).ConfigureAwait(false);
+        var actorName = actorUser?.LoginName ?? "admin";
+
+        AdminExternalLoginMutationResult result;
+        var now = DateTime.UtcNow;
+        var expiresUtc = now.AddHours(24);
         lock (this._lock)
         {
             if (this._logins.Any(l => string.Equals(l.Provider, provider, StringComparison.OrdinalIgnoreCase)
@@ -313,7 +337,6 @@ internal sealed class InMemoryAdminUserExternalLoginRepository : IAdminUserExter
             }
 
             var existing = this._logins.FirstOrDefault(l => l.AdminUserId == adminUserId && string.Equals(l.Provider, provider, StringComparison.OrdinalIgnoreCase));
-            var now = DateTime.UtcNow;
             if (existing is not null)
             {
                 if (!existing.InvitePending && existing.ProviderSubject is not null)
@@ -325,49 +348,91 @@ internal sealed class InMemoryAdminUserExternalLoginRepository : IAdminUserExter
                 existing.VerifiedEmail = null;
                 existing.InvitePending = true;
                 existing.ProviderSubject = null;
+                existing.CreatedAtUtc = now;
+                existing.ExpiresUtc = expiresUtc;
+                existing.ConsumedAtUtc = null;
                 existing.LinkedAtUtc = null;
                 existing.LinkedByUserId = actorUserId;
-                return new AdminExternalLoginMutationResult(AdminExternalLoginMutationStatus.Succeeded, Clone(existing));
+                result = new AdminExternalLoginMutationResult(AdminExternalLoginMutationStatus.Succeeded, Clone(existing));
             }
-
-            var created = new AdminUserExternalLogin
+            else
             {
-                Id = Guid.NewGuid(),
-                AdminUserId = adminUserId,
-                Provider = provider,
-                ProviderSubject = null,
-                NormalizedEmail = normalizedEmail,
-                VerifiedEmail = null,
-                InvitePending = true,
-                CreatedAtUtc = now,
-                LinkedAtUtc = null,
-                LinkedByUserId = actorUserId,
-            };
-            this._logins.Add(created);
-            return new AdminExternalLoginMutationResult(AdminExternalLoginMutationStatus.Succeeded, Clone(created));
+                var created = new AdminUserExternalLogin
+                {
+                    Id = Guid.NewGuid(),
+                    AdminUserId = adminUserId,
+                    Provider = provider,
+                    ProviderSubject = null,
+                    NormalizedEmail = normalizedEmail,
+                    VerifiedEmail = null,
+                    InvitePending = true,
+                    CreatedAtUtc = now,
+                    ExpiresUtc = expiresUtc,
+                    ConsumedAtUtc = null,
+                    LinkedAtUtc = null,
+                    LinkedByUserId = actorUserId,
+                };
+                this._logins.Add(created);
+                result = new AdminExternalLoginMutationResult(AdminExternalLoginMutationStatus.Succeeded, Clone(created));
+            }
         }
+
+        user.ExternalLoginNotice = AdminExternalLoginNotice.Format(
+            AdminExternalLoginNotice.InvitedKind,
+            trimmedEmail,
+            actorName,
+            now);
+        await this._users.UpdateAsync(user, cancellationToken).ConfigureAwait(false);
+        return result;
     }
 
     /// <inheritdoc />
-    public async ValueTask<bool> UnlinkAsync(Guid adminUserId, string provider = ExternalLoginProviders.Google, CancellationToken cancellationToken = default)
+    public async ValueTask<bool> UnlinkAsync(
+        Guid adminUserId,
+        string provider = ExternalLoginProviders.Google,
+        string? actorLoginName = null,
+        CancellationToken cancellationToken = default)
     {
-        bool removed;
+        AdminUserExternalLogin? removedEntry;
         lock (this._lock)
         {
-            removed = this._logins.RemoveAll(l => l.AdminUserId == adminUserId && string.Equals(l.Provider, provider, StringComparison.OrdinalIgnoreCase)) > 0;
+            removedEntry = this._logins.FirstOrDefault(l => l.AdminUserId == adminUserId && string.Equals(l.Provider, provider, StringComparison.OrdinalIgnoreCase));
+            if (removedEntry is not null)
+            {
+                this._logins.Remove(removedEntry);
+            }
         }
 
-        if (removed)
+        if (removedEntry is not null)
         {
             var user = await this._users.GetByIdAsync(adminUserId, cancellationToken).ConfigureAwait(false);
             if (user is not null)
             {
                 user.SecurityStamp = Guid.NewGuid().ToString("N");
+                if (!string.IsNullOrWhiteSpace(actorLoginName)
+                    && !string.Equals(actorLoginName.Trim(), user.LoginName, StringComparison.OrdinalIgnoreCase))
+                {
+                    var emailForNotice = !string.IsNullOrWhiteSpace(removedEntry.VerifiedEmail)
+                        ? removedEntry.VerifiedEmail
+                        : removedEntry.NormalizedEmail;
+                    user.ExternalLoginNotice = AdminExternalLoginNotice.Format(
+                        AdminExternalLoginNotice.UnlinkedKind,
+                        emailForNotice,
+                        actorLoginName,
+                        DateTime.UtcNow);
+                }
+                else if (user.ExternalLoginNotice?.StartsWith(AdminExternalLoginNotice.InvitedKind + "|", StringComparison.Ordinal) == true)
+                {
+                    user.ExternalLoginNotice = null;
+                }
+
                 await this._users.UpdateAsync(user, cancellationToken).ConfigureAwait(false);
             }
+
+            return true;
         }
 
-        return removed;
+        return false;
     }
 
     /// <inheritdoc />
@@ -398,5 +463,7 @@ internal sealed class InMemoryAdminUserExternalLoginRepository : IAdminUserExter
         LinkedAtUtc = source.LinkedAtUtc,
         LinkedByUserId = source.LinkedByUserId,
         LastLoginAtUtc = source.LastLoginAtUtc,
+        ExpiresUtc = source.ExpiresUtc,
+        ConsumedAtUtc = source.ConsumedAtUtc,
     };
 }

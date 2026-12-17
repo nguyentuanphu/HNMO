@@ -8,8 +8,14 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Security.Claims;
 using System.Threading.Tasks;
+using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
+using HNMO.Persistence;
+using HNMO.Persistence.AdminAuth;
+using HNMO.PlugIns;
+using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.AdminPanel.Services;
@@ -26,6 +32,7 @@ public partial class HostSettingsPage
     private string _relayAllowedHostsText = string.Empty;
     private string _newDatabasePassword = string.Empty;
     private string _newAdminGoogleClientSecret = string.Empty;
+    private string _clearSecretReauth = string.Empty;
     private string? _statusMessage;
     private string? _timeZoneNotice;
     private string? _gameAddressNotice;
@@ -35,6 +42,7 @@ public partial class HostSettingsPage
     private IReadOnlyCollection<TimeZoneInfo> _timeZones = [];
     private bool _confirmRestart;
     private HashSet<int> _initialPorts = [];
+    private string _websiteAdminPath = WebsiteConfiguration.DefaultAdminPath;
 
     [Inject]
     private IHostSettingsService SettingsService { get; set; } = default!;
@@ -59,11 +67,43 @@ public partial class HostSettingsPage
         this.IsHostComputer = HostComputerRequest.IsFromHostComputer(this.HttpContextAccessor.HttpContext);
         this._timeZones = TimeZoneInfo.GetSystemTimeZones();
         this._settings = this.SettingsService.Load();
+        if (!string.Equals(this._settings.AdminGoogleSignInMode?.Trim(), "direct", StringComparison.OrdinalIgnoreCase))
+        {
+            this._settings.AdminGoogleSignInMode = "off";
+        }
+
         this._initialTimeZoneId = this._settings.TimeZoneId?.Trim() ?? string.Empty;
         this._initialGameAddress = this._settings.GameAddress?.Trim() ?? string.Empty;
         this._initialGameAddressRefreshSeconds = this._settings.GameAddressRefreshSeconds;
         this._relayAllowedHostsText = string.Join(", ", this._settings.RelayAllowedHosts);
         this._initialPorts = [this._settings.WebPort, this._settings.AdminPort, this._settings.ConnectServerPort, this._settings.DatabasePort];
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync().ConfigureAwait(true);
+        if (!this.IsHostComputer
+            || this.ServiceProvider.GetService<IPersistenceContextProvider>() is not { } contextProvider)
+        {
+            return;
+        }
+
+        try
+        {
+            var website = await PlugInSettings.ReadActiveAsync<WebsiteConfiguration>(
+                contextProvider,
+                typeof(WebsitePlugIn),
+                default).ConfigureAwait(true);
+            if (website is not null)
+            {
+                this._websiteAdminPath = website.AdminPath?.Trim() ?? string.Empty;
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
+        {
+            // Keep default path when persistence isn't initialized in isolated tests.
+        }
     }
 
     private static string L(string en, string vi) =>
@@ -120,9 +160,7 @@ public partial class HostSettingsPage
             var protector = this.ServiceProvider.GetService<AdminUserSecretProtector>();
             if (protector is null)
             {
-                this._errors.Add(L(
-                    "Google Client Secret encryption is currently unavailable.",
-                    "Chức năng mã hóa Google Client Secret hiện không khả dụng."));
+                this._errors.Add(Resources.HostSettingsGoogleSecretProtectorUnavailable);
                 return;
             }
 
@@ -195,5 +233,151 @@ public partial class HostSettingsPage
 
         this._statusMessage = Resources.HostSettingsRestarting;
         await this.RestartService.RequestRestartAsync().ConfigureAwait(true);
+    }
+
+    private async Task ClearGoogleSecretAsync()
+    {
+        if (!this.IsHostComputer || this._settings is null)
+        {
+            return;
+        }
+
+        this._errors.Clear();
+        this._statusMessage = null;
+
+        var actor = await this.ResolveCurrentAdminUserAsync().ConfigureAwait(true);
+        var loginService = this.ServiceProvider.GetService<AdminLoginService>();
+        if (actor is null
+            || loginService is null
+            || !await loginService.VerifyUserSecretAsync(actor, this._clearSecretReauth).ConfigureAwait(true))
+        {
+            this._errors.Add(Resources.AdminUsersReauthRequired);
+            return;
+        }
+
+        if (string.IsNullOrEmpty(this._settings.AdminGoogleProtectedClientSecret))
+        {
+            this._clearSecretReauth = string.Empty;
+            this._statusMessage = Resources.HostSettingsGoogleNoSecretStored;
+            return;
+        }
+
+        this._settings.AdminGoogleProtectedClientSecret = string.Empty;
+        this._newAdminGoogleClientSecret = string.Empty;
+        this._clearSecretReauth = string.Empty;
+
+        try
+        {
+            await this.SettingsService.SaveAsync(this._settings, this._newDatabasePassword).ConfigureAwait(true);
+            if (this.ServiceProvider.GetService<IAdminAuditRepository>() is { } audit)
+            {
+                var auditId = Guid.NewGuid();
+                await audit.AddAsync(new AdminAuditEntry
+                {
+                    Id = auditId,
+                    StartedAt = DateTime.UtcNow,
+                    PrincipalId = actor.Id.ToString(),
+                    PrincipalName = actor.LoginName,
+                    Frontend = "panel",
+                    Operation = "admin_host_google_secret_cleared",
+                    ArgumentsJson = "{}",
+                    Outcome = "Pending",
+                }).ConfigureAwait(true);
+                await audit.CompleteAsync(auditId, "Succeeded", "{\"cleared\":true}").ConfigureAwait(true);
+            }
+
+            this._statusMessage = Resources.HostSettingsGoogleClearSecretDone;
+        }
+        catch (Exception ex)
+        {
+            this._errors.Add(ex.Message);
+        }
+    }
+
+    private async ValueTask<AdminUser?> ResolveCurrentAdminUserAsync()
+    {
+        if (this.ServiceProvider.GetService<CurrentAdminUserService>() is { } currentUserService)
+        {
+            try
+            {
+                if (await currentUserService.GetCurrentUserAsync().ConfigureAwait(true) is { } resolved)
+                {
+                    return resolved;
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                // Fall back to HttpContextAccessor claims when AuthenticationStateProvider is absent in isolated component tests.
+            }
+        }
+
+        var userIdText = this.HttpContextAccessor.HttpContext?.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (Guid.TryParse(userIdText, out var userId)
+            && this.ServiceProvider.GetService<IAdminUserRepository>() is { } repo)
+        {
+            return await repo.GetByIdAsync(userId).ConfigureAwait(true);
+        }
+
+        return null;
+    }
+
+    private IReadOnlyList<string> GetGoogleRedirectUris()
+    {
+        if (this._settings is null)
+        {
+            return [];
+        }
+
+        var origins = new List<string>();
+        void AddIfValidHttpsOrigin(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                return;
+            }
+
+            foreach (var token in raw.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var candidate = token.Contains("://", StringComparison.Ordinal) ? token : $"https://{token}";
+                if (Uri.TryCreate(candidate, UriKind.Absolute, out var uri)
+                    && string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(uri.Host))
+                {
+                    var normalized = uri.IsDefaultPort
+                        ? $"https://{uri.Host.ToLowerInvariant()}"
+                        : $"https://{uri.Host.ToLowerInvariant()}:{uri.Port}";
+                    if (!origins.Contains(normalized, StringComparer.OrdinalIgnoreCase))
+                    {
+                        origins.Add(normalized);
+                    }
+                }
+            }
+        }
+
+        AddIfValidHttpsOrigin(this._settings.AdminGoogleAllowedOrigin);
+        AddIfValidHttpsOrigin(this._settings.PublicAddress);
+        AddIfValidHttpsOrigin(this._settings.OpenBrowserUrl);
+
+        var uris = new List<string>();
+        var trimmedAdminPath = this._websiteAdminPath.Trim().Trim('/');
+        if (!string.IsNullOrEmpty(trimmedAdminPath))
+        {
+            var adminSegment = "/" + trimmedAdminPath;
+            foreach (var origin in origins)
+            {
+                uris.Add($"{origin}{adminSegment}/auth/google/callback");
+                uris.Add($"{origin}{adminSegment}/classic/auth/google/callback");
+                uris.Add($"{origin}{adminSegment}/s9/auth/google/callback");
+                uris.Add($"{origin}{adminSegment}/arena/auth/google/callback");
+            }
+        }
+
+        uris.Add($"http://127.0.0.1:{this._settings.AdminPort}/auth/google/callback");
+        if (!string.IsNullOrEmpty(trimmedAdminPath))
+        {
+            uris.Add($"http://127.0.0.1:{this._settings.WebPort}/{trimmedAdminPath}/auth/google/callback");
+        }
+
+        return uris;
     }
 }

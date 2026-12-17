@@ -382,15 +382,31 @@ public class AdminLoginService
             return false;
         }
 
+        if (await this._userManager.IsLockedOutAsync(user).ConfigureAwait(false))
+        {
+            this._logger.LogWarning("Rejected high-privilege re-auth check for locked out admin user '{LoginName}'.", user.LoginName);
+            return false;
+        }
+
         if (await this._userManager.CheckPasswordAsync(user, secret).ConfigureAwait(false))
         {
+            await this._userManager.ResetAccessFailedCountAsync(user).ConfigureAwait(false);
             return true;
         }
 
         var normalizedCode = secret.Replace(" ", string.Empty).Replace("-", string.Empty);
-        return user.IsTwoFactorEnabled
-               && await this._userManager.VerifyTwoFactorTokenAsync(user, TokenOptions.DefaultAuthenticatorProvider, normalizedCode).ConfigureAwait(false)
-               && await this.TryConsumeTimeStepAsync(user, normalizedCode).ConfigureAwait(false);
+        var validTotp = user.IsTwoFactorEnabled
+            && await this._userManager.VerifyTwoFactorTokenAsync(user, TokenOptions.DefaultAuthenticatorProvider, normalizedCode).ConfigureAwait(false)
+            && await this.TryConsumeTimeStepAsync(user, normalizedCode).ConfigureAwait(false);
+        if (validTotp)
+        {
+            await this._userManager.ResetAccessFailedCountAsync(user).ConfigureAwait(false);
+            return true;
+        }
+
+        await this._userManager.AccessFailedAsync(user).ConfigureAwait(false);
+        this._logger.LogWarning("Failed high-privilege re-auth check for admin user '{LoginName}'.", user.LoginName);
+        return false;
     }
 
     /// <summary>

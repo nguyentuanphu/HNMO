@@ -46,4 +46,10 @@ public sealed class AdminUserExternalLogin
 
     /// <summary>Gets or sets the UTC timestamp of the most recent successful external login.</summary>
     public DateTime? LastLoginAtUtc { get; set; }
+
+    /// <summary>Gets or sets the UTC expiration timestamp for a pending invitation (24-hour TTL).</summary>
+    public DateTime? ExpiresUtc { get; set; }
+
+    /// <summary>Gets or sets the UTC timestamp when a pending invitation was claimed (one-time use).</summary>
+    public DateTime? ConsumedAtUtc { get; set; }
 }

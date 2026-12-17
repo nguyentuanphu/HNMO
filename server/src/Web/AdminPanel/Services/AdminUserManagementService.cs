@@ -99,10 +99,11 @@ public class AdminUserManagementService
 
     /// <summary>
     /// Creates or updates an explicit pending Google Sign-In invitation for <paramref name="user"/>.
+    /// Always requires the acting administrator's password or 6-digit TOTP code.
     /// </summary>
     /// <param name="user">Target admin user.</param>
     /// <param name="email">Exact Google email address allowed to claim the invite.</param>
-    /// <param name="actorReauthSecret">Actor's password or 6-digit TOTP when modifying an Administrator.</param>
+    /// <param name="actorReauthSecret">Actor's password or 6-digit TOTP code.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns><see langword="true"/> when the invite succeeded; otherwise <see langword="false"/>.</returns>
     public async Task<bool> InviteGoogleAsync(
@@ -122,8 +123,7 @@ public class AdminUserManagementService
             return false;
         }
 
-        if (AdminRoles.HasAdministrator(user.Roles)
-            && !await this.VerifyActingAdminSecretAsync(actorReauthSecret).ConfigureAwait(false))
+        if (!await this.VerifyActingAdminSecretAsync(actorReauthSecret).ConfigureAwait(false))
         {
             this._toastService.ShowError(Resources.AdminUsersReauthRequired);
             return false;
@@ -163,9 +163,10 @@ public class AdminUserManagementService
 
     /// <summary>
     /// Unlinks any Google login or pending invitation from <paramref name="user"/> and rotates its security stamp.
+    /// Always requires the acting administrator's password or 6-digit TOTP code.
     /// </summary>
     /// <param name="user">Target admin user.</param>
-    /// <param name="actorReauthSecret">Actor's password or 6-digit TOTP when modifying an Administrator.</param>
+    /// <param name="actorReauthSecret">Actor's password or 6-digit TOTP code.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns><see langword="true"/> when a link or invite was removed; otherwise <see langword="false"/>.</returns>
     public async Task<bool> UnlinkGoogleAsync(
@@ -184,14 +185,18 @@ public class AdminUserManagementService
             return false;
         }
 
-        if (AdminRoles.HasAdministrator(user.Roles)
-            && !await this.VerifyActingAdminSecretAsync(actorReauthSecret).ConfigureAwait(false))
+        if (!await this.VerifyActingAdminSecretAsync(actorReauthSecret).ConfigureAwait(false))
         {
             this._toastService.ShowError(Resources.AdminUsersReauthRequired);
             return false;
         }
 
-        var removed = await this._externalLogins.UnlinkAsync(user.Id, ExternalLoginProviders.Google, cancellationToken).ConfigureAwait(false);
+        var actorName = await this.ResolveActorLoginNameAsync(cancellationToken).ConfigureAwait(false);
+        var removed = await this._externalLogins.UnlinkAsync(
+            user.Id,
+            ExternalLoginProviders.Google,
+            actorName,
+            cancellationToken).ConfigureAwait(false);
         if (!removed)
         {
             return false;
@@ -400,13 +405,53 @@ public class AdminUserManagementService
             return false;
         }
 
+        if (await this._userManager.IsLockedOutAsync(actor).ConfigureAwait(false))
+        {
+            return false;
+        }
+
         if (await this._userManager.CheckPasswordAsync(actor, secret).ConfigureAwait(false))
         {
+            await this._userManager.ResetAccessFailedCountAsync(actor).ConfigureAwait(false);
             return true;
         }
 
-        return actor.IsTwoFactorEnabled
-            && await this._userManager.VerifyTwoFactorTokenAsync(actor, this._userManager.Options.Tokens.AuthenticatorTokenProvider, secret.Trim()).ConfigureAwait(false);
+        var normalizedCode = secret.Replace(" ", string.Empty).Replace("-", string.Empty);
+        if (actor.IsTwoFactorEnabled
+            && await this._userManager.VerifyTwoFactorTokenAsync(actor, this._userManager.Options.Tokens.AuthenticatorTokenProvider, normalizedCode).ConfigureAwait(false))
+        {
+            var key = await this._userManager.GetAuthenticatorKeyAsync(actor).ConfigureAwait(false);
+            var step = key is null ? null : AuthenticatorTimeStep.FindStep(key, normalizedCode, AuthenticatorTimeStep.GetStep(DateTimeOffset.UtcNow));
+            if (step is { } validStep && await this._repository.TryAdvanceTotpStepAsync(actor.Id, validStep).ConfigureAwait(false))
+            {
+                await this._userManager.ResetAccessFailedCountAsync(actor).ConfigureAwait(false);
+                return true;
+            }
+        }
+
+        await this._userManager.AccessFailedAsync(actor).ConfigureAwait(false);
+        return false;
+    }
+
+    private async ValueTask<string> ResolveActorLoginNameAsync(CancellationToken cancellationToken)
+    {
+        var identityName = this._httpContextAccessor?.HttpContext?.User?.Identity?.Name;
+        if (!string.IsNullOrWhiteSpace(identityName))
+        {
+            return identityName.Trim();
+        }
+
+        var actorId = this._httpContextAccessor?.HttpContext?.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (Guid.TryParse(actorId, out var id))
+        {
+            var actor = await this._repository.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(actor?.LoginName))
+            {
+                return actor.LoginName;
+            }
+        }
+
+        return "admin";
     }
 
     /// <summary>

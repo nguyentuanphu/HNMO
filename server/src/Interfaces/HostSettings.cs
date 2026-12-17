@@ -288,7 +288,8 @@ public sealed class HostSettings
     public List<string> TestAccountReviewAccounts { get; set; } = [];
 
     /// <summary>
-    /// Gets or sets the AdminPanel Google sign-in mode (<c>""</c>/<c>"auto"</c>, <c>"hub_relay"</c>, <c>"direct"</c>, or <c>"off"</c>).
+    /// Gets or sets the AdminPanel Google sign-in mode (<c>""</c>/<c>"off"</c> or <c>"direct"</c>).
+    /// Defaults to empty (disabled).
     /// </summary>
     public string AdminGoogleSignInMode { get; set; } = string.Empty;
 
@@ -308,12 +309,6 @@ public sealed class HostSettings
     /// (for example <c>https://mu.example.com</c>, comma-separated).
     /// </summary>
     public string AdminGoogleAllowedOrigin { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Gets or sets a value indicating whether remote Google sign-in may succeed without a local TOTP second factor.
-    /// Defaults to <see langword="false"/> so remote access always requires local TOTP (<c>amr == "mfa"</c>).
-    /// </summary>
-    public bool AllowGoogleWithoutLocalTotpFromAfar { get; set; }
 
     /// <summary>
     /// IANA ids of common host timezones and their Windows ids, for a program without ICU on Windows

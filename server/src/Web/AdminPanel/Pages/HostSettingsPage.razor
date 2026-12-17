@@ -207,35 +207,50 @@
     </div>
 
     <div class="card mb-3" id="host-settings-google-auth">
-        <div class="card-header fw-bold">@L("AdminPanel Google Sign-In", "Đăng nhập Google cho AdminPanel")</div>
+        <div class="card-header fw-bold">@Resources.HostSettingsGoogleSection</div>
         <div class="card-body row g-3">
             <div class="col-md-6">
-                <label class="form-label" for="admin-google-mode" title="@L("Choose how admins may sign in with Google. Username, password, and 2FA always remain available.", "Chọn cách quản trị viên đăng nhập bằng Google. Tên đăng nhập, mật khẩu và 2FA luôn hoạt động độc lập.")">@L("Sign-in mode", "Chế độ đăng nhập")</label>
+                <label class="form-label" for="admin-google-mode" title="@Resources.HostSettingsGoogleModeHint">@Resources.HostSettingsGoogleModeLabel</label>
                 <select id="admin-google-mode" class="form-select" @bind="this._settings.AdminGoogleSignInMode">
-                    <option value="">@L("Auto (Hub Relay when online, otherwise Direct)", "Tự động (Hub Relay khi trực tuyến, ngược lại Trực tiếp)")</option>
-                    <option value="hub_relay">@L("Hub Relay (HNMO Hub)", "Chuyển tiếp qua HNMO Hub (Hub Relay)")</option>
-                    <option value="direct">@L("Direct Google OIDC (own Client ID & Secret)", "Google OIDC trực tiếp (Client ID & Secret riêng)")</option>
-                    <option value="off">@L("Disabled (Password + 2FA only)", "Tắt (chỉ Mật khẩu + 2FA)")</option>
+                    <option value="off">@Resources.HostSettingsGoogleModeOff</option>
+                    <option value="direct">@Resources.HostSettingsGoogleModeDirect</option>
                 </select>
             </div>
             <div class="col-md-6">
-                <label class="form-label" for="admin-google-allowed-origin" title="@L("Explicit HTTPS public origins accepted for remote OAuth callbacks (comma-separated).", "Tên miền HTTPS công khai được phép nhận phản hồi OAuth từ xa (cách nhau bằng dấu phẩy).")">@L("Allowed public origin(s)", "Tên miền HTTPS công khai được phép")</label>
-                <input id="admin-google-allowed-origin" type="text" class="form-control" placeholder="@L("e.g. https://mu.example.com", "vd. https://mu.example.com")" @bind="this._settings.AdminGoogleAllowedOrigin" />
+                <label class="form-label" for="admin-google-allowed-origin" title="@Resources.HostSettingsGoogleAllowedOriginHint">@Resources.HostSettingsGoogleAllowedOriginLabel</label>
+                <input id="admin-google-allowed-origin" type="text" class="form-control" placeholder="@Resources.HostSettingsGoogleAllowedOriginPlaceholder" @bind="this._settings.AdminGoogleAllowedOrigin" />
             </div>
             <div class="col-md-6">
-                <label class="form-label" for="admin-google-client-id" title="@L("Optional Google OAuth Web Client ID for direct OIDC (never shared with the player website).", "Google OAuth Web Client ID tùy chọn cho OIDC trực tiếp (không dùng chung với trang người chơi).")">@L("Admin Google Client ID (direct mode)", "Admin Google Client ID (chế độ trực tiếp)")</label>
-                <input id="admin-google-client-id" type="text" class="form-control" placeholder="@L("e.g. 12345.apps.googleusercontent.com", "vd. 12345.apps.googleusercontent.com")" @bind="this._settings.AdminGoogleClientId" />
+                <label class="form-label" for="admin-google-client-id" title="@Resources.HostSettingsGoogleClientIdHint">@Resources.HostSettingsGoogleClientIdLabel</label>
+                <input id="admin-google-client-id" type="text" class="form-control" placeholder="@Resources.HostSettingsGoogleClientIdPlaceholder" @bind="this._settings.AdminGoogleClientId" />
             </div>
             <div class="col-md-6">
-                <label class="form-label" for="admin-google-client-secret" title="@L("Optional Google OAuth Client Secret (stored encrypted; leave empty to keep the current value).", "Google OAuth Client Secret tùy chọn (được mã hóa khi lưu; để trống để giữ giá trị hiện tại).")">@L("Admin Google Client Secret (direct mode)", "Admin Google Client Secret (chế độ trực tiếp)")</label>
+                <label class="form-label" for="admin-google-client-secret" title="@Resources.HostSettingsGoogleClientSecretHint">@Resources.HostSettingsGoogleClientSecretLabel</label>
                 <input id="admin-google-client-secret" type="password" class="form-control" autocomplete="new-password"
                        placeholder="@(string.IsNullOrEmpty(this._settings.AdminGoogleProtectedClientSecret) ? string.Empty : "••••••••")"
                        @bind="this._newAdminGoogleClientSecret" />
             </div>
-            <div class="col-12">
-                <div class="form-check form-switch">
-                    <input id="admin-google-allow-without-totp" type="checkbox" class="form-check-input" @bind="this._settings.AllowGoogleWithoutLocalTotpFromAfar" />
-                    <label class="form-check-label" for="admin-google-allow-without-totp">@L("Allow remote Google sign-in without a local 6-digit 2FA code (not recommended)", "Cho phép đăng nhập Google từ xa mà không cần mã 2FA 6 số cục bộ (không khuyến nghị)")</label>
+            <div class="col-12" id="admin-google-redirect-uris">
+                <div class="fw-semibold small">@Resources.HostSettingsGoogleRedirectUrisTitle</div>
+                <div class="form-text mb-1">@Resources.HostSettingsGoogleRedirectUrisHint</div>
+                <ul class="list-unstyled mb-0 small">
+                    @foreach (var uri in this.GetGoogleRedirectUris())
+                    {
+                        <li><code>@uri</code></li>
+                    }
+                </ul>
+            </div>
+            <div class="col-12 border-top pt-3">
+                <label class="form-label small" for="admin-google-clear-secret-reauth">@Resources.HostSettingsGoogleClearSecretLabel</label>
+                <div class="input-group input-group-sm" style="max-width: 30rem;">
+                    <input id="admin-google-clear-secret-reauth" type="password" class="form-control" autocomplete="current-password"
+                           placeholder="@Resources.HostSettingsGoogleClearSecretPlaceholder"
+                           @bind="this._clearSecretReauth" />
+                    <button id="admin-google-clear-secret-btn" type="button" class="btn btn-outline-danger"
+                            title="@Resources.HostSettingsGoogleClearSecretHint"
+                            @onclick="this.ClearGoogleSecretAsync">
+                        @Resources.HostSettingsGoogleClearSecretButton
+                    </button>
                 </div>
             </div>
         </div>

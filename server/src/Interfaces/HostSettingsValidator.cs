@@ -150,7 +150,7 @@ public static class HostSettingsValidator
 
         if (!IsValidAdminGoogleMode(settings.AdminGoogleSignInMode))
         {
-            errors.Add(T("AdminGoogleSignInMode must be empty, auto, hub_relay, direct, or off.", $"{Vi(nameof(HostSettings.AdminGoogleSignInMode))} phải để trống, auto, hub_relay, direct hoặc off."));
+            errors.Add(T("AdminGoogleSignInMode must be empty, direct, or off.", $"{Vi(nameof(HostSettings.AdminGoogleSignInMode))} phải để trống, direct hoặc off."));
         }
 
         if (!IsValidAdminGoogleAllowedOriginList(settings.AdminGoogleAllowedOrigin))
@@ -242,9 +242,7 @@ public static class HostSettingsValidator
         }
 
         var trimmed = value.Trim();
-        return trimmed.Equals("auto", StringComparison.OrdinalIgnoreCase)
-            || trimmed.Equals("hub_relay", StringComparison.OrdinalIgnoreCase)
-            || trimmed.Equals("direct", StringComparison.OrdinalIgnoreCase)
+        return trimmed.Equals("direct", StringComparison.OrdinalIgnoreCase)
             || trimmed.Equals("off", StringComparison.OrdinalIgnoreCase);
     }
 
