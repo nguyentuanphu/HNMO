@@ -49,7 +49,7 @@ file, so a very large log stays fast.
 (administrators only)
 
 Logging is configured in `appsettings.json` with
-[Serilog](https://github.com/serilog/serilog-settings-configuration). In the
+[Serilog](https://serilog.net/). In the
 all-in-one deployment, you can edit it in the admin panel instead of editing the
 file. The page shows the path of the file it edits, and offers two tabs:
 
@@ -119,9 +119,7 @@ Like the admin panel itself, Grafana is reachable without a login until the
 
 ## What to include in a bug report
 
-If you report a problem in
-[an issue](https://github.com/nguyentuanphu/HNMO/issues) or on
-the project's issue tracker, the useful parts are:
+If you report a problem on the project's issue tracker, the useful parts are:
 
 * the HNMO version or docker image tag, and the deployment you use,
 * the game version the database was initialized with,

@@ -60,8 +60,7 @@ to the correct website.
 
 :::warning[Experimental]
 The distributed deployment works, but it's experimental and has some
-[known limitations](distributed.md#known-limitations). Feel free to contribute —
-see the [open issues with the `distributed-deployment` label](https://github.com/nguyentuanphu/HNMO/issues?q=is%3Aissue%20state%3Aopen%20label%3Adistributed-deployment).
+[known limitations](distributed.md#known-limitations). Feel free to contribute.
 :::
 
 It is also possible to host HNMO in a [distributed](distributed.md) way. This

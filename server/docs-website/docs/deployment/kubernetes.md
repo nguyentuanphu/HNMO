@@ -12,7 +12,7 @@ experimental. It requires a good understanding of Kubernetes and of the
 [distributed deployment](distributed.md).
 :::
 
-The Helm chart in [`deploy/kubernetes/hnmo`](https://github.com/nguyentuanphu/HNMO/tree/master/deploy/kubernetes/hnmo)
+The Helm chart in `deploy/kubernetes/hnmo`
 deploys the same containers as the [docker compose file](distributed.md), but
 lets Kubernetes and Dapr do what the compose file does by hand:
 
@@ -70,10 +70,11 @@ server.
 
 ## Requirements
 
-* **Dapr** in the cluster, e.g. with its Helm chart:
+* **Dapr** in the cluster, e.g. with its Helm chart (the address of the Dapr Helm
+  repository is in the [Dapr documentation](https://docs.dapr.io/operations/hosting/kubernetes/kubernetes-deploy/)):
 
   ```bash
-  helm repo add dapr https://dapr.github.io/helm-charts
+  helm repo add dapr <Dapr Helm repository URL>
   helm install dapr dapr/dapr --namespace dapr-system --create-namespace --wait
   ```
 
@@ -116,7 +117,7 @@ The game clients connect to the connect servers through the service
 `<release>-central-server`, which is a `LoadBalancer` by default
 (`centralServer.service`).
 
-See [`values.yaml`](https://github.com/nguyentuanphu/HNMO/blob/master/deploy/kubernetes/hnmo/values.yaml)
+See `values.yaml` (`deploy/kubernetes/hnmo/values.yaml`)
 for all settings.
 
 ## Limitations

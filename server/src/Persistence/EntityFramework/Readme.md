@@ -121,9 +121,6 @@ wouldn't work.
 
 The repositories of Accounts and GameConfiguration objects load their objects
 (and all dependencies) in one go - by using some JSON functions of PostgreSQL.
-You can read about it
-[here](https://github.com/nguyentuanphu/HNMO)
-and [here](https://github.com/nguyentuanphu/HNMO/issues/10).
 
 ### Context management
 

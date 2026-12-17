@@ -23,8 +23,7 @@ request without adding an issue.
 
 ## How to contribute code
 
-1. Fork this project from the original
-   [HNMO project](https://github.com/nguyentuanphu/HNMO).
+1. Fork the HNMO repository.
 2. Create a feature branch from the master branch.
 3. Commit your changes to your feature branch.
 4. Please test your changes — **don't send AI generated code without testing it
@@ -45,9 +44,8 @@ Please use markdown files/syntax for this purpose.
 ## Contributing to this documentation
 
 The site you are reading lives in the
-[`docs-website/`](https://github.com/nguyentuanphu/HNMO/tree/master/docs-website)
-folder of the repository. Every page has an *Edit this page* link at the bottom
-which takes you straight to the right file.
+`docs-website/`
+folder of the repository.
 
 To run the site locally:
 
