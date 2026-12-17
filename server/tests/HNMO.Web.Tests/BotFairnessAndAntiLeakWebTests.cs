@@ -13,6 +13,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Bunit;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
@@ -31,6 +32,7 @@ using HNMO.Persistence.InMemory;
 using HNMO.Persistence.Worlds;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Tests.Mcp;
@@ -240,7 +242,8 @@ public class BotFairnessAndAntiLeakWebTests
         var webRes2 = (OkObjectResult)websiteController.Get();
         using (var webDoc2 = JsonDocument.Parse(JsonSerializer.Serialize(webRes2.Value!)))
         {
-            Assert.That(webDoc2.RootElement.GetProperty("servers")[0].GetProperty("players").GetInt32(), Is.EqualTo(2));
+            // Owner invariant: Website NEVER counts bots regardless of HideBotsFromPublicListings or IncludeBotsInLoadIndicators.
+            Assert.That(webDoc2.RootElement.GetProperty("servers")[0].GetProperty("players").GetInt32(), Is.EqualTo(1));
         }
     }
 
@@ -983,6 +986,672 @@ public class BotFairnessAndAntiLeakWebTests
         finally
         {
             listener.Stop();
+        }
+    }
+
+    /// <summary>
+    /// Nit #1: Verifies item history and recent tracker SQL-style queries apply bot, public-kind, and non-blank
+    /// account predicates BEFORE <c>LIMIT</c> so <c>N</c> real player rows + <c>M</c> newer bot/non-public/blank-account
+    /// rows with <c>limit = K &lt;= N</c> still return a full page of <c>K</c> real player rows without falling back to <c>LoadAll</c>.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task ActivityLogStore_ItemHistoryAndRecentQueries_FilterBeforeLimit_ReturningFullPageAsync()
+    {
+        var actLogFile = Path.Combine(Path.GetTempPath(), $"actlog-sql-limit-{Guid.NewGuid():N}.jsonl");
+        ActivityLogStore.ResetForTests();
+        HnmoPlayerStateRowStoreRegistry.ResetForTests();
+        try
+        {
+            var resolvedPath = HnmoStateStore.ResolveStateFilePath(actLogFile)!;
+            var sqlBackend = new SqlSimulatingActivityBackend();
+            HnmoPlayerStateRowStoreRegistry.RegisterBackend(resolvedPath, sqlBackend);
+
+            var sharedSerial = Guid.NewGuid();
+            var sharedToken = sharedSerial.ToString("N");
+            var baseUtc = DateTime.UtcNow.AddMinutes(-30);
+            var store = ActivityLogStore.Open(actLogFile);
+
+            // Seed N = 6 older real-player public item history events + recent events.
+            for (var i = 0; i < 6; i++)
+            {
+                var ts = baseUtc.AddSeconds(i * 10);
+                store.Append(new ActivityLogEntry
+                {
+                    TimestampUtc = ts,
+                    Kind = i % 2 == 0 ? ActivityKind.Loot : ActivityKind.Pickup,
+                    Account = "human_page",
+                    Character = $"RealHero{i}",
+                    ItemSummary = "Jewel of Soul",
+                    ItemSerials = sharedToken,
+                    IsBot = false,
+                });
+            }
+
+            // Flood M = 55 newer bot events (both IsBot = true and legacy IsBot = false) on the same serial (> TrackerQueryWindow = 48).
+            for (var i = 0; i < 55; i++)
+            {
+                store.Append(new ActivityLogEntry
+                {
+                    TimestampUtc = baseUtc.AddMinutes(5).AddSeconds(i),
+                    Kind = ActivityKind.Loot,
+                    Account = "bot_page",
+                    Character = "BotFlood",
+                    ItemSummary = "Jewel of Soul",
+                    ItemSerials = sharedToken,
+                    IsBot = i < 50,
+                });
+            }
+
+            // Flood 30 newer non-public (Administration) rows on the same serial.
+            for (var i = 0; i < 30; i++)
+            {
+                store.Append(new ActivityLogEntry
+                {
+                    TimestampUtc = baseUtc.AddMinutes(10).AddSeconds(i),
+                    Kind = ActivityKind.Administration,
+                    Account = "gm_auditor",
+                    Character = "GM",
+                    ItemSummary = "Jewel of Soul",
+                    ItemSerials = sharedToken,
+                    IsBot = false,
+                });
+            }
+
+            // Flood 30 newer blank-account Drop rows on the same serial.
+            for (var i = 0; i < 30; i++)
+            {
+                store.Append(new ActivityLogEntry
+                {
+                    TimestampUtc = baseUtc.AddMinutes(15).AddSeconds(i),
+                    Kind = ActivityKind.Drop,
+                    Account = string.Empty,
+                    Character = string.Empty,
+                    ItemSummary = "Jewel of Soul",
+                    ItemSerials = sharedToken,
+                    IsBot = false,
+                });
+            }
+
+            HashSet<string> botKeys = new(StringComparer.OrdinalIgnoreCase) { "bot_page", "BotFlood" };
+            HashSet<ActivityKind> publicKinds =
+            [
+                ActivityKind.Trade,
+                ActivityKind.Drop,
+                ActivityKind.Pickup,
+                ActivityKind.ChaosMix,
+                ActivityKind.NpcBuy,
+                ActivityKind.NpcSell,
+                ActivityKind.PersonalStore,
+                ActivityKind.ItemMarket,
+                ActivityKind.Loot,
+                ActivityKind.Upgrade,
+                ActivityKind.Consume,
+                ActivityKind.Grant,
+            ];
+
+            var from = baseUtc.AddHours(-1);
+            const int pageSize = 4; // K = 4 <= N = 6
+
+            sqlBackend.ResetCounters();
+            var itemPage = store.QueryItemHistory(
+                sharedSerial,
+                from,
+                pageSize,
+                excludeBots: true,
+                excludedAccounts: botKeys,
+                allowedKinds: publicKinds,
+                requireAccount: true);
+
+            Assert.That(itemPage.Select(e => e.Character).ToArray(), Is.EqualTo(new[]
+            {
+                "RealHero5",
+                "RealHero4",
+                "RealHero3",
+                "RealHero2",
+            }), "Item history SQL WHERE must exclude bots, non-public kinds, and blank accounts BEFORE LIMIT.");
+
+            var recentPage = store.QueryRecent(
+                from,
+                pageSize,
+                excludeBots: true,
+                excludedAccounts: botKeys,
+                allowedKinds: publicKinds,
+                requireAccount: true);
+
+            Assert.That(recentPage.Select(e => e.Character).ToArray(), Is.EqualTo(new[]
+            {
+                "RealHero5",
+                "RealHero4",
+                "RealHero3",
+                "RealHero2",
+            }), "Recent activity SQL WHERE must also exclude blank accounts BEFORE LIMIT.");
+
+            Assert.That(sqlBackend.LoadAllCalls, Is.EqualTo(0), "Filtered tracker queries must execute via indexed SQL page methods, never falling back to LoadAll.");
+            Assert.That(sqlBackend.ItemPageCalls, Is.GreaterThanOrEqualTo(1));
+            Assert.That(sqlBackend.RecentPageCalls, Is.GreaterThanOrEqualTo(1));
+
+            // End-to-end WebsiteTrackerController item history check with the same pre-LIMIT SQL backend.
+            var innerPersistence = new InMemoryPersistenceContextProvider();
+            var gameConfig = new Persistence.BasicModel.GameConfiguration();
+            using (var accountCtx = innerPersistence.CreateNewPlayerContext(gameConfig))
+            {
+                var botAcc = accountCtx.CreateNew<Persistence.BasicModel.Account>();
+                botAcc.LoginName = "bot_page";
+                botAcc.IsBot = true;
+                var botChar = accountCtx.CreateNew<Persistence.BasicModel.Character>();
+                botChar.Name = "BotFlood";
+                botAcc.Characters.Add(botChar);
+                await accountCtx.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            using (var pluginCtx = innerPersistence.CreateNewTypedContext(typeof(Persistence.BasicModel.PlugInConfiguration), true))
+            {
+                var websiteCfg = pluginCtx.CreateNew<Persistence.BasicModel.PlugInConfiguration>();
+                websiteCfg.TypeId = typeof(WebsitePlugIn).GUID;
+                websiteCfg.IsActive = true;
+                websiteCfg.CustomConfiguration = JsonSerializer.Serialize(new WebsiteConfiguration
+                {
+                    TrackerEnabled = true,
+                    TrackerShowCharacterNames = true,
+                });
+                await pluginCtx.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var mapDef = new Persistence.BasicModel.GameMapDefinition { Number = 0, Name = "Lorencia", TerrainData = new byte[ushort.MaxValue + 3] };
+            gameConfig.Maps.Add(mapDef);
+            var plugInManager = new PlugInManager(
+                [
+                    new PlugInConfiguration { TypeId = typeof(BotFeaturePlugIn).GUID, IsActive = true, CustomConfiguration = JsonSerializer.Serialize(new BotConfiguration()) },
+                    new PlugInConfiguration { TypeId = typeof(ActivityLogPlugIn).GUID, IsActive = true, CustomConfiguration = JsonSerializer.Serialize(new ActivityLogConfiguration { Enabled = true, FileName = actLogFile }) },
+                ],
+                NullLoggerFactory.Instance,
+                null,
+                null);
+            var gameServer = new GameServer(
+                new GameServerDefinition { ServerID = 1, Description = "GS1", GameConfiguration = gameConfig, ServerConfiguration = new Persistence.BasicModel.GameServerConfiguration { MaximumPlayers = 10, Maps = { mapDef } } },
+                Mock.Of<IGuildServer>(),
+                Mock.Of<IEventPublisher>(),
+                Mock.Of<ILoginServer>(),
+                innerPersistence,
+                Mock.Of<IFriendServer>(),
+                NullLoggerFactory.Instance,
+                plugInManager,
+                Mock.Of<IConfigurationChangeMediator>());
+
+            using var cache = new MemoryCache(new MemoryCacheOptions());
+            var controller = new WebsiteTrackerController(innerPersistence, new Dictionary<int, IGameServer> { [1] = gameServer }, cache, TimeProvider.System)
+            {
+                ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+            };
+
+            var itemResult = (OkObjectResult)await controller.GetItemAsync(sharedSerial).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(JsonSerializer.Serialize(itemResult.Value!));
+            var chars = doc.RootElement.GetProperty("events").EnumerateArray()
+                .Select(e => e.GetProperty("character").GetString())
+                .ToArray();
+            Assert.That(chars, Is.EqualTo(new[]
+            {
+                "RealHero5",
+                "RealHero4",
+                "RealHero3",
+                "RealHero2",
+                "RealHero1",
+                "RealHero0",
+            }));
+        }
+        finally
+        {
+            ActivityLogStore.ResetForTests();
+            HnmoPlayerStateRowStoreRegistry.ResetForTests();
+            if (File.Exists(actLogFile))
+            {
+                File.Delete(actLogFile);
+            }
+        }
+    }
+
+    /// <summary>
+    /// G3 (Owner spec): Verifies both states of <see cref="BotConfiguration.IncludeBotsInLoadIndicators"/> (default <c>true</c>
+    /// and <c>false</c>) across in-game load, admin totals, Website, Hub/plan limit, and real-player server capacity.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task IncludeBotsInLoadIndicators_BothStates_CoverLoadAdminTotalsWebsiteHubAndCapacityAsync()
+    {
+        var previousStateFile = DeveloperHub.StateFile;
+        DeveloperHub.StateFile = null;
+        DeveloperHub.ResetMemoryState();
+        LicensedPlayerLimit.ResetVerification();
+        LicensedPlayerLimit.Reset();
+        DeveloperHub.TakePeak(0);
+        try
+        {
+            var persistence = new InMemoryPersistenceContextProvider();
+            var gameConfig = new Persistence.BasicModel.GameConfiguration();
+            var mapDef = new Persistence.BasicModel.GameMapDefinition { Number = 0, TerrainData = new byte[ushort.MaxValue + 3] };
+            gameConfig.Maps.Add(mapDef);
+            var charClass = new Persistence.BasicModel.CharacterClass { Number = 0, CanGetCreated = true, HomeMap = mapDef };
+            var gameServerDef = new GameServerDefinition
+            {
+                ServerID = 1,
+                Description = "GS-OwnerG3",
+                GameConfiguration = gameConfig,
+                ServerConfiguration = new Persistence.BasicModel.GameServerConfiguration
+                {
+                    MaximumPlayers = 1,
+                    Maps = { mapDef },
+                },
+            };
+
+            // Default BotConfiguration must keep IncludeBotsInLoadIndicators = true.
+            var defaultBotConfig = new BotConfiguration();
+            Assert.That(defaultBotConfig.IncludeBotsInLoadIndicators, Is.True);
+
+            var plugInManager = new PlugInManager(
+                [
+                    new PlugInConfiguration
+                    {
+                        TypeId = typeof(BotFeaturePlugIn).GUID,
+                        IsActive = true,
+                        CustomConfiguration = JsonSerializer.Serialize(defaultBotConfig),
+                    },
+                ],
+                NullLoggerFactory.Instance,
+                null,
+                null);
+            var gameServer = new GameServer(
+                gameServerDef,
+                Mock.Of<IGuildServer>(),
+                Mock.Of<IEventPublisher>(),
+                Mock.Of<ILoginServer>(),
+                persistence,
+                Mock.Of<IFriendServer>(),
+                NullLoggerFactory.Instance,
+                plugInManager,
+                Mock.Of<IConfigurationChangeMediator>());
+            var activeBotConfig = BotFeaturePlugIn.GetConfiguration(gameServer.Context)!;
+
+            var pushedConnections = new List<int>();
+            var observer = new Mock<IGameServerStateObserver>();
+            observer.Setup(o => o.RegisterGameServer(It.IsAny<ServerInfo>(), It.IsAny<IPEndPoint>()))
+                .Callback<ServerInfo, IPEndPoint>((info, _) => pushedConnections.Add(info.CurrentConnections));
+            observer.Setup(o => o.CurrentConnectionsChanged(It.IsAny<ushort>(), It.IsAny<int>()))
+                .Callback<ushort, int>((_, count) => pushedConnections.Add(count));
+            var resolver = new Mock<IIpAddressResolver>();
+            resolver.Setup(r => r.ResolveIPv4Async()).ReturnsAsync(IPAddress.Loopback);
+            var listener = new DefaultTcpGameServerListener(
+                new Persistence.BasicModel.GameServerEndpoint
+                {
+                    NetworkPort = 0,
+                    Client = new Persistence.BasicModel.GameClientDefinition { Season = 6, Episode = 3, Language = ClientLanguage.English },
+                },
+                gameServer.CreateServerInfo(),
+                gameServer.Context,
+                observer.Object,
+                resolver.Object,
+                NullLoggerFactory.Instance,
+                listenerPort: 0,
+                idleTimeout: null);
+
+            await listener.StartAsync().ConfigureAwait(false);
+            try
+            {
+                // Log in 2 bots first while MaximumPlayers = 1 and LicensedPlayerLimit.Maximum = 1.
+                LicensedPlayerLimit.Maximum = 1;
+                var bot1 = new HNMO.GameLogic.Offline.OfflinePlayer(gameServer.Context)
+                {
+                    Account = new Persistence.BasicModel.Account { LoginName = "bot_g3_a", IsBot = true },
+                };
+                await bot1.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+                await bot1.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+                await gameServer.Context.AddPlayerAsync(bot1).ConfigureAwait(false);
+
+                var bot2 = new HNMO.GameLogic.Offline.OfflinePlayer(gameServer.Context)
+                {
+                    Account = new Persistence.BasicModel.Account { LoginName = "bot_g3_b", IsBot = true },
+                };
+                await bot2.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+                await bot2.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+                await gameServer.Context.AddPlayerAsync(bot2).ConfigureAwait(false);
+
+                // Plan limit and Hub must never count bots.
+                Assert.That(LicensedPlayerLimit.TryAdmit(bot1, "bot_g3_a"), Is.True);
+                Assert.That(LicensedPlayerLimit.TryAdmit(bot2, "bot_g3_b"), Is.True);
+                Assert.That(LicensedPlayerLimit.Count, Is.EqualTo(0));
+                Assert.That(LicensedPlayerLimit.TotalCount, Is.EqualTo(0));
+                Assert.That(DeveloperHub.TakePeak(0), Is.EqualTo(0));
+
+                // Real-player capacity (MaximumPlayers = 1): bots push load to 2 >= 1, yet first real player still reserves a slot!
+                var (reservation, _) = gameServer.Context.TryReserveLoginPlace(gameServer.MaximumConnections, null);
+                Assert.That(reservation, Is.Not.Null, "Bots must never make the game server full for real players.");
+
+                var human = new TestWebPlayer(gameServer.Context)
+                {
+                    Account = new Persistence.BasicModel.Account { LoginName = "human_g3", IsBot = false },
+                };
+                Assert.That(LicensedPlayerLimit.TryAdmit(human, "human_g3"), Is.True);
+                await human.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+                await human.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+                await human.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+                await human.SetSelectedCharacterAsync(new Persistence.BasicModel.Character
+                {
+                    Name = "RealOwnerG3",
+                    CharacterClass = charClass,
+                    CurrentMap = mapDef,
+                    Inventory = new Persistence.BasicModel.ItemStorage(),
+                }).ConfigureAwait(false);
+                await gameServer.Context.AddPlayerAsync(human).ConfigureAwait(false);
+                reservation!.Dispose();
+
+                // After grace period expires, 2nd real player is refused by both server capacity (1) and plan limit (1),
+                // while bots are NEVER counted in either and still never trigger grace or consume seats.
+                DeveloperHub.ChangeState(s => s.GraceStartedUtc = DateTime.UtcNow.AddDays(-DeveloperHub.GraceDays).AddMinutes(-1));
+                var (secondReservation, _) = gameServer.Context.TryReserveLoginPlace(gameServer.MaximumConnections, null);
+                Assert.That(secondReservation, Is.Null);
+                var secondHuman = new TestWebPlayer(gameServer.Context)
+                {
+                    Account = new Persistence.BasicModel.Account { LoginName = "human_g3_overflow", IsBot = false },
+                };
+                Assert.That(LicensedPlayerLimit.TryAdmit(secondHuman, "human_g3_overflow"), Is.False);
+
+                var serverMap = new Dictionary<int, IGameServer> { [1] = gameServer };
+                var serverProviderMock = new Mock<IServerProvider>();
+                serverProviderMock.SetupGet(p => p.Servers).Returns([gameServer]);
+                var configSourceMock = new Mock<IDataSource<GameConfiguration>>();
+                configSourceMock.Setup(c => c.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+                var readModelMock = new Mock<IAdminReadModel>();
+                var readOperations = new ServerReadOperations(
+                    serverProviderMock.Object,
+                    Mock.Of<ILoginServer>(),
+                    persistence,
+                    configSourceMock.Object,
+                    readModelMock.Object);
+                var websiteController = new WebsiteController(serverMap, new WorldRegistryService())
+                {
+                    ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+                };
+
+                using var bunit = new BunitContext();
+
+                // 1. Switch ON (true, default): bots count in in-game load AND admin totals, while Website/Hub/Plan/Capacity NEVER count bots.
+                activeBotConfig.IncludeBotsInLoadIndicators = true;
+                activeBotConfig.HideBotsFromPublicListings = false; // Even when public lists are toggled, Website counts humans only.
+                var overviewOn = await readOperations.OverviewAsync(CancellationToken.None).ConfigureAwait(false);
+                var serverRowOn = overviewOn["servers"]!.AsArray().Single()!.AsObject();
+                var totalCounterOn = bunit.Render<TotalOnlineCounter>(p => p.Add(c => c.Servers, [gameServer]));
+
+                Assert.Multiple(() =>
+                {
+                    Assert.That(gameServer.CurrentConnections, Is.EqualTo(3));
+                    Assert.That(gameServer.CreateServerInfo().CurrentConnections, Is.EqualTo(3));
+                    Assert.That(pushedConnections.Last(), Is.EqualTo(3));
+
+                    Assert.That(serverRowOn["currentConnections"]!.GetValue<int>(), Is.EqualTo(3));
+                    Assert.That(serverRowOn["loggedInConnections"]!.GetValue<int>(), Is.EqualTo(3));
+                    Assert.That(serverRowOn["humanConnections"]!.GetValue<int>(), Is.EqualTo(1));
+                    Assert.That(serverRowOn["botConnections"]!.GetValue<int>(), Is.EqualTo(2));
+                    Assert.That(ServerStatistics.GetOnlinePlayerCount([gameServer]), Is.EqualTo(3));
+                    Assert.That(totalCounterOn.Markup, Does.Contain(": 3"));
+
+                    Assert.That(LicensedPlayerLimit.Count, Is.EqualTo(1));
+                    Assert.That(LicensedPlayerLimit.TotalCount, Is.EqualTo(1));
+                    Assert.That(DeveloperHub.TakePeak(0), Is.EqualTo(1));
+                });
+
+                foreach (var res in new[] { websiteController.Get(), websiteController.GetWorlds(), await websiteController.GetLauncherInfoAsync().ConfigureAwait(false) })
+                {
+                    var ok = (OkObjectResult)res;
+                    using var doc = JsonDocument.Parse(JsonSerializer.Serialize(ok.Value!, JsonSerializerOptions.Web));
+                    if (doc.RootElement.TryGetProperty("playersOnline", out var onlineEl))
+                    {
+                        Assert.That(onlineEl.GetInt32(), Is.EqualTo(1));
+                    }
+
+                    if (doc.RootElement.TryGetProperty("worlds", out var worldsEl))
+                    {
+                        Assert.That(worldsEl[0].GetProperty("totalPlayers").GetInt32(), Is.EqualTo(1));
+                    }
+
+                    if (doc.RootElement.TryGetProperty("servers", out var serversEl))
+                    {
+                        Assert.That(serversEl[0].GetProperty("players").GetInt32(), Is.EqualTo(1));
+                    }
+                }
+
+                // 2. Switch OFF (false): bots are NOT counted anywhere (0 in in-game load and 0 in admin totals).
+                activeBotConfig.IncludeBotsInLoadIndicators = false;
+                activeBotConfig.HideBotsFromPublicListings = true;
+                var helperTrigger = new TestWebPlayer(gameServer.Context)
+                {
+                    Account = new Persistence.BasicModel.Account { LoginName = "trigger_g3", IsBot = false },
+                };
+                await helperTrigger.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+                await gameServer.Context.AddPlayerAsync(helperTrigger).ConfigureAwait(false);
+                await helperTrigger.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+                await helperTrigger.PlayerState.TryAdvanceToAsync(PlayerState.Disconnected).ConfigureAwait(false);
+
+                var overviewOff = await readOperations.OverviewAsync(CancellationToken.None).ConfigureAwait(false);
+                var serverRowOff = overviewOff["servers"]!.AsArray().Single()!.AsObject();
+                var totalCounterOff = bunit.Render<TotalOnlineCounter>(p => p.Add(c => c.Servers, [gameServer]));
+
+                var bot3 = new HNMO.GameLogic.Offline.OfflinePlayer(gameServer.Context)
+                {
+                    Account = new Persistence.BasicModel.Account { LoginName = "bot_g3_c", IsBot = true },
+                };
+                Assert.That(LicensedPlayerLimit.TryAdmit(bot3, "bot_g3_c"), Is.True);
+
+                Assert.Multiple(() =>
+                {
+                    Assert.That(gameServer.CurrentConnections, Is.EqualTo(1));
+                    Assert.That(gameServer.CreateServerInfo().CurrentConnections, Is.EqualTo(1));
+                    Assert.That(pushedConnections.Last(), Is.EqualTo(1));
+
+                    Assert.That(serverRowOff["currentConnections"]!.GetValue<int>(), Is.EqualTo(1));
+                    Assert.That(serverRowOff["loggedInConnections"]!.GetValue<int>(), Is.EqualTo(1));
+                    Assert.That(serverRowOff["humanConnections"]!.GetValue<int>(), Is.EqualTo(1));
+                    Assert.That(serverRowOff["botConnections"]!.GetValue<int>(), Is.EqualTo(0));
+                    Assert.That(ServerStatistics.GetOnlinePlayerCount([gameServer]), Is.EqualTo(1));
+                    Assert.That(totalCounterOff.Markup, Does.Contain(": 1"));
+
+                    Assert.That(LicensedPlayerLimit.Count, Is.EqualTo(1));
+                    Assert.That(LicensedPlayerLimit.TotalCount, Is.EqualTo(1));
+                    Assert.That(DeveloperHub.TakePeak(LicensedPlayerLimit.TotalCount), Is.EqualTo(1));
+                });
+
+                foreach (var res in new[] { websiteController.Get(), websiteController.GetWorlds(), await websiteController.GetLauncherInfoAsync().ConfigureAwait(false) })
+                {
+                    var ok = (OkObjectResult)res;
+                    using var doc = JsonDocument.Parse(JsonSerializer.Serialize(ok.Value!, JsonSerializerOptions.Web));
+                    if (doc.RootElement.TryGetProperty("playersOnline", out var onlineEl))
+                    {
+                        Assert.That(onlineEl.GetInt32(), Is.EqualTo(1));
+                    }
+
+                    if (doc.RootElement.TryGetProperty("worlds", out var worldsEl))
+                    {
+                        Assert.That(worldsEl[0].GetProperty("totalPlayers").GetInt32(), Is.EqualTo(1));
+                    }
+
+                    if (doc.RootElement.TryGetProperty("servers", out var serversEl))
+                    {
+                        Assert.That(serversEl[0].GetProperty("players").GetInt32(), Is.EqualTo(1));
+                    }
+                }
+            }
+            finally
+            {
+                listener.Stop();
+            }
+        }
+        finally
+        {
+            LicensedPlayerLimit.ResetVerification();
+            LicensedPlayerLimit.Reset();
+            DeveloperHub.TakePeak(0);
+            DeveloperHub.ResetMemoryState();
+            DeveloperHub.StateFile = previousStateFile;
+        }
+    }
+
+    private sealed class SqlSimulatingActivityBackend : IHnmoPlayerStateRowQueryBackend
+    {
+        private readonly Dictionary<(string Feature, string ScopeId), HnmoFeatureRow> _rows = new();
+
+        public int LoadAllCalls { get; private set; }
+
+        public int ItemPageCalls { get; private set; }
+
+        public int RecentPageCalls { get; private set; }
+
+        public void ResetCounters()
+        {
+            this.LoadAllCalls = 0;
+            this.ItemPageCalls = 0;
+            this.RecentPageCalls = 0;
+        }
+
+        public void EnsureSchema()
+        {
+        }
+
+        public IReadOnlyList<HnmoFeatureRow> LoadAll(string feature)
+        {
+            this.LoadAllCalls++;
+            return this._rows.Values.Where(r => r.Feature == feature).ToList();
+        }
+
+        public void UpsertBatch(IReadOnlyList<HnmoFeatureRow> upserts, IReadOnlyList<(string Feature, string ScopeId)> deletes)
+        {
+            foreach (var (feature, scopeId) in deletes)
+            {
+                this._rows.Remove((feature, scopeId));
+            }
+
+            foreach (var row in upserts)
+            {
+                this._rows[(row.Feature, row.ScopeId)] = row;
+            }
+        }
+
+        public int ArchiveExpired(DateTime cutoffUtc, string? feature = null) => 0;
+
+        public int CountRows(string? feature = null)
+            => feature is null ? this._rows.Count : this._rows.Values.Count(r => r.Feature == feature);
+
+        public int CountArchivedRows(string? feature = null) => 0;
+
+        public HnmoFeatureRow? FindRow(string feature, string scopeId)
+            => this._rows.GetValueOrDefault((feature, scopeId));
+
+        public IReadOnlyList<HnmoFeatureRow> LoadScopePage(string feature, string scopePrefix, int offset, int limit)
+            => this._rows.Values
+                .Where(r => r.Feature == feature && r.ScopeId.StartsWith(scopePrefix, StringComparison.Ordinal))
+                .OrderByDescending(r => r.UpdatedAtUtc)
+                .ThenBy(r => r.ScopeId, StringComparer.Ordinal)
+                .Skip(offset)
+                .Take(limit)
+                .ToList();
+
+        public IReadOnlyList<HnmoFeatureRow>? LoadActivityItemPage(Guid serial, DateTime fromUtc, int limit)
+            => this.LoadActivityItemPage(serial, fromUtc, limit, false, null);
+
+        public IReadOnlyList<HnmoFeatureRow>? LoadActivityItemPage(
+            Guid serial,
+            DateTime fromUtc,
+            int limit,
+            bool excludeBots,
+            IReadOnlyCollection<string>? excludedKeys = null)
+            => this.LoadActivityItemPage(serial, fromUtc, limit, excludeBots, excludedKeys, allowedKinds: null, requireAccount: false);
+
+        public IReadOnlyList<HnmoFeatureRow>? LoadActivityItemPage(
+            Guid serial,
+            DateTime fromUtc,
+            int limit,
+            bool excludeBots,
+            IReadOnlyCollection<string>? excludedKeys,
+            IReadOnlyCollection<int>? allowedKinds,
+            bool requireAccount)
+        {
+            this.ItemPageCalls++;
+            return this.QuerySql(fromUtc, limit, serial.ToString("N"), excludeBots, excludedKeys, allowedKinds, requireAccount);
+        }
+
+        public IReadOnlyList<HnmoFeatureRow>? LoadActivityRecentPage(
+            DateTime fromUtc,
+            int limit,
+            bool excludeBots,
+            IReadOnlyCollection<string>? excludedKeys = null,
+            IReadOnlyCollection<int>? allowedKinds = null)
+            => this.LoadActivityRecentPage(fromUtc, limit, excludeBots, excludedKeys, allowedKinds, requireAccount: false);
+
+        public IReadOnlyList<HnmoFeatureRow>? LoadActivityRecentPage(
+            DateTime fromUtc,
+            int limit,
+            bool excludeBots,
+            IReadOnlyCollection<string>? excludedKeys,
+            IReadOnlyCollection<int>? allowedKinds,
+            bool requireAccount)
+        {
+            this.RecentPageCalls++;
+            return this.QuerySql(fromUtc, limit, serialToken: null, excludeBots, excludedKeys, allowedKinds, requireAccount);
+        }
+
+        private IReadOnlyList<HnmoFeatureRow> QuerySql(
+            DateTime fromUtc,
+            int limit,
+            string? serialToken,
+            bool excludeBots,
+            IReadOnlyCollection<string>? excludedKeys,
+            IReadOnlyCollection<int>? allowedKinds,
+            bool requireAccount)
+        {
+            var excludedSet = excludedKeys is { Count: > 0 }
+                ? new HashSet<string>(excludedKeys.Where(k => !string.IsNullOrWhiteSpace(k)), StringComparer.OrdinalIgnoreCase)
+                : null;
+            var kindSet = allowedKinds is { Count: > 0 } ? new HashSet<int>(allowedKinds) : null;
+            var cutoff = DateTime.SpecifyKind(fromUtc, DateTimeKind.Utc);
+
+            var query = this._rows.Values
+                .Where(r => r.Feature == ActivityLogStore.FeatureKey && r.UpdatedAtUtc >= cutoff)
+                .Select(r => (Row: r, Entry: JsonSerializer.Deserialize<ActivityLogEntry>(r.PayloadJson, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase })))
+                .Where(x => x.Entry is not null);
+
+            if (!string.IsNullOrEmpty(serialToken))
+            {
+                query = query.Where(x => x.Entry!.ItemSerials?.Split(',').Contains(serialToken, StringComparer.Ordinal) is true);
+            }
+
+            if (excludeBots)
+            {
+                query = query.Where(x => !x.Entry!.IsBot);
+            }
+
+            if (excludedSet is not null)
+            {
+                query = query.Where(x =>
+                    !excludedSet.Contains(x.Entry!.Account ?? string.Empty)
+                    && !excludedSet.Contains(x.Entry!.PartnerAccount ?? string.Empty)
+                    && !excludedSet.Contains(x.Entry!.Character ?? string.Empty)
+                    && !excludedSet.Contains(x.Entry!.PartnerCharacter ?? string.Empty));
+            }
+
+            if (kindSet is not null)
+            {
+                query = query.Where(x => kindSet.Contains((int)x.Entry!.Kind));
+            }
+
+            if (requireAccount)
+            {
+                query = query.Where(x => !string.IsNullOrWhiteSpace(x.Entry!.Account));
+            }
+
+            return query
+                .OrderByDescending(x => x.Row.UpdatedAtUtc)
+                .ThenByDescending(x => x.Row.ScopeId, StringComparer.Ordinal)
+                .Take(limit)
+                .Select(x => x.Row)
+                .ToList();
         }
     }
 
