@@ -5569,7 +5569,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="PoweredByHnmo" xml:space="preserve">
     <value>Vận hành bởi HNMO</value>
   </data>
-  <data name="PoweredByHnmoMadeBy" xml:space="preserve">
+  <data name="PoweredByHnmoDevelopedBy" xml:space="preserve">
     <value>Vận hành bởi HNMO, phát triển bởi HenryN</value>
   </data>
   <data name="ConfigurationSearchItemGroup" xml:space="preserve">

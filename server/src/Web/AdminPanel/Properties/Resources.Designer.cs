@@ -16629,7 +16629,7 @@ namespace HNMO.Web.AdminPanel.Properties {
         public static string PoweredByHnmo => ResourceManager.GetString("PoweredByHnmo", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>
-        public static string PoweredByHnmoMadeBy => ResourceManager.GetString("PoweredByHnmoMadeBy", resourceCulture)!;
+        public static string PoweredByHnmoDevelopedBy => ResourceManager.GetString("PoweredByHnmoDevelopedBy", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>
         public static string ConfigurationSearchItemGroup => ResourceManager.GetString("ConfigurationSearchItemGroup", resourceCulture)!;
