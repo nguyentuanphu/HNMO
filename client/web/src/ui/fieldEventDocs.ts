@@ -281,7 +281,7 @@ export class ProgressBox {
     this.model.progress_width = 0;
     if (!this.timer) this.timer = setInterval(() => this.tick(), 100);
     if (this.doc) { this.doc.update(); return; }
-    this.opening ??= openDocument('message_box_view', this.model, { parent: document.body }).then((doc) => {
+    this.opening ??= openDocument('message_box_view', this.model, { parent: document.body, passive: true }).then((doc) => {
       if (!this.isOpen) { doc.close(); return; }
       this.doc = doc;
       doc.host.style.zIndex = '90';

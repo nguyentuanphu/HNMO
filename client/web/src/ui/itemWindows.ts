@@ -13,7 +13,7 @@ import { itemName } from '../game/items.js';
 import { ItemTooltipView, type ScreenBox } from './itemTooltipView.js';
 import type { TooltipCharacter, TooltipLine } from '../game/itemTooltip.js';
 import { isHighValue, isSellingBan } from '../game/itemUse.js';
-import { nativeTextPx, uiScale, dockTop } from './nativeText.js';
+import { nativeTextPx, uiScale, dockTop, fittedPanelScale, fittedDockTop } from './nativeText.js';
 
 const CELL = 20; // the grid's cell pitch in reference pixels (item_grid.rcss --item-cell)
 const PANEL = { width: 190, height: 429 };
@@ -254,10 +254,15 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
   get isOpen(): boolean { return Boolean(this.doc); }
 
   // Panel placement: docked from the right edge, like the original's dock-right column.
-  place(right: number): void {
+  place(right: number, totalWidth = right + PANEL.width): void {
     if (!this.doc) return;
-    const scale = uiScale();
-    Object.assign(this.panel.style, { left: `${window.innerWidth - (right + PANEL.width) * scale}px`, top: `${dockTop()}px`, transform: `scale(${scale})` });
+    const scale = fittedPanelScale(totalWidth, PANEL.height);
+    Object.assign(this.panel.style, {
+      left: `${window.innerWidth - (right + PANEL.width) * scale}px`,
+      top: `${fittedDockTop(PANEL.height, scale)}px`,
+      transform: `scale(${scale})`,
+      transformOrigin: 'left top',
+    });
     this.doc.setScale(scale);
     this.model.text_px = nativeTextPx();
     this.doc.update();
@@ -1151,12 +1156,14 @@ export class ItemWindows {
   placeAll(): void {
     const right = this.dockedRight * PANEL.width;
     const extWidth = this.extension.isOpen ? PANEL.width : 0;
-    this.bag.place(right);
-    this.extension.place(right + PANEL.width);
-    this.vault.place(right + PANEL.width + extWidth);
-    this.shop.place(right + PANEL.width + extWidth);
-    this.trade.place(right + PANEL.width + extWidth);
-    for (const d of this.docked) { d.window.place(right + PANEL.width + extWidth); d.window.refresh(); }
+    const secondaryWidth = (this.vault.isOpen || this.shop.isOpen || this.trade.isOpen || this.docked.length > 0) ? PANEL.width : 0;
+    const totalWidth = right + (this.bag.isOpen ? PANEL.width : 0) + extWidth + secondaryWidth;
+    this.bag.place(right, totalWidth);
+    this.extension.place(right + PANEL.width, totalWidth);
+    this.vault.place(right + PANEL.width + extWidth, totalWidth);
+    this.shop.place(right + PANEL.width + extWidth, totalWidth);
+    this.trade.place(right + PANEL.width + extWidth, totalWidth);
+    for (const d of this.docked) { d.window.place(right + PANEL.width + extWidth, totalWidth); d.window.refresh(); }
     this.bag.refresh();
     this.extension.refresh();
     this.vault.refresh();
