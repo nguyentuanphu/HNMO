@@ -102,3 +102,69 @@ test('a rendered group.position snap is caught even when logical position is unc
   const jumps = recorder.stop().events.positionJumps.filter((j) => j.kind === 'monster');
   assert.ok(jumps.some((j) => j.distance >= 250), JSON.stringify(jumps));
 });
+
+test('a turn by the character\'s own new goal records a TurnEvent instead of a reversal', () => {
+  const recorder = new MovementRecorder();
+  recorder.start();
+  const h = character(1, 'player', 1000, 5000, 1, 0);
+  h.path = [{ x: 30, y: 50 }];
+  h.pathLoads = 1;
+  for (let i = 0; i < 8; i++) {
+    h.position = { x: 1000 + i * 5, y: 5000 };
+    recorder.recordFrame(1 / 60, h, [], { map: 0 });
+  }
+  h.path = [{ x: 2, y: 50 }];
+  h.pathLoads = 2;
+  for (let i = 1; i <= 5; i++) {
+    h.position = { x: 1035 - i * 5, y: 5000 };
+    recorder.recordFrame(1 / 60, h, [], { map: 0 });
+  }
+  const summary = recorder.stop();
+  assert.deepEqual(summary.events.positionJumps.filter((j) => j.reversal), []);
+  assert.equal(summary.events.turns.length, 1);
+  assert.equal(summary.events.turns[0].cause, 'new-path');
+});
+
+test('a step back with new path whose goal lies ahead is flagged as a backtrack reversal', () => {
+  const recorder = new MovementRecorder();
+  recorder.start();
+  const h = character(1, 'player', 1000, 5000, 1, 0);
+  h.path = [{ x: 30, y: 50 }];
+  h.pathLoads = 1;
+  for (let i = 0; i < 8; i++) {
+    h.position = { x: 1000 + i * 5, y: 5000 };
+    recorder.recordFrame(1 / 60, h, [], { map: 0 });
+  }
+  h.pathLoads = 2;
+  h.position = { x: 1029.5, y: 5000 };
+  recorder.recordFrame(1 / 60, h, [], { map: 0 });
+  const summary = recorder.stop();
+  const rev = summary.events.positionJumps.filter((j) => j.reversal);
+  assert.equal(rev.length, 1);
+  assert.equal(rev[0].reversalKind, 'backtrack');
+  assert.equal(rev[0].cause, 'new-path');
+});
+
+test('map change, same-map teleport relocation, frame-gap, and walkCatchUp budget avoid false jumps', () => {
+  const recorder = new MovementRecorder();
+  recorder.start();
+  const h = character(1, 'player', 13000, 5000, 1, 0);
+  for (let i = 0; i < 4; i++) {
+    h.position = { x: 13000 + i * 5, y: 5000 };
+    recorder.recordFrame(1 / 60, h, [], { map: 0, teleports: 0 });
+  }
+  // Warp onto same map
+  h.serverCorrections = 1;
+  h.position = { x: 14000, y: 5000 };
+  recorder.recordFrame(1 / 60, h, [], { map: 0, teleports: 1 });
+  // Map change to map 2
+  h.position = { x: 21000, y: 900 };
+  recorder.recordFrame(1 / 60, h, [], { map: 2, teleports: 2 });
+  // Slow frame with walkCatchUp budget
+  h.position = { x: 21600, y: 900 };
+  recorder.recordFrame(0.5, h, [], { map: 2, teleports: 2, walkCatchUp: 1.5 });
+  const summary = recorder.stop();
+  assert.deepEqual(summary.events.positionJumps, []);
+  assert.equal(summary.events.relocations.length, 1);
+  assert.equal(summary.events.unverified.filter((u) => u.reason === 'map-change').length, 1);
+});

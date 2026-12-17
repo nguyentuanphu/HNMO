@@ -421,6 +421,8 @@ export class Character {
   dead = false;
   /** How many times this character was put at a position instead of walking there (a server correction, a warp, a respawn: placeAt): the movement recorder tells such a jump from a snap the client made on its own. */
   serverCorrections = 0;
+  /** How many times a walk path was loaded (walk, walkStraightTo), so the movement recorder can distinguish an intentional new goal turn from a backtrack. */
+  pathLoads = 0;
   /** A monster's or NPC's type number, and how it attacks (Monsters.json). */
   monsterNumber: number | null = null;
   attacks: MonsterAttacksData | null = null;
@@ -590,6 +592,7 @@ export class Character {
   }
 
   walk(cells: Cell[]): void {
+    this.pathLoads++;
     const path = cells.slice();
     // Skip a leading cell that is already behind the character's current position relative to
     // the next cell, so a mid-walk redirect never steps backwards.
@@ -606,6 +609,7 @@ export class Character {
 
   // Walks straight to a cell, used for others whose exact steps we don't simulate.
   walkStraightTo(x: number, y: number): void {
+    this.pathLoads++;
     this.path = [{ x, y }];
     this.walkGrace = WALK_GRACE_SECONDS;
   }
