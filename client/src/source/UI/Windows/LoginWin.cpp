@@ -518,7 +518,18 @@ void CLoginWin::SyncRmlModel()
     syncLabel(&LoginRmlModel::trustWarning, "trust_warning", I18N::Game::LoginTrustWarning);
     syncLabel(&LoginRmlModel::okLabel, "ok_label", I18N::Game::OK);
     syncLabel(&LoginRmlModel::cancelLabel, "cancel_label", I18N::Game::Cancel);
-    syncLabel(&LoginRmlModel::developerCredit, "developer_credit", I18N::Game::DeveloperCredit);
+
+    const wchar_t* creditWide = I18N::Game::DeveloperCredit;
+    if (creditWide != m_cachedDeveloperCreditPtr)
+    {
+        m_cachedDeveloperCreditPtr = creditWide;
+        m_cachedDeveloperCreditUtf8 = StringUtils::WideToNarrow(creditWide);
+    }
+    if (m_RmlView.GetModel().developerCredit != m_cachedDeveloperCreditUtf8)
+    {
+        m_RmlView.GetModel().developerCredit = m_cachedDeveloperCreditUtf8;
+        m_RmlView.MarkDirty("developer_credit");
+    }
 }
 
 bool CLoginWin::UpdateMouseEvent()

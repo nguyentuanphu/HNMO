@@ -35,6 +35,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <condition_variable>
 #include <mutex>
@@ -133,7 +134,7 @@ CServerSelWin::CServerSelWin()
 CServerSelWin::~CServerSelWin()
 {
     Release();
-    CancelLauncherInfoTitleFetch(true);
+    CancelLauncherInfoTitleFetch(WorkerCancelMode::WaitBoundedOrDetach);
 }
 
 void CServerSelWin::Create()
@@ -245,8 +246,13 @@ void CServerSelWin::BindRmlModel(Rml::DataModelConstructor& c, ServerSelRmlModel
 
 void CServerSelWin::Release()
 {
-    CancelLauncherInfoTitleFetch(false);
+    CancelLauncherInfoTitleFetch(WorkerCancelMode::NonBlocking);
     Show(false);
+}
+
+void CServerSelWin::ShutdownLauncherInfoFetch()
+{
+    CancelLauncherInfoTitleFetch(WorkerCancelMode::JoinAll);
 }
 
 void CServerSelWin::SetLauncherInfoHooksForTesting(GameLogic::SeasonNine::HttpGetFn fetcher,
@@ -259,7 +265,7 @@ void CServerSelWin::SetLauncherInfoHooksForTesting(GameLogic::SeasonNine::HttpGe
 void CServerSelWin::StartLauncherInfoTitleFetch(const GameLogic::SeasonNine::MetadataEndpoint& endpoint,
                                                 uint64_t generation)
 {
-    CancelLauncherInfoTitleFetch(false);
+    CancelLauncherInfoTitleFetch(WorkerCancelMode::NonBlocking);
     if (!endpoint.ok && !m_launcherInfoFetcherOverride)
         return;
 
@@ -317,7 +323,7 @@ void CServerSelWin::ReapFinishedLauncherInfoWorkers()
     }
 }
 
-void CServerSelWin::CancelLauncherInfoTitleFetch(bool waitForWorkers)
+void CServerSelWin::CancelLauncherInfoTitleFetch(WorkerCancelMode mode)
 {
     if (m_launcherInfoState)
     {
@@ -328,20 +334,35 @@ void CServerSelWin::CancelLauncherInfoTitleFetch(bool waitForWorkers)
     {
         worker.state->cancelled.store(true, std::memory_order_release);
     }
-    if (!waitForWorkers)
+    if (mode == WorkerCancelMode::NonBlocking)
     {
         ReapFinishedLauncherInfoWorkers();
         return;
     }
 
+    constexpr auto kBoundedShutdownWait = std::chrono::milliseconds(150);
     for (auto& worker : m_launcherInfoWorkers)
     {
+        bool isDone = false;
         {
             std::unique_lock<std::mutex> lock(worker.state->mutex);
-            worker.state->cv.wait(lock, [&] { return worker.state->done; });
+            if (mode == WorkerCancelMode::JoinAll)
+            {
+                worker.state->cv.wait(lock, [&] { return worker.state->done; });
+                isDone = true;
+            }
+            else
+            {
+                isDone = worker.state->cv.wait_for(lock, kBoundedShutdownWait, [&] { return worker.state->done; });
+            }
         }
         if (worker.thread.joinable())
-            worker.thread.join();
+        {
+            if (isDone)
+                worker.thread.join();
+            else
+                worker.thread.detach();
+        }
     }
     m_launcherInfoWorkers.clear();
 }
@@ -386,7 +407,7 @@ void CServerSelWin::Show(bool bShow)
 
     if (!bShow)
     {
-        CancelLauncherInfoTitleFetch(false);
+        CancelLauncherInfoTitleFetch(WorkerCancelMode::NonBlocking);
     }
     else
     {
@@ -1110,10 +1131,15 @@ void CServerSelWin::SyncRmlModel()
         m_RmlView.MarkDirty("server_list_visible");
     }
 
-    const std::string creditUtf8 = StringUtils::WideToNarrow(I18N::Game::DeveloperCredit);
-    if (model.developerCredit != creditUtf8)
+    const wchar_t* creditWide = I18N::Game::DeveloperCredit;
+    if (creditWide != m_cachedDeveloperCreditPtr)
     {
-        model.developerCredit = creditUtf8;
+        m_cachedDeveloperCreditPtr = creditWide;
+        m_cachedDeveloperCreditUtf8 = StringUtils::WideToNarrow(creditWide);
+    }
+    if (model.developerCredit != m_cachedDeveloperCreditUtf8)
+    {
+        model.developerCredit = m_cachedDeveloperCreditUtf8;
         m_RmlView.MarkDirty("developer_credit");
     }
 }

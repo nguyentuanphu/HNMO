@@ -38,6 +38,8 @@ public:
 
     void Create();
     void Release();
+    // Cancels and joins any background launcher-info worker before static destruction.
+    void ShutdownLauncherInfoFetch();
     void UpdateDisplay();
     void Show(bool bShow) override;
 
@@ -105,8 +107,15 @@ private:
     /// Queues the realm's UI theme (s9 for Season 9, the configured one otherwise) for Update().
     void QueueThemeForRealm(GameLogic::SeasonNine::RealmKey realm);
 
+    enum class WorkerCancelMode
+    {
+        NonBlocking,
+        WaitBoundedOrDetach,
+        JoinAll,
+    };
+
     void StartLauncherInfoTitleFetch(const GameLogic::SeasonNine::MetadataEndpoint& endpoint, uint64_t generation);
-    void CancelLauncherInfoTitleFetch(bool waitForWorkers);
+    void CancelLauncherInfoTitleFetch(WorkerCancelMode mode);
     void PollLauncherInfoTitleFetch();
     void ReapFinishedLauncherInfoWorkers();
 
@@ -237,6 +246,8 @@ private:
     std::vector<LauncherInfoWorker> m_launcherInfoWorkers;
     GameLogic::SeasonNine::HttpGetFn m_launcherInfoFetcherOverride;
     std::function<void(std::string_view)> m_applyWindowTitle;
+    const wchar_t* m_cachedDeveloperCreditPtr = nullptr;
+    std::string m_cachedDeveloperCreditUtf8;
 
     // Fixed, author-chosen footprint used only for UpdateMouseEvent()'s own-rect check
     // (self-centered the same way SceneUICoordinator.cpp centers every other window); covers

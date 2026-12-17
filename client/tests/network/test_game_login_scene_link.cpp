@@ -83,6 +83,7 @@ public:
     ~LoginScreen()
     {
         HideWindows();
+        g_ServerSelWin.ShutdownLauncherInfoFetch();
         CurrentProtocolState = m_protocolState;
         g_bGameServerConnected = m_gameServerConnected;
     }
@@ -1048,6 +1049,7 @@ TEST_SUITE("Game login scene link")
             ~ScopedMetadataTestEnv()
             {
                 g_ServerSelWin.Release();
+                g_ServerSelWin.ShutdownLauncherInfoFetch();
                 GameLogic::SeasonNine::RealmSessionCache::Instance().ClearAll();
                 szServerIpAddress = prevIp;
                 if (hadConfig)
@@ -1074,6 +1076,7 @@ TEST_SUITE("Game login scene link")
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         CHECK(server.launcherInfoRequested.load());
         g_ServerSelWin.Release();
+        g_ServerSelWin.ShutdownLauncherInfoFetch();
     }
 
     TEST_CASE("Server select async launcher-info applies resolved title and cancels cleanly on release or destroy [network][u4]")
@@ -1268,16 +1271,19 @@ TEST_SUITE("Game login scene link")
             makeMockFetcher(fetchStarted, allowFinish, fetchFinished, R"({"name":"M\u00e1y ch\u1ee7 Vi\u1ec7t","status":"online"})"),
             [&appliedTitles](std::string_view title) { appliedTitles.emplace_back(title); });
 
-        // 1. Happy async path: Show(true) returns immediately, Update() applies title after fetch finishes.
+        // 1. Happy async path: Show(true) returns immediately; polling Update() applies title once fetch completes.
         const auto t0 = std::chrono::steady_clock::now();
         win->Show(true);
         CHECK(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count() < 150);
         CHECK(appliedTitles.empty());
         allowFinish->store(true);
-        for (int i = 0; i < 100 && !fetchFinished->load(); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        for (int i = 0; i < 200 && appliedTitles.empty(); ++i)
+        {
+            win->Update();
+            if (appliedTitles.empty())
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
         REQUIRE(fetchFinished->load());
-        win->Update();
         REQUIRE(appliedTitles.size() == 1);
         CHECK(appliedTitles[0] == "M\xC3\xA1y ch\xE1\xBB\xA7 Vi\xE1\xBB\x87t");
 
@@ -1300,10 +1306,11 @@ TEST_SUITE("Game login scene link")
         allowFinish->store(true);
         for (int i = 0; i < 100 && !fetchFinished->load(); ++i)
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        win->Update();
+        for (int i = 0; i < 10; ++i)
+            win->Update();
         CHECK(appliedTitles.empty());
 
-        // 3. Destroying CServerSelWin mid-fetch cancels and joins safely without UAF.
+        // 3. Destroying CServerSelWin mid-fetch joins cleanly when worker unblocks within bounded wait.
         fetchStarted->store(false);
         allowFinish->store(false);
         fetchFinished->store(false);
@@ -1318,6 +1325,28 @@ TEST_SUITE("Game login scene link")
         });
         win.reset();
         releaser.join();
+        CHECK(fetchFinished->load());
+        CHECK(appliedTitles.empty());
+
+        // 4. Destroying CServerSelWin while a worker stays blocked past bounded wait detaches safely without deadlock or UAF.
+        auto stuckWin = std::make_unique<CServerSelWin>();
+        fetchStarted->store(false);
+        allowFinish->store(false);
+        fetchFinished->store(false);
+        stuckWin->SetLauncherInfoHooksForTesting(
+            makeMockFetcher(fetchStarted, allowFinish, fetchFinished, R"({"name":"Detached Stale","status":"online"})"),
+            [&appliedTitles](std::string_view title) { appliedTitles.emplace_back(title); });
+        GameLogic::SeasonNine::RealmSessionCache::Instance().ClearAll();
+        stuckWin->Show(true);
+        for (int i = 0; i < 100 && !fetchStarted->load(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        REQUIRE(fetchStarted->load());
+        const auto tDestroy = std::chrono::steady_clock::now();
+        stuckWin.reset();
+        CHECK(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - tDestroy).count() < 500);
+        allowFinish->store(true);
+        for (int i = 0; i < 200 && !fetchFinished->load(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
         CHECK(fetchFinished->load());
         CHECK(appliedTitles.empty());
     }

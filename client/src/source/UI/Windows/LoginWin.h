@@ -142,6 +142,9 @@ private:
     void ApplyCredentialLimits();
     // Shared by FocusUsername()/FocusPassword().
     void FocusCredentialField(const char* elementId, bool selectAll);
+
+    const wchar_t* m_cachedDeveloperCreditPtr = nullptr;
+    std::string m_cachedDeveloperCreditUtf8;
 };
 
 extern CLoginWin g_LoginWin;
