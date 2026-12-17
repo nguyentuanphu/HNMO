@@ -480,9 +480,9 @@ export class MobileBridge {
     }
   }
 
-  /** Trigger rate-limited tactile feedback matched to HNMO combat/UI events. */
+  /** Trigger rate-limited tactile feedback matched to HNMO combat/UI events (native shell only). */
   haptic(kind: HapticKind): void {
-    if (!this.isHapticsEnabled()) return;
+    if (!this.isNative || !this.isHapticsEnabled()) return;
 
     const now = performance.now();
     const last = this.lastHapticAt.get(kind) ?? -Infinity;
@@ -533,8 +533,9 @@ export class MobileBridge {
     }
   }
 
-  /** Lock phones strictly to landscape; unlock tablets for landscape + portrait. */
+  /** Lock phones strictly to landscape; unlock tablets for landscape + portrait (native shell only). */
   enforceOrientationPolicy(): void {
+    if (!this.isNative) return;
     const mode = this.isTablet ? 'tablet-free' : 'phone-landscape';
     try {
       if (this.isTopLevelFrame() && window.HNMONative?.setOrientationMode) {
@@ -953,6 +954,7 @@ export class MobileBridge {
   }
 
   private setupDeepLinkListeners(): void {
+    if (!this.isNative) return;
     const capApp = window.Capacitor?.Plugins?.App;
     if (capApp?.addListener) {
       void capApp.addListener('appUrlOpen', (event) => {
@@ -980,6 +982,7 @@ export class MobileBridge {
   }
 
   private setupBackButtonListener(): void {
+    if (!this.isNative) return;
     const capApp = window.Capacitor?.Plugins?.App;
     if (capApp?.addListener) {
       void capApp.addListener('backButton', () => {
@@ -997,6 +1000,9 @@ export class MobileBridge {
   }
 
   private setupExternalLinkInterceptor(): void {
+    // Only intercept <a> target="_blank" / external hosts and window.open inside native mobile shells;
+    // leave plain desktop and mobile browsers unmodified.
+    if (!this.isNative) return;
     const onClickCapture = (event: MouseEvent): void => {
       if (event.defaultPrevented || event.button !== 0) return;
       const target = event.target instanceof Element ? event.target.closest('a[href]') : null;
@@ -1060,6 +1066,7 @@ export class MobileBridge {
   }
 
   private setupGameplayAndTouchHaptics(): void {
+    if (!this.isNative) return;
     const onPointerDown = (event: PointerEvent): void => {
       const target = event.target instanceof Element ? event.target : null;
       if (!target) return;
@@ -1152,6 +1159,7 @@ export class MobileBridge {
   }
 
   private enforceKeepAwakeForGameplay(): void {
+    if (!this.isNative) return;
     const syncWakeLock = (): void => {
       const stage = document.getElementById('stage');
       const activeGame = Boolean(stage && getComputedStyle(stage).display !== 'none') && !document.hidden;

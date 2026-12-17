@@ -598,3 +598,106 @@ test('MobileBridge uses hnmoNativeChannel WebMessageListener safely on top frame
     globalThis.KeyboardEvent = prevKeyboardEvent;
   }
 });
+
+test('MobileBridge gates haptics (navigator.vibrate), external link interception, and orientation lock strictly to native shell', async () => {
+  const { MobileBridge } = await import('../public/js/mobileBridge.js');
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  const prevNavDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const prevScreenDesc = Object.getOwnPropertyDescriptor(globalThis, 'screen');
+  const prevGetComputedStyle = globalThis.getComputedStyle;
+  const prevEvent = globalThis.Event;
+  const prevCustomEvent = globalThis.CustomEvent;
+
+  try {
+    const vibrateCalls = [];
+    const orientationLocks = [];
+    const docListeners = [];
+    const origOpen = () => null;
+    const docEl = makeNode('html');
+    const head = makeNode('head');
+    const body = makeNode('body');
+
+    globalThis.Event = class FakeEvent { constructor(type) { this.type = type; } };
+    globalThis.CustomEvent = class FakeCustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+    globalThis.getComputedStyle = (el) => el.style;
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      writable: true,
+      value: {
+        userAgent: 'Mozilla/5.0 (Linux; Android 14)',
+        maxTouchPoints: 5,
+        vibrate: (ms) => { vibrateCalls.push(ms); return true; },
+      },
+    });
+    Object.defineProperty(globalThis, 'screen', {
+      configurable: true,
+      writable: true,
+      value: {
+        width: 844,
+        height: 390,
+        orientation: {
+          lock: async (mode) => { orientationLocks.push(mode); },
+          unlock: () => {},
+        },
+      },
+    });
+    globalThis.document = {
+      readyState: 'complete',
+      documentElement: docEl,
+      head,
+      body,
+      activeElement: null,
+      hidden: false,
+      createElement: (tag) => makeNode(tag),
+      getElementById: () => null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      addEventListener(type, fn, opts) {
+        docListeners.push({ type, capture: Boolean(typeof opts === 'object' ? opts?.capture : opts) });
+      },
+      removeEventListener() {},
+      dispatchEvent: () => true,
+    };
+
+    const webWin = {
+      location: { href: 'https://play.hnmo.au/index.html', origin: 'https://play.hnmo.au', pathname: '/index.html', assign() {} },
+      screen: globalThis.screen,
+      innerWidth: 844,
+      innerHeight: 390,
+      history: { length: 1 },
+      open: origOpen,
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent: () => true,
+      setInterval: () => 1,
+      clearInterval() {},
+      setTimeout,
+    };
+    webWin.self = webWin;
+    webWin.top = webWin;
+    globalThis.window = webWin;
+
+    const bridge = new MobileBridge();
+    assert.equal(bridge.isNative, false);
+    const uninstall = bridge.install();
+
+    bridge.haptic('crit');
+    assert.deepEqual(vibrateCalls, []);
+    assert.deepEqual(orientationLocks, []);
+    assert.equal(webWin.open, origOpen);
+    assert.equal(docListeners.some((l) => l.type === 'click'), false);
+    assert.equal(docListeners.some((l) => l.type === 'pointerdown'), false);
+    assert.equal(docEl.classList.contains('hnmo-native'), false);
+
+    uninstall();
+  } finally {
+    globalThis.window = prevWindow;
+    globalThis.document = prevDocument;
+    if (prevNavDesc) Object.defineProperty(globalThis, 'navigator', prevNavDesc);
+    if (prevScreenDesc) Object.defineProperty(globalThis, 'screen', prevScreenDesc);
+    globalThis.getComputedStyle = prevGetComputedStyle;
+    globalThis.Event = prevEvent;
+    globalThis.CustomEvent = prevCustomEvent;
+  }
+});

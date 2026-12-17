@@ -68,17 +68,17 @@
 		</dict>
 	</array>
 
-	<!-- Permissions for host QR invite scanning and local LAN HNMO.Web discovery -->
+	<!-- Permissions for host QR invite scanning and trusted HTTPS community HNMO.Web servers -->
 	<key>NSCameraUsageDescription</key>
 	<string>Scan QR invite links to join community or self-hosted HNMO servers.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Connect to self-hosted HNMO servers running on your local Wi-Fi or Tailscale network.</string>
+	<string>Connect to trusted HTTPS HNMO servers on your local network or Tailscale.</string>
 
-	<!-- Allows LAN IP HTTP hosts while enforcing ATS HTTPS elsewhere -->
+	<!-- Enforce strict HTTPS/TLS App Transport Security across all hosts (matches Android usesCleartextTraffic="false" and HnmoBridgeViewController HTTPS-only policy) -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
-		<true/>
+		<false/>
 	</dict>
 </dict>
 </plist>

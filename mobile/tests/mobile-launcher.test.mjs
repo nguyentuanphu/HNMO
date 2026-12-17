@@ -151,6 +151,8 @@ test('native config, AndroidManifest, Info.plist, and native bridges enforce HTT
 
   const infoPlist = fs.readFileSync(path.join(mobileRoot, 'ios/App/App/Info.plist'), 'utf8');
   assert.match(infoPlist, /<key>HNMOStoreMode<\/key>\s*<false\/>/);
+  assert.match(infoPlist, /<key>NSAllowsLocalNetworking<\/key>\s*<false\/>/);
+  assert.doesNotMatch(infoPlist, /Allows LAN IP HTTP hosts/);
 
   const kt = fs.readFileSync(path.join(mobileRoot, 'android/app/src/main/java/au/hnmo/mobile/MainActivity.kt'), 'utf8');
   // M1: Must NOT expose global addJavascriptInterface("HNMONativeAndroid") which leaks to third-party iframes
@@ -179,6 +181,18 @@ test('native config, AndroidManifest, Info.plist, and native bridges enforce HTT
     assert.ok(
       swift.includes(delegateMethod),
       `HnmoBridgeViewController.swift must forward WKNavigationDelegate.${delegateMethod} to originalNavigationDelegate`,
+    );
+  }
+  // WKUIDelegate JS dialog panels (alert/confirm/prompt) must present UIAlertController and call completionHandler
+  for (const uiPanel of [
+    'runJavaScriptAlertPanelWithMessage',
+    'runJavaScriptConfirmPanelWithMessage',
+    'runJavaScriptTextInputPanelWithPrompt',
+    'UIAlertController',
+  ]) {
+    assert.ok(
+      swift.includes(uiPanel),
+      `HnmoBridgeViewController.swift must implement WKUIDelegate ${uiPanel}`,
     );
   }
 
@@ -456,7 +470,13 @@ test('bootMobileLauncher syncs saved hosts via WebMessageListener hnmoNativeChan
 
   try {
     const storage = new Map([
-      ['hnmo.mobile.savedServers.v1', JSON.stringify([{ url: 'https://guild.example', name: 'Guild', realms: ['classic'] }])],
+      [
+        'hnmo.mobile.savedServers.v1',
+        JSON.stringify([
+          { url: 'http://192.168.1.10:8080', name: 'Insecure LAN', realms: ['s6'] },
+          { url: 'https://guild.example', name: 'Guild', realms: ['classic'] },
+        ]),
+      ],
     ]);
     const postedMessages = [];
     const ids = [
