@@ -67,6 +67,7 @@ public class QuestStateResponsePlugIn : IQuestStateResponsePlugIn
         {
             var size = QuestStateRef.Length;
             var span = connection.Output.GetSpan(size)[..size];
+            span.Clear();
             var packet = new QuestStateRef(span)
             {
                 QuestGroup = (ushort)questState.Group,
