@@ -278,6 +278,25 @@ jobs:
           Get-Item HNMO-client.zip | Select-Object Name, Length | Format-Table -AutoSize
           "### HNMO desktop client", "HNMO-client.zip: $([math]::Round((Get-Item HNMO-client.zip).Length / 1MB)) MB, SHA-256 $hash" |
             Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+      - name: Setup Node.js for obfuscated security smoke
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Cache obfuscated security smoke assemblies
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/hnmo-obf-smoke-cache
+          key: ${{ runner.os }}-obf-smoke-${{ hashFiles('client/web/tools/hnmo/obfuscar*.xml.in', 'server/src/**/*.cs', 'client/web/bridge/**/*.cs') }}
+          restore-keys: |
+            ${{ runner.os }}-obf-smoke-
+      - name: "Run obfuscated + Ed25519-signed #10b security smoke"
+        shell: pwsh
+        env:
+          HNMO_RUN_OBFUSCATED_SMOKE: "1"
+          HNMO_OBF_SMOKE_CACHE_DIR: ${{ runner.temp }}\hnmo-obf-smoke-cache
+        run: |
+          dotnet test client/web/launcher-tests/HNMO.Launcher.Tests.csproj -c Release -p:ci=true --filter "FullyQualifiedName~ObfuscatedSignedSmokeTests" --logger "console;verbosity=normal"
+          if ($LASTEXITCODE -ne 0) { throw "ObfuscatedSignedSmokeTests failed ($LASTEXITCODE)." }
       - uses: actions/upload-artifact@v4
         with:
           name: HNMO-client

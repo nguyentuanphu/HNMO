@@ -6,14 +6,28 @@ namespace HNMO.Tests;
 
 using System.Buffers.Binary;
 using System.IO;
+using System.Net;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
+using HNMO.GameLogic.PlayerActions;
+using HNMO.GameLogic.Views.Login;
+using HNMO.GameServer;
 using HNMO.Integrity;
+using HNMO.Interfaces;
+using HNMO.Network;
+using HNMO.Network.PlugIns;
+using HNMO.Persistence;
 using HNMO.Security.Core;
 using HNMO.Startup;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
@@ -45,6 +59,183 @@ public class Main0500ReviewFailingFirstTests
         Assert.That(decision.Allowed, Is.True);
         Assert.That(decision.TelemetryStatus, Is.EqualTo("modified"));
         Assert.That(decision.RefusalReason, Is.Null);
+    }
+
+    /// <summary>
+    /// Verifies #10a end-to-end: when <see cref="IntegrityStatus.FileMismatch"/> triggers even with
+    /// <c>Integrity:OnMismatch=refuse</c>, the server stays online, up to 10 players log in cleanly,
+    /// and the 11th real login is refused without any 7-day grace bypass while the 10 active players stay served.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    [NonParallelizable]
+    public async Task StartupIntegrityGate_FileMismatch_WithOnMismatchRefuse_Enforces10PlayerCapOn11thRealLoginWhileKeepingServerAliveAsync()
+    {
+        var previousFile = DeveloperHub.StateFile;
+        var previousLicence = DeveloperHub.LicenceFile;
+        var (previousMachine, previousLegacy) = (DeveloperHub.MachineId, DeveloperHub.LegacyMachineId);
+        var previousIntegrity = DeveloperHub.Integrity;
+        DeveloperHub.StateFile = null;
+        DeveloperHub.ResetMemoryState();
+        LicensedPlayerLimit.Reset();
+        LicensedPlayerLimit.ResetVerification();
+
+        DefaultTcpGameServerListener? listener = null;
+        GameServerContext? gameContext = null;
+        try
+        {
+            var (priv, pubPem) = CreateEd25519KeyPair();
+            var machineId = "mach-10a-cap-test";
+            DeveloperHub.MachineId = machineId;
+            DeveloperHub.LegacyMachineId = string.Empty;
+
+            var valid120Licence = SignLicenseV2(priv, machineId, DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30), ["s6", "s9", "arena"], maxPlayers: 120);
+            var parsedValid = PlayerLicense.Check(valid120Licence, pubPem, machineId, DateOnly.FromDateTime(DateTime.UtcNow));
+            Assert.That(parsedValid.IsValid, Is.True);
+            Assert.That(parsedValid.MaximumPlayers, Is.EqualTo(120));
+
+            var mismatchResult = new IntegrityResult(
+                IntegrityStatus.FileMismatch,
+                "Build verification detected modified or missing files: HNMO.Network.dll.",
+                ["HNMO.Network.dll"]);
+            var gateDecision = StartupIntegrityGate.Evaluate(
+                mismatchResult,
+                onMismatchConfig: "refuse",
+                requireSigned: false,
+                buildStampValid: true);
+            Assert.That(gateDecision.Allowed, Is.True);
+            Assert.That(gateDecision.TelemetryStatus, Is.EqualTo("modified"));
+            DeveloperHub.Integrity = gateDecision.TelemetryStatus;
+
+            LicensedPlayerLimit.ConfigureBuildIntegrity(
+                () => IntegrityStatus.FileMismatch,
+                (bytes, today) => PlayerLicense.Check(bytes, pubPem, machineId, today));
+            var appliedCap = LicensedPlayerLimit.ApplyLicence(valid120Licence, DateTime.UtcNow);
+            Assert.That(appliedCap, Is.EqualTo(PlayerLicense.DefaultMaximumPlayers));
+            Assert.That(LicensedPlayerLimit.Maximum, Is.EqualTo(10));
+
+            var loginServer = new HNMO.LoginServer.LoginServer();
+            var playerContext = new Mock<IPlayerContext> { DefaultValue = DefaultValue.Mock };
+            playerContext
+                .Setup(c => c.AuthenticateAsync(It.IsAny<string>(), "pw", It.IsAny<CancellationToken>()))
+                .ReturnsAsync(AccountState.Normal);
+            playerContext
+                .Setup(c => c.GetAccountByLoginNameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((string loginName, CancellationToken _) => new Persistence.BasicModel.Account { LoginName = loginName });
+
+            gameContext = LoginTestSetup.CreateGameServerContext(
+                LoginTestSetup.CreatePersistence(playerContext.Object),
+                loginServer,
+                maximumPlayers: 1000);
+
+            var probeSocket = new TcpListener(IPAddress.Loopback, 0);
+            probeSocket.Start();
+            var listenerPort = ((IPEndPoint)probeSocket.LocalEndpoint).Port;
+            probeSocket.Stop();
+
+            var resolver = new Mock<IIpAddressResolver>();
+            resolver.Setup(r => r.ResolveIPv4Async()).ReturnsAsync(IPAddress.Loopback);
+            var endpoint = new Persistence.BasicModel.GameServerEndpoint
+            {
+                NetworkPort = listenerPort,
+                Client = new Persistence.BasicModel.GameClientDefinition { Season = 6, Episode = 3, Language = ClientLanguage.English },
+            };
+            listener = new DefaultTcpGameServerListener(
+                endpoint,
+                new ServerInfo(0, "tampered-cap-test", 0, gameContext.ServerConfiguration.MaximumPlayers),
+                gameContext,
+                new Mock<IGameServerStateObserver>().Object,
+                resolver.Object,
+                NullLoggerFactory.Instance);
+            await listener.StartAsync().ConfigureAwait(false);
+
+            using (var tcpProbe = new TcpClient())
+            {
+                await tcpProbe.ConnectAsync(IPAddress.Loopback, listenerPort).ConfigureAwait(false);
+                Assert.That(tcpProbe.Connected, Is.True);
+            }
+
+            var admittedPlayers = new List<LoginTestPlayer>(10);
+            for (var i = 0; i < 10; i++)
+            {
+                var p = new LoginTestPlayer(gameContext);
+                await gameContext.AddPlayerAsync(p).ConfigureAwait(false);
+                await p.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+                await new LoginAction().LoginAsync(p, $"capplayer{i}", "pw").ConfigureAwait(false);
+
+                Mock.Get(p.ViewPlugIns.GetPlugIn<IShowLoginResultPlugIn>()!)
+                    .Verify(v => v.ShowLoginResultAsync(LoginResult.Ok), Times.Once);
+                Assert.That(p.PlayerState.CurrentState, Is.EqualTo(PlayerState.Authenticated));
+                Assert.That(p.Account?.LoginName, Is.EqualTo($"capplayer{i}"));
+                admittedPlayers.Add(p);
+            }
+
+            Assert.That(LicensedPlayerLimit.Count, Is.EqualTo(10));
+            Assert.That(gameContext.LoggedInPlayerCount, Is.EqualTo(10));
+
+            // 11th real login must be refused immediately (no 7-day grace period on a modified build).
+            var eleventh = new LoginTestPlayer(gameContext);
+            await gameContext.AddPlayerAsync(eleventh).ConfigureAwait(false);
+            await eleventh.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+            await new LoginAction().LoginAsync(eleventh, "capplayer10", "pw").ConfigureAwait(false);
+
+            Mock.Get(eleventh.ViewPlugIns.GetPlugIn<IShowLoginResultPlugIn>()!)
+                .Verify(v => v.ShowLoginResultAsync(LoginResult.ServerIsFull), Times.Once);
+            Assert.That(eleventh.Account, Is.Null);
+            Assert.That(eleventh.PlayerState.CurrentState, Is.EqualTo(PlayerState.LoginScreen));
+            Assert.That(LicensedPlayerLimit.Count, Is.EqualTo(10));
+            Assert.That(gameContext.LoggedInPlayerCount, Is.EqualTo(10));
+            Assert.That(DeveloperHub.ReadState().GraceStartedUtc, Is.Null, "Tampered builds must not receive a 7-day over-limit grace window.");
+
+            // LoginServer registration for the refused 11th account must have been released.
+            Assert.That(await loginServer.TryLoginAsync("capplayer10", gameContext.Id).ConfigureAwait(false), Is.True);
+            await loginServer.LogOffAsync("capplayer10", gameContext.Id).ConfigureAwait(false);
+
+            // Server must stay up and running for the remaining 10 players and keep accepting TCP connections.
+            foreach (var active in admittedPlayers)
+            {
+                Assert.That(active.PlayerState.CurrentState, Is.EqualTo(PlayerState.Authenticated));
+            }
+
+            using (var postRefusalProbe = new TcpClient())
+            {
+                await postRefusalProbe.ConnectAsync(IPAddress.Loopback, listenerPort).ConfigureAwait(false);
+                Assert.That(postRefusalProbe.Connected, Is.True);
+            }
+
+            // Disconnecting one of the 10 frees one slot; the next player logs in while a 12th is again refused.
+            await admittedPlayers[0].DisconnectAsync().ConfigureAwait(false);
+            Assert.That(LicensedPlayerLimit.Count, Is.EqualTo(9));
+
+            await new LoginAction().LoginAsync(eleventh, "capplayer10", "pw").ConfigureAwait(false);
+            Mock.Get(eleventh.ViewPlugIns.GetPlugIn<IShowLoginResultPlugIn>()!)
+                .Verify(v => v.ShowLoginResultAsync(LoginResult.Ok), Times.Once);
+            Assert.That(LicensedPlayerLimit.Count, Is.EqualTo(10));
+
+            var twelfth = new LoginTestPlayer(gameContext);
+            await gameContext.AddPlayerAsync(twelfth).ConfigureAwait(false);
+            await twelfth.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+            await new LoginAction().LoginAsync(twelfth, "capplayer11", "pw").ConfigureAwait(false);
+            Mock.Get(twelfth.ViewPlugIns.GetPlugIn<IShowLoginResultPlugIn>()!)
+                .Verify(v => v.ShowLoginResultAsync(LoginResult.ServerIsFull), Times.Once);
+            Assert.That(LicensedPlayerLimit.Count, Is.EqualTo(10));
+        }
+        finally
+        {
+            listener?.Stop();
+            if (gameContext is not null)
+            {
+                await gameContext.DisposeAsync().ConfigureAwait(false);
+            }
+
+            LicensedPlayerLimit.ResetVerification();
+            LicensedPlayerLimit.Reset();
+            DeveloperHub.LicenceFile = previousLicence;
+            (DeveloperHub.MachineId, DeveloperHub.LegacyMachineId) = (previousMachine, previousLegacy);
+            DeveloperHub.Integrity = previousIntegrity;
+            DeveloperHub.ResetMemoryState();
+            DeveloperHub.StateFile = previousFile;
+        }
     }
 
     /// <summary>Verifies NativeSecurityBridge cross-checks managed Ed25519 even if a native export returns valid (0).</summary>
@@ -474,11 +665,12 @@ public class Main0500ReviewFailingFirstTests
         Ed25519PrivateKeyParameters priv,
         string machineId,
         DateOnly expires,
-        string[] seasons)
+        string[] seasons,
+        int maxPlayers = 100)
     {
         var payloadObj = new
         {
-            maxPlayers = 100,
+            maxPlayers,
             expires = expires.ToString("yyyy-MM-dd"),
             licensee = "Test Host",
             machine = machineId,

@@ -13,8 +13,11 @@ namespace HNMO.Launcher.Tests;
 [Category("ObfuscatedSmoke")]
 public sealed class ObfuscatedSignedSmokeTests
 {
+    private const int SmokeTimeoutMs = 900_000;
+
     /// <summary>Runs <c>tools/hnmo/smoke-security-obfuscated.py</c> when <c>HNMO_RUN_OBFUSCATED_SMOKE=1</c>.</summary>
     [Test]
+    [Timeout(SmokeTimeoutMs)]
     public void ObfuscatedSignedThreeRealmAndUpdateSmoke_PassesWhenEnabled()
     {
         if (!string.Equals(Environment.GetEnvironmentVariable("HNMO_RUN_OBFUSCATED_SMOKE"), "1", StringComparison.Ordinal))
@@ -57,22 +60,43 @@ public sealed class ObfuscatedSignedSmokeTests
         proc.ErrorDataReceived += (_, e) => { if (e.Data is not null) lock (stderr) stderr.AppendLine(e.Data); };
         proc.BeginOutputReadLine();
         proc.BeginErrorReadLine();
-        var exited = proc.WaitForExit((int)TimeSpan.FromMinutes(5).TotalMilliseconds);
-        if (!exited)
+        var exited = false;
+        try
         {
-            try
+            exited = proc.WaitForExit(SmokeTimeoutMs);
+            if (!exited)
             {
-                proc.Kill(entireProcessTree: true);
-            }
-            catch
-            {
-                // best effort cleanup
+                try
+                {
+                    proc.Kill(entireProcessTree: true);
+                }
+                catch
+                {
+                    // best effort cleanup
+                }
+
+                Assert.Fail($"Obfuscated smoke timed out after {SmokeTimeoutMs} ms.\nSTDOUT:\n{stdout}\nSTDERR:\n{stderr}");
             }
 
-            Assert.Fail($"Obfuscated smoke timed out.\nSTDOUT:\n{stdout}\nSTDERR:\n{stderr}");
+            proc.WaitForExit();
         }
-
-        proc.WaitForExit();
+        finally
+        {
+            if (!exited)
+            {
+                try
+                {
+                    if (!proc.HasExited)
+                    {
+                        proc.Kill(entireProcessTree: true);
+                    }
+                }
+                catch
+                {
+                    // best effort cleanup
+                }
+            }
+        }
         var outText = stdout.ToString();
         var errText = stderr.ToString();
         TestContext.Out.WriteLine(outText);

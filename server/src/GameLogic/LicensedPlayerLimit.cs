@@ -123,7 +123,7 @@ public static class LicensedPlayerLimit
             return false;
         }
 
-        var effectiveMaximum = ReevaluateAndEnforce(DateTime.UtcNow);
+        var effectiveMaximum = ReevaluateAndEnforceCore(DateTime.UtcNow, out var integrityTampered);
         var elsewhere = Elsewhere();
         lock (Sync)
         {
@@ -132,7 +132,8 @@ public static class LicensedPlayerLimit
             var alreadyIn = Admitted.ContainsKey(loginName) || elsewhere.Contains(loginName, StringComparer.OrdinalIgnoreCase);
 
             // Over the limit, a week of grace lets more play while the admin panel asks for a licence (owner, 2026-11-20).
-            if (!alreadyIn && inGame >= effectiveMaximum && !DeveloperHub.AllowOverLimit(DateTime.UtcNow))
+            // Tampered builds (modified/invalid manifest, signature, or build stamp) never receive over-limit grace.
+            if (!alreadyIn && inGame >= effectiveMaximum && (integrityTampered || !DeveloperHub.AllowOverLimit(DateTime.UtcNow)))
             {
                 return false;
             }
@@ -183,7 +184,7 @@ public static class LicensedPlayerLimit
         _hasVerificationContext = true;
 
         var now = nowUtc ?? DateTime.UtcNow;
-        var (derived, licensee, _) = EvaluateSource(now);
+        var (derived, licensee, _, _) = EvaluateSource(now);
         Volatile.Write(ref _maximum, derived);
         Licensee = derived > DefaultMaximum ? licensee : null;
         return derived;
@@ -196,8 +197,12 @@ public static class LicensedPlayerLimit
     /// <param name="nowUtc">The current UTC time.</param>
     /// <returns>The effective player cap.</returns>
     public static int ReevaluateAndEnforce(DateTime nowUtc)
+        => ReevaluateAndEnforceCore(nowUtc, out _);
+
+    private static int ReevaluateAndEnforceCore(DateTime nowUtc, out bool integrityTampered)
     {
-        var (derived, licensee, _) = EvaluateSource(nowUtc);
+        var (derived, licensee, _, tampered) = EvaluateSource(nowUtc);
+        integrityTampered = tampered;
         var current = Volatile.Read(ref _maximum);
         var effective = _hasVerificationContext || current > DefaultMaximum ? Math.Min(current, derived) : current;
         if (_hasVerificationContext || current > DefaultMaximum)
@@ -240,51 +245,51 @@ public static class LicensedPlayerLimit
 
     private static int ResolveEffectiveMaximum(DateTime nowUtc)
     {
-        var (derived, _, _) = EvaluateSource(nowUtc);
+        var (derived, _, _, _) = EvaluateSource(nowUtc);
         var current = Volatile.Read(ref _maximum);
         var effective = _hasVerificationContext || current > DefaultMaximum ? Math.Min(current, derived) : current;
         return FolderSeat.IsBlocked ? 0 : effective;
     }
 
-    private static (int Maximum, string? Licensee, int Folders) EvaluateSource(DateTime nowUtc)
+    private static (int Maximum, string? Licensee, int Folders, bool IntegrityTampered) EvaluateSource(DateTime nowUtc)
     {
         const int free = PlayerLicense.DefaultFolders;
         if (!HnmoBuildStamp.IsValid())
         {
-            return (DefaultMaximum, null, free);
+            return (DefaultMaximum, null, free, true);
         }
 
         var integrity = _integrityStatusProvider?.Invoke() ?? IntegrityStatus.Ok;
         if (integrity is IntegrityStatus.SignatureInvalid or IntegrityStatus.ManifestInvalid or IntegrityStatus.FileMismatch)
         {
-            return (DefaultMaximum, null, free);
+            return (DefaultMaximum, null, free, true);
         }
 
         if (DeveloperHub.IsHubUnreachablePastGrace(nowUtc))
         {
-            return (DefaultMaximum, null, free);
+            return (DefaultMaximum, null, free, false);
         }
 
         var bytes = _licenceBytes ?? (DeveloperHub.LicenceFile is { Length: > 0 } text ? Encoding.UTF8.GetBytes(text) : null);
         if (bytes is null or { Length: 0 })
         {
-            return (DefaultMaximum, null, free);
+            return (DefaultMaximum, null, free, false);
         }
 
         var today = DateOnly.FromDateTime(nowUtc);
         var license = (_licenseEvaluator ?? DefaultLicenseEvaluator)(bytes, today);
         if (!license.IsValid)
         {
-            return (DefaultMaximum, null, free);
+            return (DefaultMaximum, null, free, false);
         }
 
         var licenceText = Encoding.UTF8.GetString(bytes);
         if (DeveloperHub.IsWithdrawn(licenceText))
         {
-            return (DefaultMaximum, null, free);
+            return (DefaultMaximum, null, free, false);
         }
 
-        return (Math.Max(1, license.MaximumPlayers), license.Licensee, Math.Clamp(license.Folders, PlayerLicense.DefaultFolders, PlayerLicense.MaximumFolders));
+        return (Math.Max(1, license.MaximumPlayers), license.Licensee, Math.Clamp(license.Folders, PlayerLicense.DefaultFolders, PlayerLicense.MaximumFolders), false);
     }
 
     private static PlayerLicense DefaultLicenseEvaluator(byte[]? bytes, DateOnly today)

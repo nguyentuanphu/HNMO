@@ -579,10 +579,18 @@ def ensure_prebuilt_binaries(rebuild: bool) -> tuple[Path, Path]:
     )
     if rebuild or not server_exe_ok:
         log("Building HNMO.Startup (Release, Analyzers off)...")
-        run_cmd(["dotnet", "build", str(SERVER_STARTUP_PROJ), "-c", "Release", "--no-restore", "-p:ci=true", "-p:RunAnalyzers=false", "-v", "quiet"])
+        cmd = ["dotnet", "build", str(SERVER_STARTUP_PROJ), "-c", "Release"]
+        if (SERVER_STARTUP_PROJ.parent / "obj" / "project.assets.json").is_file():
+            cmd.append("--no-restore")
+        cmd.extend(["-p:ci=true", "-p:RunAnalyzers=false", "-v", "quiet"])
+        run_cmd(cmd)
     if rebuild or not web_exe_ok:
         log("Building HNMO.Web (Release, Analyzers off)...")
-        run_cmd(["dotnet", "build", str(WEB_BRIDGE_PROJ), "-c", "Release", "--no-restore", "-p:ci=true", "-p:RunAnalyzers=false", "-v", "quiet"])
+        cmd = ["dotnet", "build", str(WEB_BRIDGE_PROJ), "-c", "Release"]
+        if (WEB_BRIDGE_PROJ.parent / "obj" / "project.assets.json").is_file():
+            cmd.append("--no-restore")
+        cmd.extend(["-p:ci=true", "-p:RunAnalyzers=false", "-v", "quiet"])
+        run_cmd(cmd)
     return server_bin, web_bin
 
 
@@ -689,7 +697,8 @@ def web_cache_key(web_dir: Path) -> str:
 
 
 def obfuscate_assemblies(tmp_root: Path, server_dir: Path, web_dir: Path, node_bin: str, no_cache: bool) -> None:
-    cache_base = Path(tempfile.gettempdir()) / "hnmo-obf-smoke-cache"
+    cache_env = os.environ.get("HNMO_OBF_SMOKE_CACHE_DIR", "").strip()
+    cache_base = Path(cache_env) if cache_env else (Path(tempfile.gettempdir()) / "hnmo-obf-smoke-cache")
     srv_cache = cache_base / f"srv-{server_cache_key(server_dir)}"
     web_cache = cache_base / f"web-{web_cache_key(web_dir)}"
 
@@ -1102,11 +1111,12 @@ def run_smoke(args: argparse.Namespace) -> None:
             env={"HNMO_SEASON": "s6", "HNMO_PORT_OFFSET": str(port_offset), "HNMO_SETTINGS_FILE": str(settings_path), "HNMO_DEVELOPER_HUB": "off", "ASPNETCORE_URLS": f"http://127.0.0.1:{s6_admin}"},
             log_path=tamp_bin_log,
         )
-        txt = wait_log_match(tamp_bin_log, r"Host created", tamp_bin_proc, 45)
+        txt = wait_log_match(tamp_bin_log, r"Admin Panel bound to urls:", tamp_bin_proc, 60)
         assert "Keeping the server online with players capped at 10" in txt, f"Expected #10a cap+warn message:\n{txt[:2000]}"
         assert tamp_bin_proc.poll() is None, f"Tampered-binary server exited unexpectedly ({tamp_bin_proc.returncode})"
         st = http_status(f"http://127.0.0.1:{s6_admin}/")
-        assert st is not None, f"Tampered-binary server did not keep HTTP endpoint online: {st}"
+        assert st is not None and st < 500, f"Tampered-binary server did not keep HTTP endpoint online: {st}"
+        assert wait_for_tcp(44405 + port_offset, time.monotonic() + 10), "Tampered-binary ConnectServer port not listening"
         tracker.stop(tamp_bin_proc)
         net_dll.write_bytes(net_orig)
 
