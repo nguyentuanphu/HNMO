@@ -40,6 +40,21 @@
     dialog fieldset label { display: flex; gap: 10px; align-items: flex-start; color: var(--text); font-size: 0.92rem; padding: 10px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px; cursor: pointer; }
     dialog fieldset label input { width: auto; margin-top: 4px; }
     dialog fieldset label span small { display: block; color: var(--muted); font-size: 0.85rem; }
+    #hnmo-dev-credit,
+    .hnmo-dev-credit {
+      display: block !important;
+      visibility: visible !important;
+      opacity: 1 !important;
+      max-width: 980px !important;
+      margin: 0 auto 24px !important;
+      padding: 8px 14px !important;
+      font: 500 12px/1.5 system-ui, -apple-system, sans-serif !important;
+      text-align: center !important;
+      color: #e6edf5 !important;
+      background: #18202c !important;
+      border: 1px solid #2a3648 !important;
+      border-radius: 6px !important;
+    }
   </style>
 </head>
 <body>
@@ -638,6 +653,7 @@
       haHeardFromFriend: ["Friend / word of mouth", "Bạn bè / người quen giới thiệu", "Freunde / Empfehlung", "朋友推荐"],
       haHeardFromOther: ["Other", "Khác", "Andere", "其他"],
       haPrivacyNote: ["Privacy: your e-mail stays on this computer. If you pick an answer for “How did you hear about HNMO?”, only that tag (together with your optional host name/contact and basic server info) is sent in the one-time setup report.", "Quyền riêng tư: e-mail được giữ trên máy này. Nếu bạn chọn câu trả lời cho mục “Bạn biết đến HNMO qua đâu?”, chỉ thẻ nguồn đó (cùng tên/liên hệ tuỳ chọn và thông tin máy chủ cơ bản) được gửi trong báo cáo cài đặt một lần.", "Datenschutz: Ihre E-Mail bleibt auf diesem Computer. Wenn Sie eine Antwort auf „Wie haben Sie von HNMO erfahren?“ wählen, wird nur dieses Tag (zusammen mit optionalem Host-Namen/Kontakt und grundlegenden Serverdaten) im einmaligen Einrichtungsbericht gesendet.", "隐私说明：您的电子邮件仅保存在本机。如果您选择了“您是如何知道 HNMO 的？”选项，只有该标签（连同可选的主机名称/联系方式和基本服务器信息）会随一次性安装报告发送。"],
+      ctrlFooter: ["Powered by HNMO, developed by HenryN · HNMO Developments only develops the software; this server is run by its host.", "Vận hành bởi HNMO, phát triển bởi HenryN · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.", "Powered by HNMO, developed by HenryN · HNMO Developments only develops the software; this server is run by its host.", "Powered by HNMO, developed by HenryN · HNMO Developments only develops the software; this server is run by its host."],
       haSubmit: ["Create account and open the admin panel", "Tạo tài khoản và mở trang quản trị", "Konto erstellen und Admin-Panel öffnen", "创建账户并打开管理面板"],
       haDifferent: ["The two passwords differ.", "Hai mật khẩu không giống nhau.", "Die Passwörter stimmen nicht überein.", "两次输入的密码不一致。"],
       haShort: ["The password needs 12 or more characters.", "Mật khẩu cần từ 12 ký tự.", "Das Passwort braucht mindestens 12 Zeichen.", "密码至少需要 12 个字符。"],
@@ -1482,6 +1498,6 @@
 
     setInterval(refresh, 4000);
   </script>
-  <footer style="text-align:center;color:var(--muted)">Powered by HNMO, made by HenryN</footer>
+  <footer id="hnmo-dev-credit" class="hnmo-dev-credit" data-copy="ctrlFooter" style="display:block;visibility:visible;opacity:1;max-width:980px;margin:0 auto 24px;padding:8px 14px;font:500 12px/1.5 system-ui,-apple-system,sans-serif;text-align:center;color:#e6edf5;background:#18202c;border:1px solid #2a3648;border-radius:6px;">Powered by HNMO, developed by HenryN · HNMO Developments only develops the software; this server is run by its host.</footer>
 </body>
 </html>
