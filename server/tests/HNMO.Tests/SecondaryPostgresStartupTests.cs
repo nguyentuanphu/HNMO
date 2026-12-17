@@ -13,6 +13,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Threading;
 using HNMO.Interfaces;
+using HNMO.Persistence;
 using HNMO.Persistence.EntityFramework;
 using HNMO.Persistence.EntityFramework.Model;
 using Microsoft.EntityFrameworkCore;
@@ -155,7 +156,23 @@ internal sealed class SecondaryPostgresStartupTests
                 {
                 }
             }
+
+            ResetStaticPersistenceRegistries();
         }
+    }
+
+    private static void ResetStaticPersistenceRegistries()
+    {
+        HnmoPlayerStateRowStoreRegistry.ResetForTests();
+        ItemSerials.Configure(null);
+        ItemTraceRegistry.ResetForTests();
+        ItemTraceRegistry.OnWriteProblem = null;
+        GiftItemRegistry.ResetForTests();
+        GmCommandLogRegistry.ResetForTests();
+        DbLogRetentionRegistry.Current = null;
+        ItemTraceScan.Configure(null);
+        HNMO.GameLogic.PlugIns.Chat.ChatLog.PersistentSink = null;
+        PostgresBootstrap.ResetCacheForTests();
     }
 
     /// <summary>
@@ -279,6 +296,7 @@ internal sealed class SecondaryPostgresStartupTests
         }
         finally
         {
+            ResetStaticPersistenceRegistries();
             Directory.SetCurrentDirectory(originalCwd);
             try
             {
@@ -320,53 +338,60 @@ internal sealed class SecondaryPostgresStartupTests
         var s9Conn = this.BuildDatabaseConnectionString(s9Db);
         using (ConnectionConfigurator.UseTemporarily(new RoleAwareDatabaseSettingProvider(s9Conn, TestPassword)))
         {
-            var s9Check = new PersistenceContextProvider(NullLoggerFactory.Instance, null);
-            if (!await s9Check.ConfigurationExistsAsync().ConfigureAwait(false))
+            try
             {
-                await ExecuteScalarAsync(this._maintenanceConnString, $"CREATE DATABASE \"{s9Db}\"; SELECT 1;").ConfigureAwait(false);
-                using var startup = new HNMO.Startup.Program();
-                var prepareMethod = typeof(HNMO.Startup.Program).GetMethod("PrepareRepositoryProviderAsync", BindingFlags.Instance | BindingFlags.NonPublic)
-                    ?? throw new MissingMethodException(nameof(HNMO.Startup.Program), "PrepareRepositoryProviderAsync");
-                var prepareTask = (Task<HNMO.Persistence.IMigratableDatabaseContextProvider>)prepareMethod.Invoke(
-                    startup,
-                    [false, HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization.Id, NullLoggerFactory.Instance, new NullChangeListener()])!;
-                _ = await prepareTask.ConfigureAwait(false);
-            }
-
-            await using var remapConn = new NpgsqlConnection(s9Conn);
-            await remapConn.OpenAsync().ConfigureAwait(false);
-            await using (var updateCs = remapConn.CreateCommand())
-            {
-                updateCs.CommandText = """
-                    UPDATE config."ConnectServerDefinition" SET "ClientListenerPort" = @classic WHERE "ServerId" = 0;
-                    UPDATE config."ConnectServerDefinition" SET "ClientListenerPort" = @web WHERE "ServerId" <> 0;
-                    UPDATE config."ChatServerEndpoint" SET "NetworkPort" = @chat;
-                    """;
-                updateCs.Parameters.AddWithValue("classic", connectPortClassic);
-                updateCs.Parameters.AddWithValue("web", connectPortWeb);
-                updateCs.Parameters.AddWithValue("chat", chatPort);
-                await updateCs.ExecuteNonQueryAsync().ConfigureAwait(false);
-            }
-
-            var gsIds = new List<Guid>();
-            await using (var selectGs = remapConn.CreateCommand())
-            {
-                selectGs.CommandText = """SELECT "Id" FROM config."GameServerEndpoint" ORDER BY "Id";""";
-                await using var r = await selectGs.ExecuteReaderAsync().ConfigureAwait(false);
-                while (await r.ReadAsync().ConfigureAwait(false))
+                var s9Check = new PersistenceContextProvider(NullLoggerFactory.Instance, null);
+                if (!await s9Check.ConfigurationExistsAsync().ConfigureAwait(false))
                 {
-                    gsIds.Add(r.GetGuid(0));
+                    await ExecuteScalarAsync(this._maintenanceConnString, $"CREATE DATABASE \"{s9Db}\"; SELECT 1;").ConfigureAwait(false);
+                    using var startup = new HNMO.Startup.Program();
+                    var prepareMethod = typeof(HNMO.Startup.Program).GetMethod("PrepareRepositoryProviderAsync", BindingFlags.Instance | BindingFlags.NonPublic)
+                        ?? throw new MissingMethodException(nameof(HNMO.Startup.Program), "PrepareRepositoryProviderAsync");
+                    var prepareTask = (Task<HNMO.Persistence.IMigratableDatabaseContextProvider>)prepareMethod.Invoke(
+                        startup,
+                        [false, HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization.Id, NullLoggerFactory.Instance, new NullChangeListener()])!;
+                    _ = await prepareTask.ConfigureAwait(false);
+                }
+
+                await using var remapConn = new NpgsqlConnection(s9Conn);
+                await remapConn.OpenAsync().ConfigureAwait(false);
+                await using (var updateCs = remapConn.CreateCommand())
+                {
+                    updateCs.CommandText = """
+                        UPDATE config."ConnectServerDefinition" SET "ClientListenerPort" = @classic WHERE "ServerId" = 0;
+                        UPDATE config."ConnectServerDefinition" SET "ClientListenerPort" = @web WHERE "ServerId" <> 0;
+                        UPDATE config."ChatServerEndpoint" SET "NetworkPort" = @chat;
+                        """;
+                    updateCs.Parameters.AddWithValue("classic", connectPortClassic);
+                    updateCs.Parameters.AddWithValue("web", connectPortWeb);
+                    updateCs.Parameters.AddWithValue("chat", chatPort);
+                    await updateCs.ExecuteNonQueryAsync().ConfigureAwait(false);
+                }
+
+                var gsIds = new List<Guid>();
+                await using (var selectGs = remapConn.CreateCommand())
+                {
+                    selectGs.CommandText = """SELECT "Id" FROM config."GameServerEndpoint" ORDER BY "Id";""";
+                    await using var r = await selectGs.ExecuteReaderAsync().ConfigureAwait(false);
+                    while (await r.ReadAsync().ConfigureAwait(false))
+                    {
+                        gsIds.Add(r.GetGuid(0));
+                    }
+                }
+
+                foreach (var gsId in gsIds)
+                {
+                    var freeGsPort = FindFreeTcpPort();
+                    await using var updateGs = remapConn.CreateCommand();
+                    updateGs.CommandText = """UPDATE config."GameServerEndpoint" SET "NetworkPort" = @port WHERE "Id" = @id;""";
+                    updateGs.Parameters.AddWithValue("port", freeGsPort);
+                    updateGs.Parameters.AddWithValue("id", gsId);
+                    await updateGs.ExecuteNonQueryAsync().ConfigureAwait(false);
                 }
             }
-
-            foreach (var gsId in gsIds)
+            finally
             {
-                var freeGsPort = FindFreeTcpPort();
-                await using var updateGs = remapConn.CreateCommand();
-                updateGs.CommandText = """UPDATE config."GameServerEndpoint" SET "NetworkPort" = @port WHERE "Id" = @id;""";
-                updateGs.Parameters.AddWithValue("port", freeGsPort);
-                updateGs.Parameters.AddWithValue("id", gsId);
-                await updateGs.ExecuteNonQueryAsync().ConfigureAwait(false);
+                ResetStaticPersistenceRegistries();
             }
         }
 
