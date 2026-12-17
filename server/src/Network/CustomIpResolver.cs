@@ -23,6 +23,9 @@ public class CustomIpResolver : IIpAddressResolver
         this._address = address;
     }
 
+    /// <summary>Gets the configured literal IPv4 address directly without allocating a task.</summary>
+    internal IPAddress ResolvedAddress => this._address;
+
     /// <inheritdoc />
     public ValueTask<IPAddress> ResolveIPv4Async() => ValueTask.FromResult(this._address);
 }

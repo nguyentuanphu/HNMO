@@ -52,6 +52,18 @@ else
                     <dt>@L("Control (this computer only)", "Điều khiển (chỉ trên máy này)")</dt><dd><a href="@o.Addresses.ControlUrl" target="_blank" rel="noopener" id="host-control-url">@o.Addresses.ControlUrl</a></dd>
                     <dt>@L("Admin panel (this computer only)", "Trang quản trị (chỉ trên máy này)")</dt><dd><code id="host-admin-url">@o.Addresses.AdminUrl</code></dd>
                     <dt>@L("Public address", "Địa chỉ công khai")</dt><dd><code id="host-public-address">@o.Addresses.PublicAddress</code></dd>
+                    <dt>@L("Game clients connect to", "Địa chỉ client game kết nối")</dt>
+                    <dd id="host-game-address">
+                        <code>@(string.IsNullOrWhiteSpace(o.Addresses.GameAddress) ? L("Local echo (this computer)", "Tự động theo máy này") : o.Addresses.GameAddress)</code>
+                        @if (!string.IsNullOrWhiteSpace(o.Addresses.AdvertisedIp))
+                        {
+                            <span class="ms-1 text-muted small">→ <code id="host-advertised-ip">@o.Addresses.AdvertisedIp</code></span>
+                            @if (string.Equals(o.Addresses.GameAddress, "public", StringComparison.OrdinalIgnoreCase) && string.Equals(o.Addresses.AdvertisedIp, "127.127.127.127", StringComparison.Ordinal))
+                            {
+                                <span class="badge text-bg-warning ms-1">@L("resolving public IP…", "đang nhận IP công khai…")</span>
+                            }
+                        }
+                    </dd>
                     <dt>@L("Admin panel through the web port", "Trang quản trị qua cổng web")</dt>
                     <dd>
                         @if (o.Addresses.AdminPathUrl is { } adminPathUrl)

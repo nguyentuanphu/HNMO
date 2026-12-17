@@ -560,7 +560,7 @@ internal sealed class HnmoUpdater
     /// </summary>
     /// <param name="status">The answer's status.</param>
     /// <param name="answer">The answer's text.</param>
-    private void RememberFolderLimits(HttpStatusCode status, string answer)
+    private void RememberFolderLimits(HttpStatusCode status, string answer, DateTimeOffset? trustedServerUtc = null)
     {
         bool? enforce = null;
         try
@@ -579,6 +579,97 @@ internal sealed class HnmoUpdater
         if ((int)status is >= 200 and < 300 || (enforce is not null && status is HttpStatusCode.Forbidden or HttpStatusCode.NotFound))
         {
             HubFolderLimits.Remember(Path.Combine(this._saveDir, HubFolderLimits.StateFileName), enforce == true, DateTime.UtcNow);
+        }
+
+        this.RememberFeaturePolicy(status, answer, trustedServerUtc);
+    }
+
+    private void RememberFeaturePolicy(HttpStatusCode status, string answer, DateTimeOffset? trustedServerUtc = null)
+    {
+        if (string.IsNullOrWhiteSpace(answer)
+            || !((int)status is >= 200 and < 300 || status is HttpStatusCode.Forbidden or HttpStatusCode.NotFound))
+        {
+            return;
+        }
+
+        JsonNode? parsed;
+        try
+        {
+            parsed = JsonNode.Parse(answer);
+        }
+        catch (JsonException)
+        {
+            return;
+        }
+
+        if (parsed?["featurePolicy"] is not JsonObject)
+        {
+            return;
+        }
+
+        var machineId = (this._machineIdProvider ?? (() => HostMachineIdentity.MachineId))();
+        var legacyMachineId = (this._legacyMachineIdProvider ?? (() => HostMachineIdentity.LegacyMachineId))();
+        var stateFile = Path.Combine(this._saveDir, HubFolderLimits.StateFileName);
+        var nowUtc = DateTimeOffset.UtcNow;
+
+        using var fileLock = SharedStateFile.Lock(stateFile);
+        JsonObject stateObj;
+        try
+        {
+            stateObj = File.Exists(stateFile)
+                ? (JsonNode.Parse(File.ReadAllText(stateFile)) as JsonObject ?? new JsonObject())
+                : new JsonObject();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            stateObj = new JsonObject();
+        }
+
+        // Keep PascalCase JSON property names aligned with HNMO.GameLogic.DeveloperHubState.
+        var revNode = stateObj["FeaturePolicyRevision"] ?? stateObj["featurePolicyRevision"];
+        var persistedRevision = revNode is JsonValue revVal && revVal.TryGetValue<long>(out var rev) ? rev : 0L;
+        var persistedIssuedAt = (stateObj["FeaturePolicyIssuedAtUtc"] ?? stateObj["featurePolicyIssuedAtUtc"])?.GetValue<string?>();
+        var persistedHw = (stateObj["FeaturePolicyClockHighWaterUtc"] ?? stateObj["featurePolicyClockHighWaterUtc"])?.GetValue<string?>();
+
+        if (HNMO.Integrity.SignedFeaturePolicyEvaluator.TryProcessHubResponse(
+                parsed,
+                machineId,
+                legacyMachineId,
+                nowUtc,
+                persistedRevision,
+                persistedIssuedAt,
+                persistedHw,
+                out var acceptedPolicy,
+                out var acceptedRevision,
+                out var acceptedIssuedAtIso,
+                out var nextClockHighWaterIso,
+                out var acceptedReceivedIso,
+                overridePublicKeyPem: null,
+                trustedServerUtc: trustedServerUtc))
+        {
+            stateObj["FeaturePolicy"] = acceptedPolicy;
+            stateObj["FeaturePolicyRevision"] = acceptedRevision;
+            stateObj["FeaturePolicyIssuedAtUtc"] = acceptedIssuedAtIso;
+            stateObj["FeaturePolicyReceivedUtc"] = acceptedReceivedIso;
+            stateObj.Remove("featurePolicy");
+            stateObj.Remove("featurePolicyRevision");
+            stateObj.Remove("featurePolicyIssuedAtUtc");
+            stateObj.Remove("featurePolicyReceivedUtc");
+        }
+
+        if (nextClockHighWaterIso is not null)
+        {
+            stateObj["FeaturePolicyClockHighWaterUtc"] = nextClockHighWaterIso;
+            stateObj.Remove("featurePolicyClockHighWaterUtc");
+        }
+
+        try
+        {
+            SharedStateFile.Replace(stateFile, stateObj.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Non-fatal: next Hub check retries.
         }
     }
 
@@ -623,7 +714,7 @@ internal sealed class HnmoUpdater
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
             using var response = await this._clients.CreateClient().PostAsJsonAsync(url, requestBody, timeout.Token).ConfigureAwait(false);
             var answer = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
-            this.RememberFolderLimits(response.StatusCode, answer);
+            this.RememberFolderLimits(response.StatusCode, answer, response.Headers.Date);
             if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
             {
                 this.ClearAuthorizedOffer();
@@ -3034,15 +3125,20 @@ internal static class UpdateApplier
     private static async Task WaitForExitAsync(int processId)
     {
         MarkProgress(); // at most 3 minutes without a mark
+        if (processId <= 0)
+        {
+            return;
+        }
+
         try
         {
             using var process = Process.GetProcessById(processId);
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
             await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or OperationCanceledException)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or OperationCanceledException or System.ComponentModel.Win32Exception)
         {
-            // already gone, or it took too long: the port check follows
+            // already gone, access-denied on exited handle, or it took too long: the port check follows
         }
     }
 

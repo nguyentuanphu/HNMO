@@ -158,8 +158,21 @@ def integrity_files(folder: str, target: str) -> list[str]:
     if missing:
         raise VerifyError(f'required program files missing for {target}: {", ".join(missing)}')
     files = list(required)
-    files += [f'server/{n}' for n in sorted(names['server']) if n.startswith('HNMO.') and n.endswith('.dll')]
-    files += [f'server/{n}' for n in OPTIONAL_SERVER if n in names['server']]
+    native_lib_names = ('HNMO.Security.Native.dll', 'libHNMO.Security.Native.so', 'libHNMO.Security.Native.dylib')
+    files += [f'server/{n}' for n in sorted(names['server']) if (n.startswith('HNMO.') and n.endswith('.dll')) or n in native_lib_names]
+    files += [f'server/{n}' for n in OPTIONAL_SERVER if n in names['server'] and f'server/{n}' not in files]
+    runtimes_dir = os.path.join(folder, 'server', 'runtimes')
+    if os.path.isdir(runtimes_dir):
+        for rid_name in sorted(os.listdir(runtimes_dir)):
+            native_dir = os.path.join(runtimes_dir, rid_name, 'native')
+            if not os.path.isdir(native_dir):
+                continue
+            for native_name in native_lib_names:
+                candidate = os.path.join(native_dir, native_name)
+                if os.path.isfile(candidate):
+                    rel_native = f'server/runtimes/{rid_name}/native/{native_name}'
+                    if rel_native not in files:
+                        files.append(rel_native)
     files += [f'web/{n}' for n in OPTIONAL_WEB if n in names['web']]
     files += [n for n in OPTIONAL_TOP if n in names['']]
     files += [f'launcher/{n}' for n in sorted(names['launcher']) if n.lower().endswith(LAUNCHER_SUFFIXES)]

@@ -13,7 +13,8 @@ param(
   [Parameter(Mandatory)] [string] $LauncherExe,
   [Parameter(Mandatory)] [string] $Version,
   [Parameter(Mandatory)] [string] $Out,
-  [string] $CrtDir = ''
+  [string] $CrtDir = '',
+  [switch] $SkipObfuscar
 )
 $ErrorActionPreference = 'Stop'
 
@@ -49,6 +50,26 @@ if ($CrtDir) {
 }
 
 Copy-Item -LiteralPath $LauncherExe -Destination (Join-Path $Out 'HNMO.exe')
+$launcherDir = Split-Path -Parent $LauncherExe
+$looseLauncherDll = Join-Path $launcherDir 'HNMO.dll'
+if (-not $SkipObfuscar -and $env:HNMO_SKIP_OBFUSCAR -ne '1' -and (Test-Path -LiteralPath $looseLauncherDll -PathType Leaf)) {
+  $node = Get-Command node -ErrorAction SilentlyContinue
+  $obfRunner = Join-Path $PSScriptRoot 'run-obfuscar.mjs'
+  $obfCfg = Join-Path $PSScriptRoot 'obfuscar-client.xml.in'
+  if ($node -and (Test-Path -LiteralPath $obfRunner -PathType Leaf) -and (Test-Path -LiteralPath $obfCfg -PathType Leaf)) {
+    $stage = Join-Path ([System.IO.Path]::GetTempPath()) ("hnmo-client-obf-" + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $stage | Out-Null
+    try {
+      Copy-Item -Path (Join-Path $launcherDir '*') -Destination $stage -Recurse -Force
+      & $node.Source $obfRunner --config $obfCfg --in-dir $stage --desktop
+      if ($LASTEXITCODE -ne 0) { throw "ClientLauncher Obfuscar failed ($LASTEXITCODE)." }
+      Copy-Item -Path (Join-Path $stage '*') -Destination $Out -Recurse -Force -Exclude 'HNMO.exe'
+      Copy-Item -LiteralPath (Join-Path $stage 'HNMO.dll') -Destination (Join-Path $Out 'HNMO.dll') -Force
+    } finally {
+      Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+    }
+  }
+}
 Set-Content -LiteralPath (Join-Path $Out 'version.txt') -Value $Version -Encoding ascii -NoNewline
 
 # Drop editor/OS leftovers that Main.exe never opens (Thumbs.db, desktop.ini, .psd, .attbak, .xcf, .pdn, .bak, .orig, .tmp).

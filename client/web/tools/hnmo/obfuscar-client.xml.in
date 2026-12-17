@@ -1,0 +1,34 @@
+<?xml version='1.0'?>
+<Obfuscator>
+  <Var name="InPath" value="__IN_PATH__" />
+  <Var name="OutPath" value="__OUT_PATH__" />
+  <Var name="KeepPublicApi" value="true" />
+  <Var name="HidePrivateApi" value="true" />
+  <Var name="RenameProperties" value="true" />
+  <Var name="RenameEvents" value="true" />
+  <Var name="RenameFields" value="true" />
+  <Var name="HideStrings" value="true" />
+  <Var name="UseUnicodeNames" value="false" />
+  <Var name="ReuseNames" value="true" />
+  <Var name="OptimizeMethods" value="false" />
+  <Var name="XmlMapping" value="false" />
+  <Var name="SuppressIldasm" value="true" />
+
+__SEARCH_PATHS__
+
+  <Module file="$(InPath)/HNMO.dll">
+    <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <!-- WinForms ComponentResourceManager and StronglyTypedResourceBuilder bind by type/namespace names -->
+    <SkipType name="HNMO.ClientLauncher.MainForm" skipMethods="false" skipProperties="false" skipFields="false" skipEvents="false" skipStringHiding="false" />
+    <SkipType name="HNMO.ClientLauncher.ClientSettingsDialog" skipMethods="false" skipProperties="false" skipFields="false" skipEvents="false" skipStringHiding="false" />
+    <SkipType name="*Resources" skipMethods="true" skipProperties="true" skipFields="true" />
+    <!-- Serialized / DataSource-bound records & settings -->
+    <SkipType name="*Settings*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Resolution*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Payload" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Entry" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Manifest" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Profile*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Option" skipMethods="true" skipProperties="true" skipFields="true" />
+  </Module>
+</Obfuscator>

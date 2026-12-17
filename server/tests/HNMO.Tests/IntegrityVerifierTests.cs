@@ -179,6 +179,42 @@ public class IntegrityVerifierTests
         Assert.That(IntegrityVerifier.Verify(good, this.Sign(good), this._publicKeyPem, this.ReadFile).Status, Is.EqualTo(IntegrityStatus.Ok));
     }
 
+    /// <summary>
+    /// A present <c>.sig</c> file containing malformed Base64 or empty content with a manifest
+    /// must fail as <see cref="IntegrityStatus.SignatureInvalid"/> rather than silently degrading to <see cref="IntegrityStatus.Unsigned"/>.
+    /// </summary>
+    [Test]
+    public void VerifyFolderWithMalformedOrEmptySignatureFileReturnsSignatureInvalid()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"hnmo-sig-test-{Guid.NewGuid():N}");
+        var manifestDir = Path.Combine(tempRoot, "server");
+        Directory.CreateDirectory(manifestDir);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(manifestDir, "HNMO.GameServer.dll"), this._files["server/HNMO.GameServer.dll"]);
+            var manifest = this.BuildManifest(new Dictionary<string, byte[]>
+            {
+                ["server/HNMO.GameServer.dll"] = this._files["server/HNMO.GameServer.dll"],
+            });
+            File.WriteAllBytes(Path.Combine(manifestDir, IntegrityVerifier.ManifestFileName), manifest);
+
+            File.WriteAllText(Path.Combine(manifestDir, IntegrityVerifier.SignatureFileName), "not!valid!base64!!!");
+            var malformedResult = IntegrityVerifier.VerifyFolder(manifestDir, tempRoot, this._publicKeyPem);
+            Assert.That(malformedResult.Status, Is.EqualTo(IntegrityStatus.SignatureInvalid));
+
+            File.WriteAllText(Path.Combine(manifestDir, IntegrityVerifier.SignatureFileName), "   ");
+            var emptyResult = IntegrityVerifier.VerifyFolder(manifestDir, tempRoot, this._publicKeyPem);
+            Assert.That(emptyResult.Status, Is.EqualTo(IntegrityStatus.SignatureInvalid));
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
     private static byte[] ExportPublicKeyPem(AsymmetricKeyParameter publicKey)
     {
         using var writer = new StringWriter();

@@ -1,0 +1,23 @@
+<?xml version='1.0'?>
+<Obfuscator>
+  <Var name="InPath" value="__IN_PATH__" />
+  <Var name="OutPath" value="__OUT_PATH__" />
+  <Var name="KeepPublicApi" value="true" />
+  <Var name="HidePrivateApi" value="true" />
+  <Var name="RenameProperties" value="true" />
+  <Var name="RenameEvents" value="true" />
+  <Var name="RenameFields" value="true" />
+  <Var name="HideStrings" value="true" />
+  <Var name="UseUnicodeNames" value="false" />
+  <Var name="ReuseNames" value="true" />
+  <Var name="OptimizeMethods" value="false" />
+  <Var name="XmlMapping" value="false" />
+  <Var name="SuppressIldasm" value="true" />
+
+__SEARCH_PATHS__
+
+  <Module file="$(InPath)/Start HNMO.dll">
+    <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Settings*" skipMethods="true" skipProperties="true" skipFields="true" />
+  </Module>
+</Obfuscator>

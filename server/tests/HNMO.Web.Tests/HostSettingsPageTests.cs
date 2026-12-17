@@ -130,6 +130,10 @@ public class HostSettingsPageTests
         Assert.Multiple(() =>
         {
             Assert.That(cut.FindAll("#host-settings-host-only"), Has.Count.EqualTo(1));
+            Assert.That(cut.FindAll("#host-settings-remote-readonly"), Has.Count.EqualTo(1));
+            Assert.That(cut.Find("#remote-public-address").TextContent, Is.Not.Empty);
+            Assert.That(cut.Find("#remote-game-address").TextContent, Is.Not.Empty);
+            Assert.That(cut.Find("#remote-game-address-refresh").TextContent, Does.Contain("300"));
             Assert.That(cut.FindAll("#save-host-settings-btn"), Is.Empty);
             Assert.That(cut.FindAll("#web-port"), Is.Empty);
             Assert.That(cut.FindAll("#game-address"), Is.Empty);
@@ -354,6 +358,44 @@ public class HostSettingsPageTests
 
             Assert.That(fakeService.SavedSettings?.TimeZoneId, Is.EqualTo("Asia/Ho_Chi_Minh"));
             var notice = cut.Find("#host-settings-timezone-restart-notice").TextContent;
+            if (culture == "vi")
+            {
+                Assert.That(notice, Does.Contain("khởi động lại"));
+            }
+            else
+            {
+                Assert.That(notice, Does.Contain("Restart"));
+            }
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
+    /// <summary>i251 A5: Changing GameAddress or GameAddressRefreshSeconds shows a localized restart notice naming S6.3, S9, and Arena.</summary>
+    /// <param name="culture">The admin UI culture.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void SavingChangedGameAddressShowsLocalizedRestartNotice(string culture)
+    {
+        var previous = System.Globalization.CultureInfo.CurrentUICulture;
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(culture);
+        try
+        {
+            using var ctx = new BunitContext();
+            var fakeService = new FakeHostSettingsService();
+            ctx.Services.AddSingleton<IHostSettingsService>(fakeService);
+            ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+
+            var cut = ctx.Render<HostSettingsPage>();
+            cut.Find("#game-address").Change("public");
+            cut.Find("#save-host-settings-btn").Click();
+
+            Assert.That(fakeService.SavedSettings?.GameAddress, Is.EqualTo("public"));
+            var notice = cut.Find("#host-settings-game-address-restart-notice").TextContent;
+            Assert.That(notice, Does.Contain("Season 6.3").And.Contain("Season 9").And.Contain("Arena"));
             if (culture == "vi")
             {
                 Assert.That(notice, Does.Contain("khởi động lại"));

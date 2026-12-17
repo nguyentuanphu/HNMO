@@ -61,18 +61,16 @@ Outcomes:
 | Valid signature, all files match | `Ok` | starts, logs a confirmation |
 | No manifest / no signature | `Unsigned` | starts, logs a warning (dev build) |
 | Signature present but invalid | `SignatureInvalid` | **refuses to start** |
-| Signature valid, a file changed | `FileMismatch` | **refuses to start** (a tampered signed build); warns only if `Integrity:OnMismatch` = `warn` |
+| Signature valid, a file changed | `FileMismatch` | keeps running, caps players at 10, logs warning, and warns admin in Dashboard (`OnMismatch` = `warn` by default) |
 
-A **shipped** build refuses to start when a signed file was changed: `package-hnmo.sh` sets
-`Integrity:OnMismatch` = `refuse` in the packaged `server/appsettings.json`. The repo's dev
-`appsettings.json` keeps `warn`, so a local unsigned/dev build still runs. A host who knowingly
-swaps a file can set it back to `warn`.
+A **shipped** build keeps running, warns, and caps players to 10 (rather than stopping an active or antivirus-scanned host) when a signed file changed or is missing: `package-hnmo.sh` sets
+`Integrity:OnMismatch` = `warn` in the packaged `server/appsettings.json`, matching `1.0.7` host-availability behavior. Invalid signatures, malformed manifests, or invalid build stamps still fail closed.
 
-> **Audit note (2026-12-05, i172): the table above describes the intent, not the current code.** The server's
-> `VerifyBuildIntegrity` (`server/src/Startup/Program.cs`) never reads `Integrity:OnMismatch` and never calls
-> `IntegrityResult.ShouldRefuseStartup`: a changed signed file or an invalid signature only reports the build as
-> "modified" to the developer hub and limits the player count (`LicensedPlayerLimit.ConfigureBuildIntegrity`); the
-> server still starts. Refusing to start is an open owner decision (see `docs/release/release-signing.md`).
+> **Updated (1.0.8, Track G9):** `VerifyBuildIntegrity` (`server/src/Startup/Program.cs`) delegates through
+> `StartupIntegrityGate` (`HNMO.Integrity` → `HNMO.Security.Core` / `HNMO.Security.Native`), keeping the server
+> running with a 10-player cap and admin dashboard warning on `FileMismatch`, while always refusing invalid
+> signatures, malformed manifests, or invalid build stamps.
+> `LicensedPlayerLimit` independently clamps modified builds to the 10-player limit at runtime.
 
 ## 3a. Obfuscation of the shipped code
 
@@ -81,15 +79,23 @@ swaps a file can set it back to `warn`.
   change (about 18% smaller than the names-kept bundle). Set `HNMO_KEEP_JS_NAMES=1` to keep the
   names for a profiling run (the performance report then names the functions). The website,
   top-up, calculator and item bundles were already fully minified.
-- **Server** — shipped as a single self-contained executable with no PDB, no XML docs and no
-  loose DLLs, so the assemblies are bundled and symbols stripped. Full IL **name** obfuscation
-  (e.g. Obfuscar) is **not** applied: the server maps entity types and properties to database
-  columns through EF Core (and compiled models with fully-qualified names) and discovers plug-ins
-  by type, so renaming types or members would break the database and the plug-ins.
-  - A no-rename obfuscation was looked at (owner, 2026-11-20): on .NET 10 there is no reliable free
-    control-flow obfuscator, and string encryption (Obfuscar) needs the loose dependency DLLs, so
-    it would mean dropping the single-file ship. The owner chose to keep the current protections
-    (single-file, no symbols, the tamper signature, the watermarks) rather than make that trade.
+- **Server, Bridge, Tray & ClientLauncher (Updated 1.0.8, Track G9)** — hardened with Obfuscar
+  (`HideStrings="true"`, `SuppressIldasm="true"`, `KeepPublicApi="true"`, `HidePrivateApi="true"`)
+  via modular templates in `client/web/tools/hnmo/` and optional MSBuild target
+  `client/web/tools/hnmo/HnmoObfuscar.targets` (skip via `HNMO_SKIP_OBFUSCAR=1`):
+  - **Server (`obfuscar.xml.in`)**: obfuscates `HNMO.Startup.dll`, `HNMO.GameLogic.dll`,
+    `HNMO.GameServer.dll`, `HNMO.Network.dll`, `HNMO.Persistence.dll`, `HNMO.Integrity.dll`,
+    `HNMO.Security.Core.dll`, and `HNMO.Web.AdminPanel.dll` while keeping EF Core BasicModel /
+    EntityFramework types, Blazor/Razor components (`AspNetCoreGeneratedDocument*`, `Pages*`,
+    `Components*`), MVC API controllers, `[PlugIn]` class metadata, and JSON DTOs intact.
+    `HNMO.GameLogic.dll` uses `skipFields="true"` so `Obfuscar` avoids the field-map bottleneck
+    while still renaming methods/properties/events and encrypting strings (`HideStrings="true"`).
+  - **Web Bridge (`obfuscar-bridge.xml.in`)**: obfuscates internal `Portal` / `GameLauncher` /
+    `Updater` / `UpdateTrust` / `ControlEndpoints` logic and strings inside `HNMO.dll` (including
+    single-file bundles via `HnmoObfuscar.targets`).
+  - **Tray (`obfuscar-tray.xml.in`) & Desktop ClientLauncher (`obfuscar-client.xml.in`)**:
+    obfuscates internal launcher/updater/DPAPI/reporter logic and strings while keeping WinForms
+    `.resx` resource bindings and serialized DTOs intact.
 
 ## 4. The private signing key
 
@@ -137,7 +143,6 @@ prints a clear warning.
 - **Obfuscation of HNMO's own server assemblies** in the package: an open-source .NET obfuscator run by
   `package-hnmo.sh` on the `HNMO.*` assemblies only; third-party libraries are untouched. Reflection-used types
   (plug-ins, EF entities, Blazor components, JSON-serialized types) keep their names.
-- **Refuse modified files:** `Integrity:OnMismatch` defaults to `refuse` in a packaged, signed build. Unsigned dev
-  builds still run.
+- **Cap and warn on modified files:** `Integrity:OnMismatch` defaults to `warn` in packaged builds so signed-file mismatches or antivirus quarantines keep the host running (capped at 10 players with an admin warning), while invalid signatures or tampered manifests refuse to start. Unsigned dev builds still run.
 - **Obfuscation of the web game bundle** (`main.min.js`) beyond minifying, without source maps in the package.
 - Not chosen: requiring a license to host at all (the 10-player default stays).
