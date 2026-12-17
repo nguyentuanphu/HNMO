@@ -10,7 +10,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
  * - Navigating to a player's chosen HNMO.Web origin preserves same-origin cookies (`SameSite=Strict`),
  *   `X-HNMO-Session`, `/relay` WebSocket Origin checks, and `/data/*` asset paths.
  * - Security: `allowNavigation` only exposes the Capacitor bridge to official `*.hnmo.au` HTTPS origins;
- *   user-confirmed community HTTPS origins are gated natively in `MainActivity.kt` and `HnmoBridgeViewController.swift`.
+ *   user-confirmed community HTTPS and private/LAN HTTP origins are gated natively in `MainActivity.kt` and `HnmoBridgeViewController.swift`.
  * - TestFlight / APK test builds keep `STORE_MODE = false` / `HNMOStoreMode = NO` until a store release is chosen.
  */
 const config: CapacitorConfig = {

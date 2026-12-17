@@ -15,6 +15,7 @@ import android.os.VibratorManager
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
 import androidx.browser.customtabs.CustomTabColorSchemeParams
@@ -29,6 +30,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.BridgeWebViewClient
+import java.io.ByteArrayInputStream
 import java.util.Collections
 import kotlin.math.ceil
 import org.json.JSONArray
@@ -499,6 +501,27 @@ class MainActivity : BridgeActivity() {
 
         val capBridge = bridge ?: return
         webView.webViewClient = object : BridgeWebViewClient(capBridge) {
+            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                val uri = request?.url ?: return super.shouldInterceptRequest(view, request)
+                val scheme = uri.scheme?.lowercase() ?: ""
+                if (scheme == "http") {
+                    val host = uri.host?.lowercase() ?: ""
+                    // Dual-gate cleartext protection: network_security_config enables base-config cleartext so private
+                    // RFC1918/Tailscale IPs can load, so subresource/redirect http:// fetches to ANY public host must be blocked here.
+                    if (host.isEmpty() || !uri.userInfo.isNullOrEmpty() || !isPrivateOrLanHost(host)) {
+                        return WebResourceResponse(
+                            "text/plain",
+                            "utf-8",
+                            403,
+                            "Forbidden",
+                            emptyMap(),
+                            ByteArrayInputStream(ByteArray(0)),
+                        )
+                    }
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val uri = request?.url ?: return true
                 val scheme = uri.scheme?.lowercase() ?: ""

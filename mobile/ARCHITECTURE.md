@@ -55,7 +55,7 @@ Engineering specification for the Android and iOS Capacitor wrapper around `clie
 
 | Build Profile | Flags | Payment / Host Access |
 |---|---|---|
-| **Test Builds (TestFlight / APK Sideload — Current Default)** | `au.hnmo.mobile.STORE_MODE=false`, `HNMOStoreMode=NO`, `usesCleartextTraffic="false"`, `NSAllowsArbitraryLoads=false`, `NSAllowsLocalNetworking=true`, `cleartext: false` | Saved/verified HTTPS hosts (`*.ts.net`, VPS) + LAN `http://` (`10/8`, `172.16/12`, `192.168/16`, `100.64/10`, `.local`, loopback) with EN/VI unencrypted warning; Cash Shop & web top-up active |
+| **Test Builds (TestFlight / APK Sideload — Current Default)** | `au.hnmo.mobile.STORE_MODE=false`, `HNMOStoreMode=NO`, `usesCleartextTraffic="false"`, `networkSecurityConfig` (`base-config` cleartext for CIDR LAN + `MainActivity` dual-gate), `NSAllowsArbitraryLoads=false`, `NSAllowsLocalNetworking=true`, `cleartext: false` | Saved/verified HTTPS hosts (`*.ts.net`, VPS) + LAN `http://` (`10/8`, `172.16/12`, `192.168/16`, `100.64/10`, `.local`, loopback) with EN/VI unencrypted warning; Cash Shop & web top-up active |
 | **Future Apple App Store / Google Play Release** | `HNMOStoreMode=YES` / `STORE_MODE=true`, `cleartext=false`, `NSAllowsLocalNetworking=false`, restricted `allowNavigation` | BYOS client positioning; `html.hnmo-store-mode` hides external purchase links and `/topup.html` checkout |
 
 ### Signing Steps
