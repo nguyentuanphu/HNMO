@@ -700,6 +700,43 @@ public sealed class AdminGoogleAuthTests
         }
     }
 
+    /// <summary>
+    /// Verifies <see cref="AdminGoogleAuthStateStore"/> skips creating circuit handoff entries when neither pending
+    /// external 2FA nor trusted-browser cookies exist, and enforces a bounded cap with oldest eviction under flood.
+    /// </summary>
+    [Test]
+    public void LoginCircuitHandoffStoreSkipsEmptyAndEnforcesBoundedCapacity()
+    {
+        var dp = Microsoft.AspNetCore.DataProtection.DataProtectionProvider.Create("HNMO.Tests.CircuitCap");
+        var stateStore = new AdminGoogleAuthStateStore(dp);
+
+        // 1) Empty cookies (anonymous /login) must return null and allocate 0 server-side entries
+        Assert.That(stateStore.TryCreateLoginCircuitHandoff(externalTwoFactorCookie: null, isFromAfar: true, trustedBrowserCookie: null, canUseGoogleOnThisRequest: true), Is.Null);
+        Assert.That(stateStore.TryCreateLoginCircuitHandoff(externalTwoFactorCookie: string.Empty, isFromAfar: false, trustedBrowserCookie: string.Empty, canUseGoogleOnThisRequest: false), Is.Null);
+        Assert.That(stateStore.LoginCircuitHandoffCount, Is.EqualTo(0));
+
+        // 2) Sustained flood of cookie-backed handoffs must stay capped cleanly and evict oldest entries
+        const int totalToInsert = AdminGoogleAuthStateStore.MaxLoginCircuitHandoffs + 30;
+        var createdIds = new List<string>(totalToInsert);
+        for (var i = 0; i < totalToInsert; i++)
+        {
+            var id = stateStore.TryCreateLoginCircuitHandoff(
+                externalTwoFactorCookie: i % 2 == 0 ? $"ext-{i}" : null,
+                isFromAfar: true,
+                trustedBrowserCookie: i % 2 == 1 ? $"trust-{i}" : null,
+                canUseGoogleOnThisRequest: true);
+            Assert.That(id, Is.Not.Null.And.Not.Empty);
+            createdIds.Add(id!);
+        }
+
+        Assert.That(stateStore.LoginCircuitHandoffCount, Is.EqualTo(AdminGoogleAuthStateStore.MaxLoginCircuitHandoffs));
+        Assert.That(stateStore.TryTakeLoginCircuitHandoff(createdIds[0], out _), Is.False, "Oldest entry must be evicted when cap is exceeded.");
+        Assert.That(stateStore.TryTakeLoginCircuitHandoff(createdIds[29], out _), Is.False, "First 30 entries must be evicted under cap.");
+        Assert.That(stateStore.TryTakeLoginCircuitHandoff(createdIds[30], out _), Is.True, "Entry right inside bounded window must remain.");
+        Assert.That(stateStore.TryTakeLoginCircuitHandoff(createdIds[^1], out var newest), Is.True, "Newest entry must remain retrievable.");
+        Assert.That(newest, Is.Not.Null);
+    }
+
     private static bool IsExternalRbacTableOp(MigrationOperation op)
     {
         string? table = op switch

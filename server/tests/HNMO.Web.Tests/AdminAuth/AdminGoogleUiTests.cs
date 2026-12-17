@@ -352,6 +352,79 @@ public sealed class AdminGoogleUiTests
     }
 
     /// <summary>
+    /// Clears unbounded-growth risk on plain anonymous <c>GET /login</c>: no server-side handoff entry is allocated
+    /// when neither pending external 2FA nor trusted-browser cookies exist, while non-secret LAN/HTTPS button
+    /// visibility still survives interactive rerenders.
+    /// </summary>
+    [Test]
+    public async Task AnonymousLoginDoesNotAllocateCircuitHandoffAndPreservesGoogleAvailabilityAsync()
+    {
+        var users = new InMemoryAdminUserRepository();
+        await users.AddAsync(new AdminUser
+        {
+            Id = Guid.NewGuid(),
+            LoginName = "admin",
+            NormalizedLoginName = "ADMIN",
+            Roles = AdminRoles.Administrator,
+            PasswordHash = "x",
+            SecurityStamp = "s",
+        }).ConfigureAwait(false);
+
+        var dp = new EphemeralDataProtectionProvider();
+        var stateStore = new AdminGoogleAuthStateStore(dp);
+
+        // 1) Plain anonymous HTTPS /login must NOT insert any entry into _loginCircuitHandoffs
+        var httpsRemote = new DefaultHttpContext();
+        httpsRemote.Connection.RemoteIpAddress = IPAddress.Parse("203.0.113.55");
+        httpsRemote.Request.Scheme = Uri.UriSchemeHttps;
+        httpsRemote.Request.Host = new HostString("play.example.test");
+
+        using (var ssrCtx = CreateLoginContext(users, AdminGoogleSignInMode.Direct, errorCode: null, httpContextOverride: httpsRemote, stateStoreOverride: stateStore))
+        {
+            var persistence = ssrCtx.AddBunitPersistentComponentState();
+            var cut = ssrCtx.Render<Login>();
+            Assert.That(cut.FindAll("#google-signin-btn"), Has.Count.EqualTo(1));
+            persistence.TriggerOnPersisting();
+            Assert.That(persistence.TryTake<string>(Login.ExternalTwoFactorStateKey, out _), Is.False, "Plain anonymous /login must not emit an external-2FA handoff key.");
+        }
+
+        Assert.That(stateStore.LoginCircuitHandoffCount, Is.EqualTo(0), "Plain anonymous GET /login must not allocate server-side _loginCircuitHandoffs entries.");
+
+        // 2) Plain anonymous HTTP LAN /login also allocates 0 entries and still hides Google button on interactive rerender
+        var lanHttp = new DefaultHttpContext();
+        lanHttp.Connection.RemoteIpAddress = IPAddress.Parse("192.168.1.50");
+        lanHttp.Request.Scheme = Uri.UriSchemeHttp;
+        lanHttp.Request.Host = new HostString("192.168.1.50", 8080);
+        bool? persistedGoogleAvail = null;
+
+        using (var lanSsrCtx = CreateLoginContext(users, AdminGoogleSignInMode.Direct, errorCode: null, httpContextOverride: lanHttp, stateStoreOverride: stateStore))
+        {
+            var persistence = lanSsrCtx.AddBunitPersistentComponentState();
+            var cut = lanSsrCtx.Render<Login>();
+            Assert.That(cut.FindAll("#google-signin-btn"), Is.Empty);
+            persistence.TriggerOnPersisting();
+            if (persistence.TryTake<bool>(Login.GoogleAvailableStateKey, out var avail))
+            {
+                persistedGoogleAvail = avail;
+            }
+        }
+
+        Assert.That(stateStore.LoginCircuitHandoffCount, Is.EqualTo(0));
+
+        using (var circuitCtx = CreateLoginContext(users, AdminGoogleSignInMode.Direct, errorCode: null, httpContextOverride: null, stateStoreOverride: stateStore, allowNullHttpContext: true))
+        {
+            var persistence = circuitCtx.AddBunitPersistentComponentState();
+            if (persistedGoogleAvail.HasValue)
+            {
+                persistence.Persist(Login.GoogleAvailableStateKey, persistedGoogleAvail.Value);
+            }
+
+            var circuitCut = circuitCtx.Render<Login>();
+            Assert.That(circuitCut.FindAll("#google-signin-btn"), Is.Empty, "Plain-HTTP LAN must keep Google button hidden across SSR -> SignalR rerender without server handoff state.");
+        }
+    }
+
+    /// <summary>
     /// Should-Fix 8: <see cref="Login"/> hides the Google button on plain-HTTP non-loopback LAN requests.
     /// </summary>
     [Test]

@@ -43,6 +43,9 @@ public sealed class AdminGoogleAuthStateStore
     /// <summary>Lifetime of an opaque SSR-to-SignalR login circuit handoff token.</summary>
     public static readonly TimeSpan LoginCircuitHandoffLifetime = TimeSpan.FromMinutes(5);
 
+    /// <summary>Maximum number of live SSR-to-SignalR login circuit handoff entries retained in memory.</summary>
+    public const int MaxLoginCircuitHandoffs = 2048;
+
     /// <summary>Minimum interval between forced JWKS refreshes on unknown <c>kid</c>.</summary>
     public static readonly TimeSpan UnknownKidRefreshCooldown = TimeSpan.FromSeconds(30);
 
@@ -53,7 +56,9 @@ public sealed class AdminGoogleAuthStateStore
     private readonly ITimeLimitedDataProtector _extTwoFactorProtector;
     private readonly ConcurrentDictionary<string, OAuthTransaction> _transactions = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, PendingExternalTwoFactor> _pendingTwoFactor = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, LoginCircuitState> _loginCircuitHandoffs = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, StoredLoginCircuitHandoff> _loginCircuitHandoffs = new(StringComparer.Ordinal);
+    private readonly object _handoffSync = new();
+    private long _handoffSequence;
     private readonly ConcurrentDictionary<string, ExternalLinkChallenge> _linkChallenges = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DateTimeOffset> _seenJtis = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, JwksCacheBucket> _jwksCache = new(StringComparer.OrdinalIgnoreCase);
@@ -85,30 +90,64 @@ public sealed class AdminGoogleAuthStateStore
     public static string ComputeBase64UrlSha256(string codeVerifier)
         => Base64UrlEncode(SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(codeVerifier)));
 
+    /// <summary>Gets the number of currently stored SSR-to-SignalR login circuit handoff entries.</summary>
+    public int LoginCircuitHandoffCount => this._loginCircuitHandoffs.Count;
+
     /// <summary>
-    /// Stores sensitive SSR request context (such as trusted-browser or pending-2FA cookies) strictly server-side
-    /// and returns an opaque single-use random handoff token safe for <c>PersistentComponentState</c>.
+    /// Stores sensitive SSR request context (pending external 2FA or trusted-browser cookies) strictly server-side
+    /// and returns an opaque single-use random handoff token safe for <c>PersistentComponentState</c>,
+    /// or <see langword="null"/> when neither cookie is present.
     /// </summary>
     /// <param name="externalTwoFactorCookie">Pending external 2FA cookie value, if present.</param>
     /// <param name="isFromAfar">Whether the SSR request originated remotely rather than on the host computer.</param>
     /// <param name="trustedBrowserCookie">Trusted browser cookie value, if present.</param>
     /// <param name="canUseGoogleOnThisRequest">Whether Google Sign-In is available for the SSR request transport.</param>
-    /// <returns>Opaque 256-bit base64url lookup token.</returns>
-    public string CreateLoginCircuitHandoff(
+    /// <returns>Opaque 256-bit base64url lookup token, or <see langword="null"/> when no sensitive cookies exist.</returns>
+    public string? TryCreateLoginCircuitHandoff(
         string? externalTwoFactorCookie,
         bool isFromAfar,
         string? trustedBrowserCookie,
         bool canUseGoogleOnThisRequest)
     {
-        this.PruneExpired();
+        if (string.IsNullOrEmpty(externalTwoFactorCookie) && string.IsNullOrEmpty(trustedBrowserCookie))
+        {
+            return null;
+        }
 
+        var now = DateTimeOffset.UtcNow;
         var handoffId = GenerateRandomBase64Url(32);
-        this._loginCircuitHandoffs[handoffId] = new LoginCircuitState(
+        var entryState = new LoginCircuitState(
             externalTwoFactorCookie,
             isFromAfar,
             trustedBrowserCookie,
             canUseGoogleOnThisRequest,
-            DateTimeOffset.UtcNow + LoginCircuitHandoffLifetime);
+            now + LoginCircuitHandoffLifetime);
+
+        lock (this._handoffSync)
+        {
+            this.PruneExpiredLoginHandoffs(now);
+            while (this._loginCircuitHandoffs.Count >= MaxLoginCircuitHandoffs)
+            {
+                string? oldestKey = null;
+                var oldestSequence = long.MaxValue;
+                foreach (var pair in this._loginCircuitHandoffs)
+                {
+                    if (pair.Value.Sequence < oldestSequence)
+                    {
+                        oldestSequence = pair.Value.Sequence;
+                        oldestKey = pair.Key;
+                    }
+                }
+
+                if (oldestKey is null || !this._loginCircuitHandoffs.TryRemove(oldestKey, out _))
+                {
+                    break;
+                }
+            }
+
+            this._loginCircuitHandoffs[handoffId] = new StoredLoginCircuitHandoff(entryState, ++this._handoffSequence);
+        }
+
         return handoffId;
     }
 
@@ -126,12 +165,12 @@ public sealed class AdminGoogleAuthStateStore
             return false;
         }
 
-        if (found.ExpiresAtUtc < DateTimeOffset.UtcNow)
+        if (found.State.ExpiresAtUtc < DateTimeOffset.UtcNow)
         {
             return false;
         }
 
-        state = found;
+        state = found.State;
         return true;
     }
 
@@ -493,15 +532,20 @@ public sealed class AdminGoogleAuthStateStore
             }
         }
 
+        this.PruneExpiredLoginHandoffs(now);
+
+        this.PruneExpiredJtis(now);
+    }
+
+    private void PruneExpiredLoginHandoffs(DateTimeOffset now)
+    {
         foreach (var pair in this._loginCircuitHandoffs)
         {
-            if (pair.Value.ExpiresAtUtc < now)
+            if (pair.Value.State.ExpiresAtUtc < now)
             {
                 this._loginCircuitHandoffs.TryRemove(pair.Key, out _);
             }
         }
-
-        this.PruneExpiredJtis(now);
     }
 
     private void PruneExpiredJtis(DateTimeOffset now)
@@ -618,6 +662,8 @@ public sealed class AdminGoogleAuthStateStore
         /// <returns><see langword="true"/> when attempts are exhausted; otherwise <see langword="false"/>.</returns>
         internal bool DecrementAttemptAndShouldInvalidate() => Interlocked.Decrement(ref this._remainingAttempts) <= 0;
     }
+
+    private sealed record StoredLoginCircuitHandoff(LoginCircuitState State, long Sequence);
 
     private sealed record ExternalLinkChallenge(Guid UserId, DateTimeOffset ExpiresAtUtc);
 

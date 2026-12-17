@@ -26,6 +26,9 @@ public partial class Login : IAsyncDisposable
     /// <summary>Persistent component state key carrying external 2FA context from SSR into interactive SignalR circuits.</summary>
     public const string ExternalTwoFactorStateKey = "hnmo:ext-2fa";
 
+    /// <summary>Persistent component state key preserving non-secret Google Sign-In UI availability across interactive rerenders.</summary>
+    public const string GoogleAvailableStateKey = "hnmo:google-avail";
+
     private readonly PasswordInput _passwordInput = new();
     private readonly TwoFactorInput _twoFactorInput = new();
 
@@ -131,7 +134,11 @@ public partial class Login : IAsyncDisposable
         await base.OnInitializedAsync().ConfigureAwait(true);
 
         var currentHttp = this.HttpContextAccessor.HttpContext;
-        if (this.ApplicationState is { } appState
+        var appState = this.ApplicationState;
+        var persistedCanUseGoogle = false;
+        var hasPersistedGoogleAvail = appState is not null
+            && appState.TryTakeFromJson<bool>(GoogleAvailableStateKey, out persistedCanUseGoogle);
+        if (appState is not null
             && appState.TryTakeFromJson<string>(ExternalTwoFactorStateKey, out var handoffId)
             && !string.IsNullOrEmpty(handoffId)
             && this.GoogleStateStore?.TryTakeLoginCircuitHandoff(handoffId, out var restored) == true
@@ -146,23 +153,32 @@ public partial class Login : IAsyncDisposable
         {
             this._isFromAfar = !Services.HostComputerRequest.IsFromHostComputer(currentHttp);
             this._trustedBrowserCookie = currentHttp?.Request.Cookies[TrustedBrowserService.CookieName];
-            this._canUseGoogle = this.GoogleAuth?.IsAvailableForRequest(currentHttp) == true;
             this._externalTwoFactorCookie = currentHttp?.Request.Cookies[AdminAuthenticationDefaults.PendingExternalTwoFactorCookieName];
+            this._canUseGoogle = currentHttp is null && hasPersistedGoogleAvail
+                ? persistedCanUseGoogle
+                : this.GoogleAuth?.IsAvailableForRequest(currentHttp) == true;
         }
 
-        if (this.ApplicationState is { } registerState
-            && currentHttp is not null
-            && this.GoogleStateStore is { } stateStore)
+        if (appState is not null && currentHttp is not null)
         {
-            this._persistingSubscription = registerState.RegisterOnPersisting(() =>
+            var stateStore = this.GoogleStateStore;
+            this._persistingSubscription = appState.RegisterOnPersisting(() =>
             {
-                // Persist only an opaque single-use handoff ID; never serialize cookie secrets into PersistentComponentState.
-                var id = stateStore.CreateLoginCircuitHandoff(
+                // Only allocate a server-side handoff when sensitive cookies exist; never persist cookie secrets client-side.
+                var id = stateStore?.TryCreateLoginCircuitHandoff(
                     this._externalTwoFactorCookie,
                     this._isFromAfar,
                     this._trustedBrowserCookie,
                     this._canUseGoogle);
-                registerState.PersistAsJson(ExternalTwoFactorStateKey, id);
+                if (!string.IsNullOrEmpty(id))
+                {
+                    appState.PersistAsJson(ExternalTwoFactorStateKey, id);
+                }
+                else
+                {
+                    appState.PersistAsJson(GoogleAvailableStateKey, this._canUseGoogle);
+                }
+
                 return Task.CompletedTask;
             });
         }
