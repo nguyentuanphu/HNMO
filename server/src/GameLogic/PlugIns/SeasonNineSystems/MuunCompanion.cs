@@ -836,18 +836,21 @@ public sealed partial class MuunCompanion
         }
 
         return map.GetAttackablesInRange(owner.Position, AttackSkillRange)
-            .Where(candidate => CanAttackSkillTarget(owner, optionType, candidate))
-            .OrderBy(candidate => candidate is Player or NPC.Monster { SummonedBy: not null } ? 1 : 0)
-            .ThenBy(candidate => candidate.Position.EuclideanDistanceTo(owner.Position))
+            .Where(candidate => candidate is NPC.Monster { SummonedBy: null }
+                && CanAttackSkillTarget(owner, optionType, candidate))
+            .OrderBy(candidate => candidate.Position.EuclideanDistanceTo(owner.Position))
             .FirstOrDefault();
     }
 
     private static bool CanAttackSkillTarget(Player owner, int optionType, IAttackable? candidate)
     {
         if (candidate is null
+            || candidate.Id == 0
             || !candidate.IsActive()
             || ReferenceEquals(candidate, owner)
-            || !ReferenceEquals(candidate.CurrentMap, owner.CurrentMap)
+            || owner.CurrentMap is not { } ownerMap
+            || !ReferenceEquals(candidate.CurrentMap, ownerMap)
+            || !ReferenceEquals(ownerMap.GetObject(candidate.Id), candidate)
             || candidate.IsAtSafezone()
             || !candidate.IsInRange(owner.Position, AttackSkillRange)
             || candidate is NPC.SoccerBall
@@ -858,12 +861,14 @@ public sealed partial class MuunCompanion
 
         if (candidate is Player targetPlayer)
         {
-            return CanAttackPvpPlayer(owner, optionType, targetPlayer);
+            return CanAttackPvpPlayer(owner, optionType, targetPlayer)
+                && owner.IsActivelyAttacking(targetPlayer);
         }
 
-        if (candidate is NPC.Monster { SummonedBy: { } summoner })
+        if (candidate is NPC.Monster { SummonedBy: { } summoner } summon)
         {
-            return CanAttackPvpPlayer(owner, optionType, summoner);
+            return CanAttackPvpPlayer(owner, optionType, summoner)
+                && (owner.IsActivelyAttacking(summon) || owner.IsActivelyAttacking(summoner));
         }
 
         return true;

@@ -150,6 +150,10 @@ public class NovaSkillStartPlugin : TargetedSkillPluginBase
         foreach (var target in targets)
         {
             var hitInfo = await target.AttackByAsync(player, skillEntry, false).ConfigureAwait(false);
+            if (hitInfo is not null)
+            {
+                player.RecordAttackOn(target);
+            }
             if (hitInfo is { SkillEntry.Skill: not null } && skillEntry != hitInfo.Value.SkillEntry)
             {
                 // The hit generated a different skill (e.g. ice) than the one originally casted.

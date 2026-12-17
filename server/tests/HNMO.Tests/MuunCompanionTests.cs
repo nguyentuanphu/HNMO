@@ -944,11 +944,15 @@ public class MuunCompanionTests
         now = now.AddSeconds(5);
         Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player, monster).ConfigureAwait(false), Is.False);
 
-        // After 10 000 ms, option 50 also hits a PvP player target.
+        // After 10 000 ms, option 50 does not hit an unattacked rival player, and hits once the owner is actively attacking them.
         now = now.AddSeconds(5);
         var rivalHpBefore = rival.Attributes![Stats.CurrentHealth];
+        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player, rival).ConfigureAwait(false), Is.False);
+        Assert.That(rival.Attributes[Stats.CurrentHealth], Is.EqualTo(rivalHpBefore));
+
+        player.RecordAttackOn(rival);
         Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player, rival).ConfigureAwait(false), Is.True);
-        Assert.That(rival.Attributes[Stats.CurrentHealth], Is.LessThan(rivalHpBefore), "option 50 allows PvP targets");
+        Assert.That(rival.Attributes[Stats.CurrentHealth], Is.LessThan(rivalHpBefore), "option 50 hits PvP rival only while owner is attacking them");
     }
 
     /// <summary>
@@ -1029,18 +1033,20 @@ public class MuunCompanionTests
         rival.IsAlive = false;
         Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player, enemySummon).ConfigureAwait(false), Is.False, "dead summoner protects summon");
 
-        // Alive enemy summoner outside safezone allows option 50 against enemy summon.
+        // Alive enemy summoner outside safezone still requires owner to attack the summon/rival before option 50 hits it.
         rival.IsAlive = true;
         var enemySummonHpBefore = enemySummon.Health;
+        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player, enemySummon).ConfigureAwait(false), Is.False, "unattacked hostile summon must not be hit");
+        player.RecordAttackOn(enemySummon);
         Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player, enemySummon).ConfigureAwait(false), Is.True);
-        Assert.That(enemySummon.Health, Is.LessThan(enemySummonHpBefore), "option 50 may hit hostile enemy summon in combat zone");
+        Assert.That(enemySummon.Health, Is.LessThan(enemySummonHpBefore), "option 50 may hit hostile enemy summon once owner attacks it");
 
-        // Remove enemy summon and verify option 50 fallback scan reaches nearby rival player after cooldown.
+        // Remove enemy summon and verify option 50 fallback scan ignores unattacked rival player after cooldown.
         await map.RemoveAsync(enemySummon).ConfigureAwait(false);
         now = now.AddSeconds(11);
         var rivalHpBefore = rival.Attributes![Stats.CurrentHealth];
-        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player).ConfigureAwait(false), Is.True, "option 50 fallback scan should reach hostile PvP player");
-        Assert.That(rival.Attributes[Stats.CurrentHealth], Is.LessThan(rivalHpBefore));
+        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player).ConfigureAwait(false), Is.False, "option 50 fallback scan must not hit unattacked rival player");
+        Assert.That(rival.Attributes[Stats.CurrentHealth], Is.EqualTo(rivalHpBefore));
         Assert.That(ownSummon.Health, Is.EqualTo(100_000));
         Assert.That(partySummon.Health, Is.EqualTo(100_000));
     }
@@ -1081,6 +1087,75 @@ public class MuunCompanionTests
         Assert.That(ownSummon.Health, Is.EqualTo(100_000));
         Assert.That(partySummon.Health, Is.EqualTo(100_000));
         Assert.That(enemySummon.Health, Is.EqualTo(100_000));
+    }
+
+    /// <summary>
+    /// Option 50 automatically targets wild monsters only; a rival player (or their summon) is hit only while the owner
+    /// is already attacking that target.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AttackSkillOption50AttacksMonstersOnlyUntilOwnerAttacksPlayerAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync().ConfigureAwait(false);
+        await player.GameContext.AddPlayerAsync(player).ConfigureAwait(false);
+        var now = Evening;
+        plugIn.Muuns.UtcNow = () => now;
+        PrepareCombatAttacker(player, level: 100);
+
+        var lycan = await AddAsync(player, 243, FirstBagSlot, level: 1).ConfigureAwait(false);
+        await plugIn.Muuns.EquipAsync(player, lycan.ItemSlot).ConfigureAwait(false);
+
+        var monster = await SpawnMonsterAsync(player).ConfigureAwait(false);
+        var rival = await CreateCombatTargetPlayerAsync(player.GameContext, level: 100, name: "Bystander").ConfigureAwait(false);
+        await player.GameContext.AddPlayerAsync(rival).ConfigureAwait(false);
+        await using var enemySummon = await SpawnMonsterAsync(player, new SummonedMonsterIntelligence(rival)).ConfigureAwait(false);
+
+        // Fallback scan attacks wild monsters and leaves unattacked player + summon alone.
+        var monsterHpBefore = monster.Health;
+        var rivalHpBefore = rival.Attributes![Stats.CurrentHealth];
+        var summonHpBefore = enemySummon.Health;
+        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player).ConfigureAwait(false), Is.True);
+        Assert.That(monster.Health, Is.LessThan(monsterHpBefore));
+        Assert.That(rival.Attributes[Stats.CurrentHealth], Is.EqualTo(rivalHpBefore));
+        Assert.That(enemySummon.Health, Is.EqualTo(summonHpBefore));
+
+        // Once no wild monster remains, neither fallback scan nor direct call hits an unattacked player or summon.
+        await player.CurrentMap!.RemoveAsync(monster).ConfigureAwait(false);
+        now = now.AddSeconds(11);
+        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player).ConfigureAwait(false), Is.False, "option 50 fallback must ignore unattacked rival players and summons");
+        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player, rival).ConfigureAwait(false), Is.False, "option 50 must not hit rival before owner attacks them");
+        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player, enemySummon).ConfigureAwait(false), Is.False, "option 50 must not hit rival summon before owner attacks it");
+        Assert.That(rival.Attributes[Stats.CurrentHealth], Is.EqualTo(rivalHpBefore));
+        Assert.That(enemySummon.Health, Is.EqualTo(summonHpBefore));
+
+        // Once owner attacks the rival (e.g. via melee HitAction), option 50 assists against that rival.
+        await rival.AddObserverAsync(player).ConfigureAwait(false);
+        var hitAction = new HNMO.GameLogic.PlayerActions.HitAction();
+        await hitAction.HitAsync(player, rival, attackAnimation: 0, lookingDirection: Direction.East).ConfigureAwait(false);
+        var rivalHpAfterOwnerHit = rival.Attributes[Stats.CurrentHealth];
+        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player).ConfigureAwait(false), Is.True, "option 50 hits rival while owner is attacking rival");
+        Assert.That(rival.Attributes[Stats.CurrentHealth], Is.LessThan(rivalHpAfterOwnerHit));
+
+        // Once owner switches to attacking a monster, option 50 stops hitting the rival.
+        var secondMonster = await SpawnMonsterAsync(player).ConfigureAwait(false);
+        await secondMonster.AddObserverAsync(player).ConfigureAwait(false);
+        await hitAction.HitAsync(player, secondMonster, attackAnimation: 0, lookingDirection: Direction.East).ConfigureAwait(false);
+        now = now.AddSeconds(11);
+        var rivalHpStable = rival.Attributes[Stats.CurrentHealth];
+        var secondMonsterHpBefore = secondMonster.Health;
+        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player, rival).ConfigureAwait(false), Is.False, "switching attack to monster stops option 50 from targeting rival");
+        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player).ConfigureAwait(false), Is.True);
+        Assert.That(secondMonster.Health, Is.LessThan(secondMonsterHpBefore));
+        Assert.That(rival.Attributes[Stats.CurrentHealth], Is.EqualTo(rivalHpStable));
+
+        // Even without another target, once the owner's active attack window expires, option 50 stops targeting the rival.
+        await hitAction.HitAsync(player, rival, attackAnimation: 0, lookingDirection: Direction.East).ConfigureAwait(false);
+        player.SetLastAttackAgeForTests(TimeSpan.FromSeconds(20));
+        now = now.AddSeconds(11);
+        rivalHpStable = rival.Attributes[Stats.CurrentHealth];
+        Assert.That(await plugIn.Muuns.TryPerformAttackSkillAsync(player, rival).ConfigureAwait(false), Is.False, "expired owner attack stops option 50 from targeting rival");
+        Assert.That(rival.Attributes[Stats.CurrentHealth], Is.EqualTo(rivalHpStable));
     }
 
     private static async Task WithCleanTagsAsync(Func<Task> test)

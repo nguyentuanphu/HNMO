@@ -79,12 +79,22 @@ public class ChainLightningSkillPlugIn : IAreaSkillPlugIn
 
             // first attack 70 %
             var hit2Info = await secondTarget.AttackByAsync(attacker, skillEntry, false, 0.7).ConfigureAwait(false);
+            if (hit2Info is not null && attacker is Player secondAttacker)
+            {
+                secondAttacker.RecordAttackOn(secondTarget);
+            }
+
             await secondTarget.TryApplyElementalEffectsAsync(attacker, skillEntry, hit2Info).ConfigureAwait(false);
 
             await Task.Delay(300).ConfigureAwait(false);
 
             // second attack 50%
             var hit3Info = await thirdTarget.AttackByAsync(attacker, skillEntry, false, 0.5).ConfigureAwait(false);
+            if (hit3Info is not null && attacker is Player thirdAttacker)
+            {
+                thirdAttacker.RecordAttackOn(thirdTarget);
+            }
+
             await thirdTarget.TryApplyElementalEffectsAsync(attacker, skillEntry, hit3Info).ConfigureAwait(false);
         });
     }

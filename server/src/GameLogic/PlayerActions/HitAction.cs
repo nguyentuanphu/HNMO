@@ -44,6 +44,10 @@ public class HitAction
 
         player.Rotation = lookingDirection;
         var hitInfo = await target.AttackByAsync(player, null, false).ConfigureAwait(false);
+        if (hitInfo is not null)
+        {
+            player.RecordAttackOn(target);
+        }
         if (hitInfo is { SkillEntry.Skill: not null } hit)
         {
             var success = await target.TryApplyElementalEffectsAsync(player, hit.SkillEntry, hit).ConfigureAwait(false);
