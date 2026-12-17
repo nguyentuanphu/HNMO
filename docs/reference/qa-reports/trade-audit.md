@@ -1,8 +1,8 @@
 # PR #509 trade e2e failure: audit (run 47077418867, job 144152174788, shard 10)
 
 Evidence: artifact `web-e2e-report-10` (server.log, web.log, error-context x2, retry trace.zip) and the job log. Copies are in
-`C:\Users\nguye\AppData\Local\Temp\claude\5533083a9bf48040\b1315bef-9c1d-4014-b4e2-523969908afa\scratchpad\trade509\`.
-The timing script is `D:\WorkSpace\HNMO-c508\client\web\tests-local\trade_timing.py`.
+local QA scratchpad (`scratchpad/trade509/`).
+The timing script is `client/web/tests-local/trade_timing.py` (local #508 checkout).
 
 ## What is ruled out (both attempts)
 - **PROXY bug (abed99163):** ruled out. server.log (09:39:43 to 10:09:34) has no exception, no `InvalidPacketHeader`/`50 52 4F`, and no disconnect lines. The retry snapshot shows no "server closed the connection".

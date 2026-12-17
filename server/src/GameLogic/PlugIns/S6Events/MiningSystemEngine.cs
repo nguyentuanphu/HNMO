@@ -22,7 +22,7 @@ public enum MiningTwinkleType : short
 
 /// <summary>
 /// Pure calculation engine for Pandora Pick (0-41) twinkle mining, stage 1..5 jewel payouts,
-/// Pandora Stage 5 jackpots, and Jewel of Bless / bundle repairs (<c>IGC_MiningSystem.xml</c>).
+/// Pandora Stage 5 jackpots, and Jewel of Bless / bundle repairs (Season 6 mining rules).
 /// </summary>
 public static class MiningSystemEngine
 {

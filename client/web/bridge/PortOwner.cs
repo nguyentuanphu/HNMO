@@ -11,7 +11,7 @@ using System.Globalization;
 /// </summary>
 internal static class PortOwner
 {
-    /// <summary>Describes the program listening on a TCP port, e.g. <c>HNMO.Startup (PID 1234, D:\Old\server\HNMO.Startup.exe)</c>.</summary>
+    /// <summary>Describes the program listening on a TCP port, e.g. <c>HNMO.Startup (PID 1234, &lt;install-dir&gt;/server/HNMO.Startup.exe)</c>.</summary>
     /// <param name="port">The port.</param>
     /// <returns>The description; <c>null</c> when it can't be found out.</returns>
     public static string? Describe(int port)

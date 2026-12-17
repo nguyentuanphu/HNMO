@@ -14,9 +14,9 @@ using HNMO.Persistence.Initialization.Properties;
 using HNMO.Persistence.Initialization.Skills;
 
 /// <summary>
-/// The class nodes of ranks 6 to 9 of the Season 6 and Season 9 server suites' master trees (<c>IGC_MasterSkillTree.dat/.xml</c>)
+/// The class nodes of ranks 6 to 9 of the Season 6 and Season 9 master skill tree definitions
 /// which aren't active skills: strengtheners, proficiencies, masteries and passives. Values, ranks, maximum levels and parents
-/// are the suites' (<c>IGC_SkillList.xml</c> STID with <c>MasterSkillPoint.lua</c>); what each node does is taken from the
+/// follow the Season skill table STID and master skill point curves; what each node does is taken from the
 /// Season 9 client's master skill tooltips (<c>docs/audit/data/client-s9/master_tooltips.csv</c>).
 /// </summary>
 internal partial class SkillsInitializer

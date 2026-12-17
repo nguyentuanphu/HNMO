@@ -1,6 +1,6 @@
 # HNMO reference
 
-Facts checked in the client data and the server, kept so they are not read again. The owner approved putting this in the repo on 4 Dec 2026. The working copy is `D:\WorkSpace\hnmo-reference` on the owner's PC.
+Facts checked in the client data and the server, kept so they are not read again. The owner approved putting this in the repo on 4 Dec 2026. The original reference copy was maintained on a local workstation outside the repository.
 
 | Path | What |
 |---|---|

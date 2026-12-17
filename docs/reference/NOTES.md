@@ -106,7 +106,7 @@ For Season 9 and Arena, each one moves into an `s9/` or `arena/` subfolder.
 - The C++ item loader is fatal on weaponKind claw, sceptre and stick, on slot pentagram, and on defense above 255.
 - 289 S9 items point to `Data/s9/Item/*.bmd`, which are only in the pack.
 
-## Desktop C++ client tests (Windows build tree `D:\WorkSpace\HNMO-win`, preset windows-x64)
+## Desktop C++ client tests (Windows `<build-dir>`, preset `windows-x64`)
 
 - `ctest -R "\[data\]"` runs about 734 data tests.
 - `MU_TOOLTIP_SNAPSHOT_UPDATE=1` re-records `item_tooltip_snapshot.txt`.
@@ -120,12 +120,12 @@ For Season 9 and Arena, each one moves into an `s9/` or `arena/` subfolder.
 
 **Item sizes:** `tables/item-sizes-hnmo.csv` (S6.3 realm, 856 items) and `tables/item-sizes-hnmo_s9.csv` (S9 realm, 1119 items).
 - Columns: group, number, width, height, storable, tradable, durability, English name.
-- Exported read-only from the QA package databases (`D:\WorkSpace\qa-i129-pkg`, PostgreSQL 55442; that package is an older server build). Re-export after big item changes.
+- Exported read-only from the local QA package databases (`<qa-package>`, PostgreSQL 55442; that package is an older server build). Re-export after big item changes.
 - Example: Devil's Invitation (14,19) is 1x1. Its model is drawn taller than a cell in every theme; the s9 theme now fits models into their cells (`5d878662e`).
 
 **Season 9 data in the repo:**
 - `client/src/bin/Data_S9` holds 8,563 delta files (455 MB). `Data_S9.same-as-Data.txt` lists the 10,384 files identical to Data.
-- The source is `D:\MuOnline\HNMO\HNMO x9 Full Client\Season 9\Data`.
+- The source is the local Season 9 client `Data/` pack.
 - In the shared asset folders, only these differ from S6.3: `Player/player.bmd`, `Player/skin_warrior_01`, `Item/strengscroll.bmd`, 28 sounds and 6 music files. Everything else there is identical or new S9-only.
 
 **S9 maps:**
@@ -141,7 +141,7 @@ For Season 9 and Arena, each one moves into an `s9/` or `arena/` subfolder.
 
 **S9 effect markers:** plain 50×50×50 cubes. Per-map type lists are in `client/web/src/world.ts` `HIDDEN_OBJECTS` and `client/web/src/game/markerEffects.ts`.
 
-**QA package (`qa-i129-pkg`):**
+**Local QA package (`<qa-package>`):**
 - Ports: S6.3 connect 44416, game 47901–47906; S9 connect 44516, game 48001–48006; web 18081, admin 18095, database 55442.
 - Accounts: testgm/testgm with S9 characters testgmDk/Dw/Elf/Dl/Mg (level 400; the DK is on a mount). test5/test5 has S6 characters.
 - Its old web client stays on "Checking…" for the S9 column. Use a newer bridge with `HNMO_SETTINGS_FILE=<copy of its hnmo-settings.json>`, `HNMO_BRIDGE_PORT_OFFSET=0`, and the args `--Launcher:Enabled false --urls http://127.0.0.1:<port> --HNMO:WebRoot ../public --HNMO:DataPath ../../src/bin/Data --HNMO:VendorPath ../node_modules`.
@@ -154,11 +154,11 @@ For Season 9 and Arena, each one moves into an `s9/` or `arena/` subfolder.
 - Master tree:
   - The suites' GrM "Nova Cast Strengthener" (495) is Earth Prison.
   - Spirit Lord (539) is a passive.
-  - The full difference list is `D:\WorkSpace\qa-i135\master-tree-diff.md`.
+  - The full difference list is `docs/reference/qa-reports/master-tree-diff.md`.
 
 **Desktop build on this PC:**
-- If the vcpkg registry cache `C:\Users\nguye\AppData\Local\vcpkg\registries\git\.git\config` gets zeroed, rename the folder; it was renamed to `git.corrupt-20261204` and re-cloned.
-- The build needs `C:\Program Files (x86)\Microsoft Visual Studio\Installer` on PATH (for vswhere).
+- If the local vcpkg registry cache (`%LOCALAPPDATA%/vcpkg/registries/git/.git/config`) gets zeroed, rename the folder; it was renamed to `git.corrupt-20261204` and re-cloned.
+- The build needs `<VS_INSTALL_DIR>/Microsoft Visual Studio/Installer` on `PATH` (for `vswhere`).
 - Script: scratchpad `build-509e2e.cmd`.
 - `deferred_tcp_pipe` and `login_wire` fail sometimes under `ctest -j`; rerun them alone.
 
