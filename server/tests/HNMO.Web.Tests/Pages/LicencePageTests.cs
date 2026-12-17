@@ -469,4 +469,45 @@ public sealed class LicencePageTests
         page.WaitForAssertion(() => Assert.That(page.FindAll("#licence-addons [data-package='addon-bots']"), Has.Count.EqualTo(1)));
         Assert.That(page.FindAll("#licence-addons [data-package='addon-mixed']"), Is.Empty);
     }
+
+    /// <summary>Missing <c>features[]</c> on <c>addon: "feature"</c> and opaque legacy signed <c>featurePolicy</c> envelopes fail closed.</summary>
+    [Test]
+    public void MissingFeaturesArrayAndSignedEnvelopeFailClosed()
+    {
+        static HubLicencePackage MakeFeatureAddon(string id) =>
+            new(
+                id,
+                "addon",
+                id,
+                id,
+                "Feature add-on",
+                "Gói tính năng",
+                0,
+                0,
+                ["s6"],
+                "once",
+                null,
+                new Dictionary<string, long>(StringComparer.Ordinal) { ["vnd"] = 500_000 },
+                false,
+                1,
+                "feature");
+
+        var missingFeaturesPkg = MakeFeatureAddon("addon-missing-features");
+        var withFeaturesPkg = MakeFeatureAddon("addon-with-features");
+
+        var missingFeaturesSnap = HubFeaturePolicyAdapter.Read(
+            """{"enforceFeatureGates":true,"packages":[{"id":"addon-missing-features","kind":"addon","addon":"feature"}]}""");
+        Assert.That(missingFeaturesSnap.ShouldShowAddon(missingFeaturesPkg), Is.False, "addon:'feature' without features[] must fail closed");
+
+        var legacySignedEnvelopeSnap = HubFeaturePolicyAdapter.Read(
+            """{"featurePolicy":{"payload":"eyJlbmZvcmNlRmVhdHVyZUdhdGVzIjp0cnVlfQ==","signature":"sig"},"packages":[{"id":"addon-missing-features","kind":"addon","addon":"feature"},{"id":"addon-with-features","kind":"addon","addon":"feature","features":["scale-bots"]}]}""");
+        Assert.That(legacySignedEnvelopeSnap.EnforceFeatureGates, Is.False);
+        Assert.That(legacySignedEnvelopeSnap.ShouldShowAddon(missingFeaturesPkg), Is.False);
+        Assert.That(legacySignedEnvelopeSnap.ShouldShowAddon(withFeaturesPkg), Is.False);
+
+        var nonObjectPolicySnap = HubFeaturePolicyAdapter.Read(
+            """{"enforceFeatureGates":true,"featurePolicy":"legacy-invalid","packages":[{"id":"addon-with-features","kind":"addon","addon":"feature","features":["scale-bots"]}]}""");
+        Assert.That(nonObjectPolicySnap.EnforceFeatureGates, Is.False, "non-object featurePolicy must not fall back to top-level enforceFeatureGates");
+        Assert.That(nonObjectPolicySnap.ShouldShowAddon(withFeaturesPkg), Is.False);
+    }
 }

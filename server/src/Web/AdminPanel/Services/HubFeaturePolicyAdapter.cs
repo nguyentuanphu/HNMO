@@ -52,19 +52,31 @@ internal static class HubFeaturePolicyAdapter
                 if (JsonNode.Parse(packagesJson) is JsonObject root)
                 {
                     // Future verified DeveloperHub.FeaturePolicy plugs in here.
-                    var policyRoot = root["featurePolicy"] as JsonObject ?? root;
-                    if (policyRoot["enforceFeatureGates"] is JsonValue enforcedVal && enforcedVal.TryGetValue<bool>(out var enforced))
+                    if (root.TryGetPropertyValue("featurePolicy", out var fpNode) && fpNode is not null)
                     {
-                        enforceGates = enforced;
-                    }
-                    else if (root["enforceFeatureGates"] is JsonValue rootEnforcedVal && rootEnforcedVal.TryGetValue<bool>(out var rootEnforced))
-                    {
-                        enforceGates = rootEnforced;
-                    }
+                        if (fpNode is JsonObject policyObj)
+                        {
+                            if (policyObj["enforceFeatureGates"] is JsonValue enforcedVal && enforcedVal.TryGetValue<bool>(out var enforced))
+                            {
+                                enforceGates = enforced;
+                            }
 
-                    ReadStringArray(policyRoot["globalDisable"] ?? root["globalDisable"], globalDisable);
-                    ReadStringArray(policyRoot["disabledFeatures"], hubDisabled);
-                    ReadStringArray(policyRoot["enabledFeatures"], hubEnabled);
+                            ReadStringArray(policyObj["globalDisable"], globalDisable);
+                            ReadStringArray(policyObj["disabledFeatures"], hubDisabled);
+                            ReadStringArray(policyObj["enabledFeatures"], hubEnabled);
+                        }
+                    }
+                    else
+                    {
+                        if (root["enforceFeatureGates"] is JsonValue rootEnforcedVal && rootEnforcedVal.TryGetValue<bool>(out var rootEnforced))
+                        {
+                            enforceGates = rootEnforced;
+                        }
+
+                        ReadStringArray(root["globalDisable"], globalDisable);
+                        ReadStringArray(root["disabledFeatures"], hubDisabled);
+                        ReadStringArray(root["enabledFeatures"], hubEnabled);
+                    }
 
                     if (root["packages"] is JsonArray arr)
                     {
