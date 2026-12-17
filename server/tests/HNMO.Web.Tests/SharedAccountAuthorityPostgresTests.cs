@@ -575,13 +575,14 @@ public sealed class SharedAccountAuthorityPostgresTests
     }
 
     /// <summary>
-    /// Owner decision 7799489840 (Fail Closed): when the shared account is missing in the shared DB
+    /// Change #506 (7815347054 item 3, Fail Closed): when the shared account is missing in the shared DB
     /// (whether absent everywhere or stale in the realm DB), BOTH password login AND ticket login on a
-    /// secondary realm must refuse with <see cref="LoginResult.ConnectionError"/> ("server busy, try again later").
+    /// secondary realm must refuse with <see cref="LoginResult.InvalidPassword"/> ("account or password is incorrect"),
+    /// never falling back to a stale realm row and without raising a shared DB connection outage.
     /// </summary>
     /// <returns>The test task.</returns>
     [Test]
-    public async Task OwnerFailClosed_MissingSharedAccount_RefusesPasswordAndTicketLoginsWithConnectionErrorAsync()
+    public async Task OwnerFailClosed_MissingSharedAccount_RefusesPasswordAndTicketLoginsWithInvalidPasswordAsync()
     {
         var env = await this.CreateTwoDatabaseEnvAsync("missing").ConfigureAwait(false);
         using var scope = ConnectionConfigurator.UseTemporarily(new SingleDatabaseSettingProvider(env.S9Conn));
@@ -598,23 +599,23 @@ public sealed class SharedAccountAuthorityPostgresTests
         var (ghostTicket, _) = ticketStore.Issue("ghost_s9");
         var (absentTicket, _) = ticketStore.Issue("no_such_user");
 
-        // 1. Password login with missing shared account (both stale local copy and completely absent): ConnectionError.
+        // 1. Password login with missing shared account (both stale local copy and completely absent): InvalidPassword.
         var (stalePwOk, _, stalePwRes) = await this.AttemptPasswordLoginAsync(env.S9Provider, env.S9Config, loginServer, "ghost_s9", "GhostPw1!").ConfigureAwait(false);
         Assert.That(stalePwOk, Is.False);
-        Assert.That(stalePwRes, Is.EqualTo(LoginResult.ConnectionError), "Password login with missing shared account must return ConnectionError.");
+        Assert.That(stalePwRes, Is.EqualTo(LoginResult.InvalidPassword), "Password login with missing shared account must return InvalidPassword.");
 
         var (absentPwOk, _, absentPwRes) = await this.AttemptPasswordLoginAsync(env.S9Provider, env.S9Config, loginServer, "no_such_user", "AnyPw1!").ConfigureAwait(false);
         Assert.That(absentPwOk, Is.False);
-        Assert.That(absentPwRes, Is.EqualTo(LoginResult.ConnectionError), "Password login for absent shared account must return ConnectionError.");
+        Assert.That(absentPwRes, Is.EqualTo(LoginResult.InvalidPassword), "Password login for absent shared account must return InvalidPassword.");
 
-        // 2. Ticket login with missing shared account (both stale local copy and completely absent): ConnectionError.
+        // 2. Ticket login with missing shared account (both stale local copy and completely absent): InvalidPassword.
         var (staleTicketOk, _, staleTicketRes) = await this.AttemptTicketLoginAsync(env.S9Provider, env.S9Config, loginServer, "ghost_s9", ghostTicket, ticketStore).ConfigureAwait(false);
         Assert.That(staleTicketOk, Is.False);
-        Assert.That(staleTicketRes, Is.EqualTo(LoginResult.ConnectionError), "Ticket login with missing shared account must return ConnectionError.");
+        Assert.That(staleTicketRes, Is.EqualTo(LoginResult.InvalidPassword), "Ticket login with missing shared account must return InvalidPassword.");
 
         var (absentTicketOk, _, absentTicketRes) = await this.AttemptTicketLoginAsync(env.S9Provider, env.S9Config, loginServer, "no_such_user", absentTicket, ticketStore).ConfigureAwait(false);
         Assert.That(absentTicketOk, Is.False);
-        Assert.That(absentTicketRes, Is.EqualTo(LoginResult.ConnectionError), "Ticket login for absent shared account must return ConnectionError.");
+        Assert.That(absentTicketRes, Is.EqualTo(LoginResult.InvalidPassword), "Ticket login for absent shared account must return InvalidPassword.");
         Assert.That(SharedAccountHealth.CurrentOutage, Is.Null, "Healthy shared DB missing-account lookup must not report a DB connection outage.");
     }
 

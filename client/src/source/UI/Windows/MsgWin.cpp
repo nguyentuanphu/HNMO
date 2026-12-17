@@ -323,7 +323,7 @@ void CMsgWin::PopUp(int nMsgCode, wchar_t* pszMsg)
         lpszMsg = I18N::Game::YourAccountIsInvalid;
         break;
     case RECEIVE_LOG_IN_FAIL_PASSWORD:
-        lpszMsg = I18N::Game::PasswordIsIncorrect;
+        lpszMsg = I18N::Game::LoginInvalidAccountOrPassword;
         break;
     case RECEIVE_LOG_IN_FAIL_ID_CONNECTED:
         lpszMsg = I18N::Game::YourAccountIsAlreadyConnected;

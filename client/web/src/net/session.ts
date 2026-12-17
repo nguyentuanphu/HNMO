@@ -65,6 +65,7 @@ export interface CharacterInformation extends PacketValues {
   MapId: number;
 }
 
+export const LOGIN_INVALID_PASSWORD = 0;
 export const LOGIN_CONNECTION_ERROR = 7;
 export const LOGIN_NO_CHARGE_INFO = 9;
 export const LOGIN_SUBSCRIPTION_OVER = 10;
@@ -84,7 +85,7 @@ export class LoginRefusedError extends Error {
 }
 
 const LOGIN_RESULTS: Record<number, string> = {
-  0: 'Wrong password.',
+  0: 'Account or password is incorrect.',
   1: 'OK',
   2: 'That account doesn\'t exist.',
   3: 'This account is already logged in.',
@@ -96,6 +97,11 @@ const LOGIN_RESULTS: Record<number, string> = {
 
 export function loginResultMessage(code: number): string {
   const vi = currentLanguage() === 'vi';
+  if (code === LOGIN_INVALID_PASSWORD) {
+    return vi
+      ? 'Sai tài khoản hoặc mật khẩu.'
+      : 'Account or password is incorrect.';
+  }
   if (code === LOGIN_CONNECTION_ERROR) {
     return vi
       ? 'Máy chủ đang bận. Vui lòng thử lại sau.'
