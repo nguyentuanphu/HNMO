@@ -227,15 +227,8 @@ public partial class NavMenu : IDisposable
         this.IsNetworkAnalyzerAvailable = this.ServiceProvider.GetService(typeof(IPacketCaptureService)) is not null;
         this.Season = AdminPanelSeason.Of(this.ServiceProvider);
         await this.LoadAllowedPoliciesAsync().ConfigureAwait(true);
-        if (this.ServiceProvider.GetService<IPersistenceContextProvider>() is { } persistence)
-        {
-            var settings = await HNMO.Web.AdminPanel.API.PlugInSettings.ReadActiveAsync<HNMO.GameLogic.PlugIns.GameNameConfiguration>(persistence, typeof(HNMO.GameLogic.PlugIns.GameNamePlugIn), default).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(settings?.Name))
-            {
-                this._gameName = settings.Name.Trim();
-                this._brandInitial = this._gameName[0].ToString().ToUpperInvariant();
-            }
-        }
+        this._gameName = await AdminHostBranding.ResolveHostNameAsync(this.ServiceProvider).ConfigureAwait(false);
+        this._brandInitial = this._gameName[0].ToString().ToUpperInvariant();
 
         await base.OnInitializedAsync().ConfigureAwait(false);
         this.SetupService.DatabaseInitialized += this.OnDatabaseInitializedAsync;

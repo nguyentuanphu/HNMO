@@ -2,7 +2,7 @@
 @using HNMO.Web.AdminPanel.Services
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
-<PageTitle>@ServerControlText.Title</PageTitle>
+<AdminPageTitle>@ServerControlText.Title</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@ServerControlText.Title" />
 <h1>@ServerControlText.Title</h1>
 <PageHelp Text="@ServerControlText.Help" />

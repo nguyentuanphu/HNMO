@@ -7,7 +7,7 @@
 @using HNMO.Web.ItemEditor
 @using Microsoft.AspNetCore.Components.QuickGrid
 
-<PageTitle>HNMO: @Resources.ShopEditorTitle</PageTitle>
+<AdminPageTitle>@Resources.ShopEditorTitle</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.ShopEditorTitle" />
 <NavigationLock OnBeforeInternalNavigation="this.BeforeNavigateAsync" ConfirmExternalNavigation="@(this._draft?.Summary.HasChanges is true)" />
 <div class="mb-3">
