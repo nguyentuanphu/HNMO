@@ -1505,7 +1505,7 @@ internal static class UpdateApplier
         WriteVerifyMarker(updateFolder, marker);
         await WaitForTrayToEndAsync(plan.Root).ConfigureAwait(false);
         StartHnmo(plan.Root);
-        if (await WaitForHnmoAsync(plan.WebPort, plan.AdminPort, extraAdminPorts, extraTcpPorts).ConfigureAwait(false))
+        if (await WaitForHnmoAsync(plan.WebPort, plan.AdminPort, extraAdminPorts, extraTcpPorts, Log).ConfigureAwait(false))
         {
             var (pruned, oldBackups) = Confirm(plan);
             Log($"HNMO {plan.ToVersion} runs.{(pruned > 0 ? $" {pruned} emptied folder(s) taken away." : string.Empty)}{(oldBackups > 0 ? $" {oldBackups} older backup(s) taken away." : string.Empty)}");
@@ -1729,10 +1729,19 @@ internal static class UpdateApplier
                 if (marker.Started && !marker.FilesBack && plan is not null && HnmoUpdater.ReadVersion(root) == marker.ToVersion)
                 {
                     var (extraTcpPorts, extraAdminPorts) = ResolveExtraHostPorts(Path.Combine(root, "save"), plan.AdminPort, plan);
-                    if (IsHealthyAsync(plan.WebPort, plan.AdminPort, extraAdminPorts, extraTcpPorts).GetAwaiter().GetResult()
-                        && TryConfirm(root, folder, $"HNMO {marker.ToVersion} was found running and answering: the update is confirmed, nothing goes back."))
+                    var (healthy, warnings) = CheckHealthAsync(plan.WebPort, plan.AdminPort, extraAdminPorts, extraTcpPorts).GetAwaiter().GetResult();
+                    if (healthy)
                     {
-                        continue;
+                        var saveDir = Path.Combine(root, "save");
+                        foreach (var warning in warnings)
+                        {
+                            AppendUpdateLog(saveDir, warning);
+                        }
+
+                        if (TryConfirm(root, folder, $"HNMO {marker.ToVersion} was found running and answering: the update is confirmed, nothing goes back."))
+                        {
+                            continue;
+                        }
                     }
                 }
 
@@ -1918,16 +1927,26 @@ internal static class UpdateApplier
                 return null;
             }
 
-            var (extraTcpPorts, extraAdminPorts) = ResolveExtraHostPorts(Path.Combine(root, "save"), adminPort);
-            if (await IsHealthyAsync(webPort, adminPort, extraAdminPorts, extraTcpPorts).ConfigureAwait(false))
+            var saveDir = Path.Combine(root, "save");
+            var (extraTcpPorts, extraAdminPorts) = ResolveExtraHostPorts(saveDir, adminPort);
+            var (healthy, warnings) = await CheckHealthAsync(webPort, adminPort, extraAdminPorts, extraTcpPorts).ConfigureAwait(false);
+            if (healthy)
             {
                 using var startLock = HoldStartLock(root, TimeSpan.FromSeconds(2)); // N-a: not while a start looks
                 if (startLock is not null && FindStartedByInstaller(root) == folder)
                 {
                     WriteHeartbeat(folder, ReadVerifyMarker(folder)?.StartedUtcTicks ?? 0); // only after a healthy check (M1)
-                    if (!IsRunnerInUse(root) && TryConfirm(root, folder, $"HNMO {HnmoUpdater.ReadVersion(root)} runs and its installer stopped before it said so: this HNMO confirmed the update itself."))
+                    if (!IsRunnerInUse(root))
                     {
-                        return folder; // N-c: nothing more is written for it
+                        foreach (var warning in warnings)
+                        {
+                            AppendUpdateLog(saveDir, warning);
+                        }
+
+                        if (TryConfirm(root, folder, $"HNMO {HnmoUpdater.ReadVersion(root)} runs and its installer stopped before it said so: this HNMO confirmed the update itself."))
+                        {
+                            return folder; // N-c: nothing more is written for it
+                        }
                     }
                 }
             }
@@ -2049,7 +2068,17 @@ internal static class UpdateApplier
 
     private static Task<bool> IsHealthyAsync(int webPort, int adminPort) => IsHealthyAsync(webPort, adminPort, null, null);
 
-    internal static async Task<bool> IsHealthyAsync(int webPort, int adminPort, IReadOnlyList<int>? extraAdminPorts, IReadOnlyList<int>? requiredTcpPorts)
+    internal static async Task<bool> IsHealthyAsync(int webPort, int adminPort, IReadOnlyList<int>? extraAdminPorts, IReadOnlyList<int>? optionalTcpPorts)
+    {
+        var (healthy, _) = await CheckHealthAsync(webPort, adminPort, extraAdminPorts, optionalTcpPorts).ConfigureAwait(false);
+        return healthy;
+    }
+
+    internal static async Task<(bool Healthy, IReadOnlyList<string> Warnings)> CheckHealthAsync(
+        int webPort,
+        int adminPort,
+        IReadOnlyList<int>? extraAdminPorts,
+        IReadOnlyList<int>? optionalTcpPorts)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
         try
@@ -2058,37 +2087,53 @@ internal static class UpdateApplier
             var admin = (int)(await http.GetAsync($"http://127.0.0.1:{adminPort}/").ConfigureAwait(false)).StatusCode < 500;
             if (!game || !admin)
             {
-                return false;
+                return (false, []);
             }
-
-            if (extraAdminPorts is not null)
-            {
-                foreach (var extraAdmin in extraAdminPorts)
-                {
-                    if (extraAdmin > 0 && (int)(await http.GetAsync($"http://127.0.0.1:{extraAdmin}/").ConfigureAwait(false)).StatusCode >= 500)
-                    {
-                        return false;
-                    }
-                }
-            }
-
-            if (requiredTcpPorts is not null)
-            {
-                foreach (var tcpPort in requiredTcpPorts)
-                {
-                    if (tcpPort > 0 && !IsListening(tcpPort))
-                    {
-                        return false;
-                    }
-                }
-            }
-
-            return true;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            return false;
+            return (false, []);
         }
+
+        // Core S6.3 web + admin confirmed the update; secondary realms and optional ports emit warnings only (Must-Fix #9).
+        var warnings = new List<string>();
+        if (extraAdminPorts is not null)
+        {
+            using var extraHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+            foreach (var extraAdmin in extraAdminPorts)
+            {
+                if (extraAdmin <= 0)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var status = (int)(await extraHttp.GetAsync($"http://127.0.0.1:{extraAdmin}/").ConfigureAwait(false)).StatusCode;
+                    if (status >= 500)
+                    {
+                        warnings.Add($"Warning: secondary realm admin port {extraAdmin} returned HTTP {status}.");
+                    }
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+                {
+                    warnings.Add($"Warning: secondary realm admin port {extraAdmin} did not respond ({ex.Message}).");
+                }
+            }
+        }
+
+        if (optionalTcpPorts is not null)
+        {
+            foreach (var tcpPort in optionalTcpPorts)
+            {
+                if (tcpPort > 0 && !IsListening(tcpPort))
+                {
+                    warnings.Add($"Warning: optional realm or database TCP port {tcpPort} is not listening.");
+                }
+            }
+        }
+
+        return (true, warnings);
     }
 
     /// <summary>
@@ -3312,20 +3357,39 @@ internal static class UpdateApplier
         return false;
     }
 
-    private static Task<bool> WaitForHnmoAsync(int webPort, int adminPort, IReadOnlyList<int>? extraAdminPorts = null, IReadOnlyList<int>? requiredTcpPorts = null)
+    private static Task<bool> WaitForHnmoAsync(
+        int webPort,
+        int adminPort,
+        IReadOnlyList<int>? extraAdminPorts = null,
+        IReadOnlyList<int>? optionalTcpPorts = null,
+        Action<string>? log = null)
     {
-        return WaitForHnmoCoreAsync(webPort, adminPort, extraAdminPorts, requiredTcpPorts);
+        return WaitForHnmoCoreAsync(webPort, adminPort, extraAdminPorts, optionalTcpPorts, log);
     }
 
-    private static async Task<bool> WaitForHnmoCoreAsync(int webPort, int adminPort, IReadOnlyList<int>? extraAdminPorts, IReadOnlyList<int>? requiredTcpPorts)
+    private static async Task<bool> WaitForHnmoCoreAsync(
+        int webPort,
+        int adminPort,
+        IReadOnlyList<int>? extraAdminPorts,
+        IReadOnlyList<int>? optionalTcpPorts,
+        Action<string>? log)
     {
         var until = DateTime.UtcNow + StartTimeout;
         while (DateTime.UtcNow < until)
         {
             MarkProgress();
             await Task.Delay(StartHnmoForTests is null ? 3000 : 100).ConfigureAwait(false);
-            if (await IsHealthyAsync(webPort, adminPort, extraAdminPorts, requiredTcpPorts).ConfigureAwait(false))
+            var (healthy, warnings) = await CheckHealthAsync(webPort, adminPort, extraAdminPorts, optionalTcpPorts).ConfigureAwait(false);
+            if (healthy)
             {
+                if (log is not null)
+                {
+                    foreach (var warning in warnings)
+                    {
+                        log(warning);
+                    }
+                }
+
                 return true;
             }
         }
