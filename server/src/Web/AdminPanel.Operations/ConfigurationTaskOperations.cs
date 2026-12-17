@@ -177,7 +177,7 @@ public sealed class ConfigurationTaskOperations(IDataSource<GameConfiguration> c
         return AdminReadResult.Page(
             spawns.Skip(offset).Take(limit).Select(s => new
         {
-            id = s.GetId(), monsterNumber = s.MonsterDefinition?.Number, monster = s.MonsterDefinition?.Designation,
+            id = s.GetId(), monsterNumber = s.MonsterDefinition?.Number, monster = s.MonsterDefinition?.Designation.ToString(),
             s.X1, s.Y1, s.X2, s.Y2, s.Quantity, s.Direction, s.SpawnTrigger, s.WaveNumber,
         }),
             spawns.Length,

@@ -134,7 +134,7 @@ else
                                     <input class="form-check-input" type="checkbox" id="bots-map-@mapNumber"
                                            checked="@isChecked"
                                            @onchange="e => this.ToggleForbiddenMap(map, e.Value is true)" />
-                                    <label class="form-check-label small" for="bots-map-@mapNumber">@mapNumber — @map.Name</label>
+                                    <label class="form-check-label small" for="bots-map-@mapNumber">@mapNumber — @map.Name.ToString()</label>
                                 </div>
                             </div>
                         }

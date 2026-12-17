@@ -98,14 +98,14 @@ public sealed class AccountReadOperations(
             {
                 i.ItemSlot,
                 equipped = i.ItemSlot < InventoryConstants.EquippableSlotsCount,
-                name = i.Definition?.Name,
+                name = i.Definition?.Name.ToString(),
                 i.Level,
                 i.Durability,
                 i.HasSkill,
                 i.SocketCount,
                 options = i.ItemOptions.Take(AdminReadResult.MaximumRows).Select(o => new { o.Level, o.Index, name = o.ItemOption?.ToString() }),
             }),
-            skills = character.LearnedSkills.Take(AdminReadResult.MaximumRows).Select(s => new { name = s.Skill?.Name, s.Level }),
+            skills = character.LearnedSkills.Take(AdminReadResult.MaximumRows).Select(s => new { name = s.Skill?.Name.ToString(), s.Level }),
         });
     }
 
@@ -113,7 +113,7 @@ public sealed class AccountReadOperations(
     {
         id = character.GetId(),
         character.Name,
-        characterClass = character.CharacterClass?.Name,
+        characterClass = character.CharacterClass?.Name.ToString(),
         attributes = character.Attributes.Take(AdminReadResult.MaximumRows).Select(a => new { name = a.Definition.Designation, a.Value }),
         map = character.CurrentMap?.Number,
         character.PositionX,

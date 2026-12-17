@@ -274,10 +274,13 @@ public partial class ConfigurationSearch : IDisposable
                 foreach (var item in config.Items
                     .Where(i =>
                         (i.Name.ValueInNeutralLanguage?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
-                        || (i.Name.Value?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false))
+                        || (i.Name.ToString()?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false))
                     .Take(3))
                 {
-                    var label = item.Name.Value ?? item.Name.ValueInNeutralLanguage ?? $"{item.Group}:{item.Number}";
+                    var localizedName = item.Name.ToString();
+                    var label = !string.IsNullOrWhiteSpace(localizedName)
+                        ? localizedName
+                        : (!string.IsNullOrWhiteSpace(item.Name.ValueInNeutralLanguage) ? item.Name.ValueInNeutralLanguage : $"{item.Group}:{item.Number}");
                     this._searchResults.Add(new ConfigurationSearchEntry(
                         $"[{itemTag}] {label}",
                         string.Format(CultureInfo.CurrentCulture, Properties.Resources.ConfigurationSearchItemGroup, item.Group, item.Number) + " · /item-definitions",
