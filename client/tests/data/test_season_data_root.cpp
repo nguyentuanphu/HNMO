@@ -765,3 +765,29 @@ TEST_CASE("standalone test targets compiling SeasonData callers link pak depende
     REQUIRE(partialResult.size() == 1);
     CHECK(partialResult[0].find("broken_direct_pak_deps") != std::string::npos);
 }
+
+TEST_CASE("ResolveWorkingDirectory walks out of a macOS .app bundle to sibling Data/hnmo.pak [data][season_data]")
+{
+    TempFolder root;
+    const std::filesystem::path appResources = root.path / "HNMO.app" / "Contents" / "Resources";
+    const std::filesystem::path gameMacOs = appResources / "HNMO-game.app" / "Contents" / "MacOS";
+    const std::filesystem::path gameResources = appResources / "HNMO-game.app" / "Contents" / "Resources";
+    std::filesystem::create_directories(gameMacOs);
+    std::filesystem::create_directories(gameResources);
+    WriteFile(appResources / "Data" / "hnmo.pak");
+
+    CHECK(SeasonData::ResolveWorkingDirectory(gameMacOs) == appResources);
+    CHECK(SeasonData::ResolveWorkingDirectory(gameResources) == appResources);
+
+    TempFolder standalone;
+    const std::filesystem::path standaloneResources = standalone.path / "Main.app" / "Contents" / "Resources";
+    const std::filesystem::path standaloneMacOs = standalone.path / "Main.app" / "Contents" / "MacOS";
+    std::filesystem::create_directories(standaloneMacOs);
+    WriteFile(standaloneResources / "Data" / "hnmo.pak");
+    CHECK(SeasonData::ResolveWorkingDirectory(standaloneMacOs) == standaloneResources);
+
+    TempFolder devBuild;
+    const std::filesystem::path devMacOs = devBuild.path / "Main.app" / "Contents" / "MacOS";
+    std::filesystem::create_directories(devMacOs);
+    CHECK(SeasonData::ResolveWorkingDirectory(devMacOs) == devMacOs);
+}

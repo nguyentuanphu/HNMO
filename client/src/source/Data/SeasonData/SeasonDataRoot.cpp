@@ -621,19 +621,55 @@ std::filesystem::path ResolveWorkingDirectory(const std::filesystem::path& baseD
         dir = dir.parent_path();
     }
 
+    const auto hasPakAt = [](const std::filesystem::path& candidate) -> bool {
+        if (candidate.empty())
+        {
+            return false;
+        }
+        std::error_code ec;
+        const bool exists = std::filesystem::exists(candidate / DataFolder / L"hnmo.pak", ec);
+        return !ec && exists;
+    };
+
+    if (hasPakAt(dir))
+    {
+        return dir;
+    }
+
     if (EqualsIgnoreCase(dir.filename().wstring(), L"game") && dir.has_parent_path())
     {
         const std::filesystem::path parentDir = dir.parent_path();
-        if (parentDir != dir)
+        if (parentDir != dir && hasPakAt(parentDir))
         {
-            std::error_code ec;
-            const bool localHasPak = std::filesystem::exists(dir / DataFolder / L"hnmo.pak", ec);
-            if (!ec && !localHasPak)
+            return parentDir;
+        }
+    }
+
+    const std::wstring dirName = dir.filename().wstring();
+    if ((EqualsIgnoreCase(dirName, L"macos") || EqualsIgnoreCase(dirName, L"resources")) && dir.has_parent_path())
+    {
+        const std::filesystem::path contentsDir = dir.parent_path();
+        if (EqualsIgnoreCase(contentsDir.filename().wstring(), L"contents"))
+        {
+            if (EqualsIgnoreCase(dirName, L"macos"))
             {
-                const bool parentHasPak = std::filesystem::exists(parentDir / DataFolder / L"hnmo.pak", ec);
-                if (!ec && parentHasPak)
+                const std::filesystem::path resourcesDir = contentsDir / L"Resources";
+                if (hasPakAt(resourcesDir))
                 {
-                    return parentDir;
+                    return resourcesDir;
+                }
+            }
+
+            if (contentsDir.has_parent_path())
+            {
+                const std::filesystem::path bundleDir = contentsDir.parent_path();
+                if (bundleDir.has_parent_path())
+                {
+                    const std::filesystem::path enclosingDir = bundleDir.parent_path();
+                    if (enclosingDir != bundleDir && hasPakAt(enclosingDir))
+                    {
+                        return enclosingDir;
+                    }
                 }
             }
         }

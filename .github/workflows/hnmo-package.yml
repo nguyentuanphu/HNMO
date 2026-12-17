@@ -10,7 +10,7 @@ name: HNMO package
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['client/web/tools/hnmo/**', 'client/web/tools/package-hnmo.sh', 'client/web/bridge/GameLauncher.cs', 'server/src/ClientLauncher/**', '.github/workflows/hnmo-package.yml']
+    paths: ['client/web/tools/hnmo/**', 'client/web/tools/package-hnmo.sh', 'client/web/bridge/GameLauncher.cs', 'server/src/ClientLauncher/**', 'server/src/ClientLauncher.Core/**', 'server/src/ClientLauncher.MacOs/**', 'client/src/source/Data/SeasonData/**', '.github/workflows/hnmo-package.yml']
   push:
     branches: [main]
     paths: ['server/**', 'client/web/**', 'client/src/**', 'client/CMakeLists.txt', 'client/CMakePresets.json', 'client/cmake/**', 'client/ClientLibrary/**', '.github/workflows/hnmo-package.yml', 'VERSION']
@@ -332,6 +332,49 @@ jobs:
           path: |
             HNMO-client.zip
             HNMO-client.zip.sha256
+          retention-days: 14
+          compression-level: 0
+
+  # Standalone macOS Desktop Player & Launcher bundle (HNMO-client-macos.zip): player Metal/SDL3 Main.app +
+  # packed Data/hnmo.pak + Avalonia HNMO.ClientLauncher.MacOs app with hnmo:// deep-link registration.
+  client-macos:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install macOS build tools
+        run: |
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install cmake ninja openssl@3 curl brotli glslang spirv-cross cryptopp ccache ffmpeg
+      - name: Build macOS game client (player build)
+        run: |
+          cmake --preset macos-arm64
+          cmake --build --preset macos-arm64-release
+      - name: Build and test macOS launcher
+        run: |
+          dotnet test server/tests/HNMO.ClientLauncher.MacOs.Tests/HNMO.ClientLauncher.MacOs.Tests.csproj -c Release -p:ci=true
+          dotnet publish server/src/ClientLauncher.MacOs/HNMO.ClientLauncher.MacOs.csproj -c Release -r osx-arm64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:ci=true -o macos-launcher-pub
+      - name: Assemble and sign HNMO-client-macos.zip
+        run: |
+          ver="$(tr -d '[:space:]' < VERSION)"
+          bash client/web/tools/hnmo/package-client-macos.sh -b client/out/build/macos-arm64/src/Release -l macos-launcher-pub -v "$ver" -o macos-client-out
+          python3 client/web/tools/hnmo/test_package_client_macos.py -v
+          python3 client/web/tools/hnmo/test_pack_client_data.py -v
+          python3 client/web/tools/hnmo/test_check_client_names.py -v
+          python3 client/web/tools/hnmo/check-client-names.py macos-client-out/HNMO-client-macos.zip
+          python3 client/web/tools/hnmo/check-s9-leak.py macos-client-out/HNMO-client-macos.zip
+          mv macos-client-out/HNMO-client-macos.zip macos-client-out/HNMO-client-macos.zip.sha256 .
+          ls -lh HNMO-client-macos.zip HNMO-client-macos.zip.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HNMO-client-macos
+          path: |
+            HNMO-client-macos.zip
+            HNMO-client-macos.zip.sha256
           retention-days: 14
           compression-level: 0
 
