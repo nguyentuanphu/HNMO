@@ -1482,7 +1482,12 @@ public sealed class BridgeAuditFixesTests
         var srcPath = Path.Combine(folder, Path.GetFileNameWithoutExtension(exeName) + ".cs");
         var outPath = Path.Combine(folder, exeName);
         File.WriteAllText(srcPath, csharpSource);
-        var csc = @"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe";
+        var csc = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            "Microsoft.NET",
+            "Framework64",
+            "v4.0.30319",
+            "csc.exe");
         if (OperatingSystem.IsWindows() && File.Exists(csc))
         {
             var psi = new ProcessStartInfo(csc)

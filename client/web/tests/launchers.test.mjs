@@ -15,6 +15,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const HNMO_DIR = path.resolve(__dirname, '../tools/hnmo');
 const PACKAGE_SH = path.resolve(__dirname, '../tools/package-hnmo.sh');
 
+function resolveBashExecutable() {
+  if (process.platform !== 'win32') return 'bash';
+  return path.join(process.env.ProgramFiles || process.env['ProgramFiles(x86)'] || '', 'Git', 'bin', 'bash.exe');
+}
+
 test('single Windows Start HNMO.bat exists without duplicate window bat', () => {
   assert.equal(fs.existsSync(path.join(HNMO_DIR, 'Start HNMO.bat')), true);
   assert.equal(fs.existsSync(path.join(HNMO_DIR, 'Start HNMO (window).bat')), false);
@@ -164,7 +169,7 @@ function runStopHnmoScenario({
   psExitCode = 0,
   omitFastTestWaitAttempts = false,
 }) {
-  const bash = process.platform === 'win32' ? 'C:\\Program Files\\Git\\bin\\bash.exe' : 'bash';
+  const bash = resolveBashExecutable();
   if (process.platform === 'win32' && !fs.existsSync(bash)) {
     return null;
   }
@@ -592,7 +597,7 @@ test('stop-hnmo.sh preserves unverified live PID files and exits non-zero in bot
 });
 
 test('stop-hnmo.sh enforces path-prefix boundary so <root>-old never matches <root>, and ignores stale postmaster.pid', () => {
-  const bash = process.platform === 'win32' ? 'C:\\Program Files\\Git\\bin\\bash.exe' : 'bash';
+  const bash = resolveBashExecutable();
   if (process.platform === 'win32' && !fs.existsSync(bash)) return;
 
   // Test A: exact root-old sibling directory collision check using actual temp root path.
