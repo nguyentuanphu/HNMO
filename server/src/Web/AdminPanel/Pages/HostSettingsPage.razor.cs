@@ -10,9 +10,11 @@ using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using HNMO.Interfaces;
+using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
 /// Admin panel page for editing unified host settings (<c>save/hnmo-settings.json</c>).
@@ -23,6 +25,7 @@ public partial class HostSettingsPage
     private List<string> _errors = [];
     private string _relayAllowedHostsText = string.Empty;
     private string _newDatabasePassword = string.Empty;
+    private string _newAdminGoogleClientSecret = string.Empty;
     private string? _statusMessage;
     private string? _timeZoneNotice;
     private string? _gameAddressNotice;
@@ -41,6 +44,9 @@ public partial class HostSettingsPage
 
     [Inject]
     private Microsoft.AspNetCore.Http.IHttpContextAccessor HttpContextAccessor { get; set; } = default!;
+
+    [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = default!;
 
     /// <summary>Gets a value indicating whether this page was opened on the host computer itself (audit 2.5).</summary>
     private bool IsHostComputer { get; set; }
@@ -105,6 +111,23 @@ public partial class HostSettingsPage
         this._settings.RelayAllowedHosts = this._relayAllowedHostsText
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         this._settings.GameAddress = this._settings.GameAddress?.Trim() ?? string.Empty;
+        this._settings.AdminGoogleSignInMode = this._settings.AdminGoogleSignInMode?.Trim() ?? string.Empty;
+        this._settings.AdminGoogleClientId = this._settings.AdminGoogleClientId?.Trim() ?? string.Empty;
+        this._settings.AdminGoogleAllowedOrigin = this._settings.AdminGoogleAllowedOrigin?.Trim() ?? string.Empty;
+
+        if (!string.IsNullOrWhiteSpace(this._newAdminGoogleClientSecret))
+        {
+            var protector = this.ServiceProvider.GetService<AdminUserSecretProtector>();
+            if (protector is null)
+            {
+                this._errors.Add(L(
+                    "Google Client Secret encryption is currently unavailable.",
+                    "Chức năng mã hóa Google Client Secret hiện không khả dụng."));
+                return;
+            }
+
+            this._settings.AdminGoogleProtectedClientSecret = protector.Protect(this._newAdminGoogleClientSecret.Trim());
+        }
 
         var gameAddressErrors = ValidateGameAddress(this._settings);
         if (gameAddressErrors.Count > 0)
@@ -128,6 +151,7 @@ public partial class HostSettingsPage
             await this.SettingsService.SaveAsync(this._settings, this._newDatabasePassword).ConfigureAwait(true);
             AdminHostBranding.Invalidate();
             this._newDatabasePassword = string.Empty;
+            this._newAdminGoogleClientSecret = string.Empty;
             this._initialPorts = [this._settings.WebPort, this._settings.AdminPort, this._settings.ConnectServerPort, this._settings.DatabasePort];
             this._statusMessage = Resources.HostSettingsSaved;
             if (!string.Equals(this._initialTimeZoneId, savedTimeZoneId, StringComparison.Ordinal))

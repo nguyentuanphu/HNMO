@@ -66,10 +66,34 @@ public static class AuthEndpoints
                         TrustedBrowserService.SetCookie(httpContext, trust);
                     }
 
+                    var pathBase = AdminRequestOrigin.EffectivePathBase(httpContext);
+                    httpContext.Response.Cookies.Delete(
+                        AdminAuthenticationDefaults.PendingExternalTwoFactorCookieName,
+                        new CookieOptions
+                        {
+                            HttpOnly = true,
+                            Secure = AdminRequestOrigin.IsEffectiveHttps(httpContext),
+                            SameSite = SameSiteMode.Lax,
+                            IsEssential = true,
+                            Path = string.IsNullOrEmpty(pathBase) ? "/" : pathBase,
+                        });
+
                     return Results.NoContent();
                 })
             .AllowAnonymous()
             .DisableAntiforgery();
+
+        endpoints.MapGet(
+                AdminAuthenticationDefaults.GoogleStartEndpointPath,
+                (HttpContext httpContext, AdminGoogleAuthService googleAuth) =>
+                    googleAuth.StartAsync(httpContext, httpContext.RequestAborted))
+            .AllowAnonymous();
+
+        endpoints.MapGet(
+                AdminAuthenticationDefaults.GoogleCallbackEndpointPath,
+                (HttpContext httpContext, AdminGoogleAuthService googleAuth) =>
+                    googleAuth.HandleCallbackAsync(httpContext, httpContext.RequestAborted))
+            .AllowAnonymous();
 
         endpoints.MapPost(
                 AdminAuthenticationDefaults.SignOutEndpointPath,

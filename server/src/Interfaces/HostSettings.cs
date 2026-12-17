@@ -288,6 +288,34 @@ public sealed class HostSettings
     public List<string> TestAccountReviewAccounts { get; set; } = [];
 
     /// <summary>
+    /// Gets or sets the AdminPanel Google sign-in mode (<c>""</c>/<c>"auto"</c>, <c>"hub_relay"</c>, <c>"direct"</c>, or <c>"off"</c>).
+    /// </summary>
+    public string AdminGoogleSignInMode { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the AdminPanel's own Google OAuth Web Client ID for optional direct OIDC (<c>Model B</c>).
+    /// Never shared with or fallen back to the player website's Google Client ID.
+    /// </summary>
+    public string AdminGoogleClientId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the DataProtection-encrypted Google OAuth Client Secret for optional direct OIDC (<c>Model B</c>).
+    /// </summary>
+    public string AdminGoogleProtectedClientSecret { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets optional explicit public HTTPS origin(s) allowed for AdminPanel Google OAuth callbacks behind a reverse proxy
+    /// (for example <c>https://mu.example.com</c>, comma-separated).
+    /// </summary>
+    public string AdminGoogleAllowedOrigin { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether remote Google sign-in may succeed without a local TOTP second factor.
+    /// Defaults to <see langword="false"/> so remote access always requires local TOTP (<c>amr == "mfa"</c>).
+    /// </summary>
+    public bool AllowGoogleWithoutLocalTotpFromAfar { get; set; }
+
+    /// <summary>
     /// IANA ids of common host timezones and their Windows ids, for a program without ICU on Windows
     /// (InvariantGlobalization, as the launcher), where <see cref="TimeZoneInfo.TryConvertIanaIdToWindowsId(string, out string?)"/>
     /// finds nothing.

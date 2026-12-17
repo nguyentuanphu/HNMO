@@ -78,7 +78,7 @@ else
 
     @if (this._recoveryCodes is { Count: > 0 } recoveryCodes)
     {
-        <div class="card border-warning" style="max-width: 40rem;">
+        <div class="card border-warning mb-3" style="max-width: 40rem;">
             <div class="card-body">
                 <h2 class="h5 card-title">@Resources.RecoveryCodes</h2>
                 <p class="small">@Resources.RecoveryCodesHint</p>
@@ -91,8 +91,91 @@ else
             </div>
         </div>
     }
+
+    @if (!BootstrapAdminUserProvider.IsBootstrapUser(this._user))
+    {
+        var gVi = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
+        <div id="google-security-card" class="card mb-3" style="max-width: 40rem;">
+            <div class="card-body">
+                <h2 class="h5 card-title">@(gVi ? "Đăng nhập Google" : "Google Sign-In")</h2>
+
+                @if (this._googleStatusMessage is { } gOk)
+                {
+                    <div class="alert alert-success py-2" role="status">@gOk</div>
+                }
+                @if (this._googleErrorMessage is { } gErr)
+                {
+                    <div id="google-security-error" class="alert alert-danger py-2" role="alert">@gErr</div>
+                }
+
+                @if (this._externalLogin is { InvitePending: false } linked)
+                {
+                    <p class="text-success mb-2">
+                        @(gVi ? "Đã liên kết Google:" : "Linked Google account:")
+                        <strong id="google-linked-email">@AdminGoogleAuthService.MaskEmail(linked.VerifiedEmail)</strong>
+                    </p>
+                }
+                else if (this._externalLogin is { InvitePending: true } pending)
+                {
+                    <p class="text-info mb-2">
+                        @(gVi ? "Đang chờ xác nhận lời mời Google:" : "Pending Google invite:")
+                        <strong id="google-pending-email">@AdminGoogleAuthService.MaskEmail(pending.VerifiedEmail ?? pending.NormalizedEmail)</strong>
+                    </p>
+                }
+                else
+                {
+                    <p class="text-secondary mb-2">@(gVi ? "Chưa liên kết tài khoản Google nào." : "No Google account is linked.")</p>
+                }
+
+                <div class="mb-2" style="max-width: 22rem;">
+                    <label class="form-label small" for="google-reauth-secret">
+                        @(gVi ? "Xác nhận mật khẩu hiện tại hoặc mã 2FA trước khi đổi" : "Verify your current password or 6-digit code before changing")
+                    </label>
+                    <input id="google-reauth-secret" type="password" class="form-control form-control-sm" autocomplete="current-password"
+                           placeholder="@(gVi ? "Mật khẩu hoặc mã 6 số" : "Password or 6-digit code")"
+                           @bind="@this._googleReauthSecret" />
+                </div>
+
+                <div class="d-flex flex-wrap gap-2">
+                    @if ((this._externalLogin is null || this._externalLogin.InvitePending) && this.GoogleAuth?.IsLinkSupported() == true)
+                    {
+                        <button id="google-link-btn" class="btn btn-outline-primary btn-sm" type="button" disabled="@this._isBusy"
+                                title="@(gVi ? "Xác thực mật khẩu/2FA rồi liên kết với Google" : "Verify password/2FA then continue to Google to link")"
+                                @onclick="@this.BeginGoogleLinkAsync">
+                            @(gVi ? "Liên kết tài khoản Google" : "Link Google account")
+                        </button>
+                    }
+
+                    @if (this._externalLogin is not null)
+                    {
+                        @if (this._confirmUnlinkGoogle)
+                        {
+                            <button id="google-unlink-confirm-btn" class="btn btn-danger btn-sm" type="button" disabled="@this._isBusy"
+                                    title="@(gVi ? "Xác nhận hủy liên kết đăng nhập Google" : "Confirm unlinking Google Sign-In")"
+                                    @onclick="@this.ConfirmGoogleUnlinkAsync">
+                                @(gVi ? "Xác nhận hủy liên kết?" : "Confirm unlink?")
+                            </button>
+                            <button title="@HelpResources.PageHelpHintCancel" class="btn btn-secondary btn-sm" type="button" disabled="@this._isBusy"
+                                    @onclick="@(() => this._confirmUnlinkGoogle = false)">
+                                @Resources.Cancel
+                            </button>
+                        }
+                        else
+                        {
+                            <button id="google-unlink-btn" class="btn btn-outline-danger btn-sm" type="button" disabled="@this._isBusy"
+                                    title="@(gVi ? "Hủy liên kết Google và thu hồi phiên đăng nhập" : "Unlink Google Sign-In and revoke active sessions")"
+                                    @onclick="@(() => { this._confirmUnlinkGoogle = true; this._googleErrorMessage = null; })">
+                                @(gVi ? "Hủy liên kết Google" : "Unlink Google")
+                            </button>
+                        }
+                    }
+                </div>
+            </div>
+        </div>
+    }
 }
 
 @code {
     private bool _confirmDisableTwoFactor;
+    private bool _confirmUnlinkGoogle;
 }

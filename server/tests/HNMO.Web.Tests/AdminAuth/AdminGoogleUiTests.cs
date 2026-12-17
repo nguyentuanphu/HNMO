@@ -1,0 +1,428 @@
+// <copyright file="AdminGoogleUiTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.Tests.AdminAuth;
+
+using System.Globalization;
+using System.Net.Http;
+using System.Security.Claims;
+using System.Threading;
+using Bunit;
+using HNMO.Interfaces;
+using HNMO.Persistence.AdminAuth;
+using HNMO.Web.AdminPanel;
+using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Components;
+using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.AdminPanel.Pages;
+using HNMO.Web.AdminPanel.Services;
+using HNMO.Web.Shared.Components.Modal;
+using HNMO.Web.Shared.Components.Toast;
+using HNMO.Web.Tests.Mcp;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Moq;
+
+/// <summary>
+/// bUnit UI tests for AdminPanel Google Sign-In on <see cref="Login"/>, <see cref="AccountSecurity"/>,
+/// <see cref="AdminUsers"/>, <see cref="TeamPermissions"/>, and <see cref="HostSettingsPage"/> (EN/VI + K3 + fallback).
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public sealed class AdminGoogleUiTests
+{
+    private const string AdminPath = "/admin-secret01";
+    private string? _previousHubEnv;
+
+    /// <summary>Saves hub environment before each test.</summary>
+    [SetUp]
+    public void SetUp()
+    {
+        this._previousHubEnv = Environment.GetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName);
+        K3TestHostSetup.UseHost(K3TestHostSetup.HostLogin);
+    }
+
+    /// <summary>Restores hub environment after each test.</summary>
+    [TearDown]
+    public void TearDown()
+    {
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, this._previousHubEnv);
+        K3TestHostSetup.UseHost(K3TestHostSetup.HostLogin);
+    }
+
+    /// <summary>
+    /// <see cref="Login"/> renders both "Continue with Google" and the local username/password form when enabled,
+    /// renders EN/VI errors safely, and keeps the local form ready when Google/Hub is disabled.
+    /// </summary>
+    [Test]
+    public async Task LoginRendersGoogleAndFallbackFormInEnglishAndVietnameseAsync()
+    {
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example.test");
+        var users = new InMemoryAdminUserRepository();
+        await users.AddAsync(new AdminUser { Id = Guid.NewGuid(), LoginName = "admin", NormalizedLoginName = "ADMIN", Roles = AdminRoles.Administrator, PasswordHash = "x", SecurityStamp = "s" }).ConfigureAwait(false);
+
+        using var ctx = CreateLoginContext(users, mode: AdminGoogleSignInMode.HubRelay, errorCode: "google-not-linked");
+        var cut = ctx.Render<Login>();
+        Assert.That(cut.FindAll("#google-signin-btn"), Has.Count.EqualTo(1));
+        Assert.That(cut.Find("#google-signin-btn").GetAttribute("href"), Does.Contain("auth/google/start"));
+        Assert.That(cut.FindAll("#login-name"), Has.Count.EqualTo(1));
+        Assert.That(cut.FindAll("#login-password"), Has.Count.EqualTo(1));
+        Assert.That(cut.Find("#google-login-error").TextContent, Does.Contain("not linked").IgnoreCase);
+
+        // Vietnamese alert & CTA
+        var prevUi = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            using var viCtx = CreateLoginContext(users, mode: AdminGoogleSignInMode.HubRelay, errorCode: "google-unavailable");
+            var viCut = viCtx.Render<Login>();
+            Assert.That(viCut.Find("#google-signin-btn").TextContent, Does.Contain("Google"));
+            Assert.That(viCut.Find("#google-login-error").TextContent, Does.Contain("Google"));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = prevUi;
+        }
+
+        // Offline / Off mode keeps password form primary and removes Google CTA
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "off");
+        using var offCtx = CreateLoginContext(users, mode: AdminGoogleSignInMode.Disabled, errorCode: null);
+        var offCut = offCtx.Render<Login>();
+        Assert.That(offCut.FindAll("#google-signin-btn"), Is.Empty);
+        Assert.That(offCut.FindAll("#login-name"), Has.Count.EqualTo(1));
+        Assert.That(offCut.FindAll("#login-password"), Has.Count.EqualTo(1));
+    }
+
+    /// <summary>
+    /// <see cref="AccountSecurity"/> requires current password or 6-digit TOTP before linking or unlinking Google,
+    /// displays masked linked email, and rotates security stamp on unlink.
+    /// </summary>
+    [Test]
+    public async Task AccountSecurityRequiresReauthBeforeLinkOrUnlinkAsync()
+    {
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example.test");
+        var users = new InMemoryAdminUserRepository();
+        var ext = new InMemoryAdminUserExternalLoginRepository(users);
+
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+        ctx.ComponentFactories.AddStub<PageHelp>();
+
+        var dp = new EphemeralDataProtectionProvider();
+        var hasher = new BCryptPasswordHasher();
+        var user = new AdminUser
+        {
+            Id = Guid.NewGuid(),
+            LoginName = "alice",
+            NormalizedLoginName = "ALICE",
+            Roles = AdminRoles.Operator,
+            SecurityStamp = "stamp-1",
+        };
+        user.PasswordHash = hasher.HashPassword(user, "a-very-long-test-password");
+        await users.AddAsync(user).ConfigureAwait(false);
+        await ext.BindDirectAsync(user.Id, ExternalLoginProviders.Google, "sub-alice", "alice@example.com", user.Id).ConfigureAwait(false);
+
+        RegisterSecurityServices(ctx, users, ext, dp, hasher, user);
+
+        var cut = ctx.Render<AccountSecurity>();
+        Assert.That(cut.FindAll("#google-security-card"), Has.Count.EqualTo(1));
+        Assert.That(cut.Find("#google-linked-email").TextContent, Does.Contain("***@example.com"));
+
+        // Unlink without re-auth is refused
+        cut.Find("#google-unlink-btn").Click();
+        cut.Find("#google-unlink-confirm-btn").Click();
+        Assert.That(await ext.GetByUserIdAsync(user.Id).ConfigureAwait(false), Is.Not.Null, "Unlink must require password or TOTP.");
+
+        // Unlink with valid password succeeds and rotates SecurityStamp
+        cut.Find("#google-reauth-secret").Change("a-very-long-test-password");
+        cut.Find("#google-unlink-btn").Click();
+        cut.Find("#google-unlink-confirm-btn").Click();
+        Assert.That(await ext.GetByUserIdAsync(user.Id).ConfigureAwait(false), Is.Null);
+        var refreshed = await users.GetByIdAsync(user.Id).ConfigureAwait(false);
+        Assert.That(refreshed!.SecurityStamp, Is.Not.EqualTo("stamp-1"));
+    }
+
+    /// <summary>
+    /// <see cref="HostSettingsPage"/> renders Google Sign-In settings only on the host computer, encrypts client secret,
+    /// and hides all Google OAuth configuration when accessed remotely through the website.
+    /// </summary>
+    [Test]
+    public void HostSettingsPageHidesGoogleSettingsRemotelyAndProtectsSecretLocally()
+    {
+        var dp = new EphemeralDataProtectionProvider();
+        var protector = new AdminUserSecretProtector(dp, NullLogger<AdminUserSecretProtector>.Instance);
+
+        // Remote request hides Google config
+        using (var remoteCtx = new BunitContext())
+        {
+            var fakeSettings = new FakeHostSettingsService();
+            remoteCtx.Services.AddSingleton<IHostSettingsService>(fakeSettings);
+            remoteCtx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            remoteCtx.Services.AddSingleton(protector);
+            remoteCtx.Services.AddSingleton<IHttpContextAccessor>(HostRequest(forwarded: true));
+
+            var remoteCut = remoteCtx.Render<HostSettingsPage>();
+            Assert.That(remoteCut.FindAll("#host-settings-google-auth"), Is.Empty);
+            Assert.That(remoteCut.FindAll("#admin-google-mode"), Is.Empty);
+            Assert.That(remoteCut.FindAll("#admin-google-client-secret"), Is.Empty);
+        }
+
+        // Host computer request saves mode, allowed origin, client id, and protects client secret
+        using (var localCtx = new BunitContext())
+        {
+            var fakeSettings = new FakeHostSettingsService();
+            localCtx.Services.AddSingleton<IHostSettingsService>(fakeSettings);
+            localCtx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            localCtx.Services.AddSingleton(protector);
+            localCtx.Services.AddSingleton<IHttpContextAccessor>(HostRequest(forwarded: false));
+
+            var localCut = localCtx.Render<HostSettingsPage>();
+            Assert.That(localCut.FindAll("#host-settings-google-auth"), Has.Count.EqualTo(1));
+            localCut.Find("#admin-google-mode").Change("direct");
+            localCut.Find("#admin-google-allowed-origin").Change("https://mu.example.com");
+            localCut.Find("#admin-google-client-id").Change("my-admin-client.apps.googleusercontent.com");
+            localCut.Find("#admin-google-client-secret").Change("super-secret-oauth-value");
+            localCut.Find("#save-host-settings-btn").Click();
+
+            Assert.That(fakeSettings.SavedSettings, Is.Not.Null);
+            Assert.That(fakeSettings.SavedSettings!.AdminGoogleSignInMode, Is.EqualTo("direct"));
+            Assert.That(fakeSettings.SavedSettings.AdminGoogleAllowedOrigin, Is.EqualTo("https://mu.example.com"));
+            Assert.That(fakeSettings.SavedSettings.AdminGoogleClientId, Is.EqualTo("my-admin-client.apps.googleusercontent.com"));
+            Assert.That(fakeSettings.SavedSettings.AdminGoogleProtectedClientSecret, Is.Not.Empty.And.Not.EqualTo("super-secret-oauth-value"));
+            Assert.That(protector.Unprotect(fakeSettings.SavedSettings.AdminGoogleProtectedClientSecret), Is.EqualTo("super-secret-oauth-value"));
+        }
+    }
+
+    /// <summary>
+    /// <see cref="AdminUsers"/> and <see cref="TeamPermissions"/> expose Google invite/unlink status and enforce K3 protection on host accounts.
+    /// </summary>
+    [Test]
+    public async Task AdminUsersAndTeamPermissionsEnforceGoogleInviteUnlinkAndK3Async()
+    {
+        var users = new InMemoryAdminUserRepository();
+        var ext = new InMemoryAdminUserExternalLoginRepository(users);
+        var audits = new InMemoryAdminAuditRepository();
+        var dp = new EphemeralDataProtectionProvider();
+        var hasher = new BCryptPasswordHasher();
+
+        var host = new AdminUser { Id = Guid.NewGuid(), LoginName = "host", NormalizedLoginName = "HOST", Roles = AdminRoles.Administrator, SecurityStamp = "s-host" };
+        host.PasswordHash = hasher.HashPassword(host, "a-very-long-test-password");
+        var secondary = new AdminUser { Id = Guid.NewGuid(), LoginName = "second", NormalizedLoginName = "SECOND", Roles = AdminRoles.Administrator, SecurityStamp = "s-sec" };
+        secondary.PasswordHash = hasher.HashPassword(secondary, "a-very-long-test-password");
+        var op = new AdminUser { Id = Guid.NewGuid(), LoginName = "op1", NormalizedLoginName = "OP1", Roles = AdminRoles.Operator, SecurityStamp = "s-op" };
+        op.PasswordHash = hasher.HashPassword(op, "a-very-long-test-password");
+
+        await users.AddAsync(host).ConfigureAwait(false);
+        await users.AddAsync(secondary).ConfigureAwait(false);
+        await users.AddAsync(op).ConfigureAwait(false);
+        K3TestHostSetup.UseHost(host.LoginName, host.Id.ToString());
+
+        var setupMode = AdminPanelSetupModeTests.CreateSetupMode(users, new InMemoryApiKeyRepository());
+
+        // AdminUsers: host invites op1 to Google Sign-In, then unlinks it
+        using (var adminUsersCtx = new BunitContext())
+        {
+            adminUsersCtx.JSInterop.Mode = JSRuntimeMode.Loose;
+            adminUsersCtx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            adminUsersCtx.ComponentFactories.AddStub<PageHelp>();
+            RegisterSecurityServices(adminUsersCtx, users, ext, dp, hasher, host);
+            adminUsersCtx.Services.AddSingleton<IAdminAuditRepository>(audits);
+            adminUsersCtx.Services.AddSingleton<AdminUserAvailabilityService>();
+            adminUsersCtx.Services.AddSingleton(setupMode);
+            adminUsersCtx.Services.AddSingleton<IModalService>(Mock.Of<IModalService>());
+            adminUsersCtx.Services.AddScoped<AdminUserManagementService>();
+
+            var cut = adminUsersCtx.Render<AdminUsers>();
+            cut.Find("#google-invite-toggle-op1").Click();
+            cut.Find("#google-invite-email-op1").Change("op1@gmail.com");
+            cut.Find("#google-invite-submit-op1").Click();
+
+            var invited = await ext.GetByUserIdAsync(op.Id).ConfigureAwait(false);
+            Assert.That(invited, Is.Not.Null);
+            Assert.That(invited!.InvitePending, Is.True);
+            Assert.That(invited.VerifiedEmail, Is.Null);
+            Assert.That(invited.NormalizedEmail, Is.EqualTo("op1@gmail.com"));
+
+            cut.Find("#google-unlink-op1").Click();
+            Assert.That(await ext.GetByUserIdAsync(op.Id).ConfigureAwait(false), Is.Null);
+        }
+
+        // TeamPermissions: secondary administrator cannot invite/unlink Google on host account (K3)
+        using (var teamCtx = new BunitContext())
+        {
+            teamCtx.JSInterop.Mode = JSRuntimeMode.Loose;
+            teamCtx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            teamCtx.ComponentFactories.AddStub<PageHelp>();
+            RegisterSecurityServices(teamCtx, users, ext, dp, hasher, secondary);
+            var rbac = new Mock<IAdminRbacService>();
+            rbac.Setup(r => r.GetRolesAsync(default)).ReturnsAsync([]);
+            rbac.Setup(r => r.GetUserRolesAsync(default)).ReturnsAsync([]);
+            var keys = new InMemoryApiKeyRepository();
+            teamCtx.Services.AddSingleton<HNMO.Web.Shared.Services.NavigationHistory>();
+            teamCtx.Services.AddSingleton<IAdminAuditRepository>(audits);
+            teamCtx.Services.AddSingleton<IAdminRbacService>(rbac.Object);
+            teamCtx.Services.AddSingleton<AdminUserAvailabilityService>();
+            teamCtx.Services.AddSingleton(setupMode);
+            teamCtx.Services.AddSingleton<IModalService>(Mock.Of<IModalService>());
+            teamCtx.Services.AddScoped<AdminUserManagementService>();
+            teamCtx.Services.AddSingleton(new ApiKeyManagementService(keys, Mock.Of<IModalService>(), Mock.Of<IToastService>(), setupMode));
+
+            var cut = teamCtx.Render<TeamPermissions>();
+            cut.Find("#team-google-invite-toggle-host").Click();
+            cut.Find("#team-google-invite-email-host").Change("hijack@gmail.com");
+            cut.Find("#team-google-invite-submit-host").Click();
+            Assert.That(await ext.GetByUserIdAsync(host.Id).ConfigureAwait(false), Is.Null);
+        }
+    }
+
+    private static BunitContext CreateLoginContext(InMemoryAdminUserRepository users, AdminGoogleSignInMode mode, string? errorCode)
+    {
+        var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.ComponentFactories.AddStub<PageHelp>();
+        var dp = new EphemeralDataProtectionProvider();
+        var protector = new AdminUserSecretProtector(dp, NullLogger<AdminUserSecretProtector>.Instance);
+        var hasher = new BCryptPasswordHasher();
+        var options = Options.Create(new AdminPanelAuthOptions
+        {
+            Google = new AdminGoogleAuthOptions { Mode = mode },
+        });
+        var bootstrap = new BootstrapAdminUserProvider(options, hasher, protector, NullLogger<BootstrapAdminUserProvider>.Instance);
+        var availability = new AdminUserAvailabilityService(users, bootstrap);
+        var stateStore = new AdminGoogleAuthStateStore(dp);
+        var ext = new InMemoryAdminUserExternalLoginRepository(users);
+
+        ctx.Services.AddSingleton<IDataProtectionProvider>(dp);
+        ctx.Services.AddSingleton<IAdminUserRepository>(users);
+        ctx.Services.AddSingleton<IAdminUserExternalLoginRepository>(ext);
+        ctx.Services.AddSingleton(options);
+        ctx.Services.AddSingleton(protector);
+        ctx.Services.AddSingleton<IPasswordHasher<AdminUser>>(hasher);
+        ctx.Services.AddSingleton(bootstrap);
+        ctx.Services.AddSingleton(availability);
+        ctx.Services.AddSingleton<SignInTicketService>();
+        ctx.Services.AddSingleton<TrustedBrowserService>();
+        ctx.Services.AddSingleton(stateStore);
+        ctx.Services.AddSingleton<IHttpContextAccessor>(new HttpContextAccessor { HttpContext = new DefaultHttpContext() });
+        ctx.Services.AddScoped<AdminUserStore>();
+        ctx.Services.AddScoped<IUserStore<AdminUser>>(sp => sp.GetRequiredService<AdminUserStore>());
+        ctx.Services.AddIdentityCore<AdminUser>().AddDefaultTokenProviders();
+        ctx.Services.AddScoped<AdminLoginService>();
+        ctx.Services.AddSingleton<AdminPrincipalValidator>();
+        ctx.Services.AddSingleton(new AdminAuditSettings());
+        ctx.Services.AddScoped<AdminAuthenticationStateProvider>();
+        ctx.Services.AddSingleton<IHttpClientFactory>(Mock.Of<IHttpClientFactory>());
+        ctx.Services.AddScoped<AdminGoogleAuthService>();
+
+        if (!string.IsNullOrEmpty(errorCode))
+        {
+            var nav = ctx.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+            nav.NavigateTo($"http://127.0.0.1/login?error={Uri.EscapeDataString(errorCode)}");
+        }
+
+        return ctx;
+    }
+
+    private static void RegisterSecurityServices(
+        BunitContext ctx,
+        InMemoryAdminUserRepository users,
+        InMemoryAdminUserExternalLoginRepository ext,
+        IDataProtectionProvider dp,
+        IPasswordHasher<AdminUser> hasher,
+        AdminUser user)
+    {
+        var options = Options.Create(new AdminPanelAuthOptions
+        {
+            Google = new AdminGoogleAuthOptions { Mode = AdminGoogleSignInMode.HubRelay },
+        });
+        var protector = new AdminUserSecretProtector(dp, NullLogger<AdminUserSecretProtector>.Instance);
+        var bootstrap = new BootstrapAdminUserProvider(options, hasher, protector, NullLogger<BootstrapAdminUserProvider>.Instance);
+        var stateStore = new AdminGoogleAuthStateStore(dp);
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
+                new Claim(ClaimTypes.Name, user.LoginName),
+                new Claim(AdminAuthenticationDefaults.SecurityStampClaimType, user.SecurityStamp),
+            ],
+            CookieAuthenticationDefaults.AuthenticationScheme));
+        var authProvider = new Mock<AuthenticationStateProvider>();
+        authProvider.Setup(a => a.GetAuthenticationStateAsync()).ReturnsAsync(new AuthenticationState(principal));
+
+        ctx.Services.AddSingleton<IDataProtectionProvider>(dp);
+        ctx.Services.AddSingleton<IAdminUserRepository>(users);
+        ctx.Services.AddSingleton<IAdminUserExternalLoginRepository>(ext);
+        ctx.Services.AddSingleton(options);
+        ctx.Services.AddSingleton(protector);
+        ctx.Services.AddSingleton<IPasswordHasher<AdminUser>>(hasher);
+        ctx.Services.AddSingleton(bootstrap);
+        ctx.Services.AddSingleton<SignInTicketService>();
+        ctx.Services.AddSingleton<TrustedBrowserService>();
+        ctx.Services.AddSingleton(stateStore);
+        ctx.Services.AddSingleton<IHttpContextAccessor>(new HttpContextAccessor { HttpContext = new DefaultHttpContext { User = principal } });
+        ctx.Services.AddSingleton(authProvider.Object);
+        ctx.Services.AddSingleton<IToastService>(Mock.Of<IToastService>());
+        ctx.Services.AddSingleton<IHttpClientFactory>(Mock.Of<IHttpClientFactory>());
+        ctx.Services.AddScoped<AdminUserStore>();
+        ctx.Services.AddScoped<IUserStore<AdminUser>>(sp => sp.GetRequiredService<AdminUserStore>());
+        ctx.Services.AddIdentityCore<AdminUser>().AddDefaultTokenProviders();
+        ctx.Services.AddScoped<CurrentAdminUserService>();
+        ctx.Services.AddScoped<AuthenticatorSetupService>();
+        ctx.Services.AddScoped<AdminLoginService>();
+        ctx.Services.AddSingleton<AdminPrincipalValidator>();
+        ctx.Services.AddSingleton(new AdminAuditSettings());
+        ctx.Services.AddScoped<AdminAuthenticationStateProvider>();
+        ctx.Services.AddScoped<AdminGoogleAuthService>();
+    }
+
+    private static IHttpContextAccessor HostRequest(bool forwarded)
+    {
+        var context = new DefaultHttpContext();
+        context.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+        context.Request.Host = new HostString("127.0.0.1", 8095);
+        if (forwarded)
+        {
+            context.Request.Headers[WebsitePrefixMiddleware.HeaderName] = AdminPath;
+            context.Request.Headers["X-Forwarded-For"] = "203.0.113.55";
+            context.Request.Headers["X-Forwarded-Proto"] = "https";
+        }
+
+        return new HttpContextAccessor { HttpContext = context };
+    }
+
+    private sealed class FakeHostSettingsService : IHostSettingsService
+    {
+        public string SettingsFilePath => "fake-settings.json";
+
+        public HostSettings? SavedSettings { get; private set; }
+
+        public HostSettings Load() => new();
+
+        public IReadOnlyList<string> Validate(HostSettings settings, IReadOnlySet<int>? currentlyBoundPorts = null) => [];
+
+        public Task SaveAsync(HostSettings settings, string? newDatabasePassword, CancellationToken cancellationToken = default)
+        {
+            this.SavedSettings = settings;
+            return Task.CompletedTask;
+        }
+
+        public LicenseStatusInfo GetLicenseStatus(string? configuredPath) => new(10, "Free", "TEST-MACHINE", string.Empty, false);
+
+        public Task<string> SaveLicenseFileAsync(string? configuredPath, byte[] content, CancellationToken cancellationToken = default) => Task.FromResult(string.Empty);
+    }
+
+    private sealed class FakeRestartService : IServerRestartService
+    {
+        public bool IsSupported => false;
+
+        public Task RequestRestartAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+}

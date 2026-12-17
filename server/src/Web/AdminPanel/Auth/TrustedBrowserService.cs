@@ -38,13 +38,14 @@ public class TrustedBrowserService
     public static void SetCookie(HttpContext context, string value)
     {
         ArgumentNullException.ThrowIfNull(context);
+        var pathBase = AdminRequestOrigin.EffectivePathBase(context);
         context.Response.Cookies.Append(CookieName, value, new CookieOptions
         {
             HttpOnly = true,
-            Secure = context.Request.IsHttps,
+            Secure = AdminRequestOrigin.IsEffectiveHttps(context),
             SameSite = SameSiteMode.Lax,
             IsEssential = true,
-            Path = context.Request.PathBase.HasValue ? context.Request.PathBase.Value : "/",
+            Path = string.IsNullOrEmpty(pathBase) ? "/" : pathBase,
             Expires = DateTimeOffset.UtcNow.AddDays(TrustDays),
         });
     }

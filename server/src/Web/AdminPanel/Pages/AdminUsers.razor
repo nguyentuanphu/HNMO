@@ -1,6 +1,7 @@
 @using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
 @page "/users"
 @using HNMO.Persistence.AdminAuth
+@using HNMO.Web.AdminPanel.Auth
 @using HNMO.Web.AdminPanel.Properties
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
@@ -21,12 +22,19 @@
 else
 {
     <div>
+        <div class="mb-2 d-flex align-items-center gap-2">
+            <input id="admin-users-reauth-secret" type="password" class="form-control form-control-sm w-auto"
+                   autocomplete="current-password"
+                   placeholder="@L("Your password or 2FA code (for Administrator changes)", "Mật khẩu hoặc mã 2FA của bạn (khi đổi Quản trị)")"
+                   @bind="@this._reauthSecret" />
+        </div>
         <table class="table table-striped table-hover">
             <thead>
             <tr>
-                <th class="col-3">@Resources.LoginName</th>
+                <th class="col-2">@Resources.LoginName</th>
                 <th class="col-2">@Resources.Role</th>
-                <th class="col-2">@Resources.TwoFactor</th>
+                <th class="col-1">@Resources.TwoFactor</th>
+                <th class="col-2">@L("Google", "Google")</th>
                 <th class="col-2">@Resources.LastLogin</th>
                 <th class="col-3">@Resources.Actions</th>
             </tr>
@@ -34,6 +42,7 @@ else
             <tbody>
             @foreach (var user in this._users)
             {
+                this._externalLogins.TryGetValue(user.Id, out var ext);
                 <tr>
                     <td>@user.LoginName</td>
                     <td>
@@ -55,15 +64,58 @@ else
                             <span class="badge text-bg-secondary">@Resources.Disabled</span>
                         }
                     </td>
+                    <td>
+                        @if (ext is { InvitePending: false })
+                        {
+                            <span class="badge text-bg-success me-1">@L("Linked", "Đã liên kết")</span>
+                            <small class="text-secondary">@AdminGoogleAuthService.MaskEmail(ext.VerifiedEmail)</small>
+                        }
+                        else if (ext is { InvitePending: true })
+                        {
+                            <span class="badge text-bg-info me-1">@L("Pending", "Đang chờ")</span>
+                            <small class="text-secondary">@AdminGoogleAuthService.MaskEmail(ext.VerifiedEmail ?? ext.NormalizedEmail)</small>
+                        }
+                        else
+                        {
+                            <span class="badge text-bg-secondary">@L("None", "Chưa có")</span>
+                        }
+                    </td>
                     <td>@(user.LastLoginAt?.ToString("yyyy-MM-dd HH:mm") ?? "-")</td>
                     <td>
                         <button title="@HelpResources.PageHelpHintPassword" type="button" class="btn btn-sm btn-primary me-1" @onclick="@(() => this.OnChangePasswordAsync(user))">@Resources.ChangePassword</button>
+                        @if (this._invitingGoogleUser == user.LoginName)
+                        {
+                            <div class="input-group input-group-sm my-1">
+                                <input id="google-invite-email-@user.LoginName" type="email" class="form-control"
+                                       placeholder="@L("Google email address", "Địa chỉ email Google")"
+                                       @bind="@this._inviteGoogleEmail" />
+                                <button id="google-invite-submit-@user.LoginName" type="button" class="btn btn-outline-primary"
+                                        title="@L("Save Google invitation for this account", "Lưu lời mời đăng nhập Google cho tài khoản này")"
+                                        @onclick="@(() => this.OnInviteGoogleAsync(user))">@L("Invite", "Mời")</button>
+                                <button title="@HelpResources.PageHelpHintCancel" type="button" class="btn btn-secondary"
+                                        @onclick="@(() => { this._invitingGoogleUser = null; this._inviteGoogleEmail = string.Empty; })">@Resources.Cancel</button>
+                            </div>
+                        }
+                        else
+                        {
+                            <button id="google-invite-toggle-@user.LoginName" type="button" class="btn btn-sm btn-outline-info me-1"
+                                    title="@L("Invite a verified Google email for this admin", "Mời một email Google đã xác minh cho quản trị viên này")"
+                                    @onclick="@(() => { this._invitingGoogleUser = user.LoginName; this._inviteGoogleEmail = ext?.VerifiedEmail ?? string.Empty; this._confirmReset2faUser = null; this._confirmDeleteUser = null; })">
+                                @L("Invite Google", "Mời Google")
+                            </button>
+                        }
+                        @if (ext is not null)
+                        {
+                            <button id="google-unlink-@user.LoginName" type="button" class="btn btn-sm btn-outline-warning me-1"
+                                    title="@L("Unlink Google login and revoke active sessions", "Hủy liên kết Google và thu hồi các phiên đang hoạt động")"
+                                    @onclick="@(() => this.OnUnlinkGoogleAsync(user))">@L("Unlink Google", "Hủy Google")</button>
+                        }
                         @if (user.IsTwoFactorEnabled)
                         {
                             @if (this._confirmReset2faUser == user.LoginName)
                             {
-                                <button type="button" class="btn btn-sm btn-warning me-1" @onclick="@(async () => { this._confirmReset2faUser = null; await this.OnResetTwoFactorAsync(user); })">@Resources.ResetTwoFactor?</button>
-                                <button type="button" class="btn btn-sm btn-secondary me-1" @onclick="@(() => this._confirmReset2faUser = null)">@Resources.Cancel</button>
+                                <button title="@HelpResources.PageHelpHintReset" type="button" class="btn btn-sm btn-warning me-1" @onclick="@(async () => { this._confirmReset2faUser = null; await this.OnResetTwoFactorAsync(user); })">@Resources.ResetTwoFactor?</button>
+                                <button title="@HelpResources.PageHelpHintCancel" type="button" class="btn btn-sm btn-secondary me-1" @onclick="@(() => this._confirmReset2faUser = null)">@Resources.Cancel</button>
                             }
                             else
                             {
@@ -74,8 +126,8 @@ else
                         {
                             @if (this._confirmDeleteUser == user.LoginName)
                             {
-                                <button type="button" class="btn btn-sm btn-danger me-1" @onclick="@(async () => { this._confirmDeleteUser = null; await this.OnDeleteAsync(user); })">@Resources.Delete?</button>
-                                <button type="button" class="btn btn-sm btn-secondary" @onclick="@(() => this._confirmDeleteUser = null)">@Resources.Cancel</button>
+                                <button title="@HelpResources.PageHelpHintDelete" type="button" class="btn btn-sm btn-danger me-1" @onclick="@(async () => { this._confirmDeleteUser = null; await this.OnDeleteAsync(user); })">@Resources.Delete?</button>
+                                <button title="@HelpResources.PageHelpHintCancel" type="button" class="btn btn-sm btn-secondary" @onclick="@(() => this._confirmDeleteUser = null)">@Resources.Cancel</button>
                             }
                             else
                             {

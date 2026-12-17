@@ -5713,4 +5713,52 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="IndexGiftAdminColumn" xml:space="preserve">
     <value>Quản trị viên</value>
   </data>
+  <data name="ContinueWithGoogle" xml:space="preserve">
+    <value>Tiếp tục với Google</value>
+  </data>
+  <data name="ContinueWithGoogleHint" xml:space="preserve">
+    <value>Đăng nhập bằng tài khoản Google đã được liên kết hoặc được quản trị viên mời trước</value>
+  </data>
+  <data name="OrSignInWithPassword" xml:space="preserve">
+    <value>hoặc đăng nhập bằng tên và mật khẩu</value>
+  </data>
+  <data name="GoogleSignInErrorNotLinked" xml:space="preserve">
+    <value>Tài khoản Google này chưa được liên kết với tài khoản quản trị nào. Hãy nhờ quản trị viên liên kết hoặc mời trước, hoặc đăng nhập bằng tên và mật khẩu.</value>
+  </data>
+  <data name="GoogleSignInErrorUnavailable" xml:space="preserve">
+    <value>Đăng nhập Google hiện không khả dụng. Vui lòng đăng nhập bằng tên và mật khẩu.</value>
+  </data>
+  <data name="GoogleSignInErrorRequiresHttps" xml:space="preserve">
+    <value>Đăng nhập Google từ xa yêu cầu kết nối HTTPS. Hãy truy cập qua HTTPS hoặc đăng nhập bằng tên và mật khẩu.</value>
+  </data>
+  <data name="GoogleSignInErrorTwoFactorSetup" xml:space="preserve">
+    <value>Đăng nhập Google từ xa yêu cầu mã xác thực 6 số. Hãy bật xác thực 2 lớp trên máy chủ trước rồi đăng nhập lại.</value>
+  </data>
+  <data name="GoogleSignInErrorAccountDisabled" xml:space="preserve">
+    <value>Tài khoản quản trị này đang bị khóa.</value>
+  </data>
+  <data name="GoogleSignInErrorLockedOut" xml:space="preserve">
+    <value>Tài khoản quản trị này tạm thời bị khóa. Vui lòng thử lại sau.</value>
+  </data>
+  <data name="GoogleSignInErrorCancelled" xml:space="preserve">
+    <value>Đã hủy đăng nhập Google.</value>
+  </data>
+  <data name="GoogleSignInErrorConflict" xml:space="preserve">
+    <value>Tài khoản Google này đã được liên kết với một quản trị viên khác.</value>
+  </data>
+  <data name="GoogleInviteStorageUnavailable" xml:space="preserve">
+    <value>Bộ nhớ liên kết đăng nhập ngoài hiện không khả dụng.</value>
+  </data>
+  <data name="GoogleInviteInvalidEmail" xml:space="preserve">
+    <value>Vui lòng nhập một địa chỉ email hợp lệ.</value>
+  </data>
+  <data name="GoogleInviteEmailInUse" xml:space="preserve">
+    <value>Địa chỉ email này đã được liên kết hoặc đang chờ mời ở một quản trị viên khác.</value>
+  </data>
+  <data name="GoogleInviteCreated" xml:space="preserve">
+    <value>Đã lưu lời mời đăng nhập Google.</value>
+  </data>
+  <data name="GoogleUnlinkedSuccess" xml:space="preserve">
+    <value>Đã hủy liên kết Google và thu hồi các phiên đang hoạt động.</value>
+  </data>
 </root>

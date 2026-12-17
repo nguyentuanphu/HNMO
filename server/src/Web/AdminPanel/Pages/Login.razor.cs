@@ -8,6 +8,7 @@ using System.ComponentModel.DataAnnotations;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Properties;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 
@@ -27,7 +28,10 @@ public partial class Login : IAsyncDisposable
 
     private LoginStep _step = LoginStep.Password;
     private string? _errorMessage;
+    private string? _googleErrorMessage;
     private bool _isBusy;
+    private bool _isExternalTwoFactor;
+    private string? _externalTwoFactorCookie;
     private bool _needsHostAccount;
     private string _controlUrl = "http://127.0.0.1:8080/control";
     private IJSObjectReference? _authModule;
@@ -62,8 +66,27 @@ public partial class Login : IAsyncDisposable
     [SupplyParameterFromQuery(Name = "user")]
     public string? UserName { get; set; }
 
+    /// <summary>
+    /// Gets or sets the optional requested login step query parameter (<c>2fa</c> for external Google step-up).
+    /// </summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "step")]
+    public string? StepQuery { get; set; }
+
+    /// <summary>
+    /// Gets or sets an error code mapped from Google OAuth redirects.
+    /// </summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? ErrorQuery { get; set; }
+
     [Inject]
     private AdminLoginService LoginService { get; set; } = null!;
+
+    [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = null!;
+
+    private AdminGoogleAuthService? GoogleAuth => this.ServiceProvider.GetService<AdminGoogleAuthService>();
 
     [Inject]
     private Microsoft.AspNetCore.Http.IHttpContextAccessor HttpContextAccessor { get; set; } = null!;
@@ -89,8 +112,7 @@ public partial class Login : IAsyncDisposable
     [Inject]
     private AdminUserAvailabilityService UserAvailability { get; set; } = null!;
 
-    [Inject]
-    private Operations.AdminAuditSettings? AuditSettings { get; set; }
+    private Operations.AdminAuditSettings? AuditSettings => this.ServiceProvider.GetService<Operations.AdminAuditSettings>();
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
@@ -103,6 +125,25 @@ public partial class Login : IAsyncDisposable
             var port = HNMO.Interfaces.HostSettingsStore.TryLoad(
                 HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.WebPort ?? 8080;
             this._controlUrl = $"http://127.0.0.1:{port}/control";
+            return;
+        }
+
+        this._googleErrorMessage = MapGoogleError(this.ErrorQuery);
+        if (string.Equals(this.StepQuery, "2fa", StringComparison.OrdinalIgnoreCase))
+        {
+            this._externalTwoFactorCookie = this.HttpContextAccessor.HttpContext?.Request.Cookies[AdminAuthenticationDefaults.PendingExternalTwoFactorCookieName];
+            var (valid, _, extReturnUrl) = await this.LoginService
+                .TryLoadPendingExternalTwoFactorAsync(this._externalTwoFactorCookie)
+                .ConfigureAwait(true);
+            if (valid)
+            {
+                this._isExternalTwoFactor = true;
+                this._step = LoginStep.TwoFactor;
+                if (string.IsNullOrEmpty(this.ReturnUrl) && !string.IsNullOrEmpty(extReturnUrl))
+                {
+                    this.ReturnUrl = extReturnUrl;
+                }
+            }
         }
     }
 
@@ -200,17 +241,25 @@ public partial class Login : IAsyncDisposable
         this._errorMessage = null;
         try
         {
-            var result = await this.LoginService
-                .CheckTwoFactorAsync(this._twoFactorInput.Code, this._twoFactorInput.UseRecoveryCode, this._twoFactorInput.TrustBrowser)
-                .ConfigureAwait(true);
+            var result = this._isExternalTwoFactor
+                ? await this.LoginService
+                    .CheckExternalTwoFactorAsync(this._externalTwoFactorCookie, this._twoFactorInput.Code, this._twoFactorInput.UseRecoveryCode, this._twoFactorInput.TrustBrowser)
+                    .ConfigureAwait(true)
+                : await this.LoginService
+                    .CheckTwoFactorAsync(this._twoFactorInput.Code, this._twoFactorInput.UseRecoveryCode, this._twoFactorInput.TrustBrowser)
+                    .ConfigureAwait(true);
             this._twoFactorInput.Code = string.Empty;
 
             switch (result.Status)
             {
                 case AdminLoginStatus.Succeeded:
+                    this._isExternalTwoFactor = false;
+                    this._externalTwoFactorCookie = null;
                     await this.CompleteLoginAsync(result).ConfigureAwait(true);
                     break;
                 case AdminLoginStatus.LockedOut:
+                    this._isExternalTwoFactor = false;
+                    this._externalTwoFactorCookie = null;
                     this._step = LoginStep.Password;
                     this._errorMessage = Resources.AccountLockedOut;
                     break;
@@ -268,8 +317,37 @@ public partial class Login : IAsyncDisposable
         this._errorMessage = null;
     }
 
+    private static string? MapGoogleError(string? errorCode)
+        => errorCode switch
+        {
+            "google-not-linked" => Resources.GoogleSignInErrorNotLinked,
+            "google-unavailable" => Resources.GoogleSignInErrorUnavailable,
+            "google-requires-https" => Resources.GoogleSignInErrorRequiresHttps,
+            "google-2fa-setup-required" => Resources.GoogleSignInErrorTwoFactorSetup,
+            "google-account-disabled" => Resources.GoogleSignInErrorAccountDisabled,
+            "google-locked-out" => Resources.GoogleSignInErrorLockedOut,
+            "google-cancelled" => Resources.GoogleSignInErrorCancelled,
+            _ => null,
+        };
+
+    private string GetGoogleSignInHref()
+    {
+        var startPath = AdminAuthenticationDefaults.GoogleStartEndpointPath.TrimStart('/');
+        var returnUrl = ReturnUrlValidator.GetSafeReturnUrl(this.ReturnUrl, this.NavigationManager.BaseUri);
+        return string.IsNullOrEmpty(returnUrl)
+            ? startPath
+            : $"{startPath}?returnUrl={Uri.EscapeDataString(returnUrl)}";
+    }
+
     private void BackToPasswordStep()
     {
+        if (this._isExternalTwoFactor)
+        {
+            this.LoginService.CancelPendingExternalTwoFactor(this._externalTwoFactorCookie);
+            this._isExternalTwoFactor = false;
+            this._externalTwoFactorCookie = null;
+        }
+
         this._step = LoginStep.Password;
         this._twoFactorInput.Code = string.Empty;
         this._twoFactorInput.UseRecoveryCode = false;

@@ -63,8 +63,10 @@ public static class AdminPanelAuthExtensions
             options.MaxFailedAccessAttempts = authOptions.MaxFailedAccessAttempts;
             options.LockoutDuration = authOptions.LockoutDuration;
             options.BootstrapUser = authOptions.BootstrapUser;
+            options.Google = authOptions.Google;
         });
 
+        services.AddHttpClient();
         services.AddSingleton<ApiKeyRegistry>();
         services.AddScoped<ApiKeyManagementService>();
 
@@ -73,6 +75,7 @@ public static class AdminPanelAuthExtensions
         // The hosting application registers the real storage; this is just a fallback which lets
         // the panel start in its initial setup mode instead of failing to resolve its services.
         services.TryAddSingleton<IAdminUserRepository, UnavailableAdminUserRepository>();
+        services.TryAddSingleton<IAdminUserExternalLoginRepository, UnavailableAdminUserExternalLoginRepository>();
         services.TryAddSingleton<IApiKeyRepository, UnavailableApiKeyRepository>();
 
         services.AddSingleton<AdminUserSecretProtector>();
@@ -80,6 +83,7 @@ public static class AdminPanelAuthExtensions
         services.AddSingleton<BootstrapAdminUserProvider>();
         services.AddSingleton<SignInTicketService>();
         services.AddSingleton<TrustedBrowserService>();
+        services.AddSingleton<AdminGoogleAuthStateStore>();
         services.AddSingleton<AdminUserAvailabilityService>();
         services.AddSingleton<AdminPanelSetupMode>();
         services.AddSingleton<FirstHostAccountService>();
@@ -88,6 +92,7 @@ public static class AdminPanelAuthExtensions
         services.AddScoped<AdminUserStore>();
         services.AddScoped<IUserStore<AdminUser>>(provider => provider.GetRequiredService<AdminUserStore>());
         services.AddScoped<AdminLoginService>();
+        services.AddScoped<AdminGoogleAuthService>();
         services.AddScoped<AuthenticatorSetupService>();
         services.AddScoped<CurrentAdminUserService>();
         services.AddScoped<AdminPolicyGuard>();
@@ -129,6 +134,15 @@ public static class AdminPanelAuthExtensions
                 // The cookie carries the roles of the login. Without this check, a demoted or disabled user
                 // would keep its rights until the cookie expires.
                 options.Events.OnValidatePrincipal = ValidateCookiePrincipalAsync;
+                options.Events.OnSigningIn = context =>
+                {
+                    if (AdminRequestOrigin.IsEffectiveHttps(context.HttpContext))
+                    {
+                        context.CookieOptions.Secure = true;
+                    }
+
+                    return Task.CompletedTask;
+                };
             })
             .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(
                 ApiKeyAuthenticationDefaults.AuthenticationScheme,
@@ -304,10 +318,10 @@ public static class AdminPanelAuthExtensions
                 await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme).ConfigureAwait(false);
                 break;
             case AdminPrincipalStatus.RolesChanged when user is not null:
-                var usedSecondFactor = principal.FindFirst(AdminAuthenticationDefaults.AuthenticationMethodClaimType)?.Value
-                                       == AdminAuthenticationDefaults.MultiFactorAuthenticationMethod;
+                var usedSecondFactor = principal.HasClaim(c => c.Type == AdminAuthenticationDefaults.AuthenticationMethodClaimType && c.Value == AdminAuthenticationDefaults.MultiFactorAuthenticationMethod);
+                var usedGoogle = principal.HasClaim(c => c.Type == AdminAuthenticationDefaults.AuthenticationMethodClaimType && c.Value == AdminAuthenticationDefaults.GoogleAuthenticationMethod);
                 var identity = new ClaimsIdentity(
-                    AdminLoginService.CreateClaims(user, usedSecondFactor, rbacState),
+                    AdminLoginService.CreateClaims(user, usedSecondFactor, rbacState, usedGoogle),
                     CookieAuthenticationDefaults.AuthenticationScheme,
                     ClaimTypes.Name,
                     ClaimTypes.Role);

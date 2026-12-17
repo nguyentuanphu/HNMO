@@ -1,0 +1,1406 @@
+// <copyright file="AdminGoogleAuthService.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.AdminPanel.Auth;
+
+using System.Globalization;
+using System.IO;
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using HNMO.Integrity;
+using HNMO.Interfaces;
+using HNMO.Persistence.AdminAuth;
+using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.AdminPanel.Services;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+/// <summary>
+/// Implements fail-closed AdminPanel Google Sign-In supporting Model A (HNMO Developer Hub Ed25519 OIDC relay)
+/// and optional Model B (direct per-host Google OIDC with JWKS validation), isolated from player website config.
+/// </summary>
+public sealed class AdminGoogleAuthService
+{
+    /// <summary>Named <see cref="HttpClient"/> used for outbound Hub/Google OAuth HTTP calls.</summary>
+    public const string HttpClientName = "HNMO.AdminGoogleAuth";
+
+    private const string HubRelayAssertionType = "hnmo-admin-oidc-v1";
+    private const string ExpectedAuditFrontend = "panel";
+    private static readonly TimeSpan UpstreamTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan ClockSkewTolerance = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan MaxAssertionLifetime = TimeSpan.FromSeconds(300);
+
+    private readonly IOptions<AdminPanelAuthOptions> _options;
+    private readonly AdminGoogleAuthStateStore _stateStore;
+    private readonly IAdminUserExternalLoginRepository _externalLogins;
+    private readonly IAdminUserRepository _users;
+    private readonly UserManager<AdminUser> _userManager;
+    private readonly AdminUserSecretProtector _secretProtector;
+    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly ILogger<AdminGoogleAuthService> _logger;
+    private readonly TrustedBrowserService? _trustedBrowsers;
+    private readonly IAdminRbacService? _rbacService;
+    private readonly IHostSettingsService? _hostSettingsService;
+    private readonly IAdminAuditRepository? _auditRepository;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="AdminGoogleAuthService"/> class.
+    /// </summary>
+    /// <param name="options">Configured AdminPanel auth options.</param>
+    /// <param name="stateStore">OAuth state, replay, 2FA handoff, and JWKS cache store.</param>
+    /// <param name="externalLogins">Isolated external login repository.</param>
+    /// <param name="users">Admin user repository.</param>
+    /// <param name="userManager">Identity user manager for admin users.</param>
+    /// <param name="secretProtector">DataProtection helper for encrypted Model B secrets.</param>
+    /// <param name="httpClientFactory">Outbound HTTP client factory.</param>
+    /// <param name="logger">Service logger.</param>
+    /// <param name="trustedBrowsers">Optional trusted browser cookie verifier.</param>
+    /// <param name="rbacService">Optional RBAC permission resolver.</param>
+    /// <param name="hostSettingsService">Optional host settings accessor.</param>
+    /// <param name="auditRepository">Optional append-only admin audit repository.</param>
+    public AdminGoogleAuthService(
+        IOptions<AdminPanelAuthOptions> options,
+        AdminGoogleAuthStateStore stateStore,
+        IAdminUserExternalLoginRepository externalLogins,
+        IAdminUserRepository users,
+        UserManager<AdminUser> userManager,
+        AdminUserSecretProtector secretProtector,
+        IHttpClientFactory httpClientFactory,
+        ILogger<AdminGoogleAuthService> logger,
+        TrustedBrowserService? trustedBrowsers = null,
+        IAdminRbacService? rbacService = null,
+        IHostSettingsService? hostSettingsService = null,
+        IAdminAuditRepository? auditRepository = null)
+    {
+        this._options = options;
+        this._stateStore = stateStore;
+        this._externalLogins = externalLogins;
+        this._users = users;
+        this._userManager = userManager;
+        this._secretProtector = secretProtector;
+        this._httpClientFactory = httpClientFactory;
+        this._logger = logger;
+        this._trustedBrowsers = trustedBrowsers;
+        this._rbacService = rbacService;
+        this._hostSettingsService = hostSettingsService;
+        this._auditRepository = auditRepository;
+    }
+
+    /// <summary>Masks an email address so local UI/audit output never reveals full external addresses unnecessarily.</summary>
+    /// <param name="email">The raw email address.</param>
+    /// <returns>Masked representation such as <c>a***@example.com</c>.</returns>
+    public static string MaskEmail(string? email)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            return "***";
+        }
+
+        var trimmed = email.Trim();
+        var at = trimmed.IndexOf('@');
+        if (at <= 0 || at >= trimmed.Length - 1)
+        {
+            return "***";
+        }
+
+        var local = trimmed[..at];
+        var domain = trimmed[(at + 1)..];
+        var prefix = local.Length > 1 ? local[..1] : string.Empty;
+        return $"{prefix}***@{domain}";
+    }
+
+    /// <summary>Computes a non-reversible truncated SHA-256 hex digest of an external subject for audit attribution.</summary>
+    /// <param name="subject">Raw provider subject identifier.</param>
+    /// <returns>16 lowercase hex characters.</returns>
+    public static string HashSubject(string? subject)
+    {
+        if (string.IsNullOrWhiteSpace(subject))
+        {
+            return "unknown";
+        }
+
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("google-sub|" + subject.Trim())))[..16].ToLowerInvariant();
+    }
+
+    /// <summary>Parses a persisted mode string into <see cref="AdminGoogleSignInMode"/>.</summary>
+    /// <param name="rawMode">Raw configuration string.</param>
+    /// <param name="mode">Parsed enum value.</param>
+    /// <returns><see langword="true"/> when recognized; otherwise <see langword="false"/>.</returns>
+    public static bool TryParseMode(string? rawMode, out AdminGoogleSignInMode mode)
+    {
+        mode = AdminGoogleSignInMode.Auto;
+        if (string.IsNullOrWhiteSpace(rawMode))
+        {
+            return true;
+        }
+
+        switch (rawMode.Trim().ToLowerInvariant())
+        {
+            case "auto":
+                mode = AdminGoogleSignInMode.Auto;
+                return true;
+            case "hub_relay":
+            case "hubrelay":
+                mode = AdminGoogleSignInMode.HubRelay;
+                return true;
+            case "direct":
+                mode = AdminGoogleSignInMode.Direct;
+                return true;
+            case "off":
+            case "disabled":
+                mode = AdminGoogleSignInMode.Disabled;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// Returns whether Google Sign-In currently has an active, configured provider mode
+    /// (Model A Hub Relay or Model B Direct OIDC) for the login page.
+    /// </summary>
+    /// <returns><see langword="true"/> when the Google button should be offered.</returns>
+    public bool IsAvailable() => this.ResolveEffectiveSettings().ActiveMode != AdminGoogleSignInMode.Disabled;
+
+    /// <summary>
+    /// Returns whether account-level Google linking/unlinking is supported in the current deployment.
+    /// </summary>
+    /// <returns><see langword="true"/> when Google Sign-In and external login storage are available.</returns>
+    public bool IsLinkSupported()
+        => this.IsAvailable() && this._externalLogins is not UnavailableAdminUserExternalLoginRepository;
+
+    /// <summary>
+    /// Issues a single-use 60-second challenge allowing <paramref name="userId"/> to start <c>flow=link</c>
+    /// after authenticating their current local password or TOTP.
+    /// </summary>
+    /// <param name="userId">Authenticated admin user ID.</param>
+    /// <returns>Opaque single-use challenge token, or <see langword="null"/> if linking is unavailable.</returns>
+    public string? TryCreateLinkChallenge(Guid userId)
+    {
+        if (!this.IsLinkSupported() || userId == Guid.Empty)
+        {
+            return null;
+        }
+
+        return this._stateStore.CreateLinkChallenge(userId);
+    }
+
+    /// <summary>
+    /// Handles <c>GET /auth/google/start</c>, validating host/HTTPS origin, resolving Model A or Model B,
+    /// issuing PKCE + correlation cookie, and redirecting to the upstream authorization endpoint.
+    /// </summary>
+    /// <param name="httpContext">Current HTTP request context.</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    /// <returns>HTTP result (redirect or fail-closed 403).</returns>
+    public async Task<IResult> StartAsync(HttpContext httpContext, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(httpContext);
+
+        var effective = this.ResolveEffectiveSettings();
+        var pathBase = AdminRequestOrigin.EffectivePathBase(httpContext);
+        var flowQuery = httpContext.Request.Query["flow"].FirstOrDefault();
+        var isLinkFlow = string.Equals(flowQuery, "link", StringComparison.OrdinalIgnoreCase);
+        var failurePage = isLinkFlow ? AdminAuthenticationDefaults.SecurityPath : AdminAuthenticationDefaults.LoginPath;
+
+        if (!AdminRequestOrigin.TryResolveCallbackOrigin(
+                httpContext,
+                effective.AllowedOrigins,
+                effective.PublicAddress,
+                effective.OpenBrowserUrl,
+                effective.WebPort,
+                out var origin,
+                out var originFailure))
+        {
+            if (originFailure == AdminGoogleStartFailureKind.RequiresHttps)
+            {
+                return Results.Redirect(BuildPageErrorRedirect(pathBase, failurePage, "google-requires-https"));
+            }
+
+            this._logger.LogWarning("AdminPanel Google OAuth start rejected due to untrusted origin or Host header mismatch.");
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        if (effective.ActiveMode == AdminGoogleSignInMode.Disabled)
+        {
+            return Results.Redirect(BuildPageErrorRedirect(pathBase, failurePage, "google-unavailable"));
+        }
+
+        Guid? linkUserId = null;
+        var flowKind = AdminGoogleFlowKind.SignIn;
+        if (isLinkFlow)
+        {
+            flowKind = AdminGoogleFlowKind.Link;
+            if (httpContext.User.Identity?.IsAuthenticated != true
+                || !Guid.TryParse(httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedUserId))
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
+            var challenge = httpContext.Request.Query["challenge"].FirstOrDefault();
+            if (!this._stateStore.TryConsumeLinkChallenge(challenge, parsedUserId))
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
+            var targetUser = await this._users.GetByIdAsync(parsedUserId).ConfigureAwait(false);
+            if (targetUser is null || targetUser.IsDisabled || BootstrapAdminUserProvider.IsBootstrapUser(targetUser))
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
+            linkUserId = parsedUserId;
+        }
+
+        var callbackUrl = $"{origin}{pathBase}{AdminAuthenticationDefaults.GoogleCallbackEndpointPath}";
+        var panelBaseUri = $"{origin}{pathBase}/";
+        var rawReturnUrl = httpContext.Request.Query["returnUrl"].FirstOrDefault();
+        var safeReturnUrl = isLinkFlow
+            ? string.Empty
+            : ReturnUrlValidator.GetSafeReturnUrl(rawReturnUrl, panelBaseUri);
+
+        var (tx, protectedCookie) = this._stateStore.CreateOAuthTransaction(
+            effective.ActiveMode,
+            callbackUrl,
+            safeReturnUrl,
+            flowKind,
+            linkUserId);
+
+        string redirectUrl;
+        if (effective.ActiveMode == AdminGoogleSignInMode.HubRelay)
+        {
+            var hubRedirect = await this.TryStartHubRelayAsync(effective, tx, cancellationToken).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(hubRedirect))
+            {
+                this._stateStore.TryConsumeOAuthTransaction(tx.State, out _);
+                return Results.Redirect(BuildPageErrorRedirect(pathBase, failurePage, "google-unavailable"));
+            }
+
+            redirectUrl = hubRedirect;
+        }
+        else
+        {
+            redirectUrl = BuildDirectAuthorizeUrl(effective, tx);
+        }
+
+        httpContext.Response.Cookies.Append(
+            AdminAuthenticationDefaults.OAuthStateCookieName,
+            protectedCookie,
+            new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = AdminRequestOrigin.IsEffectiveHttps(httpContext),
+                SameSite = SameSiteMode.Lax,
+                IsEssential = true,
+                Path = string.IsNullOrEmpty(pathBase) ? "/" : pathBase,
+                Expires = DateTimeOffset.UtcNow + AdminGoogleAuthStateStore.OAuthTransactionLifetime,
+            });
+
+        return Results.Redirect(redirectUrl);
+    }
+
+    /// <summary>
+    /// Handles <c>GET /auth/google/callback</c>, verifying state/CSRF correlation, PKCE exchange,
+    /// Ed25519/JWKS cryptographic signatures, identity resolution, K3/2FA enforcement, and cookie issuance.
+    /// </summary>
+    /// <param name="httpContext">Current HTTP request context.</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    /// <returns>HTTP result (redirect on login/link outcome or 403 fail-closed on CSRF/signature/claim rejection).</returns>
+    public async Task<IResult> HandleCallbackAsync(HttpContext httpContext, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(httpContext);
+
+        var effective = this.ResolveEffectiveSettings();
+        var pathBase = AdminRequestOrigin.EffectivePathBase(httpContext);
+        var oauthCookieRaw = httpContext.Request.Cookies[AdminAuthenticationDefaults.OAuthStateCookieName];
+        ExpireCookie(httpContext, AdminAuthenticationDefaults.OAuthStateCookieName, pathBase);
+
+        var queryState = httpContext.Request.Query["state"].FirstOrDefault();
+        var queryCode = httpContext.Request.Query["code"].FirstOrDefault();
+        var queryError = httpContext.Request.Query["error"].FirstOrDefault();
+
+        if (!this._stateStore.TryUnprotectOAuthCookie(oauthCookieRaw, out var cookiePayload) || cookiePayload is null)
+        {
+            if (!string.IsNullOrEmpty(queryState))
+            {
+                this._stateStore.TryConsumeOAuthTransaction(queryState, out _);
+            }
+
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        if (!FixedTimeEqualsUtf8(cookiePayload.State, queryState)
+            || !this._stateStore.TryConsumeOAuthTransaction(queryState, out var tx)
+            || tx is null
+            || !FixedTimeEqualsUtf8(cookiePayload.BrowserNonce, tx.BrowserNonce)
+            || !string.Equals(cookiePayload.CallbackUrl, tx.CallbackUrl, StringComparison.Ordinal))
+        {
+            this._stateStore.TryConsumeOAuthTransaction(cookiePayload.State, out _);
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        if (!AdminRequestOrigin.TryResolveCallbackOrigin(
+                httpContext,
+                effective.AllowedOrigins,
+                effective.PublicAddress,
+                effective.OpenBrowserUrl,
+                effective.WebPort,
+                out var currentOrigin,
+                out _)
+            || !string.Equals($"{currentOrigin}{pathBase}{AdminAuthenticationDefaults.GoogleCallbackEndpointPath}", tx.CallbackUrl, StringComparison.Ordinal))
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        var flowFailurePage = tx.FlowKind == AdminGoogleFlowKind.Link
+            ? AdminAuthenticationDefaults.SecurityPath
+            : AdminAuthenticationDefaults.LoginPath;
+
+        if (!string.IsNullOrWhiteSpace(queryError))
+        {
+            return Results.Redirect(BuildPageErrorRedirect(pathBase, flowFailurePage, "google-cancelled"));
+        }
+
+        if (string.IsNullOrWhiteSpace(queryCode))
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        VerifiedExternalIdentity? identity = tx.Mode == AdminGoogleSignInMode.HubRelay
+            ? await this.ExchangeAndVerifyHubRelayAsync(effective, tx, queryCode, cancellationToken).ConfigureAwait(false)
+            : await this.ExchangeAndVerifyDirectOidcAsync(effective, tx, queryCode, cancellationToken).ConfigureAwait(false);
+
+        if (identity is null)
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        if (tx.FlowKind == AdminGoogleFlowKind.Link)
+        {
+            return await this.CompleteLinkCallbackAsync(httpContext, tx, identity, pathBase, cancellationToken).ConfigureAwait(false);
+        }
+
+        return await this.CompleteSignInCallbackAsync(httpContext, effective, tx, identity, pathBase, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static string BuildPageErrorRedirect(string pathBase, string pagePath, string errorCode)
+        => $"{pathBase}{pagePath}?error={Uri.EscapeDataString(errorCode)}";
+
+    private static string BuildSuccessRedirect(string pathBase, string safeReturnUrl)
+    {
+        if (string.IsNullOrEmpty(safeReturnUrl))
+        {
+            return string.IsNullOrEmpty(pathBase) ? "/" : $"{pathBase}/";
+        }
+
+        var trimmed = safeReturnUrl.TrimStart('/');
+        return $"{pathBase}/{trimmed}";
+    }
+
+    private static string BuildDirectAuthorizeUrl(EffectiveGoogleSettings settings, AdminGoogleAuthStateStore.OAuthTransaction tx)
+    {
+        var challenge = AdminGoogleAuthStateStore.ComputeBase64UrlSha256(tx.CodeVerifier);
+        var query = new Dictionary<string, string?>
+        {
+            ["client_id"] = settings.DirectClientId,
+            ["redirect_uri"] = tx.CallbackUrl,
+            ["response_type"] = "code",
+            ["scope"] = "openid email profile",
+            ["state"] = tx.State,
+            ["nonce"] = tx.Nonce,
+            ["code_challenge"] = challenge,
+            ["code_challenge_method"] = "S256",
+            ["prompt"] = "select_account",
+        };
+        return QueryHelpers.AddQueryString(settings.DirectAuthorizeEndpoint, query);
+    }
+
+    private static void ExpireCookie(HttpContext httpContext, string cookieName, string pathBase)
+    {
+        httpContext.Response.Cookies.Delete(
+            cookieName,
+            new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = AdminRequestOrigin.IsEffectiveHttps(httpContext),
+                SameSite = SameSiteMode.Lax,
+                IsEssential = true,
+                Path = string.IsNullOrEmpty(pathBase) ? "/" : pathBase,
+            });
+    }
+
+    private static bool FixedTimeEqualsUtf8(string? a, string? b)
+    {
+        if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b))
+        {
+            return false;
+        }
+
+        return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(a), Encoding.UTF8.GetBytes(b));
+    }
+
+    private static byte[] DecodeBase64Url(string input)
+    {
+        var normalized = input.Replace('-', '+').Replace('_', '/');
+        switch (normalized.Length % 4)
+        {
+            case 2:
+                normalized += "==";
+                break;
+            case 3:
+                normalized += "=";
+                break;
+            case 1:
+                throw new FormatException("Invalid base64url length.");
+        }
+
+        return Convert.FromBase64String(normalized);
+    }
+
+    private static bool TryGetJsonString(JsonElement root, string propertyName, out string value)
+    {
+        value = string.Empty;
+        if (!root.TryGetProperty(propertyName, out var prop) || prop.ValueKind != JsonValueKind.String)
+        {
+            return false;
+        }
+
+        value = prop.GetString() ?? string.Empty;
+        return !string.IsNullOrWhiteSpace(value);
+    }
+
+    private static bool TryGetUnixTimestamp(JsonElement root, string propertyName, out long unixSeconds)
+    {
+        unixSeconds = 0;
+        if (!root.TryGetProperty(propertyName, out var prop) || prop.ValueKind != JsonValueKind.Number)
+        {
+            return false;
+        }
+
+        return prop.TryGetInt64(out unixSeconds);
+    }
+
+    private static bool MatchesMachine(string claimedMachine)
+        => string.Equals(claimedMachine, HostMachineIdentity.MachineId, StringComparison.OrdinalIgnoreCase)
+           || string.Equals(claimedMachine, HostMachineIdentity.LegacyMachineId, StringComparison.OrdinalIgnoreCase);
+
+    private static bool MatchesFolder(string claimedFolder, string? folderCode, string? legacyFolderCode)
+    {
+        if (string.IsNullOrEmpty(folderCode) && string.IsNullOrEmpty(legacyFolderCode))
+        {
+            return false;
+        }
+
+        return (!string.IsNullOrEmpty(folderCode) && string.Equals(claimedFolder, folderCode, StringComparison.OrdinalIgnoreCase))
+               || (!string.IsNullOrEmpty(legacyFolderCode) && string.Equals(claimedFolder, legacyFolderCode, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool IsGoogleIssuer(string? issuer)
+        => string.Equals(issuer?.TrimEnd('/'), "https://accounts.google.com", StringComparison.Ordinal)
+           || string.Equals(issuer?.TrimEnd('/'), "accounts.google.com", StringComparison.Ordinal);
+
+    private static bool VerifyJwtSignature(string signingInput, string signatureB64Url, string alg, AsymmetricAlgorithm key)
+    {
+        var data = Encoding.ASCII.GetBytes(signingInput);
+        var signature = DecodeBase64Url(signatureB64Url);
+        return alg switch
+        {
+            "RS256" when key is RSA rsa => rsa.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1),
+            "ES256" when key is ECDsa ecd => ecd.VerifyData(data, signature, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation),
+            _ => false,
+        };
+    }
+
+    private static Dictionary<string, AsymmetricAlgorithm> ParseJwks(string json)
+    {
+        var result = new Dictionary<string, AsymmetricAlgorithm>(StringComparer.Ordinal);
+        using var doc = JsonDocument.Parse(json);
+        if (!doc.RootElement.TryGetProperty("keys", out var keysProp) || keysProp.ValueKind != JsonValueKind.Array)
+        {
+            return result;
+        }
+
+        foreach (var item in keysProp.EnumerateArray())
+        {
+            if (!TryGetJsonString(item, "kid", out var kid) || !TryGetJsonString(item, "kty", out var kty))
+            {
+                continue;
+            }
+
+            if (item.TryGetProperty("use", out var useProp)
+                && useProp.ValueKind == JsonValueKind.String
+                && !string.Equals(useProp.GetString(), "sig", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            try
+            {
+                if (string.Equals(kty, "RSA", StringComparison.Ordinal)
+                    && TryGetJsonString(item, "n", out var n)
+                    && TryGetJsonString(item, "e", out var e))
+                {
+                    var rsa = RSA.Create();
+                    rsa.ImportParameters(new RSAParameters
+                    {
+                        Modulus = DecodeBase64Url(n),
+                        Exponent = DecodeBase64Url(e),
+                    });
+                    result[kid] = rsa;
+                }
+                else if (string.Equals(kty, "EC", StringComparison.Ordinal)
+                         && TryGetJsonString(item, "crv", out var crv)
+                         && string.Equals(crv, "P-256", StringComparison.Ordinal)
+                         && TryGetJsonString(item, "x", out var x)
+                         && TryGetJsonString(item, "y", out var y))
+                {
+                    var ec = ECDsa.Create(new ECParameters
+                    {
+                        Curve = ECCurve.NamedCurves.nistP256,
+                        Q = new ECPoint
+                        {
+                            X = DecodeBase64Url(x),
+                            Y = DecodeBase64Url(y),
+                        },
+                    });
+                    result[kid] = ec;
+                }
+            }
+            catch (Exception ex) when (ex is FormatException or CryptographicException)
+            {
+                // Ignore malformed JWK entries and inspect remaining keys.
+            }
+        }
+
+        return result;
+    }
+
+    private static string? FirstNonEmpty(params string?[] candidates)
+    {
+        foreach (var candidate in candidates)
+        {
+            if (!string.IsNullOrWhiteSpace(candidate))
+            {
+                return candidate.Trim();
+            }
+        }
+
+        return null;
+    }
+
+    private static CancellationTokenSource CreateTimeoutCts(CancellationToken requestAborted)
+    {
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(requestAborted);
+        cts.CancelAfter(UpstreamTimeout);
+        return cts;
+    }
+
+    private async Task<IResult> CompleteLinkCallbackAsync(
+        HttpContext httpContext,
+        AdminGoogleAuthStateStore.OAuthTransaction tx,
+        VerifiedExternalIdentity identity,
+        string pathBase,
+        CancellationToken cancellationToken)
+    {
+        if (tx.LinkUserId is not { } targetUserId
+            || httpContext.User.Identity?.IsAuthenticated != true
+            || !Guid.TryParse(httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier), out var sessionUserId)
+            || sessionUserId != targetUserId)
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        var targetUser = await this._users.GetByIdAsync(targetUserId).ConfigureAwait(false);
+        if (targetUser is null || targetUser.IsDisabled || BootstrapAdminUserProvider.IsBootstrapUser(targetUser))
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        var bind = await this._externalLogins.BindDirectAsync(
+            targetUserId,
+            ExternalLoginProviders.Google,
+            identity.Subject,
+            identity.Email,
+            targetUserId,
+            cancellationToken).ConfigureAwait(false);
+
+        if (bind.Status == AdminExternalLoginMutationStatus.Succeeded)
+        {
+            await this.WriteAuditAsync(
+                targetUserId.ToString(),
+                targetUser.LoginName,
+                "admin_auth_google_linked",
+                new { targetUserId, provider = ExternalLoginProviders.Google, email = MaskEmail(identity.Email) },
+                "Succeeded",
+                new { linked = true },
+                cancellationToken).ConfigureAwait(false);
+            return Results.Redirect($"{pathBase}{AdminAuthenticationDefaults.SecurityPath}?google=linked");
+        }
+
+        await this.WriteAuditAsync(
+            targetUserId.ToString(),
+            targetUser.LoginName,
+            "admin_auth_google_linked",
+            new { targetUserId, provider = ExternalLoginProviders.Google, email = MaskEmail(identity.Email) },
+            "Failed",
+            new { reason = bind.Status.ToString() },
+            cancellationToken).ConfigureAwait(false);
+        return Results.Redirect(BuildPageErrorRedirect(pathBase, AdminAuthenticationDefaults.SecurityPath, "google-conflict"));
+    }
+
+    private async Task<IResult> CompleteSignInCallbackAsync(
+        HttpContext httpContext,
+        EffectiveGoogleSettings effective,
+        AdminGoogleAuthStateStore.OAuthTransaction tx,
+        VerifiedExternalIdentity identity,
+        string pathBase,
+        CancellationToken cancellationToken)
+    {
+        var resolve = await this._externalLogins.ResolveOrClaimForLoginAsync(
+            ExternalLoginProviders.Google,
+            identity.Subject,
+            identity.Email,
+            cancellationToken).ConfigureAwait(false);
+
+        switch (resolve.Status)
+        {
+            case AdminExternalLoginResolveStatus.NotLinked:
+                await this.WriteAuditAsync(
+                    HashSubject(identity.Subject),
+                    MaskEmail(identity.Email),
+                    "admin_auth_google_failed",
+                    new { provider = ExternalLoginProviders.Google },
+                    "Refused",
+                    new { reason = "not_linked" },
+                    cancellationToken).ConfigureAwait(false);
+                return Results.Redirect(BuildPageErrorRedirect(pathBase, AdminAuthenticationDefaults.LoginPath, "google-not-linked"));
+
+            case AdminExternalLoginResolveStatus.UserDisabled:
+                await this.WriteAuditAsync(
+                    resolve.User?.Id.ToString() ?? HashSubject(identity.Subject),
+                    resolve.User?.LoginName ?? MaskEmail(identity.Email),
+                    "admin_auth_google_failed",
+                    new { provider = ExternalLoginProviders.Google },
+                    "Refused",
+                    new { reason = "user_disabled" },
+                    cancellationToken).ConfigureAwait(false);
+                return Results.Redirect(BuildPageErrorRedirect(pathBase, AdminAuthenticationDefaults.LoginPath, "google-account-disabled"));
+
+            case AdminExternalLoginResolveStatus.UserLockedOut:
+                await this.WriteAuditAsync(
+                    resolve.User?.Id.ToString() ?? HashSubject(identity.Subject),
+                    resolve.User?.LoginName ?? MaskEmail(identity.Email),
+                    "admin_auth_google_failed",
+                    new { provider = ExternalLoginProviders.Google },
+                    "LockedOut",
+                    new { reason = "user_locked_out" },
+                    cancellationToken).ConfigureAwait(false);
+                return Results.Redirect(BuildPageErrorRedirect(pathBase, AdminAuthenticationDefaults.LoginPath, "google-locked-out"));
+
+            case AdminExternalLoginResolveStatus.StorageUnavailable:
+                return Results.Redirect(BuildPageErrorRedirect(pathBase, AdminAuthenticationDefaults.LoginPath, "google-unavailable"));
+        }
+
+        if (resolve.User is not { } user || resolve.Login is not { } login || BootstrapAdminUserProvider.IsBootstrapUser(user) || user.IsDisabled)
+        {
+            return Results.Redirect(BuildPageErrorRedirect(pathBase, AdminAuthenticationDefaults.LoginPath, "google-not-linked"));
+        }
+
+        if (await this._userManager.IsLockedOutAsync(user).ConfigureAwait(false))
+        {
+            await this.WriteAuditAsync(
+                user.Id.ToString(),
+                user.LoginName,
+                "admin_auth_google_failed",
+                new { provider = ExternalLoginProviders.Google },
+                "LockedOut",
+                new { reason = "identity_lockout" },
+                cancellationToken).ConfigureAwait(false);
+            return Results.Redirect(BuildPageErrorRedirect(pathBase, AdminAuthenticationDefaults.LoginPath, "google-locked-out"));
+        }
+
+        if (resolve.Status == AdminExternalLoginResolveStatus.ClaimedInvite)
+        {
+            await this.WriteAuditAsync(
+                user.Id.ToString(),
+                user.LoginName,
+                "admin_auth_google_invite_claimed",
+                new { targetUserId = user.Id, email = MaskEmail(identity.Email) },
+                "Succeeded",
+                new { claimed = true },
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        var fromAfar = !HostComputerRequest.IsFromHostComputer(httpContext);
+        var usedSecondFactor = false;
+
+        if (fromAfar)
+        {
+            var trustedCookie = httpContext.Request.Cookies[TrustedBrowserService.CookieName];
+            var isTrustedBrowser = this._trustedBrowsers?.Trusts(trustedCookie, user) == true;
+            if (isTrustedBrowser && user.IsTwoFactorEnabled)
+            {
+                usedSecondFactor = true;
+            }
+            else if (user.IsTwoFactorEnabled)
+            {
+                var pendingCookie = this._stateStore.CreatePendingExternalTwoFactor(
+                    user.Id,
+                    ExternalLoginProviders.Google,
+                    identity.Subject,
+                    tx.ReturnUrl);
+
+                httpContext.Response.Cookies.Append(
+                    AdminAuthenticationDefaults.PendingExternalTwoFactorCookieName,
+                    pendingCookie,
+                    new CookieOptions
+                    {
+                        HttpOnly = true,
+                        Secure = AdminRequestOrigin.IsEffectiveHttps(httpContext),
+                        SameSite = SameSiteMode.Lax,
+                        IsEssential = true,
+                        Path = string.IsNullOrEmpty(pathBase) ? "/" : pathBase,
+                        Expires = DateTimeOffset.UtcNow + AdminGoogleAuthStateStore.PendingTwoFactorLifetime,
+                    });
+
+                await this.WriteAuditAsync(
+                    user.Id.ToString(),
+                    user.LoginName,
+                    "admin_auth_google_login",
+                    new { fromAfar = true, step = "2fa" },
+                    "Pending2FA",
+                    new { pendingTwoFactor = true },
+                    cancellationToken).ConfigureAwait(false);
+
+                var stepUrl = string.IsNullOrEmpty(tx.ReturnUrl)
+                    ? $"{pathBase}{AdminAuthenticationDefaults.LoginPath}?step=2fa"
+                    : $"{pathBase}{AdminAuthenticationDefaults.LoginPath}?step=2fa&returnUrl={Uri.EscapeDataString(tx.ReturnUrl)}";
+                return Results.Redirect(stepUrl);
+            }
+            else if (!effective.AllowGoogleWithoutLocalTotpFromAfar)
+            {
+                await this.WriteAuditAsync(
+                    user.Id.ToString(),
+                    user.LoginName,
+                    "admin_auth_google_failed",
+                    new { fromAfar = true },
+                    "Refused",
+                    new { reason = "two_factor_setup_required" },
+                    cancellationToken).ConfigureAwait(false);
+                return Results.Redirect(BuildPageErrorRedirect(pathBase, AdminAuthenticationDefaults.LoginPath, "google-2fa-setup-required"));
+            }
+        }
+
+        await this._userManager.ResetAccessFailedCountAsync(user).ConfigureAwait(false);
+        user.LastLoginAt = DateTime.UtcNow;
+        await this._userManager.UpdateAsync(user).ConfigureAwait(false);
+        await this._externalLogins.RecordLoginTimestampAsync(login.Id, DateTime.UtcNow, cancellationToken).ConfigureAwait(false);
+
+        var rbacState = this._rbacService is not null
+            ? await this._rbacService.GetUserEffectiveStateAsync(user.Id, user.Roles, cancellationToken).ConfigureAwait(false)
+            : null;
+        var claims = AdminLoginService.CreateClaims(user, usedSecondFactor, rbacState, usedGoogle: true);
+        var identityClaims = new ClaimsIdentity(
+            claims,
+            CookieAuthenticationDefaults.AuthenticationScheme,
+            ClaimTypes.Name,
+            ClaimTypes.Role);
+        var authProperties = new AuthenticationProperties
+        {
+            IsPersistent = false,
+            AllowRefresh = true,
+        };
+        await httpContext.SignInAsync(
+                CookieAuthenticationDefaults.AuthenticationScheme,
+                new ClaimsPrincipal(identityClaims),
+                authProperties)
+            .ConfigureAwait(false);
+
+        await this.WriteAuditAsync(
+            user.Id.ToString(),
+            user.LoginName,
+            "admin_auth_google_login",
+            new { fromAfar, usedSecondFactor, mode = tx.Mode.ToString() },
+            "Succeeded",
+            new { userId = user.Id },
+            cancellationToken).ConfigureAwait(false);
+
+        return Results.Redirect(BuildSuccessRedirect(pathBase, tx.ReturnUrl));
+    }
+
+    private async Task<string?> TryStartHubRelayAsync(
+        EffectiveGoogleSettings settings,
+        AdminGoogleAuthStateStore.OAuthTransaction tx,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(settings.HubBaseUrl))
+        {
+            return null;
+        }
+
+        var (folderCode, legacyFolderCode) = this.ResolveFolderCodes();
+        var requestBody = new
+        {
+            challenge = AdminGoogleAuthStateStore.ComputeBase64UrlSha256(tx.CodeVerifier),
+            nonceHash = tx.NonceHash,
+            callbackUrl = tx.CallbackUrl,
+            state = tx.State,
+            machine = HostMachineIdentity.MachineId,
+            legacyMachine = HostMachineIdentity.LegacyMachineId,
+            folder = folderCode ?? string.Empty,
+            legacyFolder = legacyFolderCode ?? string.Empty,
+        };
+
+        try
+        {
+            using var timeoutCts = CreateTimeoutCts(cancellationToken);
+            var client = this._httpClientFactory.CreateClient(HttpClientName);
+            using var response = await client.PostAsJsonAsync(
+                $"{settings.HubBaseUrl}/api/admin-auth/start",
+                requestBody,
+                timeoutCts.Token).ConfigureAwait(false);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                this._logger.LogWarning("Hub relay start failed with status code {StatusCode}.", (int)response.StatusCode);
+                return null;
+            }
+
+            using var json = await response.Content.ReadFromJsonAsync<JsonDocument>(timeoutCts.Token).ConfigureAwait(false);
+            if (json is null || !TryGetJsonString(json.RootElement, "relayStartUrl", out var relayStartUrl))
+            {
+                return null;
+            }
+
+            if (!Uri.TryCreate(relayStartUrl, UriKind.Absolute, out var relayUri)
+                || !Uri.TryCreate(settings.HubBaseUrl, UriKind.Absolute, out var hubUri)
+                || !string.Equals(relayUri.Scheme, hubUri.Scheme, StringComparison.OrdinalIgnoreCase)
+                || Uri.Compare(relayUri, hubUri, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) != 0)
+            {
+                return null;
+            }
+
+            return relayStartUrl;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or OperationCanceledException)
+        {
+            this._logger.LogWarning(ex, "Hub relay OAuth start unavailable.");
+            return null;
+        }
+    }
+
+    private async Task<VerifiedExternalIdentity?> ExchangeAndVerifyHubRelayAsync(
+        EffectiveGoogleSettings settings,
+        AdminGoogleAuthStateStore.OAuthTransaction tx,
+        string code,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(settings.HubBaseUrl))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var timeoutCts = CreateTimeoutCts(cancellationToken);
+            var client = this._httpClientFactory.CreateClient(HttpClientName);
+            using var response = await client.PostAsJsonAsync(
+                $"{settings.HubBaseUrl}/api/admin-auth/exchange",
+                new
+                {
+                    code,
+                    code_verifier = tx.CodeVerifier,
+                    callbackUrl = tx.CallbackUrl,
+                },
+                timeoutCts.Token).ConfigureAwait(false);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            using var envelope = await response.Content.ReadFromJsonAsync<JsonDocument>(timeoutCts.Token).ConfigureAwait(false);
+            if (envelope is null
+                || !TryGetJsonString(envelope.RootElement, "payload", out var payloadB64)
+                || !TryGetJsonString(envelope.RootElement, "signature", out var signatureB64))
+            {
+                return null;
+            }
+
+            var payloadBytes = Convert.FromBase64String(payloadB64);
+            var signatureBytes = Convert.FromBase64String(signatureB64);
+            var publicKeyPem = this.ResolveHubPublicKeyPem(settings);
+            if (publicKeyPem is null || !IntegrityVerifier.VerifySignature(payloadBytes, signatureBytes, publicKeyPem))
+            {
+                return null;
+            }
+
+            using var payloadDoc = JsonDocument.Parse(payloadBytes);
+            var root = payloadDoc.RootElement;
+            if (!TryGetJsonString(root, "typ", out var typ) || !string.Equals(typ, HubRelayAssertionType, StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            if (!TryGetJsonString(root, "iss", out var iss)
+                || !string.Equals(iss.TrimEnd('/'), settings.HubBaseUrl.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            if (!TryGetJsonString(root, "aud", out var aud)
+                || !string.Equals(aud, tx.CallbackUrl, StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            if (TryGetJsonString(root, "provider", out var provider)
+                && !string.Equals(provider, ExternalLoginProviders.Google, StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            if (!root.TryGetProperty("emailVerified", out var emailVerifiedProp)
+                || emailVerifiedProp.ValueKind != JsonValueKind.True)
+            {
+                return null;
+            }
+
+            if (!TryGetUnixTimestamp(root, "iat", out var iatSec)
+                || !TryGetUnixTimestamp(root, "exp", out var expSec))
+            {
+                return null;
+            }
+
+            var nowSec = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (expSec <= iatSec
+                || (expSec - iatSec) > (long)MaxAssertionLifetime.TotalSeconds + (long)ClockSkewTolerance.TotalSeconds
+                || nowSec > expSec + (long)ClockSkewTolerance.TotalSeconds
+                || iatSec > nowSec + (long)ClockSkewTolerance.TotalSeconds)
+            {
+                return null;
+            }
+
+            var hasNonceHash = TryGetJsonString(root, "nonceHash", out var claimedNonceHash);
+            var hasNonce = TryGetJsonString(root, "nonce", out var claimedNonce);
+            if (!hasNonceHash && !hasNonce)
+            {
+                return null;
+            }
+
+            if (hasNonceHash && !FixedTimeEqualsUtf8(claimedNonceHash, tx.NonceHash))
+            {
+                return null;
+            }
+
+            if (hasNonce
+                && !FixedTimeEqualsUtf8(claimedNonce, tx.NonceHash)
+                && !FixedTimeEqualsUtf8(claimedNonce, tx.Nonce))
+            {
+                return null;
+            }
+
+            if (!TryGetJsonString(root, "machine", out var claimedMachine) || !MatchesMachine(claimedMachine))
+            {
+                return null;
+            }
+
+            var (folderCode, legacyFolderCode) = this.ResolveFolderCodes();
+            if (!TryGetJsonString(root, "folder", out var claimedFolder)
+                || !MatchesFolder(claimedFolder, folderCode, legacyFolderCode))
+            {
+                return null;
+            }
+
+            if (!TryGetJsonString(root, "jti", out var jti)
+                || !this._stateStore.TryRecordJti(jti, DateTimeOffset.FromUnixTimeSeconds(expSec)))
+            {
+                return null;
+            }
+
+            if (!TryGetJsonString(root, "sub", out var subject)
+                || !TryGetJsonString(root, "email", out var email))
+            {
+                return null;
+            }
+
+            return new VerifiedExternalIdentity(subject, email);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or FormatException or JsonException or OperationCanceledException)
+        {
+            this._logger.LogWarning(ex, "Hub relay assertion exchange failed.");
+            return null;
+        }
+    }
+
+    private async Task<VerifiedExternalIdentity?> ExchangeAndVerifyDirectOidcAsync(
+        EffectiveGoogleSettings settings,
+        AdminGoogleAuthStateStore.OAuthTransaction tx,
+        string code,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(settings.DirectClientId) || string.IsNullOrEmpty(settings.DirectClientSecret))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var timeoutCts = CreateTimeoutCts(cancellationToken);
+            var client = this._httpClientFactory.CreateClient(HttpClientName);
+            using var formContent = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["grant_type"] = "authorization_code",
+                ["code"] = code,
+                ["code_verifier"] = tx.CodeVerifier,
+                ["redirect_uri"] = tx.CallbackUrl,
+                ["client_id"] = settings.DirectClientId,
+                ["client_secret"] = settings.DirectClientSecret,
+            });
+
+            using var tokenResponse = await client.PostAsync(settings.DirectTokenEndpoint, formContent, timeoutCts.Token).ConfigureAwait(false);
+            if (!tokenResponse.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            using var tokenDoc = await tokenResponse.Content.ReadFromJsonAsync<JsonDocument>(timeoutCts.Token).ConfigureAwait(false);
+            if (tokenDoc is null || !TryGetJsonString(tokenDoc.RootElement, "id_token", out var idToken))
+            {
+                return null;
+            }
+
+            return await this.VerifyDirectIdTokenAsync(settings, tx, idToken, timeoutCts.Token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or FormatException or CryptographicException or OperationCanceledException)
+        {
+            this._logger.LogWarning(ex, "Direct Google OIDC token exchange failed.");
+            return null;
+        }
+    }
+
+    private async Task<VerifiedExternalIdentity?> VerifyDirectIdTokenAsync(
+        EffectiveGoogleSettings settings,
+        AdminGoogleAuthStateStore.OAuthTransaction tx,
+        string idToken,
+        CancellationToken cancellationToken)
+    {
+        var parts = idToken.Split('.');
+        if (parts.Length != 3 || string.IsNullOrEmpty(parts[0]) || string.IsNullOrEmpty(parts[1]) || string.IsNullOrEmpty(parts[2]))
+        {
+            return null;
+        }
+
+        using var headerDoc = JsonDocument.Parse(DecodeBase64Url(parts[0]));
+        if (!TryGetJsonString(headerDoc.RootElement, "alg", out var alg)
+            || (alg != "RS256" && alg != "ES256")
+            || !TryGetJsonString(headerDoc.RootElement, "kid", out var kid))
+        {
+            return null;
+        }
+
+        var key = await this.ResolveJwksKeyAsync(settings.DirectJwksEndpoint, kid, cancellationToken).ConfigureAwait(false);
+        if (key is null)
+        {
+            return null;
+        }
+
+        if (!VerifyJwtSignature($"{parts[0]}.{parts[1]}", parts[2], alg, key))
+        {
+            return null;
+        }
+
+        using var claimsDoc = JsonDocument.Parse(DecodeBase64Url(parts[1]));
+        var root = claimsDoc.RootElement;
+
+        if (!TryGetJsonString(root, "iss", out var iss) || !IsGoogleIssuer(iss))
+        {
+            return null;
+        }
+
+        if (!TryGetJsonString(root, "aud", out var aud)
+            || !FixedTimeEqualsUtf8(aud, settings.DirectClientId))
+        {
+            return null;
+        }
+
+        if (!TryGetUnixTimestamp(root, "exp", out var expSec))
+        {
+            return null;
+        }
+
+        var nowSec = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (nowSec > expSec + (long)ClockSkewTolerance.TotalSeconds)
+        {
+            return null;
+        }
+
+        if (TryGetUnixTimestamp(root, "iat", out var iatSec)
+            && iatSec > nowSec + (long)ClockSkewTolerance.TotalSeconds)
+        {
+            return null;
+        }
+
+        if (TryGetUnixTimestamp(root, "nbf", out var nbfSec)
+            && nbfSec > nowSec + (long)ClockSkewTolerance.TotalSeconds)
+        {
+            return null;
+        }
+
+        if (!TryGetJsonString(root, "nonce", out var nonce) || !FixedTimeEqualsUtf8(nonce, tx.Nonce))
+        {
+            return null;
+        }
+
+        if (!root.TryGetProperty("email_verified", out var verifiedProp)
+            || verifiedProp.ValueKind != JsonValueKind.True)
+        {
+            return null;
+        }
+
+        if (TryGetJsonString(root, "jti", out var jti)
+            && !this._stateStore.TryRecordJti(jti, DateTimeOffset.FromUnixTimeSeconds(expSec)))
+        {
+            return null;
+        }
+
+        if (!TryGetJsonString(root, "sub", out var subject)
+            || !TryGetJsonString(root, "email", out var email))
+        {
+            return null;
+        }
+
+        return new VerifiedExternalIdentity(subject, email);
+    }
+
+    private async Task<AsymmetricAlgorithm?> ResolveJwksKeyAsync(string jwksEndpoint, string kid, CancellationToken cancellationToken)
+    {
+        var cached = this._stateStore.TryGetCachedJwks(jwksEndpoint, kid, out var shouldRefresh);
+        if (cached is not null && cached.TryGetValue(kid, out var found))
+        {
+            return found;
+        }
+
+        if (!shouldRefresh)
+        {
+            return null;
+        }
+
+        var client = this._httpClientFactory.CreateClient(HttpClientName);
+        using var response = await client.GetAsync(jwksEndpoint, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            return null;
+        }
+
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        var parsed = ParseJwks(json);
+        this._stateStore.StoreJwks(jwksEndpoint, parsed, triggeredByUnknownKid: true);
+        return parsed.TryGetValue(kid, out var refreshedKey) ? refreshedKey : null;
+    }
+
+    private byte[]? ResolveHubPublicKeyPem(EffectiveGoogleSettings settings)
+    {
+        if (!string.IsNullOrWhiteSpace(settings.HubEd25519PublicKeyPem))
+        {
+            return Encoding.UTF8.GetBytes(settings.HubEd25519PublicKeyPem);
+        }
+
+        return IntegrityVerifier.LoadEmbeddedLicenceKeyPem();
+    }
+
+    private (string? Code, string? LegacyCode) ResolveFolderCodes()
+    {
+        string? saveDir = null;
+        if (this._hostSettingsService is { SettingsFilePath: { Length: > 0 } settingsPath }
+            && Path.IsPathRooted(settingsPath))
+        {
+            var candidate = Path.GetDirectoryName(settingsPath);
+            if (!string.IsNullOrEmpty(candidate) && Directory.Exists(candidate))
+            {
+                saveDir = candidate;
+            }
+        }
+
+        if (saveDir is null)
+        {
+            var cwdSave = Path.Combine(Directory.GetCurrentDirectory(), "save");
+            if (Directory.Exists(cwdSave))
+            {
+                saveDir = cwdSave;
+            }
+        }
+
+        if (saveDir is null)
+        {
+            var defaultSave = Path.GetDirectoryName(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+            if (!string.IsNullOrEmpty(defaultSave) && Directory.Exists(defaultSave))
+            {
+                saveDir = defaultSave;
+            }
+        }
+
+        if (string.IsNullOrEmpty(saveDir))
+        {
+            return (null, null);
+        }
+
+        return FolderIdentity.CodesForSaveDirectory(saveDir);
+    }
+
+    private EffectiveGoogleSettings ResolveEffectiveSettings()
+    {
+        var googleOptions = this._options.Value.Google;
+        var hostSettings = this.LoadHostSettingsSafely();
+
+        var configuredMode = googleOptions.Mode;
+        if (hostSettings is not null
+            && !string.IsNullOrWhiteSpace(hostSettings.AdminGoogleSignInMode)
+            && TryParseMode(hostSettings.AdminGoogleSignInMode, out var parsedMode))
+        {
+            configuredMode = parsedMode;
+        }
+
+        var hubUrl = DeveloperHubAddress.Url;
+        var clientId = FirstNonEmpty(hostSettings?.AdminGoogleClientId, googleOptions.ClientId);
+        var clientSecret = FirstNonEmpty(
+            this.TryUnprotect(hostSettings?.AdminGoogleProtectedClientSecret),
+            googleOptions.ClientSecret,
+            this.TryUnprotect(googleOptions.ProtectedClientSecret));
+
+        var hasDirectCredentials = !string.IsNullOrEmpty(clientId) && !string.IsNullOrEmpty(clientSecret);
+        var activeMode = configuredMode switch
+        {
+            AdminGoogleSignInMode.Disabled => AdminGoogleSignInMode.Disabled,
+            AdminGoogleSignInMode.HubRelay => string.IsNullOrEmpty(hubUrl) ? AdminGoogleSignInMode.Disabled : AdminGoogleSignInMode.HubRelay,
+            AdminGoogleSignInMode.Direct => hasDirectCredentials ? AdminGoogleSignInMode.Direct : AdminGoogleSignInMode.Disabled,
+            _ => !string.IsNullOrEmpty(hubUrl)
+                ? AdminGoogleSignInMode.HubRelay
+                : (hasDirectCredentials ? AdminGoogleSignInMode.Direct : AdminGoogleSignInMode.Disabled),
+        };
+
+        var allowedOrigins = new List<string>();
+        if (!string.IsNullOrWhiteSpace(googleOptions.AllowedPublicOrigin))
+        {
+            allowedOrigins.Add(googleOptions.AllowedPublicOrigin);
+        }
+
+        allowedOrigins.AddRange(googleOptions.AllowedOrigins);
+        if (!string.IsNullOrWhiteSpace(hostSettings?.AdminGoogleAllowedOrigin))
+        {
+            allowedOrigins.Add(hostSettings.AdminGoogleAllowedOrigin);
+        }
+
+        return new EffectiveGoogleSettings(
+            activeMode,
+            hubUrl,
+            clientId ?? string.Empty,
+            clientSecret ?? string.Empty,
+            allowedOrigins,
+            hostSettings?.PublicAddress,
+            hostSettings?.OpenBrowserUrl,
+            hostSettings?.WebPort ?? 8080,
+            googleOptions.AllowGoogleWithoutLocalTotpFromAfar || (hostSettings?.AllowGoogleWithoutLocalTotpFromAfar == true),
+            googleOptions.HubEd25519PublicKeyPem,
+            googleOptions.DirectAuthorizeEndpoint,
+            googleOptions.DirectTokenEndpoint,
+            googleOptions.DirectJwksEndpoint);
+    }
+
+    private HostSettings? LoadHostSettingsSafely()
+    {
+        if (this._hostSettingsService is HostSettingsService svc)
+        {
+            return File.Exists(svc.SettingsFilePath) ? HostSettingsStore.TryLoad(svc.SettingsFilePath) : null;
+        }
+
+        if (this._hostSettingsService is not null)
+        {
+            return this._hostSettingsService.Load();
+        }
+
+        var defaultPath = HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        return File.Exists(defaultPath) ? HostSettingsStore.TryLoad(defaultPath) : null;
+    }
+
+    private string? TryUnprotect(string? protectedValue)
+    {
+        if (string.IsNullOrWhiteSpace(protectedValue))
+        {
+            return null;
+        }
+
+        try
+        {
+            return this._secretProtector.Unprotect(protectedValue);
+        }
+        catch (Exception ex) when (ex is CryptographicException or FormatException)
+        {
+            return null;
+        }
+    }
+
+    private async Task WriteAuditAsync(
+        string principalId,
+        string principalName,
+        string operation,
+        object arguments,
+        string outcome,
+        object result,
+        CancellationToken cancellationToken)
+    {
+        if (this._auditRepository is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var id = Guid.NewGuid();
+            var entry = new AdminAuditEntry
+            {
+                Id = id,
+                StartedAt = DateTime.UtcNow,
+                PrincipalId = principalId,
+                PrincipalName = principalName,
+                Frontend = ExpectedAuditFrontend,
+                Operation = operation,
+                ArgumentsJson = JsonSerializer.Serialize(arguments),
+                Outcome = "Pending",
+            };
+            await this._auditRepository.AddAsync(entry, cancellationToken).ConfigureAwait(false);
+            await this._auditRepository.CompleteAsync(id, outcome, JsonSerializer.Serialize(result), cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            this._logger.LogWarning(ex, "Failed to persist Google auth audit entry for {Operation}.", operation);
+        }
+    }
+
+    private sealed record VerifiedExternalIdentity(string Subject, string Email);
+
+    private sealed record EffectiveGoogleSettings(
+        AdminGoogleSignInMode ActiveMode,
+        string HubBaseUrl,
+        string DirectClientId,
+        string DirectClientSecret,
+        IReadOnlyList<string> AllowedOrigins,
+        string? PublicAddress,
+        string? OpenBrowserUrl,
+        int WebPort,
+        bool AllowGoogleWithoutLocalTotpFromAfar,
+        string? HubEd25519PublicKeyPem,
+        string DirectAuthorizeEndpoint,
+        string DirectTokenEndpoint,
+        string DirectJwksEndpoint);
+}

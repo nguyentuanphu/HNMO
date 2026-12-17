@@ -5673,4 +5673,52 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="IndexGiftAdminColumn" xml:space="preserve">
     <value>Admin</value>
   </data>
+  <data name="ContinueWithGoogle" xml:space="preserve">
+    <value>Continue with Google</value>
+  </data>
+  <data name="ContinueWithGoogleHint" xml:space="preserve">
+    <value>Sign in using a Google account that was explicitly linked or invited by an administrator</value>
+  </data>
+  <data name="OrSignInWithPassword" xml:space="preserve">
+    <value>or sign in with username and password</value>
+  </data>
+  <data name="GoogleSignInErrorNotLinked" xml:space="preserve">
+    <value>This Google account is not linked to any admin account. Ask an administrator to link or invite it, or sign in with your username and password.</value>
+  </data>
+  <data name="GoogleSignInErrorUnavailable" xml:space="preserve">
+    <value>Google Sign-In is currently unavailable. Sign in with your username and password.</value>
+  </data>
+  <data name="GoogleSignInErrorRequiresHttps" xml:space="preserve">
+    <value>Remote Google Sign-In requires HTTPS. Open the admin panel over HTTPS, or sign in with your username and password.</value>
+  </data>
+  <data name="GoogleSignInErrorTwoFactorSetup" xml:space="preserve">
+    <value>Remote Google Sign-In requires a 6-digit authenticator code. Set up 2FA on the host computer first, then sign in again.</value>
+  </data>
+  <data name="GoogleSignInErrorAccountDisabled" xml:space="preserve">
+    <value>This admin account is disabled.</value>
+  </data>
+  <data name="GoogleSignInErrorLockedOut" xml:space="preserve">
+    <value>This admin account is temporarily locked. Try again later.</value>
+  </data>
+  <data name="GoogleSignInErrorCancelled" xml:space="preserve">
+    <value>Google sign-in was cancelled.</value>
+  </data>
+  <data name="GoogleSignInErrorConflict" xml:space="preserve">
+    <value>That Google account is already linked to another admin user.</value>
+  </data>
+  <data name="GoogleInviteStorageUnavailable" xml:space="preserve">
+    <value>External login storage is unavailable.</value>
+  </data>
+  <data name="GoogleInviteInvalidEmail" xml:space="preserve">
+    <value>Please enter a valid email address.</value>
+  </data>
+  <data name="GoogleInviteEmailInUse" xml:space="preserve">
+    <value>That email address is already linked or invited on another admin user.</value>
+  </data>
+  <data name="GoogleInviteCreated" xml:space="preserve">
+    <value>Google login invitation saved.</value>
+  </data>
+  <data name="GoogleUnlinkedSuccess" xml:space="preserve">
+    <value>Google account unlinked and active sessions invalidated.</value>
+  </data>
 </root>

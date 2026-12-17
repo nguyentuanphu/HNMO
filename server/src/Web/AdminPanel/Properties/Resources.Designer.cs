@@ -16771,5 +16771,53 @@ namespace HNMO.Web.AdminPanel.Properties {
 
         /// <summary>Looks up a localized string.</summary>
         public static string IndexGiftAdminColumn => ResourceManager.GetString("IndexGiftAdminColumn", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ContinueWithGoogle => ResourceManager.GetString("ContinueWithGoogle", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ContinueWithGoogleHint => ResourceManager.GetString("ContinueWithGoogleHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string OrSignInWithPassword => ResourceManager.GetString("OrSignInWithPassword", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleSignInErrorNotLinked => ResourceManager.GetString("GoogleSignInErrorNotLinked", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleSignInErrorUnavailable => ResourceManager.GetString("GoogleSignInErrorUnavailable", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleSignInErrorRequiresHttps => ResourceManager.GetString("GoogleSignInErrorRequiresHttps", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleSignInErrorTwoFactorSetup => ResourceManager.GetString("GoogleSignInErrorTwoFactorSetup", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleSignInErrorAccountDisabled => ResourceManager.GetString("GoogleSignInErrorAccountDisabled", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleSignInErrorLockedOut => ResourceManager.GetString("GoogleSignInErrorLockedOut", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleSignInErrorCancelled => ResourceManager.GetString("GoogleSignInErrorCancelled", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleSignInErrorConflict => ResourceManager.GetString("GoogleSignInErrorConflict", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleInviteStorageUnavailable => ResourceManager.GetString("GoogleInviteStorageUnavailable", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleInviteInvalidEmail => ResourceManager.GetString("GoogleInviteInvalidEmail", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleInviteEmailInUse => ResourceManager.GetString("GoogleInviteEmailInUse", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleInviteCreated => ResourceManager.GetString("GoogleInviteCreated", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleUnlinkedSuccess => ResourceManager.GetString("GoogleUnlinkedSuccess", resourceCulture)!;
     }
 }

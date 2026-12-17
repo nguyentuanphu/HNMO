@@ -44,4 +44,9 @@ public class AdminPanelAuthOptions
     /// back in when the last stored user lost its second factor.
     /// </remarks>
     public BootstrapAdminUserOptions? BootstrapUser { get; set; }
+
+    /// <summary>
+    /// Gets or sets the Google Sign-In options for the admin panel.
+    /// </summary>
+    public AdminGoogleAuthOptions Google { get; set; } = new();
 }
