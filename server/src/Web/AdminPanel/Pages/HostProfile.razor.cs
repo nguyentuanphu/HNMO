@@ -150,8 +150,8 @@ public partial class HostProfile : ComponentBase
             return;
         }
 
-        brand.Name = brand.Name.Trim();
-        brand.ShortDescription = brand.ShortDescription.Trim();
+        brand.Name = AdminHostBranding.StripControlAndBidiChars(brand.Name);
+        brand.ShortDescription = AdminHostBranding.StripControlAndBidiChars(brand.ShortDescription);
         brand.WebsiteLink = brand.WebsiteLink.Trim();
         brand.DiscordLink = brand.DiscordLink.Trim();
         brand.ZaloLink = brand.ZaloLink.Trim();
@@ -181,6 +181,7 @@ public partial class HostProfile : ComponentBase
                 await this.PluginOperations.ReplaceFromPanelAsync(id, brand, json, true, token, default).ConfigureAwait(true);
             }
 
+            AdminHostBranding.Invalidate();
             this.ToastService.ShowSuccess(L("Saved. The website shows it within a minute.", "Đã lưu. Website sẽ hiện trong vòng một phút."));
         }
         catch (AdminOperationException ex)

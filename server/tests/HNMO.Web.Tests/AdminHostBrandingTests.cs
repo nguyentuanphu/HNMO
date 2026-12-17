@@ -137,7 +137,7 @@ public sealed class AdminHostBrandingTests
         }
     }
 
-    /// <summary>Custom host branding never hides <c>Powered by HNMO</c> or the host-operated software disclaimer.</summary>
+    /// <summary>Custom host branding never hides <c>Powered by HNMO, developed by HenryN</c> or the host-operated software disclaimer.</summary>
     /// <returns>Async test task.</returns>
     [Test]
     public async Task FooterAndLoginLayoutKeepPoweredByHnmoAndDisclaimerWithCustomHostBrandingAsync()
@@ -147,20 +147,151 @@ public sealed class AdminHostBrandingTests
         using var enCtx = CreateLayoutContext(persistence);
         var enLayout = enCtx.Render<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(_ => { })));
         var enFooter = enLayout.Find("#admin-footer").TextContent;
-        Assert.That(enFooter, Does.Contain("Powered by HNMO"));
+        Assert.That(enFooter, Does.Contain("Powered by HNMO, developed by HenryN"));
+        Assert.That(enFooter, Does.Contain("developed by HenryN"));
+        Assert.That(enFooter, Does.Contain("HNMO"));
         Assert.That(enFooter, Does.Contain("HNMO Developments only develops the software; this server is run by its host."));
 
         var loginLayout = enCtx.Render<LoginLayout>(p => p.Add(x => x.Body, (RenderFragment)(_ => { })));
         Assert.That(loginLayout.Find("h1").TextContent.Trim(), Is.EqualTo("Valkyrie MU"));
-        Assert.That(loginLayout.Markup, Does.Contain("Powered by HNMO"));
+        Assert.That(loginLayout.Markup, Does.Contain("Powered by HNMO, developed by HenryN"));
+        Assert.That(loginLayout.Markup, Does.Contain("developed by HenryN"));
+        Assert.That(loginLayout.Markup, Does.Contain("HNMO"));
 
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
         CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("vi");
         using var viCtx = CreateLayoutContext(persistence);
         var viLayout = viCtx.Render<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(_ => { })));
         var viFooter = viLayout.Find("#admin-footer").TextContent;
-        Assert.That(viFooter, Does.Contain("Vận hành bởi HNMO"));
+        Assert.That(viFooter, Does.Contain("Vận hành bởi HNMO, phát triển bởi HenryN"));
+        Assert.That(viFooter, Does.Contain("phát triển bởi HenryN"));
+        Assert.That(viFooter, Does.Contain("HNMO"));
         Assert.That(viFooter, Does.Contain("HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành."));
+
+        var viLoginLayout = viCtx.Render<LoginLayout>(p => p.Add(x => x.Body, (RenderFragment)(_ => { })));
+        Assert.That(viLoginLayout.Find("h1").TextContent.Trim(), Is.EqualTo("Valkyrie MU"));
+        Assert.That(viLoginLayout.Markup, Does.Contain("Vận hành bởi HNMO, phát triển bởi HenryN"));
+        Assert.That(viLoginLayout.Markup, Does.Contain("phát triển bởi HenryN"));
+        Assert.That(viLoginLayout.Markup, Does.Contain("HNMO"));
+    }
+
+    /// <summary>
+    /// Hostile host names containing <c>&lt;script&gt;</c>, ASCII control chars, bidi controls, and 200-char payloads
+    /// are HTML-escaped, stripped of control/bidi characters, and length-bounded across titles, layouts, and footer.
+    /// </summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task HostileHostNameIsSanitizedBoundedAndEscapedInTitleAndFooterAsync()
+    {
+        var hostile = $"<script>alert(1)</script>\u0001\u0007\u202E\u2066{new string('X', 200)}";
+        var persistence = await CreatePersistenceWithHostNameAsync(hostile).ConfigureAwait(false);
+
+        using var ui = CreatePageTestContext(persistence);
+        var pageCut = ui.Render(RenderWithHeadOutlet<CashShopCatalog>());
+        pageCut.WaitForAssertion(() => Assert.That(pageCut.Find("title").TextContent, Does.Contain("<script>alert(1)</script>")), TimeSpan.FromSeconds(5));
+        var pageTitle = pageCut.Find("title").TextContent;
+        AssertSanitizedBoundedHostSegment(pageTitle);
+        Assert.That(pageCut.FindAll("script"), Is.Empty);
+
+        using var appUi = new BunitContext();
+        appUi.JSInterop.Mode = JSRuntimeMode.Loose;
+        appUi.Services.AddSingleton<IPersistenceContextProvider>(persistence);
+        appUi.ComponentFactories.AddStub<ResourcePreloader>();
+        appUi.ComponentFactories.AddStub<ImportMap>();
+        appUi.ComponentFactories.AddStub<HeadOutlet>();
+        appUi.ComponentFactories.AddStub<Routes>();
+        appUi.ComponentFactories.AddStub<ReconnectModal>();
+        var appCut = appUi.Render<CascadingValue<HttpContext?>>(p => p
+            .Add(x => x.Value, new DefaultHttpContext())
+            .AddChildContent<App>());
+        var appTitle = appCut.Find("title").TextContent;
+        AssertSanitizedBoundedHostSegment(appTitle);
+        Assert.That(appCut.Markup, Does.Not.Contain("<script>alert(1)</script>"));
+
+        using var layoutUi = CreateLayoutContext(persistence);
+        var mainLayout = layoutUi.Render<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(_ => { })));
+        var footer = mainLayout.Find("#admin-footer").TextContent;
+        Assert.That(footer, Does.Contain("Powered by HNMO, developed by HenryN"));
+        Assert.That(footer, Does.Contain("HNMO Developments only develops the software; this server is run by its host."));
+        Assert.That(footer, Does.Not.Contain("<script>"));
+
+        var loginLayout = layoutUi.Render<LoginLayout>(p => p.Add(x => x.Body, (RenderFragment)(_ => { })));
+        var loginHeading = loginLayout.Find("h1").TextContent.Trim();
+        AssertSanitizedBoundedHostSegment(loginHeading);
+        Assert.That(loginHeading.Length, Is.LessThanOrEqualTo(60));
+        Assert.That(loginLayout.FindAll("script"), Is.Empty);
+        Assert.That(loginLayout.Markup, Does.Not.Contain("<script>alert(1)</script>"));
+        Assert.That(loginLayout.Markup, Does.Contain("Powered by HNMO, developed by HenryN"));
+    }
+
+    /// <summary>
+    /// <see cref="AdminHostBranding.ResolveHostNameAsync"/> caches the read per persistence provider instead of
+    /// querying the database on every page render, and invalidates immediately when branding is saved.
+    /// </summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task ResolveHostNameAsyncCachesReadsAndInvalidatesOnBrandingSaveAsync()
+    {
+        var inner = new InMemoryPersistenceContextProvider();
+        GameConfiguration gameConfig;
+        using (var setup = inner.CreateNewContext())
+        {
+            gameConfig = setup.CreateNew<GameConfiguration>();
+            var plugin = setup.CreateNew<PlugInConfiguration>();
+            plugin.TypeId = typeof(GameNamePlugIn).GUID;
+            plugin.IsActive = true;
+            plugin.CustomConfiguration = JsonSerializer.Serialize(new GameNameConfiguration { Name = "Original MU" });
+            gameConfig.PlugInConfigurations.Add(plugin);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var counting = new CountingPersistenceContextProvider(inner);
+        var services = new ServiceCollection();
+        services.AddSingleton<IPersistenceContextProvider>(counting);
+        using var provider = services.BuildServiceProvider();
+
+        Assert.That(await AdminHostBranding.ResolveHostNameAsync(provider).ConfigureAwait(false), Is.EqualTo("Original MU"));
+        var readsAfterFirst = counting.PlugInReadCount;
+        Assert.That(readsAfterFirst, Is.GreaterThan(0));
+        Assert.That(await AdminHostBranding.ResolveHostNameAsync(provider).ConfigureAwait(false), Is.EqualTo("Original MU"));
+        Assert.That(await AdminHostBranding.ResolveHostNameAsync(provider).ConfigureAwait(false), Is.EqualTo("Original MU"));
+        Assert.That(counting.PlugInReadCount, Is.EqualTo(readsAfterFirst), "Repeated branding resolution must hit cache instead of DB.");
+
+        var dataSource = new Mock<IDataSource<GameConfiguration>>();
+        dataSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+        var pluginManager = new PlugInManager([], NullLoggerFactory.Instance, null, null);
+        var writes = new PluginWriteOperations(
+            counting,
+            dataSource.Object,
+            pluginManager,
+            AdminOperationTestServices.CreateExecutor(),
+            new AdminChangeConfirmation(TimeProvider.System),
+            new AdminWriteSettings { ReadOnly = false });
+
+        var updated = new GameNameConfiguration { Name = "Citadel MU" };
+        var cfg = new PlugInConfiguration();
+        cfg.SetConfiguration(updated, null);
+        var json = cfg.CustomConfiguration ?? "{}";
+        var id = typeof(GameNamePlugIn).GUID;
+        var preview = await writes.ReplaceFromPanelAsync(id, updated, json, false, null, default).ConfigureAwait(false);
+        var token = preview["confirmationToken"]!.GetValue<string>();
+        await writes.ReplaceFromPanelAsync(id, updated, json, true, token, default).ConfigureAwait(false);
+
+        Assert.That(await AdminHostBranding.ResolveHostNameAsync(provider).ConfigureAwait(false), Is.EqualTo("Citadel MU"));
+        var readsAfterInvalidate = counting.PlugInReadCount;
+        Assert.That(readsAfterInvalidate, Is.EqualTo(readsAfterFirst * 2), "Cache should refresh once after GameNamePlugIn save.");
+        Assert.That(await AdminHostBranding.ResolveHostNameAsync(provider).ConfigureAwait(false), Is.EqualTo("Citadel MU"));
+        Assert.That(counting.PlugInReadCount, Is.EqualTo(readsAfterInvalidate), "Subsequent reads should hit refreshed cache.");
+    }
+
+    private static void AssertSanitizedBoundedHostSegment(string value)
+    {
+        Assert.That(value.Any(char.IsControl), Is.False, $"Control char leaked: {value}");
+        Assert.That(
+            value.Any(c => c is (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069')),
+            Is.False,
+            $"Bidi format char leaked: {value}");
+        Assert.That(value.Length, Is.LessThan(120), $"Long hostile payload was not bounded: {value.Length}");
     }
 
     private static RenderFragment RenderWithHeadOutlet<TComponent>()
@@ -282,5 +413,36 @@ public sealed class AdminHostBrandingTests
         ctx.Services.AddAuthorization();
         ctx.Renderer.SetRendererInfo(new RendererInfo("Server", isInteractive: true));
         return ctx;
+    }
+
+    private sealed class CountingPersistenceContextProvider(InMemoryPersistenceContextProvider inner) : IPersistenceContextProvider
+    {
+        public int PlugInReadCount { get; private set; }
+
+        public IRepositoryProvider RepositoryProvider => inner.RepositoryProvider;
+
+        public IContext CreateNewContext() => inner.CreateNewContext();
+
+        public IContext CreateNewContext(GameConfiguration gameConfiguration) => inner.CreateNewContext(gameConfiguration);
+
+        public IConfigurationContext CreateNewConfigurationContext() => inner.CreateNewConfigurationContext();
+
+        public IContext CreateNewTradeContext() => inner.CreateNewTradeContext();
+
+        public IPlayerContext CreateNewPlayerContext(GameConfiguration gameConfiguration) => inner.CreateNewPlayerContext(gameConfiguration);
+
+        public IFriendServerContext CreateNewFriendServerContext() => inner.CreateNewFriendServerContext();
+
+        public IGuildServerContext CreateNewGuildContext() => inner.CreateNewGuildContext();
+
+        public IContext CreateNewTypedContext(Type editType, bool useCache, GameConfiguration? gameConfiguration = null)
+        {
+            if (editType == typeof(PlugInConfiguration))
+            {
+                this.PlugInReadCount++;
+            }
+
+            return inner.CreateNewTypedContext(editType, useCache, gameConfiguration);
+        }
     }
 }
