@@ -9,12 +9,10 @@ export interface EscrowAccountMountOptions {
   baseUrl?: string;
   /** Optional authenticated request helper (e.g. accountPage session transport). */
   request?: <T>(path: string, body?: Readonly<Record<string, unknown>>) => Promise<T>;
-  /** Optional realm/season resolver ('s6' | 's9' | 'classic'). */
-  season?: () => string;
 }
 
 export interface EscrowAccountHandle {
-  refresh(overrideSeason?: string): Promise<void>;
+  refresh(): Promise<void>;
   reset(): void;
   refreshLanguage(): void;
   destroy(): void;
@@ -55,17 +53,15 @@ export function mountEscrowContractsSection(container: HTMLElement, options: Esc
   const t = (en: string, vi: string) => (lang() === 'vi' ? vi : en);
   const fmt = (n: number) => n.toLocaleString(lang() === 'vi' ? 'vi-VN' : 'en-AU');
 
-  function endpoint(action: 'account' | 'cancel', overrideSeason?: string): string {
-    const season = overrideSeason ?? options.season?.() ?? 's6';
-    const path = `/portal/escrow/${action}`;
-    return season && season !== 's6' ? `${base}${path}?season=${encodeURIComponent(season)}` : `${base}${path}`;
+  function endpoint(action: 'account' | 'cancel'): string {
+    return `${base}/portal/escrow/${action}`;
   }
 
-  async function post<T>(action: 'account' | 'cancel', extra: Readonly<Record<string, unknown>> = {}, overrideSeason?: string): Promise<T> {
+  async function post<T>(action: 'account' | 'cancel', extra: Readonly<Record<string, unknown>> = {}): Promise<T> {
     if (options.request) {
-      return await options.request<T>(endpoint(action, overrideSeason), extra);
+      return await options.request<T>(endpoint(action), extra);
     }
-    const res = await fetch(endpoint(action, overrideSeason), {
+    const res = await fetch(endpoint(action), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ loginName: options.loginName, password: options.password, ...extra }),
@@ -73,10 +69,10 @@ export function mountEscrowContractsSection(container: HTMLElement, options: Esc
     return await res.json() as T;
   }
 
-  async function refresh(overrideSeason?: string): Promise<void> {
+  async function refresh(): Promise<void> {
     const token = ++generation;
     try {
-      lastData = await post<AccountEscrowResponse>('account', {}, overrideSeason);
+      lastData = await post<AccountEscrowResponse>('account');
     } catch {
       if (token !== generation) return;
       lastData = { v: 1, enabled: false, error: 'network' };

@@ -115,7 +115,7 @@ body:has(#accountDashboard.authenticated) main { max-width: 1100px; }
   }
 }
 
-.account-coin-realms, .account-history-tabs {
+.account-history-tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
