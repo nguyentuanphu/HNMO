@@ -59,14 +59,45 @@ public sealed class HostDisclaimerTests
 
             using var ctx = BuildBunitContext();
             var cut = ctx.Render<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(_ => { })));
-            var footer = cut.Find("#admin-footer").TextContent;
-            Assert.That(footer, Does.Contain(expectedCredit));
-            Assert.That(footer, Does.Contain(expectedText));
+            Assert.That(cut.Find("#admin-footer").TextContent, Does.Contain(expectedText));
+            Assert.That(HNMO.Web.AdminPanel.Properties.Resources.PoweredByHnmoDevelopedBy, Is.EqualTo(expectedCredit));
+            var credit = cut.Find("#admin-footer #hnmo-dev-credit");
+            Assert.That(credit.TextContent, Is.EqualTo(expectedCredit));
+            Assert.That(credit.GetAttribute("style"), Does.Contain("visibility:visible").And.Contain("opacity:1"));
+
+            var login = ctx.Render<LoginLayout>(p => p.Add(x => x.Body, (RenderFragment)(_ => { })));
+            var loginCredit = login.Find("#hnmo-dev-credit");
+            Assert.That(loginCredit.TextContent, Is.EqualTo(expectedCredit));
+            Assert.That(loginCredit.GetAttribute("style"), Does.Contain("visibility:visible").And.Contain("opacity:1"));
         }
         finally
         {
             CultureInfo.CurrentUICulture = previous;
             CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    /// <summary>Verifies that <see cref="MainLayout"/> and <see cref="LoginLayout"/> scoped CSS protect <c>#hnmo-dev-credit</c>.</summary>
+    [Test]
+    public void AdminLayoutsScopedCssProtectDeveloperCredit()
+    {
+        var dir = AppContext.BaseDirectory;
+        var root = dir;
+        while (root is not null && !File.Exists(Path.Combine(root, "server", "src", "Web", "AdminPanel", "Components", "Layout", "MainLayout.razor.css")))
+        {
+            root = Directory.GetParent(root)?.FullName;
+        }
+
+        Assert.That(root, Is.Not.Null, "Could not locate AdminPanel layout CSS files.");
+        var mainCss = File.ReadAllText(Path.Combine(root!, "server", "src", "Web", "AdminPanel", "Components", "Layout", "MainLayout.razor.css"));
+        var loginCss = File.ReadAllText(Path.Combine(root!, "server", "src", "Web", "AdminPanel", "Components", "Layout", "LoginLayout.razor.css"));
+
+        foreach (var css in new[] { mainCss, loginCss })
+        {
+            Assert.That(css, Does.Contain("#hnmo-dev-credit"));
+            Assert.That(css, Does.Contain("!important"));
+            Assert.That(css, Does.Contain("opacity: 1 !important"));
+            Assert.That(css, Does.Contain("visibility: visible !important"));
         }
     }
 
