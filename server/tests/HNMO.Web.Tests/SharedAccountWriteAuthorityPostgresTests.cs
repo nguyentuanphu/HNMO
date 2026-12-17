@@ -24,6 +24,7 @@ using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Tests.Mcp;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Npgsql;
@@ -448,10 +449,36 @@ internal sealed class SharedAccountWriteAuthorityPostgresTests
 
         var store = new PostgresSharedAccountStore(connStr, NullLoggerFactory.Instance);
         await store.EnsureSharedSchemaMigratedAsync().ConfigureAwait(false);
-        using var cfgContext = store.CreateNewContext();
+        using var scope = ConnectionConfigurator.UseTemporarily(new SingleDatabaseSettingProvider(connStr));
+        var provider = new PersistenceContextProvider(NullLoggerFactory.Instance, new NullChangeListener());
+        using var cfgContext = provider.CreateNewContext();
         var cfg = cfgContext.CreateNew<GameConfiguration>();
         await cfgContext.SaveChangesAsync().ConfigureAwait(false);
         return (connStr, cfg);
+    }
+
+    private sealed class NullChangeListener : IConfigurationChangeListener
+    {
+        public ValueTask ConfigurationChangedAsync(Type type, Guid id, object configuration, object? parent) => ValueTask.CompletedTask;
+
+        public ValueTask ConfigurationAddedAsync(Type type, Guid id, object configuration, object? parent, Microsoft.EntityFrameworkCore.Metadata.INavigationBase? parentCollectionNavigation) => ValueTask.CompletedTask;
+
+        public ValueTask ConfigurationRemovedAsync(Type type, Guid id, object? parent, Microsoft.EntityFrameworkCore.Metadata.INavigationBase? parentCollectionNavigation) => ValueTask.CompletedTask;
+    }
+
+    private sealed class SingleDatabaseSettingProvider(string connectionString) : IDatabaseConnectionSettingProvider
+    {
+        public Task? Initialization => null;
+
+        public Task InitializeAsync(CancellationToken cancellationToken)
+            => cancellationToken.IsCancellationRequested ? Task.FromCanceled(cancellationToken) : Task.CompletedTask;
+
+        public ConnectionSetting GetConnectionSetting<TContextType>()
+            where TContextType : DbContext
+            => this.GetConnectionSetting(typeof(TContextType));
+
+        public ConnectionSetting GetConnectionSetting(Type contextType)
+            => new() { ContextTypeName = contextType.FullName, ConnectionString = connectionString, DatabaseEngine = DatabaseEngine.Npgsql };
     }
 
     private static Mock<ILoginServer> CreateMockLogin()

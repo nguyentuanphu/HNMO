@@ -311,6 +311,16 @@ public class SeasonsPageTests
             // Now disabling Classic as well must fail validation and show error banner.
             cut.Find("#classic-enabled").Change(false);
             Assert.That(cut.FindAll("#seasons-errors"), Has.Count.EqualTo(1));
+
+            // Enabling Arena with Classic-only (S6/S9 off) must be refused in EN and VI.
+            cut.Find("#classic-enabled").Change(true);
+            cut.Find("#arena-enabled").Change(true);
+            var arenaErrors = cut.FindAll("#seasons-errors");
+            Assert.That(arenaErrors, Has.Count.EqualTo(1));
+            var expectedArenaMsg = cultureName == "vi"
+                ? "Đấu trường (Arena) yêu cầu bật cả Season 6.3 và Season 9."
+                : "Arena requires both Season 6.3 and Season 9 to be enabled.";
+            Assert.That(arenaErrors[0].TextContent, Does.Contain(expectedArenaMsg));
         }
         finally
         {

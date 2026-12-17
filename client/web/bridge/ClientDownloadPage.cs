@@ -833,7 +833,7 @@ internal static class ClientDownloadPage
         return SafeSeasonIdPattern.IsMatch(normalized) ? normalized : null;
     }
 
-    private static int FallbackSeasonPort(string seasonId, int basePort) => seasonId switch
+    internal static int FallbackSeasonPort(string seasonId, int basePort) => seasonId switch
     {
         "s9" => basePort + 100 <= 65535 ? basePort + 100 : 44506,
         "arena" => basePort + 200 <= 65535 ? basePort + 200 : 44606,

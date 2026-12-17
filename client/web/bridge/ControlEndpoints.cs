@@ -315,9 +315,11 @@ internal static class ControlEndpoints
 
             var primaryConnectPort = launcher?.PrimaryConnectServerPort ?? options.PrimaryConnectServerPort;
             var primaryAdminUrl = launcher?.PrimaryAdminUrl ?? options.PrimaryAdminUrl;
-            var primarySeason = (launcher?.IsSeasonSixEnabled() ?? options.SeasonSixEnabled)
-                ? HnmoSeasonInstance.SeasonSix
-                : HnmoSeasonInstance.SeasonNine;
+            var statusSettings = LoadLiveSettings(options, saveDir);
+            var primarySeason = HnmoSeasonInstance.GetPrimarySeason(
+                statusSettings?.SeasonSixEnabled ?? launcher?.IsSeasonSixEnabled() ?? options.SeasonSixEnabled,
+                statusSettings?.SeasonNineEnabled ?? launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled,
+                statusSettings?.ClassicEnabled ?? launcher?.IsClassicEnabled() ?? options.ClassicEnabled);
             var dbUp = await ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false);
             var gameUp = await ProbeTcpAsync("127.0.0.1", primaryConnectPort, ctx.RequestAborted).ConfigureAwait(false);
             var adminUp = await ProbeHttpAsync(http, primaryAdminUrl, ctx.RequestAborted).ConfigureAwait(false);
@@ -650,31 +652,8 @@ internal static class ControlEndpoints
                 .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))?.ToString();
             var lanUrl = lanIp is null ? $"http://localhost:{options.WebPort}/" : $"http://{lanIp}:{options.WebPort}/";
 
-            var s6On = hostSettings?.SeasonSixEnabled ?? launcher?.IsSeasonSixEnabled() ?? options.SeasonSixEnabled;
-            var s9On = hostSettings?.SeasonNineEnabled ?? launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled;
-            var arenaOn = (hostSettings?.ArenaEnabled ?? launcher?.IsArenaEnabled() ?? options.ArenaEnabled) && s6On && s9On;
-            var classicOn = hostSettings?.ClassicEnabled ?? options.ClassicEnabled;
+            var (s6On, s9On, _, classicOn, adminUrls) = ResolveEnabledRealmTargets(launcher, options, saveDir, hostSettings);
             var snapshots = new List<JsonElement>();
-            var adminUrls = new List<(string Season, string Url)>();
-            if (s6On)
-            {
-                adminUrls.Add((HnmoSeasonInstance.SeasonSix, options.AdminUrl));
-            }
-
-            if (s9On)
-            {
-                adminUrls.Add((HnmoSeasonInstance.SeasonNine, options.SeasonNineAdminUrl));
-            }
-
-            if (arenaOn)
-            {
-                adminUrls.Add((HnmoSeasonInstance.Arena, options.ArenaAdminUrl));
-            }
-
-            if (classicOn)
-            {
-                adminUrls.Add((HnmoSeasonInstance.Classic, options.ClassicAdminUrl));
-            }
             foreach (var (sName, baseUrl) in adminUrls)
             {
                 try
@@ -705,7 +684,7 @@ internal static class ControlEndpoints
             var settings = MaintenanceSettings.Load(saveDir);
             var disk = ControlOperations.GetDiskUsage(saveDir, settings.LowDiskWarningMb);
             var dbUp = await ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false);
-            var primaryHostSeason = s6On ? HnmoSeasonInstance.SeasonSix : HnmoSeasonInstance.SeasonNine;
+            var primaryHostSeason = HnmoSeasonInstance.GetPrimarySeason(s6On, s9On, classicOn);
             var s6Readiness = readiness?.Get(primaryHostSeason);
 
             return Results.Ok(new
@@ -730,38 +709,10 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
-            var targets = new List<string>();
-            if (string.IsNullOrWhiteSpace(body.Season) || body.Season.Equals("s6", StringComparison.OrdinalIgnoreCase))
-            {
-                if (launcher?.IsSeasonSixEnabled() ?? options.SeasonSixEnabled)
-                {
-                    targets.Add(options.AdminUrl);
-                }
-            }
-
-            if (string.IsNullOrWhiteSpace(body.Season) || body.Season.Equals("s9", StringComparison.OrdinalIgnoreCase))
-            {
-                if (launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled)
-                {
-                    targets.Add(options.SeasonNineAdminUrl);
-                }
-            }
-
-            if (string.IsNullOrWhiteSpace(body.Season) || body.Season.Equals(HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase))
-            {
-                if (launcher?.IsArenaEnabled() ?? (options.ArenaEnabled && options.SeasonSixEnabled && options.SeasonNineEnabled))
-                {
-                    targets.Add(options.ArenaAdminUrl);
-                }
-            }
-
-            if (string.IsNullOrWhiteSpace(body.Season) || body.Season.Equals(HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase))
-            {
-                if (options.ClassicEnabled)
-                {
-                    targets.Add(options.ClassicAdminUrl);
-                }
-            }
+            var (_, _, _, _, allTargets) = ResolveEnabledRealmTargets(launcher, options, saveDir);
+            var targets = string.IsNullOrWhiteSpace(body.Season)
+                ? allTargets.Select(t => t.Url).ToList()
+                : allTargets.Where(t => string.Equals(t.Season, HnmoSeasonInstance.Parse(body.Season), StringComparison.OrdinalIgnoreCase)).Select(t => t.Url).ToList();
 
             var sent = 0;
             foreach (var target in targets)
@@ -798,13 +749,8 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
-            var target = HnmoSeasonInstance.Parse(body.Season) switch
-            {
-                HnmoSeasonInstance.SeasonNine => options.SeasonNineAdminUrl,
-                HnmoSeasonInstance.Arena => options.ArenaAdminUrl,
-                HnmoSeasonInstance.Classic => options.ClassicAdminUrl,
-                _ => options.AdminUrl,
-            };
+            var liveKick = LoadLiveSettings(options, saveDir);
+            var target = RealmAdminUrl(options, liveKick, HnmoSeasonInstance.Parse(body.Season));
             using var req = new HttpRequestMessage(HttpMethod.Post, $"{target.TrimEnd('/')}/api/internal/host-window/kick")
             {
                 Content = JsonContent.Create(new { playerName = body.PlayerName }),
@@ -826,12 +772,8 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
-            var maintTargets = new List<string>();
-            if (launcher?.IsSeasonSixEnabled() ?? options.SeasonSixEnabled) { maintTargets.Add(options.AdminUrl); }
-            if (launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled) { maintTargets.Add(options.SeasonNineAdminUrl); }
-            if (launcher?.IsArenaEnabled() ?? (options.ArenaEnabled && options.SeasonSixEnabled && options.SeasonNineEnabled)) { maintTargets.Add(options.ArenaAdminUrl); }
-            if (options.ClassicEnabled) { maintTargets.Add(options.ClassicAdminUrl); }
-            foreach (var target in maintTargets)
+            var (_, _, _, _, maintTargets) = ResolveEnabledRealmTargets(launcher, options, saveDir);
+            foreach (var (_, target) in maintTargets)
             {
                 try
                 {
@@ -861,12 +803,8 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
-            var boostTargets = new List<string>();
-            if (launcher?.IsSeasonSixEnabled() ?? options.SeasonSixEnabled) { boostTargets.Add(options.AdminUrl); }
-            if (launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled) { boostTargets.Add(options.SeasonNineAdminUrl); }
-            if (launcher?.IsArenaEnabled() ?? (options.ArenaEnabled && options.SeasonSixEnabled && options.SeasonNineEnabled)) { boostTargets.Add(options.ArenaAdminUrl); }
-            if (options.ClassicEnabled) { boostTargets.Add(options.ClassicAdminUrl); }
-            foreach (var target in boostTargets)
+            var (_, _, _, _, boostTargets) = ResolveEnabledRealmTargets(launcher, options, saveDir);
+            foreach (var (_, target) in boostTargets)
             {
                 try
                 {
@@ -909,12 +847,8 @@ internal static class ControlEndpoints
                     var text = minLeft == 0
                         ? "Server restarting now! / Máy chủ đang khởi động lại ngay!"
                         : $"Server restarting in {minLeft} min. / Máy chủ sẽ khởi động lại sau {minLeft} phút.";
-                    var countdownTargets = new List<string>();
-                    if (launcher?.IsSeasonSixEnabled() ?? options.SeasonSixEnabled) { countdownTargets.Add(options.AdminUrl); }
-                    if (launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled) { countdownTargets.Add(options.SeasonNineAdminUrl); }
-                    if (launcher?.IsArenaEnabled() ?? (options.ArenaEnabled && options.SeasonSixEnabled && options.SeasonNineEnabled)) { countdownTargets.Add(options.ArenaAdminUrl); }
-                    if (options.ClassicEnabled) { countdownTargets.Add(options.ClassicAdminUrl); }
-                    foreach (var target in countdownTargets)
+                    var (_, _, _, _, countdownTargets) = ResolveEnabledRealmTargets(launcher, options, saveDir);
+                    foreach (var (_, target) in countdownTargets)
                     {
                         try
                         {
@@ -1694,6 +1628,11 @@ internal static class ControlEndpoints
                 options.ArenaEnabled = arEl.GetBoolean();
             }
 
+            if (root.TryGetProperty("ClassicEnabled", out var clEl) && clEl.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            {
+                options.ClassicEnabled = clEl.GetBoolean();
+            }
+
             if (root.TryGetProperty("AdminPort", out var ap) && ap.TryGetInt32(out var adminPort) && adminPort > 0)
             {
                 options.AdminUrl = $"http://127.0.0.1:{adminPort}";
@@ -1724,6 +1663,58 @@ internal static class ControlEndpoints
         {
             // Keep existing in-memory options if a restored file is malformed.
         }
+    }
+
+    private static HostSettings? LoadLiveSettings(LauncherOptions options, string saveDir)
+    {
+        var path = string.IsNullOrWhiteSpace(options.SettingsFilePath)
+            ? Path.Combine(saveDir, HostSettingsStore.FileName)
+            : options.SettingsFilePath;
+        return HostSettingsStore.TryLoad(path);
+    }
+
+    private static string RealmAdminUrl(LauncherOptions options, HostSettings? live, string season)
+    {
+        var basePort = live?.AdminPort is > 0 and <= 65535
+            ? live.AdminPort
+            : (Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var u) ? u.Port : 8095);
+        var offset = HnmoSeasonInstance.AdminPortOffsetFor(season);
+        return new UriBuilder(options.AdminUrl) { Port = basePort + offset }.Uri.ToString().TrimEnd('/');
+    }
+
+    private static (bool S6On, bool S9On, bool ArenaOn, bool ClassicOn, List<(string Season, string Url)> Targets) ResolveEnabledRealmTargets(
+        GameLauncher? launcher,
+        LauncherOptions options,
+        string saveDir,
+        HostSettings? preloaded = null)
+    {
+        var live = preloaded ?? LoadLiveSettings(options, saveDir);
+        var s6On = live?.SeasonSixEnabled ?? launcher?.IsSeasonSixEnabled() ?? options.SeasonSixEnabled;
+        var s9On = live?.SeasonNineEnabled ?? launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled;
+        var arenaOn = (live?.ArenaEnabled ?? launcher?.IsArenaEnabled() ?? options.ArenaEnabled) && s6On && s9On;
+        var classicOn = live?.ClassicEnabled ?? launcher?.IsClassicEnabled() ?? options.ClassicEnabled;
+        var targets = new List<(string Season, string Url)>(4);
+        if (s6On)
+        {
+            targets.Add((HnmoSeasonInstance.SeasonSix, RealmAdminUrl(options, live, HnmoSeasonInstance.SeasonSix)));
+        }
+
+        if (s9On)
+        {
+            targets.Add((HnmoSeasonInstance.SeasonNine, RealmAdminUrl(options, live, HnmoSeasonInstance.SeasonNine)));
+        }
+
+        if (arenaOn)
+        {
+            targets.Add((HnmoSeasonInstance.Arena, RealmAdminUrl(options, live, HnmoSeasonInstance.Arena)));
+        }
+
+        if (classicOn)
+        {
+            targets.Add((HnmoSeasonInstance.Classic, RealmAdminUrl(options, live, HnmoSeasonInstance.Classic)));
+        }
+
+        return (s6On, s9On, arenaOn, classicOn, targets);
     }
 
     private static async Task<bool> ProbeHttpAsync(HttpClient http, string url, CancellationToken cancellationToken)

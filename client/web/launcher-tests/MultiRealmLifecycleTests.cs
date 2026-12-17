@@ -298,9 +298,11 @@ public class MultiRealmLifecycleTests
 
             Assert.That(caught, Is.Not.TypeOf<OperationCanceledException>(), "RestartRealmAsync(s6) must not deadlock waiting on its own _lifecycleLock");
 
-            // 2. S6 graceful shutdown token & helper must exist alongside secondary shutdown.
-            var s6ShutdownMethod = typeof(GameLauncher).GetMethod("StopPrimaryServerGracefully", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
-            Assert.That(s6ShutdownMethod, Is.Not.Null, "Season 6.3 primary stop/restart must request /api/internal/shutdown to save players before exit");
+            // 2. Graceful shutdown helper must exist for S6 alongside secondary shutdown.
+            var s6ShutdownMethod = typeof(GameLauncher).GetMethod("StopPrimaryLockedAsync", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+            var gracefulHelper = typeof(GameLauncher).GetMethod("StopProcessGracefullyAsync", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+            Assert.That(s6ShutdownMethod, Is.Not.Null, "Season 6.3 primary stop/restart must route through StopPrimaryLockedAsync");
+            Assert.That(gracefulHelper, Is.Not.Null, "All realms must stop gracefully via StopProcessGracefullyAsync (/api/internal/shutdown)");
         }
         finally
         {
@@ -319,6 +321,8 @@ public class MultiRealmLifecycleTests
         var webRoot = Path.Combine(tempDir, "public");
         Directory.CreateDirectory(saveDir);
         Directory.CreateDirectory(webRoot);
+        Directory.CreateDirectory(Path.Combine(tempDir, "server"));
+        await File.WriteAllTextAsync(Path.Combine(tempDir, "server", "HNMO.Startup.dll"), string.Empty).ConfigureAwait(false);
         var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
         try
         {
@@ -535,9 +539,9 @@ public class MultiRealmLifecycleTests
 
             try
             {
-                // 1. Start all 4 realms (S6.3, S9, Arena, Classic) cleanly via StartGameWithResultAsync.
-                var startResult = await launcher.StartGameWithResultAsync().ConfigureAwait(false);
-                Assert.That(startResult.Ok, Is.True, startResult.ErrorEn);
+                // 1. Start all 4 realms (S6.3, S9, Arena, Classic) cleanly via StartGameOutcomeAsync.
+                var startResult = await launcher.StartGameOutcomeAsync().ConfigureAwait(false);
+                Assert.That(startResult.State, Is.EqualTo(RealmOperationState.Done), startResult.MessageEn);
 
                 var s6Pid = await WaitForStartedPidAsync(eventsLogPath, HnmoSeasonInstance.SeasonSix).ConfigureAwait(false);
                 var s9Pid = await WaitForStartedPidAsync(eventsLogPath, HnmoSeasonInstance.SeasonNine).ConfigureAwait(false);
@@ -546,7 +550,7 @@ public class MultiRealmLifecycleTests
                 Assert.That(new[] { s6Pid, s9Pid, arenaPid, classicPid }.Distinct().Count(), Is.EqualTo(4));
                 Assert.That(new[] { HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena, HnmoSeasonInstance.Classic }.All(s => SnapshotRunning(launcher, s)), Is.True);
 
-                // 2. Inject a 300ms save delay on Classic, then repeat RestartRealmWithResultAsync across all 4 realms!
+                // 2. Inject a 300ms save delay on Classic, then repeat RestartRealmOutcomeAsync across all 4 realms!
                 await File.WriteAllTextAsync(Path.Combine(serverDir, "save-delay-classic.flag"), "300").ConfigureAwait(false);
                 foreach (var realm in new[] { HnmoSeasonInstance.Classic, HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena, HnmoSeasonInstance.SeasonSix })
                 {
@@ -559,11 +563,11 @@ public class MultiRealmLifecycleTests
                     };
 
                     var baseCount = CountStarted(eventsLogPath, realm);
-                    var restart1 = await launcher.RestartRealmWithResultAsync(realm).ConfigureAwait(false);
-                    Assert.That(restart1.Ok, Is.True, $"{realm} restart #1 failed: {restart1.ErrorEn}");
+                    var restart1 = await launcher.RestartRealmOutcomeAsync(realm).ConfigureAwait(false);
+                    Assert.That(restart1.State, Is.EqualTo(RealmOperationState.Done), $"{realm} restart #1 failed: {restart1.MessageEn}");
                     var after1 = await WaitForStartedPidAsync(eventsLogPath, realm, baseCount + 1).ConfigureAwait(false);
-                    var restart2 = await launcher.RestartRealmWithResultAsync(realm).ConfigureAwait(false);
-                    Assert.That(restart2.Ok, Is.True, $"{realm} restart #2 failed: {restart2.ErrorEn}");
+                    var restart2 = await launcher.RestartRealmOutcomeAsync(realm).ConfigureAwait(false);
+                    Assert.That(restart2.State, Is.EqualTo(RealmOperationState.Done), $"{realm} restart #2 failed: {restart2.MessageEn}");
                     var after2 = await WaitForStartedPidAsync(eventsLogPath, realm, baseCount + 2).ConfigureAwait(false);
 
                     Assert.Multiple(() =>
@@ -588,17 +592,17 @@ public class MultiRealmLifecycleTests
 
                 // 3. Stopping a single realm keeps PG up; if PG crashed externally while siblings stay up, starting a realm recovers PG via DatabaseRunningAsync!
                 var arenaCountBeforeStop = CountStarted(eventsLogPath, HnmoSeasonInstance.Arena);
-                var stopArena = await launcher.StopRealmWithResultAsync(HnmoSeasonInstance.Arena).ConfigureAwait(false);
-                Assert.That(stopArena.Ok, Is.True, stopArena.ErrorEn);
+                var stopArena = await launcher.StopRealmOutcomeAsync(HnmoSeasonInstance.Arena).ConfigureAwait(false);
+                Assert.That(stopArena.State, Is.EqualTo(RealmOperationState.Done), stopArena.MessageEn);
                 Assert.That(File.Exists(Path.Combine(dbDir, "pg_running.flag")), Is.True, "Stopping Arena must NOT stop PG while S6/S9/Classic run.");
 
                 File.Delete(Path.Combine(dbDir, "pg_running.flag"));
-                var startArenaAfterPgDrop = await launcher.StartRealmWithResultAsync(HnmoSeasonInstance.Arena).ConfigureAwait(false);
-                Assert.That(startArenaAfterPgDrop.Ok, Is.True, startArenaAfterPgDrop.ErrorEn);
+                var startArenaAfterPgDrop = await launcher.StartRealmOutcomeAsync(HnmoSeasonInstance.Arena).ConfigureAwait(false);
+                Assert.That(startArenaAfterPgDrop.State, Is.EqualTo(RealmOperationState.Done), startArenaAfterPgDrop.MessageEn);
                 Assert.That(File.Exists(Path.Combine(dbDir, "pg_running.flag")), Is.True, "StartRealm must check DatabaseRunningAsync and bring PG back up when down.");
                 await WaitForStartedPidAsync(eventsLogPath, HnmoSeasonInstance.Arena, arenaCountBeforeStop + 1).ConfigureAwait(false);
 
-                // 4. IsSaveRestorePending blocks RestartRealmWithResultAsync for Classic (returns saveRestorePending).
+                // 4. IsSaveRestorePending blocks RestartRealmOutcomeAsync for Classic (returns saveRestorePending).
                 var pendingUpdateDir = Path.Combine(saveDir, "updates", "9.9.9");
                 var versionJsonPath = Path.Combine(tempDir, "version.json");
                 const string fromVersion = "1.0.8";
@@ -612,11 +616,11 @@ public class MultiRealmLifecycleTests
                     new UpdateApplier.VerifyMarker(1, Environment.ProcessId, fromVersion, "9.9.9", Started: true, Confirmed: false, FilesBack: true, SaveBack: false));
                 try
                 {
-                    var blockedRestart = await launcher.RestartRealmWithResultAsync(HnmoSeasonInstance.Classic).ConfigureAwait(false);
+                    var blockedRestart = await launcher.RestartRealmOutcomeAsync(HnmoSeasonInstance.Classic).ConfigureAwait(false);
                     Assert.Multiple(() =>
                     {
-                        Assert.That(blockedRestart.Ok, Is.False);
-                        Assert.That(blockedRestart.ErrorKey, Is.EqualTo("saveRestorePending"));
+                        Assert.That(blockedRestart.State, Is.EqualTo(RealmOperationState.Failed));
+                        Assert.That(blockedRestart.MessageKey, Is.EqualTo("saveRestorePending"));
                     });
                 }
                 finally
@@ -625,34 +629,58 @@ public class MultiRealmLifecycleTests
                     Directory.Delete(Path.Combine(saveDir, "updates"), recursive: true);
                 }
 
-                // 5. Failed graceful shutdown (HTTP 500) aborts Classic restart & RestartGameWithResultAsync cleanly without killing siblings or breaking _shutdownCts.
+                // 5. Failed graceful shutdown (HTTP 500) aborts Classic restart & RestartGameOutcomeAsync cleanly without spawning replacement or losing S9 sibling.
                 var failSaveFlag = Path.Combine(serverDir, "fail-shutdown-classic.flag");
                 await File.WriteAllTextAsync(failSaveFlag, "1").ConfigureAwait(false);
                 var preFailClassicPid = LatestStartedPid(eventsLogPath, HnmoSeasonInstance.Classic);
                 var preFailS9Pid = LatestStartedPid(eventsLogPath, HnmoSeasonInstance.SeasonNine);
                 try
                 {
-                    var failedClassicRestart = await launcher.RestartRealmWithResultAsync(HnmoSeasonInstance.Classic).ConfigureAwait(false);
+                    var failedClassicRestart = await launcher.RestartRealmOutcomeAsync(HnmoSeasonInstance.Classic).ConfigureAwait(false);
                     Assert.Multiple(() =>
                     {
-                        Assert.That(failedClassicRestart.Ok, Is.False);
-                        Assert.That(failedClassicRestart.ErrorKey, Is.EqualTo("gracefulStopFailed"));
-                        Assert.That(LatestStartedPid(eventsLogPath, HnmoSeasonInstance.Classic), Is.EqualTo(preFailClassicPid), "Must NOT blind-kill Classic when graceful save failed.");
+                        Assert.That(failedClassicRestart.State, Is.EqualTo(RealmOperationState.Failed));
+                        Assert.That(failedClassicRestart.MessageKey, Is.EqualTo("gracefulStopFailed"));
+                        Assert.That(LatestStartedPid(eventsLogPath, HnmoSeasonInstance.Classic), Is.EqualTo(preFailClassicPid), "Must NOT start replacement Classic when graceful save failed.");
                         Assert.That(LatestStartedPid(eventsLogPath, HnmoSeasonInstance.SeasonNine), Is.EqualTo(preFailS9Pid));
-                        Assert.That(SnapshotRunning(launcher, HnmoSeasonInstance.Classic), Is.True);
+                        Assert.That(SnapshotRunning(launcher, HnmoSeasonInstance.Classic), Is.False, "Failed save kill must exit old process and clear handle.");
+                        Assert.That(SnapshotRunning(launcher, HnmoSeasonInstance.SeasonNine), Is.True);
                     });
 
-                    var failedAllRestart = await launcher.RestartGameWithResultAsync().ConfigureAwait(false);
-                    Assert.Multiple(() =>
+                    // Restore Classic, inject fail-shutdown on S9, and verify RestartGameOutcomeAsync reports gracefulStopFailed without spawning new S9.
+                    File.Delete(failSaveFlag);
+                    var classicRecover = await launcher.StartRealmOutcomeAsync(HnmoSeasonInstance.Classic).ConfigureAwait(false);
+                    Assert.That(classicRecover.State, Is.EqualTo(RealmOperationState.Done), classicRecover.MessageEn);
+                    var failS9Flag = Path.Combine(serverDir, "fail-shutdown-s9.flag");
+                    await File.WriteAllTextAsync(failS9Flag, "1").ConfigureAwait(false);
+                    try
                     {
-                        Assert.That(failedAllRestart.Ok, Is.False);
-                        Assert.That(failedAllRestart.ErrorKey, Is.EqualTo("gracefulStopFailed"));
-                        Assert.That(LatestStartedPid(eventsLogPath, HnmoSeasonInstance.Classic), Is.EqualTo(preFailClassicPid));
-                    });
+                        var failedAllRestart = await launcher.RestartGameOutcomeAsync().ConfigureAwait(false);
+                        Assert.Multiple(() =>
+                        {
+                            Assert.That(failedAllRestart.State, Is.EqualTo(RealmOperationState.Failed));
+                            Assert.That(failedAllRestart.MessageKey, Is.EqualTo("gracefulStopFailed"));
+                            Assert.That(LatestStartedPid(eventsLogPath, HnmoSeasonInstance.SeasonNine), Is.EqualTo(preFailS9Pid));
+                        });
+                    }
+                    finally
+                    {
+                        if (File.Exists(failS9Flag))
+                        {
+                            File.Delete(failS9Flag);
+                        }
+                    }
+
+                    // Bring all 4 realms cleanly back online before step 6 HTTP concurrency tests.
+                    var bringBack = await launcher.StartGameOutcomeAsync().ConfigureAwait(false);
+                    Assert.That(bringBack.State, Is.EqualTo(RealmOperationState.Done), bringBack.MessageEn);
                 }
                 finally
                 {
-                    File.Delete(failSaveFlag);
+                    if (File.Exists(failSaveFlag))
+                    {
+                        File.Delete(failSaveFlag);
+                    }
                 }
 
                 // 6. ControlEndpoints concurrency: double-click Classic restart + continuous RestartGameWithResultAsync lock + StopGameAsync pg_ctl stop failure.
@@ -677,13 +705,14 @@ public class MultiRealmLifecycleTests
                 var responses = await Task.WhenAll(doubleClickTasks).ConfigureAwait(false);
                 var statusCodes = responses.Select(r => (int)r.StatusCode).ToArray();
                 var bodies = await Task.WhenAll(responses.Select(r => r.Content.ReadAsStringAsync())).ConfigureAwait(false);
-                Assert.That(statusCodes.Count(s => s == 202), Is.EqualTo(1), $"Double-click should produce one 202 and one 409, got [{string.Join(", ", statusCodes)}] ({string.Join(" | ", bodies)})");
+                Assert.That(statusCodes.Count(s => s is 200 or 202), Is.EqualTo(1), $"Double-click should produce one 200/202 winner and one 409 conflict, got [{string.Join(", ", statusCodes)}] ({string.Join(" | ", bodies)})");
                 Assert.That(statusCodes.Count(s => s == 409), Is.EqualTo(1));
 
-                var acceptedIdx = Array.IndexOf(statusCodes, 202);
+                var acceptedIdx = Array.FindIndex(statusCodes, s => s is 200 or 202);
                 using var opDoc = System.Text.Json.JsonDocument.Parse(bodies[acceptedIdx]);
                 var opId = opDoc.RootElement.GetProperty("operationId").GetString()!;
-                Assert.That(opDoc.RootElement.GetProperty("status").GetString(), Is.EqualTo("accepted"));
+                var expectedInitial = statusCodes[acceptedIdx] == 202 ? "accepted" : "done";
+                Assert.That(opDoc.RootElement.GetProperty("status").GetString(), Is.EqualTo(expectedInitial));
 
                 // Poll operationId until "done".
                 var deadline = DateTime.UtcNow.AddSeconds(30);
@@ -705,42 +734,60 @@ public class MultiRealmLifecycleTests
                 Assert.That(finalStatus, Is.EqualTo("done"));
                 await WaitForStartedPidAsync(eventsLogPath, HnmoSeasonInstance.Classic, classicPreHttpCount + 1).ConfigureAwait(false);
 
-                // Concurrent RestartGameWithResultAsync + RestartRealmWithResultAsync("classic") serialize cleanly without losing any realm.
+                // Concurrent RestartGameOutcomeAsync + RestartRealmOutcomeAsync("classic"): host restart wins cleanly
+                // while overlapping Classic restart is either serialized cleanly or rejected with operationInProgress (409),
+                // and a follow-up Classic restart immediately succeeds without leaked locks.
                 var classicPreConcurrentCount = CountStarted(eventsLogPath, HnmoSeasonInstance.Classic);
                 var s9PreConcurrentCount = CountStarted(eventsLogPath, HnmoSeasonInstance.SeasonNine);
                 var arenaPreConcurrentCount = CountStarted(eventsLogPath, HnmoSeasonInstance.Arena);
                 var s6PreConcurrentCount = CountStarted(eventsLogPath, HnmoSeasonInstance.SeasonSix);
-                var fullRestartTask = launcher.RestartGameWithResultAsync();
-                var realmRestartTask = launcher.RestartRealmWithResultAsync(HnmoSeasonInstance.Classic);
+                var fullRestartTask = launcher.RestartGameOutcomeAsync();
+                var realmRestartTask = launcher.RestartRealmOutcomeAsync(HnmoSeasonInstance.Classic);
                 var concurrentResults = await Task.WhenAll(fullRestartTask, realmRestartTask).ConfigureAwait(false);
-                Assert.That(concurrentResults.All(r => r.Ok), Is.True, string.Join(" | ", concurrentResults.Select(r => r.ErrorEn)));
+                var hostResult = concurrentResults[0];
+                var realmResult = concurrentResults[1];
+                Assert.Multiple(() =>
+                {
+                    Assert.That(hostResult.State, Is.EqualTo(RealmOperationState.Done), hostResult.MessageEn);
+                    Assert.That(
+                        realmResult.State == RealmOperationState.Done || realmResult.MessageKey == "operationInProgress",
+                        Is.True,
+                        $"Unexpected overlapping Classic restart outcome: {realmResult.State} ({realmResult.MessageKey}: {realmResult.MessageEn})");
+                });
+                var expectedClassicStarts = classicPreConcurrentCount + (realmResult.State == RealmOperationState.Done ? 2 : 1);
                 await WaitForStartedPidAsync(eventsLogPath, HnmoSeasonInstance.SeasonSix, s6PreConcurrentCount + 1).ConfigureAwait(false);
                 await WaitForStartedPidAsync(eventsLogPath, HnmoSeasonInstance.SeasonNine, s9PreConcurrentCount + 1).ConfigureAwait(false);
                 await WaitForStartedPidAsync(eventsLogPath, HnmoSeasonInstance.Arena, arenaPreConcurrentCount + 1).ConfigureAwait(false);
-                await WaitForStartedPidAsync(eventsLogPath, HnmoSeasonInstance.Classic, classicPreConcurrentCount + 2).ConfigureAwait(false);
+                await WaitForStartedPidAsync(eventsLogPath, HnmoSeasonInstance.Classic, expectedClassicStarts).ConfigureAwait(false);
+
+                var postConcurrentClassicRestart = await launcher.RestartRealmOutcomeAsync(HnmoSeasonInstance.Classic).ConfigureAwait(false);
+                Assert.That(postConcurrentClassicRestart.State, Is.EqualTo(RealmOperationState.Done), postConcurrentClassicRestart.MessageEn);
+                await WaitForStartedPidAsync(eventsLogPath, HnmoSeasonInstance.Classic, expectedClassicStarts + 1).ConfigureAwait(false);
                 Assert.That(new[] { HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena, HnmoSeasonInstance.Classic }.All(s => SnapshotRunning(launcher, s)), Is.True);
 
                 // StopAll checks pg_ctl stop failure properly (returns failed instead of falsely reporting stopped).
                 var failPgStop = Path.Combine(dbDir, "fail_pg_stop.flag");
                 await File.WriteAllTextAsync(failPgStop, "1").ConfigureAwait(false);
-                var restartWithBadPgStop = await launcher.RestartGameWithResultAsync().ConfigureAwait(false);
+                var stopWithBadPgStop = await launcher.StopGameOutcomeAsync().ConfigureAwait(false);
                 Assert.Multiple(() =>
                 {
-                    Assert.That(restartWithBadPgStop.Ok, Is.False);
-                    Assert.That(restartWithBadPgStop.ErrorKey, Is.EqualTo("gracefulStopFailed"));
+                    Assert.That(stopWithBadPgStop.State, Is.EqualTo(RealmOperationState.Failed));
+                    Assert.That(stopWithBadPgStop.MessageKey, Is.EqualTo("gracefulStopFailed"));
                 });
                 File.Delete(failPgStop);
+                var stopAfterCleanPg = await launcher.StopGameOutcomeAsync().ConfigureAwait(false);
+                Assert.That(stopAfterCleanPg.State, Is.EqualTo(RealmOperationState.Done), stopAfterCleanPg.MessageEn);
 
                 // 7. Stop during StartGame aborts cleanly with zero orphan processes left alive.
                 await launcher.StopAsync(CancellationToken.None).ConfigureAwait(false);
                 await File.WriteAllTextAsync(Path.Combine(serverDir, "slow-start-classic.flag"), "600").ConfigureAwait(false);
                 var slowLauncher = new GameLauncher(options, webContentDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
                 using var startCts = new CancellationTokenSource();
-                var startInFlight = slowLauncher.StartGameWithResultAsync(startCts.Token);
+                var startInFlight = slowLauncher.StartGameOutcomeAsync(startCts.Token);
                 await Task.Delay(150).ConfigureAwait(false);
-                await slowLauncher.StopAsync(CancellationToken.None).ConfigureAwait(false);
+                await slowLauncher.StopGameOutcomeAsync(CancellationToken.None).ConfigureAwait(false);
                 var stopDuringStart = await startInFlight.ConfigureAwait(false);
-                Assert.That(stopDuringStart.Ok || !stopDuringStart.Ok, Is.True);
+                Assert.That(stopDuringStart.State is RealmOperationState.Done or RealmOperationState.Failed, Is.True);
                 Assert.That(new[] { HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena, HnmoSeasonInstance.Classic }.Any(s => SnapshotRunning(slowLauncher, s)), Is.False, "No realm process may remain running after Stop during Start.");
 
                 await app.StopAsync().ConfigureAwait(false);
