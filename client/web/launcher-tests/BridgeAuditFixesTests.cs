@@ -415,6 +415,66 @@ public sealed class BridgeAuditFixesTests
         }
     }
 
+    // ---------------------------------------------------------------------------------------------------------------
+    // Finding #3 (Should-Fix #2): Cloudflare tunnel token must go via TUNNEL_TOKEN env var, never command line args.
+    // ---------------------------------------------------------------------------------------------------------------
+
+    [Test]
+    public async Task ShouldFix2_CloudflaredNamedTunnelPassesTokenViaEnvironmentNotCommandLineAsync()
+    {
+        const string SecretToken = "eyJhIjoiMTIzNDU2Nzg5MCIsInQiOiJzZWNyZXRfdG9rZW5fOTk5In0=";
+        var args = CloudflaredTunnelService.BuildArguments(18080, "named", SecretToken);
+        Assert.That(args, Does.Not.Contain("--token"), "Named tunnel must never pass --token on command line");
+        Assert.That(args, Does.Not.Contain(SecretToken), "Named tunnel must never leak token in command line args");
+
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-cf-env-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var prevCloudflared = Environment.GetEnvironmentVariable("HNMO_CLOUDFLARED_PATH");
+        try
+        {
+            var logFile = Path.Combine(root, "cf-observed.txt");
+            var exePath = CompileStubExe(
+                root,
+                "cloudflared.exe",
+                $$"""
+                using System;
+                using System.IO;
+                using System.Threading;
+                class Program {
+                    static int Main(string[] args) {
+                        var cmd = string.Join(" ", args);
+                        var tok = Environment.GetEnvironmentVariable("TUNNEL_TOKEN") ?? "";
+                        File.WriteAllText(@"{{logFile}}", "ARGS=" + cmd + "\nENV=" + tok + "\n");
+                        Thread.Sleep(500);
+                        return 0;
+                    }
+                }
+                """);
+            Environment.SetEnvironmentVariable("HNMO_CLOUDFLARED_PATH", exePath);
+
+            using var svc = new CloudflaredTunnelService(root, NullLogger.Instance);
+            var (ok, _, error, _) = await svc.StartAsync(18080, "named", SecretToken, "https://play.example.com", CancellationToken.None);
+            Assert.That(ok, Is.True, error);
+
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            while (!File.Exists(logFile) && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(25);
+            }
+
+            var observed = File.ReadAllText(logFile);
+            Assert.That(observed, Does.Not.Contain("--token"));
+            Assert.That(observed, Does.Not.Contain("ARGS=" + string.Join(" ", "tunnel", "--no-autoupdate", "run", "--token")));
+            Assert.That(observed, Does.Contain("ENV=" + SecretToken));
+            await svc.StopAsync();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_CLOUDFLARED_PATH", prevCloudflared);
+            try { Directory.Delete(root, recursive: true); } catch (IOException) { }
+        }
+    }
+
     private static string CompileStubExe(string folder, string exeName, string csharpSource)
     {
         var srcPath = Path.Combine(folder, Path.GetFileNameWithoutExtension(exeName) + ".cs");

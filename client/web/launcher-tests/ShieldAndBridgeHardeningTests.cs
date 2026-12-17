@@ -184,7 +184,9 @@ public class ShieldAndBridgeHardeningTests
                 Is.EqualTo(new[] { "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:18080" }));
             Assert.That(
                 CloudflaredTunnelService.BuildArguments(18080, "named", "tok123"),
-                Is.EqualTo(new[] { "tunnel", "--no-autoupdate", "run", "--token", "tok123" }));
+                Is.EqualTo(new[] { "tunnel", "--no-autoupdate", "run" }));
+            var namedStartInfo = CloudflaredTunnelService.BuildStartInfo("cloudflared", 18080, "named", "tok123");
+            Assert.That(namedStartInfo.Environment["TUNNEL_TOKEN"], Is.EqualTo("tok123"));
 
             Assert.That(
                 CloudflaredTunnelService.TryExtractQuickTunnelUrl("2026-12-16 INF | https://golden-mu-realm.trycloudflare.com |"),

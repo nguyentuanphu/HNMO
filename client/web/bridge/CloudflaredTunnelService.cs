@@ -32,6 +32,7 @@ internal sealed class CloudflaredTunnelService : IDisposable
     private string? _mode;
     private string? _publicUrl;
     private string? _error;
+    private string? _activeToken;
     private DateTimeOffset? _startedAtUtc;
     private bool _intentionalStop;
     private bool _disposed;
@@ -104,8 +105,34 @@ internal sealed class CloudflaredTunnelService : IDisposable
     internal static string[] BuildArguments(int webPort, string mode, string? token)
     {
         return mode == "named"
-            ? ["tunnel", "--no-autoupdate", "run", "--token", token!.Trim()]
+            ? ["tunnel", "--no-autoupdate", "run"]
             : ["tunnel", "--no-autoupdate", "--url", $"http://127.0.0.1:{webPort}"];
+    }
+
+    internal static ProcessStartInfo BuildStartInfo(string binaryPath, int webPort, string mode, string? token)
+    {
+        var startInfo = new ProcessStartInfo(binaryPath)
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+        foreach (var arg in BuildArguments(webPort, mode, token))
+        {
+            startInfo.ArgumentList.Add(arg);
+        }
+
+        if (mode == "named" && !string.IsNullOrWhiteSpace(token))
+        {
+            startInfo.Environment["TUNNEL_TOKEN"] = token.Trim();
+        }
+        else
+        {
+            startInfo.Environment.Remove("TUNNEL_TOKEN");
+        }
+
+        return startInfo;
     }
 
     internal static string? TryExtractQuickTunnelUrl(string line)
@@ -195,17 +222,7 @@ internal sealed class CloudflaredTunnelService : IDisposable
 
         await this.StopAsync().ConfigureAwait(false);
 
-        var startInfo = new ProcessStartInfo(binary)
-        {
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-        };
-        foreach (var arg in BuildArguments(webPort, normalizedMode, token))
-        {
-            startInfo.ArgumentList.Add(arg);
-        }
+        var startInfo = BuildStartInfo(binary, webPort, normalizedMode, token);
 
         Process proc;
         lock (this._gate)
@@ -215,6 +232,7 @@ internal sealed class CloudflaredTunnelService : IDisposable
             this._error = null;
             this._mode = normalizedMode;
             this._publicUrl = normalizedUrl;
+            this._activeToken = normalizedMode == "named" ? token?.Trim() : null;
             this._intentionalStop = false;
             this._startedAtUtc = DateTimeOffset.UtcNow;
 
@@ -284,6 +302,7 @@ internal sealed class CloudflaredTunnelService : IDisposable
             toStop = this._process;
             this._process = null;
             this._publicUrl = null;
+            this._activeToken = null;
             this._startedAtUtc = null;
         }
 
@@ -319,13 +338,15 @@ internal sealed class CloudflaredTunnelService : IDisposable
         }
 
         var sanitized = raw.Trim();
-        if (sanitized.Contains("--token", StringComparison.OrdinalIgnoreCase))
-        {
-            sanitized = "[redacted tunnel token argument]";
-        }
-
         lock (this._gate)
         {
+            if (sanitized.Contains("--token", StringComparison.OrdinalIgnoreCase)
+                || sanitized.Contains("TUNNEL_TOKEN", StringComparison.OrdinalIgnoreCase)
+                || (!string.IsNullOrEmpty(this._activeToken) && sanitized.Contains(this._activeToken, StringComparison.Ordinal)))
+            {
+                sanitized = "[redacted tunnel token]";
+            }
+
             if (this._recent.Count >= MaxLogLines)
             {
                 this._recent.Dequeue();
