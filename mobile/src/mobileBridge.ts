@@ -402,6 +402,27 @@ export function isAllowedNativeServerOrigin(originUrl: string | undefined): bool
   }
 }
 
+export function isAllowedNativeNetworkUrl(rawUrl: string, baseUrl?: string): boolean {
+  const trimmed = String(rawUrl ?? '').trim();
+  if (!trimmed) return false;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed) && hasAmbiguousNumericHost(trimmed)) {
+    return false;
+  }
+  try {
+    const fallbackBase = typeof window !== 'undefined' && window.location?.href ? window.location.href : 'https://app.hnmo.local/';
+    const u = new URL(trimmed, baseUrl ?? fallbackBase);
+    if (u.protocol === 'https:' || u.protocol === 'wss:' || u.protocol === 'data:' || u.protocol === 'blob:' || u.protocol === 'capacitor:') {
+      return true;
+    }
+    if (u.protocol === 'http:' || u.protocol === 'ws:') {
+      return !u.username && !u.password && isPrivateOrLanHostname(u.hostname);
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export function normalizeOriginUrl(candidate: string | undefined): string | undefined {
   if (!candidate) return undefined;
   const trimmed = candidate.trim();
@@ -500,6 +521,7 @@ export class MobileBridge {
     this.setupDeepLinkListeners();
     this.setupBackButtonListener();
     this.setupExternalLinkInterceptor();
+    this.setupCleartextNetworkGuards();
     this.setupGameplayAndTouchHaptics();
     this.enforceKeepAwakeForGameplay();
 
@@ -1143,6 +1165,99 @@ export class MobileBridge {
         }
         if (this.rawWindowOpen === originalOpen) {
           this.rawWindowOpen = null;
+        }
+      });
+    }
+  }
+
+  private securityError(message: string): Error {
+    return typeof DOMException === 'function' ? new DOMException(message, 'SecurityError') : new Error(`SecurityError: ${message}`);
+  }
+
+  private setupCleartextNetworkGuards(): void {
+    // Only enforce inside native shells; leave plain desktop/mobile web browsers unchanged.
+    if (!this.isNative || typeof window === 'undefined') return;
+    const baseHref = () => window.location?.href;
+
+    if (typeof window.WebSocket === 'function') {
+      const OrigWebSocket = window.WebSocket;
+      const createError = (msg: string) => this.securityError(msg);
+      const GuardedWebSocket = function (this: unknown, url: string | URL, protocols?: string | string[]) {
+        const raw = String(url);
+        if (!isAllowedNativeNetworkUrl(raw, baseHref())) {
+          throw createError('Blocked insecure public ws:// WebSocket in HNMO mobile shell; use wss:// or a private/LAN host.');
+        }
+        return protocols !== undefined ? new OrigWebSocket(url, protocols) : new OrigWebSocket(url);
+      } as unknown as typeof WebSocket;
+      GuardedWebSocket.prototype = OrigWebSocket.prototype;
+      for (const constantName of ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'] as const) {
+        if (constantName in OrigWebSocket) {
+          Object.defineProperty(GuardedWebSocket, constantName, { value: OrigWebSocket[constantName] });
+        }
+      }
+      window.WebSocket = GuardedWebSocket;
+      this.cleanups.push(() => {
+        if (window.WebSocket === GuardedWebSocket) {
+          window.WebSocket = OrigWebSocket;
+        }
+      });
+    }
+
+    if (typeof window.EventSource === 'function') {
+      const OrigEventSource = window.EventSource;
+      const createError = (msg: string) => this.securityError(msg);
+      const GuardedEventSource = function (this: unknown, url: string | URL, eventSourceInitDict?: EventSourceInit) {
+        if (!isAllowedNativeNetworkUrl(String(url), baseHref())) {
+          throw createError('Blocked insecure public http:// EventSource in HNMO mobile shell.');
+        }
+        return eventSourceInitDict !== undefined ? new OrigEventSource(url, eventSourceInitDict) : new OrigEventSource(url);
+      } as unknown as typeof EventSource;
+      GuardedEventSource.prototype = OrigEventSource.prototype;
+      window.EventSource = GuardedEventSource;
+      this.cleanups.push(() => {
+        if (window.EventSource === GuardedEventSource) {
+          window.EventSource = OrigEventSource;
+        }
+      });
+    }
+
+    const xhrProto = typeof window.XMLHttpRequest === 'function' ? window.XMLHttpRequest.prototype : undefined;
+    if (xhrProto && typeof xhrProto.open === 'function') {
+      const origXhrOpen = xhrProto.open;
+      const createError = (msg: string) => this.securityError(msg);
+      const guardedXhrOpen = function (this: XMLHttpRequest, method: string, url: string | URL, ...rest: unknown[]) {
+        if (!isAllowedNativeNetworkUrl(String(url), baseHref())) {
+          throw createError('Blocked insecure public http:// XMLHttpRequest in HNMO mobile shell.');
+        }
+        return origXhrOpen.apply(this, [method, url, ...rest] as Parameters<typeof origXhrOpen>);
+      };
+      xhrProto.open = guardedXhrOpen as typeof xhrProto.open;
+      this.cleanups.push(() => {
+        if (xhrProto.open === guardedXhrOpen) {
+          xhrProto.open = origXhrOpen;
+        }
+      });
+    }
+
+    if (typeof window.fetch === 'function') {
+      const origFetch = window.fetch;
+      const createError = (msg: string) => this.securityError(msg);
+      const guardedFetch: typeof window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+        const targetUrl =
+          typeof input === 'string'
+            ? input
+            : input && typeof input === 'object' && 'url' in input
+              ? input.url
+              : String(input);
+        if (!isAllowedNativeNetworkUrl(targetUrl, baseHref())) {
+          return Promise.reject(createError('Blocked insecure public http:// fetch in HNMO mobile shell.'));
+        }
+        return origFetch.call(window, input, init);
+      };
+      window.fetch = guardedFetch;
+      this.cleanups.push(() => {
+        if (window.fetch === guardedFetch) {
+          window.fetch = origFetch;
         }
       });
     }

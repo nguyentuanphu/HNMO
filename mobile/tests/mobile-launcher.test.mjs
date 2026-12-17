@@ -172,10 +172,27 @@ test('native config, AndroidManifest, Info.plist, and native bridges enforce HTT
   assert.match(kt, /isHttpsExternalUri|scheme\?\.equals\("https"/);
   assert.match(kt, /isPrivateOrLanHost/);
   // Dual-gate HTTP enforcement: MainActivity must gate BOTH shouldOverrideUrlLoading AND shouldInterceptRequest
+  // plus ServiceWorkerClientCompat for service-worker fetches and WebSocket/cleartext JS guard for ws://
   assert.match(kt, /override\s+fun\s+shouldOverrideUrlLoading/);
   assert.match(kt, /override\s+fun\s+shouldInterceptRequest/);
-  assert.match(kt, /shouldInterceptRequest[\s\S]*?!isPrivateOrLanHost/);
-  assert.match(kt, /\^\(0\|\[1-9\]\[0-9\]\{0,2\}\)\$/);
+  assert.match(kt, /ServiceWorkerControllerCompat\.getInstance\(\)/);
+  assert.match(kt, /ServiceWorkerClientCompat/);
+  assert.match(kt, /interceptDisallowedCleartextRequest/);
+  assert.match(kt, /LanOriginPolicy\.isPrivateOrLanHost/);
+  assert.match(kt, /WebSocket/);
+
+  const lanPolicyPath = path.join(mobileRoot, 'android/app/src/main/java/au/hnmo/mobile/LanOriginPolicy.kt');
+  assert.equal(fs.existsSync(lanPolicyPath), true, 'LanOriginPolicy.kt pure-Kotlin host policy must exist');
+  const lanPolicyKt = fs.readFileSync(lanPolicyPath, 'utf8');
+  assert.doesNotMatch(lanPolicyKt, /^import\s+(?:android|androidx)\./m);
+  assert.match(lanPolicyKt, /\^\(0\|\[1-9\]\[0-9\]\{0,2\}\)\$/);
+
+  const lanPolicyTestPath = path.join(mobileRoot, 'android/app/src/test/java/au/hnmo/mobile/LanOriginPolicyTest.kt');
+  assert.equal(fs.existsSync(lanPolicyTestPath), true, 'LanOriginPolicyTest.kt JVM unit test must exist');
+  const lanPolicyTestKt = fs.readFileSync(lanPolicyTestPath, 'utf8');
+  for (const needle of ['010.1.2.3', '012.0.0.1', '192.168.01.1', '+10.0.0.1', '172.16.0.1', '172.15.255.255', '100.64.0.1', '100.128.0.1', 'myserver.local']) {
+    assert.ok(lanPolicyTestKt.includes(needle), `LanOriginPolicyTest.kt must cover ${needle}`);
+  }
 
   const swift = fs.readFileSync(path.join(mobileRoot, 'ios/App/App/HnmoBridgeViewController.swift'), 'utf8');
   assert.match(swift, /HNMOStoreMode"\)\s*as\?\s*Bool\)\s*\?\?\s*false/);
@@ -197,10 +214,11 @@ test('native config, AndroidManifest, Info.plist, and native bridges enforce HTT
       `HnmoBridgeViewController.swift must forward WKNavigationDelegate.${delegateMethod} to originalNavigationDelegate`,
     );
   }
-  // WKUIDelegate JS dialog panels + Capacitor originalUiDelegate permission forwarding (camera/media/QR + orientation/motion origin-gated)
+  // WKUIDelegate JS dialog panels + Capacitor originalUiDelegate permission forwarding (camera/media/QR + orientation/motion origin-gated, iframe media denied)
   assert.match(swift, /originalUiDelegate\s*=\s*webView\?\.uiDelegate/);
   assert.match(swift, /requestDeviceOrientationAndMotionPermissionFor[\s\S]{0,400}isAuthorizedOrigin\([\s\S]{0,160}decisionHandler\(\.deny\)/);
-  assert.match(swift, /requestMediaCapturePermissionFor[\s\S]{0,400}isAuthorizedOrigin\([\s\S]{0,160}decisionHandler\(\.deny\)/);
+  assert.match(swift, /requestMediaCapturePermissionFor[\s\S]{0,300}frame\.isMainFrame[\s\S]{0,200}isAuthorizedOrigin\([\s\S]{0,160}decisionHandler\(\.deny\)/);
+  assert.match(swift, /WebSocket/);
   for (const uiMethod of [
     'runJavaScriptAlertPanelWithMessage',
     'runJavaScriptConfirmPanelWithMessage',

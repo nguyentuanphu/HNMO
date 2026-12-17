@@ -653,6 +653,8 @@ test('MobileBridge gates haptics (navigator.vibrate), external link interception
     const orientationLocks = [];
     const docListeners = [];
     const origOpen = () => null;
+    const origWebSocket = class PlainWebSocket {};
+    const origFetch = async () => new Response('ok', { status: 200 });
     const docEl = makeNode('html');
     const head = makeNode('head');
     const body = makeNode('body');
@@ -706,6 +708,8 @@ test('MobileBridge gates haptics (navigator.vibrate), external link interception
       innerHeight: 390,
       history: { length: 1 },
       open: origOpen,
+      WebSocket: origWebSocket,
+      fetch: origFetch,
       addEventListener() {},
       removeEventListener() {},
       dispatchEvent: () => true,
@@ -725,6 +729,8 @@ test('MobileBridge gates haptics (navigator.vibrate), external link interception
     assert.deepEqual(vibrateCalls, []);
     assert.deepEqual(orientationLocks, []);
     assert.equal(webWin.open, origOpen);
+    assert.equal(webWin.WebSocket, origWebSocket);
+    assert.equal(webWin.fetch, origFetch);
     assert.equal(docListeners.some((l) => l.type === 'click'), false);
     assert.equal(docListeners.some((l) => l.type === 'pointerdown'), false);
     assert.equal(docEl.classList.contains('hnmo-native'), false);
@@ -735,6 +741,157 @@ test('MobileBridge gates haptics (navigator.vibrate), external link interception
     globalThis.document = prevDocument;
     if (prevNavDesc) Object.defineProperty(globalThis, 'navigator', prevNavDesc);
     if (prevScreenDesc) Object.defineProperty(globalThis, 'screen', prevScreenDesc);
+    globalThis.getComputedStyle = prevGetComputedStyle;
+    globalThis.Event = prevEvent;
+    globalThis.CustomEvent = prevCustomEvent;
+  }
+});
+
+test('MobileBridge blocks public ws:// WebSocket and public http:// fetch/XHR/EventSource in native shell while allowing LAN ws:// and wss://', async () => {
+  const { MobileBridge, isAllowedNativeNetworkUrl } = await import('../public/js/mobileBridge.js');
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  const prevNavDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const prevGetComputedStyle = globalThis.getComputedStyle;
+  const prevEvent = globalThis.Event;
+  const prevCustomEvent = globalThis.CustomEvent;
+
+  try {
+    // Pure policy assertions
+    assert.equal(isAllowedNativeNetworkUrl('wss://play.hnmo.au/relay', 'https://play.hnmo.au/index.html'), true);
+    assert.equal(isAllowedNativeNetworkUrl('ws://192.168.1.50:8080/relay', 'http://192.168.1.50:8080/index.html'), true);
+    assert.equal(isAllowedNativeNetworkUrl('ws://10.0.0.5:8080/relay', 'http://10.0.0.5:8080/index.html'), true);
+    assert.equal(isAllowedNativeNetworkUrl('ws://172.16.0.1:8080/relay', 'http://172.16.0.1:8080/index.html'), true);
+    assert.equal(isAllowedNativeNetworkUrl('ws://100.64.10.5:8080/relay', 'http://100.64.10.5:8080/index.html'), true);
+    assert.equal(isAllowedNativeNetworkUrl('ws://myserver.local:8080/relay', 'http://myserver.local:8080/index.html'), true);
+    assert.equal(isAllowedNativeNetworkUrl('ws://localhost:8081/relay', 'http://localhost:8081/index.html'), true);
+    for (const badNetUrl of [
+      'ws://evil.example/relay',
+      'ws://8.8.8.8:8080/relay',
+      'ws://172.32.0.1:8080/relay',
+      'ws://100.63.0.1:8080/relay',
+      'ws://012.0.0.1:8080/relay',
+      'ws://192.168.01.1:8080/relay',
+      'ws://+10.0.0.1:8080/relay',
+      'http://evil.example/api',
+      'http://8.8.8.8/api',
+    ]) {
+      assert.equal(isAllowedNativeNetworkUrl(badNetUrl, 'http://192.168.1.50:8080/index.html'), false, `expected blocked: ${badNetUrl}`);
+    }
+
+    const wsOpened = [];
+    const fetchCalls = [];
+    const xhrOpened = [];
+    const esOpened = [];
+
+    class FakeWebSocket {
+      static CONNECTING = 0;
+      static OPEN = 1;
+      static CLOSING = 2;
+      static CLOSED = 3;
+      constructor(url, protocols) {
+        wsOpened.push({ url: String(url), protocols });
+      }
+    }
+    class FakeXHR {
+      open(method, url) {
+        xhrOpened.push({ method, url: String(url) });
+      }
+    }
+    class FakeEventSource {
+      constructor(url) {
+        esOpened.push(String(url));
+      }
+    }
+    const fakeFetch = async (input) => {
+      fetchCalls.push(String(input));
+      return new Response('ok', { status: 200 });
+    };
+
+    const docEl = makeNode('html');
+    const head = makeNode('head');
+    const body = makeNode('body');
+    globalThis.Event = class FakeEvent { constructor(type) { this.type = type; } };
+    globalThis.CustomEvent = class FakeCustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+    globalThis.getComputedStyle = (el) => el.style;
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      writable: true,
+      value: { userAgent: 'Mozilla/5.0 (Linux; Android 14)', maxTouchPoints: 5 },
+    });
+    globalThis.document = {
+      readyState: 'complete',
+      documentElement: docEl,
+      head,
+      body,
+      activeElement: null,
+      hidden: false,
+      createElement: (tag) => makeNode(tag),
+      getElementById: () => null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent: () => true,
+    };
+
+    const nativeWin = {
+      location: { href: 'http://192.168.1.50:8080/index.html', origin: 'http://192.168.1.50:8080', pathname: '/index.html', assign() {} },
+      screen: { width: 844, height: 390 },
+      innerWidth: 844,
+      innerHeight: 390,
+      history: { length: 1 },
+      HNMONative: { platform: 'android', isTablet: false, storeMode: false },
+      WebSocket: FakeWebSocket,
+      XMLHttpRequest: FakeXHR,
+      EventSource: FakeEventSource,
+      fetch: fakeFetch,
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent: () => true,
+      setInterval: () => 1,
+      clearInterval() {},
+      setTimeout,
+    };
+    nativeWin.self = nativeWin;
+    nativeWin.top = nativeWin;
+    globalThis.window = nativeWin;
+
+    const bridge = new MobileBridge();
+    const uninstall = bridge.install();
+
+    for (const blockedWs of ['ws://public.example/relay', 'ws://8.8.8.8:8080/ws', 'ws://172.32.0.1/ws', 'ws://012.0.0.1/ws']) {
+      assert.throws(() => new nativeWin.WebSocket(blockedWs), /SecurityError|Blocked insecure/i);
+    }
+    assert.throws(() => {
+      const xhr = new nativeWin.XMLHttpRequest();
+      xhr.open('GET', 'http://public.example/data');
+    }, /SecurityError|Blocked insecure/i);
+    assert.throws(() => new nativeWin.EventSource('http://public.example/events'), /SecurityError|Blocked insecure/i);
+    await assert.rejects(() => nativeWin.fetch('http://public.example/api'), /SecurityError|Blocked insecure/i);
+    assert.deepEqual(wsOpened, []);
+    assert.deepEqual(xhrOpened, []);
+    assert.deepEqual(esOpened, []);
+    assert.deepEqual(fetchCalls, []);
+
+    const okWss = new nativeWin.WebSocket('wss://play.hnmo.au/relay');
+    assert.equal(okWss instanceof FakeWebSocket, true);
+    const okLanWs = new nativeWin.WebSocket('ws://192.168.1.50:8080/relay');
+    assert.equal(okLanWs instanceof FakeWebSocket, true);
+    const xhr = new nativeWin.XMLHttpRequest();
+    xhr.open('GET', 'http://192.168.1.50:8080/data/seasons.json');
+    await nativeWin.fetch('http://192.168.1.50:8080/health');
+    assert.equal(wsOpened.length, 2);
+    assert.equal(xhrOpened.length, 1);
+    assert.equal(fetchCalls.length, 1);
+
+    uninstall();
+    assert.equal(nativeWin.WebSocket, FakeWebSocket);
+    assert.equal(nativeWin.fetch, fakeFetch);
+  } finally {
+    globalThis.window = prevWindow;
+    globalThis.document = prevDocument;
+    if (prevNavDesc) Object.defineProperty(globalThis, 'navigator', prevNavDesc);
     globalThis.getComputedStyle = prevGetComputedStyle;
     globalThis.Event = prevEvent;
     globalThis.CustomEvent = prevCustomEvent;
