@@ -200,6 +200,7 @@ void CServerSelWin::BindRmlModel(Rml::DataModelConstructor& c, ServerSelRmlModel
     c.Bind("pvp_notice_line2", &model.pvpNoticeLine2);
 
     c.Bind("description_text", &model.descriptionText);
+    c.Bind("developer_credit", &model.developerCredit);
 
     c.BindEventCallback("serversel_select_group",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& arguments)
@@ -798,6 +799,9 @@ bool CServerSelWin::UpdateMouseEvent()
 
 bool CServerSelWin::Update()
 {
+    if (IsVisible() && m_RmlView.Document())
+        SyncRmlModel();
+
     if (!m_pendingThemeName.empty())
     {
         const std::string targetTheme = std::move(m_pendingThemeName);
@@ -947,5 +951,17 @@ void CServerSelWin::SyncRmlModel()
     {
         model.serverListVisible = serverListVisible;
         m_RmlView.MarkDirty("server_list_visible");
+    }
+
+    const wchar_t* creditWide = I18N::Game::DeveloperCredit;
+    if (creditWide != m_cachedDeveloperCreditPtr)
+    {
+        m_cachedDeveloperCreditPtr = creditWide;
+        m_cachedDeveloperCreditUtf8 = StringUtils::WideToNarrow(creditWide);
+    }
+    if (model.developerCredit != m_cachedDeveloperCreditUtf8)
+    {
+        model.developerCredit = m_cachedDeveloperCreditUtf8;
+        m_RmlView.MarkDirty("developer_credit");
     }
 }

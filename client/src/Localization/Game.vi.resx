@@ -220,4 +220,7 @@
   <data name="S9 Rummy Match" xml:space="preserve">
     <value>Ghép 3 Lá Đã Chọn</value>
   </data>
+  <data name="DeveloperCredit" xml:space="preserve">
+    <value>Vận hành bởi HNMO, phát triển bởi HenryN</value>
+  </data>
 </root>

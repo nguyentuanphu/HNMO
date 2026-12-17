@@ -206,6 +206,15 @@
 	font-family: "token(font-body)";
 }
 
+#developer_credit {
+	margin-top: 8px;
+	width: 100%;
+	text-align: center;
+	font-size: 10px;
+	color: token(text-muted);
+	font-family: "token(font-body)";
+}
+
 /* The buttons' click kinds (click-sound, UI/RmlBridge/RmlClickSounds.h): the Sound
    Editor's Events tab gives each kind its sound (interfaceClick). */
 .server-group-btn { click-sound: select; }
