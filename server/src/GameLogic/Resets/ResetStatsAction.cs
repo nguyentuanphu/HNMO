@@ -84,35 +84,27 @@ public class ResetStatsAction
 
         this.ResetAttributes();
 
+        if (this._npc is not null && ReferenceEquals(this._player.OpenedNpc, this._npc))
+        {
+            this._player.OpenedNpc = null;
+            if (!configuration.LogOut
+                && await this._player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false))
+            {
+                await this._player.InvokeViewPlugInAsync<INpcDialogClosedPlugIn>(p => p.DialogClosedAsync(this._npc.Definition)).ConfigureAwait(false);
+            }
+        }
+
         if (configuration.MoveHome)
         {
-            if (this._npc is not null)
-            {
-                this._player.OpenedNpc = null;
-            }
-
             await this.MoveHomeAsync().ConfigureAwait(false);
         }
 
         if (configuration.LogOut)
         {
-            if (this._npc is not null)
-            {
-                this._player.OpenedNpc = null;
-            }
-
             await this._logoutAction.LogoutAsync(this._player, LogoutType.BackToCharacterSelection).ConfigureAwait(false);
         }
         else
         {
-            if (this._npc is not null
-                && ReferenceEquals(this._player.OpenedNpc, this._npc)
-                && await this._player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false))
-            {
-                this._player.OpenedNpc = null;
-                await this._player.InvokeViewPlugInAsync<INpcDialogClosedPlugIn>(p => p.DialogClosedAsync(this._npc.Definition)).ConfigureAwait(false);
-            }
-
             await this.UpdateClientStatsAsync().ConfigureAwait(false);
         }
     }

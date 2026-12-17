@@ -14,6 +14,7 @@ using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Resets;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Character;
+using HNMO.GameLogic.Views.Login;
 using HNMO.GameLogic.Views.NPC;
 using HNMO.GameServer;
 using HNMO.GameServer.MessageHandler;
@@ -155,6 +156,78 @@ public class ResetCharacterPointHandlerTests
 
         Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
             .Verify(p => p.ShowMessageAsync(It.IsAny<string>(), MessageType.BlueNormal), Times.Exactly(8));
+    }
+
+    /// <summary>
+    /// Verifies that stat reset with <see cref="StatResetConfiguration.MoveHome"/> enabled and
+    /// <see cref="StatResetConfiguration.LogOut"/> disabled never leaves the player stuck in
+    /// <see cref="PlayerState.NpcDialogOpened"/> even when moving home cannot warp.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ResetStatsWithMoveHomeAndNoLogoutDoesNotLeavePlayerInNpcDialogOpenedAsync()
+    {
+        // Case 1: MoveHome = true, LogOut = false, HomeMap missing/unconfigured (MoveHomeAsync does not warp).
+        var player = await CreateStatResetPlayerAsync(money: 50_000, investedStrength: 50).ConfigureAwait(false);
+        var config = player.GameContext.FeaturePlugIns.GetPlugIn<StatResetFeaturePlugIn>()!.Configuration!;
+        config.MoveHome = true;
+        config.LogOut = false;
+        var npc = await OpenStatReInitializerNpcAsync(player, NpcWindow.StatReInitializer).ConfigureAwait(false);
+
+        await new ResetStatsAction(player, npc).ResetStatsAsync().ConfigureAwait(false);
+
+        Assert.That(player.OpenedNpc, Is.Null);
+        Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld), "player must not remain stuck in NpcDialogOpened when MoveHome cannot warp");
+        Mock.Get(player.ViewPlugIns.GetPlugIn<INpcDialogClosedPlugIn>()!)
+            .Verify(p => p.DialogClosedAsync(npc.Definition), Times.Once);
+
+        // Case 2: MoveHome = true, LogOut = false, valid HomeMap spawn gate warps player cleanly and closes NPC dialog.
+        var playerWithHome = await CreateStatResetPlayerAsync(money: 50_000, investedStrength: 50).ConfigureAwait(false);
+        var homeConfig = playerWithHome.GameContext.FeaturePlugIns.GetPlugIn<StatResetFeaturePlugIn>()!.Configuration!;
+        homeConfig.MoveHome = true;
+        homeConfig.LogOut = false;
+        var homeMapDef = playerWithHome.CurrentMap!.Definition;
+        homeMapDef.ExitGates.Add(new Persistence.BasicModel.ExitGate
+        {
+            Map = homeMapDef,
+            IsSpawnGate = true,
+            X1 = 10,
+            X2 = 10,
+            Y1 = 10,
+            Y2 = 10,
+        });
+        Mock.Get(playerWithHome.SelectedCharacter!.CharacterClass!).Setup(c => c.HomeMap).Returns(homeMapDef);
+        var homeNpc = await OpenStatReInitializerNpcAsync(playerWithHome, NpcWindow.StatReInitializer).ConfigureAwait(false);
+
+        await new ResetStatsAction(playerWithHome, homeNpc).ResetStatsAsync().ConfigureAwait(false);
+
+        Assert.That(playerWithHome.OpenedNpc, Is.Null);
+        Assert.That(playerWithHome.PlayerState.CurrentState, Is.Not.EqualTo(PlayerState.NpcDialogOpened));
+        Mock.Get(playerWithHome.ViewPlugIns.GetPlugIn<INpcDialogClosedPlugIn>()!)
+            .Verify(p => p.DialogClosedAsync(homeNpc.Definition), Times.Once);
+    }
+
+    /// <summary>
+    /// Verifies that stat reset with <see cref="StatResetConfiguration.MoveHome"/> and
+    /// <see cref="StatResetConfiguration.LogOut"/> both enabled clears <see cref="Player.OpenedNpc"/>
+    /// and transitions to <see cref="PlayerState.Authenticated"/>.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ResetStatsWithMoveHomeAndLogoutClearsOpenedNpcAndLogsOutAsync()
+    {
+        var player = await CreateStatResetPlayerAsync(money: 50_000, investedStrength: 50).ConfigureAwait(false);
+        var config = player.GameContext.FeaturePlugIns.GetPlugIn<StatResetFeaturePlugIn>()!.Configuration!;
+        config.MoveHome = true;
+        config.LogOut = true;
+        var npc = await OpenStatReInitializerNpcAsync(player, NpcWindow.StatReInitializer).ConfigureAwait(false);
+
+        await new ResetStatsAction(player, npc).ResetStatsAsync().ConfigureAwait(false);
+
+        Assert.That(player.OpenedNpc, Is.Null);
+        Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.Authenticated));
+        Mock.Get(player.ViewPlugIns.GetPlugIn<ILogoutPlugIn>()!)
+            .Verify(p => p.LogoutAsync(LogoutType.BackToCharacterSelection), Times.Once);
     }
 
     private static async ValueTask<Player> CreateStatResetPlayerAsync(int money, int investedStrength)
