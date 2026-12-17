@@ -680,13 +680,39 @@ jobs:
           - name: ubuntu-26.04-deb
             image: ubuntu:26.04
             mode: deb
+            arch: x64
+            runner: ubuntu-22.04
           - name: ubuntu-26.04-targz
             image: ubuntu:26.04
             mode: targz
+            arch: x64
+            runner: ubuntu-22.04
+          - name: ubuntu-22.04-deb
+            image: ubuntu:22.04
+            mode: deb
+            arch: x64
+            runner: ubuntu-22.04
+          - name: debian-12-deb
+            image: debian:12
+            mode: deb
+            arch: x64
+            runner: ubuntu-22.04
           - name: oraclelinux-9-targz
             image: oraclelinux:9
             mode: targz
-    runs-on: ubuntu-22.04
+            arch: x64
+            runner: ubuntu-22.04
+          - name: ubuntu-24.04-arm64-deb
+            image: ubuntu:24.04
+            mode: deb
+            arch: arm64
+            runner: ubuntu-22.04-arm
+          - name: debian-12-arm64-targz
+            image: debian:12
+            mode: targz
+            arch: arm64
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -697,6 +723,7 @@ jobs:
         env:
           CONTAINER_IMAGE: ${{ matrix.image }}
           PACKAGE_MODE: ${{ matrix.mode }}
+          TARGET_ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
           docker run --rm -i \
@@ -704,6 +731,7 @@ jobs:
             -w /workspace \
             -e CONTAINER_IMAGE \
             -e PACKAGE_MODE \
+            -e TARGET_ARCH \
             -e HNMO_DEVELOPER_HUB=off \
             "$CONTAINER_IMAGE" \
             bash -s <<'CONTAINER_EOF' | tee container-start.log
@@ -713,7 +741,7 @@ jobs:
             apt-get update -q
             apt-get install -y -q curl procps python3 ca-certificates
             if [ "$PACKAGE_MODE" = "deb" ]; then
-              apt-get install -y -q desktop-file-utils libglib2.0-bin ./HNMO-linux-x64.deb
+              apt-get install -y -q desktop-file-utils libglib2.0-bin "./HNMO-linux-${TARGET_ARCH}.deb"
             else
               icu_pkg="$(apt-cache search --names-only '^libicu[0-9]+$' | awk '{print $1}' | head -n1)"
               if [ -z "$icu_pkg" ]; then
@@ -736,19 +764,20 @@ jobs:
             su -s /bin/bash hnmo -c 'cd /workspace && HNMO_DEVELOPER_HUB=off XDG_DATA_HOME=/home/hnmo/.local/share client/web/tools/hnmo/smoke-unix-package.sh /workspace'
           else
             mkdir -p /home/hnmo/pkg
-            tar -xzf HNMO-linux-x64.tar.gz -C /home/hnmo/pkg
+            tar -xzf "HNMO-linux-${TARGET_ARCH}.tar.gz" -C /home/hnmo/pkg
             chown -R hnmo:hnmo /home/hnmo/pkg
             su -s /bin/bash hnmo -c 'cd /workspace && HNMO_DEVELOPER_HUB=off client/web/tools/hnmo/smoke-unix-package.sh --folder /home/hnmo/pkg/HNMO'
           fi
 
-          printf '[smoke] container-start-ok %s %s\n' "$CONTAINER_IMAGE" "$PACKAGE_MODE"
+          printf '[smoke] container-start-ok %s %s %s\n' "$CONTAINER_IMAGE" "$PACKAGE_MODE" "$TARGET_ARCH"
           CONTAINER_EOF
       - name: Verify ${{ matrix.name }} container sentinel
         env:
           CONTAINER_IMAGE: ${{ matrix.image }}
           PACKAGE_MODE: ${{ matrix.mode }}
+          TARGET_ARCH: ${{ matrix.arch }}
         run: |
-          expected="[smoke] container-start-ok ${CONTAINER_IMAGE} ${PACKAGE_MODE}"
+          expected="[smoke] container-start-ok ${CONTAINER_IMAGE} ${PACKAGE_MODE} ${TARGET_ARCH}"
           grep -Fqx "$expected" container-start.log || {
             echo "ERROR: Missing sentinel '$expected' in container-start.log" >&2
             exit 1
