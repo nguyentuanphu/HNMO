@@ -67,21 +67,12 @@ public partial class BugReports : ComponentBase
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
-    private static string L4(string en, string vi, string de, string zh) =>
-        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName switch
-        {
-            "vi" => vi,
-            "de" => de,
-            "zh" => zh,
-            _ => en,
-        };
-
     private static string AutoStatusLabel(AutoErrorGroup group) => group.Status switch
     {
-        AutoErrorStatus.Fixed => L4("Fixed", "Đã sửa", "Behoben", "已修复"),
-        AutoErrorStatus.Ignored => L4("Ignored", "Bỏ qua", "Ignoriert", "已忽略"),
-        _ when group.Reopened => L4("Back after a fix", "Gặp lại sau khi sửa", "Nach Behebung wieder da", "修复后再次出现"),
-        _ => L4("Open", "Đang mở", "Offen", "未处理"),
+        AutoErrorStatus.Fixed => L("Fixed", "Đã sửa"),
+        AutoErrorStatus.Ignored => L("Ignored", "Bỏ qua"),
+        _ when group.Reopened => L("Back after a fix", "Gặp lại sau khi sửa"),
+        _ => L("Open", "Đang mở"),
     };
 
     private static string AutoStatusClass(AutoErrorGroup group) => group.Status switch
@@ -234,11 +225,9 @@ public partial class BugReports : ComponentBase
         var (ok, error) = this.PlugIn().ForwardAuto(id);
         if (ok)
         {
-            this.ToastService.ShowSuccess(L4(
+            this.ToastService.ShowSuccess(L(
                 "It goes to the HNMO developer with this server's weekly report.",
-                "Lỗi sẽ gửi tới nhà phát triển HNMO cùng báo cáo hằng tuần của server.",
-                "Er geht mit dem Wochenbericht dieses Servers an den HNMO-Entwickler.",
-                "它将随本服务器的周报发给 HNMO 开发者。"));
+                "Lỗi sẽ gửi tới nhà phát triển HNMO cùng báo cáo hằng tuần của server."));
         }
         else
         {
@@ -269,7 +258,7 @@ public partial class BugReports : ComponentBase
                 await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, true, token, default).ConfigureAwait(true);
             }
 
-            this.ToastService.ShowSuccess(L4("Saved.", "Đã lưu.", "Gespeichert.", "已保存。"));
+            this.ToastService.ShowSuccess(L("Saved.", "Đã lưu."));
         }
         catch (Exception ex)
         {

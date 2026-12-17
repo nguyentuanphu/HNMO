@@ -248,8 +248,7 @@ public sealed class HostHomePageTests
         Environment.SetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN", "system-card-secret-token");
 
         string? seenToken = null;
-        SystemInfoCard.LauncherUrlForTests = () => "http://127.0.0.1:18481";
-        SystemInfoCard.HttpForTests = new HttpClient(new CallbackHandler(req =>
+        using var testClient = new HttpClient(new CallbackHandler(req =>
         {
             Assert.That(req.RequestUri!.AbsolutePath, Is.EqualTo("/api/control/update"));
             seenToken = req.Headers.TryGetValues("X-HNMO-Host-Token", out var vals) ? vals.SingleOrDefault() : null;
@@ -264,26 +263,20 @@ public sealed class HostHomePageTests
             };
         }));
 
-        try
-        {
-            var db = new Mock<IMigratableDatabaseContextProvider>();
-            db.Setup(p => p.CanConnectToDatabaseAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var db = new Mock<IMigratableDatabaseContextProvider>();
+        db.Setup(p => p.CanConnectToDatabaseAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
-            using var cardContext = new BunitContext();
-            cardContext.JSInterop.Mode = JSRuntimeMode.Loose;
-            cardContext.Services.AddSingleton(db.Object);
+        using var cardContext = new BunitContext();
+        cardContext.JSInterop.Mode = JSRuntimeMode.Loose;
+        cardContext.Services.AddSingleton(db.Object);
 
-            var card = cardContext.Render<SystemInfoCard>();
-            card.WaitForAssertion(() => Assert.That(card.Find("#system-build-available").TextContent, Is.Not.EqualTo(HNMO.Web.AdminPanel.Properties.Resources.Loading)), TimeSpan.FromSeconds(10));
+        var card = cardContext.Render<SystemInfoCard>(p => p
+            .Add(c => c.LauncherUrlOverride, "http://127.0.0.1:18481")
+            .Add(c => c.HttpClientOverride, testClient));
+        card.WaitForAssertion(() => Assert.That(card.Find("#system-build-available").TextContent, Is.Not.EqualTo(HNMO.Web.AdminPanel.Properties.Resources.Loading)), TimeSpan.FromSeconds(10));
 
-            Assert.That(seenToken, Is.EqualTo("system-card-secret-token"));
-            Assert.That(card.Find("#system-build-available").TextContent, Does.Contain("1.0.7"));
-        }
-        finally
-        {
-            SystemInfoCard.HttpForTests = null;
-            SystemInfoCard.LauncherUrlForTests = null;
-        }
+        Assert.That(seenToken, Is.EqualTo("system-card-secret-token"));
+        Assert.That(card.Find("#system-build-available").TextContent, Does.Contain("1.0.7"));
     }
 
     private sealed class CallbackHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
