@@ -1179,88 +1179,87 @@ export class MobileBridge {
     if (!this.isNative || typeof window === 'undefined') return;
     const baseHref = () => window.location?.href;
 
-    if (typeof window.WebSocket === 'function') {
-      const OrigWebSocket = window.WebSocket;
-      const createError = (msg: string) => this.securityError(msg);
-      const GuardedWebSocket = function (this: unknown, url: string | URL, protocols?: string | string[]) {
-        const raw = String(url);
-        if (!isAllowedNativeNetworkUrl(raw, baseHref())) {
-          throw createError('Blocked insecure public ws:// WebSocket in HNMO mobile shell; use wss:// or a private/LAN host.');
-        }
-        const instance = protocols !== undefined ? new OrigWebSocket(url, protocols) : new OrigWebSocket(url);
-        try {
-          if (typeof Object.setPrototypeOf === 'function' && instance && typeof instance === 'object') {
-            Object.setPrototypeOf(instance, GuardedWebSocket.prototype);
-          }
-        } catch {
-          // Ignore if host WebSocket instance rejects prototype updates.
-        }
-        return instance;
-      } as unknown as typeof WebSocket;
-      GuardedWebSocket.prototype = Object.create(OrigWebSocket.prototype);
-      Object.defineProperty(GuardedWebSocket.prototype, 'constructor', {
-        value: GuardedWebSocket,
-        writable: true,
-        configurable: true,
-      });
-      if (typeof Object.setPrototypeOf === 'function') {
-        try {
-          Object.setPrototypeOf(GuardedWebSocket, OrigWebSocket);
-        } catch {
-          // Ignore if constructor prototype update is disallowed.
-        }
-      }
-      for (const constantName of ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'] as const) {
-        if (constantName in OrigWebSocket) {
-          Object.defineProperty(GuardedWebSocket, constantName, { value: OrigWebSocket[constantName] });
-        }
-      }
-      window.WebSocket = GuardedWebSocket;
-      this.cleanups.push(() => {
-        if (window.WebSocket === GuardedWebSocket) {
-          window.WebSocket = OrigWebSocket;
-        }
-      });
-    }
+    const wrapGuardedCtor = (
+      propName: 'WebSocket' | 'EventSource',
+      blockedMessage: string,
+      constants: readonly string[],
+    ): void => {
+      const winRecord = window as unknown as Record<string, unknown>;
+      const RawCtor = winRecord[propName] as
+        | (new (url: string | URL, opts?: unknown) => object)
+        | undefined;
+      if (typeof RawCtor !== 'function') return;
 
-    if (typeof window.EventSource === 'function') {
-      const OrigEventSource = window.EventSource;
       const createError = (msg: string) => this.securityError(msg);
-      const GuardedEventSource = function (this: unknown, url: string | URL, eventSourceInitDict?: EventSourceInit) {
+      const rawProto = RawCtor.prototype as Record<string, unknown>;
+      const rawProtoCtorDesc = Object.getOwnPropertyDescriptor(rawProto, 'constructor');
+
+      const GuardedCtor = function (this: unknown, url: string | URL, opts?: unknown) {
         if (!isAllowedNativeNetworkUrl(String(url), baseHref())) {
-          throw createError('Blocked insecure public http:// EventSource in HNMO mobile shell.');
+          throw createError(blockedMessage);
         }
-        const instance =
-          eventSourceInitDict !== undefined ? new OrigEventSource(url, eventSourceInitDict) : new OrigEventSource(url);
+        const instance = opts !== undefined ? new RawCtor(url, opts) : new RawCtor(url);
         try {
           if (typeof Object.setPrototypeOf === 'function' && instance && typeof instance === 'object') {
-            Object.setPrototypeOf(instance, GuardedEventSource.prototype);
+            Object.setPrototypeOf(instance, GuardedCtor.prototype);
           }
         } catch {
-          // Ignore if host EventSource instance rejects prototype updates.
+          // Ignore if host object rejects prototype updates.
         }
         return instance;
-      } as unknown as typeof EventSource;
-      GuardedEventSource.prototype = Object.create(OrigEventSource.prototype);
-      Object.defineProperty(GuardedEventSource.prototype, 'constructor', {
-        value: GuardedEventSource,
+      } as unknown as Record<string, unknown> & { prototype: object };
+
+      // Keep GuardedCtor inheriting from Function.prototype (never RawCtor) and overwrite
+      // RawCtor.prototype.constructor so neither Object.getPrototypeOf(Ctor) nor
+      // Object.getPrototypeOf(Ctor.prototype).constructor can reach the unguarded constructor.
+      GuardedCtor.prototype = Object.create(rawProto);
+      Object.defineProperty(GuardedCtor.prototype, 'constructor', {
+        value: GuardedCtor,
         writable: true,
         configurable: true,
       });
-      if (typeof Object.setPrototypeOf === 'function') {
-        try {
-          Object.setPrototypeOf(GuardedEventSource, OrigEventSource);
-        } catch {
-          // Ignore if constructor prototype update is disallowed.
+      try {
+        Object.defineProperty(rawProto, 'constructor', {
+          value: GuardedCtor,
+          writable: true,
+          configurable: true,
+        });
+      } catch {
+        // Ignore if host prototype.constructor is non-configurable.
+      }
+      for (const constantName of constants) {
+        const rawRecord = RawCtor as unknown as Record<string, unknown>;
+        if (constantName in rawRecord) {
+          Object.defineProperty(GuardedCtor, constantName, { value: rawRecord[constantName] });
         }
       }
-      window.EventSource = GuardedEventSource;
+      winRecord[propName] = GuardedCtor;
       this.cleanups.push(() => {
-        if (window.EventSource === GuardedEventSource) {
-          window.EventSource = OrigEventSource;
+        if (winRecord[propName] === GuardedCtor) {
+          winRecord[propName] = RawCtor;
+        }
+        try {
+          if (rawProtoCtorDesc) {
+            Object.defineProperty(rawProto, 'constructor', rawProtoCtorDesc);
+          } else {
+            Reflect.deleteProperty(rawProto, 'constructor');
+          }
+        } catch {
+          // Ignore if restoring prototype.constructor descriptor is disallowed.
         }
       });
-    }
+    };
+
+    wrapGuardedCtor(
+      'WebSocket',
+      'Blocked insecure public ws:// WebSocket in HNMO mobile shell; use wss:// or a private/LAN host.',
+      ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'],
+    );
+    wrapGuardedCtor(
+      'EventSource',
+      'Blocked insecure public http:// EventSource in HNMO mobile shell.',
+      ['CONNECTING', 'OPEN', 'CLOSED'],
+    );
 
     const xhrProto = typeof window.XMLHttpRequest === 'function' ? window.XMLHttpRequest.prototype : undefined;
     if (xhrProto && typeof xhrProto.open === 'function') {
