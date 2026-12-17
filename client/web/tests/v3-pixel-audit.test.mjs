@@ -463,9 +463,8 @@ test('V3 long 25-30 min sweeps are tagged @visual-sweep-long and excluded from t
   assert.match(uiSweepSrc, /test\.describe\('V3 UI sweep window open\/close controls'/);
 
   const webE2eYml = fs.readFileSync(path.join(repoRoot, '.github', 'workflows', 'web-e2e.yml'), 'utf8');
-  const shardPlayLine = webE2eYml
-    .split(/\r?\n/)
-    .find((line) => line.includes('npx playwright test') && line.includes('--shard='));
+  const lines = webE2eYml.split(/\r?\n/);
+  const shardPlayLine = lines.find((line) => line.includes('npx playwright test') && line.includes('--shard='));
   assert.ok(shardPlayLine, 'expected sharded playwright test line in .github/workflows/web-e2e.yml');
 
   const excludesLongVisualSweep = (cmd) => /--grep-invert\s+["']?@visual-sweep-long["']?/.test(cmd);
@@ -474,6 +473,18 @@ test('V3 long 25-30 min sweeps are tagged @visual-sweep-long and excluded from t
     excludesLongVisualSweep('cd client/web && CI=1 npx playwright test --workers=1 --shard=1/12 --reporter=github,line'),
     false,
   );
+
+  // A dedicated non-PR job still runs @visual-sweep-long on push/workflow_dispatch without changing on: triggers.
+  const sweepJobIdx = lines.findIndex((line) => /^\s{2}v3-visual-sweep:\s*$/.test(line));
+  assert.ok(sweepJobIdx >= 0, 'expected v3-visual-sweep job in .github/workflows/web-e2e.yml');
+  const sweepJobBlock = lines.slice(sweepJobIdx).join('\n');
+  assert.match(sweepJobBlock, /^\s{4}if:\s*github\.event_name\s*!=\s*'pull_request'\s*$/m);
+  const sweepPlayLine = lines
+    .slice(sweepJobIdx)
+    .find((line) => line.includes('npx playwright test'));
+  assert.ok(sweepPlayLine, 'expected playwright test command inside v3-visual-sweep job');
+  assert.match(sweepPlayLine, /--grep\s+["']?@visual-sweep-long["']?/);
+  assert.equal(excludesLongVisualSweep(sweepPlayLine), false);
 
   const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'client', 'web', 'package.json'), 'utf8'));
   assert.match(pkg.scripts['test:e2e:v3-sweep'] ?? '', /playwright test --grep @visual-sweep-long/);
