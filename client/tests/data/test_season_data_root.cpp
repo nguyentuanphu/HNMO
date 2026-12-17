@@ -495,6 +495,38 @@ TEST_CASE("packaged layout rejects directory masks, deleted parent pak, and dete
     }
 }
 
+TEST_CASE("old loose-file player install with HNMO.exe or version stamp and stale Data requires pak instead of booting loose assets [data][season_data]")
+{
+    const TempFolder root;
+
+    // Case 1: Single-folder old loose install (HNMO.exe next to stale Data/Local, without hnmo.pak).
+    {
+        const auto staleRoot = root.path / "stale_single_root";
+        WriteFile(staleRoot / "HNMO.exe");
+        WriteFile(staleRoot / "Data" / "Local" / "Item.bmd");
+
+        CHECK(SeasonData::DetectPackagedClientLayout(staleRoot));
+        std::string err;
+        CHECK_FALSE(SeasonData::InitializePak(err, staleRoot / "Data", true));
+        CHECK(err.find("Repair files") != std::string::npos);
+    }
+
+    // Case 2: Shipped client/game layout with parent version stamp + stale game/Data/Local (without hnmo.pak).
+    {
+        const auto clientRoot = root.path / "stale_shipped_root";
+        const auto gameDir = clientRoot / "game";
+        std::filesystem::create_directories(gameDir);
+        WriteFile(clientRoot / "HNMO.exe");
+        WriteFile(clientRoot / "client-version.txt");
+        WriteFile(gameDir / "Data" / "Local" / "Item.bmd");
+
+        CHECK(SeasonData::DetectPackagedClientLayout(gameDir));
+        std::string err;
+        CHECK_FALSE(SeasonData::InitializePak(err, gameDir / "Data", true));
+        CHECK(err.find("Repair files") != std::string::npos);
+    }
+}
+
 namespace
 {
 std::string StripCmakeComments(std::string_view text)

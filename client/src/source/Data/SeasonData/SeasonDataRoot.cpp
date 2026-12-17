@@ -736,6 +736,12 @@ std::filesystem::path ResolveWorkingDirectory(const std::filesystem::path& baseD
     return dir;
 }
 
+bool HasShippedVersionMarker(const std::filesystem::path& clientRoot)
+{
+    return IsRegularFile(clientRoot / L"client-version.txt") ||
+           IsRegularFile(clientRoot / L"release-version.txt");
+}
+
 bool DetectPackagedClientLayout(const std::filesystem::path& baseDir)
 {
     const std::filesystem::path normalizedBase = NormalizeDirPath(baseDir);
@@ -748,14 +754,20 @@ bool DetectPackagedClientLayout(const std::filesystem::path& baseDir)
     {
         return true;
     }
-    if (EqualsIgnoreCase(normalizedBase.filename().wstring(), L"game") &&
-        !HasLooseDevAssets(normalizedBase) && !HasLooseDevAssets(resolved))
+    if (IsRegularFile(resolved / L"HNMO.exe") || HasShippedVersionMarker(resolved))
     {
         return true;
     }
-    if (IsRegularFile(resolved / L"HNMO.exe") && !HasLooseDevAssets(resolved))
+    if (EqualsIgnoreCase(normalizedBase.filename().wstring(), L"game"))
     {
-        return true;
+        if (!HasLooseDevAssets(normalizedBase) && !HasLooseDevAssets(resolved))
+        {
+            return true;
+        }
+        if (normalizedBase.has_parent_path() && HasShippedVersionMarker(normalizedBase.parent_path()))
+        {
+            return true;
+        }
     }
     return false;
 }
