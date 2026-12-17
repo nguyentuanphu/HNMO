@@ -9,6 +9,7 @@
 #include "UI/RmlBridge/RmlThemedView.h"
 
 #include <map>
+#include <string>
 #include <vector>
 
 namespace Rml { class ElementDocument; }
@@ -179,6 +180,7 @@ private:
         Rml::String pvpNoticeLine0, pvpNoticeLine1, pvpNoticeLine2;
 
         Rml::String descriptionText;
+        Rml::String developerCredit;
     };
     static ColorEntry MakeColorEntry(const Data::ServerList::ButtonColor& color);
     // The texts the buttons are sized by (ServerSelRmlModel::sizerNames), of the groups shown.
@@ -212,6 +214,9 @@ private:
     // Deferred theme switch applied in Update() outside RmlUi event dispatch.
     std::string m_pendingThemeName;
     uint64_t m_pendingThemeGeneration = 0;
+
+    const wchar_t* m_cachedDeveloperCreditPtr = nullptr;
+    std::string m_cachedDeveloperCreditUtf8;
 
     // Fixed, author-chosen footprint used only for UpdateMouseEvent()'s own-rect check
     // (self-centered the same way SceneUICoordinator.cpp centers every other window); covers
