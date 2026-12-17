@@ -390,35 +390,29 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
 
     /// <inheritdoc />
     public IReadOnlyList<HnmoFeatureRow> LoadActivityItemPage(Guid serial, DateTime fromUtc, int limit)
+        => this.LoadActivityItemPage(serial, fromUtc, limit, false, null);
+
+    /// <inheritdoc />
+    public IReadOnlyList<HnmoFeatureRow> LoadActivityItemPage(Guid serial, DateTime fromUtc, int limit, bool excludeBots, IReadOnlyCollection<string>? excludedKeys = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, 101);
-        const string feature = "activityLog.entry";
-        this.EnsureSchema();
-        using var conn = new NpgsqlConnection(this._connectionString);
-        conn.Open();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandTimeout = 3;
-        cmd.CommandText = """
-            SELECT scope_id, payload_json::text, updated_at_utc, expires_at_utc
-            FROM hnmo.player_feature_state
-            WHERE feature = 'activityLog.entry'
-                AND updated_at_utc >= @from
-                AND string_to_array(payload_json ->> 'itemSerials', ',') @> ARRAY[@serial]::text[]
-            ORDER BY updated_at_utc DESC, scope_id DESC
-            LIMIT @limit
-            """;
-        cmd.Parameters.AddWithValue("serial", serial.ToString("N"));
-        cmd.Parameters.AddWithValue("from", DateTime.SpecifyKind(fromUtc, DateTimeKind.Utc));
-        cmd.Parameters.AddWithValue("limit", limit);
-        using var reader = cmd.ExecuteReader();
-        var rows = new List<HnmoFeatureRow>(limit);
-        while (reader.Read())
-        {
-            rows.Add(ReadRow(reader, feature));
-        }
+        return this.QueryActivityPage(
+            fromUtc,
+            limit,
+            "AND string_to_array(payload_json ->> 'itemSerials', ',') @> ARRAY[@serial]::text[]",
+            excludeBots,
+            excludedKeys,
+            allowedKinds: null,
+            cmd => cmd.Parameters.AddWithValue("serial", serial.ToString("N")));
+    }
 
-        return rows;
+    /// <inheritdoc />
+    public IReadOnlyList<HnmoFeatureRow> LoadActivityRecentPage(DateTime fromUtc, int limit, bool excludeBots, IReadOnlyCollection<string>? excludedKeys = null, IReadOnlyCollection<int>? allowedKinds = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, 101);
+        return this.QueryActivityPage(fromUtc, limit, extraPredicateSql: string.Empty, excludeBots, excludedKeys, allowedKinds);
     }
 
     /// <inheritdoc />
@@ -448,29 +442,85 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
 
     /// <inheritdoc />
     public IReadOnlyList<HnmoFeatureRow> LoadActivityCombatPage(int kind, int mode, DateTime fromUtc, int limit)
+        => this.LoadActivityCombatPage(kind, mode, fromUtc, limit, false, null);
+
+    /// <inheritdoc />
+    public IReadOnlyList<HnmoFeatureRow> LoadActivityCombatPage(int kind, int mode, DateTime fromUtc, int limit, bool excludeBots, IReadOnlyCollection<string>? excludedKeys = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, 101);
+        return this.QueryActivityPage(
+            fromUtc,
+            limit,
+            "AND payload_json ->> 'kind' = @kind AND payload_json ->> 'pvpMode' = @mode",
+            excludeBots,
+            excludedKeys,
+            allowedKinds: null,
+            cmd =>
+            {
+                cmd.Parameters.AddWithValue("kind", kind.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                cmd.Parameters.AddWithValue("mode", mode.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            });
+    }
+
+    private IReadOnlyList<HnmoFeatureRow> QueryActivityPage(
+        DateTime fromUtc,
+        int limit,
+        string extraPredicateSql,
+        bool excludeBots,
+        IReadOnlyCollection<string>? excludedKeys,
+        IReadOnlyCollection<int>? allowedKinds,
+        Action<NpgsqlCommand>? bindExtra = null)
+    {
         const string feature = "activityLog.entry";
         this.EnsureSchema();
         using var conn = new NpgsqlConnection(this._connectionString);
         conn.Open();
         using var cmd = conn.CreateCommand();
         cmd.CommandTimeout = 3;
-        cmd.CommandText = """
+
+        var botClause = excludeBots
+            ? "AND COALESCE((payload_json ->> 'isBot')::boolean, false) = false"
+            : string.Empty;
+        var loweredExcluded = excludedKeys?.Where(k => !string.IsNullOrWhiteSpace(k)).Select(k => k.ToLowerInvariant()).Distinct().ToArray();
+        var excludedClause = loweredExcluded is { Length: > 0 }
+            ? """
+                AND LOWER(COALESCE(payload_json ->> 'account', '')) <> ALL(@excluded)
+                AND LOWER(COALESCE(payload_json ->> 'partnerAccount', '')) <> ALL(@excluded)
+                AND LOWER(COALESCE(payload_json ->> 'character', '')) <> ALL(@excluded)
+                AND LOWER(COALESCE(payload_json ->> 'partnerCharacter', '')) <> ALL(@excluded)
+                """
+            : string.Empty;
+        var kindTexts = allowedKinds?.Select(k => k.ToString(System.Globalization.CultureInfo.InvariantCulture)).Distinct().ToArray();
+        var kindsClause = kindTexts is { Length: > 0 }
+            ? "AND payload_json ->> 'kind' = ANY(@kinds)"
+            : string.Empty;
+
+        cmd.CommandText = $"""
             SELECT scope_id, payload_json::text, updated_at_utc, expires_at_utc
             FROM hnmo.player_feature_state
             WHERE feature = 'activityLog.entry'
-                AND payload_json ->> 'kind' = @kind
-                AND payload_json ->> 'pvpMode' = @mode
                 AND updated_at_utc >= @from
+                {extraPredicateSql}
+                {botClause}
+                {excludedClause}
+                {kindsClause}
             ORDER BY updated_at_utc DESC, scope_id DESC
             LIMIT @limit
             """;
-        cmd.Parameters.AddWithValue("kind", kind.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        cmd.Parameters.AddWithValue("mode", mode.ToString(System.Globalization.CultureInfo.InvariantCulture));
         cmd.Parameters.AddWithValue("from", DateTime.SpecifyKind(fromUtc, DateTimeKind.Utc));
         cmd.Parameters.AddWithValue("limit", limit);
+        if (loweredExcluded is { Length: > 0 })
+        {
+            cmd.Parameters.Add("excluded", NpgsqlDbType.Array | NpgsqlDbType.Text).Value = loweredExcluded;
+        }
+
+        if (kindTexts is { Length: > 0 })
+        {
+            cmd.Parameters.Add("kinds", NpgsqlDbType.Array | NpgsqlDbType.Text).Value = kindTexts;
+        }
+
+        bindExtra?.Invoke(cmd);
         using var reader = cmd.ExecuteReader();
         var rows = new List<HnmoFeatureRow>(limit);
         while (reader.Read())

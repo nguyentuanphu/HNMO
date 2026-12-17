@@ -193,6 +193,26 @@ public sealed class ActivityLogStore
                 seq = seq.Where(e => e.Kind == kind);
             }
 
+            if (query.AllowedKinds is { Count: > 0 } allowedKinds)
+            {
+                seq = seq.Where(e => allowedKinds.Contains(e.Kind));
+            }
+
+            if (query.RequireAccount)
+            {
+                seq = seq.Where(e => !string.IsNullOrWhiteSpace(e.Account));
+            }
+
+            if (query.ExcludeBots)
+            {
+                seq = seq.Where(e => !e.IsBot);
+            }
+
+            if (query.ExcludedAccounts is { Count: > 0 } excludedAccounts)
+            {
+                seq = seq.Where(e => !MatchesExcludedAccount(e, excludedAccounts));
+            }
+
             if (query.PvpMode is { } mode)
             {
                 seq = seq.Where(entry => entry.PvpMode == mode);
@@ -261,37 +281,69 @@ public sealed class ActivityLogStore
     /// <param name="limit">The maximum number of rows, between 1 and 101.</param>
     /// <returns>The recent activity entries.</returns>
     public IReadOnlyList<ActivityLogEntry> QueryRecent(DateTime fromUtc, int limit)
+        => this.QueryRecent(fromUtc, limit, false, null, null, false);
+
+    /// <summary>Reads the newest active rows with optional query-level bot, kind, and account filtering before limiting.</summary>
+    /// <param name="fromUtc">The beginning of the current retention window.</param>
+    /// <param name="limit">The maximum number of rows, between 1 and 101.</param>
+    /// <param name="excludeBots">Whether bot rows are excluded in the query before applying <paramref name="limit"/>.</param>
+    /// <param name="excludedAccounts">Optional case-insensitive bot login/character keys to exclude in the query.</param>
+    /// <param name="allowedKinds">Optional allowed activity kinds to filter in the query.</param>
+    /// <param name="requireAccount">Whether rows with blank accounts are excluded before limiting.</param>
+    /// <returns>The recent activity entries.</returns>
+    public IReadOnlyList<ActivityLogEntry> QueryRecent(
+        DateTime fromUtc,
+        int limit,
+        bool excludeBots,
+        IReadOnlySet<string>? excludedAccounts = null,
+        IReadOnlySet<ActivityKind>? allowedKinds = null,
+        bool requireAccount = false)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, 101);
+        var hasFilters = excludeBots || excludedAccounts is { Count: > 0 } || allowedKinds is { Count: > 0 } || requireAccount;
         var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(this._resolvedStatePath);
-        if (backend is not IHnmoPlayerStateRowQueryBackend indexed)
+        if (!hasFilters && backend is IHnmoPlayerStateRowQueryBackend plainIndexed)
         {
-            return this.Query(new ActivityLogQuery { FromUtc = fromUtc, MaxResults = limit });
-        }
-
-        var entries = new List<ActivityLogEntry>(limit);
-        foreach (var row in indexed.LoadScopePage(FeatureKey, string.Empty, 0, limit))
-        {
-            if (row.UpdatedAtUtc < fromUtc)
+            var entries = new List<ActivityLogEntry>(limit);
+            foreach (var row in plainIndexed.LoadScopePage(FeatureKey, string.Empty, 0, limit))
             {
-                break;
-            }
-
-            try
-            {
-                if (JsonSerializer.Deserialize<ActivityLogEntry>(row.PayloadJson, JsonOptions) is { } entry)
+                if (row.UpdatedAtUtc < fromUtc)
                 {
-                    entries.Add(entry);
+                    break;
+                }
+
+                try
+                {
+                    if (JsonSerializer.Deserialize<ActivityLogEntry>(row.PayloadJson, JsonOptions) is { } entry)
+                    {
+                        entries.Add(entry);
+                    }
+                }
+                catch (JsonException)
+                {
+                    // A corrupt row does not prevent the remaining results from being read.
                 }
             }
-            catch (JsonException)
-            {
-                // A corrupt row does not prevent the remaining results from being read.
-            }
+
+            return entries;
         }
 
-        return entries;
+        if (backend is IHnmoPlayerStateRowQueryBackend indexed
+            && indexed.LoadActivityRecentPage(fromUtc, limit, excludeBots, excludedAccounts, allowedKinds?.Select(k => (int)k).ToArray()) is { } rows)
+        {
+            return ParseRows(rows, fromUtc, entry => MatchesFilter(entry, excludeBots, excludedAccounts, allowedKinds, requireAccount));
+        }
+
+        return this.Query(new ActivityLogQuery
+        {
+            FromUtc = fromUtc,
+            MaxResults = limit,
+            ExcludeBots = excludeBots,
+            ExcludedAccounts = excludedAccounts,
+            AllowedKinds = allowedKinds,
+            RequireAccount = requireAccount,
+        });
     }
 
     /// <summary>Gets matching activity rows for one real serial within the current retention window.</summary>
@@ -300,6 +352,25 @@ public sealed class ActivityLogStore
     /// <param name="limit">The maximum number of records, between 1 and 101.</param>
     /// <returns>The matching active rows, newest first.</returns>
     public IReadOnlyList<ActivityLogEntry> QueryItemHistory(Guid serial, DateTime fromUtc, int limit)
+        => this.QueryItemHistory(serial, fromUtc, limit, false, null, null, false);
+
+    /// <summary>Gets matching activity rows for one real serial with optional query-level bot filtering before limiting.</summary>
+    /// <param name="serial">The origin item serial.</param>
+    /// <param name="fromUtc">The inclusive UTC retention cutoff.</param>
+    /// <param name="limit">The maximum number of records, between 1 and 101.</param>
+    /// <param name="excludeBots">Whether bot rows are excluded in the query before applying <paramref name="limit"/>.</param>
+    /// <param name="excludedAccounts">Optional case-insensitive bot login/character keys to exclude in the query.</param>
+    /// <param name="allowedKinds">Optional allowed activity kinds to filter in the query.</param>
+    /// <param name="requireAccount">Whether rows with blank accounts are excluded before limiting.</param>
+    /// <returns>The matching active rows, newest first.</returns>
+    public IReadOnlyList<ActivityLogEntry> QueryItemHistory(
+        Guid serial,
+        DateTime fromUtc,
+        int limit,
+        bool excludeBots,
+        IReadOnlySet<string>? excludedAccounts = null,
+        IReadOnlySet<ActivityKind>? allowedKinds = null,
+        bool requireAccount = false)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, 101);
@@ -308,14 +379,24 @@ public sealed class ActivityLogStore
             return [];
         }
 
+        var token = serial.ToString("N");
         var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(this._resolvedStatePath);
-        if (backend is not IHnmoPlayerStateRowQueryBackend indexed || indexed.LoadActivityItemPage(serial, fromUtc, limit) is not { } rows)
+        if (backend is IHnmoPlayerStateRowQueryBackend indexed
+            && indexed.LoadActivityItemPage(serial, fromUtc, limit, excludeBots, excludedAccounts) is { } rows)
         {
-            return this.Query(new ActivityLogQuery { FromUtc = fromUtc, ItemSerial = serial, MaxResults = limit });
+            return ParseRows(rows, fromUtc, entry => HasSerial(entry, token) && MatchesFilter(entry, excludeBots, excludedAccounts, allowedKinds, requireAccount));
         }
 
-        var token = serial.ToString("N");
-        return ParseRows(rows, fromUtc, entry => HasSerial(entry, token));
+        return this.Query(new ActivityLogQuery
+        {
+            FromUtc = fromUtc,
+            ItemSerial = serial,
+            MaxResults = limit,
+            ExcludeBots = excludeBots,
+            ExcludedAccounts = excludedAccounts,
+            AllowedKinds = allowedKinds,
+            RequireAccount = requireAccount,
+        });
     }
 
     /// <summary>Reads recorded player defeats for one exact combat mode during retention.</summary>
@@ -324,18 +405,59 @@ public sealed class ActivityLogStore
     /// <param name="limit">The maximum number of records, between 1 and 101.</param>
     /// <returns>Matching defeats, newest first.</returns>
     public IReadOnlyList<ActivityLogEntry> QueryPvpKills(ActivityPvpMode mode, DateTime fromUtc, int limit)
+        => this.QueryPvpKills(mode, fromUtc, limit, false, null);
+
+    /// <summary>Reads recorded player defeats for one exact combat mode with optional query-level bot exclusion before limiting.</summary>
+    /// <param name="mode">The mode recorded by combat at the time of the defeat.</param>
+    /// <param name="fromUtc">The inclusive UTC retention cutoff.</param>
+    /// <param name="limit">The maximum number of records, between 1 and 101.</param>
+    /// <param name="excludeBots">Whether bot rows are excluded in the query before applying <paramref name="limit"/>.</param>
+    /// <param name="excludedAccounts">Optional case-insensitive bot login/character keys to exclude in the query.</param>
+    /// <returns>Matching defeats, newest first.</returns>
+    public IReadOnlyList<ActivityLogEntry> QueryPvpKills(
+        ActivityPvpMode mode,
+        DateTime fromUtc,
+        int limit,
+        bool excludeBots,
+        IReadOnlySet<string>? excludedAccounts = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, 101);
         const ActivityKind kind = ActivityKind.PvpKill;
         var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(this._resolvedStatePath);
-        if (backend is not IHnmoPlayerStateRowQueryBackend indexed || indexed.LoadActivityCombatPage((int)kind, (int)mode, fromUtc, limit) is not { } rows)
+        if (backend is IHnmoPlayerStateRowQueryBackend indexed
+            && indexed.LoadActivityCombatPage((int)kind, (int)mode, fromUtc, limit, excludeBots, excludedAccounts) is { } rows)
         {
-            return this.Query(new ActivityLogQuery { FromUtc = fromUtc, Kind = kind, PvpMode = mode, MaxResults = limit });
+            return ParseRows(rows, fromUtc, entry => entry.Kind == kind && entry.PvpMode == mode && MatchesFilter(entry, excludeBots, excludedAccounts, null, requireAccount: false));
         }
 
-        return ParseRows(rows, fromUtc, entry => entry.Kind == kind && entry.PvpMode == mode);
+        return this.Query(new ActivityLogQuery
+        {
+            FromUtc = fromUtc,
+            Kind = kind,
+            PvpMode = mode,
+            MaxResults = limit,
+            ExcludeBots = excludeBots,
+            ExcludedAccounts = excludedAccounts,
+        });
     }
+
+    private static bool MatchesFilter(
+        ActivityLogEntry entry,
+        bool excludeBots,
+        IReadOnlySet<string>? excludedAccounts,
+        IReadOnlySet<ActivityKind>? allowedKinds,
+        bool requireAccount)
+        => (!requireAccount || !string.IsNullOrWhiteSpace(entry.Account))
+           && (allowedKinds is not { Count: > 0 } || allowedKinds.Contains(entry.Kind))
+           && (!excludeBots || !entry.IsBot)
+           && (excludedAccounts is not { Count: > 0 } || !MatchesExcludedAccount(entry, excludedAccounts));
+
+    private static bool MatchesExcludedAccount(ActivityLogEntry entry, IReadOnlySet<string> excluded)
+        => (!string.IsNullOrWhiteSpace(entry.Account) && excluded.Contains(entry.Account))
+           || (!string.IsNullOrWhiteSpace(entry.PartnerAccount) && excluded.Contains(entry.PartnerAccount))
+           || (!string.IsNullOrWhiteSpace(entry.Character) && excluded.Contains(entry.Character))
+           || (!string.IsNullOrWhiteSpace(entry.PartnerCharacter) && excluded.Contains(entry.PartnerCharacter));
 
     private static bool HasSerial(ActivityLogEntry entry, string serial)
         => entry.ItemSerials?.Split(',').Contains(serial, StringComparer.Ordinal) is true;
