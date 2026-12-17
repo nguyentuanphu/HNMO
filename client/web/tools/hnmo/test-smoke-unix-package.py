@@ -1,11 +1,27 @@
 """Exercise the real smoke script against a fake Finder package and HTTP endpoints."""
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
 
 SMOKE = Path(__file__).with_name("smoke-unix-package.sh")
+
+
+def find_bash():
+    if os.name != "nt":
+        return shutil.which("bash")
+    git = shutil.which("git")
+    if git:
+        for parent in Path(git).resolve().parents[:3]:
+            for candidate in (parent / "usr" / "bin" / "bash.exe", parent / "bin" / "bash.exe"):
+                if candidate.is_file():
+                    return str(candidate)
+    return None
+
+
+BASH = find_bash()
 
 FAKE_TOOL = r"""#!/usr/bin/env bash
 set -eu
@@ -91,6 +107,7 @@ esac
 """
 
 
+@unittest.skipUnless(BASH, "bash is required")
 class SmokeScriptTest(unittest.TestCase):
     def run_smoke(self, failure="", machine="x86_64", major="16", stop_rc=0):
         with tempfile.TemporaryDirectory(prefix="hnmo smoke ") as directory:
@@ -99,14 +116,18 @@ class SmokeScriptTest(unittest.TestCase):
             fake_bin.mkdir()
             fixture_home = root / "fixture home"
             fixture_home.mkdir()
-            for tool in ("uname", "ditto", "lipo", "codesign", "launchctl", "ps", "open", "curl"):
+            for tool in ("uname", "ditto", "lipo", "codesign", "launchctl", "ps", "open", "curl", "sleep"):
                 path = fake_bin / tool
                 path.write_text(FAKE_TOOL)
                 path.chmod(0o755)
+            path_parts = [str(fake_bin)]
+            if os.name == "nt" and BASH:
+                path_parts.append(str(Path(BASH).resolve().parent))
+            path_parts.append(os.environ.get("PATH", os.defpath))
             env = dict(os.environ)
             env.update(
                 {
-                    "PATH": f"{fake_bin}{os.pathsep}{os.environ.get('PATH', os.defpath)}",
+                    "PATH": os.pathsep.join(path_parts),
                     "HOME": str(fixture_home),
                     "RUNNER_TEMP": str(root),
                     "HNMO_DEVELOPER_HUB": "off",
@@ -118,12 +139,12 @@ class SmokeScriptTest(unittest.TestCase):
                 }
             )
             return subprocess.run(
-                ["bash", str(SMOKE), str(root)],
+                [BASH, str(SMOKE), str(root)],
                 env=env,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
-                timeout=10,
+                timeout=30,
             )
 
     def test_both_native_architectures_accept_admin_redirect(self):

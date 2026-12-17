@@ -1,20 +1,97 @@
 #!/usr/bin/env bash
 # Verify startup through the two desktop entry points using fresh saves.
-#   smoke-unix-package.sh <artifact directory>   the .deb (Linux) or HNMO-macos.zip (macOS)
+#   smoke-unix-package.sh <artifact directory>   the arch-matched .deb (Linux) or HNMO-macos.zip (macOS)
+#   smoke-unix-package.sh --deb <file.deb>       an explicit Linux .deb package
+#   smoke-unix-package.sh <file.deb>             an explicit Linux .deb package
 #   smoke-unix-package.sh --folder <HNMO folder> an unpacked per-OS package (I7), started with its own start-hnmo.sh
 set -euo pipefail
 folder_mode=
-if [ "${1:-}" = --folder ]; then
-  folder_mode=1
-  shift
+deb_file=
+artifacts=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --folder)
+      if [ -n "$deb_file" ]; then
+        echo "Cannot combine --folder and --deb" >&2
+        exit 2
+      fi
+      folder_mode=1
+      shift
+      artifacts="${1:?Pass the HNMO folder after --folder}"
+      shift
+      ;;
+    --deb)
+      if [ -n "$folder_mode" ]; then
+        echo "Cannot combine --folder and --deb" >&2
+        exit 2
+      fi
+      deb_file="${2:?Pass the .deb file after --deb}"
+      shift 2
+      ;;
+    -*)
+      echo "Unknown option: $1" >&2
+      exit 2
+      ;;
+    *)
+      if [ -n "$artifacts" ] || [ -n "$deb_file" ]; then
+        echo "Unexpected extra argument: $1" >&2
+        exit 2
+      fi
+      artifacts="$1"
+      shift
+      ;;
+  esac
+done
+if [ -z "$artifacts" ] && [ -z "$deb_file" ]; then
+  echo "Pass the artifact directory, --deb <.deb file>, or --folder <HNMO folder>" >&2
+  exit 2
 fi
-artifacts="${1:?Pass the artifact directory (or --folder and the HNMO folder)}"
 scratch="$(mktemp -d "${RUNNER_TEMP:-/tmp}/HNMO (test).XXXXXX")"
 
 stage=platform
 os="$(uname -s)"
 machine="$(uname -m)"
 printf '[smoke] platform os=%s machine=%s bash=%s\n' "$os" "$machine" "$BASH_VERSION"
+expected_deb_arch=
+expected_deb_name=
+expected_elf_machine=
+case "$os-$machine" in
+  Darwin-arm64) rid=osx-arm64 ;;
+  Darwin-x86_64) rid=osx-x64 ;;
+  Linux-aarch64|Linux-arm64)
+    rid=linux-arm64
+    expected_deb_arch=arm64
+    expected_deb_name=HNMO-linux-arm64.deb
+    expected_elf_machine=183
+    ;;
+  Linux-x86_64|Linux-amd64)
+    rid=linux-x64
+    expected_deb_arch=amd64
+    expected_deb_name=HNMO-linux-x64.deb
+    expected_elf_machine=62
+    ;;
+  *)
+    printf '[smoke] FAIL select-runtime rc=1 (unsupported platform %s-%s)\n' "$os" "$machine" >&2
+    exit 1
+    ;;
+esac
+
+if [ -z "$folder_mode" ] && [ -z "$deb_file" ] && [ -n "$artifacts" ]; then
+  case "$artifacts" in
+    *.deb) deb_file="$artifacts" ;;
+    *)
+      if [ -f "$artifacts" ]; then
+        deb_file="$artifacts"
+      fi
+      ;;
+  esac
+fi
+
+if [ "$os" = Darwin ] && [ -n "$deb_file" ]; then
+  echo "Option --deb / .deb package is Linux-only" >&2
+  exit 2
+fi
+
 if [ "$os" = Darwin ]; then
   folder="$HOME/Library/Application Support/HNMO"
 else
@@ -80,10 +157,138 @@ cleanup() {
   exit "$result"
 }
 
+find_python() {
+  if command -v python3 >/dev/null 2>&1; then
+    printf '%s\n' python3
+  elif command -v python >/dev/null 2>&1; then
+    printf '%s\n' python
+  else
+    printf '[smoke] python3 or python is required for Linux architecture verification\n' >&2
+    return 2
+  fi
+}
+
+resolve_linux_deb() {
+  if [ -n "$deb_file" ]; then
+    test -f "$deb_file"
+    return
+  fi
+  if [ -f "$artifacts/$expected_deb_name" ]; then
+    deb_file="$artifacts/$expected_deb_name"
+    return
+  fi
+  # Never fall back to HNMO-linux.deb on arm64: packaging makes it an alias of the x64 package.
+  if [ "$expected_deb_arch" = amd64 ] && [ -f "$artifacts/HNMO-linux.deb" ]; then
+    deb_file="$artifacts/HNMO-linux.deb"
+    return
+  fi
+  printf '[smoke] expected %s in %s (never falling back on %s)\n' "$expected_deb_name" "$artifacts" "$expected_deb_arch" >&2
+  return 1
+}
+
+verify_deb_architecture() {
+  local deb=$1 expected=$2 actual
+  actual="$(dpkg-deb -f "$deb" Architecture)" || return $?
+  actual="$(printf '%s' "$actual" | tr -d '[:space:]')"
+  printf '[smoke] deb=%s Architecture=%s expected=%s\n' "$deb" "${actual:-<empty>}" "$expected"
+  test -n "$actual" && test "$actual" = "$expected"
+}
+
+verify_linux_payload_arch() {
+  local mode=$1 target_path=$2 py
+  py="$(find_python)" || return $?
+  "$py" - "$mode" "$target_path" "$rid" "$expected_elf_machine" <<'PY'
+import json
+import os
+import struct
+import sys
+import zipfile
+from pathlib import Path
+
+mode, target_path, expected_rid, expected_machine_str = sys.argv[1:5]
+expected_machine = int(expected_machine_str)
+expected_arch = "arm64" if expected_rid == "linux-arm64" else "x64"
+other_rid = "linux-x64" if expected_rid == "linux-arm64" else "linux-arm64"
+
+
+def check_elf_bytes(label: str, header: bytes) -> None:
+    if not header.startswith(b"\x7fELF"):
+        return
+    if len(header) < 20 or header[5] not in (1, 2):
+        raise SystemExit(f"Invalid ELF header in {label}")
+    endian = "<" if header[5] == 1 else ">"
+    (e_machine,) = struct.unpack(endian + "H", header[18:20])
+    if e_machine != expected_machine:
+        raise SystemExit(
+            f"Architecture mismatch in {label}: ELF e_machine={e_machine}, expected {expected_machine} ({expected_rid})"
+        )
+
+
+def check_metadata(label: str, raw: bytes) -> str | None:
+    data = json.loads(raw.decode("utf-8"))
+    meta = data.get("buildMetadata") or {}
+    pkg_target = meta.get("packageTarget")
+    arch = meta.get("architecture")
+    if pkg_target and pkg_target != "portable":
+        if pkg_target != expected_rid:
+            raise SystemExit(f"Architecture mismatch in {label}: packageTarget={pkg_target!r}, expected {expected_rid!r}")
+        if arch and arch != expected_arch:
+            raise SystemExit(f"Architecture mismatch in {label}: architecture={arch!r}, expected {expected_arch!r}")
+    return pkg_target
+
+
+if mode == "zip":
+    if not os.path.isfile(target_path):
+        raise SystemExit(f"Missing packaged HNMO.zip: {target_path}")
+    with zipfile.ZipFile(target_path, "r") as zf:
+        names = set(zf.namelist())
+        pkg_target = None
+        for candidate in ("HNMO/version.json", "version.json"):
+            if candidate in names:
+                pkg_target = check_metadata(candidate, zf.read(candidate))
+                break
+        if pkg_target != "portable":
+            forbidden = (f"HNMO/postgres/{other_rid}/", f"HNMO/runtime/{other_rid}/", f"postgres/{other_rid}/", f"runtime/{other_rid}/")
+            for name in names:
+                if any(name.startswith(prefix) for prefix in forbidden):
+                    raise SystemExit(f"Cross-architecture entry in HNMO.zip: {name} (expected {expected_rid})")
+        elf_candidates = (
+            "HNMO/web/HNMO",
+            "HNMO/server/HNMO.Startup",
+            f"HNMO/postgres/{expected_rid}/bin/postgres",
+        )
+        for name in elf_candidates:
+            if name in names:
+                with zf.open(name) as fh:
+                    check_elf_bytes(name, fh.read(20))
+elif mode == "folder":
+    root = Path(target_path)
+    pkg_target = None
+    vfile = root / "version.json"
+    if vfile.is_file():
+        pkg_target = check_metadata(str(vfile), vfile.read_bytes())
+    if pkg_target != "portable":
+        for sub in ("postgres", "runtime"):
+            bad_dir = root / sub / other_rid
+            if bad_dir.exists():
+                raise SystemExit(f"Cross-architecture directory {bad_dir} found in {expected_rid} package")
+    for rel in (Path("web/HNMO"), Path("server/HNMO.Startup"), Path("postgres") / expected_rid / "bin" / "postgres"):
+        candidate = root / rel
+        if candidate.is_file():
+            with candidate.open("rb") as fh:
+                check_elf_bytes(str(candidate), fh.read(20))
+else:
+    raise SystemExit(f"Unsupported payload check mode: {mode}")
+PY
+}
+
 # An unpacked per-OS package (I7) is started in place: its folder is the HNMO folder.
 if [ -n "$folder_mode" ]; then
   folder="$artifacts"
   check folder-has-start-script test -x "$folder/start-hnmo.sh"
+  if [ "$os" != Darwin ]; then
+    check verify-linux-folder-arch verify_linux_payload_arch folder "$folder"
+  fi
 fi
 
 # Do not attach cleanup to an already existing user installation.
@@ -101,7 +306,10 @@ elif [ "$os" = Darwin ]; then
   if [ -n "${HNMO_DEVELOPER_HUB+set}" ]; then check configure-developer-hub launchctl setenv HNMO_DEVELOPER_HUB "$HNMO_DEVELOPER_HUB"; fi
   check open-finder-app open "$scratch/Start HNMO.app"
 else
-  check extract-linux-package dpkg-deb -x "$artifacts/HNMO-linux.deb" "$scratch/package"
+  check resolve-linux-package resolve_linux_deb
+  check verify-linux-package-arch verify_deb_architecture "$deb_file" "$expected_deb_arch"
+  check extract-linux-package dpkg-deb -x "$deb_file" "$scratch/package"
+  check verify-linux-package-contents verify_linux_payload_arch zip "$scratch/package/usr/lib/hnmo/HNMO.zip"
   check validate-desktop-file desktop-file-validate "$scratch/package/usr/share/applications/hnmo.desktop"
   PATH="$scratch/package/usr/bin:$PATH" check launch-desktop-file gio launch "$scratch/package/usr/share/applications/hnmo.desktop"
 fi
@@ -137,13 +345,6 @@ read_pg_version() {
 check read-pg-version read_pg_version
 check assert-pg-major test "$pg_version" = 16
 stage=select-runtime
-case "$os-$machine" in
-  Darwin-arm64) rid=osx-arm64 ;;
-  Darwin-x86_64) rid=osx-x64 ;;
-  Linux-aarch64) rid=linux-arm64 ;;
-  Linux-x86_64) rid=linux-x64 ;;
-  *) printf '[smoke] FAIL select-runtime rc=1 (unsupported runner)\n' >&2; exit 1 ;;
-esac
 pg_bin="$folder/postgres/$rid/bin"
 printf '[smoke] PASS select-runtime rc=0 rid=%s pg_bin=%s\n' "$rid" "$pg_bin"
 
