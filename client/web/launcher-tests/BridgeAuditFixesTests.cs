@@ -700,7 +700,7 @@ public sealed class BridgeAuditFixesTests
             Assert.That(observedSnapshots!.Select(p => Path.GetFileName(p)!), Does.Contain("hnmo_s9.sql.gz"));
 
             // Verify the snapshot on disk actually holds the compressed pg_dump content before cleanup deletes it.
-            var hnmoSnap = observedSnapshots.Single(p => Path.GetFileName(p) == "hnmo.sql.gz");
+            var hnmoSnap = observedSnapshots!.Single(p => Path.GetFileName(p) == "hnmo.sql.gz");
             await using (var fs = new FileStream(hnmoSnap, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             await using (var gz = new GZipStream(fs, CompressionMode.Decompress))
             using (var sr = new StreamReader(gz))

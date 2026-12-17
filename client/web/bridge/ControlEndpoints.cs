@@ -388,6 +388,7 @@ internal static class ControlEndpoints
                 launcherEnabled = options.Enabled,
                 isLaunching = launcher?.IsLaunching ?? false,
                 lastError = launcher?.LastError,
+                operations = launcher?.RecentOperations() ?? [],
                 setupNeeded = !File.Exists(setupMarker),
                 autoStartEnabled = IsAutoStartEnabled(),
                 serviceInstalled = IsServiceInstalled(),
@@ -469,7 +470,14 @@ internal static class ControlEndpoints
             }));
         });
 
-        app.MapPost("/api/control/start", (HttpContext ctx) =>
+        static IResult ToOperationHttpResult(ControlOperationResult op) => op.State switch
+        {
+            "done" => Results.Ok(op),
+            "accepted" => Results.Accepted($"/api/control/operations/{op.OperationId}", op),
+            _ => Results.Json(op, statusCode: StatusCodes.Status409Conflict),
+        };
+
+        app.MapGet("/api/control/operations/{operationId}", (string operationId, HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
             {
@@ -481,8 +489,25 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
             }
 
-            _ = Task.Run(() => launcher.StartGameAsync(CancellationToken.None));
-            return Results.Ok(new { ok = true });
+            return launcher.TryGetOperation(operationId) is { } op
+                ? Results.Ok(op)
+                : Results.NotFound(new { message = "Operation not found.", messageKey = "operationNotFound" });
+        });
+
+        app.MapPost("/api/control/start", async (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            if (launcher is null)
+            {
+                return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
+            }
+
+            var op = await launcher.BeginControlOperationAsync("start", null, ct => launcher.StartGameDetailedAsync(ct), ctx.RequestAborted).ConfigureAwait(false);
+            return ToOperationHttpResult(op);
         });
 
         app.MapPost("/api/control/seasons/sync", async (HttpContext ctx) =>
@@ -508,7 +533,7 @@ internal static class ControlEndpoints
             return Results.Ok(new { ok = true, started = sync.Started, stopped = sync.Stopped, realms = readiness?.All() ?? [], realmStatuses = launcher.RealmStatusSnapshots() });
         });
 
-        app.MapPost("/api/control/realms/{season}/restart", (string season, HttpContext ctx) =>
+        app.MapPost("/api/control/realms/{season}/restart", async (string season, HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
             {
@@ -521,16 +546,16 @@ internal static class ControlEndpoints
             }
 
             var normalized = season.Trim().ToLowerInvariant();
-            if (normalized is not ("s6" or "s9" or "arena"))
+            if (!launcher.HasRealm(normalized))
             {
                 return Results.BadRequest(new { message = "Unknown realm.", messageKey = "unknownRealm" });
             }
 
-            _ = Task.Run(() => launcher.RestartRealmAsync(normalized, CancellationToken.None));
-            return Results.Ok(new { ok = true, season = normalized });
+            var op = await launcher.BeginControlOperationAsync("restart", normalized, ct => launcher.RestartRealmDetailedAsync(normalized, ct), ctx.RequestAborted).ConfigureAwait(false);
+            return ToOperationHttpResult(op);
         });
 
-        app.MapPost("/api/control/realms/{season}/start", (string season, HttpContext ctx) =>
+        app.MapPost("/api/control/realms/{season}/start", async (string season, HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
             {
@@ -543,13 +568,13 @@ internal static class ControlEndpoints
             }
 
             var normalized = season.Trim().ToLowerInvariant();
-            if (normalized is not ("s6" or "s9" or "arena"))
+            if (!launcher.HasRealm(normalized))
             {
                 return Results.BadRequest(new { message = "Unknown realm.", messageKey = "unknownRealm" });
             }
 
-            _ = Task.Run(() => launcher.StartRealmAsync(normalized, CancellationToken.None));
-            return Results.Ok(new { ok = true, season = normalized });
+            var op = await launcher.BeginControlOperationAsync("start", normalized, ct => launcher.StartRealmDetailedAsync(normalized, ct), ctx.RequestAborted).ConfigureAwait(false);
+            return ToOperationHttpResult(op);
         });
 
         app.MapPost("/api/control/realms/{season}/stop", async (string season, HttpContext ctx) =>
@@ -565,13 +590,13 @@ internal static class ControlEndpoints
             }
 
             var normalized = season.Trim().ToLowerInvariant();
-            if (normalized is not ("s6" or "s9" or "arena"))
+            if (!launcher.HasRealm(normalized))
             {
                 return Results.BadRequest(new { message = "Unknown realm.", messageKey = "unknownRealm" });
             }
 
-            var ok = await launcher.StopRealmAsync(normalized, ctx.RequestAborted).ConfigureAwait(false);
-            return Results.Ok(new { ok, season = normalized });
+            var op = await launcher.BeginControlOperationAsync("stop", normalized, ct => launcher.StopRealmDetailedAsync(normalized, ct), ctx.RequestAborted).ConfigureAwait(false);
+            return ToOperationHttpResult(op);
         });
 
         app.MapGet("/api/control/host-window/summary", async (HttpContext ctx) =>
@@ -897,8 +922,8 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
             }
 
-            await launcher.StopGameAsync(ctx.RequestAborted).ConfigureAwait(false);
-            return Results.Ok(new { ok = true });
+            var op = await launcher.BeginControlOperationAsync("stop", null, ct => launcher.StopGameDetailedAsync(ct), ctx.RequestAborted).ConfigureAwait(false);
+            return ToOperationHttpResult(op);
         });
 
         // "Stop HNMO" (owner's choice 2026-11-21: no console window to close): stops the game, the database and this program.
@@ -968,7 +993,7 @@ internal static class ControlEndpoints
             return Results.Ok(new { ok, message });
         });
 
-        app.MapPost("/api/control/restart", (HttpContext ctx) =>
+        app.MapPost("/api/control/restart", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
             {
@@ -980,8 +1005,8 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
             }
 
-            _ = Task.Run(() => launcher.RestartGameAsync(CancellationToken.None));
-            return Results.Ok(new { ok = true });
+            var op = await launcher.BeginControlOperationAsync("restart", null, ct => launcher.RestartGameDetailedAsync(ct), ctx.RequestAborted).ConfigureAwait(false);
+            return ToOperationHttpResult(op);
         });
 
         app.MapGet("/api/control/logs", (HttpContext ctx) =>

@@ -143,10 +143,35 @@ restart.addEventListener('click', async () => {
   restart.disabled = true;
   try {
     const response = await fetch('/api/control/restart', { method: 'POST' });
-    if (!response.ok) throw new Error();
-    statusEl.textContent = copy.restarting;
-  } catch {
-    statusEl.textContent = copy.unavailable;
+    const data = (await response.json().catch(() => ({}))) as { operationId?: string; state?: string; error?: string };
+    if (!response.ok || data.state === 'failed') {
+      throw new Error(data.error || copy.unavailable);
+    }
+
+    statusEl.textContent = data.state === 'done' ? copy.online : copy.restarting;
+    if (data.state === 'accepted' && data.operationId) {
+      const deadline = Date.now() + 10 * 60 * 1000;
+      while (Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 500));
+        const opRes = await fetch(`/api/control/operations/${encodeURIComponent(data.operationId)}`, { cache: 'no-store' });
+        if (!opRes.ok) throw new Error(copy.unavailable);
+        const op = (await opRes.json().catch(() => ({}))) as { state?: string; error?: string };
+        if (op.state === 'done') {
+          statusEl.textContent = copy.online;
+          restart.disabled = false;
+          void refresh();
+          return;
+        }
+        if (op.state === 'failed') {
+          throw new Error(op.error || copy.unavailable);
+        }
+      }
+    } else {
+      restart.disabled = false;
+    }
+  } catch (err) {
+    statusEl.textContent = err instanceof Error && err.message ? err.message : copy.unavailable;
+    restart.disabled = false;
   }
 });
 

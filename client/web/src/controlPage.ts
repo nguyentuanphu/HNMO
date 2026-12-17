@@ -61,6 +61,16 @@ interface RealmStatusEntry {
   elapsedSeconds?: number;
   firstStartNote?: boolean;
   downReason?: string;
+  lastError?: string;
+}
+
+interface ControlOperationResult {
+  operationId?: string;
+  action?: string;
+  season?: string | null;
+  state?: string;
+  ok?: boolean;
+  error?: string | null;
 }
 
 interface CrashIncident {
@@ -749,6 +759,59 @@ async function api<T = Record<string, unknown>>(url: string, method = 'GET', bod
   return data as T;
 }
 
+async function pollOperationAndReport(
+  initial: ControlOperationResult | null | undefined,
+  doneMessage: string,
+  inProgressMessage: string,
+  watchOnAccepted = false,
+): Promise<void> {
+  if (!initial || !initial.state || initial.state === 'done') {
+    showMsg(doneMessage);
+    void refresh();
+    return;
+  }
+
+  if (initial.state === 'failed') {
+    startWatch++;
+    showMsg(initial.error || copy('requestFailed', { status: 409 }), true);
+    void refresh();
+    return;
+  }
+
+  showMsg(inProgressMessage);
+  if (watchOnAccepted) watchStart();
+  void refresh();
+
+  const opId = initial.operationId;
+  if (!opId) return;
+
+  const deadline = Date.now() + 10 * 60 * 1000;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 500));
+    try {
+      const op = await api<ControlOperationResult>(`/api/control/operations/${encodeURIComponent(opId)}`);
+      if (op.state === 'done') {
+        startWatch++;
+        showMsg(doneMessage);
+        void refresh();
+        return;
+      }
+
+      if (op.state === 'failed') {
+        startWatch++;
+        showMsg(op.error || copy('requestFailed', { status: 409 }), true);
+        void refresh();
+        return;
+      }
+    } catch (e) {
+      startWatch++;
+      showMsg(e instanceof Error ? e.message : String(e), true);
+      void refresh();
+      return;
+    }
+  }
+}
+
 function watchStart(): void {
   const mine = ++startWatch;
   const until = Date.now() + 90000;
@@ -783,8 +846,8 @@ function renderRealms(realms: RealmStatusEntry[]): void {
   }
   const stateLabels: Record<string, string> =
     lang === 'vi'
-      ? { starting: 'Đang khởi động', ready: 'Sẵn sàng', stopped: 'Đã dừng', restarting: 'Đang khởi động lại', off: 'Đang tắt' }
-      : { starting: 'Starting', ready: 'Ready', stopped: 'Stopped', restarting: 'Restarting', off: 'Off' };
+      ? { starting: 'Đang khởi động', ready: 'Sẵn sàng', stopped: 'Đã tắt', restarting: 'Đang khởi động lại', failed: 'Thất bại', off: 'Đang tắt' }
+      : { starting: 'Starting', ready: 'Ready', stopped: 'Stopped', restarting: 'Restarting', failed: 'Failed', off: 'Off' };
   const restartLabel = lang === 'vi' ? 'Khởi động lại realm này' : 'Restart this realm';
   const s9Note = lang === 'vi' ? 'Lần khởi động đầu tiên của Season 9 mất vài phút.' : 'The first start of Season 9 takes a few minutes.';
 
@@ -805,7 +868,13 @@ function renderRealms(realms: RealmStatusEntry[]): void {
     stateText.style.marginLeft = '8px';
     const label = stateLabels[r.state] || r.state;
     const elapsed = (r.state === 'starting' || r.state === 'restarting') && typeof r.elapsedSeconds === 'number' ? ` (${r.elapsedSeconds}s)` : '';
-    const note = r.firstStartNote ? ` — ${s9Note}` : r.state === 'stopped' && r.downReason ? ` (${r.downReason})` : '';
+    const note = r.firstStartNote
+      ? ` — ${s9Note}`
+      : r.state === 'failed' && (r.lastError || r.downReason)
+        ? ` — ${r.lastError || r.downReason}`
+        : r.state === 'stopped' && r.downReason
+          ? ` (${r.downReason})`
+          : '';
     stateText.textContent = `${label}${elapsed}${note}`;
     left.appendChild(stateText);
     row.appendChild(left);
@@ -816,11 +885,17 @@ function renderRealms(realms: RealmStatusEntry[]): void {
       btn.textContent = restartLabel;
       btn.onclick = async () => {
         btn.disabled = true;
+        const realmName = r.name || r.season;
         try {
-          await api(`/api/control/realms/${encodeURIComponent(r.season)}/restart`, 'POST');
-          await refresh();
+          const res = await api<ControlOperationResult>(`/api/control/realms/${encodeURIComponent(r.season)}/restart`, 'POST');
+          await pollOperationAndReport(
+            res,
+            lang === 'vi' ? `Đã khởi động lại ${realmName}.` : `${realmName} restarted.`,
+            lang === 'vi' ? `Đang khởi động lại ${realmName}…` : `Restarting ${realmName}…`,
+          );
         } catch (e) {
-          alert(e instanceof Error ? e.message : String(e));
+          showMsg(e instanceof Error ? e.message : String(e), true);
+          void refresh();
         } finally {
           btn.disabled = false;
         }
@@ -1179,33 +1254,36 @@ byId('btnAckCrash')?.addEventListener('click', () => {
     .catch((e: Error) => showMsg(e.message, true));
 });
 byId('btnStart')?.addEventListener('click', () => {
-  api('/api/control/start', 'POST')
-    .then(() => {
-      showMsg(copy('starting'));
-      watchStart();
+  api<ControlOperationResult>('/api/control/start', 'POST')
+    .then((res) => pollOperationAndReport(res, copy('running'), copy('starting'), true))
+    .catch((e: Error) => {
+      showMsg(e.message, true);
       void refresh();
-    })
-    .catch((e: Error) => showMsg(e.message, true));
+    });
 });
 byId('btnStop')?.addEventListener('click', () => {
   if (!window.confirm(consoleCopy[lang][3])) return;
-  api('/api/control/stop', 'POST')
-    .then(() => {
-      startWatch++;
-      showMsg(copy('stopped'));
+  api<ControlOperationResult>('/api/control/stop', 'POST')
+    .then((res) =>
+      pollOperationAndReport(
+        res,
+        copy('stopped'),
+        lang === 'vi' ? 'Đang tắt máy chủ…' : 'Stopping services…',
+      ),
+    )
+    .catch((e: Error) => {
+      showMsg(e.message, true);
       void refresh();
-    })
-    .catch((e: Error) => showMsg(e.message, true));
+    });
 });
 byId('btnRestart')?.addEventListener('click', () => {
   if (!window.confirm(consoleCopy[lang][3])) return;
-  api('/api/control/restart', 'POST')
-    .then(() => {
-      showMsg(copy('restarting'));
-      watchStart();
+  api<ControlOperationResult>('/api/control/restart', 'POST')
+    .then((res) => pollOperationAndReport(res, copy('running'), copy('restarting'), true))
+    .catch((e: Error) => {
+      showMsg(e.message, true);
       void refresh();
-    })
-    .catch((e: Error) => showMsg(e.message, true));
+    });
 });
 byId('btnAutoStart')?.addEventListener('click', () => {
   api('/api/control/autostart', 'POST', { enabled: !(currentStatus && currentStatus.autoStartEnabled) })

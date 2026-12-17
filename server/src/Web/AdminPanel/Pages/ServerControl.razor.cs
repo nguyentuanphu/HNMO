@@ -107,7 +107,7 @@ public partial class ServerControl : ComponentBase, IDisposable
     {
         "ready" => "bg-success",
         "starting" or "restarting" => "bg-warning text-dark",
-        "stopped" => "bg-danger",
+        "stopped" or "failed" => "bg-danger",
         _ => "bg-secondary",
     };
 
@@ -117,6 +117,7 @@ public partial class ServerControl : ComponentBase, IDisposable
         "starting" => L("Starting", "Đang khởi động"),
         "restarting" => L("Restarting", "Đang khởi động lại"),
         "stopped" => L("Stopped", "Đã tắt"),
+        "failed" => L("Failed", "Thất bại"),
         _ => L("Off", "Tắt"),
     };
 
@@ -130,14 +131,14 @@ public partial class ServerControl : ComponentBase, IDisposable
         var fallback = new List<RealmStatusDto>
         {
             new("s6", "Season 6.3", true, this._status?.GameServer ?? false, this._status?.WebGame ?? false,
-                (this._status?.GameServer ?? false) ? "ready" : "stopped", null, false, this._status?.GameServerDownReason, this._status?.WebGameReason),
+                (this._status?.GameServer ?? false) ? "ready" : "stopped", null, false, this._status?.GameServerDownReason, this._status?.WebGameReason, null),
         };
         if (this._status?.SecondaryServers is { Count: > 0 } secondaries)
         {
             foreach (var sec in secondaries)
             {
                 var state = !sec.Enabled ? "off" : (sec.Running ? "ready" : "stopped");
-                fallback.Add(new(sec.Season, sec.Name, sec.Enabled, sec.Running, sec.Running, state, null, false, sec.DownReason, null));
+                fallback.Add(new(sec.Season, sec.Name, sec.Enabled, sec.Running, sec.Running, state, null, false, sec.DownReason, null, null));
             }
         }
 
@@ -214,10 +215,16 @@ public partial class ServerControl : ComponentBase, IDisposable
             "stop" => L($"Stopping {season}…", $"Đang tắt {season}…"),
             _ => L($"Restarting {season}…", $"Đang khởi động lại {season}…"),
         };
-        await this.PostActionAsync($"/api/control/realms/{season}/{action}", label).ConfigureAwait(true);
+        var doneLabel = action switch
+        {
+            "start" => L($"{season.ToUpperInvariant()} started.", $"Đã bật {season.ToUpperInvariant()}."),
+            "stop" => L($"{season.ToUpperInvariant()} stopped.", $"Đã tắt {season.ToUpperInvariant()}."),
+            _ => L($"{season.ToUpperInvariant()} restarted.", $"Đã khởi động lại {season.ToUpperInvariant()}."),
+        };
+        await this.PostActionAsync($"/api/control/realms/{season}/{action}", label, doneMessage: doneLabel).ConfigureAwait(true);
     }
 
-    private async Task PostActionAsync(string path, string successMessage, object? body = null)
+    private async Task PostActionAsync(string path, string successMessage, object? body = null, string? doneMessage = null)
     {
         this._busy = true;
         this._error = null;
@@ -225,14 +232,80 @@ public partial class ServerControl : ComponentBase, IDisposable
         {
             using var request = CreateLauncherRequest(HttpMethod.Post, path, body);
             using var response = await this.Http.SendAsync(request, this._stop.Token).ConfigureAwait(true);
+            ControlOperationDto? op = null;
+            if (response.Content.Headers.ContentLength is not 0)
+            {
+                try
+                {
+                    var text = await response.Content.ReadAsStringAsync(this._stop.Token).ConfigureAwait(true);
+                    if (!string.IsNullOrWhiteSpace(text))
+                    {
+                        op = System.Text.Json.JsonSerializer.Deserialize<ControlOperationDto>(text, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+                    }
+                }
+                catch (System.Text.Json.JsonException)
+                {
+                }
+            }
+
             if (response.IsSuccessStatusCode)
             {
-                this._message = successMessage;
+                if (string.Equals(op?.State, "failed", StringComparison.OrdinalIgnoreCase))
+                {
+                    this._message = null;
+                    this._error = op?.Error ?? op?.Message ?? L("Launcher operation failed.", "Thao tác trên trình khởi chạy thất bại.");
+                    await this.RefreshAsync(false).ConfigureAwait(true);
+                    return;
+                }
+
+                if (string.Equals(op?.State, "accepted", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(op?.OperationId))
+                {
+                    this._message = successMessage;
+                    await this.RefreshAsync(false).ConfigureAwait(true);
+                    this.StateHasChanged();
+
+                    var deadline = DateTimeOffset.UtcNow.AddMinutes(10);
+                    while (!this._stop.IsCancellationRequested && DateTimeOffset.UtcNow < deadline)
+                    {
+                        await Task.Delay(500, this._stop.Token).ConfigureAwait(true);
+                        using var opReq = CreateLauncherRequest(HttpMethod.Get, $"/api/control/operations/{Uri.EscapeDataString(op.OperationId)}");
+                        using var opResp = await this.Http.SendAsync(opReq, this._stop.Token).ConfigureAwait(true);
+                        if (!opResp.IsSuccessStatusCode)
+                        {
+                            break;
+                        }
+
+                        var latest = await opResp.Content.ReadFromJsonAsync<ControlOperationDto>(cancellationToken: this._stop.Token).ConfigureAwait(true);
+                        if (string.Equals(latest?.State, "done", StringComparison.OrdinalIgnoreCase))
+                        {
+                            this._message = doneMessage ?? successMessage;
+                            this._error = null;
+                            await this.RefreshAsync(false).ConfigureAwait(true);
+                            return;
+                        }
+
+                        if (string.Equals(latest?.State, "failed", StringComparison.OrdinalIgnoreCase))
+                        {
+                            this._message = null;
+                            this._error = latest?.Error ?? latest?.Message ?? L("Launcher operation failed.", "Thao tác trên trình khởi chạy thất bại.");
+                            await this.RefreshAsync(false).ConfigureAwait(true);
+                            return;
+                        }
+                    }
+
+                    return;
+                }
+
+                this._message = doneMessage ?? successMessage;
                 await this.RefreshAsync(false).ConfigureAwait(true);
                 return;
             }
 
-            this._error = L($"Launcher returned {(int)response.StatusCode}.", $"Trình khởi chạy trả về {(int)response.StatusCode}.");
+            this._message = null;
+            this._error = op?.Error ?? op?.Message ?? L($"Launcher returned {(int)response.StatusCode}.", $"Trình khởi chạy trả về {(int)response.StatusCode}.");
+        }
+        catch (OperationCanceledException)
+        {
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
@@ -315,7 +388,10 @@ public partial class ServerControl : ComponentBase, IDisposable
         int? ElapsedSeconds,
         bool FirstStartNote,
         string? DownReason,
-        string? WebReason);
+        string? WebReason,
+        string? LastError);
+
+    private sealed record ControlOperationDto(string? OperationId, string? State, bool Ok, string? Error, string? Message);
 
     private sealed record SecondaryDto(string Season, string Name, bool Enabled, bool Running, string? DownReason);
 

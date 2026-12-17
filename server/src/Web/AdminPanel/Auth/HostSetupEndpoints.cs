@@ -113,7 +113,7 @@ public static class HostSetupEndpoints
 
         endpoints.MapPost(
                 "/api/internal/shutdown",
-                (HttpContext context, Microsoft.Extensions.Hosting.IHostApplicationLifetime lifetime) =>
+                async (HttpContext context, Microsoft.Extensions.Hosting.IHostApplicationLifetime lifetime) =>
                 {
                     if (!HostComputerRequest.IsFromHostComputer(context) || WebsitePrefixMiddleware.IsThroughWebsite(context.Request))
                     {
@@ -131,8 +131,30 @@ public static class HostSetupEndpoints
                         return Results.StatusCode(StatusCodes.Status403Forbidden);
                     }
 
+                    var saved = 0;
+                    string? saveError = null;
+                    if (context.RequestServices.GetService(typeof(IDictionary<int, HNMO.Interfaces.IGameServer>)) is IDictionary<int, HNMO.Interfaces.IGameServer> servers)
+                    {
+                        foreach (var server in servers.Values)
+                        {
+                            try
+                            {
+                                saved += await server.SaveAllPlayersAsync().ConfigureAwait(false);
+                            }
+                            catch (Exception ex)
+                            {
+                                saveError ??= ex.Message;
+                            }
+                        }
+                    }
+
+                    if (saveError is not null)
+                    {
+                        return Results.Json(new { ok = false, saved, error = saveError }, statusCode: StatusCodes.Status500InternalServerError);
+                    }
+
                     lifetime.StopApplication();
-                    return Results.Ok(new { ok = true });
+                    return Results.Ok(new { ok = true, saved });
                 })
             .AllowAnonymous()
             .DisableAntiforgery();

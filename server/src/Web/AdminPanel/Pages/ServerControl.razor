@@ -62,7 +62,11 @@
                                 {
                                     <div class="small text-info mt-1">@L("The first start of Season 9 takes a few minutes.", "Lần khởi động đầu tiên của Season 9 mất vài phút.")</div>
                                 }
-                                @if (!string.IsNullOrWhiteSpace(realm.DownReason))
+                                @if (!string.IsNullOrWhiteSpace(realm.LastError))
+                                {
+                                    <div class="small text-danger mt-1">@realm.LastError</div>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(realm.DownReason) && realm.LastError != realm.DownReason)
                                 {
                                     <div class="small text-danger mt-1">@realm.DownReason</div>
                                 }
