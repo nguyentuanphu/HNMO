@@ -58,7 +58,7 @@ async function auditCurrentUi(page: Page): Promise<string[]> {
   });
 }
 
-test('V3 UI/UX sweep across EN & VI and 1024x768, 1920x1080, phone', async ({ page }) => {
+test('V3 UI/UX sweep across EN & VI and 1024x768, 1920x1080, phone', { tag: '@visual-sweep-long' }, async ({ page }) => {
   test.setTimeout(25 * 60_000);
   const errors: string[] = [];
   page.on('pageerror', (err) => errors.push(err.message));

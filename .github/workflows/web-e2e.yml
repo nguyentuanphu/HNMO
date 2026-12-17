@@ -67,7 +67,8 @@ jobs:
       - name: Play the tests
         env:
           HNMO_E2E_ISOLATED_DEMO: "1" # This shard starts its own in-memory demo above.
-        run: cd client/web && CI=1 npx playwright test --workers=1 --shard=${{ matrix.shard }}/12 --reporter=github,line
+        # Long 25-30 min V3 visual sweeps (@visual-sweep-long) run explicitly via test:e2e:v3-sweep so PR shards stay well under the 120 min limit.
+        run: cd client/web && CI=1 npx playwright test --workers=1 --shard=${{ matrix.shard }}/12 --grep-invert "@visual-sweep-long" --reporter=github,line
       - name: Logs and report
         if: failure() || cancelled()
         # Only the server's warnings and errors: the full logs (in the artifact) push the test results off the

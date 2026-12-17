@@ -29,7 +29,7 @@ const MAP_STOPS: MapTourStop[] = [
   { map: 'elbeland', viewpoints: [{ name: 'town', x: 54, y: 220 }] },
 ];
 
-test('V3 map tour checks pure-black, missing-texture surfaces, and __viewer missingAssets', async ({ page }) => {
+test('V3 map tour checks pure-black, missing-texture surfaces, and __viewer missingAssets', { tag: '@visual-sweep-long' }, async ({ page }) => {
   test.setTimeout(30 * 60_000);
   const errors: string[] = [];
   page.on('pageerror', (err) => errors.push(err.message));

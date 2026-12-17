@@ -444,3 +444,37 @@ test('V3 Playwright specs wire arrival and window open/close guards without blin
   assert.doesNotMatch(uiSweepSrc, /waitForTimeout\(\s*1_?000\s*\)/);
   assert.doesNotMatch(uiSweepSrc, /waitForTimeout\(\s*400\s*\)/);
 });
+
+test('V3 long 25-30 min sweeps are tagged @visual-sweep-long and excluded from the 12-shard PR E2E workflow', () => {
+  const repoRoot = path.resolve(__dirname, '..', '..', '..');
+  const mapTourSrc = fs.readFileSync(path.join(__dirname, 'e2e', 'v3-map-tour.spec.ts'), 'utf8');
+  const uiSweepSrc = fs.readFileSync(path.join(__dirname, 'e2e', 'v3-ui-sweep.spec.ts'), 'utf8');
+
+  // Both 25-30 min live sweep tests carry @visual-sweep-long; fast control suites remain untagged for PR shards.
+  assert.match(
+    mapTourSrc,
+    /test\('V3 map tour checks[^']*',\s*\{\s*tag:\s*'@visual-sweep-long'\s*\}/,
+  );
+  assert.match(mapTourSrc, /test\.describe\('V3 map tour walk & arrival controls'/);
+  assert.match(
+    uiSweepSrc,
+    /test\('V3 UI\/UX sweep[^']*',\s*\{\s*tag:\s*'@visual-sweep-long'\s*\}/,
+  );
+  assert.match(uiSweepSrc, /test\.describe\('V3 UI sweep window open\/close controls'/);
+
+  const webE2eYml = fs.readFileSync(path.join(repoRoot, '.github', 'workflows', 'web-e2e.yml'), 'utf8');
+  const shardPlayLine = webE2eYml
+    .split(/\r?\n/)
+    .find((line) => line.includes('npx playwright test') && line.includes('--shard='));
+  assert.ok(shardPlayLine, 'expected sharded playwright test line in .github/workflows/web-e2e.yml');
+
+  const excludesLongVisualSweep = (cmd) => /--grep-invert\s+["']?@visual-sweep-long["']?/.test(cmd);
+  assert.equal(excludesLongVisualSweep(shardPlayLine), true, `12-shard command must exclude @visual-sweep-long: ${shardPlayLine}`);
+  assert.equal(
+    excludesLongVisualSweep('cd client/web && CI=1 npx playwright test --workers=1 --shard=1/12 --reporter=github,line'),
+    false,
+  );
+
+  const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'client', 'web', 'package.json'), 'utf8'));
+  assert.match(pkg.scripts['test:e2e:v3-sweep'] ?? '', /playwright test --grep @visual-sweep-long/);
+});
