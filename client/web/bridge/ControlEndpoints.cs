@@ -115,6 +115,8 @@ internal sealed record ControlServiceRequest(string Action);
 // this folder; a backup from another folder is then refused with 409 installIdChoiceRequired).
 internal sealed record ControlRestoreRequest(string FileName, string? InstallId = null);
 
+internal sealed record ControlSnapshotActionRequest(string SnapshotId);
+
 internal sealed record ControlClientUpdatePublishRequest(
     string Version,
     string? MinVersion,
@@ -389,6 +391,8 @@ internal static class ControlEndpoints
                 isLaunching = launcher?.IsLaunching ?? false,
                 lastError = launcher?.LastError,
                 operations = launcher?.RecentOperations() ?? [],
+                restoreSnapshots = launcher?.PruneAndListPendingSnapshots()
+                    ?? ControlOperations.PruneAndListPendingRestoreSnapshots(saveDir),
                 setupNeeded = !File.Exists(setupMarker),
                 autoStartEnabled = IsAutoStartEnabled(),
                 serviceInstalled = IsServiceInstalled(),
@@ -1262,24 +1266,35 @@ internal static class ControlEndpoints
                 }
 
                 // Do not bind stop/restore to ctx.RequestAborted after validation so a closed tab never aborts mid-restore.
+                bool dbRestored;
                 if (launcher is not null)
                 {
-                    await launcher.StopGameAsync(CancellationToken.None).ConfigureAwait(false);
+                    var outcome = await launcher.ExecuteBackupRestoreAsync(
+                        saveDir,
+                        req.FileName,
+                        choice,
+                        allowDatabaseRestore: options.Enabled,
+                        CancellationToken.None).ConfigureAwait(false);
+                    if (!outcome.Ok)
+                    {
+                        return Results.Json(
+                            new { ok = false, message = outcome.Error, messageKey = outcome.ErrorKey ?? "restoreFailed" },
+                            statusCode: outcome.StatusCode);
+                    }
+
+                    dbRestored = outcome.DbRestored;
+                }
+                else
+                {
+                    dbRestored = false;
+                    await ControlOperations.RestoreBackupFilesAndStreamSqlAsync(
+                        saveDir,
+                        req.FileName,
+                        choice,
+                        onOpenDatabaseSql: null).ConfigureAwait(false);
                 }
 
-                var dbRestored = false;
-                await ControlOperations.RestoreBackupFilesAndStreamSqlAsync(
-                    saveDir,
-                    req.FileName,
-                    choice,
-                    launcher is not null && options.Enabled
-                        ? async openSqlStream =>
-                        {
-                            await launcher.RestoreDatabaseSqlAsync(openSqlStream, CancellationToken.None).ConfigureAwait(false);
-                            dbRestored = true;
-                        }
-                        : null).ConfigureAwait(false);
-                logger.LogInformation("Restored {File} (install id choice: {Choice}).", req.FileName, choice);
+                logger.LogInformation("Restored {File} (install id choice: {Choice}, dbRestored: {DbRestored}).", req.FileName, choice, dbRestored);
                 SyncLiveOptionsFromSavedSettings(saveDir, options, portalOptions);
 
                 if (dbRestored)
@@ -1295,6 +1310,61 @@ internal static class ControlEndpoints
             {
                 return RestoreFailure(ex, logger);
             }
+        });
+
+        app.MapPost("/api/control/restore-snapshots/rollback", async (HttpContext ctx, ControlSnapshotActionRequest req) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            try
+            {
+                if (launcher is not null)
+                {
+                    var outcome = await launcher.RollbackPendingSnapshotAsync(saveDir, req.SnapshotId, options.Enabled, CancellationToken.None).ConfigureAwait(false);
+                    if (!outcome.Ok)
+                    {
+                        return Results.Json(new { ok = false, message = outcome.Error, messageKey = outcome.ErrorKey ?? "restoreFailed" }, statusCode: outcome.StatusCode);
+                    }
+
+                    SyncLiveOptionsFromSavedSettings(saveDir, options, portalOptions);
+                    return Results.Ok(new { ok = true, dbRestored = outcome.DbRestored, message = outcome.Error });
+                }
+
+                var snapDir = ControlOperations.ResolveRestoreSnapshotDirectory(saveDir, req.SnapshotId);
+                if (snapDir is null)
+                {
+                    return Results.NotFound(new { ok = false, message = "Snapshot not found. / Không tìm thấy bản chụp khôi phục." });
+                }
+
+                ControlOperations.RollbackLiveSaveFilesFromSnapshot(saveDir, snapDir);
+                Directory.Delete(snapDir, recursive: true);
+                SyncLiveOptionsFromSavedSettings(saveDir, options, portalOptions);
+                return Results.Ok(new { ok = true, dbRestored = false, message = "Rolled back save files from crash snapshot. / Đã khôi phục tệp lưu về bản chụp trước sự cố." });
+            }
+            catch (Exception ex)
+            {
+                return RestoreFailure(ex, logger);
+            }
+        });
+
+        app.MapPost("/api/control/restore-snapshots/discard", (HttpContext ctx, ControlSnapshotActionRequest req) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            if (launcher?.IsRestoreInProgress == true)
+            {
+                return Results.Conflict(new { ok = false, message = "Cannot discard snapshot while restore is in progress. / Không thể xoá bản chụp trong khi đang khôi phục." });
+            }
+
+            return ControlOperations.DiscardRestoreSnapshot(saveDir, req.SnapshotId)
+                ? Results.Ok(new { ok = true, message = "Snapshot discarded. / Đã xoá bản chụp khôi phục." })
+                : Results.NotFound(new { ok = false, message = "Snapshot not found. / Không tìm thấy bản chụp khôi phục." });
         });
 
         app.MapGet("/api/control/updates", async (HttpContext ctx) =>

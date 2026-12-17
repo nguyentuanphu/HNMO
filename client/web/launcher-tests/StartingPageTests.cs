@@ -151,7 +151,7 @@ public class StartingPageTests
             var footerIdx = controlHtml.IndexOf("<footer", StringComparison.Ordinal);
             Assert.That(footerIdx, Is.GreaterThan(0));
             var footer = controlHtml[footerIdx..];
-            Assert.That(footer, Does.Contain("Powered by HNMO"));
+            Assert.That(footer, Does.Contain("Powered by HNMO, developed by HenryN"));
             Assert.That(footer, Does.Contain("controlFooterDisclaimer"), "control.html must keep developer disclaimer in visible footer outside #hostAccountCard");
             var controlTs = await File.ReadAllTextAsync(repoControlTs);
             Assert.That(controlTs, Does.Contain("haDisclaimerShort").Or.Contain("haDisclaimer"));
@@ -172,16 +172,16 @@ public class StartingPageTests
             var baseAddress = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
             using var client = new HttpClient { BaseAddress = new Uri(baseAddress) };
 
-            // Before configured host name: renders generic HNMO is starting + Powered by HNMO credit.
+            // Before configured host name: renders generic HNMO is starting + Powered by HNMO, developed by HenryN credit.
             var unconfiguredHtml = await client.GetStringAsync("/starting");
             Assert.That(unconfiguredHtml, Does.Contain("HNMO is starting"));
-            Assert.That(unconfiguredHtml, Does.Contain("Powered by HNMO"));
+            Assert.That(unconfiguredHtml, Does.Contain("Powered by HNMO, developed by HenryN"));
 
             // With configured host realm name in setup-complete.json: renders "HNMO — {realm} is starting" + credit.
             await File.WriteAllTextAsync(Path.Combine(saveDir, "setup-complete.json"), "{\"gameName\":\"StarMU\"}");
             var configuredHtml = await client.GetStringAsync("/starting");
             Assert.That(configuredHtml, Does.Contain("HNMO \u2014 StarMU is starting"));
-            Assert.That(configuredHtml, Does.Contain("Powered by HNMO"));
+            Assert.That(configuredHtml, Does.Contain("Powered by HNMO, developed by HenryN"));
 
             await app.StopAsync();
         }

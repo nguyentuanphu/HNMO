@@ -56,14 +56,20 @@ public partial class ServerControl : ComponentBase, IDisposable
         if (ResolveLauncherBaseUrl() is null)
         {
             this._launcherUnreachable = true;
-            this.Services?.GetService<ILogger<ServerControl>>()?.LogWarning(
-                "Server control launcher endpoint is unavailable because {EnvVar} is unset or invalid.",
-                HostSettingsStore.LauncherWebPortVariableName);
+            this.LogLauncherUnreachable("not set or invalid");
             return;
         }
 
         await this.RefreshAsync(false).ConfigureAwait(true);
         _ = this.PollAsync();
+    }
+
+    private void LogLauncherUnreachable(string detail)
+    {
+        this.Services?.GetService<ILogger<ServerControl>>()?.LogWarning(
+            "Launcher control API is unreachable ({EnvVar}: {Detail}). Start Admin Panel via the HNMO launcher to enable Host/Realm controls.",
+            HostSettingsStore.LauncherWebPortVariableName,
+            detail);
     }
 
     private static string? ResolveLauncherBaseUrl()
@@ -178,11 +184,9 @@ public partial class ServerControl : ComponentBase, IDisposable
                 if (this._status is null)
                 {
                     this._launcherUnreachable = true;
+                    this.LogLauncherUnreachable($"HTTP {(int)response.StatusCode}");
                 }
 
-                this.Services.GetService<ILogger<ServerControl>>()?.LogWarning(
-                    "Server control status request failed with HTTP {StatusCode}.",
-                    (int)response.StatusCode);
                 return;
             }
 
@@ -199,11 +203,8 @@ public partial class ServerControl : ComponentBase, IDisposable
             if (this._status is null)
             {
                 this._launcherUnreachable = true;
+                this.LogLauncherUnreachable(ex.Message);
             }
-
-            this.Services.GetService<ILogger<ServerControl>>()?.LogWarning(
-                ex,
-                "Unable to reach the local launcher endpoint for server control.");
         }
     }
 
@@ -332,6 +333,18 @@ public partial class ServerControl : ComponentBase, IDisposable
         await this.PostActionAsync("/api/control/restore", L($"Restored {file}.", $"Đã khôi phục {file}."), new { fileName = file }).ConfigureAwait(true);
     }
 
+    private async Task RollbackSnapshotAsync(string snapshotId) =>
+        await this.PostActionAsync(
+            "/api/control/restore-snapshots/rollback",
+            L("Rolled back to the pre-restore snapshot.", "Đã khôi phục về bản chụp trước khi lỗi."),
+            new { snapshotId }).ConfigureAwait(true);
+
+    private async Task DiscardSnapshotAsync(string snapshotId) =>
+        await this.PostActionAsync(
+            "/api/control/restore-snapshots/discard",
+            L("Pre-restore snapshot discarded.", "Đã xoá bản chụp trước sự cố."),
+            new { snapshotId }).ConfigureAwait(true);
+
     private async Task ToggleAutoStartAsync(ChangeEventArgs args)
     {
         var enabled = args.Value is bool b && b;
@@ -376,7 +389,15 @@ public partial class ServerControl : ComponentBase, IDisposable
         DiskDto? Disk,
         PortsSummaryDto? Ports,
         List<SecondaryDto>? SecondaryServers,
-        List<RealmStatusDto>? RealmStatuses);
+        List<RealmStatusDto>? RealmStatuses,
+        List<RestoreSnapshotDto>? RestoreSnapshots = null);
+
+    private sealed record RestoreSnapshotDto(
+        string Id,
+        string CreatedSydney,
+        string? BackupFileName,
+        bool HasSaveFiles,
+        List<string>? Databases);
 
     private sealed record RealmStatusDto(
         string Season,

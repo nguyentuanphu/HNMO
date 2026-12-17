@@ -89,7 +89,7 @@ test('first-run console shows a progress bar and ends with the address to open',
 test('starting page: EN/VI strings, polling URL, redirect, and the launcher opens it early', () => {
   const page = fs.readFileSync(path.resolve(__dirname, '../public/starting.html'), 'utf8');
   assert.match(page, /<script type="module" src="\/js\/startingPage\.js"><\/script>/);
-  const script = fs.readFileSync(path.resolve(__dirname, '../public/js/startingPage.js'), 'utf8');
+  const script = fs.readFileSync(path.resolve(__dirname, '../src/startingPage.ts'), 'utf8');
   assert.match(script, /\/starting\/progress/);
   assert.match(script, /window\.location\.replace\(safeNext\(info\.nextUrl\)\)/);
   for (const text of ['is starting', 'The first start can take several minutes', 'đang khởi động', 'Lần khởi động đầu có thể mất vài phút', 'Waiting for HNMO', 'Đang chờ HNMO']) {
@@ -112,16 +112,28 @@ test('starting page: EN/VI strings, polling URL, redirect, and the launcher open
 
 test('U4: starting page formats configured host name as HNMO — {realm} is starting and keeps Powered by HNMO credit + control disclaimer', () => {
   const startingHtml = fs.readFileSync(path.resolve(__dirname, '../public/starting.html'), 'utf8');
-  assert.match(startingHtml, /Powered by HNMO/);
+  assert.match(startingHtml, /Powered by HNMO, developed by HenryN/);
 
-  const startingScript = fs.readFileSync(path.resolve(__dirname, '../public/js/startingPage.js'), 'utf8');
-  assert.match(startingScript, /HNMO — /);
+  // Test tracked TypeScript source directly so CI works without pre-building gitignored public/js/*.js.
+  const startingSource = fs.readFileSync(path.resolve(__dirname, '../src/startingPage.ts'), 'utf8');
+  assert.match(startingSource, /HNMO — /);
 
   const controlHtml = fs.readFileSync(path.resolve(__dirname, '../public/control.html'), 'utf8');
-  assert.match(controlHtml, /Powered by HNMO/);
+  assert.match(controlHtml, /Powered by HNMO, developed by HenryN/);
   const footerStart = controlHtml.indexOf('<footer');
   assert.ok(footerStart >= 0, 'control.html must render footer');
   const footerSlice = controlHtml.slice(footerStart);
-  assert.match(footerSlice, /Powered by HNMO/);
+  assert.match(footerSlice, /Powered by HNMO, developed by HenryN/);
   assert.match(footerSlice, /HNMO Developments/);
+
+  const recoveryHtml = fs.readFileSync(path.resolve(__dirname, '../public/control-recovery.html'), 'utf8');
+  assert.match(recoveryHtml, /Powered by HNMO, developed by HenryN/);
+
+  const themeEntry = fs.readFileSync(path.resolve(__dirname, '../src/websiteThemeEntry.ts'), 'utf8');
+  assert.match(themeEntry, /Powered by HNMO, developed by HenryN/);
+  assert.doesNotMatch(themeEntry, /made by HenryN/);
+
+  const resx = fs.readFileSync(path.resolve(__dirname, '../../../server/src/Web/AdminPanel/Properties/Resources.resx'), 'utf8');
+  assert.match(resx, /Powered by HNMO, developed by HenryN/);
+  assert.doesNotMatch(resx, /made by HenryN/);
 });

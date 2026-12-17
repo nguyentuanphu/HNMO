@@ -77,6 +77,18 @@
         <button type="button" id="btnHostUpdateRetry" data-copy="hostUpdateRetry" hidden>Try again</button>
       </div>
     </div>
+    <div id="restoreSnapshotBanner" class="msg err" style="display:none" role="status">
+      <div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px">
+        <div>
+          <strong id="restoreSnapshotTitle" data-copy="snapBannerTitle">Incomplete restore snapshot detected</strong>
+          <div id="restoreSnapshotDetail" style="font-size:0.9rem;margin-top:4px"></div>
+        </div>
+        <div class="row">
+          <button type="button" id="btnRollbackSnapshot" class="primary" data-copy="snapRollbackBtn">Roll back to snapshot</button>
+          <button type="button" id="btnDiscardSnapshot" data-copy="snapDiscardBtn">Discard snapshot</button>
+        </div>
+      </div>
+    </div>
 
     <section id="firstRunProgressCard" class="card" style="display:block">
       <h2 id="firstRunProgressTitle">Starting HNMO… 0%</h2>
@@ -336,7 +348,7 @@
 
   <script type="module" src="/js/controlPage.js"></script>
   <footer id="controlFooter" style="text-align:center;color:var(--muted);margin-top:24px;font-size:0.85rem">
-    <div id="controlFooterCredit">Powered by HNMO, made by HenryN</div>
+    <div id="controlFooterCredit">Powered by HNMO, developed by HenryN</div>
     <div id="controlFooterDisclaimer" data-copy="haDisclaimerShort" style="margin-top:6px">HNMO Developments only develops the HNMO software; this server is run by its host.</div>
   </footer>
 </body>

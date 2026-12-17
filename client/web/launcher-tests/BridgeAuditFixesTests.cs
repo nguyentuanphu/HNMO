@@ -819,6 +819,374 @@ public sealed class BridgeAuditFixesTests
         }
     }
 
+    private static bool? _dummyPlaceholder => null; // unused
+
+    [Test]
+    public async Task MustFix1a_RestoreAbortsWhenStopFailsAndTouchesNoDbOrSave_Async()
+    {
+        var env = await CreateStubPostgresEnvAsync(failDb: null);
+        try
+        {
+            var sentinelPath = Path.Combine(env.SaveDir, "sentinel.txt");
+            File.WriteAllText(sentinelPath, "live-before-restore");
+            var dumpFile = Path.Combine(env.TempWorkDir, "backup-src.sql");
+            File.WriteAllText(dumpFile, "-- HNMO_DB_BEGIN hnmo\n-- OVERWRITE_DB_ATTEMPT\n-- HNMO_DB_END hnmo\n");
+            var backup = ControlOperations.CreateBackupZip(env.SaveDir, dumpFile, utcNow: new DateTimeOffset(2026, 12, 17, 1, 0, 0, TimeSpan.Zero));
+            File.WriteAllText(sentinelPath, "live-after-backup-unchanged");
+            File.WriteAllText(Path.Combine(env.TempWorkDir, "pg-fail-stop.flag"), "1");
+
+            const string Secret = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+            env.Options.HostSetupToken = Secret;
+            var builder = WebApplication.CreateBuilder();
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.AddHttpClient();
+            await using var app = builder.Build();
+            using var http = new HttpClient();
+            ControlEndpoints.Map(app, env.Launcher, null, env.Options, env.RootDir, env.RootDir, http, NullLogger.Instance);
+            await app.StartAsync();
+
+            try
+            {
+                var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+                using var client = new HttpClient { BaseAddress = new Uri(address) };
+                client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, Secret);
+
+                using var resp = await client.PostAsJsonAsync("/api/control/restore", new ControlRestoreRequest(backup.FileName));
+                var body = await resp.Content.ReadAsStringAsync();
+
+                Assert.That((int)resp.StatusCode, Is.GreaterThanOrEqualTo(400), $"Restore must abort when stop fails, but got {(int)resp.StatusCode}: {body}");
+                Assert.That(body, Does.Contain("không thể").IgnoreCase.Or.Contain("khôi phục").IgnoreCase);
+                Assert.That(File.ReadAllText(sentinelPath), Is.EqualTo("live-after-backup-unchanged"), "Save files must remain untouched when stop fails");
+                var psqlLog = File.Exists(env.PsqlLogPath) ? File.ReadAllText(env.PsqlLogPath) : string.Empty;
+                Assert.That(psqlLog, Does.Not.Contain("OVERWRITE_DB_ATTEMPT"), "No database SQL must run when stop fails");
+            }
+            finally
+            {
+                await app.StopAsync();
+            }
+        }
+        finally
+        {
+            env.Dispose();
+        }
+    }
+
+    [Test]
+    public async Task MustFix1b_StartIsRefusedWhileRestoreIsActive_Async()
+    {
+        var env = await CreateStubPostgresEnvAsync(failDb: null, psqlDelayMsOnRestore: 1200);
+        try
+        {
+            File.WriteAllText(Path.Combine(env.SaveDir, "hnmo-state.json"), "{\"state\":\"live\"}");
+            var dumpFile = Path.Combine(env.TempWorkDir, "backup-slow.sql");
+            File.WriteAllText(dumpFile, "-- HNMO_DB_BEGIN hnmo\n-- SLOW_RESTORE_SQL\n-- HNMO_DB_END hnmo\n");
+            var backup = ControlOperations.CreateBackupZip(env.SaveDir, dumpFile, utcNow: new DateTimeOffset(2026, 12, 17, 1, 5, 0, TimeSpan.Zero));
+
+            const string Secret = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+            env.Options.HostSetupToken = Secret;
+            var builder = WebApplication.CreateBuilder();
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.AddHttpClient();
+            await using var app = builder.Build();
+            using var http = new HttpClient();
+            ControlEndpoints.Map(app, env.Launcher, null, env.Options, env.RootDir, env.RootDir, http, NullLogger.Instance);
+            await app.StartAsync();
+
+            try
+            {
+                var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+                using var client = new HttpClient { BaseAddress = new Uri(address) };
+                client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, Secret);
+
+                var restoreTask = client.PostAsJsonAsync("/api/control/restore", new ControlRestoreRequest(backup.FileName));
+
+                var deadline = DateTime.UtcNow.AddSeconds(5);
+                while (DateTime.UtcNow < deadline)
+                {
+                    var log = File.Exists(env.PsqlLogPath) ? File.ReadAllText(env.PsqlLogPath) : string.Empty;
+                    if (log.Contains("SLOW_RESTORE_SQL", StringComparison.Ordinal))
+                    {
+                        break;
+                    }
+
+                    await Task.Delay(25);
+                }
+
+                // Attempt Start during active restore: must be refused immediately without waiting/launching.
+                var startRes = await env.Launcher.StartGameDetailedAsync(CancellationToken.None).WaitAsync(TimeSpan.FromMilliseconds(500));
+                Assert.That(startRes.Ok, Is.False, "StartGameDetailedAsync must be refused while restore is in progress");
+                Assert.That(startRes.Error ?? string.Empty, Does.Contain("restore").IgnoreCase);
+
+                var realmStartRes = await env.Launcher.StartRealmDetailedAsync(HnmoSeasonInstance.SeasonSix, CancellationToken.None).WaitAsync(TimeSpan.FromMilliseconds(500));
+                Assert.That(realmStartRes.Ok, Is.False, "StartRealmDetailedAsync must be refused while restore is in progress");
+
+                var syncRes = await env.Launcher.SyncSecondaryProgramsAsync(CancellationToken.None).WaitAsync(TimeSpan.FromMilliseconds(500));
+                Assert.That(syncRes.Started, Is.EqualTo(0), "SyncSecondaryProgramsAsync must not start realms while restore is in progress");
+
+                using var restoreResp = await restoreTask;
+                Assert.That((int)restoreResp.StatusCode, Is.EqualTo(200));
+            }
+            finally
+            {
+                await app.StopAsync();
+            }
+        }
+        finally
+        {
+            env.Dispose();
+        }
+    }
+
+    [Test]
+    public async Task MustFix2_SaveFilesAndDatabasesRollBackAtomicallyWhenDbRestoreFails_Async()
+    {
+        var env = await CreateStubPostgresEnvAsync(failDb: "hnmo_s9", failAfterCalls: 1);
+        try
+        {
+            var backupSrc = Path.Combine(env.TempWorkDir, "backup-src");
+            Directory.CreateDirectory(backupSrc);
+            File.WriteAllText(Path.Combine(backupSrc, "hnmo-state.json"), "{\"state\":\"bad-backup\"}");
+            File.WriteAllText(Path.Combine(backupSrc, "backup-only.txt"), "added-by-failed-backup");
+            var dumpFile = Path.Combine(env.TempWorkDir, "fail-s9.sql");
+            File.WriteAllText(
+                dumpFile,
+                "-- HNMO_DB_BEGIN hnmo\n-- CORRUPT_HNMO\n-- HNMO_DB_END hnmo\n" +
+                "-- HNMO_DB_BEGIN hnmo_s9\n-- FAIL_ON_S9\n-- HNMO_DB_END hnmo_s9\n");
+            var created = ControlOperations.CreateBackupZip(backupSrc, dumpFile, utcNow: new DateTimeOffset(2026, 12, 17, 1, 10, 0, TimeSpan.Zero));
+            Directory.CreateDirectory(Path.Combine(env.SaveDir, "backups"));
+            File.Copy(Path.Combine(backupSrc, "backups", created.FileName), Path.Combine(env.SaveDir, "backups", created.FileName));
+
+            // Set distinct live save files before restore.
+            File.WriteAllText(Path.Combine(env.SaveDir, "hnmo-state.json"), "{\"state\":\"live-good\"}");
+            File.WriteAllText(Path.Combine(env.SaveDir, "live-only.txt"), "must-survive-rollback");
+
+            const string Secret = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+            env.Options.HostSetupToken = Secret;
+            var builder = WebApplication.CreateBuilder();
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.AddHttpClient();
+            await using var app = builder.Build();
+            using var http = new HttpClient();
+            ControlEndpoints.Map(app, env.Launcher, null, env.Options, env.RootDir, env.RootDir, http, NullLogger.Instance);
+            await app.StartAsync();
+
+            try
+            {
+                var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+                using var client = new HttpClient { BaseAddress = new Uri(address) };
+                client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, Secret);
+
+                using var resp = await client.PostAsJsonAsync("/api/control/restore", new ControlRestoreRequest(created.FileName));
+                Assert.That((int)resp.StatusCode, Is.GreaterThanOrEqualTo(400));
+
+                // BOTH live save files AND live database must be rolled back atomically.
+                Assert.That(File.ReadAllText(Path.Combine(env.SaveDir, "hnmo-state.json")), Is.EqualTo("{\"state\":\"live-good\"}"));
+                Assert.That(File.ReadAllText(Path.Combine(env.SaveDir, "live-only.txt")), Is.EqualTo("must-survive-rollback"));
+                Assert.That(File.Exists(Path.Combine(env.SaveDir, "backup-only.txt")), Is.False, "Files introduced by failed backup restore must be removed on atomic rollback");
+
+                var psqlLog = File.ReadAllText(env.PsqlLogPath);
+                Assert.That(psqlLog, Does.Contain("LIVE_BACKUP_SQL_hnmo"), "Live hnmo database must also roll back on failure");
+            }
+            finally
+            {
+                await app.StopAsync();
+            }
+        }
+        finally
+        {
+            env.Dispose();
+        }
+    }
+
+    [Test]
+    public async Task ShouldFix3_StartupDetectsCrashSnapshots_SupportsRollbackDiscardAndPrune_Async()
+    {
+        var env = await CreateStubPostgresEnvAsync(failDb: null);
+        try
+        {
+            var snapshotsRoot = Path.Combine(env.SaveDir, "restore-snapshots");
+            var snap1 = "20261217T100000000Z-crash1";
+            var snap1Dir = Path.Combine(snapshotsRoot, snap1);
+            var snap1Save = Path.Combine(snap1Dir, "save");
+            var snap1Db = Path.Combine(snap1Dir, "db");
+            Directory.CreateDirectory(snap1Save);
+            Directory.CreateDirectory(snap1Db);
+            File.WriteAllText(Path.Combine(snap1Save, "hnmo-state.json"), "{\"state\":\"pre-crash-live\"}");
+            File.WriteAllText(Path.Combine(snap1Save, "live-only.txt"), "recovered-after-crash");
+            await using (var gzOut = new GZipStream(File.Create(Path.Combine(snap1Db, "hnmo.sql.gz")), CompressionLevel.Fastest))
+            await using (var sw = new StreamWriter(gzOut, Encoding.UTF8))
+            {
+                await sw.WriteAsync("-- PRE_CRASH_HNMO_SQL\nSELECT 42;\n");
+            }
+
+            File.WriteAllText(
+                Path.Combine(snap1Dir, "snapshot-manifest.json"),
+                JsonSerializer.Serialize(new
+                {
+                    runId = snap1,
+                    state = "in-progress",
+                    backupFileName = "backup-test.zip",
+                    createdUtc = DateTimeOffset.UtcNow,
+                    hasSaveFiles = true,
+                    databases = new[] { "hnmo" },
+                    preExistingDatabases = new[] { "hnmo", "hnmo_s9" },
+                    targetDatabases = new[] { "hnmo" },
+                }));
+
+            // Completed snapshot & orphaned temp stream must be pruned cleanly.
+            var doneDir = Path.Combine(snapshotsRoot, "20261217T090000000Z-done1");
+            Directory.CreateDirectory(doneDir);
+            File.WriteAllText(Path.Combine(doneDir, "snapshot-manifest.json"), "{\"runId\":\"20261217T090000000Z-done1\",\"state\":\"completed\"}");
+            File.WriteAllText(Path.Combine(snapshotsRoot, "stream-orphan.sql.gz"), "junk");
+
+            // Corrupt current save dir simulating half-applied restore before crash.
+            File.WriteAllText(Path.Combine(env.SaveDir, "hnmo-state.json"), "{\"state\":\"half-applied\"}");
+            File.WriteAllText(Path.Combine(env.SaveDir, "extra-bad.txt"), "remove-me");
+
+            const string Secret = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+            env.Options.HostSetupToken = Secret;
+            var builder = WebApplication.CreateBuilder();
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.AddHttpClient();
+            await using var app = builder.Build();
+            using var http = new HttpClient();
+            ControlEndpoints.Map(app, env.Launcher, null, env.Options, env.RootDir, env.RootDir, http, NullLogger.Instance);
+            await app.StartAsync();
+
+            try
+            {
+                var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+                using var client = new HttpClient { BaseAddress = new Uri(address) };
+                client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, Secret);
+
+                var status = await client.GetFromJsonAsync<JsonElement>("/api/control/status");
+                Assert.That(status.TryGetProperty("restoreSnapshots", out var snaps), Is.True, "/api/control/status must expose leftover crash restoreSnapshots");
+                Assert.That(snaps.GetArrayLength(), Is.EqualTo(1), "Completed and orphan files should be pruned leaving 1 incomplete crash snapshot");
+                Assert.That(snaps[0].GetProperty("id").GetString(), Is.EqualTo(snap1));
+                Assert.That(Directory.Exists(doneDir), Is.False, "Completed snapshot directory must be pruned");
+                Assert.That(File.Exists(Path.Combine(snapshotsRoot, "stream-orphan.sql.gz")), Is.False, "Orphan stream temp file must be pruned");
+
+                // Rollback action restores save files + DB and deletes snapshot dir.
+                using var rollbackResp = await client.PostAsJsonAsync("/api/control/restore-snapshots/rollback", new { snapshotId = snap1 });
+                Assert.That((int)rollbackResp.StatusCode, Is.EqualTo(200), await rollbackResp.Content.ReadAsStringAsync());
+                Assert.That(File.ReadAllText(Path.Combine(env.SaveDir, "hnmo-state.json")), Is.EqualTo("{\"state\":\"pre-crash-live\"}"));
+                Assert.That(File.ReadAllText(Path.Combine(env.SaveDir, "live-only.txt")), Is.EqualTo("recovered-after-crash"));
+                Assert.That(File.Exists(Path.Combine(env.SaveDir, "extra-bad.txt")), Is.False);
+                Assert.That(File.ReadAllText(env.PsqlLogPath), Does.Contain("PRE_CRASH_HNMO_SQL"));
+                Assert.That(Directory.Exists(snap1Dir), Is.False);
+
+                // Discard action cleanly deletes a leftover snapshot without modifying save files.
+                var snap2 = "20261217T100500000Z-crash2";
+                var snap2Dir = Path.Combine(snapshotsRoot, snap2);
+                Directory.CreateDirectory(snap2Dir);
+                File.WriteAllText(Path.Combine(snap2Dir, "snapshot-manifest.json"), JsonSerializer.Serialize(new { runId = snap2, state = "in-progress", createdUtc = DateTimeOffset.UtcNow }));
+                using var discardResp = await client.PostAsJsonAsync("/api/control/restore-snapshots/discard", new { snapshotId = snap2 });
+                Assert.That((int)discardResp.StatusCode, Is.EqualTo(200));
+                Assert.That(Directory.Exists(snap2Dir), Is.False);
+
+                var statusAfter = await client.GetFromJsonAsync<JsonElement>("/api/control/status");
+                Assert.That(statusAfter.GetProperty("restoreSnapshots").GetArrayLength(), Is.EqualTo(0));
+
+                // Control & Admin UI both render EN/VI Roll back and Discard snapshot controls.
+                var repoDir = new DirectoryInfo(AppContext.BaseDirectory);
+                while (repoDir is not null && !File.Exists(Path.Combine(repoDir.FullName, "client", "web", "public", "control.html")))
+                {
+                    repoDir = repoDir.Parent;
+                }
+
+                Assert.That(repoDir, Is.Not.Null, "Could not locate repository root");
+                var controlHtml = File.ReadAllText(Path.Combine(repoDir!.FullName, "client", "web", "public", "control.html"));
+                var controlTs = File.ReadAllText(Path.Combine(repoDir.FullName, "client", "web", "src", "controlPage.ts"));
+                var razor = File.ReadAllText(Path.Combine(repoDir.FullName, "server", "src", "Web", "AdminPanel", "Pages", "ServerControl.razor"));
+                Assert.That(razor, Does.Contain("Roll back to snapshot"));
+                Assert.That(razor, Does.Contain("Discard snapshot"));
+                Assert.That(razor, Does.Contain("Khôi phục về bản chụp trước sự cố"));
+                Assert.That(razor, Does.Contain("Bỏ bản chụp này"));
+                Assert.That(controlHtml, Does.Contain("restoreSnapshotBanner"));
+                Assert.That(controlTs, Does.Contain("Roll back to snapshot"));
+                Assert.That(controlTs, Does.Contain("Discard snapshot"));
+            }
+            finally
+            {
+                await app.StopAsync();
+            }
+        }
+        finally
+        {
+            env.Dispose();
+        }
+    }
+
+    [Test]
+    public void Nit6_OwnerOnlyPermissionsLogsFailureInsteadOfSwallowing()
+    {
+        var captured = new List<string>();
+        using var listener = new CapturingTraceListener(captured);
+        Trace.Listeners.Add(listener);
+        try
+        {
+            var missing = Path.Combine(Path.GetTempPath(), "hnmo-missing-acl-" + Guid.NewGuid().ToString("N"), "nonexistent.pem");
+            OwnerOnlyPermissions.RestrictFile(missing);
+            Assert.That(captured, Is.Not.Empty, "OwnerOnlyPermissions must log ACL/permission failures instead of swallowing silently");
+            Assert.That(string.Join("\n", captured), Does.Contain("OwnerOnlyPermissions"));
+        }
+        finally
+        {
+            Trace.Listeners.Remove(listener);
+        }
+    }
+
+    [Test]
+    public void Nit7_CustomSigningKeyEnvFileInsideSaveIsExcludedFromBackups()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-nit7-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        var customKeyDir = Path.Combine(save, "custom-keys");
+        Directory.CreateDirectory(customKeyDir);
+        var customKeyPath = Path.Combine(customKeyDir, "env-signing-priv.pem");
+        File.WriteAllText(customKeyPath, "PRIVATE KEY MATERIAL");
+        File.WriteAllText(Path.Combine(save, "hnmo-state.json"), "{\"ok\":true}");
+
+        var prev = Environment.GetEnvironmentVariable("HNMO_CLIENT_UPDATE_SIGNING_KEY_FILE");
+        try
+        {
+            Environment.SetEnvironmentVariable("HNMO_CLIENT_UPDATE_SIGNING_KEY_FILE", customKeyPath);
+            var backup = ControlOperations.CreateBackupZip(save, utcNow: new DateTimeOffset(2026, 12, 17, 2, 0, 0, TimeSpan.Zero));
+            using var zip = ZipFile.OpenRead(Path.Combine(save, "backups", backup.FileName));
+            var entries = zip.Entries.Select(e => e.FullName).ToList();
+            Assert.That(entries, Does.Contain("save/hnmo-state.json"));
+            Assert.That(entries.Any(e => e.Contains("env-signing-priv.pem", StringComparison.OrdinalIgnoreCase)), Is.False, "Custom HNMO_CLIENT_UPDATE_SIGNING_KEY_FILE under save/ must never go into backup zip");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_CLIENT_UPDATE_SIGNING_KEY_FILE", prev);
+            try { Directory.Delete(root, true); } catch { }
+        }
+    }
+
+    private sealed class CapturingTraceListener(List<string> lines) : TraceListener
+    {
+        public override void Write(string? message)
+        {
+            if (message is not null)
+            {
+                lines.Add(message);
+            }
+        }
+
+        public override void WriteLine(string? message)
+        {
+            if (message is not null)
+            {
+                lines.Add(message);
+            }
+        }
+    }
+
     private sealed class SyntheticMultiDbDumpStream : Stream
     {
         private readonly byte[] _data;
@@ -1178,7 +1546,24 @@ public sealed class BridgeAuditFixesTests
             }
         });
 
-        CompileStubExe(pgBin, "pg_ctl.exe", "class Program { static int Main() { return 0; } }");
+        var failStopFlagEsc = Path.Combine(work, "pg-fail-stop.flag").Replace("\\", "\\\\");
+        CompileStubExe(
+            pgBin,
+            "pg_ctl.exe",
+            $$"""
+            using System;
+            using System.IO;
+            class Program {
+                static int Main(string[] args) {
+                    string cmd = args.Length > 0 ? args[0] : "";
+                    if (cmd == "stop" && File.Exists(@"{{failStopFlagEsc}}")) {
+                        Console.Error.WriteLine("simulated pg_ctl stop failure");
+                        return 1;
+                    }
+                    return 0;
+                }
+            }
+            """);
 
         CompileStubExe(
             pgBin,

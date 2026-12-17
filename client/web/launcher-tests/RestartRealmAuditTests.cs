@@ -675,6 +675,94 @@ public sealed class RestartRealmAuditTests
         }
     }
 
+    [Test]
+    public async Task ShouldFix5_ForceKillExplicitlyReportsRealmAndPossibleUnsavedProgressInEnAndVi_Async()
+    {
+        using var env = CreateStubMultiRealmEnv(s9DataAvailable: true, behaviorLine: "s9:hang-shutdown");
+        var prevWebReady = GameLauncher.WebReadyTimeout;
+        var prevGraceful = GameLauncher.GracefulStopTimeout;
+        GameLauncher.WebReadyTimeout = TimeSpan.FromSeconds(5);
+        GameLauncher.GracefulStopTimeout = TimeSpan.FromMilliseconds(250);
+        try
+        {
+            var readiness = CreateReadiness();
+            var launcher = env.CreateLauncher(readiness);
+            await launcher.StartGameAsync(CancellationToken.None);
+            MarkRealmReady(readiness, HnmoSeasonInstance.SeasonSix, env.ConnectPort);
+            MarkRealmReady(readiness, HnmoSeasonInstance.SeasonNine, env.S9ConnectPort);
+
+            // Force-killing S9 after hung graceful shutdown must report failure AND explicitly warn in EN/VI about lost unsaved progress.
+            var (ok, err) = await launcher.StopRealmDetailedAsync(HnmoSeasonInstance.SeasonNine, CancellationToken.None);
+            Assert.That(ok, Is.False);
+            Assert.That(err, Is.Not.Null.And.Not.Empty);
+            Assert.That(err, Does.Contain("Season 9"));
+            Assert.That(err, Does.Contain("force-killed").IgnoreCase);
+            Assert.That(err, Does.Contain("unsaved progress").IgnoreCase);
+            Assert.That(err, Does.Contain("buộc dừng").IgnoreCase);
+            Assert.That(err, Does.Contain("chưa lưu").IgnoreCase);
+
+            // Restart another round with S9 hung again, then test full StopGameDetailedAsync honest reporting too.
+            await launcher.StartRealmDetailedAsync(HnmoSeasonInstance.SeasonNine, CancellationToken.None);
+            var (stopAllOk, stopAllErr) = await launcher.StopGameDetailedAsync(CancellationToken.None);
+            Assert.That(stopAllOk, Is.False);
+            Assert.That(stopAllErr, Does.Contain("Season 9"));
+            Assert.That(stopAllErr, Does.Contain("unsaved progress").IgnoreCase);
+            Assert.That(stopAllErr, Does.Contain("chưa lưu").IgnoreCase);
+        }
+        finally
+        {
+            GameLauncher.WebReadyTimeout = prevWebReady;
+            GameLauncher.GracefulStopTimeout = prevGraceful;
+        }
+    }
+
+    [Test]
+    public async Task MustFix1a_LiveUnkillableRealmAbortsRestoreAndLeavesProcessAndSaveUntouched_Async()
+    {
+        using var env = CreateStubMultiRealmEnv(s9DataAvailable: true, behaviorLine: "s6:hang-shutdown");
+        var prevWebReady = GameLauncher.WebReadyTimeout;
+        var prevGraceful = GameLauncher.GracefulStopTimeout;
+        GameLauncher.WebReadyTimeout = TimeSpan.FromSeconds(5);
+        GameLauncher.GracefulStopTimeout = TimeSpan.FromMilliseconds(200);
+        GameLauncher? launcher = null;
+        try
+        {
+            var readiness = CreateReadiness();
+            launcher = env.CreateLauncher(readiness);
+            await launcher.StartGameAsync(CancellationToken.None);
+
+            var s6Pid = ReadPid(env.SaveDir, "server.pid");
+            var sentinelPath = Path.Combine(env.SaveDir, "live-sentinel.txt");
+            File.WriteAllText(sentinelPath, "live-before-restore");
+            var dumpFile = Path.Combine(env.SaveDir, "tmp-dump.sql");
+            File.WriteAllText(dumpFile, "-- UNREACHABLE_DB_RESTORE\n");
+            var backup = ControlOperations.CreateBackupZip(env.SaveDir, dumpFile, utcNow: new DateTimeOffset(2026, 12, 17, 2, 30, 0, TimeSpan.Zero));
+            File.Delete(dumpFile);
+            File.WriteAllText(sentinelPath, "must-remain-untouched");
+
+            // Simulate graceful stop failure AND fallback Kill failure: Season 6.3 remains alive on its OS PID.
+            launcher.KillProcessForTests = _ => false;
+            await using var host = await StartControlHostAsync(launcher, env);
+            using var resp = await host.Client.PostAsJsonAsync("/api/control/restore", new { fileName = backup.FileName });
+            var body = await resp.Content.ReadAsStringAsync();
+
+            Assert.That((int)resp.StatusCode, Is.EqualTo(409), $"Restore must abort with 409 when a realm cannot stop: {body}");
+            Assert.That(body, Does.Contain("restoreRealmsStillRunning"));
+            Assert.That(ProcessHasExited(s6Pid), Is.False, "Unstoppable realm process must still be running untouched");
+            Assert.That(File.ReadAllText(sentinelPath), Is.EqualTo("must-remain-untouched"), "Live save files must not be overwritten while realm runs");
+        }
+        finally
+        {
+            if (launcher is not null)
+            {
+                launcher.KillProcessForTests = null;
+            }
+
+            GameLauncher.WebReadyTimeout = prevWebReady;
+            GameLauncher.GracefulStopTimeout = prevGraceful;
+        }
+    }
+
     private static bool ProcessHasExited(int pid)
     {
         try

@@ -2,9 +2,11 @@
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
+using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using Microsoft.Extensions.Logging;
 
 namespace HNMO.Web;
 
@@ -14,7 +16,7 @@ namespace HNMO.Web;
 /// </summary>
 internal static class OwnerOnlyPermissions
 {
-    public static void RestrictFile(string filePath)
+    public static void RestrictFile(string filePath, ILogger? logger = null)
     {
         try
         {
@@ -29,10 +31,12 @@ internal static class OwnerOnlyPermissions
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException or IdentityNotMappedException)
         {
+            logger?.LogWarning(ex, "OwnerOnlyPermissions failed to restrict file permissions on '{Path}'.", filePath);
+            Trace.TraceWarning($"[HNMO OwnerOnlyPermissions] Failed to restrict file permissions on '{filePath}': {ex.GetType().Name}: {ex.Message}");
         }
     }
 
-    public static void RestrictDirectory(string directoryPath)
+    public static void RestrictDirectory(string directoryPath, ILogger? logger = null)
     {
         try
         {
@@ -47,6 +51,8 @@ internal static class OwnerOnlyPermissions
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException or IdentityNotMappedException)
         {
+            logger?.LogWarning(ex, "OwnerOnlyPermissions failed to restrict directory permissions on '{Path}'.", directoryPath);
+            Trace.TraceWarning($"[HNMO OwnerOnlyPermissions] Failed to restrict directory permissions on '{directoryPath}': {ex.GetType().Name}: {ex.Message}");
         }
     }
 

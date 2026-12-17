@@ -51,6 +51,7 @@ interface ControlStatus {
   };
   backups?: Array<{ fileName: string; createdSydney: string; sizeBytes: number }>;
   backupTotalBytes?: number;
+  restoreSnapshots?: Array<{ id: string; createdSydney: string; backupFileName?: string; hasSaveFiles?: boolean; databases?: string[] }>;
 }
 
 interface RealmStatusEntry {
@@ -372,6 +373,14 @@ const dynamicCopy: Record<string, [string, string]> = {
   installIdChoiceInvalid: ["The identity choice wasn't understood: pick one of the two options again.", 'Không hiểu lựa chọn danh tính: hãy chọn lại một trong hai mục.'],
   restoredDatabase: ['Backup and database restored. Start the server to play.', 'Đã khôi phục bản sao lưu và cơ sở dữ liệu. Hãy khởi động máy chủ để chơi.'],
   restoredFiles: ['Save files restored. Start the server to use the restored save.', 'Đã khôi phục tệp lưu. Hãy khởi động máy chủ để dùng bản đã khôi phục.'],
+  restoreRealmsStillRunning: ['Cannot restore while a realm is running and could not be stopped. Stop all realms and try again.', 'Không thể khôi phục khi một cụm máy chủ vẫn đang chạy và chưa thể dừng. Hãy tắt tất cả cụm rồi thử lại.'],
+  restoreStopFailed: ['Cannot restore because stopping the server failed.', 'Không thể khôi phục vì tắt máy chủ thất bại.'],
+  snapBannerTitle: ['Incomplete restore snapshot detected', 'Phát hiện bản chụp khôi phục chưa hoàn tất'],
+  snapBannerDetail: ['An interrupted restore left a recovery snapshot ({id}, {time}). Roll back to it or discard it before restoring again.', 'Một lần khôi phục bị gián đoạn đã để lại bản chụp khôi phục ({id}, {time}). Hãy hoàn tác về bản chụp này hoặc xoá đi.'],
+  snapRollbackBtn: ['Roll back to snapshot', 'Khôi phục về bản chụp trước sự cố'],
+  snapDiscardBtn: ['Discard snapshot', 'Bỏ bản chụp này'],
+  snapRolledBack: ['Rolled back to the pre-restore snapshot.', 'Đã khôi phục về bản chụp trước khi sự cố.'],
+  snapDiscarded: ['Pre-restore snapshot discarded.', 'Đã xoá bản chụp trước sự cố.'],
   allLogs: ['All logs', 'Tất cả nhật ký'],
   searchLogs: ['Search logs...', 'Tìm trong nhật ký...'],
   vacuumComplete: ['VACUUM ANALYZE complete.', 'Đã chạy xong VACUUM ANALYZE.'],
@@ -938,6 +947,21 @@ async function refresh(): Promise<void> {
       }
     }
 
+    const snapBanner = byId('restoreSnapshotBanner');
+    if (snapBanner) {
+      const snaps = s.restoreSnapshots || [];
+      if (snaps.length > 0) {
+        const latestSnap = snaps[0];
+        snapBanner.style.display = 'block';
+        snapBanner.dataset.snapshotId = latestSnap.id;
+        const snapDetail = byId('restoreSnapshotDetail');
+        if (snapDetail) snapDetail.textContent = copy('snapBannerDetail', { id: latestSnap.id, time: latestSnap.createdSydney });
+      } else {
+        snapBanner.style.display = 'none';
+        delete snapBanner.dataset.snapshotId;
+      }
+    }
+
     const crashRows = byId('crashRows');
     if (crashRows) {
       crashRows.innerHTML = '';
@@ -1117,6 +1141,26 @@ byId('btnBackup')?.addEventListener('click', () => {
     .then((res) => {
       const b = res.backup || res;
       showMsg(copy('backupCreated', { file: b.fileName ?? '' }));
+      void refresh();
+    })
+    .catch((e: Error) => showMsg(e.message, true));
+});
+byId('btnRollbackSnapshot')?.addEventListener('click', () => {
+  const snapshotId = byId('restoreSnapshotBanner')?.dataset.snapshotId;
+  if (!snapshotId) return;
+  api<{ message?: string }>('/api/control/restore-snapshots/rollback', 'POST', { snapshotId })
+    .then((res) => {
+      showMsg(res.message || copy('snapRolledBack'));
+      void refresh();
+    })
+    .catch((e: Error) => showMsg(e.message, true));
+});
+byId('btnDiscardSnapshot')?.addEventListener('click', () => {
+  const snapshotId = byId('restoreSnapshotBanner')?.dataset.snapshotId;
+  if (!snapshotId) return;
+  api<{ message?: string }>('/api/control/restore-snapshots/discard', 'POST', { snapshotId })
+    .then((res) => {
+      showMsg(res.message || copy('snapDiscarded'));
       void refresh();
     })
     .catch((e: Error) => showMsg(e.message, true));
