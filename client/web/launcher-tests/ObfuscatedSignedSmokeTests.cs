@@ -20,38 +20,18 @@ public sealed class ObfuscatedSignedSmokeTests
     [Timeout(SmokeTimeoutMs)]
     public void ObfuscatedSignedThreeRealmAndUpdateSmoke_PassesWhenEnabled()
     {
-        if (!string.Equals(Environment.GetEnvironmentVariable("HNMO_RUN_OBFUSCATED_SMOKE"), "1", StringComparison.Ordinal))
-        {
-            Assert.Ignore("Set HNMO_RUN_OBFUSCATED_SMOKE=1 to run the full obfuscated + Ed25519-signed 3-realm smoke harness.");
-        }
-
-        var repoRoot = FindRepoRoot();
-        var script = Path.Combine(repoRoot, "client", "web", "tools", "hnmo", "smoke-security-obfuscated.py");
-        Assert.That(File.Exists(script), Is.True, $"Smoke script missing: {script}");
-
-        var python = FindPythonExecutable() ?? throw new IgnoreException("python/python3 not found.");
-        var openssl = FindToolExecutable(new[] { "openssl" }, @"C:\Program Files\Git\usr\bin\openssl.exe", @"C:\Program Files\Git\mingw64\bin\openssl.exe");
-        var node = FindToolExecutable(new[] { "node" }, @"C:\Program Files\nodejs\node.exe");
-        if (openssl is null || node is null)
-        {
-            Assert.Ignore("openssl or node not found; cannot run obfuscated signed smoke.");
-        }
-
-        var psi = new ProcessStartInfo(python)
-        {
-            WorkingDirectory = repoRoot,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        var extraPath = string.Join(Path.PathSeparator, new[]
-        {
-            Path.GetDirectoryName(python)!,
-            Path.GetDirectoryName(openssl)!,
-            Path.GetDirectoryName(node)!,
-        });
-        psi.Environment["PATH"] = extraPath + Path.PathSeparator + (Environment.GetEnvironmentVariable("PATH") ?? string.Empty);
-        psi.ArgumentList.Add(script);
+        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        var psi = BuildSmokeProcessStartInfo(
+            Environment.GetEnvironmentVariable("HNMO_RUN_OBFUSCATED_SMOKE"),
+            FindRepoRoot,
+            FindPythonExecutable,
+            () => FindToolExecutable(
+                new[] { "openssl" },
+                Path.Combine(programFiles, "Git", "usr", "bin", "openssl.exe"),
+                Path.Combine(programFiles, "Git", "mingw64", "bin", "openssl.exe")),
+            () => FindToolExecutable(
+                new[] { "node" },
+                Path.Combine(programFiles, "nodejs", "node.exe")));
 
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Could not start smoke script.");
         var stdout = new System.Text.StringBuilder();
@@ -107,6 +87,102 @@ public sealed class ObfuscatedSignedSmokeTests
 
         Assert.That(proc.ExitCode, Is.EqualTo(0), $"Obfuscated signed smoke failed with exit code {proc.ExitCode}.\nSTDOUT:\n{outText}\nSTDERR:\n{errText}");
         Assert.That(outText, Does.Contain("ALL #10b OBFUSCATED + SIGNED CHECKS PASSED"));
+    }
+
+    /// <summary>Verifies <c>HNMO_RUN_OBFUSCATED_SMOKE=1</c> fails hard (never ignores) when a required tool is missing.</summary>
+    [Test]
+    public void ObfuscatedSignedSmoke_WhenEnabledAndToolMissing_FailsHardInsteadOfIgnoring()
+    {
+        var fakeDir = Path.GetTempPath();
+        var fakePy = Path.Combine(fakeDir, "python");
+        var fakeSsl = Path.Combine(fakeDir, "openssl");
+        var fakeNode = Path.Combine(fakeDir, "node");
+
+        Assert.Throws<IgnoreException>(() =>
+            BuildSmokeProcessStartInfo(
+                runSmokeFlag: null,
+                findRepoRoot: FindRepoRoot,
+                findPython: () => null,
+                findOpenssl: () => null,
+                findNode: () => null));
+
+        var missingPy = Assert.Throws<AssertionException>(() =>
+            BuildSmokeProcessStartInfo(
+                runSmokeFlag: "1",
+                findRepoRoot: FindRepoRoot,
+                findPython: () => null,
+                findOpenssl: () => fakeSsl,
+                findNode: () => fakeNode));
+        Assert.That(missingPy!.Message, Does.Contain("python"));
+
+        var missingSsl = Assert.Throws<AssertionException>(() =>
+            BuildSmokeProcessStartInfo(
+                runSmokeFlag: "1",
+                findRepoRoot: FindRepoRoot,
+                findPython: () => fakePy,
+                findOpenssl: () => null,
+                findNode: () => fakeNode));
+        Assert.That(missingSsl!.Message, Does.Contain("openssl"));
+
+        var missingNode = Assert.Throws<AssertionException>(() =>
+            BuildSmokeProcessStartInfo(
+                runSmokeFlag: "1",
+                findRepoRoot: FindRepoRoot,
+                findPython: () => fakePy,
+                findOpenssl: () => fakeSsl,
+                findNode: () => null));
+        Assert.That(missingNode!.Message, Does.Contain("node"));
+    }
+
+    internal static ProcessStartInfo BuildSmokeProcessStartInfo(
+        string? runSmokeFlag,
+        Func<string> findRepoRoot,
+        Func<string?> findPython,
+        Func<string?> findOpenssl,
+        Func<string?> findNode)
+    {
+        if (!string.Equals(runSmokeFlag, "1", StringComparison.Ordinal))
+        {
+            Assert.Ignore("Set HNMO_RUN_OBFUSCATED_SMOKE=1 to run the full obfuscated + Ed25519-signed 3-realm smoke harness.");
+        }
+
+        var repoRoot = findRepoRoot();
+        var script = Path.Combine(repoRoot, "client", "web", "tools", "hnmo", "smoke-security-obfuscated.py");
+        if (!File.Exists(script))
+        {
+            Assert.Fail($"HNMO_RUN_OBFUSCATED_SMOKE=1 failed: smoke script missing: {script}");
+        }
+
+        var python = RequireTool(findPython(), "python/python3");
+        var openssl = RequireTool(findOpenssl(), "openssl");
+        var node = RequireTool(findNode(), "node");
+
+        var psi = new ProcessStartInfo(python)
+        {
+            WorkingDirectory = repoRoot,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        var extraPath = string.Join(Path.PathSeparator, new[]
+        {
+            Path.GetDirectoryName(python)!,
+            Path.GetDirectoryName(openssl)!,
+            Path.GetDirectoryName(node)!,
+        });
+        psi.Environment["PATH"] = extraPath + Path.PathSeparator + (Environment.GetEnvironmentVariable("PATH") ?? string.Empty);
+        psi.ArgumentList.Add(script);
+        return psi;
+    }
+
+    private static string RequireTool(string? resolvedPath, string toolName)
+    {
+        if (string.IsNullOrWhiteSpace(resolvedPath))
+        {
+            Assert.Fail($"HNMO_RUN_OBFUSCATED_SMOKE=1 requires {toolName}, but no executable was found.");
+        }
+
+        return resolvedPath!;
     }
 
     private static string FindRepoRoot()
