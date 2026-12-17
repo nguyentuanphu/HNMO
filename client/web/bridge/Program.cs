@@ -268,6 +268,7 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
 }
 
 portalOptions.ConnectServerPort = launcherOptions.ConnectServerPort;
+portalOptions.SettingsFilePath = launcherOptions.SettingsFilePath;
 
 // Started again while this HNMO (or another) already runs: its web port is taken. An HNMO there answers /health:
 // open its control page instead of failing on the port (owner's report, 2026-11-21: a second start only failed).
@@ -601,22 +602,45 @@ app.MapGet("/", (HttpContext context) =>
     return Results.Redirect(StartingPage.ShouldRedirect(startingLauncher.Stage) ? StartingPage.PagePath : "/home.html");
 });
 
-// The game's name players see: set in the admin panel (the "Game name" plug-in), asked from its public
-// endpoint and kept for 30 seconds; the default while the admin panel doesn't answer.
-const string DefaultGameName = "HenryN Mu Online";
+// The game's name players see: unified in save/hnmo-settings.json (Brand), falling back to admin panel /api/game-name.
+const string DefaultGameName = HostBrandSettings.DefaultName;
 var gameNameSource = (app.Configuration["GameName:AdminUrl"] ?? app.Configuration["Launcher:AdminUrl"] ?? "http://127.0.0.1:8095").TrimEnd('/') + "/api/game-name";
 var gameNameClient = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
-var gameInfo = Tuple.Create(DefaultGameName, new Dictionary<string, string>(), DateTime.MinValue); // swapped whole
+var gameInfo = Tuple.Create(DefaultGameName, new Dictionary<string, string>(), string.Empty, DateTime.MinValue); // swapped whole
 async Task RefreshGameInfoAsync(HttpContext context)
 {
-    if (DateTime.UtcNow >= gameInfo.Item3)
+    var settingsPath = !string.IsNullOrWhiteSpace(launcherOptions.SettingsFilePath)
+        ? launcherOptions.SettingsFilePath
+        : HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+    var localBrand = HostSettingsStore.TryLoad(settingsPath)?.Brand;
+    if (localBrand is not null && !string.IsNullOrWhiteSpace(localBrand.Name))
     {
-        var (name, links) = (gameInfo.Item1, gameInfo.Item2);
+        var localLinks = new Dictionary<string, string>();
+        void AddLink(string key, string raw)
+        {
+            if (Uri.TryCreate(raw, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(u.UserInfo))
+            {
+                localLinks[key] = u.AbsoluteUri;
+            }
+        }
+
+        AddLink("website", localBrand.WebsiteLink);
+        AddLink("zalo", localBrand.ZaloLink);
+        AddLink("discord", localBrand.DiscordLink);
+        AddLink("facebook", localBrand.FacebookLink);
+        gameInfo = Tuple.Create(localBrand.EffectiveName, localLinks, localBrand.EffectiveWebsiteLogoUrl, DateTime.UtcNow.AddSeconds(5));
+        return;
+    }
+
+    if (DateTime.UtcNow >= gameInfo.Item4)
+    {
+        var (name, links, logoUrl) = (gameInfo.Item1, gameInfo.Item2, gameInfo.Item3);
         try
         {
             using var document = System.Text.Json.JsonDocument.Parse(await gameNameClient.GetStringAsync(gameNameSource, context.RequestAborted));
             var root = document.RootElement;
             if (root.TryGetProperty("name", out var value) && value.GetString() is { Length: > 0 } fetched) name = fetched.Trim();
+            if (root.TryGetProperty("logoUrl", out var logoEl) && logoEl.GetString() is { } fetchedLogo) logoUrl = fetchedLogo.Trim();
             links = new Dictionary<string, string>();
             if (root.TryGetProperty("links", out var linkList) && linkList.ValueKind == System.Text.Json.JsonValueKind.Object)
             {
@@ -632,7 +656,7 @@ async Task RefreshGameInfoAsync(HttpContext context)
             // The admin panel is still starting or not reachable: keep what's known.
         }
 
-        gameInfo = Tuple.Create(name, links, DateTime.UtcNow.AddSeconds(30));
+        gameInfo = Tuple.Create(name, links, logoUrl, DateTime.UtcNow.AddSeconds(30));
     }
 }
 
@@ -640,7 +664,7 @@ app.MapGet("/game-name.json", async (HttpContext context) =>
 {
     await RefreshGameInfoAsync(context).ConfigureAwait(false);
     context.Response.Headers.CacheControl = "no-cache";
-    return Results.Json(new { name = gameInfo.Item1, links = gameInfo.Item2 });
+    return Results.Json(new { name = gameInfo.Item1, links = gameInfo.Item2, logoUrl = gameInfo.Item3 });
 });
 app.MapGet("/download/hnmo-server.json", async (HttpContext ctx) =>
 {

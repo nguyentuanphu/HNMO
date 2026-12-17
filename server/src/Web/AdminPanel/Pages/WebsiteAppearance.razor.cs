@@ -13,6 +13,7 @@ using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -44,6 +45,9 @@ public partial class WebsiteAppearance : ComponentBase
     [Inject]
     private WebsiteThemePictures Pictures { get; set; } = null!;
 
+    [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
@@ -52,11 +56,8 @@ public partial class WebsiteAppearance : ComponentBase
             var (_, _, saved) = await PlugInSettings.ReadStoredAsync<WebsiteConfiguration>(this.ContextProvider, typeof(WebsitePlugIn), default).ConfigureAwait(true);
             this._configuration = saved ?? new WebsiteConfiguration();
             this._saved = this._selected = Enum.IsDefined(this._configuration.Theme) ? this._configuration.Theme : WebsiteTheme.Classic;
-            var (_, _, brand) = await PlugInSettings.ReadStoredAsync<GameNameConfiguration>(this.ContextProvider, typeof(GameNamePlugIn), default).ConfigureAwait(true);
-            if (brand?.Name.Trim() is { Length: > 0 } name)
-            {
-                this._serverName = name;
-            }
+            var snapshot = await HostBrandResolver.LoadAsync(this.Services.GetService<IHostSettingsService>(), this.ContextProvider).ConfigureAwait(true);
+            this._serverName = snapshot.EffectiveName;
         }
         catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or System.Text.Json.JsonException)
         {

@@ -80,6 +80,12 @@ internal sealed class HostWindowForm : Form
     private CheckBox _alertDiskCheck = null!;
     private CheckBox _alertUpdateCheck = null!;
     private ComboBox _langCombo = null!;
+    private Panel _creditFooterPanel = null!;
+    private Label _creditFooterLabel = null!;
+
+    public bool IsCreditFooterVisible => this._creditFooterPanel.Visible && this._creditFooterLabel.Visible && this._creditFooterPanel.Height > 0;
+
+    public string CreditFooterText => this._creditFooterLabel.Text;
 
     public HostWindowForm(TrayAppContext tray)
     {
@@ -267,6 +273,30 @@ internal sealed class HostWindowForm : Form
         this.Controls.Add(this._contentPanel);
         this.Controls.Add(this._navPanel);
         this.Controls.Add(topBar);
+
+        this._creditFooterPanel = new Panel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 30,
+            BackColor = Color.FromArgb(17, 24, 39),
+            Padding = new Padding(12, 0, 12, 0),
+            Visible = true,
+        };
+        var isVi = string.Equals(this._tray.Settings.Language, "vi", StringComparison.OrdinalIgnoreCase);
+        this._creditFooterLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            ForeColor = Color.FromArgb(148, 163, 184),
+            Font = new Font("Segoe UI", 8.25f),
+            TextAlign = ContentAlignment.MiddleCenter,
+            UseMnemonic = false,
+            Visible = true,
+            Text = isVi
+                ? "Vận hành bởi HNMO, phát triển bởi HenryN · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành."
+                : "Powered by HNMO, developed by HenryN · HNMO Developments only develops the software; this server is run by its host.",
+        };
+        this._creditFooterPanel.Controls.Add(this._creditFooterLabel);
+        this.Controls.Add(this._creditFooterPanel);
         this.SelectSection(0);
     }
 
@@ -324,9 +354,13 @@ internal sealed class HostWindowForm : Form
     public void ApplySummary(JsonElement summary)
     {
         this._lastSummary = summary.Clone();
-        var gameName = summary.TryGetProperty("gameName", out var gn) ? gn.GetString() : "HNMO";
+        var gameName = summary.TryGetProperty("gameName", out var gn) ? gn.GetString() : null;
+        var effectiveName = string.IsNullOrWhiteSpace(gameName) ? "HenryN Mu Online" : gameName.Trim();
         var version = summary.TryGetProperty("version", out var v) ? v.GetString() : "—";
-        this._serverTitleLabel.Text = string.IsNullOrWhiteSpace(gameName) ? "HNMO" : gameName;
+        this._serverTitleLabel.Text = effectiveName;
+        this.Text = effectiveName;
+        this._creditFooterPanel.Visible = true;
+        this._creditFooterLabel.Visible = true;
 
         var totalOnline = 0;
         var hasOnline = false;

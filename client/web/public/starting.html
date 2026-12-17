@@ -43,6 +43,7 @@
       <p class="muted" id="errLog"></p>
       <p><a class="btn primary" id="errLink" href="/control"></a></p>
     </div>
+    <footer id="creditFooter" class="muted" style="margin-top:16px;font-size:0.78rem;text-align:center;">Powered by HNMO, developed by HenryN · HNMO Developments only develops the software; this server is run by its host.</footer>
   </main>
   <script>
     // The host's way in (i072): HNMO's window, tray and start scripts open this page with the host secret after the #
@@ -67,14 +68,16 @@
           note: 'The first start can take several minutes (about 5). Later starts take about a minute. This page opens the game by itself when it is ready; you can keep it open.',
           readyNote: 'Opening now…', elapsed: 'Time so far', waiting: 'Waiting for HNMO…',
           phases: { preparing: 'Preparing', creatingDatabase: 'Creating the save game database', startingDatabase: 'Starting the database', startingServer: 'Setting up the game server', waitingPorts: 'Opening the connect server and the other ports', ready: 'Ready', failed: 'The start failed' },
-          errHead: 'The start failed:', errPublic: 'The game could not start. The person who runs it has been shown the reason. Please try again later.', errLog: 'Logs: the {log} folder in the HNMO folder.', errLink: 'Open the admin panel'
+          errHead: 'The start failed:', errPublic: 'The game could not start. The person who runs it has been shown the reason. Please try again later.', errLog: 'Logs: the {log} folder in the HNMO folder.', errLink: 'Open the admin panel',
+          credit: 'Powered by HNMO, developed by HenryN · HNMO Developments only develops the software; this server is run by its host.'
         },
         vi: {
           title: '{name} đang khởi động', ready: '{name} đã sẵn sàng', failedTitle: '{name} không khởi động được', lang: 'EN',
           note: 'Lần khởi động đầu có thể mất vài phút (khoảng 5 phút). Các lần sau chỉ khoảng một phút. Trang này tự mở game khi đã xong; bạn cứ để nó mở.',
           readyNote: 'Đang mở…', elapsed: 'Đã chạy', waiting: 'Đang chờ HNMO…',
           phases: { preparing: 'Đang chuẩn bị', creatingDatabase: 'Đang tạo cơ sở dữ liệu lưu game', startingDatabase: 'Đang khởi động cơ sở dữ liệu', startingServer: 'Đang cài đặt máy chủ game', waitingPorts: 'Đang mở máy chủ kết nối và các cổng khác', ready: 'Sẵn sàng', failed: 'Khởi động thất bại' },
-          errHead: 'Khởi động thất bại:', errPublic: 'Game không khởi động được. Người điều hành đã thấy lý do. Vui lòng thử lại sau.', errLog: 'Nhật ký: thư mục {log} trong thư mục HNMO.', errLink: 'Mở trang quản trị'
+          errHead: 'Khởi động thất bại:', errPublic: 'Game không khởi động được. Người điều hành đã thấy lý do. Vui lòng thử lại sau.', errLog: 'Nhật ký: thư mục {log} trong thư mục HNMO.', errLink: 'Mở trang quản trị',
+          credit: 'Vận hành bởi HNMO, phát triển bởi HenryN · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.'
         }
       };
       var PROGRESS_URL = '/starting/progress';
@@ -129,6 +132,7 @@
         }
         $('title').textContent = title;
         document.title = title;
+        if ($('creditFooter')) $('creditFooter').textContent = s.credit;
       }
 
       function poll() {

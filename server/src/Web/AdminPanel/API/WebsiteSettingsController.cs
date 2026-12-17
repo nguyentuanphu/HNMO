@@ -44,12 +44,12 @@ public class WebsiteSettingsController : Controller
     {
         this.Response.Headers.CacheControl = "no-cache";
         var config = await this.ReadAsync().ConfigureAwait(false);
-        var brand = await PlugInSettings.ReadActiveAsync<GameNameConfiguration>(this._contextProvider, typeof(GameNamePlugIn), this.HttpContext.RequestAborted).ConfigureAwait(false) ?? new GameNameConfiguration();
+        var snapshot = await HostBrandResolver.LoadAsync(this._hostSettings, this._contextProvider, this.HttpContext.RequestAborted).ConfigureAwait(false);
         var vip = await PlugInSettings.ReadActiveAsync<VipConfiguration>(this._contextProvider, typeof(VipPlugIn), this.HttpContext.RequestAborted).ConfigureAwait(false);
         var hostTimeZoneId = (this._hostSettings is not null
             ? HostSettings.ResolveTimeZone(this._hostSettings.Load().TimeZoneId)
             : HostSettings.CurrentTimeZone()).Id;
-        return this.Json(new { googleClientId = config.GoogleClientId.Trim(), theme = config.Theme.ToString().ToLowerInvariant(), requireWebsiteLogin = config.RequireWebsiteLogin, brand = WebsiteBrand.FromConfiguration(brand), vipEnabled = vip is { Enabled: true }, hostTimeZoneId });
+        return this.Json(new { googleClientId = config.GoogleClientId.Trim(), theme = config.Theme.ToString().ToLowerInvariant(), requireWebsiteLogin = config.RequireWebsiteLogin, name = snapshot.EffectiveName, brand = HostBrandResolver.ToWebsiteBrand(snapshot.Brand, snapshot.WebsiteLogoUrl), vipEnabled = vip is { Enabled: true }, hostTimeZoneId });
     }
 
     /// <summary>

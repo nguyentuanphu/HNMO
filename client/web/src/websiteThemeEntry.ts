@@ -25,13 +25,21 @@ function mountWebsiteNavigation(): void {
 function mountWebsiteCredit(): void {
   let footer = document.body.dataset.websitePage === 'game' ? document.querySelector('#login .panel') : document.querySelector('body > footer');
   if (!footer) { footer = document.createElement('footer'); document.body.append(footer); }
+  const wrap = document.createElement('div');
+  wrap.className = 'website-credit-wrap';
   const credit = document.createElement('small');
   credit.className = 'website-powered-by';
+  const disclaimer = document.createElement('small');
+  disclaimer.className = 'website-disclaimer';
   const translate = (): void => {
-    credit.textContent = document.documentElement.lang === 'vi' ? 'Vận hành bởi HNMO, phát triển bởi HenryN' : 'Powered by HNMO, made by HenryN';
+    const vi = document.documentElement.lang === 'vi';
+    credit.textContent = vi ? 'Vận hành bởi HNMO, phát triển bởi HenryN' : 'Powered by HNMO, developed by HenryN';
+    disclaimer.textContent = vi
+      ? ' · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.'
+      : ' · HNMO Developments only develops the software; this server is run by its host.';
   };
   new MutationObserver(translate).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
-  translate(); footer.append(credit);
+  translate(); wrap.append(credit, disclaimer); footer.append(wrap);
 }
 
 /** Scroll wide tables inside their card without replacing table nodes or event handlers. */

@@ -150,6 +150,26 @@ public partial class MainForm : Form
     public Task RefreshServerDetailsInMemoryAsync(SavedServerEntry entry) =>
         this.RefreshServerDetailsAsync(entry, saveCatalog: false);
 
+    /// <summary>Gets a value indicating whether the permanent credit &amp; disclaimer footer is visible.</summary>
+    public bool IsCreditFooterVisible =>
+        this._creditFooterPanel.Visible && this._creditFooterLabel.Visible && this._creditFooterPanel.Height > 0;
+
+    /// <summary>Gets the current localized credit &amp; disclaimer footer text.</summary>
+    public string CreditFooterText => this._creditFooterLabel.Text;
+
+    /// <summary>Gets the realm button labels currently displayed for the selected server.</summary>
+    public IReadOnlyList<string> RealmChipTextsForTests =>
+        this._realmChipsPanel.Controls.OfType<Button>().Select(b => b.Text).ToArray();
+
+    /// <summary>Applies a host server brand entry directly for launcher tests.</summary>
+    /// <param name="server">The host server entry to select and display.</param>
+    public void ApplyHostServerBrandForTests(SavedServerEntry server)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        this._servers.Clear();
+        this._servers.Add(server);
+        this.RefreshServerList(server);
+    }
     /// <summary>Selects the language (<c>en</c> or <c>vi</c>) and updates all labels.</summary>
     public void SetLanguage(string language)
     {
@@ -589,10 +609,16 @@ public partial class MainForm : Form
             this.CancelActiveLogoLoad();
         }
 
+        var defaultHostName = this._hostProfile.Profile?.DisplayName is { Length: > 0 } pn
+            ? pn
+            : LauncherLocalization.Get("AppTitle", this._language);
         if (s is null)
         {
-            this._serverNameLabel.Text = LauncherLocalization.Get("AppTitle", this._language);
-            this.SetLogoImage(BuildMonogramLogo("HN"));
+            this._brandTitleLabel.Text = defaultHostName;
+            this._brandBadgeLabel.Text = BuildBrandInitial(defaultHostName);
+            this.Text = defaultHostName;
+            this._serverNameLabel.Text = defaultHostName;
+            this.SetLogoImage(BuildMonogramLogo(defaultHostName));
             this._serverStatusLabel.Text = string.Empty;
             this._serverStatsLabel.Text = string.Empty;
             this._serverDescriptionLabel.Text = LauncherLocalization.Get("NoServersYet", this._language);
@@ -605,14 +631,18 @@ public partial class MainForm : Form
             return;
         }
 
-        this._serverNameLabel.Text = s.Name;
+        var brandName = string.IsNullOrWhiteSpace(s.Name) ? defaultHostName : s.Name.Trim();
+        this._brandTitleLabel.Text = brandName;
+        this._brandBadgeLabel.Text = BuildBrandInitial(brandName);
+        this.Text = brandName;
+        this._serverNameLabel.Text = brandName;
         if (!string.IsNullOrWhiteSpace(s.LogoUrl) && this._logoLoader.TryGetCached(s.LogoUrl!, out var cachedLogo) && cachedLogo is not null)
         {
             this.SetLogoImage(cachedLogo);
         }
         else
         {
-            this.SetLogoImage(BuildMonogramLogo(s.Name));
+            this.SetLogoImage(BuildMonogramLogo(brandName));
         }
 
         var localVersion = ClientHostUpdater.ReadLocalVersion(this._clientDirectory);
@@ -777,8 +807,10 @@ public partial class MainForm : Form
 
     private void ApplyLocalization()
     {
-        this.Text = LauncherLocalization.Get("AppTitle", this._language);
-        this._brandTitleLabel.Text = LauncherLocalization.Get("AppTitle", this._language);
+        this.Text = this.SelectedServer?.Name is { Length: > 0 } selectedName
+            ? selectedName.Trim()
+            : LauncherLocalization.Get("AppTitle", this._language);
+        this._brandTitleLabel.Text = this.Text;
         this._serversHeaderLabel.Text = LauncherLocalization.Get("Servers", this._language);
         this._lanHeaderLabel.Text = LauncherLocalization.Get("FoundOnNetwork", this._language);
         this._addServerButton.Text = LauncherLocalization.Get("AddServer", this._language);
@@ -795,8 +827,24 @@ public partial class MainForm : Form
         this._repairButton.Text = LauncherLocalization.Get("RepairFiles", this._language);
         this._reportProblemButton.Text = LauncherLocalization.Get("ReportProblem", this._language);
         this._playInBrowserLink.Text = LauncherLocalization.Get("PlayInBrowser", this._language);
+        this._creditFooterLabel.Text = LauncherLocalization.Get("CreditAndDisclaimer", this._language);
+        this._creditFooterPanel.Visible = true;
+        this._creditFooterLabel.Visible = true;
         this._serversListBox.Invalidate();
         this.BindSelectedServer();
+    }
+
+    private static string BuildBrandInitial(string name)
+    {
+        foreach (var ch in name)
+        {
+            if (char.IsLetterOrDigit(ch))
+            {
+                return char.ToUpperInvariant(ch).ToString();
+            }
+        }
+
+        return "H";
     }
 
     private void ServersListBoxSelectedIndexChanged(object? sender, EventArgs e)
