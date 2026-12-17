@@ -41,38 +41,22 @@ jobs:
         with:
           sparse-checkout: |
             .github
+            client/web/tools/ci
           fetch-depth: 2
       - name: Check whether macOS jobs are needed
         id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_SHA: ${{ github.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          if [ "${{ github.event_name }}" != "pull_request" ]; then
+          if [ "$EVENT_NAME" != "pull_request" ]; then
             echo "needs_macos=true" >> "$GITHUB_OUTPUT"
-            echo "Event '${{ github.event_name }}' always runs macOS jobs."
+            echo "Event '$EVENT_NAME' always runs macOS jobs."
             exit 0
           fi
-          HEAD_SHA="${{ github.sha }}"
-          if git rev-parse --verify -q "${HEAD_SHA}^2" >/dev/null 2>&1; then
-            BASE_SHA="$(git rev-parse "${HEAD_SHA}^1")"
-          else
-            BASE_SHA="${{ github.event.pull_request.base.sha }}"
-          fi
-          if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
-            git fetch --no-tags --filter=blob:none --depth=1 origin "$BASE_SHA"
-          fi
-          if ! git cat-file -e "${HEAD_SHA}^{commit}" 2>/dev/null; then
-            git fetch --no-tags --filter=blob:none --depth=1 origin "$HEAD_SHA"
-          fi
-          changed_files="$(git -c core.quotePath=false diff --name-only --no-renames "$BASE_SHA" "$HEAD_SHA")"
-          MACOS_PATH_RE='^(client/src/|client/tests/|client/CMake|client/cmake/|client/web/tools/|VERSION$|LICENSE|client/web/bridge/|client/web/tray/|client/web/launcher-tests/|server/src/ClientLauncher/|server/src/ClientLauncher\.Core/|server/src/ClientLauncher\.MacOs/|server/src/Security/|server/src/Integrity/|server/src/Native/|server/tests/HNMO\.ClientLauncher|server/src/HNMO\.sln$|\.github/workflows/(hnmo-package|desktop-client)\.yml$)'
-          if [ -n "$changed_files" ] && printf '%s\n' "$changed_files" | grep -Eq "$MACOS_PATH_RE"; then
-            echo "needs_macos=true" >> "$GITHUB_OUTPUT"
-            echo "needs_macos=true (matching PR paths):"
-            printf '%s\n' "$changed_files" | grep -E "$MACOS_PATH_RE" | head -n 50
-          else
-            echo "needs_macos=false" >> "$GITHUB_OUTPUT"
-            echo "needs_macos=false (no macOS-relevant paths touched; skipping macOS jobs for this PR)."
-          fi
+          bash client/web/tools/ci/macos-gate.sh
 
   postgres:
     needs: changes
