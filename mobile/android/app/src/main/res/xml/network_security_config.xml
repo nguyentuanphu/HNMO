@@ -1,18 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
     <!--
-        Keep global cleartext disabled (matching android:usesCleartextTraffic="false") while permitting
-        cleartext where Android network-security-config domain XML supports it natively (.local mDNS & localhost).
-        Note: Android XML <domain> accepts domain names only (not CIDR IPv4 ranges like 192.168.0.0/16);
-        MainActivity.kt enforces the full RFC1918/100.64/10/.local allowlist and blocks all public http:// hosts.
+        Android network-security-config XML accepts domain names only (not CIDR IPv4 ranges such as
+        10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, or 100.64.0.0/10). Keep AndroidManifest.xml
+        android:usesCleartextTraffic="false" and set base-config cleartextTrafficPermitted="true" so
+        private/LAN IPv4 servers and .local mDNS servers work over http:// while MainActivity.kt
+        (shouldOverrideUrlLoading, shouldInterceptRequest, WebMessageListener) and mobileLauncher.ts
+        strictly block ALL public http:// hosts.
     -->
-    <base-config cleartextTrafficPermitted="false">
+    <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
     </base-config>
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="true">local</domain>
-        <domain includeSubdomains="true">localhost</domain>
-    </domain-config>
 </network-security-config>

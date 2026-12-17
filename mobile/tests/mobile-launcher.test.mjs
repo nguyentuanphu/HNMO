@@ -152,10 +152,7 @@ test('native config, AndroidManifest, Info.plist, and native bridges enforce HTT
   assert.match(manifest, /android:name="au\.hnmo\.mobile\.STORE_MODE"[\s\S]*?android:value="false"/);
 
   const netSec = fs.readFileSync(path.join(mobileRoot, 'android/app/src/main/res/xml/network_security_config.xml'), 'utf8');
-  assert.match(netSec, /<base-config\s+cleartextTrafficPermitted="false"/);
-  assert.match(netSec, /<domain-config\s+cleartextTrafficPermitted="true">/);
-  assert.match(netSec, /<domain\s+includeSubdomains="true">local<\/domain>/);
-  assert.match(netSec, /<domain\s+includeSubdomains="true">localhost<\/domain>/);
+  assert.match(netSec, /<base-config\s+cleartextTrafficPermitted="true"/);
   assert.doesNotMatch(netSec, /\/\d+\s*<\/domain>/);
 
   const infoPlist = fs.readFileSync(path.join(mobileRoot, 'ios/App/App/Info.plist'), 'utf8');
@@ -174,6 +171,10 @@ test('native config, AndroidManifest, Info.plist, and native bridges enforce HTT
   assert.match(kt, /isAuthorizedLauncherOrigin\(\s*originStr\s*\)/);
   assert.match(kt, /isHttpsExternalUri|scheme\?\.equals\("https"/);
   assert.match(kt, /isPrivateOrLanHost/);
+  // Dual-gate HTTP enforcement: MainActivity must gate BOTH shouldOverrideUrlLoading AND shouldInterceptRequest
+  assert.match(kt, /override\s+fun\s+shouldOverrideUrlLoading/);
+  assert.match(kt, /override\s+fun\s+shouldInterceptRequest/);
+  assert.match(kt, /shouldInterceptRequest[\s\S]*?!isPrivateOrLanHost/);
 
   const swift = fs.readFileSync(path.join(mobileRoot, 'ios/App/App/HnmoBridgeViewController.swift'), 'utf8');
   assert.match(swift, /HNMOStoreMode"\)\s*as\?\s*Bool\)\s*\?\?\s*false/);
@@ -357,7 +358,11 @@ test('launcher requires confirmation before saving/navigating on unrecognized hn
       writable: true,
       value: { userAgent: 'Mozilla/5.0 (Linux; Android 14)', onLine: false, maxTouchPoints: 5 },
     });
-    globalThis.fetch = async () => new Response('ok', { status: 200 });
+    const fetchCalls = [];
+    globalThis.fetch = async (url) => {
+      fetchCalls.push(String(url));
+      return new Response('ok', { status: 200 });
+    };
 
     globalThis.document = {
       readyState: 'complete',
@@ -525,7 +530,11 @@ test('bootMobileLauncher syncs saved hosts via WebMessageListener hnmoNativeChan
       writable: true,
       value: { userAgent: 'Mozilla/5.0 (Linux; Android 14)', onLine: false, maxTouchPoints: 5 },
     });
-    globalThis.fetch = async () => new Response('ok', { status: 200 });
+    const fetchCalls = [];
+    globalThis.fetch = async (url) => {
+      fetchCalls.push(String(url));
+      return new Response('ok', { status: 200 });
+    };
     globalThis.document = {
       readyState: 'complete',
       documentElement: makeMockEl('html'),
@@ -655,7 +664,11 @@ test('private/LAN http:// allowlist accepts RFC1918/Tailscale/mDNS/loopback, rej
       writable: true,
       value: { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)', onLine: false, maxTouchPoints: 5 },
     });
-    globalThis.fetch = async () => new Response('ok', { status: 200 });
+    const fetchCalls = [];
+    globalThis.fetch = async (url) => {
+      fetchCalls.push(String(url));
+      return new Response('ok', { status: 200 });
+    };
     globalThis.document = {
       readyState: 'complete',
       documentElement: makeMockEl('html'),
@@ -709,16 +722,21 @@ test('private/LAN http:// allowlist accepts RFC1918/Tailscale/mDNS/loopback, rej
     urlInput.dispatchEvent({ type: 'input' });
     assert.equal(lanWarning.hidden, true);
 
-    // Public http:// host must be refused on Test Host & Play Now; Tailscale CGNAT http://100.64.10.5 must succeed
-    urlInput.value = 'http://172.32.0.1:8080';
-    elements.get('probeServerBtn').click();
-    await new Promise((r) => setTimeout(r, 10));
-    assert.match(elements.get('probeTitle').textContent, /HTTPS required/i);
-    assert.match(elements.get('probeMeta').textContent, /Public hosts require https:\/\//i);
+    // Public http:// host must be refused on Test Host, Play Now, AND Account (zero fetch or navigation);
+    // Tailscale CGNAT http://100.64.10.5 must succeed
+    for (const publicHttp of ['http://172.32.0.1:8080', 'http://evil.example:8080', 'http://8.8.8.8:8080']) {
+      urlInput.value = publicHttp;
+      elements.get('probeServerBtn').click();
+      await new Promise((r) => setTimeout(r, 10));
+      assert.match(elements.get('probeTitle').textContent, /HTTPS required/i);
+      assert.match(elements.get('probeMeta').textContent, /Public hosts require https:\/\//i);
 
-    elements.get('connectServerBtn').click();
-    await new Promise((r) => setTimeout(r, 10));
-    assert.deepEqual(assignedUrls, []);
+      elements.get('connectServerBtn').click();
+      elements.get('openAccountBtn').click();
+      await new Promise((r) => setTimeout(r, 10));
+      assert.deepEqual(fetchCalls, []);
+      assert.deepEqual(assignedUrls, []);
+    }
 
     urlInput.value = 'http://100.64.10.5:8080';
     elements.get('connectServerBtn').click();
