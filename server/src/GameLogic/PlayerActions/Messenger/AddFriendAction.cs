@@ -21,12 +21,9 @@ public class AddFriendAction
         var friendServer = (player.GameContext as IGameServerContext)?.FriendServer;
         if (friendServer != null && player.SelectedCharacter is { } character)
         {
-            // Bots never interact with the friend list; refuse politely without creating a hanging request.
+            // Bots never interact with the friend list; return silently like an ignored/declined request without hitting IFriendServer.
             if (await IsBotCharacterAsync(player, friendName).ConfigureAwait(false))
             {
-                await player.ShowBlueMessageAsync(player.Culture.TwoLetterISOLanguageName == "vi"
-                    ? $"{friendName} hiện không nhận lời mời kết bạn."
-                    : $"{friendName} is not accepting friend requests right now.").ConfigureAwait(false);
                 return;
             }
 

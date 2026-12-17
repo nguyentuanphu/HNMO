@@ -333,7 +333,7 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
             return ValueTask.CompletedTask;
         }
 
-        _ = Task.Run(async () =>
+        _ = DetachedTask.Run(async () =>
         {
             try
             {

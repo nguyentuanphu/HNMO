@@ -96,16 +96,14 @@ public class OfflineWhisperPlugIn : IPlayerStateChangedPlugIn, ISupportCustomCon
             receiverAccount = await context.GetAccountByCharacterNameAsync(receiverName).ConfigureAwait(false);
         }
 
-        if (receiverAccount?.IsBot == true)
-        {
-            await sender.ShowBlueMessageAsync(sender.Culture.TwoLetterISOLanguageName == "vi"
-                ? $"{receiverName} hiện không nhận tin nhắn ngoại tuyến."
-                : $"{receiverName} does not accept offline whispers.").ConfigureAwait(false);
-            return false;
-        }
-
         var exactName = receiverAccount?
             .Characters.FirstOrDefault(c => string.Equals(c.Name, receiverName, StringComparison.OrdinalIgnoreCase))?.Name;
+
+        if (receiverAccount?.IsBot == true)
+        {
+            await sender.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.OfflineWhisperStored), exactName ?? receiverName).ConfigureAwait(false);
+            return false;
+        }
 
         if (exactName is null)
         {
@@ -140,7 +138,7 @@ public class OfflineWhisperPlugIn : IPlayerStateChangedPlugIn, ISupportCustomCon
             return ValueTask.CompletedTask;
         }
 
-        _ = Task.Run(async () =>
+        _ = DetachedTask.Run(async () =>
         {
             try
             {

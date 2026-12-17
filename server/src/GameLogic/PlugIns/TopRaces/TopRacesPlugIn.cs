@@ -283,7 +283,7 @@ public class TopRacesPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
             return ValueTask.CompletedTask;
         }
 
-        _ = Task.Run(async () =>
+        _ = DetachedTask.Run(async () =>
         {
             try
             {

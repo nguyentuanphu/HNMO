@@ -57,21 +57,24 @@ internal class AreaSkillAttackHandlerPlugIn : IPacketHandlerPlugIn
             var extraTargetId = message.ExtraTargetId;
             var rotation = message.Rotation;
 
-            _ = Task.Run(async () =>
+            using (System.Threading.ExecutionContext.SuppressFlow())
             {
-                try
+                _ = Task.Run(async () =>
                 {
-                    for (int i = 1; i <= 5; i++)
+                    try
                     {
-                        await Task.Delay(1000).ConfigureAwait(false);
-                        await this._attackAction.AttackAsync(player, extraTargetId, PollutionSkillId, point, rotation).ConfigureAwait(false);
+                        for (int i = 1; i <= 5; i++)
+                        {
+                            await Task.Delay(1000).ConfigureAwait(false);
+                            await this._attackAction.AttackAsync(player, extraTargetId, PollutionSkillId, point, rotation).ConfigureAwait(false);
+                        }
                     }
-                }
-                catch (Exception ex)
-                {
-                    player.Logger.LogError(ex, "Error during pollution skill execution.");
-                }
-            });
+                    catch (Exception ex)
+                    {
+                        player.Logger.LogError(ex, "Error during pollution skill execution.");
+                    }
+                });
+            }
         }
     }
 }
