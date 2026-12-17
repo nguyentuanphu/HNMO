@@ -388,6 +388,16 @@ public static class PakRepairAndUpdater
         try
         {
             var preRecovery = ClientUpdateTransactionStore.RecoverOnStartup(clientDir);
+            if (preRecovery.State == ClientUpdateState.RestartPending)
+            {
+                return new ClientUpdateExecutionResult(
+                    ClientUpdateOutcome.Updated,
+                    preRecovery.EffectiveVersion,
+                    0,
+                    LauncherLocalization.Get("RestartingToFinishUpdate", language),
+                    RestartRequired: true);
+            }
+
             if (preRecovery.RecoveryRequired)
             {
                 return new ClientUpdateExecutionResult(
@@ -449,7 +459,7 @@ public static class PakRepairAndUpdater
 
             var manifest = source.PerFileManifest!;
             var filesBase = source.FilesBaseUrl!;
-            var plan = ClientHostUpdater.PlanUpdate(manifest, clientDir, localVersion: null, allowDowngrade: false);
+            var plan = ClientHostUpdater.PlanUpdate(manifest, clientDir, localVersion: null, allowDowngrade: false, bypassHashCache: true);
             if (!plan.UpdateAvailable)
             {
                 var upToDateMsg = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase)
@@ -557,6 +567,17 @@ public static class PakRepairAndUpdater
         CancellationToken cancellationToken = default)
     {
         var preRecovery = ClientUpdateTransactionStore.RecoverOnStartup(clientDir);
+        if (preRecovery.State == ClientUpdateState.RestartPending)
+        {
+            var pendingStatus = VerifyLocalFiles(clientDir, trustedPublicKeysPem);
+            return new PakRepairExecutionResult(
+                true,
+                true,
+                0,
+                LauncherLocalization.Get("RestartingToFinishUpdate", language),
+                pendingStatus);
+        }
+
         if (preRecovery.RecoveryRequired)
         {
             var initialBlocked = VerifyLocalFiles(clientDir, trustedPublicKeysPem);
@@ -622,7 +643,7 @@ public static class PakRepairAndUpdater
 
             var manifest = source.PerFileManifest!;
             var filesBase = source.FilesBaseUrl!;
-            var plan = ClientHostUpdater.PlanUpdate(manifest, clientDir, localVersion: null, allowDowngrade: false);
+            var plan = ClientHostUpdater.PlanUpdate(manifest, clientDir, localVersion: null, allowDowngrade: false, bypassHashCache: true);
             if (plan.FilesToDownload.Count == 0)
             {
                 return new PakRepairExecutionResult(false, false, 0, initial.Message, initial);

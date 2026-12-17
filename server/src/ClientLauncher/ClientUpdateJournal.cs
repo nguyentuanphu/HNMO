@@ -696,13 +696,6 @@ internal static class ClientUpdateTransactionStore
             return new ClientUpdateRecoveryResult(ClientUpdateState.Committed, false, false, false, localVer, null, null, null);
         }
 
-        // Do not clobber an active out-of-process runner currently waiting on parent exit.
-        if (journal.State == ClientUpdateState.RestartPending && journal.RunnerPid is { } rpid && IsProcessAlive(rpid))
-        {
-            WaitForRunnerBriefly(rpid, TimeSpan.FromSeconds(5));
-            journal = TryReadJournal(fullClientDir) ?? journal;
-        }
-
         switch (journal.State)
         {
             case ClientUpdateState.Checking:
@@ -724,7 +717,48 @@ internal static class ClientUpdateTransactionStore
                     null);
 
             case ClientUpdateState.RestartPending:
+                if (VerifyHealthAfterRunnerCommit(journal))
+                {
+                    var committed = journal with { State = ClientUpdateState.Committed, LastError = null };
+                    WriteJournalAtomic(fullClientDir, committed);
+                    WriteLastUpdateStatus(fullClientDir, ok: true, journal.TargetVersion, error: null, ClientUpdateState.Committed);
+                    DeleteJournalIfExists(fullClientDir);
+                    CleanupCompletedJobFolders(fullClientDir, preserveJobRoot: null);
+                    return new ClientUpdateRecoveryResult(
+                        ClientUpdateState.Committed,
+                        false,
+                        false,
+                        true,
+                        ClientHostUpdater.ReadLocalVersion(fullClientDir),
+                        journal.RelaunchServerKey,
+                        journal.RelaunchSeason,
+                        null);
+                }
+
+                // Runner is actively waiting on parent exit or swapping staged files: do not block 5s, roll back, or stamp Failed.
+                if (journal.RunnerPid is { } livePid && IsProcessAlive(livePid))
+                {
+                    return new ClientUpdateRecoveryResult(
+                        ClientUpdateState.RestartPending,
+                        RecoveryRequired: false,
+                        WasRolledBack: false,
+                        WasCompletedCommit: false,
+                        ClientHostUpdater.ReadLocalVersion(fullClientDir),
+                        journal.RelaunchServerKey,
+                        journal.RelaunchSeason,
+                        null);
+                }
+
+                // Runner exited or crashed before completing a consistent commit -> fall through to rollback!
+                goto case ClientUpdateState.Applying;
+
             case ClientUpdateState.HealthChecking:
+                if (journal.RunnerPid is { } healthPid && IsProcessAlive(healthPid) && !VerifyHealthAfterRunnerCommit(journal))
+                {
+                    WaitForRunnerBriefly(healthPid, TimeSpan.FromSeconds(5));
+                    journal = TryReadJournal(fullClientDir) ?? journal;
+                }
+
                 if (VerifyHealthAfterRunnerCommit(journal))
                 {
                     var committed = journal with { State = ClientUpdateState.Committed, LastError = null };
@@ -841,6 +875,11 @@ internal static class ClientUpdateTransactionStore
             foreach (var dir in Directory.EnumerateDirectories(stagingRoot))
             {
                 var fullDir = Path.GetFullPath(dir);
+                if (string.Equals(Path.GetFileName(fullDir), ClientHostUpdater.DownloadResumeCacheFolderName, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 if (!string.IsNullOrWhiteSpace(preserveJobRoot)
                     && string.Equals(fullDir, Path.GetFullPath(preserveJobRoot), StringComparison.OrdinalIgnoreCase))
                 {

@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
@@ -20,15 +21,34 @@ internal static class HostRecentEvents
     private static readonly object Gate = new();
     private static readonly List<HostRecentEvent> Entries = [];
 
-    public static void Record(string message)
+    public static TimeZoneInfo ResolveTimeZone(string? settingsFilePath, TimeZoneInfo? fallbackTimeZone = null)
+    {
+        if (!string.IsNullOrWhiteSpace(settingsFilePath))
+        {
+            var settings = HostSettingsStore.TryLoad(settingsFilePath);
+            if (!string.IsNullOrWhiteSpace(settings?.TimeZoneId))
+            {
+                return HostSettings.ResolveTimeZone(settings.TimeZoneId);
+            }
+        }
+
+        return fallbackTimeZone ?? TimeZoneInfo.Local;
+    }
+
+    public static void Record(
+        string message,
+        string? settingsFilePath = null,
+        DateTimeOffset? utcNow = null,
+        TimeZoneInfo? fallbackTimeZone = null)
     {
         if (string.IsNullOrWhiteSpace(message))
         {
             return;
         }
 
-        var sydney = ControlOperations.FormatSydneyTime(DateTimeOffset.UtcNow);
-        var hhmm = sydney.Length >= 16 ? sydney.Substring(11, 5) : sydney;
+        var tz = ResolveTimeZone(settingsFilePath, fallbackTimeZone);
+        var localTime = TimeZoneInfo.ConvertTime(utcNow ?? DateTimeOffset.UtcNow, tz);
+        var hhmm = localTime.ToString("HH:mm", CultureInfo.InvariantCulture);
         lock (Gate)
         {
             Entries.Insert(0, new HostRecentEvent(hhmm, message.Trim()));
@@ -491,7 +511,7 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Unknown realm.", messageKey = "unknownRealm" });
             }
 
-            HostRecentEvents.Record($"Restarting {normalized.ToUpperInvariant()} realm.");
+            HostRecentEvents.Record($"Restarting {normalized.ToUpperInvariant()} realm.", options.SettingsFilePath);
             _ = Task.Run(() => launcher.RestartRealmAsync(normalized, CancellationToken.None));
             return Results.Ok(new { ok = true, season = normalized });
         });
@@ -514,7 +534,7 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Unknown realm.", messageKey = "unknownRealm" });
             }
 
-            HostRecentEvents.Record($"Starting {normalized.ToUpperInvariant()} realm.");
+            HostRecentEvents.Record($"Starting {normalized.ToUpperInvariant()} realm.", options.SettingsFilePath);
             _ = Task.Run(() => launcher.StartRealmAsync(normalized, CancellationToken.None));
             return Results.Ok(new { ok = true, season = normalized });
         });
@@ -540,7 +560,7 @@ internal static class ControlEndpoints
             var ok = await launcher.StopRealmAsync(normalized, ctx.RequestAborted).ConfigureAwait(false);
             if (ok)
             {
-                HostRecentEvents.Record($"Stopped {normalized.ToUpperInvariant()} realm.");
+                HostRecentEvents.Record($"Stopped {normalized.ToUpperInvariant()} realm.", options.SettingsFilePath);
             }
 
             return Results.Ok(new { ok, season = normalized });
@@ -756,7 +776,7 @@ internal static class ControlEndpoints
                 }
             }
 
-            HostRecentEvents.Record(body.Enabled ? "Maintenance mode enabled." : "Maintenance mode disabled.");
+            HostRecentEvents.Record(body.Enabled ? "Maintenance mode enabled." : "Maintenance mode disabled.", options.SettingsFilePath);
             return Results.Ok(new { ok = true, enabled = body.Enabled });
         });
 
@@ -787,7 +807,7 @@ internal static class ControlEndpoints
                 }
             }
 
-            HostRecentEvents.Record(body.Enabled ? "Maintenance mode enabled." : "Maintenance mode disabled.");
+            HostRecentEvents.Record(body.Enabled ? "Maintenance mode enabled." : "Maintenance mode disabled.", options.SettingsFilePath);
             return Results.Ok(new { ok = true, enabled = body.Enabled });
         });
 
@@ -833,7 +853,7 @@ internal static class ControlEndpoints
                 },
                 token => launcher.RestartGameAsync(token));
 
-            HostRecentEvents.Record($"Scheduled restart in {minutes} min.");
+            HostRecentEvents.Record($"Scheduled restart in {minutes} min.", options.SettingsFilePath);
             return Results.Ok(new { ok = true, minutes, scheduledRestart = HostRestartCountdown.Status() });
         });
 
@@ -845,7 +865,7 @@ internal static class ControlEndpoints
             }
 
             HostRestartCountdown.Cancel();
-            HostRecentEvents.Record("Scheduled restart cancelled.");
+            HostRecentEvents.Record("Scheduled restart cancelled.", options.SettingsFilePath);
             return Results.Ok(new { ok = true, scheduledRestart = HostRestartCountdown.Status() });
         });
 
@@ -1178,7 +1198,7 @@ internal static class ControlEndpoints
                 var databaseDump = dumped && File.Exists(dumpPath); // the updater starts no update without it (SF1)
                 var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null);
                 var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
-                HostRecentEvents.Record(databaseDump ? $"Manual backup completed ({backup.FileName}, DB dump included)." : $"Manual backup completed ({backup.FileName}, config only).");
+                HostRecentEvents.Record(databaseDump ? $"Manual backup completed ({backup.FileName}, DB dump included)." : $"Manual backup completed ({backup.FileName}, config only).", options.SettingsFilePath);
                 return Results.Ok(new { backup, summary, databaseDump });
             }
             catch (Exception ex)
@@ -1278,7 +1298,7 @@ internal static class ControlEndpoints
                     UpdateApplier.SaveRestored(Path.GetFullPath(Path.Combine(contentRoot, "..")), req.FileName, fromOtherFolder);
                 }
 
-                HostRecentEvents.Record(dbRestored ? $"Restored backup and database from {req.FileName}." : $"Restored configuration files from {req.FileName}.");
+                HostRecentEvents.Record(dbRestored ? $"Restored backup and database from {req.FileName}." : $"Restored configuration files from {req.FileName}.", options.SettingsFilePath);
                 return Results.Ok(new { ok = true, dbRestored, message = dbRestored ? "Backup and database restored. Start HNMO to play." : "Save files restored. Start HNMO to use the restored save." });
             }
             catch (Exception ex)

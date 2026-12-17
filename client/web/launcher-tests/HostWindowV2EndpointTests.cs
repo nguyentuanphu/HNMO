@@ -206,6 +206,80 @@ public class HostWindowV2EndpointTests
         }
     }
 
+    [Test]
+    public async Task HostRecentEvents_UsesConfiguredHostTimeZone_NotHardcodedSydneyAsync()
+    {
+        HostRecentEvents.ClearForTests();
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-v2-tz-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        var serverDir = Path.Combine(root, "server");
+        Directory.CreateDirectory(save);
+        Directory.CreateDirectory(serverDir);
+
+        var settingsPath = Path.Combine(save, "hnmo-settings.json");
+        HostSettingsStore.Save(settingsPath, new HostSettings { TimeZoneId = "UTC" });
+
+        var options = new LauncherOptions
+        {
+            Enabled = true,
+            HostSetupToken = Secret,
+            SavePath = save,
+            ServerPath = serverDir,
+            SettingsFilePath = settingsPath,
+            PostgresPath = Path.Combine(root, "postgres", "bin"),
+            AdminUrl = "http://127.0.0.1:19895",
+            ConnectServerPort = 49406,
+            DatabasePort = 59432,
+            WebPort = 18881,
+            SeasonNineDataAvailable = false,
+        };
+        var launcher = new GameLauncher(options, root, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddHttpClient();
+        await using var app = builder.Build();
+        using var http = new HttpClient();
+        ControlEndpoints.Map(app, launcher, null, options, root, root, http, NullLogger.Instance);
+        try
+        {
+            await app.StartAsync();
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+
+            using var host = new HttpClient { BaseAddress = new Uri(address) };
+            host.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, Secret);
+
+            var beforeUtc = DateTimeOffset.UtcNow;
+            var resp = await host.PostAsync("/api/control/host-window/restart-countdown/cancel", null);
+            var afterUtc = DateTimeOffset.UtcNow;
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+            var summaryResp = await host.GetAsync("/api/control/host-window/summary");
+            Assert.That(summaryResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            using var sumDoc = JsonDocument.Parse(await summaryResp.Content.ReadAsStringAsync());
+            var latestEvent = sumDoc.RootElement.GetProperty("recentEvents").EnumerateArray().First();
+            var recordedTime = latestEvent.GetProperty("time").GetString();
+
+            var validUtcTimes = new[] { beforeUtc.ToString("HH:mm"), afterUtc.ToString("HH:mm") };
+            var sydneyTime = ControlOperations.FormatSydneyTime(afterUtc).Substring(11, 5);
+            Assert.That(recordedTime, Is.AnyOf(validUtcTimes), "New host events must format timestamps in configured/host timezone, not hardcoded Sydney.");
+            Assert.That(recordedTime, Is.Not.EqualTo(sydneyTime));
+
+            // Also verify unset TimeZoneId falls back to host local / caller fallback instead of hardcoded Sydney.
+            HostSettingsStore.Save(settingsPath, new HostSettings { TimeZoneId = string.Empty });
+            var customFallback = TimeZoneInfo.CreateCustomTimeZone("TestNonSydney", TimeSpan.FromHours(-5), "Test (-05:00)", "Test");
+            var resolved = HostRecentEvents.ResolveTimeZone(settingsPath, customFallback);
+            Assert.That(resolved.Id, Is.EqualTo(customFallback.Id));
+            Assert.That(HostRecentEvents.ResolveTimeZone(null).Id, Is.EqualTo(TimeZoneInfo.Local.Id));
+        }
+        finally
+        {
+            HostRecentEvents.ClearForTests();
+            await app.StopAsync();
+            try { Directory.Delete(root, true); } catch (IOException) { }
+        }
+    }
+
     private sealed class StubLifetime : IHostApplicationLifetime
     {
         public CancellationToken ApplicationStarted => CancellationToken.None;

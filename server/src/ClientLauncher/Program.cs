@@ -27,11 +27,6 @@ internal static class Program
     {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        var exePath = Environment.ProcessPath;
-        if (!string.IsNullOrWhiteSpace(exePath))
-        {
-            UriSchemeRegistrar.RegisterPerUser(exePath);
-        }
 
         if (args.Length >= 2 && string.Equals(args[0], "--apply-client-update", StringComparison.OrdinalIgnoreCase))
         {
@@ -61,6 +56,12 @@ internal static class Program
         {
             RenderScreenshots(args[1]);
             return;
+        }
+
+        var exePath = Environment.ProcessPath;
+        if (ShouldRegisterProtocolForArgs(args, exePath))
+        {
+            UriSchemeRegistrar.RegisterPerUser(exePath!);
         }
 
         JoinRequest? joinRequest = null;
@@ -107,6 +108,24 @@ internal static class Program
         {
             pipeCts.Cancel();
         }
+    }
+
+    /// <summary>
+    /// Determines whether protocol registration should run for the current startup arguments and executable path.
+    /// </summary>
+    /// <param name="args">Command-line arguments passed to the launcher process.</param>
+    /// <param name="exePath">Full executable path of the current process.</param>
+    /// <returns><c>true</c> for normal user-launched instances with a non-staging path; otherwise <c>false</c>.</returns>
+    internal static bool ShouldRegisterProtocolForArgs(string[]? args, string? exePath)
+    {
+        if (args is { Length: >= 2 }
+            && (string.Equals(args[0], "--apply-client-update", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(args[0], "--screenshot-dir", StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+
+        return UriSchemeRegistrar.ShouldRegisterExecutablePath(exePath);
     }
 
     private static void TryForwardJoinUriToPrimary(string rawUri)

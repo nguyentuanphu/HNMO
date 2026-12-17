@@ -51,7 +51,6 @@ public partial class MainForm : Form
     private readonly HostProfileResult _hostProfile;
     private readonly CancellationTokenSource _lifetimeCts = new();
     private volatile bool _isClosingOrDisposed;
-    private Image? _heroImage;
     private Icon? _ownedLauncherIcon;
     private IntPtr _launcherIconHandle;
     private SavedServerEntry? _selectedServer;
@@ -109,7 +108,6 @@ public partial class MainForm : Form
         this._recoveryRequired = recovery.RecoveryRequired;
         this._recoveryErrorMessage = recovery.Message;
         this.TryLoadLauncherIcon();
-        this.TryLoadHeroImage();
         this._hostProfile = HostProfileLoader.Load(this._clientDir);
         this._servers.AddRange(ServerCatalog.Load());
 
@@ -204,6 +202,10 @@ public partial class MainForm : Form
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal Func<SavedServerEntry, bool>? ConfirmUpdateOverrideForTests { get; set; }
 
+    /// <summary>Gets or sets an optional test hook intercepting browser/website URL opens instead of launching a shell browser.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Action<string>? OpenUrlHookForTests { get; set; }
+
     /// <summary>Gets or sets an optional test hook intercepting actual game process launch after launch gates pass.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal Func<SavedServerEntry, string?, string?, bool>? LaunchHookForTests { get; set; }
@@ -290,6 +292,32 @@ public partial class MainForm : Form
 
         this.Activate();
         _ = this.HandleJoinedServerAsync(selected);
+    }
+
+    /// <summary>Builds the default offline season list including Classic 0.97d when live metadata is unavailable.</summary>
+    /// <param name="basePort">Primary connect server port.</param>
+    /// <returns>The ordered list of fallback realms (<c>s6</c>, <c>s9</c>, <c>classic</c>).</returns>
+    internal static IReadOnlyList<ServerSeasonOption> BuildOfflineFallbackSeasons(int basePort = 44406)
+    {
+        var effectiveBase = basePort is >= 1 and <= 65535 ? basePort : 44406;
+        var s9Port = effectiveBase + 100 <= 65535 ? effectiveBase + 100 : 44506;
+        var classicPort = effectiveBase + 300 <= 65535 ? effectiveBase + 300 : 44706;
+        return new List<ServerSeasonOption>
+        {
+            new() { Id = "s6", Name = "Season 6.3", Port = effectiveBase, Online = true },
+            new() { Id = "s9", Name = "Season 9", Port = s9Port, Online = true },
+            new() { Id = "classic", Name = "Classic 0.97d", Port = classicPort, Online = true },
+        };
+    }
+
+    /// <summary>Builds the Play-in-Browser target URL carrying the selected season query parameter.</summary>
+    /// <param name="websiteUrl">Server portal base URL.</param>
+    /// <param name="selectedSeason">Currently selected season id.</param>
+    /// <returns>Target portal URL ending with <c>#play</c>.</returns>
+    internal static string BuildPlayInBrowserUrl(string websiteUrl, string? selectedSeason)
+    {
+        var season = string.IsNullOrWhiteSpace(selectedSeason) ? "s6" : selectedSeason.Trim();
+        return $"{websiteUrl.TrimEnd('/')}/account.html?from=launcher&season={Uri.EscapeDataString(season)}#play";
     }
 
     /// <summary>Selects a server entry and refreshes bindings (used by tests and card clicks).</summary>
@@ -859,8 +887,6 @@ public partial class MainForm : Form
             this._serverLogoBox.Image = null;
         }
 
-        this._heroImage?.Dispose();
-        this._heroImage = null;
         foreach (var img in this._logoCache.Values)
         {
             img.Dispose();
@@ -1110,33 +1136,6 @@ public partial class MainForm : Form
         catch (Exception)
         {
             // Keep default icon if file is missing or unreadable.
-        }
-    }
-
-    private void TryLoadHeroImage()
-    {
-        try
-        {
-            var asm = Assembly.GetExecutingAssembly();
-            var resName = asm.GetManifestResourceNames()
-                .FirstOrDefault(n => n.EndsWith("hero.jpg", StringComparison.OrdinalIgnoreCase));
-            if (resName is null)
-            {
-                return;
-            }
-
-            using var stream = asm.GetManifestResourceStream(resName);
-            if (stream is null)
-            {
-                return;
-            }
-
-            using var loaded = Image.FromStream(stream);
-            this._heroImage = new Bitmap(loaded);
-        }
-        catch (Exception)
-        {
-            this._heroImage = null;
         }
     }
 
@@ -1782,42 +1781,7 @@ public partial class MainForm : Form
     private void HeroPanelPaint(object? sender, PaintEventArgs e)
     {
         var bounds = this._heroPanel.ClientRectangle;
-        if (bounds.Width <= 0 || bounds.Height <= 0)
-        {
-            return;
-        }
-
-        if (this._heroImage is not null)
-        {
-            var scale = Math.Max(
-                (float)bounds.Width / this._heroImage.Width,
-                (float)bounds.Height / this._heroImage.Height);
-            var drawW = this._heroImage.Width * scale;
-            var drawH = this._heroImage.Height * scale;
-            var drawX = (bounds.Width - drawW) / 2F;
-            var drawY = (bounds.Height - drawH) / 2F;
-            e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            e.Graphics.DrawImage(this._heroImage, drawX, drawY, drawW, drawH);
-        }
-        else
-        {
-            using var fallbackBrush = new LinearGradientBrush(
-                bounds,
-                Color.FromArgb(26, 36, 29),
-                Color.FromArgb(18, 24, 20),
-                0F);
-            e.Graphics.FillRectangle(fallbackBrush, bounds);
-        }
-
-        using var scrimBrush = new LinearGradientBrush(
-            bounds,
-            Color.FromArgb(245, 17, 22, 19),
-            Color.FromArgb(95, 17, 22, 19),
-            0F);
-        e.Graphics.FillRectangle(scrimBrush, bounds);
-
-        using var pen = new Pen(BorderMuted, 1);
-        e.Graphics.DrawRectangle(pen, 0, 0, bounds.Width - 1, bounds.Height - 1);
+        HeroBannerRenderer.Paint(e.Graphics, bounds, BorderMuted);
     }
 
     private void PlayButtonPaint(object? sender, PaintEventArgs e)
@@ -1845,11 +1809,7 @@ public partial class MainForm : Form
         this._realmChipsPanel.Controls.Clear();
         var seasons = s is { Seasons.Count: > 0 }
             ? s.Seasons
-            : new List<ServerSeasonOption>
-            {
-                new() { Id = "s6", Name = "Season 6.3", Port = s?.Port ?? 44406, Online = true },
-                new() { Id = "s9", Name = "Season 9", Port = s?.Port ?? 44406, Online = true },
-            };
+            : BuildOfflineFallbackSeasons(s?.Port ?? 44406);
 
         var selectedId = string.IsNullOrWhiteSpace(s?.SelectedSeason) ? seasons[0].Id : s!.SelectedSeason;
         foreach (var season in seasons)
@@ -1859,8 +1819,8 @@ public partial class MainForm : Form
             {
                 AutoSize = true,
                 Height = 30,
-                Padding = new Padding(12, 0, 12, 0),
-                Margin = new Padding(0, 2, 8, 2),
+                Padding = new Padding(10, 0, 10, 0),
+                Margin = new Padding(0, 2, 6, 2),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = isSelected ? BgChipSelected : BgInner,
                 ForeColor = isSelected ? Gold : TextLight,
@@ -2352,6 +2312,7 @@ public partial class MainForm : Form
 
         using var updateCts = CancellationTokenSource.CreateLinkedTokenSource(this._lifetimeCts.Token);
         this._updateCts = updateCts;
+        var restartingForHandoff = false;
 
         try
         {
@@ -2371,14 +2332,15 @@ public partial class MainForm : Form
                 trustedPublicKeysPem: this.TrustedPublicKeysPem,
                 cancellationToken: updateCts.Token).ConfigureAwait(true);
 
-            this.RefreshRecoveryStateFromDisk();
-
             if (result.RestartRequired)
             {
+                restartingForHandoff = true;
                 this.SetTransientProgress(LauncherLocalization.Get("RestartingToFinishUpdate", this._language));
                 Application.Exit();
                 return false;
             }
+
+            this.RefreshRecoveryStateFromDisk();
 
             if (result.Outcome is ClientUpdateOutcome.Updated or ClientUpdateOutcome.UpToDate)
             {
@@ -2395,8 +2357,12 @@ public partial class MainForm : Form
         {
             this._updateCts = null;
             this._isUpdating = false;
-            this.RefreshRecoveryStateFromDisk();
-            if (!this.IsDisposed)
+            if (!restartingForHandoff)
+            {
+                this.RefreshRecoveryStateFromDisk();
+            }
+
+            if (!this.IsDisposed && !restartingForHandoff)
             {
                 this._repairButton.Enabled = true;
                 this._resumeButton.Enabled = true;
@@ -2463,7 +2429,10 @@ public partial class MainForm : Form
         }
 
         var port = s.Port;
-        var matched = s.Seasons.FirstOrDefault(x => string.Equals(x.Id, s.SelectedSeason, StringComparison.OrdinalIgnoreCase));
+        var availableSeasons = s.Seasons.Count > 0
+            ? s.Seasons
+            : BuildOfflineFallbackSeasons(s.Port);
+        var matched = availableSeasons.FirstOrDefault(x => string.Equals(x.Id, s.SelectedSeason, StringComparison.OrdinalIgnoreCase));
         if (matched is not null)
         {
             port = matched.Port;
@@ -2503,7 +2472,7 @@ public partial class MainForm : Form
 
         var season = string.IsNullOrWhiteSpace(this._selectedServer.SelectedSeason) ? "s6" : this._selectedServer.SelectedSeason;
         var target = $"{url.TrimEnd('/')}/account.html?from=launcher&season={Uri.EscapeDataString(season)}";
-        OpenUrlSafely(target);
+        this.OpenUrlForUser(target);
     }
 
     private void PlayInBrowserButtonClick(object? sender, EventArgs e)
@@ -2513,7 +2482,18 @@ public partial class MainForm : Form
             return;
         }
 
-        var target = url.TrimEnd('/') + "/account.html#play";
+        var target = BuildPlayInBrowserUrl(url, this._selectedServer.SelectedSeason);
+        this.OpenUrlForUser(target);
+    }
+
+    private void OpenUrlForUser(string target)
+    {
+        if (this.OpenUrlHookForTests is not null)
+        {
+            this.OpenUrlHookForTests(target);
+            return;
+        }
+
         OpenUrlSafely(target);
     }
 
@@ -2539,6 +2519,7 @@ public partial class MainForm : Form
 
         using var updateCts = CancellationTokenSource.CreateLinkedTokenSource(this._lifetimeCts.Token);
         this._updateCts = updateCts;
+        var restartingForHandoff = false;
 
         try
         {
@@ -2554,14 +2535,15 @@ public partial class MainForm : Form
                 trustedPublicKeysPem: this.TrustedPublicKeysPem,
                 cancellationToken: updateCts.Token).ConfigureAwait(true);
 
-            this.RefreshRecoveryStateFromDisk();
-
             if (result.RestartRequired)
             {
+                restartingForHandoff = true;
                 this.SetTransientProgress(LauncherLocalization.Get("RestartingToFinishUpdate", this._language));
                 Application.Exit();
                 return;
             }
+
+            this.RefreshRecoveryStateFromDisk();
 
             this._updateProgressBar.Value = 100;
             this.SetTransientProgress(result.Message);
@@ -2574,8 +2556,12 @@ public partial class MainForm : Form
         {
             this._updateCts = null;
             this._isUpdating = false;
-            this.RefreshRecoveryStateFromDisk();
-            if (!this.IsDisposed)
+            if (!restartingForHandoff)
+            {
+                this.RefreshRecoveryStateFromDisk();
+            }
+
+            if (!this.IsDisposed && !restartingForHandoff)
             {
                 this._repairButton.Enabled = true;
                 this._resumeButton.Enabled = true;

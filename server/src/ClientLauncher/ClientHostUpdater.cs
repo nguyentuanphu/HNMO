@@ -5,12 +5,14 @@
 namespace HNMO.ClientLauncher;
 
 using System.Buffers;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -127,7 +129,12 @@ public static class ClientHostUpdater
     /// <summary>Domain prefix signed inside <c>HNMO-client.manifest.json.sig</c> (matching <c>package-signing.py</c>).</summary>
     public const string ClientManifestSignDomain = "HNMO-CLIENT-MANIFEST-V1\n";
 
+    /// <summary>Subfolder inside <c>.hnmo-update-staging</c> storing resumable partial downloads (<c>.resume</c>).</summary>
+    internal const string DownloadResumeCacheFolderName = "dl-cache";
+
     private const string StagingFolderName = ClientUpdateTransactionStore.StagingFolderName;
+    private const string FileHashCacheFileName = "file-hashes.json";
+    private const int MaxDownloadAttempts = 3;
     private const long MaxArchiveExtractedBytes = 4L * 1024 * 1024 * 1024;
     private const long MaxSingleArchiveEntryBytes = 2L * 1024 * 1024 * 1024;
     private const int MaxManifestBytes = 4 * 1024 * 1024;
@@ -136,8 +143,17 @@ public static class ClientHostUpdater
     private const int MaxVersionStringLength = 64;
     private const int DefaultMaxManifestFileCount = 20_000;
 
-    /// <summary>Optional test hook executed mid-commit after the first file move to exercise rollback.</summary>
+    private static readonly StringComparer HashCachePathComparer = OperatingSystem.IsWindows()
+        ? StringComparer.OrdinalIgnoreCase
+        : StringComparer.Ordinal;
+
+    private static readonly ConcurrentDictionary<string, FileHashCacheEntry> FileHashMemoryCache = new(HashCachePathComparer);
+
+    /// <summary>Gets or sets an optional test hook executed mid-commit after the first file move to exercise rollback.</summary>
     internal static Action<string>? BeforeVersionStampForTests { get; set; }
+
+    /// <summary>Gets or sets an optional test hook invoked whenever a full-file SHA-256 computation runs on disk.</summary>
+    internal static Action<string>? OnFileHashedForTests { get; set; }
 
     internal static int MaxManifestFileCountForTests { get; set; } = DefaultMaxManifestFileCount;
 
@@ -562,13 +578,25 @@ public static class ClientHostUpdater
 
     /// <summary>Plans which files must be downloaded based on version comparison and local SHA-256 hashes.</summary>
     public static ClientUpdatePlan PlanUpdate(ClientUpdateManifest manifest, string clientDir, string? localVersion = null) =>
-        PlanUpdate(manifest, clientDir, localVersion, allowDowngrade: false);
+        PlanUpdate(manifest, clientDir, localVersion, allowDowngrade: false, bypassHashCache: false);
 
     /// <summary>
     /// Plans which files must be downloaded based on version comparison and local SHA-256 hashes,
     /// refusing silent downgrades unless <paramref name="allowDowngrade"/> is explicitly enabled.
     /// </summary>
-    public static ClientUpdatePlan PlanUpdate(ClientUpdateManifest manifest, string clientDir, string? localVersion, bool allowDowngrade)
+    public static ClientUpdatePlan PlanUpdate(ClientUpdateManifest manifest, string clientDir, string? localVersion, bool allowDowngrade) =>
+        PlanUpdate(manifest, clientDir, localVersion, allowDowngrade, bypassHashCache: false);
+
+    /// <summary>
+    /// Plans which files must be downloaded based on version comparison and local SHA-256 hashes,
+    /// optionally bypassing the <c>(size, LastWriteTimeUtc)</c> hash cache for full repair verification.
+    /// </summary>
+    public static ClientUpdatePlan PlanUpdate(
+        ClientUpdateManifest manifest,
+        string clientDir,
+        string? localVersion,
+        bool allowDowngrade,
+        bool bypassHashCache)
     {
         ArgumentNullException.ThrowIfNull(manifest);
         var fullDir = Path.GetFullPath(clientDir);
@@ -596,6 +624,8 @@ public static class ClientHostUpdater
         var toDownload = new List<ClientManifestFile>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         long totalSize = 0;
+        Dictionary<string, FileHashCacheEntry>? diskCache = null;
+        var diskCacheDirty = false;
 
         foreach (var entry in manifest.Files)
         {
@@ -638,10 +668,29 @@ public static class ClientHostUpdater
             }
 
             ClientUpdateTransactionStore.ThrowIfReparsePointInTree(fullDir, target);
-            if (!File.Exists(target) || !string.Equals(ComputeFileSha256(target), entry.Sha256, StringComparison.OrdinalIgnoreCase))
+            if (!File.Exists(target))
+            {
+                toDownload.Add(entry);
+                continue;
+            }
+
+            var targetInfo = new FileInfo(target);
+            if (targetInfo.Length != entry.Size)
+            {
+                toDownload.Add(entry);
+                continue;
+            }
+
+            var actualSha = ResolveLocalFileSha256(fullDir, target, targetInfo, bypassHashCache, ref diskCache, ref diskCacheDirty);
+            if (!string.Equals(actualSha, entry.Sha256, StringComparison.OrdinalIgnoreCase))
             {
                 toDownload.Add(entry);
             }
+        }
+
+        if (diskCacheDirty && diskCache is not null)
+        {
+            TrySaveDiskHashCache(fullDir, diskCache);
         }
 
         var updateAvailable = toDownload.Count > 0 || newerAvailable || versionInfo.HasConflict;
@@ -1070,6 +1119,7 @@ public static class ClientHostUpdater
         var normalizedBase = filesBaseUrl.EndsWith('/') ? filesBaseUrl : filesBaseUrl + "/";
         var txId = Guid.NewGuid().ToString("N");
         var stagingRoot = Path.Combine(rootFull, StagingFolderName, txId);
+        var resumeCacheDir = Path.Combine(rootFull, StagingFolderName, DownloadResumeCacheFolderName);
         var stagedFilesDir = Path.Combine(stagingRoot, "files");
         var backupDir = Path.Combine(stagingRoot, "backup");
         var versionBackupDir = Path.Combine(stagingRoot, "backup-versions");
@@ -1149,7 +1199,7 @@ public static class ClientHostUpdater
                 var fileUrl = contentAddressedFiles
                     ? normalizedBase + entry.Sha256.ToLowerInvariant()
                     : normalizedBase + string.Join('/', norm.Split('/').Select(Uri.EscapeDataString));
-                await StreamDownloadAndVerifyAsync(http, fileUrl, stagedPath, entry.Sha256, entry.Size, cancellationToken).ConfigureAwait(false);
+                await StreamDownloadAndVerifyAsync(http, fileUrl, stagedPath, entry.Sha256, entry.Size, cancellationToken, resumeCacheDir).ConfigureAwait(false);
                 stagedEntries.Add(new ClientApplyPlanFile(stagedPath, norm, target, entry.Sha256, entry.Size));
 
                 completed++;
@@ -1174,6 +1224,7 @@ public static class ClientHostUpdater
                 relaunchSeason,
                 lockHandle,
                 cancellationToken).ConfigureAwait(false);
+            InvalidateHashCacheForTargets(rootFull, stagedEntries.Select(e => e.TargetPath));
             keepStaging = apply.RestartRequired || ClientUpdateTransactionStore.IsRecoveryRequired(rootFull);
             return apply;
         }
@@ -1263,6 +1314,7 @@ public static class ClientHostUpdater
         var previousVersion = ReadLocalVersion(rootFull);
         var txId = Guid.NewGuid().ToString("N");
         var stagingRoot = Path.Combine(rootFull, StagingFolderName, txId);
+        var resumeCacheDir = Path.Combine(rootFull, StagingFolderName, DownloadResumeCacheFolderName);
         var stagedFilesDir = Path.Combine(stagingRoot, "files");
         var backupDir = Path.Combine(stagingRoot, "backup");
         var versionBackupDir = Path.Combine(stagingRoot, "backup-versions");
@@ -1298,7 +1350,7 @@ public static class ClientHostUpdater
             ClientUpdateTransactionStore.FaultInjectionForTests?.Invoke(ClientUpdateCheckpoint.BeforeDownload, rootFull);
 
             progress?.Report(new ClientUpdateProgress(0, 2, manifest.File));
-            await StreamDownloadAndVerifyAsync(http, archiveUrl, stagedZipPath, manifest.Sha256, manifest.Size, cancellationToken).ConfigureAwait(false);
+            await StreamDownloadAndVerifyAsync(http, archiveUrl, stagedZipPath, manifest.Sha256, manifest.Size, cancellationToken, resumeCacheDir).ConfigureAwait(false);
             progress?.Report(new ClientUpdateProgress(1, 2, manifest.File));
 
             var stagedEntries = ExtractAndStageArchiveEntries(stagedZipPath, rootFull, stagedFilesDir, onlyChangedFiles, cancellationToken);
@@ -1321,6 +1373,7 @@ public static class ClientHostUpdater
                 relaunchSeason,
                 lockHandle,
                 cancellationToken).ConfigureAwait(false);
+            InvalidateHashCacheForTargets(rootFull, stagedEntries.Select(e => e.TargetPath));
             keepStaging = apply.RestartRequired || ClientUpdateTransactionStore.IsRecoveryRequired(rootFull);
             progress?.Report(new ClientUpdateProgress(2, 2, manifest.File));
             return new ClientArchiveApplyResult(apply, stagedEntries.Count);
@@ -1664,6 +1717,7 @@ public static class ClientHostUpdater
             VerifyStagedEntries(plan.Files, stagedFilesDir);
             var leaveForRelaunchHealthCheck = relaunchAfter && !string.IsNullOrWhiteSpace(plan.RelaunchExe) && File.Exists(plan.RelaunchExe);
             CommitStagedFilesWithJournal(journal, plan.Files, completeHealthCheckImmediately: !leaveForRelaunchHealthCheck);
+            InvalidateHashCacheForTargets(fullClientDir, plan.Files.Select(f => f.TargetPath));
             TryDeleteFile(fullPlanPath);
 
             if (leaveForRelaunchHealthCheck)
@@ -1742,8 +1796,450 @@ public static class ClientHostUpdater
     /// <summary>Computes the uppercase hex SHA-256 digest of a file on disk via streaming.</summary>
     public static string ComputeFileSha256(string filePath)
     {
+        OnFileHashedForTests?.Invoke(Path.GetFullPath(filePath));
         using var stream = File.OpenRead(filePath);
         return Convert.ToHexString(SHA256.HashData(stream));
+    }
+
+    /// <summary>Invalidates in-memory and disk file hash cache entries for modified targets.</summary>
+    /// <param name="clientDir">Installation root directory.</param>
+    /// <param name="targetPaths">Committed or rolled-back target file paths.</param>
+    internal static void InvalidateHashCacheForTargets(string clientDir, IEnumerable<string> targetPaths)
+    {
+        var changed = false;
+        Dictionary<string, FileHashCacheEntry>? diskCache = null;
+        foreach (var target in targetPaths)
+        {
+            var fullTarget = Path.GetFullPath(target);
+            FileHashMemoryCache.TryRemove(fullTarget, out _);
+            diskCache ??= TryLoadDiskHashCache(clientDir);
+            if (diskCache.Remove(fullTarget))
+            {
+                changed = true;
+            }
+        }
+
+        if (changed && diskCache is not null)
+        {
+            TrySaveDiskHashCache(clientDir, diskCache);
+        }
+    }
+
+    /// <summary>Downloads a file with HTTP <c>Range</c> resume support and verifies size and SHA-256 before promoting to <paramref name="stagedPath"/>.</summary>
+    /// <param name="http">HTTP client used for download requests.</param>
+    /// <param name="fileUrl">Source file URL.</param>
+    /// <param name="stagedPath">Final staged destination path.</param>
+    /// <param name="expectedSha256">Expected hexadecimal SHA-256 digest.</param>
+    /// <param name="expectedSize">Expected payload byte length.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task representing the asynchronous download and verification operation.</returns>
+    internal static Task StreamDownloadAndVerifyAsync(
+        HttpClient http,
+        string fileUrl,
+        string stagedPath,
+        string expectedSha256,
+        long expectedSize,
+        CancellationToken cancellationToken) =>
+        StreamDownloadAndVerifyAsync(http, fileUrl, stagedPath, expectedSha256, expectedSize, cancellationToken, resumeCacheDir: null);
+
+    /// <summary>Downloads a file with HTTP <c>Range</c> + ETag/<c>If-Range</c> resume support and optional shared resume cache directory.</summary>
+    /// <param name="http">HTTP client used for download requests.</param>
+    /// <param name="fileUrl">Source file URL.</param>
+    /// <param name="stagedPath">Final staged destination path.</param>
+    /// <param name="expectedSha256">Expected hexadecimal SHA-256 digest.</param>
+    /// <param name="expectedSize">Expected payload byte length.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="resumeCacheDir">Optional cross-attempt partial download cache directory.</param>
+    /// <returns>A task representing the asynchronous download and verification operation.</returns>
+    internal static async Task StreamDownloadAndVerifyAsync(
+        HttpClient http,
+        string fileUrl,
+        string stagedPath,
+        string expectedSha256,
+        long expectedSize,
+        CancellationToken cancellationToken,
+        string? resumeCacheDir)
+    {
+        if (expectedSize < 0)
+        {
+            throw new InvalidDataException($"Manifest entry for '{Path.GetFileName(stagedPath)}' has negative expected size.");
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(stagedPath)!);
+        var tempPart = stagedPath + ".part";
+        var tempMeta = stagedPath + ".part.meta.json";
+        string? cacheDataPath = null;
+        string? cacheMetaPath = null;
+        if (!string.IsNullOrWhiteSpace(resumeCacheDir) && IsValidSha256Hex(expectedSha256))
+        {
+            var cacheKey = expectedSha256.ToLowerInvariant();
+            cacheDataPath = Path.Combine(resumeCacheDir, cacheKey + ".resume");
+            cacheMetaPath = Path.Combine(resumeCacheDir, cacheKey + ".meta.json");
+            RestoreCachedResumeFile(cacheDataPath, cacheMetaPath, tempPart, tempMeta, fileUrl, expectedSize, expectedSha256);
+        }
+
+        if (TryPromoteCompletedPart(tempPart, stagedPath, expectedSha256, expectedSize))
+        {
+            TryDeleteFile(tempMeta);
+            TryDeleteResumeCache(cacheDataPath, cacheMetaPath);
+            return;
+        }
+
+        var buffer = ArrayPool<byte>.Shared.Rent(81920);
+        var deleteCacheOnExit = false;
+        try
+        {
+            for (var attempt = 1; attempt <= MaxDownloadAttempts; attempt++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var meta = TryReadDownloadResumeMeta(tempMeta, fileUrl, expectedSize, expectedSha256);
+                var existingOffset = File.Exists(tempPart) ? new FileInfo(tempPart).Length : 0L;
+                if (existingOffset > expectedSize || existingOffset > MaxSingleArchiveEntryBytes)
+                {
+                    TryDeleteFile(tempPart);
+                    TryDeleteFile(tempMeta);
+                    existingOffset = 0;
+                    meta = null;
+                }
+
+                if (TryPromoteCompletedPart(tempPart, stagedPath, expectedSha256, expectedSize))
+                {
+                    TryDeleteFile(tempMeta);
+                    TryDeleteResumeCache(cacheDataPath, cacheMetaPath);
+                    return;
+                }
+
+                long totalBytes = 0;
+                HttpStatusCode? lastStatus = null;
+                try
+                {
+                    using var headerCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    headerCts.CancelAfter(ChunkIdleTimeoutForTests);
+
+                    using var req = new HttpRequestMessage(HttpMethod.Get, fileUrl);
+                    if (existingOffset > 0 && existingOffset < expectedSize)
+                    {
+                        req.Headers.Range = new RangeHeaderValue(existingOffset, null);
+                        if (meta is not null)
+                        {
+                            if (!string.IsNullOrWhiteSpace(meta.ETag)
+                                && EntityTagHeaderValue.TryParse(meta.ETag, out var etagVal)
+                                && !etagVal.IsWeak)
+                            {
+                                req.Headers.IfRange = new RangeConditionHeaderValue(etagVal);
+                            }
+                            else if (!string.IsNullOrWhiteSpace(meta.LastModified)
+                                && DateTimeOffset.TryParse(meta.LastModified, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var lastModVal))
+                            {
+                                req.Headers.IfRange = new RangeConditionHeaderValue(lastModVal);
+                            }
+                        }
+                    }
+
+                    using var res = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, headerCts.Token).ConfigureAwait(false);
+                    lastStatus = res.StatusCode;
+
+                    if (res.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+                    {
+                        TryDeleteFile(tempPart);
+                        TryDeleteFile(tempMeta);
+                        TryDeleteResumeCache(cacheDataPath, cacheMetaPath);
+                        if (attempt < MaxDownloadAttempts)
+                        {
+                            continue;
+                        }
+
+                        res.EnsureSuccessStatusCode();
+                    }
+
+                    var isPartial = res.StatusCode == HttpStatusCode.PartialContent;
+                    if (isPartial)
+                    {
+                        if (existingOffset <= 0)
+                        {
+                            deleteCacheOnExit = true;
+                            throw new InvalidDataException($"Unexpected 206 Partial Content without a Range request for '{Path.GetFileName(stagedPath)}'.");
+                        }
+
+                        var respEtag = res.Headers.ETag?.ToString();
+                        if (meta is not null
+                            && !string.IsNullOrWhiteSpace(meta.ETag)
+                            && !string.IsNullOrWhiteSpace(respEtag)
+                            && !string.Equals(meta.ETag, respEtag, StringComparison.Ordinal))
+                        {
+                            TryDeleteFile(tempPart);
+                            TryDeleteFile(tempMeta);
+                            TryDeleteResumeCache(cacheDataPath, cacheMetaPath);
+                            if (attempt < MaxDownloadAttempts)
+                            {
+                                continue;
+                            }
+
+                            deleteCacheOnExit = true;
+                            throw new InvalidDataException($"ETag changed during resumed download for '{Path.GetFileName(stagedPath)}'.");
+                        }
+
+                        var contentRange = res.Content.Headers.ContentRange;
+                        if (contentRange is null
+                            || !string.Equals(contentRange.Unit, "bytes", StringComparison.OrdinalIgnoreCase)
+                            || contentRange.From != existingOffset
+                            || (contentRange.Length is { } fullRangeLen && fullRangeLen != expectedSize)
+                            || (contentRange.To is { } rangeTo && rangeTo < existingOffset))
+                        {
+                            deleteCacheOnExit = true;
+                            throw new InvalidDataException($"Content-Range mismatch for '{Path.GetFileName(stagedPath)}'.");
+                        }
+
+                        var remainingExpected = expectedSize - existingOffset;
+                        if (res.Content.Headers.ContentLength is { } partialLen && partialLen != remainingExpected)
+                        {
+                            deleteCacheOnExit = true;
+                            throw new InvalidDataException(
+                                string.Format(CultureInfo.InvariantCulture, "Content-Length mismatch for '{0}': expected {1}, got {2}.", Path.GetFileName(stagedPath), remainingExpected, partialLen));
+                        }
+
+                        totalBytes = existingOffset;
+                        var updatedMeta = new DownloadResumeMeta(
+                            fileUrl,
+                            expectedSize,
+                            expectedSha256,
+                            respEtag ?? meta?.ETag,
+                            res.Content.Headers.LastModified?.ToString("R") ?? meta?.LastModified);
+                        TryWriteDownloadResumeMeta(tempMeta, updatedMeta);
+                    }
+                    else
+                    {
+                        res.EnsureSuccessStatusCode();
+
+                        if (res.Content.Headers.ContentLength is { } contentLen)
+                        {
+                            if (contentLen > MaxSingleArchiveEntryBytes)
+                            {
+                                deleteCacheOnExit = true;
+                                throw new InvalidDataException($"Payload for '{Path.GetFileName(stagedPath)}' exceeds maximum allowed size.");
+                            }
+
+                            if (contentLen != expectedSize)
+                            {
+                                deleteCacheOnExit = true;
+                                throw new InvalidDataException(
+                                    string.Format(CultureInfo.InvariantCulture, "Content-Length mismatch for '{0}': expected {1}, got {2}.", Path.GetFileName(stagedPath), expectedSize, contentLen));
+                            }
+                        }
+
+                        totalBytes = 0;
+                        var freshMeta = new DownloadResumeMeta(
+                            fileUrl,
+                            expectedSize,
+                            expectedSha256,
+                            res.Headers.ETag?.ToString(),
+                            res.Content.Headers.LastModified?.ToString("R"));
+                        TryWriteDownloadResumeMeta(tempMeta, freshMeta);
+                    }
+
+                    await using (var network = await res.Content.ReadAsStreamAsync(headerCts.Token).ConfigureAwait(false))
+                    await using (var fs = isPartial
+                        ? new FileStream(tempPart, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 81920, useAsync: true)
+                        : new FileStream(tempPart, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+                    {
+                        if (isPartial)
+                        {
+                            fs.SetLength(existingOffset);
+                            fs.Seek(existingOffset, SeekOrigin.Begin);
+                        }
+
+                        while (true)
+                        {
+                            using var readCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                            readCts.CancelAfter(ChunkIdleTimeoutForTests);
+                            int read;
+                            try
+                            {
+                                read = await network.ReadAsync(buffer.AsMemory(0, buffer.Length), readCts.Token).ConfigureAwait(false);
+                            }
+                            catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested && readCts.IsCancellationRequested)
+                            {
+                                throw new TimeoutException($"Timed out reading '{Path.GetFileName(stagedPath)}'.", ex);
+                            }
+
+                            if (read <= 0)
+                            {
+                                break;
+                            }
+
+                            totalBytes += read;
+                            if (totalBytes > expectedSize || totalBytes > MaxSingleArchiveEntryBytes)
+                            {
+                                deleteCacheOnExit = true;
+                                throw new InvalidDataException(
+                                    string.Format(CultureInfo.InvariantCulture, "Size mismatch for '{0}': expected {1}, exceeded during stream ({2}).", Path.GetFileName(stagedPath), expectedSize, totalBytes));
+                            }
+
+                            await fs.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                        }
+
+                        await fs.FlushAsync(cancellationToken).ConfigureAwait(false);
+                    }
+
+                    if (totalBytes != expectedSize)
+                    {
+                        if (totalBytes > existingOffset && attempt < MaxDownloadAttempts)
+                        {
+                            continue;
+                        }
+
+                        if (totalBytes == 0)
+                        {
+                            deleteCacheOnExit = true;
+                        }
+
+                        throw new InvalidDataException(
+                            string.Format(CultureInfo.InvariantCulture, "Size mismatch for '{0}': expected {1}, got {2}.", Path.GetFileName(stagedPath), expectedSize, totalBytes));
+                    }
+
+                    var actualHash = expectedSize == 0
+                        ? Convert.ToHexString(SHA256.HashData(Array.Empty<byte>()))
+                        : ComputeFileSha256(tempPart);
+                    if (!string.Equals(actualHash, expectedSha256, StringComparison.OrdinalIgnoreCase))
+                    {
+                        deleteCacheOnExit = true;
+                        TryDeleteFile(tempPart);
+                        TryDeleteFile(tempMeta);
+                        throw new InvalidDataException(
+                            string.Format(CultureInfo.InvariantCulture, "SHA-256 mismatch for '{0}': expected {1}, got {2}.", Path.GetFileName(stagedPath), expectedSha256, actualHash));
+                    }
+
+                    File.Move(tempPart, stagedPath, overwrite: true);
+                    TryDeleteFile(tempMeta);
+                    TryDeleteResumeCache(cacheDataPath, cacheMetaPath);
+                    return;
+                }
+                catch (Exception ex) when ((ex is IOException or TimeoutException or HttpRequestException) && !cancellationToken.IsCancellationRequested)
+                {
+                    var canRetryStatus = lastStatus is null
+                        || lastStatus == HttpStatusCode.OK
+                        || lastStatus == HttpStatusCode.PartialContent
+                        || IsTransientStatus(lastStatus.Value);
+                    var currentLen = File.Exists(tempPart) ? new FileInfo(tempPart).Length : 0L;
+                    if (canRetryStatus
+                        && currentLen > existingOffset
+                        && currentLen < expectedSize
+                        && attempt < MaxDownloadAttempts)
+                    {
+                        continue;
+                    }
+
+                    throw;
+                }
+            }
+        }
+        catch
+        {
+            if (deleteCacheOnExit)
+            {
+                TryDeleteResumeCache(cacheDataPath, cacheMetaPath);
+            }
+            else if (cacheDataPath is not null && cacheMetaPath is not null)
+            {
+                PersistResumeCacheFile(tempPart, tempMeta, cacheDataPath, cacheMetaPath, fileUrl, expectedSize, expectedSha256);
+            }
+
+            TryDeleteFile(tempPart);
+            TryDeleteFile(tempMeta);
+            throw;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    private static string ResolveLocalFileSha256(
+        string clientDir,
+        string filePath,
+        FileInfo fileInfo,
+        bool bypassHashCache,
+        ref Dictionary<string, FileHashCacheEntry>? diskCache,
+        ref bool diskCacheDirty)
+    {
+        var fullPath = Path.GetFullPath(filePath);
+        var size = fileInfo.Length;
+        var ticks = fileInfo.LastWriteTimeUtc.Ticks;
+
+        if (!bypassHashCache)
+        {
+            if (FileHashMemoryCache.TryGetValue(fullPath, out var memHit)
+                && memHit.Size == size
+                && memHit.LastWriteTimeUtcTicks == ticks)
+            {
+                return memHit.Sha256;
+            }
+
+            diskCache ??= TryLoadDiskHashCache(clientDir);
+            if (diskCache.TryGetValue(fullPath, out var diskHit)
+                && diskHit.Size == size
+                && diskHit.LastWriteTimeUtcTicks == ticks)
+            {
+                FileHashMemoryCache[fullPath] = diskHit;
+                return diskHit.Sha256;
+            }
+        }
+
+        var sha = ComputeFileSha256(fullPath);
+        var entry = new FileHashCacheEntry(size, ticks, sha);
+        FileHashMemoryCache[fullPath] = entry;
+        diskCache ??= TryLoadDiskHashCache(clientDir);
+        diskCache[fullPath] = entry;
+        diskCacheDirty = true;
+        return sha;
+    }
+
+    private static Dictionary<string, FileHashCacheEntry> TryLoadDiskHashCache(string clientDir)
+    {
+        var dict = new Dictionary<string, FileHashCacheEntry>(HashCachePathComparer);
+        try
+        {
+            var cachePath = Path.Combine(clientDir, StagingFolderName, FileHashCacheFileName);
+            if (!File.Exists(cachePath))
+            {
+                return dict;
+            }
+
+            var parsed = JsonSerializer.Deserialize<Dictionary<string, FileHashCacheEntry>>(File.ReadAllText(cachePath, Encoding.UTF8));
+            if (parsed is not null)
+            {
+                foreach (var pair in parsed)
+                {
+                    dict[pair.Key] = pair.Value;
+                }
+            }
+        }
+        catch
+        {
+            // Cache corruption is non-fatal; fall back cleanly to computing SHA-256 on disk.
+        }
+
+        return dict;
+    }
+
+    private static void TrySaveDiskHashCache(string clientDir, Dictionary<string, FileHashCacheEntry> cache)
+    {
+        try
+        {
+            if (!Directory.Exists(clientDir))
+            {
+                return;
+            }
+
+            var stagingContainer = Path.Combine(clientDir, StagingFolderName);
+            Directory.CreateDirectory(stagingContainer);
+            var cachePath = Path.Combine(stagingContainer, FileHashCacheFileName);
+            WriteAtomicText(cachePath, JsonSerializer.Serialize(cache));
+        }
+        catch
+        {
+            // Best-effort cache persistence only.
+        }
     }
 
     private static void VerifyStagedEntries(IReadOnlyList<ClientApplyPlanFile> files, string stagedFilesDir)
@@ -1919,104 +2415,153 @@ public static class ClientHostUpdater
         }
     }
 
-    private static async Task StreamDownloadAndVerifyAsync(
-        HttpClient http,
-        string fileUrl,
-        string stagedPath,
-        string expectedSha256,
-        long expectedSize,
-        CancellationToken cancellationToken)
+    private static bool TryPromoteCompletedPart(string tempPart, string stagedPath, string expectedSha256, long expectedSize)
     {
-        if (expectedSize < 0)
+        if (!File.Exists(tempPart))
         {
-            throw new InvalidDataException($"Manifest entry for '{Path.GetFileName(stagedPath)}' has negative expected size.");
+            return false;
         }
 
-        Directory.CreateDirectory(Path.GetDirectoryName(stagedPath)!);
-        var tempPart = stagedPath + ".part";
-        var buffer = ArrayPool<byte>.Shared.Rent(81920);
+        var len = new FileInfo(tempPart).Length;
+        if (len != expectedSize)
+        {
+            return false;
+        }
+
+        var actualHash = expectedSize == 0
+            ? Convert.ToHexString(SHA256.HashData(Array.Empty<byte>()))
+            : ComputeFileSha256(tempPart);
+        if (!string.Equals(actualHash, expectedSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            TryDeleteFile(tempPart);
+            return false;
+        }
+
+        File.Move(tempPart, stagedPath, overwrite: true);
+        return true;
+    }
+
+    private static DownloadResumeMeta? TryReadDownloadResumeMeta(string metaPath, string url, long expectedSize, string expectedSha256)
+    {
         try
         {
-            using var headerCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            headerCts.CancelAfter(ChunkIdleTimeoutForTests);
-            using var res = await http.GetAsync(fileUrl, HttpCompletionOption.ResponseHeadersRead, headerCts.Token).ConfigureAwait(false);
-            res.EnsureSuccessStatusCode();
-
-            if (res.Content.Headers.ContentLength is { } contentLen)
+            if (!File.Exists(metaPath))
             {
-                if (contentLen > MaxSingleArchiveEntryBytes)
-                {
-                    throw new InvalidDataException($"Payload for '{Path.GetFileName(stagedPath)}' exceeds maximum allowed size.");
-                }
-
-                if (contentLen != expectedSize)
-                {
-                    throw new InvalidDataException(
-                        string.Format(CultureInfo.InvariantCulture, "Content-Length mismatch for '{0}': expected {1}, got {2}.", Path.GetFileName(stagedPath), expectedSize, contentLen));
-                }
+                return null;
             }
 
-            long totalBytes = 0;
-            using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            await using (var network = await res.Content.ReadAsStreamAsync(headerCts.Token).ConfigureAwait(false))
-            await using (var fs = new FileStream(tempPart, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+            var meta = JsonSerializer.Deserialize<DownloadResumeMeta>(File.ReadAllText(metaPath, Encoding.UTF8));
+            if (meta is null
+                || !string.Equals(meta.Url, url, StringComparison.Ordinal)
+                || meta.ExpectedSize != expectedSize
+                || !string.Equals(meta.ExpectedSha256, expectedSha256, StringComparison.OrdinalIgnoreCase))
             {
-                while (true)
-                {
-                    using var readCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                    readCts.CancelAfter(ChunkIdleTimeoutForTests);
-                    int read;
-                    try
-                    {
-                        read = await network.ReadAsync(buffer.AsMemory(0, buffer.Length), readCts.Token).ConfigureAwait(false);
-                    }
-                    catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested && readCts.IsCancellationRequested)
-                    {
-                        throw new TimeoutException($"Timed out reading '{Path.GetFileName(stagedPath)}'.", ex);
-                    }
-
-                    if (read <= 0)
-                    {
-                        break;
-                    }
-
-                    totalBytes += read;
-                    if (totalBytes > expectedSize || totalBytes > MaxSingleArchiveEntryBytes)
-                    {
-                        throw new InvalidDataException(
-                            string.Format(CultureInfo.InvariantCulture, "Size mismatch for '{0}': expected {1}, exceeded during stream ({2}).", Path.GetFileName(stagedPath), expectedSize, totalBytes));
-                    }
-
-                    await fs.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-                    hasher.AppendData(buffer, 0, read);
-                }
-
-                await fs.FlushAsync(cancellationToken).ConfigureAwait(false);
+                return null;
             }
 
-            if (totalBytes != expectedSize)
-            {
-                throw new InvalidDataException(
-                    string.Format(CultureInfo.InvariantCulture, "Size mismatch for '{0}': expected {1}, got {2}.", Path.GetFileName(stagedPath), expectedSize, totalBytes));
-            }
-
-            var actualHash = Convert.ToHexString(hasher.GetHashAndReset());
-            if (!string.Equals(actualHash, expectedSha256, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidDataException(
-                    string.Format(CultureInfo.InvariantCulture, "SHA-256 mismatch for '{0}': expected {1}, got {2}.", Path.GetFileName(stagedPath), expectedSha256, actualHash));
-            }
-
-            File.Move(tempPart, stagedPath, overwrite: true);
+            return meta;
         }
         catch
         {
-            TryDeleteFile(tempPart);
-            throw;
+            return null;
         }
-        finally
+    }
+
+    private static void TryWriteDownloadResumeMeta(string metaPath, DownloadResumeMeta meta)
+    {
+        try
         {
-            ArrayPool<byte>.Shared.Return(buffer);
+            WriteAtomicText(metaPath, JsonSerializer.Serialize(meta));
+        }
+        catch
+        {
+        }
+    }
+
+    private static void RestoreCachedResumeFile(
+        string cacheDataPath,
+        string cacheMetaPath,
+        string tempPart,
+        string tempMeta,
+        string url,
+        long expectedSize,
+        string expectedSha256)
+    {
+        try
+        {
+            if (File.Exists(tempPart) || !File.Exists(cacheDataPath))
+            {
+                return;
+            }
+
+            var meta = TryReadDownloadResumeMeta(cacheMetaPath, url, expectedSize, expectedSha256);
+            if (meta is null)
+            {
+                TryDeleteResumeCache(cacheDataPath, cacheMetaPath);
+                return;
+            }
+
+            var len = new FileInfo(cacheDataPath).Length;
+            if (len <= 0 || len > expectedSize)
+            {
+                TryDeleteResumeCache(cacheDataPath, cacheMetaPath);
+                return;
+            }
+
+            File.Copy(cacheDataPath, tempPart, overwrite: true);
+            File.Copy(cacheMetaPath, tempMeta, overwrite: true);
+        }
+        catch
+        {
+        }
+    }
+
+    private static void PersistResumeCacheFile(
+        string tempPart,
+        string tempMeta,
+        string cacheDataPath,
+        string cacheMetaPath,
+        string url,
+        long expectedSize,
+        string expectedSha256)
+    {
+        try
+        {
+            if (!File.Exists(tempPart))
+            {
+                return;
+            }
+
+            var len = new FileInfo(tempPart).Length;
+            if (len <= 0 || len >= expectedSize)
+            {
+                return;
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(cacheDataPath)!);
+            var existingMeta = TryReadDownloadResumeMeta(tempMeta, url, expectedSize, expectedSha256)
+                ?? new DownloadResumeMeta(url, expectedSize, expectedSha256, ETag: null, LastModified: null);
+            var tmpData = cacheDataPath + ".tmp";
+            File.Copy(tempPart, tmpData, overwrite: true);
+            File.Move(tmpData, cacheDataPath, overwrite: true);
+            WriteAtomicText(cacheMetaPath, JsonSerializer.Serialize(existingMeta));
+        }
+        catch
+        {
+        }
+    }
+
+    private static void TryDeleteResumeCache(string? cacheDataPath, string? cacheMetaPath)
+    {
+        if (!string.IsNullOrWhiteSpace(cacheDataPath))
+        {
+            TryDeleteFile(cacheDataPath);
+            TryDeleteFile(cacheDataPath + ".tmp");
+        }
+
+        if (!string.IsNullOrWhiteSpace(cacheMetaPath))
+        {
+            TryDeleteFile(cacheMetaPath);
         }
     }
 
@@ -2196,4 +2741,16 @@ public static class ClientHostUpdater
 
     private static void TryDeleteDirectory(string path) =>
         ClientUpdateTransactionStore.TryDeleteDirectory(path);
+
+    private sealed record FileHashCacheEntry(
+        [property: JsonPropertyName("size")] long Size,
+        [property: JsonPropertyName("lastWriteTimeUtcTicks")] long LastWriteTimeUtcTicks,
+        [property: JsonPropertyName("sha256")] string Sha256);
+
+    private sealed record DownloadResumeMeta(
+        [property: JsonPropertyName("url")] string Url,
+        [property: JsonPropertyName("expectedSize")] long ExpectedSize,
+        [property: JsonPropertyName("expectedSha256")] string ExpectedSha256,
+        [property: JsonPropertyName("etag")] string? ETag,
+        [property: JsonPropertyName("lastModified")] string? LastModified);
 }
