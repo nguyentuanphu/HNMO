@@ -165,6 +165,7 @@ public sealed class ClassicCashShopVipPostgresTests
     [SetUp]
     public void SetUp()
     {
+        SharedAccountAuthorityPostgresTests.ResetStaticPersistenceRegistries();
         this._previousSharedStore = SharedAccountStore.Current;
         SeasonSharedAccounts.Reset();
     }
@@ -175,6 +176,7 @@ public sealed class ClassicCashShopVipPostgresTests
     {
         SharedAccountStore.Current = this._previousSharedStore;
         SeasonSharedAccounts.Reset();
+        SharedAccountAuthorityPostgresTests.ResetStaticPersistenceRegistries();
     }
 
     /// <summary>

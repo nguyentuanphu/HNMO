@@ -186,6 +186,7 @@ public sealed class SharedAccountAuthorityPostgresTests
     [SetUp]
     public void CaptureState()
     {
+        ResetStaticPersistenceRegistries();
         this._previousSharedStore = SharedAccountStore.Current;
         SeasonSharedAccounts.Reset();
     }
@@ -204,6 +205,24 @@ public sealed class SharedAccountAuthorityPostgresTests
         SharedAccountStore.Current = this._previousSharedStore;
         SharedAccountHealth.RecordSuccess();
         SeasonSharedAccounts.Reset();
+        ResetStaticPersistenceRegistries();
+    }
+
+    /// <summary>
+    /// Clears static PostgreSQL row-store registries set by <see cref="PersistenceContextProvider.EnableHnmoRowPersistence"/>
+    /// so later test fixtures in the same process do not hit stale ephemeral PostgreSQL ports.
+    /// </summary>
+    internal static void ResetStaticPersistenceRegistries()
+    {
+        HnmoPlayerStateRowStoreRegistry.ResetForTests();
+        ItemSerials.Configure(null);
+        ItemTraceRegistry.ResetForTests();
+        ItemTraceRegistry.OnWriteProblem = null;
+        GiftItemRegistry.ResetForTests();
+        GmCommandLogRegistry.ResetForTests();
+        DbLogRetentionRegistry.Current = null;
+        ItemTraceScan.Configure(null);
+        HNMO.GameLogic.PlugIns.Chat.ChatLog.PersistentSink = null;
     }
 
     /// <summary>
