@@ -65,6 +65,10 @@
     {
         <CascadingValue TValue="IContext" Value="this._persistenceContext">
             <EditForm Model="configuration" OnValidSubmit="this.OnSaveAsync" Context="editContext">
+                @if (!string.IsNullOrEmpty(this._saveValidationError))
+                {
+                    <div class="alert alert-danger py-2 mb-3" id="cashshop-save-error" role="alert">@this._saveValidationError</div>
+                }
                 <div class="cashshop-toolbar mb-3">
                     <div class="cashshop-toolbar-filters">
                         <input type="search"
@@ -375,6 +379,10 @@
         {
             <div class="alert alert-warning py-1 mb-2">@issue</div>
         }
+        @if (!string.IsNullOrEmpty(this._saveValidationError))
+        {
+            <div class="alert alert-danger py-2 mb-2" id="cashshop-save-error" role="alert">@this._saveValidationError</div>
+        }
 
         <CascadingValue TValue="IContext" Value="this._persistenceContext">
             <EditForm Model="package" OnValidSubmit="this.OnSaveAsync" Context="editContext">
@@ -527,7 +535,7 @@
                                             </div>
                                             <div class="col-4 col-md-2">
                                                 <label class="form-label form-label-sm mb-1">@Resources.CashShopPrice</label>
-                                                <InputNumber class="form-control form-control-sm" min="0" @bind-Value="product.Price" disabled="@package.IsBundle" />
+                                                <InputNumber class="form-control form-control-sm cashshop-product-price" min="0" @bind-Value="product.Price" disabled="@package.IsBundle" />
                                             </div>
                                             <div class="col-4 col-md-2">
                                                 <label class="form-label form-label-sm mb-1">@Resources.CashShopItemLevel</label>
@@ -539,7 +547,7 @@
                                             </div>
                                             <div class="col-4 col-md-2">
                                                 <label class="form-label form-label-sm mb-1">@Resources.CashShopDurationHours</label>
-                                                <input type="number" class="form-control form-control-sm" min="0" value="@((int)product.Duration.TotalHours)" @onchange="@(e => SetDurationHours(product, e.Value))" />
+                                                <input type="number" class="form-control form-control-sm cashshop-product-duration" min="0" max="@MaxDurationHours" value="@Math.Clamp((long)product.Duration.TotalHours, 0L, MaxDurationHours)" @onchange="@(e => SetDurationHours(product, e.Value))" />
                                             </div>
                                         </div>
                                     </div>

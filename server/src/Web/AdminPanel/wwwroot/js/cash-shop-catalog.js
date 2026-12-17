@@ -1,4 +1,4 @@
-// src/cashShopCatalog.ts
+// ../../server/src/Web/AdminPanel/Scripts/cashShopCatalog.ts
 var INTERACTIVE_SELECTOR = "button, input, select, textarea, a";
 function reorderBySequence(items, sourceKey, targetKey, getKey) {
   if (!sourceKey || !targetKey || sourceKey === targetKey) {

@@ -37,6 +37,8 @@ public class CashShopCatalogPageTests
 
     private Mock<IContext> _persistenceContext = null!;
 
+    private Mock<IToastService> _toastService = null!;
+
     private BasicModel.GameConfiguration _gameConfiguration = null!;
 
     private CultureInfo _previousUiCulture = null!;
@@ -75,8 +77,9 @@ public class CashShopCatalogPageTests
         this._context.Services.Configure<RequestLocalizationOptions>(options => options.AddSupportedUICultures("en", "zh-CN"));
         this._context.Services.AddSingleton<IChangeNotificationService, ChangeNotificationService>();
         this._context.Services.AddSingleton(dataSource.Object);
+        this._toastService = new Mock<IToastService>();
         this._context.Services.AddSingleton(Mock.Of<ILookupController>());
-        this._context.Services.AddSingleton(Mock.Of<IToastService>());
+        this._context.Services.AddSingleton(this._toastService.Object);
         this._context.Services.AddSingleton(Mock.Of<ILogger<CashShopCatalog>>());
         this._context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
 
@@ -471,6 +474,73 @@ public class CashShopCatalogPageTests
         });
         Assert.That(json, Does.Contain("\"ScriptSaleZone\":512"));
         Assert.That(json, Does.Contain("\"PackageSequence\":10"));
+    }
+
+    /// <summary>
+    /// Saving a package or catalog with any negative bundle or product price is blocked with an explicit error.
+    /// </summary>
+    [Test]
+    public void NegativePriceBlocksSaveWithValidationError()
+    {
+        var cut = this._context.Render<CashShopCatalog>();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#cashshop-card-grid .cashshop-card"), Has.Count.EqualTo(2)));
+
+        cut.Find("[data-package-seq='10'] .cashshop-edit-btn").Click();
+        cut.Find("#isBundle").Change(true);
+        cut.Find("#packagePrice").Change("-5");
+        cut.Find("form").Submit();
+
+        Assert.That(cut.Find("#cashshop-save-error").TextContent, Is.Not.Empty);
+        this._toastService.Verify(t => t.ShowError(It.IsAny<string>()), Times.Once);
+        this._persistenceContext.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+
+        cut.Find("#packagePrice").Change("0");
+        cut.Find("#isBundle").Change(false);
+        cut.Find("#cashshop-products-list .cashshop-product-price").Change("-10");
+        cut.Find("form").Submit();
+
+        Assert.That(cut.Find("#cashshop-save-error").TextContent, Is.Not.Empty);
+        this._toastService.Verify(t => t.ShowError(It.IsAny<string>()), Times.Exactly(2));
+        this._persistenceContext.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+
+        cut.Find("#cashshop-products-list .cashshop-product-price").Change("250");
+        cut.Find("form").Submit();
+
+        Assert.That(cut.FindAll("#cashshop-save-error"), Is.Empty);
+        this._persistenceContext.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>
+    /// Product duration hours clamp negative, extreme, and overflowing inputs safely without throwing.
+    /// </summary>
+    [Test]
+    public void SetDurationHoursClampsNegativeExtremeAndOverflowInputs()
+    {
+        var cut = this._context.Render<CashShopCatalog>();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#cashshop-card-grid .cashshop-card"), Has.Count.EqualTo(2)));
+
+        cut.Find("[data-package-seq='10'] .cashshop-edit-btn").Click();
+        var product = this._gameConfiguration.CashShopConfiguration!.Packages.First(p => p.PackageSequence == 10).Products.Single();
+
+        void ChangeDuration(string raw)
+        {
+            cut.Find("#cashshop-products-list .cashshop-product-duration").Change(raw);
+        }
+
+        ChangeDuration("-25");
+        Assert.That(product.Duration, Is.EqualTo(TimeSpan.Zero));
+
+        ChangeDuration("48");
+        Assert.That(product.Duration, Is.EqualTo(TimeSpan.FromHours(48)));
+
+        Assert.DoesNotThrow(() => ChangeDuration(int.MaxValue.ToString(CultureInfo.InvariantCulture)));
+        Assert.That(product.Duration, Is.GreaterThan(TimeSpan.Zero).And.LessThanOrEqualTo(TimeSpan.FromHours(876_000)));
+
+        Assert.DoesNotThrow(() => ChangeDuration("99999999999999999999999999"));
+        Assert.That(product.Duration, Is.GreaterThan(TimeSpan.Zero).And.LessThanOrEqualTo(TimeSpan.FromHours(876_000)));
+
+        Assert.DoesNotThrow(() => ChangeDuration("-99999999999999999999999999"));
+        Assert.That(product.Duration, Is.EqualTo(TimeSpan.Zero));
     }
 
     private async Task RegisterCashShopPlugInAsync(bool active)
