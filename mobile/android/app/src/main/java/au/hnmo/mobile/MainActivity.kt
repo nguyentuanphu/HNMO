@@ -224,59 +224,42 @@ class MainActivity : BridgeActivity() {
                   return false;
                 } catch(e) { return false; }
               };
-              if (typeof window.WebSocket === 'function') {
-                var OrigWS = window.WebSocket;
-                var GuardedWS = function(url, protocols) {
+              var wrapGuardedCtor = function(propName, blockedMsg, constants) {
+                var RawCtor = window[propName];
+                if (typeof RawCtor !== 'function') return;
+                var rawProto = RawCtor.prototype;
+                var GuardedCtor = function(url, opts) {
                   if (!isAllowedUrl(url)) {
-                    throw new DOMException('Blocked insecure public ws:// WebSocket in HNMO mobile shell.', 'SecurityError');
+                    throw new DOMException(blockedMsg, 'SecurityError');
                   }
-                  var instance = arguments.length > 1 ? new OrigWS(url, protocols) : new OrigWS(url);
+                  var instance = arguments.length > 1 ? new RawCtor(url, opts) : new RawCtor(url);
                   try {
                     if (Object.setPrototypeOf && instance && typeof instance === 'object') {
-                      Object.setPrototypeOf(instance, GuardedWS.prototype);
+                      Object.setPrototypeOf(instance, GuardedCtor.prototype);
                     }
                   } catch(e){}
                   return instance;
                 };
-                GuardedWS.prototype = Object.create(OrigWS.prototype);
-                Object.defineProperty(GuardedWS.prototype, 'constructor', {
-                  value: GuardedWS,
+                GuardedCtor.prototype = Object.create(rawProto);
+                Object.defineProperty(GuardedCtor.prototype, 'constructor', {
+                  value: GuardedCtor,
                   writable: true,
                   configurable: true
                 });
-                if (Object.setPrototypeOf) {
-                  try { Object.setPrototypeOf(GuardedWS, OrigWS); } catch(e){}
-                }
-                ['CONNECTING','OPEN','CLOSING','CLOSED'].forEach(function(k){
-                  if (k in OrigWS) Object.defineProperty(GuardedWS, k, { value: OrigWS[k] });
+                try {
+                  Object.defineProperty(rawProto, 'constructor', {
+                    value: GuardedCtor,
+                    writable: true,
+                    configurable: true
+                  });
+                } catch(e){}
+                constants.forEach(function(k){
+                  if (k in RawCtor) Object.defineProperty(GuardedCtor, k, { value: RawCtor[k] });
                 });
-                window.WebSocket = GuardedWS;
-              }
-              if (typeof window.EventSource === 'function') {
-                var OrigES = window.EventSource;
-                var GuardedES = function(url, init) {
-                  if (!isAllowedUrl(url)) {
-                    throw new DOMException('Blocked insecure public http:// EventSource in HNMO mobile shell.', 'SecurityError');
-                  }
-                  var instance = arguments.length > 1 ? new OrigES(url, init) : new OrigES(url);
-                  try {
-                    if (Object.setPrototypeOf && instance && typeof instance === 'object') {
-                      Object.setPrototypeOf(instance, GuardedES.prototype);
-                    }
-                  } catch(e){}
-                  return instance;
-                };
-                GuardedES.prototype = Object.create(OrigES.prototype);
-                Object.defineProperty(GuardedES.prototype, 'constructor', {
-                  value: GuardedES,
-                  writable: true,
-                  configurable: true
-                });
-                if (Object.setPrototypeOf) {
-                  try { Object.setPrototypeOf(GuardedES, OrigES); } catch(e){}
-                }
-                window.EventSource = GuardedES;
-              }
+                window[propName] = GuardedCtor;
+              };
+              wrapGuardedCtor('WebSocket', 'Blocked insecure public ws:// WebSocket in HNMO mobile shell.', ['CONNECTING','OPEN','CLOSING','CLOSED']);
+              wrapGuardedCtor('EventSource', 'Blocked insecure public http:// EventSource in HNMO mobile shell.', ['CONNECTING','OPEN','CLOSED']);
               if (window.XMLHttpRequest && window.XMLHttpRequest.prototype && window.XMLHttpRequest.prototype.open) {
                 var origXhrOpen = window.XMLHttpRequest.prototype.open;
                 window.XMLHttpRequest.prototype.open = function(method, url) {

@@ -714,7 +714,7 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
               return origOpen.apply(window, arguments);
             };
           }
-          if (!window.__hnmoCleartextGuardInstalled && typeof window.WebSocket === 'function') {
+          if (!window.__hnmoCleartextGuardInstalled) {
             window.__hnmoCleartextGuardInstalled = true;
             var strictOctet = /^(0|[1-9][0-9]{0,2})$/;
             var isPrivateHost = function(h) {
@@ -739,7 +739,7 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
               if (a === 100 && b >= 64 && b <= 127) return true;
               return false;
             };
-            var isAllowedWs = function(raw) {
+            var isAllowedNetUrl = function(raw, allowHttp) {
               var trimmed = String(raw || '').trim();
               var m = /^[a-zA-Z][a-zA-Z0-9+.-]*:\\/\\/([^\\/?#]+)/.exec(trimmed);
               if (m) {
@@ -755,37 +755,52 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
               }
               try {
                 var u = new URL(trimmed, window.location.href);
+                if (allowHttp) {
+                  if (u.protocol === 'https:' || u.protocol === 'capacitor:' || u.protocol === 'data:' || u.protocol === 'blob:') return true;
+                  if (u.protocol === 'http:') return !u.username && !u.password && isPrivateHost(u.hostname);
+                  return false;
+                }
                 if (u.protocol === 'wss:') return true;
                 if (u.protocol === 'ws:') return !u.username && !u.password && isPrivateHost(u.hostname);
                 return false;
               } catch(e) { return false; }
             };
-            var OrigWS = window.WebSocket;
-            var GuardedWS = function(url, protocols) {
-              if (!isAllowedWs(url)) {
-                throw new DOMException('Blocked insecure public ws:// WebSocket in HNMO mobile shell.', 'SecurityError');
-              }
-              var instance = arguments.length > 1 ? new OrigWS(url, protocols) : new OrigWS(url);
-              try {
-                if (Object.setPrototypeOf && instance && typeof instance === 'object') {
-                  Object.setPrototypeOf(instance, GuardedWS.prototype);
+            var wrapGuardedCtor = function(propName, allowHttp, blockedMsg, constants) {
+              var RawCtor = window[propName];
+              if (typeof RawCtor !== 'function') return;
+              var rawProto = RawCtor.prototype;
+              var GuardedCtor = function(url, opts) {
+                if (!isAllowedNetUrl(url, allowHttp)) {
+                  throw new DOMException(blockedMsg, 'SecurityError');
                 }
+                var instance = arguments.length > 1 ? new RawCtor(url, opts) : new RawCtor(url);
+                try {
+                  if (Object.setPrototypeOf && instance && typeof instance === 'object') {
+                    Object.setPrototypeOf(instance, GuardedCtor.prototype);
+                  }
+                } catch(e){}
+                return instance;
+              };
+              GuardedCtor.prototype = Object.create(rawProto);
+              Object.defineProperty(GuardedCtor.prototype, 'constructor', {
+                value: GuardedCtor,
+                writable: true,
+                configurable: true
+              });
+              try {
+                Object.defineProperty(rawProto, 'constructor', {
+                  value: GuardedCtor,
+                  writable: true,
+                  configurable: true
+                });
               } catch(e){}
-              return instance;
+              constants.forEach(function(k){
+                if (k in RawCtor) Object.defineProperty(GuardedCtor, k, { value: RawCtor[k] });
+              });
+              window[propName] = GuardedCtor;
             };
-            GuardedWS.prototype = Object.create(OrigWS.prototype);
-            Object.defineProperty(GuardedWS.prototype, 'constructor', {
-              value: GuardedWS,
-              writable: true,
-              configurable: true
-            });
-            if (Object.setPrototypeOf) {
-              try { Object.setPrototypeOf(GuardedWS, OrigWS); } catch(e){}
-            }
-            ['CONNECTING','OPEN','CLOSING','CLOSED'].forEach(function(k){
-              if (k in OrigWS) Object.defineProperty(GuardedWS, k, { value: OrigWS[k] });
-            });
-            window.WebSocket = GuardedWS;
+            wrapGuardedCtor('WebSocket', false, 'Blocked insecure public ws:// WebSocket in HNMO mobile shell.', ['CONNECTING','OPEN','CLOSING','CLOSED']);
+            wrapGuardedCtor('EventSource', true, 'Blocked insecure public http:// EventSource in HNMO mobile shell.', ['CONNECTING','OPEN','CLOSED']);
           }
         })();
         """

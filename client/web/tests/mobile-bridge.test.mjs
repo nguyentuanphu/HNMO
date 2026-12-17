@@ -865,14 +865,32 @@ test('MobileBridge blocks public ws:// WebSocket and public http:// fetch/XHR/Ev
     }
     assert.notEqual(nativeWin.WebSocket.prototype, FakeWebSocket.prototype);
     assert.notEqual(nativeWin.WebSocket.prototype.constructor, FakeWebSocket);
+    assert.notEqual(Object.getPrototypeOf(nativeWin.WebSocket), FakeWebSocket);
+    assert.throws(
+      () => new (Object.getPrototypeOf(nativeWin.WebSocket))('ws://public.example/relay'),
+      TypeError,
+    );
     assert.throws(
       () => new nativeWin.WebSocket.prototype.constructor('ws://public.example/relay'),
       /SecurityError|Blocked insecure/i,
     );
+    assert.throws(
+      () => new (Object.getPrototypeOf(nativeWin.WebSocket.prototype).constructor)('ws://public.example/relay'),
+      /SecurityError|Blocked insecure/i,
+    );
     assert.notEqual(nativeWin.EventSource.prototype, FakeEventSource.prototype);
     assert.notEqual(nativeWin.EventSource.prototype.constructor, FakeEventSource);
+    assert.notEqual(Object.getPrototypeOf(nativeWin.EventSource), FakeEventSource);
+    assert.throws(
+      () => new (Object.getPrototypeOf(nativeWin.EventSource))('http://public.example/events'),
+      TypeError,
+    );
     assert.throws(
       () => new nativeWin.EventSource.prototype.constructor('http://public.example/events'),
+      /SecurityError|Blocked insecure/i,
+    );
+    assert.throws(
+      () => new (Object.getPrototypeOf(nativeWin.EventSource.prototype).constructor)('http://public.example/events'),
       /SecurityError|Blocked insecure/i,
     );
     assert.throws(() => {
@@ -890,18 +908,30 @@ test('MobileBridge blocks public ws:// WebSocket and public http:// fetch/XHR/Ev
     assert.equal(okWss instanceof FakeWebSocket, true);
     assert.equal(okWss instanceof nativeWin.WebSocket, true);
     assert.throws(() => new okWss.constructor('ws://public.example/relay'), /SecurityError|Blocked insecure/i);
+    assert.throws(
+      () => new (Object.getPrototypeOf(Object.getPrototypeOf(okWss)).constructor)('ws://public.example/relay'),
+      /SecurityError|Blocked insecure/i,
+    );
     const okLanWs = new nativeWin.WebSocket('ws://192.168.1.50:8080/relay');
     assert.equal(okLanWs instanceof FakeWebSocket, true);
+    const okLanEs = new nativeWin.EventSource('http://192.168.1.50:8080/events');
+    assert.equal(okLanEs instanceof FakeEventSource, true);
+    assert.equal(okLanEs instanceof nativeWin.EventSource, true);
+    assert.throws(() => new okLanEs.constructor('http://public.example/events'), /SecurityError|Blocked insecure/i);
     const xhr = new nativeWin.XMLHttpRequest();
     xhr.open('GET', 'http://192.168.1.50:8080/data/seasons.json');
     await nativeWin.fetch('http://192.168.1.50:8080/health');
     assert.equal(wsOpened.length, 2);
+    assert.equal(esOpened.length, 1);
     assert.equal(xhrOpened.length, 1);
     assert.equal(fetchCalls.length, 1);
 
     uninstall();
     assert.equal(nativeWin.WebSocket, FakeWebSocket);
+    assert.equal(nativeWin.EventSource, FakeEventSource);
     assert.equal(nativeWin.fetch, fakeFetch);
+    assert.equal(FakeWebSocket.prototype.constructor, FakeWebSocket);
+    assert.equal(FakeEventSource.prototype.constructor, FakeEventSource);
   } finally {
     globalThis.window = prevWindow;
     globalThis.document = prevDocument;
