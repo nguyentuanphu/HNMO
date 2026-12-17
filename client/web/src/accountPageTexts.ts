@@ -147,10 +147,7 @@ export const accountPageTexts = {
   escrow: ['Escrow', 'Ký gửi'],
   escrowNote: ['View your Shift+F6 escrow contracts, reputation, and owed deliveries awaiting login.', 'Xem hợp đồng ký gửi (Shift+F6), điểm uy tín và tài sản chờ nhận khi vào game.'],
   txHistory: ['Transactions', 'Giao dịch'],
-  txHistoryNote: ['Browse your Item Market listings/history, Jewel Bank operations, VietQR bank top-ups, and Gift Codes.', 'Xem tin treo/lịch sử Chợ Vật Phẩm, giao dịch Ngân hàng Ngọc, lệnh nạp VietQR và Gift Code.'],
-  coinRealmLabel: ['Coin realm', 'Máy chủ Coin'],
-  coinRealmS9Unavailable: ['Season 9 coin ledger is not linked to this portal yet; Season 6.3 balances remain unchanged.', 'Lịch sử coin Season 9 chưa được liên kết trên cổng này; số dư Season 6.3 vẫn giữ nguyên.'],
-  coinRealmUnavailable: ['{0} coin ledger is not linked to this portal yet; Season 6.3 balances remain unchanged.', 'Lịch sử coin {0} chưa được liên kết trên cổng này; số dư Season 6.3 vẫn giữ nguyên.'],
+  txHistoryNote: ['Browse your active Item Market listings, Coin market ledger, Jewel Bank balances, and Master reset history.', 'Xem vật phẩm đang treo trên Chợ, giao dịch chợ bằng Coin, số dư Ngân hàng Ngọc và lịch sử tẩy điểm Master.'],
 } as const;
 
 export type AccountTextKey = keyof typeof accountPageTexts;

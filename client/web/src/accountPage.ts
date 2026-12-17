@@ -14,7 +14,7 @@ import { appendStoredItemHistory } from './accountStoredItemHistory.js';
 import { AccountMobileNavigation } from './accountMobileNavigation.js';
 import { AccountTrackerPrivacy } from './accountTrackerPrivacy.js';
 import { mountEscrowContractsSection, type EscrowAccountHandle } from './escrowAccount.js';
-import { AccountTransactionHistory, type GiftCodeHistoryRecord, type JewelBankOperationView, type MarketHistoryEntry, type TopUpHistoryRecord } from './accountHistory.js';
+import { AccountTransactionHistory } from './accountHistory.js';
 
 interface Credentials { loginName: string; password: string }
 interface StoredItem {
@@ -31,7 +31,6 @@ interface StoredItems {
 }
 interface AccountSnapshot {
   loginName: string;
-  season?: string;
   accountOnline: boolean;
   balances: { wCoinC: number; wCoinP: number; goblinPoints: number };
   vipLevel: number;
@@ -41,10 +40,6 @@ interface AccountSnapshot {
   storedItems?: { inventory: StoredItems; vault: StoredItems };
   characters: readonly { name: string; className: string; classNameVi?: string; level: number; resets: number; map: number | null; online?: boolean | null }[];
   history: readonly { id: string; coinType: string; amount: number; reason: string | null; purchase?: { nameEn: string; nameVi: string; giftRecipient: string | null } | null; balanceChange?: { action: string; otherCharacter: string | null } | null; vipPurchase?: { nameEn: string; nameVi: string; days: number } | null; vipDaily?: { nameEn: string; nameVi: string } | null; vipRemoved?: boolean; giftBox?: { titleEn: string; titleVi: string } | null; createdAt: string; pending: boolean }[];
-  marketHistory?: readonly MarketHistoryEntry[];
-  jewelBankHistory?: readonly JewelBankOperationView[];
-  topUpHistory?: readonly TopUpHistoryRecord[];
-  giftCodeHistory?: readonly GiftCodeHistoryRecord[];
   page: number;
   hasMore: boolean;
 }
@@ -56,34 +51,6 @@ let credentials: Credentials | null = null;
 installSessionTransport();
 let snapshot: AccountSnapshot | null = null;
 let active = 'overview';
-type CoinRealm = 's6' | 's9' | 'classic';
-type NonDefaultCoinRealm = 's9' | 'classic';
-let coinRealm: CoinRealm = ((): CoinRealm => {
-  try {
-    const q = new URLSearchParams(location.search).get('season')?.toLowerCase();
-    if (q === 's9' || q === 'classic') return q;
-  } catch { /* ignore */ }
-  return 's6';
-})();
-interface RealmCoinState {
-  snapshot: AccountSnapshot | null;
-  unavailable: boolean;
-  loading: boolean;
-}
-const coinRealmState = new Map<NonDefaultCoinRealm, RealmCoinState>();
-function realmState(realm: NonDefaultCoinRealm): RealmCoinState {
-  let entry = coinRealmState.get(realm);
-  if (!entry) {
-    entry = { snapshot: null, unavailable: false, loading: false };
-    coinRealmState.set(realm, entry);
-  }
-  return entry;
-}
-const COIN_REALMS = [
-  ['s6', 'Season 6.3'],
-  ['s9', 'Season 9'],
-  ['classic', 'Classic 0.97d'],
-] as const;
 let generation = 0;
 let loading = false;
 let authEpoch = 0;
@@ -100,19 +67,8 @@ let escrow: EscrowAccountHandle | null = null;
 const txHistory = new AccountTransactionHistory({
   language: () => language,
   loginName: () => snapshot?.loginName ?? '',
-  season: () => coinRealm,
   request,
-  overviewExtra: () => {
-    const realmSnap = coinRealm === 's6' ? null : realmState(coinRealm).snapshot;
-    const activeSnap = realmSnap ?? snapshot;
-    return {
-      coinHistory: Array.isArray(activeSnap?.history) ? activeSnap.history : [],
-      marketHistory: Array.isArray(activeSnap?.marketHistory) ? activeSnap.marketHistory : [],
-      jewelBankHistory: Array.isArray(activeSnap?.jewelBankHistory) ? activeSnap.jewelBankHistory : [],
-      topUpHistory: Array.isArray(activeSnap?.topUpHistory) ? activeSnap.topUpHistory : [],
-      giftCodeHistory: Array.isArray(activeSnap?.giftCodeHistory) ? activeSnap.giftCodeHistory : [],
-    };
-  },
+  accountHistory: () => (Array.isArray(snapshot?.history) ? snapshot.history : []),
 });
 
 function element<T extends HTMLElement>(id: string): T {
@@ -212,9 +168,9 @@ function sydney(value: string): string {
   }).format(date);
 }
 
-function balances(source: AccountSnapshot | null = snapshot): HTMLElement {
+function balances(): HTMLElement {
   const result = node('dl'); result.className = 'account-balances';
-  for (const [label, value] of [['WCoin (C)', source?.balances.wCoinC], ['WCoin (P)', source?.balances.wCoinP], ['Goblin Points', source?.balances.goblinPoints]] as const) {
+  for (const [label, value] of [['WCoin (C)', snapshot?.balances.wCoinC], ['WCoin (P)', snapshot?.balances.wCoinP], ['Goblin Points', snapshot?.balances.goblinPoints]] as const) {
     const coin = node('div'); coin.append(node('dt', label), node('dd', String(value ?? 0))); result.append(coin);
   }
   return result;
@@ -339,84 +295,17 @@ function showStoredItem(dialog: HTMLDialogElement, location: AccountTextKey, nam
   dialog.showModal();
 }
 
-async function loadRealmCoins(realm: NonDefaultCoinRealm, page = 0): Promise<void> {
-  if (!credentials) return;
-  const entry = realmState(realm);
-  entry.loading = true;
-  entry.unavailable = false;
-  renderCoins();
-  try {
-    const data = await request<AccountSnapshot>(`/portal/account/overview?season=${encodeURIComponent(realm)}`, { page, season: realm });
-    if (data.season === realm) {
-      entry.snapshot = data;
-      entry.unavailable = false;
-    } else {
-      entry.snapshot = null;
-      entry.unavailable = true;
-    }
-  } catch {
-    entry.snapshot = null;
-    entry.unavailable = true;
-  } finally {
-    entry.loading = false;
-    renderCoins();
-  }
-}
-
 function renderCoins(): void {
   if (!snapshot) return;
   const root = element('account-coins');
-  const realmBar = node('div');
-  realmBar.id = 'accountCoinRealms';
-  realmBar.className = 'account-coin-realms';
-  realmBar.setAttribute('role', 'group');
-  realmBar.setAttribute('aria-label', t('coinRealmLabel'));
-  realmBar.append(node('span', `${t('coinRealmLabel')}:`));
-  const activeEntry = coinRealm === 's6' ? null : realmState(coinRealm);
-  const busyNow = loading || Boolean(activeEntry?.loading);
-  for (const realm of COIN_REALMS) {
-    const btn = node('button', realm[1]);
-    btn.type = 'button';
-    btn.dataset.coinRealm = realm[0];
-    btn.setAttribute('aria-pressed', String(coinRealm === realm[0]));
-    btn.disabled = busyNow;
-    btn.addEventListener('click', () => {
-      if (coinRealm === realm[0]) return;
-      coinRealm = realm[0];
-      txHistory.reset();
-      if (coinRealm !== 's6' && !realmState(coinRealm).snapshot) void loadRealmCoins(coinRealm, 0);
-      else renderCoins();
-    });
-    realmBar.append(btn);
-  }
-
-  const activeCoinSnap = activeEntry?.snapshot ?? snapshot;
-  root.replaceChildren(node('h2', t('coins')), realmBar);
-  if (coinRealm !== 's6' && activeEntry?.unavailable) {
-    const label = COIN_REALMS.find(([id]) => id === coinRealm)?.[1] ?? coinRealm;
-    const noteKey = coinRealm === 'classic' ? 'coinRealmUnavailable' : 'coinRealmS9Unavailable';
-    const note = node('p', t(noteKey).replace('{0}', label));
-    note.className = 'account-history-status';
-    note.setAttribute('role', 'status');
-    root.append(note);
-  }
-  const topupLink = link('topup', 'topupHint', '/topup.html');
-  root.append(balances(activeCoinSnap), topupLink, node('h3', t('history')), node('p', t('historyNote')));
-  root.append(activeCoinSnap.history.length ? table([t('date'), t('coins'), t('amount'), t('reason'), t('status')], activeCoinSnap.history.map(g =>
+  root.replaceChildren(node('h2', t('coins')), balances(), link('topup', 'topupHint', '/topup.html'), node('h3', t('history')), node('p', t('historyNote')));
+  root.append(snapshot.history.length ? table([t('date'), t('coins'), t('amount'), t('reason'), t('status')], snapshot.history.map(g =>
     [sydney(g.createdAt), g.coinType, String(g.amount), historyReason(g), t(g.pending ? 'pending' : 'applied')])) : node('p', t('noHistory')));
   const actions = node('div'); actions.className = 'account-actions';
-  const previous = button('previous', 'previousHint', () => {
-    const targetPage = Math.max(0, (activeCoinSnap.page ?? 0) - 1);
-    if (coinRealm !== 's6' && activeEntry?.snapshot) void loadRealmCoins(coinRealm, targetPage);
-    else void refresh(targetPage);
-  });
-  const next = button('next', 'nextHint', () => {
-    const targetPage = (activeCoinSnap.page ?? 0) + 1;
-    if (coinRealm !== 's6' && activeEntry?.snapshot) void loadRealmCoins(coinRealm, targetPage);
-    else void refresh(targetPage);
-  });
-  previous.disabled = busyNow || activeCoinSnap.page === 0; next.disabled = busyNow || !activeCoinSnap.hasMore;
-  actions.append(previous, node('span', String(activeCoinSnap.page + 1)), next); root.append(actions, node('h3', t('milestones')), integrations.milestones);
+  const previous = button('previous', 'previousHint', () => { void refresh((snapshot?.page ?? 0) - 1); });
+  const next = button('next', 'nextHint', () => { void refresh((snapshot?.page ?? 0) + 1); });
+  previous.disabled = loading || snapshot.page === 0; next.disabled = loading || !snapshot.hasMore;
+  actions.append(previous, node('span', String(snapshot.page + 1)), next); root.append(actions, node('h3', t('milestones')), integrations.milestones);
 }
 
 function historyReason(entry: AccountSnapshot['history'][number]): string {
@@ -523,10 +412,6 @@ async function openSection(id: string): Promise<void> {
     if (id === 'rewards') await giftBox.open();
     if (id === 'escrow') await escrow?.refresh();
     if (id === 'history') await txHistory.open();
-    if (id === 'coins' && coinRealm !== 's6') {
-      const entry = realmState(coinRealm);
-      if (!entry.snapshot && !entry.unavailable) void loadRealmCoins(coinRealm, 0);
-    }
   }
   const section = accountSections().find(s => s.id === id);
   if (credentials && snapshot && section?.open) {
@@ -599,7 +484,6 @@ function mount(): void {
     loginName: '',
     password: 'session',
     request,
-    season: () => coinRealm,
   });
   panel('history', 'txHistory', 'txHistoryNote').append(txHistory.root);
   onAccountSectionsChanged(() => { renderNavigation(); });
@@ -656,7 +540,6 @@ function logOut(): void {
   giftBox.reset();
   escrow?.reset();
   txHistory.reset();
-  coinRealmState.clear();
   credentials = null; snapshot = null; renderStoredItems(); trackerPrivacy.reset(); generation++; element<HTMLFormElement>('accountSignIn').reset();
   // Reload clears credentials retained by the existing gift/reset/safety modules as well.
 }
@@ -670,15 +553,15 @@ function passwordChanged(): void {
 
 mount();
 window.addEventListener('hnmo-account-ready', () => { void restoreSession().catch(() => showMessage('serverError')); });
-window.addEventListener('hnmo-session-expired', () => { escrow?.reset(); txHistory.reset(); coinRealmState.clear(); credentials = null; snapshot = null; renderStoredItems(); trackerPrivacy.reset(); generation++; element('accountDashboard').hidden = true; element('accountPanels').hidden = true; element('accountLoginPanel').hidden = false; showMessage('loginError'); });
+window.addEventListener('hnmo-session-expired', () => { escrow?.reset(); txHistory.reset(); credentials = null; snapshot = null; renderStoredItems(); trackerPrivacy.reset(); generation++; element('accountDashboard').hidden = true; element('accountPanels').hidden = true; element('accountLoginPanel').hidden = false; showMessage('loginError'); });
 window.addEventListener('hnmo-website-session-changed', () => {
-  authEpoch++; generation++; snapshot = null; coinRealmState.clear(); credentials = null; escrow?.reset(); txHistory.reset(); renderStoredItems(); trackerPrivacy.reset();
+  authEpoch++; generation++; snapshot = null; credentials = null; escrow?.reset(); txHistory.reset(); renderStoredItems(); trackerPrivacy.reset();
   element('accountDashboard').hidden = true; element('accountPanels').hidden = true;
   location.reload();
 });
 window.addEventListener('pageshow', event => {
   if (!event.persisted) return;
-  authEpoch++; generation++; snapshot = null; coinRealmState.clear(); credentials = null; escrow?.reset(); txHistory.reset(); renderStoredItems(); trackerPrivacy.reset(); loadedLegacy.clear();
+  authEpoch++; generation++; snapshot = null; credentials = null; escrow?.reset(); txHistory.reset(); renderStoredItems(); trackerPrivacy.reset(); loadedLegacy.clear();
   element('accountDashboard').hidden = true; element('accountPanels').hidden = true; element('accountLoginPanel').hidden = false;
   void restoreSession().catch(() => showMessage('serverError'));
 });

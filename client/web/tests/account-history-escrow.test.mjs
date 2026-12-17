@@ -65,9 +65,11 @@ function setupEnv() {
   const prevDoc = globalThis.document;
   const prevStorage = globalThis.localStorage;
   const storage = new Map();
+  let storageReads = 0;
+  let storageWrites = 0;
   globalThis.localStorage = {
-    getItem: (k) => (storage.has(k) ? storage.get(k) : null),
-    setItem: (k, v) => { storage.set(k, String(v)); },
+    getItem: (k) => { storageReads++; return storage.has(k) ? storage.get(k) : null; },
+    setItem: (k, v) => { storageWrites++; storage.set(k, String(v)); },
     removeItem: (k) => { storage.delete(k); },
   };
   globalThis.document = {
@@ -75,6 +77,8 @@ function setupEnv() {
   };
   return {
     storage,
+    getStorageReads: () => storageReads,
+    getStorageWrites: () => storageWrites,
     restore() {
       globalThis.document = prevDoc;
       globalThis.localStorage = prevStorage;
@@ -82,7 +86,7 @@ function setupEnv() {
   };
 }
 
-test('ESC-04: escrowAccount renders contracts, owedDeliveries, frozen badge, and cancels via request helper without dark hex leaks', async () => {
+test('ESC-04: escrowAccount renders contracts, owedDeliveries, frozen badge, and cancels via request helper without ?season= or dark hex leaks', async () => {
   const env = setupEnv();
   try {
     const calls = [];
@@ -91,10 +95,9 @@ test('ESC-04: escrowAccount renders contracts, owedDeliveries, frozen badge, and
     const handle = mountEscrowContractsSection(host, {
       loginName: '',
       password: 'session',
-      season: () => 's9',
       request: async (reqPath, body) => {
         calls.push({ reqPath, body });
-        if (reqPath.startsWith('/portal/escrow/cancel')) {
+        if (reqPath === '/portal/escrow/cancel') {
           return { result: 'Ok', messageEn: 'Cancelled contract.', messageVi: 'Đã hủy hợp đồng.' };
         }
         return {
@@ -113,7 +116,7 @@ test('ESC-04: escrowAccount renders contracts, owedDeliveries, frozen badge, and
     });
 
     await handle.refresh();
-    assert.equal(calls[0].reqPath, '/portal/escrow/account?season=s9');
+    assert.equal(calls[0].reqPath, '/portal/escrow/account');
     const txt = host.collectText();
     assert.match(txt, /ESC-1/);
     assert.match(txt, /ESC-2/);
@@ -124,31 +127,33 @@ test('ESC-04: escrowAccount renders contracts, owedDeliveries, frozen badge, and
     assert.equal(cancelBtns.length, 1, 'only open non-frozen seller contract gets Cancel button');
     await cancelBtns[0].clickAsync();
     await new Promise((r) => setTimeout(r, 15));
-    assert.ok(calls.some((c) => c.reqPath.startsWith('/portal/escrow/cancel') && c.body.contractId === 'ESC-1'));
+    assert.ok(calls.some((c) => c.reqPath === '/portal/escrow/cancel' && c.body.contractId === 'ESC-1'));
     handle.destroy();
 
     const src = fs.readFileSync(path.join(webRoot, 'src/escrowAccount.ts'), 'utf8');
     assert.doesNotMatch(src, /#12151f|#f1cf7a|#172236/i);
+    assert.doesNotMatch(src, /\?season=/);
   } finally {
     env.restore();
   }
 });
 
-test('Transaction History renders ItemMarket Zen/Coins, JewelBank AssetOperation, VietQR TopUps, and GiftCodes cleanly', async () => {
+test('Transaction History renders only server-backed Market & Jewel Bank tabs, dynamic host timezone headers, and never touches localStorage', async () => {
   const env = setupEnv();
   try {
-    env.storage.set('hnmo.topup.tickets', JSON.stringify(['abcdef0123456789abcdef0123456789']));
-    env.storage.set('hnmo.giftcode.recent.TESTACC', JSON.stringify([
-      { code: 'WELCOME2026', character: 'DarkWiz', reward: { coins: 100, coinType: 'WCoinC', zen: 50000 }, redeemedAt: Date.UTC(2026, 11, 16, 10, 0) },
-    ]));
+    const { setHostTimeZone } = await import('../public/js/hostTimeZone.js');
+    const historyMod = await import('../public/js/accountHistory.js');
+    assert.equal(historyMod.readLocalGiftCodeRecords, undefined);
+    assert.equal(historyMod.rememberLocalGiftCodeRecord, undefined);
 
-    const { AccountTransactionHistory } = await import('../public/js/accountHistory.js');
-    const fetchedUrls = [];
+    setHostTimeZone('Asia/Ho_Chi_Minh');
+    const { AccountTransactionHistory } = historyMod;
+    const calls = [];
     const widget = new AccountTransactionHistory({
       language: () => 'en',
       loginName: () => 'TestAcc',
-      request: async (reqPath) => {
-        fetchedUrls.push(reqPath);
+      request: async (reqPath, body) => {
+        calls.push({ reqPath, body });
         if (reqPath === '/portal/market/account') {
           return {
             v: 1,
@@ -157,9 +162,11 @@ test('Transaction History renders ItemMarket Zen/Coins, JewelBank AssetOperation
               pendingZen: 1200000,
               deliveries: [{ id: 'd1', nameEn: 'Jewel of Bless' }],
               listings: [{ id: 'L1', isMine: true, currency: 'Zen', price: 900000, expiresAt: Date.UTC(2026, 11, 17), item: { nameEn: 'Dragon Helm', level: 11 } }],
-              history: [{ timestampUtc: '2026-12-16T05:00:00Z', action: 'Buy', currency: 'Zen', amount: 450000, itemNameEn: 'Soul Wing', level: 9 }],
             },
           };
+        }
+        if (reqPath === '/portal/market/cancel') {
+          return { v: 1 };
         }
         if (reqPath === '/portal/jewel-bank/account') {
           return {
@@ -168,188 +175,61 @@ test('Transaction History renders ItemMarket Zen/Coins, JewelBank AssetOperation
               enabled: true,
               jewels: [{ key: 'bless', nameEn: 'Jewel of Bless', balance: 15, boundBalance: 2 }],
               pending: [{ id: 'p1', key: 'soul', quantity: 3 }],
-              operations: [{ createdAt: '2026-12-16T04:00:00Z', kind: 'jewel-deposit', jewelNameEn: 'Jewel of Bless', quantity: 5, zenFee: 1000 }],
             },
           };
         }
-        if (reqPath === '/portal/gift-codes/characters') {
-          return { loginName: 'TestAcc', characters: [{ name: 'DarkWiz' }], history: [{ code: 'G8SERVER', character: 'DarkWiz', rewardText: '50 WCoinC', redeemedAt: '2026-12-16T03:00:00Z' }] };
-        }
         throw new Error(`Unexpected portal route: ${reqPath}`);
       },
-      overviewExtra: () => ({
-        coinHistory: [{ id: 'c1', coinType: 'WCoinC', amount: -200, createdAt: '2026-12-16T02:00:00Z', pending: false, balanceChange: { action: 'ClearMaster', otherCharacter: null } }],
-        topUpHistory: [{ code: 'HNMO123', amount: 100000, coins: 1000, bank: 'VCB', status: 'credited', created: '2026-12-16T01:00:00Z' }],
-      }),
-      fetchFn: async (url) => {
-        fetchedUrls.push(String(url));
-        return new Response(JSON.stringify({
-          topUps: [{ code: 'DEV456', account: 'testacc', amount: 50000, coins: 500, bank: 'MB', status: 'pending', created: '2026-12-16T06:00:00Z' }],
-        }), { status: 200 });
-      },
+      accountHistory: () => [
+        { id: 'm1', coinType: 'WCoinC', amount: -300, createdAt: '2026-12-16T05:00:00Z', pending: false, balanceChange: { action: 'MarketPurchase', otherCharacter: null } },
+        { id: 'c1', coinType: 'WCoinC', amount: -200, createdAt: '2026-12-16T02:00:00Z', pending: false, balanceChange: { action: 'ClearMaster', otherCharacter: null } },
+      ],
     });
 
     await widget.open('market');
+    const tabButtons = widget.root.findAll((n) => n.tagName === 'BUTTON' && typeof n.dataset.historyTab === 'string');
+    assert.deepEqual(tabButtons.map((b) => b.dataset.historyTab), ['market', 'jewels']);
+
     const marketTxt = widget.root.collectText();
     assert.match(marketTxt, /Dragon Helm \+11/);
-    assert.match(marketTxt, /Soul Wing \+9/);
     assert.match(marketTxt, /1,200,000/);
+    assert.match(marketTxt, /Coin purchase/);
+    const marketHeaders = widget.root.findAll((n) => n.tagName === 'TH').map((n) => n.textContent);
+    assert.ok(marketHeaders.includes('Date (Asia/Ho_Chi_Minh)'), `expected host timezone header, got ${JSON.stringify(marketHeaders)}`);
+    assert.ok(!marketHeaders.includes('Date (Sydney)'));
 
-    await widget.open('jewels');
-    const jewelsTxt = widget.root.collectText();
-    assert.match(jewelsTxt, /Jewel of Bless/);
-    assert.match(jewelsTxt, /Deposit jewels/);
-    assert.match(jewelsTxt, /Clear master skill points/);
-
-    await widget.open('topups');
-    const topUpTxt = widget.root.collectText();
-    assert.match(topUpTxt, /HNMO123/);
-    assert.match(topUpTxt, /DEV456/);
-    assert.match(topUpTxt, /Credited/);
-
-    await widget.open('giftcodes');
-    const giftTxt = widget.root.collectText();
-    assert.match(giftTxt, /G8SERVER/);
-    assert.match(giftTxt, /WELCOME2026/);
-
-    // Verify all fetched endpoints already exist on Portal.cs / Program.cs (no unmapped 404 routes)
-    for (const u of fetchedUrls) {
-      assert.ok(['/portal/market/account', '/portal/jewel-bank/account', '/portal/gift-codes/characters'].includes(u) || u.startsWith('/topup/status?'));
-    }
-  } finally {
-    env.restore();
-  }
-});
-
-test('Transaction History forwards ?season= (including s9 and classic) on portal routes and deduplicates giftCodes across sources', async () => {
-  const env = setupEnv();
-  try {
-    env.storage.set('hnmo.giftcode.recent.TESTACC', JSON.stringify([
-      { code: 'WELCOME2026', character: 'DarkWiz', reward: { coins: 100, coinType: 'WCoinC', zen: 50000 }, redeemedAt: Date.UTC(2026, 11, 16, 10, 0) },
-      { code: 'LOCALONLY', character: 'ElfHeal', reward: { coins: 50, coinType: 'WCoinP', zen: 0 }, redeemedAt: Date.UTC(2026, 11, 16, 11, 0) },
-    ]));
-
-    const { AccountTransactionHistory } = await import('../public/js/accountHistory.js');
-    const calls = [];
-    let currentSeason = 's9';
-    const widget = new AccountTransactionHistory({
-      language: () => 'en',
-      loginName: () => 'TestAcc',
-      season: () => currentSeason,
-      request: async (reqPath, body) => {
-        calls.push({ reqPath, body });
-        if (reqPath.startsWith('/portal/market/account')) {
-          return {
-            v: 1,
-            state: {
-              enabled: true,
-              pendingZen: 0,
-              deliveries: [],
-              listings: [{ id: 'L99', isMine: true, currency: 'Zen', price: 123456, expiresAt: Date.UTC(2026, 11, 20), item: { nameEn: 'Season9 Sword', level: 13 } }],
-              history: [],
-            },
-          };
-        }
-        if (reqPath.startsWith('/portal/market/cancel')) {
-          return { v: 1 };
-        }
-        if (reqPath.startsWith('/portal/jewel-bank/account')) {
-          return { v: 1, state: { enabled: true, jewels: [], pending: [], operations: [] } };
-        }
-        if (reqPath.startsWith('/portal/gift-codes/characters')) {
-          return {
-            loginName: 'TestAcc',
-            characters: [{ name: 'DarkWiz' }],
-            history: [
-              { code: 'welcome2026', character: 'darkwiz', rewardText: '100 WCoinC', redeemedAt: '2026-12-16T10:00:00Z' },
-              { code: 'G8EXTRA', character: 'DarkWiz', rewardText: '200 WCoinC', redeemedAt: '2026-12-16T09:00:00Z' },
-            ],
-          };
-        }
-        throw new Error(`Unexpected portal route: ${reqPath}`);
-      },
-      overviewExtra: () => ({
-        giftCodeHistory: [
-          { code: 'WELCOME2026', character: 'DarkWiz', rewardText: '100 WCoinC', redeemedAt: '2026-12-16T10:00:00Z' },
-        ],
-      }),
-    });
-
-    await widget.open('market');
     const cancelBtn = widget.root.findAll((n) => n.tagName === 'BUTTON' && n.textContent === 'Cancel').pop();
     assert.ok(cancelBtn, 'expected Cancel button for active listing');
     await cancelBtn.clickAsync();
+
+    setHostTimeZone('America/New_York');
     await widget.open('jewels');
-    await widget.open('giftcodes');
+    const jewelsTxt = widget.root.collectText();
+    assert.match(jewelsTxt, /Jewel of Bless/);
+    assert.match(jewelsTxt, /soul ×3/);
+    assert.match(jewelsTxt, /Clear master skill points/);
+    const jewelHeaders = widget.root.findAll((n) => n.tagName === 'TH').map((n) => n.textContent);
+    assert.ok(jewelHeaders.includes('Date (America/New_York)'), `expected updated host timezone header, got ${JSON.stringify(jewelHeaders)}`);
 
-    assert.ok(calls.some((c) => c.reqPath === '/portal/market/account?season=s9'));
-    assert.ok(calls.some((c) => c.reqPath === '/portal/market/cancel?season=s9' && c.body?.listingId === 'L99'));
-    assert.ok(calls.some((c) => c.reqPath === '/portal/jewel-bank/account?season=s9'));
-    assert.ok(calls.some((c) => c.reqPath === '/portal/gift-codes/characters?season=s9'));
-
-    const giftRows = widget.root.findAll((n) => n.tagName === 'TR');
-    // 1 header row + 3 deduplicated claims (WELCOME2026 once, G8EXTRA, LOCALONLY)
-    assert.equal(giftRows.length, 4);
-    const giftText = widget.root.collectText();
-    assert.equal((giftText.match(/WELCOME2026/gi) ?? []).length, 1);
-    assert.match(giftText, /G8EXTRA/);
-    assert.match(giftText, /LOCALONLY/);
-
-    currentSeason = 'classic';
-    widget.reset();
-    await widget.open('market');
-    assert.ok(calls.some((c) => c.reqPath === '/portal/market/account?season=classic'));
-
-    currentSeason = 's6';
-    widget.reset();
-    await widget.open('jewels');
-    assert.ok(calls.some((c) => c.reqPath === '/portal/jewel-bank/account'));
+    assert.deepEqual(calls.map((c) => c.reqPath), ['/portal/market/account', '/portal/market/cancel', '/portal/market/account', '/portal/jewel-bank/account']);
+    assert.equal(env.getStorageReads(), 0);
+    assert.equal(env.getStorageWrites(), 0);
   } finally {
     env.restore();
   }
 });
 
-test('Transaction History falls back safely when optional overview arrays are omitted or non-arrays, and renders enriched arrays when present', async () => {
-  const env = setupEnv();
-  try {
-    const { AccountTransactionHistory } = await import('../public/js/accountHistory.js');
+test('Static hygiene: realm switch is hidden, unbacked history fields removed, and account.html untouched', () => {
+  const historySrc = fs.readFileSync(path.join(webRoot, 'src/accountHistory.ts'), 'utf8');
+  const pageSrc = fs.readFileSync(path.join(webRoot, 'src/accountPage.ts'), 'utf8');
+  const textsSrc = fs.readFileSync(path.join(webRoot, 'src/accountPageTexts.ts'), 'utf8');
+  const htmlSrc = fs.readFileSync(path.join(webRoot, 'public/account.html'), 'utf8');
 
-    const preBots = new AccountTransactionHistory({
-      language: () => 'en',
-      loginName: () => 'FallbackAcc',
-      request: async () => ({ v: 1, state: { enabled: true } }),
-      overviewExtra: () => ({
-        marketHistory: null,
-        jewelBankHistory: 'bad',
-        giftCodeHistory: undefined,
-        topUpHistory: null,
-        coinHistory: null,
-      }),
-    });
-    await preBots.open('market');
-    assert.match(preBots.root.collectText(), /No market history recorded yet/);
-    await preBots.open('jewels');
-    assert.match(preBots.root.collectText(), /No Jewel Bank operations recorded yet/);
-    await preBots.open('giftcodes');
-    assert.match(preBots.root.collectText(), /No Gift Code redemptions recorded yet/);
-
-    const enriched = new AccountTransactionHistory({
-      language: () => 'en',
-      loginName: () => 'EnrichedAcc',
-      request: async () => ({ v: 1, state: { enabled: true } }),
-      overviewExtra: () => ({
-        marketHistory: [{ timestampUtc: '2026-12-16T08:00:00Z', action: 'Sell', currency: 'WCoinC', amount: 350, itemNameEn: 'Bone Blade', level: 13 }],
-        jewelBankHistory: [{ createdAt: '2026-12-16T07:00:00Z', kind: 'jewel-withdraw', jewelNameEn: 'Jewel of Soul', quantity: 10 }],
-        giftCodeHistory: [{ code: 'GIFT888', character: 'DarkLord', rewardText: '150 WCoinC', redeemedAt: '2026-12-16T06:00:00Z' }],
-      }),
-    });
-    await enriched.open('market');
-    assert.match(enriched.root.collectText(), /Bone Blade \+13/);
-    await enriched.open('jewels');
-    assert.match(enriched.root.collectText(), /Jewel of Soul ×10/);
-    await enriched.open('giftcodes');
-    assert.match(enriched.root.collectText(), /GIFT888/);
-  } finally {
-    env.restore();
-  }
+  assert.doesNotMatch(historySrc, /Date \(Sydney\)|Thời gian \(Sydney\)/);
+  assert.doesNotMatch(historySrc, /localStorage|hnmo\.giftcode\.recent|hnmo\.topup\.tickets/);
+  assert.doesNotMatch(historySrc, /topups|giftcodes|marketHistory|jewelBankHistory|topUpHistory|giftCodeHistory|coinHistory/);
+  assert.doesNotMatch(pageSrc, /accountCoinRealms|COIN_REALMS|loadRealmCoins|coinRealm|marketHistory|jewelBankHistory|topUpHistory|giftCodeHistory|coinHistory|\?season=/);
+  assert.doesNotMatch(textsSrc, /coinRealmLabel|coinRealmS9Unavailable|coinRealmUnavailable|VietQR|Gift Code/);
+  assert.doesNotMatch(htmlSrc, /hnmo\.giftcode\.recent/);
+  assert.equal(fs.existsSync(path.join(webRoot, 'tests/e2e/account-coin-classic.spec.ts')), false);
 });
