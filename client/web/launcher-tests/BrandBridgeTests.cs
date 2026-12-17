@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -147,6 +148,92 @@ public sealed class BrandBridgeTests
             Assert.That(stillGood.Brand.Name, Is.EqualTo("Wizard Updated MU"));
             Assert.That(stillGood.Brand.ShortDescription, Is.EqualTo("Configured from setup wizard."));
             Assert.That(stillGood.Brand.AccentColor, Is.EqualTo("#3388ff"));
+        }
+        finally
+        {
+            if (Directory.Exists(webRoot))
+            {
+                Directory.Delete(webRoot, recursive: true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task HostAccountEndpoint_RejectsInvalidWizardBrandAndSurfacesValidationErrorAsync()
+    {
+        var webRoot = Path.Combine(Path.GetTempPath(), "hnmo-bridge-ha-brand-" + Guid.NewGuid().ToString("N"));
+        var saveDir = Path.Combine(webRoot, "save");
+        Directory.CreateDirectory(saveDir);
+        try
+        {
+            var settingsPath = Path.Combine(saveDir, "hnmo-settings.json");
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                Brand = new HostBrandSettings { Name = "Initial MU", AccentColor = "#2aa876" },
+            });
+
+            var adminPostCalls = 0;
+            var adminBuilder = WebApplication.CreateBuilder();
+            adminBuilder.Logging.ClearProviders();
+            adminBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+            await using var admin = adminBuilder.Build();
+            admin.MapPost("/api/host-setup/first-account", () =>
+            {
+                Interlocked.Increment(ref adminPostCalls);
+                return Results.Json(new { created = true });
+            });
+            await admin.StartAsync();
+            var adminUrl = admin.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+
+            var bridgeBuilder = WebApplication.CreateBuilder();
+            bridgeBuilder.Logging.ClearProviders();
+            bridgeBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+            bridgeBuilder.Services.AddHttpClient();
+            await using var bridge = bridgeBuilder.Build();
+            using var http = bridge.Services.GetRequiredService<IHttpClientFactory>().CreateClient();
+            var options = new LauncherOptions
+            {
+                HostSetupToken = Secret,
+                SavePath = saveDir,
+                SettingsFilePath = settingsPath,
+                AdminUrl = adminUrl,
+            };
+            HostAccountEndpoints.Map(bridge, options, http, Path.Combine(webRoot, "website.key"), saveDir);
+            await bridge.StartAsync();
+            var bridgeUrl = bridge.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+
+            using var client = new HttpClient { BaseAddress = new Uri(bridgeUrl) };
+            client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, Secret);
+
+            using var badResp = await client.PostAsJsonAsync("/api/control/host-account", new
+            {
+                name = "hostadmin",
+                brandName = "<script>evil</script>",
+                brandAccent = "gold",
+                language = "en",
+            });
+            Assert.That(badResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            using var badJson = JsonDocument.Parse(await badResp.Content.ReadAsStringAsync());
+            Assert.That(badJson.RootElement.GetProperty("status").GetString(), Is.EqualTo("InvalidBrand"));
+            Assert.That(badJson.RootElement.GetProperty("message").GetString(), Is.Not.Empty);
+            Assert.That(badJson.RootElement.GetProperty("errors").GetArrayLength(), Is.GreaterThanOrEqualTo(2));
+            Assert.That(adminPostCalls, Is.Zero, "Invalid brand must fail before creating the first host account.");
+            Assert.That(HostSettingsStore.TryLoad(settingsPath)!.Brand.Name, Is.EqualTo("Initial MU"));
+
+            using var okResp = await client.PostAsJsonAsync("/api/control/host-account", new
+            {
+                name = "hostadmin",
+                brandName = "Wizard Host MU",
+                brandDescription = "Clean wizard description.",
+                brandAccent = "#1188ff",
+                language = "en",
+            });
+            Assert.That(okResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(adminPostCalls, Is.EqualTo(1));
+            var saved = HostSettingsStore.TryLoad(settingsPath)!;
+            Assert.That(saved.Brand.Name, Is.EqualTo("Wizard Host MU"));
+            Assert.That(saved.Brand.ShortDescription, Is.EqualTo("Clean wizard description."));
+            Assert.That(saved.Brand.AccentColor, Is.EqualTo("#1188ff"));
         }
         finally
         {

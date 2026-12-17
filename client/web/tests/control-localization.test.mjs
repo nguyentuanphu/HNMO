@@ -5,15 +5,19 @@ import { runInNewContext } from 'node:vm';
 
 const control = readFileSync(new URL('../public/control.html', import.meta.url), 'utf8');
 const script = control.match(/<script>([\s\S]*?)<\/script>/)[1];
+const headerScript = script.slice(0, script.indexOf('    let lang ='));
 const { i18n, consoleCopy, dynamicCopy, locales } = runInNewContext(
-  script.slice(0, script.indexOf('    let lang =')) + '\n({ i18n, consoleCopy, dynamicCopy, locales })',
+  headerScript + '\n({ i18n, consoleCopy, dynamicCopy, locales })',
+);
+const controlRuntime = runInNewContext(
+  headerScript + '\n    let lang = "en";\n    ({ copy: (l, k) => { lang = l; return copy(k); } })',
 );
 
-function placeholders(copy) {
-  return [...copy.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort();
+function placeholders(copyText) {
+  return [...copyText.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort();
 }
 
-test('all control labels, actions and runtime messages have four complete translations', () => {
+test('all control labels, actions and runtime messages have four complete translations (and EN/VI only for haBrand* keys)', () => {
   const englishKeys = Object.keys(i18n.en).sort();
   const usedKeys = [...control.matchAll(/data-i18n="([^"]+)"/g)].map(match => match[1]);
   for (const locale of ['en', 'vi', 'de', 'zh']) {
@@ -37,6 +41,17 @@ test('all control labels, actions and runtime messages have four complete transl
   }
   assert.deepEqual([...locales], ['en', 'vi', 'de', 'zh']);
   for (const [key, translations] of Object.entries(dynamicCopy)) {
+    if (key.startsWith('haBrand')) {
+      assert.equal(translations.length, 2, `${key} must contain EN and VI slots only (no de/zh slots)`);
+      assert.ok(translations[0]?.trim(), `en: missing runtime key ${key}`);
+      assert.ok(translations[1]?.trim(), `vi: missing runtime key ${key}`);
+      assert.deepEqual(placeholders(translations[1]), placeholders(translations[0]), `vi: ${key}`);
+      for (const l of locales) {
+        assert.ok(controlRuntime.copy(l, key)?.trim(), `copy(${l}, ${key}) must fall back cleanly`);
+      }
+      continue;
+    }
+
     assert.equal(translations.length, locales.length, key);
     for (const [index, text] of translations.entries()) {
       assert.ok(text?.trim(), `${locales[index]}: missing runtime key ${key}`);
