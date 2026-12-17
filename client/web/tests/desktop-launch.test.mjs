@@ -73,5 +73,6 @@ test('account.html delegates desktop launch season/port resolution to accountPla
   assert.match(accountPlay, /applyDesktopDownloadLinks\(document,\s*season\)/);
   assert.match(accountPlay, /'X-HNMO-Session':\s*'1'/);
   assert.match(accountPlay, /\/portal\/desktop-ticket/);
+  assert.match(accountPlay, /new URLSearchParams\(location\.search\)\.get\('season'\)/);
   assert.doesNotMatch(html, /const season = 's6';/);
 });

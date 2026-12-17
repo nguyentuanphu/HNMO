@@ -325,7 +325,9 @@ byId('playNowButton').addEventListener('click', async () => {
     const data = await requestTicketFromSession();
     const ticket = encodeURIComponent(data.ticket ?? '');
     const account = encodeURIComponent(data.loginName || signedInAccount || fallbackCreds?.loginName || '');
-    location.href = `/index.html#ticket=${ticket}&account=${account}`;
+    const season = new URLSearchParams(location.search).get('season');
+    const seasonSuffix = season ? `&season=${encodeURIComponent(season)}` : '';
+    location.href = `/index.html#ticket=${ticket}&account=${account}${seasonSuffix}`;
   } catch (err) {
     playBtn.disabled = false;
     const key = err instanceof Error && PLAY_TEXT.en[err.message] ? err.message : 'server';
