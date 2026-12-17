@@ -60,8 +60,7 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // Only the active primary instance sends folder-wide reports (Season 6.3 when enabled, otherwise its active replacement).
-        if (!this._isPrimaryHub() || DeveloperHub.Url.Length == 0)
+        if (DeveloperHub.Url.Length == 0)
         {
             return;
         }
@@ -99,6 +98,12 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
 
     private async Task RunOnceAsync()
     {
+        // Re-evaluate primary hub dynamically on every tick so disabling S6 at runtime promotes S9 without restart (N5).
+        if (!this._isPrimaryHub() || DeveloperHub.Url.Length == 0)
+        {
+            return;
+        }
+
         try
         {
             var now = DateTime.UtcNow;

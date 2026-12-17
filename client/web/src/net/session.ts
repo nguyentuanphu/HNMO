@@ -65,6 +65,7 @@ export interface CharacterInformation extends PacketValues {
   MapId: number;
 }
 
+export const LOGIN_CONNECTION_ERROR = 7;
 export const LOGIN_NO_CHARGE_INFO = 9;
 export const LOGIN_SUBSCRIPTION_OVER = 10;
 
@@ -95,6 +96,11 @@ const LOGIN_RESULTS: Record<number, string> = {
 
 export function loginResultMessage(code: number): string {
   const vi = currentLanguage() === 'vi';
+  if (code === LOGIN_CONNECTION_ERROR) {
+    return vi
+      ? 'Máy chủ đang bận. Vui lòng thử lại sau.'
+      : 'Server is busy right now. Please try again later.';
+  }
   if (code === LOGIN_NO_CHARGE_INFO) {
     return vi
       ? 'Máy chủ này chỉ dành cho thành viên VIP.'

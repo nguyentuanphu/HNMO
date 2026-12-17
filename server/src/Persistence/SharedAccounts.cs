@@ -124,6 +124,52 @@ public interface ISharedAccountStore
 /// <param name="AppliedCount">Number of pending grants marked as applied.</param>
 public readonly record struct SharedCoinGrantApplyResult(CoinBalances Balances, CoinBalances AppliedDelta, int AppliedCount);
 
+/// <summary>Safe summary of an active shared-account database outage (never holds credentials or connection strings).</summary>
+/// <param name="OccurredAtUtc">UTC timestamp when verification first failed or last failed.</param>
+/// <param name="Detail">Concise diagnostic message safe to display on the host overview.</param>
+public sealed record SharedAccountOutage(DateTime OccurredAtUtc, string Detail);
+
+/// <summary>Tracks shared-account database availability for fail-closed logins and AdminPanel alerting.</summary>
+public static class SharedAccountHealth
+{
+    private static readonly object Sync = new();
+    private static SharedAccountOutage? _currentOutage;
+
+    /// <summary>Gets the active shared-account DB outage, if any.</summary>
+    public static SharedAccountOutage? CurrentOutage
+    {
+        get
+        {
+            lock (Sync)
+            {
+                return _currentOutage;
+            }
+        }
+    }
+
+    /// <summary>Records a shared-account DB communication/verification failure.</summary>
+    /// <param name="exception">Optional exception describing the failure.</param>
+    public static void RecordOutage(Exception? exception = null)
+    {
+        var summary = exception is null
+            ? "Shared account database verification failed."
+            : exception.GetType().Name;
+        lock (Sync)
+        {
+            _currentOutage = new SharedAccountOutage(DateTime.UtcNow, summary);
+        }
+    }
+
+    /// <summary>Clears any active shared-account DB outage after a successful shared DB verification or write.</summary>
+    public static void RecordSuccess()
+    {
+        lock (Sync)
+        {
+            _currentOutage = null;
+        }
+    }
+}
+
 /// <summary>The shared account store of this program; <c>null</c> in a Season 6.3 program, which owns the accounts.</summary>
 public static class SharedAccountStore
 {

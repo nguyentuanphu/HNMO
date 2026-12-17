@@ -88,14 +88,14 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
         {
             await PostgresBootstrap.WithDatabaseBootstrapLockAsync(
                 connString,
-                async _ =>
+                async conn =>
                 {
                     await using var installationContext = new EntityDataContext();
                     await installationContext.Database.MigrateAsync().ConfigureAwait(false);
                     await using var adminContext = new AdminAuth.AdminPanelContext();
                     await adminContext.Database.MigrateAsync().ConfigureAwait(false);
+                    await PostgresBootstrap.EnsureSharedSchemaUnlockedAsync(conn, connString).ConfigureAwait(false);
                 }).ConfigureAwait(false);
-            await PostgresBootstrap.EnsureSharedSchemaAsync(connString).ConfigureAwait(false);
         }
         else
         {
@@ -201,13 +201,15 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
             return true;
         }
 
-        if (assumeExternallyProvisioned || await this.IsExistingDatabaseEmptyAsync(cancellationToken).ConfigureAwait(false))
+        if (assumeExternallyProvisioned
+            || await this.IsExistingDatabaseEmptyAsync(cancellationToken).ConfigureAwait(false)
+            || await this.DatabaseExistsAsync(cancellationToken).ConfigureAwait(false))
         {
             return false;
         }
 
-        // Preserve shared hnmo databases already migrated cleanly while Season 6.3 was disabled.
-        return !await this.IsDatabaseUpToDateAsync(cancellationToken).ConfigureAwait(false);
+        // Only drop uninitialized half-built non-EF databases.
+        return true;
     }
 
     /// <inheritdoc />

@@ -5233,6 +5233,9 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="ArenaEnabledHint" xml:space="preserve">
     <value>Trình khởi động chạy thêm Đấu trường HNMO (database riêng, cổng connect server +200, trang quản trị cách hai cổng; dùng chung tài khoản). Khởi động lại HNMO sau khi đổi.</value>
   </data>
+  <data name="ArenaAutoDisabledNotice" xml:space="preserve">
+    <value>Cấu hình 1.0.7 cũ đang bật Đấu trường (Arena) khi Season 6.3 hoặc Season 9 đang tắt. Theo quy tắc 1.0.8 (&quot;Đấu trường yêu cầu bật cả Season 6.3 và Season 9.&quot;), Đấu trường tạm giữ ở trạng thái tắt cho đến khi bạn bật cả hai season hoặc lưu lại cấu hình này.</value>
+  </data>
   <data name="PageHelpTextBugReports" xml:space="preserve">
     <value>Báo lỗi người chơi gửi từ trong game (🐞). Xác nhận, đánh dấu đã sửa, không phải lỗi hoặc trùng, và trả lời: người chơi thấy trong game. Lỗi được xác nhận nhận phần thưởng bạn đặt trong Plugins (Báo lỗi HNMO). "Gửi cho nhà phát triển HNMO" gửi báo lỗi (không có tài khoản, email hay IP) tới nhà phát triển HNMO, kèm tên trong gói máy chủ của server.</value>
   </data>

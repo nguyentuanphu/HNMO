@@ -47,7 +47,7 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
     {
         await PostgresBootstrap.WithDatabaseBootstrapLockAsync(
             connectionString,
-            async _ =>
+            async conn =>
             {
                 await using var migrationContext = new EntityDataContext { ConnectionStringOverride = connectionString };
                 if ((await migrationContext.Database.GetPendingMigrationsAsync(cancellationToken).ConfigureAwait(false)).Any())
@@ -55,7 +55,7 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
                     await migrationContext.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
                 }
 
-                await PostgresBootstrap.EnsureSharedSchemaAsync(connectionString, cancellationToken).ConfigureAwait(false);
+                await PostgresBootstrap.EnsureSharedSchemaUnlockedAsync(conn, connectionString, cancellationToken).ConfigureAwait(false);
             },
             cancellationToken).ConfigureAwait(false);
     }
@@ -190,68 +190,112 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
     /// <inheritdoc />
     public async ValueTask<bool> SetAccountStateAsync(string loginName, AccountState state, CancellationToken cancellationToken = default)
     {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var command = connection.CreateCommand();
-        command.CommandText = """
-            UPDATE data."Account"
-            SET "State" = @state
-            WHERE lower("LoginName") = lower(@login) AND NOT "IsTemplate" AND NOT "IsBot";
-            """;
-        command.Parameters.AddWithValue("state", (int)state);
-        command.Parameters.AddWithValue("login", loginName);
-        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
+        try
+        {
+            await using var connection = new NpgsqlConnection(connectionString);
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                UPDATE data."Account"
+                SET "State" = @state
+                WHERE lower("LoginName") = lower(@login) AND NOT "IsTemplate" AND NOT "IsBot";
+                """;
+            command.Parameters.AddWithValue("state", (int)state);
+            command.Parameters.AddWithValue("login", loginName);
+            var updated = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
+            SharedAccountHealth.RecordSuccess();
+            return updated;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            SharedAccountHealth.RecordOutage(ex);
+            throw;
+        }
     }
+
     /// <inheritdoc />
     public async ValueTask<SharedAccount?> FindAsync(string loginName, CancellationToken cancellationToken = default)
     {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT "LoginName", "PasswordHash", "SecurityCode", "EMail", "State", "LanguageIsoCode", "ChatBanUntil", "WCoinC", "WCoinP", "GoblinPoints"
-            FROM data."Account" WHERE lower("LoginName") = lower(@login) AND NOT "IsTemplate" AND NOT "IsBot" LIMIT 1;
-            """;
-        command.Parameters.AddWithValue("login", loginName);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        try
         {
-            return null;
-        }
+            await using var connection = new NpgsqlConnection(connectionString);
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                SELECT "LoginName", "PasswordHash", "SecurityCode", "EMail", "State", "LanguageIsoCode", "ChatBanUntil", "WCoinC", "WCoinP", "GoblinPoints"
+                FROM data."Account" WHERE lower("LoginName") = lower(@login) AND NOT "IsTemplate" AND NOT "IsBot" LIMIT 1;
+                """;
+            command.Parameters.AddWithValue("login", loginName);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                SharedAccountHealth.RecordSuccess();
+                return null;
+            }
 
-        async ValueTask<string?> TextAsync(int column) =>
-            await reader.IsDBNullAsync(column, cancellationToken).ConfigureAwait(false) ? null : reader.GetString(column);
-        return new SharedAccount(
-            reader.GetString(0),
-            await TextAsync(1).ConfigureAwait(false) ?? string.Empty,
-            await TextAsync(2).ConfigureAwait(false) ?? string.Empty,
-            await TextAsync(3).ConfigureAwait(false) ?? string.Empty,
-            (AccountState)reader.GetInt32(4),
-            await TextAsync(5).ConfigureAwait(false),
-            await reader.IsDBNullAsync(6, cancellationToken).ConfigureAwait(false) ? null : reader.GetDateTime(6),
-            new CoinBalances(reader.GetInt32(7), reader.GetInt32(8), reader.GetInt32(9)));
+            async ValueTask<string?> TextAsync(int column) =>
+                await reader.IsDBNullAsync(column, cancellationToken).ConfigureAwait(false) ? null : reader.GetString(column);
+            var found = new SharedAccount(
+                reader.GetString(0),
+                await TextAsync(1).ConfigureAwait(false) ?? string.Empty,
+                await TextAsync(2).ConfigureAwait(false) ?? string.Empty,
+                await TextAsync(3).ConfigureAwait(false) ?? string.Empty,
+                (AccountState)reader.GetInt32(4),
+                await TextAsync(5).ConfigureAwait(false),
+                await reader.IsDBNullAsync(6, cancellationToken).ConfigureAwait(false) ? null : reader.GetDateTime(6),
+                new CoinBalances(reader.GetInt32(7), reader.GetInt32(8), reader.GetInt32(9)));
+            SharedAccountHealth.RecordSuccess();
+            return found;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            SharedAccountHealth.RecordOutage(ex);
+            throw;
+        }
     }
 
     /// <inheritdoc />
     public async ValueTask<CoinBalances?> AddCoinsAsync(string loginName, CoinBalances change, CancellationToken cancellationToken = default)
     {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var command = connection.CreateCommand();
-        command.CommandText = """
-            UPDATE data."Account"
-            SET "WCoinC" = GREATEST(0, "WCoinC" + @c), "WCoinP" = GREATEST(0, "WCoinP" + @p), "GoblinPoints" = GREATEST(0, "GoblinPoints" + @g)
-            WHERE lower("LoginName") = lower(@login) AND NOT "IsTemplate" AND NOT "IsBot"
-            RETURNING "WCoinC", "WCoinP", "GoblinPoints";
-            """;
-        command.Parameters.AddWithValue("login", loginName);
-        command.Parameters.AddWithValue("c", change.WCoinC);
-        command.Parameters.AddWithValue("p", change.WCoinP);
-        command.Parameters.AddWithValue("g", change.GoblinPoints);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        return await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
-            ? new CoinBalances(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2))
-            : null;
+        try
+        {
+            await using var connection = new NpgsqlConnection(connectionString);
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                UPDATE data."Account"
+                SET "WCoinC" = GREATEST(0, "WCoinC" + @c), "WCoinP" = GREATEST(0, "WCoinP" + @p), "GoblinPoints" = GREATEST(0, "GoblinPoints" + @g)
+                WHERE lower("LoginName") = lower(@login) AND NOT "IsTemplate" AND NOT "IsBot"
+                RETURNING "WCoinC", "WCoinP", "GoblinPoints";
+                """;
+            command.Parameters.AddWithValue("login", loginName);
+            command.Parameters.AddWithValue("c", change.WCoinC);
+            command.Parameters.AddWithValue("p", change.WCoinP);
+            command.Parameters.AddWithValue("g", change.GoblinPoints);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            var result = await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
+                ? new CoinBalances(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2))
+                : (CoinBalances?)null;
+            SharedAccountHealth.RecordSuccess();
+            return result;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            SharedAccountHealth.RecordOutage(ex);
+            throw;
+        }
     }
 
     /// <inheritdoc />

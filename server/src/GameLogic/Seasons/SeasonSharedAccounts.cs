@@ -8,6 +8,25 @@ using System.Collections.Concurrent;
 using System.Threading;
 using HNMO.Persistence;
 
+/// <summary>Outcome of verifying and mirroring an account against the shared database.</summary>
+public enum SharedAccountMirrorStatus
+{
+    /// <summary>No secondary-realm shared check was needed (primary Season 6.3 or plain unit test).</summary>
+    NotApplicable = 0,
+
+    /// <summary>Shared account was verified and mirrored cleanly into the local realm context.</summary>
+    Mirrored = 1,
+
+    /// <summary>Shared database answered cleanly, but no matching account exists in the shared database.</summary>
+    AccountMissing = 2,
+
+    /// <summary>Shared database could not be reached or read cleanly (fail closed).</summary>
+    Unavailable = 3,
+
+    /// <summary>Local realm database copy failed to save after reading the shared account (fail closed).</summary>
+    SaveFailed = 4,
+}
+
 /// <summary>
 /// Shared accounts and coins in a Season 9 program (owner's decision, 2026-11-19): one sign-up plays both seasons and
 /// coins work in either. The shared (Season 6.3) database owns the logins and the coins:
@@ -36,47 +55,100 @@ public static class SeasonSharedAccounts
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns><c>true</c> if a shared account was copied.</returns>
     public static async ValueTask<bool> MirrorAsync(ISharedAccountStore? store, Func<IPlayerContext> createContext, string loginName, CancellationToken cancellationToken = default)
+        => await MirrorDetailedAsync(store, createContext, loginName, cancellationToken).ConfigureAwait(false) == SharedAccountMirrorStatus.Mirrored;
+
+    /// <summary>
+    /// Verifies and mirrors a shared account into this season's database, distinguishing shared DB unavailability,
+    /// missing shared account, and local save failures so logins can fail closed cleanly.
+    /// </summary>
+    /// <param name="store">The shared store, or <c>null</c> (Season 6.3).</param>
+    /// <param name="createContext">Makes a player context of this season's database.</param>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The verification and mirror status.</returns>
+    public static async ValueTask<SharedAccountMirrorStatus> MirrorDetailedAsync(
+        ISharedAccountStore? store,
+        Func<IPlayerContext> createContext,
+        string loginName,
+        CancellationToken cancellationToken = default)
     {
-        if (store is null || string.IsNullOrWhiteSpace(loginName))
+        if (store is null)
         {
-            return false;
+            if (HNMO.Interfaces.HnmoSeasonInstance.IsSecondary)
+            {
+                SharedAccountHealth.RecordOutage();
+                return SharedAccountMirrorStatus.Unavailable;
+            }
+
+            return SharedAccountMirrorStatus.NotApplicable;
         }
 
-        if (store is ICoordinatedSharedCoinStore coordinated)
+        if (string.IsNullOrWhiteSpace(loginName))
         {
-            await SharedCoinCoordinator.RecoverAsync(coordinated, createContext, SharedCoinRealm.Current, cancellationToken: cancellationToken).ConfigureAwait(false);
+            return SharedAccountMirrorStatus.AccountMissing;
         }
 
-        var shared = await store.FindAsync(loginName.Trim(), cancellationToken).ConfigureAwait(false);
+        SharedAccount? shared;
+        try
+        {
+            if (store is ICoordinatedSharedCoinStore coordinated)
+            {
+                await SharedCoinCoordinator.RecoverAsync(coordinated, createContext, SharedCoinRealm.Current, cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+
+            shared = await store.FindAsync(loginName.Trim(), cancellationToken).ConfigureAwait(false);
+            SharedAccountHealth.RecordSuccess();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            SharedAccountHealth.RecordOutage(ex);
+            return SharedAccountMirrorStatus.Unavailable;
+        }
+
         if (shared is null)
         {
-            return false;
+            return SharedAccountMirrorStatus.AccountMissing;
         }
 
-        using var context = createContext();
-        var account = await context.GetAccountByLoginNameAsync(shared.LoginName).ConfigureAwait(false);
-        if (account is null)
+        try
         {
-            account = context.CreateNew<Account>();
-            account.LoginName = shared.LoginName;
-            account.Vault = context.CreateNew<ItemStorage>(); // each season has its own vault (owner's decision)
-            account.RegistrationDate = DateTime.UtcNow;
-        }
+            using var context = createContext();
+            var account = await context.GetAccountByLoginNameAsync(shared.LoginName).ConfigureAwait(false);
+            if (account is null)
+            {
+                account = context.CreateNew<Account>();
+                account.LoginName = shared.LoginName;
+                account.Vault = context.CreateNew<ItemStorage>(); // each season has its own vault (owner's decision)
+                account.RegistrationDate = DateTime.UtcNow;
+            }
 
-        account.PasswordHash = shared.PasswordHash;
-        account.SecurityCode = shared.SecurityCode;
-        account.EMail = shared.EMail;
-        account.State = shared.State;
-        account.LanguageIsoCode = shared.LanguageIsoCode ?? account.LanguageIsoCode;
-        account.ChatBanUntil = shared.ChatBanUntil;
-        shared.Coins.ApplyTo(account);
-        if (!await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
+            account.PasswordHash = shared.PasswordHash;
+            account.SecurityCode = shared.SecurityCode;
+            account.EMail = shared.EMail;
+            account.State = shared.State;
+            account.LanguageIsoCode = shared.LanguageIsoCode ?? account.LanguageIsoCode;
+            account.ChatBanUntil = shared.ChatBanUntil;
+            shared.Coins.ApplyTo(account);
+            if (!await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return SharedAccountMirrorStatus.SaveFailed;
+            }
+
+            Baselines[shared.LoginName] = shared.Coins;
+            return SharedAccountMirrorStatus.Mirrored;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            return false;
+            throw;
         }
-
-        Baselines[shared.LoginName] = shared.Coins;
-        return true;
+        catch (Exception)
+        {
+            return SharedAccountMirrorStatus.SaveFailed;
+        }
     }
 
     /// <summary>

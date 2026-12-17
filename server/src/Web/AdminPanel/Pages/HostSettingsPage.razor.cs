@@ -43,6 +43,7 @@ public partial class HostSettingsPage
     private bool _confirmRestart;
     private HashSet<int> _initialPorts = [];
     private string _websiteAdminPath = WebsiteConfiguration.DefaultAdminPath;
+    private bool _arenaAutoDisabledNotice;
 
     [Inject]
     private IHostSettingsService SettingsService { get; set; } = default!;
@@ -77,6 +78,8 @@ public partial class HostSettingsPage
         this._initialGameAddressRefreshSeconds = this._settings.GameAddressRefreshSeconds;
         this._relayAllowedHostsText = string.Join(", ", this._settings.RelayAllowedHosts);
         this._initialPorts = [this._settings.WebPort, this._settings.AdminPort, this._settings.ConnectServerPort, this._settings.DatabasePort];
+        this._arenaAutoDisabledNotice = this._settings.ArenaAutoDisabledOnLoad
+            || HostSettingsStore.HasPendingArenaAutoDisableNotice(this.SettingsService.SettingsFilePath);
     }
 
     /// <inheritdoc />
@@ -188,6 +191,8 @@ public partial class HostSettingsPage
             var savedGameAddressRefreshSeconds = this._settings.GameAddressRefreshSeconds;
             await this.SettingsService.SaveAsync(this._settings, this._newDatabasePassword).ConfigureAwait(true);
             AdminHostBranding.Invalidate();
+            this._settings.ArenaAutoDisabledOnLoad = false;
+            this._arenaAutoDisabledNotice = false;
             this._newDatabasePassword = string.Empty;
             this._newAdminGoogleClientSecret = string.Empty;
             this._initialPorts = [this._settings.WebPort, this._settings.AdminPort, this._settings.ConnectServerPort, this._settings.DatabasePort];

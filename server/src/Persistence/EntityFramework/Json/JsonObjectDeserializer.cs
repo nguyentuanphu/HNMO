@@ -18,6 +18,11 @@ public class JsonObjectDeserializer : HNMO.Persistence.Json.JsonObjectDeserializ
     {
         base.BeforeDeserialize(options);
         options.Converters.Add(new IntervalAsTimeSpanJsonConverter());
+        if (!JsonConverterRegistry.Converters.Any(converter => converter is BinaryAsHexJsonConverter))
+        {
+            options.Converters.Add(new BinaryAsHexJsonConverter());
+        }
+
         foreach (var converter in JsonConverterRegistry.Converters)
         {
             options.Converters.Add(converter);

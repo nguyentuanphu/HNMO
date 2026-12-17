@@ -238,7 +238,80 @@ public class DeveloperHubReportsI8Tests
                 ArenaEnabled = false,
             });
             var s9WithS6OnStarted = await CheckWeeklyServiceStaysActiveAsync(HnmoSeasonInstance.SeasonNine).ConfigureAwait(false);
-            Assert.That(s9WithS6OnStarted, Is.False, "Season 9 must stay secondary when Season 6.3 is enabled.");
+            Assert.That(s9WithS6OnStarted, Is.True, "N5: Secondary service must stay alive to react dynamically if Season 6.3 later stops.");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, prevSettings);
+        }
+    }
+
+    /// <summary>
+    /// N5: When Season 6.3 starts enabled and is later disabled (or re-enabled) while the Season 9 process
+    /// keeps running, <see cref="DeveloperHubWeeklyService"/> must dynamically evaluate primary hub ownership
+    /// on every tick rather than permanently exiting at startup.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task SecondaryInstance_EvaluatesPrimaryDynamically_WhenSeasonSixTogglesAtRuntimeAsync()
+    {
+        var settingsPath = Path.Combine(this._dir.FullName, HostSettingsStore.FileName);
+        HostSettingsStore.Save(settingsPath, new HostSettings
+        {
+            SeasonSixEnabled = true,
+            SeasonNineEnabled = true,
+            ArenaEnabled = false,
+        });
+
+        var prevSettings = Environment.GetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName);
+        try
+        {
+            Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, settingsPath);
+            var ticksEvaluated = 0;
+            var service = new DeveloperHubWeeklyService(
+                new EmptyServerProvider(),
+                new StubHostLicenseProvider(),
+                NullLogger<DeveloperHubWeeklyService>.Instance,
+                () =>
+                {
+                    Interlocked.Increment(ref ticksEvaluated);
+                    return HnmoSeasonInstance.IsPrimaryHubInstance(
+                        HnmoSeasonInstance.SeasonNine,
+                        HostSettingsStore.TryLoad(settingsPath));
+                });
+
+            using var cts = new CancellationTokenSource();
+            await service.StartAsync(cts.Token).ConfigureAwait(false);
+            await Task.Delay(50).ConfigureAwait(false);
+            Assert.That(service.ExecuteTask, Is.Not.Null);
+            Assert.That(service.ExecuteTask!.IsCompleted, Is.False, "N5: Service loop must stay running when S6 starts enabled.");
+
+            // Disable S6 while S9 stays alive -> RunOnceAsync should recognize S9 is now primary hub.
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = true,
+                ArenaEnabled = false,
+            });
+            DeveloperHub.ChangeState(s => s.LastWeeklyUtc = DateTime.UtcNow);
+            var runOnce = typeof(DeveloperHubWeeklyService).GetMethod(
+                "RunOnceAsync",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            if (runOnce is not null)
+            {
+                await ((Task)runOnce.Invoke(service, [])!).ConfigureAwait(false);
+            }
+            var evalsAfterOff = Volatile.Read(ref ticksEvaluated);
+            Assert.That(evalsAfterOff, Is.GreaterThanOrEqualTo(1), "RunOnceAsync must re-evaluate primary hub dynamically.");
+
+            cts.Cancel();
+            try
+            {
+                await service.StopAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+            }
         }
         finally
         {

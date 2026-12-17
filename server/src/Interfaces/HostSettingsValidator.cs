@@ -187,12 +187,26 @@ public static class HostSettingsValidator
     {
         ArgumentNullException.ThrowIfNull(settings);
         var issues = new List<RealmCombinationError>();
-        if (!settings.HasEnabledPlayableRealm)
+        if (!settings.SeasonSixEnabled
+            && !settings.SeasonNineEnabled
+            && settings.IsExtensionFlagTrue(HostSettings.ClassicEnabledKey)
+            && !HnmoSeasonInstance.SupportsClassicStandalone)
+        {
+            issues.Add(new RealmCombinationError(
+                "classicStandaloneUnsupported",
+                "Classic-only configurations are not supported on this build without a Classic server program (enable Season 6.3 or Season 9).",
+                "Chưa hỗ trợ chạy riêng máy chủ Classic trên bản này khi chưa có chương trình Classic (hãy bật Season 6.3 hoặc Season 9)."));
+        }
+        else if (!settings.HasEnabledPlayableRealm)
         {
             issues.Add(new RealmCombinationError(
                 "atLeastOneSeasonRequired",
-                "At least one regular season or playable realm (Season 6.3, Season 9, or Classic) must stay enabled.",
-                "Phải bật ít nhất một máy chủ chính (Season 6.3, Season 9 hoặc Classic)."));
+                HnmoSeasonInstance.SupportsClassicStandalone
+                    ? "At least one regular season or playable realm (Season 6.3, Season 9, or Classic) must stay enabled."
+                    : "At least one regular season (Season 6.3 or Season 9) must stay enabled.",
+                HnmoSeasonInstance.SupportsClassicStandalone
+                    ? "Phải bật ít nhất một máy chủ chính (Season 6.3, Season 9 hoặc Classic)."
+                    : "Phải bật ít nhất một máy chủ chính (Season 6.3 hoặc Season 9)."));
         }
 
         if (settings.ArenaEnabled && (!settings.SeasonSixEnabled || !settings.SeasonNineEnabled))

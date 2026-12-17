@@ -263,11 +263,13 @@ public class HostSettingsTests
     }
 
     /// <summary>
-    /// Allows Classic-only configurations (Classic enabled alone with Season 6.3 and Season 9 off) while keeping
-    /// all-playable-realms-off and Arena-without-both-regular-seasons rejected.
+    /// Refuses Classic-only configurations when Classic runtime support is absent on this branch
+    /// (<see cref="HnmoSeasonInstance.SupportsClassicStandalone"/> == <see langword="false"/>), preserves
+    /// <c>ClassicEnabled</c> extension JSON across save/load round-trips, and permits Classic-only once enabled
+    /// (capability seam for <c>classic-097d</c>) while always rejecting all-realms-off and Arena without S6+S9.
     /// </summary>
     [Test]
-    public void ClassicOnlyConfig_WithSeasonSixAndNineOff_IsPreservedAndPermittedWhileAllOffIsRejected()
+    public void ClassicOnlyConfig_RefusedWithoutClassicRuntime_AllowedWhenCapabilityEnabled_PreservesJsonRoundTrip()
     {
         var path = Path.Combine(this._tempDir, "hnmo-classic-settings.json");
         File.WriteAllText(
@@ -283,14 +285,17 @@ public class HostSettingsTests
 
         var loaded = HostSettingsStore.TryLoad(path);
         Assert.That(loaded, Is.Not.Null);
-        Assert.That(HostSettingsValidator.Validate(loaded!), Is.Empty, "Classic solo must be allowed when S6 and S9 are off.");
+        Assert.That(
+            HostSettingsValidator.Validate(loaded!),
+            Has.Some.Contains("Classic"),
+            "N3: Classic-only must be refused while no Classic executable exists on season-arena-rule.");
 
         // Saving and reloading must keep unrecognized/extension playable-realm flags such as ClassicEnabled intact.
         var roundTripPath = Path.Combine(this._tempDir, "hnmo-classic-roundtrip.json");
         HostSettingsStore.Save(roundTripPath, loaded!);
         var roundTripped = HostSettingsStore.TryLoad(roundTripPath);
         Assert.That(roundTripped, Is.Not.Null);
-        Assert.That(HostSettingsValidator.Validate(roundTripped!), Is.Empty);
+        Assert.That(roundTripped!.ExtensionData?["ClassicEnabled"].GetBoolean(), Is.True);
 
         // Arena still requires both Season 6.3 and Season 9 even when Classic is on.
         loaded!.ArenaEnabled = true;
@@ -302,24 +307,32 @@ public class HostSettingsTests
     }
 
     /// <summary>
-    /// Migrates legacy 1.0.7 settings that saved <c>ArenaEnabled = true</c> when Season 6.3 or Season 9 is off
-    /// so updated hosts can load and save settings cleanly.
+    /// N4: Loading a legacy 1.0.7 settings file that saved <c>ArenaEnabled = true</c> with Season 6.3 or Season 9 off
+    /// must normalize <c>ArenaEnabled = false</c> in memory and expose a notice WITHOUT silently rewriting the file
+    /// on disk until the host explicitly saves.
     /// </summary>
     [TestCase("""{"SeasonSixEnabled":true,"ArenaEnabled":true}""")]
     [TestCase("""{"SeasonSixEnabled":false,"SeasonNineEnabled":true,"ArenaEnabled":true}""")]
-    public void LegacyOnePointSevenArenaEnabledWithDisabledSeason_MigratesArenaOffAndValidates(string json)
+    public void LegacyOnePointSevenArenaEnabledWithDisabledSeason_DoesNotRewriteSilentlyAndRaisesNotice(string json)
     {
         var path = Path.Combine(this._tempDir, "hnmo-107-settings.json");
         File.WriteAllText(path, json);
 
         var loaded = HostSettingsStore.LoadOrMigrate(path, Path.Combine(this._tempDir, "missing-web.json"), Path.Combine(this._tempDir, "missing-conn.xml"));
-        var reloaded = HostSettingsStore.TryLoad(path);
+        var diskAfterLoad = File.ReadAllText(path);
 
         Assert.Multiple(() =>
         {
-            Assert.That(loaded.ArenaEnabled, Is.False);
-            Assert.That(reloaded?.ArenaEnabled, Is.False);
+            Assert.That(loaded.ArenaEnabled, Is.False, "Normalized safely in memory so saves/startup can proceed.");
+            Assert.That(loaded.ArenaAutoDisabledOnLoad, Is.True, "N4: Must flag notice on loaded settings.");
+            Assert.That(HostSettingsStore.HasPendingArenaAutoDisableNotice(path), Is.True, "N4: Disk check must report pending notice.");
+            Assert.That(diskAfterLoad, Is.EqualTo(json), "N4: LoadOrMigrate must NEVER silently rewrite settings file on disk.");
             Assert.That(HostSettingsValidator.Validate(loaded), Is.Empty);
         });
+
+        HostSettingsStore.Save(path, loaded);
+        var saved = HostSettingsStore.TryLoad(path);
+        Assert.That(saved?.ArenaEnabled, Is.False);
+        Assert.That(HostSettingsStore.HasPendingArenaAutoDisableNotice(path), Is.False, "N4: Pending notice clears after explicit save.");
     }
 }

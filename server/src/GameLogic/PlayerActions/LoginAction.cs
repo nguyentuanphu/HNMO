@@ -68,7 +68,11 @@ public class LoginAction
             return;
         }
 
-        await MirrorSharedAccountAsync(player, username).ConfigureAwait(false);
+        if (!await EnsureSharedAccountMirroredAsync(player, username).ConfigureAwait(false))
+        {
+            return;
+        }
+
         var (state, backendError) = await this.AuthenticateAsync(player, username, password).ConfigureAwait(false);
         if (backendError)
         {
@@ -169,33 +173,46 @@ public class LoginAction
 
         LoginAttemptGuard.RecordSuccess(username);
 
-        await MirrorSharedAccountAsync(player, username).ConfigureAwait(false);
+        if (!await EnsureSharedAccountMirroredAsync(player, username).ConfigureAwait(false))
+        {
+            return;
+        }
+
         var (success, account) = await this.TryEstablishSessionAsync(player, username, validateAccountStateAfterLoad: true).ConfigureAwait(false);
         await this.CompleteLoginAsync(player, username, success, account).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// In a Season 9 program, copies the shared account (login, state, coins) into this season's database first, so
-    /// one sign-up plays both seasons (<see cref="Seasons.SeasonSharedAccounts"/>). Nothing happens in Season 6.3.
+    /// On a secondary realm (Season 9 / Arena / Classic), verifies and mirrors the shared account before login checks it.
+    /// Owner decision (19:05): fails closed with <see cref="LoginResult.ConnectionError"/> when shared verification
+    /// cannot complete, or <see cref="LoginResult.InvalidPassword"/> when the account does not exist in shared DB.
+    /// Applies identically to regular and Game Master accounts; nothing happens on Season 6.3 primary.
     /// </summary>
-    private static async ValueTask MirrorSharedAccountAsync(Player player, string username)
+    private static async ValueTask<bool> EnsureSharedAccountMirroredAsync(Player player, string username)
     {
-        if (HNMO.Persistence.SharedAccountStore.Current is not { } store)
+        var store = HNMO.Persistence.SharedAccountStore.Current;
+        if (store is null && !HNMO.Interfaces.HnmoSeasonInstance.IsSecondary)
         {
-            return;
+            return true;
         }
 
-        try
+        var status = await Seasons.SeasonSharedAccounts.MirrorDetailedAsync(
+            store,
+            () => player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration),
+            username).ConfigureAwait(false);
+        switch (status)
         {
-            await Seasons.SeasonSharedAccounts.MirrorAsync(
-                store,
-                () => player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration),
-                username).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            // The shared database is out of reach: the login goes on with what this season's database has.
-            player.Logger.LogWarning(ex, "Couldn't read the shared account [{Username}].", username);
+            case Seasons.SharedAccountMirrorStatus.NotApplicable:
+            case Seasons.SharedAccountMirrorStatus.Mirrored:
+                return true;
+            case Seasons.SharedAccountMirrorStatus.AccountMissing:
+                player.Logger.LogWarning("Secondary realm login of [{Username}] refused (fail closed): account does not exist in shared database.", username);
+                await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.InvalidPassword)).ConfigureAwait(false);
+                return false;
+            default:
+                player.Logger.LogError("Secondary realm login of [{Username}] refused (fail closed): shared account verification status {Status}.", username, status);
+                await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.ConnectionError)).ConfigureAwait(false);
+                return false;
         }
     }
 
@@ -499,7 +516,23 @@ public class LoginAction
 
     private async ValueTask<bool> RefuseIfModerationBlockedAsync(Player player, string username, string? address, string? deviceId)
     {
-        var active = this.BanService.FindActiveLoginBlock(username, address, deviceId, DateTime.UtcNow);
+        PlugIns.Moderation.BanRecord? active;
+        try
+        {
+            active = this.BanService.FindActiveLoginBlock(username, address, deviceId, DateTime.UtcNow);
+        }
+        catch (Exception ex)
+        {
+            if (HNMO.Persistence.SharedAccountStore.Current is not null || HNMO.Interfaces.HnmoSeasonInstance.IsSecondary)
+            {
+                HNMO.Persistence.SharedAccountHealth.RecordOutage(ex);
+            }
+
+            player.Logger.LogError(ex, "Couldn't verify shared moderation state for [{Username}]; login refused (fail closed).", username);
+            await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.ConnectionError)).ConfigureAwait(false);
+            return true;
+        }
+
         if (active is null)
         {
             return false;
@@ -517,7 +550,18 @@ public class LoginAction
         if (state == AccountState.Banned)
         {
             // A permanent ban never ends because an older timed ban ran out: only the temporary state below does.
-            var active = username is null ? null : this.BanService.FindActiveLoginBlock(username, null, null, now);
+            PlugIns.Moderation.BanRecord? active = null;
+            if (username is not null)
+            {
+                try
+                {
+                    active = this.BanService.FindActiveLoginBlock(username, null, null, now);
+                }
+                catch (Exception ex)
+                {
+                    player.Logger.LogWarning(ex, "Couldn't load detailed ban notice for [{Username}]; refusing login with AccountBlocked.", username);
+                }
+            }
             if (active is not null)
             {
                 await player.InvokeViewPlugInAsync<IHnmoBanNoticeViewPlugIn>(v => v.SendBanNoticeAsync(BanManagerService.BuildNoticeJson(active))).ConfigureAwait(false);

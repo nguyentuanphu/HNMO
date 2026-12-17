@@ -1,0 +1,597 @@
+// <copyright file="SecondaryPostgresStartupTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Tests;
+
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
+using System.Reflection;
+using System.Text.Json;
+using System.Threading;
+using HNMO.Interfaces;
+using HNMO.Persistence.EntityFramework;
+using HNMO.Persistence.EntityFramework.Model;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
+
+/// <summary>
+/// Real-PostgreSQL startup regression tests for:
+/// <list type="bullet">
+/// <item><description>N1: Secondary realms (Season 9 / Arena) completing <c>EnsureSharedSchemaMigratedAsync</c> and opening ports without deadlocking <c>PostgresBootstrap.ProcessGate</c>, both when Season 6.3 is off and when Season 6.3 is on.</description></item>
+/// <item><description>N2: Turning Season 6.3 back on after a Season 9-only run populates <c>GameConfiguration</c> without dropping <c>hnmo</c> or losing shared accounts created while Season 6.3 was off.</description></item>
+/// </list>
+/// Uses <c>HNMO_TEST_POSTGRES</c> or spins up a temporary PostgreSQL instance from <c>HNMO_TEST_POSTGRES_BIN</c>.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+internal sealed class SecondaryPostgresStartupTests
+{
+    private const string PostgresBinEnv = "HNMO_TEST_POSTGRES_BIN";
+    private const string PostgresConnEnv = "HNMO_TEST_POSTGRES";
+    private const string TestPassword = "sec-pg-test-pw";
+
+    private readonly List<string> _createdDatabases = [];
+    private string? _pgTempDir;
+    private string? _pgBinDir;
+    private int _pgPort;
+    private string _maintenanceConnString = string.Empty;
+    private string _baseConnString = string.Empty;
+    private bool _ownsPostgresInstance;
+
+    /// <summary>
+    /// Resolves <c>HNMO_TEST_POSTGRES</c> or starts an ephemeral real PostgreSQL server from <c>HNMO_TEST_POSTGRES_BIN</c>.
+    /// </summary>
+    [OneTimeSetUp]
+    public void SetUpPostgres()
+    {
+        var existingConn = Environment.GetEnvironmentVariable(PostgresConnEnv);
+        if (string.Equals(existingConn?.Trim(), "1", StringComparison.Ordinal))
+        {
+            existingConn = PersistenceContextProvider.ResolveConnectionString();
+        }
+
+        if (!string.IsNullOrWhiteSpace(existingConn))
+        {
+            this._baseConnString = existingConn;
+            this._maintenanceConnString = new NpgsqlConnectionStringBuilder(existingConn)
+            {
+                Database = "postgres",
+                Pooling = false,
+                CommandTimeout = 120,
+            }.ConnectionString;
+            return;
+        }
+
+        var bin = Environment.GetEnvironmentVariable(PostgresBinEnv);
+        var pgCtlName = OperatingSystem.IsWindows() ? "pg_ctl.exe" : "pg_ctl";
+        if (string.IsNullOrWhiteSpace(bin) || !File.Exists(Path.Combine(bin, pgCtlName)))
+        {
+            Assert.Ignore($"Set {PostgresConnEnv} or {PostgresBinEnv} to run real-PostgreSQL secondary startup tests.");
+        }
+
+        this._pgBinDir = bin;
+        this._pgPort = FindFreeTcpPort();
+        this._pgTempDir = Path.Combine(Path.GetTempPath(), $"hnmo-sec-pg-{Guid.NewGuid():N}");
+        var dataDir = Path.Combine(this._pgTempDir, "data");
+        Directory.CreateDirectory(this._pgTempDir);
+        var pwFile = Path.Combine(this._pgTempDir, "pw.txt");
+        File.WriteAllText(pwFile, TestPassword);
+
+        RunTool(bin, "initdb", "-D", dataDir, "-U", "postgres", "--pwfile", pwFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C");
+        var socketOpt = OperatingSystem.IsWindows() ? string.Empty : $" -k {dataDir}";
+        var startOpts = $"-p {this._pgPort} -c listen_addresses=127.0.0.1 -c max_connections=200 -c max_prepared_transactions=64 -c fsync=off -c synchronous_commit=off -c full_page_writes=off{socketOpt}";
+        RunTool(bin, "pg_ctl", "start", "-D", dataDir, "-l", Path.Combine(this._pgTempDir, "pg.log"), "-o", startOpts, "-w", "-t", "60");
+        this._ownsPostgresInstance = true;
+
+        var builder = new NpgsqlConnectionStringBuilder
+        {
+            Host = "127.0.0.1",
+            Port = this._pgPort,
+            Username = "postgres",
+            Password = TestPassword,
+            Database = "postgres",
+            Pooling = false,
+            CommandTimeout = 120,
+        };
+        this._maintenanceConnString = builder.ConnectionString;
+        this._baseConnString = this._maintenanceConnString;
+    }
+
+    /// <summary>
+    /// Drops all temporary test databases and stops the ephemeral PostgreSQL server if owned.
+    /// </summary>
+    /// <returns>The cleanup task.</returns>
+    [OneTimeTearDown]
+    public async Task TearDownPostgresAsync()
+    {
+        try
+        {
+            NpgsqlConnection.ClearAllPools();
+            if (!string.IsNullOrWhiteSpace(this._maintenanceConnString))
+            {
+                foreach (var dbName in this._createdDatabases)
+                {
+                    try
+                    {
+                        await ExecuteScalarAsync(
+                            this._maintenanceConnString,
+                            $"SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = '{dbName}' AND pid <> pg_backend_pid();").ConfigureAwait(false);
+                        await ExecuteScalarAsync(
+                            this._maintenanceConnString,
+                            $"DROP DATABASE IF EXISTS \"{dbName}\"; SELECT 1;").ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+        }
+        finally
+        {
+            if (this._ownsPostgresInstance && this._pgBinDir is not null && this._pgTempDir is not null)
+            {
+                var dataDir = Path.Combine(this._pgTempDir, "data");
+                if (File.Exists(Path.Combine(dataDir, "postmaster.pid")))
+                {
+                    try
+                    {
+                        RunTool(this._pgBinDir, "pg_ctl", "stop", "-D", dataDir, "-m", "fast", "-w", "-t", "30");
+                    }
+                    catch
+                    {
+                    }
+                }
+
+                try
+                {
+                    Directory.Delete(this._pgTempDir, recursive: true);
+                }
+                catch
+                {
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// N1: <see cref="PostgresSharedAccountStore.EnsureSharedSchemaMigratedAsync"/> must never deadlock on
+    /// <c>PostgresBootstrap.ProcessGate</c>, and a real secondary <c>HNMO.Startup</c> (<c>HNMO_SEASON=s9</c>)
+    /// process must initialize and open its ports with both Season 6.3 off and Season 6.3 on.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task SecondarySeasonNine_RealPostgres_StartsAndOpensPortsWithoutDeadlockAsync()
+    {
+        var dbBase = "hnmo_n1_" + Guid.NewGuid().ToString("N")[..10];
+        var s9Db = HnmoSeasonInstance.DatabaseNameFor(HnmoSeasonInstance.SeasonNine, dbBase);
+        this._createdDatabases.Add(dbBase);
+        this._createdDatabases.Add(s9Db);
+
+        var sharedConn = this.BuildDatabaseConnectionString(dbBase);
+
+        // 1. Direct EnsureSharedSchemaMigratedAsync on uncached shared database (fresh secondary process state).
+        // Pass the timeout token directly so a ProcessGate deadlock cancels cleanly and releases the gate for subsequent tests.
+        PostgresBootstrap.ResetCacheForTests();
+        var sharedStore = new PostgresSharedAccountStore(sharedConn, NullLoggerFactory.Instance);
+        using var deadlockCts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        await sharedStore.EnsureSharedSchemaMigratedAsync(deadlockCts.Token).ConfigureAwait(false);
+
+        await using (var verifyConn = new NpgsqlConnection(sharedConn))
+        {
+            await verifyConn.OpenAsync().ConfigureAwait(false);
+            await using var cmd = verifyConn.CreateCommand();
+            cmd.CommandText = "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'hnmo' AND table_name = 'player_feature_state';";
+            Assert.That(Convert.ToInt32(await cmd.ExecuteScalarAsync().ConfigureAwait(false)), Is.EqualTo(1));
+        }
+
+        // 2. Boot a real secondary HNMO.Startup process (S9) against real PostgreSQL with S6 off, then again with S6 on.
+        // Assign non-conflicting ephemeral listener ports in case another HNMO host is active on default 44405-46080.
+        await this.RunSecondaryProcessSmokeAsync(dbBase, s9Db, seasonSixEnabled: false).ConfigureAwait(false);
+        await this.RunSecondaryProcessSmokeAsync(dbBase, s9Db, seasonSixEnabled: true).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// N2: When Season 6.3 turns back on after an S9-only run left <c>hnmo</c> migrated with shared accounts
+    /// but zero <c>GameConfiguration</c> rows, Season 6.3 must initialize <c>GameConfiguration</c> without
+    /// dropping the shared database or losing accounts created while Season 6.3 was off.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task TurningSeasonSixOnAfterSeasonNineOnlyRun_InitializesGameConfigurationAndPreservesAccountsAsync()
+    {
+        var dbBase = "hnmo_n2_" + Guid.NewGuid().ToString("N")[..10];
+        this._createdDatabases.Add(dbBase);
+        await ExecuteScalarAsync(this._maintenanceConnString, $"CREATE DATABASE \"{dbBase}\"; SELECT 1;").ConfigureAwait(false);
+        var sharedConn = this.BuildDatabaseConnectionString(dbBase);
+
+        // Simulate state left by an S9-only run: EF migrations + hnmo shared schema applied, NO GameConfiguration.
+        PostgresBootstrap.ResetCacheForTests();
+        await using (var migrationContext = new EntityDataContext { ConnectionStringOverride = sharedConn })
+        {
+            await migrationContext.Database.MigrateAsync().ConfigureAwait(false);
+        }
+
+        await PostgresBootstrap.EnsureSharedSchemaAsync(sharedConn).ConfigureAwait(false);
+
+        // Seed a shared account created while S9 ran alone.
+        var s9AccountId = Guid.NewGuid();
+        const string s9Login = "s9solohero";
+        await using (var conn = new NpgsqlConnection(sharedConn))
+        {
+            await conn.OpenAsync().ConfigureAwait(false);
+            await using var insertCmd = conn.CreateCommand();
+            insertCmd.CommandText = """
+                INSERT INTO data."Account"
+                    ("Id", "LoginName", "PasswordHash", "SecurityCode", "EMail", "RegistrationDate", "State", "TimeZone", "VaultPassword", "IsVaultExtended", "IsTemplate", "IsBot", "LanguageIsoCode", "WCoinC", "WCoinP", "GoblinPoints")
+                VALUES
+                    (@id, @login, 'bcrypt-hash', '1234', 's9@example.com', NOW(), 0, 0, '', false, false, false, 'en', 750, 120, 45);
+                """;
+            insertCmd.Parameters.AddWithValue("id", s9AccountId);
+            insertCmd.Parameters.AddWithValue("login", s9Login);
+            await insertCmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+        }
+
+        var originalCwd = Directory.GetCurrentDirectory();
+        var tempRoot = Directory.CreateTempSubdirectory("hnmo-n2-s6-");
+        using var connScope = ConnectionConfigurator.UseTemporarily(new SingleDatabaseSettingProvider(sharedConn));
+        try
+        {
+            var appSettings = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+            if (File.Exists(appSettings))
+            {
+                File.Copy(appSettings, Path.Combine(tempRoot.FullName, "appsettings.json"), overwrite: true);
+            }
+
+            Directory.SetCurrentDirectory(tempRoot.FullName);
+            var providerCheck = new PersistenceContextProvider(NullLoggerFactory.Instance, null);
+            Assert.That(await providerCheck.DatabaseExistsAsync().ConfigureAwait(false), Is.True, "Precondition: migrations exist after S9-only run.");
+            Assert.That(await providerCheck.ConfigurationExistsAsync().ConfigureAwait(false), Is.False, "Precondition: GameConfiguration does not exist after S9-only run.");
+
+            using var startup = new HNMO.Startup.Program();
+            var prepareMethod = typeof(HNMO.Startup.Program).GetMethod("PrepareRepositoryProviderAsync", BindingFlags.Instance | BindingFlags.NonPublic)
+                ?? throw new MissingMethodException(nameof(HNMO.Startup.Program), "PrepareRepositoryProviderAsync");
+            var prepareTask = (Task<HNMO.Persistence.IMigratableDatabaseContextProvider>)prepareMethod.Invoke(
+                startup,
+                [false, HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization.Id, NullLoggerFactory.Instance, new NullChangeListener()])!;
+            _ = await prepareTask.ConfigureAwait(false);
+
+            Assert.That(
+                await providerCheck.ConfigurationExistsAsync().ConfigureAwait(false),
+                Is.True,
+                "Turning Season 6.3 on must populate GameConfiguration even when S9 previously migrated hnmo.");
+
+            await using var verifyConn = new NpgsqlConnection(sharedConn);
+            await verifyConn.OpenAsync().ConfigureAwait(false);
+            await using var checkCmd = verifyConn.CreateCommand();
+            checkCmd.CommandText = """
+                SELECT "WCoinC" FROM data."Account" WHERE "Id" = @id AND "LoginName" = @login;
+                """;
+            checkCmd.Parameters.AddWithValue("id", s9AccountId);
+            checkCmd.Parameters.AddWithValue("login", s9Login);
+            var coins = await checkCmd.ExecuteScalarAsync().ConfigureAwait(false);
+            Assert.That(coins, Is.Not.Null, "Shared Account created during S9-only run must NOT be dropped or lost.");
+            Assert.That(Convert.ToInt32(coins), Is.EqualTo(750));
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(originalCwd);
+            try
+            {
+                tempRoot.Delete(recursive: true);
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    private async Task RunSecondaryProcessSmokeAsync(string dbBase, string s9Db, bool seasonSixEnabled)
+    {
+        var tempDir = Directory.CreateTempSubdirectory("hnmo-sec-proc-");
+        var settingsPath = Path.Combine(tempDir.FullName, HostSettingsStore.FileName);
+        var adminBasePort = FindFreeTcpPort();
+        var s9AdminPort = adminBasePort + 1;
+        var connectPortClassic = FindFreeTcpPort();
+        var connectPortWeb = FindFreeTcpPort();
+        var chatPort = FindFreeTcpPort();
+        var builder = new NpgsqlConnectionStringBuilder(this._baseConnString);
+        HostSettingsStore.Save(settingsPath, new HostSettings
+        {
+            LauncherEnabled = true,
+            DatabaseHost = builder.Host ?? "127.0.0.1",
+            DatabasePort = builder.Port,
+            DatabaseName = dbBase,
+            DatabaseUser = builder.Username ?? "postgres",
+            DatabasePassword = builder.Password ?? TestPassword,
+            AdminPort = adminBasePort,
+            ConnectServerPort = 44406,
+            SeasonSixEnabled = seasonSixEnabled,
+            SeasonNineEnabled = true,
+            ArenaEnabled = false,
+        });
+
+        // Pre-initialize s9Db using full VersionSeasonSix DataInitialization + shift ports to unused ephemeral ports
+        // so default 44405-46080 listeners cannot collide with another running HNMO host on the test machine.
+        var s9Conn = this.BuildDatabaseConnectionString(s9Db);
+        using (ConnectionConfigurator.UseTemporarily(new RoleAwareDatabaseSettingProvider(s9Conn, TestPassword)))
+        {
+            var s9Check = new PersistenceContextProvider(NullLoggerFactory.Instance, null);
+            if (!await s9Check.ConfigurationExistsAsync().ConfigureAwait(false))
+            {
+                await ExecuteScalarAsync(this._maintenanceConnString, $"CREATE DATABASE \"{s9Db}\"; SELECT 1;").ConfigureAwait(false);
+                using var startup = new HNMO.Startup.Program();
+                var prepareMethod = typeof(HNMO.Startup.Program).GetMethod("PrepareRepositoryProviderAsync", BindingFlags.Instance | BindingFlags.NonPublic)
+                    ?? throw new MissingMethodException(nameof(HNMO.Startup.Program), "PrepareRepositoryProviderAsync");
+                var prepareTask = (Task<HNMO.Persistence.IMigratableDatabaseContextProvider>)prepareMethod.Invoke(
+                    startup,
+                    [false, HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization.Id, NullLoggerFactory.Instance, new NullChangeListener()])!;
+                _ = await prepareTask.ConfigureAwait(false);
+            }
+
+            await using var remapConn = new NpgsqlConnection(s9Conn);
+            await remapConn.OpenAsync().ConfigureAwait(false);
+            await using (var updateCs = remapConn.CreateCommand())
+            {
+                updateCs.CommandText = """
+                    UPDATE config."ConnectServerDefinition" SET "ClientListenerPort" = @classic WHERE "ServerId" = 0;
+                    UPDATE config."ConnectServerDefinition" SET "ClientListenerPort" = @web WHERE "ServerId" <> 0;
+                    UPDATE config."ChatServerEndpoint" SET "NetworkPort" = @chat;
+                    """;
+                updateCs.Parameters.AddWithValue("classic", connectPortClassic);
+                updateCs.Parameters.AddWithValue("web", connectPortWeb);
+                updateCs.Parameters.AddWithValue("chat", chatPort);
+                await updateCs.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
+
+            var gsIds = new List<Guid>();
+            await using (var selectGs = remapConn.CreateCommand())
+            {
+                selectGs.CommandText = """SELECT "Id" FROM config."GameServerEndpoint" ORDER BY "Id";""";
+                await using var r = await selectGs.ExecuteReaderAsync().ConfigureAwait(false);
+                while (await r.ReadAsync().ConfigureAwait(false))
+                {
+                    gsIds.Add(r.GetGuid(0));
+                }
+            }
+
+            foreach (var gsId in gsIds)
+            {
+                var freeGsPort = FindFreeTcpPort();
+                await using var updateGs = remapConn.CreateCommand();
+                updateGs.CommandText = """UPDATE config."GameServerEndpoint" SET "NetworkPort" = @port WHERE "Id" = @id;""";
+                updateGs.Parameters.AddWithValue("port", freeGsPort);
+                updateGs.Parameters.AddWithValue("id", gsId);
+                await updateGs.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
+        }
+
+        var startupDll = Path.Combine(AppContext.BaseDirectory, "HNMO.Startup.dll");
+        Assert.That(File.Exists(startupDll), $"HNMO.Startup.dll not found at {startupDll}");
+
+        var shutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+        var psi = new ProcessStartInfo("dotnet", [startupDll, "-resolveIP:loopback"])
+        {
+            WorkingDirectory = AppContext.BaseDirectory,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+        psi.Environment[HnmoSeasonInstance.EnvironmentVariableName] = HnmoSeasonInstance.SeasonNine;
+        psi.Environment[HostSettingsStore.EnvironmentVariableName] = settingsPath;
+        psi.Environment["ASPNETCORE_URLS"] = $"http://127.0.0.1:{s9AdminPort}";
+        psi.Environment["HNMO_SHUTDOWN_TOKEN"] = shutdownToken;
+        psi.Environment["DB_HOST"] = builder.Host ?? "127.0.0.1";
+        psi.Environment["DB_ADMIN_PW"] = builder.Password ?? TestPassword;
+
+        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start HNMO.Startup.dll");
+        var stdout = proc.StandardOutput.ReadToEndAsync();
+        var stderr = proc.StandardError.ReadToEndAsync();
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+            var deadline = DateTime.UtcNow.AddSeconds(90);
+            var opened = false;
+            while (DateTime.UtcNow < deadline && !proc.HasExited)
+            {
+                if (await IsPortOpenAsync(connectPortWeb).ConfigureAwait(false))
+                {
+                    try
+                    {
+                        using var resp = await http.GetAsync($"http://127.0.0.1:{s9AdminPort}/api/internal/endpoints").ConfigureAwait(false);
+                        if (resp.IsSuccessStatusCode)
+                        {
+                            var json = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                            using var doc = JsonDocument.Parse(json);
+                            if (doc.RootElement.TryGetProperty("realm", out var r)
+                                && r.GetString() == HnmoSeasonInstance.SeasonNine)
+                            {
+                                opened = true;
+                                break;
+                            }
+                        }
+                    }
+                    catch
+                    {
+                    }
+                }
+
+                await Task.Delay(500).ConfigureAwait(false);
+            }
+
+            if (!opened)
+            {
+                Assert.Fail(
+                    $"Secondary S9 process (S6Enabled={seasonSixEnabled}) failed to open connect port {connectPortWeb} / admin {s9AdminPort} within 90s. "
+                    + $"HasExited={proc.HasExited}. Out tail: {Tail(stdout)}\nErr tail: {Tail(stderr)}");
+            }
+        }
+        finally
+        {
+            if (!proc.HasExited)
+            {
+                try
+                {
+                    using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+                    using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{s9AdminPort}/api/internal/shutdown");
+                    req.Headers.TryAddWithoutValidation("X-HNMO-Shutdown-Token", shutdownToken);
+                    using var _ = await http.SendAsync(req).ConfigureAwait(false);
+                }
+                catch
+                {
+                }
+
+                if (!proc.WaitForExit(15_000))
+                {
+                    try
+                    {
+                        proc.Kill(entireProcessTree: true);
+                        proc.WaitForExit(5000);
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+
+            try
+            {
+                tempDir.Delete(recursive: true);
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    private string BuildDatabaseConnectionString(string databaseName)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(this._baseConnString)
+        {
+            Database = databaseName,
+            Pooling = false,
+            CommandTimeout = 120,
+        };
+        return builder.ConnectionString;
+    }
+
+    private static string Tail(Task<string> streamTask)
+    {
+        if (!streamTask.IsCompletedSuccessfully)
+        {
+            return "(stream still open)";
+        }
+
+        var lines = streamTask.Result.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        return string.Join("\n", lines.TakeLast(60));
+    }
+
+    private static async Task<bool> IsPortOpenAsync(int port)
+    {
+        try
+        {
+            using var client = new TcpClient();
+            await client.ConnectAsync("127.0.0.1", port).ConfigureAwait(false);
+            return true;
+        }
+        catch (SocketException)
+        {
+            return false;
+        }
+    }
+
+    private static async Task<long> ExecuteScalarAsync(string connectionString, string sql)
+    {
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync().ConfigureAwait(false);
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        var result = await cmd.ExecuteScalarAsync().ConfigureAwait(false);
+        return result is null or DBNull ? 0 : Convert.ToInt64(result, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static int FindFreeTcpPort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+        return port;
+    }
+
+    private static void RunTool(string bin, string tool, params string[] arguments)
+    {
+        var exe = Path.Combine(bin, OperatingSystem.IsWindows() ? tool + ".exe" : tool);
+        using var process = Process.Start(new ProcessStartInfo(exe, arguments)
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = false,
+            RedirectStandardError = false,
+            CreateNoWindow = true,
+        }) ?? throw new InvalidOperationException($"Failed to start {exe}");
+        if (!process.WaitForExit(180_000))
+        {
+            try { process.Kill(entireProcessTree: true); } catch { }
+            throw new TimeoutException($"{tool} timed out after 180s.");
+        }
+
+        if (process.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"{tool} exited with {process.ExitCode}.");
+        }
+    }
+
+    private sealed class NullChangeListener : IConfigurationChangeListener
+    {
+        public ValueTask ConfigurationChangedAsync(Type type, Guid id, object configuration, object? parent) => ValueTask.CompletedTask;
+
+        public ValueTask ConfigurationAddedAsync(Type type, Guid id, object configuration, object? parent, Microsoft.EntityFrameworkCore.Metadata.INavigationBase? parentCollectionNavigation) => ValueTask.CompletedTask;
+
+        public ValueTask ConfigurationRemovedAsync(Type type, Guid id, object? parent, Microsoft.EntityFrameworkCore.Metadata.INavigationBase? parentCollectionNavigation) => ValueTask.CompletedTask;
+    }
+
+    private sealed class SingleDatabaseSettingProvider(string connectionString) : IDatabaseConnectionSettingProvider
+    {
+        public Task? Initialization => null;
+
+        public Task InitializeAsync(CancellationToken cancellationToken)
+            => cancellationToken.IsCancellationRequested ? Task.FromCanceled(cancellationToken) : Task.CompletedTask;
+
+        public ConnectionSetting GetConnectionSetting<TContextType>()
+            where TContextType : DbContext
+            => this.GetConnectionSetting(typeof(TContextType));
+
+        public ConnectionSetting GetConnectionSetting(Type contextType)
+            => new() { ContextTypeName = contextType.FullName, ConnectionString = connectionString, DatabaseEngine = DatabaseEngine.Npgsql };
+    }
+
+    private sealed class RoleAwareDatabaseSettingProvider(string baseConnectionString, string adminPassword) : IDatabaseConnectionSettingProvider
+    {
+        public Task? Initialization => null;
+
+        public Task InitializeAsync(CancellationToken cancellationToken)
+            => cancellationToken.IsCancellationRequested ? Task.FromCanceled(cancellationToken) : Task.CompletedTask;
+
+        public ConnectionSetting GetConnectionSetting<TContextType>()
+            where TContextType : DbContext
+            => this.GetConnectionSetting(typeof(TContextType));
+
+        public ConnectionSetting GetConnectionSetting(Type contextType)
+        {
+            var (user, pw) = contextType.Name switch
+            {
+                nameof(ConfigurationContext) => ("config", "config"),
+                nameof(AccountContext) or nameof(TradeContext) => ("account", "account"),
+                nameof(FriendContext) => ("friend", "friend"),
+                nameof(GuildContext) => ("guild", "guild"),
+                _ => ("postgres", adminPassword),
+            };
+            var conn = new NpgsqlConnectionStringBuilder(baseConnectionString) { Username = user, Password = pw }.ConnectionString;
+            return new() { ContextTypeName = contextType.FullName, ConnectionString = conn, DatabaseEngine = DatabaseEngine.Npgsql };
+        }
+    }
+}

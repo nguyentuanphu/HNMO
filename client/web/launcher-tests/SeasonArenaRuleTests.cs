@@ -620,12 +620,12 @@ public sealed class SeasonArenaRuleTests
     }
 
     /// <summary>
-    /// Ensures <c>/api/control/seasons/sync</c> permits Classic-only settings (<c>ClassicEnabled = true</c> with S6 and S9 off)
-    /// while still refusing all playable realms off.
+    /// Ensures <c>/api/control/seasons/sync</c> refuses Classic-only when
+    /// <see cref="HnmoSeasonInstance.SupportsClassicStandalone"/> is false (N3) while still rejecting all-realms-off.
     /// </summary>
     /// <returns>The test task.</returns>
     [Test]
-    public async Task SeasonsSync_AllowsClassicOnlyWhileRejectingAllPlayableRealmsOffAsync()
+    public async Task SeasonsSync_RefusesClassicOnlyWithoutClassicRuntimeAndAllPlayableRealmsOffAsync()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-classic-sync-{Guid.NewGuid():N}");
         var saveDir = Path.Combine(tempDir, "save");
@@ -667,7 +667,15 @@ public sealed class SeasonArenaRuleTests
 
             File.WriteAllText(settingsPath, """{"SeasonSixEnabled":false,"SeasonNineEnabled":false,"ArenaEnabled":false,"ClassicEnabled":true}""");
             using var classicOnlyResp = await client.PostAsJsonAsync("/api/control/seasons/sync", new { }).ConfigureAwait(false);
-            Assert.That(classicOnlyResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            if (HnmoSeasonInstance.SupportsClassicStandalone)
+            {
+                Assert.That(classicOnlyResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            }
+            else
+            {
+                Assert.That(classicOnlyResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+                Assert.That(await classicOnlyResp.Content.ReadAsStringAsync().ConfigureAwait(false), Does.Contain("classicStandaloneUnsupported"));
+            }
 
             await app.StopAsync().ConfigureAwait(false);
         }

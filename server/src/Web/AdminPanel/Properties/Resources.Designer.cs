@@ -16265,6 +16265,13 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>Looks up a localized string.</summary>
+        public static string ArenaAutoDisabledNotice {
+            get {
+                return ResourceManager.GetString("ArenaAutoDisabledNotice", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
         public static string SeasonsPageTitle {
             get {
                 return ResourceManager.GetString("SeasonsPageTitle", resourceCulture);

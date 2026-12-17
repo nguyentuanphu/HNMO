@@ -46,7 +46,11 @@ public sealed class BanAdminOperations(
 
     private IHnmoPlayerStateRowBackend Rows => this._rows ??= HnmoPlayerStateRowStoreRegistry.GetBackend(Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName));
 
-    private IHnmoPlayerStateRowBackend SharedRows => this._injectedRows ?? this.SharedPersistence.RowBackend ?? this.Rows;
+    private IHnmoPlayerStateRowBackend SharedRows => this._injectedRows
+        ?? this.SharedPersistence.RowBackend
+        ?? (HNMO.Interfaces.HnmoSeasonInstance.IsSecondary
+            ? throw new InvalidOperationException("Shared row backend is unavailable on secondary realms; refusing fallback to realm store.")
+            : this.Rows);
 
     private BanManagerService Service => new(this.Rows);
 

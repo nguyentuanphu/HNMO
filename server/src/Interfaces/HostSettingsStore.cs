@@ -135,6 +135,32 @@ public static class HostSettingsStore
         return null;
     }
 
+    /// <summary>
+    /// Returns <c>true</c> when the existing settings file on disk still holds a legacy 1.0.7 configuration
+    /// with <c>ArenaEnabled = true</c> while Season 6.3 or Season 9 is disabled, meaning <c>LoadOrMigrate</c>
+    /// is holding Arena off in memory without silently rewriting the file on disk.
+    /// </summary>
+    /// <param name="settingsPath">Path to <c>hnmo-settings.json</c>.</param>
+    /// <returns><c>true</c> if a pending auto-disable notice should be shown in the UI.</returns>
+    public static bool HasPendingArenaAutoDisableNotice(string? settingsPath)
+    {
+        if (string.IsNullOrWhiteSpace(settingsPath) || !File.Exists(settingsPath))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var stream = new FileStream(settingsPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var raw = JsonSerializer.Deserialize<HostSettings>(stream, JsonOptions);
+            return raw is not null && raw.ArenaEnabled && (!raw.SeasonSixEnabled || !raw.SeasonNineEnabled);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private static bool NormalizeLoadedSettings(HostSettings? settings)
     {
         if (settings is null)
@@ -146,6 +172,7 @@ public static class HostSettingsStore
         if (settings.ArenaEnabled && (!settings.SeasonSixEnabled || !settings.SeasonNineEnabled))
         {
             settings.ArenaEnabled = false;
+            settings.ArenaAutoDisabledOnLoad = true;
             return true;
         }
 
@@ -165,14 +192,11 @@ public static class HostSettingsStore
         string? webAppSettingsPath = null,
         string? connectionSettingsXmlPath = null)
     {
-        var existing = TryLoadFile(settingsPath, out var migrated);
+        var existing = TryLoadFile(settingsPath, out _);
         if (existing is not null)
         {
-            if (migrated)
-            {
-                Save(settingsPath, existing);
-            }
-
+            // N4: Never silently rewrite the host's existing file on load; legacy 1.0.7 ArenaEnabled
+            // normalization is kept in memory and surfaced in the UI until the host saves explicitly.
             return existing;
         }
 

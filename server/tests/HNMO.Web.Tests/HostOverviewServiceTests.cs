@@ -342,6 +342,51 @@ public sealed class HostOverviewServiceTests
         }
     }
 
+    /// <summary>
+    /// Verifies N4 (pending 1.0.7 Arena auto-disable notice) and Owner 19:05 (active shared-account DB outage banner)
+    /// are exposed by <see cref="HostOverviewService.LoadAsync"/> cleanly and clear on save/recovery.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task LoadAsync_ExposesPendingArenaAutoDisableNoticeAndSharedAccountOutageAsync()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"hnmo-overview-n4-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        var settingsPath = Path.Combine(dir, HostSettingsStore.FileName);
+        try
+        {
+            const string legacyJson = """{"SeasonSixEnabled":true,"ArenaEnabled":true,"AdminPort":59200,"ConnectServerPort":59210}""";
+            await File.WriteAllTextAsync(settingsPath, legacyJson).ConfigureAwait(false);
+            var settings = HostSettingsStore.LoadOrMigrate(settingsPath, Path.Combine(dir, "missing.json"), Path.Combine(dir, "missing.xml"));
+
+            HNMO.Persistence.SharedAccountHealth.RecordOutage(new TimeoutException("pg down"));
+            var service = new HostOverviewService(new StubHostSettingsService(settingsPath, settings), new StubHttpClientFactory());
+            var overview = await service.LoadAsync([], string.Empty).ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(overview.ArenaDisabledByRuleNotice, Is.True);
+                Assert.That(overview.SharedAccountOutage, Is.Not.Null);
+                Assert.That(overview.SharedAccountOutage!.Detail, Is.EqualTo(nameof(TimeoutException)));
+                Assert.That(File.ReadAllText(settingsPath), Is.EqualTo(legacyJson));
+            });
+
+            HostSettingsStore.Save(settingsPath, settings);
+            HNMO.Persistence.SharedAccountHealth.RecordSuccess();
+            var cleared = await service.LoadAsync([], string.Empty).ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(cleared.ArenaDisabledByRuleNotice, Is.False);
+                Assert.That(cleared.SharedAccountOutage, Is.Null);
+            });
+        }
+        finally
+        {
+            HNMO.Persistence.SharedAccountHealth.RecordSuccess();
+            Directory.Delete(dir, true);
+        }
+    }
+
     private static (int BasePort, TcpListener OffsetListener) AllocateClosedBasePortWithOpenOffset(int offset)
     {
         for (var candidate = 25000; candidate < 55000; candidate += 200)

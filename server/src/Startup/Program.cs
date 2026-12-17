@@ -1391,7 +1391,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             HNMO.GameLogic.PlugIns.Chat.ChatLog.PersistentSink = entry => batchSink.Enqueue(entry);
         }
 
-        if (reinit || !await contextProvider.DatabaseExistsAsync().ConfigureAwait(false))
+        var databaseExists = await contextProvider.DatabaseExistsAsync().ConfigureAwait(false);
+        var configurationExists = databaseExists && await contextProvider.ConfigurationExistsAsync().ConfigureAwait(false);
+        if (reinit || !databaseExists || !configurationExists)
         {
             // The database can be provisioned externally (e.g. by a Kubernetes operator,
             // infrastructure-as-code, or a managed cloud database), where the connecting role is
@@ -1403,14 +1405,17 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 && this._configuration.GetValue<bool>("Database:AssumeExternallyProvisioned");
 
             // The packaged folder's launcher creates the database empty before the server starts: it is kept and
-            // filled, not dropped. A database with any table (half built) still takes the drop-and-recreate path.
+            // filled, not dropped. Similarly, a shared hnmo DB initialized only by Season 9 / Arena (migrations
+            // & accounts exist, GameConfiguration does not) must be populated without dropping existing accounts.
             var dropDatabase = await contextProvider.ShouldDropDatabaseForInitializationAsync(reinit, assumeExternallyProvisioned).ConfigureAwait(false);
 
             this._logger.Information(assumeExternallyProvisioned
                 ? "Building the schema on the externally-provisioned database (no drop/create)..."
                 : dropDatabase
                     ? "The database is getting (re-)initialized..."
-                    : "Building the schema on the empty existing database (no drop/create)...");
+                    : databaseExists
+                        ? "Populating game configuration on the existing shared database (keeping existing accounts)..."
+                        : "Building the schema on the empty existing database (no drop/create)...");
             using var update = await contextProvider.ReCreateDatabaseAsync(dropExistingDatabase: dropDatabase).ConfigureAwait(false);
             var createTestAccounts = ShouldCreateTestAccounts([], Environment.GetEnvironmentVariable(TestAccountsEnvVar));
             await this.InitializeDataAsync(version, loggerFactory, contextProvider, createTestAccounts).ConfigureAwait(false);

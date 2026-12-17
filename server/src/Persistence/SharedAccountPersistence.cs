@@ -58,6 +58,11 @@ public static class SharedPersistenceResolver
             return new PersistenceAdapter(sharedProvider, fallbackRows);
         }
 
+        if (HnmoSeasonInstance.IsSecondary)
+        {
+            throw new InvalidOperationException("Shared account store is unavailable on secondary realms; refusing fallback to realm database.");
+        }
+
         return new PersistenceAdapter(realmPersistence, fallbackRows);
     }
 

@@ -33,6 +33,12 @@ public static class HnmoSeasonInstance
     /// <summary>How far the Arena's ports are from Season 6.3's: connect server 44406 becomes 44606, and so on.</summary>
     public const int ArenaPortOffset = 200;
 
+    /// <summary>
+    /// Gets a value indicating whether this build ships the standalone Classic realm runtime and permits
+    /// running Classic with both Season 6.3 and Season 9 disabled (capability seam for <c>classic-097d</c>).
+    /// </summary>
+    public static bool SupportsClassicStandalone => false;
+
     /// <summary>Gets the season of this program, read once from <see cref="EnvironmentVariableName"/>.</summary>
     public static string Current { get; } = Parse(Environment.GetEnvironmentVariable(EnvironmentVariableName));
 

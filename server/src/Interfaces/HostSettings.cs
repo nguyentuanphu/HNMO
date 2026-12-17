@@ -229,11 +229,21 @@ public sealed class HostSettings
     public IDictionary<string, JsonElement>? ExtensionData { get; set; }
 
     /// <summary>
-    /// Gets a value indicating whether at least one playable game realm is enabled
-    /// (Season 6.3, Season 9, or a Classic realm configured via <see cref="ClassicEnabledKey"/>).
+    /// Gets a value indicating whether legacy 1.0.7 settings loaded with <c>ArenaEnabled = true</c> while
+    /// Season 6.3 or Season 9 was off so the UI can show a notice until the host explicitly saves.
     /// </summary>
     [JsonIgnore]
-    public bool HasEnabledPlayableRealm => this.SeasonSixEnabled || this.SeasonNineEnabled || this.HasClassicExtensionEnabled();
+    public bool ArenaAutoDisabledOnLoad { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether at least one runnable playable game realm is enabled
+    /// (Season 6.3, Season 9, or Classic when <see cref="HnmoSeasonInstance.SupportsClassicStandalone"/> is true).
+    /// </summary>
+    [JsonIgnore]
+    public bool HasEnabledPlayableRealm =>
+        this.SeasonSixEnabled
+        || this.SeasonNineEnabled
+        || (HnmoSeasonInstance.SupportsClassicStandalone && this.HasClassicExtensionEnabled());
 
     /// <summary>
     /// Gets or sets the player license file path (relative to the package root or server directory).
@@ -386,11 +396,14 @@ public sealed class HostSettings
             ? HnmoSeasonInstance.SeasonSix
             : this.SeasonNineEnabled
                 ? HnmoSeasonInstance.SeasonNine
-                : this.HasClassicExtensionEnabled()
+                : HnmoSeasonInstance.SupportsClassicStandalone && this.HasClassicExtensionEnabled()
                     ? "classic"
                     : HnmoSeasonInstance.SeasonSix;
 
-    private bool HasClassicExtensionEnabled()
+    /// <summary>Checks whether a boolean JSON extension flag (such as <see cref="ClassicEnabledKey"/>) is enabled.</summary>
+    /// <param name="key">The extension property key.</param>
+    /// <returns><c>true</c> if present with boolean <see langword="true"/>.</returns>
+    public bool IsExtensionFlagTrue(string key)
     {
         if (this.ExtensionData is null)
         {
@@ -399,7 +412,7 @@ public sealed class HostSettings
 
         foreach (var entry in this.ExtensionData)
         {
-            if (string.Equals(entry.Key, ClassicEnabledKey, StringComparison.OrdinalIgnoreCase)
+            if (string.Equals(entry.Key, key, StringComparison.OrdinalIgnoreCase)
                 && entry.Value.ValueKind == JsonValueKind.True)
             {
                 return true;
@@ -408,6 +421,8 @@ public sealed class HostSettings
 
         return false;
     }
+
+    private bool HasClassicExtensionEnabled() => this.IsExtensionFlagTrue(ClassicEnabledKey);
 
     /// <summary>Gets the active primary AdminPanel HTTP port (Season 6.3's port when enabled, otherwise Season 9's).</summary>
     /// <returns>The primary admin port.</returns>

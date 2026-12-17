@@ -117,8 +117,9 @@ internal class AccountRepository : CachingGenericRepository<Account>
         using var context = this.GetContext();
         cancellationToken.ThrowIfCancellationRequested();
 
+        var normalizedLogin = loginName.ToLowerInvariant();
         var accountInfo = await context.Context.Set<Account>()
-            .Where(a => a.LoginName == loginName)
+            .Where(a => a.LoginName.ToLower() == normalizedLogin)
             .Select(a => new { a.PasswordHash, a.State })
             .AsNoTracking()
             .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
@@ -143,10 +144,11 @@ internal class AccountRepository : CachingGenericRepository<Account>
     {
         using var context = this.GetContext();
 
+        var normalizedLogin = loginName.ToLowerInvariant();
         var accountInfo = await context.Context.Set<Account>()
            .Select(a => new { a.Id, a.LoginName })
            .AsNoTracking()
-           .FirstOrDefaultAsync(a => a.LoginName == loginName, cancellationToken).ConfigureAwait(false);
+           .FirstOrDefaultAsync(a => a.LoginName.ToLower() == normalizedLogin, cancellationToken).ConfigureAwait(false);
 
         if (accountInfo != null)
         {
@@ -160,10 +162,11 @@ internal class AccountRepository : CachingGenericRepository<Account>
     {
         cancellationToken.ThrowIfCancellationRequested();
 
+        var normalizedLogin = loginName.ToLowerInvariant();
         var accountInfo = await context.Context.Set<Account>()
             .Select(a => new { a.Id, a.LoginName, a.PasswordHash })
             .AsNoTracking()
-            .FirstOrDefaultAsync(a => a.LoginName == loginName, cancellationToken).ConfigureAwait(false);
+            .FirstOrDefaultAsync(a => a.LoginName.ToLower() == normalizedLogin, cancellationToken).ConfigureAwait(false);
 
         if (accountInfo != null && BCrypt.Verify(password, accountInfo.PasswordHash))
         {

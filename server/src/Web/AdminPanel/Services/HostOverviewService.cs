@@ -13,6 +13,7 @@ using System.Text.Json;
 using System.Threading;
 using HNMO.GameLogic;
 using HNMO.Interfaces;
+using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Auth;
 using Microsoft.Extensions.Logging;
 
@@ -92,6 +93,8 @@ public sealed record HostLatestVersion(bool Known, UpdateCheckResult? Latest);
 /// <param name="Version">This version.</param>
 /// <param name="LastBackup">The newest backup file, if any.</param>
 /// <param name="Problems">The problems.</param>
+/// <param name="ArenaDisabledByRuleNotice">Whether a legacy settings file had Arena enabled without both S6 and S9.</param>
+/// <param name="SharedAccountOutage">Active shared-account DB outage observed on fail-closed logins/writes, if any.</param>
 public sealed record HostOverview(
     bool DatabaseUp,
     bool ConnectServerUp,
@@ -103,7 +106,9 @@ public sealed record HostOverview(
     FolderSeatStatus FolderSeat,
     string Version,
     BackupInfo? LastBackup,
-    IReadOnlyList<HostProblem> Problems);
+    IReadOnlyList<HostProblem> Problems,
+    bool ArenaDisabledByRuleNotice = false,
+    SharedAccountOutage? SharedAccountOutage = null);
 
 /// <summary>
 /// Gathers what the Host page shows from this computer: ports, files and the licence. The only call outside is the
@@ -178,6 +183,8 @@ public sealed class HostOverviewService
             .OrderBy(e => e.Role == "GameServer" ? 0 : 1)
             .Select(e => e.AdvertisedHost)
             .FirstOrDefault(h => !string.IsNullOrWhiteSpace(h));
+        var arenaNotice = HostSettingsStore.HasPendingArenaAutoDisableNotice(this._settings.SettingsFilePath);
+        var sharedOutage = SharedAccountHealth.CurrentOutage;
         var result = new HostOverview(
             await database.ConfigureAwait(false),
             await connect.ConfigureAwait(false),
@@ -193,7 +200,9 @@ public sealed class HostOverviewService
             seat,
             DeveloperHub.Version,
             backup,
-            []);
+            [],
+            arenaNotice,
+            sharedOutage);
         return result with { Problems = Problems(result, incidents) };
     }
 
