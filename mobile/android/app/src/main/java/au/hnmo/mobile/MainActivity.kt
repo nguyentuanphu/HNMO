@@ -132,6 +132,8 @@ class MainActivity : BridgeActivity() {
         }
         val parts = cleaned.split('.')
         if (parts.size != 4) return false
+        val strictOctet = Regex("^(0|[1-9][0-9]{0,2})$")
+        if (parts.any { !strictOctet.matches(it) }) return false
         val octets = parts.map { it.toIntOrNull() ?: return false }
         if (octets.any { it !in 0..255 }) return false
         val a = octets[0]

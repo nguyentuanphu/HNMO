@@ -115,7 +115,10 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
         guard parts.count == 4 else { return false }
         var octets: [Int] = []
         for part in parts {
-            guard let val = Int(part), (0...255).contains(val) else { return false }
+            let segment = String(part)
+            guard segment.range(of: "^(0|[1-9][0-9]{0,2})$", options: .regularExpression) != nil,
+                  let val = Int(segment),
+                  (0...255).contains(val) else { return false }
             octets.append(val)
         }
         let a = octets[0]
@@ -216,8 +219,14 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
         return nil
     }
 
-    private func isAuthorizedOrigin(from securityOrigin: WKSecurityOrigin) -> Bool {
-        return isAuthorizedBridgeOrigin(originFromSecurityOrigin(securityOrigin))
+    private func isAuthorizedOrigin(from securityOrigin: WKSecurityOrigin, url: URL? = nil) -> Bool {
+        guard isAuthorizedBridgeOrigin(originFromSecurityOrigin(securityOrigin)) else {
+            return false
+        }
+        if let url {
+            return isAuthorizedBridgeOrigin(url.absoluteString)
+        }
+        return true
     }
 
     private func isAllowedNavigationUrl(_ url: URL) -> Bool {
@@ -432,7 +441,9 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
         type: WKMediaCaptureType,
         decisionHandler: @escaping (WKPermissionDecision) -> Void
     ) {
-        guard isAuthorizedOrigin(from: origin) else {
+        guard frame.isMainFrame,
+              isAuthorizedOrigin(from: origin, url: webView.url),
+              isAuthorizedOrigin(from: frame.securityOrigin, url: webView.url) else {
             decisionHandler(.deny)
             return
         }
@@ -455,6 +466,12 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
         initiatedByFrame frame: WKFrameInfo,
         decisionHandler: @escaping (WKPermissionDecision) -> Void
     ) {
+        guard frame.isMainFrame,
+              isAuthorizedOrigin(from: frame.securityOrigin, url: webView.url),
+              isAuthorizedOrigin(from: origin, url: webView.url) else {
+            decisionHandler(.deny)
+            return
+        }
         if originalUiDelegate?.webView?(
             webView,
             requestDeviceOrientationAndMotionPermissionFor: origin,

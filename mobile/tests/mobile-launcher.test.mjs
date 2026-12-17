@@ -175,11 +175,13 @@ test('native config, AndroidManifest, Info.plist, and native bridges enforce HTT
   assert.match(kt, /override\s+fun\s+shouldOverrideUrlLoading/);
   assert.match(kt, /override\s+fun\s+shouldInterceptRequest/);
   assert.match(kt, /shouldInterceptRequest[\s\S]*?!isPrivateOrLanHost/);
+  assert.match(kt, /\^\(0\|\[1-9\]\[0-9\]\{0,2\}\)\$/);
 
   const swift = fs.readFileSync(path.join(mobileRoot, 'ios/App/App/HnmoBridgeViewController.swift'), 'utf8');
   assert.match(swift, /HNMOStoreMode"\)\s*as\?\s*Bool\)\s*\?\?\s*false/);
   assert.match(swift, /isAuthorizedBridgeOrigin|isAuthorizedOrigin/);
   assert.match(swift, /isPrivateOrLanHost/);
+  assert.match(swift, /\^\(0\|\[1-9\]\[0-9\]\{0,2\}\)\$/);
   assert.doesNotMatch(swift, /guard\s+url\.scheme\s*==\s*"http"\s*\|\|\s*url\.scheme\s*==\s*"https"\s*else\s*\{\s*UIApplication\.shared\.open/);
   // A1: Support capacitor://<localHost> bundled launcher origin AND forward WKNavigationDelegate methods
   assert.match(swift, /capacitor:\/\/\\\(localHost\)|capacitor:\/\/app\.hnmo\.local/);
@@ -195,8 +197,10 @@ test('native config, AndroidManifest, Info.plist, and native bridges enforce HTT
       `HnmoBridgeViewController.swift must forward WKNavigationDelegate.${delegateMethod} to originalNavigationDelegate`,
     );
   }
-  // WKUIDelegate JS dialog panels + Capacitor originalUiDelegate permission forwarding (camera/media/QR)
+  // WKUIDelegate JS dialog panels + Capacitor originalUiDelegate permission forwarding (camera/media/QR + orientation/motion origin-gated)
   assert.match(swift, /originalUiDelegate\s*=\s*webView\?\.uiDelegate/);
+  assert.match(swift, /requestDeviceOrientationAndMotionPermissionFor[\s\S]{0,400}isAuthorizedOrigin\([\s\S]{0,160}decisionHandler\(\.deny\)/);
+  assert.match(swift, /requestMediaCapturePermissionFor[\s\S]{0,400}isAuthorizedOrigin\([\s\S]{0,160}decisionHandler\(\.deny\)/);
   for (const uiMethod of [
     'runJavaScriptAlertPanelWithMessage',
     'runJavaScriptConfirmPanelWithMessage',
@@ -618,6 +622,19 @@ test('private/LAN http:// allowlist accepts RFC1918/Tailscale/mDNS/loopback, rej
     assert.equal(isAllowedNativeServerOrigin(allowedHttp), true, `expected allowed origin: ${allowedHttp}`);
   }
 
+  // Ambiguous leading-zero / signed IPv4 octets MUST be refused across helper and launcher
+  for (const ambiguousHttp of [
+    'http://010.1.2.3:8080',
+    'http://012.0.0.1:8080',
+    'http://192.168.01.1:8080',
+    'http://+10.0.0.1:8080',
+  ]) {
+    assert.equal(isAllowedNativeServerOrigin(ambiguousHttp), false, `ambiguous IPv4 octet must be refused: ${ambiguousHttp}`);
+  }
+  assert.equal(isPrivateOrLanHostname('010.1.2.3'), false);
+  assert.equal(isPrivateOrLanHostname('192.168.01.1'), false);
+  assert.equal(isPrivateOrLanHostname('+10.0.0.1'), false);
+
   // Boundary & public hosts MUST be rejected on http:// while allowed on https://
   for (const host of [
     'play.hnmo.au',
@@ -722,14 +739,20 @@ test('private/LAN http:// allowlist accepts RFC1918/Tailscale/mDNS/loopback, rej
     urlInput.dispatchEvent({ type: 'input' });
     assert.equal(lanWarning.hidden, true);
 
-    // Public http:// host must be refused on Test Host, Play Now, AND Account (zero fetch or navigation);
+    // Public http:// and leading-zero/signed IPv4 http:// hosts must be refused on Test Host, Play Now, AND Account (zero fetch or navigation);
     // Tailscale CGNAT http://100.64.10.5 must succeed
-    for (const publicHttp of ['http://172.32.0.1:8080', 'http://evil.example:8080', 'http://8.8.8.8:8080']) {
-      urlInput.value = publicHttp;
+    for (const blockedHttp of [
+      'http://172.32.0.1:8080',
+      'http://evil.example:8080',
+      'http://8.8.8.8:8080',
+      'http://010.1.2.3:8080',
+      'http://192.168.01.1:8080',
+      'http://+10.0.0.1:8080',
+    ]) {
+      urlInput.value = blockedHttp;
       elements.get('probeServerBtn').click();
       await new Promise((r) => setTimeout(r, 10));
-      assert.match(elements.get('probeTitle').textContent, /HTTPS required/i);
-      assert.match(elements.get('probeMeta').textContent, /Public hosts require https:\/\//i);
+      assert.match(elements.get('probeTitle').textContent, /HTTPS required|Invalid server URL/i);
 
       elements.get('connectServerBtn').click();
       elements.get('openAccountBtn').click();
