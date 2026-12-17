@@ -15,10 +15,15 @@ function placeholders(copy) {
   return [...copy.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort();
 }
 
-test('all control labels, actions and runtime messages have four complete translations', () => {
+test('control page exposes English and Vietnamese translations only', () => {
   const englishKeys = Object.keys(i18n.en).sort();
   const usedKeys = [...control.matchAll(/data-i18n="([^"]+)"/g)].map(match => match[1]);
-  for (const locale of ['en', 'vi', 'de', 'zh']) {
+  assert.deepEqual([...locales], ['en', 'vi']);
+  assert.deepEqual(Object.keys(i18n).sort(), ['en', 'vi']);
+  assert.deepEqual(Object.keys(consoleCopy).sort(), ['en', 'vi']);
+  assert.doesNotMatch(control, /\bid="lang(?:De|Zh)"/);
+
+  for (const locale of ['en', 'vi']) {
     assert.deepEqual(Object.keys(i18n[locale]).sort(), englishKeys, locale);
     assert.equal(consoleCopy[locale].length, consoleCopy.en.length, locale);
 
@@ -37,7 +42,6 @@ test('all control labels, actions and runtime messages have four complete transl
   for (const key of dynamicKeys) {
     assert.ok(Object.hasOwn(dynamicCopy, key), `missing runtime key ${key}`);
   }
-  assert.deepEqual([...locales], ['en', 'vi', 'de', 'zh']);
   for (const [key, translations] of Object.entries(dynamicCopy)) {
     assert.equal(translations.length, locales.length, key);
     for (const [index, text] of translations.entries()) {

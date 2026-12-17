@@ -1,4 +1,13 @@
+using System.Net;
 using System.Reflection;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
 namespace HNMO.Launcher.Tests;
@@ -116,5 +125,97 @@ public class StartingPageTests
         Assert.That(text, Is.EqualTo("Creating the save game database"));
         reporter.Complete("HNMO is ready");
         Assert.That(reporter.Snapshot().Percent, Is.EqualTo(100));
+    }
+
+    [Test]
+    public async Task U4_StartingPage_UsesConfiguredHostNameWithHnmoPrefix_AndKeepsCredits_Async()
+    {
+        var work = Path.Combine(Path.GetTempPath(), $"hnmo-u4-{Guid.NewGuid():N}");
+        var webDir = Path.Combine(work, "web");
+        var saveDir = Path.Combine(work, "save");
+        var serverDir = Path.Combine(work, "server");
+        var pgBin = Path.Combine(work, "postgres", "bin");
+        Directory.CreateDirectory(webDir);
+        Directory.CreateDirectory(saveDir);
+        Directory.CreateDirectory(serverDir);
+        Directory.CreateDirectory(pgBin);
+        try
+        {
+            var repoWebPublic = FindRepoFile("client", "web", "public", "starting.html");
+            var repoControl = FindRepoFile("client", "web", "public", "control.html");
+            var repoControlTs = FindRepoFile("client", "web", "src", "controlPage.ts");
+            File.Copy(repoWebPublic, Path.Combine(webDir, "starting.html"));
+
+            // Control page must always keep "Powered by HNMO" + developer disclaimer in footer outside setup card.
+            var controlHtml = await File.ReadAllTextAsync(repoControl);
+            var footerIdx = controlHtml.IndexOf("<footer", StringComparison.Ordinal);
+            Assert.That(footerIdx, Is.GreaterThan(0));
+            var footer = controlHtml[footerIdx..];
+            Assert.That(footer, Does.Contain("Powered by HNMO"));
+            Assert.That(footer, Does.Contain("controlFooterDisclaimer"), "control.html must keep developer disclaimer in visible footer outside #hostAccountCard");
+            var controlTs = await File.ReadAllTextAsync(repoControlTs);
+            Assert.That(controlTs, Does.Contain("haDisclaimerShort").Or.Contain("haDisclaimer"));
+
+            var launcher = new GameLauncher(
+                new LauncherOptions { Enabled = false, SavePath = saveDir, ServerPath = serverDir, PostgresPath = pgBin },
+                webDir,
+                new StubLifetime(),
+                NullLogger<GameLauncher>.Instance);
+
+            var builder = WebApplication.CreateBuilder();
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            await using var app = builder.Build();
+            StartingPage.Map(app, launcher, webDir, () => string.Empty);
+            await app.StartAsync();
+
+            var baseAddress = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            using var client = new HttpClient { BaseAddress = new Uri(baseAddress) };
+
+            // Before configured host name: renders generic HNMO is starting + Powered by HNMO credit.
+            var unconfiguredHtml = await client.GetStringAsync("/starting");
+            Assert.That(unconfiguredHtml, Does.Contain("HNMO is starting"));
+            Assert.That(unconfiguredHtml, Does.Contain("Powered by HNMO"));
+
+            // With configured host realm name in setup-complete.json: renders "HNMO — {realm} is starting" + credit.
+            await File.WriteAllTextAsync(Path.Combine(saveDir, "setup-complete.json"), "{\"gameName\":\"StarMU\"}");
+            var configuredHtml = await client.GetStringAsync("/starting");
+            Assert.That(configuredHtml, Does.Contain("HNMO \u2014 StarMU is starting"));
+            Assert.That(configuredHtml, Does.Contain("Powered by HNMO"));
+
+            await app.StopAsync();
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(work, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
+    private static string FindRepoFile(params string[] parts)
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            var candidate = Path.Combine([dir.FullName, .. parts]);
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        throw new FileNotFoundException(Path.Combine(parts));
+    }
+
+    private sealed class StubLifetime : IHostApplicationLifetime
+    {
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+        public CancellationToken ApplicationStopping => CancellationToken.None;
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+        public void StopApplication() { }
     }
 }

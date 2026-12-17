@@ -618,21 +618,25 @@ app.MapGet("/download", async (HttpContext ctx, IHttpClientFactory clients) =>
 }).RequireRateLimiting("website-read");
 var startingLauncher = app.Services.GetRequiredService<GameLauncher>();
 startingLauncher.WebReadiness = realmReadiness;
-StartingPage.Map(app, startingLauncher, webRoot, () => launcherOptions.HostSetupToken);
-app.MapGet("/", (HttpContext context) =>
-{
-    context.Response.Headers.CacheControl = "no-store";
-    return Results.Redirect(StartingPage.ShouldRedirect(startingLauncher.Stage) ? StartingPage.PagePath : "/home.html");
-});
-
 // The game's name players see: set in the admin panel (the "Game name" plug-in), asked from its public
-// endpoint and kept for 30 seconds; the default while the admin panel doesn't answer.
+// endpoint and kept for 30 seconds; falls back to setup-complete.json or the default while the admin panel doesn't answer.
 const string DefaultGameName = "HenryN Mu Online";
 var configuredGameNameAdmin = app.Configuration["GameName:AdminUrl"];
 string CurrentGameNameSource() => (configuredGameNameAdmin ?? launcherOptions.AdminUrl).TrimEnd('/') + "/api/game-name";
 var gameNameClient = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
 var gameInfoLock = new SemaphoreSlim(1, 1);
-var gameInfo = Tuple.Create(DefaultGameName, new Dictionary<string, string>(), DateTime.MinValue); // swapped whole
+var gameInfo = Tuple.Create(StartingPage.TryReadSetupGameName(startingLauncher.SaveFullPath) ?? DefaultGameName, new Dictionary<string, string>(), DateTime.MinValue); // swapped whole
+StartingPage.Map(
+    app,
+    startingLauncher,
+    webRoot,
+    () => launcherOptions.HostSetupToken,
+    () => StartingPage.NormalizeRealmName(gameInfo.Item1));
+app.MapGet("/", (HttpContext context) =>
+{
+    context.Response.Headers.CacheControl = "no-store";
+    return Results.Redirect(StartingPage.ShouldRedirect(startingLauncher.Stage) ? StartingPage.PagePath : "/home.html");
+});
 async Task RefreshGameInfoAsync(HttpContext context)
 {
     if (DateTime.UtcNow < gameInfo.Item3)

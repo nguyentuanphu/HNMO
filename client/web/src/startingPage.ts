@@ -81,9 +81,23 @@ const STRINGS: Record<'en' | 'vi', StartingCopy> = {
 
 const PROGRESS_URL = '/starting/progress';
 const POLL_MS = 3000;
+const DEFAULT_GAME_NAME = 'HenryN Mu Online';
 const byId = <T extends HTMLElement = HTMLElement>(id: string): T | null => document.getElementById(id) as T | null;
 
-let gameName = 'HNMO';
+function formatDisplayName(rawName: string): string {
+  const trimmed = rawName.trim();
+  if (!trimmed || /^hnmo$/i.test(trimmed) || trimmed.toLowerCase() === DEFAULT_GAME_NAME.toLowerCase()) {
+    return 'HNMO';
+  }
+  if (/^HNMO\s+[\u2014-]\s+/i.test(trimmed)) {
+    return trimmed;
+  }
+  return `HNMO — ${trimmed}`;
+}
+
+const initialTitle = byId('title')?.textContent?.trim() || '';
+const initialMatch = /^HNMO\s+\u2014\s+(.+?)\s+is starting$/i.exec(initialTitle);
+let gameName = initialMatch ? formatDisplayName(initialMatch[1]) : 'HNMO';
 let lang: 'en' | 'vi' = 'en';
 let last: StartingProgress | null = null;
 let misses = 0;
@@ -230,8 +244,11 @@ fetch('/game-name.json', { cache: 'no-store' })
   .then((r) => (r.ok ? (r.json() as Promise<{ name?: unknown }>) : null))
   .then((d) => {
     if (d && typeof d.name === 'string' && d.name.trim()) {
-      gameName = d.name.trim();
-      render();
+      const formatted = formatDisplayName(d.name);
+      if (formatted !== 'HNMO' || gameName === 'HNMO') {
+        gameName = formatted;
+        render();
+      }
     }
   })
   .catch(() => {

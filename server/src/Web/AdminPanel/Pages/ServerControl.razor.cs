@@ -56,7 +56,7 @@ public partial class ServerControl : ComponentBase, IDisposable
         if (ResolveLauncherBaseUrl() is null)
         {
             this._launcherUnreachable = true;
-            this.Services.GetService<ILogger<ServerControl>>()?.LogWarning(
+            this.Services?.GetService<ILogger<ServerControl>>()?.LogWarning(
                 "Server control launcher endpoint is unavailable because {EnvVar} is unset or invalid.",
                 HostSettingsStore.LauncherWebPortVariableName);
             return;

@@ -8,7 +8,7 @@
   <style>
     :root { color-scheme: dark; --bg: #0f141b; --card: #18202c; --border: #2a3648; --text: #e6edf5; --muted: #93a4bc; --ok: #2ecc71; --down: #e74c3c; --accent: #d4a64a; }
     * { box-sizing: border-box; }
-    body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 16px; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
     .card { width: min(560px, calc(100vw - 32px)); background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 24px; }
     header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
     h1 { margin: 0; font-size: 1.4rem; }
@@ -44,6 +44,7 @@
       <p><a class="btn primary" id="errLink" href="/control"></a></p>
     </div>
   </main>
+  <footer style="text-align:center;color:var(--muted);font-size:0.85rem">Powered by HNMO, made by HenryN</footer>
   <script type="module" src="/js/startingPage.js"></script>
 </body>
 </html>

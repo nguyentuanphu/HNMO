@@ -109,3 +109,19 @@ test('starting page: EN/VI strings, polling URL, redirect, and the launcher open
   assert.match(bridgePage, /\/starting\/progress/);
   assert.match(bridgePage, /HasHostToken/);
 });
+
+test('U4: starting page formats configured host name as HNMO — {realm} is starting and keeps Powered by HNMO credit + control disclaimer', () => {
+  const startingHtml = fs.readFileSync(path.resolve(__dirname, '../public/starting.html'), 'utf8');
+  assert.match(startingHtml, /Powered by HNMO/);
+
+  const startingScript = fs.readFileSync(path.resolve(__dirname, '../public/js/startingPage.js'), 'utf8');
+  assert.match(startingScript, /HNMO — /);
+
+  const controlHtml = fs.readFileSync(path.resolve(__dirname, '../public/control.html'), 'utf8');
+  assert.match(controlHtml, /Powered by HNMO/);
+  const footerStart = controlHtml.indexOf('<footer');
+  assert.ok(footerStart >= 0, 'control.html must render footer');
+  const footerSlice = controlHtml.slice(footerStart);
+  assert.match(footerSlice, /Powered by HNMO/);
+  assert.match(footerSlice, /HNMO Developments/);
+});
