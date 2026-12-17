@@ -190,7 +190,8 @@ function renderOverview(): void {
   const quick = node('div'); quick.className = 'account-actions';
   // The existing ticket feature owns #play and #playNowButton; this link leads to it.
   const play = link('play', 'playHint', '/account.html?play=1'); play.dataset.enterGame = ''; play.id = 'accountPlaySlot';
-  quick.append(play, link('topup', 'topupHint', '/topup.html'), link('itemHistory', 'itemHistoryHint', '/tracker.html'));
+  const topupQuick = link('topup', 'topupHint', '/topup.html'); topupQuick.dataset.hnmoTopupEntry = '1';
+  quick.append(play, topupQuick, link('itemHistory', 'itemHistoryHint', '/tracker.html'));
   const characters = node('h3', t('characters'));
   characters.id = 'accountCharactersHeading';
   characters.tabIndex = -1;
@@ -298,7 +299,8 @@ function showStoredItem(dialog: HTMLDialogElement, location: AccountTextKey, nam
 function renderCoins(): void {
   if (!snapshot) return;
   const root = element('account-coins');
-  root.replaceChildren(node('h2', t('coins')), balances(), link('topup', 'topupHint', '/topup.html'), node('h3', t('history')), node('p', t('historyNote')));
+  const topupLink = link('topup', 'topupHint', '/topup.html'); topupLink.dataset.hnmoTopupEntry = '1';
+  root.replaceChildren(node('h2', t('coins')), balances(), topupLink, node('h3', t('history')), node('p', t('historyNote')));
   root.append(snapshot.history.length ? table([t('date'), t('coins'), t('amount'), t('reason'), t('status')], snapshot.history.map(g =>
     [sydney(g.createdAt), g.coinType, String(g.amount), historyReason(g), t(g.pending ? 'pending' : 'applied')])) : node('p', t('noHistory')));
   const actions = node('div'); actions.className = 'account-actions';

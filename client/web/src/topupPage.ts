@@ -86,8 +86,10 @@ const TEXT: Record<'vi' | 'en', Record<string, string>> = {
     rejected: 'Chủ server chưa thấy khoản chuyển',
     expired: 'Hết hạn (nếu đã chuyển, chủ server vẫn cộng được)',
     historyHead: 'Lệnh nạp của tôi trên thiết bị này',
+    storeModeOff: 'Không mở nạp coin bên trong ứng dụng cửa hàng này.',
   },
   en: {
+    storeModeOff: 'Coin top-up is unavailable inside this store app.',
     create: 'Get my transfer code',
     creating: 'Creating…',
     errAccountNotFound: 'There is no such account. Check your login name.',
@@ -383,49 +385,63 @@ for (const button of document.querySelectorAll<HTMLElement>('.copy')) {
   });
 }
 
-void fetch('/topup/info', { cache: 'no-cache' })
-  .then((r) => (r.ok ? r.json() as Promise<TopUpInfo> : null))
-  .then((data) => {
-    if (!data || !data.enabled || !Array.isArray(data.banks) || !data.banks.length) {
-      byId('off').hidden = false;
-      return;
-    }
-    info = data;
-    bank = data.banks[0];
-    byId('banks').replaceChildren(...data.banks.map((b) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.dataset.code = b.code;
-      button.textContent = b.name;
-      button.addEventListener('click', () => { bank = b; render(); });
-      return button;
-    }));
-    byId<HTMLInputElement>('amount').min = String(data.minimumVnd);
-    const presets = [20000, 50000, 100000, 200000, 500000, 1000000].filter((n) => n >= data.minimumVnd);
-    byId('presets').replaceChildren(...presets.map((n) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.dataset.amount = String(n);
-      button.textContent = vnd(n);
-      button.addEventListener('click', () => {
-        byId<HTMLInputElement>('amount').value = String(n);
-        render();
-      });
-      return button;
-    }));
-    byId('topup').hidden = false;
-    render();
-    void refreshHistory();
-  })
-  .catch(() => { byId('off').hidden = false; });
+function isStoreModeActive(): boolean {
+  return document.documentElement.classList.contains('hnmo-store-mode')
+    || Boolean(window.HNMONative?.storeMode)
+    || Boolean(window.HNMOMobileBridge?.storeMode);
+}
 
-void fetch('/website/topup-milestones', { cache: 'no-store' })
-  .then((r) => (r.ok ? r.json() as Promise<PublicMilestones> : null))
-  .then((data) => {
-    milestones = data;
-    renderMilestones();
-  })
-  .catch(() => undefined);
+if (isStoreModeActive()) {
+  document.documentElement.classList.add('hnmo-store-mode');
+  byId('topup').hidden = true;
+  byId('milestones').hidden = true;
+  const notice = document.getElementById('storeModeTopupNotice');
+  if (notice) notice.hidden = false;
+} else {
+  void fetch('/topup/info', { cache: 'no-cache' })
+    .then((r) => (r.ok ? r.json() as Promise<TopUpInfo> : null))
+    .then((data) => {
+      if (!data || !data.enabled || !Array.isArray(data.banks) || !data.banks.length) {
+        byId('off').hidden = false;
+        return;
+      }
+      info = data;
+      bank = data.banks[0];
+      byId('banks').replaceChildren(...data.banks.map((b) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.code = b.code;
+        button.textContent = b.name;
+        button.addEventListener('click', () => { bank = b; render(); });
+        return button;
+      }));
+      byId<HTMLInputElement>('amount').min = String(data.minimumVnd);
+      const presets = [20000, 50000, 100000, 200000, 500000, 1000000].filter((n) => n >= data.minimumVnd);
+      byId('presets').replaceChildren(...presets.map((n) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.amount = String(n);
+        button.textContent = vnd(n);
+        button.addEventListener('click', () => {
+          byId<HTMLInputElement>('amount').value = String(n);
+          render();
+        });
+        return button;
+      }));
+      byId('topup').hidden = false;
+      render();
+      void refreshHistory();
+    })
+    .catch(() => { byId('off').hidden = false; });
+
+  void fetch('/website/topup-milestones', { cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() as Promise<PublicMilestones> : null))
+    .then((data) => {
+      milestones = data;
+      renderMilestones();
+    })
+    .catch(() => undefined);
+}
 
 void fetch('/game-name.json', { cache: 'no-cache' })
   .then((r) => (r.ok ? r.json() as Promise<{ name?: unknown }> : null))

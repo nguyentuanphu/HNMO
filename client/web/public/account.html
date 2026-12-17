@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{game}</title>
   <link rel="stylesheet" href="/account-dashboard.css">
   <style>
@@ -984,7 +984,9 @@
         const data = await requestTicket(sessionCreds);
         const ticket = encodeURIComponent(data.ticket);
         const account = encodeURIComponent(data.loginName || sessionCreds.loginName);
-        location.href = `/index.html#ticket=${ticket}&account=${account}`;
+        const season = new URLSearchParams(location.search).get('season');
+        const seasonSuffix = season ? `&season=${encodeURIComponent(season)}` : '';
+        location.href = `/index.html#ticket=${ticket}&account=${account}${seasonSuffix}`;
       } catch (err) {
         $('playNowButton').disabled = false;
         const key = err instanceof Error && PLAY_TEXT.en[err.message] ? err.message : 'server';

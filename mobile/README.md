@@ -1,0 +1,46 @@
+# HNMO Mobile App Shell (Capacitor 6)
+
+Standalone Android & iOS Capacitor wrapper around `client/web` (`HNMO.Web`).
+
+## Architecture Overview
+
+- **Hybrid Community-Host Shell:** Boots immediately from local bundled `public/launcher.html` (`webDir: 'public'`) over `https://app.hnmo.local`. Players pick an official cluster, scan/paste `hnmo://join?...` invites (with explicit confirmation before saving/connecting to unrecognized hosts), or probe Tailscale (`*.ts.net`) / VPS HTTPS hosts via `CapacitorHttp` (`GET /health` expecting `"ok"`, `/game-name.json`, `/website/settings`, `/data/seasons.json`).
+- **Same-Origin WebView Navigation:** Tapping **Play Now** or **Account** navigates the WebView directly to the selected `HNMO.Web` HTTPS origin (`https://host/index.html#...`), preserving `SameSite=Strict` HttpOnly session cookies, `X-HNMO-Session: 1`, `/relay` WebSocket origin checks, and server-matched `/data/*` assets.
+- **Persistent Native Bridge & Origin Gating:** `MainActivity.kt` (Android) and `HnmoBridgeViewController.swift` (iOS) restrict WebView navigation and `window.HNMONative` / `HNMONativeAndroid` / `hnmoNative` access strictly to `https://app.hnmo.local` and saved/verified HTTPS origins, paired with single-source [`mobileBridge.ts`](../client/web/src/mobileBridge.ts).
+- **HTTPS-Only External Routing:** `openExternalUrl` / `openExternalBrowser` / `SFSafariViewController` / Chrome Custom Tabs strictly allow `https:` URLs only (`javascript:`, `file:`, `intent:`, `tel:`, and `http:` are rejected).
+
+## Orientation, Keyboard & Store Compliance
+
+- **Orientation policy:** Phones (`smallestScreenWidthDp < 600` on Android, `.phone` on iOS) lock strictly to landscape (`sensorLandscape` / `UIInterfaceOrientationLandscapeLeft|Right`). Tablets/iPads allow free landscape and portrait rotation.
+- **Software keyboard:** `Keyboard.resize = 'none'` and Android `windowSoftInputMode="adjustNothing"` prevent WebGL/RmlUi re-layout while exposing `--hnmo-keyboard-inset` CSS offsets for chat/form fields.
+- **Test Builds Default & Store Compliance Toggle (Owner Decision):**
+  - Current builds ship as **test builds only (TestFlight / sideload APK)** without blocking Cash Shop or web top-up in WebViews:
+    - **Android:** `AndroidManifest.xml` `<meta-data android:name="au.hnmo.mobile.STORE_MODE" android:value="false" />`, `android:allowBackup="false"`, `android:usesCleartextTraffic="false"`.
+    - **iOS:** `Info.plist` `<key>HNMOStoreMode</key><false/>` (TestFlight / non-store test builds default to `false`).
+  - If/when publishing an App Store / Google Play release, set `au.hnmo.mobile.STORE_MODE="true"` (Android) / `HNMOStoreMode` `<true/>` (iOS): when active, `html.hnmo-store-mode` hides top-up entry links, disables `/topup.html` Bank/Stripe forms, and displays a compliant notice.
+- **External Checkout / Social links:** Stripe Checkout, PayOS, Discord, Facebook, Zalo, and YouTube open in Chrome Custom Tabs / `SFSafariViewController` over `https:`. Google Identity (`accounts.google.com`) stays in-WebView (without `HNMONative` bridge exposure) until external PKCE + `hnmo://` single-use ticket handoff lands.
+
+## Development & Build Commands
+
+```bash
+# 1. Verify bridge parity & TypeScript types (works standalone or via ../client/web TypeScript)
+npm run typecheck
+
+# 2. Sync mobile/src/mobileBridge.ts, generate PNG icons/splash from resources/*.svg, and compile public/js/
+npm run build:launcher
+
+# 3. Run unit tests (no committed binary images, security hardening, /health, real seasons.json, URL handoff)
+npm test
+
+# 4. Generate native Capacitor projects and apply Android/iOS overrides
+npm install
+npx cap add android
+npx cap add ios
+# Copy android/ and ios/ overrides into generated projects, set HnmoBridgeViewController in Main.storyboard,
+# then build generated PNGs + sync Capacitor assets:
+npm run cap:sync
+```
+
+> **Generated Assets:** Binary PNG icons (`public/images/icon-*.png`, `resources/icon.png`, `resources/splash.png`) are NOT committed in git; `npm run generate:assets` (included in `npm run build:launcher` and `npm run cap:sync`) renders them at build/CI time from vector `resources/icon.svg` and `resources/splash.svg`.
+
+See [ARCHITECTURE.md](./ARCHITECTURE.md) for endpoint contracts, iOS `URLCache` sizing, and TestFlight / APK signing instructions.

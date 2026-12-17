@@ -1,3 +1,4 @@
+import './mobileBridge.js';
 import { enterGame, installSessionTransport } from './websiteSession.js';
 installSessionTransport();
 const back = document.createElement('a');

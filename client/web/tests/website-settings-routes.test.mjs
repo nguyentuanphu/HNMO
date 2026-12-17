@@ -10,5 +10,5 @@ test('main.ts fetches public website settings via /website/settings, never unpro
   const mainSrc = fs.readFileSync(path.resolve(__dirname, '../src/main.ts'), 'utf8');
   assert.doesNotMatch(mainSrc, /['"]\/api\/website\/settings(?:\/public)?['"]/);
   assert.match(mainSrc, /fetch\(\s*'\/website\/settings'\s*\)/);
-  assert.match(mainSrc, /fetch\(\s*'\/website\/settings'\s*,\s*\{\s*method:\s*'HEAD'/);
+  assert.match(mainSrc, /fetch\(\s*'\/health'\s*,\s*\{\s*method:\s*'GET'/);
 });

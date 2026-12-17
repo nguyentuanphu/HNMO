@@ -5,6 +5,8 @@ import { getMissingAssetCount, getMissingAssets, type MissingAssetEntry } from '
 import { setHostTimeZone } from './hostTimeZone.js';
 import { availableLanguages, currentLanguage, initLanguage, onLanguageChange, savedLanguage, setLanguage, translate, type Language } from './i18n.js';
 import { applyGameName, loadGameName } from './gameName.js';
+import { appendSeasonToUrl, readLaunchParamsFromUrl, type LaunchSeasonKey } from './launchSeason.js';
+import { installMobileBridge } from './mobileBridge.js';
 import * as THREE from 'three';
 import { TERRAIN_SCALE, TERRAIN_SIZE, TerrainFlag } from './formats.js';
 import { sampleHeight, sampleLight, setTerrainLights } from './terrain.js';
@@ -461,6 +463,11 @@ const state: GameState = { world: null, hero: null, online: null, mapNumber: nul
 state.cooldowns = skillCooldowns;
 state.chat = chat;
 window.__game = state; // for automated tests and debugging from the console
+const mobileBridge = installMobileBridge({
+  onNetworkRestored: () => {
+    window.dispatchEvent(new Event('online'));
+  },
+});
 
 // HNMO extra: the performance report (Settings, or Ctrl+Shift+P): what the frames cost on the player's computer.
 let settingsWindow: SettingsWindow | null = null;
@@ -1782,7 +1789,7 @@ async function travelDestination(settings: LoginSettings, connectServer: { host:
   return found;
 }
 
-async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena' | 'home', resume?: ResumePlan): Promise<void> {
+async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena' | 'home', resume?: ResumePlan, preferredSeason?: LaunchSeasonKey): Promise<void> {
   state.connection?.close();
   state.connection = undefined;
   // A password login keeps the password in this page only, for a reconnect without a website session (net/reconnect.ts).
@@ -1828,8 +1835,8 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
     }
     return;
   }
-  // Season 6.3 lists nothing: the optional realms' answer decides whether there is anything to enter.
-  if (!base.length) await whenSettled(discovery, 8_600);
+  // Season 6.3 lists nothing, or visitor picked a secondary realm via ?season=/#season=: wait for realm discovery.
+  if (!base.length || (preferredSeason && preferredSeason !== 's6')) await whenSettled(discovery, 8_600);
   const source = new RealmServers<SeasonServer>({
     discovery,
     seasonSix: connectServer,
@@ -1838,16 +1845,25 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
   });
   // A moment for the answer (it is usually there at once): with one Season 6.3 server and every other realm closed there
   // is nothing to choose and no list flashes by; otherwise the list shows now and the realms fill in place.
-  await Promise.race([source.choice, whenSettled(discovery, 500)]);
+  await Promise.race([source.choice, whenSettled(discovery, preferredSeason && preferredSeason !== 's6' ? 5_000 : 500)]);
+  if (!source.decided && preferredSeason) {
+    const preferredServers = source.servers().filter((s) => (columnOfServer(s) as string) === preferredSeason);
+    if (preferredServers.length === 1) {
+      source.pick(preferredServers[0]);
+    }
+  }
   if (!source.decided && !source.servers().length && source.allClosed()) { source.dispose(); throw new Error('The connect server lists no game servers.'); }
   // The list is there: the status line says what to do next and fades, instead of covering the servers.
   setStatus(currentLanguage() === 'vi' ? 'Chọn máy chủ.' : 'Choose a server.', 1);
   // Servers of one world stand together, in the order of the worlds list.
   base.sort((a, b) => (a.meta?.worldOrder ?? 0) - (b.meta?.worldOrder ?? 0) || a.id - b.id);
   const quick = loadQuickPlay();
+  const quickForRealm = quick && quick.username === settings.username && (!preferredSeason || quick.column === preferredSeason)
+    ? quick
+    : null;
   const server = source.decided
     ? await source.choice
-    : await withQuickPlay(ui.servers, source, chooseServerOnStage(source), quick && quick.username === settings.username ? quick : null);
+    : await withQuickPlay(ui.servers, source, chooseServerOnStage(source), quickForRealm);
   ui.servers.hidden = true;
   serverSelectClose?.();
   source.dispose();
@@ -2320,6 +2336,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.combat = new Combat(connection, online, inventory, character.classIndex, {
     onDamage: (target, texts) => {
       overlay.addNumbers(() => Combat.anchorOf(target, 0), texts);
+      if (texts.some((t) => t.text !== 'MISS')) {
+        if (target !== online.hero && texts.some((t) => t.scale >= 50)) mobileBridge.haptic('crit');
+        else if (target === online.hero) mobileBridge.haptic('hit');
+      }
       if (target.dead) return;
       if (target.kind === 'player' || target === online.hero) sounds.playerHurt(target === online.hero ? character.classIndex : target.classIndex ?? 0, false);
       else {
@@ -2363,6 +2383,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     onHeroAttacked: (attacker) => state.autoPlay?.attackedBy(attacker),
     onSkill: (caster, castSkill, target, cell) => {
       sounds.skill(castSkill);
+      if (caster === online.hero) mobileBridge.haptic('skill');
       const skill = skillEffectOf(castSkill);
       // Triple Shot's fan of arrows goes through the arrows' own layer (CreateArrows).
       const hands = caster === online.hero
@@ -2416,7 +2437,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       if (caster !== online.hero && caster.kind === 'player' && (perf.hideOtherPlayers || perf.reducedEffects)) return;
       playChainLightning(effects, ownerFromCharacter(caster), targets.map(ownerFromCharacter));
     },
-    onHeroDied: () => chat.add('You died.', 'system'),
+    onHeroDied: () => {
+      chat.add('You died.', 'system');
+      mobileBridge.haptic('death');
+    },
     onRespawn: async (map, x, y) => {
       deaths.revived(online.hero);
       online.goal = null;
@@ -2429,7 +2453,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   });
   // Using items: Q W E R and the HUD's potion slots, a right click in the bag.
   const itemUser = new ItemUser(connection, inventory, (text) => chat.add(text, 'system'));
-  itemUser.onUsed = (item) => sounds.used(item);
+  itemUser.onUsed = (item) => {
+    sounds.used(item);
+    mobileBridge.haptic(item.group === 14 ? 'potion' : 'click');
+  };
   stats.onChange((change) => { if (change === 'levelUp') sounds.levelUp(); });
   sounds.audio.stopMusic(loginMusic(false)); // the login theme stops on entering the world
   const useHotkey = (slot: number) => {
@@ -3957,7 +3984,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   }
   const measurePing = () => {
     const start = performance.now();
-    void fetch('/website/settings', { method: 'HEAD', cache: 'no-store' })
+    void fetch('/health', { method: 'GET', cache: 'no-store' })
       .then(() => { state.pingMs = Math.max(1, Math.round(performance.now() - start)); })
       .catch(() => { /* offline */ });
   };
@@ -4211,18 +4238,20 @@ function startGame(play: () => Promise<void>): void {
   });
 }
 
-function readTicketFromHash(): { account: string; ticket: string; go?: 'arena' | 'home'; resume: boolean } | null {
+function readTicketFromHash(): { account: string; ticket: string; go?: 'arena' | 'home'; season?: LaunchSeasonKey; resume: boolean } | null {
   const hash = location.hash.startsWith('#') ? location.hash.slice(1) : location.hash;
   if (!hash) return null;
-  const params = new URLSearchParams(hash);
-  const ticket = params.get('ticket')?.trim() ?? '';
-  const account = params.get('account')?.trim() ?? '';
-  const goValue = params.get('go');
-  const go = goValue === 'arena' || goValue === 'home' ? goValue : undefined;
-  if (!ticket) return null;
+  const parsed = readLaunchParamsFromUrl(hash, location.search);
+  if (!parsed.ticket) return null;
   // Remove the one-time ticket from the address bar right away so it doesn't linger in history.
   history.replaceState(null, '', location.pathname + location.search);
-  return { account, ticket, go, resume: params.get('resume') === '1' };
+  return {
+    account: parsed.account,
+    ticket: parsed.ticket,
+    go: parsed.go,
+    season: parsed.season,
+    resume: parsed.resume,
+  };
 }
 
 function updateWebsiteLoginButtonLanguage(): void {
@@ -4358,12 +4387,29 @@ function initLogin() {
     return form;
   };
 
+  let preferredSeason: LaunchSeasonKey | undefined = readLaunchParamsFromUrl(location.hash, location.search).season;
+  const applyPreferredSeason = (season: LaunchSeasonKey | undefined): void => {
+    preferredSeason = season;
+    if (season) {
+      document.body.dataset.preferredSeason = season;
+    } else {
+      delete document.body.dataset.preferredSeason;
+    }
+    const loginLink = document.getElementById('websiteLoginButton') as HTMLAnchorElement | null;
+    if (loginLink) {
+      loginLink.href = appendSeasonToUrl('/account.html?play=1', season);
+    }
+  };
+  applyPreferredSeason(preferredSeason);
+
   let ticketStarted = false;
   const startPendingTicket = (pendingTicket: NonNullable<ReturnType<typeof readTicketFromHash>>): void => {
     if (ticketStarted) return;
     ticketStarted = true;
     // Entering with the website's ticket: nothing of the login screen shows, only what comes next (index.html).
     document.body.classList.add('ticket-entry');
+    const effectiveSeason = pendingTicket.season ?? preferredSeason;
+    if (effectiveSeason) applyPreferredSeason(effectiveSeason);
     const form: LoginSettings = {
       username: pendingTicket.account || String(initial.username ?? ''),
       password: '',
@@ -4378,13 +4424,13 @@ function initLogin() {
     if (plan) {
       resuming = plan;
       showReconnectBox('page').set('connecting');
-      startGame(async () => playOnline({ ...(await resolveConnectPort(form, true)), relay: plan.relay }, pendingTicket.ticket, undefined, plan));
+      startGame(async () => playOnline({ ...(await resolveConnectPort(form, true)), relay: plan.relay }, pendingTicket.ticket, undefined, plan, effectiveSeason));
     } else if (pendingTicket.resume) {
       // A come-back ticket without its plan (another account's, expired or lost): never the server choice with a ticket
       // meant for a place; the login screen says so.
       startGame(async () => { throw new DestinationGoneError(destinationGone()); });
     } else {
-      startGame(async () => playOnline(await resolveConnectPort(form, true), pendingTicket.ticket, pendingTicket.go));
+      startGame(async () => playOnline(await resolveConnectPort(form, true), pendingTicket.ticket, pendingTicket.go, undefined, effectiveSeason));
     }
   };
 
@@ -4407,13 +4453,15 @@ function initLogin() {
       if (plan) {
         resuming = plan;
         showReconnectBox('page').set('connecting');
-        startGame(async () => playOnline({ ...(await resolveConnectPort(form)), relay: plan.relay }, undefined, undefined, plan));
+        startGame(async () => playOnline({ ...(await resolveConnectPort(form)), relay: plan.relay }, undefined, undefined, plan, preferredSeason));
       } else {
-        startGame(async () => playOnline(await resolveConnectPort(form)));
+        startGame(async () => playOnline(await resolveConnectPort(form), undefined, undefined, undefined, preferredSeason));
       }
     }
   }
   window.addEventListener('hashchange', () => {
+    const nextSeason = readLaunchParamsFromUrl(location.hash, location.search).season;
+    if (nextSeason) applyPreferredSeason(nextSeason);
     const ticket = readTicketFromHash();
     if (ticket) startPendingTicket(ticket);
   });
@@ -4432,7 +4480,7 @@ function initLogin() {
       if (portInput && portInput.value === '44406' && resolved.port !== '44406') portInput.value = resolved.port;
       const { password, username: _u, ...withoutUser } = resolved;
       saveSettings(withoutUser);
-      return playOnline(resolved);
+      return playOnline(resolved, undefined, undefined, undefined, preferredSeason);
     });
   });
 }
