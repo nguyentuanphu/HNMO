@@ -286,9 +286,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/hnmo-obf-smoke-cache
-          key: ${{ runner.os }}-obf-smoke-${{ hashFiles('client/web/tools/hnmo/obfuscar*.xml.in', 'server/src/**/*.cs', 'client/web/bridge/**/*.cs') }}
+          key: ${{ runner.os }}-obf-smoke-${{ hashFiles('client/web/tools/hnmo/obfuscar*.xml.in', 'client/web/tools/hnmo/run-obfuscar.mjs', 'server/src/**/*.cs', 'client/web/bridge/**/*.cs') }}
           restore-keys: |
             ${{ runner.os }}-obf-smoke-
+      - name: Build server binaries for #10b smoke
+        shell: pwsh
+        run: |
+          dotnet build server/src/Startup/HNMO.Startup.csproj -c Release -p:ci=true -p:RunAnalyzers=false -nodeReuse:false -v minimal
+          if ($LASTEXITCODE -ne 0) { throw "Pre-build HNMO.Startup failed ($LASTEXITCODE)." }
       - name: "Run obfuscated + Ed25519-signed #10b security smoke"
         shell: pwsh
         env:

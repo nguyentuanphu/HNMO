@@ -33,6 +33,16 @@ function findOnPath(names) {
   return null;
 }
 
+function findInDir(dir, candidates) {
+  for (const name of candidates) {
+    const p = path.join(dir, name);
+    if (fs.existsSync(p) && fs.statSync(p).isFile()) {
+      return p;
+    }
+  }
+  return null;
+}
+
 function findObfuscarConsole() {
   const candidates = process.platform === "win32"
     ? ["obfuscar.console.exe", "obfuscar.console"]
@@ -43,24 +53,31 @@ function findObfuscarConsole() {
   }
 
   const homeTools = path.join(os.homedir(), ".dotnet", "tools");
-  for (const name of candidates) {
-    const p = path.join(homeTools, name);
-    if (fs.existsSync(p) && fs.statSync(p).isFile()) {
-      return { bin: p, tmpToolDir: null };
+  const inHome = findInDir(homeTools, candidates);
+  if (inHome) {
+    return { bin: inHome, tmpToolDir: null };
+  }
+
+  const envToolDir = (process.env.HNMO_OBFUSCAR_TOOL_DIR || "").trim();
+  const cachedDir = envToolDir ? path.resolve(envToolDir) : null;
+  if (cachedDir) {
+    const inCache = findInDir(cachedDir, candidates);
+    if (inCache) {
+      return { bin: inCache, tmpToolDir: null };
     }
   }
 
-  const tmpToolDir = fs.mkdtempSync(path.join(os.tmpdir(), "hnmo-obfuscar-tool-"));
+  const installDir = cachedDir || fs.mkdtempSync(path.join(os.tmpdir(), "hnmo-obfuscar-tool-"));
+  const tmpToolDir = cachedDir ? null : installDir;
+  fs.mkdirSync(installDir, { recursive: true });
   execFileSync(
     "dotnet",
-    ["tool", "install", "--tool-path", tmpToolDir, "Obfuscar.GlobalTool", "--version", "2.2.50"],
+    ["tool", "install", "--tool-path", installDir, "Obfuscar.GlobalTool", "--version", "2.2.50"],
     { stdio: "inherit" }
   );
-  for (const name of candidates) {
-    const p = path.join(tmpToolDir, name);
-    if (fs.existsSync(p) && fs.statSync(p).isFile()) {
-      return { bin: p, tmpToolDir };
-    }
+  const installedBin = findInDir(installDir, candidates);
+  if (installedBin) {
+    return { bin: installedBin, tmpToolDir };
   }
   throw new Error("obfuscar.console could not be located after installing Obfuscar.GlobalTool.");
 }

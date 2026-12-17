@@ -13,7 +13,8 @@ namespace HNMO.Launcher.Tests;
 [Category("ObfuscatedSmoke")]
 public sealed class ObfuscatedSignedSmokeTests
 {
-    private const int SmokeTimeoutMs = 900_000;
+    private const int SmokeTimeoutMs = 1_200_000;
+    private const int SubprocessWaitMs = SmokeTimeoutMs - 60_000;
 
     /// <summary>Runs <c>tools/hnmo/smoke-security-obfuscated.py</c> when <c>HNMO_RUN_OBFUSCATED_SMOKE=1</c>.</summary>
     [Test]
@@ -34,28 +35,67 @@ public sealed class ObfuscatedSignedSmokeTests
                 Path.Combine(programFiles, "nodejs", "node.exe")));
 
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Could not start smoke script.");
+        var outputLock = new object();
         var stdout = new System.Text.StringBuilder();
         var stderr = new System.Text.StringBuilder();
-        proc.OutputDataReceived += (_, e) => { if (e.Data is not null) lock (stdout) stdout.AppendLine(e.Data); };
-        proc.ErrorDataReceived += (_, e) => { if (e.Data is not null) lock (stderr) stderr.AppendLine(e.Data); };
+        proc.OutputDataReceived += (_, e) =>
+        {
+            if (e.Data is null)
+            {
+                return;
+            }
+
+            lock (outputLock)
+            {
+                stdout.AppendLine(e.Data);
+            }
+
+            TestContext.Progress.WriteLine($"[smoke-obf] {e.Data}");
+        };
+        proc.ErrorDataReceived += (_, e) =>
+        {
+            if (e.Data is null)
+            {
+                return;
+            }
+
+            lock (outputLock)
+            {
+                stderr.AppendLine(e.Data);
+            }
+
+            TestContext.Progress.WriteLine($"[smoke-obf:err] {e.Data}");
+        };
         proc.BeginOutputReadLine();
         proc.BeginErrorReadLine();
+        var sw = Stopwatch.StartNew();
         var exited = false;
         try
         {
-            exited = proc.WaitForExit(SmokeTimeoutMs);
+            exited = proc.WaitForExit(SubprocessWaitMs);
             if (!exited)
             {
+                var hasExitedBeforeKill = proc.HasExited;
                 try
                 {
                     proc.Kill(entireProcessTree: true);
+                    proc.WaitForExit(5_000);
                 }
                 catch
                 {
                     // best effort cleanup
                 }
 
-                Assert.Fail($"Obfuscated smoke timed out after {SmokeTimeoutMs} ms.\nSTDOUT:\n{stdout}\nSTDERR:\n{stderr}");
+                string outTail;
+                string errTail;
+                lock (outputLock)
+                {
+                    outTail = Tail(stdout.ToString(), 8_000);
+                    errTail = Tail(stderr.ToString(), 4_000);
+                }
+
+                TestContext.Error.WriteLine($"Obfuscated smoke subprocess killed after {sw.Elapsed.TotalSeconds:F1}s (wait limit={SubprocessWaitMs} ms, exitedBeforeKill={hasExitedBeforeKill}).");
+                Assert.Fail($"Obfuscated smoke timed out after {SubprocessWaitMs} ms (elapsed={sw.Elapsed.TotalSeconds:F1}s, exitedBeforeKill={hasExitedBeforeKill}).\nSTDOUT TAIL:\n{outTail}\nSTDERR TAIL:\n{errTail}");
             }
 
             proc.WaitForExit();
@@ -77,17 +117,27 @@ public sealed class ObfuscatedSignedSmokeTests
                 }
             }
         }
-        var outText = stdout.ToString();
-        var errText = stderr.ToString();
+
+        string outText;
+        string errText;
+        lock (outputLock)
+        {
+            outText = stdout.ToString();
+            errText = stderr.ToString();
+        }
+
         TestContext.Out.WriteLine(outText);
         if (!string.IsNullOrWhiteSpace(errText))
         {
             TestContext.Error.WriteLine(errText);
         }
 
-        Assert.That(proc.ExitCode, Is.EqualTo(0), $"Obfuscated signed smoke failed with exit code {proc.ExitCode}.\nSTDOUT:\n{outText}\nSTDERR:\n{errText}");
+        Assert.That(proc.ExitCode, Is.EqualTo(0), $"Obfuscated signed smoke failed with exit code {proc.ExitCode} after {sw.Elapsed.TotalSeconds:F1}s.\nSTDOUT:\n{Tail(outText, 8_000)}\nSTDERR:\n{Tail(errText, 4_000)}");
         Assert.That(outText, Does.Contain("ALL #10b OBFUSCATED + SIGNED CHECKS PASSED"));
     }
+
+    private static string Tail(string text, int maxChars)
+        => text.Length <= maxChars ? text : text[^maxChars..];
 
     /// <summary>Verifies <c>HNMO_RUN_OBFUSCATED_SMOKE=1</c> fails hard (never ignores) when a required tool is missing.</summary>
     [Test]
@@ -171,6 +221,7 @@ public sealed class ObfuscatedSignedSmokeTests
             Path.GetDirectoryName(node)!,
         });
         psi.Environment["PATH"] = extraPath + Path.PathSeparator + (Environment.GetEnvironmentVariable("PATH") ?? string.Empty);
+        psi.Environment["PYTHONUNBUFFERED"] = "1";
         psi.ArgumentList.Add(script);
         return psi;
     }

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+from contextlib import contextmanager
 import datetime as _dt
 import hashlib
 import http.client
@@ -54,6 +55,21 @@ def log(msg: str) -> None:
     print(f"[smoke-obf {time.strftime('%H:%M:%S')}] {msg}", flush=True)
 
 
+@contextmanager
+def timed_phase(timings: list[tuple[str, float, str]], name: str):
+    state = {"note": ""}
+    started = time.monotonic()
+    log(f"[phase:start] {name}")
+    try:
+        yield state
+    finally:
+        elapsed = time.monotonic() - started
+        note = state.get("note", "").strip()
+        timings.append((name, elapsed, note))
+        suffix = f" ({note})" if note else ""
+        log(f"[phase:done] {name} elapsed={elapsed:.2f}s{suffix}")
+
+
 def run_cmd(cmd: list[str], *, cwd: Path | None = None, env: dict[str, str] | None = None,
             check: bool = True, capture: bool = False) -> subprocess.CompletedProcess[str]:
     merged_env = os.environ.copy()
@@ -69,6 +85,36 @@ def run_cmd(cmd: list[str], *, cwd: Path | None = None, env: dict[str, str] | No
         capture_output=capture,
         check=check,
     )
+
+
+def run_cmd_streaming(cmd: list[str], *, cwd: Path | None = None, env: dict[str, str] | None = None,
+                      check: bool = True, prefix: str = "") -> str:
+    merged_env = os.environ.copy()
+    if env:
+        merged_env.update(env)
+    proc = subprocess.Popen(
+        cmd,
+        cwd=str(cwd) if cwd else None,
+        env=merged_env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        bufsize=1,
+    )
+    lines: list[str] = []
+    assert proc.stdout is not None
+    for raw in proc.stdout:
+        line = raw.rstrip("\r\n")
+        lines.append(line)
+        print(f"{prefix}{line}" if prefix else line, flush=True)
+    rc = proc.wait()
+    output = "\n".join(lines)
+    if check and rc != 0:
+        raise subprocess.CalledProcessError(rc, cmd, output=output)
+    return output
 
 
 def detect_target() -> str:
@@ -271,7 +317,7 @@ def build_isolated_integrity_dll(work_dir: Path, ref_dir: Path,
     csproj_path.write_text(csproj, encoding="utf-8")
     res = run_cmd([
         "dotnet", "build", str(csproj_path), "-c", "Release",
-        "-p:ci=true", "-o", str(out_dir), "-v", "quiet",
+        "-p:ci=true", "-nodeReuse:false", "-o", str(out_dir), "-v", "quiet",
     ], capture=True, check=False)
     if res.returncode != 0:
         raise RuntimeError(f"Isolated HNMO.Integrity build failed:\n{res.stdout}\n{res.stderr}")
@@ -557,7 +603,7 @@ def newest_mtime(dirs: list[Path], exts: tuple[str, ...] = (".cs", ".csproj")) -
     return newest
 
 
-def ensure_prebuilt_binaries(rebuild: bool) -> tuple[Path, Path]:
+def ensure_prebuilt_binaries(rebuild: bool) -> tuple[Path, Path, str]:
     server_bin = REPO_ROOT / "server" / "src" / "Startup" / "bin" / "Release"
     web_bin = REPO_ROOT / "client" / "web" / "bridge" / "bin" / "Release" / "net10.0"
     server_dll = server_bin / "HNMO.Startup.dll"
@@ -577,21 +623,30 @@ def ensure_prebuilt_binaries(rebuild: bool) -> tuple[Path, Path]:
     web_exe_ok = web_dll.is_file() and web_dll.stat().st_mtime >= web_src_mtime and (
         os.name != "nt" or (web_bin / "HNMO.exe").is_file()
     )
+    built_parts: list[str] = []
     if rebuild or not server_exe_ok:
         log("Building HNMO.Startup (Release, Analyzers off)...")
         cmd = ["dotnet", "build", str(SERVER_STARTUP_PROJ), "-c", "Release"]
         if (SERVER_STARTUP_PROJ.parent / "obj" / "project.assets.json").is_file():
             cmd.append("--no-restore")
-        cmd.extend(["-p:ci=true", "-p:RunAnalyzers=false", "-v", "quiet"])
-        run_cmd(cmd)
+        cmd.extend(["-p:ci=true", "-p:RunAnalyzers=false", "-nodeReuse:false", "-v", "minimal"])
+        run_cmd_streaming(cmd, prefix="  [msbuild] ")
+        built_parts.append("server=built")
+    else:
+        built_parts.append("server=prebuilt")
+
     if rebuild or not web_exe_ok:
         log("Building HNMO.Web (Release, Analyzers off)...")
         cmd = ["dotnet", "build", str(WEB_BRIDGE_PROJ), "-c", "Release"]
         if (WEB_BRIDGE_PROJ.parent / "obj" / "project.assets.json").is_file():
             cmd.append("--no-restore")
-        cmd.extend(["-p:ci=true", "-p:RunAnalyzers=false", "-v", "quiet"])
-        run_cmd(cmd)
-    return server_bin, web_bin
+        cmd.extend(["-p:ci=true", "-p:RunAnalyzers=false", "-nodeReuse:false", "-v", "minimal"])
+        run_cmd_streaming(cmd, prefix="  [msbuild] ")
+        built_parts.append("web=built")
+    else:
+        built_parts.append("web=prebuilt")
+
+    return server_bin, web_bin, ", ".join(built_parts)
 
 
 def build_package_metadata(target: str) -> dict:
@@ -696,72 +751,90 @@ def web_cache_key(web_dir: Path) -> str:
     return h.hexdigest()[:24]
 
 
-def obfuscate_assemblies(tmp_root: Path, server_dir: Path, web_dir: Path, node_bin: str, no_cache: bool) -> None:
+def obfuscate_assemblies(tmp_root: Path, server_dir: Path, web_dir: Path, node_bin: str,
+                         no_cache: bool, timings: list[tuple[str, float, str]]) -> None:
     cache_env = os.environ.get("HNMO_OBF_SMOKE_CACHE_DIR", "").strip()
     cache_base = Path(cache_env) if cache_env else (Path(tempfile.gettempdir()) / "hnmo-obf-smoke-cache")
     srv_cache = cache_base / f"srv-{server_cache_key(server_dir)}"
     web_cache = cache_base / f"web-{web_cache_key(web_dir)}"
 
+    tool_dir_env = os.environ.get("HNMO_OBFUSCAR_TOOL_DIR", "").strip()
+    shared_tool_dir = tool_dir_env or str((tmp_root / "obfuscar-tool") if no_cache else (cache_base / "obfuscar-tool"))
+    obf_env = {"HNMO_OBFUSCAR_TOOL_DIR": shared_tool_dir}
+
     srv_cached = not no_cache and all((srv_cache / m).is_file() for m in STATIC_OBF_SERVER_MODULES)
-    if srv_cached:
-        log(f"Reusing cached obfuscated server DLLs ({srv_cache.name}); live-obfuscating fresh HNMO.Integrity.dll...")
-        for m in STATIC_OBF_SERVER_MODULES:
-            shutil.copy2(srv_cache / m, server_dir / m)
-        int_tpl = tmp_root / "obfuscar-integrity.xml.in"
-        int_tpl.write_text(
-            "<?xml version='1.0'?>\n<Obfuscator>\n"
-            '  <Var name="InPath" value="__IN_PATH__" />\n'
-            '  <Var name="OutPath" value="__OUT_PATH__" />\n'
-            '  <Var name="KeepPublicApi" value="true" />\n'
-            '  <Var name="HidePrivateApi" value="true" />\n'
-            '  <Var name="RenameProperties" value="true" />\n'
-            '  <Var name="RenameEvents" value="true" />\n'
-            '  <Var name="RenameFields" value="true" />\n'
-            '  <Var name="HideStrings" value="true" />\n'
-            '  <Var name="UseUnicodeNames" value="false" />\n'
-            '  <Var name="ReuseNames" value="true" />\n'
-            '  <Var name="OptimizeMethods" value="false" />\n'
-            '  <Var name="XmlMapping" value="false" />\n'
-            '  <Var name="SuppressIldasm" value="true" />\n'
-            "__SEARCH_PATHS__\n"
-            '  <Module file="$(InPath)/HNMO.Integrity.dll">\n'
-            '    <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />\n'
-            "  </Module>\n</Obfuscator>\n",
-            encoding="utf-8",
-        )
-        obf_int = run_cmd([node_bin, str(HNMO_TOOLS_DIR / "run-obfuscar.mjs"),
-                           "--config", str(int_tpl),
-                           "--in-dir", str(server_dir)], capture=True)
-        assert "Obfuscated HNMO.Integrity.dll" in obf_int.stdout, obf_int.stdout
-    else:
-        log("Running full Obfuscar on 8 server assemblies (cold server cache)...")
-        obf_srv = run_cmd([node_bin, str(HNMO_TOOLS_DIR / "run-obfuscar.mjs"),
-                           "--config", str(HNMO_TOOLS_DIR / "obfuscar.xml.in"),
-                           "--in-dir", str(server_dir)], capture=True)
-        assert "Obfuscated HNMO.GameLogic.dll" in obf_srv.stdout and "Obfuscated HNMO.Startup.dll" in obf_srv.stdout, obf_srv.stdout
-        if not no_cache:
-            srv_cache.mkdir(parents=True, exist_ok=True)
+    with timed_phase(timings, "obfuscate-server") as ph:
+        ph["note"] = "cached" if srv_cached else "cold"
+        if srv_cached:
+            log(f"Reusing cached obfuscated server DLLs ({srv_cache.name}); live-obfuscating fresh HNMO.Integrity.dll...")
             for m in STATIC_OBF_SERVER_MODULES:
-                shutil.copy2(server_dir / m, srv_cache / m)
+                shutil.copy2(srv_cache / m, server_dir / m)
+            int_tpl = tmp_root / "obfuscar-integrity.xml.in"
+            int_tpl.write_text(
+                "<?xml version='1.0'?>\n<Obfuscator>\n"
+                '  <Var name="InPath" value="__IN_PATH__" />\n'
+                '  <Var name="OutPath" value="__OUT_PATH__" />\n'
+                '  <Var name="KeepPublicApi" value="true" />\n'
+                '  <Var name="HidePrivateApi" value="true" />\n'
+                '  <Var name="RenameProperties" value="true" />\n'
+                '  <Var name="RenameEvents" value="true" />\n'
+                '  <Var name="RenameFields" value="true" />\n'
+                '  <Var name="HideStrings" value="true" />\n'
+                '  <Var name="UseUnicodeNames" value="false" />\n'
+                '  <Var name="ReuseNames" value="true" />\n'
+                '  <Var name="OptimizeMethods" value="false" />\n'
+                '  <Var name="XmlMapping" value="false" />\n'
+                '  <Var name="SuppressIldasm" value="true" />\n'
+                "__SEARCH_PATHS__\n"
+                '  <Module file="$(InPath)/HNMO.Integrity.dll">\n'
+                '    <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />\n'
+                "  </Module>\n</Obfuscator>\n",
+                encoding="utf-8",
+            )
+            obf_int_out = run_cmd_streaming(
+                [node_bin, str(HNMO_TOOLS_DIR / "run-obfuscar.mjs"), "--config", str(int_tpl), "--in-dir", str(server_dir)],
+                env=obf_env,
+                prefix="  [obfuscar-int] ",
+            )
+            assert "Obfuscated HNMO.Integrity.dll" in obf_int_out, obf_int_out
+        else:
+            log("Running full Obfuscar on 8 server assemblies (cold server cache)...")
+            obf_srv_out = run_cmd_streaming(
+                [node_bin, str(HNMO_TOOLS_DIR / "run-obfuscar.mjs"), "--config", str(HNMO_TOOLS_DIR / "obfuscar.xml.in"), "--in-dir", str(server_dir)],
+                env=obf_env,
+                prefix="  [obfuscar-srv] ",
+            )
+            assert "Obfuscated HNMO.GameLogic.dll" in obf_srv_out and "Obfuscated HNMO.Startup.dll" in obf_srv_out, obf_srv_out
+            if not no_cache:
+                srv_cache.mkdir(parents=True, exist_ok=True)
+                for m in STATIC_OBF_SERVER_MODULES:
+                    shutil.copy2(server_dir / m, srv_cache / m)
 
-    if not no_cache and (web_cache / "HNMO.dll").is_file():
-        shutil.copy2(web_cache / "HNMO.dll", web_dir / "HNMO.dll")
-    else:
-        log("Running Obfuscar on web bridge (HNMO.dll)...")
-        obf_web = run_cmd([node_bin, str(HNMO_TOOLS_DIR / "run-obfuscar.mjs"),
-                           "--config", str(HNMO_TOOLS_DIR / "obfuscar-bridge.xml.in"),
-                           "--in-dir", str(web_dir)], capture=True)
-        assert "Obfuscated HNMO.dll" in obf_web.stdout, obf_web.stdout
-        if not no_cache:
-            web_cache.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(web_dir / "HNMO.dll", web_cache / "HNMO.dll")
+    web_cached = not no_cache and (web_cache / "HNMO.dll").is_file()
+    with timed_phase(timings, "obfuscate-web") as ph:
+        ph["note"] = "cached" if web_cached else "cold"
+        if web_cached:
+            log(f"Reusing cached obfuscated HNMO.dll ({web_cache.name})...")
+            shutil.copy2(web_cache / "HNMO.dll", web_dir / "HNMO.dll")
+        else:
+            log("Running Obfuscar on web bridge (HNMO.dll)...")
+            obf_web_out = run_cmd_streaming(
+                [node_bin, str(HNMO_TOOLS_DIR / "run-obfuscar.mjs"), "--config", str(HNMO_TOOLS_DIR / "obfuscar-bridge.xml.in"), "--in-dir", str(web_dir)],
+                env=obf_env,
+                prefix="  [obfuscar-web] ",
+            )
+            assert "Obfuscated HNMO.dll" in obf_web_out, obf_web_out
+            if not no_cache:
+                web_cache.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(web_dir / "HNMO.dll", web_cache / "HNMO.dll")
 
-    shutil.copy2(server_dir / "HNMO.Integrity.dll", web_dir / "HNMO.Integrity.dll")
-    shutil.copy2(server_dir / "HNMO.Security.Core.dll", web_dir / "HNMO.Security.Core.dll")
+        shutil.copy2(server_dir / "HNMO.Integrity.dll", web_dir / "HNMO.Integrity.dll")
+        shutil.copy2(server_dir / "HNMO.Security.Core.dll", web_dir / "HNMO.Security.Core.dll")
 
 
 def run_smoke(args: argparse.Namespace) -> None:
     t_start = time.monotonic()
+    timings: list[tuple[str, float, str]] = []
     target = detect_target()
     openssl_bin = find_tool(
         ["openssl"],
@@ -781,7 +854,10 @@ def run_smoke(args: argparse.Namespace) -> None:
     extra_dirs = [str(Path(openssl_bin).parent), str(Path(node_bin).parent)]
     os.environ["PATH"] = os.pathsep.join(extra_dirs + [os.environ.get("PATH", "")])
 
-    server_src_bin, web_src_bin = ensure_prebuilt_binaries(args.rebuild)
+    with timed_phase(timings, "build") as ph:
+        server_src_bin, web_src_bin, build_note = ensure_prebuilt_binaries(args.rebuild)
+        ph["note"] = build_note
+
     project_id = PROJECT_ID_FILE.read_text(encoding="utf-8").strip()
     stamp = f"HNMO-{project_id}-20261114"
 
@@ -792,11 +868,6 @@ def run_smoke(args: argparse.Namespace) -> None:
 
     try:
         log(f"Workspace: {tmp_root} (target={target})")
-        keys_dir = tmp_root / "keys"
-        keys_dir.mkdir(parents=True, exist_ok=True)
-        int_priv, int_pub = gen_ed25519_keypair(openssl_bin, keys_dir, "integrity")
-        lic_priv, lic_pub = gen_ed25519_keypair(openssl_bin, keys_dir, "licence")
-
         pkg_dir = tmp_root / "HNMO"
         server_dir = pkg_dir / "server"
         web_dir = pkg_dir / "web"
@@ -805,81 +876,91 @@ def run_smoke(args: argparse.Namespace) -> None:
         (pkg_dir / "Data").mkdir(parents=True, exist_ok=True)
         (pkg_dir / "Data_S9").mkdir(parents=True, exist_ok=True)
 
-        copy_runtime_folder(server_src_bin, server_dir)
-        copy_runtime_folder(web_src_bin, web_dir)
+        with timed_phase(timings, "integrity-build"):
+            keys_dir = tmp_root / "keys"
+            keys_dir.mkdir(parents=True, exist_ok=True)
+            int_priv, int_pub = gen_ed25519_keypair(openssl_bin, keys_dir, "integrity")
+            lic_priv, lic_pub = gen_ed25519_keypair(openssl_bin, keys_dir, "licence")
 
-        native_name = "HNMO.Security.Native.dll" if os.name == "nt" else (
-            "libHNMO.Security.Native.dylib" if sys.platform == "darwin" else "libHNMO.Security.Native.so"
-        )
-        prebuilt_native = REPO_ROOT / "server" / "bin" / "Release" / "Native" / target / "publish" / native_name
-        if prebuilt_native.is_file():
-            shutil.copy2(prebuilt_native, server_dir / native_name)
-            log(f"Bundled prebuilt native core: {native_name}")
+            copy_runtime_folder(server_src_bin, server_dir)
+            copy_runtime_folder(web_src_bin, web_dir)
 
-        hnmo_version = (REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip() or "1.0.6"
-        # Build isolated HNMO.Integrity.dll embedding disposable keys without touching repo outputs.
-        custom_integrity = build_isolated_integrity_dll(tmp_root, server_dir, int_pub, lic_pub, hnmo_version)
-        shutil.copy2(custom_integrity, server_dir / "HNMO.Integrity.dll")
-        shutil.copy2(custom_integrity, web_dir / "HNMO.Integrity.dll")
-        log("Isolated HNMO.Integrity.dll compiled.")
+            native_name = "HNMO.Security.Native.dll" if os.name == "nt" else (
+                "libHNMO.Security.Native.dylib" if sys.platform == "darwin" else "libHNMO.Security.Native.so"
+            )
+            prebuilt_native = REPO_ROOT / "server" / "bin" / "Release" / "Native" / target / "publish" / native_name
+            if prebuilt_native.is_file():
+                shutil.copy2(prebuilt_native, server_dir / native_name)
+                log(f"Bundled prebuilt native core: {native_name}")
+
+            hnmo_version = (REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip() or "1.0.6"
+            # Build isolated HNMO.Integrity.dll embedding disposable keys without touching repo outputs.
+            custom_integrity = build_isolated_integrity_dll(tmp_root, server_dir, int_pub, lic_pub, hnmo_version)
+            shutil.copy2(custom_integrity, server_dir / "HNMO.Integrity.dll")
+            shutil.copy2(custom_integrity, web_dir / "HNMO.Integrity.dll")
+            log("Isolated HNMO.Integrity.dll compiled.")
 
         # Obfuscate server assemblies and web bridge (reuses input-hashed cache unless --no-cache).
-        obfuscate_assemblies(tmp_root, server_dir, web_dir, node_bin, args.no_cache)
+        obfuscate_assemblies(tmp_root, server_dir, web_dir, node_bin, args.no_cache, timings)
         log("Obfuscated binaries ready.")
 
         # Minimal web assets + launcher entrypoint required by package-signing.py & UpdateApplier.
-        wwwroot = web_dir / "wwwroot"
-        (wwwroot / "js").mkdir(parents=True, exist_ok=True)
-        (wwwroot / "index.html").write_text("<!doctype html><html><body>HNMO Smoke</body></html>\n", encoding="utf-8")
-        (wwwroot / "js" / "main.js").write_text('console.log("hnmo-smoke-1.0.6");\n', encoding="utf-8")
+        with timed_phase(timings, "sign-v106") as ph:
+            ph["note"] = f"v{hnmo_version}"
+            wwwroot = web_dir / "wwwroot"
+            (wwwroot / "js").mkdir(parents=True, exist_ok=True)
+            (wwwroot / "index.html").write_text("<!doctype html><html><body>HNMO Smoke</body></html>\n", encoding="utf-8")
+            (wwwroot / "js" / "main.js").write_text('console.log("hnmo-smoke-1.0.6");\n', encoding="utf-8")
 
-        if os.name == "nt":
-            launcher_dir = pkg_dir / "launcher"
-            launcher_dir.mkdir(parents=True, exist_ok=True)
-            (launcher_dir / "start-hidden.vbs").write_text(
-                'Set fso = CreateObject("Scripting.FileSystemObject")\r\n'
-                'root = fso.GetParentFolderName(fso.GetParentFolderName(WScript.ScriptFullName))\r\n'
-                'cmd = fso.BuildPath(fso.BuildPath(root, "save"), "relaunch.cmd")\r\n'
-                'CreateObject("WScript.Shell").Run "cmd.exe /d /c """ & cmd & """", 0, False\r\n',
-                encoding="utf-8",
-            )
-        else:
-            start_sh = pkg_dir / "start-hnmo.sh"
-            start_sh.write_text('#!/usr/bin/env bash\nDIR="$(cd "$(dirname "$0")" && pwd)"\nexec "$DIR/save/relaunch.sh"\n', encoding="utf-8")
-            os.chmod(start_sh, 0o755)
+            if os.name == "nt":
+                launcher_dir = pkg_dir / "launcher"
+                launcher_dir.mkdir(parents=True, exist_ok=True)
+                (launcher_dir / "start-hidden.vbs").write_text(
+                    'Set fso = CreateObject("Scripting.FileSystemObject")\r\n'
+                    'root = fso.GetParentFolderName(fso.GetParentFolderName(WScript.ScriptFullName))\r\n'
+                    'cmd = fso.BuildPath(fso.BuildPath(root, "save"), "relaunch.cmd")\r\n'
+                    'CreateObject("WScript.Shell").Run "cmd.exe /d /c """ & cmd & """", 0, False\r\n',
+                    encoding="utf-8",
+                )
+            else:
+                start_sh = pkg_dir / "start-hnmo.sh"
+                start_sh.write_text('#!/usr/bin/env bash\nDIR="$(cd "$(dirname "$0")" && pwd)"\nexec "$DIR/save/relaunch.sh"\n', encoding="utf-8")
+                os.chmod(start_sh, 0o755)
 
-        build_meta = build_package_metadata(target)
-        meta_path = tmp_root / "build-meta.json"
-        meta_path.write_text(json.dumps(build_meta), encoding="utf-8")
+            build_meta = build_package_metadata(target)
+            meta_path = tmp_root / "build-meta.json"
+            meta_path.write_text(json.dumps(build_meta), encoding="utf-8")
 
-        sign_and_verify_folder(pkg_dir, target, hnmo_version, stamp, int_priv, int_pub, meta_path)
-        log(f"Package {hnmo_version} signed and verified (Ed25519).")
+            sign_and_verify_folder(pkg_dir, target, hnmo_version, stamp, int_priv, int_pub, meta_path)
+            log(f"Package {hnmo_version} signed and verified (Ed25519).")
 
         # Build signed next-version artifacts in-place (avoid copying 150 DLLs), then restore base version.
         parts = hnmo_version.split(".")
         next_version = f"{parts[0]}.{parts[1]}.{int(parts[2]) + 3}" if len(parts) == 3 and parts[2].isdigit() else "1.0.9"
         main_js_rel = Path("web") / "wwwroot" / "js" / "main.js"
-        saved_files: dict[str, bytes] = {}
-        for rel_str in ("version.json", "manifest.json", "manifest.json.sig",
-                        "server/HNMO.integrity.json", "server/HNMO.integrity.sig",
-                        "web/wwwroot/js/main.js"):
-            saved_files[rel_str] = (pkg_dir / rel_str).read_bytes()
+        with timed_phase(timings, "sign-v109") as ph:
+            ph["note"] = f"v{next_version}"
+            saved_files: dict[str, bytes] = {}
+            for rel_str in ("version.json", "manifest.json", "manifest.json.sig",
+                            "server/HNMO.integrity.json", "server/HNMO.integrity.sig",
+                            "web/wwwroot/js/main.js"):
+                saved_files[rel_str] = (pkg_dir / rel_str).read_bytes()
 
-        (pkg_dir / main_js_rel).write_text(f'console.log("hnmo-smoke-{next_version}");\n', encoding="utf-8")
-        sign_and_verify_folder(pkg_dir, target, next_version, stamp, int_priv, int_pub, meta_path)
+            (pkg_dir / main_js_rel).write_text(f'console.log("hnmo-smoke-{next_version}");\n', encoding="utf-8")
+            sign_and_verify_folder(pkg_dir, target, next_version, stamp, int_priv, int_pub, meta_path)
 
-        manifest_109_bytes = (pkg_dir / "manifest.json").read_bytes()
-        manifest_109 = json.loads(manifest_109_bytes.decode("utf-8"))
-        manifest_109_sig_bytes = (pkg_dir / "manifest.json.sig").read_bytes()
-        pkg_109_dir = tmp_root / "pkg109"
-        for rel_str in ("version.json", "server/HNMO.integrity.json", "server/HNMO.integrity.sig", "web/wwwroot/js/main.js"):
-            dest = pkg_109_dir / rel_str
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(pkg_dir / rel_str, dest)
+            manifest_109_bytes = (pkg_dir / "manifest.json").read_bytes()
+            manifest_109 = json.loads(manifest_109_bytes.decode("utf-8"))
+            manifest_109_sig_bytes = (pkg_dir / "manifest.json.sig").read_bytes()
+            pkg_109_dir = tmp_root / "pkg109"
+            for rel_str in ("version.json", "server/HNMO.integrity.json", "server/HNMO.integrity.sig", "web/wwwroot/js/main.js"):
+                dest = pkg_109_dir / rel_str
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(pkg_dir / rel_str, dest)
 
-        for rel_str, content in saved_files.items():
-            (pkg_dir / rel_str).write_bytes(content)
-        manifest_106 = json.loads(saved_files["manifest.json"].decode("utf-8"))
+            for rel_str, content in saved_files.items():
+                (pkg_dir / rel_str).write_bytes(content)
+            manifest_106 = json.loads(saved_files["manifest.json"].decode("utf-8"))
 
         # Allocate completely isolated ports avoiding 56530/20530.
         used_ports: set[int] = set()
@@ -904,325 +985,357 @@ def run_smoke(args: argparse.Namespace) -> None:
         startup_cmd = server_command(server_dir) + base_args
 
         # Step 1: Probe real MachineId + verify no-license default cap (10 players) + verified integrity.
-        log("Phase 1: Probing obfuscated S6 without license (verifies integrity + 10-player cap + MachineId)...")
-        probe_log = tmp_root / "logs" / "probe-s6.log"
-        probe_proc = tracker.spawn(
-            startup_cmd,
-            cwd=server_dir,
-            env={
-                "HNMO_SEASON": "s6",
-                "HNMO_PORT_OFFSET": str(port_offset),
-                "HNMO_SETTINGS_FILE": str(settings_path),
-                "HNMO_DEVELOPER_HUB": "off",
-                "ASPNETCORE_URLS": f"http://127.0.0.1:{s6_admin}",
-            },
-            log_path=probe_log,
-        )
-        probe_text = wait_log_match(probe_log, r"Creating host\.\.\.", probe_proc, 30)
-        assert "HNMO integrity: verified" in probe_text, f"Expected verified integrity in probe log:\n{probe_text[-1500:]}"
-        m_id = re.search(r"this computer's id:\s*\"?([0-9a-fA-F]+)\"?", probe_text)
-        assert m_id, f"Could not extract MachineId from probe log:\n{probe_text[-1500:]}"
-        machine_id = m_id.group(1)
-        assert "10 players" in probe_text, probe_text
-        tracker.stop(probe_proc)
-        log(f"MachineId={machine_id}; no-license 10-player cap & build integrity confirmed.")
+        with timed_phase(timings, "phase1-probe"):
+            log("Phase 1: Probing obfuscated S6 without license (verifies integrity + 10-player cap + MachineId)...")
+            probe_log = tmp_root / "logs" / "probe-s6.log"
+            probe_proc = tracker.spawn(
+                startup_cmd,
+                cwd=server_dir,
+                env={
+                    "HNMO_SEASON": "s6",
+                    "HNMO_PORT_OFFSET": str(port_offset),
+                    "HNMO_SETTINGS_FILE": str(settings_path),
+                    "HNMO_DEVELOPER_HUB": "off",
+                    "ASPNETCORE_URLS": f"http://127.0.0.1:{s6_admin}",
+                },
+                log_path=probe_log,
+            )
+            probe_text = wait_log_match(probe_log, r"Creating host\.\.\.", probe_proc, 60)
+            assert "HNMO integrity: verified" in probe_text, f"Expected verified integrity in probe log:\n{probe_text[-1500:]}"
+            m_id = re.search(r"this computer's id:\s*\"?([0-9a-fA-F]+)\"?", probe_text)
+            assert m_id, f"Could not extract MachineId from probe log:\n{probe_text[-1500:]}"
+            machine_id = m_id.group(1)
+            assert "10 players" in probe_text, probe_text
+            tracker.stop(probe_proc)
+            log(f"MachineId={machine_id}; no-license 10-player cap & build integrity confirmed.")
 
-        # Step 2 + live HNMO.exe policy/update prep in parallel:
-        log("Phase 2: Booting obfuscated + signed 3-realm (S6 + S9 + Arena) + live obfuscated HNMO.exe...")
+        # Step 2: Simultaneous obfuscated + signed 3-realm boot (S6 + S9 + Arena).
         valid_license = build_signed_v2_license(openssl_bin, lic_priv, machine_id, ["s6", "s9", "arena"], max_players=120)
         license_path = save_dir / "license.hnmo"
         license_path.write_bytes(valid_license)
 
-        policy = build_signed_feature_policy(openssl_bin, lic_priv, machine_id, revision=1, global_disable=["scale-bots"])
-        hub_state = MockHubState(pkg_109_dir, manifest_109_bytes, manifest_109_sig_bytes, manifest_109["files"], policy, build_meta, next_version)
-        hub_server, _ = start_mock_hub(hub_port, hub_state)
+        with timed_phase(timings, "phase2-3realm-boot"):
+            log("Phase 2: Booting obfuscated + signed 3-realm (S6 + S9 + Arena)...")
+            realms = [
+                ("s6", s6_admin, 0),
+                ("s9", s9_admin, 100),
+                ("arena", arena_admin, 200),
+            ]
+            realm_procs: list[tuple[str, int, int, subprocess.Popen[str], Path]] = []
+            for season, a_port, s_off in realms:
+                r_log = tmp_root / "logs" / f"realm-{season}.log"
+                p = tracker.spawn(
+                    startup_cmd,
+                    cwd=server_dir,
+                    env={
+                        "HNMO_SEASON": season,
+                        "HNMO_PORT_OFFSET": str(port_offset),
+                        "HNMO_SETTINGS_FILE": str(settings_path),
+                        "HNMO_S9_DATA_AVAILABLE": "1",
+                        "HNMO_DEVELOPER_HUB": "off",
+                        "ASPNETCORE_URLS": f"http://127.0.0.1:{a_port}",
+                    },
+                    log_path=r_log,
+                )
+                realm_procs.append((season, a_port, 44405 + port_offset + s_off, p, r_log))
 
-        web_args = [
-            "--Launcher:Enabled=false",
-            f"--urls=http://127.0.0.1:{web_port}",
-            f"--Launcher:WebPort={web_port}",
-            f"--Launcher:SavePath={save_dir}",
-            "--no-browser",
-        ]
-        web_cmd = web_command(web_dir) + web_args
-        web_log = tmp_root / "logs" / "web-106.log"
-        web_env = {"HNMO_DEVELOPER_HUB": f"http://127.0.0.1:{hub_port}", "HNMO_SETTINGS_FILE": str(settings_path)}
-        web_proc = tracker.spawn(web_cmd, cwd=web_dir, env=web_env, log_path=web_log)
+            for season, a_port, cs_port, p, r_log in realm_procs:
+                txt = wait_log_match(r_log, r"Admin Panel bound to urls:", p, 120)
+                assert "HNMO integrity: verified" in txt, f"[{season}] missing integrity OK:\n{txt[-1500:]}"
+                assert "120" in txt and "HNMO license:" in txt, f"[{season}] expected 120-player license:\n{txt}"
+                st = http_status(f"http://127.0.0.1:{a_port}/")
+                assert st is not None and st < 500, f"[{season}] AdminPanel HTTP status unexpected: {st}"
+                assert wait_for_tcp(cs_port, time.monotonic() + 10), f"[{season}] ConnectServer port {cs_port} not listening"
+                log(f"  Realm {season.upper()} healthy (Admin={a_port} HTTP {st}, Connect={cs_port}, Licensed=120).")
 
-        realms = [
-            ("s6", s6_admin, 0),
-            ("s9", s9_admin, 100),
-            ("arena", arena_admin, 200),
-        ]
-        realm_procs: list[tuple[str, int, int, subprocess.Popen[str], Path]] = []
-        for season, a_port, s_off in realms:
-            r_log = tmp_root / "logs" / f"realm-{season}.log"
-            p = tracker.spawn(
-                startup_cmd,
-                cwd=server_dir,
-                env={
-                    "HNMO_SEASON": season,
-                    "HNMO_PORT_OFFSET": str(port_offset),
-                    "HNMO_SETTINGS_FILE": str(settings_path),
-                    "HNMO_S9_DATA_AVAILABLE": "1",
-                    "HNMO_DEVELOPER_HUB": "off",
-                    "ASPNETCORE_URLS": f"http://127.0.0.1:{a_port}",
-                },
-                log_path=r_log,
-            )
-            realm_procs.append((season, a_port, 44405 + port_offset + s_off, p, r_log))
+            for _, _, _, p, _ in realm_procs:
+                tracker.stop(p)
 
-        log("Phase 2b: Running live signed policy & signed update tamper/download smoke on obfuscated HNMO.exe...")
-        deadline = time.monotonic() + 30
-        while time.monotonic() < deadline:
-            if web_proc.poll() is not None:
-                raise AssertionError(f"Obfuscated HNMO.exe exited early ({web_proc.returncode}):\n{web_log.read_text(encoding='utf-8', errors='replace')[-2000:]}")
-            if http_status(f"http://127.0.0.1:{web_port}/health") == 200:
-                break
-            time.sleep(0.2)
-        else:
-            raise AssertionError(f"Obfuscated HNMO.exe did not answer /health:\n{web_log.read_text(encoding='utf-8', errors='replace')[-2000:]}")
+        # Step 2b: Live obfuscated HNMO.exe policy sync & signed update manifest/asset checks.
+        with timed_phase(timings, "phase2b-policy-update"):
+            log("Phase 2b: Running live signed policy & signed update tamper/download smoke on obfuscated HNMO.exe...")
+            policy = build_signed_feature_policy(openssl_bin, lic_priv, machine_id, revision=1, global_disable=["scale-bots"])
+            hub_state = MockHubState(pkg_109_dir, manifest_109_bytes, manifest_109_sig_bytes, manifest_109["files"], policy, build_meta, next_version)
+            hub_server, _ = start_mock_hub(hub_port, hub_state)
 
-        host_token = (save_dir / "host-setup.token").read_text(encoding="utf-8").strip()
-        host_headers = {"X-HNMO-Host-Token": host_token}
+            web_args = [
+                "--Launcher:Enabled=false",
+                f"--urls=http://127.0.0.1:{web_port}",
+                f"--Launcher:WebPort={web_port}",
+                f"--Launcher:SavePath={save_dir}",
+                "--no-browser",
+            ]
+            web_cmd = web_command(web_dir) + web_args
+            web_log = tmp_root / "logs" / "web-106.log"
+            web_env = {"HNMO_DEVELOPER_HUB": f"http://127.0.0.1:{hub_port}", "HNMO_SETTINGS_FILE": str(settings_path)}
+            web_proc = tracker.spawn(web_cmd, cwd=web_dir, env=web_env, log_path=web_log)
 
-        hub_state.tamper_manifest_sig = True
-        code, st_json, raw = http_json(f"http://127.0.0.1:{web_port}/api/control/update?check=1", headers=host_headers)
-        if code != 200 or st_json is None:
-            wlog = web_log.read_text(encoding="utf-8", errors="replace") if web_log.is_file() else ""
-            raise AssertionError(f"update check failed: {code} {raw}\n--- web-106.log ---\n{wlog[-3000:]}")
-        assert st_json.get("available") is False and st_json.get("offerProblem"), f"Tampered manifest sig was not refused: {st_json}"
+            deadline = time.monotonic() + 60
+            while time.monotonic() < deadline:
+                if web_proc.poll() is not None:
+                    raise AssertionError(f"Obfuscated HNMO.exe exited early ({web_proc.returncode}):\n{web_log.read_text(encoding='utf-8', errors='replace')[-2000:]}")
+                if http_status(f"http://127.0.0.1:{web_port}/health") == 200:
+                    break
+                time.sleep(0.2)
+            else:
+                raise AssertionError(f"Obfuscated HNMO.exe did not answer /health:\n{web_log.read_text(encoding='utf-8', errors='replace')[-2000:]}")
 
-        hub_state.tamper_manifest_sig = False
-        code, st_json, raw = http_json(f"http://127.0.0.1:{web_port}/api/control/update?check=1", headers=host_headers)
-        assert code == 200 and st_json is not None, f"valid update check failed: {code} {raw}"
-        assert st_json.get("available") is True and st_json.get("latest") == next_version and st_json.get("offerSigned") is True, st_json
+            host_token = (save_dir / "host-setup.token").read_text(encoding="utf-8").strip()
+            host_headers = {"X-HNMO-Host-Token": host_token}
 
-        hub_json_path = save_dir / "developer-hub.json"
-        assert hub_json_path.is_file(), "Expected save/developer-hub.json to persist signed FeaturePolicy"
-        hub_state_file = json.loads(hub_json_path.read_text(encoding="utf-8"))
-        assert hub_state_file.get("FeaturePolicyRevision") == 1, hub_state_file
-        assert "scale-bots" in (hub_state_file.get("FeaturePolicy") or {}).get("globalDisable", []), hub_state_file
+            hub_state.tamper_manifest_sig = True
+            code, st_json, raw = http_json(f"http://127.0.0.1:{web_port}/api/control/update?check=1", headers=host_headers)
+            if code != 200 or st_json is None:
+                wlog = web_log.read_text(encoding="utf-8", errors="replace") if web_log.is_file() else ""
+                raise AssertionError(f"update check failed: {code} {raw}\n--- web-106.log ---\n{wlog[-3000:]}")
+            assert st_json.get("available") is False and st_json.get("offerProblem"), f"Tampered manifest sig was not refused: {st_json}"
 
-        hub_state.tamper_asset_path = "web/wwwroot/js/main.js"
-        code, _, raw = http_json(f"http://127.0.0.1:{web_port}/api/control/update", method="POST", headers=host_headers)
-        assert code == 200, f"POST /api/control/update failed: {code} {raw}"
-        dl_deadline = time.monotonic() + 20
-        final_st = None
-        while time.monotonic() < dl_deadline:
-            _, cur, _ = http_json(f"http://127.0.0.1:{web_port}/api/control/update", headers=host_headers)
-            if cur and cur.get("state") == "failed":
-                final_st = cur
-                break
-            time.sleep(0.15)
-        assert final_st is not None and "hash" in (final_st.get("message") or "").lower(), f"Tampered asset not rejected by hash: {final_st}"
-        assert json.loads((pkg_dir / "version.json").read_text(encoding="utf-8"))["version"] == hnmo_version
+            hub_state.tamper_manifest_sig = False
+            code, st_json, raw = http_json(f"http://127.0.0.1:{web_port}/api/control/update?check=1", headers=host_headers)
+            assert code == 200 and st_json is not None, f"valid update check failed: {code} {raw}"
+            assert st_json.get("available") is True and st_json.get("latest") == next_version and st_json.get("offerSigned") is True, st_json
 
-        hub_state.tamper_asset_path = None
-        code, st_json, _ = http_json(f"http://127.0.0.1:{web_port}/api/control/update?check=1", headers=host_headers)
-        assert code == 200 and st_json and st_json.get("available") is True, st_json
-        code, _, raw = http_json(f"http://127.0.0.1:{web_port}/api/control/update", method="POST", headers=host_headers)
-        assert code == 200, f"POST /api/control/update (valid) failed: {code} {raw}"
+            hub_json_path = save_dir / "developer-hub.json"
+            assert hub_json_path.is_file(), "Expected save/developer-hub.json to persist signed FeaturePolicy"
+            hub_state_file = json.loads(hub_json_path.read_text(encoding="utf-8"))
+            assert hub_state_file.get("FeaturePolicyRevision") == 1, hub_state_file
+            assert "scale-bots" in (hub_state_file.get("FeaturePolicy") or {}).get("globalDisable", []), hub_state_file
 
-        have_106 = {f["path"]: f for f in manifest_106["files"]}
-        copies = [
-            f for f in manifest_109["files"]
-            if f["path"] not in have_106
-            or have_106[f["path"]]["sha256"].lower() != f["sha256"].lower()
-            or have_106[f["path"]]["size"] != f["size"]
-            or have_106[f["path"]]["exec"] != f["exec"]
-        ]
-        wanted_names = {f["path"] for f in manifest_109["files"]}
-        removes = [f["path"] for f in manifest_106["files"] if f["path"] not in wanted_names]
-        staging_dir = save_dir / "updates" / next_version / "files"
-        wait_dl = time.monotonic() + 20
-        while time.monotonic() < wait_dl:
-            if all((staging_dir / f["sha256"].lower()).is_file() for f in copies):
-                break
-            time.sleep(0.15)
-        for f in copies:
-            staged_file = staging_dir / f["sha256"].lower()
-            assert staged_file.is_file(), f"Missing downloaded staged file {staged_file} for {f['path']}"
-            assert hashlib.sha256(staged_file.read_bytes()).hexdigest() == f["sha256"].lower()
+            hub_state.tamper_asset_path = "web/wwwroot/js/main.js"
+            code, _, raw = http_json(f"http://127.0.0.1:{web_port}/api/control/update", method="POST", headers=host_headers)
+            assert code == 200, f"POST /api/control/update failed: {code} {raw}"
+            dl_deadline = time.monotonic() + 20
+            final_st = None
+            while time.monotonic() < dl_deadline:
+                _, cur, _ = http_json(f"http://127.0.0.1:{web_port}/api/control/update", headers=host_headers)
+                if cur and cur.get("state") == "failed":
+                    final_st = cur
+                    break
+                time.sleep(0.15)
+            assert final_st is not None and "hash" in (final_st.get("message") or "").lower(), f"Tampered asset not rejected by hash: {final_st}"
+            assert json.loads((pkg_dir / "version.json").read_text(encoding="utf-8"))["version"] == hnmo_version
 
-        http_json(f"http://127.0.0.1:{web_port}/api/control/shutdown", method="POST", headers=host_headers)
-        try:
-            web_proc.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            tracker.stop(web_proc)
-        log("Live signed featurePolicy, tampered manifest/asset refusals, and valid download staging confirmed.")
+            hub_state.tamper_asset_path = None
+            code, st_json, _ = http_json(f"http://127.0.0.1:{web_port}/api/control/update?check=1", headers=host_headers)
+            assert code == 200 and st_json and st_json.get("available") is True, st_json
+            code, _, raw = http_json(f"http://127.0.0.1:{web_port}/api/control/update", method="POST", headers=host_headers)
+            assert code == 200, f"POST /api/control/update (valid) failed: {code} {raw}"
 
-        for season, a_port, cs_port, p, r_log in realm_procs:
-            txt = wait_log_match(r_log, r"Admin Panel bound to urls:", p, 120)
-            assert "HNMO integrity: verified" in txt, f"[{season}] missing integrity OK:\n{txt[-1500:]}"
-            assert "120" in txt and "HNMO license:" in txt, f"[{season}] expected 120-player license:\n{txt}"
-            st = http_status(f"http://127.0.0.1:{a_port}/")
-            assert st is not None and st < 500, f"[{season}] AdminPanel HTTP status unexpected: {st}"
-            assert wait_for_tcp(cs_port, time.monotonic() + 10), f"[{season}] ConnectServer port {cs_port} not listening"
-            log(f"  Realm {season.upper()} healthy (Admin={a_port} HTTP {st}, Connect={cs_port}, Licensed=120).")
+            have_106 = {f["path"]: f for f in manifest_106["files"]}
+            copies = [
+                f for f in manifest_109["files"]
+                if f["path"] not in have_106
+                or have_106[f["path"]]["sha256"].lower() != f["sha256"].lower()
+                or have_106[f["path"]]["size"] != f["size"]
+                or have_106[f["path"]]["exec"] != f["exec"]
+            ]
+            wanted_names = {f["path"] for f in manifest_109["files"]}
+            removes = [f["path"] for f in manifest_106["files"] if f["path"] not in wanted_names]
+            staging_dir = save_dir / "updates" / next_version / "files"
+            wait_dl = time.monotonic() + 20
+            while time.monotonic() < wait_dl:
+                if all((staging_dir / f["sha256"].lower()).is_file() for f in copies):
+                    break
+                time.sleep(0.15)
+            for f in copies:
+                staged_file = staging_dir / f["sha256"].lower()
+                assert staged_file.is_file(), f"Missing downloaded staged file {staged_file} for {f['path']}"
+                assert hashlib.sha256(staged_file.read_bytes()).hexdigest() == f["sha256"].lower()
 
-        for _, _, _, p, _ in realm_procs:
-            tracker.stop(p)
+            http_json(f"http://127.0.0.1:{web_port}/api/control/shutdown", method="POST", headers=host_headers)
+            try:
+                web_proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                tracker.stop(web_proc)
+            log("Live signed featurePolicy, tampered manifest/asset refusals, and valid download staging confirmed.")
 
         # Step 3: Tampered license signature + wrong-season ("classic") license rejection in parallel on obfuscated S6.
-        log("Phase 3: Verifying tampered license & wrong-season ('classic'-only) license rejection on obfuscated S6...")
-        tampered_lic = json.loads(valid_license.decode("utf-8"))
-        sig_str = tampered_lic["signature"]
-        tampered_lic["signature"] = ("A" if sig_str[0] != "A" else "B") + sig_str[1:]
-        tamp_lic_file = save_dir / "license-tamper.hnmo"
-        tamp_lic_file.write_text(json.dumps(tampered_lic), encoding="utf-8")
-        tamp_settings = save_dir / "settings-tamper.json"
-        tamp_settings.write_text(json.dumps({**host_settings, "AdminPort": s6_admin, "LicenseFilePath": "save/license-tamper.hnmo"}), encoding="utf-8")
+        with timed_phase(timings, "phase3-tamper-lic"):
+            log("Phase 3: Verifying tampered license & wrong-season ('classic'-only) license rejection on obfuscated S6...")
+            tampered_lic = json.loads(valid_license.decode("utf-8"))
+            sig_str = tampered_lic["signature"]
+            tampered_lic["signature"] = ("A" if sig_str[0] != "A" else "B") + sig_str[1:]
+            tamp_lic_file = save_dir / "license-tamper.hnmo"
+            tamp_lic_file.write_text(json.dumps(tampered_lic), encoding="utf-8")
+            tamp_settings = save_dir / "settings-tamper.json"
+            tamp_settings.write_text(json.dumps({**host_settings, "AdminPort": s6_admin, "LicenseFilePath": "save/license-tamper.hnmo"}), encoding="utf-8")
 
-        classic_lic = build_signed_v2_license(openssl_bin, lic_priv, machine_id, ["classic"], max_players=120)
-        classic_lic_file = save_dir / "license-classic.hnmo"
-        classic_lic_file.write_bytes(classic_lic)
-        classic_settings = save_dir / "settings-classic.json"
-        classic_settings.write_text(json.dumps({**host_settings, "AdminPort": s9_admin, "LicenseFilePath": "save/license-classic.hnmo"}), encoding="utf-8")
+            classic_lic = build_signed_v2_license(openssl_bin, lic_priv, machine_id, ["classic"], max_players=120)
+            classic_lic_file = save_dir / "license-classic.hnmo"
+            classic_lic_file.write_bytes(classic_lic)
+            classic_settings = save_dir / "settings-classic.json"
+            classic_settings.write_text(json.dumps({**host_settings, "AdminPort": s9_admin, "LicenseFilePath": "save/license-classic.hnmo"}), encoding="utf-8")
 
-        tamp_lic_log = tmp_root / "logs" / "tampered-lic.log"
-        classic_log = tmp_root / "logs" / "classic-on-s6.log"
-        tamp_lic_proc = tracker.spawn(
-            startup_cmd, cwd=server_dir,
-            env={"HNMO_SEASON": "s6", "HNMO_PORT_OFFSET": str(port_offset), "HNMO_SETTINGS_FILE": str(tamp_settings), "HNMO_DEVELOPER_HUB": "off", "ASPNETCORE_URLS": f"http://127.0.0.1:{s6_admin}"},
-            log_path=tamp_lic_log,
-        )
-        classic_proc = tracker.spawn(
-            startup_cmd, cwd=server_dir,
-            env={"HNMO_SEASON": "s6", "HNMO_PORT_OFFSET": str(port_offset + 50), "HNMO_SETTINGS_FILE": str(classic_settings), "HNMO_DEVELOPER_HUB": "off", "ASPNETCORE_URLS": f"http://127.0.0.1:{s9_admin}"},
-            log_path=classic_log,
-        )
-        tamp_txt = wait_log_match(tamp_lic_log, r"Creating host\.\.\.", tamp_lic_proc, 30)
-        assert re.search(r"HNMO license:.*10 players", tamp_txt), f"Tampered license did not clamp to 10:\n{tamp_txt[:2000]}"
-        classic_txt = wait_log_match(classic_log, r"Creating host\.\.\.", classic_proc, 30)
-        assert re.search(r"HNMO license:.*(10 players|season|S6)", classic_txt, re.IGNORECASE) and "120" not in classic_txt, f"Classic license wrongly granted 120 players on S6:\n{classic_txt[:2000]}"
-        tracker.stop(tamp_lic_proc)
-        tracker.stop(classic_proc)
+            tamp_lic_log = tmp_root / "logs" / "tampered-lic.log"
+            classic_log = tmp_root / "logs" / "classic-on-s6.log"
+            tamp_lic_proc = tracker.spawn(
+                startup_cmd, cwd=server_dir,
+                env={"HNMO_SEASON": "s6", "HNMO_PORT_OFFSET": str(port_offset), "HNMO_SETTINGS_FILE": str(tamp_settings), "HNMO_DEVELOPER_HUB": "off", "ASPNETCORE_URLS": f"http://127.0.0.1:{s6_admin}"},
+                log_path=tamp_lic_log,
+            )
+            classic_proc = tracker.spawn(
+                startup_cmd, cwd=server_dir,
+                env={"HNMO_SEASON": "s6", "HNMO_PORT_OFFSET": str(port_offset + 50), "HNMO_SETTINGS_FILE": str(classic_settings), "HNMO_DEVELOPER_HUB": "off", "ASPNETCORE_URLS": f"http://127.0.0.1:{s9_admin}"},
+                log_path=classic_log,
+            )
+            tamp_txt = wait_log_match(tamp_lic_log, r"Creating host\.\.\.", tamp_lic_proc, 60)
+            assert re.search(r"HNMO license:.*10 players", tamp_txt), f"Tampered license did not clamp to 10:\n{tamp_txt[:2000]}"
+            classic_txt = wait_log_match(classic_log, r"Creating host\.\.\.", classic_proc, 60)
+            assert re.search(r"HNMO license:.*(10 players|season|S6)", classic_txt, re.IGNORECASE) and "120" not in classic_txt, f"Classic license wrongly granted 120 players on S6:\n{classic_txt[:2000]}"
+            tracker.stop(tamp_lic_proc)
+            tracker.stop(classic_proc)
 
         # Step 4: Tampered binary (#10a keep online capped at 10 even with --Integrity:OnMismatch=refuse) + tampered manifest.
-        log("Phase 4: Verifying tampered obfuscated binary (#10a cap+warn) & tampered integrity manifest (fail closed)...")
-        net_dll = server_dir / "HNMO.Network.dll"
-        net_orig = net_dll.read_bytes()
-        net_dll.write_bytes(net_orig + b"\x00")
-        tamp_bin_log = tmp_root / "logs" / "tampered-bin.log"
-        tamp_bin_proc = tracker.spawn(
-            startup_cmd + ["--Integrity:OnMismatch=refuse"],
-            cwd=server_dir,
-            env={"HNMO_SEASON": "s6", "HNMO_PORT_OFFSET": str(port_offset), "HNMO_SETTINGS_FILE": str(settings_path), "HNMO_DEVELOPER_HUB": "off", "ASPNETCORE_URLS": f"http://127.0.0.1:{s6_admin}"},
-            log_path=tamp_bin_log,
-        )
-        txt = wait_log_match(tamp_bin_log, r"Admin Panel bound to urls:", tamp_bin_proc, 60)
-        assert "Keeping the server online with players capped at 10" in txt, f"Expected #10a cap+warn message:\n{txt[:2000]}"
-        assert tamp_bin_proc.poll() is None, f"Tampered-binary server exited unexpectedly ({tamp_bin_proc.returncode})"
-        st = http_status(f"http://127.0.0.1:{s6_admin}/")
-        assert st is not None and st < 500, f"Tampered-binary server did not keep HTTP endpoint online: {st}"
-        assert wait_for_tcp(44405 + port_offset, time.monotonic() + 10), "Tampered-binary ConnectServer port not listening"
-        tracker.stop(tamp_bin_proc)
-        net_dll.write_bytes(net_orig)
+        with timed_phase(timings, "phase4-tamper-bin-sig"):
+            log("Phase 4: Verifying tampered obfuscated binary (#10a cap+warn) & tampered integrity manifest (fail closed)...")
+            net_dll = server_dir / "HNMO.Network.dll"
+            net_orig = net_dll.read_bytes()
+            net_dll.write_bytes(net_orig + b"\x00")
+            tamp_bin_log = tmp_root / "logs" / "tampered-bin.log"
+            tamp_bin_proc = tracker.spawn(
+                startup_cmd + ["--Integrity:OnMismatch=refuse"],
+                cwd=server_dir,
+                env={"HNMO_SEASON": "s6", "HNMO_PORT_OFFSET": str(port_offset), "HNMO_SETTINGS_FILE": str(settings_path), "HNMO_DEVELOPER_HUB": "off", "ASPNETCORE_URLS": f"http://127.0.0.1:{s6_admin}"},
+                log_path=tamp_bin_log,
+            )
+            txt = wait_log_match(tamp_bin_log, r"Admin Panel bound to urls:", tamp_bin_proc, 90)
+            assert "Keeping the server online with players capped at 10" in txt, f"Expected #10a cap+warn message:\n{txt[:2000]}"
+            assert tamp_bin_proc.poll() is None, f"Tampered-binary server exited unexpectedly ({tamp_bin_proc.returncode})"
+            st = http_status(f"http://127.0.0.1:{s6_admin}/")
+            assert st is not None and st < 500, f"Tampered-binary server did not keep HTTP endpoint online: {st}"
+            assert wait_for_tcp(44405 + port_offset, time.monotonic() + 10), "Tampered-binary ConnectServer port not listening"
+            tracker.stop(tamp_bin_proc)
+            net_dll.write_bytes(net_orig)
 
-        sig_file = server_dir / "HNMO.integrity.sig"
-        sig_orig = sig_file.read_bytes()
-        sig_file.write_text(base64.b64encode(b"\x00" * 64).decode("ascii"), encoding="utf-8")
-        tamp_sig_log = tmp_root / "logs" / "tampered-sig.log"
-        tamp_sig_proc = tracker.spawn(
-            startup_cmd, cwd=server_dir,
-            env={"HNMO_SEASON": "s6", "HNMO_PORT_OFFSET": str(port_offset), "HNMO_SETTINGS_FILE": str(settings_path), "HNMO_DEVELOPER_HUB": "off", "ASPNETCORE_URLS": f"http://127.0.0.1:{s6_admin}"},
-            log_path=tamp_sig_log,
-        )
-        rc = tamp_sig_proc.wait(timeout=20)
-        assert rc != 0, f"Expected tampered integrity signature to fail closed, exited {rc}"
-        sig_file.write_bytes(sig_orig)
-        log("Tampered binary (#10a) & tampered integrity manifest (fail-closed) verified.")
+            sig_file = server_dir / "HNMO.integrity.sig"
+            sig_orig = sig_file.read_bytes()
+            sig_file.write_text(base64.b64encode(b"\x00" * 64).decode("ascii"), encoding="utf-8")
+            tamp_sig_log = tmp_root / "logs" / "tampered-sig.log"
+            tamp_sig_proc = tracker.spawn(
+                startup_cmd, cwd=server_dir,
+                env={"HNMO_SEASON": "s6", "HNMO_PORT_OFFSET": str(port_offset), "HNMO_SETTINGS_FILE": str(settings_path), "HNMO_DEVELOPER_HUB": "off", "ASPNETCORE_URLS": f"http://127.0.0.1:{s6_admin}"},
+                log_path=tamp_sig_log,
+            )
+            rc = tamp_sig_proc.wait(timeout=40)
+            assert rc != 0, f"Expected tampered integrity signature to fail closed, exited {rc}"
+            sig_file.write_bytes(sig_orig)
+            log("Tampered binary (#10a) & tampered integrity manifest (fail-closed) verified.")
 
         # Step 5: Apply signed update via obfuscated --apply-update runner + final verify!
-        log(f"Phase 5: Applying signed {hnmo_version} -> {next_version} update via obfuscated --apply-update runner...")
-        runner_dir = save_dir / "updates" / "runner"
-        if runner_dir.exists():
-            shutil.rmtree(runner_dir)
-        shutil.copytree(web_dir, runner_dir)
-        upd_dir = save_dir / "updates" / next_version
-        upd_manifest = upd_dir / "manifest.json"
-        upd_sig = upd_dir / "manifest.json.sig"
-        upd_manifest.write_bytes(manifest_109_bytes)
-        upd_sig.write_bytes(manifest_109_sig_bytes)
+        with timed_phase(timings, "phase5-apply-update"):
+            log(f"Phase 5: Applying signed {hnmo_version} -> {next_version} update via obfuscated --apply-update runner...")
+            runner_dir = save_dir / "updates" / "runner"
+            if runner_dir.exists():
+                shutil.rmtree(runner_dir)
+            shutil.copytree(web_dir, runner_dir)
+            upd_dir = save_dir / "updates" / next_version
+            upd_manifest = upd_dir / "manifest.json"
+            upd_sig = upd_dir / "manifest.json.sig"
+            upd_manifest.write_bytes(manifest_109_bytes)
+            upd_sig.write_bytes(manifest_109_sig_bytes)
 
-        plan_file = upd_dir / "plan.json"
-        plan = {
-            "Root": str(pkg_dir),
-            "FromVersion": hnmo_version,
-            "ToVersion": next_version,
-            "StagingFolder": str(staging_dir),
-            "BackupFolder": str(upd_dir / "backup"),
-            "Copies": copies,
-            "Removes": removes,
-            "BackupZip": None,
-            "WebPort": web_port,
-            "AdminPort": s6_admin,
-            "NewManifest": str(upd_manifest),
-            "NewManifestSignature": str(upd_sig),
-        }
-        plan_file.write_text(json.dumps(plan, indent=2), encoding="utf-8")
+            plan_file = upd_dir / "plan.json"
+            plan = {
+                "Root": str(pkg_dir),
+                "FromVersion": hnmo_version,
+                "ToVersion": next_version,
+                "StagingFolder": str(staging_dir),
+                "BackupFolder": str(upd_dir / "backup"),
+                "Copies": copies,
+                "Removes": removes,
+                "BackupZip": None,
+                "WebPort": web_port,
+                "AdminPort": s6_admin,
+                "NewManifest": str(upd_manifest),
+                "NewManifestSignature": str(upd_sig),
+            }
+            plan_file.write_text(json.dumps(plan, indent=2), encoding="utf-8")
 
-        relaunch_pids_file = save_dir / "relaunch.pids"
-        if os.name == "nt":
-            relaunch_ps1 = save_dir / "relaunch.ps1"
-            relaunch_ps1.write_text(
-                f"$ErrorActionPreference = 'Stop'\n"
-                f"$env:HNMO_DEVELOPER_HUB = 'http://127.0.0.1:{hub_port}'\n"
-                f"$env:HNMO_SETTINGS_FILE = '{settings_path}'\n"
-                f"$w = Start-Process -FilePath '{web_dir / 'HNMO.exe'}' -ArgumentList @('--Launcher:Enabled=false','--urls=http://127.0.0.1:{web_port}','--Launcher:WebPort={web_port}','--Launcher:SavePath={save_dir}','--no-browser') -WorkingDirectory '{web_dir}' -WindowStyle Hidden -PassThru\n"
-                f"$env:HNMO_SEASON = 's6'\n"
-                f"$env:HNMO_PORT_OFFSET = '{port_offset}'\n"
-                f"$env:HNMO_DEVELOPER_HUB = 'off'\n"
-                f"$env:ASPNETCORE_URLS = 'http://127.0.0.1:{s6_admin}'\n"
-                f"$s = Start-Process -FilePath '{server_dir / 'HNMO.Startup.exe'}' -ArgumentList @('-demo','-autostart','-resolveIP:127.0.0.1') -WorkingDirectory '{server_dir}' -WindowStyle Hidden -PassThru\n"
-                f"@($w.Id, $s.Id) | Set-Content -Path '{relaunch_pids_file}' -Encoding ASCII\n",
-                encoding="utf-8",
+            relaunch_pids_file = save_dir / "relaunch.pids"
+            if os.name == "nt":
+                relaunch_ps1 = save_dir / "relaunch.ps1"
+                relaunch_ps1.write_text(
+                    f"$ErrorActionPreference = 'Stop'\n"
+                    f"$env:HNMO_DEVELOPER_HUB = 'http://127.0.0.1:{hub_port}'\n"
+                    f"$env:HNMO_SETTINGS_FILE = '{settings_path}'\n"
+                    f"$w = Start-Process -FilePath '{web_dir / 'HNMO.exe'}' -ArgumentList @('--Launcher:Enabled=false','--urls=http://127.0.0.1:{web_port}','--Launcher:WebPort={web_port}','--Launcher:SavePath={save_dir}','--no-browser') -WorkingDirectory '{web_dir}' -WindowStyle Hidden -PassThru\n"
+                    f"$env:HNMO_SEASON = 's6'\n"
+                    f"$env:HNMO_PORT_OFFSET = '{port_offset}'\n"
+                    f"$env:HNMO_DEVELOPER_HUB = 'off'\n"
+                    f"$env:ASPNETCORE_URLS = 'http://127.0.0.1:{s6_admin}'\n"
+                    f"$s = Start-Process -FilePath '{server_dir / 'HNMO.Startup.exe'}' -ArgumentList @('-demo','-autostart','-resolveIP:127.0.0.1') -WorkingDirectory '{server_dir}' -WindowStyle Hidden -PassThru\n"
+                    f"@($w.Id, $s.Id) | Set-Content -Path '{relaunch_pids_file}' -Encoding ASCII\n",
+                    encoding="utf-8",
+                )
+                (save_dir / "relaunch.cmd").write_text(
+                    f'@echo off\r\npowershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{relaunch_ps1}"\r\n',
+                    encoding="utf-8",
+                )
+            else:
+                relaunch_sh = save_dir / "relaunch.sh"
+                relaunch_sh.write_text(
+                    f"#!/usr/bin/env bash\n"
+                    f"set -eu\n"
+                    f"HNMO_DEVELOPER_HUB='http://127.0.0.1:{hub_port}' HNMO_SETTINGS_FILE='{settings_path}' {' '.join(web_command(web_dir))} --Launcher:Enabled=false --urls=http://127.0.0.1:{web_port} --Launcher:WebPort={web_port} --Launcher:SavePath={save_dir} --no-browser >/dev/null 2>&1 &\n"
+                    f"WP=$!\n"
+                    f"HNMO_SEASON=s6 HNMO_PORT_OFFSET={port_offset} HNMO_SETTINGS_FILE='{settings_path}' HNMO_DEVELOPER_HUB=off ASPNETCORE_URLS=http://127.0.0.1:{s6_admin} {' '.join(server_command(server_dir))} -demo -autostart -resolveIP:127.0.0.1 >/dev/null 2>&1 &\n"
+                    f"SP=$!\n"
+                    f"printf '%s\\n%s\\n' \"$WP\" \"$SP\" > '{relaunch_pids_file}'\n",
+                    encoding="utf-8",
+                )
+                os.chmod(relaunch_sh, 0o755)
+
+            runner_exe = runner_dir / ("HNMO.exe" if os.name == "nt" else "HNMO")
+            runner_cmd = [str(runner_exe)] if runner_exe.is_file() else ["dotnet", str(runner_dir / "HNMO.dll")]
+            apply_res = run_cmd(
+                runner_cmd + ["--apply-update", str(plan_file)],
+                cwd=runner_dir,
+                env={"HNMO_UPDATE_START_MINUTES": "2"},
+                capture=True,
+                check=False,
             )
-            (save_dir / "relaunch.cmd").write_text(
-                f'@echo off\r\npowershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{relaunch_ps1}"\r\n',
-                encoding="utf-8",
-            )
-        else:
-            relaunch_sh = save_dir / "relaunch.sh"
-            relaunch_sh.write_text(
-                f"#!/usr/bin/env bash\n"
-                f"set -eu\n"
-                f"HNMO_DEVELOPER_HUB='http://127.0.0.1:{hub_port}' HNMO_SETTINGS_FILE='{settings_path}' {' '.join(web_command(web_dir))} --Launcher:Enabled=false --urls=http://127.0.0.1:{web_port} --Launcher:WebPort={web_port} --Launcher:SavePath={save_dir} --no-browser >/dev/null 2>&1 &\n"
-                f"WP=$!\n"
-                f"HNMO_SEASON=s6 HNMO_PORT_OFFSET={port_offset} HNMO_SETTINGS_FILE='{settings_path}' HNMO_DEVELOPER_HUB=off ASPNETCORE_URLS=http://127.0.0.1:{s6_admin} {' '.join(server_command(server_dir))} -demo -autostart -resolveIP:127.0.0.1 >/dev/null 2>&1 &\n"
-                f"SP=$!\n"
-                f"printf '%s\\n%s\\n' \"$WP\" \"$SP\" > '{relaunch_pids_file}'\n",
-                encoding="utf-8",
-            )
-            os.chmod(relaunch_sh, 0o755)
+            assert apply_res.returncode == 0, f"--apply-update failed (rc={apply_res.returncode}):\n{apply_res.stdout}\n{apply_res.stderr}"
+            assert json.loads((pkg_dir / "version.json").read_text(encoding="utf-8"))["version"] == next_version
+            last_res = json.loads((save_dir / "updates" / "last.json").read_text(encoding="utf-8"))
+            assert last_res.get("state") == "done", last_res
+            assert f'hnmo-smoke-{next_version}' in (pkg_dir / main_js_rel).read_text(encoding="utf-8")
 
-        runner_exe = runner_dir / ("HNMO.exe" if os.name == "nt" else "HNMO")
-        runner_cmd = [str(runner_exe)] if runner_exe.is_file() else ["dotnet", str(runner_dir / "HNMO.dll")]
-        apply_res = run_cmd(
-            runner_cmd + ["--apply-update", str(plan_file)],
-            cwd=runner_dir,
-            env={"HNMO_UPDATE_START_MINUTES": "2"},
-            capture=True,
-            check=False,
-        )
-        assert apply_res.returncode == 0, f"--apply-update failed (rc={apply_res.returncode}):\n{apply_res.stdout}\n{apply_res.stderr}"
-        assert json.loads((pkg_dir / "version.json").read_text(encoding="utf-8"))["version"] == next_version
-        last_res = json.loads((save_dir / "updates" / "last.json").read_text(encoding="utf-8"))
-        assert last_res.get("state") == "done", last_res
-        assert f'hnmo-smoke-{next_version}' in (pkg_dir / main_js_rel).read_text(encoding="utf-8")
+            # Ensure relaunch script finishes writing both PIDs before killing relaunched processes.
+            pid_wait_deadline = time.monotonic() + 10.0
+            while time.monotonic() < pid_wait_deadline:
+                if relaunch_pids_file.is_file():
+                    pid_lines = [ln.strip() for ln in relaunch_pids_file.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip().isdigit()]
+                    if len(pid_lines) >= 2:
+                        break
+                time.sleep(0.1)
 
-        # Kill relaunched processes BEFORE running final verify/cleanup so no log or binary handles linger.
-        tracker.cleanup_all()
-        for stray_logs in (server_dir / "logs", web_dir / "logs"):
-            if stray_logs.exists():
-                shutil.rmtree(stray_logs, ignore_errors=True)
-        run_cmd(
-            [sys.executable, str(TOOLS_DIR / "package-signing.py"), "verify",
-             "--folder", str(pkg_dir), "--target", target, "--public-key", str(int_pub)],
-            capture=True,
-        )
+            # Kill relaunched processes BEFORE running final verify/cleanup so no log or binary handles linger.
+            tracker.cleanup_all()
+            for attempt in range(15):
+                remaining = [p for p in (server_dir / "logs", web_dir / "logs", pkg_dir / "logs") if p.exists()]
+                if not remaining:
+                    break
+                for stray_logs in remaining:
+                    shutil.rmtree(str(stray_logs), ignore_errors=(attempt < 14))
+                time.sleep(0.2)
+
+        with timed_phase(timings, "final-verify"):
+            verify_res = run_cmd(
+                [sys.executable, str(TOOLS_DIR / "package-signing.py"), "verify",
+                 "--folder", str(pkg_dir), "--target", target, "--public-key", str(int_pub)],
+                capture=True,
+                check=False,
+            )
+            assert verify_res.returncode == 0, (
+                f"final-verify failed (rc={verify_res.returncode}):\n"
+                f"STDOUT:\n{verify_res.stdout}\nSTDERR:\n{verify_res.stderr}"
+            )
+
         elapsed = time.monotonic() - t_start
+        log("Phase timings summary:")
+        for pname, pelapsed, pnote in timings:
+            suffix = f"  [{pnote}]" if pnote else ""
+            log(f"  {pname:<24s} {pelapsed:7.2f}s{suffix}")
         log(f"ALL #10b OBFUSCATED + SIGNED CHECKS PASSED in {elapsed:.1f}s (version {hnmo_version} -> {next_version} verified).")
     finally:
         if hub_server is not None:
