@@ -427,6 +427,75 @@ if command -v openssl > /dev/null; then
   unset PER_OS_TOOLS UPLOADER
 fi
 
+echo "== upload-release.sh, decoupled macOS modes (HNMO_SKIP_MACOS / HNMO_MACOS_ONLY)"
+export FAKE_R2="$tmp/r2-decouple"; mkdir -p "$FAKE_R2/bkt"
+# Incompatible flags fail closed.
+build "$tmp/d0" 1.0.8
+upload "$tmp/d0" 1.0.8 HNMO_SKIP_MACOS=1 HNMO_MACOS_ONLY=1
+check "decoupled: SKIP_MACOS + MACOS_ONLY together fail (exit 2)" "$RC" 2
+check "decoupled: incompatible flags write nothing" "$(puts | wc -l)" 0
+
+# HNMO_SKIP_MACOS=1 publishes Win/Linux + portable without HNMO-macos.zip or per-os/macos even when HNMO_REQUIRE_PER_OS=1.
+if command -v openssl > /dev/null; then
+  export PER_OS_TOOLS="$tmp/tools" UPLOADER="$tmp/tools/hnmo/upload-release.sh"
+  cp "$tools/hnmo/upload-release.sh" "$tmp/tools/hnmo/"
+  signed_build "$tmp/d1" 1.0.8 "$tmp/k1.pem"
+  rm -f "$tmp/d1/dl/HNMO-macos.zip"
+  for t in win-x64 linux-x64 linux-arm64; do per_os_build "$tmp/d1/dl" 1.0.8 "$t" "$tmp/k1.pem"; done
+  : > "$FAKE_R2/_puts.log"
+  upload "$tmp/d1" 1.0.8 HNMO_SKIP_MACOS=1 HNMO_REQUIRE_SIGNED_RELEASE=1 HNMO_REQUIRE_PER_OS=1
+  check "decoupled Win/Linux upload with HNMO_SKIP_MACOS=1: exit 0" "$RC" 0
+  check "decoupled Win/Linux: manifest.json exists" "$([ -s "$FAKE_R2/bkt/releases/1.0.8/manifest.json" ] && echo yes || echo no)" yes
+  check "decoupled Win/Linux: no HNMO-macos.zip yet" "$([ ! -e "$FAKE_R2/bkt/releases/1.0.8/HNMO-macos.zip" ] && echo yes || echo no)" yes
+  check "decoupled Win/Linux: no manifest-macos.json yet" "$([ ! -e "$FAKE_R2/bkt/releases/1.0.8/manifest-macos.json" ] && echo yes || echo no)" yes
+
+  # Still fails closed if a required non-macOS per-OS target is missing.
+  rm -rf "$tmp/d1/dl/per-os/linux-arm64"
+  : > "$FAKE_R2/_puts.log"
+  upload "$tmp/d1" 1.0.8 HNMO_SKIP_MACOS=1 HNMO_REQUIRE_SIGNED_RELEASE=1 HNMO_REQUIRE_PER_OS=1
+  check "decoupled Win/Linux with missing linux-arm64: exit 2" "$RC" 2
+  check "decoupled Win/Linux missing target writes nothing" "$(puts | wc -l)" 0
+
+  # HNMO_MACOS_ONLY=1 uploads HNMO-macos.zip, macOS files/, and manifest-macos.json(.sig) onto the same 1.0.8 release.
+  upload_macos_only() { # <dir> <version> [env...]
+    local dir="$1" version="$2"; shift 2
+    : > "$FAKE_R2/_puts.log"
+    OUT="$(env FAKE_R2="$FAKE_R2" AWS_BIN="$tmp/aws" R2_ACCOUNT_ID=fake R2_BUCKET=bkt AWS_ACCESS_KEY_ID=id AWS_SECRET_ACCESS_KEY=secret-value-xyz \
+      HNMO_MACOS_ONLY=1 HNMO_REQUIRE_SIGNED_RELEASE=1 "$@" \
+      "$UPLOADER" "$version" "$dir/dl/per-os/macos/HNMO" "$dir/dl" 88 2>&1)"; RC=$?
+  }
+  rm -rf "$tmp/dmac"; mkdir -p "$tmp/dmac/dl"
+  per_os_build "$tmp/dmac/dl" 1.0.8 macos "$tmp/k1.pem"
+  printf 'macos app %s' 1.0.8 > "$tmp/dmac/dl/HNMO-macos.zip"
+  upload_macos_only "$tmp/dmac" 1.0.8
+  check "decoupled macOS-only upload onto existing 1.0.8: exit 0" "$RC" 0
+  check "decoupled macOS-only: HNMO-macos.zip uploaded" "$(cat "$FAKE_R2/bkt/releases/1.0.8/HNMO-macos.zip" 2>/dev/null)" "macos app 1.0.8"
+  check "decoupled macOS-only: manifest-macos.json.sig uploaded" "$(cmp -s "$FAKE_R2/bkt/releases/1.0.8/manifest-macos.json.sig" "$tmp/dmac/dl/per-os/macos/HNMO/manifest.json.sig" && echo same)" same
+  check "decoupled macOS-only: manifest-macos.json uploaded last" "$(puts | grep '^releases/1.0.8/' | tail -1)" "releases/1.0.8/manifest-macos.json"
+  check "decoupled macOS-only: does not touch portable manifest or builds" "$(puts | grep -Ec '^releases/1\.0\.8/manifest\.json(\.sig)?$|^builds/')" 0
+  contains "decoupled macOS-only: completion message" "$OUT" "macOS release is complete"
+
+  # Idempotent rerun of HNMO_MACOS_ONLY=1 writes nothing.
+  upload_macos_only "$tmp/dmac" 1.0.8
+  check "decoupled macOS-only rerun: exit 0" "$RC" 0
+  check "decoupled macOS-only rerun: writes nothing" "$(puts | wc -l)" 0
+
+  # Conflicting HNMO-macos.zip triggers version_conflict (exit 3) without writes.
+  printf 'different macos app' > "$tmp/dmac/dl/HNMO-macos.zip"
+  upload_macos_only "$tmp/dmac" 1.0.8
+  check "decoupled macOS-only conflict: exit 3" "$RC" 3
+  check "decoupled macOS-only conflict: writes nothing" "$(puts | wc -l)" 0
+
+  # Unsigned macOS package fails closed under HNMO_REQUIRE_SIGNED_RELEASE=1 (exit 5).
+  rm -rf "$tmp/dmac_u"; mkdir -p "$tmp/dmac_u/dl"
+  per_os_build "$tmp/dmac_u/dl" 1.0.9 macos
+  printf 'macos app %s' 1.0.9 > "$tmp/dmac_u/dl/HNMO-macos.zip"
+  upload_macos_only "$tmp/dmac_u" 1.0.9
+  check "decoupled macOS-only unsigned with REQUIRE_SIGNED_RELEASE=1: exit 5" "$RC" 5
+  check "decoupled macOS-only unsigned writes nothing" "$(ls "$FAKE_R2/bkt/releases/1.0.9" 2>/dev/null | wc -l | tr -d ' ')" 0
+  unset PER_OS_TOOLS UPLOADER
+fi
+
 # ---------------------------------------------------------------- start scripts: a start stopped by an update (exit 75)
 # start-hnmo.sh starts HNMO in the background; a launcher that stops at once because of an update it can't go back from
 # (exit code 75) is told on this terminal, and the macOS entry points show an alert for it (S-B).
