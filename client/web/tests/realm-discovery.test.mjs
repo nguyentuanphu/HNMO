@@ -3,6 +3,7 @@
 // the 5 s freshness, the 60 s stale display, 404/503/offline/bad answers, port and duplicate checks, late answers, and
 // that nothing is ever dialed from the loading, unknown or stale states.
 // Run: node --test client/web/tests/*.test.mjs (after npm run build).
+import fs from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -10,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const load = (file) => import(pathToFileURL(path.resolve(__dirname, '../public/js/net', file)).href);
-const { RealmDiscovery, parseSeasons, parseSeasonSix, routeOf, validPort } = await load('realmDiscovery.js');
+const { INITIAL_DISCOVERY_BUDGET_MS, RealmDiscovery, parseSeasons, parseSeasonSix, refreshInitialDiscovery, routeOf, validPort } = await load('realmDiscovery.js');
 const { RealmServers, realmOfServer } = await load('realmServers.js');
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -412,4 +413,44 @@ test('S9-only mode: s6 disabled disables 44406, resolves S9 route without collis
   assert.equal((await source.choice).season, 's9');
   assert.equal((await source.choice).connect.port, 44506);
   source.dispose();
+});
+
+test('main.ts does not block the start screen on an unbounded discovery.refresh() wait', () => {
+  const mainPath = path.resolve(__dirname, '../src/main.ts');
+  const mainSrc = fs.readFileSync(mainPath, 'utf8');
+  assert.doesNotMatch(
+    mainSrc,
+    /await\s+discovery\.refresh\(\)\s*;/,
+    'main.ts must bound initial discovery wait so a hung /data/seasons.json never stalls the start screen for 8.5 s',
+  );
+  assert.match(mainSrc, /refreshInitialDiscovery\(discovery\)/);
+});
+
+test('refreshInitialDiscovery bounds hung discovery at <=800ms, returns immediately when S6 is disabled, and never rejects', async () => {
+  const clock = makeClock();
+  const delay = (ms) => new Promise((resolve) => clock.after(ms, resolve));
+
+  // 1. Hung /data/seasons.json settles cleanly at INITIAL_DISCOVERY_BUDGET_MS (800ms) while letting background refresh run.
+  const hangEnv = setup([hang]);
+  let settled = false;
+  const boundedWait = refreshInitialDiscovery(hangEnv.discovery, INITIAL_DISCOVERY_BUDGET_MS, delay)
+    .then(() => { settled = true; });
+  await clock.advance(INITIAL_DISCOVERY_BUDGET_MS - 1);
+  assert.equal(settled, false);
+  await clock.advance(1);
+  assert.equal(settled, true);
+  assert.equal(hangEnv.calls.length, 1);
+
+  // 2. Fast response (e.g. S6 disabled / S9-only) completes immediately without consuming the timeout budget.
+  const fastEnv = setup([json({ s6: false, s9: true, connect: { s6: null, s9: 44506, arena: null } })]);
+  let fastDone = false;
+  const fastWait = refreshInitialDiscovery(fastEnv.discovery, INITIAL_DISCOVERY_BUDGET_MS, delay)
+    .then(() => { fastDone = true; });
+  await tick();
+  assert.equal(fastDone, true);
+  assert.deepEqual(fastEnv.discovery.seasonSixView(), { state: 'disabled', stale: false });
+  await fastWait;
+
+  // 3. Rejection inside discovery.refresh() is caught silently so startup still renders the start screen.
+  await assert.doesNotReject(() => refreshInitialDiscovery({ refresh: () => Promise.reject(new Error('network boom')) }, 50, delay));
 });

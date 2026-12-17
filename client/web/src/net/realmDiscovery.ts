@@ -390,6 +390,40 @@ export function realmDiscovery(): RealmDiscovery {
   return shared;
 }
 
+/** Maximum time the initial start screen waits for `/data/seasons.json` before rendering immediately. */
+export const INITIAL_DISCOVERY_BUDGET_MS = 800;
+
+/**
+ * Awaits the initial realm discovery up to <paramref name="budgetMs"/> without cancelling the
+ * background single-flight refresh or letting a network/JSON failure stall or abort startup.
+ */
+export async function refreshInitialDiscovery(
+  discovery: Pick<RealmDiscovery, 'refresh'>,
+  budgetMs = INITIAL_DISCOVERY_BUDGET_MS,
+  delay?: (ms: number) => Promise<void>,
+): Promise<void> {
+  const refresh = Promise.resolve()
+    .then(() => discovery.refresh())
+    .catch(() => {
+      // Discovery retains its own error/unknown state for Retry; startup must proceed.
+    });
+  if (budgetMs <= 0) {
+    return;
+  }
+
+  let handle: ReturnType<typeof setTimeout> | undefined;
+  const budget = delay
+    ? delay(budgetMs).catch(() => {})
+    : new Promise<void>((resolve) => {
+        handle = setTimeout(resolve, Math.max(0, budgetMs));
+      });
+  try {
+    await Promise.race([refresh, budget]);
+  } finally {
+    if (handle !== undefined) clearTimeout(handle);
+  }
+}
+
 /** English and Vietnamese texts of a realm's state, for the start screen's columns and the Arena window. */
 export function realmTexts(vi: boolean): { checking: string; closed: string; retry: string; stale: string; reason: (reason: RealmReason | undefined) => string } {
   const reason = (r: RealmReason | undefined): string => {

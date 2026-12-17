@@ -154,7 +154,7 @@ import type { Character } from './game/characters.js';
 import type { EquipmentAppearance, EquipmentSlotName } from './game/items.js';
 import type { CharacterListEntry } from './net/session.js';
 import { Connection } from './net/connection.js';
-import { realmDiscovery, routeOf, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
+import { realmDiscovery, refreshInitialDiscovery, routeOf, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
 import { read } from './net/packets.js';
 import { clearResumePlan, loadResumePlan, Reconnector, saveResumePlan, type ResumePlan } from './net/reconnect.js';
 import { ReconnectDialog, type ReconnectStep } from './ui/reconnectDialog.js';
@@ -1800,7 +1800,7 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
   // Season 9 and the Arena run as their own programs with their own connect servers (seasons.json says their ports);
   // check seasons discovery first so we never dial 44406 when Season 6.3 is disabled.
   const discovery = realmDiscovery();
-  await discovery.refresh();
+  await refreshInitialDiscovery(discovery);
   await languageReady;
   const s6View = discovery.seasonSixView();
   const s6Disabled = s6View.state === 'disabled';
