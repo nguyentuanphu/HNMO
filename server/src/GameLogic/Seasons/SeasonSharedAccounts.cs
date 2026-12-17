@@ -135,6 +135,7 @@ public static class SeasonSharedAccounts
             shared.Coins.ApplyTo(account);
             if (!await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
             {
+                SharedAccountHealth.RecordOutage(new InvalidOperationException("Failed to save mirrored shared account into realm database."));
                 return SharedAccountMirrorStatus.SaveFailed;
             }
 
@@ -145,8 +146,9 @@ public static class SeasonSharedAccounts
         {
             throw;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            SharedAccountHealth.RecordOutage(ex);
             return SharedAccountMirrorStatus.SaveFailed;
         }
     }

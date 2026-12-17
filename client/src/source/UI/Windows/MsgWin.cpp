@@ -333,7 +333,7 @@ void CMsgWin::PopUp(int nMsgCode, wchar_t* pszMsg)
         lpszMsg = I18N::Game::ThisAccountIsBlocked;
         break;
     case RECEIVE_LOG_IN_FAIL_CONNECT:
-        lpszMsg = I18N::Game::ConnectionError;
+        lpszMsg = I18N::Game::LoginServerBusy;
         break;
     case RECEIVE_LOG_IN_FAIL_ERROR:
         lpszMsg = I18N::Game::ConnectionClosedDueTo3FailedAttempts;

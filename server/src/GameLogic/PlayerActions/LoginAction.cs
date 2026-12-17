@@ -184,8 +184,8 @@ public class LoginAction
 
     /// <summary>
     /// On a secondary realm (Season 9 / Arena / Classic), verifies and mirrors the shared account before login checks it.
-    /// Owner decision (19:05): fails closed with <see cref="LoginResult.ConnectionError"/> when shared verification
-    /// cannot complete, or <see cref="LoginResult.InvalidPassword"/> when the account does not exist in shared DB.
+    /// Owner decision 7799489840 (fail closed): always returns <see cref="LoginResult.ConnectionError"/> whenever shared
+    /// verification cannot verify the account (connection/read failure, missing shared account, or local mirror save failure).
     /// Applies identically to regular and Game Master accounts; nothing happens on Season 6.3 primary.
     /// </summary>
     private static async ValueTask<bool> EnsureSharedAccountMirroredAsync(Player player, string username)
@@ -200,20 +200,22 @@ public class LoginAction
             store,
             () => player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration),
             username).ConfigureAwait(false);
-        switch (status)
+        if (status is Seasons.SharedAccountMirrorStatus.NotApplicable or Seasons.SharedAccountMirrorStatus.Mirrored)
         {
-            case Seasons.SharedAccountMirrorStatus.NotApplicable:
-            case Seasons.SharedAccountMirrorStatus.Mirrored:
-                return true;
-            case Seasons.SharedAccountMirrorStatus.AccountMissing:
-                player.Logger.LogWarning("Secondary realm login of [{Username}] refused (fail closed): account does not exist in shared database.", username);
-                await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.InvalidPassword)).ConfigureAwait(false);
-                return false;
-            default:
-                player.Logger.LogError("Secondary realm login of [{Username}] refused (fail closed): shared account verification status {Status}.", username, status);
-                await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.ConnectionError)).ConfigureAwait(false);
-                return false;
+            return true;
         }
+
+        if (status == Seasons.SharedAccountMirrorStatus.AccountMissing)
+        {
+            player.Logger.LogWarning("Secondary realm login of [{Username}] refused (fail closed): account does not exist in shared database.", username);
+        }
+        else
+        {
+            player.Logger.LogError("Secondary realm login of [{Username}] refused (fail closed): shared account verification status {Status}.", username, status);
+        }
+
+        await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.ConnectionError)).ConfigureAwait(false);
+        return false;
     }
 
     private static async ValueTask ReleaseLoginServerRegistrationAsync(Player player)

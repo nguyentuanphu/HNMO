@@ -453,6 +453,86 @@ public sealed class RealmLifecycleControlTests
         Assert.That(File.Exists(Path.Combine(env.SaveDir, "database", "postmaster.pid")), Is.False, "Real PostgreSQL stopped cleanly on host stop");
     }
 
+    [Test]
+    public async Task HttpClientDisconnectDuringRestart_StillCompletesRestartAndLeavesSeasonSixRunningAsync()
+    {
+        await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false).ConfigureAwait(false);
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+
+        var oldS6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+        env.SetDirective("s6", "save-delay-ms", "650");
+
+        // Simulate closing the browser tab right after hitting Restart S6: HTTP request cancels mid-stop!
+        using (var httpAbortCts = new CancellationTokenSource(120))
+        {
+            Assert.CatchAsync<OperationCanceledException>(async () =>
+                await env.Http.PostAsJsonAsync("/api/control/realms/s6/restart", new { }, httpAbortCts.Token).ConfigureAwait(false));
+        }
+
+        // Wait cleanly until S6 finishes stopping cleanly AND starting a replacement process.
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(12);
+        var restarted = false;
+        while (DateTime.UtcNow < deadline)
+        {
+            var events = await env.ReadEventsAsync("s6").ConfigureAwait(false);
+            if (events.Contains($"SAVED:{oldS6Pid}")
+                && events.Contains($"EXITED:{oldS6Pid}:0")
+                && events.Count(e => e.StartsWith("STARTED:", StringComparison.Ordinal)) >= 2
+                && await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s6"), CancellationToken.None).ConfigureAwait(false))
+            {
+                restarted = true;
+                break;
+            }
+
+            await Task.Delay(100).ConfigureAwait(false);
+        }
+
+        Assert.That(restarted, Is.True, "Disconnecting HTTP caller mid-restart must NOT leave S6 stopped or half-restarted.");
+        var newS6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+        Assert.That(newS6Pid, Is.Not.EqualTo(oldS6Pid));
+        Assert.That(ProcessAlive(newS6Pid), Is.True);
+        Assert.That(env.Launcher.DownReason, Is.Null, "Completed restart must clear DownReason.");
+
+        Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+    }
+
+    [Test]
+    public async Task CheckStartRealm_EvaluatesInsideLifecycleLock_RejectsStaleDisabledStartAsync()
+    {
+        await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false).ConfigureAwait(false);
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+
+        // Stop S6 first while keeping S9 up.
+        Assert.That((await env.Launcher.StopRealmOutcomeAsync("s6").ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        var eventsBefore = await env.ReadEventsAsync("s6").ConfigureAwait(false);
+
+        // Hold _lifecycleLock via an S9 restart whose graceful shutdown saves for 800ms.
+        env.SetDirective("s9", "save-delay-ms", "800");
+        var holdLockTask = env.Launcher.RestartRealmOutcomeAsync("s9");
+        await Task.Delay(120).ConfigureAwait(false);
+
+        // Launch StartRealm("s6") while S6 is STILL enabled in settings: it must wait on _lifecycleLock.
+        var s6StartTask = env.Launcher.StartRealmOutcomeAsync("s6");
+        await Task.Delay(100).ConfigureAwait(false);
+
+        // Disable S6 on disk while S9 restart STILL holds _lifecycleLock!
+        var settingsPath = Path.Combine(env.SaveDir, HostSettingsStore.FileName);
+        var current = HostSettingsStore.TryLoad(settingsPath)!;
+        current.SeasonSixEnabled = false;
+        current.SeasonNineEnabled = true;
+        HostSettingsStore.Save(settingsPath, current);
+
+        Assert.That((await holdLockTask.ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        var s6StartOutcome = await s6StartTask.ConfigureAwait(false);
+
+        Assert.That(s6StartOutcome.State, Is.EqualTo(RealmOperationState.Failed));
+        Assert.That(s6StartOutcome.MessageKey, Is.EqualTo("seasonDisabled"), "CheckStartRealm must evaluate inside _lifecycleLock against latest settings.");
+        var eventsAfter = await env.ReadEventsAsync("s6").ConfigureAwait(false);
+        Assert.That(eventsAfter.Count, Is.EqualTo(eventsBefore.Count), "Disabled S6 must NOT spawn after concurrent setting change.");
+
+        Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+    }
+
     private static bool ProcessAlive(int pid)
     {
         try

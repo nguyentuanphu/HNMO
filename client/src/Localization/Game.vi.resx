@@ -220,4 +220,7 @@
   <data name="S9 Rummy Match" xml:space="preserve">
     <value>Ghép 3 Lá Đã Chọn</value>
   </data>
+  <data name="LoginServerBusy" xml:space="preserve">
+    <value>Máy chủ đang bận. Vui lòng thử lại sau.</value>
+  </data>
 </root>

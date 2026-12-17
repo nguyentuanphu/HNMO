@@ -247,6 +247,7 @@ internal static class ControlEndpoints
     {
         var saveDir = Path.GetFullPath(Path.Combine(contentRoot, options.SavePath));
         var setupMarker = Path.Combine(saveDir, "setup-complete.json");
+        var hostStopping = app.Services.GetService<IHostApplicationLifetime>()?.ApplicationStopping ?? CancellationToken.None;
 
         static bool IsLoopback(HttpContext ctx) => HostOnly.IsHostRequest(ctx);
 
@@ -516,7 +517,7 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
             }
 
-            return ToOperationResult(await launcher.StartGameOutcomeAsync(ctx.RequestAborted).ConfigureAwait(false));
+            return ToOperationResult(await launcher.StartGameOutcomeAsync(hostStopping).ConfigureAwait(false));
         });
 
         app.MapPost("/api/control/seasons/sync", async (HttpContext ctx) =>
@@ -547,7 +548,7 @@ internal static class ControlEndpoints
                 });
             }
 
-            var sync = await launcher.SyncSecondaryProgramsAsync(ctx.RequestAborted).ConfigureAwait(false);
+            var sync = await launcher.SyncSecondaryProgramsAsync(hostStopping).ConfigureAwait(false);
             if (portalOptions is not null)
             {
                 portalOptions.ApiBaseUrl = launcher.PrimaryAdminUrl;
@@ -582,7 +583,7 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { status = "failed", ok = false, message = "Unknown realm.", messageKey = "unknownRealm" });
             }
 
-            return ToOperationResult(await launcher.RestartRealmOutcomeAsync(normalized, ctx.RequestAborted).ConfigureAwait(false));
+            return ToOperationResult(await launcher.RestartRealmOutcomeAsync(normalized, hostStopping).ConfigureAwait(false));
         });
 
         app.MapPost("/api/control/realms/{season}/start", async (string season, HttpContext ctx) =>
@@ -603,7 +604,7 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { status = "failed", ok = false, message = "Unknown realm.", messageKey = "unknownRealm" });
             }
 
-            return ToOperationResult(await launcher.StartRealmOutcomeAsync(normalized, ctx.RequestAborted).ConfigureAwait(false));
+            return ToOperationResult(await launcher.StartRealmOutcomeAsync(normalized, hostStopping).ConfigureAwait(false));
         });
 
         app.MapPost("/api/control/realms/{season}/stop", async (string season, HttpContext ctx) =>
@@ -624,7 +625,7 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { status = "failed", ok = false, message = "Unknown realm.", messageKey = "unknownRealm" });
             }
 
-            return ToOperationResult(await launcher.StopRealmOutcomeAsync(normalized, ctx.RequestAborted).ConfigureAwait(false));
+            return ToOperationResult(await launcher.StopRealmOutcomeAsync(normalized, hostStopping).ConfigureAwait(false));
         });
 
         app.MapGet("/api/control/host-window/summary", async (HttpContext ctx) =>
@@ -979,7 +980,7 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
             }
 
-            return ToOperationResult(await launcher.StopGameOutcomeAsync(ctx.RequestAborted).ConfigureAwait(false));
+            return ToOperationResult(await launcher.StopGameOutcomeAsync(hostStopping).ConfigureAwait(false));
         });
 
         // "Stop HNMO" (owner's choice 2026-11-21: no console window to close): stops the game, the database and this program.
@@ -1068,7 +1069,7 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
             }
 
-            return ToOperationResult(await launcher.RestartGameOutcomeAsync(ctx.RequestAborted).ConfigureAwait(false));
+            return ToOperationResult(await launcher.RestartGameOutcomeAsync(hostStopping).ConfigureAwait(false));
         });
 
         app.MapGet("/api/control/logs", (HttpContext ctx) =>
@@ -1478,7 +1479,7 @@ internal static class ControlEndpoints
 
             if (launcher is not null)
             {
-                return ToOperationResult(await launcher.StartGameOutcomeAsync(ctx.RequestAborted).ConfigureAwait(false));
+                return ToOperationResult(await launcher.StartGameOutcomeAsync(hostStopping).ConfigureAwait(false));
             }
 
             return Results.Ok(new { status = "done", ok = true });

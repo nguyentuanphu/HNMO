@@ -1480,6 +1480,9 @@
   <data name="Connection error" xml:space="preserve">
     <value>Connection error</value>
   </data>
+  <data name="LoginServerBusy" xml:space="preserve">
+    <value>Server is busy right now. Please try again later.</value>
+  </data>
   <data name="Connection closed due to 3 failed attempts." xml:space="preserve">
     <value>Connection closed due to 3 failed attempts.</value>
   </data>

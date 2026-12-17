@@ -440,22 +440,6 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     internal async Task<RealmOperationOutcome> RestartRealmOutcomeAsync(string season, CancellationToken cancellationToken = default)
     {
         var normalized = HnmoSeasonInstance.Parse(season);
-        var check = this.CheckStartRealm(normalized);
-        if (!check.Allowed)
-        {
-            logger.LogWarning("Refused restart for realm {Season}: {Reason}", normalized, check.MessageEn);
-            var opId = this.NextOperationId();
-            var status = check.MessageKey == "saveRestorePending" ? 409 : 400;
-            var refused = new RealmOperationOutcome(RealmOperationState.Failed, normalized, opId, status, check.MessageKey, check.MessageEn, check.MessageVi);
-            this._operations[opId] = refused;
-            return refused;
-        }
-
-        if (!this.HasServerBinary())
-        {
-            return this.RecordImmediateFailure(normalized, 400, "serverProgramMissing", "The game server executable is missing in the server folder.", "Thiếu tệp thực thi máy chủ game trong thư mục server.");
-        }
-
         if (!this.TryAcquireOperationSlot(normalized, out var operationId, out var conflictOutcome))
         {
             return conflictOutcome!;
@@ -464,7 +448,6 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         var releaseInFlightOnReturn = true;
         try
         {
-            this.CancelRealmWait(normalized);
             Process? spawnedProc = null;
             long spawnedGen = 0;
             int connectPort = 0;
@@ -474,6 +457,20 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
+                var check = this.CheckStartRealm(normalized);
+                if (!check.Allowed)
+                {
+                    logger.LogWarning("Refused restart for realm {Season}: {Reason}", normalized, check.MessageEn);
+                    var status = check.MessageKey == "saveRestorePending" ? 409 : 400;
+                    return this.CompleteFailure(operationId, normalized, status, check.MessageKey, check.MessageEn, check.MessageVi);
+                }
+
+                if (!this.HasServerBinary())
+                {
+                    return this.CompleteFailure(operationId, normalized, 400, "serverProgramMissing", "The game server executable is missing in the server folder.", "Thiếu tệp thực thi máy chủ game trong thư mục server.");
+                }
+
+                this.CancelRealmWait(normalized);
                 if (string.Equals(normalized, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase))
                 {
                     if (!this.IsSeasonSixEnabled())
@@ -609,19 +606,6 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     internal async Task<RealmOperationOutcome> StartRealmOutcomeAsync(string season, CancellationToken cancellationToken = default)
     {
         var normalized = HnmoSeasonInstance.Parse(season);
-        var check = this.CheckStartRealm(normalized);
-        if (!check.Allowed)
-        {
-            logger.LogWarning("Refused start for realm {Season}: {Reason}", normalized, check.MessageEn);
-            var status = check.MessageKey == "saveRestorePending" ? 409 : 400;
-            return this.RecordImmediateFailure(normalized, status, check.MessageKey, check.MessageEn, check.MessageVi);
-        }
-
-        if (!this.HasServerBinary())
-        {
-            return this.RecordImmediateFailure(normalized, 400, "serverProgramMissing", "The game server executable is missing in the server folder.", "Thiếu tệp thực thi máy chủ game trong thư mục server.");
-        }
-
         if (!this.TryAcquireOperationSlot(normalized, out var operationId, out var conflictOutcome))
         {
             return conflictOutcome!;
@@ -639,6 +623,19 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
+                var check = this.CheckStartRealm(normalized);
+                if (!check.Allowed)
+                {
+                    logger.LogWarning("Refused start for realm {Season}: {Reason}", normalized, check.MessageEn);
+                    var status = check.MessageKey == "saveRestorePending" ? 409 : 400;
+                    return this.CompleteFailure(operationId, normalized, status, check.MessageKey, check.MessageEn, check.MessageVi);
+                }
+
+                if (!this.HasServerBinary())
+                {
+                    return this.CompleteFailure(operationId, normalized, 400, "serverProgramMissing", "The game server executable is missing in the server folder.", "Thiếu tệp thực thi máy chủ game trong thư mục server.");
+                }
+
                 if (string.Equals(normalized, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase))
                 {
                     if (this._server is { HasExited: false } existingProc)
@@ -760,21 +757,21 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     internal async Task<RealmOperationOutcome> StopRealmOutcomeAsync(string season, CancellationToken cancellationToken = default)
     {
         var normalized = HnmoSeasonInstance.Parse(season);
-        var check = this.CheckStopRealm(normalized);
-        if (!check.Allowed)
-        {
-            logger.LogWarning("Refused stop for realm {Season}: {Reason}", normalized, check.MessageEn);
-            return this.RecordImmediateFailure(normalized, 400, check.MessageKey, check.MessageEn, check.MessageVi);
-        }
-
         var operationId = this.NextOperationId();
-        var abortUnbootedAllowed = this.HasInFlightStart(normalized);
-        // Cancel any in-flight startup port wait on this realm so stop during start interrupts cleanly without blocking on _lifecycleLock.
-        this.CancelRealmWait(normalized);
 
         await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            var check = this.CheckStopRealm(normalized);
+            if (!check.Allowed)
+            {
+                logger.LogWarning("Refused stop for realm {Season}: {Reason}", normalized, check.MessageEn);
+                return this.CompleteFailure(operationId, normalized, 400, check.MessageKey, check.MessageEn, check.MessageVi);
+            }
+
+            var abortUnbootedAllowed = this.HasInFlightStart(normalized);
+            // Cancel any in-flight startup port wait on this realm so stop during start interrupts cleanly.
+            this.CancelRealmWait(normalized);
             if (string.Equals(normalized, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase))
             {
                 this._primaryIntentionalStop = true;
