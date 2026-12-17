@@ -28,6 +28,7 @@ public abstract class DiscordMessageQueue : IAsyncDisposable
     private readonly Channel<DiscordEmbed> _queue;
     private readonly CancellationTokenSource _cancellation = new();
     private Task? _worker;
+    private bool _disposed;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DiscordMessageQueue"/> class.
@@ -59,12 +60,14 @@ public abstract class DiscordMessageQueue : IAsyncDisposable
     public bool Enqueue(DiscordEmbed embed)
     {
         // The worker is started lazily, so that derived classes are fully initialized when it runs.
-        if (this._worker is null)
+        lock (this._queue)
         {
-            lock (this._queue)
+            if (this._disposed)
             {
-                this._worker ??= Task.Run(this.RunAsync);
+                return false;
             }
+
+            this._worker ??= Task.Run(this.RunAsync);
         }
 
         return this._queue.Writer.TryWrite(embed.Limit());
@@ -73,11 +76,23 @@ public abstract class DiscordMessageQueue : IAsyncDisposable
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
+        Task? worker;
+        lock (this._queue)
+        {
+            if (this._disposed)
+            {
+                return;
+            }
+
+            this._disposed = true;
+            this._queue.Writer.TryComplete();
+            worker = this._worker;
+        }
+
         // The queued messages are still sent, but the shutdown doesn't wait forever.
-        this._queue.Writer.TryComplete();
         try
         {
-            if (this._worker is { } worker)
+            if (worker is not null)
             {
                 await worker.WaitAsync(ShutdownTimeout).ConfigureAwait(false);
             }

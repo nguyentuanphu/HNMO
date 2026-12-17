@@ -36,6 +36,11 @@ public class AreaSkillHitAction
         if (target.CheckSkillTargetRestrictions(player, usedSkill))
         {
             var hitInfo = await target.AttackByAsync(player, skill, false).ConfigureAwait(false);
+            if (hitInfo is not null)
+            {
+                player.RecordAttackOn(target);
+            }
+
             await target.TryApplyElementalEffectsAsync(player, skill, hitInfo).ConfigureAwait(false);
         }
     }

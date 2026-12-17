@@ -4,6 +4,7 @@
 
 namespace HNMO.PlugIns;
 
+using Microsoft.Extensions.Logging;
 using Nito.AsyncEx;
 
 /// <summary>
@@ -139,6 +140,36 @@ public class PlugInContainerBase<TPlugIn> : IPlugInContainer<TPlugIn>, IDisposab
     }
 
     /// <summary>
+    /// Creates a point-in-time snapshot of <see cref="ActivePlugIns"/> under the reader lock.
+    /// </summary>
+    /// <returns>A snapshot array of currently active plugins.</returns>
+    protected TPlugIn[] SnapshotActivePlugIns()
+    {
+        using var l = this.Lock.ReaderLock();
+        return this.ActivePlugIns.Count == 0 ? Array.Empty<TPlugIn>() : this.ActivePlugIns.ToArray();
+    }
+
+    /// <summary>
+    /// Asynchronously creates a point-in-time snapshot of <see cref="ActivePlugIns"/> under the reader lock.
+    /// </summary>
+    /// <returns>A snapshot array of currently active plugins.</returns>
+    protected async ValueTask<TPlugIn[]> SnapshotActivePlugInsAsync()
+    {
+        using var l = await this.Lock.ReaderLockAsync().ConfigureAwait(false);
+        return this.ActivePlugIns.Count == 0 ? Array.Empty<TPlugIn>() : this.ActivePlugIns.ToArray();
+    }
+
+    /// <summary>
+    /// Logs an unhandled exception thrown by an invoked plugin so sibling plugins continue running.
+    /// </summary>
+    /// <param name="plugIn">The plugin that threw.</param>
+    /// <param name="exception">The exception thrown.</param>
+    protected void LogPlugInError(TPlugIn plugIn, Exception exception)
+    {
+        this.Manager.Logger.LogError(exception, "Error while invoking plugin {PlugInType} on {ContainerType}.", plugIn.GetType().FullName, this.GetType().Name);
+    }
+
+    /// <summary>
     /// Releases the subscriptions to the <see cref="Manager"/>.
     /// </summary>
     /// <param name="disposing"><c>true</c> to release both managed and unmanaged resources; <c>false</c> to release only unmanaged resources.</param>
@@ -184,14 +215,15 @@ public class PlugInContainerBase<TPlugIn> : IPlugInContainer<TPlugIn>, IDisposab
             return;
         }
 
-        var plugIn = this.FindActivePlugin(e.PlugInType);
-        if (plugIn is null)
-        {
-            return;
-        }
-
+        TPlugIn? plugIn;
         using (this.Lock.WriterLock())
         {
+            plugIn = this.ActivePlugIns.FirstOrDefault(p => p.GetType() == e.PlugInType);
+            if (plugIn is null)
+            {
+                return;
+            }
+
             this.DeactivatePlugIn(plugIn);
         }
 
@@ -207,20 +239,19 @@ public class PlugInContainerBase<TPlugIn> : IPlugInContainer<TPlugIn>, IDisposab
 
         this.BeforeActivatePlugInType(e.PlugInType);
 
-        var plugIn = this.FindActivePlugin(e.PlugInType);
-        if (plugIn != null)
-        {
-            return;
-        }
-
-        plugIn = this.FindKnownPlugin(e.PlugInType);
-        if (plugIn is null)
-        {
-            return;
-        }
-
         using (this.Lock.WriterLock())
         {
+            if (this.ActivePlugIns.Any(p => p.GetType() == e.PlugInType))
+            {
+                return;
+            }
+
+            var plugIn = this._knownPlugIns.FirstOrDefault(p => p.GetType() == e.PlugInType);
+            if (plugIn is null)
+            {
+                return;
+            }
+
             this.ActivatePlugIn(plugIn);
         }
     }

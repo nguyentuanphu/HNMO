@@ -174,7 +174,7 @@ internal class PlugInProxyTypeGenerator
             .AddModifiers(Token(SyntaxKind.AsyncKeyword));
 
         var methodCallStatement = this.GenerateAsyncMethodCallStatement(method, forEachVariableName, out var cancelEventArgs, ref methodDeclaration);
-        var methodCall = ParseStatement(methodCallStatement);
+        var methodCall = ParseStatement($"try {{ {methodCallStatement} }} catch (global::System.Exception ex) {{ this.LogPlugInError({forEachVariableName}, ex); }}");
         BlockSyntax forEachBody = Block(methodCall);
         if (cancelEventArgs != null)
         {
@@ -185,11 +185,11 @@ internal class PlugInProxyTypeGenerator
             ForEachStatement(
                 ParseTypeName(this.GetTypeName(type)),
                 forEachVariableName,
-                ParseExpression("this.ActivePlugIns"),
+                ParseExpression("activePlugIns"),
                 forEachBody));
 
         BlockSyntax methodBody = Block(
-            ParseStatement("using var l = await this.Lock.ReaderLockAsync();"),
+            ParseStatement("var activePlugIns = await this.SnapshotActivePlugInsAsync().ConfigureAwait(false);"),
             forEachBlock);
 
         methodDeclaration = methodDeclaration.WithBody(methodBody);
@@ -232,7 +232,7 @@ internal class PlugInProxyTypeGenerator
             .AddModifiers(Token(SyntaxKind.PublicKeyword));
 
         var methodCallStatement = this.GenerateSyncMethodCallStatement(method, forEachVariableName, out var cancelEventArgs, ref methodDeclaration);
-        var methodCall = ParseStatement(methodCallStatement);
+        var methodCall = ParseStatement($"try {{ {methodCallStatement} }} catch (global::System.Exception ex) {{ this.LogPlugInError({forEachVariableName}, ex); }}");
         BlockSyntax forEachBody = Block(methodCall);
         if (cancelEventArgs != null)
         {
@@ -243,11 +243,11 @@ internal class PlugInProxyTypeGenerator
             ForEachStatement(
                 ParseTypeName(this.GetTypeName(type)),
                 forEachVariableName,
-                ParseExpression("this.ActivePlugIns"),
+                ParseExpression("activePlugIns"),
                 forEachBody));
 
         BlockSyntax methodBody = Block(
-            ParseStatement("using var l = this.Lock.ReaderLock();"),
+            ParseStatement("var activePlugIns = this.SnapshotActivePlugIns();"),
             forEachBlock);
 
         methodDeclaration = methodDeclaration.WithBody(methodBody);

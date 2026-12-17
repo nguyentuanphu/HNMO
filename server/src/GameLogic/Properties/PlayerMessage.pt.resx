@@ -795,6 +795,9 @@
   <data name="CantResetStatsWithOpenedWindows" xml:space="preserve">
     <value>Não é possível resetar atributos com janelas abertas.</value>
   </data>
+  <data name="CantResetStatsWithEquippedItems" xml:space="preserve">
+    <value>Não é possível resetar atributos com itens equipados. Desequipe todos os itens primeiro.</value>
+  </data>
   <data name="StatResetChatCommandDisabled" xml:space="preserve">
     <value>O comando /resetstats está desativado.</value>
   </data>

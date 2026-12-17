@@ -11,7 +11,6 @@ using HNMO.ConnectServer.PacketHandler;
 using HNMO.Interfaces;
 using HNMO.Network;
 using Microsoft.Extensions.Logging;
-using Nito.AsyncEx;
 
 /// <summary>
 /// The listener which is waiting for new connecting clients.
@@ -20,9 +19,10 @@ internal class ClientListener
 {
     private readonly ILoggerFactory _loggerFactory;
     private readonly ILogger<ClientListener> _logger;
-    private readonly AsyncLock _clientListLock = new();
+    private readonly Lock _clientListLock = new();
     private readonly IConnectServerSettings _connectServerSettings;
     private readonly IPacketHandler<Client> _packetHandler;
+    private readonly PreAuthIpGate _preAuthIpGate;
     private Listener? _listener;
     private BridgeListenerHost? _bridgeListener;
     private IDisposable? _registration;
@@ -32,12 +32,14 @@ internal class ClientListener
     /// </summary>
     /// <param name="connectServer">The connect server.</param>
     /// <param name="loggerFactory">The logger factory.</param>
-    public ClientListener(IConnectServer connectServer, ILoggerFactory loggerFactory)
+    /// <param name="preAuthGateOptions">Optional pre-auth gate configuration; <see langword="null"/> resolves from host settings and environment.</param>
+    public ClientListener(IConnectServer connectServer, ILoggerFactory loggerFactory, PreAuthGateOptions? preAuthGateOptions = null)
     {
         this._loggerFactory = loggerFactory;
         this._connectServerSettings = connectServer.Settings;
         this._logger = this._loggerFactory.CreateLogger<ClientListener>();
         this._packetHandler = new ClientPacketHandler(connectServer, loggerFactory);
+        this._preAuthIpGate = new PreAuthIpGate(preAuthGateOptions ?? ResolveDefaultPreAuthGateOptions());
         this.Clients = new List<Client>();
         this.ClientSocketAcceptPlugins = new List<IAfterSocketAcceptPlugin>();
         this.ClientSocketDisconnectPlugins = new List<IAfterDisconnectPlugin>();
@@ -52,6 +54,20 @@ internal class ClientListener
     /// Gets the connected clients.
     /// </summary>
     public ICollection<Client> Clients { get; }
+
+    /// <summary>
+    /// Gets the current connected client count in a thread-safe manner.
+    /// </summary>
+    public int ClientCount
+    {
+        get
+        {
+            lock (this._clientListLock)
+            {
+                return this.Clients.Count;
+            }
+        }
+    }
 
     /// <summary>
     /// Gets the client socket accept plugins.
@@ -101,7 +117,7 @@ internal class ClientListener
         for (var attempt = 0; attempt < maxAttempts; attempt++)
         {
             var listener = new Listener(port, null, null, this._loggerFactory, timeout);
-            listener.ClientAccepting += this.OnClientAcceptingAsync;
+            listener.ClientEndpointAccepting += this.OnClientAcceptingAsync;
             listener.ClientAccepted += this.OnClientAcceptedAsync;
             try
             {
@@ -151,17 +167,30 @@ internal class ClientListener
     }
 
     /// <summary>
+    /// Returns a thread-safe snapshot of currently connected clients.
+    /// </summary>
+    /// <returns>A snapshot list of connected clients.</returns>
+    internal IReadOnlyList<Client> SnapshotClients()
+    {
+        lock (this._clientListLock)
+        {
+            return this.Clients.ToList();
+        }
+    }
+
+    /// <summary>
     /// Starts the listener of HNMO's web bridge (see <see cref="ProxyHeader"/>), if there is one: its connections
     /// carry the browser's address in a required "PROXY" line. A failed bind is tried again (<see cref="BridgeListenerHost"/>).
     /// </summary>
     private BridgeListenerHost StartBridgeListener()
     {
+        var timeout = this._connectServerSettings.Timeout > TimeSpan.Zero ? this._connectServerSettings.Timeout : (TimeSpan?)null;
         var host = new BridgeListenerHost(
             this._connectServerSettings.ClientListenerPort,
             bridgePort =>
             {
-                var listener = new Listener(bridgePort, null, null, this._loggerFactory, bridge: true);
-                listener.ClientAccepting += this.OnClientAcceptingAsync;
+                var listener = new Listener(bridgePort, null, null, this._loggerFactory, bridge: true, idleTimeout: timeout);
+                listener.ClientEndpointAccepting += this.OnClientAcceptingAsync;
                 listener.ClientAccepted += this.OnClientAcceptedAsync;
                 return listener;
             },
@@ -193,8 +222,34 @@ internal class ClientListener
             bridge.BoundUtc));
     }
 
+    private static PreAuthGateOptions ResolveDefaultPreAuthGateOptions()
+    {
+        var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+        var baseOptions = hostSettings is null
+            ? new PreAuthGateOptions()
+            : new PreAuthGateOptions
+            {
+                MaxConcurrentPerIp = Math.Max(1, hostSettings.PreAuthMaxConcurrentPerIp),
+                BurstPerIp = Math.Max(1, hostSettings.PreAuthBurstPerIp),
+                ReplenishPerSecond = hostSettings.PreAuthReplenishPerSecond > 0 ? hostSettings.PreAuthReplenishPerSecond : PreAuthIpGate.DefaultReplenishPerSecond,
+                MalformedStrikeThreshold = Math.Max(1, hostSettings.PreAuthMalformedStrikeThreshold),
+                MalformedIpStrikeThreshold = Math.Max(1, hostSettings.PreAuthMalformedIpStrikeThreshold),
+                BanDuration = hostSettings.PreAuthBanSeconds > 0 ? TimeSpan.FromSeconds(hostSettings.PreAuthBanSeconds) : PreAuthIpGate.DefaultBanDuration,
+                ConnectionRateBurst = Math.Max(1, hostSettings.PreAuthConnectionRateBurst),
+                ConnectionRateReplenishPerSecond = hostSettings.PreAuthConnectionRateReplenishPerSecond > 0 ? hostSettings.PreAuthConnectionRateReplenishPerSecond : PreAuthIpGate.DefaultConnectionRateReplenishPerSecond,
+                ExemptLoopback = hostSettings.PreAuthExemptLoopback,
+                ExemptIps = hostSettings.PreAuthExemptIps ?? [],
+            };
+        return PreAuthGateOptions.ApplyEnvironmentOverrides(baseOptions);
+    }
+
     private async ValueTask OnClientAcceptingAsync(ClientAcceptingEventArgs e)
     {
+        if (!this._preAuthIpGate.TryAdmit(e))
+        {
+            return;
+        }
+
         for (var i = 0; i < this.ClientSocketAcceptPlugins.Count; ++i)
         {
             var plugin = this.ClientSocketAcceptPlugins[i];
@@ -209,37 +264,59 @@ internal class ClientListener
     private async ValueTask OnClientAcceptedAsync(ClientAcceptedEventArgs e)
     {
         var connection = e.AcceptedConnection;
+        if (connection is Connection rawConnection
+            && !await this._preAuthIpGate.AttachConnectionAsync(rawConnection, this._logger).ConfigureAwait(false))
+        {
+            return;
+        }
+        else if (this._preAuthIpGate.IsBlocked(connection, connection.EndPoint))
+        {
+            await connection.DisconnectAsync().ConfigureAwait(false);
+            return;
+        }
+
         var client = new Client(connection, this._connectServerSettings.Timeout, this._packetHandler, this._connectServerSettings.MaximumReceiveSize, this._loggerFactory.CreateLogger<Client>());
         var ipEndpoint = connection.EndPoint as IPEndPoint;
         client.Address = ipEndpoint?.Address ?? IPAddress.None;
         client.Port = ipEndpoint?.Port ?? 0;
         client.Timeout = this._connectServerSettings.Timeout;
 
-        using (await this._clientListLock.LockAsync().ConfigureAwait(false))
+        int clientCount;
+        lock (this._clientListLock)
         {
             this.Clients.Add(client);
+            clientCount = this.Clients.Count;
         }
 
         client.Connection.Disconnected += async () => await this.OnClientDisconnectAsync(client).ConfigureAwait(false);
-        this._logger.LogDebug("Client connected: {0}, current client count: {1}", connection.EndPoint, this.Clients.Count);
+        this._logger.LogDebug("Client connected: {0}, current client count: {1}", connection.EndPoint, clientCount);
         await client.SendHelloAsync().ConfigureAwait(false);
         _ = Task.Run(() => client.Connection.BeginReceiveAsync());
         this.ConnectedClientsChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    private async ValueTask OnClientDisconnectAsync(Client client)
+    private ValueTask OnClientDisconnectAsync(Client client)
     {
-        foreach (var plugin in this.ClientSocketDisconnectPlugins)
+        try
         {
-            plugin.OnAfterDisconnect(client);
+            foreach (var plugin in this.ClientSocketDisconnectPlugins)
+            {
+                plugin.OnAfterDisconnect(client);
+            }
+
+            this._logger.LogDebug("Connection to Client {0}:{1} disconnected.", client.Address, client.Port);
+            lock (this._clientListLock)
+            {
+                this.Clients.Remove(client);
+            }
+
+            this.ConnectedClientsChanged?.Invoke(this, EventArgs.Empty);
+        }
+        finally
+        {
+            client.Dispose();
         }
 
-        this._logger.LogDebug("Connection to Client {0}:{1} disconnected.", client.Address, client.Port);
-        using (await this._clientListLock.LockAsync().ConfigureAwait(false))
-        {
-            this.Clients.Remove(client);
-        }
-
-        this.ConnectedClientsChanged?.Invoke(this, EventArgs.Empty);
+        return ValueTask.CompletedTask;
     }
 }

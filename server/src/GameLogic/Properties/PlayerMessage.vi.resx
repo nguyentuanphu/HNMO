@@ -738,6 +738,9 @@
   <data name="CantResetStatsWithOpenedWindows" xml:space="preserve">
     <value>Không thể đặt lại chỉ số khi đang mở cửa sổ.</value>
   </data>
+  <data name="CantResetStatsWithEquippedItems" xml:space="preserve">
+    <value>Không thể đặt lại chỉ số khi đang trang bị vật phẩm. Hãy tháo toàn bộ trang bị trước.</value>
+  </data>
   <data name="StatResetChatCommandDisabled" xml:space="preserve">
     <value>Lệnh /resetstats đã bị tắt.</value>
   </data>

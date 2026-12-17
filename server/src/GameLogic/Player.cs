@@ -38,6 +38,11 @@ using Nito.AsyncEx;
 /// </summary>
 public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacker, ITrader, IPartyMember, IRotatable, IHasBucketInformation, ISupportWalk, IMovable, ILoggerOwner<Player>
 {
+    /// <summary>
+    /// The window within which an owner's latest player attack keeps that target eligible for companion attack assistance.
+    /// </summary>
+    internal static readonly TimeSpan ActiveAttackTargetWindow = TimeSpan.FromSeconds(15);
+
     private const int IceSkillNumber = 7;
 
     private static readonly MagicEffectDefinition GMEffect = new GameMasterMagicEffectDefinition
@@ -95,6 +100,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     private ICustomPlugInContainer<IViewPlugIn>? _viewPlugIns;
 
     private DateTime _lastRegenerate = DateTime.UtcNow;
+
+    private long _lastAttackedAtTimestamp;
 
     /// <summary>
     /// The fraction of a second which elapsed since the last regeneration, but wasn't subtracted from
@@ -635,6 +642,43 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     public WeakReference<IAttackable?> LastAttackedTarget { get; } = new(null);
 
     /// <summary>
+    /// Records an active attack attempt by this player against <paramref name="target"/>.
+    /// </summary>
+    /// <param name="target">The attacked target.</param>
+    public void RecordAttackOn(IAttackable target)
+    {
+        this.LastAttackedTarget.SetTarget(target);
+        Volatile.Write(ref this._lastAttackedAtTimestamp, System.Diagnostics.Stopwatch.GetTimestamp());
+    }
+
+    /// <summary>
+    /// Determines whether this player is still actively attacking <paramref name="target"/>.
+    /// </summary>
+    /// <param name="target">The candidate target.</param>
+    /// <returns><c>true</c> if the target is the active attacked target within <see cref="ActiveAttackTargetWindow"/>.</returns>
+    internal bool IsActivelyAttacking(IAttackable target)
+    {
+        if (!this.LastAttackedTarget.TryGetTarget(out var lastTarget)
+            || !ReferenceEquals(lastTarget, target))
+        {
+            return false;
+        }
+
+        var timestamp = Volatile.Read(ref this._lastAttackedAtTimestamp);
+        return timestamp == 0 || System.Diagnostics.Stopwatch.GetElapsedTime(timestamp) <= ActiveAttackTargetWindow;
+    }
+
+    /// <summary>
+    /// Sets how long ago the last recorded attack happened (for unit tests).
+    /// </summary>
+    /// <param name="elapsedAgo">The elapsed age to simulate.</param>
+    internal void SetLastAttackAgeForTests(TimeSpan elapsedAgo)
+    {
+        var deltaTicks = (long)(elapsedAgo.TotalSeconds * System.Diagnostics.Stopwatch.Frequency);
+        Volatile.Write(ref this._lastAttackedAtTimestamp, Math.Max(1, System.Diagnostics.Stopwatch.GetTimestamp() - deltaTicks));
+    }
+
+    /// <summary>
     /// Gets or sets the last requested player store.
     /// </summary>
     public WeakReference<Player>? LastRequestedPlayerStore { get; set; }
@@ -759,6 +803,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
             this.RemovePetCommandManager();
             this.LastAttackedTarget.SetTarget(null);
+            Volatile.Write(ref this._lastAttackedAtTimestamp, 0);
             this._comboStateLazy = null;
 
             this._appearanceData.RaiseAppearanceChanged();
@@ -1872,6 +1917,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         this._petCommandManager?.Dispose();
         this._petCommandManager = null;
         this.LastAttackedTarget.SetTarget(null);
+        Volatile.Write(ref this._lastAttackedAtTimestamp, 0);
 
         this.PersistenceContext.Dispose();
         await this._mapTransitions.RemoveFromCurrentMapAsync().ConfigureAwait(false);

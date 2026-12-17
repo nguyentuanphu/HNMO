@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Trade;
 using HNMO.GameLogic.Properties;
+using HNMO.GameLogic.Views.Trade;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.PlugIns;
 using PlugInResources = HNMO.GameServer.Properties.PlugInResources;
@@ -20,6 +21,8 @@ using PlugInResources = HNMO.GameServer.Properties.PlugInResources;
 [Guid("f2b8c4c0-2e9d-4f1f-8c42-76b0312e4021")]
 internal class TradeRequestHandlerPlugIn : IPacketHandlerPlugIn
 {
+    private static readonly HnmoPacketRateLimiter RateLimiter = new(burst: 8, perSecond: 3.0);
+
     private readonly TradeRequestAction _requestAction = new();
 
     /// <inheritdoc/>
@@ -31,6 +34,12 @@ internal class TradeRequestHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (!RateLimiter.TryTake(player))
+        {
+            await player.InvokeViewPlugInAsync<IShowTradeRequestAnswerPlugIn>(p => p.ShowTradeRequestAnswerAsync(false)).ConfigureAwait(false);
+            return;
+        }
+
         TradeRequest message = packet;
         var partner = await player.GetObservingPlayerWithIdAsync(message.PlayerId).ConfigureAwait(false);
         if (partner is null)

@@ -756,7 +756,7 @@ public class GameContext : AsyncDisposable, IGameContext
         }
         catch (Exception ex)
         {
-            Debug.Fail(ex.Message, ex.StackTrace);
+            Trace.TraceError($"Periodic task execution failed: {ex}");
         }
     }
 

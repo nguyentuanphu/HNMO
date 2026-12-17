@@ -160,6 +160,56 @@ public class ActorProtocolHandlerTests
         Assert.That(events.Last().GetProperty("utc").GetString(), Is.Not.Empty);
     }
 
+    /// <summary>
+    /// The <c>talk</c> protocol command resolves a visible NPC and triggers <c>TalkNpcAction</c>.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TalkDispatchesToActorAsync()
+    {
+        var gameContext = ActorTestHelper.CreateGameContext();
+        await using var actor = await ActorTestHelper.CreateActorAsync(gameContext, "test1", "Actor1").ConfigureAwait(false);
+        await actor.MoveAsync(new HNMO.Pathfinding.Point(100, 100)).ConfigureAwait(false);
+        var map = actor.CurrentMap!;
+        var npcDef = new HNMO.Persistence.BasicModel.MonsterDefinition
+        {
+            Number = 251,
+            ObjectKind = HNMO.DataModel.Configuration.NpcObjectKind.PassiveNpc,
+            NpcWindow = HNMO.DataModel.Configuration.NpcWindow.StatReInitializer,
+            Designation = "Stat Helper",
+        };
+        var spawn = new HNMO.Persistence.BasicModel.MonsterSpawnArea
+        {
+            MonsterDefinition = npcDef,
+            GameMap = map.Definition,
+            X1 = 102,
+            X2 = 102,
+            Y1 = 100,
+            Y2 = 100,
+            Quantity = 1,
+        };
+        var npc = new HNMO.GameLogic.NPC.NonPlayerCharacter(spawn, npcDef, map)
+        {
+            Position = new HNMO.Pathfinding.Point(102, 100),
+        };
+        await map.AddAsync(npc).ConfigureAwait(false);
+
+        var registry = new Mock<IActorRegistry>();
+        registry.Setup(r => r.FindAsync("test1")).Returns(ValueTask.FromResult<ScriptedPlayer?>(actor));
+        var lines = new ResponseCollector();
+        var handler = new ActorProtocolHandler(registry.Object, CreateBotsController());
+
+        await handler.HandleLineAsync("""{"id":"t1","cmd":"talk","actor":"test1","target":"Stat Helper"}""", lines.WriteAsync, CancellationToken.None).ConfigureAwait(false);
+
+        var response = lines.Single();
+        Assert.That(response.GetProperty("ok").GetBoolean(), Is.True, response.ToString());
+        Assert.That(response.GetProperty("id").GetString(), Is.EqualTo("t1"));
+        Assert.That(response.GetProperty("npc").GetString(), Is.EqualTo("Stat Helper"));
+        Assert.That(response.GetProperty("window").GetString(), Is.EqualTo("StatReInitializer"));
+        Assert.That(response.GetProperty("dialog_open").GetBoolean(), Is.True);
+        Assert.That(actor.OpenedNpc, Is.SameAs(npc));
+    }
+
     private static (ActorProtocolHandler Handler, ResponseCollector Lines) CreateHandler()
     {
         var registry = new Mock<IActorRegistry>();

@@ -478,6 +478,42 @@ public sealed class DiscordChatBridge
     }
 
     /// <summary>
+    /// Removes guild chat bindings matching the specified channel and/or Discord server under <see cref="_bindingLock"/>.
+    /// </summary>
+    /// <param name="channelId">Optional Discord channel identifier.</param>
+    /// <param name="serverId">Optional Discord server identifier.</param>
+    /// <returns>The number of removed bindings.</returns>
+    public async ValueTask<int> RemoveBindingsAsync(ulong? channelId, ulong? serverId)
+    {
+        await this._bindingLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            return await this._store.RemoveAsync(channelId, serverId).ConfigureAwait(false);
+        }
+        finally
+        {
+            this._bindingLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Reloads persisted guild chat bindings under <see cref="_bindingLock"/>.
+    /// </summary>
+    /// <returns>The task.</returns>
+    public async ValueTask ReloadBindingsAsync()
+    {
+        await this._bindingLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await this._store.ReloadAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            this._bindingLock.Release();
+        }
+    }
+
+    /// <summary>
     /// Gets the Discord users who are linked to a member of the guild or alliance of a binding.
     /// They can see the hosted channel of the binding.
     /// </summary>

@@ -242,6 +242,7 @@ public sealed class ActorProtocolHandler
             "say" => new SayCommand(GetString(request, "text") ?? string.Empty),
             "pickup" => new PickupCommand(GetUInt16(request, "id") ?? 0),
             "warp" => new WarpCommand(GetInt32(request, "gate") ?? -1),
+            "talk" => new TalkCommand(GetTarget(request) ?? GetString(request, "npc") ?? string.Empty),
             _ => null,
         };
 

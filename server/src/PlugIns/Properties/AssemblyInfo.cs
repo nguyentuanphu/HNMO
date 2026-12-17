@@ -12,3 +12,5 @@ using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("HNMO.PlugIns.Tests")]
 [assembly: InternalsVisibleTo("HNMO.Measurements")]
+
+[assembly: InternalsVisibleTo("HNMO.Tests")]

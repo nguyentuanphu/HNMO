@@ -96,11 +96,13 @@ public class ClientConnectionCountTest
                 await client.GetStream().WriteAsync(line).AsTask().WaitAsync(Timeout).ConfigureAwait(false);
             }
 
+            var expectedAddress = relay ? Relayed : Raw;
+            var otherAddress = relay ? Raw : Relayed;
             if (mode == "disconnect")
             {
                 await connected.Task.WaitAsync(Timeout).ConfigureAwait(false);
-                Assert.That(counter.GetConnectionCount(Raw), Is.EqualTo(1), "counted by the raw address");
-                Assert.That(counter.GetConnectionCount(Relayed), Is.Zero);
+                Assert.That(counter.GetConnectionCount(expectedAddress), Is.EqualTo(1), "counted by the resolved endpoint address");
+                Assert.That(counter.GetConnectionCount(otherAddress), Is.Zero);
                 client.Dispose();
             }
             else if (mode == "stale")
@@ -110,7 +112,7 @@ public class ClientConnectionCountTest
                 gate.Set();
             }
 
-            await WaitUntilAsync(() => counter.GetConnectionCount(Raw) == 0).ConfigureAwait(false);
+            await WaitUntilAsync(() => counter.GetConnectionCount(expectedAddress) == 0).ConfigureAwait(false);
             Assert.That(counter.GetConnectionCount(Raw), Is.Zero);
             Assert.That(counter.GetConnectionCount(Relayed), Is.Zero);
         }

@@ -96,7 +96,7 @@ public sealed class CastleSiegeCrownIntelligence : CastleSiegeNpcIntelligenceBas
         }
         catch (Exception ex)
         {
-            Debug.Fail(ex.Message, ex.StackTrace);
+            Trace.TraceError($"CastleSiegeCrownIntelligence tick failed: {ex}");
         }
         finally
         {

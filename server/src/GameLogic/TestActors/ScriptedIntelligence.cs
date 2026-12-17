@@ -9,6 +9,7 @@ using System.Threading.Channels;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlayerActions.Chat;
 using HNMO.GameLogic.PlayerActions.Items;
@@ -156,6 +157,23 @@ public sealed class ScriptedIntelligence : IAsyncDisposable
         return 0;
     }
 
+    private static NonPlayerCharacter? ResolveNpcTarget(List<NonPlayerCharacter> npcs, string targetSpec)
+    {
+        if (string.IsNullOrWhiteSpace(targetSpec))
+        {
+            return null;
+        }
+
+        if (ushort.TryParse(targetSpec, out var id))
+        {
+            return npcs.FirstOrDefault(n => n.Id == id && n is not IAttackable)
+                ?? npcs.FirstOrDefault(n => n.Id == id);
+        }
+
+        return npcs.FirstOrDefault(n => n is not IAttackable && string.Equals(ActorObjects.GetName(n), targetSpec, StringComparison.OrdinalIgnoreCase))
+            ?? npcs.FirstOrDefault(n => string.Equals(ActorObjects.GetName(n), targetSpec, StringComparison.OrdinalIgnoreCase));
+    }
+
     private bool CancelCurrent()
     {
         CancellationTokenSource? source;
@@ -222,21 +240,28 @@ public sealed class ScriptedIntelligence : IAsyncDisposable
         }
     }
 
-    private ValueTask<ActorCommandResult> ExecuteCommandAsync(ActorCommand command, CancellationToken cancellationToken)
+    private async ValueTask<ActorCommandResult> ExecuteCommandAsync(ActorCommand command, CancellationToken cancellationToken)
     {
+        if (this._player.PlayerState.CurrentState == PlayerState.NpcDialogOpened)
+        {
+            await this._player.RunPersistenceExclusiveAsync(
+                () => new CloseNpcDialogAction().CloseNpcDialogAsync(this._player),
+                CancellationToken.None).ConfigureAwait(false);
+        }
+
         if (this._player.PlayerState.CurrentState != PlayerState.EnteredWorld)
         {
-            return ValueTask.FromResult(ActorCommandResult.Failure(
+            return ActorCommandResult.Failure(
                 ActorErrorCodes.NotReady,
-                $"The actor is in state '{this._player.PlayerState.CurrentState.Name}'."));
+                $"The actor is in state '{this._player.PlayerState.CurrentState.Name}'.");
         }
 
         if (!this._player.IsAlive)
         {
-            return ValueTask.FromResult(ActorCommandResult.Failure(ActorErrorCodes.Dead, "The actor is dead."));
+            return ActorCommandResult.Failure(ActorErrorCodes.Dead, "The actor is dead.");
         }
 
-        return command switch
+        return await (command switch
         {
             WalkCommand walk => this.WalkAsync(walk, cancellationToken),
             AttackCommand attack => this.AttackAsync(attack, cancellationToken),
@@ -244,8 +269,9 @@ public sealed class ScriptedIntelligence : IAsyncDisposable
             SayCommand say => this.SayAsync(say),
             PickupCommand pickup => this.PickupAsync(pickup),
             WarpCommand warp => this.WarpAsync(warp),
+            TalkCommand talk => this.TalkAsync(talk),
             _ => ValueTask.FromResult(ActorCommandResult.Failure(ActorErrorCodes.Failed, $"Unknown command '{command.Name}'.")),
-        };
+        }).ConfigureAwait(false);
     }
 
     private async ValueTask<ActorCommandResult> WalkAsync(WalkCommand command, CancellationToken cancellationToken)
@@ -627,6 +653,44 @@ public sealed class ScriptedIntelligence : IAsyncDisposable
                     new ActorEventField("map", this._player.CurrentMap?.Definition.Name.ToString() ?? string.Empty),
                     new ActorEventField("x", this._player.Position.X),
                     new ActorEventField("y", this._player.Position.Y));
+            },
+            CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private async ValueTask<ActorCommandResult> TalkAsync(TalkCommand command)
+    {
+        return await this._player.RunPersistenceExclusiveAsync(
+            async () =>
+            {
+                if (this._player.CurrentMap is not { } map)
+                {
+                    return ActorCommandResult.Failure(ActorErrorCodes.NotReady, "The actor is not on a map.");
+                }
+
+                var npcs = map.GetNpcsInRange(this._player.Position, this._player.InfoRange).ToList();
+                var target = ResolveNpcTarget(npcs, command.Target);
+                if (target is null)
+                {
+                    return ActorCommandResult.Failure(
+                        ActorErrorCodes.NotInView,
+                        $"{command.Target} is not in the actor's view.");
+                }
+
+                await new TalkNpcAction().TalkToNpcAsync(this._player, target).ConfigureAwait(false);
+
+                this._player.Logger.LogInformation(
+                    "Actor {Actor} ({Character}) talked to {Npc} (id {NpcId}, window {Window}).",
+                    this._player.AccountLoginName,
+                    this._player.Name,
+                    ActorObjects.GetName(target),
+                    target.Id,
+                    target.Definition.NpcWindow);
+
+                return ActorCommandResult.Success(
+                    new ActorEventField("npc_id", target.Id),
+                    new ActorEventField("npc", ActorObjects.GetName(target)),
+                    new ActorEventField("window", target.Definition.NpcWindow.ToString()),
+                    new ActorEventField("dialog_open", ReferenceEquals(this._player.OpenedNpc, target)));
             },
             CancellationToken.None).ConfigureAwait(false);
     }

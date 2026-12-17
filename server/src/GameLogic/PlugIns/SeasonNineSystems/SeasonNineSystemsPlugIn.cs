@@ -104,6 +104,7 @@ public sealed class SeasonNineSystemsPlugIn :
             if (player.SelectedCharacter is not null && player.Attributes is not null)
             {
                 await this.Muuns.RefreshAsync(player).ConfigureAwait(false);
+                await this.Muuns.TryPerformAttackSkillAsync(player).ConfigureAwait(false);
             }
         }
     }

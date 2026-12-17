@@ -18,12 +18,23 @@ using Pipelines.Sockets.Unofficial;
 /// </remarks>
 public abstract class PacketPipeReaderBase
 {
+    /// <summary>
+    /// The default maximum allowed MU packet size in bytes before header validation rejects the frame.
+    /// </summary>
+    public const int DefaultMaxPacketSize = 16 * 1024;
+
     private readonly byte[] _headerBuffer = new byte[3];
+    private int _completionNotified;
 
     /// <summary>
     /// Gets or sets the <see cref="PipeReader"/> from which the packets can be read from at <see cref="ReadSourceAsync"/>.
     /// </summary>
     protected PipeReader Source { get; set; } = null!; // will be set in derived classes
+
+    /// <summary>
+    /// Gets the maximum allowed packet size in bytes for this reader.
+    /// </summary>
+    protected virtual int MaxPacketSize => DefaultMaxPacketSize;
 
     /// <summary>
     /// Reads the game packet.
@@ -68,11 +79,11 @@ public abstract class PacketPipeReaderBase
         }
         catch (Exception e)
         {
-            await this.OnCompleteAsync(e).ConfigureAwait(false);
+            await this.NotifyCompleteOnceAsync(e).ConfigureAwait(false);
             return;
         }
 
-        await this.OnCompleteAsync(null).ConfigureAwait(false);
+        await this.NotifyCompleteOnceAsync(null).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -108,14 +119,13 @@ public abstract class PacketPipeReaderBase
                 // peek the length of the next packet
                 buffer.Slice(0, 3).CopyTo(this._headerBuffer);
                 length = this._headerBuffer.AsSpan().GetPacketSize();
-                if (length == 0)
+                var minimumLength = (this._headerBuffer[0] % 2 == 0) ? 4 : 3;
+                if (length == 0 || length < minimumLength || length > this.MaxPacketSize)
                 {
                     var exception = new InvalidPacketHeaderException(this._headerBuffer, result.Buffer, buffer.Start);
 
                     // Notify our source, that we don't intend to read anymore.
                     await this.Source.CompleteAsync(exception).ConfigureAwait(false);
-
-                    await this.OnCompleteAsync(exception).ConfigureAwait(false);
                     throw exception;
                 }
             }
@@ -143,14 +153,21 @@ public abstract class PacketPipeReaderBase
         if (result.IsCanceled || result.IsCompleted)
         {
             // Not possible to advance any further, e.g. because of a disconnected network connection.
-            await this.OnCompleteAsync(null).ConfigureAwait(false);
+            await this.NotifyCompleteOnceAsync(null).ConfigureAwait(false);
         }
         else
         {
-            // Tell the PipeReader how much of the buffer we have consumed
-            this.Source.AdvanceTo(buffer.Start);
+            // Tell the PipeReader how much of the buffer we have consumed and examined
+            this.Source.AdvanceTo(buffer.Start, buffer.End);
         }
 
         return result.IsCompleted || readingCancelledOrCompleted;
+    }
+
+    private ValueTask NotifyCompleteOnceAsync(Exception? exception)
+    {
+        return System.Threading.Interlocked.Exchange(ref this._completionNotified, 1) == 0
+            ? this.OnCompleteAsync(exception)
+            : ValueTask.CompletedTask;
     }
 }

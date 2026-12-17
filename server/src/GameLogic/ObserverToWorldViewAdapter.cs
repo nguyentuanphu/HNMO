@@ -233,7 +233,7 @@ public sealed class ObserverToWorldViewAdapter : AsyncDisposable, IBucketMapObse
     {
         if (this.ObservingBuckets.Count > 0)
         {
-            Debug.Fail($"ObservingBuckets not empty when this instance is disposed. Count: {this.ObservingBuckets.Count}. Maybe observer wasn't correctly removed from the game map.");
+            Trace.TraceWarning($"ObservingBuckets not empty when this instance is disposed. Count: {this.ObservingBuckets.Count}. Maybe observer wasn't correctly removed from the game map.");
             this.ObservingBuckets.Clear();
         }
 

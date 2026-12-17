@@ -18,6 +18,8 @@ using HNMO.PlugIns;
 [Guid("6605E425-F1D5-44AA-864D-EA42B25BB17F")]
 internal class GuildCreateHandlerPlugIn075 : IPacketHandlerPlugIn
 {
+    private static readonly HnmoPacketRateLimiter RateLimiter = new(burst: 8, perSecond: 3.0);
+
     private readonly GuildCreateAction _createAction = new();
 
     /// <inheritdoc/>
@@ -29,6 +31,11 @@ internal class GuildCreateHandlerPlugIn075 : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (!RateLimiter.TryTake(player))
+        {
+            return;
+        }
+
         GuildCreateRequest075 request = packet;
         await this._createAction.CreateGuildAsync(player, request.GuildName, request.GuildEmblem.ToArray()).ConfigureAwait(false);
     }

@@ -10,10 +10,16 @@ namespace HNMO.Network;
 public static class ConnectionExtensions
 {
     /// <summary>
+    /// Gets or sets the maximum duration to wait for an outbound flush before disconnecting a slow consumer.
+    /// </summary>
+    internal static System.TimeSpan SendFlushTimeout { get; set; } = System.TimeSpan.FromSeconds(5);
+
+    /// <summary>
     /// Sends a message asynchronously.
     /// </summary>
     /// <param name="connection">The connection.</param>
     /// <param name="packetBuilder">The packet builder which writes to the <see cref="IConnection.Output"/> and returns the length of the packet in bytes.</param>
+    /// <returns>The value task.</returns>
     public static async ValueTask SendAsync(this IConnection connection, Func<int> packetBuilder)
     {
         if (!connection.Connected)
@@ -21,9 +27,30 @@ public static class ConnectionExtensions
             return;
         }
 
-        using var l = await connection.OutputLock.LockAsync().ConfigureAwait(false);
-        var length = packetBuilder();
-        connection.Output.Advance(length);
-        await connection.Output.FlushAsync().ConfigureAwait(false);
+        using var timeoutCts = new System.Threading.CancellationTokenSource(SendFlushTimeout);
+        try
+        {
+            using var l = await connection.OutputLock.LockAsync(timeoutCts.Token).ConfigureAwait(false);
+            if (!connection.Connected)
+            {
+                return;
+            }
+
+            var length = packetBuilder();
+            connection.Output.Advance(length);
+            var flushResult = await connection.Output.FlushAsync(timeoutCts.Token).ConfigureAwait(false);
+            if (flushResult.IsCompleted || flushResult.IsCanceled)
+            {
+                _ = System.Threading.Tasks.Task.Run(() => connection.DisconnectAsync().AsTask());
+            }
+        }
+        catch (System.OperationCanceledException) when (timeoutCts.IsCancellationRequested)
+        {
+            _ = System.Threading.Tasks.Task.Run(() => connection.DisconnectAsync().AsTask());
+        }
+        catch (System.InvalidOperationException)
+        {
+            // Output writer may already be completed when disconnecting concurrently.
+        }
     }
 }

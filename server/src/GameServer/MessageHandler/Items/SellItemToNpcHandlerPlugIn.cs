@@ -7,6 +7,7 @@ namespace HNMO.GameServer.MessageHandler.Items;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Items;
+using HNMO.GameLogic.Views.Inventory;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.PlugIns;
 
@@ -18,6 +19,8 @@ using HNMO.PlugIns;
 [Guid("8bbf8737-8731-4975-baa8-e14f77451b85")]
 internal class SellItemToNpcHandlerPlugIn : IPacketHandlerPlugIn
 {
+    private static readonly HnmoPacketRateLimiter RateLimiter = new(burst: 10, perSecond: 4.0);
+
     private readonly SellItemToNpcAction _sellAction = new();
 
     /// <inheritdoc/>
@@ -29,6 +32,12 @@ internal class SellItemToNpcHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (!RateLimiter.TryTake(player))
+        {
+            await player.InvokeViewPlugInAsync<IItemSoldToNpcPlugIn>(p => p.ItemSoldToNpcAsync(false)).ConfigureAwait(false);
+            return;
+        }
+
         SellItemToNpcRequest message = packet;
         await this._sellAction.SellItemAsync(player, message.ItemSlot).ConfigureAwait(false);
     }

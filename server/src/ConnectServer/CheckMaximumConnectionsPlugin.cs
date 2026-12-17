@@ -33,9 +33,9 @@ internal class CheckMaximumConnectionsPlugin : IAfterSocketAcceptPlugin
     public bool OnAfterSocketAccept(ClientAcceptingEventArgs admission)
     {
         var maxConnections = this._connectServerSettings.MaxConnections;
-        if (maxConnections <= this._clientListener.Clients.Count)
+        if (maxConnections <= this._clientListener.ClientCount)
         {
-            this._logger.LogWarning("Connection refused from {0}: maximum connections ({1}) reached.", admission.AcceptingSocket.RemoteEndPoint, maxConnections);
+            this._logger.LogWarning("Connection refused from {0}: maximum connections ({1}) reached.", admission.RemoteEndPoint, maxConnections);
             return false;
         }
 

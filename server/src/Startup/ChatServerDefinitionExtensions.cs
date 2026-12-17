@@ -25,20 +25,25 @@ public static class ChatServerDefinitionExtensions
         var result = new ChatServerSettings
         {
             Id = definition.GetId(),
-            MaximumConnections = definition.MaximumConnections,
+            MaximumConnections = definition.MaximumConnections is <= 0 or int.MaxValue
+                ? ChatServerSettings.DefaultMaximumConnections
+                : definition.MaximumConnections,
             ClientTimeout = definition.ClientTimeout,
             ClientCleanUpInterval = definition.ClientCleanUpInterval,
             RoomCleanUpInterval = definition.RoomCleanUpInterval,
             Description = definition.Description,
             ServerId = definition.ServerId + SpecialServerIds.ChatServer,
         };
-        foreach (var endpoint in definition.Endpoints)
+        if (definition.Endpoints is { } endpoints)
         {
-            result.Endpoints.Add(new HNMO.ChatServer.ChatServerEndpoint
+            foreach (var endpoint in endpoints)
             {
-                ClientVersion = new ClientVersion(endpoint.Client!.Season, endpoint.Client.Episode, endpoint.Client.Language),
-                NetworkPort = endpoint.NetworkPort,
-            });
+                result.Endpoints.Add(new HNMO.ChatServer.ChatServerEndpoint
+                {
+                    ClientVersion = new ClientVersion(endpoint.Client!.Season, endpoint.Client.Episode, endpoint.Client.Language),
+                    NetworkPort = endpoint.NetworkPort,
+                });
+            }
         }
 
         return result;

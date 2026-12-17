@@ -140,7 +140,11 @@ public class RageSkillAttackAction
                 await Task.Delay(200).ConfigureAwait(false);
                 foreach (var target in targets)
                 {
-                    await target.AttackByAsync(player, skill, isCombo).ConfigureAwait(false);
+                    var hitInfo = await target.AttackByAsync(player, skill, isCombo).ConfigureAwait(false);
+                    if (hitInfo is not null)
+                    {
+                        player.RecordAttackOn(target);
+                    }
                 }
             }
         }

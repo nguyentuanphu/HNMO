@@ -201,7 +201,7 @@ public static class ConnectionConfigurator
             builder.MaxPoolSize = DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.SharedDatabasePoolSize);
         }
 
-        return builder.ToString();
+        return WithLockTimeout(builder.ToString());
     }
 
     /// <summary>

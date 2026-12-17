@@ -7,6 +7,7 @@ namespace HNMO.Discord.ChatBridge;
 using System.Globalization;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.AccountLinking;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 
 /// <summary>
@@ -15,9 +16,8 @@ using HNMO.Persistence;
 /// </summary>
 public sealed class GuildChatBindingStore
 {
-    private const string Provider = AccountLinkService.DiscordProvider;
-
     private readonly Func<IPlayerContext> _createContext;
+    private readonly string _provider;
     private IReadOnlyList<GuildChatBinding> _bindings = [];
 
     /// <summary>
@@ -25,14 +25,38 @@ public sealed class GuildChatBindingStore
     /// </summary>
     /// <param name="createContext">The function which creates a persistence context.</param>
     public GuildChatBindingStore(Func<IPlayerContext> createContext)
+        : this(createContext, HnmoSeasonInstance.Current)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="GuildChatBindingStore"/> class scoped to a specific season instance.
+    /// </summary>
+    /// <param name="createContext">The function which creates a persistence context.</param>
+    /// <param name="season">The season key (e.g. <c>s6</c>, <c>s9</c>, <c>arena</c>).</param>
+    internal GuildChatBindingStore(Func<IPlayerContext> createContext, string? season)
     {
         this._createContext = createContext;
+        this._provider = ProviderFor(season);
     }
 
     /// <summary>
     /// Gets the bindings.
     /// </summary>
     public IReadOnlyList<GuildChatBinding> Bindings => this._bindings;
+
+    /// <summary>
+    /// Gets the provider discriminator stored on <see cref="GuildChatBinding"/> for the given season instance.
+    /// </summary>
+    /// <param name="season">The season key.</param>
+    /// <returns>The season-isolated provider key.</returns>
+    internal static string ProviderFor(string? season)
+    {
+        var normalized = HnmoSeasonInstance.Parse(season);
+        return normalized == HnmoSeasonInstance.SeasonSix
+            ? AccountLinkService.DiscordProvider
+            : $"{AccountLinkService.DiscordProvider}:{normalized}";
+    }
 
     /// <summary>
     /// Loads the bindings from the database again, e.g. because the bindings of deleted guilds were deleted with them.
@@ -42,7 +66,7 @@ public sealed class GuildChatBindingStore
     {
         using var context = this._createContext();
         var bindings = await context.GetAsync<GuildChatBinding>().ConfigureAwait(false);
-        this._bindings = bindings.Where(binding => binding.Provider == Provider).ToList();
+        this._bindings = bindings.Where(binding => binding.Provider == this._provider).ToList();
     }
 
     /// <summary>
@@ -83,13 +107,13 @@ public sealed class GuildChatBindingStore
         using (var context = this._createContext())
         {
             var bindings = await context.GetAsync<GuildChatBinding>().ConfigureAwait(false);
-            var binding = bindings.FirstOrDefault(b => b.Provider == Provider && b.GuildId == guildId && b.Scope == scope);
+            var binding = bindings.FirstOrDefault(b => b.Provider == this._provider && b.GuildId == guildId && b.Scope == scope);
             if (binding is null)
             {
                 binding = context.CreateNew<GuildChatBinding>();
                 binding.GuildId = guildId;
                 binding.Scope = scope;
-                binding.Provider = Provider;
+                binding.Provider = this._provider;
             }
 
             binding.ExternalServerId = ToText(serverId);
@@ -140,7 +164,7 @@ public sealed class GuildChatBindingStore
         await this.ReloadAsync().ConfigureAwait(false);
         return count;
 
-        bool Matches(GuildChatBinding binding) => binding.Provider == Provider
+        bool Matches(GuildChatBinding binding) => binding.Provider == this._provider
                                                   && (channelText is null || binding.ExternalChannelId == channelText)
                                                   && (serverText is null || binding.ExternalServerId == serverText);
     }
