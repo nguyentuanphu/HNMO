@@ -66,6 +66,8 @@ partial class MainForm
     private TextBox _passwordTextBox = null!;
     private Button _repairButton = null!;
     private Button _reportProblemButton = null!;
+    private Panel _footerBarPanel = null!;
+    private Label _developerCreditLabel = null!;
 
     /// <summary>Releases managed and native resources owned by the form.</summary>
     protected override void Dispose(bool disposing)
@@ -95,7 +97,7 @@ partial class MainForm
         this.SuspendLayout();
         this.AutoScaleDimensions = new SizeF(96F, 96F);
         this.AutoScaleMode = AutoScaleMode.Dpi;
-        this.ClientSize = new Size(980, 684);
+        this.ClientSize = new Size(980, 712);
         this.MinimumSize = new Size(760, 420);
         this.BackColor = windowBg;
         this.ForeColor = textLight;
@@ -721,8 +723,27 @@ partial class MainForm
         this._reportProblemButton = new Button { Text = "Report a problem" };
         this._reportProblemButton.Click += this.ReportProblemButtonClick;
 
+        this._footerBarPanel = new Panel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 28,
+            BackColor = Color.FromArgb(19, 24, 21),
+            Padding = new Padding(22, 4, 22, 4),
+        };
+        this._developerCreditLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            ForeColor = textMuted,
+            Font = new Font("Segoe UI", 8.5F),
+            Text = LauncherLocalization.Get("DeveloperCredit", "en"),
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false,
+        };
+        this._footerBarPanel.Controls.Add(this._developerCreditLabel);
+
         this.Controls.Add(this._bodyScrollHost);
         this._bodyScrollHost.Controls.Add(this._shellTable);
+        this.Controls.Add(this._footerBarPanel);
         this.Controls.Add(this._topBarPanel);
         this._playBoxCard.ResumeLayout(false);
         this._leftColumnPanel.ResumeLayout(false);

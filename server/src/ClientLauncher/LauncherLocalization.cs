@@ -20,6 +20,7 @@ public static class LauncherLocalization
         ["RepairFiles"] = ("Repair files", "Sửa lỗi tệp game"),
         ["ReportProblem"] = ("Report a problem", "Báo lỗi"),
         ["Settings"] = ("Settings", "Cài đặt"),
+        ["DeveloperCredit"] = ("Powered by HNMO, developed by HenryN", "Vận hành bởi HNMO, phát triển bởi HenryN"),
         ["Season"] = ("Season:", "Phiên bản:"),
         ["RememberMe"] = ("Remember me", "Ghi nhớ đăng nhập"),
         ["Username"] = ("Account:", "Tài khoản:"),

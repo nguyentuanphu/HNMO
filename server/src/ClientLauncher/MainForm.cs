@@ -202,6 +202,9 @@ public partial class MainForm : Form
     /// <summary>Gets the current text shown in the transient status/progress label.</summary>
     public string ProgressLabelText => this._progressLabel.Text;
 
+    /// <summary>Gets the localized developer credit shown in the launcher footer.</summary>
+    public string DeveloperCreditText => this._developerCreditLabel.Text;
+
     /// <summary>Gets the configured client sizes of the primary and secondary action buttons for layout verification.</summary>
     public (Size PlaySize, Size SignInSize, Size RepairSize, Size ReportSize) ActionButtonSizes =>
         (this._playButton.Size, this._signInWebsiteButton.Size, this._repairButton.Size, this._reportProblemButton.Size);
@@ -1982,6 +1985,7 @@ public partial class MainForm : Form
         this._playInBrowserButton.Text = LauncherLocalization.Get("PlayOnWebShort", this._language);
         this._repairButton.Text = LauncherLocalization.Get("RepairFiles", this._language);
         this._reportProblemButton.Text = LauncherLocalization.Get("ReportProblem", this._language);
+        this._developerCreditLabel.Text = LauncherLocalization.Get("DeveloperCredit", this._language);
         this.RebuildServerCards();
         this.BindSelectedServer();
         this.LayoutNewsHeaderRow();

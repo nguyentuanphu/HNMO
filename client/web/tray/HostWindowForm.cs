@@ -54,60 +54,9 @@ internal sealed class HostWindowForm : Form
     private readonly Label _statusBadgeLabel;
     private readonly Label _serverTitleLabel;
     private readonly Label _metaLabel;
-    private readonly FlowLayoutPanel _headerActionsPanel;
-    private readonly Button _inviteBtn;
-    private readonly Button _operationsBtn;
-    private readonly Button _overflowBtn;
-    private readonly ContextMenuStrip _overflowMenu;
-
-    // Banners
-    private readonly Panel _bannersContainer;
-    private readonly Panel _relayBannerPanel;
-    private readonly Label _relayBannerLabel;
-    private readonly Button _diagnoseBannerBtn;
-    private readonly Panel _countdownBannerPanel;
-    private readonly Label _countdownBannerLabel;
-    private readonly Button _cancelRestartBtn;
-
-    // Body + KPIs + Grids
-    private readonly Panel _bodyScrollPanel;
-    private readonly TableLayoutPanel _kpiTable;
-    private readonly Label _kpiOnlineTitle;
-    private readonly Label _kpiOnline;
-    private readonly Label _kpiOnlineSub;
-    private readonly Label _kpiRealmsTitle;
-    private readonly Label _kpiRealms;
-    private readonly Label _kpiRealmsSub;
-    private readonly Label _kpiBackupTitle;
-    private readonly Label _kpiBackup;
-    private readonly Label _kpiBackupSub;
-
-    private readonly TableLayoutPanel _contentGrid;
-    private readonly Label _realmsCardTitle;
-    private readonly Label _realmsActiveLabel;
-    private readonly FlowLayoutPanel _realmsRowsPanel;
-
-    private readonly Label _backupsCardTitle;
-    private readonly Label _backupTotalLabel;
-    private readonly Button _backupNowInlineBtn;
-    private readonly Button _backupHistoryBtn;
-    private readonly FlowLayoutPanel _backupsRowsPanel;
-
-    private readonly Label _recentCardTitle;
-    private readonly Label _overviewEventsLabel;
-
-    private readonly Label _connectionsCardTitle;
-    private readonly Label _webConnNameLabel;
-    private readonly Label _webConnBadge;
-    private readonly Label _desktopConnNameLabel;
-    private readonly Label _desktopConnBadge;
-    private readonly Button _systemDetailsBtn;
-
-    private readonly Label _opsCardTitle;
-    private readonly Button _opsScheduleBtn;
-    private readonly Button _opsMaintenanceBtn;
     private readonly Button _opsLogsBtn;
     private readonly Button _opsPlayersBtn;
+    private readonly Label _developerCreditLabel;
 
     // Cached summary state
     private TrayStatus _currentStatus = TrayStatus.Starting;
@@ -548,10 +497,29 @@ internal sealed class HostWindowForm : Form
             this.RenderBackupRows();
         };
 
+        var footerBar = new Panel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 28,
+            BackColor = BgDark,
+            Padding = new Padding(16, 4, 16, 4),
+        };
+        this._developerCreditLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            ForeColor = TextMuted,
+            Font = new Font("Segoe UI", 8.5f),
+            TextAlign = ContentAlignment.MiddleCenter,
+            Text = TrayState.DeveloperCreditText(this._tray.Settings.Language),
+            UseMnemonic = false,
+        };
+        footerBar.Controls.Add(this._developerCreditLabel);
+
         this._bodyScrollPanel.Controls.Add(this._contentGrid);
         this._bodyScrollPanel.Controls.Add(this._kpiTable);
 
         this.Controls.Add(this._bodyScrollPanel);
+        this.Controls.Add(footerBar);
         this.Controls.Add(this._bannersContainer);
         this.Controls.Add(this._headerPanel);
 
@@ -579,6 +547,7 @@ internal sealed class HostWindowForm : Form
     public void SetLanguage(string language)
     {
         this._tray.Settings.Language = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
+        this._tray.UpdateMenuLanguage();
         this._tray.SaveSettings();
         this.ApplyLocalization();
     }
@@ -858,6 +827,7 @@ internal sealed class HostWindowForm : Form
         this._opsCardTitle.Text = this.T("Operations", "Vận hành");
         this._opsScheduleBtn.Text = this.T("◷  Schedule restart (5 / 10 / 30m)", "◷  Hẹn khởi động lại (5 / 10 / 30p)");
         this._opsLogsBtn.Text = this.T("▤  View server logs", "▤  Xem nhật ký máy chủ");
+        this._developerCreditLabel.Text = TrayState.DeveloperCreditText(this._tray.Settings.Language);
 
         if (this._lastSummary is { } summary)
         {

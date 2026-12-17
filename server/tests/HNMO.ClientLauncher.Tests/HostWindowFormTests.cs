@@ -329,15 +329,14 @@ public class HostWindowFormTests
         Assert.That(creditLabel.Width, Is.GreaterThanOrEqualTo(measured.Width));
         Assert.That(creditLabel.Height, Is.GreaterThanOrEqualTo(measured.Height));
 
-        var contentPanel = GetPrivateField<Panel>(form, "_contentPanel");
-        var navPanel = GetPrivateField<Panel>(form, "_navPanel");
+        var bodyPanel = GetPrivateField<Panel>(form, "_bodyScrollPanel");
+        var headerPanel = GetPrivateField<Panel>(form, "_headerPanel");
         var footerBar = creditLabel.Parent!;
         Assert.That(footerBar.Bottom, Is.LessThanOrEqualTo(form.ClientSize.Height));
-        Assert.That(footerBar.Bounds.IntersectsWith(contentPanel.Bounds), Is.False, "Footer must not overlap content panel");
-        Assert.That(footerBar.Bounds.IntersectsWith(navPanel.Bounds), Is.False, "Footer must not overlap nav panel");
+        Assert.That(footerBar.Bounds.IntersectsWith(bodyPanel.Bounds), Is.False, "Footer must not overlap body panel");
+        Assert.That(footerBar.Bounds.IntersectsWith(headerPanel.Bounds), Is.False, "Footer must not overlap header panel");
 
-        var langCombo = GetPrivateField<ComboBox>(form, "_langCombo");
-        langCombo.SelectedIndex = language == "vi" ? 0 : 1;
+        form.SetLanguage(language == "vi" ? "en" : "vi");
         form.PerformLayout();
 
         var expectedSwitched = language == "vi" ? expectedEn : expectedVi;
