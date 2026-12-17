@@ -797,3 +797,115 @@ TEST_CASE("EnsureS9BundleFromLocalOrHost isolates per host, updates digests, and
 
     fs::remove_all(tempRoot, ec);
 }
+
+TEST_CASE("EnsureS9BundleFromLocalOrHost rejects colons, Windows reserved device names, and staging escapes [data][season]")
+{
+    namespace fs = std::filesystem;
+    using namespace GameLogic::SeasonNine;
+
+    std::error_code ec;
+    const fs::path tempRoot = fs::temp_directory_path() / "hnmo_s9_unsafe_filename_tests";
+    fs::remove_all(tempRoot, ec);
+    fs::create_directories(tempRoot, ec);
+    const fs::path cacheRoot = tempRoot / "cache";
+
+    MetadataEndpoint host;
+    host.ok = true;
+    host.scheme = WebScheme::Https;
+    host.urlHost = "unsafe.example";
+    host.port = 8443;
+
+    auto makeExternalImgGfx = [](const std::string& imageName) {
+        std::vector<std::uint8_t> extBody;
+        PushU16(extBody, 1);
+        PushU16(extBody, 0);
+        PushU16(extBody, 14);
+        PushU16(extBody, 3);
+        PushU16(extBody, 2);
+        extBody.push_back(4);
+        extBody.insert(extBody.end(), {'i', 'm', 'g', '1'});
+        extBody.push_back(static_cast<std::uint8_t>(imageName.size()));
+        extBody.insert(extBody.end(), imageName.begin(), imageName.end());
+        auto tExt = MakeTag(1009, extBody);
+        auto tEnd = MakeTag(0, {});
+        std::vector<std::uint8_t> gfx = {'G', 'F', 'X', 9, 0, 0, 0, 0, 0x00, 0x00, 0x1E, 0x01, 0x00};
+        gfx.insert(gfx.end(), tExt.begin(), tExt.end());
+        gfx.insert(gfx.end(), tEnd.begin(), tEnd.end());
+        const std::uint32_t totalLen = static_cast<std::uint32_t>(gfx.size());
+        gfx[4] = static_cast<std::uint8_t>(totalLen & 0xFFu);
+        gfx[5] = static_cast<std::uint8_t>((totalLen >> 8) & 0xFFu);
+        gfx[6] = static_cast<std::uint8_t>((totalLen >> 16) & 0xFFu);
+        gfx[7] = static_cast<std::uint8_t>((totalLen >> 24) & 0xFFu);
+        return gfx;
+    };
+
+    auto writeRecipe = [&](const std::string& ozgName) {
+        const fs::path recipePath = tempRoot / "recipe.json";
+        std::ofstream out(recipePath, std::ios::binary | std::ios::trunc);
+        out << R"({"schemaVersion":1,"recipeVersion":2,"gfxSubdir":"Interface/GFx","frames":[{"id":"Evil","ozgFile":")"
+            << ozgName << R"("}]})";
+        return recipePath;
+    };
+
+    const std::vector<std::string> unsafeOzgNames = {
+        "C:evil.ozg",
+        "foo:bar.ozg",
+        "CON.ozg",
+        "nul.ozg",
+        "com1.ozg",
+        "LPT9.ozg",
+        "bad*.ozg",
+        "trail.",
+        " lead.ozg",
+    };
+
+    for (const std::string& unsafeName : unsafeOzgNames)
+    {
+        CAPTURE(unsafeName);
+        bool fetchedUnsafe = false;
+        auto fetcher = [&](const std::string& url, long) -> HttpFetchResult {
+            if (url.find(unsafeName) != std::string::npos)
+                fetchedUnsafe = true;
+            return {};
+        };
+        const fs::path recipePath = writeRecipe(unsafeName);
+        const S9ImportResult res = EnsureS9BundleFromLocalOrHostWithFetcher(&host, {}, cacheRoot, fetcher, recipePath);
+        CHECK_FALSE(res.ok);
+        CHECK(res.errorCode == "unsafe_ozg_name");
+        CHECK_FALSE(fetchedUnsafe);
+    }
+
+    // Valid .ozg whose embedded GFX externalImages references an unsafe .dds/.ozd filename.
+    const std::vector<std::string> unsafeExternalNames = {
+        "C:evil.dds",
+        "AUX.dds",
+        "prn.dds",
+        "bad:ads.dds",
+    };
+
+    for (const std::string& extName : unsafeExternalNames)
+    {
+        CAPTURE(extName);
+        const std::vector<std::uint8_t> encryptedOzg = BmdModulusTest::Encrypt(0, 3, makeExternalImgGfx(extName));
+        bool fetchedEvilOzd = false;
+        auto fetcher = [&](const std::string& url, long) -> HttpFetchResult {
+            if (url.ends_with("/MainFrame.ozg"))
+            {
+                HttpFetchResult okRes;
+                okRes.ok = true;
+                okRes.body.assign(reinterpret_cast<const char*>(encryptedOzg.data()), encryptedOzg.size());
+                return okRes;
+            }
+            fetchedEvilOzd = true;
+            return {};
+        };
+
+        const fs::path recipePath = writeRecipe("MainFrame.ozg");
+        const S9ImportResult res = EnsureS9BundleFromLocalOrHostWithFetcher(&host, {}, cacheRoot, fetcher, recipePath);
+        CHECK_FALSE(res.ok);
+        CHECK(res.errorCode == "unsafe_ozd_name");
+        CHECK_FALSE(fetchedEvilOzd);
+    }
+
+    fs::remove_all(tempRoot, ec);
+}

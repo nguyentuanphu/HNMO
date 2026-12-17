@@ -21,6 +21,7 @@
 #include <functional>
 #include <map>
 #include <set>
+#include <string_view>
 #include <thread>
 
 #ifdef _WIN32
@@ -1151,17 +1152,129 @@ bool BundleHasAllRecipeFrames(const std::filesystem::path& bundleDir, const S9Im
     return true;
 }
 
-bool IsSafeSingleFileName(const std::string& name)
+} // namespace
+
+bool IsSafeSingleFileName(std::string_view name)
 {
-    return !name.empty() && name.find("..") == std::string::npos &&
-           name.find('/') == std::string::npos && name.find('\\') == std::string::npos;
+    if (name.empty() || name.size() > 255u || name == "." || name == "..")
+    {
+        return false;
+    }
+    if (name.front() == ' ' || name.front() == '.' || name.back() == ' ' || name.back() == '.')
+    {
+        return false;
+    }
+    if (name.find("..") != std::string_view::npos)
+    {
+        return false;
+    }
+    for (unsigned char ch : name)
+    {
+        if (ch < 0x20u || ch == 0x7Fu)
+        {
+            return false;
+        }
+        switch (ch)
+        {
+        case '/':
+        case '\\':
+        case ':':
+        case '*':
+        case '?':
+        case '"':
+        case '<':
+        case '>':
+        case '|':
+            return false;
+        default:
+            break;
+        }
+    }
+
+    const std::size_t dotPos = name.find('.');
+    std::string_view stem = (dotPos == std::string_view::npos) ? name : name.substr(0, dotPos);
+    while (!stem.empty() && stem.back() == ' ')
+    {
+        stem.remove_suffix(1);
+    }
+    if (stem.empty())
+    {
+        return false;
+    }
+
+    std::string upperStem;
+    upperStem.reserve(stem.size());
+    for (unsigned char ch : stem)
+    {
+        upperStem.push_back(static_cast<char>(std::toupper(ch)));
+    }
+    for (const std::string_view reserved :
+         {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", "COM0", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6",
+          "COM7", "COM8", "COM9", "LPT0", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"})
+    {
+        if (upperStem == reserved)
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
+std::optional<std::filesystem::path> ResolveSafeStagingFilePath(const std::filesystem::path& stagingDir,
+                                                                std::string_view fileName)
+{
+    if (!IsSafeSingleFileName(fileName) || stagingDir.empty())
+    {
+        return std::nullopt;
+    }
+
+    const std::filesystem::path normalizedDir = stagingDir.lexically_normal();
+    const std::string fileNameCopy(fileName);
+    const std::filesystem::path relFile(fileNameCopy);
+    if (relFile.is_absolute() || relFile.has_root_name() || relFile.has_root_directory() ||
+        !relFile.parent_path().empty())
+    {
+        return std::nullopt;
+    }
+
+    const std::filesystem::path candidate = (normalizedDir / relFile).lexically_normal();
+    if (candidate.parent_path() != normalizedDir || candidate.filename() != relFile)
+    {
+        return std::nullopt;
+    }
+
+    std::error_code ec;
+    const std::filesystem::path canonicalDir = std::filesystem::weakly_canonical(normalizedDir, ec);
+    if (ec)
+    {
+        return std::nullopt;
+    }
+    const std::filesystem::path canonicalParent = std::filesystem::weakly_canonical(candidate.parent_path(), ec);
+    if (ec || canonicalParent != canonicalDir)
+    {
+        return std::nullopt;
+    }
+    const std::filesystem::path relToRoot = candidate.lexically_relative(normalizedDir);
+    if (relToRoot.empty() || relToRoot == "." || !relToRoot.parent_path().empty() ||
+        relToRoot.native().find(L"..") != std::wstring::npos)
+    {
+        return std::nullopt;
+    }
+    return candidate;
+}
+
+namespace
+{
 bool WriteRawBytes(const std::filesystem::path& targetPath, const std::string& bytes)
 {
     std::error_code ec;
     std::filesystem::create_directories(targetPath.parent_path(), ec);
     if (ec)
+    {
+        return false;
+    }
+    const auto status = std::filesystem::symlink_status(targetPath, ec);
+    if (!ec && status.type() == std::filesystem::file_type::symlink)
     {
         return false;
     }
@@ -1386,6 +1499,11 @@ S9ImportResult EnsureS9BundleFromLocalOrHostWithFetcher(
         }
         for (const auto& ext : layout.externalImages)
         {
+            if (!IsSafeSingleFileName(ext.fileName))
+            {
+                res.errorCode = "unsafe_ozd_name";
+                return res;
+            }
             const std::string ozdName = ReplaceExtensionLower(ext.fileName, ".ozd");
             if (!IsSafeSingleFileName(ozdName))
             {
@@ -1460,17 +1578,19 @@ S9ImportResult EnsureS9BundleFromLocalOrHostWithFetcher(
 
     for (std::size_t i = 0; i < recipe.frames.size(); ++i)
     {
-        if (!WriteRawBytes(stageGfx / recipe.frames[i].ozgFile, fetchedOzg[i].body))
+        const auto safePath = ResolveSafeStagingFilePath(stageGfx, recipe.frames[i].ozgFile);
+        if (!safePath || !WriteRawBytes(*safePath, fetchedOzg[i].body))
         {
-            res.errorCode = "host_ozg_write_failed";
+            res.errorCode = safePath ? "host_ozg_write_failed" : "unsafe_ozg_name";
             return res;
         }
     }
     for (std::size_t i = 0; i < ozdList.size(); ++i)
     {
-        if (!WriteRawBytes(stageGfx / ozdList[i], fetchedOzd[i].body))
+        const auto safePath = ResolveSafeStagingFilePath(stageGfx, ozdList[i]);
+        if (!safePath || !WriteRawBytes(*safePath, fetchedOzd[i].body))
         {
-            res.errorCode = "host_ozd_write_failed";
+            res.errorCode = safePath ? "host_ozd_write_failed" : "unsafe_ozd_name";
             return res;
         }
     }

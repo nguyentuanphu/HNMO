@@ -101,6 +101,14 @@ S9ImportResult EnsureS9BundleFromLocalOrHost(const MetadataEndpoint* endpoint,
                                              const std::filesystem::path& localDataS9Dir = {},
                                              const std::filesystem::path& cacheRoot = {});
 
+// Validates a single filename before staging or fetching: rejects directories, colons, Windows reserved
+// device names (with or without extensions), control chars, and trailing dots or spaces.
+bool IsSafeSingleFileName(std::string_view name);
+
+// Resolves fileName strictly inside stagingDir and confirms canonical containment.
+std::optional<std::filesystem::path> ResolveSafeStagingFilePath(const std::filesystem::path& stagingDir,
+                                                                std::string_view fileName);
+
 #ifndef HNMO_S9_IMPORT_CLI
 // Testable seam accepting an explicit asset fetcher and optional recipe override.
 S9ImportResult EnsureS9BundleFromLocalOrHostWithFetcher(
