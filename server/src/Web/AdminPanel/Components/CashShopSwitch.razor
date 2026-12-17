@@ -47,6 +47,10 @@
     private bool _saving;
     private bool _confirmingTurnOff;
 
+    /// <summary>Gets or sets a callback raised after the cash shop switch is toggled on or off.</summary>
+    [Parameter]
+    public EventCallback<bool> Switched { get; set; }
+
     private string SeasonName => HnmoSeasonInstance.Current switch
     {
         HnmoSeasonInstance.SeasonNine => "Season 9",
@@ -107,6 +111,7 @@
             }
 
             this._enabled = enable;
+            await this.Switched.InvokeAsync(enable).ConfigureAwait(true);
             this.ToastService.ShowSuccess(enable
                 ? L("The cash shop is on.", "Đã bật cash shop.")
                 : L("The cash shop is off: classic play.", "Đã tắt cash shop: chơi kiểu classic."));

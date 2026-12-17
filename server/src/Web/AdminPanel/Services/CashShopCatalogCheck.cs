@@ -4,7 +4,9 @@
 
 namespace HNMO.Web.AdminPanel.Services;
 
+using System.Globalization;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.CashShop;
 using HNMO.Web.AdminPanel.Properties;
 
@@ -14,14 +16,68 @@ using HNMO.Web.AdminPanel.Properties;
 public static class CashShopCatalogCheck
 {
     /// <summary>
+    /// Determines whether the loaded configuration represents a Classic <c>0.97d</c> realm (bounded to
+    /// <see cref="GameVersion.Version097d"/>) so post-<c>0.97d</c> items are excluded from the cash shop catalog.
+    /// </summary>
+    /// <param name="gameConfiguration">The game configuration.</param>
+    /// <returns><c>true</c> if the configuration is scoped to <see cref="GameVersion.Version097d"/> or older.</returns>
+    public static bool IsClassic097dConfiguration(GameConfiguration? gameConfiguration)
+    {
+        if (gameConfiguration is null)
+        {
+            return false;
+        }
+
+        var activeMaps = gameConfiguration.Maps.Where(m => m.IsActive && m.IntroducedIn > GameVersion.Unknown).ToList();
+        if (activeMaps.Count > 0)
+        {
+            return activeMaps.All(m => m.IntroducedIn <= GameVersion.Version097d);
+        }
+
+        var activeClasses = gameConfiguration.CharacterClasses.Where(c => c.IsActive && c.IntroducedIn > GameVersion.Unknown).ToList();
+        if (activeClasses.Count > 0)
+        {
+            return activeClasses.All(c => c.IntroducedIn <= GameVersion.Version097d);
+        }
+
+        var versionedItems = gameConfiguration.Items.Where(i => i.IsActive && i.IntroducedIn > GameVersion.Unknown).ToList();
+        return versionedItems.Count > 0 && versionedItems.All(i => i.IntroducedIn <= GameVersion.Version097d);
+    }
+
+    /// <summary>
+    /// Determines whether an item definition is allowed under an optional maximum game version cap.
+    /// </summary>
+    /// <param name="item">The item definition.</param>
+    /// <param name="maxItemVersion">The optional maximum game version (e.g. <see cref="GameVersion.Version097d"/>).</param>
+    /// <returns><c>true</c> when allowed; otherwise <c>false</c>.</returns>
+    public static bool IsItemAllowedInVersion(ItemDefinition? item, GameVersion? maxItemVersion) =>
+        item is null
+        || maxItemVersion is not { } cap
+        || item.IntroducedIn == GameVersion.Unknown
+        || item.IntroducedIn <= cap;
+
+    /// <summary>
     /// Determines whether a player can buy the package: it's for sale, and its products can be
     /// delivered — all of them for a bundle, at least one price option otherwise.
     /// </summary>
     /// <param name="package">The package.</param>
     /// <returns><c>true</c>, if the package can be bought; otherwise, <c>false</c>.</returns>
-    public static bool IsSellable(CashShopPackage package)
+    public static bool IsSellable(CashShopPackage package) => IsSellable(package, null);
+
+    /// <summary>
+    /// Determines whether a player can buy the package within the optional <paramref name="maxItemVersion"/> cap.
+    /// </summary>
+    /// <param name="package">The package.</param>
+    /// <param name="maxItemVersion">Optional maximum allowed <see cref="ItemDefinition.IntroducedIn"/> version.</param>
+    /// <returns><c>true</c>, if the package can be bought; otherwise, <c>false</c>.</returns>
+    public static bool IsSellable(CashShopPackage package, GameVersion? maxItemVersion)
     {
         if (!package.IsForSale || package.Products.Count == 0)
+        {
+            return false;
+        }
+
+        if (maxItemVersion is not null && package.Products.Any(p => !IsItemAllowedInVersion(p.ItemDefinition, maxItemVersion)))
         {
             return false;
         }
@@ -38,7 +94,17 @@ public static class CashShopCatalogCheck
     /// <param name="configuration">The cash shop configuration which contains the package.</param>
     /// <param name="package">The package.</param>
     /// <returns>The problems; empty, if there are none.</returns>
-    public static IReadOnlyList<string> GetIssues(CashShopConfiguration configuration, CashShopPackage package)
+    public static IReadOnlyList<string> GetIssues(CashShopConfiguration configuration, CashShopPackage package) =>
+        GetIssues(configuration, package, null);
+
+    /// <summary>
+    /// Gets the problems of a package, as localized texts, including version-cap violations.
+    /// </summary>
+    /// <param name="configuration">The cash shop configuration which contains the package.</param>
+    /// <param name="package">The package.</param>
+    /// <param name="maxItemVersion">Optional maximum allowed <see cref="ItemDefinition.IntroducedIn"/> version.</param>
+    /// <returns>The problems; empty, if there are none.</returns>
+    public static IReadOnlyList<string> GetIssues(CashShopConfiguration configuration, CashShopPackage package, GameVersion? maxItemVersion)
     {
         var issues = new List<string>();
         if (package.Products.Count == 0)
@@ -77,12 +143,33 @@ public static class CashShopCatalogCheck
             {
                 issues.Add(string.Format(Resources.CashShopIssueMissingItem, product.PriceSequence));
             }
-            else if (product.Duration > TimeSpan.Zero)
+            else
             {
-                issues.Add(string.Format(Resources.CashShopIssueTimeLimited, product.PriceSequence));
+                if (!IsItemAllowedInVersion(product.ItemDefinition, maxItemVersion))
+                {
+                    var itemName = product.ItemDefinition.Name.ToString() is { Length: > 0 } localized
+                        ? localized
+                        : (product.ItemDefinition.Name.ValueInNeutralLanguage is { Length: > 0 } neutral
+                            ? neutral
+                            : $"{product.ItemDefinition.Group}:{product.ItemDefinition.Number}");
+                    issues.Add(string.Format(
+                        CultureInfo.CurrentUICulture,
+                        L("Price option {0}: '{1}' ({2}) requires a newer version than 0.97d.", "Mức giá {0}: '{1}' ({2}) yêu cầu phiên bản mới hơn 0.97d."),
+                        product.PriceSequence,
+                        itemName,
+                        product.ItemDefinition.IntroducedIn));
+                }
+
+                if (product.Duration > TimeSpan.Zero)
+                {
+                    issues.Add(string.Format(Resources.CashShopIssueTimeLimited, product.PriceSequence));
+                }
             }
         }
 
         return issues;
     }
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 }
