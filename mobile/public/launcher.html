@@ -308,6 +308,52 @@
       color: var(--muted);
     }
 
+    dialog.confirm-dialog {
+      max-width: min(440px, 92vw);
+      padding: 18px 20px;
+      border-radius: 14px;
+      border: 1px solid var(--gold-dim);
+      background: var(--bg-1);
+      color: var(--ink);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+    }
+
+    dialog.confirm-dialog::backdrop {
+      background: rgba(4, 7, 13, 0.75);
+      backdrop-filter: blur(4px);
+    }
+
+    .confirm-title {
+      margin: 0 0 8px;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--gold);
+    }
+
+    .confirm-origin {
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #0a0f18;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: var(--ink);
+      word-break: break-all;
+      margin-bottom: 8px;
+    }
+
+    .confirm-meta {
+      margin: 0 0 14px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .confirm-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
     @media (max-width: 720px) and (orientation: portrait) {
       .grid {
         grid-template-columns: 1fr;
@@ -342,7 +388,7 @@
             <label class="field">
               <span>Server URL or hnmo://join?... link</span>
               <input id="serverUrlInput" type="url" inputmode="url" autocomplete="off" spellcheck="false"
-                     placeholder="https://play.hnmo.au or http://192.168.1.50:8080" />
+                     placeholder="https://play.hnmo.au or https://your-host.ts.net" />
             </label>
             <label class="field">
               <span>Display Label (optional)</span>
@@ -365,11 +411,21 @@
         </div>
 
         <p class="hint">
-          Supports community-hosted <code>HNMO.Web</code> realms over HTTPS, Tailscale (<code>*.ts.net</code>), and LAN HTTP.
+          Supports official and community-hosted <code>HNMO.Web</code> realms over HTTPS (including Tailscale <code>*.ts.net</code>).
         </p>
       </section>
     </section>
   </main>
+
+  <dialog id="deepLinkConfirmDialog" class="confirm-dialog" aria-labelledby="confirmHostTitle" aria-modal="true" hidden>
+    <h2 id="confirmHostTitle" class="confirm-title">Connect to unrecognized server?</h2>
+    <div id="confirmHostOrigin" class="confirm-origin"></div>
+    <p id="confirmHostMeta" class="confirm-meta">Only trust servers hosted by administrators you know.</p>
+    <div class="confirm-actions">
+      <button id="confirmHostCancel" class="btn" type="button">Cancel</button>
+      <button id="confirmHostAccept" class="btn primary" type="button">Trust &amp; Connect</button>
+    </div>
+  </dialog>
 
   <script type="module" src="./js/mobileLauncher.js"></script>
 </body>

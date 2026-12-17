@@ -56,8 +56,13 @@ test('MobileBridge enforces Apple 3.1.1 hnmo-store-mode on topup/account, inject
   await expect.poll(async () => page.evaluate(() => document.documentElement.classList.contains('hnmo-store-mode'))).toBe(true);
 
   await page.goto('/index.html?devlogin=1');
-  const routing = await page.evaluate(() => {
+  const routing = await page.evaluate(async () => {
     window.open('https://discord.gg/hnmo-test', '_blank', 'noopener,noreferrer');
+    const bridge = (window as unknown as { HNMOMobileBridge?: { openExternalUrl: (u: string) => Promise<void> } }).HNMOMobileBridge;
+    await bridge?.openExternalUrl('javascript:alert(1)');
+    await bridge?.openExternalUrl('tel:+123456');
+    await bridge?.openExternalUrl('intent://scan/#Intent;end');
+    await bridge?.openExternalUrl('http://insecure.example');
     const handledEscapes: string[] = [];
     document.addEventListener('keydown', (e) => handledEscapes.push(e.key));
     const backHandled = (window as unknown as { __hnmoHandleBackButton?: () => boolean }).__hnmoHandleBackButton?.();
@@ -71,4 +76,45 @@ test('MobileBridge enforces Apple 3.1.1 hnmo-store-mode on topup/account, inject
   expect(openedExternal).toEqual(['https://discord.gg/hnmo-test']);
   expect(routing.backHandled).toBe(true);
   expect(routing.handledEscapes).toContain('Escape');
+});
+
+test('non-store test-build mode (storeMode: false) keeps topup/cash shop unblocked, and #season=classic / ?season=classic preselect Classic without ticket', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as { HNMONative: Record<string, unknown> }).HNMONative = {
+      platform: 'ios',
+      isTablet: false,
+      storeMode: false,
+      openExternalBrowser: () => {},
+      setKeepAwake: () => {},
+      setOrientationMode: () => {},
+      getSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+    };
+  });
+
+  await page.route('**/topup/info', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      enabled: true,
+      accountName: 'test',
+      banks: [{ code: 'VCB', name: 'Vietcombank', bin: '970436', account: '123456' }],
+      vndPerCoin: 100,
+      minimumVnd: 10000,
+      coinType: 'WCoinC',
+      prefix: 'HNMO',
+    }),
+  }));
+
+  await page.goto('/topup.html');
+  await expect(page.locator('#topup')).toBeVisible();
+  await expect(page.locator('#storeModeTopupNotice')).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.classList.contains('hnmo-store-mode'))).toBe(false);
+
+  await page.goto('/index.html#season=classic');
+  await expect.poll(() => page.evaluate(() => document.body.dataset.preferredSeason ?? '')).toBe('classic');
+  await expect(page.locator('#websiteLoginButton')).toHaveAttribute('href', /season=classic/);
+
+  await page.goto('/index.html?season=classic');
+  await expect.poll(() => page.evaluate(() => document.body.dataset.preferredSeason ?? '')).toBe('classic');
+  await expect(page.locator('#websiteLoginButton')).toHaveAttribute('href', /season=classic/);
 });

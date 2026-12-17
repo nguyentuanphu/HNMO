@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const mobileRoot = path.resolve(__dirname, '..');
+const repoRoot = path.resolve(mobileRoot, '..');
 
 const {
   extractEnabledRealms,
@@ -13,12 +15,132 @@ const {
   probeHnmoServer,
   buildTargetGameUrl,
   buildTargetAccountUrl,
+  bootMobileLauncher,
 } = await import('../public/js/mobileLauncher.js');
+
+const BINARY_IMAGE_EXT = /\.(png|jpe?g|webp|gif|ico|bmp|avif)$/i;
+
+function makeMockEl(tag, id = '') {
+  const attrs = new Map();
+  const listeners = new Map();
+  const children = [];
+  const classes = new Set();
+  const el = {
+    tagName: tag.toUpperCase(),
+    id,
+    value: '',
+    textContent: '',
+    innerHTML: '',
+    title: '',
+    type: 'button',
+    hidden: false,
+    className: '',
+    dataset: {},
+    children,
+    style: {
+      values: new Map(),
+      display: 'block',
+      visibility: 'visible',
+      setProperty(k, v) { this.values.set(k, String(v)); },
+      getPropertyValue(k) { return this.values.get(k) ?? ''; },
+    },
+    classList: {
+      add(...names) { for (const n of names) classes.add(n); },
+      remove(...names) { for (const n of names) classes.delete(n); },
+      contains(n) { return classes.has(n); },
+      toggle(n, force) {
+        const next = force === undefined ? !classes.has(n) : Boolean(force);
+        if (next) classes.add(n);
+        else classes.delete(n);
+        return next;
+      },
+      [Symbol.iterator]() { return classes[Symbol.iterator](); },
+    },
+    setAttribute(k, v) { attrs.set(k, String(v)); },
+    getAttribute(k) { return attrs.get(k) ?? null; },
+    append(...els) { children.push(...els); },
+    appendChild(child) { children.push(child); return child; },
+    replaceChildren(...els) { children.splice(0, children.length, ...els); },
+    remove() {},
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      const arr = listeners.get(type);
+      if (arr) listeners.set(type, arr.filter((f) => f !== fn));
+    },
+    dispatchEvent(ev) {
+      for (const fn of listeners.get(ev.type) ?? []) fn(ev);
+      return true;
+    },
+    click() {
+      this.dispatchEvent({ type: 'click', defaultPrevented: false, button: 0, target: this, preventDefault() {}, stopPropagation() {} });
+    },
+    querySelectorAll() { return []; },
+    querySelector() { return null; },
+    closest() { return null; },
+    matches() { return false; },
+    blur() {},
+  };
+  return el;
+}
 
 test('mobile/src/mobileBridge.ts stays byte-identical to canonical client/web/src/mobileBridge.ts', () => {
   const canonical = fs.readFileSync(path.resolve(mobileRoot, '../client/web/src/mobileBridge.ts'), 'utf8');
   const mirror = fs.readFileSync(path.join(mobileRoot, 'src/mobileBridge.ts'), 'utf8');
   assert.equal(mirror, canonical);
+});
+
+test('no binary image files (PNG/JPG/WebP/GIF/ICO) are tracked in git under mobile/', () => {
+  const tracked = execFileSync('git', ['ls-files', 'mobile/'], { cwd: repoRoot, encoding: 'utf8' })
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const binaries = tracked.filter((filePath) => BINARY_IMAGE_EXT.test(filePath));
+  assert.deepEqual(
+    binaries,
+    [],
+    `Binary images must NOT be committed in mobile/; generate from SVG at build time instead: ${binaries.join(', ')}`,
+  );
+  assert.equal(fs.existsSync(path.join(mobileRoot, 'resources', 'icon.svg')), true);
+  assert.equal(fs.existsSync(path.join(mobileRoot, 'scripts', 'generate-assets.mjs')), true);
+  const gitignore = fs.readFileSync(path.join(mobileRoot, '.gitignore'), 'utf8');
+  assert.match(gitignore, /public\/images\/\*\.png|icon-192\.png/);
+  assert.match(gitignore, /resources\/\*\.png|resources\/icon\.png/);
+});
+
+test('native config, AndroidManifest, Info.plist, and native bridges enforce HTTPS security and test-build store defaults', () => {
+  const capConfig = fs.readFileSync(path.join(mobileRoot, 'capacitor.config.ts'), 'utf8');
+  assert.doesNotMatch(capConfig, /allowNavigation:\s*\[\s*['"]\*['"]\s*\]/);
+  assert.doesNotMatch(capConfig, /\bcleartext:\s*true\b/);
+  assert.match(capConfig, /\bcleartext:\s*false\b/);
+
+  const manifest = fs.readFileSync(path.join(mobileRoot, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
+  assert.match(manifest, /android:allowBackup="false"/);
+  assert.match(manifest, /android:usesCleartextTraffic="false"/);
+  assert.match(manifest, /android:name="au\.hnmo\.mobile\.STORE_MODE"[\s\S]*?android:value="false"/);
+
+  const netSec = fs.readFileSync(path.join(mobileRoot, 'android/app/src/main/res/xml/network_security_config.xml'), 'utf8');
+  assert.match(netSec, /<base-config\s+cleartextTrafficPermitted="false"/);
+
+  const infoPlist = fs.readFileSync(path.join(mobileRoot, 'ios/App/App/Info.plist'), 'utf8');
+  assert.match(infoPlist, /<key>HNMOStoreMode<\/key>\s*<false\/>/);
+
+  const kt = fs.readFileSync(path.join(mobileRoot, 'android/app/src/main/java/au/hnmo/mobile/MainActivity.kt'), 'utf8');
+  assert.match(kt, /isAuthorizedBridgeOrigin|isAuthorizedOrigin/);
+  assert.match(kt, /isHttpsExternalUri|scheme\?\.equals\("https"/);
+
+  const swift = fs.readFileSync(path.join(mobileRoot, 'ios/App/App/HnmoBridgeViewController.swift'), 'utf8');
+  assert.match(swift, /HNMOStoreMode"\)\s*as\?\s*Bool\)\s*\?\?\s*false/);
+  assert.match(swift, /isAuthorizedBridgeOrigin|isAuthorizedOrigin/);
+  assert.doesNotMatch(swift, /guard\s+url\.scheme\s*==\s*"http"\s*\|\|\s*url\.scheme\s*==\s*"https"\s*else\s*\{\s*UIApplication\.shared\.open/);
+
+  const launcherHtml = fs.readFileSync(path.join(mobileRoot, 'public/launcher.html'), 'utf8');
+  for (const id of ['deepLinkConfirmDialog', 'confirmHostTitle', 'confirmHostOrigin', 'confirmHostMeta', 'confirmHostAccept', 'confirmHostCancel']) {
+    assert.match(launcherHtml, new RegExp(`id="${id}"`), `launcher.html missing #${id}`);
+  }
+  assert.doesNotMatch(launcherHtml, /http:\/\/192\.168\./);
 });
 
 test('extractEnabledRealms filters disabled realms and includes classic when active', () => {
@@ -35,6 +157,35 @@ test('extractEnabledRealms filters disabled realms and includes classic when act
   assert.deepEqual(
     extractEnabledRealms({ realms: { s6: true, classic: { enabled: true }, arena: { enabled: false }, s9: false } }),
     ['s6', 'classic'],
+  );
+
+  // Real /data/seasons.json payload emitted by HNMO.Web Program.cs
+  assert.deepEqual(
+    extractEnabledRealms({
+      s6: true,
+      s9: true,
+      classic: true,
+      connect: { s6: 44406, s9: null, arena: null, classic: 44706 },
+      realms: {
+        s6: { state: 'ready', ready: true },
+        s9: { state: 'off', ready: false },
+        arena: { state: 'off', ready: false },
+        classic: { state: 'ready', ready: true },
+      },
+    }),
+    ['s6', 'classic'],
+  );
+
+  assert.deepEqual(
+    extractEnabledRealms({
+      realms: {
+        s6: { state: 'Ready', ready: true },
+        s9: { state: 'Off', ready: false },
+        arena: { state: 'starting', ready: false },
+        classic: { state: 'Off', ready: true },
+      },
+    }),
+    ['s6'],
   );
 
   assert.equal(extractEnabledRealms(undefined), undefined);
@@ -85,4 +236,165 @@ test('probeHnmoServer verifies /health === "ok" and forwards selected ?season= t
     buildTargetAccountUrl('https://play.hnmo.au', 's9'),
     'https://play.hnmo.au/account.html?from=launcher&season=s9',
   );
+});
+
+test('launcher requires confirmation before saving/navigating on unrecognized hnmo://join?url= and preserves classic on Account', async () => {
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  const prevNavDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const prevFetch = globalThis.fetch;
+  const prevEvent = globalThis.Event;
+  const prevCustomEvent = globalThis.CustomEvent;
+  const prevGetComputedStyle = globalThis.getComputedStyle;
+
+  try {
+    const storage = new Map();
+    const assignedUrls = [];
+    const syncedHostPayloads = [];
+    const confirmCalls = [];
+    let nextConfirmResult = false;
+
+    const elements = new Map([
+      ['serverList', makeMockEl('div', 'serverList')],
+      ['serverUrlInput', makeMockEl('input', 'serverUrlInput')],
+      ['serverNameInput', makeMockEl('input', 'serverNameInput')],
+      ['probeServerBtn', makeMockEl('button', 'probeServerBtn')],
+      ['connectServerBtn', makeMockEl('button', 'connectServerBtn')],
+      ['scanQrBtn', makeMockEl('button', 'scanQrBtn')],
+      ['probeStatus', makeMockEl('div', 'probeStatus')],
+      ['probeTitle', makeMockEl('div', 'probeTitle')],
+      ['probeMeta', makeMockEl('div', 'probeMeta')],
+      ['probeRealms', makeMockEl('div', 'probeRealms')],
+      ['openAccountBtn', makeMockEl('button', 'openAccountBtn')],
+    ]);
+
+    const docEl = makeMockEl('html');
+    const head = makeMockEl('head');
+    const body = makeMockEl('body');
+    const docListeners = new Map();
+    const winListeners = new Map();
+
+    globalThis.Event = class FakeEvent { constructor(type) { this.type = type; } };
+    globalThis.CustomEvent = class FakeCustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+    globalThis.getComputedStyle = (el) => el.style;
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      writable: true,
+      value: { userAgent: 'Mozilla/5.0 (Linux; Android 14)', onLine: false, maxTouchPoints: 5 },
+    });
+    globalThis.fetch = async () => new Response('ok', { status: 200 });
+
+    globalThis.document = {
+      readyState: 'complete',
+      documentElement: docEl,
+      head,
+      body,
+      activeElement: null,
+      hidden: false,
+      createElement: (tag) => makeMockEl(tag),
+      getElementById: (id) => elements.get(id) ?? null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      addEventListener(type, fn) {
+        if (!docListeners.has(type)) docListeners.set(type, []);
+        docListeners.get(type).push(fn);
+      },
+      removeEventListener(type, fn) {
+        const arr = docListeners.get(type);
+        if (arr) docListeners.set(type, arr.filter((f) => f !== fn));
+      },
+      dispatchEvent(ev) {
+        for (const fn of docListeners.get(ev.type) ?? []) fn(ev);
+        return true;
+      },
+    };
+
+    globalThis.window = {
+      location: {
+        href: 'https://app.hnmo.local/launcher.html',
+        origin: 'https://app.hnmo.local',
+        pathname: '/launcher.html',
+        assign(u) { assignedUrls.push(String(u)); },
+      },
+      screen: { width: 844, height: 390 },
+      innerWidth: 844,
+      innerHeight: 390,
+      history: { length: 1 },
+      localStorage: {
+        getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+        setItem: (k, v) => storage.set(k, String(v)),
+        removeItem: (k) => storage.delete(k),
+      },
+      HNMONative: {
+        platform: 'android',
+        isTablet: false,
+        storeMode: false,
+        syncSavedHosts: (json) => syncedHostPayloads.push(JSON.parse(json)),
+        getSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+      },
+      confirm: (msg) => {
+        confirmCalls.push(String(msg));
+        return nextConfirmResult;
+      },
+      addEventListener(type, fn) {
+        if (!winListeners.has(type)) winListeners.set(type, []);
+        winListeners.get(type).push(fn);
+      },
+      removeEventListener(type, fn) {
+        const arr = winListeners.get(type);
+        if (arr) winListeners.set(type, arr.filter((f) => f !== fn));
+      },
+      dispatchEvent(ev) {
+        for (const fn of winListeners.get(ev.type) ?? []) fn(ev);
+        return true;
+      },
+      setInterval: () => 1,
+      clearInterval: () => {},
+      setTimeout,
+    };
+
+    bootMobileLauncher();
+
+    // 1. Unrecognized host over hnmo://join?url= MUST confirm before saving or navigating; declining leaves it unsaved
+    nextConfirmResult = false;
+    globalThis.window.dispatchEvent(new globalThis.CustomEvent('hnmo-deep-link', {
+      detail: { url: 'hnmo://join?url=https://evil.example&name=EvilRealm&season=classic' },
+    }));
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(confirmCalls.length, 1);
+    assert.deepEqual(assignedUrls, []);
+    const savedAfterDecline = JSON.parse(storage.get('hnmo.mobile.savedServers.v1') ?? '[]');
+    assert.equal(savedAfterDecline.some((s) => s.url === 'https://evil.example'), false);
+
+    // 2. Confirming unrecognized host saves & navigates
+    nextConfirmResult = true;
+    globalThis.window.dispatchEvent(new globalThis.CustomEvent('hnmo-deep-link', {
+      detail: { url: 'hnmo://join?url=https://trusted-guild.example&name=Guild&season=classic' },
+    }));
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(confirmCalls.length, 2);
+    assert.deepEqual(assignedUrls, ['https://trusted-guild.example/index.html#season=classic']);
+
+    // 3. Insecure http:// deep link is rejected in native mode without navigating
+    assignedUrls.length = 0;
+    globalThis.window.dispatchEvent(new globalThis.CustomEvent('hnmo-deep-link', {
+      detail: { url: 'hnmo://join?url=http://192.168.1.99:8080&season=classic' },
+    }));
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(assignedUrls, []);
+
+    // 4. Account button preserves season=classic from input link without requiring ticket
+    assignedUrls.length = 0;
+    elements.get('serverUrlInput').value = 'https://play.hnmo.au/index.html#season=classic';
+    elements.get('openAccountBtn').click();
+    assert.deepEqual(assignedUrls, ['https://play.hnmo.au/account.html?from=launcher&season=classic']);
+  } finally {
+    globalThis.window = prevWindow;
+    globalThis.document = prevDocument;
+    if (prevNavDesc) Object.defineProperty(globalThis, 'navigator', prevNavDesc);
+    globalThis.fetch = prevFetch;
+    globalThis.Event = prevEvent;
+    globalThis.CustomEvent = prevCustomEvent;
+    globalThis.getComputedStyle = prevGetComputedStyle;
+  }
 });

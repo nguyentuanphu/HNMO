@@ -52,6 +52,8 @@ export interface MobileBridgeOptions {
   hapticsEnabled?: boolean;
   /** Optional callback invoked instead of redirecting when `hnmo://join` or a Universal Link arrives. */
   onDeepLink?: (link: ParsedDeepLink) => void;
+  /** Optional confirmation hook before saving/navigating to a cross-origin deep link host. */
+  confirmDeepLink?: (link: ParsedDeepLink) => boolean | Promise<boolean>;
   /** Optional callback fired when OS connectivity transitions offline -> online. */
   onNetworkRestored?: () => void;
   /** Optional callback fired on native foreground/background transition. */
@@ -127,6 +129,7 @@ export interface HNMONativeInterface {
   exitApp?: () => void;
   getSafeAreaInsets?: () => string | SafeAreaInsets;
   scanQrCode?: () => Promise<string | null> | void;
+  syncSavedHosts?: (originsJson: string) => void;
 }
 
 interface BridgeGameState {
@@ -301,15 +304,16 @@ export function parseHnmoDeepLink(rawUrl: string): ParsedDeepLink | null {
       parsed.searchParams.get('account') ??
       parsed.searchParams.get('user') ??
       hashParams.get('account') ??
+      hashParams.get('user') ??
       undefined;
     const explicitUrl = parsed.searchParams.get('url') ?? undefined;
     return {
       rawUrl: trimmed,
       action: ticket ? 'ticket' : 'join',
       serverUrl: normalizeOriginUrl(explicitUrl ?? parsed.origin),
-      name: parsed.searchParams.get('name') ?? parsed.hostname,
-      season: parsed.searchParams.get('season') ?? undefined,
-      serverId: parsed.searchParams.get('serverId') ?? undefined,
+      name: parsed.searchParams.get('name') ?? hashParams.get('name') ?? parsed.hostname,
+      season: parsed.searchParams.get('season') ?? hashParams.get('season') ?? undefined,
+      serverId: parsed.searchParams.get('serverId') ?? hashParams.get('serverId') ?? undefined,
       user,
       ticket,
     };
@@ -390,7 +394,9 @@ export class MobileBridge {
 
     window.HNMOMobileBridge = this;
     window.__hnmoHandleBackButton = () => this.handleBackButton();
-    window.__hnmoOnDeepLink = (url: string) => this.dispatchIncomingUrl(url);
+    window.__hnmoOnDeepLink = (url: string) => {
+      void this.dispatchIncomingUrl(url);
+    };
 
     this.injectRuntimeStyles();
     this.applyStoreModeCompliance();
@@ -589,22 +595,35 @@ export class MobileBridge {
     const normalized = url.trim();
     if (!normalized) return;
 
+    let parsed: URL;
+    try {
+      parsed = new URL(normalized, window.location.href);
+    } catch {
+      return;
+    }
+
+    // Strict allowlist: https: ONLY (reject javascript:, file:, intent:, tel:, http:, data:, custom schemes).
+    if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) {
+      return;
+    }
+    const safeUrl = parsed.toString();
+
     if (window.HNMONative?.openExternalBrowser) {
-      window.HNMONative.openExternalBrowser(normalized);
+      window.HNMONative.openExternalBrowser(safeUrl);
       return;
     }
 
     const capBrowser = window.Capacitor?.Plugins?.Browser;
     if (capBrowser?.open) {
       await capBrowser.open({
-        url: normalized,
+        url: safeUrl,
         presentationStyle: 'fullscreen',
         toolbarColor: '#0e131d',
       });
       return;
     }
 
-    window.open(normalized, '_blank', 'noopener,noreferrer');
+    window.open(safeUrl, '_blank', 'noopener,noreferrer');
   }
 
   /** Return cleanly from a remote HNMO.Web origin back to the local bundled `launcher.html` server picker. */
@@ -737,35 +756,67 @@ export class MobileBridge {
     document.dispatchEvent(ev);
   }
 
-  private dispatchIncomingUrl(rawUrl: string): void {
+  private async confirmDeepLinkNavigation(parsed: ParsedDeepLink, targetOrigin: string): Promise<boolean> {
+    if (this.options.confirmDeepLink) {
+      try {
+        return Boolean(await this.options.confirmDeepLink(parsed));
+      } catch {
+        return false;
+      }
+    }
+    if (typeof window.confirm === 'function') {
+      const label = parsed.name && parsed.name !== targetOrigin ? `${parsed.name} (${targetOrigin})` : targetOrigin;
+      return window.confirm(`Connect to server ${label}?`);
+    }
+    return false;
+  }
+
+  private async dispatchIncomingUrl(rawUrl: string): Promise<void> {
     const parsed = parseHnmoDeepLink(rawUrl);
-    if (!parsed) return;
+    if (!parsed || parsed.action === 'unknown') return;
+
+    if (this.isNative && parsed.serverUrl && !parsed.serverUrl.startsWith('https://')) {
+      this.showTransientToast('HTTPS is required for server links in the mobile shell.');
+      return;
+    }
+
+    if (this.options.onDeepLink) {
+      window.dispatchEvent(new CustomEvent<ParsedDeepLink>('hnmo-deep-link-join', { detail: parsed }));
+      this.options.onDeepLink(parsed);
+      return;
+    }
+
+    if (!parsed.serverUrl) return;
+    const target = new URL('/index.html', parsed.serverUrl);
+    const hash = new URLSearchParams();
+    if (parsed.ticket) {
+      hash.set('ticket', parsed.ticket);
+      if (parsed.user) hash.set('account', parsed.user);
+      if (parsed.serverId) hash.set('serverId', parsed.serverId);
+    }
+    if (parsed.season) {
+      hash.set('season', parsed.season);
+    }
+    const encodedHash = hash.toString();
+    if (encodedHash) {
+      target.hash = encodedHash;
+    }
+
+    const isCrossOrigin = window.location.origin !== target.origin;
+    if (isCrossOrigin) {
+      const confirmed = await this.confirmDeepLinkNavigation(parsed, target.origin);
+      if (!confirmed) return;
+    }
 
     try {
       window.localStorage?.setItem(PENDING_JOIN_KEY, JSON.stringify(parsed));
     } catch {
       // Ignore storage failures.
     }
-
     window.dispatchEvent(new CustomEvent<ParsedDeepLink>('hnmo-deep-link-join', { detail: parsed }));
-    if (this.options.onDeepLink) {
-      this.options.onDeepLink(parsed);
-      return;
-    }
 
-    if (parsed.serverUrl) {
-      const target = new URL('/index.html', parsed.serverUrl);
-      if (parsed.ticket) {
-        const hash = new URLSearchParams();
-        hash.set('ticket', parsed.ticket);
-        if (parsed.user) hash.set('account', parsed.user);
-        if (parsed.serverId) hash.set('serverId', parsed.serverId);
-        if (parsed.season) hash.set('season', parsed.season);
-        target.hash = hash.toString();
-      }
-      if (window.location.origin !== target.origin || parsed.ticket) {
-        window.location.assign(target.toString());
-      }
+    if (isCrossOrigin || parsed.ticket || (parsed.season && window.location.hash !== target.hash)) {
+      window.location.assign(target.toString());
     }
   }
 
@@ -874,7 +925,7 @@ export class MobileBridge {
     if (capApp?.addListener) {
       void capApp.addListener('appUrlOpen', (event) => {
         if (typeof event.url === 'string') {
-          this.dispatchIncomingUrl(event.url);
+          void this.dispatchIncomingUrl(event.url);
         }
       });
     }
@@ -882,7 +933,7 @@ export class MobileBridge {
       void capApp
         .getLaunchUrl()
         .then((res) => {
-          if (res?.url) this.dispatchIncomingUrl(res.url);
+          if (res?.url) void this.dispatchIncomingUrl(res.url);
         })
         .catch(() => undefined);
     }
@@ -890,7 +941,7 @@ export class MobileBridge {
     const onCustomDeepLink = (ev: Event): void => {
       const detail = (ev as CustomEvent<{ url?: string } | string>).detail;
       const url = typeof detail === 'string' ? detail : detail?.url;
-      if (url) this.dispatchIncomingUrl(url);
+      if (url) void this.dispatchIncomingUrl(url);
     };
     window.addEventListener('hnmo-deep-link', onCustomDeepLink);
     this.cleanups.push(() => window.removeEventListener('hnmo-deep-link', onCustomDeepLink));
@@ -906,7 +957,7 @@ export class MobileBridge {
   }
 
   private shouldRouteExternal(parsed: URL, targetBlank: boolean): boolean {
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    if (parsed.protocol !== 'https:') return false;
     if (parsed.origin === window.location.origin) return false;
     const host = parsed.hostname.toLowerCase();
     if (host === 'accounts.google.com' || host.endsWith('.accounts.google.com')) return false;
@@ -930,7 +981,7 @@ export class MobileBridge {
 
       if (parsed.protocol === 'hnmo:') {
         event.preventDefault();
-        this.dispatchIncomingUrl(parsed.toString());
+        void this.dispatchIncomingUrl(parsed.toString());
         return;
       }
 
@@ -950,7 +1001,7 @@ export class MobileBridge {
           try {
             const parsed = new URL(String(url), window.location.href);
             if (parsed.protocol === 'hnmo:') {
-              this.dispatchIncomingUrl(parsed.toString());
+              void this.dispatchIncomingUrl(parsed.toString());
               return null;
             }
             if (this.shouldRouteExternal(parsed, true)) {
@@ -1049,8 +1100,12 @@ export class MobileBridge {
       'font:600 12px/1.3 system-ui,-apple-system,sans-serif',
       'pointer-events:none',
     ].join(';');
-    document.body?.appendChild(el);
-    window.setTimeout(() => el.remove(), 1800);
+    document.body?.append?.(el);
+    const toastTimer = window.setTimeout(() => el.remove(), 1800);
+    this.cleanups.push(() => {
+      window.clearTimeout?.(toastTimer);
+      el.remove();
+    });
   }
 
   private detectPlatform(): MobilePlatform {

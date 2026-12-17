@@ -24,6 +24,7 @@ export interface ServerProbeResult {
 }
 
 const SAVED_SERVERS_KEY = 'hnmo.mobile.savedServers.v1';
+const OFFICIAL_SERVER_ORIGIN = 'https://play.hnmo.au';
 
 const REALM_LABELS: Readonly<Record<string, string>> = {
   classic: 'Classic 0.97d',
@@ -35,16 +36,10 @@ const REALM_LABELS: Readonly<Record<string, string>> = {
 const DEFAULT_SERVERS: SavedServerEntry[] = [
   {
     id: 'hnmo-official',
-    url: 'https://play.hnmo.au',
+    url: OFFICIAL_SERVER_ORIGIN,
     name: 'HNMO Official',
     note: 'Official community cluster (HTTPS)',
     pinned: true,
-  },
-  {
-    id: 'local-lan',
-    url: 'http://192.168.1.100:8080',
-    name: 'Host-Your-Own LAN',
-    note: 'Edit IP to your local PC hosting HNMO.Web',
   },
 ];
 
@@ -62,18 +57,33 @@ interface ProbeElements {
   accountBtn: HTMLButtonElement;
 }
 
-function loadSavedServers(): SavedServerEntry[] {
+function loadSavedServers(isNative: boolean): SavedServerEntry[] {
   try {
     const raw = window.localStorage.getItem(SAVED_SERVERS_KEY);
     if (!raw) return [...DEFAULT_SERVERS];
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed) || parsed.length === 0) return [...DEFAULT_SERVERS];
-    return parsed.filter(
-      (item): item is SavedServerEntry =>
-        Boolean(item && typeof item === 'object' && typeof (item as SavedServerEntry).url === 'string'),
-    );
+    const filtered = parsed.filter((item): item is SavedServerEntry => {
+      if (!item || typeof item !== 'object' || typeof (item as SavedServerEntry).url !== 'string') return false;
+      const origin = normalizeOriginUrl((item as SavedServerEntry).url);
+      if (!origin) return false;
+      if (isNative && !origin.startsWith('https://')) return false;
+      return true;
+    });
+    return filtered.length > 0 ? filtered : [...DEFAULT_SERVERS];
   } catch {
     return [...DEFAULT_SERVERS];
+  }
+}
+
+function syncSavedHostsToNative(servers: readonly SavedServerEntry[]): void {
+  const httpsOrigins = servers
+    .map((s) => normalizeOriginUrl(s.url))
+    .filter((u): u is string => Boolean(u && u.startsWith('https://')));
+  try {
+    window.HNMONative?.syncSavedHosts?.(JSON.stringify(httpsOrigins));
+  } catch {
+    // Ignore on web or older native hosts.
   }
 }
 
@@ -83,6 +93,7 @@ function saveServers(servers: SavedServerEntry[]): void {
   } catch {
     // Ignore storage quota errors.
   }
+  syncSavedHostsToNative(servers);
 }
 
 async function httpGetJson<T>(url: string, timeoutMs = 4500): Promise<{ ok: boolean; status: number; data?: T }> {
@@ -136,15 +147,25 @@ interface SeasonsJsonPayload {
   connect?: Record<string, unknown>;
 }
 
+function isRealmEntryEnabled(value: unknown): boolean {
+  if (typeof value === 'boolean') return value;
+  if (typeof value !== 'object' || value === null) return false;
+  const entry = value as { enabled?: unknown; state?: unknown; ready?: unknown };
+  if (typeof entry.enabled === 'boolean') return entry.enabled;
+  if (typeof entry.state === 'string' && entry.state.trim().toLowerCase() === 'off') return false;
+  if (typeof entry.ready === 'boolean') return entry.ready;
+  if (typeof entry.state === 'string') return entry.state.trim().length > 0;
+  return false;
+}
+
 export function extractEnabledRealms(data?: SeasonsJsonPayload): string[] | undefined {
   if (!data) return undefined;
-  if (data.realms) {
-    return Object.keys(data.realms).filter((k) => {
-      const value = data.realms?.[k];
-      return typeof value === 'object' && value !== null
-        ? (value as { enabled?: boolean }).enabled !== false
-        : Boolean(value);
-    });
+  if (data.realms && typeof data.realms === 'object') {
+    const realmKeys = Object.keys(data.realms);
+    if (realmKeys.length > 0) {
+      const enabled = realmKeys.filter((k) => isRealmEntryEnabled(data.realms?.[k]));
+      return enabled.length > 0 ? enabled : undefined;
+    }
   }
   const connect = data.connect;
   const order = ['classic', 's6', 's9', 'arena'];
@@ -154,11 +175,15 @@ export function extractEnabledRealms(data?: SeasonsJsonPayload): string[] | unde
   ]);
   const enabled: string[] = [];
   for (const key of keys) {
+    if (connect && Object.prototype.hasOwnProperty.call(connect, key)) {
+      const port = connect[key];
+      if (typeof port === 'number' && port > 0) {
+        enabled.push(key);
+      }
+      continue;
+    }
     const outerFlag = (data as Record<string, unknown>)[key];
-    if (outerFlag === false) continue;
-    const port = connect?.[key];
-    const hasPort = typeof port === 'number' && port > 0;
-    if (outerFlag === true || hasPort) {
+    if (outerFlag === true) {
       enabled.push(key);
     }
   }
@@ -178,7 +203,7 @@ export function isValidHealthPayload(data: unknown): boolean {
 export async function probeHnmoServer(originUrl: string): Promise<ServerProbeResult> {
   const origin = normalizeOriginUrl(originUrl);
   if (!origin) {
-    return { reachable: false, latencyMs: 0, serverName: 'Invalid URL', error: 'Enter an http(s):// host or hnmo:// link' };
+    return { reachable: false, latencyMs: 0, serverName: 'Invalid URL', error: 'Enter an https:// host or hnmo:// link' };
   }
 
   const t0 = performance.now();
@@ -234,9 +259,63 @@ export function buildTargetAccountUrl(origin: string, selectedSeason?: string): 
   return target.toString();
 }
 
+async function promptHostConfirmation(origin: string, name?: string, season?: string): Promise<boolean> {
+  const dialog = document.getElementById('deepLinkConfirmDialog') as (HTMLDialogElement | HTMLElement) | null;
+  const titleEl = document.getElementById('confirmHostTitle');
+  const originEl = document.getElementById('confirmHostOrigin');
+  const metaEl = document.getElementById('confirmHostMeta');
+  const acceptBtn = document.getElementById('confirmHostAccept');
+  const cancelBtn = document.getElementById('confirmHostCancel');
+
+  const label = name && name !== origin ? `${name} (${origin})` : origin;
+  if (dialog && titleEl && originEl && metaEl && acceptBtn && cancelBtn) {
+    titleEl.textContent = name ? `Connect to "${name}"?` : 'Connect to unrecognized server?';
+    originEl.textContent = origin;
+    metaEl.textContent = season
+      ? `This invite wants to save and open ${origin} (realm: ${REALM_LABELS[season] ?? season}). Only continue if you trust this host.`
+      : `This invite wants to save and open ${origin}. Only continue if you trust this host.`;
+    return new Promise<boolean>((resolve) => {
+      let settled = false;
+      const finish = (accepted: boolean): void => {
+        if (settled) return;
+        settled = true;
+        acceptBtn.removeEventListener('click', onAccept);
+        cancelBtn.removeEventListener('click', onCancel);
+        dialog.removeEventListener('cancel', onCancel);
+        if ('close' in dialog && typeof dialog.close === 'function' && (dialog as HTMLDialogElement).open) {
+          dialog.close();
+        }
+        dialog.hidden = true;
+        resolve(accepted);
+      };
+      const onAccept = (): void => finish(true);
+      const onCancel = (): void => finish(false);
+      acceptBtn.addEventListener('click', onAccept);
+      cancelBtn.addEventListener('click', onCancel);
+      dialog.addEventListener('cancel', onCancel);
+      dialog.hidden = false;
+      if ('showModal' in dialog && typeof dialog.showModal === 'function') {
+        try {
+          dialog.showModal();
+        } catch {
+          // Non-modal fallback when already open or unsupported in minimal DOMs.
+        }
+      }
+    });
+  }
+
+  if (typeof window.confirm === 'function') {
+    return window.confirm(`Save and connect to unrecognized server ${label}?`);
+  }
+  return false;
+}
+
 export function bootMobileLauncher(): void {
+  let pendingHandler: ((link: ParsedDeepLink) => void) | null = null;
   const bridge = installMobileBridge({
-    onDeepLink: (link) => handleIncomingDeepLink(link),
+    onDeepLink: (link) => {
+      if (pendingHandler) pendingHandler(link);
+    },
   });
 
   const el: ProbeElements = {
@@ -253,10 +332,17 @@ export function bootMobileLauncher(): void {
     accountBtn: requireEl<HTMLButtonElement>('openAccountBtn'),
   };
 
-  let servers = loadSavedServers();
+  let servers = loadSavedServers(bridge.isNative);
   let selectedId = servers[0]?.id ?? '';
   let activeProbeUrl = servers[0]?.url ?? '';
   let selectedSeason: string | undefined;
+
+  syncSavedHostsToNative(servers);
+
+  function isRecognizedHost(origin: string): boolean {
+    if (origin === OFFICIAL_SERVER_ORIGIN) return true;
+    return servers.some((s) => normalizeOriginUrl(s.url) === origin && s.id !== 'local-lan');
+  }
 
   function upsertServer(url: string, label?: string): SavedServerEntry {
     const origin = normalizeOriginUrl(url) ?? url.trim();
@@ -337,7 +423,13 @@ export function bootMobileLauncher(): void {
     if (!resolvedOrigin) {
       el.statusBox.dataset.state = 'error';
       el.statusTitle.textContent = 'Invalid server URL or invite link';
-      el.statusMeta.textContent = 'Use https://your-host.ts.net, http://192.168.x.x:8080, or paste an hnmo://join?... link.';
+      el.statusMeta.textContent = 'Use https://your-host.ts.net or paste an hnmo://join?... link.';
+      return;
+    }
+    if (bridge.isNative && !resolvedOrigin.startsWith('https://')) {
+      el.statusBox.dataset.state = 'error';
+      el.statusTitle.textContent = 'HTTPS required in mobile shell';
+      el.statusMeta.textContent = 'Cleartext http:// hosts are disabled. Use an https:// origin (for example Tailscale *.ts.net).';
       return;
     }
 
@@ -363,14 +455,16 @@ export function bootMobileLauncher(): void {
     const realmsLabel = result.seasons?.length
       ? `Realms: ${result.seasons.map((s) => REALM_LABELS[s] ?? s.toUpperCase()).join(', ')}`
       : 'Default realm';
-    const tlsNote = isHttp ? ' · LAN/HTTP cleartext' : ' · HTTPS';
+    const tlsNote = isHttp ? ' · HTTP' : ' · HTTPS';
 
     el.statusBox.dataset.state = 'ok';
     el.statusTitle.textContent = `${result.serverName} · Online (${result.latencyMs} ms)`;
     el.statusMeta.textContent = `${authLabel} · ${realmsLabel}${tlsNote}`;
 
     if (result.seasons?.length) {
-      if (!selectedSeason || !result.seasons.includes(selectedSeason)) {
+      if (deep?.season && result.seasons.includes(deep.season)) {
+        selectedSeason = deep.season;
+      } else if (!selectedSeason || !result.seasons.includes(selectedSeason)) {
         selectedSeason = result.seasons.includes('s6') ? 's6' : result.seasons[0];
       }
       el.realmsBox.replaceChildren(
@@ -418,7 +512,13 @@ export function bootMobileLauncher(): void {
     if (!origin) {
       el.statusBox.dataset.state = 'error';
       el.statusTitle.textContent = 'Enter a valid HNMO server URL first';
-      el.statusMeta.textContent = 'Example: https://play.hnmo.au or http://192.168.1.50:8080';
+      el.statusMeta.textContent = 'Example: https://play.hnmo.au or https://your-host.ts.net';
+      return;
+    }
+    if (bridge.isNative && !origin.startsWith('https://')) {
+      el.statusBox.dataset.state = 'error';
+      el.statusTitle.textContent = 'HTTPS required in mobile shell';
+      el.statusMeta.textContent = 'Cleartext http:// navigation is disabled. Enter an https:// server URL.';
       return;
     }
     bridge.haptic('confirm');
@@ -433,8 +533,25 @@ export function bootMobileLauncher(): void {
     window.location.assign(destination);
   }
 
-  function handleIncomingDeepLink(link: ParsedDeepLink): void {
-    if (!link.serverUrl) return;
+  async function handleIncomingDeepLink(link: ParsedDeepLink): Promise<void> {
+    if (!link.serverUrl || link.action === 'unknown') return;
+    if (bridge.isNative && !link.serverUrl.startsWith('https://')) {
+      el.statusBox.dataset.state = 'error';
+      el.statusTitle.textContent = 'Rejected insecure invite link';
+      el.statusMeta.textContent = 'Only https:// server links are permitted in the mobile shell.';
+      return;
+    }
+
+    if (!isRecognizedHost(link.serverUrl)) {
+      const confirmed = await promptHostConfirmation(link.serverUrl, link.name, link.season);
+      if (!confirmed) {
+        el.statusBox.dataset.state = 'error';
+        el.statusTitle.textContent = 'Connection cancelled';
+        el.statusMeta.textContent = `${link.serverUrl} was not saved or opened.`;
+        return;
+      }
+    }
+
     el.input.value = link.serverUrl;
     if (link.name) el.nameInput.value = link.name;
     upsertServer(link.serverUrl, link.name);
@@ -446,6 +563,10 @@ export function bootMobileLauncher(): void {
     }
   }
 
+  pendingHandler = (link) => {
+    void handleIncomingDeepLink(link);
+  };
+
   el.probeBtn.addEventListener('click', () => {
     bridge.haptic('click');
     void runProbe(el.input.value, el.nameInput.value);
@@ -453,11 +574,16 @@ export function bootMobileLauncher(): void {
 
   el.connectBtn.addEventListener('click', () => {
     const maybeDeep = parseHnmoDeepLink(el.input.value);
+    if (maybeDeep && maybeDeep.serverUrl && !isRecognizedHost(maybeDeep.serverUrl)) {
+      void handleIncomingDeepLink(maybeDeep);
+      return;
+    }
     launchTarget('game', maybeDeep);
   });
 
   el.accountBtn.addEventListener('click', () => {
-    launchTarget('account');
+    const maybeDeep = parseHnmoDeepLink(el.input.value);
+    launchTarget('account', maybeDeep);
   });
 
   el.qrBtn.addEventListener('click', async () => {
@@ -467,7 +593,7 @@ export function bootMobileLauncher(): void {
         const scanned = await window.HNMONative.scanQrCode();
         if (typeof scanned === 'string' && scanned.trim()) {
           const parsed = parseHnmoDeepLink(scanned);
-          if (parsed) handleIncomingDeepLink(parsed);
+          if (parsed) await handleIncomingDeepLink(parsed);
           else {
             el.input.value = scanned.trim();
             void runProbe(scanned.trim());
@@ -481,20 +607,26 @@ export function bootMobileLauncher(): void {
 
     try {
       const clipText = await navigator.clipboard?.readText?.();
-      if (clipText && (clipText.startsWith('http') || clipText.startsWith('hnmo://'))) {
-        el.input.value = clipText.trim();
-        void runProbe(clipText.trim());
+      if (clipText && (clipText.startsWith('https://') || clipText.startsWith('hnmo://'))) {
+        const parsed = parseHnmoDeepLink(clipText);
+        if (parsed && clipText.trim().startsWith('hnmo://')) {
+          await handleIncomingDeepLink(parsed);
+        } else {
+          el.input.value = clipText.trim();
+          void runProbe(clipText.trim());
+        }
         return;
       }
     } catch {
       // Clipboard read requires user gesture / grant on some WebViews.
     }
 
-    const pasted = window.prompt('Paste an HNMO invite link (hnmo://join?...) or Host Server URL:');
+    const pasted = window.prompt('Paste an HNMO invite link (hnmo://join?...) or Host HTTPS URL:');
     if (pasted) {
       const parsed = parseHnmoDeepLink(pasted);
-      if (parsed) handleIncomingDeepLink(parsed);
-      else {
+      if (parsed && pasted.trim().startsWith('hnmo://')) {
+        await handleIncomingDeepLink(parsed);
+      } else {
         el.input.value = pasted.trim();
         void runProbe(pasted.trim());
       }
@@ -502,14 +634,20 @@ export function bootMobileLauncher(): void {
   });
 
   try {
-    const pendingRaw = window.localStorage.getItem('hnmo.pendingJoin');
-    if (pendingRaw) {
-      window.localStorage.removeItem('hnmo.pendingJoin');
-      const pending = JSON.parse(pendingRaw) as ParsedDeepLink;
-      if (pending?.serverUrl) {
-        handleIncomingDeepLink(pending);
-        return;
-      }
+    const pendingJoinRaw = window.localStorage.getItem('hnmo.pendingJoin');
+    const pendingRawUrl = window.localStorage.getItem('hnmo.pendingRawUrl');
+    if (pendingJoinRaw) window.localStorage.removeItem('hnmo.pendingJoin');
+    if (pendingRawUrl) window.localStorage.removeItem('hnmo.pendingRawUrl');
+
+    const pending = pendingJoinRaw
+      ? (JSON.parse(pendingJoinRaw) as ParsedDeepLink)
+      : pendingRawUrl
+        ? parseHnmoDeepLink(pendingRawUrl)
+        : null;
+    if (pending?.serverUrl) {
+      renderServers();
+      void handleIncomingDeepLink(pending);
+      return;
     }
   } catch {
     // Ignore storage errors.

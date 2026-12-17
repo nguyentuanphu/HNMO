@@ -41,6 +41,7 @@ function makeNode(tag, opts = {}) {
     setAttribute(k, v) { attrs.set(k, String(v)); },
     getAttribute(k) { return attrs.get(k) ?? null; },
     append(...els) { children.push(...els); },
+    appendChild(el) { children.push(el); return el; },
     remove() { node.removed = true; },
     addEventListener(type, fn) {
       if (!listeners.has(type)) listeners.set(type, []);
@@ -89,6 +90,12 @@ test('parseHnmoDeepLink and normalizeOriginUrl parse hnmo:// and HTTPS Universal
   assert.equal(universal?.season, 'classic');
   assert.equal(universal?.ticket, 'tk2');
   assert.equal(universal?.user, 'knight');
+
+  const hashOnlySeason = parseHnmoDeepLink('https://play.hnmo.au/index.html#season=classic');
+  assert.equal(hashOnlySeason?.action, 'join');
+  assert.equal(hashOnlySeason?.serverUrl, 'https://play.hnmo.au');
+  assert.equal(hashOnlySeason?.season, 'classic');
+  assert.equal(hashOnlySeason?.ticket, undefined);
 });
 
 test('PERSISTENT_HUD_DOCS mirrors passive/HUD docs in main.ts (and rml.ts when present) and keeps Google auth in-WebView', async () => {
@@ -258,4 +265,185 @@ test('MobileBridge enforces storeMode, wraps native window.open cleanly, and syn
     globalThis.Event = prevEvent;
     globalThis.KeyboardEvent = prevKeyboardEvent;
   }
+});
+
+test('MobileBridge enforces https-only external scheme allowlist, requires confirmation for cross-origin hnmo://join, and keeps season=classic without ticket', async () => {
+  const { MobileBridge } = await import('../public/js/mobileBridge.js');
+
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  const prevNavDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const prevGetComputedStyle = globalThis.getComputedStyle;
+  const prevCustomEvent = globalThis.CustomEvent;
+  const prevEvent = globalThis.Event;
+
+  try {
+    const externalOpened = [];
+    const assignedUrls = [];
+    const storage = new Map();
+    const docEl = makeNode('html');
+    const head = makeNode('head');
+    const body = makeNode('body');
+    const docListeners = new Map();
+    const winListeners = new Map();
+    let confirmAnswer = false;
+    const confirmPrompts = [];
+
+    globalThis.Event = class FakeEvent { constructor(type) { this.type = type; } };
+    globalThis.CustomEvent = class FakeCustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+    globalThis.getComputedStyle = (el) => el.style;
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      writable: true,
+      value: { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)', maxTouchPoints: 5 },
+    });
+
+    globalThis.document = {
+      readyState: 'complete',
+      documentElement: docEl,
+      head,
+      body,
+      activeElement: null,
+      hidden: false,
+      createElement: (tag) => makeNode(tag),
+      getElementById: () => null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      addEventListener(type, fn) {
+        if (!docListeners.has(type)) docListeners.set(type, []);
+        docListeners.get(type).push(fn);
+      },
+      removeEventListener(type, fn) {
+        const arr = docListeners.get(type);
+        if (arr) docListeners.set(type, arr.filter((f) => f !== fn));
+      },
+      dispatchEvent() { return true; },
+    };
+
+    globalThis.window = {
+      location: {
+        href: 'https://play.hnmo.au/index.html',
+        origin: 'https://play.hnmo.au',
+        pathname: '/index.html',
+        hash: '',
+        assign(u) { assignedUrls.push(String(u)); },
+      },
+      screen: { width: 844, height: 390 },
+      innerWidth: 844,
+      innerHeight: 390,
+      history: { length: 1 },
+      localStorage: {
+        getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+        setItem: (k, v) => storage.set(k, String(v)),
+        removeItem: (k) => storage.delete(k),
+      },
+      HNMONative: {
+        platform: 'ios',
+        isTablet: false,
+        storeMode: false,
+        openExternalBrowser: (url) => externalOpened.push(url),
+        setKeepAwake: () => {},
+        setOrientationMode: () => {},
+        getSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+      },
+      confirm: (msg) => {
+        confirmPrompts.push(String(msg));
+        return confirmAnswer;
+      },
+      open: () => null,
+      addEventListener(type, fn) {
+        if (!winListeners.has(type)) winListeners.set(type, []);
+        winListeners.get(type).push(fn);
+      },
+      removeEventListener(type, fn) {
+        const arr = winListeners.get(type);
+        if (arr) winListeners.set(type, arr.filter((f) => f !== fn));
+      },
+      dispatchEvent(ev) {
+        for (const fn of winListeners.get(ev.type) ?? []) fn(ev);
+        return true;
+      },
+      setInterval: () => 1,
+      clearInterval: () => {},
+      setTimeout,
+    };
+
+    const bridge = new MobileBridge();
+    const uninstall = bridge.install();
+
+    // 1. openExternalUrl allows https: ONLY
+    for (const bad of [
+      'javascript:alert(1)',
+      'file:///etc/passwd',
+      'intent://scan/#Intent;scheme=zxing;end',
+      'tel:+61400000000',
+      'http://checkout.stripe.com/pay',
+      'data:text/html,<script>alert(1)</script>',
+      'customscheme://evil',
+    ]) {
+      await bridge.openExternalUrl(bad);
+    }
+    assert.deepEqual(externalOpened, []);
+
+    await bridge.openExternalUrl('https://checkout.stripe.com/c/pay/cs_test');
+    assert.deepEqual(externalOpened, ['https://checkout.stripe.com/c/pay/cs_test']);
+
+    // 2. Unconfirmed cross-origin hnmo://join?url= MUST NOT navigate or persist pendingJoin
+    confirmAnswer = false;
+    globalThis.window.dispatchEvent(new globalThis.CustomEvent('hnmo-deep-link', {
+      detail: { url: 'hnmo://join?url=https://evil.example&season=classic' },
+    }));
+    assert.equal(confirmPrompts.length, 1);
+    assert.deepEqual(assignedUrls, []);
+    assert.equal(storage.has('hnmo.pendingJoin'), false);
+
+    // 3. Insecure http:// hnmo://join?url= is rejected in native mode
+    globalThis.window.dispatchEvent(new globalThis.CustomEvent('hnmo-deep-link', {
+      detail: { url: 'hnmo://join?url=http://192.168.1.50:8080&season=classic' },
+    }));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.deepEqual(assignedUrls, []);
+
+    // 4. Same-origin (or confirmed) hnmo://join with season=classic and NO ticket keeps #season=classic
+    globalThis.window.dispatchEvent(new globalThis.CustomEvent('hnmo-deep-link', {
+      detail: { url: 'hnmo://join?url=https://play.hnmo.au&season=classic' },
+    }));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.deepEqual(assignedUrls, ['https://play.hnmo.au/index.html#season=classic']);
+
+    uninstall();
+  } finally {
+    globalThis.window = prevWindow;
+    globalThis.document = prevDocument;
+    if (prevNavDesc) Object.defineProperty(globalThis, 'navigator', prevNavDesc);
+    globalThis.getComputedStyle = prevGetComputedStyle;
+    globalThis.CustomEvent = prevCustomEvent;
+    globalThis.Event = prevEvent;
+  }
+});
+
+test('main.ts readTicketFromHash and initLogin preselect Classic on #season=classic and ?season=classic without ticket', async () => {
+  const mainSrc = fs.readFileSync(path.join(webRoot, 'src/main.ts'), 'utf8');
+  assert.match(mainSrc, /readTicketFromHash[\s\S]{0,600}season/);
+  assert.match(mainSrc, /initLogin[\s\S]{0,2500}preferredSeason/);
+  assert.match(mainSrc, /dataset\.preferredSeason/);
+
+  const { parseLaunchSeason, readLaunchParamsFromUrl, appendSeasonToUrl } = await import('../public/js/launchSeason.js');
+  assert.equal(parseLaunchSeason('CLASSIC'), 'classic');
+  assert.equal(parseLaunchSeason('evil'), undefined);
+  assert.deepEqual(readLaunchParamsFromUrl('#season=classic', ''), {
+    account: '',
+    ticket: '',
+    go: undefined,
+    season: 'classic',
+    resume: false,
+  });
+  assert.deepEqual(readLaunchParamsFromUrl('', '?season=classic'), {
+    account: '',
+    ticket: '',
+    go: undefined,
+    season: 'classic',
+    resume: false,
+  });
+  assert.equal(appendSeasonToUrl('/account.html?play=1', 'classic'), '/account.html?play=1&season=classic');
 });

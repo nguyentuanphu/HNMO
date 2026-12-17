@@ -1,5 +1,5 @@
 import { deviceId } from './deviceId.js';
-
+import { appendSeasonToUrl, readLaunchParamsFromUrl } from './launchSeason.js';
 import { isWebsiteSessionRequest, websiteSessionBody } from './websiteSessionRequest.js';
 
 const originalFetch = window.fetch.bind(window);
@@ -70,10 +70,14 @@ export async function requestLoginTicket(signal?: AbortSignal): Promise<{ ticket
 }
 
 export async function enterGame(): Promise<void> {
-  if (!await hasWebsiteSession()) { location.href = '/account.html?play=1'; return; }
+  const season = readLaunchParamsFromUrl(location.hash ?? '', location.search ?? '').season;
+  const loginUrl = appendSeasonToUrl('/account.html?play=1', season);
+  if (!await hasWebsiteSession()) { location.href = loginUrl; return; }
   const entry = await requestLoginTicket();
-  if (entry === 'signed-out') { location.href = '/account.html?play=1'; return; }
-  const hash = new URLSearchParams({ ticket: entry.ticket, account: entry.loginName }).toString();
+  if (entry === 'signed-out') { location.href = loginUrl; return; }
+  const hashParams = new URLSearchParams({ ticket: entry.ticket, account: entry.loginName });
+  if (season) hashParams.set('season', season);
+  const hash = hashParams.toString();
   if (location.pathname === '/index.html' || location.pathname === '/') {
     location.hash = hash;
     location.reload();
