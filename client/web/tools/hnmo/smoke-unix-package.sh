@@ -8,6 +8,9 @@ set -euo pipefail
 folder_mode=
 deb_file=
 artifacts=
+installed_root="${HNMO_INSTALLED_ROOT:-}"
+did_install_deb=0
+deb_zip_sha256=
 while [ $# -gt 0 ]; do
   case "$1" in
     --folder)
@@ -134,7 +137,7 @@ snapshot() {
 }
 
 cleanup() {
-  local result=$? log stop_result=0 unset_result=0
+  local result=$? log stop_result=0 unset_result=0 remove_result=0
   if [ "$result" != 0 ]; then
     printf '[smoke] pre-cleanup stage=%s rc=%s\n' "$stage" "$result" >&2
     snapshot
@@ -149,12 +152,28 @@ cleanup() {
     "$folder/stop-hnmo.sh" || stop_result=$?
     printf '[smoke] cleanup stop rc=%s\n' "$stop_result"
   fi
+  if [ "${did_install_deb:-0}" = 1 ]; then
+    run_as_root env DEBIAN_FRONTEND=noninteractive apt-get remove -y -q hnmo >/dev/null 2>&1 || {
+      remove_result=$?
+      printf '[smoke] cleanup apt-get remove rc=%s\n' "$remove_result" >&2
+    }
+  fi
   if [ "$os" = Darwin ] && [ -n "${HNMO_DEVELOPER_HUB+set}" ]; then
     launchctl unsetenv HNMO_DEVELOPER_HUB || unset_result=$?
     printf '[smoke] cleanup launchctl unsetenv rc=%s\n' "$unset_result"
   fi
   if [ "$result" = 0 ]; then result=$stop_result; fi
   exit "$result"
+}
+
+run_as_root() {
+  if [ "$(id -u)" -eq 0 ]; then
+    "$@"
+  elif command -v sudo >/dev/null 2>&1 && sudo -n true >/dev/null 2>&1; then
+    sudo -n "$@"
+  else
+    return 1
+  fi
 }
 
 find_python() {
@@ -170,20 +189,20 @@ find_python() {
 
 resolve_linux_deb() {
   if [ -n "$deb_file" ]; then
-    test -f "$deb_file"
-    return
-  fi
-  if [ -f "$artifacts/$expected_deb_name" ]; then
+    test -f "$deb_file" || return 1
+  elif [ -f "$artifacts/$expected_deb_name" ]; then
     deb_file="$artifacts/$expected_deb_name"
-    return
-  fi
-  # Never fall back to HNMO-linux.deb on arm64: packaging makes it an alias of the x64 package.
-  if [ "$expected_deb_arch" = amd64 ] && [ -f "$artifacts/HNMO-linux.deb" ]; then
+  elif [ "$expected_deb_arch" = amd64 ] && [ -f "$artifacts/HNMO-linux.deb" ]; then
+    # Never fall back to HNMO-linux.deb on arm64: packaging makes it an alias of the x64 package.
     deb_file="$artifacts/HNMO-linux.deb"
-    return
+  else
+    printf '[smoke] expected %s in %s (never falling back on %s)\n' "$expected_deb_name" "$artifacts" "$expected_deb_arch" >&2
+    return 1
   fi
-  printf '[smoke] expected %s in %s (never falling back on %s)\n' "$expected_deb_name" "$artifacts" "$expected_deb_arch" >&2
-  return 1
+  case "$deb_file" in
+    /*|./*|../*|[A-Za-z]:[\\/]*) ;;
+    *) deb_file="./$deb_file" ;;
+  esac
 }
 
 verify_deb_architecture() {
@@ -195,17 +214,23 @@ verify_deb_architecture() {
 }
 
 verify_linux_payload_arch() {
-  local mode=$1 target_path=$2 py
+  local mode=$1 target_path=$2 source_label=${3:-$2} py
   py="$(find_python)" || return $?
-  "$py" - "$mode" "$target_path" "$rid" "$expected_elf_machine" <<'PY'
+  "$py" - "$mode" "$target_path" "$rid" "$expected_elf_machine" "$source_label" <<'PY'
+from __future__ import annotations
+
+import hashlib
+import io
 import json
 import os
 import struct
 import sys
+import tarfile
 import zipfile
 from pathlib import Path
+from typing import Optional, Union
 
-mode, target_path, expected_rid, expected_machine_str = sys.argv[1:5]
+mode, target_path, expected_rid, expected_machine_str, source_label = sys.argv[1:6]
 expected_machine = int(expected_machine_str)
 expected_arch = "arm64" if expected_rid == "linux-arm64" else "x64"
 other_rid = "linux-x64" if expected_rid == "linux-arm64" else "linux-arm64"
@@ -213,7 +238,7 @@ other_rid = "linux-x64" if expected_rid == "linux-arm64" else "linux-arm64"
 
 def check_elf_bytes(label: str, header: bytes) -> None:
     if not header.startswith(b"\x7fELF"):
-        return
+        raise SystemExit(f"Expected ELF binary in {label}, got non-ELF header")
     if len(header) < 20 or header[5] not in (1, 2):
         raise SystemExit(f"Invalid ELF header in {label}")
     endian = "<" if header[5] == 1 else ">"
@@ -224,7 +249,7 @@ def check_elf_bytes(label: str, header: bytes) -> None:
         )
 
 
-def check_metadata(label: str, raw: bytes) -> str | None:
+def check_metadata(label: str, raw: bytes) -> Optional[str]:
     data = json.loads(raw.decode("utf-8"))
     meta = data.get("buildMetadata") or {}
     pkg_target = meta.get("packageTarget")
@@ -237,10 +262,8 @@ def check_metadata(label: str, raw: bytes) -> str | None:
     return pkg_target
 
 
-if mode == "zip":
-    if not os.path.isfile(target_path):
-        raise SystemExit(f"Missing packaged HNMO.zip: {target_path}")
-    with zipfile.ZipFile(target_path, "r") as zf:
+def verify_zip_stream(zip_source: Union[io.IOBase, str], label_prefix: str) -> None:
+    with zipfile.ZipFile(zip_source, "r") as zf:
         names = set(zf.namelist())
         pkg_target = None
         for candidate in ("HNMO/version.json", "version.json"):
@@ -248,19 +271,52 @@ if mode == "zip":
                 pkg_target = check_metadata(candidate, zf.read(candidate))
                 break
         if pkg_target != "portable":
-            forbidden = (f"HNMO/postgres/{other_rid}/", f"HNMO/runtime/{other_rid}/", f"postgres/{other_rid}/", f"runtime/{other_rid}/")
+            forbidden = (
+                f"HNMO/postgres/{other_rid}/",
+                f"HNMO/runtime/{other_rid}/",
+                f"postgres/{other_rid}/",
+                f"runtime/{other_rid}/",
+            )
             for name in names:
                 if any(name.startswith(prefix) for prefix in forbidden):
-                    raise SystemExit(f"Cross-architecture entry in HNMO.zip: {name} (expected {expected_rid})")
-        elf_candidates = (
-            "HNMO/web/HNMO",
-            "HNMO/server/HNMO.Startup",
-            f"HNMO/postgres/{expected_rid}/bin/postgres",
-        )
-        for name in elf_candidates:
-            if name in names:
-                with zf.open(name) as fh:
-                    check_elf_bytes(name, fh.read(20))
+                    raise SystemExit(f"Cross-architecture entry in {label_prefix}: {name} (expected {expected_rid})")
+            required_elfs = (
+                "HNMO/web/HNMO",
+                "HNMO/server/HNMO.Startup",
+                f"HNMO/postgres/{expected_rid}/bin/postgres",
+            )
+        else:
+            required_elfs = (f"HNMO/postgres/{expected_rid}/bin/postgres",)
+        for name in required_elfs:
+            if name not in names:
+                raise SystemExit(f"Missing required ELF binary in {label_prefix}: {name}")
+            with zf.open(name) as fh:
+                check_elf_bytes(name, fh.read(20))
+        if pkg_target == "portable":
+            dotnet_rel = f"HNMO/runtime/{expected_rid}/dotnet"
+            if dotnet_rel in names:
+                with zf.open(dotnet_rel) as fh:
+                    check_elf_bytes(dotnet_rel, fh.read(20))
+
+
+if mode == "tar":
+    zip_bytes = None
+    with tarfile.open(target_path, "r:") as tf:
+        for member in tf.getmembers():
+            norm = member.name.lstrip("./")
+            if norm == "usr/lib/hnmo/HNMO.zip" and member.isfile():
+                extracted = tf.extractfile(member)
+                if extracted is not None:
+                    zip_bytes = extracted.read()
+                break
+    if zip_bytes is None:
+        raise SystemExit(f"Missing usr/lib/hnmo/HNMO.zip inside {source_label}")
+    verify_zip_stream(io.BytesIO(zip_bytes), f"{source_label}!usr/lib/hnmo/HNMO.zip")
+    print(hashlib.sha256(zip_bytes).hexdigest())
+elif mode == "zip":
+    if not os.path.isfile(target_path):
+        raise SystemExit(f"Missing packaged HNMO.zip: {target_path}")
+    verify_zip_stream(target_path, target_path)
 elif mode == "folder":
     root = Path(target_path)
     pkg_target = None
@@ -272,14 +328,89 @@ elif mode == "folder":
             bad_dir = root / sub / other_rid
             if bad_dir.exists():
                 raise SystemExit(f"Cross-architecture directory {bad_dir} found in {expected_rid} package")
-    for rel in (Path("web/HNMO"), Path("server/HNMO.Startup"), Path("postgres") / expected_rid / "bin" / "postgres"):
+        required_rels = (
+            Path("web/HNMO"),
+            Path("server/HNMO.Startup"),
+            Path("postgres") / expected_rid / "bin" / "postgres",
+        )
+    else:
+        required_rels = (Path("postgres") / expected_rid / "bin" / "postgres",)
+    for rel in required_rels:
         candidate = root / rel
-        if candidate.is_file():
-            with candidate.open("rb") as fh:
-                check_elf_bytes(str(candidate), fh.read(20))
+        if not candidate.is_file():
+            raise SystemExit(f"Missing required ELF binary: {candidate}")
+        with candidate.open("rb") as fh:
+            check_elf_bytes(str(candidate), fh.read(20))
+    if pkg_target == "portable":
+        dotnet_bin = root / "runtime" / expected_rid / "dotnet"
+        if dotnet_bin.is_file():
+            with dotnet_bin.open("rb") as fh:
+                check_elf_bytes(str(dotnet_bin), fh.read(20))
 else:
     raise SystemExit(f"Unsupported payload check mode: {mode}")
 PY
+}
+
+verify_linux_deb_payload() {
+  local deb=$1 fsys_tar rc=0
+  fsys_tar="$scratch/deb-fsys.tar"
+  dpkg-deb --fsys-tarfile "$deb" > "$fsys_tar" || return $?
+  deb_zip_sha256="$(verify_linux_payload_arch tar "$fsys_tar" "$deb")" || rc=$?
+  rm -f "$fsys_tar"
+  [ "$rc" -eq 0 ] || return "$rc"
+  printf '[smoke] deb=%s hnmopkg_zip_sha256=%s\n' "$deb" "$deb_zip_sha256"
+}
+
+installed_deb_matches() {
+  local expected_arch=$1 expected_zip_sha256=$2
+  local status_line expected_status installed_zip actual_zip_sha256 py
+  status_line="$(dpkg-query -W -f='${Status}\t${Architecture}\n' hnmo 2>/dev/null)" || return 1
+  expected_status="$(printf 'install ok installed\t%s' "$expected_arch")"
+  if [ "$status_line" != "$expected_status" ]; then
+    return 1
+  fi
+  test -x "$installed_root/usr/bin/hnmo" || return 1
+  test -f "$installed_root/usr/share/applications/hnmo.desktop" || return 1
+  installed_zip="$installed_root/usr/lib/hnmo/HNMO.zip"
+  test -f "$installed_zip" || return 1
+  py="$(find_python)" || return $?
+  actual_zip_sha256="$("$py" -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$installed_zip")" || return 1
+  test "$actual_zip_sha256" = "$expected_zip_sha256"
+}
+
+ensure_linux_deb_installed() {
+  local deb=$1 expected_arch=$2 expected_zip_sha256=$3
+  if installed_deb_matches "$expected_arch" "$expected_zip_sha256"; then
+    printf '[smoke] hnmo already installed via apt/dpkg matching %s (%s)\n' "$deb" "$expected_arch"
+    return 0
+  fi
+  if ! run_as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y -q --reinstall --allow-downgrades "$deb"; then
+    printf '[smoke] failed to install %s via apt-get (run as root, configure passwordless sudo, or pre-install via apt-get install -y %s)\n' "$deb" "$deb" >&2
+    return 1
+  fi
+  did_install_deb=1
+  installed_deb_matches "$expected_arch" "$expected_zip_sha256"
+}
+
+launch_installed_linux_desktop() {
+  local desktop="$installed_root/usr/share/applications/hnmo.desktop"
+  local installed_bin="$installed_root/usr/bin/hnmo"
+  local bin_dir="$installed_root/usr/bin"
+  local resolved_bin
+  test -x "$installed_bin"
+  if command -v cygpath >/dev/null 2>&1; then
+    bin_dir="$(cygpath -u "$bin_dir")"
+  fi
+  if [ -n "$installed_root" ]; then
+    PATH="$bin_dir:$PATH"
+  else
+    PATH="/usr/bin:$PATH"
+  fi
+  resolved_bin="$(command -v hnmo || true)"
+  printf '[smoke] launching installed desktop=%s hnmo=%s\n' "$desktop" "${resolved_bin:-<missing>}"
+  test -n "$resolved_bin"
+  test "$resolved_bin" -ef "$installed_bin"
+  gio launch "$desktop"
 }
 
 # An unpacked per-OS package (I7) is started in place: its folder is the HNMO folder.
@@ -308,10 +439,11 @@ elif [ "$os" = Darwin ]; then
 else
   check resolve-linux-package resolve_linux_deb
   check verify-linux-package-arch verify_deb_architecture "$deb_file" "$expected_deb_arch"
-  check extract-linux-package dpkg-deb -x "$deb_file" "$scratch/package"
-  check verify-linux-package-contents verify_linux_payload_arch zip "$scratch/package/usr/lib/hnmo/HNMO.zip"
-  check validate-desktop-file desktop-file-validate "$scratch/package/usr/share/applications/hnmo.desktop"
-  PATH="$scratch/package/usr/bin:$PATH" check launch-desktop-file gio launch "$scratch/package/usr/share/applications/hnmo.desktop"
+  check verify-linux-package-contents verify_linux_deb_payload "$deb_file"
+  check ensure-linux-package-installed ensure_linux_deb_installed "$deb_file" "$expected_deb_arch" "$deb_zip_sha256"
+  check verify-installed-linux-package verify_linux_payload_arch zip "$installed_root/usr/lib/hnmo/HNMO.zip"
+  check validate-desktop-file desktop-file-validate "$installed_root/usr/share/applications/hnmo.desktop"
+  check launch-desktop-file launch_installed_linux_desktop
 fi
 
 # Keep the existing readiness contract, including an unfollowed Admin redirect.
