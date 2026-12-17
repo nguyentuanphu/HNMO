@@ -1248,9 +1248,9 @@ internal static class ControlEndpoints
                     req.FileName,
                     choice,
                     launcher is not null && options.Enabled
-                        ? async sqlStream =>
+                        ? async openSqlStream =>
                         {
-                            await launcher.RestoreDatabaseSqlAsync(sqlStream, CancellationToken.None).ConfigureAwait(false);
+                            await launcher.RestoreDatabaseSqlAsync(openSqlStream, CancellationToken.None).ConfigureAwait(false);
                             dbRestored = true;
                         }
                         : null).ConfigureAwait(false);

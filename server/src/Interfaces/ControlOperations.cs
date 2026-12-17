@@ -113,9 +113,10 @@ public static class ControlOperations
 
     /// <summary>
     /// Whether a file of the <c>save/</c> folder stays out of a backup (and is never written back by a restore): the
-    /// backups themselves, the logs, the database files (the backup holds a dump instead), the updater's downloads and
-    /// helper (<c>updates/</c>), the launcher's host secret, process ids, lock files (a restore over a held one stopped
-    /// half-way) and unfinished files. The admin panel's key ring (<see cref="DataProtectionKeyFolder.RelativePath"/>) is
+    /// backups themselves, the logs, the database files (the backup holds a dump instead), pre-restore crash snapshots
+    /// (<c>restore-snapshots/</c>), the updater's downloads and helper (<c>updates/</c>), the per-host client-update cache
+    /// and unencrypted signing key (<c>client-update/</c>), the launcher's host secret, process ids, lock files (a restore
+    /// over a held one stopped half-way) and unfinished files. The admin panel's key ring (<see cref="DataProtectionKeyFolder.RelativePath"/>) is
     /// backed up on purpose: without it a restore onto another folder couldn't read the values it protects. So a backup
     /// holds secrets and has to be kept private.
     /// </summary>
@@ -128,6 +129,8 @@ public static class ControlOperations
             || rel.StartsWith("logs/", StringComparison.OrdinalIgnoreCase)
             || rel.StartsWith("database/", StringComparison.OrdinalIgnoreCase)
             || rel.StartsWith("updates/", StringComparison.OrdinalIgnoreCase)
+            || rel.StartsWith("client-update/", StringComparison.OrdinalIgnoreCase)
+            || rel.StartsWith("restore-snapshots/", StringComparison.OrdinalIgnoreCase)
             || rel.Equals(HostSetupTokenFileName, StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".pid", StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".lock", StringComparison.OrdinalIgnoreCase)
@@ -197,26 +200,30 @@ public static class ControlOperations
     }
 
     /// <summary>
-    /// Restores <c>save/</c> files from a backup archive and streams <c>database.sql</c> directly from the
-    /// archive without writing any plaintext SQL file to disk.
+    /// Restores <c>save/</c> files from a backup archive and passes a multi-pass stream opener for <c>database.sql</c>
+    /// directly from the archive without writing any plaintext SQL file to disk or buffering the dump in memory.
     /// </summary>
+    /// <param name="saveDirectory">The <c>save/</c> directory.</param>
+    /// <param name="backupFileName">The backup archive file name inside <c>save/backups</c>.</param>
+    /// <param name="installId">The host's choice for a backup from another folder; ignored for one of this folder.</param>
+    /// <param name="onOpenDatabaseSql">Optional async handler given a factory to open sequential read streams for <c>database.sql</c>.</param>
+    /// <returns><c>true</c> if <c>database.sql</c> was present and processed.</returns>
     public static async Task<bool> RestoreBackupFilesAndStreamSqlAsync(
         string saveDirectory,
         string backupFileName,
         InstallIdChoice installId = InstallIdChoice.NotGiven,
-        Func<Stream, Task>? onDatabaseSql = null)
+        Func<Func<Stream>, Task>? onOpenDatabaseSql = null)
     {
         var fullSaveDir = Path.GetFullPath(saveDirectory);
         var zipPath = BackupPath(fullSaveDir, backupFileName);
         using var zip = ZipFile.OpenRead(zipPath);
         var dbEntry = RestoreBackupFilesCore(fullSaveDir, backupFileName, installId, zip);
-        if (dbEntry is null || onDatabaseSql is null)
+        if (dbEntry is null || onOpenDatabaseSql is null)
         {
             return false;
         }
 
-        await using var sqlStream = dbEntry.Open();
-        await onDatabaseSql(sqlStream).ConfigureAwait(false);
+        await onOpenDatabaseSql(dbEntry.Open).ConfigureAwait(false);
         return true;
     }
 

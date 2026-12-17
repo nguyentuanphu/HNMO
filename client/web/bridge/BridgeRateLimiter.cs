@@ -20,6 +20,7 @@ internal static class BridgeRateLimiter
     public const int AuthSharedNatIpLimitPerMinute = 120;
     public const int AuthPerAccountLimitPerMinute = 12;
     public const int AuthAnonymousIpLimitPerMinute = 60;
+    public const int LoopbackLimitPerMinute = 3000;
 
     private static readonly PartitionedRateLimiter<string> SharedNatAuthIpLimiter =
         PartitionedRateLimiter.Create<string, string>(ipKey =>
@@ -38,9 +39,9 @@ internal static class BridgeRateLimiter
     {
         limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
-        limiter.AddPolicy("per-visitor", context => PartitionByTokenBucket(context, PerVisitorLimitPerMinute));
-        limiter.AddPolicy("relay-upgrade", context => PartitionByTokenBucket(context, RelayUpgradeLimitPerMinute));
-        limiter.AddPolicy("website-read", context => PartitionByTokenBucket(context, WebsiteReadLimitPerMinute));
+        limiter.AddPolicy("per-visitor", context => PartitionByTokenBucket(context, "per-visitor", PerVisitorLimitPerMinute));
+        limiter.AddPolicy("relay-upgrade", context => PartitionByTokenBucket(context, "relay-upgrade", RelayUpgradeLimitPerMinute));
+        limiter.AddPolicy("website-read", context => PartitionByTokenBucket(context, "website-read", WebsiteReadLimitPerMinute));
         limiter.AddPolicy("auth-strict", AuthStrictPartition);
     }
 
@@ -49,11 +50,23 @@ internal static class BridgeRateLimiter
             ? address.ToString()
             : null;
 
-    private static RateLimitPartition<string> PartitionByTokenBucket(HttpContext context, int limitPerMinute)
+    private static RateLimitPartition<string> LoopbackSafetyPartition(string policyName) =>
+        RateLimitPartition.GetTokenBucketLimiter(
+            $"local:{policyName}",
+            _ => new TokenBucketRateLimiterOptions
+            {
+                TokenLimit = LoopbackLimitPerMinute,
+                TokensPerPeriod = Math.Max(1, LoopbackLimitPerMinute / 6),
+                ReplenishmentPeriod = TimeSpan.FromSeconds(10),
+                AutoReplenishment = true,
+                QueueLimit = 0,
+            });
+
+    private static RateLimitPartition<string> PartitionByTokenBucket(HttpContext context, string policyName, int limitPerMinute)
     {
         if (ExternalVisitorKey(context) is not { } visitorKey)
         {
-            return RateLimitPartition.GetNoLimiter("local");
+            return LoopbackSafetyPartition(policyName);
         }
 
         return RateLimitPartition.GetTokenBucketLimiter(
@@ -72,7 +85,7 @@ internal static class BridgeRateLimiter
     {
         if (ExternalVisitorKey(context) is not { } ipKey)
         {
-            return RateLimitPartition.GetNoLimiter("local");
+            return LoopbackSafetyPartition("auth-strict");
         }
 
         if (context.Items.TryGetValue(AccountGuessGuard.RateLimitLoginNameKey, out var rawLogin)

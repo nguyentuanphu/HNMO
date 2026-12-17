@@ -506,6 +506,7 @@ internal static class ClientUpdateService
         var pubPath = SigningPublicKeyPath(saveDir);
         if (File.Exists(privPath))
         {
+            OwnerOnlyPermissions.RestrictFile(privPath);
             privateKeyPem = File.ReadAllBytes(privPath);
             publicKeyPem = ExtractEd25519PublicKeyPem(privateKeyPem);
             if (!File.Exists(pubPath) || !File.ReadAllBytes(pubPath).AsSpan().SequenceEqual(publicKeyPem))
@@ -576,19 +577,26 @@ internal static class ClientUpdateService
     private static void WriteAtomically(string path, byte[] bytes, bool restrictOwnerOnly = false)
     {
         var tmp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
-        File.WriteAllBytes(tmp, bytes);
-        if (restrictOwnerOnly && !OperatingSystem.IsWindows())
+        if (restrictOwnerOnly)
         {
-            try
-            {
-                File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            }
-            catch
+            using (File.Create(tmp))
             {
             }
+
+            OwnerOnlyPermissions.RestrictFile(tmp);
+        }
+
+        File.WriteAllBytes(tmp, bytes);
+        if (restrictOwnerOnly)
+        {
+            OwnerOnlyPermissions.RestrictFile(tmp);
         }
 
         File.Move(tmp, path, overwrite: true);
+        if (restrictOwnerOnly)
+        {
+            OwnerOnlyPermissions.RestrictFile(path);
+        }
     }
 
     private static (byte[] PublicKeyPem, byte[] PrivateKeyPem) GenerateEd25519KeyPairPem()

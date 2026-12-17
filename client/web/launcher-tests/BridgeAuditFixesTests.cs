@@ -3,11 +3,15 @@
 // </copyright>
 
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using HNMO.Interfaces;
@@ -588,6 +592,348 @@ public sealed class BridgeAuditFixesTests
             using var resp = await http.SendAsync(req);
             Assert.That((int)resp.StatusCode, Is.Not.EqualTo(429), $"Relay request #{i} from shared NAT was throttled with 429");
         }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // B1 Re-review Fixes: client-update backup exclusion + ACL, disk crash snapshots + streaming dump, loopback limit.
+    // ---------------------------------------------------------------------------------------------------------------
+
+    [Test]
+    public void B1_ClientUpdateSigningKeyIsExcludedFromBackupsAndOwnerRestrictedOnDisk()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "hnmo-b1-key-" + Guid.NewGuid().ToString("N"));
+        var saveDir = Path.Combine(tempRoot, "save");
+        var filesDir = ClientUpdateService.FilesRoot(saveDir);
+        Directory.CreateDirectory(filesDir);
+        try
+        {
+            File.WriteAllText(Path.Combine(saveDir, "hnmo-state.json"), "{\"ok\":true}");
+            File.WriteAllBytes(Path.Combine(filesDir, "patch.bin"), "PATCH"u8.ToArray());
+
+            ClientUpdateService.Publish(saveDir, "1.0.1", null, false, "MyMU");
+
+            var privKeyPath = ClientUpdateService.SigningPrivateKeyPath(saveDir);
+            Assert.That(File.Exists(privKeyPath), Is.True);
+
+            Assert.That(ControlOperations.IsLeftOutOfBackup("client-update/signing-key.pem"), Is.True, "Private signing key must be excluded from backups");
+            Assert.That(ControlOperations.IsLeftOutOfBackup("client-update/blobs/deadbeef"), Is.True, "Client update blobs must be excluded from backups");
+
+            var backup = ControlOperations.CreateBackupZip(saveDir, utcNow: new DateTimeOffset(2026, 12, 17, 6, 0, 0, TimeSpan.Zero));
+            using (var zip = ZipFile.OpenRead(Path.Combine(saveDir, "backups", backup.FileName)))
+            {
+                var entryNames = zip.Entries.Select(e => e.FullName).ToList();
+                Assert.That(entryNames, Has.None.Contains("signing-key.pem"), "Backup zip must never contain unencrypted signing-key.pem");
+                Assert.That(entryNames, Has.None.StartsWith("save/client-update/"), "Backup zip must exclude client-update/");
+            }
+
+            if (OperatingSystem.IsWindows())
+            {
+                AssertOwnerOnlyWindowsAcl(privKeyPath);
+            }
+            else
+            {
+                Assert.That(File.GetUnixFileMode(privKeyPath), Is.EqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite));
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void AssertOwnerOnlyWindowsAcl(string privKeyPath)
+    {
+        var acl = new FileInfo(privKeyPath).GetAccessControl();
+        Assert.That(acl.AreAccessRulesProtected, Is.True, "Windows signing-key.pem ACL must disable inherited world/users rules");
+        var rules = acl.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
+            .Cast<FileSystemAccessRule>()
+            .ToList();
+        var worldSid = new SecurityIdentifier(WellKnownSidType.WorldSid, null);
+        var usersSid = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
+        var authUsersSid = new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null);
+        Assert.That(
+            rules.Any(r => r.IdentityReference.Equals(worldSid) || r.IdentityReference.Equals(usersSid) || r.IdentityReference.Equals(authUsersSid)),
+            Is.False,
+            "Windows signing-key.pem must not grant access to Everyone, Users, or Authenticated Users");
+        var currentUser = WindowsIdentity.GetCurrent().User;
+        Assert.That(currentUser, Is.Not.Null);
+        Assert.That(rules.Any(r => r.IdentityReference.Equals(currentUser) && r.AccessControlType == AccessControlType.Allow), Is.True);
+    }
+
+    [Test]
+    public async Task B1_RestoreWritesCrashSafeDiskSnapshotsBeforeDroppingAndCleansOnSuccessAsync()
+    {
+        var env = await CreateStubPostgresEnvAsync(failDb: null, psqlDelayMsOnRestore: 450);
+        try
+        {
+            var sqlFile = Path.Combine(env.TempWorkDir, "multi-snap.sql");
+            File.WriteAllText(
+                sqlFile,
+                "-- HNMO_DB_BEGIN hnmo\n-- RESTORED_HNMO\n-- HNMO_DB_END hnmo\n" +
+                "-- HNMO_DB_BEGIN hnmo_s9\n-- RESTORED_S9\n-- HNMO_DB_END hnmo_s9\n");
+
+            Assert.That(ControlOperations.IsLeftOutOfBackup("restore-snapshots/run1/hnmo.sql.gz"), Is.True, "Pre-restore snapshots must be excluded from backups");
+
+            var snapshotsRoot = Path.Combine(env.SaveDir, "restore-snapshots");
+            var restoreTask = env.Launcher.RestoreDatabaseSqlAsync(sqlFile, CancellationToken.None);
+
+            string[]? observedSnapshots = null;
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            while (!restoreTask.IsCompleted && DateTime.UtcNow < deadline)
+            {
+                if (Directory.Exists(snapshotsRoot))
+                {
+                    var found = Directory.GetFiles(snapshotsRoot, "*.sql.gz", SearchOption.AllDirectories);
+                    if (found.Length >= 2)
+                    {
+                        observedSnapshots = found;
+                        break;
+                    }
+                }
+
+                await Task.Delay(25);
+            }
+
+            Assert.That(observedSnapshots, Is.Not.Null, "Restore must persist pre-restore .sql.gz rollback snapshots on disk before dropping live DBs");
+            Assert.That(observedSnapshots!.Select(p => Path.GetFileName(p)!), Does.Contain("hnmo.sql.gz"));
+            Assert.That(observedSnapshots!.Select(p => Path.GetFileName(p)!), Does.Contain("hnmo_s9.sql.gz"));
+
+            // Verify the snapshot on disk actually holds the compressed pg_dump content before cleanup deletes it.
+            var hnmoSnap = observedSnapshots.Single(p => Path.GetFileName(p) == "hnmo.sql.gz");
+            await using (var fs = new FileStream(hnmoSnap, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            await using (var gz = new GZipStream(fs, CompressionMode.Decompress))
+            using (var sr = new StreamReader(gz))
+            {
+                var content = await sr.ReadToEndAsync();
+                Assert.That(content, Does.Contain("LIVE_BACKUP_SQL_hnmo"));
+            }
+
+            await restoreTask;
+
+            var remainingAfterSuccess = Directory.Exists(snapshotsRoot)
+                ? Directory.GetFiles(snapshotsRoot, "*.sql.gz", SearchOption.AllDirectories)
+                : [];
+            Assert.That(remainingAfterSuccess, Is.Empty, "Completed restore must delete its temporary rollback snapshots directory");
+        }
+        finally
+        {
+            env.Dispose();
+        }
+    }
+
+    [Test]
+    public async Task B1_RestoreKeepsDiskSnapshotsOnDiskWhenRollbackFailsOrProcessDiesAsync()
+    {
+        // First call (hnmo restore) fails AND second call (hnmo rollback) also fails -> snapshots must stay on disk for crash/manual recovery.
+        var env = await CreateStubPostgresEnvAsync(failDb: "hnmo", failAfterCalls: 2);
+        try
+        {
+            var sqlFile = Path.Combine(env.TempWorkDir, "fail-both.sql");
+            File.WriteAllText(sqlFile, "-- HNMO_DB_BEGIN hnmo\n-- BAD_DATA\n-- HNMO_DB_END hnmo\n");
+
+            Assert.ThrowsAsync<AggregateException>(() => env.Launcher.RestoreDatabaseSqlAsync(sqlFile, CancellationToken.None));
+
+            var snapshotsRoot = Path.Combine(env.SaveDir, "restore-snapshots");
+            var preserved = Directory.Exists(snapshotsRoot)
+                ? Directory.GetFiles(snapshotsRoot, "*.sql.gz", SearchOption.AllDirectories)
+                : [];
+            Assert.That(preserved, Is.Not.Empty, "Preserved .sql.gz snapshot must remain on disk if rollback fails or process aborts mid-restore");
+            Assert.That(preserved.Select(p => Path.GetFileName(p)!), Does.Contain("hnmo.sql.gz"));
+        }
+        finally
+        {
+            env.Dispose();
+        }
+    }
+
+    [Test]
+    public async Task B1_RestoreStreamsMultiSectionDumpWithoutBufferingWholeStreamInMemoryAsync()
+    {
+        var env = await CreateStubPostgresEnvAsync(failDb: null);
+        try
+        {
+            await using var dumpStream = new SyntheticMultiDbDumpStream(payloadMbPerSection: 12);
+
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            var allocBefore = GC.GetTotalAllocatedBytes(precise: true);
+
+            await env.Launcher.RestoreDatabaseSqlAsync(dumpStream, CancellationToken.None);
+
+            var allocated = GC.GetTotalAllocatedBytes(precise: true) - allocBefore;
+            Assert.That(allocated, Is.LessThan(20L * 1024 * 1024), $"Streaming a 24 MB multi-DB dump must not buffer the entire dump in memory (allocated {allocated / (1024.0 * 1024.0):F1} MB)");
+
+            var psqlLog = File.ReadAllText(env.PsqlLogPath);
+            Assert.That(psqlLog, Does.Contain("TAIL_MARKER_hnmo"));
+            Assert.That(psqlLog, Does.Contain("TAIL_MARKER_hnmo_s9"));
+        }
+        finally
+        {
+            env.Dispose();
+        }
+    }
+
+    [Test]
+    public async Task B1_LoopbackRequestsAreBoundedAboveSafetyThresholdAsync()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddRateLimiter(BridgeRateLimiter.Configure);
+        await using var app = builder.Build();
+        app.UseRateLimiter();
+        app.MapGet("/ping", () => Results.Ok("pong")).RequireRateLimiting("website-read");
+        await app.StartAsync();
+
+        try
+        {
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            using var client = new HttpClient { BaseAddress = new Uri(address) };
+
+            // Normal local traffic burst (e.g. 200 requests) must succeed without throttling.
+            for (var i = 0; i < 200; i++)
+            {
+                using var resp = await client.GetAsync("/ping");
+                Assert.That((int)resp.StatusCode, Is.EqualTo(200), $"Normal loopback request #{i + 1} should pass");
+            }
+
+            // Sustained local runaway loop above safety threshold (up to 3500 total requests) must hit 429 instead of unlimited GetNoLimiter.
+            var saw429 = false;
+            for (var i = 200; i < 3500; i++)
+            {
+                using var resp = await client.GetAsync("/ping");
+                if ((int)resp.StatusCode == 429)
+                {
+                    saw429 = true;
+                    break;
+                }
+            }
+
+            Assert.That(saw429, Is.True, "Loopback requests must still have a high safety ceiling instead of unlimited GetNoLimiter");
+        }
+        finally
+        {
+            await app.StopAsync();
+        }
+    }
+
+    private sealed class SyntheticMultiDbDumpStream : Stream
+    {
+        private readonly byte[] _data;
+        private long _position;
+
+        public SyntheticMultiDbDumpStream(int payloadMbPerSection)
+        {
+            // Assemble small deterministic header+tail chunks dynamically via chunked generator backed by a single reusable template block.
+            // To avoid storing payloadMbPerSection*2 inside this test stream's own field, keep only the boundary buffers & compute slices in Read().
+            var chunk = new byte[4096];
+            Array.Fill(chunk, (byte)'-');
+            chunk[0] = (byte)'-';
+            chunk[1] = (byte)'-';
+            chunk[2] = (byte)' ';
+            chunk[^1] = (byte)'\n';
+            this._data = chunk;
+            this._s1Begin = Encoding.UTF8.GetBytes("-- HNMO_DB_BEGIN hnmo\n");
+            this._s1End = Encoding.UTF8.GetBytes("-- TAIL_MARKER_hnmo\n-- HNMO_DB_END hnmo\n");
+            this._s2Begin = Encoding.UTF8.GetBytes("-- HNMO_DB_BEGIN hnmo_s9\n");
+            this._s2End = Encoding.UTF8.GetBytes("-- TAIL_MARKER_hnmo_s9\n-- HNMO_DB_END hnmo_s9\n");
+            this._bodyLength = (long)payloadMbPerSection * 1024 * 1024;
+            this._totalLength = this._s1Begin.Length + this._bodyLength + this._s1End.Length
+                + this._s2Begin.Length + this._bodyLength + this._s2End.Length;
+        }
+
+        private readonly byte[] _s1Begin;
+        private readonly byte[] _s1End;
+        private readonly byte[] _s2Begin;
+        private readonly byte[] _s2End;
+        private readonly long _bodyLength;
+        private readonly long _totalLength;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => true;
+        public override bool CanWrite => false;
+        public override long Length => this._totalLength;
+        public override long Position { get => this._position; set => this._position = value; }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (this._position >= this._totalLength || count <= 0)
+            {
+                return 0;
+            }
+
+            var totalCopied = 0;
+            while (totalCopied < count && this._position < this._totalLength)
+            {
+                var remaining = count - totalCopied;
+                var p = this._position;
+                var s1BodyStart = (long)this._s1Begin.Length;
+                var s1EndStart = s1BodyStart + this._bodyLength;
+                var s2BeginStart = s1EndStart + this._s1End.Length;
+                var s2BodyStart = s2BeginStart + this._s2Begin.Length;
+                var s2EndStart = s2BodyStart + this._bodyLength;
+
+                int copied;
+                if (p < s1BodyStart)
+                {
+                    copied = CopySlice(this._s1Begin, (int)p, buffer, offset + totalCopied, remaining);
+                }
+                else if (p < s1EndStart)
+                {
+                    var off = (int)((p - s1BodyStart) % this._data.Length);
+                    var maxBody = (int)Math.Min(s1EndStart - p, remaining);
+                    copied = CopySlice(this._data, off, buffer, offset + totalCopied, maxBody);
+                }
+                else if (p < s2BeginStart)
+                {
+                    copied = CopySlice(this._s1End, (int)(p - s1EndStart), buffer, offset + totalCopied, remaining);
+                }
+                else if (p < s2BodyStart)
+                {
+                    copied = CopySlice(this._s2Begin, (int)(p - s2BeginStart), buffer, offset + totalCopied, remaining);
+                }
+                else if (p < s2EndStart)
+                {
+                    var off = (int)((p - s2BodyStart) % this._data.Length);
+                    var maxBody = (int)Math.Min(s2EndStart - p, remaining);
+                    copied = CopySlice(this._data, off, buffer, offset + totalCopied, maxBody);
+                }
+                else
+                {
+                    copied = CopySlice(this._s2End, (int)(p - s2EndStart), buffer, offset + totalCopied, remaining);
+                }
+
+                this._position += copied;
+                totalCopied += copied;
+            }
+
+            return totalCopied;
+        }
+
+        private static int CopySlice(byte[] src, int srcOffset, byte[] dst, int dstOffset, int maxCount)
+        {
+            var n = Math.Min(src.Length - srcOffset, maxCount);
+            Buffer.BlockCopy(src, srcOffset, dst, dstOffset, n);
+            return n;
+        }
+
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin)
+        {
+            this._position = origin switch
+            {
+                SeekOrigin.Begin => offset,
+                SeekOrigin.Current => this._position + offset,
+                SeekOrigin.End => this._totalLength + offset,
+                _ => throw new ArgumentOutOfRangeException(nameof(origin)),
+            };
+            return this._position;
+        }
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     private sealed class BridgeProcess : IAsyncDisposable

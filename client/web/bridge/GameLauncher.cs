@@ -5,6 +5,7 @@
 // Only active when "Launcher:Enabled" is true, which the HNMO folder sets; in
 // development the server and database are started separately.
 
+using System.Buffers;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Net.Http;
@@ -13,6 +14,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using HNMO.Interfaces;
+using HNMO.Web;
 
 internal sealed class LauncherOptions
 {
@@ -505,23 +507,68 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         "classic",
     };
 
-    public async Task RestoreDatabaseSqlAsync(string sqlFilePath, CancellationToken cancellationToken)
+    public Task RestoreDatabaseSqlAsync(string sqlFilePath, CancellationToken cancellationToken)
     {
-        var sqlContent = await File.ReadAllTextAsync(sqlFilePath, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
-        await this.RestoreDatabaseSqlCoreAsync(sqlContent, cancellationToken).ConfigureAwait(false);
+        return this.RestoreDatabaseSqlAsync(
+            () => new FileStream(sqlFilePath, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 64 * 1024, useAsync: true),
+            cancellationToken);
     }
 
     public async Task RestoreDatabaseSqlAsync(Stream sqlStream, CancellationToken cancellationToken)
     {
-        using var reader = new StreamReader(sqlStream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
-        var sqlContent = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-        await this.RestoreDatabaseSqlCoreAsync(sqlContent, cancellationToken).ConfigureAwait(false);
+        if (sqlStream.CanSeek)
+        {
+            await this.RestoreDatabaseSqlAsync(
+                () =>
+                {
+                    sqlStream.Position = 0;
+                    return new LeaveOpenReadStream(sqlStream);
+                },
+                cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        // Fallback for non-seekable caller streams: compress into an auto-deleted private temporary file so plaintext SQL never hits disk and heap stays bounded.
+        var scratchDir = Path.Combine(this.Full(options.SavePath), "restore-snapshots");
+        Directory.CreateDirectory(scratchDir);
+        OwnerOnlyPermissions.RestrictDirectory(scratchDir);
+        var stagingPath = Path.Combine(scratchDir, $"stream-{Guid.NewGuid():N}.sql.gz");
+        using (File.Create(stagingPath))
+        {
+        }
+
+        OwnerOnlyPermissions.RestrictFile(stagingPath);
+        await using var staging = new FileStream(
+            stagingPath,
+            FileMode.Create,
+            FileAccess.ReadWrite,
+            FileShare.None,
+            bufferSize: 64 * 1024,
+            FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+        await using (var gzip = new GZipStream(staging, CompressionLevel.Fastest, leaveOpen: true))
+        {
+            await sqlStream.CopyToAsync(gzip, 64 * 1024, cancellationToken).ConfigureAwait(false);
+        }
+
+        await this.RestoreDatabaseSqlAsync(
+            () =>
+            {
+                staging.Position = 0;
+                return new GZipStream(staging, CompressionMode.Decompress, leaveOpen: true);
+            },
+            cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task RestoreDatabaseSqlCoreAsync(string sqlContent, CancellationToken cancellationToken)
+    public async Task RestoreDatabaseSqlAsync(Func<Stream> openSqlStream, CancellationToken cancellationToken)
     {
-        var sections = SplitDatabaseDumpSections(sqlContent);
-        var targets = sections ?? [(MainDatabaseName, sqlContent)];
+        IReadOnlyList<string>? sectionDatabases;
+        await using (var scanStream = openSqlStream())
+        {
+            sectionDatabases = await InspectDumpSectionsAsync(scanStream, cancellationToken).ConfigureAwait(false);
+        }
+
+        var targets = sectionDatabases ?? [MainDatabaseName];
+        var isMultiSection = sectionDatabases is not null;
 
         await DatabaseRestoreLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -532,39 +579,82 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
             var existingDbs = await DiscoverExistingAllowlistedDatabasesAsync(psql, options.DatabasePort, options.DatabasePassword, cancellationToken).ConfigureAwait(false);
             var existingSet = new HashSet<string>(existingDbs, StringComparer.Ordinal);
-            var liveBackups = new Dictionary<string, byte[]>(StringComparer.Ordinal);
 
-            // Snapshot every existing target database in memory (gzipped) before dropping anything.
-            foreach (var (db, _) in targets)
-            {
-                if (!IsSafeDatabaseIdentifier(db))
-                {
-                    throw new InvalidDataException($"Database '{db}' is not in the restore allowlist.");
-                }
+            var snapshotsRoot = Path.Combine(this.Full(options.SavePath), "restore-snapshots");
+            Directory.CreateDirectory(snapshotsRoot);
+            OwnerOnlyPermissions.RestrictDirectory(snapshotsRoot);
 
-                if (existingSet.Contains(db) && !liveBackups.ContainsKey(db))
-                {
-                    liveBackups[db] = await RunPgDumpCompressedToMemoryAsync(pgDump, options.DatabasePort, options.DatabasePassword, db, cancellationToken).ConfigureAwait(false);
-                }
-            }
+            var runId = $"{DateTimeOffset.UtcNow:yyyyMMddTHHmmssfffZ}-{Guid.NewGuid():N}"[..24];
+            var runDir = Path.Combine(snapshotsRoot, runId);
+            var createdRunDir = false;
+            var snapshotPaths = new Dictionary<string, string>(StringComparer.Ordinal);
 
             var mutatedExisting = new List<string>();
             var createdNew = new List<string>();
+            var restoreSucceeded = false;
+            var rollbackSucceeded = false;
             try
             {
-                foreach (var (db, sql) in targets)
+                var toSnapshot = targets.Where(existingSet.Contains).Distinct(StringComparer.Ordinal).ToList();
+                if (toSnapshot.Count > 0)
                 {
-                    if (existingSet.Contains(db))
+                    Directory.CreateDirectory(runDir);
+                    OwnerOnlyPermissions.RestrictDirectory(runDir);
+                    createdRunDir = true;
+
+                    foreach (var db in toSnapshot)
                     {
-                        mutatedExisting.Add(db);
+                        var snapPath = Path.Combine(runDir, $"{db}.sql.gz");
+                        await RunPgDumpCompressedToFileAsync(pgDump, options.DatabasePort, options.DatabasePassword, db, snapPath, cancellationToken).ConfigureAwait(false);
+                        snapshotPaths[db] = snapPath;
+                    }
+
+                    var manifestPath = Path.Combine(runDir, "snapshot-manifest.json");
+                    var manifestBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { runId, createdUtc = DateTimeOffset.UtcNow, databases = toSnapshot }));
+                    using (File.Create(manifestPath))
+                    {
+                    }
+
+                    OwnerOnlyPermissions.RestrictFile(manifestPath);
+                    await File.WriteAllBytesAsync(manifestPath, manifestBytes, cancellationToken).ConfigureAwait(false);
+                }
+
+                await using (var restoreStream = openSqlStream())
+                {
+                    if (!isMultiSection)
+                    {
+                        if (existingSet.Contains(MainDatabaseName))
+                        {
+                            mutatedExisting.Add(MainDatabaseName);
+                        }
+                        else
+                        {
+                            createdNew.Add(MainDatabaseName);
+                        }
+
+                        await RestoreSingleDatabaseFromPipeAsync(
+                            psql,
+                            options.DatabasePort,
+                            options.DatabasePassword,
+                            MainDatabaseName,
+                            (stdin, ct) => CopyStreamStrippingBomAsync(restoreStream, stdin, ct),
+                            cancellationToken).ConfigureAwait(false);
                     }
                     else
                     {
-                        createdNew.Add(db);
+                        await StreamMultiSectionRestoreAsync(
+                            restoreStream,
+                            psql,
+                            options.DatabasePort,
+                            options.DatabasePassword,
+                            existingSet,
+                            mutatedExisting,
+                            createdNew,
+                            cancellationToken).ConfigureAwait(false);
                     }
-
-                    await RestoreSingleDatabaseFromUtf8Async(psql, options.DatabasePort, options.DatabasePassword, db, sql, cancellationToken).ConfigureAwait(false);
                 }
+
+                restoreSucceeded = true;
             }
             catch (Exception restoreEx)
             {
@@ -584,14 +674,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 for (var i = mutatedExisting.Count - 1; i >= 0; i--)
                 {
                     var db = mutatedExisting[i];
-                    if (!liveBackups.TryGetValue(db, out var compressedSql))
+                    if (!snapshotPaths.TryGetValue(db, out var snapPath) || !File.Exists(snapPath))
                     {
                         continue;
                     }
 
                     try
                     {
-                        await RestoreSingleDatabaseFromCompressedSnapshotAsync(psql, options.DatabasePort, options.DatabasePassword, db, compressedSql, CancellationToken.None).ConfigureAwait(false);
+                        await RestoreSingleDatabaseFromCompressedFileAsync(psql, options.DatabasePort, options.DatabasePassword, db, snapPath, CancellationToken.None).ConfigureAwait(false);
                     }
                     catch (Exception ex)
                     {
@@ -601,10 +691,24 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
                 if (rollbackErrors.Count > 0)
                 {
-                    throw new AggregateException("Database restore failed and live-database rollback encountered errors.", [restoreEx, .. rollbackErrors]);
+                    throw new AggregateException("Database restore failed and live-database rollback encountered errors; recovery snapshots preserved on disk.", [restoreEx, .. rollbackErrors]);
                 }
 
+                rollbackSucceeded = true;
                 throw;
+            }
+            finally
+            {
+                if (createdRunDir && (restoreSucceeded || rollbackSucceeded))
+                {
+                    try
+                    {
+                        Directory.Delete(runDir, recursive: true);
+                    }
+                    catch
+                    {
+                    }
+                }
             }
         }
         finally
@@ -656,40 +760,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         using var reader = new StringReader(sqlContent);
         while (reader.ReadLine() is { } line)
         {
-            if (line.StartsWith("-- HNMO_DB_BEGIN ", StringComparison.Ordinal))
+            if (TryHandleDumpMarkerLine(line, seenDatabases, ref currentDb, out var closedDb))
             {
-                if (currentDb is not null)
+                if (closedDb is not null)
                 {
-                    throw new InvalidDataException($"Nested database dump header while inside '{currentDb}'.");
+                    sections.Add((closedDb, currentSql.ToString()));
+                    currentSql.Clear();
                 }
 
-                var db = line["-- HNMO_DB_BEGIN ".Length..].Trim();
-                if (!IsSafeDatabaseIdentifier(db))
-                {
-                    throw new InvalidDataException($"Database identifier '{db}' is not in the HNMO allowlist.");
-                }
-
-                if (!seenDatabases.Add(db))
-                {
-                    throw new InvalidDataException($"Duplicate database dump section for '{db}'.");
-                }
-
-                currentDb = db;
-                currentSql.Clear();
-                continue;
-            }
-
-            if (line.StartsWith("-- HNMO_DB_END ", StringComparison.Ordinal))
-            {
-                var db = line["-- HNMO_DB_END ".Length..].Trim();
-                if (currentDb is null || !IsSafeDatabaseIdentifier(db) || !string.Equals(currentDb, db, StringComparison.Ordinal))
-                {
-                    throw new InvalidDataException($"Mismatched database dump footer '{db}' (expected '{currentDb ?? "<none>"}').");
-                }
-
-                sections.Add((currentDb, currentSql.ToString()));
-                currentDb = null;
-                currentSql.Clear();
                 continue;
             }
 
@@ -707,27 +785,396 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return sections.Count > 0 ? sections : null;
     }
 
+    private static bool TryHandleDumpMarkerLine(string line, HashSet<string> seenDatabases, ref string? currentDb, out string? closedDb)
+    {
+        closedDb = null;
+        if (line.StartsWith("-- HNMO_DB_BEGIN ", StringComparison.Ordinal))
+        {
+            if (currentDb is not null)
+            {
+                throw new InvalidDataException($"Nested database dump header while inside '{currentDb}'.");
+            }
+
+            var db = line["-- HNMO_DB_BEGIN ".Length..].Trim();
+            if (!IsSafeDatabaseIdentifier(db))
+            {
+                throw new InvalidDataException($"Database identifier '{db}' is not in the HNMO allowlist.");
+            }
+
+            if (!seenDatabases.Add(db))
+            {
+                throw new InvalidDataException($"Duplicate database dump section for '{db}'.");
+            }
+
+            currentDb = db;
+            return true;
+        }
+
+        if (line.StartsWith("-- HNMO_DB_END ", StringComparison.Ordinal))
+        {
+            var db = line["-- HNMO_DB_END ".Length..].Trim();
+            if (currentDb is null || !IsSafeDatabaseIdentifier(db) || !string.Equals(currentDb, db, StringComparison.Ordinal))
+            {
+                throw new InvalidDataException($"Mismatched database dump footer '{db}' (expected '{currentDb ?? "<none>"}').");
+            }
+
+            closedDb = currentDb;
+            currentDb = null;
+            return true;
+        }
+
+        return false;
+    }
+
     internal static bool IsSafeDatabaseIdentifier(string name)
     {
         return !string.IsNullOrEmpty(name) && AllowedDatabaseNames.Contains(name);
     }
 
-    private static Task RestoreSingleDatabaseFromUtf8Async(string psqlPath, int port, string password, string database, string sqlContent, CancellationToken cancellationToken)
+    private enum LineScanState
     {
-        return RestoreSingleDatabaseFromPipeAsync(
-            psqlPath,
-            port,
-            password,
-            database,
-            async (stdin, ct) =>
-            {
-                var bytes = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(sqlContent);
-                await stdin.WriteAsync(bytes, ct).ConfigureAwait(false);
-            },
-            cancellationToken);
+        CheckingPrefix,
+        BufferingMarker,
+        Passthrough,
     }
 
-    private static Task RestoreSingleDatabaseFromCompressedSnapshotAsync(string psqlPath, int port, string password, string database, byte[] compressedSql, CancellationToken cancellationToken)
+    private static async Task<IReadOnlyList<string>?> InspectDumpSectionsAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        var targets = new List<string>();
+        var seenDatabases = new HashSet<string>(StringComparer.Ordinal);
+        string? currentDb = null;
+
+        await ScanStreamBySectionAsync(
+            stream,
+            onBeginSection: db =>
+            {
+                if (currentDb is not null)
+                {
+                    throw new InvalidDataException($"Nested database dump header while inside '{currentDb}'.");
+                }
+
+                if (!IsSafeDatabaseIdentifier(db))
+                {
+                    throw new InvalidDataException($"Database identifier '{db}' is not in the HNMO allowlist.");
+                }
+
+                if (!seenDatabases.Add(db))
+                {
+                    throw new InvalidDataException($"Duplicate database dump section for '{db}'.");
+                }
+
+                currentDb = db;
+                targets.Add(db);
+                return ValueTask.CompletedTask;
+            },
+            onEndSection: db =>
+            {
+                if (currentDb is null || !IsSafeDatabaseIdentifier(db) || !string.Equals(currentDb, db, StringComparison.Ordinal))
+                {
+                    throw new InvalidDataException($"Mismatched database dump footer '{db}' (expected '{currentDb ?? "<none>"}').");
+                }
+
+                currentDb = null;
+                return ValueTask.CompletedTask;
+            },
+            onSqlSlice: static (_, _) => ValueTask.CompletedTask,
+            cancellationToken).ConfigureAwait(false);
+
+        if (currentDb is not null)
+        {
+            throw new InvalidDataException($"Unterminated database dump section '{currentDb}'.");
+        }
+
+        return targets.Count > 0 ? targets : null;
+    }
+
+    private static async Task StreamMultiSectionRestoreAsync(
+        Stream stream,
+        string psqlPath,
+        int port,
+        string password,
+        HashSet<string> existingSet,
+        List<string> mutatedExisting,
+        List<string> createdNew,
+        CancellationToken cancellationToken)
+    {
+        ActivePsqlSession? activeSession = null;
+        try
+        {
+            await ScanStreamBySectionAsync(
+                stream,
+                onBeginSection: async db =>
+                {
+                    if (!IsSafeDatabaseIdentifier(db))
+                    {
+                        throw new InvalidOperationException($"Refused non-allowlisted database name '{db}'.");
+                    }
+
+                    if (existingSet.Contains(db))
+                    {
+                        mutatedExisting.Add(db);
+                    }
+                    else
+                    {
+                        createdNew.Add(db);
+                    }
+
+                    await DropDatabaseIfExistsAsync(psqlPath, port, password, db, cancellationToken).ConfigureAwait(false);
+                    await RunPsqlAsync(psqlPath, port, password, "postgres", ["-v", "ON_ERROR_STOP=1", "-c", $"CREATE DATABASE \"{db}\";"], cancellationToken).ConfigureAwait(false);
+                    activeSession = ActivePsqlSession.Start(psqlPath, port, password, db, cancellationToken);
+                },
+                onEndSection: async db =>
+                {
+                    if (activeSession is not null)
+                    {
+                        var finished = activeSession;
+                        activeSession = null;
+                        await finished.CompleteAsync(cancellationToken).ConfigureAwait(false);
+                    }
+                },
+                onSqlSlice: async (slice, ct) =>
+                {
+                    if (activeSession is not null && !slice.IsEmpty)
+                    {
+                        await activeSession.WriteAsync(slice, ct).ConfigureAwait(false);
+                    }
+                },
+                cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (activeSession is not null)
+            {
+                await activeSession.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static async Task ScanStreamBySectionAsync(
+        Stream stream,
+        Func<string, ValueTask> onBeginSection,
+        Func<string, ValueTask> onEndSection,
+        Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask> onSqlSlice,
+        CancellationToken cancellationToken)
+    {
+        byte[] markerPrefix = "-- HNMO_DB_"u8.ToArray();
+        var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
+        var markerBuf = new byte[256];
+        var markerLen = 0;
+        var state = LineScanState.CheckingPrefix;
+        var bomChecked = false;
+        var bomBuf = new byte[3];
+        var bomCount = 0;
+
+        try
+        {
+            while (true)
+            {
+                var read = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false);
+                if (read == 0)
+                {
+                    if (!bomChecked && bomCount > 0)
+                    {
+                        bomChecked = true;
+                        await ProcessChunkAsync(bomBuf.AsMemory(0, bomCount)).ConfigureAwait(false);
+                    }
+
+                    break;
+                }
+
+                var chunk = buffer.AsMemory(0, read);
+                if (!bomChecked)
+                {
+                    var take = Math.Min(3 - bomCount, chunk.Length);
+                    chunk[..take].Span.CopyTo(bomBuf.AsSpan(bomCount));
+                    bomCount += take;
+                    chunk = chunk[take..];
+
+                    if (bomCount < 3)
+                    {
+                        continue;
+                    }
+
+                    bomChecked = true;
+                    if (!(bomBuf[0] == 0xEF && bomBuf[1] == 0xBB && bomBuf[2] == 0xBF))
+                    {
+                        await ProcessChunkAsync(bomBuf.AsMemory(0, bomCount)).ConfigureAwait(false);
+                    }
+                }
+
+                if (!chunk.IsEmpty)
+                {
+                    await ProcessChunkAsync(chunk).ConfigureAwait(false);
+                }
+            }
+
+            if (state != LineScanState.Passthrough && markerLen > 0)
+            {
+                await DispatchFinalLineAsync().ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+
+        async ValueTask ProcessChunkAsync(ReadOnlyMemory<byte> chunk)
+        {
+            var offset = 0;
+            while (offset < chunk.Length)
+            {
+                if (state == LineScanState.Passthrough)
+                {
+                    var span = chunk.Span[offset..];
+                    var nl = span.IndexOf((byte)'\n');
+                    if (nl >= 0)
+                    {
+                        var slice = chunk.Slice(offset, nl + 1);
+                        await onSqlSlice(slice, cancellationToken).ConfigureAwait(false);
+                        offset += nl + 1;
+                        state = LineScanState.CheckingPrefix;
+                        markerLen = 0;
+                    }
+                    else
+                    {
+                        await onSqlSlice(chunk[offset..], cancellationToken).ConfigureAwait(false);
+                        break;
+                    }
+                }
+                else if (state == LineScanState.CheckingPrefix)
+                {
+                    var b = chunk.Span[offset++];
+                    markerBuf[markerLen++] = b;
+                    if (b == (byte)'\n')
+                    {
+                        await onSqlSlice(markerBuf.AsMemory(0, markerLen), cancellationToken).ConfigureAwait(false);
+                        markerLen = 0;
+                        state = LineScanState.CheckingPrefix;
+                    }
+                    else if (b != markerPrefix[markerLen - 1])
+                    {
+                        await onSqlSlice(markerBuf.AsMemory(0, markerLen), cancellationToken).ConfigureAwait(false);
+                        markerLen = 0;
+                        state = LineScanState.Passthrough;
+                    }
+                    else if (markerLen == markerPrefix.Length)
+                    {
+                        state = LineScanState.BufferingMarker;
+                    }
+                }
+                else // BufferingMarker
+                {
+                    var span = chunk.Span[offset..];
+                    var nl = span.IndexOf((byte)'\n');
+                    var copyCount = nl >= 0 ? nl : span.Length;
+                    if (markerLen + copyCount > markerBuf.Length)
+                    {
+                        throw new InvalidDataException("Database dump section header exceeds maximum allowed length.");
+                    }
+
+                    span[..copyCount].CopyTo(markerBuf.AsSpan(markerLen));
+                    markerLen += copyCount;
+                    offset += copyCount;
+                    if (nl >= 0)
+                    {
+                        offset++; // consume '\n'
+                        var lineText = Encoding.UTF8.GetString(markerBuf, 0, markerLen).TrimEnd('\r');
+                        if (lineText.StartsWith("-- HNMO_DB_BEGIN ", StringComparison.Ordinal))
+                        {
+                            await onBeginSection(lineText["-- HNMO_DB_BEGIN ".Length..].Trim()).ConfigureAwait(false);
+                        }
+                        else if (lineText.StartsWith("-- HNMO_DB_END ", StringComparison.Ordinal))
+                        {
+                            await onEndSection(lineText["-- HNMO_DB_END ".Length..].Trim()).ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            markerBuf[markerLen] = (byte)'\n';
+                            await onSqlSlice(markerBuf.AsMemory(0, markerLen + 1), cancellationToken).ConfigureAwait(false);
+                        }
+
+                        markerLen = 0;
+                        state = LineScanState.CheckingPrefix;
+                    }
+                }
+            }
+        }
+
+        async ValueTask DispatchFinalLineAsync()
+        {
+            if (state == LineScanState.BufferingMarker)
+            {
+                var lineText = Encoding.UTF8.GetString(markerBuf, 0, markerLen).TrimEnd('\r');
+                if (lineText.StartsWith("-- HNMO_DB_BEGIN ", StringComparison.Ordinal))
+                {
+                    await onBeginSection(lineText["-- HNMO_DB_BEGIN ".Length..].Trim()).ConfigureAwait(false);
+                    return;
+                }
+
+                if (lineText.StartsWith("-- HNMO_DB_END ", StringComparison.Ordinal))
+                {
+                    await onEndSection(lineText["-- HNMO_DB_END ".Length..].Trim()).ConfigureAwait(false);
+                    return;
+                }
+            }
+
+            await onSqlSlice(markerBuf.AsMemory(0, markerLen), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task CopyStreamStrippingBomAsync(Stream source, Stream destination, CancellationToken cancellationToken)
+    {
+        var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
+        var bom = new byte[3];
+        var bomCount = 0;
+        var bomChecked = false;
+        try
+        {
+            while (true)
+            {
+                var read = await source.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false);
+                if (read == 0)
+                {
+                    if (!bomChecked && bomCount > 0)
+                    {
+                        await destination.WriteAsync(bom.AsMemory(0, bomCount), cancellationToken).ConfigureAwait(false);
+                    }
+
+                    break;
+                }
+
+                var slice = buffer.AsMemory(0, read);
+                if (!bomChecked)
+                {
+                    var take = Math.Min(3 - bomCount, slice.Length);
+                    slice[..take].Span.CopyTo(bom.AsSpan(bomCount));
+                    bomCount += take;
+                    slice = slice[take..];
+                    if (bomCount < 3)
+                    {
+                        continue;
+                    }
+
+                    bomChecked = true;
+                    if (!(bom[0] == 0xEF && bom[1] == 0xBB && bom[2] == 0xBF))
+                    {
+                        await destination.WriteAsync(bom.AsMemory(0, bomCount), cancellationToken).ConfigureAwait(false);
+                    }
+                }
+
+                if (!slice.IsEmpty)
+                {
+                    await destination.WriteAsync(slice, cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    private static Task RestoreSingleDatabaseFromCompressedFileAsync(string psqlPath, int port, string password, string database, string compressedSnapPath, CancellationToken cancellationToken)
     {
         return RestoreSingleDatabaseFromPipeAsync(
             psqlPath,
@@ -736,9 +1183,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             database,
             async (stdin, ct) =>
             {
-                using var source = new MemoryStream(compressedSql, writable: false);
+                await using var source = new FileStream(compressedSnapPath, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 64 * 1024, useAsync: true);
                 await using var gzip = new GZipStream(source, CompressionMode.Decompress);
-                await gzip.CopyToAsync(stdin, ct).ConfigureAwait(false);
+                await gzip.CopyToAsync(stdin, 64 * 1024, ct).ConfigureAwait(false);
             },
             cancellationToken);
     }
@@ -777,7 +1224,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             cancellationToken);
     }
 
-    private static async Task<byte[]> RunPgDumpCompressedToMemoryAsync(string pgDumpPath, int port, string password, string database, CancellationToken cancellationToken)
+    private static async Task RunPgDumpCompressedToFileAsync(
+        string pgDumpPath,
+        int port,
+        string password,
+        string database,
+        string snapshotFilePath,
+        CancellationToken cancellationToken)
     {
         if (!IsSafeDatabaseIdentifier(database))
         {
@@ -799,21 +1252,140 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         psi.ArgumentList.Add("postgres");
         psi.ArgumentList.Add(database);
         psi.Environment["PGPASSWORD"] = password;
+
+        using (File.Create(snapshotFilePath))
+        {
+        }
+
+        OwnerOnlyPermissions.RestrictFile(snapshotFilePath);
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("pg_dump could not start.");
-        using var compressed = new MemoryStream();
         var errorTask = proc.StandardError.ReadToEndAsync(cancellationToken);
         var copyTask = Task.Run(async () =>
         {
-            await using var gzip = new GZipStream(compressed, CompressionLevel.Fastest, leaveOpen: true);
-            await proc.StandardOutput.BaseStream.CopyToAsync(gzip, cancellationToken).ConfigureAwait(false);
+            await using var fileOut = new FileStream(snapshotFilePath, FileMode.Create, FileAccess.Write, FileShare.Read, bufferSize: 64 * 1024, useAsync: true);
+            await using var gzip = new GZipStream(fileOut, CompressionLevel.Fastest);
+            await proc.StandardOutput.BaseStream.CopyToAsync(gzip, 64 * 1024, cancellationToken).ConfigureAwait(false);
         }, cancellationToken);
         await Task.WhenAll(copyTask, errorTask, proc.WaitForExitAsync(cancellationToken)).ConfigureAwait(false);
         if (proc.ExitCode != 0)
         {
+            try { File.Delete(snapshotFilePath); } catch { }
             throw new InvalidOperationException($"pg_dump failed ({database}): {await errorTask.ConfigureAwait(false)}");
         }
+    }
 
-        return compressed.ToArray();
+    private sealed class ActivePsqlSession : IAsyncDisposable
+    {
+        private readonly Process _proc;
+        private readonly Task<string> _outputTask;
+        private readonly Task<string> _errorTask;
+        private bool _brokenPipe;
+        private bool _completed;
+
+        private ActivePsqlSession(Process proc, Task<string> outputTask, Task<string> errorTask)
+        {
+            this._proc = proc;
+            this._outputTask = outputTask;
+            this._errorTask = errorTask;
+        }
+
+        public static ActivePsqlSession Start(string psqlPath, int port, string password, string database, CancellationToken cancellationToken)
+        {
+            var psi = CreatePsqlStartInfo(psqlPath, port, password, database, redirectStdin: true);
+            psi.ArgumentList.Add("-v");
+            psi.ArgumentList.Add("ON_ERROR_STOP=1");
+            var proc = Process.Start(psi) ?? throw new InvalidOperationException("psql could not start.");
+            return new ActivePsqlSession(
+                proc,
+                proc.StandardOutput.ReadToEndAsync(cancellationToken),
+                proc.StandardError.ReadToEndAsync(cancellationToken));
+        }
+
+        public async ValueTask WriteAsync(ReadOnlyMemory<byte> slice, CancellationToken cancellationToken)
+        {
+            if (this._brokenPipe)
+            {
+                return;
+            }
+
+            try
+            {
+                await this._proc.StandardInput.BaseStream.WriteAsync(slice, cancellationToken).ConfigureAwait(false);
+            }
+            catch (IOException)
+            {
+                this._brokenPipe = true;
+            }
+        }
+
+        public async Task CompleteAsync(CancellationToken cancellationToken)
+        {
+            this._completed = true;
+            if (!this._brokenPipe)
+            {
+                try
+                {
+                    await this._proc.StandardInput.BaseStream.FlushAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (IOException)
+                {
+                }
+            }
+
+            try { this._proc.StandardInput.Close(); } catch { }
+            await this._proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            var outText = await this._outputTask.ConfigureAwait(false);
+            var errText = await this._errorTask.ConfigureAwait(false);
+            if (this._proc.ExitCode != 0)
+            {
+                throw new InvalidOperationException($"psql failed: {errText}{outText}");
+            }
+
+            this._proc.Dispose();
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            if (this._completed)
+            {
+                return;
+            }
+
+            this._completed = true;
+            try
+            {
+                try { this._proc.StandardInput.Close(); } catch { }
+                if (!this._proc.HasExited)
+                {
+                    this._proc.Kill(entireProcessTree: true);
+                    await this._proc.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+            }
+            catch
+            {
+            }
+            finally
+            {
+                this._proc.Dispose();
+            }
+        }
+    }
+
+    private sealed class LeaveOpenReadStream(Stream inner) : Stream
+    {
+        public override bool CanRead => inner.CanRead;
+        public override bool CanSeek => inner.CanSeek;
+        public override bool CanWrite => false;
+        public override long Length => inner.Length;
+        public override long Position { get => inner.Position; set => inner.Position = value; }
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+        public override int Read(Span<byte> buffer) => inner.Read(buffer);
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => inner.ReadAsync(buffer, offset, count, cancellationToken);
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => inner.ReadAsync(buffer, cancellationToken);
+        public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+        public override void Flush() { }
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     // The game server's process of the last start (id and start time), so a server left running by a
