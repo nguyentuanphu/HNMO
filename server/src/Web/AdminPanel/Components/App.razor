@@ -28,7 +28,6 @@
     <base href="@this.BaseHref" />
     <ResourcePreloader />
     <link href="@Assets[this.HostStylesheet]" rel="stylesheet" />
-    <link href="@Assets["_content/HNMO.Web.AdminPanel/HNMO.Web.AdminPanel.styles.css"]" rel="stylesheet" />
     @foreach (var stylesheetSrc in Web.AdminPanel.Exports.Stylesheets)
     {
       <link href="@Assets[stylesheetSrc]" rel="stylesheet" />

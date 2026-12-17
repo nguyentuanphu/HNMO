@@ -42,7 +42,7 @@ The rest of this page explains each part.
   tests presets is not known yet.
 - podman or docker with compose for the test server below (on Windows and
   macOS a running `podman machine`), or any other
-  [HNMO](https://github.com/nguyentuanphu/HNMO) server with its test data.
+  HNMO server with its test data.
 - The .NET 10 runtime, which comes with the SDK the client build needs anyway.
   On Linux, a .NET installed with Microsoft's `dotnet-install.sh` sits in a
   folder the tester does not look in. The build targets tell it where; to

@@ -44,7 +44,8 @@ the project's issue tracker for where to get a client.
 You also need a way to start the client so that it connects to your server. Our
 launcher does that for you:
 
-* [HNMO.ClientLauncher v0.9.6.zip](https://github.com/nguyentuanphu/HNMO/releases/download/v0.9.0/HNMO.ClientLauncher_0.9.6.zip)
+* HNMO.ClientLauncher, built from `src/ClientLauncher`
+  (`dotnet publish src/ClientLauncher -c Release`)
 * It requires the [.NET 10 runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
   or higher.
 

@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { itemModel, type InventoryDisplay } from '../game/items.js';
 import { createItemModel } from '../game/characters.js';
-import type { AnimatedModel } from '../bmd.js';
+import { ensureKtx2Renderer, type AnimatedModel } from '../bmd.js';
 import type { Item } from '../game/inventory.js';
 import { REFERENCE_HEIGHT, typographyScale } from './nativeText.js';
 
@@ -39,6 +39,7 @@ function getRenderer(): THREE.WebGLRenderer {
     renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
     renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+    ensureKtx2Renderer(renderer);
   }
   return renderer;
 }

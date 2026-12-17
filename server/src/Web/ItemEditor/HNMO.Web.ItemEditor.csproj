@@ -6,7 +6,6 @@
 		<WarningsAsErrors>nullable;CS4014;VSTHRD110;VSTHRD100</WarningsAsErrors>
 		<AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
 		<GenerateAssemblyInfo>false</GenerateAssemblyInfo>
-		<GenerateDocumentationFile>True</GenerateDocumentationFile>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -19,7 +18,6 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.Web" />
-    <PackageReference Include="Moq" />
     <PackageReference Include="Nito.AsyncEx" />
   </ItemGroup>
 	<ItemGroup>
@@ -29,5 +27,76 @@
 	<ItemGroup>
 	  <ProjectReference Include="..\..\DataModel\HNMO.DataModel.csproj" />
 	</ItemGroup>
+
+	<ItemGroup>
+		<_ItemIconSource Include="wwwroot/img/items/*.png" />
+		<Content Remove="wwwroot/img/items/**" />
+		<None Remove="wwwroot/img/items/**" />
+	</ItemGroup>
+
+	<UsingTask TaskName="PackItemIconsZip" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+		<ParameterGroup>
+			<SourceDirectory ParameterType="System.String" Required="true" />
+			<OutputZip ParameterType="System.String" Required="true" />
+		</ParameterGroup>
+		<Task>
+			<Using Namespace="System" />
+			<Using Namespace="System.IO" />
+			<Using Namespace="System.Linq" />
+			<Using Namespace="System.Reflection" />
+			<Code Type="Fragment" Language="cs"><![CDATA[
+var asm = Assembly.Load("System.IO.Compression");
+var zipType = asm.GetType("System.IO.Compression.ZipArchive", true);
+var modeType = asm.GetType("System.IO.Compression.ZipArchiveMode", true);
+var levelType = asm.GetType("System.IO.Compression.CompressionLevel", true);
+var modeCreate = Enum.Parse(modeType, "Create");
+var noCompression = Enum.Parse(levelType, "NoCompression");
+var ctor = zipType.GetConstructor(new[] { typeof(Stream), modeType, typeof(bool) })
+    ?? throw new MissingMethodException(zipType.FullName, ".ctor(Stream, ZipArchiveMode, bool)");
+var createEntry = zipType.GetMethod("CreateEntry", new[] { typeof(string), levelType })
+    ?? throw new MissingMethodException(zipType.FullName, "CreateEntry(string, CompressionLevel)");
+var entryType = asm.GetType("System.IO.Compression.ZipArchiveEntry", true);
+var lastWriteProp = entryType.GetProperty("LastWriteTime")
+    ?? throw new MissingMemberException(entryType.FullName, "LastWriteTime");
+var openMethod = entryType.GetMethod("Open", Type.EmptyTypes)
+    ?? throw new MissingMethodException(entryType.FullName, "Open()");
+
+var dir = Path.GetDirectoryName(OutputZip);
+if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+var tempZip = OutputZip + ".tmp";
+if (File.Exists(tempZip)) File.Delete(tempZip);
+var files = Directory.EnumerateFiles(SourceDirectory, "*.png", SearchOption.TopDirectoryOnly)
+    .OrderBy(p => Path.GetFileName(p), StringComparer.OrdinalIgnoreCase)
+    .ToArray();
+using (var fs = new FileStream(tempZip, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))
+using (var archive = (IDisposable)ctor.Invoke(new object[] { fs, modeCreate, false }))
+{
+    var stamp = new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    foreach (var file in files)
+    {
+        var entry = createEntry.Invoke(archive, new object[] { Path.GetFileName(file), noCompression });
+        lastWriteProp.SetValue(entry, stamp);
+        using var entryStream = (Stream)openMethod.Invoke(entry, null);
+        using var input = File.OpenRead(file);
+        input.CopyTo(entryStream);
+    }
+}
+if (File.Exists(OutputZip)) File.Delete(OutputZip);
+File.Move(tempZip, OutputZip);
+			]]></Code>
+		</Task>
+	</UsingTask>
+
+	<Target Name="_BuildItemIconsZip" BeforeTargets="AssignTargetPaths;ResolveStaticWebAssetsInputs" Condition="'@(_ItemIconSource)' != ''" Inputs="@(_ItemIconSource)" Outputs="$(IntermediateOutputPath)items.zip">
+		<Message Importance="High" Text="Packing item icons into $(IntermediateOutputPath)items.zip..." />
+		<PackItemIconsZip SourceDirectory="$(MSBuildProjectDirectory)/wwwroot/img/items" OutputZip="$(IntermediateOutputPath)items.zip" />
+	</Target>
+
+	<Target Name="_IncludeItemIconsZipStaticAsset" BeforeTargets="AssignTargetPaths;ResolveStaticWebAssetsInputs" DependsOnTargets="_BuildItemIconsZip" Condition="Exists('$(IntermediateOutputPath)items.zip')">
+		<ItemGroup>
+			<Content Include="$(IntermediateOutputPath)items.zip" Link="wwwroot/img/items.zip" CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
+			<FileWrites Include="$(IntermediateOutputPath)items.zip" />
+		</ItemGroup>
+	</Target>
 
 </Project>

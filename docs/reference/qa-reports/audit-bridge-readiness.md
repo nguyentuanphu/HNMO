@@ -2,7 +2,7 @@
 
 Mốc owner báo cáo: 03/12/2026 19:49 Việt Nam / 23:49 Sydney.
 Mốc kiểm tra CI và source: 03/12/2026 20:18 Việt Nam / 04/12/2026 00:18 Sydney.
-Repo `nguyentuanphu/HNMO`, PR #508 draft, head `86d4350c7d6e5ec05b6efd970db011f795a1baef`.
+HNMO repo, PR #508 draft, head `86d4350c7d6e5ec05b6efd970db011f795a1baef`.
 Commit bridge `5f5b7a5c2a300ebde705d98be94d71c75a379ba5` thay thế bản vá `abed99163125efe647d85eca9e98e4e4476a8710`.
 
 Hãy kiểm tra lại trên SHA trên, triển khai bản sửa và chạy regression trong checkout hoặc QA cô lập. Giữ bridge listener TCP bind IPv4 loopback `127.0.0.1`. Không mở, publish hoặc forward cổng bridge nội bộ ra Internet. Không tự push, merge, deploy, sửa cấu hình hay dừng/restart server live.
@@ -60,7 +60,7 @@ Số GameServer của package phụ thuộc dữ liệu cài đặt, xem `server
 
 Owner report ghi 181 network tests, 4239 server tests PASS local và tám bridge listeners. Kết quả CI đọc lúc 20:18 Việt Nam trên đúng head: Web client `47107911210`, Client pipe self-check `47107910982`, Server tests `47107911122` và HNMO package `47107911103` đều SUCCESS. Web game tests `47107911077` còn chạy, shard e2e (3) đã FAIL, job `144258522197`. Chưa quy lỗi shard này cho bridge. Giữ NO-GO cho nghiệm thu bridge deployment đến khi có test dual-Realm, readiness âm tính và recovery.
 
-- PR: https://github.com/nguyentuanphu/HNMO/pull/508
-- Commit bridge: https://github.com/nguyentuanphu/HNMO/commit/5f5b7a5c2a300ebde705d98be94d71c75a379ba5
-- Báo cáo local: https://github.com/nguyentuanphu/HNMO/issues/506#issuecomment-7378688057
-- CI E2E: https://github.com/nguyentuanphu/HNMO/actions/runs/47107911077
+- PR: #508
+- Commit bridge: `5f5b7a5c2a300ebde705d98be94d71c75a379ba5`
+- Báo cáo local: #506 (comment 7378688057)
+- CI E2E: run `47107911077`

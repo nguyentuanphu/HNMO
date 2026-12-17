@@ -43,7 +43,7 @@ Do not translate command syntax, packet identifiers, or authorization values.
 ### German terminology
 
 The German texts (`*.de.resx`) use the same terms as the German translation of
-the open source game client ([the HNMO desktop client](https://github.com/nguyentuanphu/HNMO),
+the open source game client (the HNMO desktop client,
 `src/Localization/*.de.resx`), so players see the same words in server messages
 and in the client. They address the player formally ("Sie"), like the client.
 Map, class and event names follow the client (e.g. *Verlorener Turm*,

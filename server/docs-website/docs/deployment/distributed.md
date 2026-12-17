@@ -8,8 +8,7 @@ description: Hosting HNMO as multiple containers which communicate through Dapr.
 
 :::warning[Experimental]
 This way of hosting HNMO works, but it's experimental and has some
-[known limitations](#known-limitations). Feel free to contribute — see the
-[open issues with the `distributed-deployment` label](https://github.com/nguyentuanphu/HNMO/issues?q=is%3Aissue%20state%3Aopen%20label%3Adistributed-deployment).
+[known limitations](#known-limitations). Feel free to contribute.
 
 It also requires a good understanding of distributed systems and more resources
 (CPU, RAM, disk, network) than the [all-in-one deployment](all-in-one.md).
@@ -63,7 +62,7 @@ see [Kubernetes](kubernetes.md).
 ### Clone the repository and navigate to the compose files
 
 ```bash
-git clone https://github.com/nguyentuanphu/HNMO.git
+git clone <HNMO repository URL> HNMO
 cd HNMO/deploy/distributed
 ```
 
@@ -266,7 +265,7 @@ variables which apply to every deployment.
 
 ## Observability backend
 
-The `otel-lgtm` container ([grafana/otel-lgtm](https://github.com/grafana/docker-otel-lgtm))
+The `otel-lgtm` container ([grafana/otel-lgtm](https://hub.docker.com/r/grafana/otel-lgtm))
 is meant for development, demo and test environments. It keeps its data in the
 `otel-lgtm-data` volume. For a bigger production setup, run an OpenTelemetry
 collector, Loki, Prometheus, Tempo and Grafana as separate services, or use a

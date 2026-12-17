@@ -46,4 +46,32 @@ public sealed class ScopedCssPreloadTests
 
         Assert.That(checkedLinks, Is.Positive);
     }
+
+    /// <summary>
+    /// Exported stylesheets from Razor class libraries (<c>Sdk.Razor</c>) do not reference missing
+    /// <c>_content/HNMO.Web.*.styles.css</c> bundles and resolve to published endpoints.
+    /// </summary>
+    [Test]
+    public void ExportedStylesheetsResolveToPublishedEndpoints()
+    {
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(TestContext.CurrentContext.TestDirectory, "HNMO.Web.AdminPanel.staticwebassets.endpoints.json")));
+        var routes = manifest.RootElement.GetProperty("Endpoints").EnumerateArray()
+            .Select(endpoint => endpoint.GetProperty("Route").GetString())
+            .Where(route => route is not null)
+            .ToHashSet(StringComparer.Ordinal);
+
+        var exported = HNMO.Web.Map.Exports.Stylesheets
+            .Concat(HNMO.Web.AdminPanel.Exports.Stylesheets)
+            .Concat(HNMO.Web.Shared.Exports.Stylesheets)
+            .Distinct(StringComparer.Ordinal);
+
+        foreach (var stylesheet in exported)
+        {
+            Assert.That(stylesheet, Does.Not.EndWith(".styles.css"), $"RCL exports must not reference host-only .styles.css bundles: {stylesheet}");
+            if (stylesheet.StartsWith("_content/HNMO.Web.", StringComparison.Ordinal))
+            {
+                Assert.That(routes, Does.Contain(stylesheet), $"Exported stylesheet is missing from static web assets: {stylesheet}");
+            }
+        }
+    }
 }

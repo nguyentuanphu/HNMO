@@ -3,25 +3,35 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const OZJ_PREFIX_BYTES = 24;
 const OZT_PREFIX_BYTES = 4;
 const SKIP_TOP_FOLDERS = new Set(['interface', 'local', 'logo', 'ingameshopscript', 'fonts']);
-const TERRAIN_TILE_RE = /^world\d+\/(?:tile|exttile|terrain)/i;
+// Terrain tiles and minimap textures (World*/mini_map.ozt|.tga loaded directly without KTX2 fallback) must stay unconverted.
+const NON_KTX2_WORLD_ASSET_RE = /^world\d+\/(?:tile|exttile|terrain|mini_map(?:\.|$))/i;
 const TEXTURE_EXT_RE = /\.(ozj|ozt|jpe?g|tga)$/i;
 
-function shouldConvert(relPath) {
+export function shouldConvert(relPath) {
   const normalized = relPath.replace(/\\/g, '/').replace(/^\/+/, '');
   if (!TEXTURE_EXT_RE.test(normalized)) return false;
   const slash = normalized.indexOf('/');
   if (slash > 0 && SKIP_TOP_FOLDERS.has(normalized.slice(0, slash).toLowerCase())) {
     return false;
   }
-  if (TERRAIN_TILE_RE.test(normalized)) {
+  if (NON_KTX2_WORLD_ASSET_RE.test(normalized)) {
     return false;
   }
   return true;
+}
+
+function isDirectCliExecution() {
+  if (!process.argv[1]) return false;
+  try {
+    return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+  }
 }
 
 if (!isMainThread) {
@@ -88,7 +98,7 @@ if (!isMainThread) {
     }
   }
   parentPort.postMessage(results);
-} else {
+} else if (isDirectCliExecution()) {
   const args = process.argv.slice(2);
   if (args.length < 2) {
     console.error('Usage: node convert-textures-ktx2.mjs <dataDir> <allowlistFile>');

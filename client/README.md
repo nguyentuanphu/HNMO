@@ -3,7 +3,7 @@
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/sven-n/MuMain)
 
 A fork of the Season 5.2 client sources [uploaded by Louis](https://github.com/LouisEmulator/Main5.2),
-modernized for Season 6 Episode 3 and playable with [HNMO](https://github.com/nguyentuanphu/HNMO).
+modernized for Season 6 Episode 3 and playable with HNMO.
 The project improves rendering, UI, networking and developer tooling while continuing work
 on Season 6 compatibility.
 
@@ -93,7 +93,7 @@ configure-time choices are independent of Debug, Release or RelWithDebInfo; see
 Run `Main.exe` from its output directory. It connects to the server in `config.ini`
 (`[CONNECTION SETTINGS]`, localhost port `44406` by default); `Main.exe connect /u<IP> /p<PORT>`
 overrides it for that run, for example `Main.exe connect /u192.168.0.20 /p55902`. The
-[HNMO launcher](https://github.com/nguyentuanphu/HNMO/releases) passes the same arguments.
+HNMO launcher passes the same arguments.
 The client identifies itself with version `2.04d` and serial `k1Pk2jcET48mxL3b`.
 
 ### Client configuration (`config.ini`)

@@ -73,12 +73,17 @@ $ports = Get-Ports
 $webPort = $ports.Web
 $adminPort = $ports.Admin
 
-# The launcher: the folder's own HNMO.exe, else the portable runtime with HNMO.dll.
+# The launcher: prefer the bundled runtime with HNMO.dll when available, else the folder's own HNMO.exe.
 $web = Join-Path $root 'web'
 $exe = Join-Path $web 'HNMO.exe'
-$dotnet = Join-Path $root 'runtime\win-x64\dotnet.exe'
+$webDll = Join-Path $web 'HNMO.dll'
+$runtimeDir = Join-Path $root 'runtime\win-x64'
+$dotnet = Join-Path $runtimeDir 'dotnet.exe'
+if (Test-Path $runtimeDir) { $env:DOTNET_ROOT = $runtimeDir }
 try {
-  if (Test-Path $exe) {
+  if ((Test-Path $dotnet) -and (Test-Path $webDll)) {
+    $process = Start-Process -FilePath $dotnet -ArgumentList 'HNMO.dll' -WorkingDirectory $web -WindowStyle Hidden -PassThru
+  } elseif (Test-Path $exe) {
     $process = Start-Process -FilePath $exe -WorkingDirectory $web -WindowStyle Hidden -PassThru
   } elseif (Test-Path $dotnet) {
     $process = Start-Process -FilePath $dotnet -ArgumentList 'HNMO.dll' -WorkingDirectory $web -WindowStyle Hidden -PassThru

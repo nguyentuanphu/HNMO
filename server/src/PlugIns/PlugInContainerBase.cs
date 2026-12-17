@@ -4,6 +4,8 @@
 
 namespace HNMO.PlugIns;
 
+using System.ComponentModel;
+using System.Reflection;
 using Microsoft.Extensions.Logging;
 using Nito.AsyncEx;
 
@@ -11,7 +13,7 @@ using Nito.AsyncEx;
 /// Base class for the implementation of plugin point proxies.
 /// </summary>
 /// <remarks>
-/// It is used by the <see cref="PlugInProxyTypeGenerator"/> to implement proxies with Roslyn.
+/// It is used by <see cref="PlugInDynamicProxy"/> and compile-time source generators to implement proxies.
 /// The container subscribes to the events of its <see cref="PlugInManager"/>, which usually lives as long as the
 /// whole server. A container with a shorter lifetime (e.g. one per player) has to be disposed to unsubscribe again,
 /// otherwise the manager keeps it and everything it references alive.
@@ -198,6 +200,90 @@ public class PlugInContainerBase<TPlugIn> : IPlugInContainer<TPlugIn>, IDisposab
     {
         using var l = this.Lock.ReaderLock();
         return this._knownPlugIns.FirstOrDefault(p => p.GetType() == plugInType);
+    }
+
+    /// <summary>
+    /// Dispatches a synchronous plugin interface method across all active plugins in this container.
+    /// </summary>
+    /// <param name="interfaceMethod">The interface method being invoked.</param>
+    /// <param name="args">The invocation arguments.</param>
+    /// <param name="cancelEventArgsIndex">The index of a <see cref="CancelEventArgs"/> argument, or <c>-1</c>.</param>
+    protected void DispatchPlugInMethod(MethodInfo interfaceMethod, object?[] args, int cancelEventArgsIndex)
+    {
+        var cancelArgs = cancelEventArgsIndex >= 0 ? args[cancelEventArgsIndex] as CancelEventArgs : null;
+        foreach (var plugIn in this.SnapshotActivePlugIns())
+        {
+            if (cancelArgs is { Cancel: true })
+            {
+                break;
+            }
+
+            try
+            {
+                interfaceMethod.Invoke(plugIn, args);
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException is not null)
+            {
+                this.LogPlugInError(plugIn, ex.InnerException);
+            }
+            catch (Exception ex)
+            {
+                this.LogPlugInError(plugIn, ex);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Dispatches an asynchronous <see cref="Task"/> plugin interface method across all active plugins in this container.
+    /// </summary>
+    /// <param name="interfaceMethod">The interface method being invoked.</param>
+    /// <param name="args">The invocation arguments.</param>
+    /// <param name="cancelEventArgsIndex">The index of a <see cref="CancelEventArgs"/> argument, or <c>-1</c>.</param>
+    /// <returns>A task representing the asynchronous dispatch operation.</returns>
+    protected Task DispatchPlugInTaskAsync(MethodInfo interfaceMethod, object?[] args, int cancelEventArgsIndex)
+        => this.DispatchPlugInCoreAsync(interfaceMethod, args, cancelEventArgsIndex).AsTask();
+
+    /// <summary>
+    /// Dispatches an asynchronous <see cref="ValueTask"/> plugin interface method across all active plugins in this container.
+    /// </summary>
+    /// <param name="interfaceMethod">The interface method being invoked.</param>
+    /// <param name="args">The invocation arguments.</param>
+    /// <param name="cancelEventArgsIndex">The index of a <see cref="CancelEventArgs"/> argument, or <c>-1</c>.</param>
+    /// <returns>A value task representing the asynchronous dispatch operation.</returns>
+    protected ValueTask DispatchPlugInValueTaskAsync(MethodInfo interfaceMethod, object?[] args, int cancelEventArgsIndex)
+        => this.DispatchPlugInCoreAsync(interfaceMethod, args, cancelEventArgsIndex);
+
+    private async ValueTask DispatchPlugInCoreAsync(MethodInfo interfaceMethod, object?[] args, int cancelEventArgsIndex)
+    {
+        var cancelArgs = cancelEventArgsIndex >= 0 ? args[cancelEventArgsIndex] as CancelEventArgs : null;
+        foreach (var plugIn in await this.SnapshotActivePlugInsAsync().ConfigureAwait(false))
+        {
+            if (cancelArgs is { Cancel: true })
+            {
+                break;
+            }
+
+            try
+            {
+                var result = interfaceMethod.Invoke(plugIn, args);
+                if (result is Task task)
+                {
+                    await task.ConfigureAwait(false);
+                }
+                else if (result is ValueTask valueTask)
+                {
+                    await valueTask.ConfigureAwait(false);
+                }
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException is not null)
+            {
+                this.LogPlugInError(plugIn, ex.InnerException);
+            }
+            catch (Exception ex)
+            {
+                this.LogPlugInError(plugIn, ex);
+            }
+        }
     }
 
     private TPlugIn? FindActivePlugin(Type plugInType)

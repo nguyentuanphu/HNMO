@@ -10,11 +10,9 @@
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
     <OutputPath>..\..\bin\Debug\</OutputPath>
-    <DocumentationFile>..\..\bin\Debug\HNMO.GameLogic.xml</DocumentationFile>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
     <OutputPath>..\..\bin\Release\</OutputPath>
-	<DocumentationFile>..\..\bin\Release\HNMO.GameLogic.xml</DocumentationFile>
   </PropertyGroup>
 
   <ItemGroup>

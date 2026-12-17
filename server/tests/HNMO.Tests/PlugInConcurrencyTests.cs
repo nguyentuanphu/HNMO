@@ -160,6 +160,34 @@ public class PlugInConcurrencyTests
     }
 
     /// <summary>
+    /// Verifies that the Roslyn-free dynamic proxy (<see cref="PlugInDynamicProxy"/>) snapshots active plugins outside
+    /// the lock so re-entrant deactivation does not deadlock, and isolates exceptions so subsequent plugins still run.
+    /// </summary>
+    [Test]
+    public async Task EmitDynamicPlugInProxy_ReentrancyAndException_DoesNotDeadlockOrSkipNextPlugInAsync()
+    {
+        var manager = new PlugInManager(null, NullLoggerFactory.Instance, null, null);
+        var first = new ThrowingReentrantPlugIn();
+        var second = new RecordingPlugIn();
+        first.BeforeThrow = () => manager.DeactivatePlugIn<ThrowingReentrantPlugIn>();
+
+        manager.RegisterPlugInAtPlugInPoint<ITestAsyncConcurrencyPlugIn>(first);
+        manager.RegisterPlugInAtPlugInPoint<ITestAsyncConcurrencyPlugIn>(second);
+
+        var dynamicProxy = PlugInDynamicProxy.GenerateProxy<ITestAsyncConcurrencyPlugIn>(manager);
+        dynamicProxy.AddPlugIn(first, true);
+        dynamicProxy.AddPlugIn(second, true);
+        Assert.That(dynamicProxy.GetType().Assembly.IsDynamic, Is.True);
+
+        var trace = new List<string>();
+        await Task.Run(() => ((ITestAsyncConcurrencyPlugIn)dynamicProxy).ExecuteAsync(trace).AsTask())
+            .WaitAsync(TimeSpan.FromSeconds(2))
+            .ConfigureAwait(false);
+
+        Assert.That(trace, Is.EqualTo(new[] { "first", "second" }));
+    }
+
+    /// <summary>
     /// Verifies that compile-time generated proxies (<see cref="PlugInProxyRegistry"/>) snapshot active plugins outside
     /// the lock so re-entrant deactivation does not deadlock, and isolate exceptions across sibling plugins.
     /// </summary>

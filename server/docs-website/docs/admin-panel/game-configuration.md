@@ -252,7 +252,7 @@ introduced later, and activate it again when you want to offer it.
 
 Each entry knows in which version of the original game it was introduced, from
 the early version numbers before Season 1 (like 0.34, 0.95k or 0.99G+, as listed
-by the [HNMO history](https://github.com/Khdoop/mu-online-history)) up to
+in a community-made patch history) up to
 Season 6 Episode 3. Content of patches without a known version number counts
 as introduced in the next version with a known number.
 Select a version at the top and click **Restrict to game version** to activate

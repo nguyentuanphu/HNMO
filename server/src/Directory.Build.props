@@ -41,6 +41,9 @@
          VERSION file at the repository's root, given to every assembly: the admin panel, the reports and the updates
          read it. -->
     <PropertyGroup>
+        <SatelliteResourceLanguages>en;vi;de;pt;pt-BR;zh-CN</SatelliteResourceLanguages>
+        <GenerateDocumentationFile Condition="'$(GenerateDocumentationFile)' == ''">$([MSBuild]::ValueOrDefault('$(IsLocalDevBuild)', 'false'))</GenerateDocumentationFile>
+        <NoWarn Condition="'$(GenerateDocumentationFile)' != 'true'">$(NoWarn);SA0001</NoWarn>
         <HnmoVersionFile>$([MSBuild]::GetPathOfFileAbove('VERSION', '$(MSBuildThisFileDirectory)..'))</HnmoVersionFile>
         <HnmoVersion Condition="'$(HnmoVersionFile)' != '' and Exists('$(HnmoVersionFile)')">$([System.IO.File]::ReadAllText('$(HnmoVersionFile)').Trim())</HnmoVersion>
         <HnmoVersion Condition="'$(HnmoVersion)' == ''">0.0.0</HnmoVersion>

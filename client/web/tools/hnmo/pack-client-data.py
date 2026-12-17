@@ -12,11 +12,19 @@ from pathlib import Path
 MAGIC = b"HNMOPAK1"
 VERSION = 1
 FLAG_COMPRESSED = 1
+EXCLUDED_FILENAMES = frozenset({"thumbs.db", "desktop.ini", "descript.ion", ".ds_store"})
+EXCLUDED_EXTENSIONS = (".psd", ".attbak", ".bak", ".tmp", ".xcf", ".pdn", ".orig")
 
 # Header: magic(8s), version(I), entry_count(I), index_offset(Q)
 HEADER_STRUCT = struct.Struct("<8sIIQ")
 # Index entry fixed prefix: layer(B), flags(B), path_len(H), offset(Q), comp_size(Q), raw_size(Q), sha256(32s)
 ENTRY_STRUCT = struct.Struct("<BBHQQQ32s")
+
+
+def is_excluded_editor_file(rel: str) -> bool:
+    lower = rel.replace("\\", "/").lower()
+    name = lower.rsplit("/", 1)[-1]
+    return name in EXCLUDED_FILENAMES or name.endswith(EXCLUDED_EXTENSIONS)
 
 
 def collect_entries(client_dir: Path) -> list[tuple[int, str, Path]]:
@@ -31,6 +39,8 @@ def collect_entries(client_dir: Path) -> list[tuple[int, str, Path]]:
             rel = file_path.relative_to(root).as_posix().lower()
             if rel in ("hnmo.pak", "hnmo.pak.manifest.json", "hnmo.pak.manifest.json.sig"):
                 continue
+            if is_excluded_editor_file(rel):
+                continue
             entries.append((layer, f"{prefix}/{rel}", file_path))
     entries.sort(key=lambda item: (item[0], item[1]))
     return entries
@@ -41,23 +51,31 @@ def pack(client_dir: Path, out_pak: Path, out_manifest: Path) -> dict:
     out_pak.parent.mkdir(parents=True, exist_ok=True)
 
     index_records: list[tuple[int, int, bytes, int, int, int, bytes]] = []
+    seen_blobs: dict[bytes, tuple[int, int, int, int]] = {}
 
     with open(out_pak, "wb") as f:
         f.write(b"\x00" * HEADER_STRUCT.size)
         for layer, norm_path, src in entries:
             raw = src.read_bytes()
             raw_sha = hashlib.sha256(raw).digest()
-            comp = zlib.compress(raw, level=6)
-            if len(comp) < len(raw):
-                payload = comp
-                flags = FLAG_COMPRESSED
+            cached = seen_blobs.get(raw_sha)
+            if cached is not None:
+                offset, comp_size, raw_size, flags = cached
             else:
-                payload = raw
-                flags = 0
-            offset = f.tell()
-            f.write(payload)
+                comp = zlib.compress(raw, level=6)
+                if len(comp) < len(raw):
+                    payload = comp
+                    flags = FLAG_COMPRESSED
+                else:
+                    payload = raw
+                    flags = 0
+                offset = f.tell()
+                f.write(payload)
+                comp_size = len(payload)
+                raw_size = len(raw)
+                seen_blobs[raw_sha] = (offset, comp_size, raw_size, flags)
             path_bytes = norm_path.encode("utf-8")
-            index_records.append((layer, flags, path_bytes, offset, len(payload), len(raw), raw_sha))
+            index_records.append((layer, flags, path_bytes, offset, comp_size, raw_size, raw_sha))
 
         index_offset = f.tell()
         index_buf = bytearray()

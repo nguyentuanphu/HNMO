@@ -52,7 +52,7 @@ without a code change:
 
 | Environment variable | Meaning | Default |
 |---|---|---|
-| `DOCS_URL` | The base URL of the deployment | `https://github.com/nguyentuanphu/HNMO` |
+| `DOCS_URL` | The base URL of the deployment | `https://hnmo.au` |
 | `DOCS_BASE_URL` | The path the site is served under | `/` |
 
 A fork which deploys to `https://<user>.github.io/HNMO/` would therefore build

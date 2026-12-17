@@ -48,12 +48,12 @@ You can even add multiple domains and/or subdomains to one host label:
 
 ### Install git
 
-See [the git install guide](https://github.com/git-guides/install-git).
+See [the git downloads page](https://git-scm.com/downloads).
 
 ### Clone the repository
 
 ```bash
-git clone https://github.com/nguyentuanphu/HNMO.git
+git clone <HNMO repository URL> HNMO
 cd HNMO/deploy/all-in-one-traefik
 ```
 

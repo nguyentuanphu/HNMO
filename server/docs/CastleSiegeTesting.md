@@ -1,7 +1,7 @@
 # Castle Siege testing strategy
 
-This is the regression coverage map for [the testing issue](https://github.com/nguyentuanphu/HNMO/issues/734)
-and [the Castle Siege epic](https://github.com/nguyentuanphu/HNMO/issues/735).
+This is the regression coverage map for the Castle Siege testing issue (#734)
+and the Castle Siege epic (#735).
 Extend the existing fixtures when changing a rule instead of creating a second
 suite for the same behavior. The repository uses **NUnit and Moq**, not the
 xUnit examples originally proposed in the issue.

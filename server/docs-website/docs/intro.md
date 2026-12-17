@@ -43,7 +43,7 @@ The project is mainly written in C# and targets .NET 10.0.
 The server's admin panel is hosted on an embedded ASP.NET Core web server
 (Kestrel) and implemented as a Blazor Server App.
 
-The persistence layer uses [Entity Framework Core](https://github.com/dotnet/efcore)
+The persistence layer uses [Entity Framework Core](https://learn.microsoft.com/ef/core/)
 with [PostgreSQL](https://www.postgresql.org) as the database. Additionally, it
 is possible to start the server in a non-persistent in-memory mode.
 
@@ -80,7 +80,5 @@ that's really annoying and see no real value in it, so we don't use a countdown.
 
 ## Getting help
 
-* the project's issue tracker — the fastest way to ask a question
-* [GitHub issues](https://github.com/nguyentuanphu/HNMO/issues) — bugs and feature
-  requests
-* [Blog](https://github.com/nguyentuanphu/HNMO) — background articles about the development
+* the project's issue tracker — the fastest way to ask a question, report a bug or
+  request a feature

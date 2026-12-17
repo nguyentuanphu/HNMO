@@ -1673,11 +1673,10 @@ internal static class ControlEndpoints
 
     private static void SetAutoStart(bool enabled, string contentRoot)
     {
-        var exe = Environment.ProcessPath ?? Path.Combine(contentRoot, "HNMO");
         if (OperatingSystem.IsWindows())
         {
             var args = enabled
-                ? $"add \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\" /v HNMO /t REG_SZ /d \"\\\"{exe}\\\"\" /f"
+                ? $"add \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\" /v HNMO /t REG_SZ /d \"{BuildWindowsRunValue(contentRoot).Replace("\"", "\\\"", StringComparison.Ordinal)}\" /f"
                 : "delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\" /v HNMO /f";
             RunSystemTool("reg.exe", args);
         }
@@ -1688,7 +1687,7 @@ internal static class ControlEndpoints
             if (enabled)
             {
                 Directory.CreateDirectory(dir);
-                File.WriteAllText(desktop, $"[Desktop Entry]\nType=Application\nName=HNMO\nExec=\"{exe}\"\nPath={contentRoot}\nTerminal=false\n");
+                File.WriteAllText(desktop, BuildLinuxDesktopEntry(contentRoot));
             }
             else if (File.Exists(desktop))
             {
@@ -1702,7 +1701,7 @@ internal static class ControlEndpoints
             if (enabled)
             {
                 Directory.CreateDirectory(dir);
-                File.WriteAllText(plist, $"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict><key>Label</key><string>com.hnmo.launcher</string><key>ProgramArguments</key><array><string>{exe}</string></array><key>WorkingDirectory</key><string>{contentRoot}</string><key>RunAtLoad</key><true/></dict></plist>\n");
+                File.WriteAllText(plist, BuildMacOsLaunchAgentPlist(contentRoot));
             }
             else if (File.Exists(plist))
             {
@@ -1754,15 +1753,70 @@ internal static class ControlEndpoints
         return (exe, string.Empty);
     }
 
+    private static string? GetBundledDotnetRoot(string exe) =>
+        string.Equals(Path.GetFileNameWithoutExtension(exe), "dotnet", StringComparison.OrdinalIgnoreCase)
+        && Path.GetDirectoryName(exe) is { Length: > 0 } dir
+            ? dir
+            : null;
+
+    /// <summary>Builds the command string written to the Windows HKCU Run registry value.</summary>
+    internal static string BuildWindowsRunValue(string contentRoot, string? processPath = null)
+    {
+        var (exe, argsPrefix) = BuildLaunchTarget(contentRoot, processPath);
+        return string.IsNullOrEmpty(argsPrefix)
+            ? $"\"{exe}\""
+            : $"\"{exe}\" {argsPrefix.TrimEnd()}";
+    }
+
+    /// <summary>Builds the XDG desktop entry file content for Linux login autostart.</summary>
+    internal static string BuildLinuxDesktopEntry(string contentRoot, string? processPath = null)
+    {
+        var (exe, argsPrefix) = BuildLaunchTarget(contentRoot, processPath);
+        var dotnetRoot = GetBundledDotnetRoot(exe);
+        var execLine = string.IsNullOrEmpty(argsPrefix)
+            ? $"\"{exe}\""
+            : dotnetRoot is not null
+                ? $"\"/usr/bin/env\" \"DOTNET_ROOT={dotnetRoot}\" \"{exe}\" {argsPrefix.TrimEnd()}"
+                : $"\"{exe}\" {argsPrefix.TrimEnd()}";
+        return $"[Desktop Entry]\nType=Application\nName=HNMO\nExec={execLine}\nPath={contentRoot}\nTerminal=false\n";
+    }
+
+    /// <summary>Builds the launchd agent plist XML content for macOS login autostart.</summary>
+    internal static string BuildMacOsLaunchAgentPlist(string contentRoot, string? processPath = null)
+    {
+        var (exe, argsPrefix) = BuildLaunchTarget(contentRoot, processPath);
+        var args = new List<string> { exe };
+        if (!string.IsNullOrEmpty(argsPrefix))
+        {
+            args.Add(Path.Combine(contentRoot, "HNMO.dll"));
+        }
+
+        var argsXml = string.Concat(args.Select(a => $"<string>{System.Security.SecurityElement.Escape(a)}</string>"));
+        var dotnetRoot = GetBundledDotnetRoot(exe);
+        var envXml = dotnetRoot is not null
+            ? $"<key>EnvironmentVariables</key><dict><key>DOTNET_ROOT</key><string>{System.Security.SecurityElement.Escape(dotnetRoot)}</string></dict>"
+            : string.Empty;
+        return $"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict><key>Label</key><string>com.hnmo.launcher</string><key>ProgramArguments</key><array>{argsXml}</array>{envXml}<key>WorkingDirectory</key><string>{System.Security.SecurityElement.Escape(contentRoot)}</string><key>RunAtLoad</key><true/></dict></plist>\n";
+    }
+
+    /// <summary>Builds the user systemd service unit content for Linux background execution.</summary>
+    internal static string BuildLinuxSystemdUnit(string contentRoot, string? processPath = null)
+    {
+        var (exe, argsPrefix) = BuildLaunchTarget(contentRoot, processPath);
+        var dotnetRoot = GetBundledDotnetRoot(exe);
+        var envLine = dotnetRoot is not null ? $"Environment=\"DOTNET_ROOT={dotnetRoot}\"\n" : string.Empty;
+        return $"[Unit]\nDescription=HNMO Game Server & Web Bridge\nAfter=network.target\n\n[Service]\nWorkingDirectory={contentRoot}\n{envLine}ExecStart=\"{exe}\" {argsPrefix}--contentRoot \"{contentRoot}\" --service\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n";
+    }
+
     internal static string BuildWindowsServiceBinPath(string contentRoot, string? processPath = null)
     {
         var (exe, argsPrefix) = BuildLaunchTarget(contentRoot, processPath);
-        return $"\\\"{exe}\\\" {argsPrefix}--contentRoot \\\"{contentRoot}\\\" --service";
+        var escapedPrefix = argsPrefix.Replace("\"", "\\\"", StringComparison.Ordinal);
+        return $"\\\"{exe}\\\" {escapedPrefix}--contentRoot \\\"{contentRoot}\\\" --service";
     }
 
     private static void ConfigureService(bool install, string contentRoot)
     {
-        var (exe, argsPrefix) = BuildLaunchTarget(contentRoot);
         if (OperatingSystem.IsWindows())
         {
             if (install)
@@ -1782,7 +1836,7 @@ internal static class ControlEndpoints
             if (install)
             {
                 Directory.CreateDirectory(dir);
-                File.WriteAllText(unit, $"[Unit]\nDescription=HNMO Game Server & Web Bridge\nAfter=network.target\n\n[Service]\nWorkingDirectory={contentRoot}\nExecStart=\"{exe}\" {argsPrefix}--contentRoot \"{contentRoot}\" --service\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n");
+                File.WriteAllText(unit, BuildLinuxSystemdUnit(contentRoot));
                 RunSystemTool("systemctl", "--user daemon-reload");
                 RunSystemTool("systemctl", "--user enable hnmo.service");
             }

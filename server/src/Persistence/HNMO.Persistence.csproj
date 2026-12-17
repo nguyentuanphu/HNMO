@@ -10,11 +10,9 @@
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
     <OutputPath>..\..\bin\Debug\</OutputPath>
-    <DocumentationFile>..\..\bin\Debug\HNMO.Persistence.xml</DocumentationFile>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
     <OutputPath>..\..\bin\Release\</OutputPath>
-	<DocumentationFile>..\..\bin\Release\HNMO.Persistence.xml</DocumentationFile>
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="EntityFramework\**" />
@@ -36,6 +34,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Persistence.Generators\HNMO.Persistence.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\PlugIns.Generators\HNMO.PlugIns.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\DataModel\HNMO.DataModel.csproj" />
     <ProjectReference Include="..\Interfaces\HNMO.Interfaces.csproj" />
     <ProjectReference Include="..\PlugIns\HNMO.PlugIns.csproj" />

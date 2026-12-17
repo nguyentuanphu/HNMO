@@ -15,5 +15,4 @@ The compose files in this folder are documented on the documentation website:
 * [Deployment overview](../../docs-website/docs/deployment/overview.md) — why
   you probably want the all-in-one deployment instead
 
-Feel free to contribute: see the
-[open issues with the `distributed-deployment` label](https://github.com/nguyentuanphu/HNMO/issues?q=is%3Aissue%20state%3Aopen%20label%3Adistributed-deployment).
+Feel free to contribute on the project's issue tracker (label: `distributed-deployment`).

@@ -1,4 +1,4 @@
-// node_modules/three/build/three.module.js
+// ../../../HNMO-fresh/client/web/node_modules/three/build/three.module.js
 var REVISION = "160";
 var MOUSE = { LEFT: 0, MIDDLE: 1, RIGHT: 2, ROTATE: 0, DOLLY: 1, PAN: 2 };
 var TOUCH = { ROTATE: 0, PAN: 1, DOLLY_PAN: 2, DOLLY_ROTATE: 3 };
@@ -19547,7 +19547,7 @@ if (typeof window !== "undefined") {
   }
 }
 
-// node_modules/three/examples/jsm/controls/OrbitControls.js
+// ../../../HNMO-fresh/client/web/node_modules/three/examples/jsm/controls/OrbitControls.js
 var _changeEvent = { type: "change" };
 var _startEvent = { type: "start" };
 var _endEvent = { type: "end" };
@@ -24398,7 +24398,7 @@ async function decodeTexture(url, isTga) {
 }
 async function tryLoadKtx2(url) {
   if (!ktx2Loader) return null;
-  const ktx2Url = url.replace(/\.(ozj|ozt|jpe?g|tga)$/i, ".ktx2");
+  const ktx2Url = url.replace(/\.(ozj|ozt|ozp|jpe?g|tga|png)$/i, ".ktx2");
   if (ktx2Url === url) return null;
   try {
     const response = await trackLoad(fetch(resolveDataUrl(ktx2Url)));
@@ -24428,12 +24428,20 @@ function loadTextureFrom(dir, name) {
         const ktx2 = await tryLoadKtx2(url);
         if (ktx2) return ktx2;
       }
-      const texture = await decodeTexture(url, isTga);
-      texture.wrapS = texture.wrapT = RepeatWrapping;
-      texture.generateMipmaps = true;
-      texture.minFilter = LinearMipmapLinearFilter;
-      texture.magFilter = LinearFilter;
-      return texture;
+      try {
+        const texture = await decodeTexture(url, isTga);
+        texture.wrapS = texture.wrapT = RepeatWrapping;
+        texture.generateMipmaps = true;
+        texture.minFilter = LinearMipmapLinearFilter;
+        texture.magFilter = LinearFilter;
+        return texture;
+      } catch (err) {
+        if (quality !== "compressed") {
+          const ktx2 = await tryLoadKtx2(url);
+          if (ktx2) return ktx2;
+        }
+        throw err;
+      }
     })().catch(() => null);
     textureCache.set(cacheKey, load);
   }
@@ -24444,7 +24452,7 @@ function loadAssetManifest() {
   if (!manifestPromise) {
     manifestPromise = (async () => {
       try {
-        if (typeof fetch !== "function" || typeof window === "undefined") return null;
+        if (typeof fetch !== "function") return null;
         const response = await fetch(resolveDataUrl("/data/manifest.json"));
         if (!response.ok) return null;
         const doc = await response.json();
@@ -24463,8 +24471,11 @@ function manifestHas(manifest, dir, name) {
   if (manifest.has(rel)) return true;
   const dot = rel.lastIndexOf(".");
   if (dot >= 0) {
-    const alt = MANIFEST_FALLBACK_EXT[rel.slice(dot)];
-    if (alt && manifest.has(rel.slice(0, dot) + alt)) return true;
+    const ext = rel.slice(dot);
+    const stem = rel.slice(0, dot);
+    const alt = MANIFEST_FALLBACK_EXT[ext];
+    if (alt && manifest.has(stem + alt)) return true;
+    if ((alt || ext === ".ozj" || ext === ".ozt" || ext === ".ozp") && manifest.has(`${stem}.ktx2`)) return true;
   }
   return false;
 }

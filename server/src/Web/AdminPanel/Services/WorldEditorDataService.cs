@@ -9,28 +9,28 @@ using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using HNMO.Packaging;
 using HNMO.Web.Shared.Components.TerrainEditor;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Microsoft.Win32.SafeHandles;
+using ZstdSharp;
 
 /// <summary>
 /// Resolves game world data assets and synchronizes saved terrain changes to both the
 /// server data folder and the web client's data directory (ROADMAP 14.24).
 /// </summary>
-public sealed class WorldEditorDataService
+public sealed class WorldEditorDataService : IDisposable
 {
     private const int OzjPrefixBytes = 24;
     private const int OztPrefixBytes = 4;
-    private const int PackHeaderSize = 48;
-    private const uint PackFormatVersion = 1;
+    private const int OzpPrefixBytes = 4;
     private const byte InitialMapKey = 0x5E;
     private const byte MapKeyIncrement = 0x3D;
 
-    private static readonly byte[] PackMagicBytes = "HPK1"u8.ToArray();
     private static readonly byte[] MapXorKey = [0xD1, 0x73, 0x52, 0xF6, 0xD2, 0x9A, 0xCB, 0x27, 0x3E, 0xAF, 0x59, 0x31, 0x37, 0xB3, 0xE7, 0xA2];
 
     private static readonly Dictionary<short, int> SharedWorldFolders = new()
@@ -47,6 +47,7 @@ public sealed class WorldEditorDataService
         [".jpg"] = ".ozj",
         [".jpeg"] = ".ozj",
         [".tga"] = ".ozt",
+        [".png"] = ".ozp",
     };
 
     private readonly IHostSettingsService? _hostSettings;
@@ -54,6 +55,10 @@ public sealed class WorldEditorDataService
     private readonly ILogger<WorldEditorDataService>? _logger;
     private readonly string? _explicitServerDataDir;
     private readonly string? _explicitWebDataDir;
+    private readonly object _packCacheLock = new();
+    private readonly Dictionary<string, CachedPackSet> _packCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HpkDecompressorPool _decompressorPool = new();
+    private bool _disposed;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WorldEditorDataService"/> class.
@@ -87,6 +92,28 @@ public sealed class WorldEditorDataService
     /// <returns>One-based folder index.</returns>
     public static int GetWorldFolderNumber(short mapNumber) =>
         SharedWorldFolders.TryGetValue(mapNumber, out var shared) ? shared : mapNumber + 1;
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        lock (this._packCacheLock)
+        {
+            if (this._disposed)
+            {
+                return;
+            }
+
+            this._disposed = true;
+            foreach (var cached in this._packCache.Values)
+            {
+                cached.Dispose();
+            }
+
+            this._packCache.Clear();
+        }
+
+        this._decompressorPool.Dispose();
+    }
 
     /// <summary>Encrypts raw world binary data (<c>EncTerrainN.obj</c> / <c>.map</c>) using the client map cipher.</summary>
     /// <param name="rawData">Plaintext buffer.</param>
@@ -185,7 +212,7 @@ public sealed class WorldEditorDataService
                 packsDir = Path.GetFullPath(Path.Combine(serverDir, "..", "packs"));
             }
 
-            if (Directory.Exists(packsDir) && TryReadFromPacks(packsDir, string.Join('/', parts)) is { } packed)
+            if (Directory.Exists(packsDir) && this.TryReadFromPacksCached(packsDir, string.Join('/', parts)) is { } packed)
             {
                 return packed;
             }
@@ -295,12 +322,13 @@ public sealed class WorldEditorDataService
         }
 
         Directory.CreateDirectory(packsDir);
+        this.InvalidatePackCache(packsDir);
         var packPath = Path.Combine(packsDir, $"world{folder}.hpk");
 
         var entries = new Dictionary<string, (string OrigPath, byte[] Payload, byte ContentCode)>(StringComparer.Ordinal);
         if (File.Exists(packPath))
         {
-            ReadPackEntries(packPath, entries);
+            ReadPackEntries(packPath, packsDir, entries);
         }
 
         foreach (var root in new[] { serverDir, webDir })
@@ -321,16 +349,22 @@ public sealed class WorldEditorDataService
                 foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
                 {
                     var relPath = Path.GetRelativePath(root, file).Replace('\\', '/');
+                    if (HpkCodec.IsExcludedEditorFile(relPath))
+                    {
+                        continue;
+                    }
+
                     var raw = File.ReadAllBytes(file);
                     var (unwrappedBytes, mime) = Unwrap(file, raw);
-                    var code = EncodeContentType(mime);
+                    var code = HpkCodec.EncodeContentType(mime);
                     entries[relPath.ToLowerInvariant()] = (relPath, unwrappedBytes, code);
                 }
             }
         }
 
         var ordered = entries.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => (kv.Key, kv.Value.OrigPath, kv.Value.Payload, kv.Value.ContentCode)).ToList();
-        WriteHpkArchive(packPath, ordered);
+        WriteHpk2Archive(packPath, ordered);
+        this.InvalidatePackCache(packsDir);
         return (packPath, ordered.Count);
     }
 
@@ -424,188 +458,433 @@ public sealed class WorldEditorDataService
             return (raw[OztPrefixBytes..], "image/tga");
         }
 
+        if (ext == ".ozp" && raw.Length > OzpPrefixBytes + 4
+            && raw[OzpPrefixBytes] == 0x89 && raw[OzpPrefixBytes + 1] == 0x50
+            && raw[OzpPrefixBytes + 2] == 0x4E && raw[OzpPrefixBytes + 3] == 0x47)
+        {
+            return (raw[OzpPrefixBytes..], "image/png");
+        }
+
         var contentType = ext switch
         {
             ".jpg" or ".jpeg" => "image/jpeg",
             ".png" => "image/png",
             ".tga" => "image/tga",
+            ".ktx2" => "image/ktx2",
+            ".opus" => "audio/ogg",
+            ".wav" => "audio/wav",
+            ".mp3" => "audio/mpeg",
+            ".m4a" => "audio/mp4",
             ".json" => "application/json; charset=utf-8",
             _ => "application/octet-stream",
         };
         return (raw, contentType);
     }
 
-    private static (byte[] Bytes, string ContentType)? TryReadFromPacks(string packsDir, string relativeLower)
+    private static string ComputePackDirectorySignature(string fullPacksDir)
     {
-        var normalized = relativeLower.ToLowerInvariant();
-        var packFiles = Directory.GetFiles(packsDir, "*.hpk", SearchOption.TopDirectoryOnly);
-        Array.Sort(packFiles, StringComparer.OrdinalIgnoreCase);
-
-        foreach (var packFile in packFiles)
+        if (!Directory.Exists(fullPacksDir))
         {
-            using var stream = new FileStream(packFile, FileMode.Open, FileAccess.Read, FileShare.Read);
-            if (stream.Length < PackHeaderSize)
+            return string.Empty;
+        }
+
+        var files = Directory.GetFiles(fullPacksDir, "*.hpk", SearchOption.TopDirectoryOnly);
+        Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+        var sb = new StringBuilder(files.Length * 48);
+        foreach (var file in files)
+        {
+            var info = new FileInfo(file);
+            sb.Append(info.Name).Append(':').Append(info.Length).Append(':').Append(info.LastWriteTimeUtc.Ticks).Append('|');
+        }
+
+        var sibling = TryGetSiblingDataPacksDir(fullPacksDir);
+        if (sibling is not null && Directory.Exists(sibling))
+        {
+            var siblingFiles = Directory.GetFiles(sibling, "*.hpk", SearchOption.TopDirectoryOnly);
+            Array.Sort(siblingFiles, StringComparer.OrdinalIgnoreCase);
+            sb.Append('#');
+            foreach (var file in siblingFiles)
             {
-                continue;
+                var info = new FileInfo(file);
+                sb.Append(info.Name).Append(':').Append(info.Length).Append(':').Append(info.LastWriteTimeUtc.Ticks).Append('|');
             }
+        }
 
-            using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
-            var magic = reader.ReadBytes(4);
-            if (magic.Length != 4 || magic[0] != (byte)'H' || magic[1] != (byte)'P' || magic[2] != (byte)'K' || magic[3] != (byte)'1')
+        return sb.ToString();
+    }
+
+    private static string? TryGetSiblingDataPacksDir(string fullPacksDir)
+    {
+        var dataFolder = Path.GetDirectoryName(fullPacksDir);
+        var rootFolder = dataFolder is not null ? Path.GetDirectoryName(dataFolder) : null;
+        if (rootFolder is null)
+        {
+            return null;
+        }
+
+        var sibling = Path.GetFullPath(Path.Combine(rootFolder, "Data", "packs"));
+        return string.Equals(sibling, fullPacksDir, StringComparison.OrdinalIgnoreCase) ? null : sibling;
+    }
+
+    private static CachedPackSet BuildCachedPackSet(string fullPacksDir, string signature)
+    {
+        var handles = new List<SafeFileHandle>();
+        var entries = new Dictionary<string, CachedEntryRecord>(StringComparer.Ordinal);
+        var localBlobs = new Dictionary<HpkSha256, LocalBlobRecord>();
+        var parsedPacks = new List<(HpkParsedPack Parsed, SafeFileHandle Handle)>();
+
+        try
+        {
+            if (Directory.Exists(fullPacksDir))
             {
-                continue;
-            }
+                var packFiles = Directory.GetFiles(fullPacksDir, "*.hpk", SearchOption.TopDirectoryOnly);
+                Array.Sort(packFiles, StringComparer.OrdinalIgnoreCase);
 
-            _ = reader.ReadUInt32(); // version
-            var count = reader.ReadUInt32();
-            stream.Position = PackHeaderSize;
-
-            for (uint i = 0; i < count; i++)
-            {
-                var lowerLen = reader.ReadUInt16();
-                var lowerPath = Encoding.UTF8.GetString(reader.ReadBytes(lowerLen));
-                var origLen = reader.ReadUInt16();
-                _ = reader.ReadBytes(origLen);
-                var offset = reader.ReadInt64();
-                var length = reader.ReadInt64();
-                var contentCode = reader.ReadByte();
-
-                if (string.Equals(lowerPath, normalized, StringComparison.Ordinal))
+                foreach (var packFile in packFiles)
                 {
-                    stream.Position = offset;
-                    var bytes = reader.ReadBytes(checked((int)length));
-                    return (bytes, DecodePackContentType(contentCode));
+                    var parsed = HpkCodec.ReadPack(packFile, verifyBodyHash: false);
+                    var handle = File.OpenHandle(packFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.RandomAccess);
+                    handles.Add(handle);
+                    parsedPacks.Add((parsed, handle));
+
+                    if (parsed.Format == HpkFormat.Hpk2)
+                    {
+                        foreach (var blob in parsed.Blobs)
+                        {
+                            if (!blob.Flags.HasFlag(HpkBlobFlags.External))
+                            {
+                                localBlobs.TryAdd(
+                                    blob.ContentHash,
+                                    new LocalBlobRecord(handle, blob.Offset, blob.CompressedLength, blob.UncompressedLength, blob.Compression));
+                            }
+                        }
+                    }
+                }
+            }
+
+            Dictionary<HpkSha256, LocalBlobRecord>? siblingBlobs = null;
+            var siblingLoaded = false;
+
+            foreach (var (parsed, handle) in parsedPacks)
+            {
+                foreach (var entry in parsed.Entries)
+                {
+                    var targetHandle = handle;
+                    var offset = entry.Offset;
+                    var compressedLength = entry.CompressedLength;
+                    var uncompressedLength = entry.UncompressedLength;
+                    var compression = entry.Compression;
+
+                    if (parsed.Format == HpkFormat.Hpk2 && entry.Flags.HasFlag(HpkBlobFlags.External))
+                    {
+                        if (!localBlobs.TryGetValue(entry.ContentHash, out var resolved))
+                        {
+                            if (!siblingLoaded)
+                            {
+                                siblingLoaded = true;
+                                siblingBlobs = LoadSiblingLocalBlobs(fullPacksDir, handles);
+                            }
+
+                            if (siblingBlobs is null || !siblingBlobs.TryGetValue(entry.ContentHash, out resolved))
+                            {
+                                throw new InvalidDataException(
+                                    $"Missing external CAS blob {entry.ContentHash.ToHexString()} referenced by '{entry.OriginalPath}' in '{parsed.FilePath}'.");
+                            }
+                        }
+
+                        targetHandle = resolved.Handle;
+                        offset = resolved.Offset;
+                        compressedLength = resolved.CompressedLength;
+                        uncompressedLength = resolved.UncompressedLength;
+                        compression = resolved.Compression;
+                    }
+
+                    entries[entry.LowerPath] = new CachedEntryRecord(
+                        targetHandle,
+                        offset,
+                        compressedLength,
+                        uncompressedLength,
+                        compression,
+                        entry.ContentHash,
+                        parsed.Format == HpkFormat.Hpk2,
+                        entry.ContentType);
+                }
+            }
+
+            return new CachedPackSet(signature, handles, entries);
+        }
+        catch
+        {
+            foreach (var handle in handles)
+            {
+                handle.Dispose();
+            }
+
+            throw;
+        }
+    }
+
+    private static Dictionary<HpkSha256, LocalBlobRecord>? LoadSiblingLocalBlobs(
+        string fullPacksDir,
+        List<SafeFileHandle> handles)
+    {
+        var siblingDir = TryGetSiblingDataPacksDir(fullPacksDir);
+        if (siblingDir is null || !Directory.Exists(siblingDir))
+        {
+            return null;
+        }
+
+        var files = Directory.GetFiles(siblingDir, "*.hpk", SearchOption.TopDirectoryOnly);
+        Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+        var blobs = new Dictionary<HpkSha256, LocalBlobRecord>();
+
+        foreach (var file in files)
+        {
+            var parsed = HpkCodec.ReadPack(file, verifyBodyHash: false);
+            if (parsed.Format != HpkFormat.Hpk2 || !parsed.Blobs.Any(b => !b.Flags.HasFlag(HpkBlobFlags.External)))
+            {
+                continue;
+            }
+
+            var handle = File.OpenHandle(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.RandomAccess);
+            handles.Add(handle);
+            foreach (var blob in parsed.Blobs)
+            {
+                if (!blob.Flags.HasFlag(HpkBlobFlags.External))
+                {
+                    blobs.TryAdd(
+                        blob.ContentHash,
+                        new LocalBlobRecord(handle, blob.Offset, blob.CompressedLength, blob.UncompressedLength, blob.Compression));
                 }
             }
         }
 
-        return null;
+        return blobs;
     }
-
-    private static string DecodePackContentType(byte contentCode) => contentCode switch
-    {
-        1 => "image/jpeg",
-        2 => "image/x-tga",
-        3 => "application/json; charset=utf-8",
-        4 => "image/png",
-        5 => "audio/ogg",
-        6 => "audio/wav",
-        7 => "audio/mpeg",
-        8 => "image/ktx2",
-        _ => "application/octet-stream",
-    };
-
-    private static byte EncodeContentType(string contentType) => contentType switch
-    {
-        "image/jpeg" => 1,
-        "image/tga" or "image/x-tga" => 2,
-        "application/json; charset=utf-8" => 3,
-        "image/png" => 4,
-        "audio/ogg" => 5,
-        "audio/wav" => 6,
-        "audio/mpeg" => 7,
-        "image/ktx2" => 8,
-        _ => 0,
-    };
 
     private static void ReadPackEntries(
         string packPath,
+        string packsDir,
         Dictionary<string, (string OrigPath, byte[] Payload, byte ContentCode)> entries)
     {
-        using var stream = new FileStream(packPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (stream.Length < PackHeaderSize)
-        {
-            return;
-        }
+        var parsed = HpkCodec.ReadPack(packPath, verifyBodyHash: false);
+        using var handle = File.OpenHandle(packPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.RandomAccess);
 
-        using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
-        var magic = reader.ReadBytes(4);
-        if (magic.Length != 4 || magic[0] != PackMagicBytes[0] || magic[1] != PackMagicBytes[1] || magic[2] != PackMagicBytes[2] || magic[3] != PackMagicBytes[3])
-        {
-            return;
-        }
+        var externalHandles = new List<SafeFileHandle>();
+        Dictionary<HpkSha256, LocalBlobRecord>? externalBlobs = null;
 
-        _ = reader.ReadUInt32(); // version
-        var count = reader.ReadUInt32();
-        stream.Position = PackHeaderSize;
-
-        var meta = new List<(string Lower, string Orig, long Offset, long Length, byte Code)>((int)count);
-        for (uint i = 0; i < count; i++)
+        try
         {
-            var lowerLen = reader.ReadUInt16();
-            var lowerPath = Encoding.UTF8.GetString(reader.ReadBytes(lowerLen));
-            var origLen = reader.ReadUInt16();
-            var origPath = Encoding.UTF8.GetString(reader.ReadBytes(origLen));
-            var offset = reader.ReadInt64();
-            var length = reader.ReadInt64();
-            var code = reader.ReadByte();
-            meta.Add((lowerPath, origPath, offset, length, code));
-        }
-
-        foreach (var item in meta)
-        {
-            stream.Position = item.Offset;
-            var payload = reader.ReadBytes(checked((int)item.Length));
-            entries[item.Lower] = (item.Orig, payload, item.Code);
-        }
-    }
-
-    private static void WriteHpkArchive(
-        string packPath,
-        List<(string LowerPath, string OrigPath, byte[] Payload, byte ContentCode)> items)
-    {
-        var encoded = new List<(byte[] LowerBytes, byte[] OrigBytes, byte[] Payload, byte Code)>(items.Count);
-        long indexSize = 0;
-        foreach (var item in items)
-        {
-            var lowerBytes = Encoding.UTF8.GetBytes(item.LowerPath);
-            var origBytes = Encoding.UTF8.GetBytes(item.OrigPath);
-            encoded.Add((lowerBytes, origBytes, item.Payload, item.ContentCode));
-            indexSize += 2 + lowerBytes.Length + 2 + origBytes.Length + 8 + 8 + 1;
-        }
-
-        var tempPath = $"{packPath}.{Guid.NewGuid():N}.tmp";
-        var payloadStart = PackHeaderSize + indexSize;
-        using (var stream = new FileStream(tempPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, bufferSize: 65536))
-        {
-            stream.Write(new byte[PackHeaderSize]);
-            var offset = payloadStart;
-            using (var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true))
+            if (parsed.Format == HpkFormat.Hpk2 && parsed.Entries.Any(e => e.Flags.HasFlag(HpkBlobFlags.External)))
             {
-                foreach (var e in encoded)
+                externalBlobs = new Dictionary<HpkSha256, LocalBlobRecord>();
+                var candidates = Directory.GetFiles(packsDir, "*.hpk", SearchOption.TopDirectoryOnly)
+                    .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                var siblingDir = TryGetSiblingDataPacksDir(Path.GetFullPath(packsDir));
+                if (siblingDir is not null && Directory.Exists(siblingDir))
                 {
-                    writer.Write((ushort)e.LowerBytes.Length);
-                    writer.Write(e.LowerBytes);
-                    writer.Write((ushort)e.OrigBytes.Length);
-                    writer.Write(e.OrigBytes);
-                    writer.Write(offset);
-                    writer.Write((long)e.Payload.Length);
-                    writer.Write(e.Code);
-                    offset += e.Payload.Length;
+                    candidates.AddRange(Directory.GetFiles(siblingDir, "*.hpk", SearchOption.TopDirectoryOnly).OrderBy(p => p, StringComparer.OrdinalIgnoreCase));
+                }
+
+                var fullTarget = Path.GetFullPath(packPath);
+                foreach (var file in candidates)
+                {
+                    if (string.Equals(Path.GetFullPath(file), fullTarget, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    var other = HpkCodec.ReadPack(file, verifyBodyHash: false);
+                    if (other.Format != HpkFormat.Hpk2 || !other.Blobs.Any(b => !b.Flags.HasFlag(HpkBlobFlags.External)))
+                    {
+                        continue;
+                    }
+
+                    var otherHandle = File.OpenHandle(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.RandomAccess);
+                    externalHandles.Add(otherHandle);
+                    foreach (var blob in other.Blobs)
+                    {
+                        if (!blob.Flags.HasFlag(HpkBlobFlags.External))
+                        {
+                            externalBlobs.TryAdd(
+                                blob.ContentHash,
+                                new LocalBlobRecord(otherHandle, blob.Offset, blob.CompressedLength, blob.UncompressedLength, blob.Compression));
+                        }
+                    }
                 }
             }
 
-            foreach (var e in encoded)
+            using var decompressor = new Decompressor();
+            foreach (var entry in parsed.Entries)
             {
-                stream.Write(e.Payload);
+                byte[] payload;
+                if (parsed.Format == HpkFormat.Hpk2 && entry.Flags.HasFlag(HpkBlobFlags.External))
+                {
+                    if (externalBlobs is null || !externalBlobs.TryGetValue(entry.ContentHash, out var ext))
+                    {
+                        throw new InvalidDataException(
+                            $"Missing external CAS blob {entry.ContentHash.ToHexString()} referenced by '{entry.OriginalPath}' in '{packPath}'.");
+                    }
+
+                    payload = HpkCodec.ReadLocalBlobPayload(
+                        ext.Handle,
+                        ext.Offset,
+                        ext.CompressedLength,
+                        ext.UncompressedLength,
+                        ext.Compression,
+                        entry.ContentHash,
+                        verifyContentHash: true,
+                        decompressor: decompressor);
+                }
+                else
+                {
+                    payload = HpkCodec.ReadLocalBlobPayload(
+                        handle,
+                        entry.Offset,
+                        entry.CompressedLength,
+                        entry.UncompressedLength,
+                        entry.Compression,
+                        parsed.Format == HpkFormat.Hpk2 ? entry.ContentHash : null,
+                        verifyContentHash: parsed.Format == HpkFormat.Hpk2,
+                        decompressor: decompressor);
+                }
+
+                entries[entry.LowerPath] = (entry.OriginalPath, payload, entry.ContentTypeCode);
+            }
+        }
+        finally
+        {
+            foreach (var extHandle in externalHandles)
+            {
+                extHandle.Dispose();
+            }
+        }
+    }
+
+    private static void WriteHpk2Archive(
+        string packPath,
+        List<(string LowerPath, string OrigPath, byte[] Payload, byte ContentCode)> items)
+    {
+        var blobs = new List<HpkWriteBlobSpec>();
+        var blobIndexByHash = new Dictionary<HpkSha256, int>();
+        var writeEntries = new List<HpkWriteEntrySpec>(items.Count);
+
+        using var compressor = HpkCodec.CreateCompressor(HpkCodec.DefaultZstdLevel);
+        foreach (var item in items)
+        {
+            var hash = HpkSha256.Compute(item.Payload);
+            if (!blobIndexByHash.TryGetValue(hash, out var blobIndex))
+            {
+                var contentType = HpkCodec.DecodeContentType(item.ContentCode, item.OrigPath);
+                var (stored, compression) = HpkCodec.CompressPayload(
+                    item.Payload,
+                    item.OrigPath,
+                    contentType,
+                    HpkCodec.DefaultZstdLevel,
+                    compressor);
+                blobIndex = blobs.Count;
+                blobIndexByHash[hash] = blobIndex;
+                blobs.Add(new HpkWriteBlobSpec(hash, stored, item.Payload.LongLength, compression, HpkBlobFlags.None));
             }
 
-            stream.Flush();
-            stream.Position = PackHeaderSize;
-            var hash = SHA256.HashData(stream);
-
-            Span<byte> header = stackalloc byte[PackHeaderSize];
-            PackMagicBytes.CopyTo(header[..4]);
-            BinaryPrimitives.WriteUInt32LittleEndian(header[4..8], PackFormatVersion);
-            BinaryPrimitives.WriteUInt32LittleEndian(header[8..12], (uint)encoded.Count);
-            BinaryPrimitives.WriteUInt32LittleEndian(header[12..16], 0);
-            hash.CopyTo(header[16..48]);
-
-            stream.Position = 0;
-            stream.Write(header);
+            writeEntries.Add(new HpkWriteEntrySpec(item.LowerPath, item.OrigPath, blobIndex, item.ContentCode));
         }
 
+        var tempPath = $"{packPath}.{Guid.NewGuid():N}.tmp";
+        HpkCodec.WriteHpk2(tempPath, blobs, writeEntries);
         File.Move(tempPath, packPath, overwrite: true);
+    }
+
+    private void InvalidatePackCache(string packsDir)
+    {
+        var fullPacksDir = Path.GetFullPath(packsDir);
+        lock (this._packCacheLock)
+        {
+            if (this._packCache.Remove(fullPacksDir, out var existing))
+            {
+                existing.Dispose();
+            }
+        }
+    }
+
+    private (byte[] Bytes, string ContentType)? TryReadFromPacksCached(string packsDir, string relativeLower)
+    {
+        var fullPacksDir = Path.GetFullPath(packsDir);
+        var normalized = relativeLower.ToLowerInvariant();
+        var signature = ComputePackDirectorySignature(fullPacksDir);
+
+        CachedEntryRecord entry;
+        bool hasEntry;
+        var handleRefAdded = false;
+
+        lock (this._packCacheLock)
+        {
+            if (this._disposed)
+            {
+                return null;
+            }
+
+            if (!this._packCache.TryGetValue(fullPacksDir, out var cached) || !string.Equals(cached.Signature, signature, StringComparison.Ordinal))
+            {
+                cached?.Dispose();
+                cached = BuildCachedPackSet(fullPacksDir, signature);
+                this._packCache[fullPacksDir] = cached;
+            }
+
+            hasEntry = cached.Entries.TryGetValue(normalized, out entry);
+            if (!hasEntry)
+            {
+                var ext = Path.GetExtension(normalized);
+                if (FallbackExtensions.TryGetValue(ext, out var fallback))
+                {
+                    hasEntry = cached.Entries.TryGetValue(normalized[..^ext.Length] + fallback, out entry);
+                }
+            }
+
+            if (hasEntry)
+            {
+                entry.Handle.DangerousAddRef(ref handleRefAdded);
+            }
+        }
+
+        if (!hasEntry)
+        {
+            return null;
+        }
+
+        Decompressor? decompressor = null;
+        try
+        {
+            if (entry.Compression == HpkCompression.Zstd)
+            {
+                decompressor = this._decompressorPool.Rent();
+            }
+
+            var bytes = HpkCodec.ReadLocalBlobPayload(
+                entry.Handle,
+                entry.Offset,
+                entry.CompressedLength,
+                entry.UncompressedLength,
+                entry.Compression,
+                entry.HasContentHash ? entry.ContentHash : null,
+                verifyContentHash: true,
+                decompressor: decompressor);
+
+            return (bytes, entry.ContentType);
+        }
+        finally
+        {
+            if (decompressor is not null)
+            {
+                this._decompressorPool.Return(decompressor);
+            }
+
+            if (handleRefAdded)
+            {
+                entry.Handle.DangerousRelease();
+            }
+        }
     }
 
     private static void WriteAtomic(string destinationPath, byte[] bytes)
@@ -720,5 +999,40 @@ public sealed class WorldEditorDataService
         }
 
         return written;
+    }
+
+    private readonly record struct LocalBlobRecord(
+        SafeFileHandle Handle,
+        long Offset,
+        long CompressedLength,
+        long UncompressedLength,
+        HpkCompression Compression);
+
+    private readonly record struct CachedEntryRecord(
+        SafeFileHandle Handle,
+        long Offset,
+        long CompressedLength,
+        long UncompressedLength,
+        HpkCompression Compression,
+        HpkSha256 ContentHash,
+        bool HasContentHash,
+        string ContentType);
+
+    private sealed class CachedPackSet(
+        string signature,
+        List<SafeFileHandle> handles,
+        Dictionary<string, CachedEntryRecord> entries) : IDisposable
+    {
+        public string Signature { get; } = signature;
+
+        public Dictionary<string, CachedEntryRecord> Entries { get; } = entries;
+
+        public void Dispose()
+        {
+            foreach (var handle in handles)
+            {
+                handle.Dispose();
+            }
+        }
     }
 }

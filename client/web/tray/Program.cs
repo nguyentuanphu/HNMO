@@ -268,10 +268,22 @@ internal sealed class TrayAppContext : ApplicationContext
     {
         var webDir = Path.Combine(this._rootDir, "web");
         var exe = Path.Combine(webDir, "HNMO.exe");
-        var dotnet = Path.Combine(this._rootDir, "runtime", "win-x64", "dotnet.exe");
+        var dll = Path.Combine(webDir, "HNMO.dll");
+        var runtimeDir = Path.Combine(this._rootDir, "runtime", "win-x64");
+        var dotnet = Path.Combine(runtimeDir, "dotnet.exe");
 
         ProcessStartInfo psi;
-        if (File.Exists(exe))
+        if (File.Exists(dotnet) && File.Exists(dll))
+        {
+            psi = new ProcessStartInfo(dotnet, "HNMO.dll --no-browser")
+            {
+                WorkingDirectory = webDir,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            psi.Environment["DOTNET_ROOT"] = runtimeDir;
+        }
+        else if (File.Exists(exe))
         {
             psi = new ProcessStartInfo(exe, "--no-browser")
             {
@@ -279,6 +291,10 @@ internal sealed class TrayAppContext : ApplicationContext
                 UseShellExecute = false,
                 CreateNoWindow = true,
             };
+            if (Directory.Exists(runtimeDir))
+            {
+                psi.Environment["DOTNET_ROOT"] = runtimeDir;
+            }
         }
         else if (File.Exists(dotnet))
         {
@@ -288,6 +304,7 @@ internal sealed class TrayAppContext : ApplicationContext
                 UseShellExecute = false,
                 CreateNoWindow = true,
             };
+            psi.Environment["DOTNET_ROOT"] = runtimeDir;
         }
         else
         {

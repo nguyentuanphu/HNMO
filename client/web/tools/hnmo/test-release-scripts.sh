@@ -504,6 +504,26 @@ mv "$tmp/fake-osascript.saved" "$tmp/fake-osascript"; rm -f "$tmp/fake-osascript
 app_start 0
 check "Start HNMO.app, a start: exit 0 and no alert" "$RC:$ALERT" "0:"
 
+# ---------------------------------------------------------------- verify-linux-container.sh (--dry-run matrix validation)
+echo "== verify-linux-container.sh"
+CON_SCRIPT="$here/verify-linux-container.sh"
+for spec in \
+  "ubuntu:26.04|deb|amd64|HNMO-linux.deb" \
+  "ubuntu:22.04|tarball|amd64|HNMO-linux-x64.tar.gz" \
+  "debian:12|tarball|amd64|HNMO-linux-x64.tar.gz" \
+  "oraclelinux:9|tarball|amd64|HNMO-linux-x64.tar.gz" \
+  "ubuntu:24.04-arm64|tarball|arm64|HNMO-linux-arm64.tar.gz" \
+  "debian:12-arm64|deb|arm64|HNMO-linux.deb"; do
+  IFS='|' read -r img mode arch arc <<< "$spec"
+  OUT="$("$CON_SCRIPT" --dry-run --image "$img" --mode "$mode" --arch "$arch" --archive "$tmp/$arc" 2>&1)"; RC=$?
+  check "container dry-run $img ($mode/$arch): exit 0" "$RC" 0
+  contains "container dry-run $img ($mode/$arch): sentinel" "$OUT" "\\[smoke\\] container-start-ok $img $mode $arch (dry-run)"
+done
+OUT="$("$CON_SCRIPT" --dry-run --image alpine:3.20 --mode tarball --arch amd64 --archive "$tmp/x.tar.gz" 2>&1)"; RC=$?
+check "container unsupported image: exit 2" "$RC" 2
+OUT="$("$CON_SCRIPT" --image ubuntu:22.04 --mode tarball --arch amd64 --archive "$tmp/does-not-exist.tar.gz" 2>&1)"; RC=$?
+check "container missing archive: exit 1" "$RC" 1
+
 echo
 echo "$pass passed, $failed failed"
 [ "$failed" -eq 0 ]

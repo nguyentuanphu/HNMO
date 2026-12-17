@@ -156,4 +156,4 @@ The tests are run with `dotnet test`. This builds before testing, so if you run
 them several times without changing code, build once with
 `dotnet build src/HNMO.sln` and add `--no-build` to the later runs,
 keeping the same `-c` configuration. Build again after any code change; see
-[Building and running tests](https://github.com/nguyentuanphu/HNMO/blob/master/AGENTS.md#building-and-running-tests).
+Building and running tests (`AGENTS.md`).

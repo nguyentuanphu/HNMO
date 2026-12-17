@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -53,13 +54,22 @@ public:
 
     std::size_t EntryCount() const { return m_layer0.size() + m_layer1.size(); }
 
+    bool HasOpenStream() const;
+    void CloseCachedStream() const;
+
     static std::string NormalizeKey(std::string_view path);
 
 private:
+    struct IoState
+    {
+        std::mutex mutex;
+        std::ifstream stream;
+    };
+
     std::filesystem::path m_pakPath;
     std::unordered_map<std::string, PakEntry> m_layer0;
     std::unordered_map<std::string, PakEntry> m_layer1;
     std::unordered_map<std::string, std::vector<uint8_t>> m_testContents;
-    mutable std::unique_ptr<std::mutex> m_ioMutex = std::make_unique<std::mutex>();
+    mutable std::unique_ptr<IoState> m_ioState = std::make_unique<IoState>();
 };
 } // namespace Data::SeasonData

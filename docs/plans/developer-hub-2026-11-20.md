@@ -6,7 +6,7 @@
   function takes them (no token in the game or on any website the hosts see), and an hourly GitHub Action turns them
   into issues, one issue per bug with a count of the servers that saw it, labels by game area, a daily summary.
   Discord stays as an optional notice.
-- The issues live in **a private repository of their own** (e.g. `nguyentuanphu/hnmo-hosts`), apart from the code;
+- The issues live in **a private repository of their own** (e.g. `hnmo-hosts`), apart from the code;
   it also keeps the list of hosts and the licences issued.
 - **Servers without a licence** (the free 10 players) may send reports too, limited per computer per day, marked
   "no licence". A licensed server is known by its signed `license.hnmo` (no sign-up for hosts).
@@ -41,7 +41,7 @@
   one saved as `license.hnmo` and used at once; licensee, players, end date, this computer's id with a copy button;
   "Ask the HNMO developer for a licence" (name, contact, players, note). EN/VI. Checked live (a forged licence refused)
   and by a bUnit test.
-- Step 3: the hub is in the private repository `nguyentuanphu/hnmobug` (web functions, hourly Action, tests; setup in
+- Step 3: the hub is in a private repository (`hnmobug`; web functions, hourly Action, tests; setup in
   its README). HNMO sends to `GameLogic/DeveloperHub.cs` (`DefaultUrl` https://hnmobug.netlify.app, or the
   `HNMO_DEVELOPER_HUB` variable) with this computer's id, the version and the licence file; "Send to the HNMO developer"
   on the Bug reports page and the licence request use it. A Discord link stays as an optional extra notice.
@@ -68,7 +68,7 @@
 
 ## Done: the console and the weekly report (2026-11-20 evening, Sydney)
 
-- Hub (`nguyentuanphu/hnmobug`): notes blog in front; console at `/c/<slug>/` (password; a new browser also an
+- Hub (`hnmobug`): notes blog in front; console at `/c/<slug>/` (password; a new browser also an
   authenticator code; trusted 30 days; trusted browsers removable); licence key made there; requests issued or
   declined; licences copied or withdrawn; servers with their weekly numbers; `/api/request`, `/api/licence`,
   `/api/weekly`; daily filing of bug reports as issues. 6 tests on a store in memory (sign-in, issuing, fetching,

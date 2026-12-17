@@ -61,6 +61,7 @@ if exist "..\runtime\win-x64\dotnet.exe" goto :portable
 HNMO.exe
 goto :stopped
 :portable
+set "DOTNET_ROOT=%~dp0runtime\win-x64"
 "..\runtime\win-x64\dotnet.exe" HNMO.dll
 :stopped
 echo.
@@ -73,6 +74,7 @@ if exist "..\runtime\win-x64\dotnet.exe" goto :hostaccountportable
 HNMO.exe %*
 exit /b
 :hostaccountportable
+set "DOTNET_ROOT=%~dp0runtime\win-x64"
 "..\runtime\win-x64\dotnet.exe" HNMO.dll %*
 exit /b
 :notunzipped

@@ -13,12 +13,12 @@ container, next to a PostgreSQL container and an nginx container.
 ## Prerequisites
 
 * [Docker](https://docs.docker.com/get-started/get-docker/) with the compose plugin
-* [git](https://github.com/git-guides/install-git)
+* [git](https://git-scm.com/downloads)
 
 ## Clone the repository
 
 ```bash
-git clone https://github.com/nguyentuanphu/HNMO.git
+git clone <HNMO repository URL> HNMO
 cd HNMO/deploy/all-in-one
 ```
 

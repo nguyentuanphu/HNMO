@@ -19,7 +19,7 @@ clients.
 
 ## Clients
 
-Only the open source client ([the desktop client](https://github.com/nguyentuanphu/HNMO)) shows
+Only the open source client (the desktop client) shows
 and buys items with prices in other currencies than zen. When the plugin is
 active, the server tells it which price items and coins are allowed, so it
 offers them when the player sets the prices of the store.

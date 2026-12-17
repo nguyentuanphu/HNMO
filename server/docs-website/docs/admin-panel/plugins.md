@@ -160,7 +160,7 @@ for these jewels, so a server owner can use any value between 0 and 1.
 ## Writing your own plugin
 
 Implementing a plugin is documented next to the code, in the
-[HNMO.PlugIns readme](https://github.com/nguyentuanphu/HNMO/blob/master/src/PlugIns/Readme.md).
+HNMO.PlugIns readme (`src/PlugIns/Readme.md`).
 
 ## Public website themes
 

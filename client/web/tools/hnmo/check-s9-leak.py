@@ -23,6 +23,8 @@ from pathlib import Path
 from typing import BinaryIO
 
 FORBIDDEN_EXTS = {".ozd", ".ozg", ".dds", ".gfx"}
+EDITOR_JUNK_EXTS = {".psd", ".attbak", ".bak", ".tmp", ".xcf", ".pdn", ".orig"}
+EDITOR_JUNK_NAMES = {"thumbs.db", "desktop.ini", "descript.ion", ".ds_store"}
 # Matched on path-component boundaries, so they hit both "Data/Interface/RmlUi/themes/s9/x" (a folder or zip) and
 # "interface/rmlui/themes/s9/x" (an .hpk entry, stored relative to Data).
 FORBIDDEN_SEGMENTS = ("s9_cache/", "interface/rmlui/themes/s9/")
@@ -33,10 +35,17 @@ FORBIDDEN_SEGMENTS = ("s9_cache/", "interface/rmlui/themes/s9/")
 THEME_SOURCE_EXTS = {".ini", ".rcss", ".rml", ".md"}
 THEME_SEGMENT = "interface/rmlui/themes/s9/"
 
-HPK_MAGIC = b"HPK1"
-HPK_VERSION = 1
+HPK1_MAGIC = b"HPK1"
+HPK2_MAGIC = b"HPK2"
+HPK_VERSION_1 = 1
+HPK_VERSION_2 = 2
 HPK_HEADER_SIZE = 48
 HPK_MAX_ENTRIES = 10_000_000
+HPK2_BLOB_STRUCT = struct.Struct("<32sqqqBBH")
+HPK2_BLOB_SIZE = HPK2_BLOB_STRUCT.size  # 60 bytes
+HPK2_COMP_NONE = 0
+HPK2_COMP_ZSTD = 1
+HPK2_BLOB_FLAG_EXTERNAL = 1
 SPOOL_LIMIT = 64 * 1024 * 1024
 
 
@@ -65,57 +74,146 @@ def is_forbidden_relpath(rel_path: str) -> bool:
     return False
 
 
+def is_editor_junk_relpath(rel_path: str) -> bool:
+    norm = rel_path.replace("\\", "/").lower().lstrip("/")
+    base = norm.rsplit("/", 1)[-1]
+    if base in EDITOR_JUNK_NAMES:
+        return True
+    _, ext = os.path.splitext(base)
+    return ext in EDITOR_JUNK_EXTS
+
+
 def _read_exact(stream: BinaryIO, size: int, where: str) -> bytes:
     data = stream.read(size)
     if len(data) != size:
-        raise ArchiveError(f"{where}: truncated HPK1 pack")
+        raise ArchiveError(f"{where}: truncated HPK pack")
     return data
 
 
-def scan_hpk_stream(stream: BinaryIO, total_size: int, label: str, leaks: list[str]) -> None:
-    """Read an HPK1 index (DataPack.cs) and check every entry name; payloads are never read."""
+def _read_hpk_names(stream: BinaryIO, label: str, entry_index: int) -> tuple[list[str], int]:
+    names = []
+    consumed = 0
+    for _ in range(2):
+        (length,) = struct.unpack("<H", _read_exact(stream, 2, label))
+        raw = _read_exact(stream, length, label)
+        try:
+            names.append(raw.decode("utf-8"))
+        except UnicodeDecodeError as exc:
+            raise ArchiveError(f"{label}: entry {entry_index} has an invalid UTF-8 name") from exc
+        consumed += 2 + length
+    return names, consumed
+
+
+def scan_hpk_stream(
+    stream: BinaryIO,
+    total_size: int,
+    label: str,
+    leaks: list[str],
+    reject_editor_files: bool = False,
+) -> None:
+    """Read an HPK1/HPK2 index (DataPack.cs) and check every entry name; payloads are never read."""
     header = _read_exact(stream, HPK_HEADER_SIZE, label)
-    if header[:4] != HPK_MAGIC:
-        raise ArchiveError(f"{label}: not an HPK1 pack (bad magic)")
-    version, count = struct.unpack_from("<II", header, 4)
-    if version != HPK_VERSION:
-        raise ArchiveError(f"{label}: unsupported HPK1 version {version}")
-    # Smallest index entry is 2+0+2+0+8+8+1 = 21 bytes.
-    if count > HPK_MAX_ENTRIES or HPK_HEADER_SIZE + 21 * count > total_size:
-        raise ArchiveError(f"{label}: implausible HPK1 entry count {count}")
-    pos = HPK_HEADER_SIZE
-    entries = []
-    for i in range(count):
-        names = []
-        for _ in range(2):
-            (length,) = struct.unpack("<H", _read_exact(stream, 2, label))
-            raw = _read_exact(stream, length, label)
-            try:
-                names.append(raw.decode("utf-8"))
-            except UnicodeDecodeError as exc:
-                raise ArchiveError(f"{label}: entry {i} has an invalid UTF-8 name") from exc
-            pos += 2 + length
-        offset, length = struct.unpack("<qq", _read_exact(stream, 16, label))
-        _read_exact(stream, 1, label)
-        pos += 17
-        entries.append((names, offset, length))
-    for i, (names, offset, length) in enumerate(entries):
-        if offset < pos or length < 0 or offset + length > total_size:
-            raise ArchiveError(f"{label}: entry {i} ({names[1]!r}) points outside the pack")
-        if any(is_forbidden_relpath(name) for name in names):
-            leaks.append(f"{label}!/{names[1]}")
+    magic = header[:4]
+    version, count, third = struct.unpack_from("<III", header, 4)
+
+    if magic == HPK1_MAGIC:
+        if version != HPK_VERSION_1:
+            raise ArchiveError(f"{label}: unsupported HPK1 version {version}")
+        # Smallest HPK1 index entry is 2+0+2+0+8+8+1 = 21 bytes.
+        if count > HPK_MAX_ENTRIES or HPK_HEADER_SIZE + 21 * count > total_size:
+            raise ArchiveError(f"{label}: implausible HPK1 entry count {count}")
+        pos = HPK_HEADER_SIZE
+        entries = []
+        for i in range(count):
+            names, consumed = _read_hpk_names(stream, label, i)
+            pos += consumed
+            offset, length = struct.unpack("<qq", _read_exact(stream, 16, label))
+            _read_exact(stream, 1, label)
+            pos += 17
+            entries.append((names, offset, length))
+        for i, (names, offset, length) in enumerate(entries):
+            if offset < pos or length < 0 or offset + length > total_size:
+                raise ArchiveError(f"{label}: entry {i} ({names[1]!r}) points outside the pack")
+            if any(is_forbidden_relpath(name) for name in names) or (
+                reject_editor_files and any(is_editor_junk_relpath(name) for name in names)
+            ):
+                leaks.append(f"{label}!/{names[1]}")
+        return
+
+    if magic == HPK2_MAGIC:
+        if version != HPK_VERSION_2:
+            raise ArchiveError(f"{label}: unsupported HPK2 version {version}")
+        blob_count = third
+        if blob_count > HPK_MAX_ENTRIES or count > HPK_MAX_ENTRIES:
+            raise ArchiveError(f"{label}: implausible HPK2 counts ({count} entries, {blob_count} blobs)")
+        if HPK_HEADER_SIZE + HPK2_BLOB_SIZE * blob_count + 9 * count > total_size:
+            raise ArchiveError(f"{label}: truncated or implausible HPK2 index")
+        pos = HPK_HEADER_SIZE
+        blobs = []
+        for b in range(blob_count):
+            _sha, offset, comp_len, raw_len, comp_method, blob_flags, reserved = HPK2_BLOB_STRUCT.unpack(
+                _read_exact(stream, HPK2_BLOB_SIZE, label)
+            )
+            pos += HPK2_BLOB_SIZE
+            if comp_method not in (HPK2_COMP_NONE, HPK2_COMP_ZSTD):
+                raise ArchiveError(f"{label}: blob {b} has unsupported compression method {comp_method}")
+            if (blob_flags & ~HPK2_BLOB_FLAG_EXTERNAL) != 0 or reserved != 0:
+                raise ArchiveError(f"{label}: blob {b} has invalid flags ({blob_flags}) or reserved ({reserved})")
+            if comp_len < 0 or raw_len < 0:
+                raise ArchiveError(f"{label}: blob {b} has negative length")
+            is_external = (blob_flags & HPK2_BLOB_FLAG_EXTERNAL) != 0
+            if is_external:
+                if offset != -1:
+                    raise ArchiveError(f"{label}: external blob {b} must have offset -1 (got {offset})")
+            elif comp_method == HPK2_COMP_NONE and comp_len != raw_len:
+                raise ArchiveError(f"{label}: uncompressed blob {b} length mismatch ({comp_len} != {raw_len})")
+            blobs.append((offset, comp_len, is_external))
+
+        entries_meta = []
+        for i in range(count):
+            names, consumed = _read_hpk_names(stream, label, i)
+            pos += consumed
+            blob_index, _content_type = struct.unpack("<IB", _read_exact(stream, 5, label))
+            pos += 5
+            if blob_index >= blob_count:
+                raise ArchiveError(f"{label}: entry {i} ({names[1]!r}) references missing blob {blob_index}")
+            entries_meta.append(names)
+
+        payload_start = pos
+        for b, (offset, comp_len, is_external) in enumerate(blobs):
+            if not is_external and (offset < payload_start or offset + comp_len > total_size):
+                raise ArchiveError(f"{label}: blob {b} points outside the pack")
+
+        for names in entries_meta:
+            if any(is_forbidden_relpath(name) for name in names) or (
+                reject_editor_files and any(is_editor_junk_relpath(name) for name in names)
+            ):
+                leaks.append(f"{label}!/{names[1]}")
+        return
+
+    raise ArchiveError(f"{label}: not an HPK1/HPK2 pack (bad magic)")
 
 
-def scan_hpk_file(path: Path, leaks: list[str]) -> None:
+def scan_hpk_file(path: Path, leaks: list[str], reject_editor_files: bool = False) -> None:
     try:
         size = path.stat().st_size
         with path.open("rb") as stream:
-            scan_hpk_stream(stream, size, str(path), leaks)
+            scan_hpk_stream(stream, size, str(path), leaks, reject_editor_files=reject_editor_files)
     except OSError as exc:
         raise ArchiveError(f"{path}: cannot read ({exc})") from exc
 
 
-def scan_zip_file(source: str | BinaryIO, label: str, leaks: list[str]) -> None:
+def _is_data_scoped(rel_path: str) -> bool:
+    norm = "/" + rel_path.replace("\\", "/").lower().lstrip("/")
+    return "/data/" in norm or "/data_s9/" in norm or norm.startswith("/data")
+
+
+def scan_zip_file(
+    source: str | BinaryIO,
+    label: str,
+    leaks: list[str],
+    reject_editor_files: bool = False,
+) -> None:
     try:
         with zipfile.ZipFile(source) as zf:
             for info in zf.infolist():
@@ -123,7 +221,9 @@ def scan_zip_file(source: str | BinaryIO, label: str, leaks: list[str]) -> None:
                     continue
                 name = info.filename
                 entry_label = f"{label}!/{name}"
-                if is_forbidden_relpath(name):
+                if is_forbidden_relpath(name) or (
+                    reject_editor_files and _is_data_scoped(name) and is_editor_junk_relpath(name)
+                ):
                     leaks.append(entry_label)
                     continue
                 lower = name.lower()
@@ -131,10 +231,12 @@ def scan_zip_file(source: str | BinaryIO, label: str, leaks: list[str]) -> None:
                     with zf.open(info) as inner, tempfile.SpooledTemporaryFile(max_size=SPOOL_LIMIT) as spool:
                         shutil.copyfileobj(inner, spool)
                         spool.seek(0)
-                        scan_zip_file(spool, entry_label, leaks)
+                        scan_zip_file(spool, entry_label, leaks, reject_editor_files=reject_editor_files)
                 elif lower.endswith(".hpk"):
                     with zf.open(info) as inner:
-                        scan_hpk_stream(inner, info.file_size, entry_label, leaks)
+                        scan_hpk_stream(
+                            inner, info.file_size, entry_label, leaks, reject_editor_files=reject_editor_files
+                        )
     except ArchiveError:
         raise
     except (zipfile.BadZipFile, zipfile.LargeZipFile, NotImplementedError, RuntimeError, EOFError, OSError,
@@ -142,21 +244,23 @@ def scan_zip_file(source: str | BinaryIO, label: str, leaks: list[str]) -> None:
         raise ArchiveError(f"{label}: unreadable zip ({exc})") from exc
 
 
-def scan_target(target: Path) -> tuple[list[str], list[str]]:
+def scan_target(target: Path, reject_editor_files: bool = False) -> tuple[list[str], list[str]]:
     """Returns (leaks, errors)."""
     leaks: list[str] = []
     errors: list[str] = []
 
     def check_file(full: Path, rel: str) -> None:
-        if is_forbidden_relpath(rel):
+        if is_forbidden_relpath(rel) or (
+            reject_editor_files and _is_data_scoped(rel) and is_editor_junk_relpath(rel)
+        ):
             leaks.append(str(full))
             return
         lower = full.name.lower()
         try:
             if lower.endswith(".zip"):
-                scan_zip_file(str(full), str(full), leaks)
+                scan_zip_file(str(full), str(full), leaks, reject_editor_files=reject_editor_files)
             elif lower.endswith(".hpk"):
-                scan_hpk_file(full, leaks)
+                scan_hpk_file(full, leaks, reject_editor_files=reject_editor_files)
         except ArchiveError as exc:
             errors.append(str(exc))
 
@@ -192,13 +296,20 @@ def scan_target(target: Path) -> tuple[list[str], list[str]]:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) < 2:
-        print("Usage: check-s9-leak.py <dir|zip|hpk> [...]", file=sys.stderr)
+    reject_editor_files = False
+    raw_targets: list[str] = []
+    for arg in argv[1:]:
+        if arg == "--reject-editor-files":
+            reject_editor_files = True
+        else:
+            raw_targets.append(arg)
+    if not raw_targets:
+        print("Usage: check-s9-leak.py [--reject-editor-files] <dir|zip|hpk> [...]", file=sys.stderr)
         return 2
     all_leaks: list[str] = []
     all_errors: list[str] = []
-    for raw in argv[1:]:
-        leaks, errors = scan_target(Path(raw))
+    for raw in raw_targets:
+        leaks, errors = scan_target(Path(raw), reject_editor_files=reject_editor_files)
         all_leaks.extend(leaks)
         all_errors.extend(errors)
     if all_leaks:

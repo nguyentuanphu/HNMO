@@ -28,11 +28,11 @@ to its code with the details; this page is the map.
 
 | Project | Contents |
 |---|---|
-| `Network` | The game network protocol, connections, encryption — [Readme](https://github.com/nguyentuanphu/HNMO/blob/master/src/Network/Readme.md) |
+| `Network` | The game network protocol, connections, encryption — Readme (`src/Network/Readme.md`) |
 | `Network/Packets` | The packet definitions; the packet markdown documentation is generated from their XML |
-| `AttributeSystem` | The attribute/power-up system used for damage and stat calculation — [Readme](https://github.com/nguyentuanphu/HNMO/blob/master/src/AttributeSystem/Readme.md) |
-| `Pathfinding` | Pathfinding for monsters and NPCs — [Readme](https://github.com/nguyentuanphu/HNMO/blob/master/src/Pathfinding/Readme.md) |
-| `PlugIns` | The plugin infrastructure — [Readme](https://github.com/nguyentuanphu/HNMO/blob/master/src/PlugIns/Readme.md) |
+| `AttributeSystem` | The attribute/power-up system used for damage and stat calculation — Readme (`src/AttributeSystem/Readme.md`) |
+| `Pathfinding` | Pathfinding for monsters and NPCs — Readme (`src/Pathfinding/Readme.md`) |
+| `PlugIns` | The plugin infrastructure — Readme (`src/PlugIns/Readme.md`) |
 | `Annotations` / `SourceGenerators` | Attributes and source generators used across the solution |
 
 ## Data
@@ -40,10 +40,10 @@ to its code with the details; this page is the map.
 | Project | Contents |
 |---|---|
 | `DataModel` | The entities and the configuration classes — this is what the admin panel edits |
-| `Persistence` | The persistence abstractions (contexts, repositories) — [Readme](https://github.com/nguyentuanphu/HNMO/blob/master/src/Persistence/Readme.md) |
-| `Persistence/EntityFramework` | The EF Core + PostgreSQL implementation — [Readme](https://github.com/nguyentuanphu/HNMO/blob/master/src/Persistence/EntityFramework/Readme.md) |
+| `Persistence` | The persistence abstractions (contexts, repositories) — Readme (`src/Persistence/Readme.md`) |
+| `Persistence/EntityFramework` | The EF Core + PostgreSQL implementation — Readme (`src/Persistence/EntityFramework/Readme.md`) |
 | `Persistence.Generators` | Source generators for the persistent data classes, e.g. the json converters which load the data of the EF Core implementation |
-| `Persistence/Initialization` | The data initialization per game version — [Readme](https://github.com/nguyentuanphu/HNMO/blob/master/src/Persistence/Initialization/Readme.md) |
+| `Persistence/Initialization` | The data initialization per game version — Readme (`src/Persistence/Initialization/Readme.md`) |
 
 ## Web
 
@@ -59,11 +59,11 @@ to its code with the details; this page is the map.
 | Project | Contents |
 |---|---|
 | `ClientLauncher` | The launcher which starts the game client with your server's address |
-| `Network/Analyzer` | The platform independent part of the network analysis: captured connections and their packet analysis — [Readme](https://github.com/nguyentuanphu/HNMO/blob/master/src/Network/Analyzer/Readme.md) |
-| `Network/Analyzer.WinForms` | The tool which captures the traffic between client and server by acting as a proxy — [Readme](https://github.com/nguyentuanphu/HNMO/blob/master/src/Network/Analyzer.WinForms/Readme.md) |
-| `ClientErrorLogDecryptor` | Decrypts the client's error logs — [Readme](https://github.com/nguyentuanphu/HNMO/blob/master/src/ClientErrorLogDecryptor/Readme.md) |
+| `Network/Analyzer` | The platform independent part of the network analysis: captured connections and their packet analysis — Readme (`src/Network/Analyzer/Readme.md`) |
+| `Network/Analyzer.WinForms` | The tool which captures the traffic between client and server by acting as a proxy — Readme (`src/Network/Analyzer.WinForms/Readme.md`) |
+| `ClientErrorLogDecryptor` | Decrypts the client's error logs — Readme (`src/ClientErrorLogDecryptor/Readme.md`) |
 | `SimpleModulusKeyGenerator` | Generates keys for the SimpleModulus encryption |
-| `ChatServer/ExDbConnector` | Connector for the ExDB protocol — [Readme](https://github.com/nguyentuanphu/HNMO/blob/master/src/ChatServer/ExDbConnector/Readme.md) |
+| `ChatServer/ExDbConnector` | Connector for the ExDB protocol — Readme (`src/ChatServer/ExDbConnector/Readme.md`) |
 
 ## Tests
 
@@ -81,11 +81,11 @@ or filters without changing code, build once with
 keeping the same `-c` configuration.
 
 See also
-[Packet structure tests](https://github.com/nguyentuanphu/HNMO/blob/master/docs/PacketStructureTests.md).
+Packet structure tests (`docs/PacketStructureTests.md`).
 
 ## This documentation
 
 The site you are reading is built with [Docusaurus](https://docusaurus.io/) from
 the `docs-website/` folder — see its
-[README](https://github.com/nguyentuanphu/HNMO/blob/master/docs-website/README.md)
+README (`docs-website/README.md`)
 for how to run it locally and how it is deployed.
