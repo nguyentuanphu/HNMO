@@ -226,7 +226,7 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
 
         this.Refresh(player);
         this.Save();
-        _ = Task.Run(async () =>
+        _ = DetachedTask.Run(async () =>
         {
             try
             {
@@ -517,7 +517,7 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
 
     private bool Wants(Player player, OnboardingStepKind kind) => this._current.TryGetValue(player, out var current) && current == kind;
 
-    private void Fire(Player player, Func<ValueTask> action) => _ = Task.Run(async () =>
+    private void Fire(Player player, Func<ValueTask> action) => _ = DetachedTask.Run(async () =>
     {
         try
         {

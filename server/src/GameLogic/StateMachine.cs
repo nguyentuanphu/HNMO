@@ -26,11 +26,6 @@ public class StateMachine
     private readonly AsyncLocal<LockScope?> _currentLockScope = new();
 
     /// <summary>
-    /// A cancel event args object, which is getting reused.
-    /// </summary>
-    private readonly StateChangeEventArgs _cachedCancelEventArgs = new();
-
-    /// <summary>
     /// Initializes a new instance of the <see cref="StateMachine"/> class.
     /// </summary>
     /// <param name="initialState">The initial state.</param>
@@ -174,10 +169,9 @@ public class StateMachine
     {
         if (this.StateChanges != null)
         {
-            this._cachedCancelEventArgs.Cancel = false;
-            this._cachedCancelEventArgs.NextState = nextState;
-            await this.StateChanges.SafeInvokeAsync(this._cachedCancelEventArgs).ConfigureAwait(false);
-            return !this._cachedCancelEventArgs.Cancel;
+            var eventArgs = new StateChangeEventArgs { NextState = nextState };
+            await this.StateChanges.SafeInvokeAsync(eventArgs).ConfigureAwait(false);
+            return !eventArgs.Cancel;
         }
 
         return true;

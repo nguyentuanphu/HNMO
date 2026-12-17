@@ -49,10 +49,7 @@ public class LetterSendAction
                 var receiverAccount = await context.GetAccountByCharacterNameAsync(receiver).ConfigureAwait(false);
                 if (receiverAccount?.IsBot == true)
                 {
-                    await player.ShowBlueMessageAsync(player.Culture.TwoLetterISOLanguageName == "vi"
-                        ? $"{receiver} hiện không nhận thư."
-                        : $"{receiver} does not accept mail right now.").ConfigureAwait(false);
-                    await player.InvokeViewPlugInAsync<ILetterSendResultPlugIn>(p => p.LetterSendResultAsync(LetterSendSuccess.ReceiverNotExists, letterId)).ConfigureAwait(false);
+                    await player.InvokeViewPlugInAsync<ILetterSendResultPlugIn>(p => p.LetterSendResultAsync(LetterSendSuccess.MailboxFull, letterId)).ConfigureAwait(false);
                     return;
                 }
 

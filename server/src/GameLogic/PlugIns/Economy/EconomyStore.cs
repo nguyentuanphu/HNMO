@@ -192,12 +192,18 @@ public sealed class EconomyStore
         ArgumentNullException.ThrowIfNull(config);
 
         var byAccount = new Dictionary<string, EconomyAccountTotals>(StringComparer.OrdinalIgnoreCase);
+        var excludedLogins = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var accountCount = 0;
 
         foreach (var acc in accounts)
         {
             if (IsExcludedAccount(acc))
             {
+                if (!string.IsNullOrWhiteSpace(acc?.LoginName))
+                {
+                    excludedLogins.Add(acc.LoginName);
+                }
+
                 continue;
             }
 
@@ -263,6 +269,10 @@ public sealed class EconomyStore
             jewelActivity = jewelActivity with { BankPieces = banked };
         }
 
+        var humanActivities = dayActivities
+            .Where(e => !e.IsBot && !excludedLogins.Contains(e.Account))
+            .ToArray();
+
         var snapshot = new EconomyDailySnapshot
         {
             DateSydney = dateKey,
@@ -273,10 +283,10 @@ public sealed class EconomyStore
             TotalJewels = allAccounts.Sum(a => a.Jewels),
             JewelActivity = jewelActivity,
             TotalValuableItems = allAccounts.Sum(a => a.ValuableItems),
-            DropsPickedPerDay = dayActivities.Count(e => e.Kind == ActivityKind.Pickup),
-            ChaosMixesPerDay = dayActivities.Count(e => e.Kind == ActivityKind.ChaosMix),
-            NpcBuyZenSinkPerDay = dayActivities.Where(e => e.Kind == ActivityKind.NpcBuy).Sum(e => Math.Max(0, -e.ZenDelta)),
-            NpcSellZenDropPerDay = dayActivities.Where(e => e.Kind == ActivityKind.NpcSell).Sum(e => Math.Max(0, e.ZenDelta)),
+            DropsPickedPerDay = humanActivities.Count(e => e.Kind == ActivityKind.Pickup),
+            ChaosMixesPerDay = humanActivities.Count(e => e.Kind == ActivityKind.ChaosMix),
+            NpcBuyZenSinkPerDay = humanActivities.Where(e => e.Kind == ActivityKind.NpcBuy).Sum(e => Math.Max(0, -e.ZenDelta)),
+            NpcSellZenDropPerDay = humanActivities.Where(e => e.Kind == ActivityKind.NpcSell).Sum(e => Math.Max(0, e.ZenDelta)),
             TopHolders = topHolders,
             AccountSamples = allAccounts,
         };

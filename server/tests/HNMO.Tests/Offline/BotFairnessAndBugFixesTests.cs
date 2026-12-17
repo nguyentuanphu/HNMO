@@ -27,6 +27,8 @@ using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlayerActions.Duel;
 using HNMO.GameLogic.PlayerActions.Messenger;
+using HNMO.GameLogic.PlayerActions.Party;
+using HNMO.GameLogic.PlayerActions.Trade;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.Chat;
@@ -54,6 +56,7 @@ using MonsterSpawnArea = HNMO.Persistence.BasicModel.MonsterSpawnArea;
 /// gear caps, bow/crossbow ammunition, boss/golden/human spot yielding, and public-listing leak seals.
 /// </summary>
 [TestFixture]
+[NonParallelizable]
 public class BotFairnessAndBugFixesTests
 {
     private const short TestMonsterNumber = 31001;
@@ -484,7 +487,7 @@ public class BotFairnessAndBugFixesTests
         {
             Assert.That(human.Money, Is.EqualTo(5000), "human keeps Zen when mailing a bot is refused");
             Mock.Get(human.ViewPlugIns.GetPlugIn<ILetterSendResultPlugIn>()!)
-                .Verify(v => v.LetterSendResultAsync(LetterSendSuccess.ReceiverNotExists, 99), Times.Once);
+                .Verify(v => v.LetterSendResultAsync(LetterSendSuccess.MailboxFull, 99), Times.Once);
         });
     }
 
@@ -588,14 +591,14 @@ public class BotFairnessAndBugFixesTests
                 Assert.That(await ctx.GetCharacterSummaryAsync("RealHuman", Stats.Level.Id, Stats.MasterLevel.Id, Stats.Resets.Id).ConfigureAwait(false), Is.Not.Null);
             }
 
-            // 3. ActivityLog skips hidden bots while still logging humans
+            // 3. ActivityLog retains both bot and human actions for admin auditing (marking bots via IsBot)
             var itemDef = new Persistence.BasicModel.ItemDefinition { Group = 14, Number = 13, Name = "Jewel of Bless" };
             var botItem = new Persistence.BasicModel.Item { Definition = itemDef };
             var humanItem = new Persistence.BasicModel.Item { Definition = itemDef };
             actLog.RecordLoot(bot, botItem, "Lorencia");
             actLog.RecordLoot(human, humanItem, "Lorencia");
             var recorded = ActivityLogStore.Open(actLogFile).QueryRecent(DateTime.UtcNow.AddDays(-1), 20);
-            Assert.That(recorded.Select(r => r.Character), Is.EqualTo(new[] { "RealHuman" }));
+            Assert.That(recorded.Select(r => (r.Character, r.IsBot)), Is.EquivalentTo(new[] { ("BotHidden", true), ("RealHuman", false) }));
 
             // 4. LoadIndicatorPlayerCount respects IncludeBotsInLoadIndicators while LoggedInPlayerCount keeps counting both
             Assert.That(gameContext.LoggedInPlayerCount, Is.EqualTo(2));
@@ -609,6 +612,368 @@ public class BotFairnessAndBugFixesTests
             if (File.Exists(actLogFile))
             {
                 File.Delete(actLogFile);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Should-Fix #1: Refusal UX against bots across duel, mail, offline whisper, friend add, party, and trade
+    /// must be indistinguishable from a real human player (no bot-revealing custom messages or false ReceiverNotExists).
+    /// </summary>
+    [Test]
+    public async ValueTask BotSocialAndDuelRefusals_MatchHumanPlayerUxIndistinguishablyAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        gameContext.Configuration.LetterSendPrice = 1000;
+        gameContext.Configuration.MaximumLetters = 1;
+        var persistence = gameContext.PersistenceContextProvider;
+        var gameConfig = gameContext.Configuration;
+
+        var mapDef = CreateFlatMap(0);
+        var map = new GameMap(mapDef, TimeSpan.FromMinutes(1), 8);
+
+        var human = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        human.Account!.LoginName = "human_sender";
+        human.Account.IsBot = false;
+        human.SelectedCharacter!.Name = "HumanOne";
+        human.Money = 5000;
+        await human.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        human.SetCurrentMapSilently(map);
+
+        var humanMessages = new List<string>();
+        Mock.Get(human.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
+            .Setup(v => v.ShowMessageAsync(It.IsAny<string>(), It.IsAny<MessageType>()))
+            .Callback<string, MessageType>((msg, _) => humanMessages.Add(msg))
+            .Returns(ValueTask.CompletedTask);
+
+        var otherHuman = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        otherHuman.Account!.LoginName = "human_peer";
+        otherHuman.Account.IsBot = false;
+        otherHuman.SelectedCharacter!.Name = "HumanPeer";
+        await otherHuman.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        otherHuman.SetCurrentMapSilently(map);
+
+        var offlineHuman = await PlayerTestHelper.CreateOfflineLevelingPlayerAsync(gameContext).ConfigureAwait(false);
+        offlineHuman.Account!.LoginName = "human_off";
+        offlineHuman.Account.IsBot = false;
+        offlineHuman.SelectedCharacter!.Name = "HumanOff";
+        await offlineHuman.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        offlineHuman.SetCurrentMapSilently(map);
+        offlineHuman.IsOnShoppingTrip = false;
+
+        var bot = await CreateBotOnExistingContextAsync(gameContext, "bot_1", "BotHero").ConfigureAwait(false);
+        bot.SetCurrentMapSilently(map);
+        bot.IsOnShoppingTrip = true; // Busy errand -> refuses party like a busy/in-party human
+
+        using (var ctx = persistence.CreateNewPlayerContext(gameConfig))
+        {
+            var peerAcc = ctx.CreateNew<Account>();
+            peerAcc.LoginName = "human_peer";
+            peerAcc.IsBot = false;
+            var peerChar = ctx.CreateNew<Character>();
+            peerChar.Name = "HumanPeer";
+            var existingLetter = ctx.CreateNew<LetterHeader>();
+            existingLetter.ReceiverName = "HumanPeer";
+            existingLetter.SenderName = "Someone";
+            existingLetter.Subject = "Full";
+            peerChar.Letters.Add(existingLetter);
+            peerAcc.Characters.Add(peerChar);
+
+            var offAcc = ctx.CreateNew<Account>();
+            offAcc.LoginName = "human_off";
+            offAcc.IsBot = false;
+            var offChar = ctx.CreateNew<Character>();
+            offChar.Name = "HumanOff";
+            offAcc.Characters.Add(offChar);
+
+            var botAcc = ctx.CreateNew<Account>();
+            botAcc.LoginName = "bot_1";
+            botAcc.IsBot = true;
+            var botChar = ctx.CreateNew<Character>();
+            botChar.Name = "BotHero";
+            botAcc.Characters.Add(botChar);
+            await ctx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        // 1. Duel: human decline vs bot target must both emit ONLY ShowDuelRequestResult(Refused) with zero custom blue messages.
+        var duelActions = new DuelActions();
+        humanMessages.Clear();
+        await duelActions.HandleDuelRequestAsync(human, otherHuman).ConfigureAwait(false);
+        await duelActions.HandleDuelResponseAsync(otherHuman, human, accepted: false).ConfigureAwait(false);
+        var humanDuelMessages = humanMessages.ToList();
+
+        humanMessages.Clear();
+        await duelActions.HandleDuelRequestAsync(human, bot).ConfigureAwait(false);
+        var botDuelMessages = humanMessages.ToList();
+
+        // 2. Mail: mailing a human with full mailbox vs mailing a bot must match (MailboxFull, no custom blue text, no Zen lost).
+        var mailResults = new List<LetterSendSuccess>();
+        Mock.Get(human.ViewPlugIns.GetPlugIn<ILetterSendResultPlugIn>()!)
+            .Setup(v => v.LetterSendResultAsync(It.IsAny<LetterSendSuccess>(), It.IsAny<uint>()))
+            .Callback<LetterSendSuccess, uint>((s, _) => mailResults.Add(s))
+            .Returns(ValueTask.CompletedTask);
+
+        var letterAction = new LetterSendAction();
+        humanMessages.Clear();
+        await letterAction.SendLetterAsync(human, "HumanPeer", "Body", "Subj", 0, 0, 101).ConfigureAwait(false);
+        var humanMailMessages = humanMessages.ToList();
+
+        humanMessages.Clear();
+        await letterAction.SendLetterAsync(human, "BotHero", "Body", "Subj", 0, 0, 102).ConfigureAwait(false);
+        var botMailMessages = humanMessages.ToList();
+
+        // 3. Offline whisper: whispering an offline human vs offline bot must give the same OfflineWhisperStored notice without storing bot whispers.
+        var whisperPlugIn = new OfflineWhisperPlugIn
+        {
+            Configuration = new OfflineWhisperConfiguration { FileName = Path.Combine(Path.GetTempPath(), $"whisper-fair-{Guid.NewGuid():N}.json") },
+        };
+        string humanWhisperMsg;
+        bool storedBot;
+        int botWhisperStoreCount;
+        List<string> botWhisperMessages;
+        try
+        {
+            humanMessages.Clear();
+            await whisperPlugIn.StoreAsync(human, "HumanOff", "hey").ConfigureAwait(false);
+            humanWhisperMsg = humanMessages.Single().Replace("HumanOff", "{NAME}", StringComparison.Ordinal);
+
+            humanMessages.Clear();
+            storedBot = await whisperPlugIn.StoreAsync(human, "BotHero", "hey").ConfigureAwait(false);
+            botWhisperStoreCount = whisperPlugIn.GetStore().Count("BotHero", DateTime.UtcNow);
+            botWhisperMessages = humanMessages.ToList();
+        }
+        finally
+        {
+            var path = Path.GetFullPath(whisperPlugIn.Configuration.FileName, AppContext.BaseDirectory);
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+
+        // 4. AddFriend: adding a bot on an IGameServerContext must not hit IFriendServer or emit a bespoke blue message.
+        var friendServerMock = new Mock<IFriendServer>();
+        friendServerMock.Setup(f => f.FriendRequestAsync(It.IsAny<string>(), It.IsAny<string>())).ReturnsAsync(false);
+        var friendServerDef = new Persistence.BasicModel.GameServerDefinition
+        {
+            ServerID = 2,
+            Description = "GS2",
+            GameConfiguration = gameConfig,
+            ServerConfiguration = new Persistence.BasicModel.GameServerConfiguration
+            {
+                MaximumPlayers = 10,
+                Maps = { gameConfig.Maps.First() },
+            },
+        };
+        var friendGameServer = new HNMO.GameServer.GameServer(
+            friendServerDef,
+            Mock.Of<IGuildServer>(),
+            Mock.Of<IEventPublisher>(),
+            Mock.Of<ILoginServer>(),
+            persistence,
+            friendServerMock.Object,
+            NullLoggerFactory.Instance,
+            gameContext.PlugInManager,
+            Mock.Of<IConfigurationChangeMediator>());
+        var friendTester = await PlayerTestHelper.CreatePlayerAsync(friendGameServer.Context).ConfigureAwait(false);
+        friendTester.SelectedCharacter!.Name = "FriendAsk";
+        var friendTesterMessages = new List<string>();
+        Mock.Get(friendTester.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
+            .Setup(v => v.ShowMessageAsync(It.IsAny<string>(), It.IsAny<MessageType>()))
+            .Callback<string, MessageType>((msg, _) => friendTesterMessages.Add(msg))
+            .Returns(ValueTask.CompletedTask);
+
+        var addFriendAction = new AddFriendAction();
+        await addFriendAction.AddFriendAsync(friendTester, "HumanOff").ConfigureAwait(false);
+        var humanFriendMessages = friendTesterMessages.ToList();
+        friendTesterMessages.Clear();
+        await addFriendAction.AddFriendAsync(friendTester, "BotHero").ConfigureAwait(false);
+        var botFriendMessages = friendTesterMessages.ToList();
+
+        // 5. Party & Trade: offline/busy bot matches offline/non-auto-accepting human UX identically.
+        var partyAction = new PartyRequestAction();
+        humanMessages.Clear();
+        await partyAction.HandlePartyRequestAsync(human, offlineHuman).ConfigureAwait(false);
+        var humanPartyMsgs = humanMessages.Select(m => m.Replace("HumanOff", "{NAME}", StringComparison.Ordinal)).ToList();
+
+        humanMessages.Clear();
+        await partyAction.HandlePartyRequestAsync(human, bot).ConfigureAwait(false);
+        var botPartyMsgs = humanMessages.Select(m => m.Replace("BotHero", "{NAME}", StringComparison.Ordinal)).ToList();
+
+        var tradeAction = new TradeRequestAction();
+        humanMessages.Clear();
+        var humanTradeOk = await tradeAction.RequestTradeAsync(human, offlineHuman).ConfigureAwait(false);
+        var humanTradeMsgs = humanMessages.ToList();
+        humanMessages.Clear();
+        var botTradeOk = await tradeAction.RequestTradeAsync(human, bot).ConfigureAwait(false);
+        var botTradeMsgs = humanMessages.ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(botDuelMessages, Is.EqualTo(humanDuelMessages));
+            Assert.That(botDuelMessages, Is.Empty);
+            Mock.Get(human.ViewPlugIns.GetPlugIn<IShowDuelRequestResultPlugIn>()!)
+                .Verify(v => v.ShowDuelRequestResultAsync(DuelStartResult.Refused, bot), Times.Once);
+
+            Assert.That(botMailMessages, Is.EqualTo(humanMailMessages));
+            Assert.That(botMailMessages, Is.Empty);
+            Assert.That(human.Money, Is.EqualTo(5000));
+            Assert.That(mailResults, Is.EqualTo(new[] { LetterSendSuccess.MailboxFull, LetterSendSuccess.MailboxFull }));
+
+            Assert.That(storedBot, Is.False);
+            Assert.That(botWhisperStoreCount, Is.Zero);
+            Assert.That(botWhisperMessages, Has.Count.EqualTo(1));
+            Assert.That(botWhisperMessages.FirstOrDefault()?.Replace("BotHero", "{NAME}", StringComparison.Ordinal), Is.EqualTo(humanWhisperMsg));
+
+            Assert.That(botFriendMessages, Is.EqualTo(humanFriendMessages));
+            Assert.That(botFriendMessages, Is.Empty);
+            friendServerMock.Verify(f => f.FriendRequestAsync("FriendAsk", "BotHero"), Times.Never);
+
+            Assert.That(botPartyMsgs, Is.EqualTo(humanPartyMsgs));
+            Assert.That(humanTradeOk, Is.False);
+            Assert.That(botTradeOk, Is.False);
+            Assert.That(botTradeMsgs, Is.EqualTo(humanTradeMsgs));
+        });
+    }
+
+    /// <summary>
+    /// Should-Fix #2: Admin Activity Log and ItemTraceRegistry must record bot actions for auditing
+    /// even when <see cref="BotConfiguration.HideBotsFromPublicListings"/> is true.
+    /// </summary>
+    [Test]
+    public async ValueTask AdminActivityLogAndItemTrace_RetainBotActionsForAuditingAsync()
+    {
+        var botConfig = new BotConfiguration { HideBotsFromPublicListings = true };
+        var actLogFile = Path.Combine(Path.GetTempPath(), $"act-admin-bots-{Guid.NewGuid():N}.json");
+        ActivityLogStore.ResetForTests();
+        ItemTraceRegistry.ResetForTests();
+        try
+        {
+            var gameContext = GameContextTestHelper.CreateGameContext(
+            [
+                new PlugInConfiguration
+                {
+                    TypeId = typeof(BotFeaturePlugIn).GUID,
+                    IsActive = true,
+                    CustomConfiguration = JsonSerializer.Serialize(botConfig),
+                },
+                new PlugInConfiguration
+                {
+                    TypeId = typeof(ActivityLogPlugIn).GUID,
+                    IsActive = true,
+                    CustomConfiguration = JsonSerializer.Serialize(new ActivityLogConfiguration { Enabled = true, FileName = actLogFile }),
+                },
+            ]);
+            var actLog = gameContext.PlugInManager.GetActivePlugInsOf<IPeriodicTaskPlugIn>().OfType<ActivityLogPlugIn>().First();
+
+            var bot = await CreateBotOnExistingContextAsync(gameContext, "bot_audit", "BotAuditor").ConfigureAwait(false);
+            var jewelDef = new Persistence.BasicModel.ItemDefinition { Group = 14, Number = 13, Name = "Jewel of Bless" };
+            var lootedItem = new Persistence.BasicModel.Item { Definition = jewelDef };
+
+            actLog.RecordLoot(bot, lootedItem, "Lorencia");
+            actLog.RecordNpcBuy(bot, new Persistence.BasicModel.Item { Definition = jewelDef }, "Hanzo", 5000);
+            ItemTraceHelper.RecordOrigin(lootedItem, ItemOriginKinds.MonsterDrop, "Bull Fighter", bot, "Lorencia", "Bull Fighter");
+            ItemTraceHelper.RecordMove(lootedItem, ItemMoveKinds.Pickup, bot, details: "Lorencia");
+            Assert.That(await ItemTraceRegistry.FlushAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false), Is.True);
+
+            var entries = ActivityLogStore.Open(actLogFile).Query(new ActivityLogQuery { Account = "bot_audit" });
+            Assert.Multiple(() =>
+            {
+                Assert.That(entries.Select(e => e.Kind), Is.EquivalentTo(new[] { ActivityKind.Loot, ActivityKind.NpcBuy }));
+                Assert.That(entries.All(e => e.Character == "BotAuditor" && e.Account == "bot_audit" && e.IsBot), Is.True);
+            });
+
+            var serial = lootedItem.EnsureSerial();
+            Assert.That(await ItemTraceRegistry.GetOriginAsync(serial).ConfigureAwait(false), Is.Not.Null);
+            Assert.That(await ItemTraceRegistry.GetTimelineAsync(serial).ConfigureAwait(false), Has.Count.EqualTo(1));
+            Assert.That(await ItemTraceRegistry.SearchSerialsAsync("bot_audit").ConfigureAwait(false), Does.Contain(serial));
+        }
+        finally
+        {
+            ItemTraceRegistry.ResetForTests();
+            ActivityLogStore.ResetForTests();
+            if (File.Exists(actLogFile))
+            {
+                File.Delete(actLogFile);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Should-Fix #4: <see cref="StateMachine"/>'s <c>AsyncLocal</c> reentrancy scope (and persistence lock reentrancy)
+    /// must not flow into fire-and-forget <c>Task.Run</c> work launched during <c>PlayerStateChangedAsync</c>.
+    /// </summary>
+    [Test]
+    public async ValueTask StateMachineReentrancyScope_DoesNotFlowIntoFireAndForgetTasksAsync()
+    {
+        var whisperFile = Path.Combine(Path.GetTempPath(), $"whisper-flow-{Guid.NewGuid():N}.json");
+        try
+        {
+            var gameContext = GameContextTestHelper.CreateGameContext(
+            [
+                new PlugInConfiguration
+                {
+                    TypeId = typeof(OfflineWhisperPlugIn).GUID,
+                    IsActive = true,
+                    CustomConfiguration = JsonSerializer.Serialize(new OfflineWhisperConfiguration { FileName = whisperFile }),
+                },
+            ]);
+            var whisperPlugIn = OfflineWhisperPlugIn.Get(gameContext)!;
+            whisperPlugIn.Delay = TimeSpan.Zero;
+            whisperPlugIn.GetStore().Add("FriendSender", "FlowHero", "hello!", DateTime.UtcNow);
+
+            var chatDelivered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var bgTransitionCompletedInsideOuterScope = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseOuterStateChanged = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var bgTaskHolder = new TaskCompletionSource<Task<bool>>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            var player = new TestFlowPlayer(gameContext);
+            var accountMock = new Mock<Account>();
+            accountMock.Setup(mock => mock.Attributes).Returns(new List<StatAttribute>());
+            accountMock.Setup(mock => mock.UnlockedCharacterClasses).Returns(new List<CharacterClass>());
+            player.Account = accountMock.Object;
+            await player.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+            await player.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+            await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+            var character = PlayerTestHelper.CreateCharacter(gameContext);
+            character.Name = "FlowHero";
+
+            Mock.Get(player.ViewPlugIns.GetPlugIn<IChatViewPlugIn>()!)
+                .Setup(v => v.ChatMessageAsync(It.IsAny<string>(), It.IsAny<string>(), ChatMessageType.Whisper))
+                .Callback(() =>
+                {
+                    chatDelivered.TrySetResult();
+                    // Attempt a state transition from inside the fire-and-forget OfflineWhisperPlugIn Task.Run.
+                    var transitionTask = player.PlayerState.TryAdvanceToAsync(PlayerState.Disconnected).AsTask();
+                    bgTaskHolder.TrySetResult(transitionTask);
+                    bgTransitionCompletedInsideOuterScope.TrySetResult(transitionTask.IsCompleted);
+                })
+                .Returns(ValueTask.CompletedTask);
+
+            player.PlayerState.StateChanged += async args =>
+            {
+                if (args.CurrentStateState == PlayerState.EnteredWorld)
+                {
+                    // Wait until the fire-and-forget whisper delivery task has run while EnteredWorld's StateChanged lock is still held.
+                    await chatDelivered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+                    await releaseOuterStateChanged.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+                }
+            };
+
+            var enterTask = player.SetSelectedCharacterAsync(character).AsTask();
+            var completedEarly = await bgTransitionCompletedInsideOuterScope.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            releaseOuterStateChanged.SetResult();
+            await enterTask.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            var bgTransitionTask = await bgTaskHolder.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            await bgTransitionTask.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+
+            Assert.That(completedEarly, Is.False, "Fire-and-forget Task.Run inside StateChanged must block on StateMachine lock instead of inheriting the reentrancy scope.");
+        }
+        finally
+        {
+            if (File.Exists(whisperFile))
+            {
+                File.Delete(whisperFile);
             }
         }
     }
@@ -673,5 +1038,11 @@ public class BotFairnessAndBugFixesTests
             TerrainData = terrain,
         };
         return map;
+    }
+
+    private sealed class TestFlowPlayer(IGameContext gameContext) : Player(gameContext)
+    {
+        protected override ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer() =>
+            new MockViewPlugInContainer();
     }
 }

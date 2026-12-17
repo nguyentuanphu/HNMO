@@ -426,7 +426,7 @@ public class OfflinePlayer : Player
         if (this._intelligence is { } intelligence)
         {
             this._intelligence = null;
-            this._intelligenceDisposeTask = Task.Run(async () =>
+            this._intelligenceDisposeTask = DetachedTask.Run(async () =>
             {
                 try
                 {
@@ -568,7 +568,7 @@ public class OfflinePlayer : Player
         var cts = new CancellationTokenSource();
         this._offTradeMonitorCts = cts;
         var token = cts.Token;
-        this._offTradeMonitorTask = Task.Run(async () =>
+        this._offTradeMonitorTask = DetachedTask.Run(async () =>
         {
             using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
             try
@@ -583,7 +583,7 @@ public class OfflinePlayer : Player
                     if (this.OffTradeExpiresAtUtc is { } expiresAt && DateTime.UtcNow >= expiresAt
                         && this.AccountLoginName is { } login)
                     {
-                        _ = Task.Run(() => this.GameContext.OfflinePlayerManager.StopAsync(login).AsTask());
+                        _ = DetachedTask.Run(() => this.GameContext.OfflinePlayerManager.StopAsync(login).AsTask());
                         break;
                     }
                 }
