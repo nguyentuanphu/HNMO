@@ -4,18 +4,30 @@
 
 namespace HNMO.Web.Tests.AdminAuth;
 
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Threading;
+using HNMO.DataModel.Configuration;
+using HNMO.Interfaces;
+using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
+using HNMO.Persistence.InMemory;
+using HNMO.PlugIns;
+using HNMO.Web.AdminPanel;
 using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Services;
+using HNMO.Web.Tests.Mcp;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -126,6 +138,263 @@ public sealed class AdminPanelEdgeProtectionTests
         using var throttledSetup = new HttpRequestMessage(HttpMethod.Get, "/api/host-setup/first-account");
         using var throttledSetupRes = await client.SendAsync(throttledSetup).ConfigureAwait(false);
         Assert.That(throttledSetupRes.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
+    }
+
+    /// <summary>
+    /// Simulates <c>AdminGateway</c> forwarding from loopback <c>127.0.0.1</c> through the real <c>AddAdminPanel</c> + <c>ConfigureAdminPanel</c>
+    /// pipeline with <c>X-HNMO-Website-Prefix</c>, <c>X-Forwarded-For</c>, and <c>X-Forwarded-Proto: https</c>.
+    /// Must reach the panel (redirect to login / 200 on <c>/login</c>) while keeping host-computer endpoints fail-closed and per-IP rate limiting functional.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task WebsitePrefixForwardedFromLoopbackWithXForwardedForWorksThroughRealPipelineAsync()
+    {
+        var previousDirectory = Directory.GetCurrentDirectory();
+        var prevEmbedded = AdminPanelEnvironment.IsHostingEmbedded;
+        var prevTestTools = AdminPanelEnvironment.AreTestToolsAvailable;
+        var prevGrafana = AdminPanelEnvironment.IsGrafanaAvailable;
+        var tempDir = Directory.CreateTempSubdirectory("hnmo-admin-pipeline-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(tempDir.FullName, "logs"));
+            await File.WriteAllTextAsync(Path.Combine(tempDir.FullName, "appsettings.json"), "{}").ConfigureAwait(false);
+            Directory.SetCurrentDirectory(tempDir.FullName);
+
+            var users = new InMemoryAdminUserRepository();
+            await users.AddAsync(AdminPanelSetupModeTests.CreateUser("admin")).ConfigureAwait(false);
+
+            var persistence = new InMemoryPersistenceContextProvider();
+            GameConfiguration gameConfig;
+            using (var setup = persistence.CreateNewContext())
+            {
+                gameConfig = setup.CreateNew<GameConfiguration>();
+                await setup.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var configSource = new Mock<IDataSource<GameConfiguration>>();
+            configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+            configSource.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => persistence.CreateNewContext());
+            var serverProvider = new Mock<IServerProvider>();
+            serverProvider.SetupGet(s => s.Servers).Returns([]);
+
+            var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+            {
+                ApplicationName = typeof(WebApplicationExtensions).Assembly.GetName().Name,
+                ContentRootPath = tempDir.FullName,
+                EnvironmentName = Environments.Production,
+            });
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["AdminPanel:Auth:DataProtectionKeyPath"] = Path.Combine(tempDir.FullName, "dp-keys"),
+                ["AdminPanel:RateLimits:AuthPermitsPerWindow"] = "2",
+                ["AdminPanel:RateLimits:HostSetupPermitsPerWindow"] = "10",
+            });
+
+            builder.Services.AddSingleton<IAdminUserRepository>(users);
+            builder.Services.AddSingleton<IApiKeyRepository>(new InMemoryApiKeyRepository());
+            builder.Services.AddSingleton<IAdminAuditRepository, InMemoryAdminAuditRepository>();
+            builder.Services.AddSingleton<IList<IManageableServer>>(new List<IManageableServer>());
+            builder.Services.AddSingleton<IConfigurationChangePublisher>(IConfigurationChangePublisher.None);
+            builder.Services.AddSingleton<IPersistenceContextProvider>(persistence);
+            builder.Services.AddSingleton(serverProvider.Object);
+            builder.Services.AddSingleton(new PlugInManager([], NullLoggerFactory.Instance, null, null));
+
+            builder.AddAdminPanel();
+            builder.Services.AddSingleton<IPersistenceContextProvider>(persistence);
+            builder.Services.AddSingleton(configSource.Object);
+
+            await using var app = builder.Build();
+            app.ConfigureAdminPanel();
+            await app.StartAsync().ConfigureAwait(false);
+
+            using var client = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false })
+            {
+                BaseAddress = new Uri(app.Urls.Single()),
+            };
+
+            // 1. Visitor hitting "/" via AdminGateway (loopback peer + X-HNMO-Website-Prefix + X-Forwarded-For/Proto).
+            using var rootReq = CreateWebsiteForwardedRequest(HttpMethod.Get, "/", "203.0.113.42");
+            using var rootRes = await client.SendAsync(rootReq).ConfigureAwait(false);
+            Assert.That(rootRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect), "Through-website request must not fail with 400.");
+            Assert.That(rootRes.Headers.Location?.ToString(), Does.Contain("/admin-secret01/login"));
+
+            // 2. Anonymous "/login" renders 200 OK with the website PathBase applied to <base href>.
+            using var loginReq = CreateWebsiteForwardedRequest(HttpMethod.Get, "/login", "203.0.113.42");
+            using var loginRes = await client.SendAsync(loginReq).ConfigureAwait(false);
+            Assert.That(loginRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            var loginHtml = await loginRes.Content.ReadAsStringAsync().ConfigureAwait(false);
+            Assert.That(loginHtml, Does.Contain("<base href=\"/admin-secret01/\""));
+
+            // 3. Host-computer-only endpoints remain fail-closed through the website, even if X-Forwarded-For is 127.0.0.1.
+            using var hostSetupThroughWebsite = CreateWebsiteForwardedRequest(HttpMethod.Get, "/api/host-setup/first-account", "127.0.0.1");
+            using var hostSetupWebsiteRes = await client.SendAsync(hostSetupThroughWebsite).ConfigureAwait(false);
+            Assert.That(hostSetupWebsiteRes.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+
+            using var hostSettingsThroughWebsite = CreateWebsiteForwardedRequest(HttpMethod.Get, "/api/website/settings/host", "203.0.113.42");
+            using var hostSettingsWebsiteRes = await client.SendAsync(hostSettingsThroughWebsite).ConfigureAwait(false);
+            Assert.That(hostSettingsWebsiteRes.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+
+            // 4. Rate limiting still partitions by normalized visitor IP from X-Forwarded-For, not 127.0.0.1.
+            for (var i = 0; i < 2; i++)
+            {
+                using var signInReq = CreateWebsiteForwardedRequest(HttpMethod.Post, AdminAuthenticationDefaults.SignInEndpointPath, "203.0.113.42");
+                signInReq.Content = JsonContent.Create(new { ticket = "missing" });
+                using var signInRes = await client.SendAsync(signInReq).ConfigureAwait(false);
+                Assert.That(signInRes.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            }
+
+            using var throttledSignIn = CreateWebsiteForwardedRequest(HttpMethod.Post, AdminAuthenticationDefaults.SignInEndpointPath, "203.0.113.42");
+            throttledSignIn.Content = JsonContent.Create(new { ticket = "missing" });
+            using var throttledRes = await client.SendAsync(throttledSignIn).ConfigureAwait(false);
+            Assert.That(throttledRes.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
+
+            using var otherVisitorSignIn = CreateWebsiteForwardedRequest(HttpMethod.Post, AdminAuthenticationDefaults.SignInEndpointPath, "203.0.113.43");
+            otherVisitorSignIn.Content = JsonContent.Create(new { ticket = "missing" });
+            using var otherVisitorRes = await client.SendAsync(otherVisitorSignIn).ConfigureAwait(false);
+            Assert.That(otherVisitorRes.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+            // 5. Direct host-computer request (no prefix, no forwarding headers) still works.
+            using var directHostReq = new HttpRequestMessage(HttpMethod.Get, "/api/host-setup/first-account");
+            using var directHostRes = await client.SendAsync(directHostReq).ConfigureAwait(false);
+            Assert.That(directHostRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(previousDirectory);
+            AdminPanelEnvironment.IsHostingEmbedded = prevEmbedded;
+            AdminPanelEnvironment.AreTestToolsAvailable = prevTestTools;
+            AdminPanelEnvironment.IsGrafanaAvailable = prevGrafana;
+            if (tempDir.Exists)
+            {
+                tempDir.Delete(recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Verifies through the real <c>AddAdminPanel</c> + <c>ConfigureAdminPanel</c> pipeline that:
+    /// 1) a non-loopback peer sending <c>X-HNMO-Website-Prefix</c> (even with spoofed <c>X-Forwarded-For: 127.0.0.1</c>) is rejected with 400; and
+    /// 2) in setup mode (zero admin users), a loopback <c>AdminGateway</c> request with <c>X-Forwarded-For</c> reaches <c>WebsitePrefixMiddleware</c> and returns 403 (not 400).
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task WebsitePrefixRejectsNonLoopbackAndBlocksSetupModeThroughRealPipelineAsync()
+    {
+        var previousDirectory = Directory.GetCurrentDirectory();
+        var prevEmbedded = AdminPanelEnvironment.IsHostingEmbedded;
+        var prevTestTools = AdminPanelEnvironment.AreTestToolsAvailable;
+        var prevGrafana = AdminPanelEnvironment.IsGrafanaAvailable;
+        var tempDir = Directory.CreateTempSubdirectory("hnmo-admin-setupmode-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(tempDir.FullName, "logs"));
+            await File.WriteAllTextAsync(Path.Combine(tempDir.FullName, "appsettings.json"), "{}").ConfigureAwait(false);
+            Directory.SetCurrentDirectory(tempDir.FullName);
+
+            var persistence = new InMemoryPersistenceContextProvider();
+            GameConfiguration gameConfig;
+            using (var setup = persistence.CreateNewContext())
+            {
+                gameConfig = setup.CreateNew<GameConfiguration>();
+                await setup.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var configSource = new Mock<IDataSource<GameConfiguration>>();
+            configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+            configSource.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => persistence.CreateNewContext());
+            var serverProvider = new Mock<IServerProvider>();
+            serverProvider.SetupGet(s => s.Servers).Returns([]);
+
+            var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+            {
+                ApplicationName = typeof(WebApplicationExtensions).Assembly.GetName().Name,
+                ContentRootPath = tempDir.FullName,
+                EnvironmentName = Environments.Production,
+            });
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["AdminPanel:Auth:DataProtectionKeyPath"] = Path.Combine(tempDir.FullName, "dp-keys"),
+            });
+
+            builder.Services.AddSingleton<IStartupFilter>(new SimulatedPeerIpStartupFilter());
+            builder.Services.AddSingleton<IAdminUserRepository>(new InMemoryAdminUserRepository());
+            builder.Services.AddSingleton<IApiKeyRepository>(new InMemoryApiKeyRepository());
+            builder.Services.AddSingleton<IAdminAuditRepository, InMemoryAdminAuditRepository>();
+            builder.Services.AddSingleton<IList<IManageableServer>>(new List<IManageableServer>());
+            builder.Services.AddSingleton<IConfigurationChangePublisher>(IConfigurationChangePublisher.None);
+            builder.Services.AddSingleton<IPersistenceContextProvider>(persistence);
+            builder.Services.AddSingleton(serverProvider.Object);
+            builder.Services.AddSingleton(new PlugInManager([], NullLoggerFactory.Instance, null, null));
+
+            builder.AddAdminPanel();
+            builder.Services.AddSingleton<IPersistenceContextProvider>(persistence);
+            builder.Services.AddSingleton(configSource.Object);
+
+            await using var app = builder.Build();
+            app.ConfigureAdminPanel();
+            await app.StartAsync().ConfigureAwait(false);
+
+            using var client = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false })
+            {
+                BaseAddress = new Uri(app.Urls.Single()),
+            };
+
+            // Non-loopback caller with X-HNMO-Website-Prefix and spoofed X-Forwarded-For: 127.0.0.1 must get 400 BadRequest.
+            using var nonLoopbackReq = CreateWebsiteForwardedRequest(HttpMethod.Get, "/", "127.0.0.1");
+            nonLoopbackReq.Headers.TryAddWithoutValidation("X-Test-Peer-Ip", "198.51.100.99");
+            using var nonLoopbackRes = await client.SendAsync(nonLoopbackReq).ConfigureAwait(false);
+            Assert.That(nonLoopbackRes.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+
+            // Loopback AdminGateway caller in setup mode (no admin users) must get 403 Forbidden (not 400 BadRequest).
+            using var setupModeReq = CreateWebsiteForwardedRequest(HttpMethod.Get, "/", "203.0.113.42");
+            using var setupModeRes = await client.SendAsync(setupModeReq).ConfigureAwait(false);
+            Assert.That(setupModeRes.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(previousDirectory);
+            AdminPanelEnvironment.IsHostingEmbedded = prevEmbedded;
+            AdminPanelEnvironment.AreTestToolsAvailable = prevTestTools;
+            AdminPanelEnvironment.IsGrafanaAvailable = prevGrafana;
+            if (tempDir.Exists)
+            {
+                tempDir.Delete(recursive: true);
+            }
+        }
+    }
+
+    private sealed class SimulatedPeerIpStartupFilter : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next)
+        {
+            return app =>
+            {
+                app.Use((ctx, innerNext) =>
+                {
+                    if (ctx.Request.Headers.TryGetValue("X-Test-Peer-Ip", out var ip) && IPAddress.TryParse(ip.ToString(), out var parsed))
+                    {
+                        ctx.Connection.RemoteIpAddress = parsed;
+                    }
+
+                    return innerNext(ctx);
+                });
+                next(app);
+            };
+        }
+    }
+
+    private static HttpRequestMessage CreateWebsiteForwardedRequest(HttpMethod method, string path, string visitorIp)
+    {
+        var req = new HttpRequestMessage(method, path);
+        req.Headers.Host = "play.example.test";
+        req.Headers.TryAddWithoutValidation(WebsitePrefixMiddleware.HeaderName, "/admin-secret01");
+        req.Headers.TryAddWithoutValidation("X-Forwarded-For", visitorIp);
+        req.Headers.TryAddWithoutValidation("X-Forwarded-Proto", "https");
+        return req;
     }
 
     private static async Task<WebApplication> BuildEdgeAppAsync(int authPermits, int hostSetupPermits)
