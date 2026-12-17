@@ -115,6 +115,16 @@ public sealed class HostSettings
     public int PreAuthMalformedStrikeThreshold { get; set; } = 5;
 
     /// <summary>
+    /// Gets or sets the per-IP malformed-packet strike limit within the strike window before temporarily banning a non-exempt IP.
+    /// </summary>
+    public int PreAuthMalformedIpStrikeThreshold { get; set; } = 25;
+
+    /// <summary>
+    /// Gets or sets how many seconds a non-exempt IP is temporarily banned after exceeding <see cref="PreAuthMalformedIpStrikeThreshold"/>.
+    /// </summary>
+    public double PreAuthBanSeconds { get; set; } = 120.0;
+
+    /// <summary>
     /// Gets or sets the per-connection rate-tracking token burst limit.
     /// </summary>
     public int PreAuthConnectionRateBurst { get; set; } = 60;

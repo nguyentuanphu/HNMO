@@ -20,6 +20,7 @@ public class ChatServerListener
     private readonly ChatServerEndpoint _endpoint;
     private readonly PlugInManager _plugInManager;
     private readonly ILoggerFactory _loggerFactory;
+    private readonly ILogger<ChatServerListener> _logger;
     private readonly TimeSpan? _idleTimeout;
     private readonly PreAuthIpGate _preAuthIpGate;
     private Listener? _chatClientListener;
@@ -39,6 +40,7 @@ public class ChatServerListener
         this._endpoint = endpoint;
         this._plugInManager = plugInManager;
         this._loggerFactory = loggerFactory;
+        this._logger = loggerFactory.CreateLogger<ChatServerListener>();
         this._idleTimeout = idleTimeout;
         this._preAuthIpGate = new PreAuthIpGate(preAuthGateOptions ?? ResolveDefaultPreAuthGateOptions());
     }
@@ -125,6 +127,8 @@ public class ChatServerListener
                 BurstPerIp = Math.Max(1, hostSettings.PreAuthBurstPerIp),
                 ReplenishPerSecond = hostSettings.PreAuthReplenishPerSecond > 0 ? hostSettings.PreAuthReplenishPerSecond : PreAuthIpGate.DefaultReplenishPerSecond,
                 MalformedStrikeThreshold = Math.Max(1, hostSettings.PreAuthMalformedStrikeThreshold),
+                MalformedIpStrikeThreshold = Math.Max(1, hostSettings.PreAuthMalformedIpStrikeThreshold),
+                BanDuration = hostSettings.PreAuthBanSeconds > 0 ? TimeSpan.FromSeconds(hostSettings.PreAuthBanSeconds) : PreAuthIpGate.DefaultBanDuration,
                 ConnectionRateBurst = Math.Max(1, hostSettings.PreAuthConnectionRateBurst),
                 ConnectionRateReplenishPerSecond = hostSettings.PreAuthConnectionRateReplenishPerSecond > 0 ? hostSettings.PreAuthConnectionRateReplenishPerSecond : PreAuthIpGate.DefaultConnectionRateReplenishPerSecond,
                 ExemptLoopback = hostSettings.PreAuthExemptLoopback,
@@ -160,7 +164,41 @@ public class ChatServerListener
     {
         if (args.AcceptedConnection is Connection rawConnection)
         {
-            rawConnection.MalformedPacketReceived += _ => this._preAuthIpGate.RecordMalformedPacket(rawConnection);
+            if (this._preAuthIpGate.IsConnectionBlocked(rawConnection))
+            {
+                await rawConnection.DisconnectAsync().ConfigureAwait(false);
+                return;
+            }
+
+            rawConnection.MalformedPacketReceived += ex =>
+            {
+                if (this._preAuthIpGate.RecordMalformedPacket(rawConnection, rawConnection.EndPoint))
+                {
+                    this._logger.LogWarning(
+                        ex,
+                        "Chat pre-auth gate blocked {RemoteEndPoint} after exceeding malformed packet strikes.",
+                        rawConnection.EndPoint);
+                    _ = Task.Run(() => rawConnection.DisconnectAsync().AsTask());
+                }
+            };
+            rawConnection.ShouldAcceptPacket = () =>
+            {
+                if (this._preAuthIpGate.IsConnectionBlocked(rawConnection))
+                {
+                    return false;
+                }
+
+                if (!this._preAuthIpGate.IsExempt(rawConnection.EndPoint)
+                    && !this._preAuthIpGate.TryConsumeConnectionRate(rawConnection))
+                {
+                    this._logger.LogWarning(
+                        "Chat pre-auth gate disconnected {RemoteEndPoint} after exceeding packet rate.",
+                        rawConnection.EndPoint);
+                    return false;
+                }
+
+                return true;
+            };
         }
 
         await this.ClientAccepted.SafeInvokeAsync(args).ConfigureAwait(false);

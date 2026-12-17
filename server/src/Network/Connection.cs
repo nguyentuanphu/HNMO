@@ -149,6 +149,12 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
     public AsyncLock OutputLock { get; }
 
     /// <summary>
+    /// Gets or sets an optional pre-dispatch predicate evaluated before invoking <see cref="PacketReceived"/>.
+    /// Returning <see langword="false"/> disconnects the connection without dispatching further packets.
+    /// </summary>
+    public Func<bool>? ShouldAcceptPacket { get; set; }
+
+    /// <summary>
     /// Gets the name of the meter.
     /// </summary>
     internal static string MeterName => typeof(Connection).FullName ?? nameof(Connection);
@@ -362,6 +368,13 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
                 .Start();
         try
         {
+            if (Volatile.Read(ref this._disconnected) != 0
+                || (this.ShouldAcceptPacket is { } acceptPacket && !acceptPacket()))
+            {
+                await this.DisconnectAsync().ConfigureAwait(false);
+                return false;
+            }
+
             if (!this._captureSinks.IsEmpty)
             {
                 if (packet.IsSingleSegment)

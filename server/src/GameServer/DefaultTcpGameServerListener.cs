@@ -398,12 +398,42 @@ public class DefaultTcpGameServerListener : IGameServerListener
         var remoteEndPoint = connection.EndPoint as IPEndPoint;
         this.Log(l => l.LogDebug($"Game Client connected, Address {remoteEndPoint}"));
 
+        if (connection is Connection blockedCheck && this._preAuthIpGate.IsConnectionBlocked(blockedCheck))
+        {
+            await blockedCheck.DisconnectAsync().ConfigureAwait(false);
+            return;
+        }
+
         // The remote player disconnects itself when the connection gets disconnected.
         var remotePlayer = new RemotePlayer(this._gameContext, connection, this.ClientVersion);
         if (connection is Connection tcpConnection)
         {
             tcpConnection.IdleProbeRequested += () => tcpConnection.SendPingRequestAsync();
-            tcpConnection.MalformedPacketReceived += _ => this._preAuthIpGate.RecordMalformedPacket(tcpConnection);
+            tcpConnection.MalformedPacketReceived += ex =>
+            {
+                if (this._preAuthIpGate.RecordMalformedPacket(tcpConnection, tcpConnection.EndPoint))
+                {
+                    this.Log(l => l.LogWarning(ex, "Pre-auth gate blocked {RemoteEndPoint} after exceeding malformed packet strikes.", tcpConnection.EndPoint));
+                    _ = Task.Run(() => tcpConnection.DisconnectAsync().AsTask());
+                }
+            };
+            tcpConnection.ShouldAcceptPacket = () =>
+            {
+                if (this._preAuthIpGate.IsConnectionBlocked(tcpConnection))
+                {
+                    return false;
+                }
+
+                if (remotePlayer.PlayerState.CurrentState.IsWaitingForLogin()
+                    && !this._preAuthIpGate.IsExempt(tcpConnection.EndPoint)
+                    && !this._preAuthIpGate.TryConsumeConnectionRate(tcpConnection))
+                {
+                    this.Log(l => l.LogWarning("Pre-auth gate disconnected {RemoteEndPoint} after exceeding pre-auth packet rate.", tcpConnection.EndPoint));
+                    return false;
+                }
+
+                return true;
+            };
         }
 
         await this.OnPlayerConnectedAsync(remotePlayer).ConfigureAwait(false);
@@ -445,6 +475,8 @@ public class DefaultTcpGameServerListener : IGameServerListener
                 BurstPerIp = Math.Max(1, hostSettings.PreAuthBurstPerIp),
                 ReplenishPerSecond = hostSettings.PreAuthReplenishPerSecond > 0 ? hostSettings.PreAuthReplenishPerSecond : PreAuthIpGate.DefaultReplenishPerSecond,
                 MalformedStrikeThreshold = Math.Max(1, hostSettings.PreAuthMalformedStrikeThreshold),
+                MalformedIpStrikeThreshold = Math.Max(1, hostSettings.PreAuthMalformedIpStrikeThreshold),
+                BanDuration = hostSettings.PreAuthBanSeconds > 0 ? TimeSpan.FromSeconds(hostSettings.PreAuthBanSeconds) : PreAuthIpGate.DefaultBanDuration,
                 ConnectionRateBurst = Math.Max(1, hostSettings.PreAuthConnectionRateBurst),
                 ConnectionRateReplenishPerSecond = hostSettings.PreAuthConnectionRateReplenishPerSecond > 0 ? hostSettings.PreAuthConnectionRateReplenishPerSecond : PreAuthIpGate.DefaultConnectionRateReplenishPerSecond,
                 ExemptLoopback = hostSettings.PreAuthExemptLoopback,

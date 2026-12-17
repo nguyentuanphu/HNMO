@@ -36,6 +36,17 @@ public sealed class PreAuthIpGate
     public const int DefaultMalformedStrikeThreshold = 5;
 
     /// <summary>
+    /// Default malformed-packet strikes within the strike window before temporarily banning a non-exempt IP.
+    /// Higher than <see cref="DefaultMalformedStrikeThreshold"/> so shared NAT/LAN peers do not trip on a few bad sockets.
+    /// </summary>
+    public const int DefaultMalformedIpStrikeThreshold = 25;
+
+    /// <summary>
+    /// Default duration of a temporary IP ban triggered by exceeding <see cref="DefaultMalformedIpStrikeThreshold"/>.
+    /// </summary>
+    public static readonly TimeSpan DefaultBanDuration = TimeSpan.FromMinutes(2);
+
+    /// <summary>
     /// Default per-connection rate-tracking token burst size.
     /// </summary>
     public const int DefaultConnectionRateBurst = 60;
@@ -61,7 +72,9 @@ public sealed class PreAuthIpGate
     private readonly int _burstPerIp;
     private readonly double _replenishPerSecond;
     private readonly int _malformedStrikeThreshold;
+    private readonly int _malformedIpStrikeThreshold;
     private readonly long _strikeWindowMs;
+    private readonly long _banDurationMs;
     private readonly long _idleEntryExpiryMs;
     private readonly int _connectionRateBurst;
     private readonly double _connectionRateReplenishPerSecond;
@@ -88,6 +101,8 @@ public sealed class PreAuthIpGate
         ArgumentOutOfRangeException.ThrowIfLessThan(resolved.BurstPerIp, 1);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(resolved.ReplenishPerSecond, 0.0);
         ArgumentOutOfRangeException.ThrowIfLessThan(resolved.MalformedStrikeThreshold, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(resolved.MalformedIpStrikeThreshold, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(resolved.BanDuration, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfLessThan(resolved.ConnectionRateBurst, 1);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(resolved.ConnectionRateReplenishPerSecond, 0.0);
         ArgumentOutOfRangeException.ThrowIfLessThan(resolved.MaxTrackedEntries, 1);
@@ -96,7 +111,9 @@ public sealed class PreAuthIpGate
         this._burstPerIp = resolved.BurstPerIp;
         this._replenishPerSecond = resolved.ReplenishPerSecond;
         this._malformedStrikeThreshold = resolved.MalformedStrikeThreshold;
+        this._malformedIpStrikeThreshold = resolved.MalformedIpStrikeThreshold;
         this._strikeWindowMs = Math.Max(1L, (long)resolved.StrikeWindow.TotalMilliseconds);
+        this._banDurationMs = Math.Max(1L, (long)resolved.BanDuration.TotalMilliseconds);
         this._idleEntryExpiryMs = Math.Max(1L, (long)resolved.IdleEntryExpiry.TotalMilliseconds);
         this._connectionRateBurst = resolved.ConnectionRateBurst;
         this._connectionRateReplenishPerSecond = resolved.ConnectionRateReplenishPerSecond;
@@ -146,6 +163,8 @@ public sealed class PreAuthIpGate
     /// <param name="exemptIps">Optional exempt IP addresses or CIDR ranges.</param>
     /// <param name="connectionRateBurst">Per-connection event token-bucket burst.</param>
     /// <param name="connectionRateReplenishPerSecond">Per-connection event token-bucket refill rate per second.</param>
+    /// <param name="malformedIpStrikeThreshold">Number of malformed-packet strikes before temporarily banning a non-exempt IP.</param>
+    /// <param name="banDuration">Optional duration of a temporary non-exempt IP ban.</param>
     public PreAuthIpGate(
         int maxConcurrentPerIp,
         int burstPerIp = DefaultBurstPerIp,
@@ -157,7 +176,9 @@ public sealed class PreAuthIpGate
         bool exemptLoopback = true,
         IEnumerable<string>? exemptIps = null,
         int connectionRateBurst = DefaultConnectionRateBurst,
-        double connectionRateReplenishPerSecond = DefaultConnectionRateReplenishPerSecond)
+        double connectionRateReplenishPerSecond = DefaultConnectionRateReplenishPerSecond,
+        int malformedIpStrikeThreshold = DefaultMalformedIpStrikeThreshold,
+        TimeSpan? banDuration = null)
         : this(
             new PreAuthGateOptions
             {
@@ -165,7 +186,9 @@ public sealed class PreAuthIpGate
                 BurstPerIp = burstPerIp,
                 ReplenishPerSecond = replenishPerSecond,
                 MalformedStrikeThreshold = malformedStrikeThreshold,
+                MalformedIpStrikeThreshold = malformedIpStrikeThreshold,
                 StrikeWindow = strikeWindow ?? TimeSpan.FromMinutes(1),
+                BanDuration = banDuration ?? DefaultBanDuration,
                 MaxTrackedEntries = maxTrackedEntries,
                 ExemptLoopback = exemptLoopback,
                 ExemptIps = exemptIps?.ToList() ?? [],
@@ -214,6 +237,13 @@ public sealed class PreAuthIpGate
                 this._entries[ip] = entry;
             }
 
+            if (entry.BannedUntilMs > now)
+            {
+                entry.LastSeenMs = now;
+                lease = null;
+                return false;
+            }
+
             var elapsedMs = Math.Max(0L, now - entry.LastRefillMs);
             if (elapsedMs > 0)
             {
@@ -247,28 +277,55 @@ public sealed class PreAuthIpGate
     }
 
     /// <summary>
-    /// Records a malformed packet strike for a single <paramref name="connection"/> without affecting other connections on the same IP.
+    /// Records a malformed packet strike for <paramref name="connection"/> and, when applicable, its non-exempt remote endpoint.
     /// </summary>
-    /// <param name="connection">The offending connection instance.</param>
-    /// <returns><see langword="true"/> if that connection has reached the strike threshold.</returns>
+    /// <param name="connection">The offending connection instance or endpoint.</param>
+    /// <returns><see langword="true"/> if the connection or non-exempt IP has reached its strike threshold.</returns>
     public bool RecordMalformedPacket(object? connection)
+        => this.RecordMalformedPacket(connection, (connection as IConnection)?.EndPoint);
+
+    /// <summary>
+    /// Records a malformed packet strike for <paramref name="connection"/> and also tracks per-IP strikes across
+    /// connections for non-exempt <paramref name="remoteEndPoint"/> peers using <see cref="PreAuthGateOptions.MalformedIpStrikeThreshold"/>.
+    /// </summary>
+    /// <param name="connection">The offending connection instance or endpoint.</param>
+    /// <param name="remoteEndPoint">The resolved remote endpoint of the connection, if known.</param>
+    /// <returns><see langword="true"/> if either the connection or the non-exempt IP is now blocked.</returns>
+    public bool RecordMalformedPacket(object? connection, EndPoint? remoteEndPoint)
     {
-        if (connection is null)
+        if (connection is null && remoteEndPoint is null)
         {
             return false;
         }
 
-        if (connection is EndPoint endPoint)
+        if (connection is EndPoint endPointOnly)
         {
-            return this.RecordMalformedEndpoint(endPoint);
+            var epBlocked = this.RecordMalformedEndpoint(endPointOnly);
+            var ipBlocked = this.RecordNonExemptIpStrike(remoteEndPoint ?? endPointOnly);
+            return epBlocked || ipBlocked;
         }
 
         var now = this._nowMs();
+        var address = NormalizeAddress(remoteEndPoint);
+        var trackIp = address is not null && !this.IsExemptAddress(address);
+        var connBlocked = false;
+        var ipBanned = false;
+
         lock (this._syncRoot)
         {
-            var entry = this._connections.GetValue(connection, _ => new ConnectionEntry(this._connectionRateBurst, now));
-            return RecordStrikeOnEntry(entry, now, this._strikeWindowMs, this._malformedStrikeThreshold);
+            if (connection is not null)
+            {
+                var entry = this._connections.GetValue(connection, _ => new ConnectionEntry(this._connectionRateBurst, now));
+                connBlocked = RecordStrikeOnEntry(entry, now, this._strikeWindowMs, this._malformedStrikeThreshold);
+            }
+
+            if (trackIp)
+            {
+                ipBanned = this.RecordIpStrikeLocked(address!.ToString(), now);
+            }
         }
+
+        return connBlocked || ipBanned;
     }
 
     /// <summary>
@@ -418,6 +475,60 @@ public sealed class PreAuthIpGate
         }
     }
 
+    private bool RecordNonExemptIpStrike(EndPoint? endPoint)
+    {
+        var address = NormalizeAddress(endPoint);
+        if (address is null || this.IsExemptAddress(address))
+        {
+            return false;
+        }
+
+        var now = this._nowMs();
+        lock (this._syncRoot)
+        {
+            return this.RecordIpStrikeLocked(address.ToString(), now);
+        }
+    }
+
+    private bool RecordIpStrikeLocked(string ip, long now)
+    {
+        if (this._entries.Count >= this._maxTrackedEntries && !this._entries.ContainsKey(ip))
+        {
+            this.PruneLocked(now);
+        }
+
+        if (!this._entries.TryGetValue(ip, out var entry))
+        {
+            entry = new IpEntry(ip, this._burstPerIp, now);
+            this._entries[ip] = entry;
+        }
+
+        entry.LastSeenMs = now;
+        if (entry.BannedUntilMs > now)
+        {
+            return true;
+        }
+
+        if (entry.Strikes == 0 || (now - entry.FirstStrikeMs) > this._strikeWindowMs)
+        {
+            entry.Strikes = 1;
+            entry.FirstStrikeMs = now;
+        }
+        else
+        {
+            entry.Strikes++;
+        }
+
+        if (entry.Strikes >= this._malformedIpStrikeThreshold)
+        {
+            entry.BannedUntilMs = now + this._banDurationMs;
+            entry.Strikes = 0;
+            return true;
+        }
+
+        return false;
+    }
+
     private bool IsExemptAddress(IPAddress normalizedAddress)
     {
         if (this._exemptLoopback && IPAddress.IsLoopback(normalizedAddress))
@@ -461,6 +572,7 @@ public sealed class PreAuthIpGate
         {
             var entry = kv.Value;
             if (entry.Concurrent == 0
+                && entry.BannedUntilMs <= now
                 && (now - entry.LastSeenMs) >= this._idleEntryExpiryMs)
             {
                 (toRemove ??= new List<string>()).Add(kv.Key);
@@ -483,7 +595,7 @@ public sealed class PreAuthIpGate
         var targetCount = Math.Max(1, (this._maxTrackedEntries * 9) / 10);
         var excess = this._entries.Count - targetCount;
         var oldestInactive = this._entries.Values
-            .Where(e => e.Concurrent == 0)
+            .Where(e => e.Concurrent == 0 && e.BannedUntilMs <= now)
             .OrderBy(e => e.LastSeenMs)
             .Select(e => e.Ip)
             .Take(excess)
@@ -537,6 +649,12 @@ public sealed class PreAuthIpGate
         public long LastRefillMs { get; set; } = nowMs;
 
         public long LastSeenMs { get; set; } = nowMs;
+
+        public int Strikes { get; set; }
+
+        public long FirstStrikeMs { get; set; }
+
+        public long BannedUntilMs { get; set; }
     }
 
     private sealed class ConnectionEntry(double initialTokens, long nowMs)

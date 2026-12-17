@@ -725,12 +725,21 @@ public class HnmoShieldTests
     {
         var prevBurst = Environment.GetEnvironmentVariable("HNMO_PREAUTH_BURST_PER_IP");
         var prevExempt = Environment.GetEnvironmentVariable("HNMO_PREAUTH_EXEMPT_IPS");
+        var prevIpThreshold = Environment.GetEnvironmentVariable("HNMO_PREAUTH_MALFORMED_IP_THRESHOLD");
+        var prevBanSeconds = Environment.GetEnvironmentVariable("HNMO_PREAUTH_BAN_SECONDS");
         try
         {
             Environment.SetEnvironmentVariable("HNMO_PREAUTH_BURST_PER_IP", "2");
             Environment.SetEnvironmentVariable("HNMO_PREAUTH_EXEMPT_IPS", "198.51.100.128/25");
+            Environment.SetEnvironmentVariable("HNMO_PREAUTH_MALFORMED_IP_THRESHOLD", "3");
+            Environment.SetEnvironmentVariable("HNMO_PREAUTH_BAN_SECONDS", "30");
 
-            var gate = new PreAuthIpGate();
+            var resolvedOptions = PreAuthGateOptions.FromEnvironment();
+            Assert.That(resolvedOptions.MalformedIpStrikeThreshold, Is.EqualTo(3));
+            Assert.That(resolvedOptions.BanDuration, Is.EqualTo(TimeSpan.FromSeconds(30)));
+
+            long nowMs = 1_000;
+            var gate = new PreAuthIpGate(resolvedOptions, () => nowMs);
 
             // Loopback must be safely exempt even past burst=2 and concurrent=64.
             var loopbackLeases = new List<IDisposable?>();
@@ -757,6 +766,30 @@ public class HnmoShieldTests
                 l1?.Dispose();
                 l2?.Dispose();
                 l3?.Dispose();
+
+                // Configured per-IP malformed threshold=3 bans non-exempt IP cleanly and lifts after BanDuration=30s.
+                var strikeIp = new IPEndPoint(IPAddress.Parse("198.51.100.11"), 32001);
+                Assert.That(gate.RecordMalformedPacket(new object(), strikeIp), Is.False);
+                Assert.That(gate.RecordMalformedPacket(new object(), strikeIp), Is.False);
+                Assert.That(gate.RecordMalformedPacket(new object(), strikeIp), Is.True);
+                Assert.That(gate.TryAcquire(strikeIp, out _), Is.False, "Banned IP must be refused during BanDuration.");
+                nowMs += 30_001;
+                Assert.That(gate.TryAcquire(strikeIp, out var recoveredLease), Is.True, "Ban must expire cleanly after BanDuration.");
+                recoveredLease?.Dispose();
+
+                // Exempt loopback and CIDR IPs are never IP-banned by malformed packet strikes.
+                var loopbackEp = new IPEndPoint(IPAddress.Loopback, 32002);
+                var cidrEp = new IPEndPoint(IPAddress.Parse("198.51.100.200"), 32003);
+                for (var i = 0; i < 6; i++)
+                {
+                    _ = gate.RecordMalformedPacket(new object(), loopbackEp);
+                    _ = gate.RecordMalformedPacket(new object(), cidrEp);
+                }
+
+                Assert.That(gate.TryAcquire(loopbackEp, out var loopRecovered), Is.True);
+                Assert.That(gate.TryAcquire(cidrEp, out var cidrRecovered), Is.True);
+                loopRecovered?.Dispose();
+                cidrRecovered?.Dispose();
             }
             finally
             {
@@ -770,6 +803,220 @@ public class HnmoShieldTests
         {
             Environment.SetEnvironmentVariable("HNMO_PREAUTH_BURST_PER_IP", prevBurst);
             Environment.SetEnvironmentVariable("HNMO_PREAUTH_EXEMPT_IPS", prevExempt);
+            Environment.SetEnvironmentVariable("HNMO_PREAUTH_MALFORMED_IP_THRESHOLD", prevIpThreshold);
+            Environment.SetEnvironmentVariable("HNMO_PREAUTH_BAN_SECONDS", prevBanSeconds);
+        }
+    }
+
+    /// <summary>
+    /// Verifies that non-exempt IPs exceeding the higher per-IP malformed-packet threshold are blocked at
+    /// listener admission while exempted IP/CIDR peers remain unaffected.
+    /// </summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task PreAuthIpGate_MalformedFloodFromNonExemptIp_BansIpWhileExemptStaysOpenAsync()
+    {
+        var prevExempt = Environment.GetEnvironmentVariable("HNMO_PREAUTH_EXEMPT_IPS");
+        try
+        {
+            Environment.SetEnvironmentVariable("HNMO_PREAUTH_EXEMPT_IPS", "198.51.100.128/25");
+
+            var playerContext = new Mock<IPlayerContext> { DefaultValue = DefaultValue.Mock };
+            await using var gameContext = LoginTestSetup.CreateGameServerContext(
+                LoginTestSetup.CreatePersistence(playerContext.Object),
+                new Mock<ILoginServer>().Object,
+                maximumPlayers: 200);
+            var (port, bridgePort) = GetFreePortPair();
+            ProxyHeader.BridgePortOffset = bridgePort - port;
+
+            var resolver = new Mock<IIpAddressResolver>();
+            resolver.Setup(r => r.ResolveIPv4Async()).ReturnsAsync(IPAddress.Loopback);
+            var endpoint = new Persistence.BasicModel.GameServerEndpoint
+            {
+                NetworkPort = port,
+                Client = new Persistence.BasicModel.GameClientDefinition { Season = 6, Episode = 3, Language = ClientLanguage.English },
+            };
+            var serverInfo = new ServerInfo(0, "malformed-ban-test", 0, 200);
+            var listener = new DefaultTcpGameServerListener(endpoint, serverInfo, gameContext, new Mock<IGameServerStateObserver>().Object, resolver.Object, NullLoggerFactory.Instance);
+
+            var nonExemptAccepted = 0;
+            var exemptAccepted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var exemptCount = 0;
+            listener.PlayerConnected += args =>
+            {
+                var ip = (args.ConntectedPlayer as RemotePlayer)?.IpAddress;
+                if (ip == "198.51.100.99")
+                {
+                    Interlocked.Increment(ref nonExemptAccepted);
+                }
+                else if (ip == "198.51.100.200" && Interlocked.Increment(ref exemptCount) == 27)
+                {
+                    exemptAccepted.TrySetResult(true);
+                }
+
+                return ValueTask.CompletedTask;
+            };
+
+            await listener.StartAsync().ConfigureAwait(false);
+            try
+            {
+                // Exceed the per-IP malformed threshold (25) from non-exempt 198.51.100.99 (< BurstPerIp 48).
+                for (var i = 0; i < 25; i++)
+                {
+                    using var bad = new TcpClient(AddressFamily.InterNetwork);
+                    await bad.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TestTimeout).ConfigureAwait(false);
+                    await bad.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"PROXY TCP4 198.51.100.99 127.0.0.1 {45000 + i} {port}\r\n")).ConfigureAwait(false);
+                    await bad.GetStream().WriteAsync(new byte[] { 0xC3, 0x04, 0xFF, 0xFF }).ConfigureAwait(false);
+                    await WaitForCloseAsync(bad).ConfigureAwait(false);
+                }
+
+                var before26 = Volatile.Read(ref nonExemptAccepted);
+                using (var probe26 = new TcpClient(AddressFamily.InterNetwork))
+                {
+                    await probe26.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TestTimeout).ConfigureAwait(false);
+                    await probe26.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"PROXY TCP4 198.51.100.99 127.0.0.1 45999 {port}\r\n")).ConfigureAwait(false);
+                    var closed = await DidCloseWithinAsync(probe26, TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+                    Assert.That(closed, Is.True, "26th connection from banned IP must be closed immediately.");
+                }
+
+                Assert.That(Volatile.Read(ref nonExemptAccepted), Is.EqualTo(before26), "Banned non-exempt IP must not reach PlayerConnected on 26th connection.");
+
+                // Exempt CIDR IP (198.51.100.128/25) must never be IP-banned despite 26 malformed connections.
+                for (var i = 0; i < 26; i++)
+                {
+                    using var badExempt = new TcpClient(AddressFamily.InterNetwork);
+                    await badExempt.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TestTimeout).ConfigureAwait(false);
+                    await badExempt.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"PROXY TCP4 198.51.100.200 127.0.0.1 {46000 + i} {port}\r\n")).ConfigureAwait(false);
+                    await badExempt.GetStream().WriteAsync(new byte[] { 0xC3, 0x04, 0xFF, 0xFF }).ConfigureAwait(false);
+                    await WaitForCloseAsync(badExempt).ConfigureAwait(false);
+                }
+
+                using var cleanExempt = new TcpClient(AddressFamily.InterNetwork);
+                await cleanExempt.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TestTimeout).ConfigureAwait(false);
+                await cleanExempt.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"PROXY TCP4 198.51.100.200 127.0.0.1 46999 {port}\r\n")).ConfigureAwait(false);
+                Assert.That(await exemptAccepted.Task.WaitAsync(TestTimeout).ConfigureAwait(false), Is.True, "Exempt CIDR IP must still be admitted.");
+            }
+            finally
+            {
+                listener.Stop();
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_PREAUTH_EXEMPT_IPS", prevExempt);
+        }
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="DefaultTcpGameServerListener"/> wires per-connection pre-auth packet rate limits
+    /// and disconnects flooding sockets without banning other peers on the same IP.
+    /// </summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task DefaultTcpGameServerListener_PreAuthPacketFlood_DisconnectsViaConnectionRateLimitAsync()
+    {
+        var playerContext = new Mock<IPlayerContext> { DefaultValue = DefaultValue.Mock };
+        await using var gameContext = LoginTestSetup.CreateGameServerContext(
+            LoginTestSetup.CreatePersistence(playerContext.Object),
+            new Mock<ILoginServer>().Object,
+            maximumPlayers: 50);
+        var (port, bridgePort) = GetFreePortPair();
+        ProxyHeader.BridgePortOffset = bridgePort - port;
+
+        var resolver = new Mock<IIpAddressResolver>();
+        resolver.Setup(r => r.ResolveIPv4Async()).ReturnsAsync(IPAddress.Loopback);
+        var endpoint = new Persistence.BasicModel.GameServerEndpoint
+        {
+            NetworkPort = port,
+            Client = new Persistence.BasicModel.GameClientDefinition { Season = 6, Episode = 3, Language = ClientLanguage.English },
+        };
+        var serverInfo = new ServerInfo(0, "conn-rate-test", 0, 50);
+        var options = new PreAuthGateOptions
+        {
+            ConnectionRateBurst = 5,
+            ConnectionRateReplenishPerSecond = 0.01,
+            ExemptLoopback = false,
+        };
+        var listener = new DefaultTcpGameServerListener(endpoint, serverInfo, gameContext, new Mock<IGameServerStateObserver>().Object, resolver.Object, NullLoggerFactory.Instance, listenerPort: null, idleTimeout: null, preAuthGateOptions: options);
+
+        var firstConnected = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondConnected = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var acceptedCount = 0;
+        listener.PlayerConnected += args =>
+        {
+            var ip = (args.ConntectedPlayer as RemotePlayer)?.IpAddress;
+            if (ip == "198.51.100.77")
+            {
+                var n = Interlocked.Increment(ref acceptedCount);
+                if (n == 1)
+                {
+                    firstConnected.TrySetResult(true);
+                }
+                else if (n == 2)
+                {
+                    secondConnected.TrySetResult(true);
+                }
+            }
+
+            return ValueTask.CompletedTask;
+        };
+
+        await listener.StartAsync().ConfigureAwait(false);
+        try
+        {
+            using var floodClient = new TcpClient(AddressFamily.InterNetwork);
+            await floodClient.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TestTimeout).ConfigureAwait(false);
+            await floodClient.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"PROXY TCP4 198.51.100.77 127.0.0.1 47001 {port}\r\n")).ConfigureAwait(false);
+            Assert.That(await firstConnected.Task.WaitAsync(TestTimeout).ConfigureAwait(false), Is.True);
+
+            // Send 20 valid unencrypted C1 keep-alive packets (> ConnectionRateBurst=5) pre-auth.
+            var floodPayload = new byte[4 * 20];
+            for (var i = 0; i < 20; i++)
+            {
+                floodPayload[(i * 4) + 0] = 0xC1;
+                floodPayload[(i * 4) + 1] = 0x04;
+                floodPayload[(i * 4) + 2] = 0x0E;
+                floodPayload[(i * 4) + 3] = 0x00;
+            }
+
+            await floodClient.GetStream().WriteAsync(floodPayload).ConfigureAwait(false);
+            var closed = await DidCloseWithinAsync(floodClient, TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            Assert.That(closed, Is.True, "Pre-auth socket exceeding ConnectionRateBurst must be disconnected.");
+
+            // Another peer behind the same IP must remain unaffected.
+            using var cleanPeer = new TcpClient(AddressFamily.InterNetwork);
+            await cleanPeer.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TestTimeout).ConfigureAwait(false);
+            await cleanPeer.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"PROXY TCP4 198.51.100.77 127.0.0.1 47002 {port}\r\n")).ConfigureAwait(false);
+            Assert.That(await secondConnected.Task.WaitAsync(TestTimeout).ConfigureAwait(false), Is.True);
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    private static async Task<bool> DidCloseWithinAsync(TcpClient client, TimeSpan timeout)
+    {
+        var buffer = new byte[64];
+        try
+        {
+            while (await client.GetStream().ReadAsync(buffer).AsTask().WaitAsync(timeout).ConfigureAwait(false) > 0)
+            {
+            }
+
+            return true;
+        }
+        catch (IOException)
+        {
+            return true;
+        }
+        catch (ObjectDisposedException)
+        {
+            return true;
+        }
+        catch (TimeoutException)
+        {
+            return false;
         }
     }
 

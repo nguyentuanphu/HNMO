@@ -32,6 +32,16 @@ public sealed record PreAuthGateOptions
     public const string EnvMalformedThreshold = "HNMO_PREAUTH_MALFORMED_THRESHOLD";
 
     /// <summary>
+    /// Gets the environment variable name overriding <see cref="MalformedIpStrikeThreshold"/>.
+    /// </summary>
+    public const string EnvMalformedIpThreshold = "HNMO_PREAUTH_MALFORMED_IP_THRESHOLD";
+
+    /// <summary>
+    /// Gets the environment variable name overriding <see cref="BanDuration"/> (in seconds).
+    /// </summary>
+    public const string EnvBanSeconds = "HNMO_PREAUTH_BAN_SECONDS";
+
+    /// <summary>
     /// Gets the environment variable name overriding <see cref="ConnectionRateBurst"/>.
     /// </summary>
     public const string EnvConnectionBurst = "HNMO_PREAUTH_CONNECTION_BURST";
@@ -72,9 +82,19 @@ public sealed record PreAuthGateOptions
     public int MalformedStrikeThreshold { get; set; } = PreAuthIpGate.DefaultMalformedStrikeThreshold;
 
     /// <summary>
-    /// Gets or sets the time window in which malformed-packet strikes accumulate per connection.
+    /// Gets or sets the per-IP malformed-packet strike threshold within <see cref="StrikeWindow"/> before temporarily banning a non-exempt IP.
+    /// </summary>
+    public int MalformedIpStrikeThreshold { get; set; } = PreAuthIpGate.DefaultMalformedIpStrikeThreshold;
+
+    /// <summary>
+    /// Gets or sets the time window in which malformed-packet strikes accumulate.
     /// </summary>
     public TimeSpan StrikeWindow { get; set; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// Gets or sets how long a non-exempt IP is temporarily banned after reaching <see cref="MalformedIpStrikeThreshold"/>.
+    /// </summary>
+    public TimeSpan BanDuration { get; set; } = PreAuthIpGate.DefaultBanDuration;
 
     /// <summary>
     /// Gets or sets the per-connection event token-bucket burst limit.
@@ -125,6 +145,8 @@ public sealed record PreAuthGateOptions
         var burst = ReadPositiveInt(EnvBurstPerIp, baseOptions.BurstPerIp);
         var replenish = ReadPositiveDouble(EnvReplenishPerSecond, baseOptions.ReplenishPerSecond);
         var malformed = ReadPositiveInt(EnvMalformedThreshold, baseOptions.MalformedStrikeThreshold);
+        var malformedIp = ReadPositiveInt(EnvMalformedIpThreshold, baseOptions.MalformedIpStrikeThreshold);
+        var banSeconds = ReadPositiveDouble(EnvBanSeconds, baseOptions.BanDuration.TotalSeconds);
         var connBurst = ReadPositiveInt(EnvConnectionBurst, baseOptions.ConnectionRateBurst);
         var connReplenish = ReadPositiveDouble(EnvConnectionReplenishPerSecond, baseOptions.ConnectionRateReplenishPerSecond);
         var exemptLoopback = ReadBool(EnvExemptLoopback, baseOptions.ExemptLoopback);
@@ -145,6 +167,8 @@ public sealed record PreAuthGateOptions
             BurstPerIp = burst,
             ReplenishPerSecond = replenish,
             MalformedStrikeThreshold = malformed,
+            MalformedIpStrikeThreshold = malformedIp,
+            BanDuration = TimeSpan.FromSeconds(banSeconds),
             ConnectionRateBurst = connBurst,
             ConnectionRateReplenishPerSecond = connReplenish,
             ExemptLoopback = exemptLoopback,
