@@ -406,4 +406,27 @@ public sealed class BrandPageTests
         Assert.That(third.EffectiveName, Is.EqualTo("Cached Reload MU"));
         Assert.That(brandState.Current?.EffectiveName, Is.EqualTo("Cached Reload MU"));
     }
+
+    /// <summary>Nit #2: External/bridge writes to <c>hnmo-settings.json</c> must invalidate <see cref="HostBrandState"/> cache without manual invalidation.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task HostBrandState_InvalidatesWhenExternalProcessUpdatesSettingsFileAsync()
+    {
+        var settingsService = new HostSettingsService(this._tempDir);
+        var brandState = new HostBrandState();
+
+        var initial = await HostBrandResolver.LoadAsync(settingsService, this._provider, brandState).ConfigureAwait(false);
+        Assert.That(initial.EffectiveName, Is.EqualTo("Titan MU"));
+        Assert.That(brandState.Current?.EffectiveName, Is.EqualTo("Titan MU"));
+
+        // Simulate Bridge (/api/control/setup or /api/control/host-account) writing hnmo-settings.json directly.
+        var external = HostSettingsStore.TryLoad(this._settingsPath)!;
+        external.Brand.Name = "Bridge External MU";
+        HostSettingsStore.Save(this._settingsPath, external);
+        File.SetLastWriteTimeUtc(this._settingsPath, DateTime.UtcNow.AddSeconds(2));
+
+        var reloaded = await HostBrandResolver.LoadAsync(settingsService, this._provider, brandState).ConfigureAwait(false);
+        Assert.That(reloaded.EffectiveName, Is.EqualTo("Bridge External MU"));
+        Assert.That(brandState.Current?.EffectiveName, Is.EqualTo("Bridge External MU"));
+    }
 }

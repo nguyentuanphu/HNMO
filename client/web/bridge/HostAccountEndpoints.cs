@@ -345,6 +345,22 @@ internal static class HostAccountEndpoints
         }
 
         var rawBody = buffer.ToArray();
+        string? wizardSettingsPath = null;
+        HNMO.Interfaces.HostSettings? wizardSettings = null;
+        if (kind != "reset"
+            && !TryPrepareWizardBrand(rawBody, options, saveDir, ctx, out wizardSettingsPath, out wizardSettings, out var brandErrors))
+        {
+            return Results.Json(
+                new
+                {
+                    status = "InvalidBrand",
+                    error = "invalidBrand",
+                    message = brandErrors[0],
+                    errors = brandErrors,
+                },
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
         try
         {
             using var content = new ByteArrayContent(rawBody);
@@ -362,7 +378,11 @@ internal static class HostAccountEndpoints
 
                 if (response.IsSuccessStatusCode)
                 {
-                    TryApplyWizardBrand(rawBody, options, saveDir);
+                    if (wizardSettings is not null && !string.IsNullOrEmpty(wizardSettingsPath))
+                    {
+                        HNMO.Interfaces.HostSettingsStore.Save(wizardSettingsPath, wizardSettings);
+                    }
+
                     await WriteHostAccountReadyAsync(hostAccountReadyPath, ctx.RequestAborted).ConfigureAwait(false);
                 }
             }
@@ -375,21 +395,42 @@ internal static class HostAccountEndpoints
         }
     }
 
-    private static void TryApplyWizardBrand(byte[] rawBody, LauncherOptions options, string? saveDir)
+    private static bool TryPrepareWizardBrand(
+        byte[] rawBody,
+        LauncherOptions options,
+        string? saveDir,
+        HttpContext ctx,
+        out string? settingsPath,
+        out HNMO.Interfaces.HostSettings? updatedSettings,
+        out IReadOnlyList<string> errors)
     {
+        settingsPath = null;
+        updatedSettings = null;
+        errors = [];
+
         try
         {
             using var doc = JsonDocument.Parse(rawBody);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return true;
+            }
+
             var root = doc.RootElement;
             var brandName = root.TryGetProperty("brandName", out var bn) && bn.ValueKind == JsonValueKind.String ? bn.GetString()?.Trim() : null;
             var brandDesc = root.TryGetProperty("brandDescription", out var bd) && bd.ValueKind == JsonValueKind.String ? bd.GetString()?.Trim() : null;
             var brandAccent = root.TryGetProperty("brandAccent", out var ba) && ba.ValueKind == JsonValueKind.String ? ba.GetString()?.Trim() : null;
             if (string.IsNullOrWhiteSpace(brandName) && string.IsNullOrWhiteSpace(brandDesc) && string.IsNullOrWhiteSpace(brandAccent))
             {
-                return;
+                return true;
             }
 
-            var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+            var lang = root.TryGetProperty("language", out var bl) && bl.ValueKind == JsonValueKind.String
+                ? bl.GetString()
+                : ctx.Request.Headers.AcceptLanguage.ToString();
+            var isVi = lang?.StartsWith("vi", StringComparison.OrdinalIgnoreCase) == true;
+
+            settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
                 ? options.SettingsFilePath
                 : (!string.IsNullOrWhiteSpace(saveDir) ? Path.Combine(saveDir, "hnmo-settings.json") : HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
             var settings = HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath) ?? new HNMO.Interfaces.HostSettings();
@@ -410,14 +451,18 @@ internal static class HostAccountEndpoints
             }
 
             settings.Brand.MigratedFromSeasonSix = true;
-            if (HNMO.Interfaces.HostSettingsValidator.ValidateBrand(settings.Brand, requireName: false).Count == 0)
+            errors = HNMO.Interfaces.HostSettingsValidator.ValidateBrand(settings.Brand, requireName: false, vi: isVi);
+            if (errors.Count > 0)
             {
-                HNMO.Interfaces.HostSettingsStore.Save(settingsPath, settings);
+                return false;
             }
+
+            updatedSettings = settings;
+            return true;
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        catch (JsonException)
         {
-            // Keep host account setup non-fatal if optional brand JSON fails.
+            return true;
         }
     }
 
