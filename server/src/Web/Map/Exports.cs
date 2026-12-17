@@ -36,7 +36,6 @@ public static class Exports
     /// </summary>
     public static ImmutableList<string> Stylesheets { get; } = [
         .. Web.Shared.Exports.Stylesheets,
-        $"{GetPrefix()}/HNMO.Web.Map.styles.css",
     ];
 
     private static string GetPrefix() => $"_content/{typeof(Exports).Namespace}";
