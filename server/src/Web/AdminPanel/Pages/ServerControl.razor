@@ -1,4 +1,5 @@
 @page "/server-control"
+@using HNMO.Interfaces
 @using HNMO.Web.AdminPanel.Services
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
@@ -15,6 +16,22 @@
 @if (!string.IsNullOrEmpty(this._message))
 {
     <div class="alert alert-info" role="status" id="server-control-message">@this._message</div>
+}
+
+@if (this._status is null && this._launcherUnreachable)
+{
+    <section class="card mb-3" id="server-control-launcher-unavailable">
+        <div class="card-header">
+            <h2 class="h5 mb-0">@L("Launcher controls unavailable", "Không thể kết nối trình khởi chạy")</h2>
+        </div>
+        <div class="card-body">
+            <p class="mb-2">@L("Real-time realm controls, backups, ports, and services require the HNMO desktop launcher on this host.", "Các nút điều khiển cụm máy chủ, sao lưu, cổng mạng và dịch vụ cần trình khởi chạy HNMO trên máy chủ này.")</p>
+            <p class="small text-muted mb-0">
+                @L("Start the server through the HNMO launcher and ensure the control port environment variable is set:", "Hãy mở máy chủ qua trình khởi chạy HNMO và bảo đảm biến môi trường cổng điều khiển đã được đặt:")
+                <code>@HostSettingsStore.LauncherWebPortVariableName</code>
+            </p>
+        </div>
+    </section>
 }
 
 @if (this._status is not null)

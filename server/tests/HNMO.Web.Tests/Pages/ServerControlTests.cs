@@ -1,0 +1,259 @@
+// <copyright file="ServerControlTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.Tests.Pages;
+
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using Bunit;
+using HNMO.Interfaces;
+using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Components;
+using HNMO.Web.AdminPanel.Pages;
+using HNMO.Web.Shared.Components;
+using HNMO.Web.Shared.Components.Toast;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Moq;
+
+/// <summary>
+/// Regression tests for <see cref="ServerControl"/> (U6): launcher unavailability state/logging when
+/// <c>HNMO_LAUNCHER_WEB_PORT</c> is unset, and Classic (<c>0.97d</c>) realm start/stop controls.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public sealed class ServerControlTests
+{
+    private CultureInfo _previousCulture = null!;
+    private string? _previousPort;
+    private string? _previousToken;
+    private Func<string?>? _previousUrlHook;
+    private Func<string?>? _previousTokenHook;
+
+    /// <summary>Saves process-wide env vars and static test overrides.</summary>
+    [SetUp]
+    public void SetUp()
+    {
+        this._previousCulture = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en");
+        this._previousPort = Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName);
+        this._previousToken = Environment.GetEnvironmentVariable(HostSetupEndpoints.TokenVariableName);
+        this._previousUrlHook = ServerControl.LauncherUrlForTests;
+        this._previousTokenHook = ServerControl.HostTokenForTests;
+    }
+
+    /// <summary>Restores culture, env vars, and static hooks.</summary>
+    [TearDown]
+    public void TearDown()
+    {
+        CultureInfo.CurrentUICulture = this._previousCulture;
+        CultureInfo.CurrentCulture = this._previousCulture;
+        Environment.SetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName, this._previousPort);
+        Environment.SetEnvironmentVariable(HostSetupEndpoints.TokenVariableName, this._previousToken);
+        ServerControl.LauncherUrlForTests = this._previousUrlHook;
+        ServerControl.HostTokenForTests = this._previousTokenHook;
+    }
+
+    /// <summary>
+    /// U6: When <c>HNMO_LAUNCHER_WEB_PORT</c> is unset, <see cref="ServerControl"/> logs a warning without exposing the
+    /// host token and shows the EN/VI <c>#server-control-launcher-unavailable</c> guidance card instead of blank space.
+    /// </summary>
+    /// <param name="cultureName">The UI culture (<c>en</c> or <c>vi</c>).</param>
+    /// <param name="expectedHeading">Expected localized card title.</param>
+    [TestCase("en", "Launcher controls unavailable")]
+    [TestCase("vi", "Không thể kết nối trình khởi chạy")]
+    public void LauncherPortUnsetLogsWarningWithoutTokenAndShowsUnavailableCard(string cultureName, string expectedHeading)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+        Environment.SetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName, null);
+        Environment.SetEnvironmentVariable(HostSetupEndpoints.TokenVariableName, "super-secret-host-token");
+        ServerControl.LauncherUrlForTests = null;
+        ServerControl.HostTokenForTests = null;
+
+        var logs = new RecordingLoggerProvider();
+        using var context = new BunitContext();
+        context.Services.AddLogging(b => b.AddProvider(logs).SetMinimumLevel(LogLevel.Warning));
+        context.Services.AddSingleton(Mock.Of<IToastService>());
+        context.ComponentFactories.AddStub<Breadcrumb>();
+        context.ComponentFactories.AddStub<StopHnmoPanel>();
+        context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+
+        var cut = context.Render<ServerControl>();
+
+        var card = cut.Find("#server-control-launcher-unavailable");
+        Assert.That(card.TextContent, Does.Contain(expectedHeading));
+        Assert.That(card.TextContent, Does.Contain(HostSettingsStore.LauncherWebPortVariableName));
+        Assert.That(
+            logs.Messages,
+            Has.Some.Matches<(LogLevel Level, string Message)>(m => m.Level == LogLevel.Warning),
+            "Expected a warning log when launcher port is unset.");
+        Assert.That(
+            logs.Messages.Select(m => m.Message),
+            Has.None.Contains("super-secret-host-token"),
+            "Host token must never appear in logs.");
+    }
+
+    /// <summary>
+    /// Classic (<c>classic</c>) realm renders in <see cref="ServerControl"/> (via <c>RealmStatuses</c> and
+    /// <c>SecondaryServers</c> fallback) and Start/Stop POSTs to <c>/api/control/realms/classic/start</c> and
+    /// <c>/api/control/realms/classic/stop</c> with <c>X-HNMO-Host-Token</c>.
+    /// </summary>
+    /// <param name="useSecondaryFallback">Whether to omit <c>realmStatuses</c> and rely on <c>secondaryServers</c>.</param>
+    /// <returns>Async test task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ClassicRealmStartAndStopSendControlRequestsAsync(bool useSecondaryFallback)
+    {
+        ServerControl.LauncherUrlForTests = () => "http://127.0.0.1:18080";
+        ServerControl.HostTokenForTests = () => "classic-control-token";
+
+        var classicRunning = false;
+        var requests = new ConcurrentQueue<(HttpMethod Method, string Path, string? Token)>();
+        using var client = new HttpClient(new StubLauncherHandler(req =>
+        {
+            var token = req.Headers.TryGetValues(HostSetupEndpoints.TokenHeaderName, out var vals) ? vals.SingleOrDefault() : null;
+            var path = req.RequestUri!.AbsolutePath;
+            requests.Enqueue((req.Method, path, token));
+
+            if (path == "/api/control/realms/classic/start" && req.Method == HttpMethod.Post)
+            {
+                classicRunning = true;
+                return OkJson("{\"ok\":true}");
+            }
+
+            if (path == "/api/control/realms/classic/restart" && req.Method == HttpMethod.Post)
+            {
+                classicRunning = true;
+                return OkJson("{\"ok\":true}");
+            }
+
+            if (path == "/api/control/realms/classic/stop" && req.Method == HttpMethod.Post)
+            {
+                classicRunning = false;
+                return OkJson("{\"ok\":true}");
+            }
+
+            if (path == "/api/control/status" && req.Method == HttpMethod.Get)
+            {
+                object payload = useSecondaryFallback
+                    ? new
+                    {
+                        webGame = true,
+                        database = true,
+                        gameServer = true,
+                        launcherEnabled = true,
+                        isLaunching = false,
+                        autoStartEnabled = false,
+                        serviceInstalled = false,
+                        backupTotalBytes = 0L,
+                        backups = Array.Empty<object>(),
+                        secondaryServers = new[]
+                        {
+                            new { season = "classic", name = "Classic 0.97d", enabled = true, running = classicRunning, downReason = (string?)null },
+                        },
+                    }
+                    : new
+                    {
+                        webGame = true,
+                        database = true,
+                        gameServer = true,
+                        launcherEnabled = true,
+                        isLaunching = false,
+                        autoStartEnabled = false,
+                        serviceInstalled = false,
+                        backupTotalBytes = 0L,
+                        backups = Array.Empty<object>(),
+                        realmStatuses = new[]
+                        {
+                            new { season = "s6", name = "Season 6.3", enabled = true, running = true, webReady = true, state = "ready" },
+                            new { season = "classic", name = "Classic 0.97d", enabled = true, running = classicRunning, webReady = classicRunning, state = classicRunning ? "ready" : "stopped" },
+                        },
+                    };
+                return OkJson(JsonSerializer.Serialize(payload));
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
+
+        using var context = new BunitContext();
+        context.Services.AddLogging();
+        context.Services.AddSingleton(Mock.Of<IToastService>());
+        context.ComponentFactories.AddStub<Breadcrumb>();
+        context.ComponentFactories.AddStub<StopHnmoPanel>();
+        context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+
+        var cut = context.Render<ServerControl>(p => p.Add(c => c.Client, client));
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.That(cut.FindAll("[data-realm='classic']"), Has.Count.EqualTo(1));
+            Assert.That(cut.Find("#realm-status-classic").TextContent, Is.EqualTo("Stopped"));
+        });
+        Assert.That(cut.Find("[data-realm='classic']").TextContent, Does.Contain("Classic 0.97d"));
+        Assert.That(cut.Find("#realm-stop-classic").HasAttribute("disabled"), Is.True);
+
+        await cut.InvokeAsync(() => cut.Find("#realm-start-classic").Click());
+        cut.WaitForAssertion(() => Assert.That(cut.Find("#realm-status-classic").TextContent, Is.EqualTo("Ready")));
+
+        await cut.InvokeAsync(() => cut.Find("#realm-restart-classic").Click());
+        cut.WaitForAssertion(() => Assert.That(cut.Find("#realm-status-classic").TextContent, Is.EqualTo("Ready")));
+
+        await cut.InvokeAsync(() => cut.Find("#realm-stop-classic").Click());
+        cut.WaitForAssertion(() => Assert.That(cut.Find("#realm-status-classic").TextContent, Is.EqualTo("Stopped")));
+
+        var posts = requests.Where(r => r.Method == HttpMethod.Post).ToList();
+        Assert.That(posts.Select(r => r.Path), Is.EqualTo(new[]
+        {
+            "/api/control/realms/classic/start",
+            "/api/control/realms/classic/restart",
+            "/api/control/realms/classic/stop",
+        }));
+        Assert.That(posts.Select(r => r.Token), Has.All.EqualTo("classic-control-token"));
+    }
+
+    private static HttpResponseMessage OkJson(string json) => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent(json, Encoding.UTF8, "application/json"),
+    };
+
+    private sealed class StubLauncherHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(respond(request));
+    }
+
+    private sealed class RecordingLoggerProvider : ILoggerProvider
+    {
+        public ConcurrentQueue<(LogLevel Level, string Message)> Messages { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) => new RecordingLogger(this.Messages);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class RecordingLogger(ConcurrentQueue<(LogLevel Level, string Message)> messages) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state)
+                where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                if (this.IsEnabled(logLevel))
+                {
+                    messages.Enqueue((logLevel, formatter(state, exception)));
+                }
+            }
+        }
+    }
+}
