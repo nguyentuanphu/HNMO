@@ -220,11 +220,12 @@ public class HnmoShieldTests
     }
 
     /// <summary>
-    /// Verifies that repeated malformed packets from one IP trigger a temporary ban at the pre-auth gate.
+    /// Verifies that malformed packets from one connection disconnect that connection without banning
+    /// unrelated users behind the same shared IP.
     /// </summary>
     /// <returns>The async task.</returns>
     [Test]
-    public async Task DefaultTcpGameServerListener_MalformedPacketStrikes_TemporarilyBansIpAsync()
+    public async Task DefaultTcpGameServerListener_MalformedPacket_DisconnectsOffenderWithoutBanningIpAsync()
     {
         var playerContext = new Mock<IPlayerContext> { DefaultValue = DefaultValue.Mock };
         await using var gameContext = LoginTestSetup.CreateGameServerContext(
@@ -244,18 +245,19 @@ public class HnmoShieldTests
         var serverInfo = new ServerInfo(0, "strike-test", 0, 50);
         var listener = new DefaultTcpGameServerListener(endpoint, serverInfo, gameContext, new Mock<IGameServerStateObserver>().Object, resolver.Object, NullLoggerFactory.Instance);
 
-        var attackerConnections = 0;
-        var cleanConnected = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sameIpCleanConnected = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var otherIpCleanConnected = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sameIpSeen = 0;
         listener.PlayerConnected += args =>
         {
             var ip = (args.ConntectedPlayer as RemotePlayer)?.IpAddress;
-            if (ip == "198.51.100.81")
+            if (ip == "198.51.100.81" && Interlocked.Increment(ref sameIpSeen) == 7)
             {
-                Interlocked.Increment(ref attackerConnections);
+                sameIpCleanConnected.TrySetResult(true);
             }
             else if (ip == "198.51.100.82")
             {
-                cleanConnected.TrySetResult(true);
+                otherIpCleanConnected.TrySetResult(true);
             }
 
             return ValueTask.CompletedTask;
@@ -275,18 +277,15 @@ public class HnmoShieldTests
                 await WaitForCloseAsync(attacker).ConfigureAwait(false);
             }
 
-            var beforeSeventh = Volatile.Read(ref attackerConnections);
-            using var bannedAttempt = new TcpClient(AddressFamily.InterNetwork);
-            await bannedAttempt.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TestTimeout).ConfigureAwait(false);
-            await bannedAttempt.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"PROXY TCP4 198.51.100.81 127.0.0.1 42999 {port}\r\n")).ConfigureAwait(false);
-            await WaitForCloseAsync(bannedAttempt).ConfigureAwait(false);
+            using var sameIpClean = new TcpClient(AddressFamily.InterNetwork);
+            await sameIpClean.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TestTimeout).ConfigureAwait(false);
+            await sameIpClean.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"PROXY TCP4 198.51.100.81 127.0.0.1 42999 {port}\r\n")).ConfigureAwait(false);
+            Assert.That(await sameIpCleanConnected.Task.WaitAsync(TestTimeout).ConfigureAwait(false), Is.True, "Clean connection on same IP must not be banned by prior malformed connections.");
 
             using var clean = new TcpClient(AddressFamily.InterNetwork);
             await clean.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TestTimeout).ConfigureAwait(false);
             await clean.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"PROXY TCP4 198.51.100.82 127.0.0.1 43000 {port}\r\n")).ConfigureAwait(false);
-            Assert.That(await cleanConnected.Task.WaitAsync(TestTimeout).ConfigureAwait(false), Is.True);
-
-            Assert.That(Volatile.Read(ref attackerConnections), Is.EqualTo(beforeSeventh), "IP banned for malformed packets must be rejected pre-auth.");
+            Assert.That(await otherIpCleanConnected.Task.WaitAsync(TestTimeout).ConfigureAwait(false), Is.True);
         }
         finally
         {
@@ -543,10 +542,11 @@ public class HnmoShieldTests
     }
 
     /// <summary>
-    /// Verifies <see cref="PreAuthIpGate"/> concurrent leases, token refill, strike window/expiry, and bounded eviction.
+    /// Verifies <see cref="PreAuthIpGate"/> concurrent leases, token refill, per-connection strike/rate tracking,
+    /// and bounded eviction.
     /// </summary>
     [Test]
-    public void PreAuthIpGate_EnforcesConcurrentTokenBucketStrikeBanAndEviction()
+    public void PreAuthIpGate_EnforcesConcurrentTokenBucketPerConnectionStrikesAndEviction()
     {
         long nowMs = 1_000;
         var gate = new PreAuthIpGate(
@@ -554,9 +554,13 @@ public class HnmoShieldTests
             burstPerIp: 2,
             replenishPerSecond: 1.0,
             malformedStrikeThreshold: 2,
-            banDuration: TimeSpan.FromSeconds(5),
+            strikeWindow: TimeSpan.FromSeconds(5),
             nowMilliseconds: () => nowMs,
-            maxTrackedEntries: 4);
+            maxTrackedEntries: 4,
+            exemptLoopback: true,
+            exemptIps: ["203.0.113.250"],
+            connectionRateBurst: 2,
+            connectionRateReplenishPerSecond: 1.0);
 
         var ep1 = new IPEndPoint(IPAddress.Parse("::ffff:203.0.113.10"), 12345);
         Assert.That(PreAuthIpGate.NormalizeIp(ep1), Is.EqualTo("203.0.113.10"));
@@ -575,14 +579,33 @@ public class HnmoShieldTests
         lease2?.Dispose();
         lease4?.Dispose();
 
-        // Two malformed strikes trigger temporary ban; expires after BanDuration.
-        Assert.That(gate.RecordMalformedPacket(ep1), Is.False);
-        Assert.That(gate.RecordMalformedPacket(ep1), Is.True);
-        Assert.That(gate.TryAcquire(ep1, out _), Is.False);
+        // Per-connection malformed strikes and rate tracking are isolated per connection and do not ban the IP.
+        var conn1 = new object();
+        var conn2 = new object();
+        Assert.That(gate.TryConsumeConnectionRate(conn1), Is.True);
+        Assert.That(gate.TryConsumeConnectionRate(conn1), Is.True);
+        Assert.That(gate.TryConsumeConnectionRate(conn1), Is.False, "Per-connection rate burst exhausted on conn1.");
+        Assert.That(gate.TryConsumeConnectionRate(conn2), Is.True, "conn2 rate bucket must remain unaffected.");
 
+        Assert.That(gate.RecordMalformedPacket(conn1), Is.False);
+        Assert.That(gate.RecordMalformedPacket(conn1), Is.True);
+        Assert.That(gate.IsConnectionBlocked(conn1), Is.True);
+        Assert.That(gate.IsConnectionBlocked(conn2), Is.False, "Blocking conn1 must not block conn2.");
+
+        nowMs += 1_000;
+        Assert.That(gate.TryAcquire(ep1, out var cleanPeerLease), Is.True, "Shared IP must remain open after one connection's malformed strikes.");
+        cleanPeerLease?.Dispose();
+
+        // Flagged connection clears once strike window expires.
         nowMs += 5_001;
-        Assert.That(gate.TryAcquire(ep1, out var postBanLease), Is.True);
-        postBanLease?.Dispose();
+        Assert.That(gate.IsConnectionBlocked(conn1), Is.False);
+
+        // Explicit IP exemption allows unbounded concurrent acquisitions.
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.That(gate.TryAcquire(new IPEndPoint(IPAddress.Parse("203.0.113.250"), 2000 + i), out var exemptLease), Is.True);
+            Assert.That(exemptLease, Is.Null);
+        }
 
         // Eviction under many distinct IPs keeps entry dictionary bounded.
         for (var i = 0; i < 10; i++)
@@ -627,6 +650,127 @@ public class HnmoShieldTests
 
         Mock.Get(guildPlayer.ViewPlugIns.GetPlugIn<IShowGuildCreateResultPlugIn>()!)
             .Verify(v => v.ShowGuildCreateResultAsync(It.IsAny<GuildCreateErrorDetail>()), Times.AtMost(10));
+    }
+
+    /// <summary>
+    /// Verifies that malformed packets from connections behind a shared NAT/CGNAT IP disconnect only the offending
+    /// connections without banning other legitimate players from the same IP.
+    /// </summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task PreAuthIpGate_MalformedPacketsFromSharedNatIp_DoNotBanCleanConnectionsAsync()
+    {
+        var playerContext = new Mock<IPlayerContext> { DefaultValue = DefaultValue.Mock };
+        await using var gameContext = LoginTestSetup.CreateGameServerContext(
+            LoginTestSetup.CreatePersistence(playerContext.Object),
+            new Mock<ILoginServer>().Object,
+            maximumPlayers: 50);
+        var (port, bridgePort) = GetFreePortPair();
+        ProxyHeader.BridgePortOffset = bridgePort - port;
+
+        var resolver = new Mock<IIpAddressResolver>();
+        resolver.Setup(r => r.ResolveIPv4Async()).ReturnsAsync(IPAddress.Loopback);
+        var endpoint = new Persistence.BasicModel.GameServerEndpoint
+        {
+            NetworkPort = port,
+            Client = new Persistence.BasicModel.GameClientDefinition { Season = 6, Episode = 3, Language = ClientLanguage.English },
+        };
+        var serverInfo = new ServerInfo(0, "nat-test", 0, 50);
+        var listener = new DefaultTcpGameServerListener(endpoint, serverInfo, gameContext, new Mock<IGameServerStateObserver>().Object, resolver.Object, NullLoggerFactory.Instance);
+
+        var seventhConnected = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var seenCount = 0;
+        listener.PlayerConnected += args =>
+        {
+            var ip = (args.ConntectedPlayer as RemotePlayer)?.IpAddress;
+            if (ip == "198.51.100.83" && Interlocked.Increment(ref seenCount) == 7)
+            {
+                seventhConnected.TrySetResult(true);
+            }
+
+            return ValueTask.CompletedTask;
+        };
+
+        await listener.StartAsync().ConfigureAwait(false);
+        try
+        {
+            // Simulate 6 different connections behind one NAT/CGNAT IP sending malformed packets.
+            for (var i = 0; i < 6; i++)
+            {
+                using var bad = new TcpClient(AddressFamily.InterNetwork);
+                await bad.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TestTimeout).ConfigureAwait(false);
+                await bad.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"PROXY TCP4 198.51.100.83 127.0.0.1 {44000 + i} {port}\r\n")).ConfigureAwait(false);
+                await bad.GetStream().WriteAsync(new byte[] { 0xC3, 0x04, 0xFF, 0xFF }).ConfigureAwait(false);
+                await WaitForCloseAsync(bad).ConfigureAwait(false);
+            }
+
+            // A 7th legitimate user from the same shared NAT IP must still be admitted.
+            using var cleanSameNat = new TcpClient(AddressFamily.InterNetwork);
+            await cleanSameNat.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TestTimeout).ConfigureAwait(false);
+            await cleanSameNat.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"PROXY TCP4 198.51.100.83 127.0.0.1 44999 {port}\r\n")).ConfigureAwait(false);
+            Assert.That(await seventhConnected.Task.WaitAsync(TestTimeout).ConfigureAwait(false), Is.True, "Shared NAT IP must not be banned because prior connections sent malformed packets.");
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="PreAuthIpGate"/> honors configurable limits, exempts loopback by default,
+    /// and honors configured IP/CIDR exemptions.
+    /// </summary>
+    [Test]
+    public void PreAuthIpGate_ConfigurabilityAndLoopbackCidExemptions_AreEnforced()
+    {
+        var prevBurst = Environment.GetEnvironmentVariable("HNMO_PREAUTH_BURST_PER_IP");
+        var prevExempt = Environment.GetEnvironmentVariable("HNMO_PREAUTH_EXEMPT_IPS");
+        try
+        {
+            Environment.SetEnvironmentVariable("HNMO_PREAUTH_BURST_PER_IP", "2");
+            Environment.SetEnvironmentVariable("HNMO_PREAUTH_EXEMPT_IPS", "198.51.100.128/25");
+
+            var gate = new PreAuthIpGate();
+
+            // Loopback must be safely exempt even past burst=2 and concurrent=64.
+            var loopbackLeases = new List<IDisposable?>();
+            try
+            {
+                for (var i = 0; i < 70; i++)
+                {
+                    Assert.That(gate.TryAcquire(new IPEndPoint(IPAddress.Loopback, 30000 + i), out var loopLease), Is.True, $"Loopback attempt {i} must remain exempt.");
+                    loopbackLeases.Add(loopLease);
+                }
+
+                // Configured CIDR exemption (198.51.100.128/25) must also bypass limits.
+                for (var i = 0; i < 10; i++)
+                {
+                    Assert.That(gate.TryAcquire(new IPEndPoint(IPAddress.Parse("198.51.100.200"), 31000 + i), out var cidrLease), Is.True, "Exempt CIDR IP must not be limited.");
+                    cidrLease?.Dispose();
+                }
+
+                // Configured BurstPerIp=2 applies to non-exempt external IPs.
+                var nonExempt = new IPEndPoint(IPAddress.Parse("198.51.100.10"), 32000);
+                Assert.That(gate.TryAcquire(nonExempt, out var l1), Is.True);
+                Assert.That(gate.TryAcquire(nonExempt, out var l2), Is.True);
+                Assert.That(gate.TryAcquire(nonExempt, out var l3), Is.False, "Configured BurstPerIp=2 should throttle 3rd attempt from non-exempt IP.");
+                l1?.Dispose();
+                l2?.Dispose();
+                l3?.Dispose();
+            }
+            finally
+            {
+                foreach (var l in loopbackLeases)
+                {
+                    l?.Dispose();
+                }
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_PREAUTH_BURST_PER_IP", prevBurst);
+            Environment.SetEnvironmentVariable("HNMO_PREAUTH_EXEMPT_IPS", prevExempt);
+        }
     }
 
     private static async Task WaitForCloseAsync(TcpClient client)

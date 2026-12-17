@@ -42,7 +42,7 @@ public class DefaultTcpGameServerListener : IGameServerListener
     private readonly ILoggerFactory _loggerFactory;
     private readonly int? _listenerPort;
     private readonly TimeSpan? _idleTimeout;
-    private readonly PreAuthIpGate _preAuthIpGate = new();
+    private readonly PreAuthIpGate _preAuthIpGate;
     private Listener? _listener;
     private BridgeListenerHost? _bridgeListener;
     private IDisposable? _registration;
@@ -97,7 +97,8 @@ public class DefaultTcpGameServerListener : IGameServerListener
     /// the same port in every container of the distributed deployment. When it's set, it's also the published port, unless
     /// the endpoint defines an <see cref="GameServerEndpoint.AlternativePublishedPort"/>.</param>
     /// <param name="idleTimeout">Optional idle timeout after which silent connections are closed; <c>null</c> disables the idle watchdog.</param>
-    public DefaultTcpGameServerListener(GameServerEndpoint endPoint, ServerInfo gameServerInfo, IGameServerContext gameContext, IGameServerStateObserver stateObserver, IIpAddressResolver addressResolver, ILoggerFactory loggerFactory, int? listenerPort, TimeSpan? idleTimeout)
+    /// <param name="preAuthGateOptions">Optional pre-auth gate configuration; <see langword="null"/> resolves from host settings and environment.</param>
+    public DefaultTcpGameServerListener(GameServerEndpoint endPoint, ServerInfo gameServerInfo, IGameServerContext gameContext, IGameServerStateObserver stateObserver, IIpAddressResolver addressResolver, ILoggerFactory loggerFactory, int? listenerPort, TimeSpan? idleTimeout, PreAuthGateOptions? preAuthGateOptions = null)
     {
         this._listenerPort = listenerPort;
         this._idleTimeout = idleTimeout;
@@ -108,6 +109,7 @@ public class DefaultTcpGameServerListener : IGameServerListener
         this._addressResolver = addressResolver;
         this._loggerFactory = loggerFactory;
         this._logger = this._loggerFactory.CreateLogger<DefaultTcpGameServerListener>();
+        this._preAuthIpGate = new PreAuthIpGate(preAuthGateOptions ?? ResolveDefaultPreAuthGateOptions());
     }
 
     /// <inheritdoc/>
@@ -401,7 +403,7 @@ public class DefaultTcpGameServerListener : IGameServerListener
         if (connection is Connection tcpConnection)
         {
             tcpConnection.IdleProbeRequested += () => tcpConnection.SendPingRequestAsync();
-            tcpConnection.MalformedPacketReceived += _ => this._preAuthIpGate.RecordMalformedPacket(tcpConnection.EndPoint);
+            tcpConnection.MalformedPacketReceived += _ => this._preAuthIpGate.RecordMalformedPacket(tcpConnection);
         }
 
         await this.OnPlayerConnectedAsync(remotePlayer).ConfigureAwait(false);
@@ -430,6 +432,25 @@ public class DefaultTcpGameServerListener : IGameServerListener
             ? hostSettings.ConnectionIdleTimeoutSeconds
             : 120;
         return TimeSpan.FromSeconds(seconds);
+    }
+
+    private static PreAuthGateOptions ResolveDefaultPreAuthGateOptions()
+    {
+        var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+        var baseOptions = hostSettings is null
+            ? new PreAuthGateOptions()
+            : new PreAuthGateOptions
+            {
+                MaxConcurrentPerIp = Math.Max(1, hostSettings.PreAuthMaxConcurrentPerIp),
+                BurstPerIp = Math.Max(1, hostSettings.PreAuthBurstPerIp),
+                ReplenishPerSecond = hostSettings.PreAuthReplenishPerSecond > 0 ? hostSettings.PreAuthReplenishPerSecond : PreAuthIpGate.DefaultReplenishPerSecond,
+                MalformedStrikeThreshold = Math.Max(1, hostSettings.PreAuthMalformedStrikeThreshold),
+                ConnectionRateBurst = Math.Max(1, hostSettings.PreAuthConnectionRateBurst),
+                ConnectionRateReplenishPerSecond = hostSettings.PreAuthConnectionRateReplenishPerSecond > 0 ? hostSettings.PreAuthConnectionRateReplenishPerSecond : PreAuthIpGate.DefaultConnectionRateReplenishPerSecond,
+                ExemptLoopback = hostSettings.PreAuthExemptLoopback,
+                ExemptIps = hostSettings.PreAuthExemptIps ?? [],
+            };
+        return PreAuthGateOptions.ApplyEnvironmentOverrides(baseOptions);
     }
 
     private void Log(Action<ILogger<DefaultTcpGameServerListener>> logAction)

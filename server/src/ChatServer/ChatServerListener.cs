@@ -6,6 +6,7 @@ namespace HNMO.ChatServer;
 
 using System.ComponentModel;
 using System.IO.Pipelines;
+using HNMO.Interfaces;
 using HNMO.Network;
 using HNMO.Network.PlugIns;
 using HNMO.PlugIns;
@@ -20,7 +21,7 @@ public class ChatServerListener
     private readonly PlugInManager _plugInManager;
     private readonly ILoggerFactory _loggerFactory;
     private readonly TimeSpan? _idleTimeout;
-    private readonly PreAuthIpGate _preAuthIpGate = new();
+    private readonly PreAuthIpGate _preAuthIpGate;
     private Listener? _chatClientListener;
     private BridgeListenerHost? _bridgeListener;
     private IDisposable? _registration;
@@ -32,12 +33,14 @@ public class ChatServerListener
     /// <param name="plugInManager">The plug in manager.</param>
     /// <param name="loggerFactory">The logger factory.</param>
     /// <param name="idleTimeout">Optional idle timeout after which silent connections are closed.</param>
-    public ChatServerListener(ChatServerEndpoint endpoint, PlugInManager plugInManager, ILoggerFactory loggerFactory, TimeSpan? idleTimeout = null)
+    /// <param name="preAuthGateOptions">Optional pre-auth gate configuration; <see langword="null"/> resolves from host settings and environment.</param>
+    public ChatServerListener(ChatServerEndpoint endpoint, PlugInManager plugInManager, ILoggerFactory loggerFactory, TimeSpan? idleTimeout = null, PreAuthGateOptions? preAuthGateOptions = null)
     {
         this._endpoint = endpoint;
         this._plugInManager = plugInManager;
         this._loggerFactory = loggerFactory;
         this._idleTimeout = idleTimeout;
+        this._preAuthIpGate = new PreAuthIpGate(preAuthGateOptions ?? ResolveDefaultPreAuthGateOptions());
     }
 
     /// <summary>
@@ -111,6 +114,25 @@ public class ChatServerListener
         this._registration = null;
     }
 
+    private static PreAuthGateOptions ResolveDefaultPreAuthGateOptions()
+    {
+        var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+        var baseOptions = hostSettings is null
+            ? new PreAuthGateOptions()
+            : new PreAuthGateOptions
+            {
+                MaxConcurrentPerIp = Math.Max(1, hostSettings.PreAuthMaxConcurrentPerIp),
+                BurstPerIp = Math.Max(1, hostSettings.PreAuthBurstPerIp),
+                ReplenishPerSecond = hostSettings.PreAuthReplenishPerSecond > 0 ? hostSettings.PreAuthReplenishPerSecond : PreAuthIpGate.DefaultReplenishPerSecond,
+                MalformedStrikeThreshold = Math.Max(1, hostSettings.PreAuthMalformedStrikeThreshold),
+                ConnectionRateBurst = Math.Max(1, hostSettings.PreAuthConnectionRateBurst),
+                ConnectionRateReplenishPerSecond = hostSettings.PreAuthConnectionRateReplenishPerSecond > 0 ? hostSettings.PreAuthConnectionRateReplenishPerSecond : PreAuthIpGate.DefaultConnectionRateReplenishPerSecond,
+                ExemptLoopback = hostSettings.PreAuthExemptLoopback,
+                ExemptIps = hostSettings.PreAuthExemptIps ?? [],
+            };
+        return PreAuthGateOptions.ApplyEnvironmentOverrides(baseOptions);
+    }
+
     private IPipelinedDecryptor? CreateDecryptor(PipeReader pipeReader)
     {
         var encryptionFactoryPlugIn = this._plugInManager.GetStrategy<ClientVersion, INetworkEncryptionFactoryPlugIn>(this._endpoint.ClientVersion)
@@ -138,7 +160,7 @@ public class ChatServerListener
     {
         if (args.AcceptedConnection is Connection rawConnection)
         {
-            rawConnection.MalformedPacketReceived += _ => this._preAuthIpGate.RecordMalformedPacket(rawConnection.EndPoint);
+            rawConnection.MalformedPacketReceived += _ => this._preAuthIpGate.RecordMalformedPacket(rawConnection);
         }
 
         await this.ClientAccepted.SafeInvokeAsync(args).ConfigureAwait(false);
