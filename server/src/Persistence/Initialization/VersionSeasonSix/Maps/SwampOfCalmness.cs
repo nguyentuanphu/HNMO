@@ -732,7 +732,7 @@ internal class SwampOfCalmness : BaseMapInitializer
             var monster = this.Context.CreateNew<MonsterDefinition>();
             this.GameConfiguration.Monsters.Add(monster);
             monster.Number = 561;
-            monster.Designation = new LocalizedString("Medusa||vi=Nữ Vương Medusa||de=Medusa||zh-CN=美杜莎");
+            monster.Designation = LocalizedString.FromResource(() => MonsterNames.Medusa);
             monster.MoveRange = 4;
             monster.AttackRange = 4;
             monster.ViewRange = 9;
