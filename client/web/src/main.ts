@@ -1014,7 +1014,7 @@ function step(dt: number, rec: PerfRecorder | null): void {
     state.hero.update(dt, state.world!);
     if (state.online) cullCharacters(state.online);
     state.online?.update(dt);
-    if (movementRecorder.enabled) movementRecorder.recordFrame(dt + lastWalkCatchUp, state.hero, state.online?.characters.values());
+    if (movementRecorder.enabled) movementRecorder.recordFrame(dt, state.hero, state.online?.characters.values(), { now: performance.now(), walkCatchUp: lastWalkCatchUp, map: state.mapNumber, teleports: state.online?.teleports ?? 0 });
     rec?.lap('characters');
     state.combat?.update();
     if (state.ground && state.world) state.ground.update(state.world);

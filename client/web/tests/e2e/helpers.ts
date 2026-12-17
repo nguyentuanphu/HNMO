@@ -196,3 +196,101 @@ export async function pickHudLanguage(page: Page, lang: 'en' | 'vi'): Promise<vo
   await expandHudTools(page);
   await page.locator(`#hudToolsDrawer .language-picker button[data-lang="${lang}"]`).click();
 }
+
+/**
+ * A screen point (CSS pixels) of the ground a few cells from the hero where a tap walks: the cell under it is walkable by the
+ * map's data (no NOMOVE / NOGROUND flag) and reachable, it is projected through the real camera and the game's own pick
+ * (the ray main.ts casts at the terrain) gives the same cell back, also a few pixels around it, and nothing else (the touch
+ * bar, a monster's or an NPC's pick box, the edge of the canvas) is under it. Test accounts spawn on a random cell of the
+ * Lorencia gate, so a fixed screen point is sometimes on a planter or a wall.
+ */
+export async function walkableTapPoint(page: Page, { minCells = 2, maxCells = 4 }: { minCells?: number; maxCells?: number } = {}): Promise<{ x: number; y: number; cell: { x: number; y: number } }> {
+  return page.evaluate(async ({ minCells, maxCells }) => {
+    type V3 = { project(c: unknown): { x: number; y: number; z: number }; clone(): V3; toArray(): number[] };
+    type Box = { min: V3Like; max: V3Like };
+    type V3Like = { x: number; y: number; z: number };
+    const g = (window as unknown as {
+      __game: {
+        camera: { updateMatrixWorld(): void };
+        world: { flags: Uint8Array; heights: Float32Array; terrain: { parent: { localToWorld(v: unknown): V3; worldToLocal(v: unknown): V3Like } } };
+        online: { hero: { cell: { x: number; y: number } }; characters: Map<number, { kind: string; dead: boolean; pickBounds(box: unknown): Box }> };
+      };
+    }).__game;
+    // Dynamic import written so that the test runner's transpiler leaves it as it is: the page's import map names 'three'.
+    const THREE = await (new Function('name', 'return import(name)'))('three') as {
+      Vector3: new (x: number, y: number, z: number) => V3; Vector2: new (x: number, y: number) => unknown; Box3: new () => Box;
+      Raycaster: new () => { setFromCamera(p: unknown, c: unknown): void; intersectObject(o: unknown, r: boolean): { point: V3 }[] };
+    };
+    const SIZE = 256, SCALE = 100, BLOCKING = 0x04 | 0x08;
+    const canvas = document.querySelector('#view') as HTMLCanvasElement;
+    const camera = g.camera as unknown as object;
+    const walkable = (x: number, y: number) => x >= 0 && y >= 0 && x < SIZE && y < SIZE && (g.world.flags[y * SIZE + x] & BLOCKING) === 0;
+    const root = g.world.terrain.parent;
+    const rect = canvas.getBoundingClientRect();
+    const toScreen = (cx: number, cy: number) => {
+      const world = root.localToWorld(new THREE.Vector3((cx + 0.5) * SCALE, (cy + 0.5) * SCALE, g.world.heights[cy * SIZE + cx]));
+      g.camera.updateMatrixWorld();
+      const ndc = world.project(camera);
+      return { x: rect.left + (ndc.x + 1) / 2 * rect.width, y: rect.top + (1 - ndc.y) / 2 * rect.height, z: ndc.z };
+    };
+    const raycaster = new THREE.Raycaster();
+    const pick = (x: number, y: number) => { // main.ts pickCell
+      raycaster.setFromCamera(new THREE.Vector2(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1), camera);
+      const hit = raycaster.intersectObject(g.world.terrain, false)[0];
+      if (!hit) return null;
+      const local = root.worldToLocal(hit.point.clone());
+      return { x: Math.floor(local.x / SCALE), y: Math.floor(local.y / SCALE) };
+    };
+    const boxes: number[][] = [];
+    const box = new THREE.Box3();
+    for (const c of g.online.characters.values()) {
+      if (c.dead || (c.kind !== 'monster' && c.kind !== 'npc')) continue;
+      c.pickBounds(box);
+      let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+      for (let k = 0; k < 8; k++) {
+        const s = new THREE.Vector3(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z).project(camera);
+        const x = rect.left + (s.x + 1) / 2 * rect.width, y = rect.top + (1 - s.y) / 2 * rect.height;
+        left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y);
+      }
+      boxes.push([left - 24, top - 24, right + 24, bottom + 24]);
+    }
+    const bar = document.querySelector('#touchBar')?.getBoundingClientRect();
+    const hero = g.online.hero.cell;
+    // The cells reachable on foot from the hero's cell (eight neighbours, like the game's path search), up to 14 steps away.
+    const steps = new Map<number, number>([[hero.y * SIZE + hero.x, 0]]);
+    const queue: [number, number][] = [[hero.x, hero.y]];
+    for (let i = 0; i < queue.length; i++) {
+      const [x, y] = queue[i];
+      const d = steps.get(y * SIZE + x)!;
+      if (d >= 14) continue;
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+        const key = (y + dy) * SIZE + x + dx;
+        if ((dx || dy) && !steps.has(key) && walkable(x + dx, y + dy)) { steps.set(key, d + 1); queue.push([x + dx, y + dy]); }
+      }
+    }
+    const margin = 140, ring: [number, number][] = [[-6, 0], [6, 0], [0, -6], [0, 6]];
+    let best: { x: number; y: number; cell: { x: number; y: number }; distance: number } | null = null;
+    for (let dy = -maxCells; dy <= maxCells; dy++) for (let dx = -maxCells; dx <= maxCells; dx++) {
+      const reach = Math.max(Math.abs(dx), Math.abs(dy));
+      if (reach < minCells || reach > maxCells) continue;
+      const cx = hero.x + dx, cy = hero.y + dy;
+      if (!steps.has(cy * SIZE + cx)) continue;
+      // The cell and its eight neighbours are open ground: a tap that lands a little off still walks.
+      let open = true;
+      for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) if (!walkable(cx + ox, cy + oy)) open = false;
+      if (!open) continue;
+      const s = toScreen(cx, cy);
+      if (s.z < -1 || s.z > 1 || s.x < rect.left + margin || s.x > rect.right - margin || s.y < rect.top + margin || s.y > rect.bottom - margin) continue;
+      if (bar && s.x > bar.left - 80 && s.x < bar.right + 80 && s.y > bar.top - 80 && s.y < bar.bottom + 80) continue;
+      if (boxes.some((b) => s.x > b[0] && s.x < b[2] && s.y > b[1] && s.y < b[3])) continue;
+      const back = pick(s.x, s.y);
+      if (!back || back.x !== cx || back.y !== cy) continue;
+      if (ring.some(([ox, oy]) => { const near = pick(s.x + ox, s.y + oy); return !near || near.x !== cx || near.y !== cy; })) continue;
+      if (document.elementFromPoint(Math.round(s.x), Math.round(s.y)) !== canvas) continue;
+      const distance = Math.hypot(s.x - 760, s.y - 420); // near where the test used to tap
+      if (!best || distance < best.distance) best = { x: Math.round(s.x), y: Math.round(s.y), cell: { x: cx, y: cy }, distance };
+    }
+    if (!best) throw new Error(`no walkable cell ${minCells}-${maxCells} cells from the hero at (${hero.x}, ${hero.y}) is on screen and picks back to itself`);
+    return { x: best.x, y: best.y, cell: best.cell };
+  }, { minCells, maxCells });
+}
