@@ -42,12 +42,12 @@ public sealed class BrandBridgeTests
                 AdminPort = 8095,
                 ConnectServerPort = 44406,
                 DatabasePort = 5432,
+                ClassicEnabled = true,
                 Brand = new HostBrandSettings
                 {
                     Name = "Emerald MU",
                     ShortDescription = "Unified emerald realm.",
                     LogoFileName = savedLogoName,
-                    LogoUrl = "/website/brand-logo?v=1",
                     LogoVersion = "1",
                     AccentColor = "#2aa876",
                 },
@@ -95,6 +95,9 @@ public sealed class BrandBridgeTests
             using var infoJson = JsonDocument.Parse(await launcherInfoResp.Content.ReadAsStringAsync());
             Assert.That(infoJson.RootElement.GetProperty("name").GetString(), Is.EqualTo("Emerald MU"));
             Assert.That(infoJson.RootElement.GetProperty("logoUrl").GetString(), Is.EqualTo("/website/brand-logo?v=1"));
+            var classicSeason = infoJson.RootElement.GetProperty("seasons").EnumerateArray().Single(s => s.GetProperty("id").GetString() == "classic");
+            Assert.That(classicSeason.GetProperty("port").GetInt32(), Is.EqualTo(44706));
+            Assert.That(classicSeason.GetProperty("online").GetBoolean(), Is.False);
 
             using var summaryReq = new HttpRequestMessage(HttpMethod.Get, "/api/control/host-window/summary");
             summaryReq.Headers.Add(HostSetupSecret.HeaderName, Secret);
@@ -123,6 +126,27 @@ public sealed class BrandBridgeTests
             Assert.That(updated.Brand.Name, Is.EqualTo("Wizard Updated MU"));
             Assert.That(updated.Brand.ShortDescription, Is.EqualTo("Configured from setup wizard."));
             Assert.That(updated.Brand.AccentColor, Is.EqualTo("#3388ff"));
+
+            // Must-Fix #1: Invalid brand characters in setup wizard must fail ValidateBrand cleanly and not overwrite settings.
+            foreach (var badPayload in new object[]
+            {
+                new { webPort = 8080, adminPort = 8095, connectServerPort = 44406, databasePort = 5432, publicAddress = "play.emerald.example", gameName = "<script>evil</script>", shortDescription = "Clean desc", accentColor = "#3388ff", language = "en" },
+                new { webPort = 8080, adminPort = 8095, connectServerPort = 44406, databasePort = 5432, publicAddress = "play.emerald.example", gameName = "Bad\\Name\u202E", shortDescription = "Clean desc", accentColor = "#3388ff", language = "en" },
+                new { webPort = 8080, adminPort = 8095, connectServerPort = 44406, databasePort = 5432, publicAddress = "play.emerald.example", gameName = "Valid MU", shortDescription = "<b>bad</b>", accentColor = "#3388ff", language = "en" },
+                new { webPort = 8080, adminPort = 8095, connectServerPort = 44406, databasePort = 5432, publicAddress = "play.emerald.example", gameName = "Valid MU", shortDescription = "Clean desc", accentColor = "gold", language = "en" },
+            })
+            {
+                using var badReq = new HttpRequestMessage(HttpMethod.Post, "/api/control/setup");
+                badReq.Headers.Add(HostSetupSecret.HeaderName, Secret);
+                badReq.Content = JsonContent.Create(badPayload);
+                var badResp = await client.SendAsync(badReq);
+                Assert.That(badResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            }
+
+            var stillGood = HostSettingsStore.TryLoad(settingsPath)!;
+            Assert.That(stillGood.Brand.Name, Is.EqualTo("Wizard Updated MU"));
+            Assert.That(stillGood.Brand.ShortDescription, Is.EqualTo("Configured from setup wizard."));
+            Assert.That(stillGood.Brand.AccentColor, Is.EqualTo("#3388ff"));
         }
         finally
         {

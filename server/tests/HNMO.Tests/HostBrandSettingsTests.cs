@@ -53,7 +53,6 @@ public class HostBrandSettingsTests
                 Name = "Dragon MU",
                 ShortDescription = "Classic 0.97d, Season 6.3, Season 9, and Arena realms under one server.",
                 LogoFileName = "host-logo.png",
-                LogoUrl = "/website/brand-logo?v=1234",
                 LogoVersion = "1234",
                 AccentColor = "#c98b32",
                 BackgroundColor = "#12151f",
@@ -75,7 +74,8 @@ public class HostBrandSettingsTests
         Assert.That(loaded.Brand.Name, Is.EqualTo("Dragon MU"));
         Assert.That(loaded.Brand.EffectiveName, Is.EqualTo("Dragon MU"));
         Assert.That(loaded.Brand.LogoFileName, Is.EqualTo("host-logo.png"));
-        Assert.That(loaded.Brand.LogoUrl, Is.EqualTo("/website/brand-logo?v=1234"));
+        Assert.That(loaded.Brand.EffectiveWebsiteLogoUrl, Is.EqualTo("/website/brand-logo?v=1234"));
+        Assert.That(typeof(HostBrandSettings).GetProperty("LogoUrl"), Is.Null, "External LogoUrl field should be dropped (uploaded logo only).");
         Assert.That(loaded.Brand.AccentColor, Is.EqualTo("#c98b32"));
         Assert.That(loaded.Brand.BackgroundColor, Is.EqualTo("#12151f"));
         Assert.That(loaded.Brand.PanelColor, Is.EqualTo("#1b2130"));
@@ -95,7 +95,6 @@ public class HostBrandSettingsTests
         var migrated = settings.ApplySeasonSixBrandMigration(
             "Phoenix S6",
             "Friendly community server",
-            "/assets/phoenix.png",
             "#d9a441",
             "#101218",
             "#181d26",
@@ -224,7 +223,7 @@ public class HostBrandSettingsTests
             {
                 Name = "Valkyrie MU",
                 LogoFileName = savedLogoName,
-                LogoUrl = "/website/brand-logo?v=1",
+                LogoVersion = "1",
                 AccentColor = "#d99b38",
             },
         };
@@ -243,9 +242,93 @@ public class HostBrandSettingsTests
         Assert.That(restored, Is.Not.Null);
         Assert.That(restored!.Brand.Name, Is.EqualTo("Valkyrie MU"));
         Assert.That(restored.Brand.AccentColor, Is.EqualTo("#d99b38"));
+        Assert.That(HostBrandLogoProcessor.HasLogoFile(settingsPath, restored.Brand.LogoFileName), Is.True);
+        Assert.That(HostBrandLogoProcessor.HasLogoFile(settingsPath, "../evil.png"), Is.False);
         Assert.That(loadedLogo, Is.Not.Null);
         Assert.That(loadedLogo!.Value.ContentType, Is.EqualTo("image/png"));
         Assert.That(loadedLogo.Value.Bytes, Is.EqualTo(png.Data));
+    }
+
+    /// <summary>Must-Fix #2: S6.3 migration sanitizes dirty legacy fields so subsequent HostSettings saves validate cleanly.</summary>
+    [Test]
+    public void ApplySeasonSixBrandMigration_SanitizesUnsafeLegacyValues_SoSubsequentSettingsValidate()
+    {
+        var settings = new HostSettings();
+        var migrated = settings.ApplySeasonSixBrandMigration(
+            "<script>Phoenix</script>\\ \u202E\u200B",
+            "Fast <b>MU</b>\u200B\uFEFF realms",
+            "gold",
+            "#123",
+            null,
+            null,
+            "http://plain-http.example/",
+            "javascript:alert(1)");
+
+        Assert.That(migrated, Is.True);
+        Assert.That(settings.Brand.Name, Does.Not.Contain("<").And.Not.Contain(">").And.Not.Contain("\\"));
+        Assert.That(settings.Brand.Name.Any(HostBrandSettings.IsDisallowedHiddenUnicode), Is.False);
+        Assert.That(settings.Brand.Name, Does.Contain("Phoenix"));
+        Assert.That(settings.Brand.ShortDescription, Does.Not.Contain("<").And.Not.Contain(">"));
+        Assert.That(settings.Brand.ShortDescription.Any(HostBrandSettings.IsDisallowedHiddenUnicode), Is.False);
+        Assert.That(settings.Brand.AccentColor, Is.EqualTo(string.Empty));
+        Assert.That(settings.Brand.BackgroundColor, Is.EqualTo(string.Empty));
+        Assert.That(settings.Brand.WebsiteLink, Is.EqualTo(string.Empty));
+        Assert.That(settings.Brand.DiscordLink, Is.EqualTo(string.Empty));
+
+        var postMigrationErrors = HostSettingsValidator.Validate(settings, checkPortAvailability: false);
+        Assert.That(postMigrationErrors, Is.Empty);
+    }
+
+    /// <summary>Must-Fix #3: validator rejects and sanitizer/EffectiveName strips bidi and zero-width characters.</summary>
+    [TestCase('\u200B')]
+    [TestCase('\u200F')]
+    [TestCase('\u202A')]
+    [TestCase('\u202E')]
+    [TestCase('\u2066')]
+    [TestCase('\u2069')]
+    [TestCase('\uFEFF')]
+    public void HostBrandValidator_AndEffectiveName_RejectAndStripHiddenBidiAndZeroWidthChars(char hidden)
+    {
+        var hostile = new HostBrandSettings
+        {
+            Name = $"Valkyrie{hidden}MU",
+            ShortDescription = $"Clean{hidden}Text",
+        };
+
+        var errorsEn = HostSettingsValidator.ValidateBrand(hostile, requireName: true, vi: false);
+        Assert.That(errorsEn, Is.Not.Empty);
+        Assert.That(hostile.EffectiveName, Is.EqualTo("ValkyrieMU"));
+        Assert.That(hostile.EffectiveName.IndexOf(hidden), Is.EqualTo(-1));
+    }
+
+    /// <summary>Should-Fix #2: PNG inflate bomb whose decompressed size exceeds expected IHDR scanline length fails cleanly.</summary>
+    [Test]
+    public void HostBrandLogoProcessor_RejectsPngWithInflatedDecompressedStream()
+    {
+        using var ms = new MemoryStream();
+        ms.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        var ihdr = new byte[13];
+        BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(0, 4), 1);
+        BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(4, 4), 1);
+        ihdr[8] = 8;
+        ihdr[9] = 6;
+        WritePngChunk(ms, "IHDR", ihdr);
+
+        // Claims 1x1 RGBA (5 scanline bytes expected), but zlib stream inflates to 64 KB.
+        var bomb = new byte[64 * 1024];
+        using (var idatMs = new MemoryStream())
+        {
+            using (var zlib = new ZLibStream(idatMs, CompressionLevel.Optimal, leaveOpen: true))
+            {
+                zlib.Write(bomb, 0, bomb.Length);
+            }
+
+            WritePngChunk(ms, "IDAT", idatMs.ToArray());
+        }
+
+        WritePngChunk(ms, "IEND", []);
+        var result = HostBrandLogoProcessor.ProcessUpload(ms.ToArray(), "bomb.png", "image/png", vi: false);
+        Assert.That(result.Ok, Is.False);
     }
 
     private static byte[] BuildSyntheticPng(int width, int height, bool includeTextMetadata = false, bool includeExifMetadata = false, bool includeApngActl = false)

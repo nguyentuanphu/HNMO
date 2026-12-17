@@ -67,13 +67,11 @@ public partial class Brand : ComponentBase
         !this._removeStoredLogo
         && (this._pendingUpload is not null || !string.IsNullOrWhiteSpace(this._brand.LogoFileName));
 
-    private bool HasAnyLogo =>
-        this.HasStoredOrPendingUpload
-        || !string.IsNullOrWhiteSpace(this._brand.LogoUrl);
+    private bool HasAnyLogo => this.HasStoredOrPendingUpload;
 
     private bool IsRemoveLogoDisabled => !this.HasAnyLogo || this._saving;
 
-    private string RemoveLogoTitle => L("Remove uploaded or linked logo and use monogram initial", "Xóa logo đã tải hoặc liên kết để dùng chữ viết tắt");
+    private string RemoveLogoTitle => L("Remove uploaded logo and use monogram initial", "Xóa logo đã tải lên để dùng chữ viết tắt");
 
     private string ResetColorsTitle => L("Clear custom hex colors to use selected Website theme defaults", "Xóa mã màu tùy chỉnh để dùng màu mặc định của giao diện website");
 
@@ -101,7 +99,7 @@ public partial class Brand : ComponentBase
                 return this._existingAdminLogoUrl;
             }
 
-            return HostBrandResolver.SafeLogoUrl(this._brand.LogoUrl);
+            return string.Empty;
         }
     }
 
@@ -112,7 +110,8 @@ public partial class Brand : ComponentBase
         {
             var settingsService = this.Services.GetService<IHostSettingsService>();
             var persistence = this.Services.GetService<IPersistenceContextProvider>();
-            var snapshot = await HostBrandResolver.LoadAsync(settingsService, persistence).ConfigureAwait(true);
+            var brandState = this.Services.GetService<HostBrandState>();
+            var snapshot = await HostBrandResolver.LoadAsync(settingsService, persistence, brandState).ConfigureAwait(true);
             this._brand = snapshot.Brand.Clone();
             if (string.IsNullOrWhiteSpace(this._brand.Name))
             {
@@ -167,7 +166,6 @@ public partial class Brand : ComponentBase
         this._pendingLogoPreviewUrl = string.Empty;
         this._existingAdminLogoUrl = string.Empty;
         this._brand.LogoFileName = string.Empty;
-        this._brand.LogoUrl = string.Empty;
         this._brand.LogoVersion = string.Empty;
         this._removeStoredLogo = true;
         this._logoError = null;
@@ -212,7 +210,6 @@ public partial class Brand : ComponentBase
         this._pendingUpload = (processed.FileName, processed.Data);
         this._removeStoredLogo = false;
         this._brand.LogoFileName = processed.FileName;
-        this._brand.LogoUrl = string.Empty;
         this._pendingLogoPreviewUrl = $"data:{processed.ContentType};base64,{Convert.ToBase64String(processed.Data)}";
         this._logoInfoNote = L(
             $"Ready: {processed.Width}×{processed.Height}, metadata stripped ({Math.Max(1, processed.Data.Length / 1024)} KB) — saved and included in backups once applied.",

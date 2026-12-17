@@ -259,7 +259,8 @@ public partial class NavMenu : IDisposable
     {
         var snapshot = await HostBrandResolver.LoadAsync(
             this.ServiceProvider.GetService<IHostSettingsService>(),
-            this.ServiceProvider.GetService<IPersistenceContextProvider>()).ConfigureAwait(false);
+            this.ServiceProvider.GetService<IPersistenceContextProvider>(),
+            this._brandState).ConfigureAwait(false);
         this._gameName = snapshot.EffectiveName;
         this._brandInitial = snapshot.Monogram;
         this._logoUrl = snapshot.AdminLogoUrl;

@@ -50,7 +50,7 @@ public sealed class BrandAndCreditTests
                 new ServerSeasonOption { Id = "s6", Name = "Season 6.3", Port = 44406, Online = true },
                 new ServerSeasonOption { Id = "s9", Name = "Season 9", Port = 44506, Online = true },
                 new ServerSeasonOption { Id = "arena", Name = "Arena", Port = 44606, Online = true },
-                new ServerSeasonOption { Id = "classic", Name = "Classic 0.97d", Port = 44405, Online = true },
+                new ServerSeasonOption { Id = "classic", Name = "Classic 0.97d", Port = 44706, Online = true },
             ],
         };
 

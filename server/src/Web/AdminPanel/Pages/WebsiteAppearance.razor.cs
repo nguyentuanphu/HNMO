@@ -56,7 +56,10 @@ public partial class WebsiteAppearance : ComponentBase
             var (_, _, saved) = await PlugInSettings.ReadStoredAsync<WebsiteConfiguration>(this.ContextProvider, typeof(WebsitePlugIn), default).ConfigureAwait(true);
             this._configuration = saved ?? new WebsiteConfiguration();
             this._saved = this._selected = Enum.IsDefined(this._configuration.Theme) ? this._configuration.Theme : WebsiteTheme.Classic;
-            var snapshot = await HostBrandResolver.LoadAsync(this.Services.GetService<IHostSettingsService>(), this.ContextProvider).ConfigureAwait(true);
+            var snapshot = await HostBrandResolver.LoadAsync(
+                this.Services.GetService<IHostSettingsService>(),
+                this.ContextProvider,
+                this.Services.GetService<HostBrandState>()).ConfigureAwait(true);
             this._serverName = snapshot.EffectiveName;
         }
         catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or System.Text.Json.JsonException)

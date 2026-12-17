@@ -23,6 +23,7 @@ using Microsoft.AspNetCore.Mvc;
 /// <param name="worldRegistry">Optional multi-world registry.</param>
 /// <param name="persistence">Optional persistence provider for host website metadata.</param>
 /// <param name="hostSettings">Optional host settings service for shared brand &amp; logo.</param>
+/// <param name="brandState">Optional shared brand cache.</param>
 [ApiController]
 [AllowAnonymous]
 [Route("api/website")]
@@ -30,7 +31,8 @@ public sealed class WebsiteController(
     IDictionary<int, IGameServer> servers,
     WorldRegistryService? worldRegistry = null,
     IPersistenceContextProvider? persistence = null,
-    IHostSettingsService? hostSettings = null) : ControllerBase
+    IHostSettingsService? hostSettings = null,
+    HostBrandState? brandState = null) : ControllerBase
 {
     /// <summary>Serves the uploaded host brand logo bytes with validated raster MIME type and nosniff header.</summary>
     /// <returns>The sanitized logo image, or 404 when no uploaded logo exists.</returns>
@@ -98,17 +100,19 @@ public sealed class WebsiteController(
             newsConfig = await PlugInSettings.ReadActiveAsync(persistence, typeof(NewsPlugIn), () => new NewsConfiguration(), ct).ConfigureAwait(false);
         }
 
-        var snapshot = await HostBrandResolver.LoadAsync(hostSettings, persistence, ct).ConfigureAwait(false);
+        var snapshot = await HostBrandResolver.LoadAsync(hostSettings, persistence, brandState, ct).ConfigureAwait(false);
         var hasBrandName = !string.IsNullOrWhiteSpace(snapshot.Brand.Name);
         var name = hasBrandName
             ? snapshot.EffectiveName
-            : running.FirstOrDefault()?.Description ?? snapshot.EffectiveName;
-        var description = !string.IsNullOrWhiteSpace(snapshot.Brand.ShortDescription)
-            ? snapshot.Brand.ShortDescription.Trim()
+            : (running.FirstOrDefault()?.Description is { Length: > 0 } runningDesc
+                ? HostBrandSettings.SanitizeName(runningDesc) is { Length: > 0 } cleanDesc ? cleanDesc : snapshot.EffectiveName
+                : snapshot.EffectiveName);
+        var description = !string.IsNullOrWhiteSpace(snapshot.Brand.EffectiveShortDescription)
+            ? snapshot.Brand.EffectiveShortDescription
             : !string.IsNullOrWhiteSpace(siteConfig?.ContentAboutEn)
-                ? siteConfig!.ContentAboutEn!
+                ? HostBrandSettings.SanitizeDescription(siteConfig!.ContentAboutEn!)
                 : "MU Online Season 6.3 & Season 9";
-        var logoUrl = !string.IsNullOrWhiteSpace(snapshot.WebsiteLogoUrl) ? snapshot.WebsiteLogoUrl : SafeLogoUrl(snapshot.Brand.LogoUrl);
+        var logoUrl = snapshot.WebsiteLogoUrl;
 
         string[] news = [];
         if (newsConfig is not null && (newsConfig.AllowWebsite || newsConfig.ShowLoginPanel))
@@ -127,19 +131,26 @@ public sealed class WebsiteController(
         }
 
         var loadedSettings = snapshot.Settings;
-        var connectPort = loadedSettings.ConnectServerPort is >= 1 and <= 65535 ? loadedSettings.ConnectServerPort : 44406;
-        var s9Port = connectPort + 100 <= 65535 ? connectPort + 100 : 44506;
+        var connectPort = HnmoSeasonInstance.ConnectPortFor(HnmoSeasonInstance.SeasonSix, loadedSettings.ConnectServerPort);
+        var s9Port = HnmoSeasonInstance.ConnectPortFor(HnmoSeasonInstance.SeasonNine, connectPort);
+        var classicPort = HnmoSeasonInstance.ConnectPortFor(HnmoSeasonInstance.Classic, connectPort);
         var serverId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name))).ToLowerInvariant()[..16];
         var version = ReadAppVersion();
 
+        var classicWorlds = worlds
+            .Where(w => string.Equals(w.Season, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(w.WorldId, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var classicOnline = classicWorlds.Any(w => w.IsRunning && (w.Servers.Count == 0 || w.Servers.Any(s => s.IsRunning)));
+
         var seasonsList = new List<object>
         {
-            new { id = "s6", name = "Season 6.3", port = connectPort, online = running.Length > 0 },
-            new { id = "s9", name = "Season 9", port = s9Port, online = worlds.Any(w => string.Equals(w.Season, "s9", StringComparison.OrdinalIgnoreCase)) },
+            new { id = HnmoSeasonInstance.SeasonSix, name = "Season 6.3", port = connectPort, online = running.Length > 0 },
+            new { id = HnmoSeasonInstance.SeasonNine, name = "Season 9", port = s9Port, online = worlds.Any(w => string.Equals(w.Season, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase) && w.IsRunning) },
         };
-        if (loadedSettings.ClassicEnabled)
+        if (loadedSettings.ClassicEnabled || classicWorlds.Count > 0)
         {
-            seasonsList.Add(new { id = "classic", name = "Classic 0.97d", port = 44405, online = running.Length > 0 });
+            seasonsList.Add(new { id = HnmoSeasonInstance.Classic, name = "Classic 0.97d", port = classicPort, online = classicOnline });
         }
 
         var seasons = seasonsList.ToArray();
@@ -168,38 +179,6 @@ public sealed class WebsiteController(
             : server.ServerState == ServerState.Started
                 ? server.CurrentConnections
                 : 0;
-
-    private static string SafeLogoUrl(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return string.Empty;
-        }
-
-        var trimmed = raw.Trim();
-        if (trimmed.Length > 500
-            || trimmed.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))
-            || trimmed.Contains('\\', StringComparison.Ordinal))
-        {
-            return string.Empty;
-        }
-
-        if (trimmed.StartsWith("/", StringComparison.Ordinal))
-        {
-            return !trimmed.StartsWith("//", StringComparison.Ordinal) ? trimmed : string.Empty;
-        }
-
-        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) || !string.IsNullOrEmpty(uri.UserInfo))
-        {
-            return string.Empty;
-        }
-
-        var isLocalHttp = uri.Scheme == Uri.UriSchemeHttp
-            && (uri.IsLoopback || string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase));
-        return uri.Scheme == Uri.UriSchemeHttps || isLocalHttp
-            ? uri.AbsoluteUri
-            : string.Empty;
-    }
 
     private static string ReadAppVersion()
     {

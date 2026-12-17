@@ -22,16 +22,19 @@ public class GameNameController : Controller
 {
     private readonly IPersistenceContextProvider _contextProvider;
     private readonly IHostSettingsService? _hostSettings;
+    private readonly HostBrandState? _brandState;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GameNameController"/> class.
     /// </summary>
     /// <param name="contextProvider">The persistence context provider.</param>
     /// <param name="hostSettings">Optional host settings service.</param>
-    public GameNameController(IPersistenceContextProvider contextProvider, IHostSettingsService? hostSettings = null)
+    /// <param name="brandState">Optional shared brand cache.</param>
+    public GameNameController(IPersistenceContextProvider contextProvider, IHostSettingsService? hostSettings = null, HostBrandState? brandState = null)
     {
         this._contextProvider = contextProvider;
         this._hostSettings = hostSettings;
+        this._brandState = brandState;
     }
 
     /// <summary>
@@ -42,7 +45,7 @@ public class GameNameController : Controller
     [Route("game-name")]
     public async Task<IActionResult> GetGameNameAsync()
     {
-        var snapshot = await HostBrandResolver.LoadAsync(this._hostSettings, this._contextProvider, this.HttpContext?.RequestAborted ?? default).ConfigureAwait(false);
+        var snapshot = await HostBrandResolver.LoadAsync(this._hostSettings, this._contextProvider, this._brandState, this.HttpContext?.RequestAborted ?? default).ConfigureAwait(false);
         if (this.Response is not null)
         {
             this.Response.Headers.CacheControl = "no-cache";
@@ -52,7 +55,7 @@ public class GameNameController : Controller
         return this.Json(new
         {
             name = snapshot.EffectiveName,
-            shortDescription = b.ShortDescription,
+            shortDescription = b.EffectiveShortDescription,
             logoUrl = snapshot.WebsiteLogoUrl,
             accentColor = b.AccentColor,
             links = new

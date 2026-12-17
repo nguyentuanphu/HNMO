@@ -326,7 +326,6 @@ public sealed class HostSettings
     /// </summary>
     /// <param name="s6Name">The legacy Season 6.3 server name.</param>
     /// <param name="shortDescription">Optional legacy description.</param>
-    /// <param name="logoUrl">Optional legacy logo URL.</param>
     /// <param name="accentColor">Optional legacy accent hex color.</param>
     /// <param name="backgroundColor">Optional legacy background hex color.</param>
     /// <param name="panelColor">Optional legacy panel hex color.</param>
@@ -339,7 +338,6 @@ public sealed class HostSettings
     public bool ApplySeasonSixBrandMigration(
         string? s6Name,
         string? shortDescription = null,
-        string? logoUrl = null,
         string? accentColor = null,
         string? backgroundColor = null,
         string? panelColor = null,
@@ -353,7 +351,6 @@ public sealed class HostSettings
         return this.Brand.ApplySeasonSixMigration(
             s6Name,
             shortDescription,
-            logoUrl,
             accentColor,
             backgroundColor,
             panelColor,
@@ -579,9 +576,6 @@ public sealed class HostBrandSettings
     /// <summary>Gets or sets the sanitized uploaded logo file name stored under the brand directory (e.g. <c>host-logo.png</c>).</summary>
     public string LogoFileName { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets an optional explicit HTTPS or relative logo URL when no local upload is set.</summary>
-    public string LogoUrl { get; set; } = string.Empty;
-
     /// <summary>Gets or sets a cache-busting revision token for the uploaded logo.</summary>
     public string LogoVersion { get; set; } = string.Empty;
 
@@ -612,9 +606,20 @@ public sealed class HostBrandSettings
     /// <summary>Gets or sets a value indicating whether one-time migration from Season 6.3 has already run.</summary>
     public bool MigratedFromSeasonSix { get; set; }
 
-    /// <summary>Gets the effective public host name, falling back to <see cref="DefaultName"/> when unset.</summary>
+    /// <summary>Gets the effective public host name (sanitized against HTML/control/bidi/zero-width chars), falling back to <see cref="DefaultName"/> when unset.</summary>
     [JsonIgnore]
-    public string EffectiveName => string.IsNullOrWhiteSpace(this.Name) ? DefaultName : this.Name.Trim();
+    public string EffectiveName
+    {
+        get
+        {
+            var sanitized = SanitizeName(this.Name);
+            return sanitized.Length == 0 ? DefaultName : sanitized;
+        }
+    }
+
+    /// <summary>Gets the effective sanitized plain-text short description (control/bidi/zero-width and angle brackets stripped).</summary>
+    [JsonIgnore]
+    public string EffectiveShortDescription => SanitizeDescription(this.ShortDescription);
 
     /// <summary>Gets the monogram initial for badges when no logo image is configured.</summary>
     [JsonIgnore]
@@ -634,19 +639,96 @@ public sealed class HostBrandSettings
         }
     }
 
-    /// <summary>Gets the effective public website logo URL for bridge/web consumers, or empty when text-only.</summary>
+    /// <summary>Gets the effective public website logo URL for bridge/web consumers, or empty when no uploaded logo is stored.</summary>
     [JsonIgnore]
     public string EffectiveWebsiteLogoUrl =>
         !string.IsNullOrWhiteSpace(this.LogoFileName)
             ? (string.IsNullOrWhiteSpace(this.LogoVersion) ? "/website/brand-logo" : $"/website/brand-logo?v={Uri.EscapeDataString(this.LogoVersion.Trim())}")
-            : this.LogoUrl?.Trim() ?? string.Empty;
+            : string.Empty;
 
-    /// <summary>Gets the effective AdminPanel logo URL, or empty when text-only.</summary>
+    /// <summary>Gets the effective AdminPanel logo URL, or empty when no uploaded logo is stored.</summary>
     [JsonIgnore]
     public string EffectiveAdminLogoUrl =>
         !string.IsNullOrWhiteSpace(this.LogoFileName)
             ? (string.IsNullOrWhiteSpace(this.LogoVersion) ? "/api/website/brand-logo" : $"/api/website/brand-logo?v={Uri.EscapeDataString(this.LogoVersion.Trim())}")
-            : this.LogoUrl?.Trim() ?? string.Empty;
+            : string.Empty;
+
+    /// <summary>
+    /// Returns whether <paramref name="ch"/> is a Unicode bidi control, zero-width char, or BOM
+    /// (<c>U+200B–200F</c>, <c>U+202A–202E</c>, <c>U+2066–2069</c>, <c>U+FEFF</c>) not caught by <see cref="char.IsControl(char)"/>.
+    /// </summary>
+    /// <param name="ch">The character to test.</param>
+    /// <returns><c>true</c> if disallowed.</returns>
+    public static bool IsDisallowedHiddenUnicode(char ch) =>
+        ch is (>= '\u200B' and <= '\u200F')
+            or (>= '\u202A' and <= '\u202E')
+            or (>= '\u2066' and <= '\u2069')
+            or '\uFEFF';
+
+    /// <summary>Sanitizes a candidate host name by stripping control/bidi/zero-width chars, angle brackets, and backslashes.</summary>
+    /// <param name="value">Raw candidate name.</param>
+    /// <returns>Sanitized name bounded to <see cref="MaxNameLength"/>, or empty if no letters/digits remain.</returns>
+    public static string SanitizeName(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return string.Empty;
+        }
+
+        var cleaned = new string(value
+            .Where(c => !char.IsControl(c) && !IsDisallowedHiddenUnicode(c) && c != '<' && c != '>' && c != '\\')
+            .ToArray()).Trim();
+        if (cleaned.Length > MaxNameLength)
+        {
+            cleaned = cleaned[..MaxNameLength].Trim();
+        }
+
+        return cleaned.Any(char.IsLetterOrDigit) ? cleaned : string.Empty;
+    }
+
+    /// <summary>Sanitizes a short description by stripping control/bidi/zero-width chars and HTML angle brackets.</summary>
+    /// <param name="value">Raw description.</param>
+    /// <returns>Sanitized description bounded to <see cref="MaxDescriptionLength"/>.</returns>
+    public static string SanitizeDescription(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return string.Empty;
+        }
+
+        var cleaned = new string(value
+            .Where(c => !char.IsControl(c) && !IsDisallowedHiddenUnicode(c) && c != '<' && c != '>')
+            .ToArray()).Trim();
+        return cleaned.Length > MaxDescriptionLength ? cleaned[..MaxDescriptionLength].Trim() : cleaned;
+    }
+
+    /// <summary>Returns a trimmed 6-digit hex color (<c>#RRGGBB</c>) or empty string.</summary>
+    /// <param name="value">Raw color string.</param>
+    /// <returns>Valid <c>#RRGGBB</c> color or empty string.</returns>
+    public static string SanitizeHexColor(string? value)
+    {
+        var trimmed = value?.Trim() ?? string.Empty;
+        return trimmed.Length == 7 && trimmed[0] == '#' && trimmed.Skip(1).All(Uri.IsHexDigit) ? trimmed : string.Empty;
+    }
+
+    /// <summary>Returns a safe normalized HTTPS link or empty string when invalid or non-HTTPS.</summary>
+    /// <param name="value">Raw link.</param>
+    /// <returns>Valid HTTPS link or empty string.</returns>
+    public static string SanitizeHttpsLink(string? value)
+    {
+        var trimmed = value?.Trim() ?? string.Empty;
+        if (trimmed.Length == 0
+            || trimmed.Length > MaxLinkLength
+            || trimmed.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || IsDisallowedHiddenUnicode(c) || c == '\\' || c == '<' || c == '>' || c == '"' || c == '\'')
+            || !Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
+            || uri.Scheme != Uri.UriSchemeHttps
+            || !string.IsNullOrEmpty(uri.UserInfo))
+        {
+            return string.Empty;
+        }
+
+        return uri.AbsoluteUri;
+    }
 
     /// <summary>Gets the standardized credit line in the given language.</summary>
     /// <param name="vi">Whether Vietnamese is active.</param>
@@ -665,7 +747,6 @@ public sealed class HostBrandSettings
         Name = this.Name,
         ShortDescription = this.ShortDescription,
         LogoFileName = this.LogoFileName,
-        LogoUrl = this.LogoUrl,
         LogoVersion = this.LogoVersion,
         AccentColor = this.AccentColor,
         BackgroundColor = this.BackgroundColor,
@@ -679,13 +760,12 @@ public sealed class HostBrandSettings
     };
 
     /// <summary>
-    /// Applies legacy Season 6.3 brand fields once when shared brand has not been configured or migrated yet.
+    /// Applies and sanitizes legacy Season 6.3 brand fields once when shared brand has not been configured or migrated yet.
     /// </summary>
     /// <returns><c>true</c> if migration applied changes; <c>false</c> when already migrated or explicitly set.</returns>
     internal bool ApplySeasonSixMigration(
         string? s6Name,
         string? shortDescription,
-        string? logoUrl,
         string? accentColor,
         string? backgroundColor,
         string? panelColor,
@@ -701,61 +781,55 @@ public sealed class HostBrandSettings
         }
 
         this.MigratedFromSeasonSix = true;
-        var cleanName = s6Name?.Trim() ?? string.Empty;
-        if (cleanName.Length > 0 && cleanName.Length <= MaxNameLength)
+        var cleanName = SanitizeName(s6Name);
+        if (cleanName.Length > 0)
         {
             this.Name = cleanName;
         }
 
-        if (string.IsNullOrWhiteSpace(this.ShortDescription) && !string.IsNullOrWhiteSpace(shortDescription))
+        if (string.IsNullOrWhiteSpace(this.ShortDescription))
         {
-            var trimmed = shortDescription.Trim();
-            this.ShortDescription = trimmed.Length > MaxDescriptionLength ? trimmed[..MaxDescriptionLength] : trimmed;
+            this.ShortDescription = SanitizeDescription(shortDescription);
         }
 
-        if (string.IsNullOrWhiteSpace(this.LogoUrl) && string.IsNullOrWhiteSpace(this.LogoFileName) && !string.IsNullOrWhiteSpace(logoUrl))
+        if (string.IsNullOrWhiteSpace(this.AccentColor))
         {
-            this.LogoUrl = logoUrl.Trim();
+            this.AccentColor = SanitizeHexColor(accentColor);
         }
 
-        if (string.IsNullOrWhiteSpace(this.AccentColor) && !string.IsNullOrWhiteSpace(accentColor))
+        if (string.IsNullOrWhiteSpace(this.BackgroundColor))
         {
-            this.AccentColor = accentColor.Trim();
+            this.BackgroundColor = SanitizeHexColor(backgroundColor);
         }
 
-        if (string.IsNullOrWhiteSpace(this.BackgroundColor) && !string.IsNullOrWhiteSpace(backgroundColor))
+        if (string.IsNullOrWhiteSpace(this.PanelColor))
         {
-            this.BackgroundColor = backgroundColor.Trim();
+            this.PanelColor = SanitizeHexColor(panelColor);
         }
 
-        if (string.IsNullOrWhiteSpace(this.PanelColor) && !string.IsNullOrWhiteSpace(panelColor))
+        if (string.IsNullOrWhiteSpace(this.TextColor))
         {
-            this.PanelColor = panelColor.Trim();
+            this.TextColor = SanitizeHexColor(textColor);
         }
 
-        if (string.IsNullOrWhiteSpace(this.TextColor) && !string.IsNullOrWhiteSpace(textColor))
+        if (string.IsNullOrWhiteSpace(this.WebsiteLink))
         {
-            this.TextColor = textColor.Trim();
+            this.WebsiteLink = SanitizeHttpsLink(websiteLink);
         }
 
-        if (string.IsNullOrWhiteSpace(this.WebsiteLink) && !string.IsNullOrWhiteSpace(websiteLink))
+        if (string.IsNullOrWhiteSpace(this.DiscordLink))
         {
-            this.WebsiteLink = websiteLink.Trim();
+            this.DiscordLink = SanitizeHttpsLink(discordLink);
         }
 
-        if (string.IsNullOrWhiteSpace(this.DiscordLink) && !string.IsNullOrWhiteSpace(discordLink))
+        if (string.IsNullOrWhiteSpace(this.ZaloLink))
         {
-            this.DiscordLink = discordLink.Trim();
+            this.ZaloLink = SanitizeHttpsLink(zaloLink);
         }
 
-        if (string.IsNullOrWhiteSpace(this.ZaloLink) && !string.IsNullOrWhiteSpace(zaloLink))
+        if (string.IsNullOrWhiteSpace(this.FacebookLink))
         {
-            this.ZaloLink = zaloLink.Trim();
-        }
-
-        if (string.IsNullOrWhiteSpace(this.FacebookLink) && !string.IsNullOrWhiteSpace(facebookLink))
-        {
-            this.FacebookLink = facebookLink.Trim();
+            this.FacebookLink = SanitizeHttpsLink(facebookLink);
         }
 
         return true;

@@ -502,9 +502,9 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
             result["textColor"] = text;
         }
 
-        if (!string.IsNullOrWhiteSpace(brand.ShortDescription))
+        if (!string.IsNullOrWhiteSpace(brand.EffectiveShortDescription))
         {
-            result["shortDescription"] = brand.ShortDescription.Trim();
+            result["shortDescription"] = brand.EffectiveShortDescription;
         }
 
         if (!string.IsNullOrWhiteSpace(brand.WebsiteLink))
@@ -695,16 +695,24 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         }
 
         var brand = hostSettings.Brand ?? new HNMO.Interfaces.HostBrandSettings();
-        var connectPort = hostSettings.ConnectServerPort is >= 1 and <= 65535 ? hostSettings.ConnectServerPort : options.ConnectServerPort;
-        var s9Port = connectPort + 100 <= 65535 ? connectPort + 100 : 44506;
+        var connectPort = HNMO.Interfaces.HnmoSeasonInstance.ConnectPortFor(
+            HNMO.Interfaces.HnmoSeasonInstance.SeasonSix,
+            hostSettings.ConnectServerPort is >= 1 and <= 65535 ? hostSettings.ConnectServerPort : options.ConnectServerPort);
+        var s9Port = HNMO.Interfaces.HnmoSeasonInstance.ConnectPortFor(HNMO.Interfaces.HnmoSeasonInstance.SeasonNine, connectPort);
         var seasons = new List<object>
         {
-            new { id = "s6", name = "Season 6.3", port = connectPort, online = false },
-            new { id = "s9", name = "Season 9", port = s9Port, online = false },
+            new { id = HNMO.Interfaces.HnmoSeasonInstance.SeasonSix, name = "Season 6.3", port = connectPort, online = false },
+            new { id = HNMO.Interfaces.HnmoSeasonInstance.SeasonNine, name = "Season 9", port = s9Port, online = false },
         };
         if (hostSettings.ClassicEnabled)
         {
-            seasons.Add(new { id = "classic", name = "Classic 0.97d", port = 44405, online = false });
+            seasons.Add(new
+            {
+                id = HNMO.Interfaces.HnmoSeasonInstance.Classic,
+                name = "Classic 0.97d",
+                port = HNMO.Interfaces.HnmoSeasonInstance.ConnectPortFor(HNMO.Interfaces.HnmoSeasonInstance.Classic, connectPort),
+                online = false,
+            });
         }
 
         context.Response.Headers.CacheControl = "no-store";
@@ -712,7 +720,7 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         {
             serverId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(brand.EffectiveName))).ToLowerInvariant()[..16],
             name = brand.EffectiveName,
-            description = string.IsNullOrWhiteSpace(brand.ShortDescription) ? "MU Online Season 6.3 & Season 9" : brand.ShortDescription.Trim(),
+            description = string.IsNullOrWhiteSpace(brand.EffectiveShortDescription) ? "MU Online Season 6.3 & Season 9" : brand.EffectiveShortDescription,
             news = Array.Empty<string>(),
             logoUrl = brand.EffectiveWebsiteLogoUrl,
             accentColor = brand.AccentColor,

@@ -27,7 +27,7 @@ public static class HnmoSeasonInstance
     /// <summary>The key of the HNMO Arena program.</summary>
     public const string Arena = "arena";
 
-    /// <summary>The key of the Classic 0.97d desktop realm (connect server on port 44405).</summary>
+    /// <summary>The key of the Classic 0.97d realm (connect server offset +300, default 44706).</summary>
     public const string Classic = "classic";
 
     /// <summary>How far Season 9's ports are from Season 6.3's: connect server 44406 becomes 44506, and so on.</summary>
@@ -35,6 +35,9 @@ public static class HnmoSeasonInstance
 
     /// <summary>How far the Arena's ports are from Season 6.3's: connect server 44406 becomes 44606, and so on.</summary>
     public const int ArenaPortOffset = 200;
+
+    /// <summary>How far Classic 0.97d's ports are from Season 6.3's: connect server 44406 becomes 44706, and so on.</summary>
+    public const int ClassicPortOffset = 300;
 
     /// <summary>Gets the season of this program, read once from <see cref="EnvironmentVariableName"/>.</summary>
     public static string Current { get; } = Parse(Environment.GetEnvironmentVariable(EnvironmentVariableName));
@@ -93,13 +96,25 @@ public static class HnmoSeasonInstance
 
     /// <summary>How far a season's ports are from the configured (Season 6.3) ports.</summary>
     /// <param name="season">The season key.</param>
-    /// <returns>0 for Season 6.3, <see cref="SeasonNinePortOffset"/> for Season 9, <see cref="ArenaPortOffset"/> for the Arena.</returns>
+    /// <returns>0 for Season 6.3, <see cref="SeasonNinePortOffset"/> for Season 9, <see cref="ArenaPortOffset"/> for Arena, <see cref="ClassicPortOffset"/> for Classic.</returns>
     public static int PortOffsetFor(string season) => season switch
     {
         SeasonNine => SeasonNinePortOffset,
         Arena => ArenaPortOffset,
+        Classic => ClassicPortOffset,
         _ => 0,
     };
+
+    /// <summary>Computes the connect server port for <paramref name="season"/> from the base Season 6.3 connect port.</summary>
+    /// <param name="season">The season key.</param>
+    /// <param name="baseConnectPort">The base Season 6.3 connect port (default 44406).</param>
+    /// <returns>The resolved connect server port.</returns>
+    public static int ConnectPortFor(string season, int baseConnectPort)
+    {
+        var normalizedBase = baseConnectPort is >= 1 and <= 65535 ? baseConnectPort : 44406;
+        var port = normalizedBase + PortOffsetFor(season);
+        return port <= 65535 ? port : normalizedBase;
+    }
 
     /// <summary>
     /// Where a season keeps a save file: Season 6.3 at the given path, Season 9 in the <c>s9</c> folder next to it and the
