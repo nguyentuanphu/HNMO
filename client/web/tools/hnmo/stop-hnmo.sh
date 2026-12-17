@@ -3,6 +3,51 @@
 set -uo pipefail
 cd "$(dirname "$0")"
 
+ROOT_LOGICAL="$(pwd)"
+ROOT_LOGICAL="${ROOT_LOGICAL//\\//}"
+ROOT_LOGICAL="${ROOT_LOGICAL%/}"
+ROOT_PHYSICAL="$(pwd -P)"
+ROOT_PHYSICAL="${ROOT_PHYSICAL//\\//}"
+ROOT_PHYSICAL="${ROOT_PHYSICAL%/}"
+ROOT_READLINK="$(readlink -f "$ROOT_PHYSICAL" 2>/dev/null || true)"
+ROOT_READLINK="${ROOT_READLINK//\\//}"
+ROOT_READLINK="${ROOT_READLINK%/}"
+ROOT_WIN=""
+if command -v cygpath >/dev/null 2>&1; then
+  ROOT_WIN="$(cygpath -m "$ROOT_PHYSICAL" 2>/dev/null || true)"
+  ROOT_WIN="${ROOT_WIN//\\//}"
+  ROOT_WIN="${ROOT_WIN%/}"
+fi
+DB_PHYSICAL=""
+if [ -d "$ROOT_PHYSICAL/save/database" ]; then
+  DB_PHYSICAL="$ROOT_PHYSICAL/save/database"
+fi
+
+force=0
+wait_seconds="${HNMO_STOP_WAIT_SECONDS:-120}"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --force|-f) force=1; shift ;;
+    --wait-seconds)
+      [ $# -ge 2 ] || { echo "Missing value for --wait-seconds" >&2; exit 2; }
+      wait_seconds="$2"; shift 2 ;;
+    --wait-seconds=*)
+      wait_seconds="${1#--wait-seconds=}"; shift ;;
+    -h|--help)
+      echo "Usage: stop-hnmo.sh [--wait-seconds N] [--force]"
+      exit 0 ;;
+    *)
+      echo "Unknown option: $1" >&2
+      exit 2 ;;
+  esac
+done
+
+case "$wait_seconds" in
+  ''|*[!0-9]*)
+    echo "Invalid --wait-seconds value: $wait_seconds" >&2
+    exit 2 ;;
+esac
+
 read_port() {
   local p=""
   if [ -f save/hnmo-settings.json ]; then
@@ -38,13 +83,33 @@ response_indicates_failure() {
 }
 
 pid_from_file() {
-  local f="$1"
+  local f="$1" line=""
   [ -f "$f" ] || return 1
-  awk '{print $1}' "$f" 2>/dev/null | head -n 1 | tr -d '[:space:]'
+  IFS= read -r line < "$f" || [ -n "$line" ] || return 1
+  line="${line#"${line%%[![:space:]]*}"}"
+  line="${line%%[[:space:]]*}"
+  printf '%s' "$line"
+}
+
+cmd_matches_install_root() {
+  [ -n "$2" ] || return 1
+  if [ -n "$ROOT_WIN" ]; then
+    shopt -s nocasematch 2>/dev/null || true
+    if [[ "$1" == *"$2"* ]]; then
+      shopt -u nocasematch 2>/dev/null || true
+      return 0
+    fi
+    shopt -u nocasematch 2>/dev/null || true
+    return 1
+  fi
+  case "$1" in
+    *"$2"*) return 0 ;;
+  esac
+  return 1
 }
 
 pid_belongs_to_hnmo() {
-  local pid="$1" cmd="" here=""
+  local pid="$1" cmd="" cmd_norm=""
   [ -n "$pid" ] || return 1
   case "$pid" in ''|*[!0-9]*) return 1 ;; esac
   if command -v ps >/dev/null 2>&1; then
@@ -53,12 +118,17 @@ pid_belongs_to_hnmo() {
   if [ -z "$cmd" ] && [ -r "/proc/$pid/cmdline" ]; then
     cmd="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)"
   fi
-  [ -z "$cmd" ] && return 0
-  here="$(pwd)"
-  case "$cmd" in
-    *HNMO*|*hnmo*|*start-hnmo*|*postgres*|*OpenMU*|"$here"*) return 0 ;;
-    *) return 1 ;;
-  esac
+  cmd="${cmd#"${cmd%%[![:space:]]*}"}"
+  cmd="${cmd%"${cmd##*[![:space:]]}"}"
+  # Refuse/skip when command line cannot be positively verified (never assume empty cmdline belongs to HNMO).
+  [ -n "$cmd" ] || return 1
+  cmd_norm="${cmd//\\//}"
+  cmd_matches_install_root "$cmd_norm" "$ROOT_PHYSICAL" && return 0
+  cmd_matches_install_root "$cmd_norm" "$ROOT_LOGICAL" && return 0
+  cmd_matches_install_root "$cmd_norm" "$ROOT_READLINK" && return 0
+  cmd_matches_install_root "$cmd_norm" "$ROOT_WIN" && return 0
+  cmd_matches_install_root "$cmd_norm" "$DB_PHYSICAL" && return 0
+  return 1
 }
 
 pid_alive() {
@@ -98,15 +168,40 @@ find_pg_ctl() {
   return 1
 }
 
-wait_attempts="${HNMO_STOP_WAIT_ATTEMPTS:-20}"
-term_attempts="${HNMO_STOP_TERM_ATTEMPTS:-10}"
 poll_interval="${HNMO_STOP_POLL_INTERVAL:-0.5}"
+term_attempts="${HNMO_STOP_TERM_ATTEMPTS:-10}"
 http_timeout="${HNMO_STOP_HTTP_TIMEOUT:-25}"
-pg_timeout="${HNMO_STOP_PG_TIMEOUT:-8}"
+pg_timeout="${HNMO_STOP_PG_TIMEOUT:-30}"
+
+if [ -n "${HNMO_STOP_WAIT_ATTEMPTS:-}" ]; then
+  wait_attempts="$HNMO_STOP_WAIT_ATTEMPTS"
+else
+  wait_attempts="$(awk -v s="$wait_seconds" -v i="$poll_interval" 'BEGIN { step = (i + 0 > 0) ? i + 0 : 0.5; n = int((s / step) + 0.9999); print (n < 1 ? 1 : n) }' 2>/dev/null || printf '%s\n' "$((wait_seconds * 2))")"
+fi
 
 tmp_body="$(mktemp "${TMPDIR:-/tmp}/hnmo-stop.XXXXXX" 2>/dev/null || printf '/tmp/hnmo-stop.%s' "$$")"
-cleanup_tmp() { rm -f "$tmp_body"; }
+status_body="$(mktemp "${TMPDIR:-/tmp}/hnmo-status.XXXXXX" 2>/dev/null || printf '/tmp/hnmo-status.%s' "$$")"
+cleanup_tmp() { rm -f "$tmp_body" "$status_body"; }
 trap cleanup_tmp EXIT
+
+poll_control_status_failure() {
+  local st_code="" st_rc=0
+  if command -v curl >/dev/null 2>&1; then
+    st_code="$(curl -sS --noproxy "*" --max-time 3 -H "X-HNMO-Host-Token: $token" -o "$status_body" -w '%{http_code}' "http://127.0.0.1:$port/api/control/status" 2>/dev/null)" || st_rc=$?
+    if [ "$st_rc" -eq 0 ] && [ "$st_code" = "200" ] && [ -s "$status_body" ]; then
+      if grep -qiE '"lastShutdown"[^{]*\{[^}]*"completed"[[:space:]]*:[[:space:]]*true[^}]*"ok"[[:space:]]*:[[:space:]]*false' "$status_body" 2>/dev/null \
+        || grep -qiE '"lastShutdown"[^{]*\{[^}]*"ok"[[:space:]]*:[[:space:]]*false[^}]*"completed"[[:space:]]*:[[:space:]]*true' "$status_body" 2>/dev/null; then
+        summarize_shutdown_response "$status_body"
+        return 0
+      fi
+    fi
+  fi
+  if [ -f save/last-shutdown.json ] && response_indicates_failure save/last-shutdown.json; then
+    summarize_shutdown_response save/last-shutdown.json
+    return 0
+  fi
+  return 1
+}
 
 port="$(read_port)"
 # The control API needs the host secret HNMO writes to the save folder at each start.
@@ -119,6 +214,8 @@ http_error=0
 curl_rc=0
 http_code=""
 http_detail=""
+shutdown_abort_reason=""
+need_fallback=0
 
 if command -v curl >/dev/null 2>&1; then
   http_code="$(curl -sS --noproxy "*" --max-time "$http_timeout" -X POST -H "X-HNMO-Host-Token: $token" -o "$tmp_body" -w '%{http_code}' "http://127.0.0.1:$port/api/control/shutdown" 2>/dev/null)" || curl_rc=$?
@@ -132,29 +229,57 @@ if command -v curl >/dev/null 2>&1; then
 
   if [ "$curl_rc" -eq 0 ] && [ "$http_code" = "200" ]; then
     stopped=1
-    for _ in $(seq 1 "$wait_attempts"); do
+    i=0
+    while [ "$i" -lt "$wait_attempts" ]; do
+      if shutdown_abort_reason="$(poll_control_status_failure)"; then
+        break
+      fi
       if ! any_tracked_alive; then break; fi
       sleep "$poll_interval"
+      i=$((i + 1))
     done
-  elif [ "$curl_rc" -eq 28 ]; then
-    echo "HNMO is still stopping (shutdown timed out after ${http_timeout}s); waiting before fallback... / HNMO vẫn đang tắt..."
-    stopped=1
-    for _ in $(seq 1 "$wait_attempts"); do
-      if ! any_tracked_alive; then break; fi
-      sleep "$poll_interval"
-    done
-    if ! any_tracked_alive && [ -f save/last-shutdown.json ] && response_indicates_failure save/last-shutdown.json; then
-      last_detail="$(summarize_shutdown_response save/last-shutdown.json)"
-      echo "HNMO shutdown reported an error${last_detail:+: $last_detail}" >&2
+    if [ -n "$shutdown_abort_reason" ]; then
+      echo "HNMO shutdown failed${shutdown_abort_reason:+: $shutdown_abort_reason}" >&2
+      echo "Tắt HNMO thất bại; giữ lại tệp PID." >&2
       exit 1
     fi
-  elif [ "$http_code" = "401" ] || [ "$http_code" = "403" ]; then
+    if any_tracked_alive; then
+      need_fallback=1
+      shutdown_abort_reason="HNMO did not finish stopping within ${wait_seconds}s"
+    fi
+  elif [ "$curl_rc" -eq 28 ]; then
+    echo "HNMO is still stopping (shutdown timed out after ${http_timeout}s); waiting up to ${wait_seconds}s for clean exit... / HNMO vẫn đang tắt..."
+    stopped=1
+    i=0
+    while [ "$i" -lt "$wait_attempts" ]; do
+      if shutdown_abort_reason="$(poll_control_status_failure)"; then
+        break
+      fi
+      if ! any_tracked_alive; then break; fi
+      sleep "$poll_interval"
+      i=$((i + 1))
+    done
+    if [ -n "$shutdown_abort_reason" ]; then
+      echo "HNMO shutdown reported an error${shutdown_abort_reason:+: $shutdown_abort_reason}" >&2
+      echo "Tắt HNMO báo lỗi; giữ lại tệp PID." >&2
+      exit 1
+    fi
+    if any_tracked_alive; then
+      need_fallback=1
+      shutdown_abort_reason="shutdown timed out and HNMO is still running after ${wait_seconds}s"
+    fi
+  elif [ "$curl_rc" -eq 0 ] && [ -n "$http_code" ] && [ "$http_code" != "000" ]; then
     http_error=1
-    echo "HNMO shutdown endpoint rejected request (HTTP $http_code)${http_detail:+: $http_detail}; checking local HNMO processes." >&2
-  elif [ "$curl_rc" -eq 0 ] && [ -n "$http_code" ] && [ "$http_code" != "000" ] && [ "$http_code" != "200" ]; then
-    http_error=1
-    echo "HNMO shutdown endpoint returned HTTP $http_code${http_detail:+: $http_detail}; checking local HNMO processes." >&2
+    need_fallback=1
+    shutdown_abort_reason="control shutdown returned HTTP $http_code${http_detail:+ ($http_detail)}"
+    echo "HNMO shutdown failed (HTTP $http_code)${http_detail:+: $http_detail}." >&2
+  else
+    need_fallback=1
+    shutdown_abort_reason="could not reach control shutdown endpoint (curl rc=$curl_rc)"
   fi
+else
+  need_fallback=1
+  shutdown_abort_reason="curl is unavailable"
 fi
 
 # Collect existing pidfiles (launcher + all realm instances, including server.pid and server-{season}.pid).
@@ -162,6 +287,15 @@ pidfiles=()
 for pidfile in save/hnmo.pid save/server.pid save/server-*.pid; do
   [ -f "$pidfile" ] && pidfiles+=("$pidfile")
 done
+
+if [ "$need_fallback" = 1 ] && [ "$force" != 1 ]; then
+  if any_tracked_alive || [ "$http_error" = 1 ]; then
+    echo "Warning: ${shutdown_abort_reason}; NOT force-killing processes automatically so active saves are not interrupted. Preserving PID file(s). / Cảnh báo: HNMO chưa dừng an toàn; không tự buộc tắt để tránh mất dữ liệu. Re-run with --force only if confirmed stalled." >&2
+    exit 1
+  fi
+  # Connection refused / curl missing and no live HNMO process or postmaster.pid remains -> clear truly dead stale pidfiles below.
+  stopped=0
+fi
 
 stale_pidfiles=()
 for pidfile in ${pidfiles[@]+"${pidfiles[@]}"}; do
@@ -173,8 +307,14 @@ for pidfile in ${pidfiles[@]+"${pidfiles[@]}"}; do
 
   if kill -0 "$pid" 2>/dev/null; then
     if ! pid_belongs_to_hnmo "$pid"; then
-      echo "Warning: PID $pid from $pidfile now belongs to another process; skipping kill and clearing stale PID file." >&2
+      echo "Warning: PID $pid from $pidfile does not match HNMO install path ($ROOT_PHYSICAL); skipping kill and clearing stale PID file." >&2
       stale_pidfiles+=("$pidfile")
+      continue
+    fi
+
+    if [ "$force" != 1 ]; then
+      stop_failed=1
+      echo "Process $pid ($pidfile) is still running and --force was not passed; preserving $pidfile." >&2
       continue
     fi
 
@@ -203,25 +343,27 @@ for pidfile in ${pidfiles[@]+"${pidfiles[@]}"}; do
   fi
 done
 
-for db_dir in save/database save/db; do
-  [ -f "$db_dir/postmaster.pid" ] || continue
-  pg_ctl_bin="$(find_pg_ctl || true)"
-  if [ -n "$pg_ctl_bin" ]; then
-    stopped=1
-    pg_rc=0
-    pg_out="$("$pg_ctl_bin" stop -D "$db_dir" -m fast -w -t "$pg_timeout" 2>&1)" || pg_rc=$?
-    if [ "$pg_rc" -ne 0 ] || [ -f "$db_dir/postmaster.pid" ]; then
-      stop_failed=1
-      echo "pg_ctl stop -D $db_dir failed (rc=$pg_rc)${pg_out:+: $pg_out}" >&2
+if [ "$force" = 1 ]; then
+  for db_dir in save/database save/db; do
+    [ -f "$db_dir/postmaster.pid" ] || continue
+    pg_ctl_bin="$(find_pg_ctl || true)"
+    if [ -n "$pg_ctl_bin" ]; then
+      stopped=1
+      pg_rc=0
+      pg_out="$("$pg_ctl_bin" stop -D "$db_dir" -m fast -w -t "$pg_timeout" 2>&1)" || pg_rc=$?
+      if [ "$pg_rc" -ne 0 ] || [ -f "$db_dir/postmaster.pid" ]; then
+        stop_failed=1
+        echo "pg_ctl stop -D $db_dir failed (rc=$pg_rc)${pg_out:+: $pg_out}" >&2
+      fi
+    else
+      pg_pid="$(pid_from_file "$db_dir/postmaster.pid" || true)"
+      if [ -n "$pg_pid" ] && kill -0 "$pg_pid" 2>/dev/null; then
+        stop_failed=1
+        echo "PostgreSQL in $db_dir is still running (PID $pg_pid) and pg_ctl was not found." >&2
+      fi
     fi
-  else
-    pg_pid="$(pid_from_file "$db_dir/postmaster.pid" || true)"
-    if [ -n "$pg_pid" ] && kill -0 "$pg_pid" 2>/dev/null; then
-      stop_failed=1
-      echo "PostgreSQL in $db_dir is still running (PID $pg_pid) and pg_ctl was not found." >&2
-    fi
-  fi
-done
+  done
+fi
 
 if [ "$stop_failed" != 0 ]; then
   echo "HNMO failed to stop completely; preserving PID file(s). / Tắt HNMO chưa hoàn tất; vẫn giữ lại tệp PID." >&2

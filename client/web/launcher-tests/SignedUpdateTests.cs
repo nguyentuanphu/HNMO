@@ -2206,6 +2206,185 @@ public class SignedUpdateTests
         }
     }
 
+    [Test]
+    public async Task RestoreEndpoint_AndExecuteBackupRestore_RefusedWith409WhileUpdateIsInProgress_Async()
+    {
+        var key = TestKey.Create();
+        var baseFiles = BaseFiles();
+        this.Install("1.0.5", baseFiles, signer: null, target: "portable");
+        var release = Release.Make("1.0.6", Changed(baseFiles, "HNMO.dll", "v2"), key, target: "portable", channel: null);
+
+        var markerFile = Path.Combine(this._save, "hnmo-settings.json");
+        File.WriteAllText(markerFile, "{\"WebPort\":8080}\n");
+        var sqlPath = Path.Combine(this._save, "restore.sql");
+        File.WriteAllText(sqlPath, "-- HNMO_DB_BEGIN hnmo\nSELECT 1;\n-- HNMO_DB_END hnmo\n");
+        var backup = ControlOperations.CreateBackupZip(this._save, sqlPath);
+        File.Delete(sqlPath);
+        File.WriteAllText(markerFile, "{\"WebPort\":9090}\n");
+
+        var hub = new Hub(release)
+        {
+            SendSigned = false,
+            SendSignature = false,
+            Control = path => path.EndsWith("/backup", StringComparison.Ordinal)
+                ? new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(JsonSerializer.Serialize(new { fileName = backup.FileName }), Encoding.UTF8, "application/json"),
+                }
+                : null,
+        };
+
+        var downloadEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseDownload = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var factory = new BlockingDownloadFactory(hub, downloadEntered, releaseDownload.Task);
+
+        var webDir = Path.Combine(this._root, "web");
+        Directory.CreateDirectory(webDir);
+        const string hostToken = "restore-update-gate-token";
+        var options = new LauncherOptions
+        {
+            Enabled = false,
+            SavePath = this._save,
+            WebPort = FreePort(),
+            AdminUrl = $"http://127.0.0.1:{FreePort()}",
+            HostSetupToken = hostToken,
+        };
+
+        var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder();
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<IHttpClientFactory>(builder.Services, factory);
+        Microsoft.AspNetCore.Hosting.HostingAbstractionsWebHostBuilderExtensions.UseUrls(builder.WebHost, "http://127.0.0.1:0");
+        await using var app = builder.Build();
+        var launcher = new GameLauncher(options, webDir, app.Lifetime, NullLogger<GameLauncher>.Instance);
+        ControlEndpoints.Map(app, launcher, null, options, webDir, webDir, new HttpClient(), NullLogger.Instance);
+        await app.StartAsync();
+
+        try
+        {
+            var baseUrl = app.Urls.Single();
+            using var client = new HttpClient { BaseAddress = new Uri(baseUrl) };
+            client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, hostToken);
+
+            // 1. Check offer and start update, then pause inside /api/update-file while updater.IsBusy is true.
+            using var checkResp = await client.GetAsync("/api/control/update?check");
+            Assert.That((int)checkResp.StatusCode, Is.EqualTo(200), await checkResp.Content.ReadAsStringAsync());
+
+            using var startResp = await client.PostAsync("/api/control/update", null);
+            Assert.That((int)startResp.StatusCode, Is.EqualTo(200), await startResp.Content.ReadAsStringAsync());
+            await downloadEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+            try
+            {
+                using var restoreReq = System.Net.Http.Json.HttpClientJsonExtensions.PostAsJsonAsync(
+                    client,
+                    "/api/control/restore",
+                    new { FileName = backup.FileName, InstallId = "keepThisFolder" });
+                using var restoreResp = await restoreReq;
+                var restoreBody = await restoreResp.Content.ReadAsStringAsync();
+                Assert.That((int)restoreResp.StatusCode, Is.EqualTo(409), $"POST /api/control/restore must return 409 while update is downloading/installing. Body: {restoreBody}");
+                Assert.That(restoreBody, Does.Contain("restoreBlockedByUpdate"));
+
+                var directOutcome = await launcher.ExecuteBackupRestoreAsync(
+                    this._save,
+                    backup.FileName,
+                    InstallIdChoice.KeepThisFolder,
+                    allowDatabaseRestore: false);
+                Assert.That(directOutcome.Ok, Is.False, "ExecuteBackupRestoreAsync must refuse while update is active");
+                Assert.That(directOutcome.StatusCode, Is.EqualTo(409));
+                Assert.That(directOutcome.ErrorKey, Is.EqualTo("restoreBlockedByUpdate"));
+                Assert.That(File.ReadAllText(markerFile), Does.Contain("9090"), "Live save files must remain untouched when restore is blocked by active update");
+            }
+            finally
+            {
+                releaseDownload.TrySetResult();
+            }
+
+            // Wait for updater download attempt to exit Busy state before testing runner lock alone.
+            var deadline = DateTime.UtcNow.AddSeconds(15);
+            while (DateTime.UtcNow < deadline)
+            {
+                using var statusResp = await client.GetAsync("/api/control/update");
+                var statusJson = await statusResp.Content.ReadAsStringAsync();
+                if (!statusJson.Contains("\"downloading\"", StringComparison.Ordinal) && !statusJson.Contains("\"installing\"", StringComparison.Ordinal))
+                {
+                    break;
+                }
+
+                await Task.Delay(50);
+            }
+
+            // 2. External installer runner lock active without pending save rollback -> restore MUST return 409 restoreBlockedByUpdate.
+            var runnerDir = Path.Combine(this._save, "updates", "runner");
+            Directory.CreateDirectory(runnerDir);
+            using (var runnerLock = UpdateApplier.HoldRunnerLock(runnerDir))
+            {
+                Assert.That(runnerLock, Is.Not.Null);
+                using var blockedResp = await System.Net.Http.Json.HttpClientJsonExtensions.PostAsJsonAsync(
+                    client,
+                    "/api/control/restore",
+                    new { FileName = backup.FileName, InstallId = "keepThisFolder" });
+                var blockedBody = await blockedResp.Content.ReadAsStringAsync();
+                Assert.That((int)blockedResp.StatusCode, Is.EqualTo(409), $"POST /api/control/restore must return 409 while runner lock is held for forward update. Body: {blockedBody}");
+                Assert.That(blockedBody, Does.Contain("restoreBlockedByUpdate"));
+
+                // 3. Pending post-rollback save restore for that exact backup zip must stay allowed so rollback completes cleanly.
+                var updateFolder = Path.Combine(this._save, "updates", "u-rollback");
+                Directory.CreateDirectory(updateFolder);
+                var plan = new UpdatePlan(
+                    this._root,
+                    "1.0.5",
+                    "1.0.6",
+                    Path.Combine(updateFolder, "staged"),
+                    Path.Combine(updateFolder, "previous"),
+                    [],
+                    [],
+                    backup.FileName,
+                    options.WebPort,
+                    0);
+                File.WriteAllText(Path.Combine(updateFolder, "plan.json"), JsonSerializer.Serialize(plan));
+                UpdateApplier.WriteVerifyMarker(updateFolder, UpdateApplier.VerifyMarker.For(plan, started: true) with { FilesBack = true, SaveBack = false });
+
+                using var rollbackRestoreResp = await System.Net.Http.Json.HttpClientJsonExtensions.PostAsJsonAsync(
+                    client,
+                    "/api/control/restore",
+                    new { FileName = backup.FileName, InstallId = "takeBackup" });
+                var rollbackBody = await rollbackRestoreResp.Content.ReadAsStringAsync();
+                Assert.That((int)rollbackRestoreResp.StatusCode, Is.EqualTo(200), $"Post-rollback save restore must stay allowed. Body: {rollbackBody}");
+                Assert.That(File.ReadAllText(markerFile), Does.Contain("8080"));
+            }
+        }
+        finally
+        {
+            await app.StopAsync();
+        }
+    }
+
+    private sealed class BlockingDownloadFactory(Hub hub, TaskCompletionSource entered, Task release) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(new BlockingDownloadHandler(hub, entered, release), disposeHandler: true);
+    }
+
+    private sealed class BlockingDownloadHandler(Hub hub, TaskCompletionSource entered, Task release) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri?.AbsolutePath ?? string.Empty;
+            if (!path.StartsWith("/api/update", StringComparison.Ordinal) && !path.StartsWith("/api/control/", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.NotFound) { RequestMessage = request };
+            }
+
+            if (path.StartsWith("/api/update-file", StringComparison.Ordinal))
+            {
+                entered.TrySetResult();
+                await release.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            var response = hub.Answer(request);
+            response.RequestMessage = request;
+            return response;
+        }
+    }
+
     private sealed class NoopLifetime : Microsoft.Extensions.Hosting.IHostApplicationLifetime
     {
         public CancellationToken ApplicationStarted => CancellationToken.None;

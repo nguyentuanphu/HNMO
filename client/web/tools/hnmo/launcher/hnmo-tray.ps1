@@ -39,21 +39,90 @@ function Get-Ports {
   return @{ Web = $wp; Admin = $ap }
 }
 
-function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp) {
+function Test-HnmoOwnedProcess([int]$targetPid, [string]$resolvedRoot) {
+  if ([string]::IsNullOrWhiteSpace($resolvedRoot)) { return $false }
+  $normRoot = ([System.IO.Path]::GetFullPath($resolvedRoot)).TrimEnd('\', '/').Replace('\', '/')
+  if ([string]::IsNullOrWhiteSpace($normRoot)) { return $false }
+  try {
+    $procInfo = Get-CimInstance Win32_Process -Filter "ProcessId = $targetPid" -ErrorAction Stop
+  } catch {
+    try {
+      $procInfo = Get-WmiObject Win32_Process -Filter "ProcessId = $targetPid" -ErrorAction Stop
+    } catch {
+      return $false
+    }
+  }
+  if ($null -eq $procInfo) { return $false }
+  $exe = if ($procInfo.ExecutablePath) { ([string]$procInfo.ExecutablePath).Replace('\', '/') } else { '' }
+  $cmd = if ($procInfo.CommandLine) { ([string]$procInfo.CommandLine).Replace('\', '/') } else { '' }
+  if ([string]::IsNullOrWhiteSpace($exe) -and [string]::IsNullOrWhiteSpace($cmd)) { return $false }
+  return ($exe.IndexOf($normRoot, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) -or ($cmd.IndexOf($normRoot, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
+}
+
+function Get-HnmoRealmPidFiles([string]$resolvedRoot) {
+  $pidFiles = New-Object System.Collections.Generic.List[string]
+  foreach ($pidRel in @('save\server.pid', 'save\server-s6.pid', 'save\server-s9.pid', 'save\server-arena.pid', 'save\server-classic.pid')) {
+    $candidate = Join-Path $resolvedRoot $pidRel
+    if ((Test-Path $candidate) -and -not $pidFiles.Contains($candidate)) {
+      $pidFiles.Add($candidate)
+    }
+  }
+  $saveRoot = Join-Path $resolvedRoot 'save'
+  if (Test-Path $saveRoot) {
+    foreach ($f in (Get-ChildItem -LiteralPath $saveRoot -Filter 'server-*.pid' -File -ErrorAction SilentlyContinue)) {
+      if (-not $pidFiles.Contains($f.FullName)) {
+        $pidFiles.Add($f.FullName)
+      }
+    }
+  }
+  return $pidFiles
+}
+
+function Test-AnyHnmoRealmAlive([string]$resolvedRoot) {
+  foreach ($pidFile in (Get-HnmoRealmPidFiles $resolvedRoot)) {
+    try {
+      $parts = (Get-Content $pidFile -Raw).Trim() -split '\s+'
+      if ($parts.Length -ge 1 -and ($parts[0] -as [int])) {
+        $targetPid = [int]$parts[0]
+        $alive = Get-Process -Id $targetPid -ErrorAction SilentlyContinue
+        if ($null -ne $alive -and (Test-HnmoOwnedProcess $targetPid $resolvedRoot)) {
+          return $true
+        }
+      }
+    } catch { }
+  }
+  return $false
+}
+
+function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp, [switch]$Force, [int]$WaitSeconds = 0) {
+  $resolvedRoot = $root
   $uri = "http://127.0.0.1:$wp/api/control/shutdown"
   # The control API needs the host secret HNMO writes to the save folder at each start.
   $headers = @{}
-  $tokenFile = Join-Path $root 'save\host-setup.token'
+  $tokenFile = Join-Path $resolvedRoot 'save\host-setup.token'
   if (Test-Path $tokenFile) { try { $headers['X-HNMO-Host-Token'] = (Get-Content $tokenFile -Raw).Trim() } catch { } }
+
+  $httpTimeoutMs = 30000
+  if (($env:HNMO_TRAY_HTTP_TIMEOUT_MS -as [int]) -and [int]$env:HNMO_TRAY_HTTP_TIMEOUT_MS -gt 0) {
+    $httpTimeoutMs = [int]$env:HNMO_TRAY_HTTP_TIMEOUT_MS
+  }
+  if ($WaitSeconds -le 0) {
+    $WaitSeconds = if (($env:HNMO_TRAY_WAIT_SECONDS -as [int]) -and [int]$env:HNMO_TRAY_WAIT_SECONDS -gt 0) { [int]$env:HNMO_TRAY_WAIT_SECONDS } else { 120 }
+  }
+  $pollMs = 500
+  if (($env:HNMO_TRAY_POLL_INTERVAL_MS -as [int]) -and [int]$env:HNMO_TRAY_POLL_INTERVAL_MS -gt 0) {
+    $pollMs = [int]$env:HNMO_TRAY_POLL_INTERVAL_MS
+  }
 
   $statusCode = 0
   $body = ''
   $timedOut = $false
+  $connectError = $null
   try {
     $req = [System.Net.HttpWebRequest]::Create($uri)
     $req.Method = 'POST'
-    $req.Timeout = 30000
-    $req.ReadWriteTimeout = 30000
+    $req.Timeout = $httpTimeoutMs
+    $req.ReadWriteTimeout = $httpTimeoutMs
     $req.Proxy = $null
     $req.ContentLength = 0
     foreach ($k in $headers.Keys) {
@@ -72,6 +141,8 @@ function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp) {
     $we = $_.Exception
     if ($we.Status -eq [System.Net.WebExceptionStatus]::Timeout) {
       $timedOut = $true
+    } else {
+      $connectError = $we.Message
     }
     if ($null -ne $we.Response -and $we.Response -is [System.Net.HttpWebResponse]) {
       $errResp = $we.Response
@@ -84,7 +155,9 @@ function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp) {
         $errResp.Dispose()
       }
     }
-  } catch { }
+  } catch {
+    $connectError = $_.Exception.Message
+  }
 
   $parsed = $null
   if (-not [string]::IsNullOrWhiteSpace($body)) {
@@ -105,11 +178,99 @@ function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp) {
     $enMsg = if ($detail) { "HNMO could not stop safely (HTTP $statusCode): $detail" } else { "HNMO could not stop safely (HTTP $statusCode)." }
     $viMsg = if ($detail) { "HNMO không thể tắt an toàn (HTTP $statusCode): $detail" } else { "HNMO không thể tắt an toàn (HTTP $statusCode)." }
     Show-TrayWarning $enMsg $viMsg
-    return [pscustomobject]@{ Ok = $false; HttpStatus = $statusCode; Aborted = $true; Message = $(if ($detail) { $detail } else { $enMsg }) }
+    return [pscustomobject]@{ Ok = $false; HttpStatus = $statusCode; Aborted = $true; Forced = $false; Message = $(if ($detail) { $detail } else { $enMsg }) }
   }
 
+  $cleanStop = $false
+  $statusFailure = $null
   if ($statusCode -eq 200 -or $timedOut) {
-    if ($null -ne $proc) { $null = $proc.WaitForExit(8000) }
+    $statusUri = "http://127.0.0.1:$wp/api/control/status"
+    $deadline = [DateTime]::UtcNow.AddSeconds($WaitSeconds)
+    do {
+      try {
+        $sReq = [System.Net.HttpWebRequest]::Create($statusUri)
+        $sReq.Method = 'GET'
+        $sReq.Timeout = 3000
+        $sReq.Proxy = $null
+        foreach ($k in $headers.Keys) { $sReq.Headers[$k] = $headers[$k] }
+        $sResp = $sReq.GetResponse()
+        try {
+          $sr = New-Object System.IO.StreamReader($sResp.GetResponseStream(), [System.Text.Encoding]::UTF8)
+          $sBody = $sr.ReadToEnd()
+          $sr.Dispose()
+          if (-not [string]::IsNullOrWhiteSpace($sBody)) {
+            $sJson = $sBody | ConvertFrom-Json
+            if ($null -ne $sJson.lastShutdown -and $sJson.lastShutdown.completed -eq $true -and $sJson.lastShutdown.ok -eq $false) {
+              $statusFailure = if ($vi -and $sJson.lastShutdown.summaryVi) { [string]$sJson.lastShutdown.summaryVi } elseif ($sJson.lastShutdown.summaryEn) { [string]$sJson.lastShutdown.summaryEn } else { 'Shutdown reported a failure.' }
+              break
+            }
+          }
+        } finally {
+          $sResp.Dispose()
+        }
+      } catch { }
+
+      $procExited = ($null -eq $proc -or $proc.HasExited)
+      $pgRunning = (Test-Path (Join-Path $resolvedRoot 'save\database\postmaster.pid')) -or (Test-Path (Join-Path $resolvedRoot 'save\db\postmaster.pid'))
+      $realmAlive = Test-AnyHnmoRealmAlive $resolvedRoot
+      if ($procExited -and -not $pgRunning -and -not $realmAlive) {
+        $cleanStop = $true
+        break
+      }
+      if ([DateTime]::UtcNow -lt $deadline) {
+        Start-Sleep -Milliseconds $pollMs
+      }
+    } while ([DateTime]::UtcNow -lt $deadline)
+  }
+
+  $pidFiles = Get-HnmoRealmPidFiles $resolvedRoot
+  if ($cleanStop -and -not $statusFailure) {
+    foreach ($serverPidFile in $pidFiles) {
+      Remove-Item $serverPidFile -Force -ErrorAction SilentlyContinue
+    }
+    return [pscustomobject]@{ Ok = $true; HttpStatus = $statusCode; Aborted = $false; Forced = $false; Message = $null }
+  }
+
+  if ($statusFailure) {
+    Show-TrayWarning "HNMO shutdown failed: $statusFailure" "Tắt HNMO thất bại: $statusFailure"
+    return [pscustomobject]@{ Ok = $false; HttpStatus = $statusCode; Aborted = $true; Forced = $false; Message = $statusFailure }
+  }
+
+  $reasonEn = if ($timedOut) {
+    "Shutdown timed out after ${httpTimeoutMs}ms and HNMO was still running after ${WaitSeconds}s"
+  } elseif ($statusCode -ne 0 -and $statusCode -ne 200) {
+    if ($detail) { "Control API returned HTTP ${statusCode}: $detail" } else { "Control API returned HTTP ${statusCode}" }
+  } elseif ($connectError) {
+    "Control API was unreachable ($connectError)"
+  } else {
+    "HNMO did not finish exiting within ${WaitSeconds}s"
+  }
+  $reasonVi = if ($timedOut) {
+    "Yêu cầu tắt quá thời gian và HNMO vẫn đang chạy sau ${WaitSeconds} giây"
+  } elseif ($statusCode -ne 0 -and $statusCode -ne 200) {
+    "Cổng điều khiển trả về HTTP ${statusCode}"
+  } elseif ($connectError) {
+    "Không thể kết nối cổng điều khiển ($connectError)"
+  } else {
+    "HNMO chưa dừng hoàn tất sau ${WaitSeconds} giây"
+  }
+
+  $allowForce = [bool]$Force
+  if (-not $allowForce) {
+    if ($env:HNMO_TRAY_HEADLESS -ne '1') {
+      $forcePrompt = [System.Windows.Forms.MessageBox]::Show(
+        (T "$reasonEn. Force-close HNMO processes now? (Unsaved player progress may be lost.)" "$reasonVi. Buộc đóng các tiến trình HNMO ngay bây giờ? (Tiến trình chưa lưu có thể bị mất.)"),
+        'HNMO',
+        'YesNo',
+        'Warning'
+      )
+      $allowForce = ($forcePrompt -eq 'Yes')
+    } else {
+      Show-TrayWarning "$reasonEn. Automatic force-kill is disabled; pass -Force or confirm interactively if confirmed stalled." "$reasonVi. Không tự buộc tắt để bảo vệ dữ liệu; xác nhận thủ công nếu bị treo."
+    }
+    if (-not $allowForce) {
+      return [pscustomobject]@{ Ok = $false; HttpStatus = $statusCode; Aborted = $true; Forced = $false; Message = $(if ($vi) { $reasonVi } else { $reasonEn }) }
+    }
   }
 
   if ($null -ne $proc -and -not $proc.HasExited) {
@@ -119,26 +280,10 @@ function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp) {
 
   $errors = New-Object System.Collections.Generic.List[string]
   if ($timedOut) {
-    $errors.Add('Shutdown request timed out after 30s; fallback cleanup ran.')
+    $errors.Add('Shutdown request timed out; explicit force cleanup ran.')
   }
 
-  # Clean up any child game server (Season 6.3, Season 9, Arena, Classic) or PostgreSQL instance left behind if killed mid-startup.
-  $pidFiles = New-Object System.Collections.Generic.List[string]
-  foreach ($pidRel in @('save\server.pid', 'save\server-s6.pid', 'save\server-s9.pid', 'save\server-arena.pid', 'save\server-classic.pid')) {
-    $candidate = Join-Path $root $pidRel
-    if ((Test-Path $candidate) -and -not $pidFiles.Contains($candidate)) {
-      $pidFiles.Add($candidate)
-    }
-  }
-  $saveRoot = Join-Path $root 'save'
-  if (Test-Path $saveRoot) {
-    foreach ($f in (Get-ChildItem -LiteralPath $saveRoot -Filter 'server-*.pid' -File -ErrorAction SilentlyContinue)) {
-      if (-not $pidFiles.Contains($f.FullName)) {
-        $pidFiles.Add($f.FullName)
-      }
-    }
-  }
-
+  # Clean up any child game server (Season 6.3, Season 9, Arena, Classic) or PostgreSQL instance left behind if explicitly force-stopped.
   foreach ($serverPidFile in $pidFiles) {
     if (Test-Path $serverPidFile) {
       try {
@@ -146,11 +291,18 @@ function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp) {
         $stillAlive = $false
         if ($parts.Length -ge 1 -and ($parts[0] -as [int])) {
           $targetPid = [int]$parts[0]
-          Stop-Process -Id $targetPid -Force -ErrorAction SilentlyContinue
           $aliveProc = Get-Process -Id $targetPid -ErrorAction SilentlyContinue
           if ($null -ne $aliveProc) {
-            $stillAlive = $true
-            $errors.Add("Process $targetPid ($serverPidFile) stayed running.")
+            if (Test-HnmoOwnedProcess $targetPid $resolvedRoot) {
+              Stop-Process -Id $targetPid -Force -ErrorAction SilentlyContinue
+              $aliveProc = Get-Process -Id $targetPid -ErrorAction SilentlyContinue
+              if ($null -ne $aliveProc) {
+                $stillAlive = $true
+                $errors.Add("Process $targetPid ($serverPidFile) stayed running.")
+              }
+            } else {
+              $stillAlive = $false
+            }
           }
         }
         if (-not $stillAlive) {
@@ -163,15 +315,15 @@ function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp) {
   }
 
   $pgCtl = @('postgres\win-x64\bin\pg_ctl.exe', 'postgres\bin\pg_ctl.exe') |
-    ForEach-Object { Join-Path $root $_ } |
+    ForEach-Object { Join-Path $resolvedRoot $_ } |
     Where-Object { Test-Path $_ } |
     Select-Object -First 1
   if ($pgCtl) {
     foreach ($dbRel in @('save\database', 'save\db')) {
-      $dbDir = Join-Path $root $dbRel
+      $dbDir = Join-Path $resolvedRoot $dbRel
       if (Test-Path (Join-Path $dbDir 'postmaster.pid')) {
         try {
-          $pgOut = (& $pgCtl stop -D $dbDir -m fast -w -t 8 2>&1) -join "`n"
+          $pgOut = (& $pgCtl stop -D $dbDir -m fast -w -t 30 2>&1) -join "`n"
           $pgRc = $LASTEXITCODE
           if ($pgRc -ne 0 -or (Test-Path (Join-Path $dbDir 'postmaster.pid'))) {
             $errors.Add("pg_ctl stop failed (exit $pgRc) for $dbRel`: $pgOut")
@@ -186,10 +338,10 @@ function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp) {
   if ($errors.Count -gt 0) {
     $combined = $errors -join ' '
     Show-TrayWarning "HNMO did not stop cleanly: $combined" "HNMO tắt chưa hoàn tất: $combined"
-    return [pscustomobject]@{ Ok = $false; HttpStatus = $statusCode; Aborted = $false; Message = $combined }
+    return [pscustomobject]@{ Ok = $false; HttpStatus = $statusCode; Aborted = $false; Forced = $true; Message = $combined }
   }
 
-  return [pscustomobject]@{ Ok = $true; HttpStatus = $statusCode; Aborted = $false; Message = $null }
+  return [pscustomobject]@{ Ok = $true; HttpStatus = $statusCode; Aborted = $false; Forced = $true; Message = $null }
 }
 
 if ($SkipUiLoop) {

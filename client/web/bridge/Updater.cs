@@ -2821,6 +2821,27 @@ internal static class UpdateApplier
     }
 
     /// <summary>
+    /// Whether a forward update installer is actively holding the runner lock (excluding post-rollback save restore
+    /// of the pending backup zip, which must still be allowed to complete recovery).
+    /// </summary>
+    internal static bool IsForwardUpdateActive(string root, string? restoringBackupZip = null)
+    {
+        if (!IsRunnerInUse(root))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(restoringBackupZip)
+            && IsSaveRestorePending(root) is { } pendingBackup
+            && string.Equals(Path.GetFileName(restoringBackupZip), pendingBackup, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Takes the start lock (save/updates/.start.lock) for the life of the returned stream, waiting up to
     /// <paramref name="wait"/> for another start to let go of it: two starts never both start the way back (S3).
     /// </summary>

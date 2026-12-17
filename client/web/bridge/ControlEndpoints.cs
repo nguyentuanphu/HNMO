@@ -992,6 +992,10 @@ internal static class ControlEndpoints
             app.Services.GetRequiredService<IHttpClientFactory>(),
             logger,
             isRestoreBlocked: () => (launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress);
+        if (launcher is not null)
+        {
+            launcher.IsUpdateInProgress = () => updater.IsBusy;
+        }
 
         // The host update flow (owner, 12 Dec 2026; HostUpdateService.cs): a weekly look at the latest file, the banners and
         // the popup, and the install by itself at the host's quiet time through this updater.
@@ -1280,6 +1284,17 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
+            var hnmoRoot = Path.GetFullPath(Path.Combine(contentRoot, ".."));
+            if (updater.IsBusy || (launcher?.IsRestoreBlockedByUpdate(req.FileName, saveDir) ?? UpdateApplier.IsForwardUpdateActive(hnmoRoot, req.FileName)))
+            {
+                return Results.Conflict(new
+                {
+                    ok = false,
+                    messageKey = "restoreBlockedByUpdate",
+                    message = "Cannot restore a backup while an update is in progress. Wait for the update to finish and try again. / Không thể khôi phục bản sao lưu trong khi đang cập nhật.",
+                });
+            }
+
             InstallIdChoice choice;
             switch (req.InstallId)
             {
@@ -1358,6 +1373,17 @@ internal static class ControlEndpoints
             if (!HasHostToken(ctx))
             {
                 return Forbidden();
+            }
+
+            var hnmoRoot = Path.GetFullPath(Path.Combine(contentRoot, ".."));
+            if (updater.IsBusy || (launcher?.IsRestoreBlockedByUpdate(null, saveDir) ?? UpdateApplier.IsForwardUpdateActive(hnmoRoot)))
+            {
+                return Results.Conflict(new
+                {
+                    ok = false,
+                    messageKey = "restoreBlockedByUpdate",
+                    message = "Cannot roll back a restore snapshot while an update is in progress. / Không thể hoàn tác bản chụp trong khi đang cập nhật.",
+                });
             }
 
             try

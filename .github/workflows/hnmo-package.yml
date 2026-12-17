@@ -363,6 +363,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Run HNMO launcher tests
+        run: dotnet test client/web/launcher-tests/HNMO.Launcher.Tests.csproj -c Release -p:ci=true --verbosity minimal
       - name: Setup vcpkg
         uses: lukka/run-vcpkg@v11
       - name: Build Main.exe (player build)

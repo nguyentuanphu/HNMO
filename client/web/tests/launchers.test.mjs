@@ -147,6 +147,11 @@ function runStopHnmoScenario({
   curlMode,
   httpStatus = '200',
   httpBody = '{"ok":true}',
+  statusHttp = '200',
+  statusBody = '{"gameServer":{"running":false},"database":{"running":false}}',
+  statusCurlExit = 0,
+  extraArgs = [],
+  waitSeconds = '1',
   pgCtlExitCode = 0,
   pgCtlDeletesPostmaster = true,
   dbSubdir = 'database',
@@ -194,6 +199,7 @@ function runStopHnmoScenario({
     const curlScript = `#!/usr/bin/env bash
 out=""
 has_fail_flag=0
+url=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -o) out="$2"; shift 2 ;;
@@ -205,19 +211,32 @@ while [ $# -gt 0 ]; do
         shift
       fi
       ;;
-    *) shift ;;
+    *) url="$1"; shift ;;
   esac
 done
-printf 'curl mode=%s fail_flag=%s\\n' '${curlMode}' "$has_fail_flag" >> "${logFile.replace(/\\/g, '/')}"
+case "$url" in
+  */api/control/status*)
+    printf 'curl GET /api/control/status\\n' >> "${logFile.replace(/\\/g, '/')}"
+    if [ ${statusCurlExit} -ne 0 ]; then
+      [ -n "$out" ] && : > "$out"
+      printf '000'
+      exit ${statusCurlExit}
+    fi
+    [ -n "$out" ] && printf '%s' '${statusBody.replace(/'/g, "'\\''")}' > "$out"
+    printf '${statusHttp}'
+    exit 0
+    ;;
+esac
+printf 'curl POST /api/control/shutdown mode=%s fail_flag=%s\\n' '${curlMode}' "$has_fail_flag" >> "${logFile.replace(/\\/g, '/')}"
 case "${curlMode}" in
   409)
     [ -n "$out" ] && printf '%s' '${httpBody.replace(/'/g, "'\\''")}' > "$out"
     printf '409'
     exit 0
     ;;
-  403)
+  401|403|500)
     [ -n "$out" ] && printf '%s' '${httpBody.replace(/'/g, "'\\''")}' > "$out"
-    printf '403'
+    printf '${curlMode}'
     exit 0
     ;;
   timeout)
@@ -333,17 +352,18 @@ kill() {
       ...process.env,
       PATH: `${fakeBin}${path.delimiter}${process.env.PATH ?? process.env.Path ?? ''}`,
       BASH_ENV: bashEnvPath,
+      HNMO_STOP_WAIT_SECONDS: String(waitSeconds),
       HNMO_STOP_WAIT_ATTEMPTS: '3',
       HNMO_STOP_TERM_ATTEMPTS: '2',
       HNMO_STOP_POLL_INTERVAL: '0.01',
     };
     delete childEnv.Path;
 
-    const res = spawnSync(bash, [scriptDest], {
+    const res = spawnSync(bash, [scriptDest, ...extraArgs], {
       cwd: root,
       encoding: 'utf8',
       env: childEnv,
-      timeout: 15000,
+      timeout: 30000,
     });
 
     const pidState = {};
@@ -363,14 +383,24 @@ kill() {
       pidState,
     };
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 }
 
-test('stop-hnmo.sh surfaces HTTP 409 failure, skips force kill, preserves PID files, exits non-zero', () => {
+test('stop-hnmo.sh uses LF line endings and documents default wait-seconds + --force', () => {
+  const raw = fs.readFileSync(path.join(HNMO_DIR, 'stop-hnmo.sh'), 'utf8');
+  assert.equal(raw.includes('\r\n'), false, 'stop-hnmo.sh must keep LF line endings');
+  assert.match(raw, /--wait-seconds/);
+  assert.match(raw, /--force/);
+  assert.match(raw, /-t\s+"?\$pg_timeout"?/);
+  assert.match(raw, /HNMO_STOP_PG_TIMEOUT:-30\}/);
+});
+
+test('stop-hnmo.sh surfaces HTTP 409 failure, skips force kill and pg_ctl, preserves PID files, exits non-zero', () => {
   const result = runStopHnmoScenario({
     curlMode: '409',
     httpBody: '{"ok":false,"summaryEn":"Season 6.3 failed to save players."}',
+    createDatabasePid: true,
   });
   if (!result) return;
 
@@ -380,10 +410,34 @@ test('stop-hnmo.sh surfaces HTTP 409 failure, skips force kill, preserves PID fi
   assert.match(result.output, /Season 6\.3 failed to save players/);
   assert.equal(result.hnmoPidExists, true, 'save/hnmo.pid must be preserved on HTTP 409 shutdown failure');
   assert.equal(result.serverPidExists, true, 'save/server.pid must be preserved on HTTP 409 shutdown failure');
+  assert.equal(result.postmasterPidExists, true, 'postmaster.pid must be preserved on HTTP 409 shutdown failure');
   assert.doesNotMatch(result.calls, /kill -(TERM|KILL)/, 'HTTP 409 must not fall through to TERM/KILL');
+  assert.doesNotMatch(result.calls, /pg_ctl/, 'HTTP 409 must not run pg_ctl');
 });
 
-test('stop-hnmo.sh treats curl timeout (28) as still stopping, preserves PID files and exits non-zero when stalled', () => {
+test('stop-hnmo.sh on HTTP 401/403/500 or connection refused NEVER auto-kills or runs pg_ctl, preserves PIDs, exits non-zero', () => {
+  for (const mode of ['401', '403', '500', 'down']) {
+    const result = runStopHnmoScenario({
+      curlMode: mode,
+      httpBody: mode === 'down' ? '' : `{"ok":false,"summaryEn":"Denied or failed (${mode})."}`,
+      createDatabasePid: true,
+      realmPidFiles: ['server.pid', 'server-classic.pid'],
+    });
+    if (!result) return;
+
+    assert.notEqual(result.status, 0, `[mode=${mode}] Expected non-zero exit without --force. Output:\n${result.output}`);
+    assert.doesNotMatch(result.output, /HNMO has stopped/i, `[mode=${mode}] Must never print stopped banner`);
+    assert.doesNotMatch(result.calls, /kill -(TERM|KILL)/, `[mode=${mode}] Must NEVER auto-send TERM or KILL without --force. Calls:\n${result.calls}`);
+    assert.doesNotMatch(result.calls, /pg_ctl/, `[mode=${mode}] Must NEVER auto-run pg_ctl without --force. Calls:\n${result.calls}`);
+    assert.equal(result.hnmoPidExists, true, `[mode=${mode}] save/hnmo.pid must be preserved`);
+    assert.equal(result.serverPidExists, true, `[mode=${mode}] save/server.pid must be preserved`);
+    assert.equal(result.pidState['server-classic.pid'], true, `[mode=${mode}] server-classic.pid must be preserved`);
+    assert.equal(result.postmasterPidExists, true, `[mode=${mode}] postmaster.pid must be preserved`);
+    assert.match(result.output, /--force/, `[mode=${mode}] Output should warn and mention --force`);
+  }
+});
+
+test('stop-hnmo.sh on curl timeout (28) polls /api/control/status & PIDs and NEVER auto-kills when stalled', () => {
   const result = runStopHnmoScenario({
     curlMode: 'timeout',
     keepProcessAliveAfterKill: true,
@@ -395,13 +449,17 @@ test('stop-hnmo.sh treats curl timeout (28) as still stopping, preserves PID fil
   assert.notEqual(result.status, 0, `Expected non-zero exit when timeout shutdown remains stalled. Output:\n${result.output}`);
   assert.doesNotMatch(result.output, /HNMO has stopped/i);
   assert.match(result.output, /still stopping|timed out/i);
+  assert.match(result.output, /--force/);
+  assert.match(result.calls, /curl GET \/api\/control\/status/, `Expected polling /api/control/status during wait. Calls:\n${result.calls}`);
+  assert.ok((result.calls.match(/kill -0 /g) ?? []).length >= 2, `Expected PID liveness polling during wait. Calls:\n${result.calls}`);
+  assert.doesNotMatch(result.calls, /kill -(TERM|KILL)/, `Timeout must NEVER auto-send TERM/KILL without --force. Calls:\n${result.calls}`);
+  assert.doesNotMatch(result.calls, /pg_ctl/, `Timeout must NEVER auto-run pg_ctl without --force. Calls:\n${result.calls}`);
   assert.equal(result.hnmoPidExists, true, 'save/hnmo.pid must stay preserved while process remains alive');
   assert.equal(result.serverPidExists, true, 'save/server.pid must stay preserved while process remains alive');
-  const pollsBeforeTerm = result.calls.split('kill -TERM')[0];
-  assert.ok((pollsBeforeTerm.match(/kill -0 /g) ?? []).length >= 2, `Expected wait/re-check before fallback TERM. Calls:\n${result.calls}`);
+  assert.equal(result.postmasterPidExists, true, 'postmaster.pid must stay preserved while stalled');
 });
 
-test('stop-hnmo.sh treats curl timeout (28) that finishes during wait as clean stop without KILL', () => {
+test('stop-hnmo.sh treats curl timeout (28) that finishes during wait as clean stop without KILL or pg_ctl', () => {
   const result = runStopHnmoScenario({
     curlMode: 'timeout',
     exitAliveAfterPolls: 2,
@@ -410,14 +468,16 @@ test('stop-hnmo.sh treats curl timeout (28) that finishes during wait as clean s
 
   assert.equal(result.status, 0, `Expected clean exit when shutdown finishes during wait. Output:\n${result.output}`);
   assert.match(result.output, /HNMO has stopped/i);
+  assert.match(result.calls, /curl GET \/api\/control\/status/);
   assert.equal(result.hnmoPidExists, false);
   assert.equal(result.serverPidExists, false);
-  assert.doesNotMatch(result.calls, /kill -KILL/);
+  assert.doesNotMatch(result.calls, /kill -(TERM|KILL)/);
 });
 
-test('stop-hnmo.sh fails non-zero and preserves PID files when fallback pg_ctl stop fails (rc != 0)', () => {
+test('stop-hnmo.sh --force fails non-zero and preserves PID files when fallback pg_ctl -t 30 fails (rc != 0)', () => {
   const result = runStopHnmoScenario({
     curlMode: 'down',
+    extraArgs: ['--force'],
     createDatabasePid: true,
     pgCtlExitCode: 3,
     pgCtlDeletesPostmaster: false,
@@ -427,41 +487,50 @@ test('stop-hnmo.sh fails non-zero and preserves PID files when fallback pg_ctl s
   assert.notEqual(result.status, 0, `Expected non-zero exit when pg_ctl stop fails. Output:\n${result.output}`);
   assert.doesNotMatch(result.output, /HNMO has stopped/i);
   assert.match(result.output, /pg_ctl/i);
+  assert.match(result.calls, /pg_ctl stop -D save\/database -m fast -w -t 30/);
   assert.equal(result.hnmoPidExists, true, 'save/hnmo.pid must be preserved when pg_ctl stop fails');
   assert.equal(result.postmasterPidExists, true, 'postmaster.pid must remain preserved when pg_ctl stop fails');
 });
 
-test('stop-hnmo.sh uses save/database, stops all server-{season}.pid realms, surfaces 403 summaryEn, and skips reused unrelated PIDs', () => {
-  // Missing realms (server-s6, server-s9, server-arena, server-classic) + save/database + HTTP 403 summaryEn
+test('stop-hnmo.sh --force stops owned realms + save/database, and pid_belongs_to_hnmo rejects external postgres & empty cmdline', () => {
+  // Missing realms (server-s6, server-s9, server-arena, server-classic) + save/database + explicit --force after HTTP 403
   const realmsResult = runStopHnmoScenario({
     curlMode: '403',
+    extraArgs: ['--force'],
     httpBody: '{"ok":false,"summaryEn":"Invalid host token provided (HTTP 403)."}',
     dbSubdir: 'database',
     createDatabasePid: true,
     realmPidFiles: ['server.pid', 'server-s6.pid', 'server-s9.pid', 'server-arena.pid', 'server-classic.pid'],
   });
   if (realmsResult) {
-    assert.equal(realmsResult.status, 0, `Expected local fallback after HTTP 403 to stop owned realms & database. Output:\n${realmsResult.output}`);
-    assert.match(realmsResult.output, /403/);
-    assert.match(realmsResult.output, /Invalid host token provided/);
-    assert.match(realmsResult.calls, /pg_ctl stop -D save\/database/);
+    assert.equal(realmsResult.status, 0, `Expected --force cleanup to stop owned realms & database. Output:\n${realmsResult.output}`);
+    assert.match(realmsResult.calls, /pg_ctl stop -D save\/database -m fast -w -t 30/);
     for (const killedPid of ['41001', '41002', '41003', '41004', '41005', '41006']) {
-      assert.match(realmsResult.calls, new RegExp(`kill -TERM ${killedPid}`), `Expected realm/launcher PID ${killedPid} to be stopped`);
+      assert.match(realmsResult.calls, new RegExp(`kill -TERM ${killedPid}`), `Expected owned PID ${killedPid} to be stopped`);
     }
     assert.equal(realmsResult.postmasterPidExists, false);
   }
 
-  // PID reuse check: PID belonging to an unrelated process must NEVER be killed
+  // Ownership check: external unrelated nginx, external postgres outside install dir, and empty/unreadable cmdline must NEVER be matched or killed.
   const reusedResult = runStopHnmoScenario({
     curlMode: 'down',
-    realmPidFiles: ['server.pid', 'server-classic.pid'],
-    pidCommands: { 41003: '/usr/sbin/nginx -g daemon off;' },
+    extraArgs: ['--force'],
+    realmPidFiles: ['server.pid', 'server-s9.pid', 'server-arena.pid', 'server-classic.pid'],
+    pidCommands: {
+      41003: '/usr/sbin/nginx -g daemon off;',
+      41004: '/usr/bin/postgres -D /var/lib/other/pgdata',
+      41005: '',
+    },
   });
   if (reusedResult) {
     assert.equal(reusedResult.status, 0, reusedResult.output);
-    assert.doesNotMatch(reusedResult.calls, /kill -(TERM|KILL) 41003/, 'Unrelated reused PID must not receive TERM or KILL');
+    assert.doesNotMatch(reusedResult.calls, /kill -(TERM|KILL) 41003/, 'Unrelated nginx PID must not receive TERM or KILL');
+    assert.doesNotMatch(reusedResult.calls, /kill -(TERM|KILL) 41004/, 'External *postgres* outside HNMO install dir must NOT be matched or killed');
+    assert.doesNotMatch(reusedResult.calls, /kill -(TERM|KILL) 41005/, 'PID with empty/unreadable cmdline must NEVER be matched or killed');
     assert.match(reusedResult.calls, /kill -TERM 41002/, 'Owned HNMO server PID should still be stopped');
-    assert.equal(reusedResult.pidState['server-classic.pid'], false, 'Stale reused-PID file should be cleared');
+    assert.equal(reusedResult.pidState['server-s9.pid'], false, 'Stale unowned nginx PID file should be cleared');
+    assert.equal(reusedResult.pidState['server-arena.pid'], false, 'Stale external postgres PID file should be cleared without killing');
+    assert.equal(reusedResult.pidState['server-classic.pid'], false, 'Stale unreadable-cmdline PID file should be cleared without killing');
   }
 });
 
@@ -475,9 +544,10 @@ test('Windows stop scripts (smoke-windows-package.ps1 and hnmo-tray.ps1) enforce
   assert.doesNotMatch(trayPs1, /-TimeoutSec\s+6\b/, 'hnmo-tray.ps1 must wait long enough for graceful shutdown instead of 6s timeout');
   assert.match(trayPs1, /server-classic\.pid/, 'hnmo-tray.ps1 must include Classic realm PID');
   assert.match(trayPs1, /LASTEXITCODE/, 'hnmo-tray.ps1 must check pg_ctl exit code instead of ignoring failures');
+  assert.match(trayPs1, /-t\s+30\b/, 'hnmo-tray.ps1 pg_ctl stop timeout must match bridge (-t 30)');
 });
 
-test('hnmo-tray.ps1 Stop-HnmoTree live tests: honors HTTP 409 without taskkill, stops server-classic.pid, surfaces pg_ctl failures', async () => {
+test('hnmo-tray.ps1 Stop-HnmoTree live tests: never auto-kills on 409/401/403/500/refused/timeout; verifies ownership under -Force', async () => {
   if (process.platform !== 'win32') return;
   const csc = 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe';
   if (!fs.existsSync(csc)) return;
@@ -487,14 +557,51 @@ test('hnmo-tray.ps1 Stop-HnmoTree live tests: honors HTTP 409 without taskkill, 
   assert.match(traySource, /SkipUiLoop/, 'hnmo-tray.ps1 must support -SkipUiLoop for headless Stop-HnmoTree verification');
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-tray-test-'));
+  let serverMode = '409';
+  let statusPolls = 0;
   const server = http.createServer((req, res) => {
-    const body = Buffer.from('{"ok":false,"summaryEn":"Season 6.3 failed to save."}');
-    res.writeHead(409, { 'Content-Type': 'application/json', 'Content-Length': body.length });
+    if (req.url && req.url.startsWith('/api/control/status')) {
+      statusPolls += 1;
+      const body = Buffer.from('{"gameServer":{"running":false},"database":{"running":false}}');
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': body.length });
+      res.end(body);
+      return;
+    }
+
+    if (serverMode === 'timeout-stalled') {
+      setTimeout(() => {
+        if (!res.writableEnded) {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end('{"ok":true}');
+        }
+      }, 1500);
+      return;
+    }
+
+    const code = Number(serverMode);
+    const body = Buffer.from(`{"ok":false,"summaryEn":"Simulated status ${code}."}`);
+    res.writeHead(code, { 'Content-Type': 'application/json', 'Content-Length': body.length });
     res.end(body);
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
-  const port409 = typeof address === 'object' && address ? address.port : 0;
+  const testPort = typeof address === 'object' && address ? address.port : 0;
+
+  // Also test control endpoint port switching between 409 / 401 / 403 / 500 / timeout via control server
+  const modeServer = http.createServer((req, res) => {
+    const reqUrl = req.url ?? '/';
+    if (reqUrl.startsWith('/set-mode/')) {
+      serverMode = reqUrl.slice('/set-mode/'.length);
+      statusPolls = 0;
+      res.writeHead(200);
+      res.end(serverMode);
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ statusPolls }));
+  });
+  await new Promise((resolve) => modeServer.listen(0, '127.0.0.1', resolve));
+  const modePort = modeServer.address().port;
 
   try {
     const pgBin = path.join(tmpDir, 'postgres', 'bin');
@@ -511,56 +618,87 @@ test('hnmo-tray.ps1 Stop-HnmoTree live tests: honors HTTP 409 without taskkill, 
     const scriptFile = path.join(tmpDir, 'run-tray-test.ps1');
     const psScript = `$ErrorActionPreference = 'Stop'
 $env:HNMO_TRAY_HEADLESS = '1'
+$env:HNMO_TRAY_HTTP_TIMEOUT_MS = '200'
+$env:HNMO_TRAY_WAIT_SECONDS = '1'
+$env:HNMO_TRAY_POLL_INTERVAL_MS = '50'
 $rootDir = '${tmpDir.replace(/'/g, "''")}'
 $trayScript = '${trayPath.replace(/'/g, "''")}'
 . $trayScript -SkipUiLoop
 $script:root = $rootDir
 
-# Scenario A: HTTP 409 aborts honestly without taskkill or killing server-classic.pid
 $saveDir = Join-Path $rootDir 'save'
 New-Item -ItemType Directory -Force -Path (Join-Path $saveDir 'database') | Out-Null
-[System.IO.File]::WriteAllText((Join-Path $saveDir 'host-setup.token'), 'tok-409')
+[System.IO.File]::WriteAllText((Join-Path $saveDir 'host-setup.token'), 'tok-test')
 
-$launcherProc = Start-Process powershell.exe -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 20' -WindowStyle Hidden -PassThru
-$classicProc = Start-Process powershell.exe -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 20' -WindowStyle Hidden -PassThru
+function Set-Mode([string]$m) {
+  $wc = New-Object System.Net.WebClient
+  try { $null = $wc.DownloadString("http://127.0.0.1:${modePort}/set-mode/$m") } finally { $wc.Dispose() }
+}
+function Get-Polls {
+  $wc = New-Object System.Net.WebClient
+  try { return ($wc.DownloadString("http://127.0.0.1:${modePort}/polls") | ConvertFrom-Json).statusPolls } finally { $wc.Dispose() }
+}
+
+# Scenarios A + B: 409, 401, 403, 500, timeout-stalled, and connection-refused must NEVER auto-taskkill or kill owned PIDs without -Force
+$launcherProc = Start-Process powershell.exe -ArgumentList '-NoProfile','-Command',"Start-Sleep -Seconds 30 # $rootDir" -WindowStyle Hidden -PassThru
+$classicProc = Start-Process powershell.exe -ArgumentList '-NoProfile','-Command',"Start-Sleep -Seconds 30 # $rootDir" -WindowStyle Hidden -PassThru
 [System.IO.File]::WriteAllText((Join-Path $saveDir 'server-classic.pid'), "$($classicProc.Id) 1")
+[System.IO.File]::WriteAllText((Join-Path $saveDir 'database\\postmaster.pid'), '999999')
 try {
-  $res409 = Stop-HnmoTree $launcherProc ${port409}
+  foreach ($m in @('409', '401', '403', '500', 'timeout-stalled')) {
+    Set-Mode $m
+    $res = Stop-HnmoTree $launcherProc ${testPort}
+    $launcherProc.Refresh(); $classicProc.Refresh()
+    if ($launcherProc.HasExited) { throw "Mode '$m' MUST NOT taskkill launcher automatically" }
+    if ($classicProc.HasExited) { throw "Mode '$m' MUST NOT force-kill server-classic.pid automatically" }
+    if ($res.Ok -ne $false) { throw "Mode '$m' expected Ok=false; got $($res | ConvertTo-Json -Compress)" }
+    if (-not (Test-Path (Join-Path $saveDir 'server-classic.pid'))) { throw "Mode '$m' must preserve server-classic.pid" }
+    if (-not (Test-Path (Join-Path $saveDir 'database\\postmaster.pid'))) { throw "Mode '$m' must preserve postmaster.pid" }
+    if ($m -eq 'timeout-stalled' -and (Get-Polls) -lt 1) { throw 'Timed-out Stop-HnmoTree must poll /api/control/status before aborting' }
+  }
+
+  $tcpDead = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+  $tcpDead.Start(); $deadPort = $tcpDead.LocalEndpoint.Port; $tcpDead.Stop()
+  $resDown = Stop-HnmoTree $launcherProc $deadPort
   $launcherProc.Refresh(); $classicProc.Refresh()
-  if ($launcherProc.HasExited) { throw 'HTTP 409 must NOT taskkill launcher mid-save' }
-  if ($classicProc.HasExited) { throw 'HTTP 409 must NOT force-stop server-classic.pid mid-save' }
-  if ($res409.Ok -ne $false -or $res409.HttpStatus -ne 409) { throw "Expected Ok=false, HttpStatus=409; got $($res409 | ConvertTo-Json -Compress)" }
-  if ($res409.Message -notmatch 'Season 6\\.3 failed to save') { throw "Expected 409 message in result; got $($res409.Message)" }
+  if ($launcherProc.HasExited) { throw 'Refused connection without -Force must NOT taskkill launcher' }
+  if ($classicProc.HasExited) { throw 'Refused connection without -Force must NOT force-stop server-classic.pid' }
+  if ($resDown.Ok -ne $false) { throw "Expected Ok=false on refused connection without -Force" }
 } finally {
   if (-not $launcherProc.HasExited) { Stop-Process -Id $launcherProc.Id -Force -ErrorAction SilentlyContinue }
   if (-not $classicProc.HasExited) { Stop-Process -Id $classicProc.Id -Force -ErrorAction SilentlyContinue }
 }
 
-# Scenario B: fallback stops server-classic.pid and propagates pg_ctl exit code 3 (does not swallow)
-$classic2 = Start-Process powershell.exe -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 20' -WindowStyle Hidden -PassThru
-$launcher2 = Start-Process powershell.exe -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 20' -WindowStyle Hidden -PassThru
+# Scenario E: explicit -Force checks ownership before killing PIDs and propagates pg_ctl exit code 3 (-t 30)
+$classic2 = Start-Process powershell.exe -ArgumentList '-NoProfile','-Command',"Start-Sleep -Seconds 30 # $rootDir" -WindowStyle Hidden -PassThru
+$externalUnowned = Start-Process powershell.exe -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 30 # unrelated-external-process' -WindowStyle Hidden -PassThru
+$launcher2 = Start-Process powershell.exe -ArgumentList '-NoProfile','-Command',"Start-Sleep -Seconds 30 # $rootDir" -WindowStyle Hidden -PassThru
 [System.IO.File]::WriteAllText((Join-Path $saveDir 'server-classic.pid'), "$($classic2.Id) 1")
-[System.IO.File]::WriteAllText((Join-Path $saveDir 'database\\postmaster.pid'), "999999")
+[System.IO.File]::WriteAllText((Join-Path $saveDir 'server-s9.pid'), "$($externalUnowned.Id) 1")
+[System.IO.File]::WriteAllText((Join-Path $saveDir 'database\\postmaster.pid'), '999999')
 try {
   $tcpDead = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
   $tcpDead.Start(); $deadPort = $tcpDead.LocalEndpoint.Port; $tcpDead.Stop()
-  $resPg = Stop-HnmoTree $launcher2 $deadPort
-  $classic2.Refresh()
-  if (-not $classic2.HasExited) { throw 'Fallback Stop-HnmoTree must stop server-classic.pid process' }
+  $resPg = Stop-HnmoTree $launcher2 $deadPort -Force
+  $classic2.Refresh(); $externalUnowned.Refresh()
+  if (-not $classic2.HasExited) { throw 'Explicit -Force Stop-HnmoTree must stop owned server-classic.pid process' }
+  if ($externalUnowned.HasExited) { throw 'Explicit -Force Stop-HnmoTree must NEVER kill unrelated process outside HNMO install path' }
   if (-not (Test-Path (Join-Path $saveDir 'database\\postmaster.pid'))) { throw 'postmaster.pid must be preserved when pg_ctl fails' }
   if ($resPg.Ok -ne $false -or ($resPg.Message -notmatch 'pg_ctl')) { throw "Expected Ok=false with pg_ctl error; got $($resPg | ConvertTo-Json -Compress)" }
 } finally {
   if (-not $launcher2.HasExited) { Stop-Process -Id $launcher2.Id -Force -ErrorAction SilentlyContinue }
   if (-not $classic2.HasExited) { Stop-Process -Id $classic2.Id -Force -ErrorAction SilentlyContinue }
+  if (-not $externalUnowned.HasExited) { Stop-Process -Id $externalUnowned.Id -Force -ErrorAction SilentlyContinue }
 }
 `;
     fs.writeFileSync(scriptFile, psScript, 'utf8');
     await execFileAsync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', scriptFile], {
       encoding: 'utf8',
-      timeout: 20000,
+      timeout: 25000,
     });
   } finally {
     server.close();
+    modeServer.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

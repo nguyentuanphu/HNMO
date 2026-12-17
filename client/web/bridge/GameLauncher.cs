@@ -1076,6 +1076,35 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
     }
 
+    internal Func<bool>? IsUpdateInProgress { get; set; }
+
+    internal bool IsRestoreBlockedByUpdate(string? restoreFileName = null, string? saveDirectory = null)
+    {
+        if (this.IsUpdateInProgress?.Invoke() == true)
+        {
+            return true;
+        }
+
+        var installRoot = Path.GetFullPath(Path.Combine(contentRoot, ".."));
+        if (UpdateApplier.IsForwardUpdateActive(installRoot, restoreFileName))
+        {
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(saveDirectory))
+        {
+            var saveParent = Path.GetDirectoryName(Path.GetFullPath(saveDirectory));
+            if (!string.IsNullOrWhiteSpace(saveParent)
+                && !string.Equals(saveParent, installRoot, StringComparison.OrdinalIgnoreCase)
+                && UpdateApplier.IsForwardUpdateActive(saveParent, restoreFileName))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     internal async Task<RestoreExecutionOutcome> ExecuteBackupRestoreAsync(
         string saveDirectory,
         string fileName,
@@ -1084,6 +1113,16 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         CancellationToken cancellationToken = default)
     {
         var fullSaveDir = Path.GetFullPath(saveDirectory);
+        if (this.IsRestoreBlockedByUpdate(fileName, fullSaveDir))
+        {
+            return new RestoreExecutionOutcome(
+                false,
+                false,
+                StatusCodes.Status409Conflict,
+                "restoreBlockedByUpdate",
+                "Cannot restore a backup while an update is in progress. Wait for the update to finish and try again. / Không thể khôi phục bản sao lưu trong khi đang cập nhật.");
+        }
+
         Interlocked.Increment(ref _globalRestoreInProgressCount);
         Interlocked.Increment(ref this._restoreInProgressCount);
         var lifecycleHeld = false;
@@ -1094,6 +1133,16 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             lifecycleHeld = true;
             await DatabaseRestoreLock.WaitAsync(cancellationToken).ConfigureAwait(false);
             restoreHeld = true;
+
+            if (this.IsRestoreBlockedByUpdate(fileName, fullSaveDir))
+            {
+                return new RestoreExecutionOutcome(
+                    false,
+                    false,
+                    StatusCodes.Status409Conflict,
+                    "restoreBlockedByUpdate",
+                    "Cannot restore a backup while an update is in progress. Wait for the update to finish and try again. / Không thể khôi phục bản sao lưu trong khi đang cập nhật.");
+            }
 
             var origin = ControlOperations.InspectBackupOrigin(fullSaveDir, fileName);
             if (origin.FromOtherFolder && choice == InstallIdChoice.NotGiven)
@@ -1166,6 +1215,16 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         CancellationToken cancellationToken = default)
     {
         var fullSaveDir = Path.GetFullPath(saveDirectory);
+        if (this.IsRestoreBlockedByUpdate(null, fullSaveDir))
+        {
+            return new RestoreExecutionOutcome(
+                false,
+                false,
+                StatusCodes.Status409Conflict,
+                "restoreBlockedByUpdate",
+                "Cannot roll back a restore snapshot while an update is in progress. / Không thể hoàn tác bản chụp trong khi đang cập nhật.");
+        }
+
         Interlocked.Increment(ref _globalRestoreInProgressCount);
         Interlocked.Increment(ref this._restoreInProgressCount);
         var lifecycleHeld = false;
@@ -1176,6 +1235,16 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             lifecycleHeld = true;
             await DatabaseRestoreLock.WaitAsync(cancellationToken).ConfigureAwait(false);
             restoreHeld = true;
+
+            if (this.IsRestoreBlockedByUpdate(null, fullSaveDir))
+            {
+                return new RestoreExecutionOutcome(
+                    false,
+                    false,
+                    StatusCodes.Status409Conflict,
+                    "restoreBlockedByUpdate",
+                    "Cannot roll back a restore snapshot while an update is in progress. / Không thể hoàn tác bản chụp trong khi đang cập nhật.");
+            }
 
             var runDir = ControlOperations.ResolveRestoreSnapshotDirectory(fullSaveDir, snapshotId);
             if (runDir is null)
