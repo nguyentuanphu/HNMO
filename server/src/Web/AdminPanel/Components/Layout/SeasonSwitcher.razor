@@ -15,7 +15,7 @@
         if (panel.Url is null)
         {
             <span class="hn-season-switch__option is-off" id="season-switch-@panel.Season" aria-disabled="true"
-                  title="@(panel.Season == HnmoSeasonInstance.Arena ? Resources.ArenaOff : Resources.SeasonNineOff)">@name</span>
+                  title="@OffTitle(panel.Season)">@name</span>
         }
         else if (panel.IsCurrent)
         {
@@ -40,7 +40,15 @@
     {
         HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButton,
         HnmoSeasonInstance.Arena => Resources.ArenaButton,
+        HnmoSeasonInstance.Classic => L("Classic 0.97d", "Cổ điển 0.97d"),
         _ => Resources.SeasonSixButton,
+    };
+
+    private static string OffTitle(string season) => season switch
+    {
+        HnmoSeasonInstance.Arena => Resources.ArenaOff,
+        HnmoSeasonInstance.Classic => L("Off. Switch Classic 0.97d on in Seasons settings, then restart HNMO.", "Đang tắt. Bật Classic 0.97d trong trang Các Season, rồi khởi động lại HNMO."),
+        _ => Resources.SeasonNineOff,
     };
 
     /// <inheritdoc />
@@ -60,6 +68,6 @@
         // Same addresses as the Dashboard's season buttons: website paths behind a domain, ports on the host computer.
         // The links carry target="_top" so that a season under the same website path loads its own panel instead of
         // being taken over by this panel's router.
-        this._panels = SeasonPanels.ForRequest(HnmoSeasonInstance.Current, settings, this.Navigation.BaseUri, this.Navigation.Uri);
+        this._panels = SeasonPanels.ForRequest(AdminPanelSeason.Of(this.Services), settings, this.Navigation.BaseUri, this.Navigation.Uri);
     }
 }

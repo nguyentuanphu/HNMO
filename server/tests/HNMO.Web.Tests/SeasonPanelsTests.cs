@@ -73,4 +73,22 @@ public class SeasonPanelsTests
 
         Assert.That(SeasonPanels.ForWebsite("s6", new HostSettings(), "https://site.vn/admin-x/")[2].Url, Is.Null, "the Arena is off");
     }
+
+    /// <summary>Classic 0.97d appears on port +3 and under classic/ whenever enabled or currently running.</summary>
+    [Test]
+    public void ClassicPanelAppearsWhenEnabledOrCurrent()
+    {
+        var enabled = SeasonPanels.For("s6", new HostSettings { AdminPort = 8095, ClassicEnabled = true }, "http", "localhost");
+        Assert.That(enabled, Has.Count.EqualTo(4));
+        Assert.That(enabled[3], Is.EqualTo(new SeasonPanel("classic", "http://localhost:8098/", false)));
+
+        var website = SeasonPanels.ForWebsite("classic", new HostSettings { ClassicEnabled = true }, "https://site.vn/admin-x/classic/");
+        Assert.That(website, Has.Count.EqualTo(4));
+        Assert.That(website[3], Is.EqualTo(new SeasonPanel("classic", "https://site.vn/admin-x/classic/", true)));
+
+        Assert.That(HnmoSeasonInstance.Parse("CLASSIC"), Is.EqualTo(HnmoSeasonInstance.Classic));
+        Assert.That(HnmoSeasonInstance.DatabaseNameFor("classic", "hnmo"), Is.EqualTo("hnmo_classic"));
+        Assert.That(HnmoSeasonInstance.SharedDatabaseName("hnmo_classic"), Is.EqualTo("hnmo"));
+        Assert.That(HnmoSeasonInstance.PortOffsetFor("classic"), Is.EqualTo(300));
+    }
 }

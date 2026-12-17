@@ -27,11 +27,17 @@ public static class HnmoSeasonInstance
     /// <summary>The key of the HNMO Arena program.</summary>
     public const string Arena = "arena";
 
+    /// <summary>The key of the HNMO Classic 0.97d program.</summary>
+    public const string Classic = "classic";
+
     /// <summary>How far Season 9's ports are from Season 6.3's: connect server 44406 becomes 44506, and so on.</summary>
     public const int SeasonNinePortOffset = 100;
 
     /// <summary>How far the Arena's ports are from Season 6.3's: connect server 44406 becomes 44606, and so on.</summary>
     public const int ArenaPortOffset = 200;
+
+    /// <summary>How far Classic 0.97d's ports are from Season 6.3's: connect server 44406 becomes 44706, and so on.</summary>
+    public const int ClassicPortOffset = 300;
 
     /// <summary>Gets the season of this program, read once from <see cref="EnvironmentVariableName"/>.</summary>
     public static string Current { get; } = Parse(Environment.GetEnvironmentVariable(EnvironmentVariableName));
@@ -42,29 +48,33 @@ public static class HnmoSeasonInstance
     /// <summary>Gets a value indicating whether this program is the HNMO Arena.</summary>
     public static bool IsArena => Current == Arena;
 
+    /// <summary>Gets a value indicating whether this program runs Classic 0.97d.</summary>
+    public static bool IsClassic => Current == Classic;
+
     /// <summary>
     /// Gets a value indicating whether this program runs next to Season 6.3's (Season 9 or the Arena): its own database,
     /// ports and save files, with the accounts and coins of Season 6.3's database.
     /// </summary>
     public static bool IsSecondary => Current != SeasonSix;
 
-    /// <summary>Reads a season key; anything but <c>s9</c> or <c>arena</c> is Season 6.3.</summary>
+    /// <summary>Reads a season key; anything other than <c>s9</c>, <c>arena</c>, or <c>classic</c> is Season 6.3.</summary>
     /// <param name="value">The value, for example of <see cref="EnvironmentVariableName"/>.</param>
-    /// <returns><see cref="SeasonNine"/>, <see cref="Arena"/> or <see cref="SeasonSix"/>.</returns>
+    /// <returns><see cref="SeasonNine"/>, <see cref="Arena"/>, <see cref="Classic"/>, or <see cref="SeasonSix"/>.</returns>
     public static string Parse(string? value) => value?.Trim().ToLowerInvariant() switch
     {
         SeasonNine => SeasonNine,
         Arena => Arena,
+        Classic => Classic,
         _ => SeasonSix,
     };
 
-    /// <summary>The database of a season: Season 6.3 keeps the configured name, Season 9 adds <c>_s9</c>, the Arena <c>_arena</c>.</summary>
+    /// <summary>The database of a season: Season 6.3 keeps the configured name, secondary seasons append <c>_{season}</c>.</summary>
     /// <param name="season">The season key.</param>
     /// <param name="databaseName">The configured database name (Season 6.3's).</param>
     /// <returns>The season's database name.</returns>
     public static string DatabaseNameFor(string season, string databaseName)
     {
-        if (season is not (SeasonNine or Arena) || string.IsNullOrWhiteSpace(databaseName))
+        if (season is not (SeasonNine or Arena or Classic) || string.IsNullOrWhiteSpace(databaseName))
         {
             return databaseName;
         }
@@ -72,12 +82,12 @@ public static class HnmoSeasonInstance
         return databaseName.EndsWith("_" + season, StringComparison.OrdinalIgnoreCase) ? databaseName : databaseName + "_" + season;
     }
 
-    /// <summary>The shared (Season 6.3) database of a season's database: <c>hnmo_s9</c> and <c>hnmo_arena</c> give <c>hnmo</c>.</summary>
+    /// <summary>The shared (Season 6.3) database of a season's database: <c>hnmo_s9</c>, <c>hnmo_arena</c>, and <c>hnmo_classic</c> give <c>hnmo</c>.</summary>
     /// <param name="databaseName">A season's database name.</param>
     /// <returns>The shared database name.</returns>
     public static string SharedDatabaseName(string databaseName)
     {
-        foreach (var season in new[] { SeasonNine, Arena })
+        foreach (var season in new[] { SeasonNine, Arena, Classic })
         {
             if (databaseName.EndsWith("_" + season, StringComparison.OrdinalIgnoreCase))
             {
@@ -90,24 +100,25 @@ public static class HnmoSeasonInstance
 
     /// <summary>How far a season's ports are from the configured (Season 6.3) ports.</summary>
     /// <param name="season">The season key.</param>
-    /// <returns>0 for Season 6.3, <see cref="SeasonNinePortOffset"/> for Season 9, <see cref="ArenaPortOffset"/> for the Arena.</returns>
+    /// <returns>0 for Season 6.3, <see cref="SeasonNinePortOffset"/> for Season 9, <see cref="ArenaPortOffset"/> for the Arena, <see cref="ClassicPortOffset"/> for Classic.</returns>
     public static int PortOffsetFor(string season) => season switch
     {
         SeasonNine => SeasonNinePortOffset,
         Arena => ArenaPortOffset,
+        Classic => ClassicPortOffset,
         _ => 0,
     };
 
     /// <summary>
-    /// Where a season keeps a save file: Season 6.3 at the given path, Season 9 in the <c>s9</c> folder next to it and the
-    /// Arena in the <c>arena</c> folder, so two programs never write the same file. Paths already in that folder stay.
+    /// Where a season keeps a save file: Season 6.3 at the given path, secondary seasons in a subfolder named by key,
+    /// so separate programs never write the same file. Paths already in that folder stay.
     /// </summary>
     /// <param name="season">The season key.</param>
     /// <param name="filePath">The file's path for Season 6.3.</param>
     /// <returns>The season's path.</returns>
     public static string SaveFileFor(string season, string filePath)
     {
-        if (season is not (SeasonNine or Arena) || string.IsNullOrWhiteSpace(filePath))
+        if (season is not (SeasonNine or Arena or Classic) || string.IsNullOrWhiteSpace(filePath))
         {
             return filePath;
         }

@@ -46,6 +46,7 @@ public sealed record AdminNavScopeBadge(string Kind, string TextEn, string TextV
     {
         HnmoSeasonInstance.SeasonNine => new("s9", "Season 9 only", "Chỉ Season 9"),
         HnmoSeasonInstance.Arena => new("arena", "Arena only", "Chỉ Đấu trường"),
+        HnmoSeasonInstance.Classic => new("classic", "Classic 0.97d only", "Chỉ Classic 0.97d"),
         _ => new("s6", "Season 6.3 only", "Chỉ Season 6.3"),
     };
 }
