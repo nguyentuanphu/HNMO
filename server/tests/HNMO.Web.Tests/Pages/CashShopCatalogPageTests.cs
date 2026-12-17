@@ -511,6 +511,30 @@ public class CashShopCatalogPageTests
     }
 
     /// <summary>
+    /// Saving from one selected package still blocks persisting a negative price entered on another package in the same catalog.
+    /// </summary>
+    [Test]
+    public void NegativePriceOnAnotherPackageBlocksSaveFromSelectedPackage()
+    {
+        var cut = this._context.Render<CashShopCatalog>();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#cashshop-card-grid .cashshop-card"), Has.Count.EqualTo(2)));
+
+        cut.Find("[data-package-seq='10'] .cashshop-edit-btn").Click();
+        cut.Find("#isBundle").Change(false);
+        cut.Find("#cashshop-products-list .cashshop-product-price").Change("-10");
+
+        cut.FindAll("button").First(b => b.TextContent.Contains(Resources.Back)).Click();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("[data-package-seq='20'] .cashshop-edit-btn"), Has.Count.EqualTo(1)));
+
+        cut.Find("[data-package-seq='20'] .cashshop-edit-btn").Click();
+        cut.Find("form").Submit();
+
+        Assert.That(cut.Find("#cashshop-save-error").TextContent, Does.Contain("10"));
+        this._toastService.Verify(t => t.ShowError(It.Is<string>(s => s.Contains("10"))), Times.Once);
+        this._persistenceContext.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    /// <summary>
     /// Product duration hours clamp negative, extreme, and overflowing inputs safely without throwing.
     /// </summary>
     [Test]
