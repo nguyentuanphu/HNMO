@@ -357,7 +357,18 @@
         if (!answer.ok) { last = { text: () => errorText(answer.status, answer.data), ok: false }; say(last.text(), false); return; }
         last = { text: () => resultText(answer.data), ok: answer.data.result === 'Ok' };
         say(last.text(), last.ok);
-        if (answer.data.result === 'Ok') $('giftCode').value = '';
+        if (answer.data.result === 'Ok') {
+          try {
+            const acct = String(answer.data.loginName || $('giftAccount').value || '').trim().toUpperCase();
+            if (acct) {
+              const key = `hnmo.giftcode.recent.${acct}`;
+              const prev = JSON.parse(localStorage.getItem(key) || '[]');
+              const row = { code: answer.data.code || $('giftCode').value.trim(), character: answer.data.character || $('giftCharacter').value, reward: answer.data.reward, redeemedAt: Date.now() };
+              localStorage.setItem(key, JSON.stringify([row, ...(Array.isArray(prev) ? prev : [])].slice(0, 20)));
+            }
+          } catch {}
+          $('giftCode').value = '';
+        }
       } catch { last = { text: () => t('server'), ok: false }; say(t('server'), false); }
     });
     // Whether the website may enter codes (and the plug-in is on).
