@@ -6,6 +6,7 @@ namespace HNMO.ClientLauncher.Core;
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 /// <summary>
@@ -18,6 +19,7 @@ public static class LauncherLocalization
         {
             ["WindowTitle"] = ("HNMO Launcher", "HNMO Launcher"),
             ["HeaderSubtitle"] = ("Desktop Player • macOS", "Desktop Player • macOS"),
+            ["PoweredByHnmoDevelopedBy"] = ("Powered by HNMO, developed by HenryN", "Vận hành bởi HNMO, phát triển bởi HenryN"),
             ["BtnOptions"] = ("Options", "Tùy chọn"),
             ["BtnSupport"] = ("Support", "Hỗ trợ"),
             ["HeroEyebrow"] = ("HOÀI NIỆM MU ONLINE", "HOÀI NIỆM MU ONLINE"),
@@ -94,6 +96,12 @@ public static class LauncherLocalization
         };
 
     /// <summary>
+    /// Gets the standardized EN/VI developer credit for the current UI culture.
+    /// </summary>
+    public static string PoweredByHnmoDevelopedBy =>
+        Get("PoweredByHnmoDevelopedBy", CultureInfo.CurrentUICulture);
+
+    /// <summary>
     /// Resolves a localization key in <paramref name="language"/>, with optional format arguments.
     /// </summary>
     /// <param name="key">Dictionary key.</param>
@@ -112,14 +120,41 @@ public static class LauncherLocalization
     }
 
     /// <summary>
+    /// Resolves a localization key using <paramref name="culture"/> (or <see cref="CultureInfo.CurrentUICulture"/> when <c>null</c>),
+    /// with optional format arguments.
+    /// </summary>
+    /// <param name="key">Dictionary key.</param>
+    /// <param name="culture">Target culture, or <c>null</c> for <see cref="CultureInfo.CurrentUICulture"/>.</param>
+    /// <param name="args">Optional <see cref="string.Format(string, object[])"/> arguments.</param>
+    /// <returns>Localized text string.</returns>
+    public static string Get(string key, CultureInfo? culture, params object[] args)
+    {
+        var effective = culture ?? CultureInfo.CurrentUICulture;
+        var language = effective.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+            ? LauncherLanguage.Vietnamese
+            : LauncherLanguage.English;
+        return Get(key, language, args);
+    }
+
+    /// <summary>
     /// Parses a persisted language tag (<c>en</c>/<c>vi</c>) to <see cref="LauncherLanguage"/>.
     /// </summary>
     /// <param name="tag">Language tag string.</param>
     /// <returns>Normalized language enum.</returns>
-    public static LauncherLanguage ParseLanguageTag(string? tag) =>
-        string.Equals(tag?.Trim(), "vi", StringComparison.OrdinalIgnoreCase)
+    public static LauncherLanguage ParseLanguageTag(string? tag)
+    {
+        var normalized = tag?.Trim();
+        if (string.IsNullOrEmpty(normalized))
+        {
+            return LauncherLanguage.English;
+        }
+
+        return string.Equals(normalized, "vi", StringComparison.OrdinalIgnoreCase) ||
+               normalized.StartsWith("vi-", StringComparison.OrdinalIgnoreCase) ||
+               normalized.StartsWith("vi_", StringComparison.OrdinalIgnoreCase)
             ? LauncherLanguage.Vietnamese
             : LauncherLanguage.English;
+    }
 
     /// <summary>
     /// Converts a <see cref="LauncherLanguage"/> to its canonical two-letter code (<c>en</c> or <c>vi</c>).

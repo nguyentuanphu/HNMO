@@ -74,8 +74,11 @@ public sealed class UriSchemeAndProfileTests
     [Test]
     public void IsPathInsideUpdateStaging_DetectsStagingPaths()
     {
+        var tempStaging = Path.Combine(_tempDir, ".hnmo-update-staging", "runner", "HNMO.exe");
+        var backslashStaging = tempStaging.Replace('/', '\\');
         Assert.That(UriSchemeRegistrar.IsPathInsideUpdateStaging("/Applications/HNMO.app/.hnmo-update-staging/job1/HNMO"), Is.True);
-        Assert.That(UriSchemeRegistrar.IsPathInsideUpdateStaging(@"C:\HNMO\.hnmo-update-staging\runner\HNMO.exe"), Is.True);
+        Assert.That(UriSchemeRegistrar.IsPathInsideUpdateStaging(backslashStaging), Is.True);
+        Assert.That(UriSchemeRegistrar.IsPathInsideUpdateStaging(@"\HNMO\.hnmo-update-staging\runner\HNMO.exe"), Is.True);
         Assert.That(UriSchemeRegistrar.IsPathInsideUpdateStaging("/Applications/HNMO.app/Contents/MacOS/HNMO"), Is.False);
     }
 
