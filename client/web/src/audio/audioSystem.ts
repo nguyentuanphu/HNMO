@@ -118,17 +118,23 @@ export function dataUrl(file: string, dataRoot = '/data'): string {
   return seasonDataUrl(`${dataRoot}/${parts.map((part) => encodeURIComponent(part)).join('/')}`);
 }
 
+/** Whether a resource URL is same-origin with the current document (relative paths are always same-origin). */
+function isSameOriginUrl(url: string): boolean {
+  const trimmed = url.trim();
+  const hasExplicitOrigin = trimmed.startsWith('//') || /^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(trimmed);
+  if (!hasExplicitOrigin) return true;
+  if (typeof window === 'undefined' || !window.location?.href || !window.location.origin) return false;
+  try {
+    return new URL(trimmed, window.location.href).origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
 /** A sound or music file's name with its extension changed to .opus (the packaged folder's form). */
 export function opusName(file: string): string {
   return file.replace(/\.(wav|mp3|ogg)$/i, '.opus');
 }
-
-/** A sound or music file's name with its extension changed to .m4a (the iOS WebKit AAC fallback form). */
-export function m4aName(file: string): string {
-  return file.replace(/\.(wav|mp3|ogg|opus)$/i, '.m4a');
-}
-
-type AudioPackFormat = 'opus' | 'm4a' | 'original';
 
 /** A file name as the desktop compares them: forward slashes, lower case. */
 function fileKey(file: string): string {
@@ -208,23 +214,17 @@ export class AudioSystem {
   private readonly focusHandler = (): void => {
     if (!this.hidden) this.resumeWhenVisible();
   };
-  /** Preferred audio pack format resolved from Data/Audio/Opus.json and codec capabilities. */
-  private readonly packFormat: Promise<AudioPackFormat>;
+  /** Whether the sound files are asked for as .opus (Opus probed once per AudioSystem instance). */
+  private readonly opus: Promise<boolean>;
 
   constructor(options: { dataRoot?: string } = {}) {
     this.dataRoot = options.dataRoot ?? '/data';
-    // The packaged folder keeps its sounds and music as Opus (and optional .m4a AAC for iOS WKWebView)
-    // when Data/Audio/Opus.json is present.
-    this.packFormat = typeof fetch === 'function'
-      ? fetch(`${this.dataRoot}/Audio/Opus.json`)
-        .then((response): AudioPackFormat => {
-          if (!response.ok) return 'original';
-          if (canPlayOpus()) return 'opus';
-          if (canPlayM4a()) return 'm4a';
-          return 'original';
-        })
-        .catch((): AudioPackFormat => 'original')
-      : Promise.resolve('original');
+    // The packaged folder keeps its sounds and music as Opus (Data/Audio/Opus.json says so); a
+    // browser that plays Opus asks for those once, others stay on original names without probing .m4a.
+    const browserSupportsOpus = canPlayOpus();
+    this.opus = browserSupportsOpus && typeof fetch === 'function'
+      ? fetch(`${this.dataRoot}/Audio/Opus.json`).then((response) => response.ok).catch(() => false)
+      : Promise.resolve(false);
     this.settings = readSettings();
     const Context = findAudioContext();
     let context: AudioContext | null = null;
@@ -352,19 +352,10 @@ export class AudioSystem {
     }
   }
 
-  private candidatesFor(file: string, format: AudioPackFormat): string[] {
-    const candidates: string[] = [];
-    const pushUnique = (name: string): void => {
-      if (!candidates.includes(name)) candidates.push(name);
-    };
-    if (format === 'opus') {
-      pushUnique(opusName(file));
-      if (canPlayM4a()) pushUnique(m4aName(file));
-    } else if (format === 'm4a') {
-      pushUnique(m4aName(file));
-    }
-    pushUnique(file);
-    return candidates;
+  private candidatesFor(file: string, useOpus: boolean): string[] {
+    if (!useOpus) return [file];
+    const opus = opusName(file);
+    return opus !== file ? [opus, file] : [file];
   }
 
   private attachMusicGain(element: HTMLAudioElement): void {
@@ -496,9 +487,9 @@ export class AudioSystem {
     const context = this.context;
     if (context === null) return Promise.resolve(null);
     if (!this.channelCounts.has(key)) this.channelCounts.set(key, channels);
-    const promise = this.packFormat
-      .then(async (format) => {
-        for (const candidate of this.candidatesFor(file, format)) {
+    const promise = this.opus
+      .then(async (useOpus) => {
+        for (const candidate of this.candidatesFor(file, useOpus)) {
           try {
             const response = await fetch(dataUrl(candidate, this.dataRoot));
             if (!response.ok) continue;
@@ -623,7 +614,10 @@ export class AudioSystem {
     if (!force && this.failedMusic.has(key)) return;
     if (typeof Audio === 'undefined') return;
     const element = new Audio();
-    element.crossOrigin = 'anonymous';
+    const sameOriginMusic = isSameOriginUrl(dataUrl(file, this.dataRoot));
+    // Only set crossOrigin = 'anonymous' and attach WebAudio MediaElementSource on same-origin URLs:
+    // cross-origin audio without CORS fails to load when crossOrigin is set and mutes to silence in WebAudio.
+    if (sameOriginMusic) element.crossOrigin = 'anonymous';
     element.loop = true;
     element.preload = 'auto';
     let candidates: string[] = [file];
@@ -641,11 +635,11 @@ export class AudioSystem {
     this.music = element;
     this.musicName = file;
     this.failedMusic.delete(key);
-    this.attachMusicGain(element);
+    if (sameOriginMusic) this.attachMusicGain(element);
     this.applyVolumes();
-    void this.packFormat.then((format) => {
+    void this.opus.then((useOpus) => {
       if (this.music !== element) return;
-      candidates = this.candidatesFor(file, format);
+      candidates = this.candidatesFor(file, useOpus);
       candidateIndex = 0;
       element.src = dataUrl(candidates[candidateIndex], this.dataRoot);
       // Before a user gesture the browser refuses; unlock() starts it then. Out of sight, setHidden(false) does.
@@ -716,13 +710,4 @@ export function audioSystem(): AudioSystem {
 export function canPlayOpus(): boolean {
   if (typeof Audio === 'undefined') return false;
   try { return new Audio().canPlayType('audio/ogg; codecs="opus"') !== ''; } catch { return false; }
-}
-
-/** Whether this browser plays AAC in MP4/.m4a containers (iOS Safari / WKWebView fallback). */
-export function canPlayM4a(): boolean {
-  if (typeof Audio === 'undefined') return false;
-  try {
-    const probe = new Audio();
-    return probe.canPlayType('audio/mp4; codecs="mp4a.40.2"') !== '' || probe.canPlayType('audio/mp4') !== '';
-  } catch { return false; }
 }

@@ -17,7 +17,7 @@ interface HnmoSwExports {
 const sw = self as unknown as ServiceWorkerGlobalScope & { __hnmoSw?: HnmoSwExports };
 
 const CACHE_PREFIX = 'hnmo-shell-';
-const CACHE_NAME = CACHE_PREFIX + 'v3';
+const CACHE_NAME = CACHE_PREFIX + 'v4';
 const SHELL_URLS: readonly string[] = [
   '/index.html',
   '/home.html',

@@ -160,13 +160,17 @@ test('relay, API and live routes, other origins and other methods are left to th
   assert.equal(w.fetches.length, 0);
 });
 
-test('activating deletes only HNMO shell caches of other versions', async () => {
+test('activating deletes only HNMO shell caches of other versions (including stale v3 /control & /adminpanel entries)', async () => {
   const w = makeWorker();
-  for (const name of ['hnmo-shell-v1', w.sw.CACHE_NAME, 'workbox-precache', 'other-app-cache', 'hnmo-data']) await w.caches.open(name);
+  assert.equal(w.sw.CACHE_NAME, 'hnmo-shell-v4');
+  for (const name of ['hnmo-shell-v1', 'hnmo-shell-v3', w.sw.CACHE_NAME, 'workbox-precache', 'other-app-cache', 'hnmo-data']) await w.caches.open(name);
+  const v3Cache = await w.caches.open('hnmo-shell-v3');
+  await v3Cache.put('/control', new w.FakeResponse('stale control'));
+  await v3Cache.put('/adminpanel', new w.FakeResponse('stale admin'));
   let done;
   w.listeners.activate({ waitUntil: (promise) => { done = promise; } });
   await done;
-  assert.deepEqual((await w.caches.keys()).sort(), ['hnmo-data', 'other-app-cache', w.sw.CACHE_NAME, 'workbox-precache'].sort());
+  assert.deepEqual((await w.caches.keys()).sort(), ['hnmo-data', 'other-app-cache', 'hnmo-shell-v4', 'workbox-precache'].sort());
   assert.equal(w.sw.isOwnShellCache('hnmo-shell-v9'), true);
   assert.equal(w.sw.isOwnShellCache('x-hnmo-shell-'), false);
 });
