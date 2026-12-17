@@ -658,6 +658,7 @@
       haBrandName: ["Server name", "Tên máy chủ"],
       haBrandAccent: ["Accent color (#RRGGBB)", "Màu nhấn (#RRGGBB)"],
       haBrandDesc: ["Short description (optional)", "Mô tả ngắn (tuỳ chọn)"],
+      haBrandSaveFailed: ["Brand settings could not be saved right now; you can update them on /brand.", "Chưa lưu được cài đặt thương hiệu lúc này; bạn có thể cập nhật ở trang /brand."],
       ctrlFooter: ["Powered by HNMO, developed by HenryN · HNMO Developments only develops the software; this server is run by its host.", "Vận hành bởi HNMO, phát triển bởi HenryN · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.", "Powered by HNMO, developed by HenryN · HNMO Developments only develops the software; this server is run by its host.", "Powered by HNMO, developed by HenryN · HNMO Developments only develops the software; this server is run by its host."],
       haHostContact: ["Contact (optional, Discord/Telegram/e-mail)", "Liên hệ (tuỳ chọn, Discord/Telegram/e-mail)", "Kontakt (optional, Discord/Telegram/E-Mail)", "联系方式（可选，Discord/Telegram/邮箱）"],
       haHeardFrom: ["How did you hear about HNMO? (optional)", "Bạn biết đến HNMO qua đâu? (tuỳ chọn)", "Wie haben Sie von HNMO erfahren? (optional)", "您是如何知道 HNMO 的？（可选）"],
@@ -1491,11 +1492,12 @@
         if (res && res.ok) {
           const adminUrl = (document.getElementById('hostAccountCard').dataset.adminUrl || 'http://127.0.0.1:8095').replace(/\/$/, '');
           const site = { created: 'haWebsiteCreated', kept: 'haWebsiteKept' }[data.websiteConnection] || 'haWebsiteManual';
-          showMsg(copy(site), site === 'haWebsiteManual');
+          const brandNotice = data.brandSaved === false ? ` (${copy('haBrandSaveFailed')})` : '';
+          showMsg(copy(site) + brandNotice, site === 'haWebsiteManual' || data.brandSaved === false);
           const targetUrl = data.signInToken
             ? `${adminUrl}/api/host-setup/auto-signin?token=${encodeURIComponent(data.signInToken)}`
             : `${adminUrl}/login?user=${encodeURIComponent(name)}`;
-          setTimeout(() => { location.href = targetUrl; }, site === 'haWebsiteManual' ? 15000 : 1200);
+          setTimeout(() => { location.href = targetUrl; }, (site === 'haWebsiteManual' || data.brandSaved === false) ? 15000 : 1200);
           return;
         }
         const keys = { InvalidName: 'haInvalidName', InvalidEmail: 'haInvalidEmail', WeakPassword: 'haShort', PasswordsDiffer: 'haDifferent',

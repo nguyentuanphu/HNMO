@@ -286,7 +286,7 @@ internal static class HostAccountEndpoints
                 {
                     // K1: an install from before K1 already has its host account. Note it once, so a later start with the
                     // admin panel down still shows the Control tools and not the first-run progress.
-                    await WriteHostAccountReadyAsync(hostAccountReadyPath, ctx.RequestAborted).ConfigureAwait(false);
+                    await TryWriteHostAccountReadyAsync(hostAccountReadyPath, app.Logger, ctx.RequestAborted).ConfigureAwait(false);
                     hostAccountReady = IsHostAccountReady();
                 }
 
@@ -315,7 +315,7 @@ internal static class HostAccountEndpoints
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
 
-            return await PassOnAsync(ctx, http, options, string.Empty, websiteKeyPath, hostAccountReadyPath, saveDir).ConfigureAwait(false);
+            return await PassOnAsync(ctx, http, options, string.Empty, websiteKeyPath, hostAccountReadyPath, saveDir, app.Logger).ConfigureAwait(false);
         });
 
         app.MapPost("/api/control/host-account/reset", async (HttpContext ctx) =>
@@ -326,11 +326,11 @@ internal static class HostAccountEndpoints
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
 
-            return await PassOnAsync(ctx, http, options, "reset", websiteKeyPath).ConfigureAwait(false);
+            return await PassOnAsync(ctx, http, options, "reset", websiteKeyPath, logger: app.Logger).ConfigureAwait(false);
         });
     }
 
-    private static async Task<IResult> PassOnAsync(HttpContext ctx, HttpClient http, LauncherOptions options, string kind, string websiteKeyPath, string? hostAccountReadyPath = null, string? saveDir = null)
+    private static async Task<IResult> PassOnAsync(HttpContext ctx, HttpClient http, LauncherOptions options, string kind, string websiteKeyPath, string? hostAccountReadyPath = null, string? saveDir = null, ILogger? logger = null)
     {
         using var buffer = new MemoryStream();
         var chunk = new byte[1024];
@@ -347,8 +347,9 @@ internal static class HostAccountEndpoints
         var rawBody = buffer.ToArray();
         string? wizardSettingsPath = null;
         HNMO.Interfaces.HostSettings? wizardSettings = null;
+        var isVi = false;
         if (kind != "reset"
-            && !TryPrepareWizardBrand(rawBody, options, saveDir, ctx, out wizardSettingsPath, out wizardSettings, out var brandErrors))
+            && !TryPrepareWizardBrand(rawBody, options, saveDir, ctx, out wizardSettingsPath, out wizardSettings, out isVi, out var brandErrors))
         {
             return Results.Json(
                 new
@@ -376,15 +377,32 @@ internal static class HostAccountEndpoints
                     (int)response.StatusCode,
                     existing => IsKeyAccepted(http, options, existing)).Body;
 
+                bool? brandSaved = null;
+                string? brandSaveError = null;
                 if (response.IsSuccessStatusCode)
                 {
                     if (wizardSettings is not null && !string.IsNullOrEmpty(wizardSettingsPath))
                     {
-                        HNMO.Interfaces.HostSettingsStore.Save(wizardSettingsPath, wizardSettings);
+                        brandSaved = TrySaveWizardBrand(wizardSettingsPath, wizardSettings, isVi, logger, out brandSaveError);
                     }
 
-                    await WriteHostAccountReadyAsync(hostAccountReadyPath, ctx.RequestAborted).ConfigureAwait(false);
+                    await TryWriteHostAccountReadyAsync(hostAccountReadyPath, logger, ctx.RequestAborted).ConfigureAwait(false);
                 }
+                else if ((int)response.StatusCode == StatusCodes.Status409Conflict)
+                {
+                    // Account already exists on AdminPanel: keep ready marker and initial unconfigured brand idempotent on retry.
+                    await TryWriteHostAccountReadyAsync(hostAccountReadyPath, logger, ctx.RequestAborted).ConfigureAwait(false);
+                    if (wizardSettings is not null && !string.IsNullOrEmpty(wizardSettingsPath))
+                    {
+                        var existing = HNMO.Interfaces.HostSettingsStore.TryLoad(wizardSettingsPath);
+                        if (existing?.Brand is not { MigratedFromSeasonSix: true } && string.IsNullOrWhiteSpace(existing?.Brand?.Name))
+                        {
+                            brandSaved = TrySaveWizardBrand(wizardSettingsPath, wizardSettings, isVi, logger, out brandSaveError);
+                        }
+                    }
+                }
+
+                text = MergeBrandResult(text, brandSaved, brandSaveError);
             }
 
             return Results.Content(text, "application/json", Encoding.UTF8, (int)response.StatusCode);
@@ -402,10 +420,12 @@ internal static class HostAccountEndpoints
         HttpContext ctx,
         out string? settingsPath,
         out HNMO.Interfaces.HostSettings? updatedSettings,
+        out bool isVi,
         out IReadOnlyList<string> errors)
     {
         settingsPath = null;
         updatedSettings = null;
+        isVi = false;
         errors = [];
 
         try
@@ -428,7 +448,7 @@ internal static class HostAccountEndpoints
             var lang = root.TryGetProperty("language", out var bl) && bl.ValueKind == JsonValueKind.String
                 ? bl.GetString()
                 : ctx.Request.Headers.AcceptLanguage.ToString();
-            var isVi = lang?.StartsWith("vi", StringComparison.OrdinalIgnoreCase) == true;
+            isVi = lang?.StartsWith("vi", StringComparison.OrdinalIgnoreCase) == true;
 
             settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
                 ? options.SettingsFilePath
@@ -466,23 +486,85 @@ internal static class HostAccountEndpoints
         }
     }
 
-    private static async Task WriteHostAccountReadyAsync(string? hostAccountReadyPath, CancellationToken cancellationToken)
+    private static bool TrySaveWizardBrand(
+        string settingsPath,
+        HNMO.Interfaces.HostSettings settings,
+        bool isVi,
+        ILogger? logger,
+        out string? error)
+    {
+        try
+        {
+            HNMO.Interfaces.HostSettingsStore.Save(settingsPath, settings);
+            error = null;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            logger?.LogWarning(ex, "Could not save initial host brand settings during host account setup.");
+            error = isVi
+                ? "Không thể lưu cài đặt thương hiệu do lỗi đọc/ghi tệp."
+                : "Could not save brand settings due to a file I/O error.";
+            return false;
+        }
+    }
+
+    private static string MergeBrandResult(string responseText, bool? brandSaved, string? brandSaveError)
+    {
+        if (brandSaved is null && string.IsNullOrEmpty(brandSaveError))
+        {
+            return responseText;
+        }
+
+        try
+        {
+            if (System.Text.Json.Nodes.JsonNode.Parse(responseText) is not System.Text.Json.Nodes.JsonObject node)
+            {
+                return responseText;
+            }
+
+            if (brandSaved is { } saved)
+            {
+                node["brandSaved"] = saved;
+            }
+
+            if (!string.IsNullOrEmpty(brandSaveError))
+            {
+                node["brandSaveError"] = brandSaveError;
+            }
+
+            return node.ToJsonString();
+        }
+        catch (JsonException)
+        {
+            return responseText;
+        }
+    }
+
+    private static async Task TryWriteHostAccountReadyAsync(string? hostAccountReadyPath, ILogger? logger, CancellationToken cancellationToken)
     {
         if (string.IsNullOrEmpty(hostAccountReadyPath) || File.Exists(hostAccountReadyPath))
         {
             return;
         }
 
-        var dir = Path.GetDirectoryName(hostAccountReadyPath);
-        if (!string.IsNullOrEmpty(dir))
+        try
         {
-            Directory.CreateDirectory(dir);
-        }
+            var dir = Path.GetDirectoryName(hostAccountReadyPath);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
 
-        await File.WriteAllTextAsync(
-            hostAccountReadyPath,
-            JsonSerializer.Serialize(new { completedUtc = DateTimeOffset.UtcNow }),
-            cancellationToken).ConfigureAwait(false);
+            await File.WriteAllTextAsync(
+                hostAccountReadyPath,
+                JsonSerializer.Serialize(new { completedUtc = DateTimeOffset.UtcNow }),
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            logger?.LogWarning(ex, "Could not write host-account-ready marker after host account setup.");
+        }
     }
 
     private static async Task<HttpResponseMessage> SendAsync(HttpClient http, LauncherOptions options, HttpMethod method, HttpContent? content, CancellationToken cancellationToken, string kind = "")
