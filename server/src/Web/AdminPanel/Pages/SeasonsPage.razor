@@ -36,6 +36,11 @@
     <div id="seasons-restart-banner" class="alert alert-warning" role="status">@Resources.SeasonsRestartRequired</div>
 }
 
+@if (this._arenaAutoDisabledNotice)
+{
+    <div id="seasons-arena-rule-notice" class="alert alert-warning" role="alert">@Resources.ArenaAutoDisabledNotice</div>
+}
+
 @if (this._realmStatuses.Values.Any(r => r.State is "starting" or "restarting"))
 {
     var isViBanner = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";

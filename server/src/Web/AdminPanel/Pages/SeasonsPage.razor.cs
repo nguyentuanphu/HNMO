@@ -34,6 +34,7 @@ public partial class SeasonsPage : IDisposable
     private bool _initialArena;
     private bool _needsRestart;
     private bool _confirmRestart;
+    private bool _arenaAutoDisabledNotice;
     private CancellationTokenSource? _pollCts;
 
     [Inject]
@@ -61,6 +62,8 @@ public partial class SeasonsPage : IDisposable
         this._initialSeasonSix = this._settings.SeasonSixEnabled;
         this._initialSeasonNine = this._settings.SeasonNineEnabled;
         this._initialArena = this._settings.ArenaEnabled;
+        this._arenaAutoDisabledNotice = this._settings.ArenaAutoDisabledOnLoad
+            || HostSettingsStore.HasPendingArenaAutoDisableNotice(this.SettingsService.SettingsFilePath);
         this.RefreshPanels();
         if (this.IsHostComputer)
         {
@@ -213,6 +216,8 @@ public partial class SeasonsPage : IDisposable
         }
 
         this._needsRestart = seasonsChanged && !syncedWithLauncher;
+        this._settings.ArenaAutoDisabledOnLoad = false;
+        this._arenaAutoDisabledNotice = false;
         this._statusMessage = Resources.SeasonsSaved;
         this.RefreshPanels();
         await this.FetchRealmStatusesAsync().ConfigureAwait(true);
@@ -230,7 +235,7 @@ public partial class SeasonsPage : IDisposable
 
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
             using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{launcherPort}/api/control/realms/{Uri.EscapeDataString(season)}/restart");
             if (Environment.GetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN") is { Length: > 0 } hostToken)
             {
@@ -238,21 +243,69 @@ public partial class SeasonsPage : IDisposable
             }
 
             using var resp = await http.SendAsync(req).ConfigureAwait(false);
-            if (resp.IsSuccessStatusCode)
+            var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+            var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
+            if (!resp.IsSuccessStatusCode)
             {
-                var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
+                this._statusMessage = null;
+                var detail = TryExtractLocalizedError(body, isVi) ?? $"HTTP {(int)resp.StatusCode}";
+                this._errors.Add(isVi
+                    ? $"Khởi động lại {season.ToUpperInvariant()} thất bại: {detail}"
+                    : $"Restarting {season.ToUpperInvariant()} failed: {detail}");
+            }
+            else if (resp.StatusCode == System.Net.HttpStatusCode.Accepted
+                || string.Equals(TryExtractJsonProperty(body, "status"), "accepted", StringComparison.OrdinalIgnoreCase))
+            {
+                this._errors.Clear();
                 this._statusMessage = isVi
-                    ? $"Đang khởi động lại {season.ToUpperInvariant()} (các realm khác vẫn chạy bình thường)."
-                    : $"Restarting {season.ToUpperInvariant()} (other running realms stay up).";
+                    ? $"Đã tiếp nhận yêu cầu khởi động lại {season.ToUpperInvariant()} — đang chờ các cổng sẵn sàng."
+                    : $"Accepted restart for {season.ToUpperInvariant()} — waiting for ports to become ready.";
+            }
+            else
+            {
+                this._errors.Clear();
+                this._statusMessage = isVi
+                    ? $"Đã khởi động lại {season.ToUpperInvariant()} xong (các realm khác vẫn chạy bình thường)."
+                    : $"Restarted {season.ToUpperInvariant()} cleanly (other running realms stayed up).";
             }
         }
-        catch
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
+            var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
+            this._statusMessage = null;
+            this._errors.Add(isVi
+                ? $"Không kết nối được trình khởi chạy để khởi động lại {season.ToUpperInvariant()}."
+                : $"Could not reach launcher to restart {season.ToUpperInvariant()}.");
         }
 
         await this.FetchRealmStatusesAsync().ConfigureAwait(true);
         this.EnsurePollingIfStarting();
     }
+
+    private static string? TryExtractJsonProperty(string body, string propertyName)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            return doc.RootElement.TryGetProperty(propertyName, out var prop) && prop.ValueKind == JsonValueKind.String
+                ? prop.GetString()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string? TryExtractLocalizedError(string body, bool isVi)
+        => TryExtractJsonProperty(body, isVi ? "messageVi" : "messageEn")
+            ?? TryExtractJsonProperty(body, "message")
+            ?? TryExtractErrorMessage(body);
 
     private async Task FetchRealmStatusesAsync()
     {

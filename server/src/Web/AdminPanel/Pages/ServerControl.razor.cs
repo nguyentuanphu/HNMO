@@ -225,14 +225,32 @@ public partial class ServerControl : ComponentBase, IDisposable
         {
             using var request = CreateLauncherRequest(HttpMethod.Post, path, body);
             using var response = await this.Http.SendAsync(request, this._stop.Token).ConfigureAwait(true);
+            var responseBody = await response.Content.ReadAsStringAsync(this._stop.Token).ConfigureAwait(true);
             if (response.IsSuccessStatusCode)
             {
-                this._message = successMessage;
+                var opStatus = TryReadJsonString(responseBody, "status");
+                if (string.Equals(opStatus, "failed", StringComparison.OrdinalIgnoreCase))
+                {
+                    this._message = null;
+                    this._error = ExtractErrorDetail(responseBody) ?? L("Launcher reported a failure.", "Trình khởi chạy báo thao tác thất bại.");
+                }
+                else if (response.StatusCode == System.Net.HttpStatusCode.Accepted
+                    || string.Equals(opStatus, "accepted", StringComparison.OrdinalIgnoreCase))
+                {
+                    this._message = L($"Accepted ({successMessage}) — waiting for completion.", $"Đã tiếp nhận ({successMessage}) — đang chờ hoàn tất.");
+                }
+                else
+                {
+                    this._message = successMessage;
+                }
+
                 await this.RefreshAsync(false).ConfigureAwait(true);
                 return;
             }
 
-            this._error = L($"Launcher returned {(int)response.StatusCode}.", $"Trình khởi chạy trả về {(int)response.StatusCode}.");
+            this._message = null;
+            this._error = ExtractErrorDetail(responseBody)
+                ?? L($"Launcher returned {(int)response.StatusCode}.", $"Trình khởi chạy trả về {(int)response.StatusCode}.");
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
@@ -242,6 +260,33 @@ public partial class ServerControl : ComponentBase, IDisposable
         {
             this._busy = false;
         }
+    }
+
+    private static string? TryReadJsonString(string json, string propertyName)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            return doc.RootElement.TryGetProperty(propertyName, out var prop) && prop.ValueKind == System.Text.Json.JsonValueKind.String
+                ? prop.GetString()
+                : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string? ExtractErrorDetail(string json)
+    {
+        var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        return TryReadJsonString(json, isVi ? "messageVi" : "messageEn")
+            ?? TryReadJsonString(json, "message");
     }
 
     private async Task CreateBackupAsync() =>

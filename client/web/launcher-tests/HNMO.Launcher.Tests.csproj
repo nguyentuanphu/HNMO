@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
+    <DefaultItemExcludes>$(DefaultItemExcludes);FakeRealmHost/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.4.0" />
@@ -17,4 +18,7 @@
     <Compile Include="../../../server/src/ClientLauncher/ClientHostUpdater.cs" Link="ClientHostUpdater.cs" />
     <Compile Include="../tray/TrayState.cs" Link="TrayState.cs" />
   </ItemGroup>
+  <Target Name="BuildFakeRealmHost" AfterTargets="Build">
+    <MSBuild Projects="FakeRealmHost/FakeRealmHost.csproj" Properties="Configuration=$(Configuration);ci=$(ci)" Targets="Build" />
+  </Target>
 </Project>

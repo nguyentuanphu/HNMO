@@ -905,10 +905,11 @@
           btn.onclick = async () => {
             btn.disabled = true;
             try {
-              await api(`/api/control/realms/${encodeURIComponent(r.season)}/restart`, { method: 'POST' });
+              const res = await api(`/api/control/realms/${encodeURIComponent(r.season)}/restart`, 'POST');
+              await handleOperationResponse(res, r.name || r.season);
               await refresh();
             } catch (e) {
-              alert(e.message || String(e));
+              showMsg(e.message || String(e), true);
             } finally {
               btn.disabled = false;
             }
@@ -1138,14 +1139,55 @@
       crashDiscordWebhookUrl: document.getElementById('cfgCrashDiscord').value.trim() || (currentStatus?.crashWatch?.hasDiscordWebhook ? '__KEEP__' : ''),
     }).then(() => { document.getElementById('cfgCrashDiscord').value = ''; showMsg(copy('retentionSaved')); refresh(); }).catch((e) => showMsg(e.message, true));
     document.getElementById('btnAckCrash').onclick = () => api('/api/control/crash-watch/ack', 'POST').then(() => { showMsg(copy('crashesAcknowledged')); refresh(); }).catch((e) => showMsg(e.message, true));
-    document.getElementById('btnStart').onclick = () => api('/api/control/start', 'POST').then(() => { showMsg(copy('starting')); watchStart(); refresh(); }).catch((e) => showMsg(e.message, true));
+    async function handleOperationResponse(res, label) {
+      if (res && res.status === 'accepted' && res.operationId) {
+        const acceptedText = lang === 'vi'
+          ? `Đã tiếp nhận thao tác cho ${label}; đang theo dõi…`
+          : `Operation accepted for ${label}; waiting for readiness…`;
+        showMsg(acceptedText);
+        watchOperation(res.operationId, label);
+        return;
+      }
+      const doneText = lang === 'vi' ? `${label}: đã hoàn tất.` : `${label}: done.`;
+      showMsg(doneText);
+    }
+
+    let opWatch = 0;
+    function watchOperation(operationId, label) {
+      const mine = ++opWatch;
+      const until = Date.now() + 300000;
+      const tick = async () => {
+        if (mine !== opWatch) return;
+        try {
+          const r = await fetch(`/api/control/operations/${encodeURIComponent(operationId)}`);
+          const data = await r.json().catch(() => ({}));
+          if (mine !== opWatch) return;
+          if (!r.ok || data.status === 'failed') {
+            const errMsg = (lang === 'vi' ? data.messageVi : data.messageEn) || data.message || copy('requestFailed', { status: r.status });
+            showMsg(`${label}: ${errMsg}`, true);
+            refresh();
+            return;
+          }
+          if (data.status === 'done') {
+            const doneText = lang === 'vi' ? `${label}: đã sẵn sàng.` : `${label}: ready.`;
+            showMsg(doneText);
+            refresh();
+            return;
+          }
+        } catch { /* retry cleanly */ }
+        if (Date.now() < until) setTimeout(tick, 1500);
+      };
+      setTimeout(tick, 1500);
+    }
+
+    document.getElementById('btnStart').onclick = () => api('/api/control/start', 'POST').then((res) => handleOperationResponse(res, 'HNMO')).then(refresh).catch((e) => showMsg(e.message, true));
     document.getElementById('btnStop').onclick = () => {
       if (!window.confirm(consoleCopy[lang][3])) return;
-      return api('/api/control/stop', 'POST').then(() => { startWatch++; showMsg(copy('stopped')); refresh(); }).catch((e) => showMsg(e.message, true));
+      return api('/api/control/stop', 'POST').then(() => { startWatch++; opWatch++; showMsg(copy('stopped')); refresh(); }).catch((e) => showMsg(e.message, true));
     };
     document.getElementById('btnRestart').onclick = () => {
       if (!window.confirm(consoleCopy[lang][3])) return;
-      return api('/api/control/restart', 'POST').then(() => { showMsg(copy('restarting')); watchStart(); refresh(); }).catch((e) => showMsg(e.message, true));
+      return api('/api/control/restart', 'POST').then((res) => handleOperationResponse(res, 'HNMO')).then(refresh).catch((e) => showMsg(e.message, true));
     };
     document.getElementById('btnAutoStart').onclick = () => api('/api/control/autostart', 'POST', { enabled: !(currentStatus && currentStatus.autoStartEnabled) }).then(refresh).catch((e) => showMsg(e.message, true));
     document.getElementById('btnService').onclick = () => api('/api/control/service', 'POST', { action: (currentStatus && currentStatus.serviceInstalled) ? 'remove' : 'install' }).then(refresh).catch((e) => showMsg(e.message, true));
