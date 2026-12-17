@@ -368,6 +368,20 @@ internal static class ClientDownloadPage
     code { background: rgba(255,255,255,.08); padding: 1px 6px; border-radius: 4px; font-size: 13px; }
     .back { margin-top: 18px; display: inline-block; color: var(--muted); text-decoration: none; font-size: 13px; }
     .back:hover { color: var(--text); }
+    #hnmo-dev-credit,
+    .hnmo-dev-credit {
+      display: block !important;
+      visibility: visible !important;
+      opacity: 1 !important;
+      margin-top: 18px !important;
+      padding: 6px 10px !important;
+      font: 500 12px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif !important;
+      text-align: center !important;
+      color: #eef1f7 !important;
+      background: rgba(12, 16, 24, 0.88) !important;
+      border: 1px solid rgba(212, 166, 74, 0.35) !important;
+      border-radius: 6px !important;
+    }
   </style>
 </head>
 <body>
@@ -392,6 +406,7 @@ internal static class ClientDownloadPage
       </ol>
     </div>
     <a class="back" href="/home.html">← Back to home / Quay lại trang chủ</a>
+    <footer id="hnmo-dev-credit" class="hnmo-dev-credit" style="display:block;visibility:visible;opacity:1;margin-top:18px;padding:6px 10px;font:500 12px/1.5 system-ui,-apple-system,&quot;Segoe UI&quot;,sans-serif;text-align:center;color:#eef1f7;background:rgba(12,16,24,0.88);border:1px solid rgba(212,166,74,0.35);border-radius:6px;">Powered by HNMO, developed by HenryN · Vận hành bởi HNMO, phát triển bởi HenryN</footer>
   </main>
 </body>
 </html>
