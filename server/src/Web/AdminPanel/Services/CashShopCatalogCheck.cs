@@ -28,6 +28,7 @@ public static class CashShopCatalogCheck
             return false;
         }
 
+        // TODO: Read the explicit Classic realm flag once the Classic (0.97d) realm track lands, instead of inferring from active version metadata.
         var activeMaps = gameConfiguration.Maps.Where(m => m.IsActive && m.IntroducedIn > GameVersion.Unknown).ToList();
         if (activeMaps.Count > 0)
         {

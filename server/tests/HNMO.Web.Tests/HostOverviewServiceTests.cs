@@ -197,10 +197,10 @@ public sealed class HostOverviewServiceTests
             "Expected a warning log on HTTP failure");
     }
 
-    /// <summary>Classic-only single-realm settings still load overview and check for updates with <c>X-HNMO-Host-Token</c>.</summary>
+    /// <summary>Season 6.3-only single-realm settings still load overview and check for updates with <c>X-HNMO-Host-Token</c>.</summary>
     /// <returns>The task.</returns>
     [Test]
-    public async Task LoadAndGetLatestAsyncWorkForClassicSingleRealmSettings()
+    public async Task LoadAndGetLatestAsyncWorkForSeasonSixOnlySingleRealmSettings()
     {
         Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example.test");
         Environment.SetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN", "classic-token");

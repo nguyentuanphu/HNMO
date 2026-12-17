@@ -70,17 +70,21 @@
 
     private static readonly HttpClient LauncherHttp = new() { Timeout = TimeSpan.FromSeconds(5) };
 
-    internal static HttpClient? HttpForTests { get; set; }
+    /// <summary>Gets or sets an optional <see cref="HttpClient"/> override (tests only).</summary>
+    [Parameter]
+    public HttpClient? HttpClientOverride { get; set; }
 
-    internal static Func<string>? LauncherUrlForTests { get; set; }
+    /// <summary>Gets or sets an optional launcher base URL override (tests only).</summary>
+    [Parameter]
+    public string? LauncherUrlOverride { get; set; }
 
-    private static string LauncherUrl
+    private string LauncherUrl
     {
         get
         {
-            if (LauncherUrlForTests?.Invoke() is { } url)
+            if (!string.IsNullOrWhiteSpace(this.LauncherUrlOverride))
             {
-                return url;
+                return this.LauncherUrlOverride;
             }
 
             if (int.TryParse(Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName), out var port) && port is > 0 and <= 65535)
@@ -162,13 +166,13 @@
     {
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri($"{LauncherUrl}/api/control/update"));
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri($"{this.LauncherUrl.TrimEnd('/')}/api/control/update"));
             if (Environment.GetEnvironmentVariable(HNMO.Web.AdminPanel.Auth.HostSetupEndpoints.TokenVariableName) is { Length: > 0 } hostToken)
             {
                 request.Headers.TryAddWithoutValidation(HNMO.Web.AdminPanel.Auth.HostSetupEndpoints.TokenHeaderName, hostToken);
             }
 
-            using var response = await (HttpForTests ?? LauncherHttp).SendAsync(request).ConfigureAwait(true);
+            using var response = await (this.HttpClientOverride ?? LauncherHttp).SendAsync(request).ConfigureAwait(true);
             response.EnsureSuccessStatusCode();
             this._launcher = await response.Content.ReadFromJsonAsync<LauncherBuilds>(new JsonSerializerOptions(JsonSerializerDefaults.Web)).ConfigureAwait(true);
         }
