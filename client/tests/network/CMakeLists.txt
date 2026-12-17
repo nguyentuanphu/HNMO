@@ -109,6 +109,23 @@ mu_add_test(
 if(WIN32)
     target_link_libraries(test_game_login_scene_link PRIVATE ws2_32)
 endif()
+if(TARGET ClientLibraryCodegen)
+    if(APPLE)
+        set(_mu_login_scene_dotnet_lib "HNMO.Client.Library.dylib")
+    elseif(UNIX)
+        set(_mu_login_scene_dotnet_lib "HNMO.Client.Library.so")
+    else()
+        set(_mu_login_scene_dotnet_lib "HNMO.Client.Library.dll")
+    endif()
+    add_dependencies(test_game_login_scene_link ClientLibraryCodegen)
+    add_custom_command(TARGET test_game_login_scene_link PRE_LINK
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_BINARY_DIR}/src/${_mu_login_scene_dotnet_lib}"
+            "$<TARGET_FILE_DIR:test_game_login_scene_link>/${_mu_login_scene_dotnet_lib}"
+        COMMENT "Staging ${_mu_login_scene_dotnet_lib} beside test_game_login_scene_link"
+        VERBATIM
+    )
+endif()
 
 mu_add_test(
     NAME test_standby_check

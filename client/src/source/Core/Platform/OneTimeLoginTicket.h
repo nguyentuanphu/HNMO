@@ -1,9 +1,13 @@
 #pragma once
 
-#include <algorithm>
+#include <cstddef>
 #include <cstdlib>
 #include <optional>
 #include <string>
+
+#ifndef _WIN32
+#include <stdlib.h>
+#endif
 
 namespace Core::Platform
 {
@@ -15,7 +19,10 @@ inline void SecureWipeString(std::string& value)
     if (!value.empty())
     {
         volatile char* ptr = value.data();
-        std::fill_n(ptr, value.size(), '\0');
+        for (std::size_t i = 0; i < value.size(); ++i)
+        {
+            ptr[i] = '\0';
+        }
         value.clear();
     }
 }
@@ -25,7 +32,10 @@ inline void SecureWipeU16String(std::u16string& value)
     if (!value.empty())
     {
         volatile char16_t* ptr = value.data();
-        std::fill_n(ptr, value.size(), u'\0');
+        for (std::size_t i = 0; i < value.size(); ++i)
+        {
+            ptr[i] = u'\0';
+        }
         value.clear();
     }
 }
@@ -72,7 +82,7 @@ inline void ClearLoginEnvVar(const char* name)
 #ifdef _WIN32
     _putenv_s(name, "");
 #else
-    unsetenv(name);
+    ::unsetenv(name);
 #endif
 }
 

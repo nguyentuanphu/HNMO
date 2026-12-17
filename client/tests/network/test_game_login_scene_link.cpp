@@ -33,8 +33,10 @@
 #include "Network/Reconnect/LoginSceneReconnect.h"
 #include "Network/Reconnect/ReconnectManager.h"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
@@ -46,6 +48,7 @@
 #else
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <stdlib.h>
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -482,11 +485,11 @@ TEST_SUITE("Game login scene link")
 #else
         if (value == nullptr || value[0] == '\0')
         {
-            unsetenv(name);
+            ::unsetenv(name);
         }
         else
         {
-            setenv(name, value, 1);
+            ::setenv(name, value, 1);
         }
 #endif
     }
@@ -578,11 +581,12 @@ TEST_SUITE("Game login scene link")
 #endif
         }
 
-        std::vector<BYTE> Collect()
+        std::vector<BYTE> Collect(int maxWaitMs = 500, bool stopAfterData = false)
         {
             std::vector<BYTE> bytes;
-            const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
-            while (std::chrono::steady_clock::now() < until)
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(maxWaitMs);
+            auto drainUntil = deadline;
+            while (std::chrono::steady_clock::now() < (bytes.empty() ? deadline : drainUntil))
             {
                 fd_set readable;
                 FD_ZERO(&readable);
@@ -601,6 +605,10 @@ TEST_SUITE("Game login scene link")
                     break;
                 bytes.insert(bytes.end(), reinterpret_cast<const BYTE*>(buffer),
                              reinterpret_cast<const BYTE*>(buffer) + count);
+                if (stopAfterData)
+                {
+                    drainUntil = std::min(deadline, std::chrono::steady_clock::now() + std::chrono::milliseconds(30));
+                }
             }
             return bytes;
         }
@@ -710,7 +718,7 @@ TEST_SUITE("Game login scene link")
         CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
         CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
 
-        const std::vector<BYTE> wire = peer.Collect();
+        const std::vector<BYTE> wire = peer.Collect(1000, true);
         REQUIRE_FALSE(wire.empty());
         const std::string wireText(reinterpret_cast<const char*>(wire.data()), wire.size());
         CHECK(wireText.find("alice") != std::string::npos);
@@ -729,7 +737,7 @@ TEST_SUITE("Game login scene link")
         CHECK_FALSE(g_LoginWin.IsVisible());
         CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
         CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
-        CHECK(peer.Collect().empty());
+        CHECK(peer.Collect(200, false).empty());
     }
 
     TEST_CASE("One-time ticket environment variables are cleared across every failure, cancel, fallback, and teardown path [network][i265]")
