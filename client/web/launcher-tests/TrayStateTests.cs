@@ -106,4 +106,89 @@ public class TrayStateTests
         Assert.That(menuLabelsEn, Does.Contain("Restart HNMO"));
         Assert.That(menuLabelsEn, Does.Contain("Stop HNMO"));
     }
+
+    [Test]
+    public void ReadsAndFormatsLastShutdownFailureForRealmAndPostgresInEnAndVi()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "hnmo-tray-shutdown-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(dir, "save"));
+        try
+        {
+            Assert.That(TrayState.ReadLastShutdown(dir), Is.Null);
+
+            var cleanJson = """
+                {
+                  "ok": true,
+                  "state": "done",
+                  "realmsSaved": true,
+                  "allRealmsExited": true,
+                  "databaseStopped": true,
+                  "forceKilledRealms": [],
+                  "error": null,
+                  "summaryEn": "HNMO stopped cleanly.",
+                  "summaryVi": "HNMO đã tắt an toàn.",
+                  "completedUtc": "2026-12-17T12:00:00Z"
+                }
+                """;
+            File.WriteAllText(Path.Combine(dir, "save", TrayState.LastShutdownFileName), cleanJson);
+            var clean = TrayState.ReadLastShutdown(dir);
+            Assert.That(clean, Is.Not.Null);
+            Assert.That(clean!.Ok, Is.True);
+            Assert.That(TrayState.FormatLastShutdownNotice(clean, "en"), Is.Null);
+            Assert.That(TrayState.FormatLastShutdownNotice(clean, CultureInfo.GetCultureInfo("vi")), Is.Null);
+
+            // Stale-run guard ignores older shutdown records when checking a newer run.
+            Assert.That(TrayState.ReadLastShutdown(dir, new DateTimeOffset(2026, 12, 17, 12, 5, 0, TimeSpan.Zero)), Is.Null);
+
+            var realmFailJson = """
+                {
+                  "ok": false,
+                  "state": "failed",
+                  "realmsSaved": false,
+                  "allRealmsExited": true,
+                  "databaseStopped": true,
+                  "forceKilledRealms": ["Season 9"],
+                  "error": "Season 9 did not stop gracefully.",
+                  "summaryEn": "Force-killed realm(s) (Season 9) — unsaved player progress may have been lost.",
+                  "summaryVi": "Đã buộc dừng cụm (Season 9) — dữ liệu người chơi chưa lưu có thể bị mất.",
+                  "completedUtc": "2026-12-17T12:10:00Z"
+                }
+                """;
+            File.WriteAllText(Path.Combine(dir, "save", TrayState.LastShutdownFileName), realmFailJson);
+            var realmFail = TrayState.ReadLastShutdown(dir);
+            Assert.That(realmFail, Is.Not.Null);
+            var realmNoticeEn = TrayState.FormatLastShutdownNotice(realmFail, "en")!;
+            var realmNoticeVi = TrayState.FormatLastShutdownNotice(realmFail, "vi")!;
+            Assert.That(realmNoticeEn, Does.Contain("Season 9"));
+            Assert.That(realmNoticeEn, Does.Contain("unsaved").IgnoreCase);
+            Assert.That(realmNoticeVi, Does.Contain("Season 9"));
+            Assert.That(realmNoticeVi, Does.Contain("chưa lưu").IgnoreCase);
+
+            var pgFailJson = """
+                {
+                  "ok": false,
+                  "state": "failed",
+                  "realmsSaved": true,
+                  "allRealmsExited": true,
+                  "databaseStopped": false,
+                  "forceKilledRealms": [],
+                  "error": "pg_ctl stop failed with exit code 1.",
+                  "summaryEn": "PostgreSQL did not stop cleanly.",
+                  "summaryVi": "PostgreSQL chưa dừng an toàn.",
+                  "completedUtc": "2026-12-17T12:15:00Z"
+                }
+                """;
+            var pgFail = TrayState.TryParseLastShutdownJson(pgFailJson);
+            var pgNoticeEn = TrayState.FormatLastShutdownNotice(pgFail, "en")!;
+            var pgNoticeVi = TrayState.FormatLastShutdownNotice(pgFail, "vi")!;
+            Assert.That(pgNoticeEn, Does.Contain("PostgreSQL"));
+            Assert.That(pgNoticeEn, Does.Contain("pg_ctl"));
+            Assert.That(pgNoticeVi, Does.Contain("PostgreSQL"));
+            Assert.That(pgNoticeVi, Does.Contain("pg_ctl"));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
 }

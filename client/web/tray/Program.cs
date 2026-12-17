@@ -65,6 +65,7 @@ internal sealed class TrayAppContext : ApplicationContext
     private bool _readyNotified;
     private bool _diskAlerted;
     private DateTime _hostUpdateCheckedUtc = DateTime.MinValue;
+    private DateTimeOffset _processStartedUtc = DateTimeOffset.MinValue;
     private Icon? _currentIcon;
 
     public TrayAppContext(string rootDir, EventWaitHandle showEvent)
@@ -222,7 +223,12 @@ internal sealed class TrayAppContext : ApplicationContext
     {
         this._stopping = true;
         this.SetStatus(TrayStatus.Stopping);
-        await this.StopTreeAsync().ConfigureAwait(true);
+        var shutdownOutcome = await this.StopTreeAsync().ConfigureAwait(true);
+        if (TrayState.FormatLastShutdownNotice(shutdownOutcome, this.Settings.Language) is { Length: > 0 } notice)
+        {
+            this._notifyIcon.ShowBalloonTip(8000, "HNMO", TrayState.TruncateNotice(notice, 200), ToolTipIcon.Warning);
+        }
+
         this._stopping = false;
         this._readyNotified = false;
         this.SetStatus(TrayStatus.Starting);
@@ -243,8 +249,17 @@ internal sealed class TrayAppContext : ApplicationContext
 
         this._stopping = true;
         this.SetStatus(TrayStatus.Stopping);
-        await this.StopTreeAsync().ConfigureAwait(true);
-        this.SetStatus(TrayStatus.Stopped);
+        var shutdownOutcome = await this.StopTreeAsync().ConfigureAwait(true);
+        if (TrayState.FormatLastShutdownNotice(shutdownOutcome, this.Settings.Language) is { Length: > 0 } notice)
+        {
+            this.SetStatus(TrayStatus.Error);
+            MessageBox.Show(notice, "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        else
+        {
+            this.SetStatus(TrayStatus.Stopped);
+        }
+
         this.ExitThread();
     }
 
@@ -317,6 +332,7 @@ internal sealed class TrayAppContext : ApplicationContext
             return;
         }
 
+        this._processStartedUtc = DateTimeOffset.UtcNow;
         this._process = Process.Start(psi);
     }
 
@@ -326,10 +342,16 @@ internal sealed class TrayAppContext : ApplicationContext
         {
             if (!this._stopping)
             {
-                var failed = proc.ExitCode != 0;
+                var lastShutdown = TrayState.ReadLastShutdown(this._rootDir, this._processStartedUtc);
+                var shutdownNotice = TrayState.FormatLastShutdownNotice(lastShutdown, this.Settings.Language);
+                var failed = proc.ExitCode != 0 || shutdownNotice is not null;
                 this.SetStatus(failed ? TrayStatus.Error : TrayStatus.Stopped);
                 this._pollTimer.Stop();
-                if (failed)
+                if (shutdownNotice is not null)
+                {
+                    MessageBox.Show(shutdownNotice, "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                else if (proc.ExitCode != 0)
                 {
                     var (text, logName) = TrayState.StoppedMessage(proc.ExitCode);
                     var logFile = Path.Combine(this._rootDir, "save", "logs", logName);
@@ -491,19 +513,23 @@ internal sealed class TrayAppContext : ApplicationContext
         this._controlForm.UpdateStatus(status);
     }
 
-    private async Task StopTreeAsync()
+    private async Task<TrayState.TrayLastShutdown?> StopTreeAsync()
     {
         var (webPort, _) = TrayState.ReadPorts(this._rootDir);
         var token = TrayState.ReadHostToken(this._rootDir);
+        TrayState.TrayLastShutdown? httpOutcome = null;
         try
         {
+            using var stopClient = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
             using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{webPort}/api/control/shutdown");
             if (!string.IsNullOrWhiteSpace(token))
             {
                 req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", token);
             }
 
-            await this._http.SendAsync(req).ConfigureAwait(true);
+            using var res = await stopClient.SendAsync(req).ConfigureAwait(true);
+            var body = await res.Content.ReadAsStringAsync().ConfigureAwait(true);
+            httpOutcome = TrayState.TryParseLastShutdownJson(body);
             if (this._process is not null)
             {
                 await Task.Run(() => this._process.WaitForExit(8000)).ConfigureAwait(true);
@@ -550,6 +576,8 @@ internal sealed class TrayAppContext : ApplicationContext
                 // Ignore stale PID files.
             }
         }
+
+        return httpOutcome ?? TrayState.ReadLastShutdown(this._rootDir, this._processStartedUtc);
     }
 
     private static void OpenUrl(string url)

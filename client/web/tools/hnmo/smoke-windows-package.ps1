@@ -80,5 +80,5 @@ foreach ($asset in @(
 $smokeHeaders = @{}
 $smokeTokenFile = Join-Path $PackageDir 'save\host-setup.token'
 if (Test-Path $smokeTokenFile) { $smokeHeaders['X-HNMO-Host-Token'] = (Get-Content $smokeTokenFile -Raw).Trim() }
-Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8080/api/control/shutdown" -Headers $smokeHeaders -TimeoutSec 5 | Out-Null
+Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8080/api/control/shutdown" -Headers $smokeHeaders -TimeoutSec 25 | Out-Null
 Write-Host "Windows package smoke test passed."

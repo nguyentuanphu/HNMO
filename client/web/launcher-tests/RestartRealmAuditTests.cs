@@ -763,6 +763,305 @@ public sealed class RestartRealmAuditTests
         }
     }
 
+    [Test]
+    public async Task Shutdown2352a_ShutdownDuringActiveRestartSerializesAndSavesCleanly_Async()
+    {
+        using var env = CreateStubMultiRealmEnv(s9DataAvailable: true);
+        var prevWebReady = GameLauncher.WebReadyTimeout;
+        var prevGraceful = GameLauncher.GracefulStopTimeout;
+        GameLauncher.WebReadyTimeout = TimeSpan.FromSeconds(5);
+        GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(3);
+        try
+        {
+            var readiness = CreateReadiness();
+            var launcher = env.CreateLauncher(readiness);
+            await launcher.StartGameAsync(CancellationToken.None);
+            MarkRealmReady(readiness, HnmoSeasonInstance.SeasonSix, env.ConnectPort);
+            MarkRealmReady(readiness, HnmoSeasonInstance.SeasonNine, env.S9ConnectPort);
+            MarkRealmReady(readiness, HnmoSeasonInstance.Arena, env.ArenaConnectPort);
+
+            var eventsBefore = File.Exists(env.ServerEventsPath) ? File.ReadAllText(env.ServerEventsPath).Length : 0;
+
+            // Slow down S9 graceful shutdown AND startup so /api/control/shutdown reliably arrives mid-i264 restart.
+            File.WriteAllText(env.BehaviorPath, "s9:shutdown-delay:450\ns9:delay:300");
+            await using var host = await StartControlHostAsync(launcher, env);
+            using var restartResp = await host.Client.PostAsync("/api/control/realms/s9/restart", null);
+            Assert.That(restartResp.StatusCode, Is.EqualTo(HttpStatusCode.Accepted));
+
+            await Task.Delay(120);
+            using var shutdownResp = await host.Client.PostAsync("/api/control/shutdown", null);
+            var shutdownBody = await shutdownResp.Content.ReadAsStringAsync();
+
+            Assert.That((int)shutdownResp.StatusCode, Is.EqualTo(200), $"Expected serialized shutdown to succeed, got {(int)shutdownResp.StatusCode}: {shutdownBody}");
+
+            // Shutdown HTTP response must NOT return until realms + PostgreSQL are actually stopped.
+            Assert.That(File.Exists(env.PgRunningFlagPath), Is.False, "PostgreSQL must already be stopped before /api/control/shutdown returns HTTP 200");
+            Assert.That(File.Exists(Path.Combine(env.SaveDir, "server.pid")), Is.False, "Season 6.3 must already be exited before /api/control/shutdown returns");
+            Assert.That(File.Exists(Path.Combine(env.SaveDir, "server-s9.pid")), Is.False, "Season 9 must already be exited before /api/control/shutdown returns");
+            Assert.That(File.Exists(Path.Combine(env.SaveDir, "server-arena.pid")), Is.False, "Arena must already be exited before /api/control/shutdown returns");
+
+            using var doc = JsonDocument.Parse(shutdownBody);
+            Assert.That(GetBool(doc.RootElement, "ok"), Is.True, shutdownBody);
+            Assert.That(GetString(doc.RootElement, "state"), Is.EqualTo("done"), shutdownBody);
+            Assert.That(GetBool(doc.RootElement, "realmsSaved"), Is.True, shutdownBody);
+            Assert.That(GetBool(doc.RootElement, "allRealmsExited"), Is.True, shutdownBody);
+            Assert.That(GetBool(doc.RootElement, "databaseStopped"), Is.True, shutdownBody);
+
+            var tailEvents = File.ReadAllText(env.ServerEventsPath)[eventsBefore..];
+            Assert.That(tailEvents, Does.Contain("SAVED:s9:"), "In-flight S9 restart must finish graceful save without mid-restart Kill");
+            Assert.That(tailEvents, Does.Contain("SHUTDOWN:s9:"), "In-flight S9 restart must complete graceful shutdown");
+            Assert.That(tailEvents, Does.Contain("SAVED:s6:"), "Shutdown must save Season 6.3 players cleanly");
+            Assert.That(tailEvents, Does.Contain("SHUTDOWN:s6:"), "Shutdown must stop Season 6.3 gracefully");
+            Assert.That(tailEvents, Does.Contain("SAVED:arena:"), "Shutdown must save Arena players cleanly");
+            Assert.That(tailEvents, Does.Contain("SHUTDOWN:arena:"), "Shutdown must stop Arena gracefully");
+            Assert.That(File.ReadAllText(env.PgLogPath), Does.Contain("PG_STOP"));
+
+            var lastShutdownFile = Path.Combine(env.SaveDir, "last-shutdown.json");
+            Assert.That(File.Exists(lastShutdownFile), Is.True, "last-shutdown.json must persist shutdown outcome");
+            await using var inspectHost = await StartControlHostAsync(launcher, env);
+            var statusJson = await inspectHost.Client.GetStringAsync("/api/control/status");
+            using var statusDoc = JsonDocument.Parse(statusJson);
+            Assert.That(statusDoc.RootElement.TryGetProperty("lastShutdown", out var lastShutdownEl), Is.True, statusJson);
+            Assert.That(GetBool(lastShutdownEl, "ok"), Is.True, statusJson);
+            Assert.That(GetBool(lastShutdownEl, "realmsSaved"), Is.True, statusJson);
+            Assert.That(GetBool(lastShutdownEl, "databaseStopped"), Is.True, statusJson);
+        }
+        finally
+        {
+            GameLauncher.WebReadyTimeout = prevWebReady;
+            GameLauncher.GracefulStopTimeout = prevGraceful;
+        }
+    }
+
+    [Test]
+    public async Task Shutdown2352b_ShutdownReportsRealmSaveFailureAndPostgresStopFailureTruthfully_Async()
+    {
+        // Part 1: Hung realm forced kill -> must NOT report ok:true, and must surface exact failure to status & last-shutdown.json
+        using (var hangEnv = CreateStubMultiRealmEnv(s9DataAvailable: true, behaviorLine: "s9:hang-shutdown"))
+        {
+            var prevWebReady = GameLauncher.WebReadyTimeout;
+            var prevGraceful = GameLauncher.GracefulStopTimeout;
+            GameLauncher.WebReadyTimeout = TimeSpan.FromSeconds(5);
+            GameLauncher.GracefulStopTimeout = TimeSpan.FromMilliseconds(250);
+            try
+            {
+                var launcher = hangEnv.CreateLauncher(CreateReadiness());
+                await launcher.StartGameAsync(CancellationToken.None);
+                await using var host = await StartControlHostAsync(launcher, hangEnv);
+
+                using var resp = await host.Client.PostAsync("/api/control/shutdown", null);
+                var body = await resp.Content.ReadAsStringAsync();
+
+                Assert.That((int)resp.StatusCode, Is.EqualTo(409), $"Shutdown with hung realm must not return 200 ok:true: {body}");
+                using var doc = JsonDocument.Parse(body);
+                Assert.That(GetBool(doc.RootElement, "ok"), Is.False, body);
+                Assert.That(GetString(doc.RootElement, "state"), Is.EqualTo("failed"), body);
+                Assert.That(GetBool(doc.RootElement, "realmsSaved"), Is.False, body);
+                Assert.That(GetBool(doc.RootElement, "databaseStopped"), Is.True, body);
+                Assert.That(body, Does.Contain("Season 9"));
+
+                await using var inspectHost = await StartControlHostAsync(launcher, hangEnv);
+                var statusBody = await inspectHost.Client.GetStringAsync("/api/control/status");
+                using var statusDoc = JsonDocument.Parse(statusBody);
+                Assert.That(statusDoc.RootElement.TryGetProperty("lastShutdown", out var lastShutdownEl), Is.True, statusBody);
+                Assert.That(GetBool(lastShutdownEl, "ok"), Is.False, statusBody);
+                Assert.That(GetBool(lastShutdownEl, "realmsSaved"), Is.False, statusBody);
+                Assert.That(GetBool(lastShutdownEl, "databaseStopped"), Is.True, statusBody);
+                Assert.That(GetString(lastShutdownEl, "error") ?? string.Empty, Does.Contain("Season 9"));
+                Assert.That(File.Exists(Path.Combine(hangEnv.SaveDir, "last-shutdown.json")), Is.True);
+
+                var trayRoot = Path.GetDirectoryName(hangEnv.SaveDir)!;
+                var trayRecord = HNMO.Tray.TrayState.ReadLastShutdown(trayRoot);
+                Assert.That(trayRecord, Is.Not.Null);
+                Assert.That(HNMO.Tray.TrayState.FormatLastShutdownNotice(trayRecord, "en"), Does.Contain("Season 9"));
+                Assert.That(HNMO.Tray.TrayState.FormatLastShutdownNotice(trayRecord, "vi"), Does.Contain("Season 9"));
+            }
+            finally
+            {
+                GameLauncher.WebReadyTimeout = prevWebReady;
+                GameLauncher.GracefulStopTimeout = prevGraceful;
+            }
+        }
+
+        // Part 2: PostgreSQL pg_ctl stop failure -> must surface realmsSaved:true, databaseStopped:false truthfully
+        using (var pgFailEnv = CreateStubMultiRealmEnv(s9DataAvailable: true))
+        {
+            var prevWebReady = GameLauncher.WebReadyTimeout;
+            var prevGraceful = GameLauncher.GracefulStopTimeout;
+            GameLauncher.WebReadyTimeout = TimeSpan.FromSeconds(5);
+            GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(3);
+            try
+            {
+                var launcher = pgFailEnv.CreateLauncher(CreateReadiness());
+                await launcher.StartGameAsync(CancellationToken.None);
+                File.WriteAllText(pgFailEnv.PgFailStopFlagPath, "FAIL");
+                await using var host = await StartControlHostAsync(launcher, pgFailEnv);
+
+                using var resp = await host.Client.PostAsync("/api/control/shutdown", null);
+                var body = await resp.Content.ReadAsStringAsync();
+
+                Assert.That((int)resp.StatusCode, Is.EqualTo(409), $"Shutdown when pg_ctl stop fails must not return 200 ok:true: {body}");
+                using var doc = JsonDocument.Parse(body);
+                Assert.That(GetBool(doc.RootElement, "ok"), Is.False, body);
+                Assert.That(GetString(doc.RootElement, "state"), Is.EqualTo("failed"), body);
+                Assert.That(GetBool(doc.RootElement, "realmsSaved"), Is.True, body);
+                Assert.That(GetBool(doc.RootElement, "allRealmsExited"), Is.True, body);
+                Assert.That(GetBool(doc.RootElement, "databaseStopped"), Is.False, body);
+                Assert.That(GetString(doc.RootElement, "error") ?? string.Empty, Does.Contain("pg_ctl"));
+
+                await using var inspectHost = await StartControlHostAsync(launcher, pgFailEnv);
+                var statusBody = await inspectHost.Client.GetStringAsync("/api/control/status");
+                using var statusDoc = JsonDocument.Parse(statusBody);
+                Assert.That(statusDoc.RootElement.TryGetProperty("lastShutdown", out var lastShutdownEl), Is.True, statusBody);
+                Assert.That(GetBool(lastShutdownEl, "ok"), Is.False, statusBody);
+                Assert.That(GetBool(lastShutdownEl, "realmsSaved"), Is.True, statusBody);
+                Assert.That(GetBool(lastShutdownEl, "databaseStopped"), Is.False, statusBody);
+                Assert.That(File.Exists(Path.Combine(pgFailEnv.SaveDir, "last-shutdown.json")), Is.True);
+
+                var trayRoot = Path.GetDirectoryName(pgFailEnv.SaveDir)!;
+                var trayRecord = HNMO.Tray.TrayState.ReadLastShutdown(trayRoot);
+                Assert.That(trayRecord, Is.Not.Null);
+                Assert.That(HNMO.Tray.TrayState.FormatLastShutdownNotice(trayRecord, "en"), Does.Contain("PostgreSQL").And.Contain("pg_ctl"));
+                Assert.That(HNMO.Tray.TrayState.FormatLastShutdownNotice(trayRecord, "vi"), Does.Contain("PostgreSQL").And.Contain("pg_ctl"));
+            }
+            finally
+            {
+                GameLauncher.WebReadyTimeout = prevWebReady;
+                GameLauncher.GracefulStopTimeout = prevGraceful;
+            }
+        }
+    }
+
+    [Test]
+    public async Task ShouldFix7806671252_AbortingHttpRequestMidRestartOrSyncStillCompletesCleanly_Async()
+    {
+        // Part 1: Aborting the browser/HTTP request mid-S6.3 restart (after stop/save begins) must NOT leave S6.3 down with _primaryIntentionalStop=true.
+        using (var s6Env = CreateStubMultiRealmEnv(s9DataAvailable: true))
+        {
+            var prevWebReady = GameLauncher.WebReadyTimeout;
+            var prevGraceful = GameLauncher.GracefulStopTimeout;
+            var prevWaitWindow = GameLauncher.EndpointWaitWindow;
+            GameLauncher.WebReadyTimeout = TimeSpan.FromSeconds(5);
+            GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(3);
+            GameLauncher.EndpointWaitWindow = TimeSpan.FromSeconds(5);
+            try
+            {
+                var launcher = s6Env.CreateLauncher(CreateReadiness());
+                await launcher.StartGameAsync(CancellationToken.None);
+                var initialS6Pid = ReadPid(s6Env.SaveDir, "server.pid");
+                var eventsOffset = File.Exists(s6Env.ServerEventsPath) ? File.ReadAllText(s6Env.ServerEventsPath).Length : 0;
+
+                File.WriteAllText(s6Env.BehaviorPath, "s6:shutdown-delay:500\ns6:delay:300");
+                await using var host = await StartControlHostAsync(launcher, s6Env);
+
+                using var reqCts = new CancellationTokenSource();
+                var postTask = host.Client.PostAsync("/api/control/realms/s6/restart", null, reqCts.Token);
+
+                // Deterministically wait until S6.3 save/stop step is actually underway before aborting the HTTP connection.
+                var reachedStopDeadline = DateTime.UtcNow.AddSeconds(5);
+                while (DateTime.UtcNow < reachedStopDeadline)
+                {
+                    if (File.Exists(s6Env.ServerEventsPath))
+                    {
+                        var tail = File.ReadAllText(s6Env.ServerEventsPath)[eventsOffset..];
+                        if (tail.Contains("SAVED:s6:", StringComparison.Ordinal))
+                        {
+                            break;
+                        }
+                    }
+
+                    await Task.Delay(25);
+                }
+
+                reqCts.Cancel();
+                try
+                {
+                    using var _ = await postTask;
+                }
+                catch (OperationCanceledException)
+                {
+                }
+
+                // Wait for background restart operation to finish cleanly despite HTTP client abort.
+                var deadline = DateTime.UtcNow.AddSeconds(10);
+                var restarted = false;
+                while (DateTime.UtcNow < deadline)
+                {
+                    var pidPath = Path.Combine(s6Env.SaveDir, "server.pid");
+                    if (File.Exists(pidPath))
+                    {
+                        var currentPid = int.Parse(File.ReadAllText(pidPath).Split(' ', StringSplitOptions.RemoveEmptyEntries)[0]);
+                        if (currentPid != initialS6Pid && await GameLauncher.IsPortOpenAsync(s6Env.ConnectPort, CancellationToken.None))
+                        {
+                            restarted = true;
+                            break;
+                        }
+                    }
+
+                    await Task.Delay(50);
+                }
+
+                Assert.That(restarted, Is.True, "Season 6.3 must finish restarting to a new listening PID even when HTTP request aborts mid-restart");
+                Assert.That(ProcessHasExited(initialS6Pid), Is.True, "Old Season 6.3 process must have exited");
+                await launcher.StopGameAsync(CancellationToken.None);
+            }
+            finally
+            {
+                GameLauncher.WebReadyTimeout = prevWebReady;
+                GameLauncher.GracefulStopTimeout = prevGraceful;
+                GameLauncher.EndpointWaitWindow = prevWaitWindow;
+            }
+        }
+
+        // Part 2: Aborting the HTTP request mid-/api/control/seasons/sync must NOT cancel starting the secondary realm mid-sync.
+        using (var syncEnv = CreateStubMultiRealmEnv(s9DataAvailable: true))
+        {
+            var prevWebReady = GameLauncher.WebReadyTimeout;
+            GameLauncher.WebReadyTimeout = TimeSpan.FromSeconds(5);
+            try
+            {
+                var launcher = syncEnv.CreateLauncher(CreateReadiness());
+                await launcher.StartGameAsync(CancellationToken.None);
+                Assert.That(await launcher.StopRealmAsync(HnmoSeasonInstance.SeasonNine, CancellationToken.None), Is.True);
+
+                File.WriteAllText(syncEnv.BehaviorPath, "s9:delay:500");
+                await using var host = await StartControlHostAsync(launcher, syncEnv);
+                using (var syncCts = new CancellationTokenSource(TimeSpan.FromMilliseconds(120)))
+                {
+                    try
+                    {
+                        using var _ = await host.Client.PostAsync("/api/control/seasons/sync", null, syncCts.Token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                    }
+                }
+
+                // Wait for S9 secondary startup started by /seasons/sync to finish despite HTTP abort.
+                var deadline = DateTime.UtcNow.AddSeconds(10);
+                var s9Started = false;
+                while (DateTime.UtcNow < deadline)
+                {
+                    if (File.Exists(Path.Combine(syncEnv.SaveDir, "server-s9.pid"))
+                        && await GameLauncher.IsPortOpenAsync(syncEnv.S9ConnectPort, CancellationToken.None))
+                    {
+                        s9Started = true;
+                        break;
+                    }
+
+                    await Task.Delay(50);
+                }
+
+                Assert.That(s9Started, Is.True, "/api/control/seasons/sync must not bind its lifecycle startup to ctx.RequestAborted");
+                await launcher.StopGameAsync(CancellationToken.None);
+            }
+            finally
+            {
+                GameLauncher.WebReadyTimeout = prevWebReady;
+            }
+        }
+    }
+
     private static bool ProcessHasExited(int pid)
     {
         try
@@ -1004,6 +1303,19 @@ public sealed class RestartRealmAuditTests
             using System.Text;
             using System.Threading;
             class Program {
+                static void AppendEvent(string path, string line) {
+                    for (int attempt = 0; attempt < 100; attempt++) {
+                        try {
+                            using (var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read))
+                            using (var sw = new StreamWriter(fs, Encoding.UTF8)) {
+                                sw.WriteLine(line);
+                            }
+                            return;
+                        } catch (IOException) {
+                            Thread.Sleep(5);
+                        }
+                    }
+                }
                 static int Main(string[] args) {
                     string[] cfg = File.ReadAllLines("stub-config.txt");
                     string eventsPath = cfg[0].Trim();
@@ -1023,7 +1335,7 @@ public sealed class RestartRealmAuditTests
 
                     string behavior = File.Exists(behaviorPath) ? File.ReadAllText(behaviorPath) : "";
                     if (behavior.IndexOf(season + ":crash", StringComparison.OrdinalIgnoreCase) >= 0) {
-                        File.AppendAllText(eventsPath, "CRASH:" + season + ":" + pid + "\n");
+                        AppendEvent(eventsPath, "CRASH:" + season + ":" + pid);
                         return 1;
                     }
                     if (behavior.IndexOf(season + ":delay:", StringComparison.OrdinalIgnoreCase) >= 0) {
@@ -1042,7 +1354,7 @@ public sealed class RestartRealmAuditTests
                     csListener.Start();
                     TcpListener adminListener = new TcpListener(IPAddress.Loopback, adminPort);
                     adminListener.Start();
-                    File.AppendAllText(eventsPath, "STARTED:" + season + ":" + pid + "\n");
+                    AppendEvent(eventsPath, "STARTED:" + season + ":" + pid);
 
                     bool running = true;
                     while (running) {
@@ -1068,28 +1380,39 @@ public sealed class RestartRealmAuditTests
                                 if (firstLine.StartsWith("POST /api/host-setup/update-notice", StringComparison.OrdinalIgnoreCase)) {
                                     string latestBehavior = File.Exists(behaviorPath) ? File.ReadAllText(behaviorPath) : "";
                                     if (latestBehavior.IndexOf(season + ":save-fail", StringComparison.OrdinalIgnoreCase) >= 0) {
-                                        File.AppendAllText(eventsPath, "SAVE_FAIL:" + season + ":" + pid + ":" + pgState + "\n");
+                                        AppendEvent(eventsPath, "SAVE_FAIL:" + season + ":" + pid + ":" + pgState);
                                         status = "500 Internal Server Error";
                                         respBody = "{\"ok\":false,\"error\":\"simulated save failure\"}";
                                     } else {
-                                        File.AppendAllText(eventsPath, "SAVED:" + season + ":" + pid + ":" + pgState + "\n");
+                                        AppendEvent(eventsPath, "SAVED:" + season + ":" + pid + ":" + pgState);
                                         respBody = "{\"players\":1,\"saved\":1}";
                                     }
                                 } else if (firstLine.StartsWith("POST /api/internal/shutdown", StringComparison.OrdinalIgnoreCase)) {
                                     bool tokenOk = !string.IsNullOrEmpty(shutdownToken) && reqText.IndexOf(shutdownToken, StringComparison.Ordinal) >= 0;
                                     string latestBehavior = File.Exists(behaviorPath) ? File.ReadAllText(behaviorPath) : "";
                                     bool hangNow = hangShutdown || latestBehavior.IndexOf(season + ":hang-shutdown", StringComparison.OrdinalIgnoreCase) >= 0;
+                                    int shutdownDelayMs = 0;
+                                    if (!hangNow && latestBehavior.IndexOf(season + ":shutdown-delay:", StringComparison.OrdinalIgnoreCase) >= 0) {
+                                        string[] parts = latestBehavior.Split(new[] { ':', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                                        for (int i = 0; i < parts.Length - 2; i++) {
+                                            if (string.Equals(parts[i], season, StringComparison.OrdinalIgnoreCase) && parts[i + 1] == "shutdown-delay") {
+                                                int ms;
+                                                if (int.TryParse(parts[i + 2], out ms)) shutdownDelayMs = ms;
+                                            }
+                                        }
+                                    }
                                     if (!tokenOk) {
                                         status = "403 Forbidden";
                                         respBody = "{\"ok\":false}";
                                     } else if (hangNow) {
-                                        File.AppendAllText(eventsPath, "SHUTDOWN_HANG:" + season + ":" + pid + ":" + pgState + "\n");
+                                        AppendEvent(eventsPath, "SHUTDOWN_HANG:" + season + ":" + pid + ":" + pgState);
                                         byte[] b = Encoding.UTF8.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 11\r\n\r\n{\"ok\":true}");
                                         ns.Write(b, 0, b.Length);
                                         Thread.Sleep(60000);
                                         continue;
                                     } else {
-                                        File.AppendAllText(eventsPath, "SHUTDOWN:" + season + ":" + pid + ":" + pgState + "\n");
+                                        if (shutdownDelayMs > 0) Thread.Sleep(shutdownDelayMs);
+                                        AppendEvent(eventsPath, "SHUTDOWN:" + season + ":" + pid + ":" + pgState);
                                         running = false;
                                     }
                                 }
@@ -1235,7 +1558,7 @@ public sealed class RestartRealmAuditTests
             {
                 Directory.Delete(workDir, recursive: true);
             }
-            catch (IOException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
             }
         }

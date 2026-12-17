@@ -390,6 +390,7 @@ internal static class ControlEndpoints
                 launcherEnabled = options.Enabled,
                 isLaunching = launcher?.IsLaunching ?? false,
                 lastError = launcher?.LastError,
+                lastShutdown = launcher?.LastShutdown ?? GameLauncher.TryReadLastShutdown(saveDir),
                 operations = launcher?.RecentOperations() ?? [],
                 restoreSnapshots = launcher?.PruneAndListPendingSnapshots()
                     ?? ControlOperations.PruneAndListPendingRestoreSnapshots(saveDir),
@@ -474,6 +475,7 @@ internal static class ControlEndpoints
             }));
         });
 
+        var hostStopping = app.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
         static IResult ToOperationHttpResult(ControlOperationResult op) => op.State switch
         {
             "done" => Results.Ok(op),
@@ -510,7 +512,7 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
             }
 
-            var op = await launcher.BeginControlOperationAsync("start", null, ct => launcher.StartGameDetailedAsync(ct), ctx.RequestAborted).ConfigureAwait(false);
+            var op = await launcher.BeginControlOperationAsync("start", null, ct => launcher.StartGameDetailedAsync(ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
             return ToOperationHttpResult(op);
         });
 
@@ -526,7 +528,8 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
             }
 
-            var sync = await launcher.SyncSecondaryProgramsAsync(ctx.RequestAborted).ConfigureAwait(false);
+            // Do not bind secondary realm sync to ctx.RequestAborted so closing the tab never leaves enabled realms half-stopped.
+            var sync = await launcher.SyncSecondaryProgramsAsync(hostStopping).ConfigureAwait(false);
             if (readiness is not null)
             {
                 _ = Task.Run(() => readiness.ProbeAllAsync(CancellationToken.None));
@@ -555,7 +558,7 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Unknown realm.", messageKey = "unknownRealm" });
             }
 
-            var op = await launcher.BeginControlOperationAsync("restart", normalized, ct => launcher.RestartRealmDetailedAsync(normalized, ct), ctx.RequestAborted).ConfigureAwait(false);
+            var op = await launcher.BeginControlOperationAsync("restart", normalized, ct => launcher.RestartRealmDetailedAsync(normalized, ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
             return ToOperationHttpResult(op);
         });
 
@@ -577,7 +580,7 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Unknown realm.", messageKey = "unknownRealm" });
             }
 
-            var op = await launcher.BeginControlOperationAsync("start", normalized, ct => launcher.StartRealmDetailedAsync(normalized, ct), ctx.RequestAborted).ConfigureAwait(false);
+            var op = await launcher.BeginControlOperationAsync("start", normalized, ct => launcher.StartRealmDetailedAsync(normalized, ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
             return ToOperationHttpResult(op);
         });
 
@@ -599,7 +602,7 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Unknown realm.", messageKey = "unknownRealm" });
             }
 
-            var op = await launcher.BeginControlOperationAsync("stop", normalized, ct => launcher.StopRealmDetailedAsync(normalized, ct), ctx.RequestAborted).ConfigureAwait(false);
+            var op = await launcher.BeginControlOperationAsync("stop", normalized, ct => launcher.StopRealmDetailedAsync(normalized, ct), waitToken: CancellationToken.None, operationToken: CancellationToken.None).ConfigureAwait(false);
             return ToOperationHttpResult(op);
         });
 
@@ -676,6 +679,7 @@ internal static class ControlEndpoints
                 snapshots,
                 addresses = new { lanUrl, internetUrl, tailscaleUrl, tailscaleQrSvg },
                 scheduledRestart = HostRestartCountdown.Status(),
+                lastShutdown = launcher?.LastShutdown ?? GameLauncher.TryReadLastShutdown(saveDir),
             });
         });
 
@@ -926,12 +930,14 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
             }
 
-            var op = await launcher.BeginControlOperationAsync("stop", null, ct => launcher.StopGameDetailedAsync(ct), ctx.RequestAborted).ConfigureAwait(false);
+            var op = await launcher.BeginControlOperationAsync("stop", null, ct => launcher.StopGameDetailedAsync(ct), waitToken: CancellationToken.None, operationToken: CancellationToken.None).ConfigureAwait(false);
             return ToOperationHttpResult(op);
         });
 
-        // "Stop HNMO" (owner's choice 2026-11-21: no console window to close): stops the game, the database and this program.
-        app.MapPost("/api/control/shutdown", (HttpContext ctx) =>
+        // "Stop HNMO" (owner's choice 2026-11-21: no console window to close): serializes on GameLauncher's lifecycle lock,
+        // saves players across all realms and stops PostgreSQL cleanly, persists the truth to last-shutdown.json, and flushes
+        // the real outcome before stopping Kestrel (#569 P1).
+        app.MapPost("/api/control/shutdown", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
             {
@@ -939,13 +945,38 @@ internal static class ControlEndpoints
             }
 
             logger.LogInformation("Stopping HNMO (asked from {Page}).", ctx.Request.Headers.Referer.ToString());
-            _ = Task.Run(async () =>
+            var lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
+            var outcome = launcher is not null
+                ? await launcher.RequestShutdownStopAsync(CancellationToken.None).ConfigureAwait(false)
+                : GameLauncher.CreateNoLauncherShutdownOutcome();
+
+            ctx.Response.OnCompleted(() =>
             {
-                await Task.Delay(250).ConfigureAwait(false); // let the HTTP response go out first
-                launcher?.RequestShutdownStop();
-                app.Services.GetRequiredService<IHostApplicationLifetime>().StopApplication();
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(75).ConfigureAwait(false);
+                    lifetime.StopApplication();
+                });
+                return Task.CompletedTask;
             });
-            return Results.Ok(new { ok = true });
+
+            var payload = new
+            {
+                ok = outcome.Ok,
+                state = outcome.State,
+                realmsSaved = outcome.RealmsSaved,
+                allRealmsExited = outcome.AllRealmsExited,
+                databaseStopped = outcome.DatabaseStopped,
+                forceKilledRealms = outcome.ForceKilledRealms,
+                error = outcome.Error,
+                message = outcome.Ok ? outcome.SummaryEn : (outcome.Error ?? outcome.SummaryEn),
+                summaryEn = outcome.SummaryEn,
+                summaryVi = outcome.SummaryVi,
+                completedUtc = outcome.CompletedUtc,
+            };
+            return outcome.Ok
+                ? Results.Ok(payload)
+                : Results.Json(payload, statusCode: StatusCodes.Status409Conflict);
         });
 
         // HNMO updates (owner's choice, 2026-11-21: the host presses "Update"; Updater.cs). The HNMO folder is the one
@@ -1009,7 +1040,7 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
             }
 
-            var op = await launcher.BeginControlOperationAsync("restart", null, ct => launcher.RestartGameDetailedAsync(ct), ctx.RequestAborted).ConfigureAwait(false);
+            var op = await launcher.BeginControlOperationAsync("restart", null, ct => launcher.RestartGameDetailedAsync(ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
             return ToOperationHttpResult(op);
         });
 

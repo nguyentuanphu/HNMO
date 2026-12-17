@@ -78,6 +78,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 {
     // Season 6.3's database in the launcher's save game database (Season 9 and the Arena add _s9 / _arena).
     private const string MainDatabaseName = "hnmo";
+    internal const string LastShutdownFileName = "last-shutdown.json";
 
     private static readonly TimeSpan DatabaseStartTimeout = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan ServerStartTimeout = TimeSpan.FromMinutes(10);
@@ -160,6 +161,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     private CancellationTokenSource _primaryStartCts = new();
     private int _primaryCancelWaiters;
     private int _allCancelWaiters;
+    private readonly object _shutdownSyncGate = new();
+    private volatile ShutdownOutcome? _lastShutdown;
+    private Task<ShutdownOutcome>? _activeShutdownTask;
+    private long _lifecycleEpoch;
+    private long _lastShutdownEpoch = -1;
 
     /// <summary>Gets the progress bar of the start that is running now (null otherwise); the console logger writes around it.</summary>
     internal static LaunchProgressReporter? ActiveProgress { get; private set; }
@@ -200,6 +206,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     public string? LastError { get; private set; }
 
     public string? DownReason => this._downReason;
+
+    internal ShutdownOutcome? LastShutdown => this._lastShutdown ?? TryReadLastShutdown(this.SaveFullPath);
 
     internal IReadOnlyList<object> SecondaryStatusSnapshots() =>
         this._secondary.Select(s => (object)new
@@ -317,7 +325,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         string action,
         string? season,
         Func<CancellationToken, Task<(bool Ok, string? Error)>> work,
-        CancellationToken waitToken)
+        CancellationToken waitToken = default,
+        CancellationToken operationToken = default)
     {
         var opId = $"{action}-{(string.IsNullOrEmpty(season) ? "all" : season)}-{Guid.NewGuid():N}"[..24];
         var state = new ControlOperationState(opId, action, season);
@@ -328,7 +337,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         {
             try
             {
-                var (ok, error) = await work(CancellationToken.None).ConfigureAwait(false);
+                var (ok, error) = await work(operationToken).ConfigureAwait(false);
                 state.Complete(ok, ok ? null : (error ?? "Operation failed."));
             }
             catch (OperationCanceledException)
@@ -356,6 +365,27 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
 
         return state.ToResult();
+    }
+
+    private ControlOperationState CreateControlOperation(string action, string? season = null)
+    {
+        var opId = $"{action}-{(string.IsNullOrEmpty(season) ? "all" : season)}-{Guid.NewGuid():N}"[..24];
+        var state = new ControlOperationState(opId, action, season);
+        this._operations[opId] = state;
+        this.PruneOldOperations();
+        return state;
+    }
+
+    private void MarkLifecycleActive()
+    {
+        lock (this._shutdownSyncGate)
+        {
+            Interlocked.Increment(ref this._lifecycleEpoch);
+            if (this._activeShutdownTask is { IsCompleted: true })
+            {
+                this._activeShutdownTask = null;
+            }
+        }
     }
 
     private void PruneOldOperations()
@@ -2563,128 +2593,271 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {
-        this.CancelAllStarts();
-        var acquired = false;
-        try
+        var outcome = await this.RequestShutdownStopAsync(cancellationToken).ConfigureAwait(false);
+        if (!outcome.Ok)
         {
-            acquired = await this._lifecycleLock.WaitAsync(GracefulStopTimeout + TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-
-        if (acquired)
-        {
-            try
-            {
-                await this.StopNowUnlockedAsync(stopDatabase: true, forRestart: false, cancellationToken).ConfigureAwait(false);
-            }
-            finally
-            {
-                this._lifecycleLock.Release();
-            }
-        }
-        else
-        {
-            this.StopNowSync();
+            logger.LogWarning("Shutdown completed with errors: {Error}", outcome.Error);
         }
     }
 
     public void RequestShutdownStop() => this.StopNowSync();
 
+    internal Task<ShutdownOutcome> RequestShutdownStopAsync(CancellationToken cancellationToken = default)
+    {
+        lock (this._shutdownSyncGate)
+        {
+            var epoch = Interlocked.Read(ref this._lifecycleEpoch);
+            if (this._activeShutdownTask is { } existing && !existing.IsCompleted)
+            {
+                return existing;
+            }
+
+            if (this._lastShutdownEpoch == epoch && this._lastShutdown is { } last)
+            {
+                var stillUp = this.AnyRealmProcessRunning() || !last.DatabaseStopped;
+                if (!stillUp)
+                {
+                    return Task.FromResult(last);
+                }
+            }
+
+            var task = this.ExecuteShutdownStopAsync(epoch, cancellationToken);
+            this._activeShutdownTask = task;
+            return task;
+        }
+    }
+
+    private async Task<ShutdownOutcome> ExecuteShutdownStopAsync(long epoch, CancellationToken cancellationToken)
+    {
+        var opState = this.CreateControlOperation("shutdown");
+        this.BeginAllStopWait();
+        var acquired = false;
+        try
+        {
+            await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            acquired = true;
+
+            if (this._lastShutdownEpoch == epoch
+                && this._lastShutdown is { } existing
+                && !this.AnyRealmProcessRunning()
+                && existing.DatabaseStopped)
+            {
+                opState.Complete(existing.Ok, existing.Error);
+                return existing;
+            }
+
+            this._intentionalStop = true;
+            this._primaryIntentionalStop = true;
+            this._downReason = "stopped";
+            Interlocked.Exchange(ref this._stopped, 1);
+
+            var report = await this.StopNowWithReportUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
+            var outcome = this.RecordShutdownOutcome(report, epoch);
+            opState.Complete(outcome.Ok, outcome.Error);
+            return outcome;
+        }
+        catch (OperationCanceledException)
+        {
+            this.StopNowSync();
+            var fallback = this._lastShutdown ?? BuildShutdownOutcome(new StopAllReport(
+                false,
+                !this.AnyRealmProcessRunning(),
+                !this._databaseStarted,
+                [],
+                "Shutdown wait was cancelled before graceful stop finished. / Yêu cầu tắt đã bị huỷ trước khi hoàn tất lưu và dừng.",
+                RealmsSaved: false));
+            opState.Complete(fallback.Ok, fallback.Error);
+            return fallback;
+        }
+        catch (Exception ex)
+        {
+            var report = new StopAllReport(false, !this.AnyRealmProcessRunning(), !this._databaseStarted, [], ex.Message, RealmsSaved: false);
+            var outcome = this.RecordShutdownOutcome(report, epoch);
+            opState.Complete(false, outcome.Error);
+            return outcome;
+        }
+        finally
+        {
+            this.EndAllStopWait();
+            if (acquired)
+            {
+                this._lifecycleLock.Release();
+            }
+        }
+    }
+
     // Synchronous emergency fallback when the OS closes the window / raises SIGHUP / AppDomain.ProcessExit.
     private void StopNowSync()
     {
-        this._intentionalStop = true;
-        this._primaryIntentionalStop = true;
-        this._downReason = "stopped";
-        this.CancelAllStarts();
-        var alreadyStopped = Interlocked.Exchange(ref this._stopped, 1) == 1;
-        if (alreadyStopped && this._server is null && !this._secondary.Any(s => s.Process is not null) && !this._databaseStarted)
+        var epoch = Interlocked.Read(ref this._lifecycleEpoch);
+        this.BeginAllStopWait();
+        var acquired = false;
+        try
         {
-            return;
+            acquired = this._lifecycleLock.Wait(GracefulStopTimeout + TimeSpan.FromSeconds(2));
+        }
+        catch (ObjectDisposedException)
+        {
         }
 
         try
         {
-            if (this._server is { HasExited: false } proc)
+            this._intentionalStop = true;
+            this._primaryIntentionalStop = true;
+            this._downReason = "stopped";
+            var alreadyStopped = Interlocked.Exchange(ref this._stopped, 1) == 1;
+            var pgRunning = this._databaseStarted || File.Exists(Path.Combine(this.DatabaseDirectory, "postmaster.pid"));
+            if (alreadyStopped && !this.AnyRealmProcessRunning() && !pgRunning)
             {
-                logger.LogInformation("Stopping the game server...");
-                proc.Kill(entireProcessTree: true);
-                proc.WaitForExit(5000);
+                return;
             }
 
-            if (this._server is null or { HasExited: true })
-            {
-                Interlocked.Increment(ref this._serverGeneration);
-                this._server = null;
-                this._serverShutdownToken = null;
-                if (File.Exists(this.ServerPidFile))
-                {
-                    File.Delete(this.ServerPidFile);
-                }
-            }
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
-        {
-            logger.LogWarning(ex, "The game server didn't stop cleanly.");
-        }
+            var allRealmsExited = true;
+            var forceKilledRealms = new List<string>();
+            var failures = new List<string>();
 
-        foreach (var secondary in this._secondary)
-        {
-            secondary.IntentionalStop = true;
-            secondary.DownReason = "stopped";
-            CancelSecondaryStart(secondary);
             try
             {
-                if (secondary.Process is { HasExited: false } secProc)
+                if (this._server is { HasExited: false } proc)
                 {
-                    secProc.Kill(entireProcessTree: true);
-                    secProc.WaitForExit(5000);
+                    logger.LogInformation("Stopping the game server...");
+                    forceKilledRealms.Add("Season 6.3");
+                    proc.Kill(entireProcessTree: true);
+                    proc.WaitForExit(5000);
+                    if (!proc.HasExited)
+                    {
+                        allRealmsExited = false;
+                        failures.Add("Season 6.3 remained running during emergency stop.");
+                    }
                 }
 
-                if (secondary.Process is null or { HasExited: true })
+                if (this._server is null or { HasExited: true })
                 {
-                    Interlocked.Increment(ref secondary.Generation);
-                    secondary.Process = null;
-                    secondary.ShutdownToken = null;
-                    var pidFile = this.SecondaryPidFile(secondary.Season);
-                    if (File.Exists(pidFile))
+                    Interlocked.Increment(ref this._serverGeneration);
+                    this._server = null;
+                    this._serverShutdownToken = null;
+                    if (File.Exists(this.ServerPidFile))
                     {
-                        File.Delete(pidFile);
+                        File.Delete(this.ServerPidFile);
                     }
                 }
             }
             catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
             {
-                logger.LogWarning(ex, "The {Name} game server didn't stop cleanly.", secondary.Name);
+                allRealmsExited = allRealmsExited && this._server is not { HasExited: false };
+                failures.Add($"Season 6.3 stop failed: {ex.Message}");
+                logger.LogWarning(ex, "The game server didn't stop cleanly.");
             }
-            finally
+
+            foreach (var secondary in this._secondary)
             {
-                secondary.Log?.Dispose();
-                secondary.Log = null;
+                secondary.IntentionalStop = true;
+                secondary.DownReason = "stopped";
+                CancelSecondaryStart(secondary);
+                try
+                {
+                    if (secondary.Process is { HasExited: false } secProc)
+                    {
+                        forceKilledRealms.Add(secondary.Name);
+                        secProc.Kill(entireProcessTree: true);
+                        secProc.WaitForExit(5000);
+                        if (!secProc.HasExited)
+                        {
+                            allRealmsExited = false;
+                            failures.Add($"{secondary.Name} remained running during emergency stop.");
+                        }
+                    }
+
+                    if (secondary.Process is null or { HasExited: true })
+                    {
+                        Interlocked.Increment(ref secondary.Generation);
+                        secondary.Process = null;
+                        secondary.ShutdownToken = null;
+                        var pidFile = this.SecondaryPidFile(secondary.Season);
+                        if (File.Exists(pidFile))
+                        {
+                            File.Delete(pidFile);
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+                {
+                    allRealmsExited = allRealmsExited && secondary.Process is not { HasExited: false };
+                    failures.Add($"{secondary.Name} stop failed: {ex.Message}");
+                    logger.LogWarning(ex, "The {Name} game server didn't stop cleanly.", secondary.Name);
+                }
+                finally
+                {
+                    secondary.Log?.Dispose();
+                    secondary.Log = null;
+                }
             }
+
+            this._serverLogWriter?.Dispose();
+            this._serverLogWriter = null;
+
+            var databaseStoppedOk = true;
+            if (this._databaseStarted || File.Exists(Path.Combine(this.DatabaseDirectory, "postmaster.pid")))
+            {
+                var alivePrimary = this._server is { HasExited: false };
+                var aliveSecondary = this._secondary.FirstOrDefault(s => s.Process is { HasExited: false });
+                if (alivePrimary || aliveSecondary is not null)
+                {
+                    allRealmsExited = false;
+                    databaseStoppedOk = false;
+                    var who = alivePrimary ? "Season 6.3" : aliveSecondary!.Name;
+                    logger.LogWarning("Keeping PostgreSQL running because a game server process is still alive ({Process}).", who);
+                    failures.Add($"Kept PostgreSQL running because {who} remained alive. / Vẫn giữ PostgreSQL chạy vì {who} chưa dừng.");
+                }
+                else if (File.Exists(this.PostgresTool("pg_ctl")))
+                {
+                    logger.LogInformation("Stopping the database...");
+                    var (dbOk, dbErr) = this.StopDatabase("fast");
+                    if (!dbOk)
+                    {
+                        databaseStoppedOk = false;
+                        failures.Add(dbErr ?? "Failed to stop PostgreSQL.");
+                    }
+                }
+                else
+                {
+                    this._databaseStarted = false;
+                }
+            }
+
+            if (forceKilledRealms.Count > 0)
+            {
+                var killedNames = string.Join(", ", forceKilledRealms);
+                failures.Insert(0, $"Force-killed realm(s) ({killedNames}) — unsaved player progress may have been lost. / Đã buộc dừng cụm ({killedNames}) — dữ liệu người chơi chưa lưu có thể bị mất.");
+            }
+
+            var combinedError = failures.Count > 0 ? string.Join(" ", failures) : null;
+            if (combinedError is not null)
+            {
+                this.LastError = combinedError;
+            }
+
+            var realmsSaved = allRealmsExited && forceKilledRealms.Count == 0;
+            this.RecordShutdownOutcome(
+                new StopAllReport(
+                    failures.Count == 0,
+                    allRealmsExited,
+                    databaseStoppedOk,
+                    forceKilledRealms,
+                    combinedError,
+                    realmsSaved),
+                epoch);
+
+            this._closeWindow?.Dispose();
         }
-
-        this._serverLogWriter?.Dispose();
-        this._serverLogWriter = null;
-
-        if (this._databaseStarted)
+        finally
         {
-            var alivePrimary = this._server is { HasExited: false };
-            var aliveSecondary = this._secondary.FirstOrDefault(s => s.Process is { HasExited: false });
-            if (alivePrimary || aliveSecondary is not null)
+            this.EndAllStopWait();
+            if (acquired)
             {
-                logger.LogWarning("Keeping PostgreSQL running because a game server process is still alive ({Process}).", alivePrimary ? "Season 6.3" : aliveSecondary!.Name);
-            }
-            else
-            {
-                logger.LogInformation("Stopping the database...");
-                this.StopDatabase("fast");
+                this._lifecycleLock.Release();
             }
         }
-
-        this._closeWindow?.Dispose();
     }
 
     private async Task<(bool Ok, string? Error)> StopNowUnlockedAsync(bool stopDatabase, bool forRestart, CancellationToken cancellationToken)
@@ -2704,9 +2877,17 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         var failures = new List<string>();
         var forceKilledRealms = new List<string>();
         var allRealmsExited = true;
+        var realmsSaved = true;
         var databaseStoppedOk = true;
 
-        var primaryOutcome = await this.StopPrimaryUnlockedAsync(forRestart, cancellationToken).ConfigureAwait(false);
+        var primaryTask = this.StopPrimaryUnlockedAsync(forRestart, cancellationToken);
+        var secondaryTasks = this._secondary
+            .Select(async secondary => (Secondary: secondary, Outcome: await this.StopSecondaryUnlockedAsync(secondary, forRestart, cancellationToken).ConfigureAwait(false)))
+            .ToArray();
+
+        var primaryOutcome = await primaryTask.ConfigureAwait(false);
+        var secondaryOutcomes = await Task.WhenAll(secondaryTasks).ConfigureAwait(false);
+
         if (!primaryOutcome.ProcessExited)
         {
             allRealmsExited = false;
@@ -2719,12 +2900,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
         if (!primaryOutcome.ProcessExited || !primaryOutcome.GracefulSaveCommitted)
         {
+            realmsSaved = false;
             failures.Add(primaryOutcome.FailureReason ?? "Season 6.3 did not stop gracefully.");
         }
 
-        foreach (var secondary in this._secondary)
+        foreach (var (secondary, secOutcome) in secondaryOutcomes)
         {
-            var secOutcome = await this.StopSecondaryUnlockedAsync(secondary, forRestart, cancellationToken).ConfigureAwait(false);
             if (!secOutcome.ProcessExited)
             {
                 allRealmsExited = false;
@@ -2737,6 +2918,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
             if (!secOutcome.ProcessExited || !secOutcome.GracefulSaveCommitted)
             {
+                realmsSaved = false;
                 failures.Add(secOutcome.FailureReason ?? $"{secondary.Name} did not stop gracefully.");
             }
         }
@@ -2776,6 +2958,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
         if (forceKilledRealms.Count > 0)
         {
+            realmsSaved = false;
             var killedNames = string.Join(", ", forceKilledRealms);
             failures.Insert(
                 0,
@@ -2786,10 +2969,117 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         {
             var combined = string.Join(" ", failures);
             this.LastError = combined;
-            return new StopAllReport(false, allRealmsExited, databaseStoppedOk, forceKilledRealms, combined);
+            return new StopAllReport(false, allRealmsExited, databaseStoppedOk, forceKilledRealms, combined, realmsSaved);
         }
 
-        return new StopAllReport(true, allRealmsExited, databaseStoppedOk, forceKilledRealms, null);
+        return new StopAllReport(true, allRealmsExited, databaseStoppedOk, forceKilledRealms, null, realmsSaved);
+    }
+
+    private ShutdownOutcome RecordShutdownOutcome(StopAllReport report, long epoch)
+    {
+        var outcome = BuildShutdownOutcome(report);
+        this._lastShutdown = outcome;
+        this._lastShutdownEpoch = epoch;
+        WriteLastShutdownFile(this.SaveFullPath, outcome, logger);
+        return outcome;
+    }
+
+    internal static ShutdownOutcome CreateNoLauncherShutdownOutcome() =>
+        BuildShutdownOutcome(new StopAllReport(true, true, true, [], null, RealmsSaved: true));
+
+    internal static ShutdownOutcome BuildShutdownOutcome(StopAllReport report)
+    {
+        if (report.Ok)
+        {
+            return new ShutdownOutcome(
+                Ok: true,
+                State: "done",
+                RealmsSaved: true,
+                AllRealmsExited: true,
+                DatabaseStopped: true,
+                ForceKilledRealms: report.ForceKilledRealms,
+                Error: null,
+                SummaryEn: "HNMO stopped cleanly: all realms saved players and PostgreSQL stopped.",
+                SummaryVi: "HNMO đã tắt an toàn: tất cả cụm đã lưu người chơi và PostgreSQL đã dừng.",
+                CompletedUtc: DateTimeOffset.UtcNow);
+        }
+
+        var enParts = new List<string>();
+        var viParts = new List<string>();
+        if (!report.AllRealmsExited)
+        {
+            enParts.Add("One or more realms stayed running during shutdown.");
+            viParts.Add("Một hoặc nhiều cụm máy chủ vẫn đang chạy khi tắt.");
+        }
+        else if (report.ForceKilledRealms.Count > 0)
+        {
+            var killed = string.Join(", ", report.ForceKilledRealms);
+            enParts.Add($"Force-killed realm(s) ({killed}) — unsaved player progress may have been lost.");
+            viParts.Add($"Đã buộc dừng cụm ({killed}) — dữ liệu người chơi chưa lưu có thể bị mất.");
+        }
+        else if (!report.RealmsSaved)
+        {
+            enParts.Add("One or more realms exited without confirming saved player progress.");
+            viParts.Add("Một hoặc nhiều cụm đã thoát nhưng chưa xác nhận lưu người chơi.");
+        }
+
+        if (!report.DatabaseStoppedOk)
+        {
+            enParts.Add("PostgreSQL did not stop cleanly.");
+            viParts.Add("PostgreSQL chưa dừng an toàn.");
+        }
+
+        if (enParts.Count == 0 && !string.IsNullOrWhiteSpace(report.Error))
+        {
+            enParts.Add(report.Error);
+            viParts.Add(report.Error);
+        }
+
+        return new ShutdownOutcome(
+            Ok: false,
+            State: "failed",
+            RealmsSaved: report.RealmsSaved && report.AllRealmsExited && report.ForceKilledRealms.Count == 0,
+            AllRealmsExited: report.AllRealmsExited,
+            DatabaseStopped: report.DatabaseStoppedOk,
+            ForceKilledRealms: report.ForceKilledRealms,
+            Error: report.Error,
+            SummaryEn: string.Join(" ", enParts),
+            SummaryVi: string.Join(" ", viParts),
+            CompletedUtc: DateTimeOffset.UtcNow);
+    }
+
+    internal static ShutdownOutcome? TryReadLastShutdown(string saveDir)
+    {
+        try
+        {
+            var path = Path.Combine(saveDir, LastShutdownFileName);
+            if (!File.Exists(path))
+            {
+                return null;
+            }
+
+            return JsonSerializer.Deserialize<ShutdownOutcome>(File.ReadAllText(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static void WriteLastShutdownFile(string saveDir, ShutdownOutcome outcome, ILogger? log)
+    {
+        try
+        {
+            Directory.CreateDirectory(saveDir);
+            var target = Path.Combine(saveDir, LastShutdownFileName);
+            var temp = Path.Combine(saveDir, $"{LastShutdownFileName}.{Guid.NewGuid():N}.tmp");
+            File.WriteAllText(temp, JsonSerializer.Serialize(outcome, new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(temp, target, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log?.LogWarning(ex, "Could not write {File}.", LastShutdownFileName);
+        }
     }
 
     private async Task<StopOutcome> StopPrimaryUnlockedAsync(bool forRestart, CancellationToken cancellationToken)
@@ -3154,6 +3444,15 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         LaunchProgressReporter? progress = null;
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (this.CheckStartBlockedError() is { } blockedErr)
+            {
+                this.LastError = blockedErr;
+                logger.LogWarning("{Message}", blockedErr);
+                return (false, blockedErr);
+            }
+
+            this.MarkLifecycleActive();
             this.IsLaunching = true;
             this.LastError = null;
             this._lastPrimaryError = null;
@@ -3624,6 +3923,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             return (true, null);
         }
 
+        if (this.CheckStartBlockedError() is { } blockedErr)
+        {
+            this._lastPrimaryError = blockedErr;
+            this.LastError = blockedErr;
+            logger.LogWarning("{Message}", blockedErr);
+            return (false, blockedErr);
+        }
+
         CancellationTokenSource linked;
         lock (this._cancelGate)
         {
@@ -3639,6 +3946,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             this._primaryStartCts = new CancellationTokenSource();
             linked = CancellationTokenSource.CreateLinkedTokenSource(this._shutdownCts.Token, this._primaryStartCts.Token, cancellationToken);
         }
+
+        this.MarkLifecycleActive();
 
         long generation = 0;
         Process? startedProc = null;
@@ -3880,6 +4189,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             return (true, null);
         }
 
+        if (this.CheckStartBlockedError() is { } blockedErr)
+        {
+            secondary.LastError = blockedErr;
+            logger.LogWarning("{Message}", blockedErr);
+            return (false, blockedErr);
+        }
+
         if (secondary.Season == HnmoSeasonInstance.SeasonNine && !options.SeasonNineDataAvailable)
         {
             var err = "Season 9 data pack (Data_S9) is not installed in this folder; Season 9 cannot start.";
@@ -3908,6 +4224,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             secondary.StopCts = new CancellationTokenSource();
             linked = CancellationTokenSource.CreateLinkedTokenSource(this._shutdownCts.Token, secondary.StopCts.Token, cancellationToken);
         }
+
+        this.MarkLifecycleActive();
 
         Process? spawnedProcess = null;
         long generation = 0;
@@ -4302,7 +4620,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 await this._lifecycleLock.WaitAsync().ConfigureAwait(false);
                 try
                 {
-                    if (!this.IsRestoreInProgress
+                    if (this.CheckStartBlockedError() is null
                         && Volatile.Read(ref this._serverGeneration) == generation
                         && ReferenceEquals(this._server, exitedProcess)
                         && !this._intentionalStop
@@ -4338,7 +4656,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             await this._lifecycleLock.WaitAsync().ConfigureAwait(false);
             try
             {
-                if (this.IsRestoreInProgress
+                if (this.CheckStartBlockedError() is not null
                     || Interlocked.Read(ref secondary.Generation) != generation
                     || !ReferenceEquals(secondary.Process, exitedProcess)
                     || this._intentionalStop
@@ -4748,7 +5066,20 @@ internal sealed record StopAllReport(
     bool AllRealmsExited,
     bool DatabaseStoppedOk,
     IReadOnlyList<string> ForceKilledRealms,
-    string? Error);
+    string? Error,
+    bool RealmsSaved = true);
+
+internal sealed record ShutdownOutcome(
+    bool Ok,
+    string State,
+    bool RealmsSaved,
+    bool AllRealmsExited,
+    bool DatabaseStopped,
+    IReadOnlyList<string> ForceKilledRealms,
+    string? Error,
+    string SummaryEn,
+    string SummaryVi,
+    DateTimeOffset CompletedUtc);
 
 internal sealed record RestoreExecutionOutcome(
     bool Ok,
