@@ -520,6 +520,24 @@ public class CashShopCatalogPageTests
         cut.WaitForAssertion(() => Assert.That(cut.FindAll("#cashshop-card-grid .cashshop-card"), Has.Count.EqualTo(2)));
 
         cut.Find("[data-package-seq='10'] .cashshop-edit-btn").Click();
+        cut.Find("#isBundle").Change(true);
+        cut.Find("#packagePrice").Change("-5");
+
+        cut.FindAll("button").First(b => b.TextContent.Contains(Resources.Back)).Click();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("[data-package-seq='20'] .cashshop-edit-btn"), Has.Count.EqualTo(1)));
+
+        cut.Find("[data-package-seq='20'] .cashshop-edit-btn").Click();
+        cut.Find("form").Submit();
+
+        Assert.That(cut.Find("#cashshop-save-error").TextContent, Does.Contain("Package 10"));
+        this._toastService.Verify(t => t.ShowError(It.Is<string>(s => s.Contains("Package 10", StringComparison.Ordinal))), Times.Once);
+        this._persistenceContext.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+
+        cut.FindAll("button").First(b => b.TextContent.Contains(Resources.Back)).Click();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("[data-package-seq='10'] .cashshop-edit-btn"), Has.Count.EqualTo(1)));
+
+        cut.Find("[data-package-seq='10'] .cashshop-edit-btn").Click();
+        cut.Find("#packagePrice").Change("0");
         cut.Find("#isBundle").Change(false);
         cut.Find("#cashshop-products-list .cashshop-product-price").Change("-10");
 
@@ -529,8 +547,8 @@ public class CashShopCatalogPageTests
         cut.Find("[data-package-seq='20'] .cashshop-edit-btn").Click();
         cut.Find("form").Submit();
 
-        Assert.That(cut.Find("#cashshop-save-error").TextContent, Does.Contain("10"));
-        this._toastService.Verify(t => t.ShowError(It.Is<string>(s => s.Contains("10"))), Times.Once);
+        Assert.That(cut.Find("#cashshop-save-error").TextContent, Does.Contain("Package 10").IgnoreCase);
+        this._toastService.Verify(t => t.ShowError(It.Is<string>(s => s.Contains("Package 10", StringComparison.OrdinalIgnoreCase))), Times.Exactly(2));
         this._persistenceContext.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
