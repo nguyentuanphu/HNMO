@@ -123,6 +123,9 @@ public sealed class SavedServerEntry
     /// <summary>Gets or sets the server logo URL.</summary>
     public string? LogoUrl { get; set; }
 
+    /// <summary>Gets or sets the optional brand accent hex color (<c>#RRGGBB</c>).</summary>
+    public string? AccentColor { get; set; }
+
     /// <summary>Gets or sets the short server description.</summary>
     public string Description { get; set; } = string.Empty;
 
@@ -338,6 +341,7 @@ public static class ServerCatalog
             Port = root.TryGetProperty("connectPort", out var cp) && cp.TryGetInt32(out var p) ? p : 44406,
             WebsiteUrl = baseUri.GetLeftPart(UriPartial.Authority),
             LogoUrl = ResolveLogoUrl(baseUri, root.TryGetProperty("logoUrl", out var l) ? l.GetString() : null),
+            AccentColor = root.TryGetProperty("accentColor", out var ac) && ac.ValueKind == JsonValueKind.String ? ac.GetString() : null,
             Description = root.TryGetProperty("description", out var d) ? d.GetString() ?? string.Empty : string.Empty,
             Status = root.TryGetProperty("status", out var st) ? st.GetString() ?? "online" : "online",
             MaintenanceNote = root.TryGetProperty("maintenanceNote", out var mn) ? mn.GetString() ?? string.Empty : string.Empty,

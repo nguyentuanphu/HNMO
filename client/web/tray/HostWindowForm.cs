@@ -61,7 +61,7 @@ internal sealed class HostWindowForm : Form
     // Cached summary state
     private TrayStatus _currentStatus = TrayStatus.Starting;
     private JsonElement? _lastSummary;
-    private string _gameName = "HNMO";
+    private string _gameName = "HenryN Mu Online";
     private string _lastVersion = "—";
     private int? _lastUptime;
     private string? _lastServerTime;
@@ -77,6 +77,12 @@ internal sealed class HostWindowForm : Form
     private double? _freeDiskGb;
     private bool _countdownActive;
     private DateTimeOffset? _countdownTargetUtc;
+    private Panel _creditFooterPanel = null!;
+    private Label _creditFooterLabel = null!;
+
+    public bool IsCreditFooterVisible => this._creditFooterPanel.Visible && this._developerCreditLabel.Visible && this._creditFooterLabel.Visible && this._creditFooterPanel.Height > 0;
+
+    public string CreditFooterText => $"{this._developerCreditLabel.Text}{this._creditFooterLabel.Text}";
 
     public HostWindowForm(TrayAppContext tray)
     {
@@ -497,29 +503,47 @@ internal sealed class HostWindowForm : Form
             this.RenderBackupRows();
         };
 
-        var footerBar = new Panel
+        this._creditFooterPanel = new Panel
         {
             Dock = DockStyle.Bottom,
-            Height = 28,
+            Height = 30,
             BackColor = BgDark,
-            Padding = new Padding(16, 4, 16, 4),
+            Padding = new Padding(12, 0, 12, 0),
+            Visible = true,
         };
         this._developerCreditLabel = new Label
         {
-            Dock = DockStyle.Fill,
+            Dock = DockStyle.Left,
+            AutoSize = true,
+            Padding = new Padding(0, 0, 16, 0),
             ForeColor = TextMuted,
-            Font = new Font("Segoe UI", 8.5f),
-            TextAlign = ContentAlignment.MiddleCenter,
+            Font = new Font("Segoe UI", 8.25f),
+            TextAlign = ContentAlignment.MiddleLeft,
             Text = TrayState.DeveloperCreditText(this._tray.Settings.Language),
             UseMnemonic = false,
+            Visible = true,
         };
-        footerBar.Controls.Add(this._developerCreditLabel);
+        this._creditFooterLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            ForeColor = TextMuted,
+            Font = new Font("Segoe UI", 8.25f),
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false,
+            Visible = true,
+            Text = TrayState.L(
+                " · HNMO Developments only develops the software; this server is run by its host.",
+                " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.",
+                this._tray.Settings.Language),
+        };
+        this._creditFooterPanel.Controls.Add(this._creditFooterLabel);
+        this._creditFooterPanel.Controls.Add(this._developerCreditLabel);
 
         this._bodyScrollPanel.Controls.Add(this._contentGrid);
         this._bodyScrollPanel.Controls.Add(this._kpiTable);
 
         this.Controls.Add(this._bodyScrollPanel);
-        this.Controls.Add(footerBar);
+        this.Controls.Add(this._creditFooterPanel);
         this.Controls.Add(this._bannersContainer);
         this.Controls.Add(this._headerPanel);
 
@@ -610,9 +634,14 @@ internal sealed class HostWindowForm : Form
     {
         this._lastSummary = summary.Clone();
         this._gameName = summary.TryGetProperty("gameName", out var gn) && !string.IsNullOrWhiteSpace(gn.GetString())
-            ? gn.GetString()!
-            : "HNMO";
+            ? gn.GetString()!.Trim()
+            : "HenryN Mu Online";
         this._lastVersion = summary.TryGetProperty("version", out var v) ? v.GetString() ?? "—" : "—";
+        this._serverTitleLabel.Text = this._gameName;
+        this.Text = this._gameName;
+        this._creditFooterPanel.Visible = true;
+        this._developerCreditLabel.Visible = true;
+        this._creditFooterLabel.Visible = true;
 
         var totalOnline = 0;
         var hasOnline = false;
@@ -808,7 +837,9 @@ internal sealed class HostWindowForm : Form
 
     private void ApplyLocalization()
     {
-        this._serverTitleLabel.Text = this.T("Server Operations", "Điều hành máy chủ");
+        this._serverTitleLabel.Text = this._lastSummary is not null
+            ? this._gameName
+            : this.T("Server Operations", "Điều hành máy chủ");
         this._inviteBtn.Text = this.T("Invite friends", "Mời bạn bè");
         this._operationsBtn.Text = this.T("Operations ›", "Vận hành ›");
         this._diagnoseBannerBtn.Text = this.T("View diagnostics", "Xem chẩn đoán");
@@ -828,6 +859,13 @@ internal sealed class HostWindowForm : Form
         this._opsScheduleBtn.Text = this.T("◷  Schedule restart (5 / 10 / 30m)", "◷  Hẹn khởi động lại (5 / 10 / 30p)");
         this._opsLogsBtn.Text = this.T("▤  View server logs", "▤  Xem nhật ký máy chủ");
         this._developerCreditLabel.Text = TrayState.DeveloperCreditText(this._tray.Settings.Language);
+        this._creditFooterLabel.Text = TrayState.L(
+            " · HNMO Developments only develops the software; this server is run by its host.",
+            " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.",
+            this._tray.Settings.Language);
+        this._creditFooterPanel.Visible = true;
+        this._developerCreditLabel.Visible = true;
+        this._creditFooterLabel.Visible = true;
 
         if (this._lastSummary is { } summary)
         {

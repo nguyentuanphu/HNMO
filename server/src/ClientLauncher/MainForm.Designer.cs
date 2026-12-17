@@ -66,8 +66,9 @@ partial class MainForm
     private TextBox _passwordTextBox = null!;
     private Button _repairButton = null!;
     private Button _reportProblemButton = null!;
-    private Panel _footerBarPanel = null!;
+    private Panel _creditFooterPanel = null!;
     private Label _developerCreditLabel = null!;
+    private Label _creditFooterLabel = null!;
 
     /// <summary>Releases managed and native resources owned by the form.</summary>
     protected override void Dispose(bool disposing)
@@ -137,10 +138,11 @@ partial class MainForm
         {
             Location = new Point(60, 14),
             Size = new Size(280, 28),
-            Text = "HNMO Launcher",
+            Text = "HenryN Mu Online",
             Font = new Font("Segoe UI", 11F, FontStyle.Bold),
             ForeColor = textLight,
             TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false,
         };
 
         this._topActionsPanel = new FlowLayoutPanel
@@ -723,28 +725,44 @@ partial class MainForm
         this._reportProblemButton = new Button { Text = "Report a problem" };
         this._reportProblemButton.Click += this.ReportProblemButtonClick;
 
-        this._footerBarPanel = new Panel
+        this._creditFooterPanel = new Panel
         {
             Dock = DockStyle.Bottom,
-            Height = 28,
+            Height = 32,
             BackColor = Color.FromArgb(19, 24, 21),
-            Padding = new Padding(22, 4, 22, 4),
+            Padding = new Padding(12, 0, 12, 0),
+            Visible = true,
         };
         this._developerCreditLabel = new Label
         {
-            Dock = DockStyle.Fill,
+            Dock = DockStyle.Left,
+            AutoSize = true,
+            Padding = new Padding(0, 0, 16, 0),
             ForeColor = textMuted,
-            Font = new Font("Segoe UI", 8.5F),
+            Font = new Font("Segoe UI", 8F),
             Text = LauncherLocalization.Get("DeveloperCredit", "en"),
             TextAlign = ContentAlignment.MiddleLeft,
             UseMnemonic = false,
+            Visible = true,
         };
-        this._footerBarPanel.Controls.Add(this._developerCreditLabel);
+        this._creditFooterLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            ForeColor = textMuted,
+            Font = new Font("Segoe UI", 8F),
+            Text = LauncherLocalization.Get("HostDisclaimerSuffix", "en"),
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false,
+            Visible = true,
+        };
+        this._creditFooterPanel.Controls.Add(this._creditFooterLabel);
+        this._creditFooterPanel.Controls.Add(this._developerCreditLabel);
 
         this.Controls.Add(this._bodyScrollHost);
         this._bodyScrollHost.Controls.Add(this._shellTable);
-        this.Controls.Add(this._footerBarPanel);
+        this.Controls.Add(this._creditFooterPanel);
         this.Controls.Add(this._topBarPanel);
+        this.Text = "HenryN Mu Online";
         this._playBoxCard.ResumeLayout(false);
         this._leftColumnPanel.ResumeLayout(false);
         this._shellTable.ResumeLayout(false);

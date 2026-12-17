@@ -24,6 +24,9 @@ internal sealed class PortalOptions
 
     /// <summary>Google's token check; replaceable for tests.</summary>
     public string GoogleTokenInfoUrl { get; set; } = "https://oauth2.googleapis.com/tokeninfo";
+
+    /// <summary>Optional path to <c>save/hnmo-settings.json</c> for shared host brand fallback.</summary>
+    public string? SettingsFilePath { get; set; }
 }
 
 internal sealed record GoogleSignInRequest(string Credential, string? LoginName, string? Password, string? NewPassword);
@@ -458,8 +461,63 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or JsonException || (error is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
-            return (null, false, "classic", new Dictionary<string, string>(), null, null);
+            return (null, false, "classic", this.ReadFallbackBrand(), null, null);
         }
+    }
+
+    private IReadOnlyDictionary<string, string> ReadFallbackBrand()
+    {
+        var result = new Dictionary<string, string>();
+        var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+            ? options.SettingsFilePath
+            : HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        var brand = HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath)?.Brand;
+        if (brand is null)
+        {
+            return result;
+        }
+
+        if (brand.EffectiveWebsiteLogoUrl is { Length: > 0 } logo)
+        {
+            result["logoUrl"] = logo;
+        }
+
+        if (brand.AccentColor is { Length: 7 } accent)
+        {
+            result["accentColor"] = accent;
+        }
+
+        if (brand.BackgroundColor is { Length: 7 } bg)
+        {
+            result["backgroundColor"] = bg;
+        }
+
+        if (brand.PanelColor is { Length: 7 } panel)
+        {
+            result["panelColor"] = panel;
+        }
+
+        if (brand.TextColor is { Length: 7 } text)
+        {
+            result["textColor"] = text;
+        }
+
+        if (!string.IsNullOrWhiteSpace(brand.ShortDescription))
+        {
+            result["shortDescription"] = brand.ShortDescription.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(brand.WebsiteLink))
+        {
+            result["websiteLink"] = brand.WebsiteLink.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(brand.DiscordLink))
+        {
+            result["discordLink"] = brand.DiscordLink.Trim();
+        }
+
+        return result;
     }
 
     // Only the documented public brand fields cross the bridge, never arbitrary settings JSON.
@@ -617,12 +675,55 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
                 return Results.Content(text, "application/json", statusCode: 200);
             }
 
-            return Results.Json(new { error = "server" }, statusCode: 502);
+            return this.FallbackLauncherInfo(context);
         }
         catch (HttpRequestException)
         {
+            return this.FallbackLauncherInfo(context);
+        }
+    }
+
+    private IResult FallbackLauncherInfo(HttpContext context)
+    {
+        var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+            ? options.SettingsFilePath
+            : HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        var hostSettings = HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath);
+        if (hostSettings is null)
+        {
             return Results.Json(new { error = "server" }, statusCode: 502);
         }
+
+        var brand = hostSettings.Brand ?? new HNMO.Interfaces.HostBrandSettings();
+        var connectPort = hostSettings.ConnectServerPort is >= 1 and <= 65535 ? hostSettings.ConnectServerPort : options.ConnectServerPort;
+        var s9Port = connectPort + 100 <= 65535 ? connectPort + 100 : 44506;
+        var seasons = new List<object>
+        {
+            new { id = "s6", name = "Season 6.3", port = connectPort, online = false },
+            new { id = "s9", name = "Season 9", port = s9Port, online = false },
+        };
+        if (hostSettings.ClassicEnabled)
+        {
+            seasons.Add(new { id = "classic", name = "Classic 0.97d", port = 44405, online = false });
+        }
+
+        context.Response.Headers.CacheControl = "no-store";
+        return Results.Json(new
+        {
+            serverId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(brand.EffectiveName))).ToLowerInvariant()[..16],
+            name = brand.EffectiveName,
+            description = string.IsNullOrWhiteSpace(brand.ShortDescription) ? "MU Online Season 6.3 & Season 9" : brand.ShortDescription.Trim(),
+            news = Array.Empty<string>(),
+            logoUrl = brand.EffectiveWebsiteLogoUrl,
+            accentColor = brand.AccentColor,
+            status = "offline",
+            maintenanceNote = string.Empty,
+            playersOnline = 0,
+            version = "1.0.8",
+            connectPort,
+            seasons,
+            webPlayUrl = "/account.html#play",
+        });
     }
 
     private async Task<IResult> DesktopTicketAsync(HttpContext context)

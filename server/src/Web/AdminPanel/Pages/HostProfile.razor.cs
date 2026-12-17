@@ -30,8 +30,10 @@ using QRCoder;
 public partial class HostProfile : ComponentBase
 {
     private const string PhoneReachSection = "hostPhoneReach";
-    private readonly List<string> _errors = [];
-    private GameNameConfiguration? _brand;
+    private HostBrandSettings _brand = new();
+    private string _brandName = HostBrandSettings.DefaultName;
+    private string _brandMonogram = "H";
+    private string _brandLogoUrl = string.Empty;
     private AdminUser? _user;
     private string _email = string.Empty;
     private string? _emailError;
@@ -71,42 +73,6 @@ public partial class HostProfile : ComponentBase
     [Inject]
     private ILogger<HostProfile> Logger { get; set; } = null!;
 
-    /// <summary>
-    /// Checks the public fields the same way the website does.
-    /// </summary>
-    /// <param name="configuration">The brand settings.</param>
-    /// <returns>The messages; empty when everything is fine.</returns>
-    internal static IReadOnlyList<string> Validate(GameNameConfiguration configuration)
-    {
-        ArgumentNullException.ThrowIfNull(configuration);
-        var results = new List<ValidationResult>();
-        Validator.TryValidateObject(configuration, new ValidationContext(configuration), results, validateAllProperties: true);
-        var messages = results.Select(r => r.ErrorMessage ?? string.Empty).Where(m => m.Length > 0).ToList();
-        if (configuration.DiscordLink.Trim().Length > 0 && WebsiteBrand.FromConfiguration(configuration).DiscordLink is null)
-        {
-            messages.Add(L("The Discord link must be an HTTPS address.", "Liên kết Discord phải là địa chỉ HTTPS."));
-        }
-
-        ValidateHttpsLink(configuration.ZaloLink, L("The Zalo link must be an HTTPS address.", "Liên kết Zalo phải là địa chỉ HTTPS."), messages);
-        ValidateHttpsLink(configuration.FacebookLink, L("The Facebook link must be an HTTPS address.", "Liên kết Facebook phải là địa chỉ HTTPS."), messages);
-
-        return messages;
-    }
-
-    private static void ValidateHttpsLink(string? value, string errorMessage, List<string> messages)
-    {
-        var trimmed = value?.Trim() ?? string.Empty;
-        if (trimmed.Length == 0)
-        {
-            return;
-        }
-
-        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
-        {
-            messages.Add(errorMessage);
-        }
-    }
-
     private string EffectivePhonePlayUrl => this.BuildEffectivePhonePlayUrl();
 
     /// <inheritdoc />
@@ -120,8 +86,11 @@ public partial class HostProfile : ComponentBase
             this._gameAddressRefreshSeconds = settings.GameAddressRefreshSeconds;
             this._webPort = settings.WebPort > 0 ? settings.WebPort : 8080;
             this.LoadPhoneReach();
-            var (_, isActive, saved) = await PlugInSettings.ReadStoredAsync<GameNameConfiguration>(this.ContextProvider, typeof(GameNamePlugIn), default).ConfigureAwait(true);
-            this._brand = isActive || saved is null ? Clone(saved ?? new GameNameConfiguration()) : null;
+            var snapshot = await HostBrandResolver.LoadAsync(this.SettingsService, this.ContextProvider).ConfigureAwait(true);
+            this._brand = snapshot.Brand;
+            this._brandName = snapshot.EffectiveName;
+            this._brandMonogram = snapshot.Monogram;
+            this._brandLogoUrl = snapshot.AdminLogoUrl;
             this._user = await this.CurrentUser.GetCurrentUserAsync().ConfigureAwait(true);
             if (this._user is { } user && BootstrapAdminUserProvider.IsBootstrapUser(user))
             {
@@ -143,60 +112,6 @@ public partial class HostProfile : ComponentBase
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
-
-    private static GameNameConfiguration Clone(GameNameConfiguration source) =>
-        System.Text.Json.JsonSerializer.Deserialize<GameNameConfiguration>(System.Text.Json.JsonSerializer.Serialize(source)) ?? new GameNameConfiguration();
-
-    private async Task SaveAsync()
-    {
-        if (this._brand is not { } brand || this._saving)
-        {
-            return;
-        }
-
-        brand.Name = AdminHostBranding.StripControlAndBidiChars(brand.Name);
-        brand.ShortDescription = AdminHostBranding.StripControlAndBidiChars(brand.ShortDescription);
-        brand.WebsiteLink = brand.WebsiteLink.Trim();
-        brand.DiscordLink = brand.DiscordLink.Trim();
-        brand.ZaloLink = brand.ZaloLink.Trim();
-        brand.FacebookLink = brand.FacebookLink.Trim();
-        brand.LogoUrl = brand.LogoUrl.Trim();
-        brand.AccentColor = brand.AccentColor.Trim();
-        brand.BackgroundColor = brand.BackgroundColor.Trim();
-        brand.PanelColor = brand.PanelColor.Trim();
-        brand.TextColor = brand.TextColor.Trim();
-        this._errors.Clear();
-        this._errors.AddRange(Validate(brand));
-        if (this._errors.Count > 0)
-        {
-            return;
-        }
-
-        this._saving = true;
-        try
-        {
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(brand, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(GameNamePlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, brand, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, brand, json, true, token, default).ConfigureAwait(true);
-            }
-
-            AdminHostBranding.Invalidate();
-            this.ToastService.ShowSuccess(L("Saved. The website shows it within a minute.", "Đã lưu. Website sẽ hiện trong vòng một phút."));
-        }
-        catch (AdminOperationException ex)
-        {
-            this.ToastService.ShowError(ex.Message);
-        }
-        finally
-        {
-            this._saving = false;
-        }
-    }
 
     private async Task SaveEmailAsync()
     {

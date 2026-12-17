@@ -14,6 +14,7 @@ using HNMO.GameServer;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.Worlds;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -21,14 +22,37 @@ using Microsoft.AspNetCore.Mvc;
 /// <param name="servers">The running game servers.</param>
 /// <param name="worldRegistry">Optional multi-world registry.</param>
 /// <param name="persistence">Optional persistence provider for host website metadata.</param>
+/// <param name="hostSettings">Optional host settings service for shared brand &amp; logo.</param>
 [ApiController]
 [AllowAnonymous]
 [Route("api/website")]
 public sealed class WebsiteController(
     IDictionary<int, IGameServer> servers,
     WorldRegistryService? worldRegistry = null,
-    IPersistenceContextProvider? persistence = null) : ControllerBase
+    IPersistenceContextProvider? persistence = null,
+    IHostSettingsService? hostSettings = null) : ControllerBase
 {
+    /// <summary>Serves the uploaded host brand logo bytes with validated raster MIME type and nosniff header.</summary>
+    /// <returns>The sanitized logo image, or 404 when no uploaded logo exists.</returns>
+    [HttpGet("brand-logo")]
+    public IActionResult GetBrandLogo()
+    {
+        var settingsPath = HostBrandResolver.ResolveSettingsPath(hostSettings);
+        var settings = HostSettingsStore.TryLoad(settingsPath);
+        var loaded = HostBrandLogoProcessor.TryLoadLogo(settingsPath, settings?.Brand?.LogoFileName);
+        if (loaded is null)
+        {
+            return this.NotFound();
+        }
+
+        if (this.Response is not null)
+        {
+            this.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            this.Response.Headers.CacheControl = "public, max-age=300";
+        }
+
+        return this.File(loaded.Value.Bytes, loaded.Value.ContentType);
+    }
     /// <summary>Reads configured worlds grouped with their sub-servers and Sydney opening times.</summary>
     /// <returns>Grouped worlds list.</returns>
     [HttpGet("worlds")]
@@ -66,25 +90,25 @@ public sealed class WebsiteController(
         var playersOnline = running.Sum(GetPublicPlayerCount);
 
         WebsiteConfiguration? siteConfig = null;
-        GameNameConfiguration? gameConfig = null;
         NewsConfiguration? newsConfig = null;
         var ct = this.HttpContext?.RequestAborted ?? CancellationToken.None;
         if (persistence is not null)
         {
             siteConfig = await PlugInSettings.ReadActiveAsync(persistence, typeof(WebsitePlugIn), () => new WebsiteConfiguration(), ct).ConfigureAwait(false);
-            gameConfig = await PlugInSettings.ReadActiveAsync(persistence, typeof(GameNamePlugIn), () => new GameNameConfiguration(), ct).ConfigureAwait(false);
             newsConfig = await PlugInSettings.ReadActiveAsync(persistence, typeof(NewsPlugIn), () => new NewsConfiguration(), ct).ConfigureAwait(false);
         }
 
-        var name = !string.IsNullOrWhiteSpace(gameConfig?.Name)
-            ? gameConfig!.Name.Trim()
-            : running.FirstOrDefault()?.Description ?? "HNMO Server";
-        var description = !string.IsNullOrWhiteSpace(gameConfig?.ShortDescription)
-            ? gameConfig!.ShortDescription.Trim()
+        var snapshot = await HostBrandResolver.LoadAsync(hostSettings, persistence, ct).ConfigureAwait(false);
+        var hasBrandName = !string.IsNullOrWhiteSpace(snapshot.Brand.Name);
+        var name = hasBrandName
+            ? snapshot.EffectiveName
+            : running.FirstOrDefault()?.Description ?? snapshot.EffectiveName;
+        var description = !string.IsNullOrWhiteSpace(snapshot.Brand.ShortDescription)
+            ? snapshot.Brand.ShortDescription.Trim()
             : !string.IsNullOrWhiteSpace(siteConfig?.ContentAboutEn)
                 ? siteConfig!.ContentAboutEn!
                 : "MU Online Season 6.3 & Season 9";
-        var logoUrl = SafeLogoUrl(gameConfig?.LogoUrl);
+        var logoUrl = !string.IsNullOrWhiteSpace(snapshot.WebsiteLogoUrl) ? snapshot.WebsiteLogoUrl : SafeLogoUrl(snapshot.Brand.LogoUrl);
 
         string[] news = [];
         if (newsConfig is not null && (newsConfig.AllowWebsite || newsConfig.ShowLoginPanel))
@@ -102,18 +126,23 @@ public sealed class WebsiteController(
             news = siteConfig!.ContentRoadmapEn!.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(3).ToArray();
         }
 
-        var hostSettingsPath = HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
-        var hostSettings = HostSettingsStore.TryLoad(hostSettingsPath) ?? new HostSettings();
-        var connectPort = hostSettings.ConnectServerPort is >= 1 and <= 65535 ? hostSettings.ConnectServerPort : 44406;
+        var loadedSettings = snapshot.Settings;
+        var connectPort = loadedSettings.ConnectServerPort is >= 1 and <= 65535 ? loadedSettings.ConnectServerPort : 44406;
         var s9Port = connectPort + 100 <= 65535 ? connectPort + 100 : 44506;
         var serverId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name))).ToLowerInvariant()[..16];
         var version = ReadAppVersion();
 
-        var seasons = new[]
+        var seasonsList = new List<object>
         {
             new { id = "s6", name = "Season 6.3", port = connectPort, online = running.Length > 0 },
             new { id = "s9", name = "Season 9", port = s9Port, online = worlds.Any(w => string.Equals(w.Season, "s9", StringComparison.OrdinalIgnoreCase)) },
         };
+        if (loadedSettings.ClassicEnabled)
+        {
+            seasonsList.Add(new { id = "classic", name = "Classic 0.97d", port = 44405, online = running.Length > 0 });
+        }
+
+        var seasons = seasonsList.ToArray();
 
         return this.Ok(new
         {
@@ -122,6 +151,7 @@ public sealed class WebsiteController(
             description,
             news,
             logoUrl,
+            accentColor = snapshot.Brand.AccentColor,
             status = running.Length > 0 ? "online" : "offline",
             maintenanceNote = string.Empty,
             playersOnline,

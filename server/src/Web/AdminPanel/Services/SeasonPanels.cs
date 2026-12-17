@@ -30,12 +30,19 @@ public static class SeasonPanels
         string Url(int port) => $"{scheme}://{host}:{port}/";
         var seasonNineOn = settings.SeasonNineEnabled || current == HnmoSeasonInstance.SeasonNine;
         var arenaOn = settings.ArenaEnabled || current == HnmoSeasonInstance.Arena;
-        return
-        [
-            new SeasonPanel(HnmoSeasonInstance.SeasonSix, Url(settings.AdminPort), current == HnmoSeasonInstance.SeasonSix),
-            new SeasonPanel(HnmoSeasonInstance.SeasonNine, seasonNineOn ? Url(settings.AdminPort + 1) : null, current == HnmoSeasonInstance.SeasonNine),
-            new SeasonPanel(HnmoSeasonInstance.Arena, arenaOn ? Url(settings.AdminPort + 2) : null, current == HnmoSeasonInstance.Arena),
-        ];
+        var classicOn = settings.ClassicEnabled || current == HnmoSeasonInstance.Classic;
+        var panels = new List<SeasonPanel>
+        {
+            new(HnmoSeasonInstance.SeasonSix, Url(settings.AdminPort), current == HnmoSeasonInstance.SeasonSix),
+            new(HnmoSeasonInstance.SeasonNine, seasonNineOn ? Url(settings.AdminPort + 1) : null, current == HnmoSeasonInstance.SeasonNine),
+            new(HnmoSeasonInstance.Arena, arenaOn ? Url(settings.AdminPort + 2) : null, current == HnmoSeasonInstance.Arena),
+        };
+        if (classicOn)
+        {
+            panels.Add(new(HnmoSeasonInstance.Classic, current == HnmoSeasonInstance.SeasonSix ? "#classic-connect" : Url(settings.AdminPort), current == HnmoSeasonInstance.Classic));
+        }
+
+        return panels;
     }
 
     /// <summary>
@@ -61,12 +68,19 @@ public static class SeasonPanels
 
         var seasonNineOn = settings.SeasonNineEnabled || current == HnmoSeasonInstance.SeasonNine;
         var arenaOn = settings.ArenaEnabled || current == HnmoSeasonInstance.Arena;
-        return
-        [
-            new SeasonPanel(HnmoSeasonInstance.SeasonSix, root, current == HnmoSeasonInstance.SeasonSix),
-            new SeasonPanel(HnmoSeasonInstance.SeasonNine, seasonNineOn ? root + "s9/" : null, current == HnmoSeasonInstance.SeasonNine),
-            new SeasonPanel(HnmoSeasonInstance.Arena, arenaOn ? root + "arena/" : null, current == HnmoSeasonInstance.Arena),
-        ];
+        var classicOn = settings.ClassicEnabled || current == HnmoSeasonInstance.Classic;
+        var panels = new List<SeasonPanel>
+        {
+            new(HnmoSeasonInstance.SeasonSix, root, current == HnmoSeasonInstance.SeasonSix),
+            new(HnmoSeasonInstance.SeasonNine, seasonNineOn ? root + "s9/" : null, current == HnmoSeasonInstance.SeasonNine),
+            new(HnmoSeasonInstance.Arena, arenaOn ? root + "arena/" : null, current == HnmoSeasonInstance.Arena),
+        };
+        if (classicOn)
+        {
+            panels.Add(new(HnmoSeasonInstance.Classic, current == HnmoSeasonInstance.SeasonSix ? "#classic-connect" : root, current == HnmoSeasonInstance.Classic));
+        }
+
+        return panels;
     }
 
     /// <summary>
