@@ -201,7 +201,7 @@ public class MagicEffect : AsyncDisposable
         }
         catch (Exception ex)
         {
-            Debug.Fail(ex.Message, ex.StackTrace);
+            Trace.TraceError($"MagicEffect timeout callback failed: {ex}");
         }
     }
 
@@ -221,7 +221,7 @@ public class MagicEffect : AsyncDisposable
         }
         catch (Exception ex)
         {
-            Debug.Fail(ex.Message, ex.StackTrace);
+            Trace.TraceError($"MagicEffect timeout callback failed: {ex}");
         }
     }
 

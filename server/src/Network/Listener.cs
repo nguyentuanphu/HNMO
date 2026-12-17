@@ -117,6 +117,12 @@ public class Listener
     public event AsyncEventHandler<ClientAcceptingEventArgs>? ClientAccepting;
 
     /// <summary>
+    /// Occurs after the client's effective remote endpoint is known (including relayed PROXY header resolution),
+    /// right before a <see cref="Connection"/> is created.
+    /// </summary>
+    public event AsyncEventHandler<ClientAcceptingEventArgs>? ClientEndpointAccepting;
+
+    /// <summary>
     /// Gets a value indicating whether this listener is bound to a specific local port.
     /// </summary>
     public bool IsBound => Volatile.Read(ref this._run)?.IsBound ?? false;
@@ -465,6 +471,7 @@ public class Listener
     private async Task HandleAcceptedAsync(AcceptRun run, Socket socket)
     {
         ClientAcceptingEventArgs? admission = null;
+        ClientAcceptingEventArgs? endpointAdmission = null;
         Connection? connection = null;
         var handedOff = false;
         try
@@ -513,14 +520,32 @@ public class Listener
                 return;
             }
 
+            if (this.ClientEndpointAccepting is { } clientEndpointAccepting)
+            {
+                endpointAdmission = new ClientAcceptingEventArgs(socket, relayed ?? socket.RemoteEndPoint);
+                await clientEndpointAccepting.SafeInvokeAsync(endpointAdmission).ConfigureAwait(false);
+                endpointAdmission.Seal();
+                if (endpointAdmission.Cancel)
+                {
+                    return;
+                }
+            }
+
+            if (!run.IsActive)
+            {
+                return;
+            }
+
             connection = this.CreateConnection(socket, relayed);
-            if (admission is not null)
+            if (admission is not null || endpointAdmission is not null)
             {
                 // From now on the lease is given back by the connection, whichever way it ends.
-                var lease = admission;
+                var rawLease = admission;
+                var endpointLease = endpointAdmission;
                 connection.Disconnected += () =>
                 {
-                    lease.Release();
+                    rawLease?.Release();
+                    endpointLease?.Release();
                     return ValueTask.CompletedTask;
                 };
             }
@@ -544,12 +569,12 @@ public class Listener
         {
             if (!handedOff)
             {
-                await this.DropAsync(socket, connection, admission).ConfigureAwait(false);
+                await this.DropAsync(socket, connection, admission, endpointAdmission).ConfigureAwait(false);
             }
         }
     }
 
-    private async ValueTask DropAsync(Socket socket, Connection? connection, ClientAcceptingEventArgs? admission)
+    private async ValueTask DropAsync(Socket socket, Connection? connection, ClientAcceptingEventArgs? admission, ClientAcceptingEventArgs? endpointAdmission)
     {
         try
         {
@@ -566,6 +591,7 @@ public class Listener
         {
             DisposeQuietly(socket);
             admission?.Release();
+            endpointAdmission?.Release();
         }
     }
 

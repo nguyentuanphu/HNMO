@@ -133,7 +133,7 @@ public sealed class ComboStateMachine : StateMachine
                     }
                     else
                     {
-                        Debug.Fail("Inconsistent combo data");
+                        Trace.TraceWarning("Inconsistent combo data at step order {0}.", step.Order);
                     }
                 }
 

@@ -434,7 +434,7 @@ public sealed class Walker : IDisposable
         }
         catch (Exception ex)
         {
-            Debug.Fail(ex.Message, ex.StackTrace);
+            Trace.TraceError($"Walker step execution failed: {ex}");
         }
 
         return null;

@@ -53,17 +53,17 @@ public class LoginAction
     {
         using var loggerScope = player.Logger.BeginScope(this.GetType());
 
-        // Password guessing: too many wrong passwords lock the account (or address) for a while.
+        // Password guessing: reject already-locked attempts before hitting moderation or shared account DB lookups.
         var address = (player as IHasIpAddress)?.IpAddress;
-        if (await this.RefuseIfModerationBlockedAsync(player, username, address, null).ConfigureAwait(false))
-        {
-            return;
-        }
-
         if (LoginAttemptGuard.IsLocked(username, address))
         {
             player.Logger.LogWarning("Login of [{Username}] refused: too many wrong passwords recently.", username);
             await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.ConnectionClosed3Fails)).ConfigureAwait(false);
+            return;
+        }
+
+        if (await this.RefuseIfModerationBlockedAsync(player, username, address, null).ConfigureAwait(false))
+        {
             return;
         }
 
@@ -127,15 +127,15 @@ public class LoginAction
         using var loggerScope = player.Logger.BeginScope(this.GetType());
 
         var address = (player as IHasIpAddress)?.IpAddress;
-        if (await this.RefuseIfModerationBlockedAsync(player, username, address, null).ConfigureAwait(false))
-        {
-            return;
-        }
-
         if (LoginAttemptGuard.IsLocked(username, address))
         {
             player.Logger.LogWarning("Ticket login of [{Username}] refused: too many wrong attempts recently.", username);
             await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.ConnectionClosed3Fails)).ConfigureAwait(false);
+            return;
+        }
+
+        if (await this.RefuseIfModerationBlockedAsync(player, username, address, null).ConfigureAwait(false))
+        {
             return;
         }
 

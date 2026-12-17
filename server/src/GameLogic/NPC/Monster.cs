@@ -19,6 +19,7 @@ using Nito.AsyncEx;
 public sealed class Monster : AttackableNpcBase, IAttackable, IAttacker, ISupportWalk, IMovable, ISummonable
 {
     private readonly AsyncLock _moveLock = new();
+    private readonly AsyncLock _walkSerializeLock = new();
     private readonly INpcIntelligence _intelligence;
     private readonly Walker _walker;
 
@@ -206,10 +207,13 @@ public sealed class Monster : AttackableNpcBase, IAttackable, IAttacker, ISuppor
             this.ValidatePath(steps);
         }
 
-        await this._walker.StopAsync().ConfigureAwait(false);
-        var token = await this._walker.InitializeWalkToAsync(target, steps).ConfigureAwait(false);
-        await this.MoveAsync(target, MoveType.Walk).ConfigureAwait(false);
-        await this._walker.StartWalkAsync(token).ConfigureAwait(false);
+        using (await this._walkSerializeLock.LockAsync().ConfigureAwait(false))
+        {
+            await this._walker.StopAsync().ConfigureAwait(false);
+            var token = await this._walker.InitializeWalkToAsync(target, steps).ConfigureAwait(false);
+            await this.MoveAsync(target, MoveType.Walk).ConfigureAwait(false);
+            await this._walker.StartWalkAsync(token).ConfigureAwait(false);
+        }
     }
 
     /// <inheritdoc/>
@@ -222,7 +226,13 @@ public sealed class Monster : AttackableNpcBase, IAttackable, IAttacker, ISuppor
     public ValueTask<int> GetStepsAsync(Memory<WalkingStep> steps) => this._walker.GetStepsAsync(steps);
 
     /// <inheritdoc />
-    public ValueTask StopWalkingAsync() => this._walker.StopAsync();
+    public async ValueTask StopWalkingAsync()
+    {
+        using (await this._walkSerializeLock.LockAsync().ConfigureAwait(false))
+        {
+            await this._walker.StopAsync().ConfigureAwait(false);
+        }
+    }
 
     /// <inheritdoc />
     public override ValueTask ReflectDamageAsync(IAttacker reflector, uint damage)

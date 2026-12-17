@@ -7,6 +7,7 @@ namespace HNMO.GameServer.MessageHandler.PlayerShop;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.PlayerStore;
+using HNMO.GameLogic.Views.PlayerShop;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.PlugIns;
 
@@ -19,6 +20,8 @@ using HNMO.PlugIns;
 [BelongsToGroup(StoreHandlerGroupPlugIn.GroupKey)]
 internal class PlayerShopOpenPacketHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private static readonly HnmoPacketRateLimiter RateLimiter = new(burst: 6, perSecond: 2.0);
+
     private readonly OpenStoreAction _openStoreAction = new();
 
     /// <inheritdoc/>
@@ -30,6 +33,12 @@ internal class PlayerShopOpenPacketHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (!RateLimiter.TryTake(player))
+        {
+            await player.InvokeViewPlugInAsync<IPlayerShopOpenedPlugIn>(p => p.PlayerShopOpenFailedAsync()).ConfigureAwait(false);
+            return;
+        }
+
         PlayerShopOpen message = packet;
         var storeName = message.StoreName;
 

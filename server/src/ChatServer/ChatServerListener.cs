@@ -6,6 +6,7 @@ namespace HNMO.ChatServer;
 
 using System.ComponentModel;
 using System.IO.Pipelines;
+using HNMO.Interfaces;
 using HNMO.Network;
 using HNMO.Network.PlugIns;
 using HNMO.PlugIns;
@@ -19,6 +20,9 @@ public class ChatServerListener
     private readonly ChatServerEndpoint _endpoint;
     private readonly PlugInManager _plugInManager;
     private readonly ILoggerFactory _loggerFactory;
+    private readonly ILogger<ChatServerListener> _logger;
+    private readonly TimeSpan? _idleTimeout;
+    private readonly PreAuthIpGate _preAuthIpGate;
     private Listener? _chatClientListener;
     private BridgeListenerHost? _bridgeListener;
     private IDisposable? _registration;
@@ -29,11 +33,16 @@ public class ChatServerListener
     /// <param name="endpoint">The endpoint.</param>
     /// <param name="plugInManager">The plug in manager.</param>
     /// <param name="loggerFactory">The logger factory.</param>
-    public ChatServerListener(ChatServerEndpoint endpoint, PlugInManager plugInManager, ILoggerFactory loggerFactory)
+    /// <param name="idleTimeout">Optional idle timeout after which silent connections are closed.</param>
+    /// <param name="preAuthGateOptions">Optional pre-auth gate configuration; <see langword="null"/> resolves from host settings and environment.</param>
+    public ChatServerListener(ChatServerEndpoint endpoint, PlugInManager plugInManager, ILoggerFactory loggerFactory, TimeSpan? idleTimeout = null, PreAuthGateOptions? preAuthGateOptions = null)
     {
         this._endpoint = endpoint;
         this._plugInManager = plugInManager;
         this._loggerFactory = loggerFactory;
+        this._logger = loggerFactory.CreateLogger<ChatServerListener>();
+        this._idleTimeout = idleTimeout;
+        this._preAuthIpGate = new PreAuthIpGate(preAuthGateOptions ?? ResolveDefaultPreAuthGateOptions());
     }
 
     /// <summary>
@@ -51,9 +60,10 @@ public class ChatServerListener
     /// </summary>
     public void Start()
     {
-        this._chatClientListener = new Listener(this._endpoint.NetworkPort, this.CreateDecryptor, _ => null, this._loggerFactory);
-        this._chatClientListener.ClientAccepted += async args => await this.ClientAccepted.SafeInvokeAsync(args).ConfigureAwait(false);
+        this._chatClientListener = new Listener(this._endpoint.NetworkPort, this.CreateDecryptor, _ => null, this._loggerFactory, this._idleTimeout);
+        this._chatClientListener.ClientAccepted += this.OnListenerClientAcceptedAsync;
         this._chatClientListener.ClientAccepting += async args => await this.ClientAccepting.SafeInvokeAsync(args).ConfigureAwait(false);
+        this._chatClientListener.ClientEndpointAccepting += this.OnClientEndpointAcceptingAsync;
         this._chatClientListener.Start();
 
         // The web bridge's listener (see ProxyHeader): its connections carry the browser's address first. A failed bind
@@ -63,9 +73,10 @@ public class ChatServerListener
             this._endpoint.NetworkPort,
             bridgePort =>
             {
-                var listener = new Listener(bridgePort, this.CreateDecryptor, _ => null, this._loggerFactory, bridge: true);
-                listener.ClientAccepted += async args => await this.ClientAccepted.SafeInvokeAsync(args).ConfigureAwait(false);
+                var listener = new Listener(bridgePort, this.CreateDecryptor, _ => null, this._loggerFactory, bridge: true, idleTimeout: this._idleTimeout);
+                listener.ClientAccepted += this.OnListenerClientAcceptedAsync;
                 listener.ClientAccepting += async args => await this.ClientAccepting.SafeInvokeAsync(args).ConfigureAwait(false);
+                listener.ClientEndpointAccepting += this.OnClientEndpointAcceptingAsync;
                 return listener;
             },
             this._loggerFactory.CreateLogger<ChatServerListener>());
@@ -105,10 +116,48 @@ public class ChatServerListener
         this._registration = null;
     }
 
+    private static PreAuthGateOptions ResolveDefaultPreAuthGateOptions()
+    {
+        var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+        var baseOptions = hostSettings is null
+            ? new PreAuthGateOptions()
+            : new PreAuthGateOptions
+            {
+                MaxConcurrentPerIp = Math.Max(1, hostSettings.PreAuthMaxConcurrentPerIp),
+                BurstPerIp = Math.Max(1, hostSettings.PreAuthBurstPerIp),
+                ReplenishPerSecond = hostSettings.PreAuthReplenishPerSecond > 0 ? hostSettings.PreAuthReplenishPerSecond : PreAuthIpGate.DefaultReplenishPerSecond,
+                MalformedStrikeThreshold = Math.Max(1, hostSettings.PreAuthMalformedStrikeThreshold),
+                MalformedIpStrikeThreshold = Math.Max(1, hostSettings.PreAuthMalformedIpStrikeThreshold),
+                BanDuration = hostSettings.PreAuthBanSeconds > 0 ? TimeSpan.FromSeconds(hostSettings.PreAuthBanSeconds) : PreAuthIpGate.DefaultBanDuration,
+                ConnectionRateBurst = Math.Max(1, hostSettings.PreAuthConnectionRateBurst),
+                ConnectionRateReplenishPerSecond = hostSettings.PreAuthConnectionRateReplenishPerSecond > 0 ? hostSettings.PreAuthConnectionRateReplenishPerSecond : PreAuthIpGate.DefaultConnectionRateReplenishPerSecond,
+                ExemptLoopback = hostSettings.PreAuthExemptLoopback,
+                ExemptIps = hostSettings.PreAuthExemptIps ?? [],
+            };
+        return PreAuthGateOptions.ApplyEnvironmentOverrides(baseOptions);
+    }
+
     private IPipelinedDecryptor? CreateDecryptor(PipeReader pipeReader)
     {
         var encryptionFactoryPlugIn = this._plugInManager.GetStrategy<ClientVersion, INetworkEncryptionFactoryPlugIn>(this._endpoint.ClientVersion)
                                       ?? this._plugInManager.GetStrategy<ClientVersion, INetworkEncryptionFactoryPlugIn>(default);
         return encryptionFactoryPlugIn?.CreateDecryptor(pipeReader, DataDirection.ClientToServer);
+    }
+
+    private ValueTask OnClientEndpointAcceptingAsync(ClientAcceptingEventArgs e)
+    {
+        this._preAuthIpGate.TryAdmit(e);
+        return ValueTask.CompletedTask;
+    }
+
+    private async ValueTask OnListenerClientAcceptedAsync(ClientAcceptedEventArgs args)
+    {
+        if (args.AcceptedConnection is Connection rawConnection
+            && !await this._preAuthIpGate.AttachConnectionAsync(rawConnection, this._logger).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        await this.ClientAccepted.SafeInvokeAsync(args).ConfigureAwait(false);
     }
 }

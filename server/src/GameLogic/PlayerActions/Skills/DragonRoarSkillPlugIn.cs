@@ -80,6 +80,11 @@ public class DragonRoarSkillPlugIn : IAreaSkillPlugIn
             {
                 // first three 100% chance, others 50% chance
                 var extraHitInfo = await extraTarget.AttackByAsync(attacker, skillEntry, false, 1, false).ConfigureAwait(false);
+                if (extraHitInfo is not null && attacker is Player roarAttacker)
+                {
+                    roarAttacker.RecordAttackOn(extraTarget);
+                }
+
                 await extraTarget.TryApplyElementalEffectsAsync(attacker, skillEntry, extraHitInfo).ConfigureAwait(false);
 
                 for (int hit = 2; hit <= skill.NumberOfHitsPerAttack; hit++)

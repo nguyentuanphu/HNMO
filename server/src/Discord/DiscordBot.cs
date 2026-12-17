@@ -55,13 +55,15 @@ public sealed partial class DiscordBot : IManageableServer, IDiscordMessenger, I
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, byte> _reportedMissingGuilds = new();
 
     private DiscordSocketClient? _client;
+    private DiscordSocketClient? _commandsRegisteredClient;
     private DiscordBackgroundQueue? _backgroundQueue;
     private TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private CancellationTokenSource? _statusLoopCancellation;
-    private DiscordChannelRouting _routing;
+    private volatile DiscordChannelRouting _routing;
     private ulong? _statusMessageId;
     private ServerState _serverState = ServerState.Stopped;
     private int _isDisposed;
+    private int _stopping;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DiscordBot"/> class.
@@ -110,7 +112,9 @@ public sealed partial class DiscordBot : IManageableServer, IDiscordMessenger, I
     public Guid ConfigurationId => Guid.Empty;
 
     /// <inheritdoc />
-    public string Description => "Discord Bot";
+    public string Description => DiscordStatusFormatter.SeasonLabelFor(HnmoSeasonInstance.Current) is { Length: > 0 } label
+        ? $"Discord Bot [{label}]"
+        : "Discord Bot";
 
     /// <inheritdoc />
     public ServerType Type => ServerType.Discord;
@@ -156,6 +160,7 @@ public sealed partial class DiscordBot : IManageableServer, IDiscordMessenger, I
 
             this.ServerState = ServerState.Starting;
             this.Problem = DiscordBotProblem.None;
+            Volatile.Write(ref this._stopping, 0);
             if (this._settings.StatusChannelId is { } statusChannelId && this._settings.Channels.ContainsValue(statusChannelId))
             {
                 this._logger.LogWarning("The status channel {channelId} is also configured for game events. Use a channel in which only the status is shown, otherwise the status message is posted again when the events push it out of the channel.", statusChannelId);
@@ -302,6 +307,7 @@ public sealed partial class DiscordBot : IManageableServer, IDiscordMessenger, I
         if (this._client is { } client)
         {
             this._client = null;
+            this._commandsRegisteredClient = null;
             try
             {
                 await client.StopAsync().ConfigureAwait(false);
@@ -322,13 +328,17 @@ public sealed partial class DiscordBot : IManageableServer, IDiscordMessenger, I
 
     private async Task OnReadyAsync(DiscordSocketClient client)
     {
-        try
+        if (!ReferenceEquals(this._commandsRegisteredClient, client))
         {
-            await this.RegisterCommandsAsync(client).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            this._logger.LogError(ex, "The slash commands of the Discord bot couldn't be registered.");
+            try
+            {
+                await this.RegisterCommandsAsync(client).ConfigureAwait(false);
+                this._commandsRegisteredClient = client;
+            }
+            catch (Exception ex)
+            {
+                this._logger.LogError(ex, "The slash commands of the Discord bot couldn't be registered.");
+            }
         }
 
         this.UpdateRouting(client);
@@ -637,9 +647,20 @@ public sealed partial class DiscordBot : IManageableServer, IDiscordMessenger, I
         {
             do
             {
-                await this.UpdateStatusAsync().ConfigureAwait(false);
-                await this.MaintainChatBridgeAsync().ConfigureAwait(false);
-                await this.ProcessPendingRoleRevocationsAsync(false).ConfigureAwait(false);
+                try
+                {
+                    await this.UpdateStatusAsync().ConfigureAwait(false);
+                    await this.MaintainChatBridgeAsync().ConfigureAwait(false);
+                    await this.ProcessPendingRoleRevocationsAsync(false).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    this._logger.LogError(ex, "Error in Discord bot status loop iteration.");
+                }
             }
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false));
         }
@@ -754,7 +775,10 @@ public sealed partial class DiscordBot : IManageableServer, IDiscordMessenger, I
                     ? "Discord rejected the token of the bot, so the bot is stopped. Please check the configured token."
                     : "Discord doesn't allow the privileged Message Content intent for the bot, so the bot is stopped. Enable it in the Discord developer portal, or turn off reading the messages of the chat bridge.");
             this.Problem = problem;
-            _ = Task.Run(async () => await this.ShutdownAsync().ConfigureAwait(false));
+            if (Interlocked.CompareExchange(ref this._stopping, 1, 0) == 0)
+            {
+                _ = Task.Run(async () => await this.ShutdownAsync().ConfigureAwait(false));
+            }
         }
 
         return Task.CompletedTask;

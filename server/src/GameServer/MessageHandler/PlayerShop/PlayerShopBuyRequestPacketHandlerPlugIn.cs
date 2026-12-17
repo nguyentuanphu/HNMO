@@ -23,6 +23,8 @@ using Microsoft.Extensions.Logging;
 [BelongsToGroup(StoreHandlerGroupPlugIn.GroupKey)]
 internal class PlayerShopBuyRequestPacketHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private static readonly HnmoPacketRateLimiter RateLimiter = new(burst: 6, perSecond: 2.0);
+
     private readonly BuyRequestAction _buyAction = new();
 
     /// <inheritdoc />
@@ -34,6 +36,12 @@ internal class PlayerShopBuyRequestPacketHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (!RateLimiter.TryTake(player))
+        {
+            await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(null, ItemBuyResult.NotAvailable, null)).ConfigureAwait(false);
+            return;
+        }
+
         using var loggerScope = player.Logger.BeginScope(this.GetType());
         PlayerShopItemBuyRequest message = packet;
 

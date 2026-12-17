@@ -173,19 +173,62 @@ public static class ProxyHeader
         {
             while (length < MaximumLength)
             {
-                var count = await socket.ReceiveAsync(buffer.AsMemory(length, 1), SocketFlags.None, timeout.Token).ConfigureAwait(false);
-                if (count <= 0)
+                var remaining = MaximumLength - length;
+                var peeked = await socket.ReceiveAsync(buffer.AsMemory(length, remaining), SocketFlags.Peek, timeout.Token).ConfigureAwait(false);
+                if (peeked <= 0)
                 {
                     return (null, Failure.Closed);
                 }
 
-                length++;
-                if (length <= Prefix.Length && buffer[length - 1] != Prefix[length - 1])
+                var totalPeeked = length + peeked;
+                var prefixCheckCount = System.Math.Min(totalPeeked, Prefix.Length);
+                for (var i = length; i < prefixCheckCount; i++)
                 {
-                    return (null, Failure.Malformed);
+                    if (buffer[i] != Prefix[i])
+                    {
+                        var mismatchConsume = i + 1 - length;
+                        var mismatchConsumed = 0;
+                        while (mismatchConsumed < mismatchConsume)
+                        {
+                            var drained = await socket.ReceiveAsync(buffer.AsMemory(length + mismatchConsumed, mismatchConsume - mismatchConsumed), SocketFlags.None, timeout.Token).ConfigureAwait(false);
+                            if (drained <= 0)
+                            {
+                                break;
+                            }
+
+                            mismatchConsumed += drained;
+                        }
+
+                        return (null, Failure.Malformed);
+                    }
                 }
 
-                if (length >= 2 && buffer[length - 2] == '\r' && buffer[length - 1] == '\n')
+                var consumeCount = peeked;
+                var foundEnd = false;
+                for (var i = System.Math.Max(1, length); i < totalPeeked; i++)
+                {
+                    if (buffer[i - 1] == '\r' && buffer[i] == '\n')
+                    {
+                        consumeCount = i + 1 - length;
+                        foundEnd = true;
+                        break;
+                    }
+                }
+
+                var consumed = 0;
+                while (consumed < consumeCount)
+                {
+                    var read = await socket.ReceiveAsync(buffer.AsMemory(length + consumed, consumeCount - consumed), SocketFlags.None, timeout.Token).ConfigureAwait(false);
+                    if (read <= 0)
+                    {
+                        return (null, Failure.Closed);
+                    }
+
+                    consumed += read;
+                }
+
+                length += consumed;
+                if (foundEnd)
                 {
                     var source = Parse(Encoding.ASCII.GetString(buffer, 0, length - 2));
                     return source is null ? (null, Failure.Malformed) : (source, Failure.None);

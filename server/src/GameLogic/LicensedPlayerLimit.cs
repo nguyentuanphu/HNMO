@@ -25,6 +25,7 @@ public static class LicensedPlayerLimit
 
     private static readonly Dictionary<string, Player?> Admitted = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Lock Sync = new();
+    private static readonly Lock ElsewhereSync = new();
     private static int _maximum = DefaultMaximum;
     private static byte[]? _licenceBytes;
     private static Func<IntegrityStatus>? _integrityStatusProvider;
@@ -93,15 +94,26 @@ public static class LicensedPlayerLimit
             return;
         }
 
-        _heartbeat ??= new Timer(
+        var timer = new Timer(
             _ =>
             {
-                Publish();
-                DeveloperHub.NotePlayers(TotalCount);
+                try
+                {
+                    Publish();
+                    DeveloperHub.NotePlayers(TotalCount);
+                }
+                catch (Exception)
+                {
+                    // Never allow transient DB or metrics errors to escape a Timer callback.
+                }
             },
             null,
             TimeSpan.Zero,
             TimeSpan.FromSeconds(30));
+        if (Interlocked.CompareExchange(ref _heartbeat, timer, null) is not null)
+        {
+            timer.Dispose();
+        }
     }
 
     /// <summary>
@@ -307,6 +319,10 @@ public static class LicensedPlayerLimit
         lock (Sync)
         {
             Admitted.Clear();
+        }
+
+        lock (ElsewhereSync)
+        {
             _elsewhereReadUtc = DateTime.MinValue;
             _elsewhere = [];
         }
@@ -320,23 +336,26 @@ public static class LicensedPlayerLimit
             return [];
         }
 
-        if (DateTime.UtcNow - _elsewhereReadUtc < TimeSpan.FromSeconds(3))
+        lock (ElsewhereSync)
         {
+            if (DateTime.UtcNow - _elsewhereReadUtc < TimeSpan.FromSeconds(3))
+            {
+                return _elsewhere;
+            }
+
+            try
+            {
+                _elsewhere = shared.LicensedElsewhere(HnmoSeasonInstance.Current);
+            }
+            catch (Exception)
+            {
+                // The shared database can't be reached now: this program counts alone until it can.
+                _elsewhere = [];
+            }
+
+            _elsewhereReadUtc = DateTime.UtcNow;
             return _elsewhere;
         }
-
-        try
-        {
-            _elsewhere = shared.LicensedElsewhere(HnmoSeasonInstance.Current);
-        }
-        catch (Exception)
-        {
-            // The shared database can't be reached now: this program counts alone until it can.
-            _elsewhere = [];
-        }
-
-        _elsewhereReadUtc = DateTime.UtcNow;
-        return _elsewhere;
     }
 
     /// <summary>Publishes this program's accounts soon (after a login or a logout), one publication at a time.</summary>
@@ -354,12 +373,21 @@ public static class LicensedPlayerLimit
             {
                 try
                 {
-                    while (Interlocked.Exchange(ref _publishAgain, 0) == 1)
+                    while (true)
                     {
-                        Publish();
+                        while (Interlocked.Exchange(ref _publishAgain, 0) == 1)
+                        {
+                            Publish();
+                        }
+
+                        Interlocked.Exchange(ref _publishing, 0);
+                        if (Volatile.Read(ref _publishAgain) == 0 || Interlocked.Exchange(ref _publishing, 1) != 0)
+                        {
+                            break;
+                        }
                     }
                 }
-                finally
+                catch (Exception)
                 {
                     Interlocked.Exchange(ref _publishing, 0);
                 }

@@ -95,6 +95,56 @@ public sealed class HostSettings
     public int ConnectionIdleTimeoutSeconds { get; set; } = 120;
 
     /// <summary>
+    /// Gets or sets the maximum simultaneous connections allowed from one non-exempt IP at the pre-auth gate.
+    /// </summary>
+    public int PreAuthMaxConcurrentPerIp { get; set; } = 64;
+
+    /// <summary>
+    /// Gets or sets the pre-auth connection burst limit per non-exempt IP.
+    /// </summary>
+    public int PreAuthBurstPerIp { get; set; } = 48;
+
+    /// <summary>
+    /// Gets or sets the pre-auth connection token refill rate per second per non-exempt IP.
+    /// </summary>
+    public double PreAuthReplenishPerSecond { get; set; } = 12.0;
+
+    /// <summary>
+    /// Gets or sets the per-connection malformed-packet strike limit before flagging that connection.
+    /// </summary>
+    public int PreAuthMalformedStrikeThreshold { get; set; } = 5;
+
+    /// <summary>
+    /// Gets or sets the per-IP malformed-packet strike limit within the strike window before temporarily banning a non-exempt IP.
+    /// </summary>
+    public int PreAuthMalformedIpStrikeThreshold { get; set; } = 25;
+
+    /// <summary>
+    /// Gets or sets how many seconds a non-exempt IP is temporarily banned after exceeding <see cref="PreAuthMalformedIpStrikeThreshold"/>.
+    /// </summary>
+    public double PreAuthBanSeconds { get; set; } = 120.0;
+
+    /// <summary>
+    /// Gets or sets the per-connection rate-tracking token burst limit.
+    /// </summary>
+    public int PreAuthConnectionRateBurst { get; set; } = 60;
+
+    /// <summary>
+    /// Gets or sets the per-connection rate-tracking token refill rate per second.
+    /// </summary>
+    public double PreAuthConnectionRateReplenishPerSecond { get; set; } = 30.0;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether loopback addresses (<c>127.0.0.1</c>, <c>::1</c>) are exempt from pre-auth IP throttling.
+    /// </summary>
+    public bool PreAuthExemptLoopback { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets IP addresses or CIDR ranges (e.g. trusted proxies, NAT gateways, or LAN cafes) exempt from pre-auth IP throttling.
+    /// </summary>
+    public List<string> PreAuthExemptIps { get; set; } = [];
+
+    /// <summary>
     /// Gets or sets a value indicating whether the bridge starts PostgreSQL and the game server automatically.
     /// </summary>
     public bool LauncherEnabled { get; set; }

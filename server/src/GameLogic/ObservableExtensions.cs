@@ -85,31 +85,32 @@ public static class ObservableExtensions
     public static async ValueTask ForEachObservingAsync<T>(this IObservable observable, Func<T, ValueTask> action, bool includeThis)
         where T : class, IWorldObserver
     {
+        List<T> observers;
         try
         {
             using var readerLock = await observable.ObserverLock.ReaderLockAsync().ConfigureAwait(false);
-            foreach (var obs in observable.Observers.OfType<T>())
-            {
-                if (!includeThis && obs.Equals(observable))
-                {
-                    continue;
-                }
-
-                try
-                {
-                    await action(obs).ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    if (obs is ILoggerOwner loggerOwner)
-                    {
-                        loggerOwner.Logger.LogError(ex, "Error when performing action for {0}", obs);
-                    }
-                }
-            }
+            observers = observable.Observers.OfType<T>()
+                .Where(obs => includeThis || !obs.Equals(observable))
+                .ToList();
         }
         catch (ObjectDisposedException)
         {
+            return;
+        }
+
+        foreach (var obs in observers)
+        {
+            try
+            {
+                await action(obs).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                if (obs is ILoggerOwner loggerOwner)
+                {
+                    loggerOwner.Logger.LogError(ex, "Error when performing action for {0}", obs);
+                }
+            }
         }
     }
 }

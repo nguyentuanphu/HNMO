@@ -225,9 +225,9 @@ public class PlugInProxyGenerator : IIncrementalGenerator
             .AppendLine(")");
         builder.AppendLine("    {");
         builder.AppendLine(isAsync
-            ? "        using var l = await this.Lock.ReaderLockAsync();"
-            : "        using var l = this.Lock.ReaderLock();");
-        builder.Append("        foreach (").Append(interfaceName).AppendLine(" plugIn in this.ActivePlugIns)");
+            ? "        var activePlugIns = await this.SnapshotActivePlugInsAsync().ConfigureAwait(false);"
+            : "        var activePlugIns = this.SnapshotActivePlugIns();");
+        builder.Append("        foreach (").Append(interfaceName).AppendLine(" plugIn in activePlugIns)");
         builder.AppendLine("        {");
 
         var call = (isAsync ? "await " : string.Empty) + "plugIn." + method.Name + "(" + string.Join(", ", method.Parameters.Select(p => p.Name)) + ");";
@@ -238,12 +238,26 @@ public class PlugInProxyGenerator : IIncrementalGenerator
         {
             builder.Append("            if (!").Append(cancelEventArgs.Name).AppendLine(".Cancel)");
             builder.AppendLine("            {");
-            builder.Append("                ").AppendLine(call);
+            builder.AppendLine("                try");
+            builder.AppendLine("                {");
+            builder.Append("                    ").AppendLine(call);
+            builder.AppendLine("                }");
+            builder.AppendLine("                catch (global::System.Exception ex)");
+            builder.AppendLine("                {");
+            builder.AppendLine("                    this.LogPlugInError(plugIn, ex);");
+            builder.AppendLine("                }");
             builder.AppendLine("            }");
         }
         else
         {
-            builder.Append("            ").AppendLine(call);
+            builder.AppendLine("            try");
+            builder.AppendLine("            {");
+            builder.Append("                ").AppendLine(call);
+            builder.AppendLine("            }");
+            builder.AppendLine("            catch (global::System.Exception ex)");
+            builder.AppendLine("            {");
+            builder.AppendLine("                this.LogPlugInError(plugIn, ex);");
+            builder.AppendLine("            }");
         }
 
         builder.AppendLine("        }");

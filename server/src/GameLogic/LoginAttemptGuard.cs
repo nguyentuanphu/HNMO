@@ -129,10 +129,12 @@ public static class LoginAttemptGuard
         return true;
     }
 
-    // Keeps the tables small: old failures and expired locks go.
+    // Keeps the tables small: old failures and expired locks go, and bounded eviction caps distinct-username floods.
     private static void Prune(DateTime now)
     {
-        if (Failures.Count + Locks.Count < 10_000)
+        const int maxEntries = 9_998;
+        const int targetAfterEviction = 9_000;
+        if (Failures.Count + Locks.Count < maxEntries)
         {
             return;
         }
@@ -145,6 +147,39 @@ public static class LoginAttemptGuard
         foreach (var key in Locks.Where(entry => entry.Value <= now).Select(entry => entry.Key).ToList())
         {
             Locks.Remove(key);
+        }
+
+        var excess = (Failures.Count + Locks.Count) - targetAfterEviction;
+        if (excess <= 0)
+        {
+            return;
+        }
+
+        if (Failures.Count > 0)
+        {
+            var oldestFailures = Failures
+                .OrderBy(entry => entry.Value.Count > 0 ? entry.Value[^1] : DateTime.MinValue)
+                .Select(entry => entry.Key)
+                .Take(excess)
+                .ToList();
+            foreach (var key in oldestFailures)
+            {
+                Failures.Remove(key);
+                excess--;
+            }
+        }
+
+        if (excess > 0 && Locks.Count > 0)
+        {
+            var oldestLocks = Locks
+                .OrderBy(entry => entry.Value)
+                .Select(entry => entry.Key)
+                .Take(excess)
+                .ToList();
+            foreach (var key in oldestLocks)
+            {
+                Locks.Remove(key);
+            }
         }
     }
 }

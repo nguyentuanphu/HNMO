@@ -11,7 +11,6 @@ using HNMO.ConnectServer.PacketHandler;
 using HNMO.Network;
 using HNMO.Network.Packets.ConnectServer;
 using Microsoft.Extensions.Logging;
-using Nito.AsyncEx.Synchronous;
 
 /// <summary>
 /// The client which connected to the connect server.
@@ -23,7 +22,7 @@ internal sealed class Client : IDisposable
     private readonly Timer _onlineTimer;
     private readonly IPacketHandler<Client> _packetHandler;
 
-    private bool _disposed;
+    private int _disposed;
 
     private DateTime _lastReceive;
 
@@ -89,9 +88,9 @@ internal sealed class Client : IDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
-        if (!this._disposed)
+        if (Interlocked.Exchange(ref this._disposed, 1) == 0)
         {
-            this._disposed = true;
+            this.Connection.PacketReceived -= this.OnPacketReceivedAsync;
             this._onlineTimer.Dispose();
             this.Connection.Dispose();
         }
@@ -107,32 +106,50 @@ internal sealed class Client : IDisposable
 
     private void OnOnlineTimerElapsed(object? state)
     {
+        if (Volatile.Read(ref this._disposed) != 0)
+        {
+            return;
+        }
+
         try
         {
             if (this.Connection.Connected && DateTime.UtcNow.Subtract(this._lastReceive) > this.Timeout)
             {
                 this._logger.LogDebug("Connection Timeout ({0}): Address {1}:{2} will be disconnected.", this.Timeout, this.Address, this.Port);
-                this.Connection.DisconnectAsync().AsTask().WaitAndUnwrapException();
+                _ = Task.Run(() => this.Connection.DisconnectAsync().AsTask());
             }
         }
         catch (Exception ex)
         {
-            this._logger.LogError(ex, "Error when disconnecting client.  Address {1}:{2}", this.Address, this.Port);
+            this._logger.LogError(ex, "Error when disconnecting client.  Address {0}:{1}", this.Address, this.Port);
         }
     }
 
     private async ValueTask OnPacketReceivedAsync(ReadOnlySequence<byte> sequence)
     {
+        if (Volatile.Read(ref this._disposed) != 0)
+        {
+            return;
+        }
+
         this._lastReceive = DateTime.UtcNow;
         if (sequence.Length > this._receiveBuffer.Length)
         {
-            this._logger.LogInformation($"Client {this.Address}:{this.Port} will be disconnected because it sent a packet which was too big (size of {sequence.Length}");
+            this._logger.LogInformation($"Client {this.Address}:{this.Port} will be disconnected because it sent a packet which was too big (size of {sequence.Length})");
             await this.Connection.DisconnectAsync().ConfigureAwait(false);
+            return;
         }
 
         sequence.CopyTo(this._receiveBuffer);
+        var packetSize = Math.Min((int)sequence.Length, this._receiveBuffer.GetPacketSize());
+        if (packetSize <= 0)
+        {
+            await this.Connection.DisconnectAsync().ConfigureAwait(false);
+            return;
+        }
+
         await this._packetHandler
-            .HandlePacketAsync(this, this._receiveBuffer.AsMemory(0, this._receiveBuffer.GetPacketSize()))
+            .HandlePacketAsync(this, this._receiveBuffer.AsMemory(0, packetSize))
             .ConfigureAwait(false);
     }
 }

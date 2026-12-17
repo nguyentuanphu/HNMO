@@ -22,6 +22,7 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
     private readonly ILoggerFactory _loggerFactory;
     private readonly ILogger _logger;
     private readonly ServerList _serverList;
+    private readonly Lock _registrationLock = new();
     private ServerState _serverState;
 
     /// <summary>
@@ -98,7 +99,7 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
     /// <summary>
     /// Gets the current connection count.
     /// </summary>
-    public int CurrentConnections => this.ClientListener.Clients.Count;
+    public int CurrentConnections => this.ClientListener.ClientCount;
 
     /// <summary>
     /// Gets the current game server connection count.
@@ -118,7 +119,7 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
     /// <inheritdoc />
     public ValueTask<IReadOnlyList<ICapturedConnectionInfo>> GetConnectionsAsync()
     {
-        IReadOnlyList<ICapturedConnectionInfo> result = this.ClientListener.Clients
+        IReadOnlyList<ICapturedConnectionInfo> result = this.ClientListener.SnapshotClients()
             .Select(client => new ClientConnectionInfo(client, this.Id, this.ClientVersion, this.Description))
             .ToList();
         return ValueTask.FromResult(result);
@@ -181,27 +182,36 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
         this._logger.LogInformation("GameServer {0} is registering with endpoint {1}", gameServer, publicEndPoint);
         try
         {
-            var existing = this._serverList.GetItem(gameServer.Id);
-            if (existing is not null)
+            lock (this._registrationLock)
             {
-                existing.MaximumConnections = gameServer.MaximumConnections;
-                existing.EndPoint = publicEndPoint;
-                existing.CurrentConnections = gameServer.CurrentConnections;
-                this.ConnectInfos[gameServer.Id] = existing.ConnectInfo;
-            }
-            else
-            {
-                var serverListItem = new ServerListItem(this._serverList)
+                var existing = this._serverList.GetItem(gameServer.Id);
+                if (existing is not null)
                 {
-                    ServerId = gameServer.Id,
-                    EndPoint = publicEndPoint,
-                    MaximumConnections = gameServer.MaximumConnections,
-                    CurrentConnections = gameServer.CurrentConnections,
-                };
+                    existing.MaximumConnections = gameServer.MaximumConnections;
+                    existing.EndPoint = publicEndPoint;
+                    existing.CurrentConnections = gameServer.CurrentConnections;
+                    this.ConnectInfos[gameServer.Id] = existing.ConnectInfo;
+                }
+                else
+                {
+                    if (this.ConnectInfos.ContainsKey(gameServer.Id))
+                    {
+                        this._logger.LogInformation("GameServer {0} was already registered and needs to be removed before...", gameServer);
+                        this.UnregisterGameServerCore(gameServer.Id);
+                    }
 
-                if (this.ConnectInfos.TryAdd(serverListItem.ServerId, serverListItem.ConnectInfo))
-                {
-                    this._serverList.Add(serverListItem);
+                    var serverListItem = new ServerListItem(this._serverList)
+                    {
+                        ServerId = gameServer.Id,
+                        EndPoint = publicEndPoint,
+                        MaximumConnections = gameServer.MaximumConnections,
+                        CurrentConnections = gameServer.CurrentConnections,
+                    };
+
+                    if (this.ConnectInfos.TryAdd(serverListItem.ServerId, serverListItem.ConnectInfo))
+                    {
+                        this._serverList.Add(serverListItem);
+                    }
                 }
             }
         }
@@ -218,14 +228,22 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
     public void UnregisterGameServer(ushort gameServerId)
     {
         this._logger.LogInformation("GameServer {0} is unregistering", gameServerId);
+        lock (this._registrationLock)
+        {
+            this.UnregisterGameServerCore(gameServerId);
+        }
+
+        this._logger.LogInformation("GameServer {0} has unregistered", gameServerId);
+    }
+
+    private void UnregisterGameServerCore(ushort gameServerId)
+    {
         var serverListItem = this._serverList.GetItem(gameServerId);
         if (serverListItem != null)
         {
             this.ConnectInfos.Remove(serverListItem.ServerId, out _);
             this._serverList.Remove(serverListItem);
         }
-
-        this._logger.LogInformation("GameServer {0} has unregistered", gameServerId);
     }
 
     /// <inheritdoc />
