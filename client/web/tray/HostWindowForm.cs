@@ -81,6 +81,12 @@ internal sealed class HostWindowForm : Form
     private CheckBox _alertDiskCheck = null!;
     private CheckBox _alertUpdateCheck = null!;
     private ComboBox _langCombo = null!;
+    private Panel _creditFooterPanel = null!;
+    private Label _creditFooterLabel = null!;
+
+    public bool IsCreditFooterVisible => this._creditFooterPanel.Visible && this._developerCreditLabel.Visible && this._creditFooterLabel.Visible && this._creditFooterPanel.Height > 0;
+
+    public string CreditFooterText => $"{this._developerCreditLabel.Text}{this._creditFooterLabel.Text}";
 
     public HostWindowForm(TrayAppContext tray)
     {
@@ -268,25 +274,43 @@ internal sealed class HostWindowForm : Form
         this.Controls.Add(this._contentPanel);
         this.Controls.Add(this._navPanel);
 
-        var footerBar = new Panel
+        this._creditFooterPanel = new Panel
         {
             Dock = DockStyle.Bottom,
-            Height = 28,
+            Height = 30,
             BackColor = Color.FromArgb(17, 24, 39),
-            Padding = new Padding(16, 4, 16, 4),
+            Padding = new Padding(12, 0, 12, 0),
+            Visible = true,
         };
         this._developerCreditLabel = new Label
         {
-            Dock = DockStyle.Fill,
+            Dock = DockStyle.Left,
+            AutoSize = true,
+            Padding = new Padding(0, 0, 16, 0),
             ForeColor = Color.FromArgb(148, 163, 184),
-            Font = new Font("Segoe UI", 8.5f),
-            TextAlign = ContentAlignment.MiddleCenter,
+            Font = new Font("Segoe UI", 8.25f),
+            TextAlign = ContentAlignment.MiddleLeft,
             Text = TrayState.DeveloperCreditText(this._tray.Settings.Language),
             UseMnemonic = false,
+            Visible = true,
         };
-        footerBar.Controls.Add(this._developerCreditLabel);
+        this._creditFooterLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            ForeColor = Color.FromArgb(148, 163, 184),
+            Font = new Font("Segoe UI", 8.25f),
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false,
+            Visible = true,
+            Text = TrayState.L(
+                " · HNMO Developments only develops the software; this server is run by its host.",
+                " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.",
+                this._tray.Settings.Language),
+        };
+        this._creditFooterPanel.Controls.Add(this._creditFooterLabel);
+        this._creditFooterPanel.Controls.Add(this._developerCreditLabel);
 
-        this.Controls.Add(footerBar);
+        this.Controls.Add(this._creditFooterPanel);
         this.Controls.Add(topBar);
         this.SelectSection(0);
     }
@@ -345,9 +369,14 @@ internal sealed class HostWindowForm : Form
     public void ApplySummary(JsonElement summary)
     {
         this._lastSummary = summary.Clone();
-        var gameName = summary.TryGetProperty("gameName", out var gn) ? gn.GetString() : "HNMO";
+        var gameName = summary.TryGetProperty("gameName", out var gn) ? gn.GetString() : null;
+        var effectiveName = string.IsNullOrWhiteSpace(gameName) ? "HenryN Mu Online" : gameName.Trim();
         var version = summary.TryGetProperty("version", out var v) ? v.GetString() : "—";
-        this._serverTitleLabel.Text = string.IsNullOrWhiteSpace(gameName) ? "HNMO" : gameName;
+        this._serverTitleLabel.Text = effectiveName;
+        this.Text = effectiveName;
+        this._creditFooterPanel.Visible = true;
+        this._developerCreditLabel.Visible = true;
+        this._creditFooterLabel.Visible = true;
 
         var totalOnline = 0;
         var hasOnline = false;
@@ -840,6 +869,10 @@ internal sealed class HostWindowForm : Form
         {
             this._tray.Settings.Language = this._langCombo.SelectedIndex == 1 ? "vi" : "en";
             this._developerCreditLabel.Text = TrayState.DeveloperCreditText(this._tray.Settings.Language);
+            this._creditFooterLabel.Text = TrayState.L(
+                " · HNMO Developments only develops the software; this server is run by its host.",
+                " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.",
+                this._tray.Settings.Language);
             this._tray.UpdateMenuLanguage();
             this._tray.SaveSettings();
         };

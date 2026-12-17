@@ -90,6 +90,7 @@ public class Startup
         services.AddScoped<CastleSiegeManagementService>();
         services.TryAddSingleton<WorldEditorDataService>();
         services.TryAddSingleton<HostOverviewService>();
+        services.TryAddSingleton<HostBrandState>();
         services.TryAddSingleton(_ => WebsiteThemePictures.Resolve());
     }
 

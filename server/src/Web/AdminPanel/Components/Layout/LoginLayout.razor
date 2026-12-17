@@ -1,12 +1,21 @@
 @inherits LayoutComponentBase
-@using HNMO.GameLogic.PlugIns
+@using System.Globalization
+@using HNMO.Interfaces
+@using HNMO.Persistence
 @using HNMO.Web.AdminPanel.Properties
 @using HNMO.Web.AdminPanel.Services
+@using Microsoft.Extensions.DependencyInjection
 @inject IServiceProvider Services
 
 <div class="login-layout d-flex flex-column align-items-center justify-content-center min-vh-100 px-3">
     <div class="login-panel w-100">
-        <h1 class="h3 text-center mb-1">@this._gameName</h1>
+        <div class="d-flex align-items-center justify-content-center gap-2 mb-1">
+            @if (!string.IsNullOrEmpty(this._logoUrl))
+            {
+                <img src="@this._logoUrl" alt="@this._gameName" width="32" height="32" style="object-fit:contain;border-radius:6px;" referrerpolicy="no-referrer" />
+            }
+            <h1 class="h3 mb-0">@this._gameName</h1>
+        </div>
         <p id="hnmo-dev-credit" class="hnmo-dev-credit text-center mb-4" style="display:block;visibility:visible;opacity:1;font-size:0.78rem;line-height:1.4;color:#eef1f7;background:#141924;border:1px solid rgba(212,166,74,0.35);border-radius:6px;padding:0.25rem 0.6rem;text-align:center;">@Resources.PoweredByHnmoDevelopedBy</p>
         @Body
     </div>
@@ -21,10 +30,15 @@
 </div>
 
 @code {
-    private string _gameName = GameNameConfiguration.DefaultName;
+    private string _gameName = HostBrandSettings.DefaultName;
+    private string _logoUrl = string.Empty;
 
     protected override async Task OnInitializedAsync()
     {
-        this._gameName = await AdminHostBranding.ResolveHostNameAsync(this.Services).ConfigureAwait(true);
+        var snapshot = await HostBrandResolver.LoadAsync(
+            this.Services.GetService<IHostSettingsService>(),
+            this.Services.GetService<IPersistenceContextProvider>()).ConfigureAwait(true);
+        this._gameName = snapshot.EffectiveName;
+        this._logoUrl = snapshot.AdminLogoUrl;
     }
 }

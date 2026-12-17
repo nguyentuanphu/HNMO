@@ -315,7 +315,7 @@ internal static class HostAccountEndpoints
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
 
-            return await PassOnAsync(ctx, http, options, string.Empty, websiteKeyPath, hostAccountReadyPath).ConfigureAwait(false);
+            return await PassOnAsync(ctx, http, options, string.Empty, websiteKeyPath, hostAccountReadyPath, saveDir).ConfigureAwait(false);
         });
 
         app.MapPost("/api/control/host-account/reset", async (HttpContext ctx) =>
@@ -330,7 +330,7 @@ internal static class HostAccountEndpoints
         });
     }
 
-    private static async Task<IResult> PassOnAsync(HttpContext ctx, HttpClient http, LauncherOptions options, string kind, string websiteKeyPath, string? hostAccountReadyPath = null)
+    private static async Task<IResult> PassOnAsync(HttpContext ctx, HttpClient http, LauncherOptions options, string kind, string websiteKeyPath, string? hostAccountReadyPath = null, string? saveDir = null)
     {
         using var buffer = new MemoryStream();
         var chunk = new byte[1024];
@@ -344,9 +344,10 @@ internal static class HostAccountEndpoints
             }
         }
 
+        var rawBody = buffer.ToArray();
         try
         {
-            using var content = new ByteArrayContent(buffer.ToArray());
+            using var content = new ByteArrayContent(rawBody);
             content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
             using var response = await SendAsync(http, options, HttpMethod.Post, content, ctx.RequestAborted, kind).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(ctx.RequestAborted).ConfigureAwait(false);
@@ -361,6 +362,7 @@ internal static class HostAccountEndpoints
 
                 if (response.IsSuccessStatusCode)
                 {
+                    TryApplyWizardBrand(rawBody, options, saveDir);
                     await WriteHostAccountReadyAsync(hostAccountReadyPath, ctx.RequestAborted).ConfigureAwait(false);
                 }
             }
@@ -370,6 +372,54 @@ internal static class HostAccountEndpoints
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             return Results.Json(new { status = "DatabaseNotReady" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+    }
+
+    private static void TryApplyWizardBrand(byte[] rawBody, LauncherOptions options, string? saveDir)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(rawBody);
+            var root = doc.RootElement;
+            var brandName = root.TryGetProperty("brandName", out var bn) && bn.ValueKind == JsonValueKind.String ? bn.GetString()?.Trim() : null;
+            var brandDesc = root.TryGetProperty("brandDescription", out var bd) && bd.ValueKind == JsonValueKind.String ? bd.GetString()?.Trim() : null;
+            var brandAccent = root.TryGetProperty("brandAccent", out var ba) && ba.ValueKind == JsonValueKind.String ? ba.GetString()?.Trim() : null;
+            if (string.IsNullOrWhiteSpace(brandName) && string.IsNullOrWhiteSpace(brandDesc) && string.IsNullOrWhiteSpace(brandAccent))
+            {
+                return;
+            }
+
+            var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? options.SettingsFilePath
+                : (!string.IsNullOrWhiteSpace(saveDir) ? Path.Combine(saveDir, "hnmo-settings.json") : HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+            var settings = HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath) ?? new HNMO.Interfaces.HostSettings();
+            settings.Brand ??= new HNMO.Interfaces.HostBrandSettings();
+            if (!string.IsNullOrWhiteSpace(brandName) && brandName.Length <= HNMO.Interfaces.HostBrandSettings.MaxNameLength)
+            {
+                settings.Brand.Name = brandName;
+            }
+
+            if (!string.IsNullOrWhiteSpace(brandDesc))
+            {
+                settings.Brand.ShortDescription = brandDesc.Length > HNMO.Interfaces.HostBrandSettings.MaxDescriptionLength
+                    ? brandDesc[..HNMO.Interfaces.HostBrandSettings.MaxDescriptionLength]
+                    : brandDesc;
+            }
+
+            if (!string.IsNullOrWhiteSpace(brandAccent) && brandAccent.Length == 7 && brandAccent[0] == '#' && brandAccent.Skip(1).All(Uri.IsHexDigit))
+            {
+                settings.Brand.AccentColor = brandAccent;
+            }
+
+            settings.Brand.MigratedFromSeasonSix = true;
+            if (HNMO.Interfaces.HostSettingsValidator.ValidateBrand(settings.Brand, requireName: false).Count == 0)
+            {
+                HNMO.Interfaces.HostSettingsStore.Save(settingsPath, settings);
+            }
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            // Keep host account setup non-fatal if optional brand JSON fails.
         }
     }
 

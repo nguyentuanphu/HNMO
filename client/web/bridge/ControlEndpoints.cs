@@ -126,7 +126,9 @@ internal sealed record ControlSetupRequest(
     int DatabasePort,
     string Language,
     string? GameAddress = null,
-    int? GameAddressRefreshSeconds = null);
+    int? GameAddressRefreshSeconds = null,
+    string? ShortDescription = null,
+    string? AccentColor = null);
 
 internal sealed record ControlRouteDecision(string? RedirectUrl, string? HtmlFile);
 
@@ -556,9 +558,10 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
-            var hostSettings = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
-                ? HostSettingsStore.TryLoad(options.SettingsFilePath)
-                : null;
+            var hostSettingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? options.SettingsFilePath
+                : Path.Combine(saveDir, "hnmo-settings.json");
+            var hostSettings = HostSettingsStore.TryLoad(hostSettingsPath);
             var realmStatuses = launcher?.RealmStatusSnapshots() ?? [];
             var tailscaleIp = HNMO.Web.TailscaleHelper.DetectLocalTailscaleIpv4();
             var tailscaleUrl = tailscaleIp is null ? null : $"http://{tailscaleIp}:{options.WebPort}/";
@@ -609,10 +612,14 @@ internal static class ControlEndpoints
             var disk = ControlOperations.GetDiskUsage(saveDir, settings.LowDiskWarningMb);
             var dbUp = await ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false);
             var s6Readiness = readiness?.Get(HnmoSeasonInstance.SeasonSix);
+            var hostBrand = hostSettings?.Brand ?? new HostBrandSettings();
 
             return Results.Ok(new
             {
-                gameName = "HNMO",
+                gameName = hostBrand.EffectiveName,
+                logoUrl = hostBrand.EffectiveWebsiteLogoUrl,
+                accentColor = hostBrand.AccentColor,
+                classicEnabled = hostSettings?.ClassicEnabled ?? false,
                 version = PackageBuildInfo.Running?.Version ?? "1.0.7",
                 database = dbUp,
                 webGame = s6Readiness?.WebReady ?? false,
@@ -832,9 +839,10 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
-            var hostSettings = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
-                ? HostSettingsStore.TryLoad(options.SettingsFilePath)
-                : null;
+            var hostSettingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? options.SettingsFilePath
+                : Path.Combine(saveDir, "hnmo-settings.json");
+            var hostSettings = HostSettingsStore.TryLoad(hostSettingsPath);
             var addr = hostSettings?.GameAddress?.Trim();
             if (string.IsNullOrWhiteSpace(addr) || addr.Equals("public", StringComparison.OrdinalIgnoreCase))
             {
@@ -1342,6 +1350,7 @@ internal static class ControlEndpoints
             settings["WebUrls"] = $"http://0.0.0.0:{req.WebPort}";
             settings["OpenBrowserUrl"] = $"http://{publicAddr}:{req.WebPort}/";
             settings["LauncherEnabled"] = true;
+            ApplyBrandStep(settings, req.GameName, req.ShortDescription, req.AccentColor);
             var settingsJson = settings.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
             await File.WriteAllTextAsync(settingsPath, settingsJson, ctx.RequestAborted).ConfigureAwait(false);
             options.SettingsFilePath = settingsPath;
@@ -1860,6 +1869,37 @@ internal static class ControlEndpoints
         {
             throw new PlatformNotSupportedException("System service installation is supported on Windows and Linux.");
         }
+    }
+
+    private static void ApplyBrandStep(
+        System.Text.Json.Nodes.JsonObject settings,
+        string? gameName,
+        string? shortDescription,
+        string? accentColor)
+    {
+        var brandNode = settings["Brand"] as System.Text.Json.Nodes.JsonObject ?? new System.Text.Json.Nodes.JsonObject();
+        var cleanName = gameName?.Trim() ?? string.Empty;
+        if (cleanName.Length > 0 && cleanName.Length <= HostBrandSettings.MaxNameLength)
+        {
+            brandNode["Name"] = cleanName;
+        }
+
+        if (!string.IsNullOrWhiteSpace(shortDescription))
+        {
+            var cleanDesc = shortDescription.Trim();
+            brandNode["ShortDescription"] = cleanDesc.Length > HostBrandSettings.MaxDescriptionLength
+                ? cleanDesc[..HostBrandSettings.MaxDescriptionLength]
+                : cleanDesc;
+        }
+
+        var accent = accentColor?.Trim() ?? string.Empty;
+        if (accent.Length == 7 && accent[0] == '#' && accent.Skip(1).All(Uri.IsHexDigit))
+        {
+            brandNode["AccentColor"] = accent;
+        }
+
+        brandNode["MigratedFromSeasonSix"] = true;
+        settings["Brand"] = brandNode;
     }
 
     private static void RunElevatedSystemTool(string fileName, string arguments)

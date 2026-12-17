@@ -27,6 +27,9 @@ public static class HnmoSeasonInstance
     /// <summary>The key of the HNMO Arena program.</summary>
     public const string Arena = "arena";
 
+    /// <summary>The key of the Classic 0.97d desktop realm (connect server on port 44405).</summary>
+    public const string Classic = "classic";
+
     /// <summary>How far Season 9's ports are from Season 6.3's: connect server 44406 becomes 44506, and so on.</summary>
     public const int SeasonNinePortOffset = 100;
 

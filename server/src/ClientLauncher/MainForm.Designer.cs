@@ -42,7 +42,9 @@ namespace HNMO.ClientLauncher
         private System.Windows.Forms.Button _repairButton = null!;
         private System.Windows.Forms.Button _reportProblemButton = null!;
         private System.Windows.Forms.LinkLabel _playInBrowserLink = null!;
+        private System.Windows.Forms.Panel _creditFooterPanel = null!;
         private System.Windows.Forms.Label _developerCreditLabel = null!;
+        private System.Windows.Forms.Label _creditFooterLabel = null!;
 
         /// <summary>Clean up any resources being used.</summary>
         protected override void Dispose(bool disposing)
@@ -94,13 +96,16 @@ namespace HNMO.ClientLauncher
             this._repairButton = new System.Windows.Forms.Button();
             this._reportProblemButton = new System.Windows.Forms.Button();
             this._playInBrowserLink = new System.Windows.Forms.LinkLabel();
+            this._creditFooterPanel = new System.Windows.Forms.Panel();
             this._developerCreditLabel = new System.Windows.Forms.Label();
+            this._creditFooterLabel = new System.Windows.Forms.Label();
 
             this._sidebarPanel.SuspendLayout();
             this._brandBarPanel.SuspendLayout();
             this._mainPanel.SuspendLayout();
             this._newsCardPanel.SuspendLayout();
             this._passwordRowPanel.SuspendLayout();
+            this._creditFooterPanel.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)this._serverLogoBox).BeginInit();
             this.SuspendLayout();
 
@@ -132,8 +137,9 @@ namespace HNMO.ClientLauncher
             this._brandTitleLabel.Font = new System.Drawing.Font("Segoe UI", 11F, System.Drawing.FontStyle.Bold);
             this._brandTitleLabel.Location = new System.Drawing.Point(32, 2);
             this._brandTitleLabel.Size = new System.Drawing.Size(200, 24);
-            this._brandTitleLabel.Text = "HNMO Launcher";
+            this._brandTitleLabel.Text = "HenryN Mu Online";
             this._brandTitleLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            this._brandTitleLabel.UseMnemonic = false;
 
             this._brandBarPanel.Controls.Add(this._brandBadgeLabel);
             this._brandBarPanel.Controls.Add(this._brandTitleLabel);
@@ -394,14 +400,6 @@ namespace HNMO.ClientLauncher
             this._playInBrowserLink.Text = "Play in the browser instead";
             this._playInBrowserLink.LinkClicked += this.PlayInBrowserLinkClicked;
 
-            this._developerCreditLabel.ForeColor = textMuted;
-            this._developerCreditLabel.Font = new System.Drawing.Font("Segoe UI", 8.5F);
-            this._developerCreditLabel.Location = new System.Drawing.Point(24, 504);
-            this._developerCreditLabel.Size = new System.Drawing.Size(548, 22);
-            this._developerCreditLabel.Text = "Powered by HNMO, developed by HenryN";
-            this._developerCreditLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this._developerCreditLabel.UseMnemonic = false;
-
             this._mainPanel.Controls.AddRange(new System.Windows.Forms.Control[]
             {
                 this._serverLogoBox,
@@ -422,19 +420,45 @@ namespace HNMO.ClientLauncher
                 this._repairButton,
                 this._reportProblemButton,
                 this._playInBrowserLink,
-                this._developerCreditLabel,
             });
+
+            this._creditFooterPanel.BackColor = bgSide;
+            this._creditFooterPanel.Dock = System.Windows.Forms.DockStyle.Bottom;
+            this._creditFooterPanel.Height = 32;
+            this._creditFooterPanel.Padding = new System.Windows.Forms.Padding(12, 0, 12, 0);
+            this._creditFooterPanel.Visible = true;
+
+            this._developerCreditLabel.Dock = System.Windows.Forms.DockStyle.Left;
+            this._developerCreditLabel.AutoSize = true;
+            this._developerCreditLabel.Padding = new System.Windows.Forms.Padding(0, 0, 16, 0);
+            this._developerCreditLabel.ForeColor = textMuted;
+            this._developerCreditLabel.Font = new System.Drawing.Font("Segoe UI", 8F);
+            this._developerCreditLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            this._developerCreditLabel.UseMnemonic = false;
+            this._developerCreditLabel.Text = "Powered by HNMO, developed by HenryN";
+            this._developerCreditLabel.Visible = true;
+
+            this._creditFooterLabel.Dock = System.Windows.Forms.DockStyle.Fill;
+            this._creditFooterLabel.ForeColor = textMuted;
+            this._creditFooterLabel.Font = new System.Drawing.Font("Segoe UI", 8F);
+            this._creditFooterLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            this._creditFooterLabel.UseMnemonic = false;
+            this._creditFooterLabel.Text = " · HNMO Developments only develops the software; this server is run by its host.";
+            this._creditFooterLabel.Visible = true;
+            this._creditFooterPanel.Controls.Add(this._creditFooterLabel);
+            this._creditFooterPanel.Controls.Add(this._developerCreditLabel);
 
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 15F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(860, 534);
+            this.ClientSize = new System.Drawing.Size(860, 546);
             this.Controls.Add(this._mainPanel);
             this.Controls.Add(this._sidebarPanel);
+            this.Controls.Add(this._creditFooterPanel);
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedSingle;
             this.MaximizeBox = false;
             this.Name = "MainForm";
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
-            this.Text = "HNMO Launcher";
+            this.Text = "HenryN Mu Online";
             this._sidebarPanel.ResumeLayout(false);
             this._brandBarPanel.ResumeLayout(false);
             this._mainPanel.ResumeLayout(false);
@@ -442,6 +466,7 @@ namespace HNMO.ClientLauncher
             this._newsCardPanel.PerformLayout();
             this._passwordRowPanel.ResumeLayout(false);
             this._passwordRowPanel.PerformLayout();
+            this._creditFooterPanel.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)this._serverLogoBox).EndInit();
             this.ResumeLayout(false);
         }

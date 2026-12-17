@@ -1,0 +1,168 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using System.Threading.RateLimiting;
+using HNMO.Interfaces;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using NUnit.Framework;
+
+/// <summary>
+/// Failing-first tests for Bridge brand endpoints (<c>/website/brand-logo</c> headers, shared
+/// <c>HostSettings.Brand</c> read in <c>/game-name.json</c>, <c>/website/settings</c>,
+/// <c>/api/control/host-window/summary</c>, and Setup Wizard brand persistence).
+/// </summary>
+[TestFixture]
+public sealed class BrandBridgeTests
+{
+    private const string Secret = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    [Test]
+    public async Task WebsiteBrandLogoAndSummaryUseUnifiedHostBrandAndSecurityHeadersAsync()
+    {
+        var webRoot = Path.Combine(Path.GetTempPath(), "hnmo-bridge-brand-" + Guid.NewGuid().ToString("N"));
+        var saveDir = Path.Combine(webRoot, "save");
+        Directory.CreateDirectory(saveDir);
+        try
+        {
+            var settingsPath = Path.Combine(saveDir, "hnmo-settings.json");
+            var png = BuildMinimalPng();
+            var savedLogoName = HostBrandLogoProcessor.SaveProcessedLogo(settingsPath, "host-logo.png", png);
+            var settings = new HostSettings
+            {
+                WebPort = 8080,
+                AdminPort = 8095,
+                ConnectServerPort = 44406,
+                DatabasePort = 5432,
+                Brand = new HostBrandSettings
+                {
+                    Name = "Emerald MU",
+                    ShortDescription = "Unified emerald realm.",
+                    LogoFileName = savedLogoName,
+                    LogoUrl = "/website/brand-logo?v=1",
+                    LogoVersion = "1",
+                    AccentColor = "#2aa876",
+                },
+            };
+            HostSettingsStore.Save(settingsPath, settings);
+
+            var builder = WebApplication.CreateBuilder();
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.AddHttpClient();
+            builder.Services.AddRateLimiter(o => o.AddPolicy("per-visitor", _ => RateLimitPartition.GetNoLimiter("test")));
+            await using var app = builder.Build();
+            app.UseRateLimiter();
+            using var http = app.Services.GetRequiredService<IHttpClientFactory>().CreateClient();
+            var options = new LauncherOptions
+            {
+                HostSetupToken = Secret,
+                SavePath = saveDir,
+                SettingsFilePath = settingsPath,
+                AdminUrl = "http://127.0.0.1:1",
+            };
+            var portalOptions = new PortalOptions
+            {
+                ApiBaseUrl = "http://127.0.0.1:1",
+                SettingsFilePath = settingsPath,
+            };
+            var clients = app.Services.GetRequiredService<IHttpClientFactory>();
+            var portal = new Portal(portalOptions, webRoot, http, Microsoft.Extensions.Logging.Abstractions.NullLogger<Portal>.Instance);
+            Portal.Map(app, portal);
+            Website.Map(app, portalOptions, clients);
+            ControlEndpoints.Map(app, null, null, options, webRoot, webRoot, http, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, portalOptions);
+
+            await app.StartAsync();
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            using var client = new HttpClient { BaseAddress = new Uri(address) };
+
+            var logoResp = await client.GetAsync("/website/brand-logo");
+            Assert.That(logoResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(logoResp.Content.Headers.ContentType?.MediaType, Is.EqualTo("image/png"));
+            Assert.That(logoResp.Headers.TryGetValues("X-Content-Type-Options", out var nosniff) ? nosniff : [], Does.Contain("nosniff"));
+            Assert.That(await logoResp.Content.ReadAsByteArrayAsync(), Is.EqualTo(png));
+
+            var launcherInfoResp = await client.GetAsync("/api/website/launcher-info");
+            Assert.That(launcherInfoResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            using var infoJson = JsonDocument.Parse(await launcherInfoResp.Content.ReadAsStringAsync());
+            Assert.That(infoJson.RootElement.GetProperty("name").GetString(), Is.EqualTo("Emerald MU"));
+            Assert.That(infoJson.RootElement.GetProperty("logoUrl").GetString(), Is.EqualTo("/website/brand-logo?v=1"));
+
+            using var summaryReq = new HttpRequestMessage(HttpMethod.Get, "/api/control/host-window/summary");
+            summaryReq.Headers.Add(HostSetupSecret.HeaderName, Secret);
+            var summaryResp = await client.SendAsync(summaryReq);
+            Assert.That(summaryResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            using var summaryJson = JsonDocument.Parse(await summaryResp.Content.ReadAsStringAsync());
+            Assert.That(summaryJson.RootElement.GetProperty("gameName").GetString(), Is.EqualTo("Emerald MU"));
+
+            using var setupReq = new HttpRequestMessage(HttpMethod.Post, "/api/control/setup");
+            setupReq.Headers.Add(HostSetupSecret.HeaderName, Secret);
+            setupReq.Content = JsonContent.Create(new
+            {
+                webPort = 8080,
+                adminPort = 8095,
+                connectServerPort = 44406,
+                databasePort = 5432,
+                publicAddress = "play.emerald.example",
+                gameName = "Wizard Updated MU",
+                shortDescription = "Configured from setup wizard.",
+                accentColor = "#3388ff",
+                language = "en",
+            });
+            var setupResp = await client.SendAsync(setupReq);
+            Assert.That(setupResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            var updated = HostSettingsStore.TryLoad(settingsPath)!;
+            Assert.That(updated.Brand.Name, Is.EqualTo("Wizard Updated MU"));
+            Assert.That(updated.Brand.ShortDescription, Is.EqualTo("Configured from setup wizard."));
+            Assert.That(updated.Brand.AccentColor, Is.EqualTo("#3388ff"));
+        }
+        finally
+        {
+            if (Directory.Exists(webRoot))
+            {
+                Directory.Delete(webRoot, recursive: true);
+            }
+        }
+    }
+
+    private static byte[] BuildMinimalPng()
+    {
+        using var ms = new MemoryStream();
+        ms.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        var ihdr = new byte[13];
+        BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(0, 4), 2);
+        BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(4, 4), 2);
+        ihdr[8] = 8;
+        ihdr[9] = 6;
+        WriteChunk(ms, "IHDR", ihdr);
+        using var zms = new MemoryStream();
+        using (var zlib = new ZLibStream(zms, CompressionLevel.Fastest, leaveOpen: true))
+        {
+            var raw = new byte[(1 + 8) * 2];
+            zlib.Write(raw, 0, raw.Length);
+        }
+
+        WriteChunk(ms, "IDAT", zms.ToArray());
+        WriteChunk(ms, "IEND", []);
+        return ms.ToArray();
+    }
+
+    private static void WriteChunk(Stream ms, string type, byte[] data)
+    {
+        Span<byte> b = stackalloc byte[4];
+        BinaryPrimitives.WriteInt32BigEndian(b, data.Length);
+        ms.Write(b);
+        var tb = Encoding.ASCII.GetBytes(type);
+        ms.Write(tb);
+        ms.Write(data);
+        ms.Write([0, 0, 0, 0]);
+    }
+}

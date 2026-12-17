@@ -127,6 +127,15 @@
           </div>
         </div>
         <p id="haPrivacyNote" class="muted" style="margin:10px 0 0;font-size:13px" data-copy="haPrivacyNote">Privacy: your e-mail stays on this computer. If you pick an answer for “How did you hear about HNMO?”, only that tag (together with your optional host name/contact and basic server info) is sent in the one-time setup report.</p>
+        <div class="card" style="margin-top:14px;margin-bottom:12px;background:#121822">
+          <h3 style="margin:0 0 8px;font-size:0.98rem" data-copy="haBrandStepTitle">Server Brand (Step 2: Identity across Admin, Website, Launcher &amp; Realms)</h3>
+          <p class="muted" style="margin:0 0 10px;font-size:0.86rem" data-copy="haBrandStepHint">Set one server name, description, and accent color used across all surfaces while Season 6.3, Season 9, Arena, and 0.97d keep their own realm names. Saved and included in backups.</p>
+          <div class="grid2">
+            <div><label for="haBrandName" data-copy="haBrandName">Server name</label><input id="haBrandName" type="text" maxlength="60" placeholder="HenryN Mu Online" /></div>
+            <div><label for="haBrandAccent" data-copy="haBrandAccent">Accent color (#RRGGBB)</label><input id="haBrandAccent" type="text" maxlength="7" placeholder="#d4a64a" /></div>
+          </div>
+          <div style="margin-top:8px"><label for="haBrandDesc" data-copy="haBrandDesc">Short description (optional)</label><input id="haBrandDesc" type="text" maxlength="200" /></div>
+        </div>
         <label class="row" style="margin-top:12px;gap:8px;cursor:pointer;color:var(--text)">
           <input id="haDisclaimerCheck" type="checkbox" required style="width:auto" />
           <span data-copy="haDisclaimerCheck">I have read and accept this</span>
@@ -644,6 +653,12 @@
       haPassword: ["Password (12 or more characters)", "Mật khẩu (từ 12 ký tự)", "Passwort (mindestens 12 Zeichen)", "密码（至少 12 个字符）"],
       haConfirm: ["Password again", "Nhập lại mật khẩu", "Passwort wiederholen", "再次输入密码"],
       haHostName: ["Host name (optional)", "Tên chủ máy chủ (tuỳ chọn)", "Host-Name (optional)", "主机名称（可选）"],
+      haBrandStepTitle: ["Server Brand (applied across Admin, Website, Web Game, Launcher & Host Window)", "Thương hiệu máy chủ (áp dụng cho Quản trị, Website, Web Game, Launcher & Cửa sổ máy chủ)", "Server Brand (Admin, Website, Web Game, Launcher & Host Window)", "服务器品牌（跨管理后台、网站、网页端、启动器及主机窗口）"],
+      haBrandStepHint: ["Set one server name, description, and accent color while Season 6.3, Season 9, Arena, and 0.97d keep their realm names. Saved and included in backups.", "Đặt một tên máy chủ, mô tả và màu nhấn chung trong khi Season 6.3, Season 9, Arena và 0.97d giữ nguyên tên cụm. Đã lưu và được gộp vào bản sao lưu.", "Legen Sie Servername, Beschreibung und Akzentfarbe fest. Gespeichert und in Backups enthalten.", "设置统一的服务器名称、简介和强调色。已保存并包含在备份中。"],
+      haBrandName: ["Server name", "Tên máy chủ", "Servername", "服务器名称"],
+      haBrandAccent: ["Accent color (#RRGGBB)", "Màu nhấn (#RRGGBB)", "Akzentfarbe (#RRGGBB)", "强调色 (#RRGGBB)"],
+      haBrandDesc: ["Short description (optional)", "Mô tả ngắn (tuỳ chọn)", "Kurzbeschreibung (optional)", "简短介绍（可选）"],
+      ctrlFooter: ["Powered by HNMO, developed by HenryN · HNMO Developments only develops the software; this server is run by its host.", "Vận hành bởi HNMO, phát triển bởi HenryN · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.", "Powered by HNMO, developed by HenryN · HNMO Developments only develops the software; this server is run by its host.", "Powered by HNMO, developed by HenryN · HNMO Developments only develops the software; this server is run by its host."],
       haHostContact: ["Contact (optional, Discord/Telegram/e-mail)", "Liên hệ (tuỳ chọn, Discord/Telegram/e-mail)", "Kontakt (optional, Discord/Telegram/E-Mail)", "联系方式（可选，Discord/Telegram/邮箱）"],
       haHeardFrom: ["How did you hear about HNMO? (optional)", "Bạn biết đến HNMO qua đâu? (tuỳ chọn)", "Wie haben Sie von HNMO erfahren? (optional)", "您是如何知道 HNMO 的？（可选）"],
       haHeardFromNone: ["Prefer not to say", "Không muốn trả lời", "Keine Angabe", "不愿透露"],
@@ -1463,6 +1478,9 @@
             hostName: document.getElementById('haHostName').value.trim(),
             hostContact: document.getElementById('haHostContact').value.trim(),
             heardFrom: document.getElementById('haHeardFrom').value,
+            brandName: document.getElementById('haBrandName').value.trim(),
+            brandDescription: document.getElementById('haBrandDesc').value.trim(),
+            brandAccent: document.getElementById('haBrandAccent').value.trim(),
           }),
         }).catch(() => null);
         const data = res ? await res.json().catch(() => ({})) : {};
