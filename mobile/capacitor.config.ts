@@ -8,8 +8,9 @@ import type { CapacitorConfig } from '@capacitor/cli';
  *   giving instant offline-capable server picker, QR scan, saved hosts, and `hnmo://` handling.
  * - Navigating to a player's chosen HNMO.Web origin preserves same-origin cookies (`SameSite=Strict`),
  *   `X-HNMO-Session`, `/relay` WebSocket Origin checks, and `/data/*` asset paths.
- * - For a single-server App Store / Google Play binary with App Store 3.1.1 compliance, set
- *   `HNMONative.storeMode = true` in native config and restrict `allowNavigation`.
+ * - Security: `allowNavigation` only exposes the Capacitor bridge to official `*.hnmo.au` HTTPS origins;
+ *   user-confirmed community HTTPS origins are gated natively in `MainActivity.kt` and `HnmoBridgeViewController.swift`.
+ * - TestFlight / APK test builds keep `STORE_MODE = false` / `HNMOStoreMode = NO` until a store release is chosen.
  */
 const config: CapacitorConfig = {
   appId: 'au.hnmo.mobile',
@@ -21,8 +22,8 @@ const config: CapacitorConfig = {
     androidScheme: 'https',
     iosScheme: 'https',
     hostname: 'app.hnmo.local',
-    allowNavigation: ['*'],
-    cleartext: true,
+    allowNavigation: ['play.hnmo.au', '*.hnmo.au'],
+    cleartext: false,
     errorPath: 'launcher.html',
   },
 

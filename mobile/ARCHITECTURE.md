@@ -51,14 +51,14 @@ Engineering specification for the Android and iOS Capacitor wrapper around `clie
 
 ---
 
-## 6. Store Distribution & Signing Roadmap
+## 6. Test Builds & Future Store Distribution Roadmap
 
 | Build Profile | Flags | Payment / Host Access |
 |---|---|---|
-| **Community Sideload APK / PWA** | `au.hnmo.mobile.STORE_MODE=false`, `cleartextTrafficPermitted=true` | Community LAN HTTP + HTTPS servers, external Stripe & VietQR active |
-| **Apple App Store / Google Play** | `HNMOStoreMode=YES` / `STORE_MODE=true`, `cleartext=false`, `NSAllowsLocalNetworking=false` (unless BYOS justified) | BYOS client positioning; `html.hnmo-store-mode` hides external purchase links and `/topup.html` checkout |
+| **Test Builds (TestFlight / APK Sideload — Current Default)** | `au.hnmo.mobile.STORE_MODE=false`, `HNMOStoreMode=NO`, `usesCleartextTraffic="false"`, `cleartext: false` | Saved/verified HTTPS hosts (`*.ts.net`, VPS), `hnmo://join` user confirmation, Cash Shop & web top-up active |
+| **Future Apple App Store / Google Play Release** | `HNMOStoreMode=YES` / `STORE_MODE=true`, `cleartext=false`, `NSAllowsLocalNetworking=false`, restricted `allowNavigation` | BYOS client positioning; `html.hnmo-store-mode` hides external purchase links and `/topup.html` checkout |
 
 ### Signing Steps
 
-1. **Android (`./gradlew bundleRelease` / `assembleRelease`):** Generate an upload keystore (`keytool -genkeypair`), configure Play App Signing, host `/.well-known/assetlinks.json` for App Links verification, and toggle `au.hnmo.mobile.STORE_MODE` cleanly in `AndroidManifest.xml` / product flavors.
-2. **iOS (`xcodebuild archive`):** Configure Associated Domains (`applinks:play.hnmo.au`), host `/.well-known/apple-app-site-association`, verify landscape phone lock, Dynamic Island safe-area padding, `.m4a` WebAudio playback, and `.hnmo-store-mode` in TestFlight prior to App Store review.
+1. **Android (`./gradlew bundleRelease` / `assembleRelease`):** Generate an upload keystore (`keytool -genkeypair`), configure Play App Signing, host `/.well-known/assetlinks.json` for App Links verification, keep `android:allowBackup="false"` and `usesCleartextTraffic="false"`, and toggle `au.hnmo.mobile.STORE_MODE` cleanly per product flavor (`false` for APK test builds, `true` for Play Store).
+2. **iOS (`xcodebuild archive`):** Configure Associated Domains (`applinks:play.hnmo.au`), host `/.well-known/apple-app-site-association`, verify landscape phone lock, Dynamic Island safe-area padding, and `.m4a` WebAudio playback in **TestFlight** (`HNMOStoreMode=NO` for test builds; toggle `YES` only for App Store review if required).

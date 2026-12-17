@@ -1,14 +1,15 @@
 package au.hnmo.mobile
 
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
-import kotlin.math.ceil
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -26,6 +27,11 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.BridgeWebViewClient
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.math.ceil
+import org.json.JSONArray
 import org.json.JSONObject
 
 class MainActivity : BridgeActivity() {
@@ -35,6 +41,15 @@ class MainActivity : BridgeActivity() {
     private var cachedInsetBottom = 0
     private var cachedInsetLeft = 0
     private val storeMode: Boolean by lazy { resolveStoreMode() }
+    private val savedHttpsOrigins: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
+    @Volatile
+    private var pendingDeepLinkUrl: String? = null
+
+    private companion object {
+        const val PREFS_NAME = "hnmo_mobile_security"
+        const val PREFS_ALLOWED_ORIGINS_KEY = "allowed_https_origins"
+        const val OFFICIAL_HTTPS_ORIGIN = "https://play.hnmo.au"
+    }
 
     private fun resolveStoreMode(): Boolean {
         return try {
@@ -58,6 +73,7 @@ class MainActivity : BridgeActivity() {
         configureImmersiveWindow()
         super.onCreate(savedInstanceState)
 
+        loadSavedHttpsOrigins()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         registerWebViewBridge()
         registerBackButtonHandler()
@@ -93,6 +109,126 @@ class MainActivity : BridgeActivity() {
         intent.dataString?.let { incoming ->
             dispatchDeepLinkToWeb(incoming)
         }
+    }
+
+    private fun launcherOrigin(): String {
+        return normalizeHttpsOrigin(bridge?.localUrl) ?: "https://app.hnmo.local"
+    }
+
+    private fun normalizeHttpsOrigin(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        return try {
+            val uri = Uri.parse(raw.trim())
+            if (!uri.scheme.equals("https", ignoreCase = true)) return null
+            if (!uri.userInfo.isNullOrEmpty()) return null
+            val host = uri.host?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+            val port = uri.port
+            if (port != -1 && port != 443) "https://$host:$port" else "https://$host"
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun isGoogleAuthHost(host: String): Boolean {
+        return host == "accounts.google.com" || host.endsWith(".accounts.google.com")
+    }
+
+    private fun isAuthorizedLauncherOrigin(url: String?): Boolean {
+        val origin = normalizeHttpsOrigin(url) ?: return false
+        return origin == launcherOrigin()
+    }
+
+    private fun isAuthorizedBridgeOrigin(url: String?): Boolean {
+        val origin = normalizeHttpsOrigin(url) ?: return false
+        val host = Uri.parse(origin).host?.lowercase() ?: return false
+        if (isGoogleAuthHost(host)) return false
+        if (origin == launcherOrigin() || origin == OFFICIAL_HTTPS_ORIGIN) return true
+        if (host.endsWith(".hnmo.au")) return true
+        return savedHttpsOrigins.contains(origin)
+    }
+
+    private fun isAllowedNavigationUrl(uri: Uri): Boolean {
+        if (!uri.scheme.equals("https", ignoreCase = true)) return false
+        if (!uri.userInfo.isNullOrEmpty()) return false
+        val host = uri.host?.lowercase()?.takeIf { it.isNotEmpty() } ?: return false
+        if (isGoogleAuthHost(host)) return true
+        return isAuthorizedBridgeOrigin(uri.toString())
+    }
+
+    private fun isHttpsExternalUri(uri: Uri?): Boolean {
+        if (uri == null) return false
+        if (!uri.scheme.equals("https", ignoreCase = true)) return false
+        if (!uri.userInfo.isNullOrEmpty()) return false
+        return !uri.host.isNullOrBlank()
+    }
+
+    private fun loadSavedHttpsOrigins() {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val stored = prefs.getStringSet(PREFS_ALLOWED_ORIGINS_KEY, emptySet()) ?: emptySet()
+        val normalized = mutableSetOf(launcherOrigin(), OFFICIAL_HTTPS_ORIGIN)
+        for (entry in stored) {
+            val origin = normalizeHttpsOrigin(entry) ?: continue
+            val host = Uri.parse(origin).host?.lowercase() ?: continue
+            if (!isGoogleAuthHost(host)) {
+                normalized.add(origin)
+            }
+        }
+        savedHttpsOrigins.clear()
+        savedHttpsOrigins.addAll(normalized)
+    }
+
+    private fun persistSavedHttpsOrigins(rawJson: String) {
+        try {
+            val array = JSONArray(rawJson)
+            val next = mutableSetOf(launcherOrigin(), OFFICIAL_HTTPS_ORIGIN)
+            for (i in 0 until array.length()) {
+                val origin = normalizeHttpsOrigin(array.optString(i)) ?: continue
+                val host = Uri.parse(origin).host?.lowercase() ?: continue
+                if (!isGoogleAuthHost(host)) {
+                    next.add(origin)
+                }
+            }
+            savedHttpsOrigins.clear()
+            savedHttpsOrigins.addAll(next)
+            getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putStringSet(PREFS_ALLOWED_ORIGINS_KEY, next.toSet())
+                .apply()
+        } catch (_: Exception) {
+            // Ignore malformed host sync payloads.
+        }
+    }
+
+    private fun currentWebViewUrlSync(): String? {
+        val webView = bridge?.webView ?: return null
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            return webView.url
+        }
+        var captured: String? = null
+        val latch = CountDownLatch(1)
+        val posted = webView.post {
+            try {
+                captured = webView.url
+            } finally {
+                latch.countDown()
+            }
+        }
+        if (!posted) return null
+        try {
+            latch.await(250, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            return null
+        }
+        return captured
+    }
+
+    private fun requireAuthorizedBridgeCaller(): Boolean {
+        return isAuthorizedBridgeOrigin(currentWebViewUrlSync())
+    }
+
+    private fun requireLauncherCaller(): Boolean {
+        return isAuthorizedLauncherOrigin(currentWebViewUrlSync())
     }
 
     private fun isTablet(config: Configuration = resources.configuration): Boolean {
@@ -163,7 +299,11 @@ class MainActivity : BridgeActivity() {
               window.dispatchEvent(new CustomEvent('hnmo-safe-area-changed', { detail: $json }));
             })();
         """.trimIndent()
-        webView.post { webView.evaluateJavascript(script, null) }
+        webView.post {
+            if (isAuthorizedBridgeOrigin(webView.url)) {
+                webView.evaluateJavascript(script, null)
+            }
+        }
     }
 
     private fun safeAreaJson(): String {
@@ -189,32 +329,70 @@ class MainActivity : BridgeActivity() {
         val capBridge = bridge ?: return
         webView.webViewClient = object : BridgeWebViewClient(capBridge) {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                val uri = request?.url ?: return super.shouldOverrideUrlLoading(view, request)
+                val uri = request?.url ?: return true
                 val scheme = uri.scheme?.lowercase() ?: ""
+                val isMainFrame = request.isForMainFrame
+
                 if (scheme == "hnmo") {
-                    dispatchDeepLinkToWeb(uri.toString())
+                    if (isMainFrame) {
+                        dispatchDeepLinkToWeb(uri.toString())
+                    }
                     return true
                 }
-                val host = uri.host?.lowercase() ?: ""
+
+                // Strictly reject non-HTTPS schemes (http:, javascript:, file:, intent:, tel:, data:, content:)
+                if (!isHttpsExternalUri(uri)) {
+                    return true
+                }
+
+                val host = uri.host?.lowercase() ?: return true
                 if (isExternalPaymentOrSocialHost(host)) {
-                    openInCustomTab(uri)
+                    if (isMainFrame) {
+                        openInCustomTab(uri)
+                    }
                     return true
                 }
-                return super.shouldOverrideUrlLoading(view, request)
+
+                if (isAllowedNavigationUrl(uri)) {
+                    if (isAuthorizedLauncherOrigin(uri.toString()) || host == "play.hnmo.au" || host.endsWith(".hnmo.au")) {
+                        return super.shouldOverrideUrlLoading(view, request)
+                    }
+                    // Saved verified community HTTPS host or Google OAuth: keep inside WebView without exposing CapacitorHttp.
+                    return false
+                }
+
+                if (isMainFrame && request.hasGesture()) {
+                    openInCustomTab(uri)
+                }
+                return true
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                injectUnifiedNativeWrapper(view)
-                pushSafeAreaInsetsToWeb()
+                if (isAuthorizedBridgeOrigin(url)) {
+                    injectUnifiedNativeWrapper(view, isAuthorizedLauncherOrigin(url))
+                    pushSafeAreaInsetsToWeb()
+                }
+                if (isAuthorizedLauncherOrigin(url)) {
+                    val pending = pendingDeepLinkUrl
+                    if (pending != null) {
+                        pendingDeepLinkUrl = null
+                        dispatchDeepLinkToWeb(pending)
+                    }
+                }
             }
         }
     }
 
-    private fun injectUnifiedNativeWrapper(view: WebView?) {
+    private fun injectUnifiedNativeWrapper(view: WebView?, isLauncher: Boolean) {
         if (view == null) return
         val tabletFlag = isTablet()
         val storeFlag = storeMode
+        val launcherHook = if (isLauncher) {
+            "syncSavedHosts: function(j){ try { android.syncSavedHosts(String(j)); } catch(e){} },"
+        } else {
+            ""
+        }
         val shim = """
             (function(){
               var android = window.HNMONativeAndroid;
@@ -223,6 +401,7 @@ class MainActivity : BridgeActivity() {
                 platform: 'android',
                 isTablet: $tabletFlag,
                 storeMode: $storeFlag,
+                $launcherHook
                 haptic: function(kind){ try { android.haptic(String(kind || 'click')); } catch(e){} },
                 openExternalBrowser: function(u){ try { android.openExternalBrowser(String(u)); } catch(e){} },
                 setKeepAwake: function(v){ try { android.setKeepAwake(Boolean(v)); } catch(e){} },
@@ -245,7 +424,7 @@ class MainActivity : BridgeActivity() {
                       var parsed = new URL(raw, window.location.href);
                       var host = parsed.hostname.toLowerCase();
                       var ext = ['checkout.stripe.com','pay.payos.vn','discord.gg','discord.com','facebook.com','m.facebook.com','zalo.me','youtube.com','youtu.be'];
-                      if (parsed.origin !== window.location.origin && ext.some(function(d){ return host === d || host.endsWith('.' + d); })) {
+                      if (parsed.protocol === 'https:' && parsed.origin !== window.location.origin && ext.some(function(d){ return host === d || host.endsWith('.' + d); })) {
                         android.openExternalBrowser(parsed.href);
                         return null;
                       }
@@ -302,18 +481,64 @@ class MainActivity : BridgeActivity() {
         })
     }
 
+    private fun isValidIncomingDeepLink(rawUrl: String): Boolean {
+        return try {
+            val uri = Uri.parse(rawUrl.trim())
+            val scheme = uri.scheme?.lowercase() ?: return false
+            if (scheme == "hnmo") {
+                val action = (uri.host ?: uri.path?.trimStart('/'))?.lowercase()
+                return action == "join"
+            }
+            scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo.isNullOrEmpty()
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun resolveTargetOriginFromDeepLink(rawUrl: String): String? {
+        return try {
+            val uri = Uri.parse(rawUrl.trim())
+            val scheme = uri.scheme?.lowercase() ?: return null
+            if (scheme == "hnmo") {
+                normalizeHttpsOrigin(uri.getQueryParameter("url"))
+            } else {
+                normalizeHttpsOrigin(uri.getQueryParameter("url")) ?: normalizeHttpsOrigin(rawUrl)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun dispatchDeepLinkToWeb(rawUrl: String) {
-        val webView = bridge?.webView ?: return
-        val quoted = JSONObject.quote(rawUrl)
-        val script = """
-            (function(){
-              var url = $quoted;
-              try { localStorage.setItem('hnmo.pendingRawUrl', url); } catch(e){}
-              if (window.__hnmoOnDeepLink) { window.__hnmoOnDeepLink(url); }
-              else { window.dispatchEvent(new CustomEvent('hnmo-deep-link', { detail: { url: url } })); }
-            })();
-        """.trimIndent()
-        webView.post { webView.evaluateJavascript(script, null) }
+        if (!isValidIncomingDeepLink(rawUrl)) return
+        val webView = bridge?.webView ?: run {
+            pendingDeepLinkUrl = rawUrl
+            return
+        }
+        webView.post {
+            val currentUrl = webView.url
+            val targetOrigin = resolveTargetOriginFromDeepLink(rawUrl)
+            val currentOrigin = normalizeHttpsOrigin(currentUrl)
+            val onLauncher = isAuthorizedLauncherOrigin(currentUrl)
+            val sameSavedOrigin = currentOrigin != null && targetOrigin == currentOrigin && isAuthorizedBridgeOrigin(currentUrl)
+
+            if (!onLauncher && !sameSavedOrigin) {
+                pendingDeepLinkUrl = rawUrl
+                webView.loadUrl("${launcherOrigin()}/launcher.html")
+                return@post
+            }
+
+            val quoted = JSONObject.quote(rawUrl)
+            val script = """
+                (function(){
+                  var url = $quoted;
+                  try { localStorage.setItem('hnmo.pendingRawUrl', url); } catch(e){}
+                  if (window.__hnmoOnDeepLink) { window.__hnmoOnDeepLink(url); }
+                  else { window.dispatchEvent(new CustomEvent('hnmo-deep-link', { detail: { url: url } })); }
+                })();
+            """.trimIndent()
+            webView.evaluateJavascript(script, null)
+        }
     }
 
     private fun isExternalPaymentOrSocialHost(host: String): Boolean {
@@ -325,14 +550,15 @@ class MainActivity : BridgeActivity() {
             "facebook.com",
             "m.facebook.com",
             "zalo.me",
-            "pay.payos.vn",
-            "youtu.be",
             "youtube.com",
+            "youtu.be",
+            "pay.payos.vn",
         )
         return externalHosts.any { host == it || host.endsWith(".$it") }
     }
 
     private fun openInCustomTab(uri: Uri) {
+        if (!isHttpsExternalUri(uri)) return
         try {
             val colors = CustomTabColorSchemeParams.Builder()
                 .setToolbarColor(Color.parseColor("#0e131d"))
@@ -343,13 +569,23 @@ class MainActivity : BridgeActivity() {
                 .build()
             tabs.launchUrl(this, uri)
         } catch (_: Exception) {
-            startActivity(Intent(Intent.ACTION_VIEW, uri))
+            val fallback = Intent(Intent.ACTION_VIEW, uri).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
+            }
+            startActivity(fallback)
         }
     }
 
     private inner class NativeJsBridge {
         @JavascriptInterface
+        fun syncSavedHosts(originsJson: String) {
+            if (!requireLauncherCaller()) return
+            persistSavedHttpsOrigins(originsJson)
+        }
+
+        @JavascriptInterface
         fun haptic(kind: String) {
+            if (!requireAuthorizedBridgeCaller()) return
             val (ms, amp) = when (kind) {
                 "death", "error" -> 32L to 220
                 "crit" -> 24L to 200
@@ -374,14 +610,21 @@ class MainActivity : BridgeActivity() {
 
         @JavascriptInterface
         fun openExternalBrowser(url: String) {
+            if (!requireAuthorizedBridgeCaller()) return
+            val parsed = try { Uri.parse(url.trim()) } catch (_: Exception) { null }
+            if (!isHttpsExternalUri(parsed)) return
             runOnUiThread {
-                openInCustomTab(Uri.parse(url))
+                if (isAuthorizedBridgeOrigin(bridge?.webView?.url) && parsed != null) {
+                    openInCustomTab(parsed)
+                }
             }
         }
 
         @JavascriptInterface
         fun setKeepAwake(enabled: Boolean) {
+            if (!requireAuthorizedBridgeCaller()) return
             runOnUiThread {
+                if (!isAuthorizedBridgeOrigin(bridge?.webView?.url)) return@runOnUiThread
                 if (enabled) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
@@ -389,7 +632,9 @@ class MainActivity : BridgeActivity() {
 
         @JavascriptInterface
         fun setOrientationMode(mode: String) {
+            if (!requireAuthorizedBridgeCaller()) return
             runOnUiThread {
+                if (!isAuthorizedBridgeOrigin(bridge?.webView?.url)) return@runOnUiThread
                 requestedOrientation = if (mode == "tablet-free" && isTablet()) {
                     ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                 } else if (!isTablet()) {
@@ -402,7 +647,9 @@ class MainActivity : BridgeActivity() {
 
         @JavascriptInterface
         fun hideKeyboard() {
+            if (!requireAuthorizedBridgeCaller()) return
             runOnUiThread {
+                if (!isAuthorizedBridgeOrigin(bridge?.webView?.url)) return@runOnUiThread
                 val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
                 val token = window.currentFocus?.windowToken ?: bridge?.webView?.windowToken
                 if (token != null) {
@@ -414,17 +661,27 @@ class MainActivity : BridgeActivity() {
 
         @JavascriptInterface
         fun goToLauncher() {
+            if (!requireAuthorizedBridgeCaller()) return
             runOnUiThread {
-                bridge?.webView?.loadUrl(bridge.localUrl + "/launcher.html")
+                if (!isAuthorizedBridgeOrigin(bridge?.webView?.url)) return@runOnUiThread
+                bridge?.webView?.loadUrl("${launcherOrigin()}/launcher.html")
             }
         }
 
         @JavascriptInterface
         fun exitApp() {
-            runOnUiThread { finishAffinity() }
+            if (!requireAuthorizedBridgeCaller()) return
+            runOnUiThread {
+                if (isAuthorizedBridgeOrigin(bridge?.webView?.url)) {
+                    finishAffinity()
+                }
+            }
         }
 
         @JavascriptInterface
-        fun getSafeAreaInsets(): String = safeAreaJson()
+        fun getSafeAreaInsets(): String {
+            if (!requireAuthorizedBridgeCaller()) return "{}"
+            return safeAreaJson()
+        }
     }
 }

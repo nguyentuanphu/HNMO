@@ -24,9 +24,9 @@
 	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
-	<!-- Store compliance toggle: YES on App Store builds (hides external VietQR/Stripe links), NO for internal/BYOS builds -->
+	<!-- TestFlight / non-store test builds default to NO (cash shop & web top-up stay active); set YES only for App Store 3.1.1 release -->
 	<key>HNMOStoreMode</key>
-	<true/>
+	<false/>
 
 	<!-- iPhone: Landscape-only; iPad: Landscape + Portrait supported -->
 	<key>UISupportedInterfaceOrientations</key>
