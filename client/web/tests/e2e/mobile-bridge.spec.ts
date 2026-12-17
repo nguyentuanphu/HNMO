@@ -118,3 +118,108 @@ test('non-store test-build mode (storeMode: false) keeps topup/cash shop unblock
   await expect.poll(() => page.evaluate(() => document.body.dataset.preferredSeason ?? '')).toBe('classic');
   await expect(page.locator('#websiteLoginButton')).toHaveAttribute('href', /season=classic/);
 });
+
+test('hnmoNativeChannel WebMessageListener works in top frame, blocks iframes, and skips passive RmlUi HUD docs (M1/M2)', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as { __hnmoChannelMsgs: Array<Record<string, unknown>> }).__hnmoChannelMsgs = [];
+    (window as unknown as { hnmoNativeChannel: { postMessage: (m: string) => void; onmessage: ((ev: { data: string }) => void) | null } }).hnmoNativeChannel = {
+      postMessage: (m: string) => {
+        (window as unknown as { __hnmoChannelMsgs: Array<Record<string, unknown>> }).__hnmoChannelMsgs.push(JSON.parse(m));
+      },
+      onmessage: null,
+    };
+  });
+
+  await page.goto('/index.html');
+
+  const topFrameResult = await page.evaluate(async () => {
+    const channel = (window as unknown as { hnmoNativeChannel: { onmessage: ((ev: { data: string }) => void) | null } }).hnmoNativeChannel;
+    channel.onmessage?.({ data: JSON.stringify({ top: 44, right: 0, bottom: 20, left: 0 }) });
+    const bridge = (window as unknown as {
+      HNMOMobileBridge?: {
+        isNative: boolean;
+        platform: string;
+        openExternalUrl: (u: string) => Promise<void>;
+        haptic: (k: string) => void;
+      };
+    }).HNMOMobileBridge;
+
+    await bridge?.openExternalUrl('https://discord.gg/hnmo-channel');
+
+    // M2: Passive HUD docs (rml-siege_warfare, rml-crywolf + custom data-passive="true") must NOT block back navigation
+    (window as unknown as { __game?: unknown }).__game = undefined;
+    const stage = document.getElementById('stage') as HTMLElement | null;
+    if (stage) stage.style.display = 'none';
+    for (const overlay of document.querySelectorAll<HTMLElement>('dialog[open], .confirm-dialog, .game-dialog, .hnmo-panel-backdrop, .hnmo-modal, .rml-document')) {
+      overlay.hidden = true;
+      overlay.style.display = 'none';
+      if (overlay instanceof HTMLDialogElement && overlay.open) overlay.close();
+    }
+    const siege = document.createElement('div');
+    siege.className = 'rml-document rml-siege_warfare';
+    const crywolf = document.createElement('div');
+    crywolf.className = 'rml-document rml-crywolf';
+    const customPassive = document.createElement('div');
+    customPassive.className = 'rml-document rml-custom_passive';
+    customPassive.dataset.passive = 'true';
+    document.body.append(siege, crywolf, customPassive);
+
+    const escapeKeys: string[] = [];
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') escapeKeys.push(e.key);
+    });
+    const handledPassiveBack = (window as unknown as { __hnmoHandleBackButton?: () => boolean }).__hnmoHandleBackButton?.();
+    const escapeCountAfterPassive = escapeKeys.length;
+
+    // Verify a non-passive RmlUi dialog STILL dispatches Escape cleanly
+    const activeModal = document.createElement('div');
+    activeModal.className = 'rml-document rml-inventory_window';
+    document.body.append(activeModal);
+    const handledModalBack = (window as unknown as { __hnmoHandleBackButton?: () => boolean }).__hnmoHandleBackButton?.();
+
+    return {
+      isNative: bridge?.isNative,
+      platform: bridge?.platform,
+      safeTop: getComputedStyle(document.documentElement).getPropertyValue('--hnmo-safe-top').trim(),
+      safeBottom: getComputedStyle(document.documentElement).getPropertyValue('--hnmo-safe-bottom').trim(),
+      escapeCountAfterPassive,
+      escapeCountAfterModal: escapeKeys.length,
+      handledPassiveBack,
+      handledModalBack,
+      msgs: (window as unknown as { __hnmoChannelMsgs: Array<Record<string, unknown>> }).__hnmoChannelMsgs,
+    };
+  });
+
+  expect(topFrameResult.isNative).toBe(true);
+  expect(topFrameResult.platform).toBe('android');
+  expect(topFrameResult.safeTop).toBe('44px');
+  expect(topFrameResult.safeBottom).toBe('20px');
+  expect(topFrameResult.escapeCountAfterPassive).toBe(0);
+  expect(topFrameResult.escapeCountAfterModal).toBe(1);
+  expect(topFrameResult.handledPassiveBack).toBe(true);
+  expect(topFrameResult.handledModalBack).toBe(true);
+  expect(topFrameResult.msgs.some((m) => m.action === 'openExternalBrowser' && m.url === 'https://discord.gg/hnmo-channel')).toBe(true);
+  expect(topFrameResult.msgs.some((m) => m.action === 'goToLauncher')).toBe(true);
+
+  // Nested iframe with hnmoNativeChannel exposed MUST NOT post to native channel
+  const iframeBlocked = await page.evaluate(async () => {
+    const iframe = document.createElement('iframe');
+    document.body.appendChild(iframe);
+    const iw = iframe.contentWindow as unknown as Window & {
+      __iframeMsgs?: string[];
+      hnmoNativeChannel?: { postMessage: (m: string) => void; onmessage: null };
+    };
+    const iframeMsgs: string[] = [];
+    iw.hnmoNativeChannel = {
+      postMessage: (m: string) => iframeMsgs.push(m),
+      onmessage: null,
+    };
+    const mod = await (iw as unknown as { eval: (s: string) => Promise<{ MobileBridge: new () => { haptic: (k: string) => void; returnToServerPicker: () => void } }> }).eval(
+      'import("/js/mobileBridge.js")',
+    );
+    const b = new mod.MobileBridge();
+    b.haptic('crit');
+    return iframeMsgs;
+  });
+  expect(iframeBlocked).toEqual([]);
+});

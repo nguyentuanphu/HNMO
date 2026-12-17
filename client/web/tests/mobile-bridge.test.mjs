@@ -113,7 +113,14 @@ test('PERSISTENT_HUD_DOCS mirrors passive/HUD docs in main.ts (and rml.ts when p
       assert.ok(PERSISTENT_HUD_DOCS.has(`rml-${m[1]}`), `PERSISTENT_HUD_DOCS missing rml-${m[1]}`);
     }
   }
-  for (const extra of ['rml-blood_castle_time', 'rml-chaos_castle_time', 'rml-duel_window', 'rml-chat_input']) {
+  for (const extra of [
+    'rml-blood_castle_time',
+    'rml-chaos_castle_time',
+    'rml-duel_window',
+    'rml-chat_input',
+    'rml-siege_warfare',
+    'rml-crywolf',
+  ]) {
     assert.ok(PERSISTENT_HUD_DOCS.has(extra), `expected ${extra} in PERSISTENT_HUD_DOCS`);
   }
 
@@ -446,4 +453,148 @@ test('main.ts readTicketFromHash and initLogin preselect Classic on #season=clas
     resume: false,
   });
   assert.equal(appendSeasonToUrl('/account.html?play=1', 'classic'), '/account.html?play=1&season=classic');
+});
+
+test('MobileBridge uses hnmoNativeChannel WebMessageListener safely on top frame and skips passive HUD docs (M1/M2)', async () => {
+  const { MobileBridge } = await import('../public/js/mobileBridge.js');
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  const prevNavDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const prevGetComputedStyle = globalThis.getComputedStyle;
+  const prevCustomEvent = globalThis.CustomEvent;
+  const prevEvent = globalThis.Event;
+  const prevKeyboardEvent = globalThis.KeyboardEvent;
+
+  try {
+    const docEl = makeNode('html');
+    const head = makeNode('head');
+    const body = makeNode('body');
+    const posted = [];
+    let passiveDocList = [];
+    let activeDialogMock = null;
+    const winListeners = new Map();
+    const storage = new Map();
+
+    globalThis.Event = class FakeEvent { constructor(type) { this.type = type; } };
+    globalThis.CustomEvent = class FakeCustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+    globalThis.KeyboardEvent = class FakeKeyboardEvent { constructor(type, init) { this.type = type; Object.assign(this, init); } };
+    globalThis.getComputedStyle = (el) => el.style;
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      writable: true,
+      value: { userAgent: 'Mozilla/5.0 (Linux; Android 14)', maxTouchPoints: 5 },
+    });
+    globalThis.document = {
+      readyState: 'complete',
+      documentElement: docEl,
+      head,
+      body,
+      activeElement: null,
+      hidden: false,
+      createElement: (tag) => makeNode(tag),
+      getElementById: () => null,
+      querySelector: () => activeDialogMock,
+      querySelectorAll: (sel) => (sel === '.rml-document' ? passiveDocList : []),
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent: () => true,
+    };
+
+    const topWin = {
+      location: { href: 'https://play.hnmo.au/index.html', origin: 'https://play.hnmo.au', pathname: '/index.html', assign() {} },
+      screen: { width: 844, height: 390 },
+      innerWidth: 844,
+      innerHeight: 390,
+      history: { length: 1 },
+      localStorage: {
+        getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+        setItem: (k, v) => storage.set(k, String(v)),
+        removeItem: (k) => storage.delete(k),
+      },
+      hnmoNativeChannel: {
+        postMessage: (msg) => posted.push(JSON.parse(msg)),
+        onmessage: null,
+      },
+      open: () => null,
+      addEventListener(type, fn) {
+        if (!winListeners.has(type)) winListeners.set(type, []);
+        winListeners.get(type).push(fn);
+      },
+      removeEventListener(type, fn) {
+        const arr = winListeners.get(type);
+        if (arr) winListeners.set(type, arr.filter((f) => f !== fn));
+      },
+      dispatchEvent: () => true,
+      setInterval: () => 1,
+      clearInterval() {},
+      setTimeout,
+    };
+    topWin.self = topWin;
+    topWin.top = topWin;
+    globalThis.window = topWin;
+
+    const bridge = new MobileBridge();
+    const uninstall = bridge.install();
+    assert.equal(bridge.isNative, true);
+    assert.equal(bridge.platform, 'android');
+
+    // WebMessageListener safe-area push updates CSS custom properties
+    assert.equal(typeof topWin.hnmoNativeChannel.onmessage, 'function');
+    topWin.hnmoNativeChannel.onmessage({ data: JSON.stringify({ top: 44, right: 0, bottom: 20, left: 0 }) });
+    assert.equal(docEl.style.getPropertyValue('--hnmo-safe-top'), '44px');
+    assert.equal(docEl.style.getPropertyValue('--hnmo-safe-bottom'), '20px');
+
+    posted.length = 0;
+    bridge.haptic('tap');
+    await bridge.openExternalUrl('https://checkout.stripe.com/c/pay/test');
+    bridge.returnToServerPicker();
+    assert.deepEqual(posted, [
+      { action: 'haptic', kind: 'tap' },
+      { action: 'openExternalBrowser', url: 'https://checkout.stripe.com/c/pay/test' },
+      { action: 'goToLauncher' },
+    ]);
+
+    // Framed (iframe) page must never post to hnmoNativeChannel
+    posted.length = 0;
+    topWin.top = { foreignParent: true };
+    bridge.haptic('success');
+    await bridge.openExternalUrl('https://checkout.stripe.com/c/pay/test2');
+    bridge.returnToServerPicker();
+    assert.deepEqual(posted, []);
+    topWin.top = topWin;
+
+    // M2: dataset.passive === 'true' docs and rml-siege_warfare / rml-crywolf do not count as closable modals
+    const customPassive = makeNode('div');
+    customPassive.dataset = { passive: 'true' };
+    const siegePassive = makeNode('div');
+    siegePassive.classList.add('rml-document', 'rml-siege_warfare');
+    const crywolfPassive = makeNode('div');
+    crywolfPassive.classList.add('rml-document', 'rml-crywolf');
+    passiveDocList = [customPassive, siegePassive, crywolfPassive];
+    const escapeEvents = [];
+    globalThis.document.dispatchEvent = (ev) => { escapeEvents.push(ev.type); return true; };
+
+    // Expect handleBackButton NOT to stop at passive docs (on /index.html it returns to launcher instead of dispatching Escape)
+    posted.length = 0;
+    bridge.handleBackButton();
+    assert.equal(escapeEvents.length, 0);
+    assert.deepEqual(posted, [{ action: 'goToLauncher' }]);
+
+    // And double-back on /launcher.html exits via hnmoNativeChannel
+    topWin.location.pathname = '/launcher.html';
+    posted.length = 0;
+    assert.equal(bridge.handleBackButton(), true);
+    assert.equal(bridge.handleBackButton(), true);
+    assert.deepEqual(posted, [{ action: 'exitApp' }]);
+
+    uninstall();
+  } finally {
+    globalThis.window = prevWindow;
+    globalThis.document = prevDocument;
+    if (prevNavDesc) Object.defineProperty(globalThis, 'navigator', prevNavDesc);
+    globalThis.getComputedStyle = prevGetComputedStyle;
+    globalThis.CustomEvent = prevCustomEvent;
+    globalThis.Event = prevEvent;
+    globalThis.KeyboardEvent = prevKeyboardEvent;
+  }
 });

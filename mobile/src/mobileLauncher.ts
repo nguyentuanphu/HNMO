@@ -77,11 +77,23 @@ function loadSavedServers(isNative: boolean): SavedServerEntry[] {
 }
 
 function syncSavedHostsToNative(servers: readonly SavedServerEntry[]): void {
+  try {
+    if (window.self !== window.top) return;
+  } catch {
+    return;
+  }
   const httpsOrigins = servers
     .map((s) => normalizeOriginUrl(s.url))
     .filter((u): u is string => Boolean(u && u.startsWith('https://')));
+  const payload = JSON.stringify(httpsOrigins);
   try {
-    window.HNMONative?.syncSavedHosts?.(JSON.stringify(httpsOrigins));
+    if (window.HNMONative?.syncSavedHosts) {
+      window.HNMONative.syncSavedHosts(payload);
+      return;
+    }
+    window.hnmoNativeChannel?.postMessage?.(
+      JSON.stringify({ action: 'syncSavedHosts', originsJson: payload }),
+    );
   } catch {
     // Ignore on web or older native hosts.
   }

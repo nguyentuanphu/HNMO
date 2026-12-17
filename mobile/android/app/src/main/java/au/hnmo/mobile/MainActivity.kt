@@ -9,13 +9,11 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
-import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
@@ -25,11 +23,13 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebMessageCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.BridgeWebViewClient
 import java.util.Collections
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import kotlin.math.ceil
 import org.json.JSONArray
 import org.json.JSONObject
@@ -44,11 +44,14 @@ class MainActivity : BridgeActivity() {
     private val savedHttpsOrigins: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
     @Volatile
     private var pendingDeepLinkUrl: String? = null
+    @Volatile
+    private var latestReplyProxy: JavaScriptReplyProxy? = null
 
     private companion object {
         const val PREFS_NAME = "hnmo_mobile_security"
         const val PREFS_ALLOWED_ORIGINS_KEY = "allowed_https_origins"
         const val OFFICIAL_HTTPS_ORIGIN = "https://play.hnmo.au"
+        const val WEB_MESSAGE_CHANNEL = "hnmoNativeChannel"
     }
 
     private fun resolveStoreMode(): Boolean {
@@ -199,36 +202,157 @@ class MainActivity : BridgeActivity() {
         }
     }
 
-    private fun currentWebViewUrlSync(): String? {
-        val webView = bridge?.webView ?: return null
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            return webView.url
-        }
-        var captured: String? = null
-        val latch = CountDownLatch(1)
-        val posted = webView.post {
-            try {
-                captured = webView.url
-            } finally {
-                latch.countDown()
+    private fun buildAllowedOriginRules(): Set<String> {
+        val rules = mutableSetOf(launcherOrigin(), OFFICIAL_HTTPS_ORIGIN, "https://*.hnmo.au")
+        synchronized(savedHttpsOrigins) {
+            for (origin in savedHttpsOrigins) {
+                val normalized = normalizeHttpsOrigin(origin) ?: continue
+                val host = Uri.parse(normalized).host?.lowercase() ?: continue
+                if (!isGoogleAuthHost(host)) {
+                    rules.add(normalized)
+                }
             }
         }
-        if (!posted) return null
-        try {
-            latch.await(250, TimeUnit.MILLISECONDS)
-        } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
-            return null
+        return rules
+    }
+
+    private fun installWebMessageListener(webView: WebView) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            return
         }
-        return captured
+        try {
+            WebViewCompat.removeWebMessageListener(webView, WEB_MESSAGE_CHANNEL)
+        } catch (_: Exception) {
+            // Ignore when no listener is registered yet.
+        }
+        val allowedOriginRules = buildAllowedOriginRules()
+        WebViewCompat.addWebMessageListener(
+            webView,
+            WEB_MESSAGE_CHANNEL,
+            allowedOriginRules,
+        ) { _, message: WebMessageCompat, sourceOrigin: Uri, isMainFrame: Boolean, replyProxy: JavaScriptReplyProxy ->
+            // Chromium verifies sourceOrigin and isMainFrame natively per frame: reject ALL iframes (third-party or nested).
+            if (!isMainFrame) return@addWebMessageListener
+            val originStr = sourceOrigin.toString()
+            if (!isAuthorizedBridgeOrigin(originStr)) return@addWebMessageListener
+            handleWebBridgeMessage(webView, message.data, originStr, replyProxy)
+        }
     }
 
-    private fun requireAuthorizedBridgeCaller(): Boolean {
-        return isAuthorizedBridgeOrigin(currentWebViewUrlSync())
+    private fun triggerHaptic(kind: String) {
+        val (ms, amp) = when (kind) {
+            "death", "error" -> 32L to 220
+            "crit" -> 24L to 200
+            "potion" -> 18L to 150
+            "skill", "hit" -> 14L to 120
+            else -> 8L to 75
+        }
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            getSystemService(VibratorManager::class.java)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            getSystemService(VIBRATOR_SERVICE) as? Vibrator
+        } ?: return
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            vibrator.vibrate(VibrationEffect.createOneShot(ms, amp))
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(ms)
+        }
     }
 
-    private fun requireLauncherCaller(): Boolean {
-        return isAuthorizedLauncherOrigin(currentWebViewUrlSync())
+    private fun handleWebBridgeMessage(
+        webView: WebView,
+        rawPayload: String?,
+        originStr: String,
+        replyProxy: JavaScriptReplyProxy,
+    ) {
+        val json = try {
+            JSONObject(rawPayload ?: return)
+        } catch (_: Exception) {
+            return
+        }
+        when (json.optString("action")) {
+            "syncSavedHosts" -> {
+                if (!isAuthorizedLauncherOrigin(originStr)) return
+                persistSavedHttpsOrigins(json.optString("originsJson", "[]"))
+                runOnUiThread {
+                    if (isAuthorizedLauncherOrigin(webView.url)) {
+                        installWebMessageListener(webView)
+                    }
+                }
+            }
+            "getSafeAreaInsets" -> {
+                latestReplyProxy = replyProxy
+                try {
+                    replyProxy.postMessage(safeAreaJson())
+                } catch (_: Exception) {
+                    // Fallback to evaluateJavascript push on resume/page finish.
+                }
+            }
+            "haptic" -> {
+                triggerHaptic(json.optString("kind", "click"))
+            }
+            "openExternalBrowser" -> {
+                val parsed = try {
+                    Uri.parse(json.optString("url").trim())
+                } catch (_: Exception) {
+                    null
+                }
+                if (!isHttpsExternalUri(parsed) || parsed == null) return
+                runOnUiThread {
+                    if (isAuthorizedBridgeOrigin(webView.url)) {
+                        openInCustomTab(parsed)
+                    }
+                }
+            }
+            "setKeepAwake" -> {
+                val enabled = json.optBoolean("enabled", true)
+                runOnUiThread {
+                    if (!isAuthorizedBridgeOrigin(webView.url)) return@runOnUiThread
+                    if (enabled) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
+            "setOrientationMode" -> {
+                val mode = json.optString("mode")
+                runOnUiThread {
+                    if (!isAuthorizedBridgeOrigin(webView.url)) return@runOnUiThread
+                    requestedOrientation = if (mode == "tablet-free" && isTablet()) {
+                        ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    } else if (!isTablet()) {
+                        ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    } else {
+                        ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    }
+                }
+            }
+            "hideKeyboard" -> {
+                runOnUiThread {
+                    if (!isAuthorizedBridgeOrigin(webView.url)) return@runOnUiThread
+                    val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
+                    val token = window.currentFocus?.windowToken ?: webView.windowToken
+                    if (token != null) {
+                        imm?.hideSoftInputFromWindow(token, 0)
+                    }
+                    applyStickyImmersiveBars()
+                }
+            }
+            "goToLauncher" -> {
+                runOnUiThread {
+                    if (!isAuthorizedBridgeOrigin(webView.url)) return@runOnUiThread
+                    webView.loadUrl("${launcherOrigin()}/launcher.html")
+                }
+            }
+            "exitApp" -> {
+                runOnUiThread {
+                    if (isAuthorizedBridgeOrigin(webView.url)) {
+                        finishAffinity()
+                    }
+                }
+            }
+        }
     }
 
     private fun isTablet(config: Configuration = resources.configuration): Boolean {
@@ -324,7 +448,7 @@ class MainActivity : BridgeActivity() {
             builtInZoomControls = false
             displayZoomControls = false
         }
-        webView.addJavascriptInterface(NativeJsBridge(), "HNMONativeAndroid")
+        installWebMessageListener(webView)
 
         val capBridge = bridge ?: return
         webView.webViewClient = object : BridgeWebViewClient(capBridge) {
@@ -372,6 +496,8 @@ class MainActivity : BridgeActivity() {
                 if (isAuthorizedBridgeOrigin(url)) {
                     injectUnifiedNativeWrapper(view, isAuthorizedLauncherOrigin(url))
                     pushSafeAreaInsetsToWeb()
+                } else {
+                    latestReplyProxy = null
                 }
                 if (isAuthorizedLauncherOrigin(url)) {
                     val pending = pendingDeepLinkUrl
@@ -388,28 +514,49 @@ class MainActivity : BridgeActivity() {
         if (view == null) return
         val tabletFlag = isTablet()
         val storeFlag = storeMode
+        val safeJson = safeAreaJson()
         val launcherHook = if (isLauncher) {
-            "syncSavedHosts: function(j){ try { android.syncSavedHosts(String(j)); } catch(e){} },"
+            "syncSavedHosts: function(j){ post({ action: 'syncSavedHosts', originsJson: String(j) }); },"
         } else {
             ""
         }
         val shim = """
             (function(){
-              var android = window.HNMONativeAndroid;
-              if (!android) return;
+              var channel = window.hnmoNativeChannel;
+              if (!channel || window.self !== window.top) return;
+              var post = function(payload){
+                try { channel.postMessage(JSON.stringify(payload)); } catch(e){}
+              };
+              window.__hnmoSafeArea = window.__hnmoSafeArea || $safeJson;
+              var prevOnMessage = channel.onmessage;
+              channel.onmessage = function(ev){
+                try {
+                  var parsed = JSON.parse(String((ev && ev.data) || ''));
+                  if (parsed && typeof parsed === 'object' && typeof parsed.top === 'number') {
+                    window.__hnmoSafeArea = parsed;
+                    if (window.HNMOMobileBridge) {
+                      window.HNMOMobileBridge.applySafeAreaCssVars(parsed);
+                    }
+                  }
+                } catch(e){}
+                if (typeof prevOnMessage === 'function') {
+                  try { prevOnMessage(ev); } catch(e){}
+                }
+              };
+              post({ action: 'getSafeAreaInsets' });
               window.HNMONative = Object.assign(window.HNMONative || {}, {
                 platform: 'android',
                 isTablet: $tabletFlag,
                 storeMode: $storeFlag,
                 $launcherHook
-                haptic: function(kind){ try { android.haptic(String(kind || 'click')); } catch(e){} },
-                openExternalBrowser: function(u){ try { android.openExternalBrowser(String(u)); } catch(e){} },
-                setKeepAwake: function(v){ try { android.setKeepAwake(Boolean(v)); } catch(e){} },
-                setOrientationMode: function(m){ try { android.setOrientationMode(String(m)); } catch(e){} },
-                hideKeyboard: function(){ try { android.hideKeyboard(); } catch(e){} },
-                goToLauncher: function(){ try { android.goToLauncher(); } catch(e){} },
-                exitApp: function(){ try { android.exitApp(); } catch(e){} },
-                getSafeAreaInsets: function(){ try { return JSON.parse(android.getSafeAreaInsets()); } catch(e){ return {top:0,right:0,bottom:0,left:0}; } }
+                haptic: function(kind){ post({ action: 'haptic', kind: String(kind || 'click') }); },
+                openExternalBrowser: function(u){ post({ action: 'openExternalBrowser', url: String(u) }); },
+                setKeepAwake: function(v){ post({ action: 'setKeepAwake', enabled: Boolean(v) }); },
+                setOrientationMode: function(m){ post({ action: 'setOrientationMode', mode: String(m) }); },
+                hideKeyboard: function(){ post({ action: 'hideKeyboard' }); },
+                goToLauncher: function(){ post({ action: 'goToLauncher' }); },
+                exitApp: function(){ post({ action: 'exitApp' }); },
+                getSafeAreaInsets: function(){ return window.__hnmoSafeArea || {top:0,right:0,bottom:0,left:0}; }
               });
               if (document.documentElement) {
                 document.documentElement.classList.toggle('hnmo-store-mode', $storeFlag);
@@ -425,7 +572,7 @@ class MainActivity : BridgeActivity() {
                       var host = parsed.hostname.toLowerCase();
                       var ext = ['checkout.stripe.com','pay.payos.vn','discord.gg','discord.com','facebook.com','m.facebook.com','zalo.me','youtube.com','youtu.be'];
                       if (parsed.protocol === 'https:' && parsed.origin !== window.location.origin && ext.some(function(d){ return host === d || host.endsWith('.' + d); })) {
-                        android.openExternalBrowser(parsed.href);
+                        post({ action: 'openExternalBrowser', url: parsed.href });
                         return null;
                       }
                     }
@@ -573,115 +720,6 @@ class MainActivity : BridgeActivity() {
                 addCategory(Intent.CATEGORY_BROWSABLE)
             }
             startActivity(fallback)
-        }
-    }
-
-    private inner class NativeJsBridge {
-        @JavascriptInterface
-        fun syncSavedHosts(originsJson: String) {
-            if (!requireLauncherCaller()) return
-            persistSavedHttpsOrigins(originsJson)
-        }
-
-        @JavascriptInterface
-        fun haptic(kind: String) {
-            if (!requireAuthorizedBridgeCaller()) return
-            val (ms, amp) = when (kind) {
-                "death", "error" -> 32L to 220
-                "crit" -> 24L to 200
-                "potion" -> 18L to 150
-                "skill", "hit" -> 14L to 120
-                else -> 8L to 75
-            }
-            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                getSystemService(VibratorManager::class.java)?.defaultVibrator
-            } else {
-                @Suppress("DEPRECATION")
-                getSystemService(VIBRATOR_SERVICE) as? Vibrator
-            } ?: return
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator.vibrate(VibrationEffect.createOneShot(ms, amp))
-            } else {
-                @Suppress("DEPRECATION")
-                vibrator.vibrate(ms)
-            }
-        }
-
-        @JavascriptInterface
-        fun openExternalBrowser(url: String) {
-            if (!requireAuthorizedBridgeCaller()) return
-            val parsed = try { Uri.parse(url.trim()) } catch (_: Exception) { null }
-            if (!isHttpsExternalUri(parsed)) return
-            runOnUiThread {
-                if (isAuthorizedBridgeOrigin(bridge?.webView?.url) && parsed != null) {
-                    openInCustomTab(parsed)
-                }
-            }
-        }
-
-        @JavascriptInterface
-        fun setKeepAwake(enabled: Boolean) {
-            if (!requireAuthorizedBridgeCaller()) return
-            runOnUiThread {
-                if (!isAuthorizedBridgeOrigin(bridge?.webView?.url)) return@runOnUiThread
-                if (enabled) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            }
-        }
-
-        @JavascriptInterface
-        fun setOrientationMode(mode: String) {
-            if (!requireAuthorizedBridgeCaller()) return
-            runOnUiThread {
-                if (!isAuthorizedBridgeOrigin(bridge?.webView?.url)) return@runOnUiThread
-                requestedOrientation = if (mode == "tablet-free" && isTablet()) {
-                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                } else if (!isTablet()) {
-                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                } else {
-                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                }
-            }
-        }
-
-        @JavascriptInterface
-        fun hideKeyboard() {
-            if (!requireAuthorizedBridgeCaller()) return
-            runOnUiThread {
-                if (!isAuthorizedBridgeOrigin(bridge?.webView?.url)) return@runOnUiThread
-                val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
-                val token = window.currentFocus?.windowToken ?: bridge?.webView?.windowToken
-                if (token != null) {
-                    imm?.hideSoftInputFromWindow(token, 0)
-                }
-                applyStickyImmersiveBars()
-            }
-        }
-
-        @JavascriptInterface
-        fun goToLauncher() {
-            if (!requireAuthorizedBridgeCaller()) return
-            runOnUiThread {
-                if (!isAuthorizedBridgeOrigin(bridge?.webView?.url)) return@runOnUiThread
-                bridge?.webView?.loadUrl("${launcherOrigin()}/launcher.html")
-            }
-        }
-
-        @JavascriptInterface
-        fun exitApp() {
-            if (!requireAuthorizedBridgeCaller()) return
-            runOnUiThread {
-                if (isAuthorizedBridgeOrigin(bridge?.webView?.url)) {
-                    finishAffinity()
-                }
-            }
-        }
-
-        @JavascriptInterface
-        fun getSafeAreaInsets(): String {
-            if (!requireAuthorizedBridgeCaller()) return "{}"
-            return safeAreaJson()
         }
     }
 }

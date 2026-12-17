@@ -7,9 +7,10 @@
  *    native shell navigates the WebView to a self-hosted / official `HNMO.Web` origin.
  *
  * Transport resolution order for native APIs:
- *   1) `window.HNMONative` (synchronous interface injected by Android `MainActivity.kt` / iOS `HnmoBridgeViewController.swift`)
- *   2) `window.Capacitor?.Plugins` (Capacitor 6 registered JS proxy plugins)
- *   3) Standard Web APIs (`navigator.vibrate`, `screen.orientation`, `navigator.wakeLock`, `window.open`)
+ *   1) `window.HNMONative` (top-frame interface injected by Android `MainActivity.kt` / iOS `HnmoBridgeViewController.swift`)
+ *   2) `window.hnmoNativeChannel` (AndroidX `WebViewCompat.addWebMessageListener` origin+mainFrame-verified channel)
+ *   3) `window.Capacitor?.Plugins` (Capacitor 6 registered JS proxy plugins)
+ *   4) Standard Web APIs (`navigator.vibrate`, `screen.orientation`, `navigator.wakeLock`, `window.open`)
  */
 
 export type MobilePlatform = 'android' | 'ios' | 'web';
@@ -139,10 +140,16 @@ interface BridgeGameState {
   mobileHud?: unknown;
 }
 
+export interface HnmoNativeMessageChannel {
+  postMessage: (message: string) => void;
+  onmessage?: ((event: { data: string }) => void) | null;
+}
+
 declare global {
   interface Window {
     Capacitor?: CapacitorGlobal;
     HNMONative?: HNMONativeInterface;
+    hnmoNativeChannel?: HnmoNativeMessageChannel;
     HNMOMobileBridge?: MobileBridge;
     __hnmoHandleBackButton?: () => boolean;
     __hnmoOnDeepLink?: (url: string) => void;
@@ -151,7 +158,7 @@ declare global {
 
 /**
  * Persistent HUD / passive RmlUi documents mirrored from `client/web/src/ui/rml.ts` (`PASSIVE_DOCUMENTS`).
- * These must NEVER be treated as closable overlays when handling Android Hardware Back.
+ * Kept in sync across pre- and post-`mobile-tablet-fixes` merges so passive docs never count as closable modals.
  */
 export const PERSISTENT_HUD_DOCS = new Set([
   'rml-main_frame',
@@ -178,6 +185,8 @@ export const PERSISTENT_HUD_DOCS = new Set([
   'rml-duel_window',
   'rml-duel_watch_frame',
   'rml-duel_watch_spectators',
+  'rml-siege_warfare',
+  'rml-crywolf',
 ]);
 
 const HAPTICS_PREF_KEY = 'hnmo.hapticsEnabled';
@@ -352,6 +361,7 @@ export class MobileBridge {
   private wasOffline = false;
   private lastLauncherBackPressMs = 0;
   private keyboardHeightPx = 0;
+  private rawWindowOpen: typeof window.open | null = null;
   private cleanups: Array<() => void> = [];
 
   constructor(options: MobileBridgeOptions = {}) {
@@ -399,6 +409,7 @@ export class MobileBridge {
     };
 
     this.injectRuntimeStyles();
+    this.setupNativeMessageChannel();
     this.applyStoreModeCompliance();
     this.applySafeAreaCssVars();
     this.enforceOrientationPolicy();
@@ -479,9 +490,12 @@ export class MobileBridge {
     if (now - last < minInterval) return;
     this.lastHapticAt.set(kind, now);
 
-    const native = window.HNMONative;
+    const native = this.isTopLevelFrame() ? window.HNMONative : undefined;
     if (native?.haptic) {
       native.haptic(kind);
+      return;
+    }
+    if (this.postNativeChannel('haptic', { kind })) {
       return;
     }
 
@@ -523,7 +537,11 @@ export class MobileBridge {
   enforceOrientationPolicy(): void {
     const mode = this.isTablet ? 'tablet-free' : 'phone-landscape';
     try {
-      window.HNMONative?.setOrientationMode?.(mode);
+      if (this.isTopLevelFrame() && window.HNMONative?.setOrientationMode) {
+        window.HNMONative.setOrientationMode(mode);
+      } else {
+        this.postNativeChannel('setOrientationMode', { mode });
+      }
     } catch {
       // Ignore if native host hasn't bound yet.
     }
@@ -608,8 +626,11 @@ export class MobileBridge {
     }
     const safeUrl = parsed.toString();
 
-    if (window.HNMONative?.openExternalBrowser) {
+    if (this.isTopLevelFrame() && window.HNMONative?.openExternalBrowser) {
       window.HNMONative.openExternalBrowser(safeUrl);
+      return;
+    }
+    if (this.postNativeChannel('openExternalBrowser', { url: safeUrl })) {
       return;
     }
 
@@ -623,13 +644,17 @@ export class MobileBridge {
       return;
     }
 
-    window.open(safeUrl, '_blank', 'noopener,noreferrer');
+    const openFn = this.rawWindowOpen ?? (typeof window.open === 'function' ? window.open.bind(window) : null);
+    openFn?.(safeUrl, '_blank', 'noopener,noreferrer');
   }
 
   /** Return cleanly from a remote HNMO.Web origin back to the local bundled `launcher.html` server picker. */
   returnToServerPicker(): void {
-    if (window.HNMONative?.goToLauncher) {
+    if (this.isTopLevelFrame() && window.HNMONative?.goToLauncher) {
       window.HNMONative.goToLauncher();
+      return;
+    }
+    if (this.postNativeChannel('goToLauncher')) {
       return;
     }
     const target = this.options.launcherFallbackUrl ?? 'launcher.html';
@@ -643,8 +668,11 @@ export class MobileBridge {
     if (path.endsWith('/launcher.html') || path === '/launcher.html') {
       const now = Date.now();
       if (now - this.lastLauncherBackPressMs < 2000) {
-        if (window.HNMONative?.exitApp) {
+        if (this.isTopLevelFrame() && window.HNMONative?.exitApp) {
           window.HNMONative.exitApp();
+          return true;
+        }
+        if (this.postNativeChannel('exitApp')) {
           return true;
         }
         void window.Capacitor?.Plugins?.App?.exitApp?.();
@@ -658,7 +686,11 @@ export class MobileBridge {
     const active = document.activeElement as HTMLElement | null;
     if (active && (active.matches('input, textarea, select') || active.isContentEditable)) {
       active.blur();
-      window.HNMONative?.hideKeyboard?.();
+      if (this.isTopLevelFrame() && window.HNMONative?.hideKeyboard) {
+        window.HNMONative.hideKeyboard();
+      } else {
+        this.postNativeChannel('hideKeyboard');
+      }
       void window.Capacitor?.Plugins?.Keyboard?.hide?.();
       return true;
     }
@@ -737,7 +769,7 @@ export class MobileBridge {
     }
 
     for (const el of document.querySelectorAll<HTMLElement>('.rml-document')) {
-      if ([...el.classList].some((cls) => PERSISTENT_HUD_DOCS.has(cls))) continue;
+      if (el.dataset?.passive === 'true' || [...el.classList].some((cls) => PERSISTENT_HUD_DOCS.has(cls))) continue;
       const cs = getComputedStyle(el);
       if (!el.hidden && cs.display !== 'none' && cs.visibility !== 'hidden') return true;
     }
@@ -996,6 +1028,7 @@ export class MobileBridge {
 
     if (this.isNative && typeof window.open === 'function') {
       const originalOpen = window.open.bind(window);
+      this.rawWindowOpen = originalOpen;
       const wrappedOpen: typeof window.open = (url?: string | URL, target?: string, features?: string): WindowProxy | null => {
         if (url) {
           try {
@@ -1018,6 +1051,9 @@ export class MobileBridge {
       this.cleanups.push(() => {
         if (window.open === wrappedOpen) {
           window.open = originalOpen;
+        }
+        if (this.rawWindowOpen === originalOpen) {
+          this.rawWindowOpen = null;
         }
       });
     }
@@ -1064,11 +1100,66 @@ export class MobileBridge {
     });
   }
 
+  private isTopLevelFrame(): boolean {
+    try {
+      return typeof window !== 'undefined' && window.self === window.top;
+    } catch {
+      return false;
+    }
+  }
+
+  private postNativeChannel(action: string, payload?: Record<string, unknown>): boolean {
+    if (!this.isTopLevelFrame()) return false;
+    const channel = window.hnmoNativeChannel;
+    if (!channel || typeof channel.postMessage !== 'function') return false;
+    try {
+      channel.postMessage(JSON.stringify(payload ? { action, ...payload } : { action }));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private setupNativeMessageChannel(): void {
+    if (!this.isTopLevelFrame()) return;
+    const channel = window.hnmoNativeChannel;
+    if (!channel) return;
+    const previousHandler = channel.onmessage;
+    channel.onmessage = (event: { data: string }) => {
+      try {
+        const parsed = JSON.parse(String(event?.data ?? '')) as Partial<SafeAreaInsets> | null;
+        if (parsed && typeof parsed === 'object' && typeof parsed.top === 'number') {
+          this.applySafeAreaCssVars({
+            top: parsed.top ?? 0,
+            right: parsed.right ?? 0,
+            bottom: parsed.bottom ?? 0,
+            left: parsed.left ?? 0,
+          });
+        }
+      } catch {
+        // Ignore malformed messages from native channel.
+      }
+      if (typeof previousHandler === 'function') {
+        previousHandler(event);
+      }
+    };
+    this.cleanups.push(() => {
+      if (window.hnmoNativeChannel === channel) {
+        channel.onmessage = previousHandler ?? null;
+      }
+    });
+    this.postNativeChannel('getSafeAreaInsets');
+  }
+
   private enforceKeepAwakeForGameplay(): void {
     const syncWakeLock = (): void => {
       const stage = document.getElementById('stage');
       const activeGame = Boolean(stage && getComputedStyle(stage).display !== 'none') && !document.hidden;
-      window.HNMONative?.setKeepAwake?.(activeGame);
+      if (this.isTopLevelFrame() && window.HNMONative?.setKeepAwake) {
+        window.HNMONative.setKeepAwake(activeGame);
+      } else {
+        this.postNativeChannel('setKeepAwake', { enabled: activeGame });
+      }
     };
 
     const timer = window.setInterval(syncWakeLock, 5000);
@@ -1111,6 +1202,7 @@ export class MobileBridge {
   private detectPlatform(): MobilePlatform {
     const nativePlatform = window.HNMONative?.platform;
     if (nativePlatform === 'android' || nativePlatform === 'ios') return nativePlatform;
+    if (window.hnmoNativeChannel) return 'android';
 
     const capPlat = window.Capacitor?.getPlatform?.();
     if (capPlat === 'android' || capPlat === 'ios') return capPlat;
@@ -1124,7 +1216,7 @@ export class MobileBridge {
   }
 
   private detectIsNative(): boolean {
-    return Boolean(window.HNMONative || window.Capacitor?.isNativePlatform?.());
+    return Boolean(window.HNMONative || window.hnmoNativeChannel || window.Capacitor?.isNativePlatform?.());
   }
 
   private detectIsTablet(): boolean {

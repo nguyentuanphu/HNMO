@@ -4,7 +4,8 @@ import type { CapacitorConfig } from '@capacitor/cli';
  * HNMO 1.0.8+ Mobile App Shell (Capacitor 6) configuration.
  *
  * Hybrid community-host architecture:
- * - Launches local bundled `public/launcher.html` on `https://app.hnmo.local` (`webDir: 'public'`),
+ * - Launches local bundled `public/launcher.html` (`webDir: 'public'`) on `https://app.hnmo.local`
+ *   (Android) or `capacitor://app.hnmo.local` (iOS, since WKWebView forbids custom `https` scheme handlers),
  *   giving instant offline-capable server picker, QR scan, saved hosts, and `hnmo://` handling.
  * - Navigating to a player's chosen HNMO.Web origin preserves same-origin cookies (`SameSite=Strict`),
  *   `X-HNMO-Session`, `/relay` WebSocket Origin checks, and `/data/*` asset paths.
@@ -20,7 +21,8 @@ const config: CapacitorConfig = {
 
   server: {
     androidScheme: 'https',
-    iosScheme: 'https',
+    // WKWebView reserves https:// for real network loading and falls back to capacitor:// for bundled assets.
+    iosScheme: 'capacitor',
     hostname: 'app.hnmo.local',
     allowNavigation: ['play.hnmo.au', '*.hnmo.au'],
     cleartext: false,
