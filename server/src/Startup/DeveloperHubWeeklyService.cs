@@ -32,6 +32,7 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
     private readonly IServerProvider _servers;
     private readonly IHostLicenseProvider _licences;
     private readonly ILogger<DeveloperHubWeeklyService> _logger;
+    private readonly Func<bool> _isPrimaryHub;
     private readonly DateTime _startedUtc = DateTime.UtcNow;
 
     /// <summary>Initializes a new instance of the <see cref="DeveloperHubWeeklyService"/> class.</summary>
@@ -39,17 +40,28 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
     /// <param name="licences">The licence provider.</param>
     /// <param name="logger">The logger.</param>
     public DeveloperHubWeeklyService(IServerProvider servers, IHostLicenseProvider licences, ILogger<DeveloperHubWeeklyService> logger)
+        : this(servers, licences, logger, isPrimaryHub: null)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="DeveloperHubWeeklyService"/> class for tests.</summary>
+    /// <param name="servers">The servers of this program.</param>
+    /// <param name="licences">The licence provider.</param>
+    /// <param name="logger">The logger.</param>
+    /// <param name="isPrimaryHub">Optional override determining whether this instance owns folder-wide hub tasks.</param>
+    internal DeveloperHubWeeklyService(IServerProvider servers, IHostLicenseProvider licences, ILogger<DeveloperHubWeeklyService> logger, Func<bool>? isPrimaryHub)
     {
         this._servers = servers;
         this._licences = licences;
         this._logger = logger;
+        this._isPrimaryHub = isPrimaryHub ?? IsPrimaryHubInstance;
     }
 
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // Only the main program sends (Season 9 and the Arena run in the same folder with the same licence).
-        if (HnmoSeasonInstance.IsSecondary || DeveloperHub.Url.Length == 0)
+        // Only the active primary instance sends folder-wide reports (Season 6.3 when enabled, otherwise its active replacement).
+        if (!this._isPrimaryHub() || DeveloperHub.Url.Length == 0)
         {
             return;
         }
@@ -68,6 +80,10 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
             // stopping
         }
     }
+
+    private static bool IsPrimaryHubInstance()
+        => HnmoSeasonInstance.IsPrimaryHubInstance(
+            HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)));
 
     private static DateTime? TryStartTime()
     {

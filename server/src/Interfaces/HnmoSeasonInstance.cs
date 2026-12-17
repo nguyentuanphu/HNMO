@@ -120,4 +120,25 @@ public static class HnmoSeasonInstance
 
         return Path.Combine(directory ?? string.Empty, season, Path.GetFileName(filePath));
     }
+
+    /// <summary>
+    /// Returns whether the current instance owns folder-wide shared tasks (such as hub reports and licence polling):
+    /// Season 6.3 when enabled (or when settings are missing), or the active primary regular season when Season 6.3 is off.
+    /// </summary>
+    /// <param name="settings">Optional loaded host settings.</param>
+    /// <returns><see langword="true"/> when this process is the primary hub-reporting instance.</returns>
+    public static bool IsPrimaryHubInstance(HostSettings? settings = null)
+        => IsPrimaryHubInstance(Current, settings);
+
+    /// <summary>
+    /// Returns whether <paramref name="currentSeason"/> owns folder-wide shared tasks given <paramref name="settings"/>.
+    /// </summary>
+    /// <param name="currentSeason">The running season key (e.g. <see cref="SeasonSix"/> or <see cref="SeasonNine"/>).</param>
+    /// <param name="settings">Optional loaded host settings.</param>
+    /// <returns><see langword="true"/> when <paramref name="currentSeason"/> matches the primary active season.</returns>
+    public static bool IsPrimaryHubInstance(string currentSeason, HostSettings? settings = null)
+    {
+        var primary = settings?.GetPrimarySeason() ?? SeasonSix;
+        return string.Equals(currentSeason, primary, StringComparison.OrdinalIgnoreCase);
+    }
 }
