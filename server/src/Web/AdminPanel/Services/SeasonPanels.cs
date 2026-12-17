@@ -28,13 +28,12 @@ public static class SeasonPanels
     public static IReadOnlyList<SeasonPanel> For(string current, HostSettings settings, string scheme, string host)
     {
         string Url(int port) => $"{scheme}://{host}:{port}/";
-        var seasonSixOn = settings.SeasonSixEnabled || current == HnmoSeasonInstance.SeasonSix;
         var seasonNineOn = settings.SeasonNineEnabled || current == HnmoSeasonInstance.SeasonNine;
         var arenaOn = settings.ArenaEnabled || current == HnmoSeasonInstance.Arena;
         var classicOn = settings.ClassicEnabled || current == HnmoSeasonInstance.Classic;
         var panels = new List<SeasonPanel>
         {
-            new(HnmoSeasonInstance.SeasonSix, seasonSixOn ? Url(settings.AdminPort) : null, current == HnmoSeasonInstance.SeasonSix),
+            new(HnmoSeasonInstance.SeasonSix, Url(settings.AdminPort), current == HnmoSeasonInstance.SeasonSix),
             new(HnmoSeasonInstance.SeasonNine, seasonNineOn ? Url(settings.AdminPort + 1) : null, current == HnmoSeasonInstance.SeasonNine),
             new(HnmoSeasonInstance.Arena, arenaOn ? Url(settings.AdminPort + 2) : null, current == HnmoSeasonInstance.Arena),
         };
@@ -67,13 +66,12 @@ public static class SeasonPanels
             }
         }
 
-        var seasonSixOn = settings.SeasonSixEnabled || current == HnmoSeasonInstance.SeasonSix;
         var seasonNineOn = settings.SeasonNineEnabled || current == HnmoSeasonInstance.SeasonNine;
         var arenaOn = settings.ArenaEnabled || current == HnmoSeasonInstance.Arena;
         var classicOn = settings.ClassicEnabled || current == HnmoSeasonInstance.Classic;
         var panels = new List<SeasonPanel>
         {
-            new(HnmoSeasonInstance.SeasonSix, seasonSixOn ? root : null, current == HnmoSeasonInstance.SeasonSix),
+            new(HnmoSeasonInstance.SeasonSix, root, current == HnmoSeasonInstance.SeasonSix),
             new(HnmoSeasonInstance.SeasonNine, seasonNineOn ? root + "s9/" : null, current == HnmoSeasonInstance.SeasonNine),
             new(HnmoSeasonInstance.Arena, arenaOn ? root + "arena/" : null, current == HnmoSeasonInstance.Arena),
         };

@@ -196,11 +196,6 @@ public sealed class HostSettings
     public string DatabasePassword { get; set; } = "admin";
 
     /// <summary>
-    /// Gets or sets a value indicating whether the launcher also starts the Season 6.3 game server program.
-    /// </summary>
-    public bool SeasonSixEnabled { get; set; } = true;
-
-    /// <summary>
     /// Gets or sets a value indicating whether the launcher also starts a Season 9 game server program next to Season
     /// 6.3's (its own database, ports 100 higher, admin panel on the next port; accounts and coins shared).
     /// </summary>

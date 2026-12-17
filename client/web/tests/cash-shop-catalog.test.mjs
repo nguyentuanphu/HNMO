@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { reorderBySequence } from '../public/js/cashShopCatalog.js';
+import { reorderBySequence } from '../../../server/src/Web/AdminPanel/wwwroot/js/cash-shop-catalog.js';
 
 test('reorderBySequence moves an item to the target slot cleanly', () => {
   const initial = [

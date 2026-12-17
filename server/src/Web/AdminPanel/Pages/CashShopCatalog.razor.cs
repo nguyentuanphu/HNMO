@@ -34,6 +34,8 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
 {
     private const string NoValue = "–";
     private const string EditorScriptPath = "./_content/HNMO.Web.AdminPanel/js/cash-shop-catalog.js";
+    private const int CardsPerPage = 18;
+    private const int MaxDurationHours = 876_000;
 
     private enum CashShopCategory
     {
@@ -60,10 +62,9 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
     private bool _isLoading = true;
     private bool _isCashShopEnabled = true;
 
-    private const int CardsPerPage = 18;
-
     private string? _confirmDeletePackageKey;
     private string? _confirmDeleteProductKey;
+    private string? _saveValidationError;
 
     private ElementReference _rootElement;
     private DotNetObjectReference<CashShopCatalog>? _selfDotNetRef;
@@ -351,9 +352,26 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
 
     private static void SetDurationHours(CashShopProduct product, object? value)
     {
-        if (int.TryParse(value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var hours))
+        var raw = value?.ToString()?.Trim();
+        if (string.IsNullOrEmpty(raw))
         {
-            product.Duration = TimeSpan.FromHours(Math.Max(hours, 0));
+            return;
+        }
+
+        if (decimal.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var hours))
+        {
+            var clamped = hours <= 0m ? 0L : hours >= MaxDurationHours ? MaxDurationHours : (long)hours;
+            product.Duration = TimeSpan.FromHours(clamped);
+            return;
+        }
+
+        if (raw.StartsWith('-') && raw.Length > 1 && raw[1..].All(char.IsAsciiDigit))
+        {
+            product.Duration = TimeSpan.Zero;
+        }
+        else if (raw.TrimStart('+') is { Length: > 0 } positive && positive.All(char.IsAsciiDigit))
+        {
+            product.Duration = TimeSpan.FromHours(MaxDurationHours);
         }
     }
 
@@ -607,6 +625,7 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
     {
         this._confirmDeletePackageKey = null;
         this._confirmDeleteProductKey = null;
+        this._saveValidationError = null;
         this._selectedPackage = package;
     }
 
@@ -614,6 +633,7 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
     {
         this._confirmDeletePackageKey = null;
         this._confirmDeleteProductKey = null;
+        this._saveValidationError = null;
         this._selectedPackage = null;
     }
 
@@ -632,6 +652,7 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
         this._selectedCategory = CashShopCategory.All;
         this._coinFilter = null;
         this._pageIndex = 0;
+        this._saveValidationError = null;
         this._selectedPackage = package;
     }
 
@@ -778,6 +799,14 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
                 return;
             }
 
+            if (this.ValidatePricesForSave() is { } priceError)
+            {
+                this._saveValidationError = priceError;
+                this.ToastService.ShowError(priceError);
+                return;
+            }
+
+            this._saveValidationError = null;
             var success = await context.SaveChangesAsync().ConfigureAwait(true);
             this.ToastService.ShowSuccess(success ? Resources.SavedChanges : Resources.NoChangesToSave);
         }
@@ -788,10 +817,40 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
         }
     }
 
+    private string? ValidatePricesForSave()
+    {
+        IEnumerable<CashShopPackage> packages = this._selectedPackage is { } selected
+            ? [selected]
+            : this._configuration?.Packages.OrderBy(p => p.PackageSequence).ToList() ?? [];
+
+        foreach (var package in packages)
+        {
+            if (package.Price < 0)
+            {
+                return L(
+                    $"Package {package.PackageSequence} has a negative bundle price ({package.Price}). Prices cannot be negative.",
+                    $"Gói {package.PackageSequence} có giá trọn gói âm ({package.Price}). Giá không được âm.");
+            }
+
+            foreach (var product in package.Products.OrderBy(p => p.PriceSequence))
+            {
+                if (product.Price < 0)
+                {
+                    return L(
+                        $"Product {product.PriceSequence} in package {package.PackageSequence} has a negative price ({product.Price}). Prices cannot be negative.",
+                        $"Sản phẩm {product.PriceSequence} trong gói {package.PackageSequence} có giá âm ({product.Price}). Giá không được âm.");
+                }
+            }
+        }
+
+        return null;
+    }
+
     private async Task OnDiscardAsync()
     {
         this._confirmDeletePackageKey = null;
         this._confirmDeleteProductKey = null;
+        this._saveValidationError = null;
         var selectedSequence = this._selectedPackage?.PackageSequence;
         await this.DataSource.DiscardChangesAsync().ConfigureAwait(true);
         await this.LoadDataAsync(this._disposeCts?.Token ?? default).ConfigureAwait(true);
