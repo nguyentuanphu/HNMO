@@ -223,6 +223,13 @@ public sealed class HostSettings
     public bool ClassicEnabled { get; set; }
 
     /// <summary>
+    /// Gets or sets unrecognized JSON extension properties so settings forward/backward
+    /// compatibility preserves unknown flags across host upgrades.
+    /// </summary>
+    [JsonExtensionData]
+    public IDictionary<string, JsonElement>? ExtensionData { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether legacy 1.0.7 settings loaded with <c>ArenaEnabled = true</c> while
     /// Season 6.3 or Season 9 was off so the UI can show a notice until the host explicitly saves.
     /// </summary>

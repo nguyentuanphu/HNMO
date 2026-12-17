@@ -11,7 +11,7 @@ using HNMO.Startup;
 
 /// <summary>
 /// Regression tests for N1-N5 Main review findings (nested bootstrap lock, shared DB S6 init check,
-/// HasClassicSupport flag, dynamic weekly hub evaluation).
+/// SupportsClassicStandalone flag, dynamic weekly hub evaluation).
 /// </summary>
 [TestFixture]
 public class N1ToN5RegressionTests
@@ -31,18 +31,19 @@ public class N1ToN5RegressionTests
     public void N2_PersistenceContextProvider_ChecksExistingGameConfiguration()
     {
         var method = typeof(PersistenceContextProvider).GetMethod(
-            "HasGameConfigurationAsync",
+            "ConfigurationExistsAsync",
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-        Assert.That(method, Is.Not.Null, "PersistenceContextProvider.HasGameConfigurationAsync must detect shared hnmo DBs migrated without GameConfiguration");
+        Assert.That(method, Is.Not.Null, "PersistenceContextProvider.ConfigurationExistsAsync must detect shared hnmo DBs migrated without GameConfiguration");
     }
 
     /// <summary>N5: <see cref="DeveloperHubWeeklyService"/> must evaluate primary hub ownership per tick rather than exiting permanently at startup.</summary>
     [Test]
     public void N5_DeveloperHubWeeklyService_ReevaluatesPrimaryStatusPerTick()
     {
-        var method = typeof(DeveloperHubWeeklyService).GetMethod(
-            "RunOnceIfPrimaryAsync",
+        var runOnce = typeof(DeveloperHubWeeklyService).GetMethod(
+            "RunOnceAsync",
             BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
-        Assert.That(method, Is.Not.Null, "DeveloperHubWeeklyService.RunOnceIfPrimaryAsync must dynamically evaluate primary hub status per tick");
+        Assert.That(runOnce, Is.Not.Null, "DeveloperHubWeeklyService.RunOnceAsync must dynamically evaluate primary hub status per tick");
+        Assert.That(HnmoSeasonInstance.SupportsClassicStandalone, Is.True);
     }
 }
