@@ -5204,7 +5204,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="SeasonChooserTitle" xml:space="preserve"><value>Bạn muốn cài đặt season nào?</value></data>
   <data name="SeasonSixButton" xml:space="preserve"><value>Season 6.3</value></data>
   <data name="SeasonNineButton" xml:space="preserve"><value>Season 9</value></data>
-  <data name="SeasonSixButtonHint" xml:space="preserve"><value>Thế giới cổ điển: bản đồ, quái, vật phẩm, rơi đồ, cửa hàng, sự kiện và tỉ lệ của Season 6.3.</value></data>
+  <data name="SeasonSixButtonHint" xml:space="preserve"><value>Thế giới Season 6.3: bản đồ, quái, vật phẩm, rơi đồ, cửa hàng, sự kiện và tỉ lệ của Season 6.3.</value></data>
   <data name="SeasonNineButtonHint" xml:space="preserve"><value>Thế giới mới: bản đồ, quái, vật phẩm, rơi đồ, cửa hàng, sự kiện và tỉ lệ của Season 9.</value></data>
   <data name="SeasonYouAreHere" xml:space="preserve"><value>Bạn đang ở đây</value></data>
   <data name="SeasonNineOff" xml:space="preserve"><value>Đang tắt. Bật trong trang Các Season, rồi khởi động lại HNMO.</value></data>
@@ -5313,6 +5313,9 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   </data>
   <data name="SeasonsSaved" xml:space="preserve">
     <value>Đã lưu cài đặt Season.</value>
+  </data>
+  <data name="SeasonSixRealmRule" xml:space="preserve">
+    <value>Máy chủ Season 6.3. Có thể tắt khi máy chủ khác đang bật (không thể tắt khi Đấu trường đang bật).</value>
   </data>
   <data name="SeasonsRestartRequired" xml:space="preserve">
     <value>Trạng thái bật/tắt Season đã thay đổi. Hãy khởi động lại HNMO để launcher bật hoặc dừng các thế giới tương ứng.</value>

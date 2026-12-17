@@ -33,13 +33,13 @@ export function seasonColumnTexts(vi: boolean): { heading: Record<ColumnKey, str
     ? {
       title: 'Chọn máy chủ',
       heading: { s6: 'Season 6.3', s9: 'Season 9', arena: 'Đấu trường' },
-      hint: { s6: 'Thế giới cổ điển', s9: 'Thế giới mới, nhiều bản đồ hơn', arena: 'Đấu giữa các server và season' },
+      hint: { s6: 'Thế giới Season 6.3', s9: 'Thế giới mới, nhiều bản đồ hơn', arena: 'Đấu giữa các server và season' },
       empty: 'Chưa có thế giới nào mở.',
     }
     : {
       title: 'Choose a server',
       heading: { s6: 'Season 6.3', s9: 'Season 9', arena: 'Arena' },
-      hint: { s6: 'The classic worlds', s9: 'The newer worlds, more maps', arena: 'Battles across servers and seasons' },
+      hint: { s6: 'The Season 6.3 worlds', s9: 'The newer worlds, more maps', arena: 'Battles across servers and seasons' },
       empty: 'No world open yet.',
     };
 }

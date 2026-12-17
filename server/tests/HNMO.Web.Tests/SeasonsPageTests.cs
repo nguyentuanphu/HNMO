@@ -233,4 +233,42 @@ public class SeasonsPageTests
             return Task.CompletedTask;
         }
     }
+
+    /// <summary>
+    /// Verifies that the Season 6.3 card identifies itself as Season 6.3 rather than "Classic realm" across supported cultures.
+    /// </summary>
+    /// <param name="cultureName">Target UI culture.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    [TestCase("de")]
+    [TestCase("zh-CN")]
+    public void SeasonSixCardIdentifiesAsSeasonSixAndNotClassicRealm(string cultureName)
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
+            using var ctx = new BunitContext();
+            ctx.Services.AddSingleton<IHostSettingsService>(new FakeHostSettingsService());
+            ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            ctx.Services.AddSingleton<IHttpContextAccessor>(HostRequest(forwarded: false));
+            ctx.Services.AddSingleton<NavigationHistory>();
+
+            var cut = ctx.Render<SeasonsPage>();
+            var cardText = cut.Find("#season-card-s6").TextContent;
+            Assert.Multiple(() =>
+            {
+                Assert.That(cardText, Does.Contain("Season 6.3"));
+                Assert.That(cardText, Does.Not.Contain("Classic realm"));
+                Assert.That(cardText, Does.Not.Contain("classic"));
+                Assert.That(cardText, Does.Not.Contain("cổ điển"));
+                Assert.That(cardText, Does.Not.Contain("klassischen"));
+                Assert.That(cardText, Does.Not.Contain("经典"));
+            });
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
 }

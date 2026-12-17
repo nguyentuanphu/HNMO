@@ -66,7 +66,7 @@
                 </div>
                 <div class="card-body d-flex flex-column gap-2">
                     <p class="mb-1">@Resources.SeasonSixButtonHint</p>
-                    <p class="small text-muted mb-1">@(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi" ? "Máy chủ chính cổ điển. Có thể tắt nếu Season 9 đang bật (không thể tắt khi Đấu trường đang bật)." : "Classic realm. Can be turned off while Season 9 is on (cannot be off while Arena is on).")</p>
+                    <p class="small text-muted mb-1">@Resources.SeasonSixRealmRule</p>
                     <p class="small font-monospace mb-2">@this.FormatPorts(settings.ConnectServerPort, settings.AdminPort)</p>
                     <div class="form-check form-switch mb-2">
                         <input id="season-six-enabled"

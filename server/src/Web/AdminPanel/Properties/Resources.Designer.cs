@@ -16300,6 +16300,13 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>Looks up a localized string.</summary>
+        public static string SeasonSixRealmRule {
+            get {
+                return ResourceManager.GetString("SeasonSixRealmRule", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
         public static string SeasonsStatusOn {
             get {
                 return ResourceManager.GetString("SeasonsStatusOn", resourceCulture);
