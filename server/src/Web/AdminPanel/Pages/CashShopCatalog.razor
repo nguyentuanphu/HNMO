@@ -2,18 +2,20 @@
 @page "/cash-shop-catalog"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
+@using System.Globalization
 @using Microsoft.AspNetCore.Components.QuickGrid
 @using HNMO.DataModel.Configuration
 @using HNMO.DataModel.Configuration.Items
 @using HNMO.Persistence
 @using HNMO.Web.AdminPanel.Properties
 @using HNMO.Web.AdminPanel.Services
+@using HNMO.Web.Shared.Components.ItemPicker
 
 <AdminPageTitle>@Resources.CashShopCatalog</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.CashShopCatalog" />
 <h1>@Resources.CashShopCatalog</h1>
 <PageHelp Text="@HelpResources.PageHelpTextCashShopCatalog" />
-<CashShopSwitch />
+<CashShopSwitch Switched="this.OnCashShopSwitchedAsync" />
 
 
 <div class="alert alert-info">@Resources.CashShopCatalogDescription</div>
@@ -27,35 +29,47 @@ else if (this._configuration is not { } configuration)
     <p>@Resources.CashShopNotConfigured</p>
     <NavLink title="@HelpResources.PageHelpHintNavigate" class="btn btn-primary" href="updates?tab=data">@Resources.Updates</NavLink>
 }
+else if (!this._isCashShopEnabled)
+{
+    <div class="alert alert-warning" id="cash-shop-off-notice" role="status">
+        <strong>@L("Cash shop is off — W Coin only buys VIP", "Cash shop đang tắt — W Coin chỉ dùng để mua VIP")</strong>
+        <div class="small mt-1">@L("Turn the switch above on to edit and sell packages in the in-game cash shop.", "Hãy bật công tắc phía trên nếu muốn chỉnh sửa và mở bán gói trong cash shop trong game.")</div>
+    </div>
+}
 else if (this._selectedPackage is not { } package)
 {
     <CascadingValue TValue="IContext" Value="this._persistenceContext">
         <EditForm Model="configuration" OnValidSubmit="this.OnSaveAsync" Context="editContext">
-            <h2>@Resources.CashShopVersions</h2>
-            <table class="table table-sm w-auto">
-                <thead>
-                <tr>
-                    <th></th>
-                    <th>@Resources.CashShopSaleZone</th>
-                    <th>@Resources.CashShopYear</th>
-                    <th>@Resources.CashShopYearId</th>
-                </tr>
-                </thead>
-                <tbody>
-                <tr>
-                    <th>@Resources.CashShopScriptVersion</th>
-                    <td><InputShort class="form-control" id="scriptSaleZone" @bind-Value="configuration.ScriptSaleZone" /></td>
-                    <td><InputShort class="form-control" id="scriptYear" @bind-Value="configuration.ScriptYear" /></td>
-                    <td><InputShort class="form-control" id="scriptYearId" @bind-Value="configuration.ScriptYearId" /></td>
-                </tr>
-                <tr>
-                    <th>@Resources.CashShopBannerVersion</th>
-                    <td><InputShort class="form-control" id="bannerSaleZone" @bind-Value="configuration.BannerSaleZone" /></td>
-                    <td><InputShort class="form-control" id="bannerYear" @bind-Value="configuration.BannerYear" /></td>
-                    <td><InputShort class="form-control" id="bannerYearId" @bind-Value="configuration.BannerYearId" /></td>
-                </tr>
-                </tbody>
-            </table>
+            <details class="mb-3" id="cash-shop-advanced">
+                <summary class="fw-semibold" title="@L("Cash shop client script and banner version numbers.", "Mã phiên bản script và banner của cash shop trên client.")">@L("Advanced", "Nâng cao")</summary>
+                <div class="mt-2">
+                    <h2>@Resources.CashShopVersions</h2>
+                    <table class="table table-sm w-auto">
+                        <thead>
+                        <tr>
+                            <th></th>
+                            <th>@Resources.CashShopSaleZone</th>
+                            <th>@Resources.CashShopYear</th>
+                            <th>@Resources.CashShopYearId</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr>
+                            <th>@Resources.CashShopScriptVersion</th>
+                            <td><InputShort class="form-control" id="scriptSaleZone" @bind-Value="configuration.ScriptSaleZone" /></td>
+                            <td><InputShort class="form-control" id="scriptYear" @bind-Value="configuration.ScriptYear" /></td>
+                            <td><InputShort class="form-control" id="scriptYearId" @bind-Value="configuration.ScriptYearId" /></td>
+                        </tr>
+                        <tr>
+                            <th>@Resources.CashShopBannerVersion</th>
+                            <td><InputShort class="form-control" id="bannerSaleZone" @bind-Value="configuration.BannerSaleZone" /></td>
+                            <td><InputShort class="form-control" id="bannerYear" @bind-Value="configuration.BannerYear" /></td>
+                            <td><InputShort class="form-control" id="bannerYearId" @bind-Value="configuration.BannerYearId" /></td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </details>
 
             <h2>@Resources.CashShopPackages</h2>
             <div class="row g-2 mb-2 align-items-center">
@@ -72,19 +86,35 @@ else if (this._selectedPackage is not { } package)
             <QuickGrid Items="@this.FilteredPackages" Pagination="@this._pagination" Theme="none" Class="table table-striped table-sm">
                 <PropertyColumn Title="@Resources.CashShopPackageSequence" Property="@(p => p.PackageSequence)" Sortable="true" />
                 <PropertyColumn Title="@Resources.ConfigurationEntryName" Property="@(p => string.IsNullOrEmpty(GetPackageName(p)) ? NoValue : GetPackageName(p))" Sortable="true" />
+                <TemplateColumn Title="@Resources.CashShopItem">
+                    @{
+                        var previewItem = context.Products.OrderBy(p => p.PriceSequence).FirstOrDefault(p => p.ItemDefinition is not null)?.ItemDefinition;
+                    }
+                    @if (previewItem is not null)
+                    {
+                        <span class="d-inline-flex align-items-center gap-2 cash-shop-package-item">
+                            <img loading="lazy" src="@GetItemIconUrl(previewItem)" alt="" style="width: 24px; height: 24px; object-fit: contain;" />
+                            <span>@GetPackageItemSummary(context)</span>
+                        </span>
+                    }
+                    else
+                    {
+                        <span>@NoValue</span>
+                    }
+                </TemplateColumn>
                 <TemplateColumn Title="@Resources.CashShopCoinType">@CashShopCoinCaption.Get(context.CoinType)</TemplateColumn>
                 <TemplateColumn Title="@Resources.CashShopPrice">@GetPriceText(context)</TemplateColumn>
                 <TemplateColumn Title="@Resources.CashShopForSale">@GetFlagText(context.IsForSale)</TemplateColumn>
                 <TemplateColumn Title="@Resources.CashShopGiftable">@GetFlagText(context.IsGiftable)</TemplateColumn>
                 <TemplateColumn Title="@Resources.CashShopBundle">@GetFlagText(context.IsBundle)</TemplateColumn>
                 <TemplateColumn Title="@Resources.CashShopSellable">
-                    @if (CashShopCatalogCheck.IsSellable(context))
+                    @if (CashShopCatalogCheck.IsSellable(context, this.MaxAllowedItemVersion))
                     {
                         <span class="text-success">✓</span>
                     }
                     else
                     {
-                        <span class="text-muted">@string.Join(" ", CashShopCatalogCheck.GetIssues(configuration, context))</span>
+                        <span class="text-muted">@string.Join(" ", CashShopCatalogCheck.GetIssues(configuration, context, this.MaxAllowedItemVersion))</span>
                     }
                 </TemplateColumn>
                 <TemplateColumn>
@@ -109,7 +139,7 @@ else
         <h2>@(string.IsNullOrEmpty(GetPackageName(package)) ? package.PackageSequence.ToString() : $"{package.PackageSequence}: {GetPackageName(package)}")</h2>
     </div>
     <hr />
-    @foreach (var issue in CashShopCatalogCheck.GetIssues(configuration, package))
+    @foreach (var issue in CashShopCatalogCheck.GetIssues(configuration, package, this.MaxAllowedItemVersion))
     {
         <div class="alert alert-warning py-1">@issue</div>
     }
@@ -172,20 +202,24 @@ else
                 <tbody>
                 @foreach (var product in package.Products.OrderBy(p => p.PriceSequence).ToList())
                 {
-                    <tr @key="product">
+                    <tr @key="product" class="@(object.ReferenceEquals(this._activeProduct, product) ? "table-active" : string.Empty)">
                         <td><InputNumber class="form-control form-control-sm" @bind-Value="product.ProductSequence" /></td>
                         <td><InputNumber class="form-control form-control-sm" @bind-Value="product.PriceSequence" /></td>
                         <td><InputNumber class="form-control form-control-sm" min="0" @bind-Value="product.Price" disabled="@package.IsBundle" /></td>
                         <td>
-                            <Typeahead TItem="ItemDefinition" TValue="ItemDefinition"
-                                       @bind-Value="product.ItemDefinition"
-                                       SearchMethod="@((text, _) => this.LookupController.GetSuggestionsAsync<ItemDefinition>(text, this._persistenceContext))"
-                                       EnableDropDown="true"
-                                       MaximumSuggestions="20"
-                                       Placeholder="@Resources.Search">
-                                <SelectedTemplate Context="item">@GetItemCaption(item)</SelectedTemplate>
-                                <ResultTemplate Context="item">@GetItemCaption(item)</ResultTemplate>
-                            </Typeahead>
+                            <div class="d-flex align-items-center justify-content-between gap-2">
+                                <div class="d-flex align-items-center gap-2 min-w-0">
+                                    @if (GetItemIconUrl(product.ItemDefinition) is { } iconUrl)
+                                    {
+                                        <img loading="lazy" src="@iconUrl" alt="" style="width: 24px; height: 24px; object-fit: contain;" />
+                                    }
+                                    <span class="text-truncate">@(product.ItemDefinition is null ? L("No item selected", "Chưa chọn vật phẩm") : GetItemDisplayName(product.ItemDefinition))</span>
+                                </div>
+                                <button type="button"
+                                        class="btn btn-sm @(object.ReferenceEquals(this._activeProduct, product) ? "btn-primary" : "btn-outline-secondary") cash-shop-pick-target flex-shrink-0"
+                                        title="@L("Choose item from catalogue below", "Chọn vật phẩm từ danh mục bên dưới")"
+                                        @onclick="() => this._activeProduct = product">@L("Choose item", "Chọn đồ")</button>
+                            </div>
                         </td>
                         <td><InputByte class="form-control form-control-sm" @bind-Value="product.ItemLevel" /></td>
                         <td><InputNumber class="form-control form-control-sm" min="1" @bind-Value="product.Quantity" /></td>
@@ -197,6 +231,19 @@ else
             </table>
             </div>
             <button title="@HelpResources.PageHelpHintCreate" type="button" class="btn btn-sm btn-success mb-3" @onclick="@(() => this.OnAddProduct(package))">@Resources.CashShopAddProduct</button>
+            <div class="card mb-3" id="cash-shop-item-picker">
+                <div class="card-header py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <strong>@L("Pick item from catalogue", "Chọn vật phẩm từ danh mục")</strong>
+                    <span class="small text-muted">
+                        @(this._activeProduct is { } target
+                            ? string.Format(CultureInfo.CurrentCulture, L("Assigning to price option #{0}", "Đang gán cho mức giá #{0}"), target.PriceSequence)
+                            : L("Click an item to fill an empty row or add a new product", "Nhấp vật phẩm để gán vào dòng trống hoặc thêm dòng mới"))
+                    </span>
+                </div>
+                <div class="card-body">
+                    <ItemPicker ShopMode="false" Definitions="this._itemDefinitions" Classes="this._classes" Add="item => this.OnPickItemForPackage(package, item)" />
+                </div>
+            </div>
             <hr />
             <button title="@HelpResources.PageHelpHintSave" type="submit" class="btn btn-primary me-1">@Resources.SaveChanges</button>
             <button title="@HelpResources.PageHelpHintDiscard" type="button" class="btn btn-secondary me-1" @onclick="this.OnDiscardAsync">@Resources.DiscardChanges</button>
