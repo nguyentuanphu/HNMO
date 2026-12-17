@@ -102,8 +102,9 @@ public class SeasonSharedAccountsTest
     }
 
     /// <summary>
-    /// Secondary realms (S9 / Arena / Classic) must FAIL CLOSED when shared account verification fails
-    /// (DB exception, missing shared account, or mirror save failure) — even for GM accounts — without
+    /// Secondary realms (S9 / Arena / Classic) must fail closed on outage/save failure
+    /// (<see cref="LoginResult.ConnectionError"/>) and return <see cref="LoginResult.InvalidPassword"/> when the
+    /// canonical shared account does not exist (Owner decision 7815347054 #3) — even for GM accounts — without
     /// falling back to the realm-local shadow copy or counting a failed password attempt.
     /// </summary>
     [TestCase(true, false, false)]
@@ -142,17 +143,19 @@ public class SeasonSharedAccountsTest
 
             await new LoginAction().LoginAsync(player, "gmuser", "pw").ConfigureAwait(false);
 
+            var expectedResult = missingSharedAccount ? LoginResult.InvalidPassword : LoginResult.ConnectionError;
             Assert.Multiple(() =>
             {
-                Assert.That(player.Account, Is.Null, "Login must fail closed and never authenticate from realm-local shadow copy.");
+                Assert.That(player.Account, Is.Null, "Login must never authenticate from realm-local shadow copy.");
                 playerContext.Verify(c => c.AuthenticateAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
-                Mock.Get(player.ViewPlugIns.GetPlugIn<IShowLoginResultPlugIn>()!).Verify(p => p.ShowLoginResultAsync(LoginResult.ConnectionError), Times.Once);
+                Mock.Get(player.ViewPlugIns.GetPlugIn<IShowLoginResultPlugIn>()!).Verify(p => p.ShowLoginResultAsync(expectedResult), Times.Once);
                 Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!).Verify(
                     p => p.ShowMessageAsync(
                         It.Is<string>(m => m.Contains("gmuser", StringComparison.OrdinalIgnoreCase) || m.Contains("pw", StringComparison.OrdinalIgnoreCase)),
                         It.IsAny<MessageType>()),
                     Times.Never);
                 Assert.That(LoginAttemptGuard.IsLocked("gmuser", null), Is.False);
+                Assert.That(SharedAccountHealth.CurrentOutage, missingSharedAccount ? Is.Null : Is.Not.Null);
             });
         }
         finally
