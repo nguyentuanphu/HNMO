@@ -16626,9 +16626,6 @@ namespace HNMO.Web.AdminPanel.Properties {
         public static string AdminUsersManageInTeam => ResourceManager.GetString("AdminUsersManageInTeam", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>
-        public static string PoweredByHnmo => ResourceManager.GetString("PoweredByHnmo", resourceCulture)!;
-
-        /// <summary>Looks up a localized string.</summary>
         public static string PoweredByHnmoDevelopedBy => ResourceManager.GetString("PoweredByHnmoDevelopedBy", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>
