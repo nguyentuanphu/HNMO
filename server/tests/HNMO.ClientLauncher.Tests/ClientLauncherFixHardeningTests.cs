@@ -797,6 +797,156 @@ public sealed class ClientLauncherFixHardeningTests
         }
     }
 
+    /// <summary>
+    /// Ensures <see cref="ClientHostUpdater.PruneDownloadResumeCache"/> (both normal TTL/cap pruning and
+    /// <c>clearAll: true</c>) refuses Windows junctions/reparse points in <c>.hnmo-update-staging</c> or
+    /// <c>dl-cache</c> and never deletes files inside external junction targets.
+    /// </summary>
+    [Test]
+    public void PruneDownloadResumeCache_JunctionOrReparsePointInStagingOrCache_DoesNotDeleteTargetFiles()
+    {
+        // Case 1: dl-cache itself is an NTFS junction pointing to an outside directory.
+        var dir1 = Path.Combine(Path.GetTempPath(), "hnmo-junc-cache-" + Guid.NewGuid().ToString("N"));
+        var outsideTarget1 = Path.Combine(Path.GetTempPath(), "hnmo-junc-out1-" + Guid.NewGuid().ToString("N"));
+        var stagingDir1 = Path.Combine(dir1, ClientUpdateTransactionStore.StagingFolderName);
+        var cacheJunction = Path.Combine(stagingDir1, "dl-cache");
+        Directory.CreateDirectory(stagingDir1);
+        Directory.CreateDirectory(outsideTarget1);
+
+        // Case 2: .hnmo-update-staging itself is an NTFS junction pointing to an outside directory containing dl-cache.
+        var dir2 = Path.Combine(Path.GetTempPath(), "hnmo-junc-stg-" + Guid.NewGuid().ToString("N"));
+        var outsideTarget2 = Path.Combine(Path.GetTempPath(), "hnmo-junc-out2-" + Guid.NewGuid().ToString("N"));
+        var stagingJunction = Path.Combine(dir2, ClientUpdateTransactionStore.StagingFolderName);
+        var nestedCacheTarget = Path.Combine(outsideTarget2, "dl-cache");
+        Directory.CreateDirectory(dir2);
+        Directory.CreateDirectory(nestedCacheTarget);
+
+        try
+        {
+            var victimResume = Path.Combine(outsideTarget1, "victim.resume");
+            var victimMeta = Path.Combine(outsideTarget1, "victim.meta.json");
+            var victimTmp = Path.Combine(outsideTarget1, "victim.tmp");
+            var importantFile = Path.Combine(outsideTarget1, "important.txt");
+            File.WriteAllBytes(victimResume, "KEEP-RESUME"u8.ToArray());
+            File.WriteAllText(victimMeta, "{}");
+            File.WriteAllBytes(victimTmp, "KEEP-TMP"u8.ToArray());
+            File.WriteAllText(importantFile, "OUTSIDE-SECRET");
+            File.SetLastWriteTimeUtc(victimResume, DateTime.UtcNow.AddDays(-10));
+            File.SetLastWriteTimeUtc(victimMeta, DateTime.UtcNow.AddDays(-10));
+            File.SetLastWriteTimeUtc(importantFile, DateTime.UtcNow.AddDays(-10));
+
+            CreateNtfsJunction(cacheJunction, outsideTarget1);
+
+            var warnings1 = new List<string>();
+            using (var listener = new CapturingWarningTraceListener(warnings1))
+            {
+                Trace.Listeners.Add(listener);
+                try
+                {
+                    ClientHostUpdater.PruneDownloadResumeCache(dir1, maxAge: TimeSpan.FromDays(1), maxEntries: 0, clearAll: false);
+                    ClientHostUpdater.PruneDownloadResumeCache(dir1, clearAll: true);
+                }
+                finally
+                {
+                    Trace.Listeners.Remove(listener);
+                }
+            }
+
+            Assert.That(File.Exists(victimResume), Is.True, "Normal/clearAll pruning must NOT delete .resume through dl-cache junction.");
+            Assert.That(File.Exists(victimMeta), Is.True, "Normal/clearAll pruning must NOT delete .meta.json through dl-cache junction.");
+            Assert.That(File.Exists(victimTmp), Is.True, "Normal/clearAll pruning must NOT delete .tmp through dl-cache junction.");
+            Assert.That(File.Exists(importantFile), Is.True, "clearAll pruning must NOT delete arbitrary outside files through dl-cache junction.");
+            Assert.That(warnings1, Has.Some.Contains("reparse").IgnoreCase);
+
+            var nestedResume = Path.Combine(nestedCacheTarget, "nested.resume");
+            var nestedTmp = Path.Combine(nestedCacheTarget, "nested.tmp");
+            File.WriteAllBytes(nestedResume, "KEEP-NESTED"u8.ToArray());
+            File.WriteAllBytes(nestedTmp, "KEEP-NESTED-TMP"u8.ToArray());
+            CreateNtfsJunction(stagingJunction, outsideTarget2);
+
+            var warnings2 = new List<string>();
+            using (var listener = new CapturingWarningTraceListener(warnings2))
+            {
+                Trace.Listeners.Add(listener);
+                try
+                {
+                    ClientHostUpdater.PruneDownloadResumeCache(dir2, maxAge: TimeSpan.FromDays(1), maxEntries: 0, clearAll: false);
+                    ClientHostUpdater.PruneDownloadResumeCache(dir2, clearAll: true);
+                }
+                finally
+                {
+                    Trace.Listeners.Remove(listener);
+                }
+            }
+
+            Assert.That(File.Exists(nestedResume), Is.True, "Pruning must NOT traverse when .hnmo-update-staging itself is a junction.");
+            Assert.That(File.Exists(nestedTmp), Is.True, "Pruning must NOT delete .tmp when .hnmo-update-staging itself is a junction.");
+            Assert.That(warnings2, Has.Some.Contains("reparse").IgnoreCase);
+        }
+        finally
+        {
+            if (Directory.Exists(cacheJunction))
+            {
+                Directory.Delete(cacheJunction, recursive: false);
+            }
+
+            if (Directory.Exists(stagingJunction))
+            {
+                Directory.Delete(stagingJunction, recursive: false);
+            }
+
+            if (Directory.Exists(dir1))
+            {
+                Directory.Delete(dir1, recursive: true);
+            }
+
+            if (Directory.Exists(outsideTarget1))
+            {
+                Directory.Delete(outsideTarget1, recursive: true);
+            }
+
+            if (Directory.Exists(dir2))
+            {
+                Directory.Delete(dir2, recursive: true);
+            }
+
+            if (Directory.Exists(outsideTarget2))
+            {
+                Directory.Delete(outsideTarget2, recursive: true);
+            }
+        }
+    }
+
+    private static void CreateNtfsJunction(string junctionDir, string targetDir)
+    {
+        using var mklink = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{junctionDir}\" \"{targetDir}\"")
+        {
+            CreateNoWindow = true,
+            UseShellExecute = false,
+        }) ?? throw new InvalidOperationException("Failed to launch cmd.exe mklink /J.");
+        mklink.WaitForExit(5000);
+        Assert.That(mklink.ExitCode, Is.EqualTo(0), $"mklink /J failed for {junctionDir} -> {targetDir}");
+    }
+
+    private sealed class CapturingWarningTraceListener(List<string> messages) : TraceListener
+    {
+        public override void TraceEvent(TraceEventCache? eventCache, string source, TraceEventType eventType, int id, string? message)
+        {
+            if (!string.IsNullOrEmpty(message))
+            {
+                messages.Add(message);
+            }
+        }
+
+        public override void Write(string? message)
+        {
+        }
+
+        public override void WriteLine(string? message)
+        {
+        }
+    }
+
     private static string SetupRestartPendingFixture(
         string dir,
         string txId,
