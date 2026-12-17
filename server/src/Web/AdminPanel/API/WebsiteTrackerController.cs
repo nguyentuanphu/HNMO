@@ -65,7 +65,7 @@ public sealed class WebsiteTrackerController(IPersistenceContextProvider persist
         var (settings, config) = tracker;
         var retentionDays = Math.Clamp(config.RetentionDays, 1, 3650);
         var from = clock.GetUtcNow().UtcDateTime.AddDays(-retentionDays);
-        var hideBots = this.ShouldHideBots();
+        const bool hideBots = true;
         var botAccounts = await this.GetBotAccountsAsync(hideBots, this.HttpContext.RequestAborted).ConfigureAwait(false);
         if (!cache.TryGetValue<RawWindow>(CacheKey, out var window)
             || window is null || window.FileName != config.FileName || window.RetentionDays != retentionDays || window.HideBots != hideBots)
@@ -116,7 +116,7 @@ public sealed class WebsiteTrackerController(IPersistenceContextProvider persist
         var (settings, config) = tracker;
         var retentionDays = Math.Clamp(config.RetentionDays, 1, 3650);
         var from = clock.GetUtcNow().UtcDateTime.AddDays(-retentionDays);
-        var hideBots = this.ShouldHideBots();
+        const bool hideBots = true;
         var botAccounts = await this.GetBotAccountsAsync(hideBots, this.HttpContext.RequestAborted).ConfigureAwait(false);
         var rows = ItemCache.GetOrCreate((config.FileName, retentionDays, hideBots, serial), entry =>
         {
@@ -220,7 +220,7 @@ public sealed class WebsiteTrackerController(IPersistenceContextProvider persist
         var (settings, config) = tracker;
         var retentionDays = Math.Clamp(config.RetentionDays, 1, 3650);
         var from = clock.GetUtcNow().UtcDateTime.AddDays(-retentionDays);
-        var hideBots = this.ShouldHideBots();
+        const bool hideBots = true;
         var botAccounts = await this.GetBotAccountsAsync(hideBots, this.HttpContext.RequestAborted).ConfigureAwait(false);
         var window = cache.GetOrCreate("website-tracker-pvp", options =>
         {
@@ -327,12 +327,6 @@ public sealed class WebsiteTrackerController(IPersistenceContextProvider persist
 
     private static DateTimeOffset Time(ActivityLogEntry entry, TimeZoneInfo zone)
         => TimeZoneInfo.ConvertTime(new DateTimeOffset(DateTime.SpecifyKind(entry.TimestampUtc, DateTimeKind.Utc)), zone);
-
-    private bool ShouldHideBots()
-    {
-        var contexts = servers.Values.OfType<IGameServerContextProvider>().Select(server => server.Context).ToArray();
-        return contexts.Length == 0 || contexts.Any(HNMO.GameLogic.Bots.BotFairnessRules.ShouldHideBotsFromPublicListings);
-    }
 
     private async ValueTask<IReadOnlySet<string>?> GetBotAccountsAsync(bool hideBots, CancellationToken cancellationToken)
     {

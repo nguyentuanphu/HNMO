@@ -1473,12 +1473,6 @@
   <data name="BotConfiguration_AutoEquipMilestoneWings_Description" xml:space="preserve">
     <value>Wenn aktiviert, erhalten Bots ab Stufe 180, 280 und 400 automatisch Meilenstein-Flügel (begrenzt durch die max. Ausrüstungsstufe).</value>
   </data>
-  <data name="BotConfiguration_HideBotsFromPublicListings_Name" xml:space="preserve">
-    <value>Bots in öffentlichen Listen verbergen</value>
-  </data>
-  <data name="BotConfiguration_HideBotsFromPublicListings_Description" xml:space="preserve">
-    <value>Wenn aktiviert, werden Bots aus Online-Ranglisten, Status-Spielerlisten, dem Website-Tracker und Discord-Abfragen ausgeblendet.</value>
-  </data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve">
     <value>Bots in Auslastungsanzeigen zählen</value>
   </data>

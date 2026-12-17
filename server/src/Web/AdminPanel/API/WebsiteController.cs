@@ -135,7 +135,9 @@ public sealed class WebsiteController(
     private static int GetPublicPlayerCount(IGameServer server)
         => server is IGameServerContextProvider provider
             ? provider.Context.HumanLoggedInPlayerCount
-            : server.CurrentConnections;
+            : server.ServerState == ServerState.Started
+                ? server.CurrentConnections
+                : 0;
 
     private static string SafeLogoUrl(string? raw)
     {

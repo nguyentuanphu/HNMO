@@ -173,12 +173,6 @@ public class BotConfiguration
     public bool AutoEquipMilestoneWings { get; set; } = true;
 
     /// <summary>
-    /// Gets or sets a value indicating whether bots are hidden from public listings such as online rankings, status player lists, website tracker, and Discord lookups.
-    /// </summary>
-    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_HideBotsFromPublicListings_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_HideBotsFromPublicListings_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
-    public bool HideBotsFromPublicListings { get; set; } = true;
-
-    /// <summary>
     /// Gets or sets a value indicating whether bots are counted in public server load indicators and connection counts.
     /// </summary>
     [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_IncludeBotsInLoadIndicators_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_IncludeBotsInLoadIndicators_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]

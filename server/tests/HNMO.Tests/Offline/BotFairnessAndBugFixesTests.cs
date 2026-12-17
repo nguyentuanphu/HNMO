@@ -86,7 +86,6 @@ public class BotFairnessAndBugFixesTests
             Assert.That(config.AllowExcellentGear, Is.True);
             Assert.That(config.AllowAncientGear, Is.False);
             Assert.That(config.AutoEquipMilestoneWings, Is.True);
-            Assert.That(config.HideBotsFromPublicListings, Is.True);
             Assert.That(config.IncludeBotsInLoadIndicators, Is.True);
             Assert.That(config.GetEffectiveMaxWearItemLevel(), Is.EqualTo(9));
         });
@@ -103,7 +102,6 @@ public class BotFairnessAndBugFixesTests
             nameof(BotConfiguration.AllowExcellentGear),
             nameof(BotConfiguration.AllowAncientGear),
             nameof(BotConfiguration.AutoEquipMilestoneWings),
-            nameof(BotConfiguration.HideBotsFromPublicListings),
             nameof(BotConfiguration.IncludeBotsInLoadIndicators),
         ];
 
@@ -531,7 +529,6 @@ public class BotFairnessAndBugFixesTests
     {
         var botConfig = new BotConfiguration
         {
-            HideBotsFromPublicListings = true,
             IncludeBotsInLoadIndicators = false,
         };
 
@@ -847,13 +844,12 @@ public class BotFairnessAndBugFixesTests
     }
 
     /// <summary>
-    /// Should-Fix #2: Admin Activity Log and ItemTraceRegistry must record bot actions for auditing
-    /// even when <see cref="BotConfiguration.HideBotsFromPublicListings"/> is true.
+    /// Should-Fix #2: Admin Activity Log and ItemTraceRegistry must always record bot actions for auditing.
     /// </summary>
     [Test]
     public async ValueTask AdminActivityLogAndItemTrace_RetainBotActionsForAuditingAsync()
     {
-        var botConfig = new BotConfiguration { HideBotsFromPublicListings = true };
+        var botConfig = new BotConfiguration { IncludeBotsInLoadIndicators = true };
         var actLogFile = Path.Combine(Path.GetTempPath(), $"act-admin-bots-{Guid.NewGuid():N}.json");
         ActivityLogStore.ResetForTests();
         ItemTraceRegistry.ResetForTests();

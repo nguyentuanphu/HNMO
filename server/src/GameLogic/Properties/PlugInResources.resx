@@ -1413,8 +1413,6 @@
   <data name="BotConfiguration_AllowAncientGear_Description" xml:space="preserve"><value>When enabled, bots can equip ancient set items.</value></data>
   <data name="BotConfiguration_AutoEquipMilestoneWings_Name" xml:space="preserve"><value>Auto-equip milestone wings</value></data>
   <data name="BotConfiguration_AutoEquipMilestoneWings_Description" xml:space="preserve"><value>When enabled, bots automatically equip starter milestone wings at levels 180, 280, and 400 (capped by Max gear upgrade level).</value></data>
-  <data name="BotConfiguration_HideBotsFromPublicListings_Name" xml:space="preserve"><value>Hide bots from public listings</value></data>
-  <data name="BotConfiguration_HideBotsFromPublicListings_Description" xml:space="preserve"><value>When enabled, bots are excluded from public online rankings, server status player lists, the website activity tracker, and Discord character lookups.</value></data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve"><value>Include bots in load indicators</value></data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Description" xml:space="preserve"><value>When enabled, active bots are included in server load gauges and connection counts.</value></data>
   <data name="BotSelfDefensePlugIn_Name" xml:space="preserve"><value>Bot self defense</value></data>
