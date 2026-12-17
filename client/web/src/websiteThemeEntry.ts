@@ -22,16 +22,35 @@ function mountWebsiteNavigation(): void {
   translate(); resize();
 }
 
-function mountWebsiteCredit(): void {
+const CREDIT_EN = 'Powered by HNMO, developed by HenryN';
+const CREDIT_VI = 'Vận hành bởi HNMO, phát triển bởi HenryN';
+const CREDIT_INLINE_STYLE = 'display:block;visibility:visible;opacity:1;margin:10px auto 0;padding:4px 10px;font:500 12px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;text-align:center;color:#eef1f7;background:rgba(12,16,24,0.88);border:1px solid rgba(212,166,74,0.35);border-radius:6px;box-sizing:border-box;max-width:100%;';
+
+function applyCreditProtection(credit: HTMLElement): void {
+  credit.id = 'hnmo-dev-credit';
+  credit.className = 'hnmo-dev-credit website-powered-by';
+  credit.style.cssText = CREDIT_INLINE_STYLE;
+  credit.style.setProperty('opacity', '1', 'important');
+  credit.style.setProperty('color', '#eef1f7', 'important');
+  credit.style.setProperty('background', 'rgba(12,16,24,0.88)', 'important');
+}
+
+export function mountWebsiteCredit(): void {
   let footer = document.body.dataset.websitePage === 'game' ? document.querySelector('#login .panel') : document.querySelector('body > footer');
   if (!footer) { footer = document.createElement('footer'); document.body.append(footer); }
-  const credit = document.createElement('small');
-  credit.className = 'website-powered-by';
+  let credit = footer.querySelector<HTMLElement>('#hnmo-dev-credit') ?? document.getElementById('hnmo-dev-credit');
+  if (!credit) {
+    credit = document.createElement('small');
+    footer.append(credit);
+  } else if (footer.querySelector('#hnmo-dev-credit') !== credit) {
+    footer.append(credit);
+  }
+  applyCreditProtection(credit);
   const translate = (): void => {
-    credit.textContent = document.documentElement.lang === 'vi' ? 'Vận hành bởi HNMO, phát triển bởi HenryN' : 'Powered by HNMO, made by HenryN';
+    credit.textContent = document.documentElement.lang === 'vi' ? CREDIT_VI : CREDIT_EN;
   };
   new MutationObserver(translate).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
-  translate(); footer.append(credit);
+  translate();
 }
 
 /** Scroll wide tables inside their card without replacing table nodes or event handlers. */
@@ -49,8 +68,10 @@ function mountScrollableTables(): void {
   new MutationObserver(wrap).observe(document.body, { childList: true, subtree: true });
 }
 
-void loadWebsiteSettings();
-mountWebsiteNavigation();
-mountWebsiteThemeLayout();
-mountWebsiteCredit();
-mountScrollableTables();
+if (typeof document !== 'undefined') {
+  void loadWebsiteSettings();
+  mountWebsiteNavigation();
+  mountWebsiteThemeLayout();
+  mountWebsiteCredit();
+  mountScrollableTables();
+}

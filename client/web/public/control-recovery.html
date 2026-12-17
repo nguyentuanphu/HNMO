@@ -10,6 +10,20 @@
   .actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 1rem 0; }
   pre { max-height: 22rem; overflow: auto; padding: .75rem; border: 1px solid rgba(128,128,128,.35); border-radius: 6px; font-size: .85rem; white-space: pre-wrap; }
   footer { margin-top: 2rem; font-size: .8rem; }
+  #hnmo-dev-credit,
+  .hnmo-dev-credit {
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    margin-top: 2rem !important;
+    padding: 8px 12px !important;
+    font: 500 .8rem/1.5 system-ui, sans-serif !important;
+    text-align: center !important;
+    color: #e6edf5 !important;
+    background: #18202c !important;
+    border: 1px solid rgba(128,128,128,.35) !important;
+    border-radius: 6px !important;
+  }
 </style>
 <main>
   <select id="language" aria-label="Language">
@@ -25,7 +39,7 @@
     <a id="admin" hidden></a>
   </div>
   <pre id="logView" hidden></pre>
-  <footer>Powered by HNMO, made by HenryN</footer>
+  <footer id="hnmo-dev-credit" class="hnmo-dev-credit" style="display:block;visibility:visible;opacity:1;margin-top:2rem;padding:8px 12px;font:500 .8rem/1.5 system-ui,sans-serif;text-align:center;color:#e6edf5;background:#18202c;border:1px solid rgba(128,128,128,.35);border-radius:6px;">Powered by HNMO, developed by HenryN · HNMO Developments only develops the software; this server is run by its host.</footer>
 </main>
 <script>
     // The host's way in (i072): HNMO's window, tray and start scripts open this page with the host secret after the #
@@ -57,6 +71,7 @@ const strings = {
     reasonPrefix: 'Why: ',
     noLog: 'No log lines yet.',
     lang: 'Language',
+    credit: 'Powered by HNMO, developed by HenryN · HNMO Developments only develops the software; this server is run by its host.',
   },
   vi: {
     title: 'Khôi phục trang quản trị',
@@ -72,6 +87,7 @@ const strings = {
     reasonPrefix: 'Lý do: ',
     noLog: 'Chưa có dòng nhật ký nào.',
     lang: 'Ngôn ngữ',
+    credit: 'Vận hành bởi HNMO, phát triển bởi HenryN · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.',
   },
 };
 const language = document.getElementById('language');
@@ -84,6 +100,7 @@ const status = document.getElementById('status');
 const reason = document.getElementById('reason');
 const admin = document.getElementById('admin');
 const logView = document.getElementById('logView');
+const rescueFooter = document.getElementById('hnmo-dev-credit');
 let logVisible = false;
 
 function t() { return strings[language.value] || strings.en; }
@@ -110,6 +127,7 @@ async function refresh() {
   showLog.textContent = logVisible ? copy.hideLog : copy.showLog;
   downloadLog.textContent = copy.downloadLog;
   admin.textContent = copy.open;
+  if (rescueFooter) rescueFooter.textContent = copy.credit;
   try {
     const response = await fetch('/api/control/status', { cache: 'no-store' });
     if (!response.ok) throw new Error();
