@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MovementRecorder } from '../public/js/game/movementRecorder.js';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const modulePath = process.env.MOVEMENT_RECORDER_JS ?? path.resolve(__dirname, '../public/js/game/movementRecorder.js');
+const { MovementRecorder } = await import(pathToFileURL(modulePath).href);
 
 // A replay of what the recorder saw in CI and in local runs: the hero rubber-banding back on a redirect is a reversal that
 // is a jump; a monster turning at its walking speed is a reversal at 300 units per second; a monster snapping is faster.
@@ -71,20 +76,21 @@ test('a hero put back by the server is a correction, one that snaps back on its 
   assert.ok(unprompted.length >= 1 && unprompted.every((j) => !j.serverCorrection), JSON.stringify(unprompted));
 });
 
-test('a monster taken out of view and added again under the same id is a server placement', () => {
+test('a monster taken out of view and added again under the same id starts a new unverified instance instead of a jump', () => {
   const recorder = new MovementRecorder();
   recorder.start();
   const hero = character(1, 'player', 0, 0, 0);
   let monster = character(2, 'monster', 0, 0, 3, 1);
   const walking = line(1000, 5, 6);
   for (const [x, y] of walking) { monster.position = { x, y }; recorder.recordFrame(1 / 60, hero, [monster]); }
-  // Re-added: a new object placed (once, like the old one) at the server's cell, 300 units back.
+  // Re-added: a new object placed at the server's cell, 300 units back, is a separate Character instance.
   monster = character(2, 'monster', walking.at(-1)[0] - 300, 0, 3, 1);
   recorder.recordFrame(1 / 60, hero, [monster]);
   monster.position = { x: walking.at(-1)[0] - 305, y: 0 };
   recorder.recordFrame(1 / 60, hero, [monster]);
-  const jumps = recorder.stop().events.positionJumps.filter((j) => j.kind === 'monster' && j.distance > 100);
-  assert.ok(jumps.length >= 1 && jumps.every((j) => j.serverCorrection), JSON.stringify(jumps));
+  const summary = recorder.stop();
+  assert.deepEqual(summary.events.positionJumps, []);
+  assert.equal(summary.events.unverified.filter((e) => e.reason === 'new-instance' && e.id === 2).length, 1);
 });
 
 test('a rendered group.position snap is caught even when logical position is unchanged, while smooth easing is not', () => {
@@ -103,68 +109,219 @@ test('a rendered group.position snap is caught even when logical position is unc
   assert.ok(jumps.some((j) => j.distance >= 250), JSON.stringify(jumps));
 });
 
-test('a turn by the character\'s own new goal records a TurnEvent instead of a reversal', () => {
-  const recorder = new MovementRecorder();
-  recorder.start();
-  const h = character(1, 'player', 1000, 5000, 1, 0);
-  h.path = [{ x: 30, y: 50 }];
-  h.pathLoads = 1;
-  for (let i = 0; i < 8; i++) {
-    h.position = { x: 1000 + i * 5, y: 5000 };
-    recorder.recordFrame(1 / 60, h, [], { map: 0 });
-  }
-  h.path = [{ x: 2, y: 50 }];
-  h.pathLoads = 2;
-  for (let i = 1; i <= 5; i++) {
-    h.position = { x: 1035 - i * 5, y: 5000 };
-    recorder.recordFrame(1 / 60, h, [], { map: 0 });
-  }
-  const summary = recorder.stop();
-  assert.deepEqual(summary.events.positionJumps.filter((j) => j.reversal), []);
-  assert.equal(summary.events.turns.length, 1);
-  assert.equal(summary.events.turns[0].cause, 'new-path');
+test('a monster reversal during a walkCatchUp frame uses the step budget so speed is not inflated above 450', () => {
+  const run = (walkCatchUp) => {
+    const recorder = new MovementRecorder();
+    recorder.start();
+    const h = character(1, 'player', 0, 0, 0);
+    const m = character(7, 'monster', 3000, 6000, 1, 0);
+    for (let i = 0; i < 6; i++) {
+      m.position = { x: 3000 + i * 5, y: 6000 };
+      recorder.recordFrame(1 / 60, h, [m], { map: 0 });
+    }
+    // 600 units backwards in dt=0.5 + walkCatchUp=1.5 (2.0 s total walking time = 300 u/s).
+    m.position = { x: 3025 - 600, y: 6000 };
+    recorder.recordFrame(0.5, h, [m], { map: 0, walkCatchUp });
+    return recorder.stop().events.positionJumps;
+  };
+  const caught = run(1.5);
+  assert.equal(caught.length, 1);
+  assert.equal(caught[0].kind, 'monster');
+  assert.equal(caught[0].jumpKind, 'reversal');
+  assert.equal(caught[0].gap, 2);
+  assert.equal(caught[0].speed, 300);
+  assert.ok(caught[0].speed <= 450, `Expected catch-up reversal speed <= 450, got ${caught[0].speed}`);
+
+  const unbuffered = run(0);
+  assert.equal(unbuffered.length, 1);
+  assert.equal(unbuffered[0].jumpKind, 'snap+reversal');
+  assert.equal(unbuffered[0].gap, 0.5);
+  assert.equal(unbuffered[0].speed, 1200);
+  assert.ok(unbuffered[0].speed > 450);
 });
 
-test('a step back with new path whose goal lies ahead is flagged as a backtrack reversal', () => {
-  const recorder = new MovementRecorder();
-  recorder.start();
-  const h = character(1, 'player', 1000, 5000, 1, 0);
-  h.path = [{ x: 30, y: 50 }];
-  h.pathLoads = 1;
-  for (let i = 0; i < 8; i++) {
-    h.position = { x: 1000 + i * 5, y: 5000 };
-    recorder.recordFrame(1 / 60, h, [], { map: 0 });
-  }
-  h.pathLoads = 2;
-  h.position = { x: 1029.5, y: 5000 };
-  recorder.recordFrame(1 / 60, h, [], { map: 0 });
-  const summary = recorder.stop();
-  const rev = summary.events.positionJumps.filter((j) => j.reversal);
-  assert.equal(rev.length, 1);
-  assert.equal(rev[0].reversalKind, 'backtrack');
-  assert.equal(rev[0].cause, 'new-path');
+// ----- e2e-head movement recorder suite (valid movement vs injected faults) -----
+
+const D = 1 / 60;
+/** A sample the way the recorder takes it. */
+function sample(id, kind, x, y, o = {}) {
+  return {
+    id, name: o.name ?? (kind === 'monster' ? 'Bull Fighter' : 'hero'), kind, x, y, angle: o.angle ?? 0, action: o.action ?? 2, animTime: 0,
+    pathLength: o.pathLength ?? 1, generation: o.generation ?? 1, placements: o.placements ?? 0, pathLoads: o.pathLoads ?? 1,
+    goalX: 'goalX' in o ? o.goalX : x + 1000, goalY: 'goalY' in o ? o.goalY : y,
+  };
+}
+/** Replays frames {hero?, monsters?, dt?, walkCatchUp?, map?, teleports?} through the recorder. */
+function replayFrames(frames) {
+  const r = new MovementRecorder();
+  let time = 0;
+  frames.forEach((f, frame) => {
+    const dt = f.dt ?? D;
+    time += dt;
+    r.logs.push({
+      frame, time: Math.round(time * 1000) / 1000, dt, now: null, wallDt: null, budget: dt + (f.walkCatchUp ?? 0), map: f.map ?? 0, teleports: f.teleports ?? 0,
+      hero: f.hero ?? null, monsters: f.monsters ?? [],
+    });
+  });
+  return r.summarize();
+}
+/** n frames of a character walking along x at `vx` per frame from x0 (same path, no change). */
+const walk = (x0, vx, n, make) => Array.from({ length: n }, (_, i) => make(x0 + vx * i));
+const heroSample = (x, o = {}) => sample(1, 'player', x, 5000, o);
+const monsterSample = (x, o = {}) => sample(7, 'monster', x, 6000, o);
+const reversalsOf = (s) => s.events.positionJumps.filter((j) => j.reversal);
+
+test('60 FPS walk over several waypoints (new paths in the same direction): nothing flagged', () => {
+  const frames = [];
+  for (let leg = 0; leg < 4; leg++) frames.push(...walk(1000 + leg * 100, 5, 20, (x) => heroSample(x, { pathLoads: leg + 1, goalX: 9000 })).map((h) => ({ hero: h })));
+  // legs overlap at their ends: the position goes on from where the last one stopped
+  const s = replayFrames(frames.map((f, i) => ({ hero: { ...f.hero, x: 1000 + i * 5 } })));
+  assert.equal(s.events.positionJumps.length, 0);
+  assert.equal(s.events.turns.length, 0);
 });
 
-test('map change, same-map teleport relocation, frame-gap, and walkCatchUp budget avoid false jumps', () => {
-  const recorder = new MovementRecorder();
-  recorder.start();
-  const h = character(1, 'player', 13000, 5000, 1, 0);
-  for (let i = 0; i < 4; i++) {
-    h.position = { x: 13000 + i * 5, y: 5000 };
-    recorder.recordFrame(1 / 60, h, [], { map: 0, teleports: 0 });
+test('a turn by the character\'s own new goal (the player clicks behind the hero) is a turn, not a reversal', () => {
+  const east = walk(1000, 5, 10, (x) => heroSample(x, { pathLoads: 1, goalX: 3000 }));
+  const west = walk(1040, -5, 10, (x) => heroSample(x, { pathLoads: 2, goalX: 200 })); // new path, goal behind
+  const s = replayFrames([...east, ...west].map((h) => ({ hero: h })));
+  assert.deepEqual(reversalsOf(s), []);
+  assert.equal(s.events.turns.length, 1);
+  assert.equal(s.events.turns[0].cause, 'new-path');
+});
+
+test('a monster whose new target is behind it turns: a turn, not a reversal', () => {
+  const a = walk(3000, 5, 10, (x) => monsterSample(x, { pathLoads: 1, goalX: 4000 }));
+  const b = walk(3040, -5, 10, (x) => monsterSample(x, { pathLoads: 2, goalX: 2500 }));
+  const s = replayFrames([...a, ...b].map((m) => ({ hero: heroSample(0, { pathLength: 0, goalX: null, goalY: null }), monsters: [m] })));
+  assert.deepEqual(reversalsOf(s), []);
+  assert.equal(s.events.turns.length, 1);
+});
+
+test('a monster leaving the 5 nearest for a frame or more and coming back turned is not a step to judge', () => {
+  const a = walk(3000, 5, 8, (x) => monsterSample(x, { pathLoads: 1 }));
+  const b = walk(3030, -5, 8, (x) => monsterSample(x, { pathLoads: 2, goalX: 2000 })); // came back moving the other way
+  for (const missing of [1, 2, 30]) {
+    const frames = [...a.map((m) => [m]), ...Array.from({ length: missing }, () => []), ...b.map((m) => [m])];
+    const s = replayFrames(frames.map((m) => ({ hero: heroSample(0, { pathLength: 0, goalX: null, goalY: null }), monsters: m })));
+    assert.deepEqual(s.events.positionJumps, [], `${missing} frames away`);
+    assert.equal(s.events.unverified.filter((e) => e.reason === 'frame-gap' && e.frames === missing).length, 1, 'the gap is kept as an event');
   }
-  // Warp onto same map
-  h.serverCorrections = 1;
-  h.position = { x: 14000, y: 5000 };
-  recorder.recordFrame(1 / 60, h, [], { map: 0, teleports: 1 });
-  // Map change to map 2
-  h.position = { x: 21000, y: 900 };
-  recorder.recordFrame(1 / 60, h, [], { map: 2, teleports: 2 });
-  // Slow frame with walkCatchUp budget
-  h.position = { x: 21600, y: 900 };
-  recorder.recordFrame(0.5, h, [], { map: 2, teleports: 2, walkCatchUp: 1.5 });
-  const summary = recorder.stop();
-  assert.deepEqual(summary.events.positionJumps, []);
-  assert.equal(summary.events.relocations.length, 1);
-  assert.equal(summary.events.unverified.filter((u) => u.reason === 'map-change').length, 1);
+});
+
+test('a monster back in the 5 nearest after a gap with the same path and a step back is not compared across the gap', () => {
+  const a = walk(3000, 5, 8, (x) => monsterSample(x, { pathLoads: 1, goalX: 9000 }));
+  const frames = [...a.map((m) => [m]), [], [], [monsterSample(3005, { pathLoads: 1, goalX: 9000 })]]; // old code compared 3035 -> 3005 as a reversal
+  const s = replayFrames(frames.map((m) => ({ hero: heroSample(0, { pathLength: 0, goalX: null, goalY: null }), monsters: m })));
+  assert.deepEqual(s.events.positionJumps, []);
+});
+
+test('a respawn under the same id (a new Character object) far away is not a step', () => {
+  const old = walk(3000, 5, 8, (x) => monsterSample(x, { generation: 4 }));
+  const fresh = walk(9000, 5, 8, (x) => monsterSample(x, { generation: 5 }));
+  const s = replayFrames([...old, ...fresh].map((m) => ({ hero: heroSample(0, { pathLength: 0, goalX: null, goalY: null }), monsters: [m] })));
+  assert.deepEqual(s.events.positionJumps, []);
+  assert.equal(s.events.unverified.filter((e) => e.reason === 'new-instance').length, 1);
+});
+
+test('a respawn under the same id right behind the old position (a reversal for the old code) is not a reversal', () => {
+  const old = walk(3000, 5, 8, (x) => monsterSample(x, { generation: 4 }));
+  const fresh = walk(3030, -5, 8, (x) => monsterSample(x, { generation: 5, goalX: 2000 }));
+  const s = replayFrames([...old, ...fresh].map((m) => ({ hero: heroSample(0, { pathLength: 0, goalX: null, goalY: null }), monsters: [m] })));
+  assert.deepEqual(s.events.positionJumps, []);
+});
+
+test('a map change (the hero stands on another map the next frame) is not a step', () => {
+  const a = walk(13000, 5, 6, (x) => heroSample(x));
+  const b = walk(21000, 5, 6, (x) => ({ ...heroSample(x), y: 900 }));
+  const s = replayFrames([...a.map((h) => ({ hero: h, map: 0 })), ...b.map((h) => ({ hero: h, map: 2 }))]);
+  assert.deepEqual(s.events.positionJumps, []);
+  assert.equal(s.events.unverified.filter((e) => e.reason === 'map-change').length, 1);
+});
+
+test('a warp on the same map (MapChanged without a map change) is a relocation, not a step or a correction', () => {
+  const a = walk(13000, 5, 6, (x) => heroSample(x));
+  const b = walk(14000, -5, 6, (x) => heroSample(x, { placements: 1, goalX: 1 }));
+  const s = replayFrames([...a.map((h) => ({ hero: h, teleports: 0 })), ...b.map((h) => ({ hero: h, teleports: 1 }))]);
+  assert.deepEqual(s.events.positionJumps, []);
+  assert.equal(s.events.relocations.length, 1);
+});
+
+test('a frame the cap cut short (dt 0.5 and 1.5 s of walking made up by walkCatchUp) is not a jump; without the catch-up in its budget it is', () => {
+  const a = walk(1000, 5, 6, (x) => heroSample(x));
+  const caught = { hero: heroSample(1025 + 600), dt: 0.5, walkCatchUp: 1.5 }; // 600 units in 2 s: a 300 units/s walk
+  const next = { hero: heroSample(1025 + 605) };
+  assert.deepEqual(replayFrames([...a.map((h) => ({ hero: h })), caught, next]).events.positionJumps, []);
+  const s = replayFrames([...a.map((h) => ({ hero: h })), { ...caught, walkCatchUp: 0 }, next]);
+  assert.equal(s.events.positionJumps.length, 1, 'the same step against a budget of dt only');
+  assert.equal(s.events.positionJumps[0].jumpKind, 'snap');
+});
+
+test('a slow frame (dt 0.1) which walks 30 units is not a jump', () => {
+  const a = walk(1000, 5, 6, (x) => heroSample(x));
+  const s = replayFrames([...a.map((h) => ({ hero: h })), { hero: heroSample(1025 + 30), dt: 0.1 }, { hero: heroSample(1025 + 35) }]);
+  assert.deepEqual(s.events.positionJumps, []);
+});
+
+// ----- faults which must still be caught -----
+
+test('injectBacktrack: a 5.5 unit step back to an old waypoint when a new path loads with its goal ahead is a reversal', () => {
+  const a = walk(1000, 5, 8, (x) => heroSample(x, { pathLoads: 1, goalX: 3000 })); // ... 1035
+  const back = heroSample(1035 - 5.5, { pathLoads: 2, goalX: 3000 }); // the new path starts at the cell behind
+  const on = walk(1029.5 + 5, 5, 6, (x) => heroSample(x, { pathLoads: 2, goalX: 3000 }));
+  const s = replayFrames([...a, back, ...on].map((h) => ({ hero: h })));
+  const found = reversalsOf(s); // the step back, and the step forward again after it (no new path: unexplained)
+  assert.equal(found.length, 2);
+  assert.equal(found[0].reversalKind, 'backtrack');
+  assert.equal(found[1].reversalKind, 'unexplained');
+  assert.equal(found[0].cause, 'new-path');
+  assert.ok(found[0].distance > 5 && found[0].distance < 6);
+});
+
+test('injectCorrection: an ObjectMoved correction in the frame a new path loads (65 units back) stays in the result as a correction', () => {
+  const a = walk(1000, 5, 8, (x) => heroSample(x, { pathLoads: 1, goalX: 3000 })); // ... 1035
+  const corrected = heroSample(1035 - 65, { pathLoads: 2, placements: 1, goalX: 3000 }); // placeAt and walk in one frame
+  const on = walk(970 + 5, 5, 6, (x) => heroSample(x, { pathLoads: 2, placements: 1, goalX: 3000 }));
+  const s = replayFrames([...a, corrected, ...on].map((h) => ({ hero: h })));
+  const jump = s.events.positionJumps.find((j) => j.distance > 60);
+  assert.ok(jump, 'the 65 unit step is in the result');
+  assert.equal(jump.cause, 'correction');
+  assert.equal(jump.reversal, true);
+  assert.equal(jump.reversalKind, 'correction');
+  assert.equal(reversalsOf(s).length, 1, 'the walk going on from the corrected position is not a second reversal');
+});
+
+test('injectUnexplained: a step back with no new path is a reversal', () => {
+  const a = walk(1000, 5, 8, (x) => heroSample(x, { goalX: 3000 }));
+  const s = replayFrames([...a, heroSample(1030, { goalX: 3000 }), ...walk(1025, 5, 4, (x) => heroSample(x, { goalX: 3000 }))].map((h) => ({ hero: h })));
+  assert.equal(reversalsOf(s)[0].reversalKind, 'unexplained');
+});
+
+test('injectMonsterBacktrack: a monster (not only the hero) stepping 5 units back to an old waypoint with its goal ahead is a reversal', () => {
+  const a = walk(3000, 5, 8, (x) => monsterSample(x, { pathLoads: 1, goalX: 9000 })); // ... 3035
+  const b = [monsterSample(3030, { pathLoads: 2, goalX: 9000 }), ...walk(3035, 5, 5, (x) => monsterSample(x, { pathLoads: 2, goalX: 9000 }))];
+  const s = replayFrames([...a, ...b].map((m) => ({ hero: heroSample(0, { pathLength: 0, goalX: null, goalY: null }), monsters: [m] })));
+  assert.equal(reversalsOf(s)[0]?.reversalKind, 'backtrack');
+  assert.equal(reversalsOf(s)[0]?.name, 'Bull Fighter');
+});
+
+test('injectSnap: a 35 unit forward snap in one 60 FPS frame is a jump', () => {
+  const a = walk(1000, 5, 8, (x) => heroSample(x));
+  const s = replayFrames([...a, heroSample(1035 + 35), heroSample(1075 + 5)].map((h) => ({ hero: h })));
+  assert.equal(s.events.positionJumps.length, 1);
+  assert.equal(s.events.positionJumps[0].jumpKind, 'snap');
+  assert.ok(Math.abs(s.events.positionJumps[0].distance - 35) < 0.5);
+});
+
+test('injectSlowFrameSnap: a forward snap over the budget of a slow frame (dt 0.1: 45 allowed, 80 moved) is a jump', () => {
+  const a = walk(1000, 5, 8, (x) => heroSample(x));
+  const s = replayFrames([...a.map((h) => ({ hero: h })), { hero: heroSample(1035 + 80), dt: 0.1 }, { hero: heroSample(1120) }]);
+  assert.equal(s.events.positionJumps.length, 1);
+  assert.equal(s.events.positionJumps[0].jumpKind, 'snap');
+});
+
+test('a snap which is also a path change keeps its snap (the path change does not explain it away)', () => {
+  const a = walk(1000, 5, 8, (x) => heroSample(x, { pathLoads: 1, goalX: 3000 }));
+  const s = replayFrames([...a, heroSample(1035 + 70, { pathLoads: 2, goalX: 3000 }), heroSample(1110, { pathLoads: 2, goalX: 3000 })].map((h) => ({ hero: h })));
+  assert.equal(s.events.positionJumps.length, 1);
+  assert.equal(s.events.positionJumps[0].cause, 'new-path');
 });

@@ -2,8 +2,12 @@
 // the 5 nearest monsters their time, position, angle, action, animation time and path length, and
 // counts angle snaps (> 20 degrees in one frame), brief stop<->walk flips and position jumps.
 //
-// Each step checks dt + walkCatchUp against consecutive same-map samples and tags corrections, new-path
-// turns, same-map teleports, map changes, frame gaps and rendered group.position snaps.
+// A position change is judged against what the frame really moved: dt plus the walking time the frame cap left out
+// (main.ts walkCatchUp), and only between consecutive samples of the same Character object on the same map (a monster
+// leaving the 5 nearest, a respawn/re-add under the same id and a map change are not a step). Each event says what
+// caused it: a server correction (placeAt), a new path (walk / walkStraightTo) or nothing the recorder saw; a turn the
+// character's own new goal asks for is listed under events.turns and is not a reversal. Rendered group.position (rx, ry)
+// is measured when available so visual easing snaps are still caught.
 
 import type { Character } from './characters.js';
 import { MonsterAction } from './monsterData.js';
@@ -13,6 +17,9 @@ const RAD_TO_DEG = 180 / Math.PI;
 const TWO_PI = Math.PI * 2;
 const MAX_NEAREST_MONSTERS = 5;
 const BRIEF_FLIP_MAX_FRAMES = 15;
+/** A step never longer than this per second of movement (a run is about 300-450) and never judged below this length. */
+const MAX_STEP_SPEED = 450;
+const MIN_STEP_LIMIT = 18;
 
 export interface CharacterMovementSample {
   id: number;
@@ -20,16 +27,19 @@ export interface CharacterMovementSample {
   kind: string;
   x: number;
   y: number;
-  rx: number;
-  ry: number;
+  rx?: number;
+  ry?: number;
   angle: number;
   action: number;
   animTime: number;
   pathLength: number;
   /** Character.serverCorrections when sampled. */
-  corrections: number;
-  /** Which Character object it was: the server can take an object out of view and add it again under the same id (a new object, placed at the server's cell). */
-  instance: number;
+  corrections?: number;
+  /** Which Character object it was (a respawn or re-added character keeps its id but is a new object). */
+  instance?: number;
+  /** Aliases used by synthetic test fixtures. */
+  generation?: number;
+  placements?: number;
   /** How many times a walk path was loaded (walk, walkStraightTo). */
   pathLoads?: number;
   /** Where its path ends (the goal), in world units; null when it has no path. */
@@ -57,14 +67,6 @@ export interface MovementPacketEvent {
   targetX?: number;
   targetY?: number;
   type?: number;
-}
-
-const instances = new WeakMap<Character, number>();
-let nextInstance = 1;
-function instanceOf(c: Character): number {
-  let n = instances.get(c);
-  if (n === undefined) { n = nextInstance++; instances.set(c, n); }
-  return n;
 }
 
 export interface MovementFrameLog {
@@ -103,22 +105,27 @@ export type MovementCause = 'correction' | 'new-path' | 'none';
 
 export interface PositionJumpEvent {
   time: number;
-  frame?: number;
+  frame: number;
   id: number;
   name: string;
   distance: number;
+  /** A step back the character's own goal doesn't explain (see reversalKind); a legitimate turn is not one. */
   reversal: boolean;
   /** The kind of the character ('player', 'monster'), so a check can treat the hero and server-driven monsters apart. */
   kind: string;
+  /** snap: further than the frame's budget allows; reversal; both when one step is both. */
+  jumpKind: 'snap' | 'reversal' | 'snap+reversal';
   /** The server put the character at a position (ObjectMoved) in the last two samples: a correction, not a snap the client made. */
   serverCorrection: boolean;
-  /** Seconds since the previous sample of this character, and the speed the step implies (units per second). */
+  /** Walking time (seconds) for this step (dt + walkCatchUp budget), and the speed the step implies (units per second). */
   gap: number;
   speed: number;
-  cause?: MovementCause;
-  reversalKind?: 'backtrack' | 'correction' | 'unexplained' | null;
-  allowed?: number;
-  budget?: number;
+  cause: MovementCause;
+  /** For a reversal: backtrack = the new path starts back though its goal lies ahead; correction; unexplained = no new path. */
+  reversalKind: 'backtrack' | 'correction' | 'unexplained' | null;
+  /** The furthest a step may be in this frame, from its budget. */
+  allowed: number;
+  budget: number;
 }
 
 export interface TurnEvent {
@@ -203,7 +210,7 @@ function isStopAction(kind: string, action: number): boolean {
   );
 }
 
-function sampleCharacter(c: Character): CharacterMovementSample {
+function sampleCharacter(c: Character, instance: number): CharacterMovementSample {
   const gp = (c as unknown as { group?: { position?: { x: number; y: number } } }).group?.position;
   const end = c.path.length > 0 ? c.path[c.path.length - 1] : null;
   return {
@@ -219,12 +226,17 @@ function sampleCharacter(c: Character): CharacterMovementSample {
     animTime: Math.round(c.time * 1000) / 1000,
     pathLength: c.path.length,
     corrections: c.serverCorrections ?? 0,
-    instance: instanceOf(c),
+    instance,
     pathLoads: c.pathLoads ?? 0,
     goalX: end ? end.x * 100 + 50 : null,
     goalY: end ? end.y * 100 + 50 : null,
   };
 }
+
+const sampleInstance = (s: CharacterMovementSample): number => s.instance ?? s.generation ?? 0;
+const samplePlacements = (s: CharacterMovementSample): number => s.corrections ?? s.placements ?? 0;
+const sampleRx = (s: CharacterMovementSample): number => s.rx ?? s.x;
+const sampleRy = (s: CharacterMovementSample): number => s.ry ?? s.y;
 
 export class MovementRecorder {
   enabled = false;
@@ -233,6 +245,8 @@ export class MovementRecorder {
   private elapsed = 0;
   private frameNumber = 0;
   private lastNow: number | null = null;
+  private readonly instances = new WeakMap<Character, number>();
+  private nextInstance = 1;
 
   start(): void {
     this.logs.length = 0;
@@ -256,6 +270,12 @@ export class MovementRecorder {
     this.lastNow = null;
   }
 
+  private instanceOf(c: Character): number {
+    let n = this.instances.get(c);
+    if (n === undefined) { n = this.nextInstance++; this.instances.set(c, n); }
+    return n;
+  }
+
   recordPacket(event: MovementPacketEvent): void {
     if (!this.enabled) return;
     this.packets.push(event);
@@ -267,7 +287,7 @@ export class MovementRecorder {
     const now = info.now ?? null;
     const wallDt = now !== null && this.lastNow !== null ? Math.round((now - this.lastNow) / 10) / 100 : null;
     if (now !== null) this.lastNow = now;
-    const heroSample = hero ? sampleCharacter(hero) : null;
+    const heroSample = hero ? sampleCharacter(hero, this.instanceOf(hero)) : null;
     const monsters: { character: Character; distSq: number }[] = [];
     if (others && hero) {
       const hx = hero.position.x, hy = hero.position.y;
@@ -288,7 +308,7 @@ export class MovementRecorder {
       map: info.map ?? null,
       teleports: info.teleports ?? 0,
       hero: heroSample,
-      monsters: monsters.slice(0, MAX_NEAREST_MONSTERS).map((m) => sampleCharacter(m.character)),
+      monsters: monsters.slice(0, MAX_NEAREST_MONSTERS).map((m) => sampleCharacter(m.character, this.instanceOf(m.character))),
     });
   }
 
@@ -303,11 +323,14 @@ export class MovementRecorder {
       teleports: number;
       sample: CharacterMovementSample;
     }
-    const byId = new Map<number, Entry[]>();
+    // One history per Character object (a respawn or re-add under the same id is another one).
+    const byInstance = new Map<string, Entry[]>();
     this.logs.forEach((frame, index) => {
-      const pushSample = (sample: CharacterMovementSample) => {
-        let list = byId.get(sample.id);
-        if (!list) { list = []; byId.set(sample.id, list); }
+      const pushSample = (sample: CharacterMovementSample | null) => {
+        if (!sample) return;
+        const key = `${sampleInstance(sample)}:${sample.id}`;
+        let list = byInstance.get(key);
+        if (!list) { list = []; byInstance.set(key, list); }
         list.push({
           index,
           frame: frame.frame ?? index,
@@ -319,9 +342,16 @@ export class MovementRecorder {
           sample,
         });
       };
-      if (frame.hero) pushSample(frame.hero);
+      pushSample(frame.hero);
       for (const m of frame.monsters) pushSample(m);
     });
+    // The same id in another object (respawn, rebuilt hero): the old history ends there, the new one starts unverified.
+    const firstOfId = new Map<number, number>();
+    for (const [, entries] of byInstance) {
+      const first = entries[0];
+      const seen = firstOfId.get(first.sample.id);
+      if (seen === undefined || first.index < seen) firstOfId.set(first.sample.id, first.index);
+    }
 
     const angleSnaps: AngleSnapEvent[] = [];
     const stopWalkFlips: StopWalkFlipEvent[] = [];
@@ -330,15 +360,19 @@ export class MovementRecorder {
     const relocations: RelocationEvent[] = [];
     const unverified: UnverifiedEvent[] = [];
 
-    for (const [id, entries] of byId) {
+    for (const [, entries] of byInstance) {
+      const id = entries[0].sample.id;
       let prevVx = 0, prevVy = 0, prevStep = 0;
       let runAction = entries[0]?.sample.action ?? -1;
       let prevRunAction = -1;
       let runFrames = 0;
+      if (entries[0].index > (firstOfId.get(id) ?? 0)) {
+        unverified.push({ time: entries[0].time, frame: entries[0].frame, id, name: entries[0].sample.name, reason: 'new-instance', frames: 0 });
+      }
 
       for (let i = 0; i < entries.length; i++) {
         const entry = entries[i];
-        const { time, dt, sample } = entry;
+        const { time, sample } = entry;
         if (sample.action === runAction) {
           runFrames++;
         } else {
@@ -367,19 +401,17 @@ export class MovementRecorder {
 
         if (i === 0) continue;
         const prev = entries[i - 1];
-        if (sample.instance !== prev.sample.instance) {
-          unverified.push({ time, frame: entry.frame, id, name: sample.name, reason: 'new-instance', frames: 0 });
-        }
-        if (entry.map !== null && prev.map !== null && entry.map !== prev.map) {
-          unverified.push({ time, frame: entry.frame, id, name: sample.name, reason: 'map-change', frames: 0 });
+        // Only two samples of neighbouring frames on one map are a step. A monster which left the 5 nearest for a while
+        // or a map change leaves no step to judge: the history starts again, and the gap is kept as an event.
+        if (entry.map !== prev.map) {
           prevVx = 0; prevVy = 0; prevStep = 0;
+          unverified.push({ time, frame: entry.frame, id, name: sample.name, reason: 'map-change', frames: 0 });
           continue;
         }
-        // Skip gaps where a monster left and re-entered the top-5 list later.
         const missingFrames = entry.index - prev.index - 1;
-        if (missingFrames > 0 || time - prev.time > Math.max(0.25, dt * 4)) {
-          if (missingFrames > 0) unverified.push({ time, frame: entry.frame, id, name: sample.name, reason: 'frame-gap', frames: missingFrames });
+        if (missingFrames > 0) {
           prevVx = 0; prevVy = 0; prevStep = 0;
+          unverified.push({ time, frame: entry.frame, id, name: sample.name, reason: 'frame-gap', frames: missingFrames });
           continue;
         }
 
@@ -392,21 +424,24 @@ export class MovementRecorder {
           });
         }
 
-        const dx = sample.rx - prev.sample.rx;
-        const dy = sample.ry - prev.sample.ry;
+        const rx = sampleRx(sample), ry = sampleRy(sample);
+        const dx = rx - sampleRx(prev.sample);
+        const dy = ry - sampleRy(prev.sample);
         const step = Math.hypot(dx, dy);
-        const placed = sample.corrections !== prev.sample.corrections;
+        // The frame moved the walks on by dt plus the time the frame cap left out (main.ts walkCatchUp).
+        const budget = entry.budget;
+        const allowed = Math.max(MIN_STEP_LIMIT, MAX_STEP_SPEED * Math.max(budget, 1 / 60));
+        const snap = step > allowed;
+        const placed = samplePlacements(sample) !== samplePlacements(prev.sample);
         if (placed && entry.teleports !== prev.teleports) {
+          // The server warped it on this map: it stands somewhere else, which is no step to judge.
           relocations.push({ time, frame: entry.frame, id, name: sample.name, distance: Math.round(step * 100) / 100 });
           prevVx = 0; prevVy = 0; prevStep = 0;
           continue;
         }
 
-        const allowed = Math.max(18, 450 * Math.max(entry.budget, 1 / 60));
-        const snap = step > allowed;
         const serverCorrection = placed
-          || sample.corrections !== (entries[i - 2] ?? prev).sample.corrections
-          || sample.instance !== (entries[i - 2] ?? prev).sample.instance;
+          || samplePlacements(sample) !== samplePlacements((entries[i - 2] ?? prev).sample);
         const newPath = (sample.pathLoads ?? 0) !== (prev.sample.pathLoads ?? 0);
         const cause: MovementCause = placed ? 'correction' : newPath ? 'new-path' : 'none';
         const backwards =
@@ -418,9 +453,11 @@ export class MovementRecorder {
         let reversalKind: PositionJumpEvent['reversalKind'] = null;
         if (backwards) {
           if (cause === 'new-path' && sample.goalX != null && sample.goalY != null) {
-            const ahead = (sample.goalX - sample.rx) * prevVx + (sample.goalY - sample.ry) * prevVy >= 0;
+            // A new goal behind the character is a turn (the player clicked behind, the monster has a new target behind);
+            // a new path which starts back though its goal lies ahead is a step to an old waypoint.
+            const ahead = (sample.goalX - rx) * prevVx + (sample.goalY - ry) * prevVy >= 0;
             if (ahead) { reversal = true; reversalKind = 'backtrack'; }
-          } else if (cause === 'correction' || serverCorrection) {
+          } else if (cause === 'correction') {
             reversal = true; reversalKind = 'correction';
           } else {
             reversal = true; reversalKind = 'unexplained';
@@ -431,25 +468,30 @@ export class MovementRecorder {
         }
 
         if (snap || reversal) {
-          const gap = time - prev.time;
+          // Use the step's walking budget (dt + walkCatchUp) so catch-up frames don't inflate speed above MAX_STEP_SPEED.
+          const gap = budget > 0 ? budget : time - prev.time;
           positionJumps.push({
             time, frame: entry.frame, id, name: sample.name,
             distance: Math.round(step * 100) / 100,
             reversal,
             kind: sample.kind,
+            jumpKind: snap && reversal ? 'snap+reversal' : snap ? 'snap' : 'reversal',
             serverCorrection,
             gap: Math.round(gap * 10000) / 10000,
             speed: gap > 0 ? Math.round(step / gap) : 0,
             cause,
             reversalKind,
             allowed: Math.round(allowed * 100) / 100,
-            budget: entry.budget,
+            budget,
           });
         }
-        if (placed) { prevVx = 0; prevVy = 0; prevStep = 0; }
+        // The step after a correction is the walk going on from where the server put the character, not a reversal of its own.
+        if (cause === 'correction') { prevVx = 0; prevVy = 0; prevStep = 0; }
         else { prevVx = dx; prevVy = dy; prevStep = step; }
       }
     }
+
+    positionJumps.sort((a, b) => a.time - b.time || a.id - b.id);
 
     const durationSeconds = this.logs.length > 1 ? this.logs[this.logs.length - 1].time - this.logs[0].time : 0;
     const perMin = (count: number) => (durationSeconds > 0 ? Math.round((count * 60 / durationSeconds) * 10) / 10 : 0);
