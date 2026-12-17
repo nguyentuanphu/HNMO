@@ -201,27 +201,30 @@ public class CashShopCatalogPageTests
         var previousCulture = CultureInfo.CurrentCulture;
         try
         {
+            var vietnamese = CultureInfo.GetCultureInfo("vi");
             var chinese = CultureInfo.GetCultureInfo("zh-CN");
-            CultureInfo.CurrentUICulture = chinese;
+            CultureInfo.CurrentUICulture = vietnamese;
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en");
             var package = this._gameConfiguration.CashShopConfiguration!.Packages.First(p => p.PackageSequence == 10);
-            package.Name = new LocalizedString("Jewel bundle").WithTranslation(chinese, "宝石礼包").WithSourceKey("Test/JewelBundle");
-            package.Products.First().ItemDefinition!.Name = new LocalizedString("Jewel").WithTranslation(chinese, "宝石").WithSourceKey("Test/Jewel");
+            package.Name = new LocalizedString("Jewel bundle").WithTranslation(vietnamese, "Gói Ngọc").WithTranslation(chinese, "宝石礼包").WithSourceKey("Test/JewelBundle");
+            package.Products.First().ItemDefinition!.Name = new LocalizedString("Jewel").WithTranslation(vietnamese, "Ngọc").WithTranslation(chinese, "宝石").WithSourceKey("Test/Jewel");
             var cut = this._context.Render<CashShopCatalog>();
-            cut.WaitForAssertion(() => Assert.That(cut.Find("table.quickgrid").TextContent, Does.Contain("宝石礼包")));
+            cut.WaitForAssertion(() => Assert.That(cut.Find("table.quickgrid").TextContent, Does.Contain("Gói Ngọc")));
             Assert.That(cut.Markup, Does.Not.Contain("@src="));
-            cut.Find("#packageSearch").Input("宝石礼包");
+            cut.Find("#packageSearch").Input("Gói Ngọc");
             cut.WaitForAssertion(() => Assert.That(cut.Find("table.quickgrid").TextContent, Does.Not.Contain("Pet for a day")));
             cut.Find("#packageSearch").Input("Jewel bundle");
-            cut.WaitForAssertion(() => Assert.That(cut.Find("table.quickgrid").TextContent, Does.Contain("宝石礼包")));
+            cut.WaitForAssertion(() => Assert.That(cut.Find("table.quickgrid").TextContent, Does.Contain("Gói Ngọc")));
             cut.FindAll("button").First(b => b.TextContent.Contains(Resources.Edit)).Click();
             Assert.That(cut.Find("#Name").GetAttribute("value"), Is.EqualTo("Jewel bundle"));
-            Assert.That(cut.Find("#Name_zh-CN").GetAttribute("value"), Is.EqualTo("宝石礼包"));
+            Assert.That(cut.Find("#Name_vi").GetAttribute("value"), Is.EqualTo("Gói Ngọc"));
+            Assert.That(cut.FindAll("#Name_zh-CN"), Is.Empty);
             Assert.That(cut.Markup, Does.Not.Contain("@src="));
-            cut.Find("#Name_zh-CN").Change("自定义宝石礼包");
+            cut.Find("#Name_vi").Change("Gói Ngọc Tùy Chỉnh");
             cut.Find("form").Submit();
             Assert.That(package.Name.ValueInNeutralLanguage, Is.EqualTo("Jewel bundle"));
-            Assert.That(package.Name.GetOwnTranslation(chinese), Is.EqualTo("自定义宝石礼包"));
+            Assert.That(package.Name.GetOwnTranslation(vietnamese), Is.EqualTo("Gói Ngọc Tùy Chỉnh"));
+            Assert.That(package.Name.GetOwnTranslation(chinese), Is.EqualTo("宝石礼包"));
             Assert.That(package.Name.SourceKey, Is.EqualTo("Test/JewelBundle"));
         }
         finally
