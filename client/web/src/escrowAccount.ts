@@ -7,6 +7,17 @@ export interface EscrowAccountMountOptions {
   loginName: string;
   password: string;
   baseUrl?: string;
+  /** Optional authenticated request helper (e.g. accountPage session transport). */
+  request?: <T>(path: string, body?: Readonly<Record<string, unknown>>) => Promise<T>;
+  /** Optional realm/season resolver ('s6' | 's9' | 'classic'). */
+  season?: () => string;
+}
+
+export interface EscrowAccountHandle {
+  refresh(overrideSeason?: string): Promise<void>;
+  reset(): void;
+  refreshLanguage(): void;
+  destroy(): void;
 }
 
 interface AccountEscrowResponse {
@@ -15,6 +26,9 @@ interface AccountEscrowResponse {
   reputation?: { score: number; completed: number; cancelled: number };
   contracts?: Array<{
     contractId: string;
+    mode?: string;
+    sellerCharacter?: string;
+    buyerCharacter?: string;
     isSeller: boolean;
     status: string;
     priceCurrency: string;
@@ -24,32 +38,50 @@ interface AccountEscrowResponse {
     expiresAtSydney: string;
     frozenByAdmin: boolean;
   }>;
-  owedDeliveries?: Array<{ contractId: string; reasonEn: string; reasonVi: string; zen: number; itemCount: number; jewelCount: number }>;
+  owedDeliveries?: Array<{ deliveryId?: string; contractId: string; reasonEn: string; reasonVi: string; zen: number; itemCount: number; jewelCount: number }>;
   error?: string;
 }
 
-export function mountEscrowContractsSection(container: HTMLElement, options: EscrowAccountMountOptions): () => void {
+export function mountEscrowContractsSection(container: HTMLElement, options: EscrowAccountMountOptions): EscrowAccountHandle {
   const base = options.baseUrl ?? '';
   let destroyed = false;
   let lastData: AccountEscrowResponse | null = null;
   let statusNotice = '';
   let showHelp = false;
   let busy = false;
+  let generation = 0;
 
-  const t = (en: string, vi: string) => (currentLanguage() === 'vi' ? vi : en);
+  const lang = (): 'en' | 'vi' => currentLanguage() === 'vi' ? 'vi' : 'en';
+  const t = (en: string, vi: string) => (lang() === 'vi' ? vi : en);
+  const fmt = (n: number) => n.toLocaleString(lang() === 'vi' ? 'vi-VN' : 'en-AU');
 
-  async function refresh(): Promise<void> {
+  function endpoint(action: 'account' | 'cancel', overrideSeason?: string): string {
+    const season = overrideSeason ?? options.season?.() ?? 's6';
+    const path = `/portal/escrow/${action}`;
+    return season && season !== 's6' ? `${base}${path}?season=${encodeURIComponent(season)}` : `${base}${path}`;
+  }
+
+  async function post<T>(action: 'account' | 'cancel', extra: Readonly<Record<string, unknown>> = {}, overrideSeason?: string): Promise<T> {
+    if (options.request) {
+      return await options.request<T>(endpoint(action, overrideSeason), extra);
+    }
+    const res = await fetch(endpoint(action, overrideSeason), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ loginName: options.loginName, password: options.password, ...extra }),
+    });
+    return await res.json() as T;
+  }
+
+  async function refresh(overrideSeason?: string): Promise<void> {
+    const token = ++generation;
     try {
-      const res = await fetch(`${base}/portal/escrow/account`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ loginName: options.loginName, password: options.password }),
-      });
-      lastData = (await res.json()) as AccountEscrowResponse;
+      lastData = await post<AccountEscrowResponse>('account', {}, overrideSeason);
     } catch {
+      if (token !== generation) return;
       lastData = { v: 1, enabled: false, error: 'network' };
     }
-    if (!destroyed) render();
+    if (!destroyed && token === generation) render();
   }
 
   async function cancelContract(contractId: string): Promise<void> {
@@ -57,12 +89,7 @@ export function mountEscrowContractsSection(container: HTMLElement, options: Esc
     busy = true;
     render();
     try {
-      const res = await fetch(`${base}/portal/escrow/cancel`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ loginName: options.loginName, password: options.password, contractId }),
-      });
-      const data = (await res.json()) as { messageEn?: string; messageVi?: string; error?: string };
+      const data = await post<{ messageEn?: string; messageVi?: string; error?: string }>('cancel', { contractId });
       statusNotice = t(data.messageEn ?? data.error ?? '', data.messageVi ?? data.error ?? '');
     } catch {
       statusNotice = t('Network error while cancelling.', 'Lỗi mạng khi hủy hợp đồng.');
@@ -73,31 +100,43 @@ export function mountEscrowContractsSection(container: HTMLElement, options: Esc
   }
 
   function render(): void {
+    if (destroyed || typeof document === 'undefined') return;
     container.replaceChildren();
     const wrap = document.createElement('section');
-    wrap.className = 'hnmo-escrow-account-section';
-    wrap.style.cssText = 'border:1px solid #3c3a32;border-radius:8px;padding:12px;background:#12151f;color:#e6e8ef;';
+    wrap.className = 'hnmo-escrow-account-section account-subpanel';
 
     const head = document.createElement('div');
-    head.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;';
+    head.className = 'hnmo-escrow-head';
     const title = document.createElement('h3');
-    title.style.cssText = 'margin:0;color:#f1cf7a;font-size:15px;';
-    title.textContent = t('Escrow Contracts', 'Hợp đồng Ký gửi');
+    title.className = 'hnmo-escrow-title';
+    title.textContent = t('Escrow Contracts (Shift+F6)', 'Hợp đồng Ký gửi (Shift+F6)');
+
+    const controls = document.createElement('div');
+    controls.className = 'account-actions';
+    const refreshBtn = document.createElement('button');
+    refreshBtn.type = 'button';
+    refreshBtn.className = 'secondary';
+    refreshBtn.disabled = busy;
+    refreshBtn.textContent = t('Refresh', 'Làm mới');
+    refreshBtn.addEventListener('click', () => { void refresh(); });
 
     const helpBtn = document.createElement('button');
     helpBtn.type = 'button';
+    helpBtn.className = 'secondary';
     helpBtn.textContent = '?';
+    helpBtn.setAttribute('aria-expanded', String(showHelp));
     helpBtn.title = t('Help for account Escrow Contracts', 'Hướng dẫn mục Hợp đồng Ký gửi');
     helpBtn.addEventListener('click', () => {
       showHelp = !showHelp;
       render();
     });
-    head.append(title, helpBtn);
+    controls.append(refreshBtn, helpBtn);
+    head.append(title, controls);
     wrap.append(head);
 
     if (showHelp) {
       const help = document.createElement('p');
-      help.style.cssText = 'font-size:12px;background:#172236;padding:6px 8px;border-radius:4px;';
+      help.className = 'hnmo-escrow-help';
       help.textContent = t(
         'View your active escrow contracts, reputation score, owed deliveries, and cancel open contracts offline.',
         'Xem hợp đồng đang mở, điểm uy tín, quà chờ nhận và hủy hợp đồng ngay cả khi ngoại tuyến.',
@@ -107,14 +146,25 @@ export function mountEscrowContractsSection(container: HTMLElement, options: Esc
 
     if (statusNotice) {
       const n = document.createElement('div');
-      n.style.cssText = 'font-size:12px;margin-bottom:6px;color:#b7f5d0;';
+      n.className = 'hnmo-escrow-notice';
+      n.setAttribute('role', 'status');
       n.textContent = statusNotice;
       wrap.append(n);
     }
 
-    if (!lastData || lastData.enabled === false) {
+    if (!lastData) {
+      const loading = document.createElement('p');
+      loading.textContent = t('Loading escrow contracts…', 'Đang tải hợp đồng ký gửi…');
+      wrap.append(loading);
+      container.append(wrap);
+      return;
+    }
+
+    if (lastData.enabled === false) {
       const p = document.createElement('p');
-      p.textContent = t('Escrow contracts are currently unavailable.', 'Hợp đồng ký gửi hiện chưa bật.');
+      p.textContent = lastData.error === 'network'
+        ? t('Escrow service is currently unavailable.', 'Dịch vụ ký gửi hiện chưa sẵn sàng.')
+        : t('Escrow contracts are currently unavailable.', 'Hợp đồng ký gửi hiện chưa bật.');
       wrap.append(p);
       container.append(wrap);
       return;
@@ -122,32 +172,80 @@ export function mountEscrowContractsSection(container: HTMLElement, options: Esc
 
     if (lastData.reputation) {
       const rep = document.createElement('div');
-      rep.style.cssText = 'font-size:12px;margin-bottom:8px;color:#f1cf7a;';
+      rep.className = 'hnmo-escrow-rep';
       rep.textContent = `${t('Reputation', 'Uy tín')}: ${lastData.reputation.score} (${lastData.reputation.completed} ${t('completed', 'hoàn tất')}, ${lastData.reputation.cancelled} ${t('cancelled', 'đã hủy')})`;
       wrap.append(rep);
     }
 
-    for (const c of lastData.contracts ?? []) {
-      const row = document.createElement('div');
-      row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:5px 8px;border:1px solid #2b3040;border-radius:4px;margin-bottom:4px;font-size:12px;';
-      const info = document.createElement('span');
-      info.textContent = `${c.contractId} [${c.status}] — ${c.priceAmount.toLocaleString()} ${c.priceCurrency} (${c.expiresAtSydney})`;
-      row.append(info);
-      if (c.isSeller && c.status === 'Open' && !c.frozenByAdmin) {
-        const cancelBtn = document.createElement('button');
-        cancelBtn.type = 'button';
-        cancelBtn.disabled = busy;
-        cancelBtn.textContent = t('Cancel', 'Hủy');
-        cancelBtn.addEventListener('click', () => { void cancelContract(c.contractId); });
-        row.append(cancelBtn);
+    const contracts = lastData.contracts ?? [];
+    if (!contracts.length) {
+      const empty = document.createElement('p');
+      empty.textContent = t('No escrow contracts for this account yet.', 'Tài khoản này chưa có hợp đồng ký gửi nào.');
+      wrap.append(empty);
+    } else {
+      for (const c of contracts) {
+        const row = document.createElement('div');
+        row.className = 'hnmo-escrow-row';
+        const info = document.createElement('span');
+        const party = c.isSeller
+          ? (c.buyerCharacter ? `${t('Buyer', 'Người mua')}: ${c.buyerCharacter}` : t('Seller', 'Người bán'))
+          : (c.sellerCharacter ? `${t('Seller', 'Người bán')}: ${c.sellerCharacter}` : t('Buyer', 'Người mua'));
+        const modeTag = c.mode ? ` · ${c.mode}` : '';
+        const frozenTag = c.frozenByAdmin ? ` · [${t('Frozen for check', 'Đang tạm khóa')}]` : '';
+        info.textContent = `${c.contractId} [${c.status}]${modeTag} — ${fmt(c.priceAmount)} ${c.priceCurrency} (${party}) · ${c.expiresAtSydney}${frozenTag}`;
+        row.append(info);
+        if (c.isSeller && c.status === 'Open' && !c.frozenByAdmin) {
+          const cancelBtn = document.createElement('button');
+          cancelBtn.type = 'button';
+          cancelBtn.className = 'secondary';
+          cancelBtn.disabled = busy;
+          cancelBtn.textContent = t('Cancel', 'Hủy');
+          cancelBtn.addEventListener('click', () => { void cancelContract(c.contractId); });
+          row.append(cancelBtn);
+        }
+        wrap.append(row);
       }
-      wrap.append(row);
+    }
+
+    const owed = lastData.owedDeliveries ?? [];
+    if (owed.length > 0) {
+      const owedHead = document.createElement('h4');
+      owedHead.className = 'hnmo-escrow-owed-title';
+      owedHead.textContent = t('Owed Escrow Deliveries (delivered when entering the game)', 'Tài sản ký gửi chờ nhận (vào túi khi đăng nhập game)');
+      wrap.append(owedHead);
+      for (const item of owed) {
+        const owedRow = document.createElement('div');
+        owedRow.className = 'hnmo-escrow-owed';
+        const reason = lang() === 'vi' ? (item.reasonVi || item.reasonEn) : (item.reasonEn || item.reasonVi);
+        const parts: string[] = [];
+        if (item.zen > 0) parts.push(`${fmt(item.zen)} Zen`);
+        if (item.itemCount > 0) parts.push(`${item.itemCount} ${t('item(s)', 'vật phẩm')}`);
+        if (item.jewelCount > 0) parts.push(`${item.jewelCount} ${t('jewel(s)', 'ngọc')}`);
+        owedRow.textContent = `${item.contractId} — ${reason}${parts.length ? ` (${parts.join(', ')})` : ''}`;
+        wrap.append(owedRow);
+      }
     }
 
     container.append(wrap);
   }
 
-  onLanguageChange(() => { if (!destroyed) render(); });
-  void refresh();
-  return () => { destroyed = true; };
+  const unsubscribe = onLanguageChange(() => { if (!destroyed) render(); });
+  if (!options.request) void refresh();
+  else render();
+
+  return {
+    refresh,
+    reset: () => {
+      generation++;
+      lastData = null;
+      statusNotice = '';
+      busy = false;
+      container.replaceChildren();
+    },
+    refreshLanguage: () => { if (!destroyed) render(); },
+    destroy: () => {
+      destroyed = true;
+      unsubscribe();
+    },
+  };
 }
