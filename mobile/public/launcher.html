@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <link rel="icon" type="image/png" href="./images/icon-192.png" />
+  <link rel="apple-touch-icon" href="./images/icon-192.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <title>HenryN Mu Online · Mobile Realm Launcher</title>
+  <style>
+    :root {
+      --bg-0: #080b12;
+      --bg-1: #101622;
+      --bg-2: #161f30;
+      --gold: #d4a84f;
+      --gold-dim: rgba(212, 168, 79, 0.34);
+      --ink: #eef2f8;
+      --muted: #93a1b8;
+      --ok: #5dd891;
+      --err: #ff6b6b;
+      --hnmo-safe-top: env(safe-area-inset-top, 0px);
+      --hnmo-safe-right: env(safe-area-inset-right, 0px);
+      --hnmo-safe-bottom: env(safe-area-inset-bottom, 0px);
+      --hnmo-safe-left: env(safe-area-inset-left, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 18% 12%, rgba(212, 168, 79, 0.14), transparent 44%),
+        radial-gradient(circle at 82% 88%, rgba(56, 108, 180, 0.16), transparent 50%),
+        var(--bg-0);
+      color: var(--ink);
+      font: 14px/1.4 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    .shell {
+      display: grid;
+      grid-template-rows: auto 1fr;
+      width: 100%;
+      height: 100%;
+      padding:
+        max(10px, var(--hnmo-safe-top))
+        max(14px, var(--hnmo-safe-right))
+        max(10px, var(--hnmo-safe-bottom))
+        max(14px, var(--hnmo-safe-left));
+      gap: 10px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 14px;
+      background: rgba(16, 22, 34, 0.9);
+      border: 1px solid var(--gold-dim);
+      border-radius: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--gold);
+    }
+
+    .brand span {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(212, 168, 79, 0.12);
+      border: 1px solid var(--gold-dim);
+      font-size: 11px;
+      color: var(--gold);
+      white-space: nowrap;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(250px, 0.95fr) minmax(300px, 1.25fr);
+      gap: 12px;
+      min-height: 0;
+    }
+
+    .panel {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      padding: 12px 14px;
+      background: rgba(16, 22, 34, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 12px;
+    }
+
+    .panel-title {
+      margin: 0 0 8px;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+
+    .server-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .server-card {
+      text-align: left;
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-2);
+      color: var(--ink);
+      cursor: pointer;
+      transition: border-color 120ms ease, background 120ms ease;
+    }
+
+    .server-card.active {
+      border-color: var(--gold);
+      background: linear-gradient(180deg, rgba(212, 168, 79, 0.16), rgba(22, 31, 48, 0.96));
+    }
+
+    .server-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .server-card-name {
+      font-weight: 700;
+      font-size: 14px;
+    }
+
+    .server-card-remove {
+      padding: 0 6px;
+      font-size: 16px;
+      color: var(--muted);
+    }
+
+    .server-card-url {
+      margin-top: 2px;
+      font-size: 12px;
+      color: var(--gold);
+      word-break: break-all;
+    }
+
+    .server-card-note {
+      margin-top: 2px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .connect-pane {
+      justify-content: space-between;
+      gap: 10px;
+      overflow-y: auto;
+    }
+
+    .fields {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 8px;
+    }
+
+    label.field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    label.field input {
+      width: 100%;
+      padding: 9px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: #0a0f18;
+      color: var(--ink);
+      font-size: 13px;
+      outline: none;
+    }
+
+    label.field input:focus {
+      border-color: var(--gold);
+    }
+
+    .status-box {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(10, 15, 24, 0.8);
+    }
+
+    .status-box[data-state="ok"] {
+      border-color: rgba(93, 216, 145, 0.45);
+    }
+
+    .status-box[data-state="error"] {
+      border-color: rgba(255, 107, 107, 0.5);
+    }
+
+    .status-title {
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    .status-box[data-state="ok"] .status-title { color: var(--ok); }
+    .status-box[data-state="error"] .status-title { color: var(--err); }
+
+    .status-meta {
+      margin-top: 3px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .lan-warning {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(243, 198, 105, 0.45);
+      background: rgba(243, 198, 105, 0.12);
+      color: #f3c669;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .realm-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .realm-pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid rgba(212, 168, 79, 0.36);
+      background: rgba(212, 168, 79, 0.12);
+      color: var(--gold);
+      cursor: pointer;
+    }
+
+    .realm-pill[aria-pressed="true"] {
+      border-color: var(--gold);
+      box-shadow: 0 0 0 1px var(--gold);
+    }
+
+    .realm-pill.classic {
+      border-color: rgba(240, 184, 120, 0.45);
+      background: rgba(59, 40, 28, 0.8);
+      color: #f0b878;
+    }
+
+    .realm-pill.s9 {
+      border-color: rgba(143, 211, 240, 0.4);
+      background: rgba(31, 51, 64, 0.75);
+      color: #8fd3f0;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    button.btn {
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 9px;
+      padding: 10px 14px;
+      background: var(--bg-2);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      min-height: 40px;
+    }
+
+    button.btn.primary {
+      flex: 1 1 150px;
+      background: linear-gradient(180deg, #e0b760, #b3842d);
+      border-color: #f0ce81;
+      color: #151006;
+    }
+
+    .hint {
+      margin: 0;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    dialog.confirm-dialog {
+      max-width: min(440px, 92vw);
+      padding: 18px 20px;
+      border-radius: 14px;
+      border: 1px solid var(--gold-dim);
+      background: var(--bg-1);
+      color: var(--ink);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+    }
+
+    dialog.confirm-dialog::backdrop {
+      background: rgba(4, 7, 13, 0.75);
+      backdrop-filter: blur(4px);
+    }
+
+    .confirm-title {
+      margin: 0 0 8px;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--gold);
+    }
+
+    .confirm-origin {
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #0a0f18;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: var(--ink);
+      word-break: break-all;
+      margin-bottom: 8px;
+    }
+
+    .confirm-meta {
+      margin: 0 0 14px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .confirm-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    @media (max-width: 720px) and (orientation: portrait) {
+      .grid {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr auto;
+      }
+      .fields {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <h1>HENRYN MU ONLINE</h1>
+        <span>Mobile Shell · Host-Your-Own &amp; Official Realms</span>
+      </div>
+      <span class="badge">v1.0.8+</span>
+    </header>
+
+    <section class="grid">
+      <section class="panel" aria-label="Saved servers">
+        <h2 class="panel-title">Saved &amp; Community Hosts</h2>
+        <div id="serverList" class="server-list"></div>
+      </section>
+
+      <section class="panel connect-pane" aria-label="Connect to server">
+        <div>
+          <h2 class="panel-title">Connect by URL, Tailscale, or Invite Link</h2>
+          <div class="fields">
+            <label class="field">
+              <span>Server URL or hnmo://join?... link</span>
+              <input id="serverUrlInput" type="url" inputmode="url" autocomplete="off" spellcheck="false"
+                     placeholder="https://play.hnmo.au or https://your-host.ts.net" />
+            </label>
+            <label class="field">
+              <span>Display Label (optional)</span>
+              <input id="serverNameInput" type="text" autocomplete="off" placeholder="My Guild Server" />
+            </label>
+          </div>
+        </div>
+
+        <div id="lanHttpWarning" class="lan-warning" role="status" hidden>
+          LAN connection, not encrypted · Kết nối LAN, không mã hóa
+        </div>
+
+        <div id="probeStatus" class="status-box" data-state="idle">
+          <div id="probeTitle" class="status-title">Select or enter an HNMO host</div>
+          <div id="probeMeta" class="status-meta">Tap Test Host to verify server status, or Play Now to launch.</div>
+          <div id="probeRealms" class="realm-pills" hidden></div>
+        </div>
+
+        <div class="actions">
+          <button id="connectServerBtn" class="btn primary" type="button">Play Now</button>
+          <button id="probeServerBtn" class="btn" type="button">Test Host</button>
+          <button id="openAccountBtn" class="btn" type="button">Account</button>
+          <button id="scanQrBtn" class="btn" type="button">QR / Paste Invite</button>
+        </div>
+
+        <p class="hint">
+          Public hosts require HTTPS (including Tailscale <code>*.ts.net</code>). Unencrypted <code>http://</code> is allowed only for local/LAN hosts (<code>10/8</code>, <code>172.16–31/12</code>, <code>192.168/16</code>, <code>100.64–127/10</code>, <code>.local</code>).
+        </p>
+      </section>
+    </section>
+  </main>
+
+  <dialog id="deepLinkConfirmDialog" class="confirm-dialog" aria-labelledby="confirmHostTitle" aria-modal="true" hidden>
+    <h2 id="confirmHostTitle" class="confirm-title">Connect to unrecognized server?</h2>
+    <div id="confirmHostOrigin" class="confirm-origin"></div>
+    <p id="confirmHostMeta" class="confirm-meta">Only trust servers hosted by administrators you know.</p>
+    <div class="confirm-actions">
+      <button id="confirmHostCancel" class="btn" type="button">Cancel</button>
+      <button id="confirmHostAccept" class="btn primary" type="button">Trust &amp; Connect</button>
+    </div>
+  </dialog>
+
+  <script type="module" src="./js/mobileLauncher.js"></script>
+</body>
+</html>

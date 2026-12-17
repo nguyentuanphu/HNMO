@@ -1,0 +1,14 @@
+node_modules/
+# Built from src/ by "npm run build:launcher" (tsc)
+public/js/
+# Generated at build/CI time from resources/*.svg by "npm run generate:assets"
+public/images/*.png
+resources/*.png
+android/.gradle/
+android/gradle/
+android/build/
+android/app/build/
+android/policy-test/.gradle/
+android/policy-test/build/
+ios/App/Pods/
+ios/App/build/

@@ -13,6 +13,8 @@ import { AccountGiftBox } from './accountGiftBox.js';
 import { appendStoredItemHistory } from './accountStoredItemHistory.js';
 import { AccountMobileNavigation } from './accountMobileNavigation.js';
 import { AccountTrackerPrivacy } from './accountTrackerPrivacy.js';
+import { mountEscrowContractsSection, type EscrowAccountHandle } from './escrowAccount.js';
+import { AccountTransactionHistory } from './accountHistory.js';
 
 interface Credentials { loginName: string; password: string }
 interface StoredItem {
@@ -61,6 +63,13 @@ const vip = new AccountVip({ language: () => language, accountKey: () => snapsho
 const giftBox = new AccountGiftBox({ language: () => language, request, changed: () => { void refresh(snapshot?.page ?? 0); }, error: () => showMessage('serverError') });
 const trackerPrivacy = new AccountTrackerPrivacy(request, () => language);
 const mobileNavigation = new AccountMobileNavigation(() => language, id => { void openSection(id); });
+let escrow: EscrowAccountHandle | null = null;
+const txHistory = new AccountTransactionHistory({
+  language: () => language,
+  loginName: () => snapshot?.loginName ?? '',
+  request,
+  accountHistory: () => (Array.isArray(snapshot?.history) ? snapshot.history : []),
+});
 
 function element<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -181,7 +190,8 @@ function renderOverview(): void {
   const quick = node('div'); quick.className = 'account-actions';
   // The existing ticket feature owns #play and #playNowButton; this link leads to it.
   const play = link('play', 'playHint', '/account.html?play=1'); play.dataset.enterGame = ''; play.id = 'accountPlaySlot';
-  quick.append(play, link('topup', 'topupHint', '/topup.html'), link('itemHistory', 'itemHistoryHint', '/tracker.html'));
+  const topupQuick = link('topup', 'topupHint', '/topup.html'); topupQuick.dataset.hnmoTopupEntry = '1';
+  quick.append(play, topupQuick, link('itemHistory', 'itemHistoryHint', '/tracker.html'));
   const characters = node('h3', t('characters'));
   characters.id = 'accountCharactersHeading';
   characters.tabIndex = -1;
@@ -289,7 +299,8 @@ function showStoredItem(dialog: HTMLDialogElement, location: AccountTextKey, nam
 function renderCoins(): void {
   if (!snapshot) return;
   const root = element('account-coins');
-  root.replaceChildren(node('h2', t('coins')), balances(), link('topup', 'topupHint', '/topup.html'), node('h3', t('history')), node('p', t('historyNote')));
+  const topupLink = link('topup', 'topupHint', '/topup.html'); topupLink.dataset.hnmoTopupEntry = '1';
+  root.replaceChildren(node('h2', t('coins')), balances(), topupLink, node('h3', t('history')), node('p', t('historyNote')));
   root.append(snapshot.history.length ? table([t('date'), t('coins'), t('amount'), t('reason'), t('status')], snapshot.history.map(g =>
     [sydney(g.createdAt), g.coinType, String(g.amount), historyReason(g), t(g.pending ? 'pending' : 'applied')])) : node('p', t('noHistory')));
   const actions = node('div'); actions.className = 'account-actions';
@@ -352,6 +363,8 @@ function translate(): void {
   trackerPrivacy.refreshLanguage(snapshot !== null);
   vip.refreshLanguage(snapshot !== null);
   giftBox.refreshLanguage(snapshot !== null && active === 'rewards');
+  escrow?.refreshLanguage();
+  txHistory.refreshLanguage();
   missions.updateCharacters(snapshot?.characters.map(c => c.name) ?? []);
   document.title = `${gameName()} — ${t('account')}`;
   renderOverview(); renderCoins(); renderCommunity(); renderStoredItems(); renderNavigation();
@@ -399,6 +412,8 @@ async function openSection(id: string): Promise<void> {
     }
     if (id === 'vip') await vip.open();
     if (id === 'rewards') await giftBox.open();
+    if (id === 'escrow') await escrow?.refresh();
+    if (id === 'history') await txHistory.open();
   }
   const section = accountSections().find(s => s.id === id);
   if (credentials && snapshot && section?.open) {
@@ -464,6 +479,15 @@ function mount(): void {
   security.append(email.root, trackerPrivacy.root);
   panel('community', 'community');
   panel('items', 'storedItems');
+  const escrowSection = panel('escrow', 'escrow', 'escrowNote');
+  const escrowHost = node('div');
+  escrowSection.append(escrowHost);
+  escrow = mountEscrowContractsSection(escrowHost, {
+    loginName: '',
+    password: 'session',
+    request,
+  });
+  panel('history', 'txHistory', 'txHistoryNote').append(txHistory.root);
   onAccountSectionsChanged(() => { renderNavigation(); });
   element('accountHelpButton').addEventListener('click', () => {
     const help = element('accountHelp'); help.hidden = !help.hidden;
@@ -516,6 +540,8 @@ function logOut(): void {
   element('accountDashboard').hidden = true; element('accountPanels').hidden = true; element('accountLoginPanel').hidden = true;
   vip.reset();
   giftBox.reset();
+  escrow?.reset();
+  txHistory.reset();
   credentials = null; snapshot = null; renderStoredItems(); trackerPrivacy.reset(); generation++; element<HTMLFormElement>('accountSignIn').reset();
   // Reload clears credentials retained by the existing gift/reset/safety modules as well.
 }
@@ -529,15 +555,15 @@ function passwordChanged(): void {
 
 mount();
 window.addEventListener('hnmo-account-ready', () => { void restoreSession().catch(() => showMessage('serverError')); });
-window.addEventListener('hnmo-session-expired', () => { credentials = null; snapshot = null; renderStoredItems(); trackerPrivacy.reset(); generation++; element('accountDashboard').hidden = true; element('accountPanels').hidden = true; element('accountLoginPanel').hidden = false; showMessage('loginError'); });
+window.addEventListener('hnmo-session-expired', () => { escrow?.reset(); txHistory.reset(); credentials = null; snapshot = null; renderStoredItems(); trackerPrivacy.reset(); generation++; element('accountDashboard').hidden = true; element('accountPanels').hidden = true; element('accountLoginPanel').hidden = false; showMessage('loginError'); });
 window.addEventListener('hnmo-website-session-changed', () => {
-  authEpoch++; generation++; snapshot = null; credentials = null; renderStoredItems(); trackerPrivacy.reset();
+  authEpoch++; generation++; snapshot = null; credentials = null; escrow?.reset(); txHistory.reset(); renderStoredItems(); trackerPrivacy.reset();
   element('accountDashboard').hidden = true; element('accountPanels').hidden = true;
   location.reload();
 });
 window.addEventListener('pageshow', event => {
   if (!event.persisted) return;
-  authEpoch++; generation++; snapshot = null; credentials = null; renderStoredItems(); trackerPrivacy.reset(); loadedLegacy.clear();
+  authEpoch++; generation++; snapshot = null; credentials = null; escrow?.reset(); txHistory.reset(); renderStoredItems(); trackerPrivacy.reset(); loadedLegacy.clear();
   element('accountDashboard').hidden = true; element('accountPanels').hidden = true; element('accountLoginPanel').hidden = false;
   void restoreSession().catch(() => showMessage('serverError'));
 });

@@ -1,7 +1,7 @@
 // Playing on a touch screen (HNMO extra): the button bar shows, its buttons open what the keys open,
 // a tap walks, two fingers pinch to zoom and turn the camera.
 import { test, expect } from '@playwright/test';
-import { enterWorld, expectNoPageErrors } from './helpers.js';
+import { enterWorld, expectNoPageErrors, walkableTapPoint } from './helpers.js';
 
 interface TouchGame { view: { yaw: number; distance: number }; online: { hero: { isWalking: boolean; cell: { x: number; y: number } } } }
 type Win = Window & { __game: TouchGame };
@@ -90,10 +90,12 @@ test('touch: the button bar, a tap walks, two fingers zoom and turn', async ({ p
   expect(await game(page, (g) => ({ ...g.online.hero.cell })), 'a tap on the open inventory window must not walk').toEqual(heroBeforeWindowTap);
   await page.tap('#touchBar button[data-key="i"]');
   await expect(page.locator('.rml-my_inventory')).toHaveCount(0, { timeout: 30_000 });
-  // A tap on the ground a little away walks there.
+  // A tap on the ground a little away walks there. Use walkableTapPoint (reachable, open 3x3 ground, verified against pick)
+  // while keeping tapPoints' blocked-cell negative control and the /move lorencia fallback when stuck in a fenced corner.
   let before = await game(page, (g) => ({ ...g.online.hero.cell }));
   let points = await tapPoints(page);
-  if (!points.walkable) {
+  let ground = await walkableTapPoint(page).catch(() => null);
+  if (!ground) {
     // The shared server keeps test6 where an earlier test left it, e.g. in a fenced corner by a wall with no open
     // ground in reach: warp it to the town's open spawn area and look again.
     console.log('TOUCH_REPOSITIONED', JSON.stringify(before));
@@ -102,9 +104,11 @@ test('touch: the button bar, a tap walks, two fingers zoom and turn', async ({ p
     await page.waitForTimeout(3_000);
     before = await game(page, (g) => ({ ...g.online.hero.cell }));
     points = await tapPoints(page);
+    ground = await walkableTapPoint(page).catch(() => null);
   }
-  expect(points.walkable, 'a walkable ground point a few cells from the hero with the canvas under it').not.toBeNull();
-  console.log('TOUCH_TAP_POINTS', JSON.stringify({ hero: before, ...points }));
+  const walkable = ground ?? points.walkable;
+  expect(walkable, 'a walkable ground point a few cells from the hero with the canvas under it').not.toBeNull();
+  console.log('TOUCH_TAP_POINTS', JSON.stringify({ hero: before, walkable, blocked: points.blocked }));
   // Negative control 1: a tap on a cell nobody can stand on does not walk the hero.
   if (points.blocked) {
     await page.touchscreen.tap(points.blocked.x, points.blocked.y);
@@ -112,8 +116,8 @@ test('touch: the button bar, a tap walks, two fingers zoom and turn', async ({ p
     const still = await game(page, (g) => ({ ...g.online.hero.cell }));
     expect(still, `a tap on the blocked cell ${JSON.stringify(points.blocked.cell)} must not walk`).toEqual(before);
   }
-  await page.touchscreen.tap(points.walkable!.x, points.walkable!.y);
-  await expect.poll(async () => { const now = await game(page, (g) => ({ ...g.online.hero.cell })); return now.x !== before.x || now.y !== before.y; }, { timeout: 30_000, message: `a tap on the walkable cell ${JSON.stringify(points.walkable!.cell)} walks` }).toBe(true);
+  await page.touchscreen.tap(walkable!.x, walkable!.y);
+  await expect.poll(async () => { const now = await game(page, (g) => ({ ...g.online.hero.cell })); return now.x !== before.x || now.y !== before.y; }, { timeout: 30_000, message: `a tap on the walkable cell ${JSON.stringify(walkable!.cell)} walks` }).toBe(true);
   // Two fingers moving apart zoom in; sliding sideways turns.
   const cdp = await page.context().newCDPSession(page);
   const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: { x: number; y: number }[]) =>

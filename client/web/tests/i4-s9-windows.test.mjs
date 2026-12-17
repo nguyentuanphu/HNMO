@@ -9,13 +9,17 @@ const { decodeOzpOrPngBytes } = await import(pathToFileURL(path.resolve(__dirnam
 const { naviMapPictureUrl } = await import(pathToFileURL(path.resolve(__dirname, '../public/js/game/miniMapData.js')).href);
 const {
   buildRummyMatchCommand,
+  evaluateRummyMeld,
+  EventInventoryRummyWindow,
   filterPersonalStores,
   formatGremoryExpiry,
   gremoryIdBytes,
   gremoryItemsFromServer,
   matchingCommand,
   isGremoryListJson,
+  rummyCommand,
 } = await import(pathToFileURL(path.resolve(__dirname, '../public/js/ui/s9ExtraWindows.js')).href);
+const { write } = await import(pathToFileURL(path.resolve(__dirname, '../public/js/net/packets.js')).href);
 
 test('decodeOzpOrPngBytes strips 4-byte duplicate PNG header from .OZP and preserves standard PNG', () => {
   const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
@@ -123,4 +127,130 @@ test('the skill cooldown snapshot on F5 62 is not read as the Gremory list', () 
   assert.equal(isGremoryListJson(null), false);
   assert.equal(isGremoryListJson({ ok: true, max: 50, rewards: [] }), true);
   assert.equal(isGremoryListJson({ ok: false, error: 'x' }), true);
+});
+
+test('evaluateRummyMeld matches MuRummyEngine.EvaluateMeldScore rules and rummyCommand encodes F5 6C JSON', () => {
+  assert.equal(evaluateRummyMeld([{ color: 1, number: 5 }, { color: 2, number: 5 }, { color: 3, number: 5 }]), 60);
+  assert.equal(evaluateRummyMeld([{ color: 1, number: 5 }, { color: 1, number: 5 }, { color: 3, number: 5 }]), 0);
+  assert.equal(evaluateRummyMeld([{ color: 2, number: 4 }, { color: 2, number: 2 }, { color: 2, number: 3 }]), 50);
+  assert.equal(evaluateRummyMeld([{ color: 1, number: 2 }, { color: 2, number: 3 }, { color: 3, number: 4 }]), 20);
+  assert.equal(evaluateRummyMeld([{ color: 1, number: 2 }, { color: 2, number: 4 }]), 0);
+
+  assert.deepEqual(JSON.parse(rummyCommand('status')), { action: 'status' });
+  assert.deepEqual(JSON.parse(rummyCommand('match', { slots: [1, 3, 5], rev: 4 })), { action: 'match', slots: [1, 3, 5], rev: 4 });
+  assert.deepEqual(JSON.parse(rummyCommand('match', { slots: [1, 1, 2], rev: 4 })), { action: 'match' });
+});
+
+test('EventInventoryRummyWindow wires F5 6C commands and F5 6D state updates end to end', () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const makeNode = (tag) => {
+    const children = [];
+    const node = {
+      tagName: tag.toUpperCase(),
+      id: '',
+      className: '',
+      hidden: false,
+      disabled: false,
+      type: '',
+      textContent: '',
+      dataset: {},
+      style: {},
+      _innerHTML: '',
+      set innerHTML(v) { this._innerHTML = String(v); children.length = 0; if (node !== fakeSlots) fakeSlotsList.length = 0; },
+      get innerHTML() { return this._innerHTML; },
+      append(...els) { children.push(...els); },
+      appendChild(el) { children.push(el); return el; },
+      setAttribute() {},
+      addEventListener() {},
+      removeEventListener() {},
+      querySelector(sel) {
+        if (sel === '#rummy-slots') return fakeSlots;
+        if (sel.startsWith('#')) return buttons[sel] ?? fakeText;
+        return null;
+      },
+      querySelectorAll() { return []; },
+    };
+    return node;
+  };
+  const fakeText = makeNode('div');
+  const fakeSlots = makeNode('div');
+  const buttons = {
+    '#rummy-status': makeNode('button'),
+    '#rummy-combine': makeNode('button'),
+    '#rummy-start': makeNode('button'),
+    '#rummy-finish': makeNode('button'),
+    '#rummy-match': makeNode('button'),
+    '#rummy-status-text': makeNode('div'),
+    '#rummy-reward-banner': makeNode('div'),
+    '#rummy-meld-preview': makeNode('div'),
+  };
+  const fakeSlotsList = [];
+  fakeSlots.append = (...els) => fakeSlotsList.push(...els);
+
+  globalThis.window = { addEventListener() {}, removeEventListener() {}, dispatchEvent() { return true; } };
+  globalThis.document = {
+    body: makeNode('body'),
+    head: makeNode('head'),
+    getElementById: () => null,
+    querySelectorAll: () => [],
+    createElement: (tag) => makeNode(tag),
+  };
+
+  try {
+    const sent = [];
+    const messages = [];
+    const win = new EventInventoryRummyWindow({
+      send: (name, fields) => sent.push({ name, fields }),
+      message: (text) => messages.push(text),
+    });
+
+    win.open();
+    assert.equal(sent.at(-1).name, 'HnmoMuRummyCommand');
+    assert.deepEqual(JSON.parse(sent.at(-1).fields.Json), { action: 'status' });
+
+    const stateBytes = write('ServerToClient', 'HnmoMuRummyState', {
+      Json: JSON.stringify({
+        action: 'start',
+        ok: true,
+        enabled: true,
+        error: null,
+        message: 'Mu Rummy started!',
+        pieces: 5,
+        requiredPieces: 24,
+        decks: 0,
+        active: true,
+        rev: 3,
+        score: 0,
+        deckLeft: 19,
+        rewardScoreFirst: 250,
+        rewardScoreSecond: 400,
+        hand: [
+          { color: 1, number: 2 },
+          { color: 1, number: 3 },
+          { color: 1, number: 4 },
+          { color: 2, number: 7 },
+          { color: 3, number: 1 },
+        ],
+        reward: null,
+      }),
+    });
+
+    assert.equal(win.handle(new Uint8Array([0xc1, 4, 0xf3, 0x00])), false);
+    assert.equal(win.handle(stateBytes), true);
+    assert.equal(messages.at(-1), 'Mu Rummy started!');
+    assert.equal(fakeSlotsList.length, 5);
+    assert.match(fakeSlotsList[0].textContent, /#1 .*2/);
+
+    // Select slots 1, 2, 3 and send match command with rev 3.
+    fakeSlotsList[0].onclick();
+    fakeSlotsList[1].onclick();
+    fakeSlotsList[2].onclick();
+    buttons['#rummy-match'].onclick();
+    assert.equal(sent.at(-1).name, 'HnmoMuRummyCommand');
+    assert.deepEqual(JSON.parse(sent.at(-1).fields.Json), { action: 'match', slots: [1, 2, 3], rev: 3 });
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+  }
 });

@@ -114,3 +114,62 @@ body:has(#accountDashboard.authenticated) main { max-width: 1100px; }
     display: none;
   }
 }
+
+.account-history-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.account-subpanel, .hnmo-escrow-account-section {
+  border: 1px solid var(--line);
+  border-radius: var(--theme-radius, 8px);
+  padding: 12px;
+  background: var(--panel);
+  color: var(--text);
+}
+.hnmo-escrow-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.hnmo-escrow-title {
+  margin: 0;
+  color: var(--gold);
+  font-size: 1rem;
+}
+.hnmo-escrow-help, .account-history-status, .hnmo-escrow-notice {
+  font-size: .875rem;
+  padding: 8px 10px;
+  border-radius: var(--theme-radius, 6px);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  margin: 8px 0;
+}
+.hnmo-escrow-rep {
+  font-size: .875rem;
+  font-weight: 600;
+  color: var(--gold);
+  margin-bottom: 8px;
+}
+.hnmo-escrow-row, .account-history-row, .hnmo-escrow-owed {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--theme-radius, 6px);
+  margin-bottom: 6px;
+  font-size: .875rem;
+}
+.hnmo-escrow-owed-title {
+  margin: 12px 0 6px;
+  color: var(--gold);
+}

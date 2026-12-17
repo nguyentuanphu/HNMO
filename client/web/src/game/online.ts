@@ -141,6 +141,8 @@ export class OnlineWorld {
   continuedUpdate = -Infinity;
   /** How many updates (frames) have run. */
   updates = 0;
+  /** How many warps (MapChanged) the server has sent: the movement recorder tells a warp from a correction by it. */
+  teleports = 0;
   /** The player the hero follows (the command window's Follow, g_iFollowCharacter); a walk of the player's own ends it. */
   followId: number | null = null;
   /** The NPC to talk to once the hero gets there. */
@@ -351,6 +353,7 @@ export class OnlineWorld {
   // A warp: to another map (the client loads it), or a teleport on the same map.
   // Mirrors ReceiveTeleport (WSclient.cpp), which ends with ClientReadyAfterMapChange.
   async mapChanged(packet: MapChangedPacket): Promise<void> {
+    this.teleports++;
     this.goal = null;
     this.followId = null;
     this.clearCharacters();

@@ -1,0 +1,380 @@
+import { getHostTimeZone } from './hostTimeZone.js';
+
+export type HistoryCategory = 'market' | 'jewels';
+
+export interface MarketListingView {
+  id: string;
+  sellerName?: string;
+  isMine?: boolean;
+  currency?: string;
+  price?: number;
+  listedAt?: number | string;
+  expiresAt?: number | string;
+  item?: { nameEn?: string; nameVi?: string; level?: number };
+}
+
+export interface MarketDeliveryView {
+  id?: string;
+  reason?: string;
+  nameEn?: string;
+  nameVi?: string;
+  level?: number;
+}
+
+export interface MarketAccountPayload {
+  v?: number;
+  enabled?: boolean;
+  error?: string;
+  state?: {
+    enabled?: boolean;
+    listings?: readonly MarketListingView[];
+    deliveries?: readonly MarketDeliveryView[];
+    pendingZen?: number;
+  };
+}
+
+export interface JewelBankAccountPayload {
+  v?: number;
+  enabled?: boolean;
+  error?: string;
+  state?: {
+    enabled?: boolean;
+    allowWebsite?: boolean;
+    jewels?: readonly { key: string; nameEn?: string; nameVi?: string; balance?: number; boundBalance?: number; enabled?: boolean }[];
+    pending?: readonly { id: string; key: string; quantity: number }[];
+  };
+}
+
+export interface AccountLedgerEntry {
+  id: string;
+  coinType: string;
+  amount: number;
+  createdAt: string;
+  pending: boolean;
+  balanceChange?: { action: string; otherCharacter: string | null } | null;
+}
+
+export interface TransactionHistoryOptions {
+  language: () => 'en' | 'vi';
+  loginName: () => string;
+  request: <T>(path: string, body?: Readonly<Record<string, unknown>>) => Promise<T>;
+  /** Returns the authenticated overview snapshot's Coin ledger entries (`/api/website/account/overview`). */
+  accountHistory: () => readonly AccountLedgerEntry[];
+}
+
+function asList<T>(value: readonly T[] | null | undefined): readonly T[] {
+  return Array.isArray(value) ? value : [];
+}
+
+/**
+ * Server-backed Item Market and Jewel Bank activity widget using `/portal/market/account`,
+ * `/portal/jewel-bank/account`, and overview Coin ledger entries.
+ */
+export class AccountTransactionHistory {
+  readonly root = document.createElement('div');
+  private category: HistoryCategory = 'market';
+  private busy = false;
+  private statusText = '';
+  private generation = 0;
+
+  private market: MarketAccountPayload | null = null;
+  private marketError = false;
+  private jewels: JewelBankAccountPayload | null = null;
+  private jewelsError = false;
+
+  constructor(private readonly options: TransactionHistoryOptions) {
+    this.root.id = 'accountTransactionHistory';
+  }
+
+  private get vi(): boolean {
+    return this.options.language() === 'vi';
+  }
+
+  private t(en: string, vi: string): string {
+    return this.vi ? vi : en;
+  }
+
+  private dateHeader(): string {
+    const tz = getHostTimeZone();
+    return this.t(`Date (${tz})`, `Thời gian (${tz})`);
+  }
+
+  private fmtNumber(n: number | undefined): string {
+    return Number(n ?? 0).toLocaleString(this.vi ? 'vi-VN' : 'en-AU');
+  }
+
+  private fmtTime(value: string | number | undefined): string {
+    if (value === undefined || value === null || value === '') return '—';
+    const d = typeof value === 'number' ? new Date(value) : new Date(value);
+    if (!Number.isFinite(d.getTime())) return String(value);
+    return new Intl.DateTimeFormat(this.vi ? 'vi-VN' : 'en-AU', {
+      timeZone: getHostTimeZone(),
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      hourCycle: 'h23',
+    }).format(d);
+  }
+
+  async open(category?: HistoryCategory): Promise<void> {
+    if (category) this.category = category;
+    await this.loadActive();
+  }
+
+  reset(): void {
+    this.generation++;
+    this.busy = false;
+    this.statusText = '';
+    this.market = null;
+    this.marketError = false;
+    this.jewels = null;
+    this.jewelsError = false;
+    this.root.replaceChildren();
+  }
+
+  refreshLanguage(): void {
+    if (this.options.loginName()) this.render();
+  }
+
+  private async loadActive(): Promise<void> {
+    const token = ++this.generation;
+    this.busy = true;
+    this.statusText = '';
+    this.render();
+    try {
+      if (this.category === 'market') {
+        try {
+          this.market = await this.options.request<MarketAccountPayload>('/portal/market/account', {});
+          this.marketError = false;
+        } catch {
+          this.marketError = true;
+        }
+      } else {
+        try {
+          this.jewels = await this.options.request<JewelBankAccountPayload>('/portal/jewel-bank/account', {});
+          this.jewelsError = false;
+        } catch {
+          this.jewelsError = true;
+        }
+      }
+    } finally {
+      if (token === this.generation) {
+        this.busy = false;
+        this.render();
+      }
+    }
+  }
+
+  private async cancelListing(listingId: string): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    this.render();
+    try {
+      await this.options.request('/portal/market/cancel', { listingId });
+      this.statusText = this.t('Market listing cancelled; item queued to in-game delivery.', 'Đã hủy treo đồ; vật phẩm chờ nhận khi vào game.');
+    } catch {
+      this.statusText = this.t('Could not cancel listing right now.', 'Hiện chưa thể hủy tin rao này.');
+    } finally {
+      this.busy = false;
+    }
+    await this.loadActive();
+  }
+
+  private node<K extends keyof HTMLElementTagNameMap>(tag: K, text = '', className = ''): HTMLElementTagNameMap[K] {
+    const el = document.createElement(tag);
+    if (text) el.textContent = text;
+    if (className) el.className = className;
+    return el;
+  }
+
+  private renderTable(headers: readonly string[], rows: readonly (readonly string[])[]): HTMLElement {
+    const wrap = this.node('div', '', 'account-scroll');
+    const table = this.node('table');
+    const thead = this.node('thead');
+    const headRow = this.node('tr');
+    for (const h of headers) {
+      const th = this.node('th', h);
+      th.scope = 'col';
+      headRow.append(th);
+    }
+    thead.append(headRow);
+    const tbody = this.node('tbody');
+    for (const row of rows) {
+      const tr = this.node('tr');
+      for (const cell of row) tr.append(this.node('td', cell));
+      tbody.append(tr);
+    }
+    table.append(thead, tbody);
+    wrap.append(table);
+    return wrap;
+  }
+
+  private render(): void {
+    this.root.replaceChildren();
+    const tabs = this.node('div', '', 'account-history-tabs');
+    tabs.id = 'accountHistoryTabs';
+    tabs.setAttribute('role', 'tablist');
+    tabs.setAttribute('aria-label', this.t('Transaction history categories', 'Danh mục lịch sử giao dịch'));
+
+    const defs: readonly { id: HistoryCategory; en: string; vi: string }[] = [
+      { id: 'market', en: 'Item Market (Listings & Coins)', vi: 'Chợ Vật Phẩm (Đang treo & Coin)' },
+      { id: 'jewels', en: 'Jewel Bank', vi: 'Ngân Hàng Ngọc' },
+    ];
+
+    for (const def of defs) {
+      const btn = this.node('button', this.t(def.en, def.vi));
+      btn.type = 'button';
+      btn.dataset.historyTab = def.id;
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', String(this.category === def.id));
+      btn.setAttribute('aria-pressed', String(this.category === def.id));
+      btn.addEventListener('click', () => {
+        if (this.category !== def.id) {
+          this.category = def.id;
+          void this.loadActive();
+        }
+      });
+      tabs.append(btn);
+    }
+
+    const refreshBtn = this.node('button', this.t('Refresh', 'Làm mới'), 'secondary');
+    refreshBtn.type = 'button';
+    refreshBtn.disabled = this.busy;
+    refreshBtn.addEventListener('click', () => { void this.loadActive(); });
+    tabs.append(refreshBtn);
+
+    this.root.append(tabs);
+
+    if (this.statusText) {
+      const notice = this.node('p', this.statusText, 'account-history-status');
+      notice.setAttribute('role', 'status');
+      this.root.append(notice);
+    }
+
+    const panel = this.node('div', '', 'account-subpanel');
+    panel.dataset.historyPanel = this.category;
+
+    if (this.busy) {
+      panel.append(this.node('p', this.t('Loading history…', 'Đang tải lịch sử…')));
+      this.root.append(panel);
+      return;
+    }
+
+    if (this.category === 'market') this.renderMarket(panel);
+    else this.renderJewels(panel);
+
+    this.root.append(panel);
+  }
+
+  private renderMarket(panel: HTMLElement): void {
+    const ledger = asList(this.options.accountHistory());
+    const state = this.market?.state;
+    if (this.marketError) {
+      panel.append(this.node('p', this.t('Item Market state is currently unavailable.', 'Trạng thái chợ hiện chưa thể truy cập.')));
+    } else if (state?.enabled === false || this.market?.enabled === false) {
+      panel.append(this.node('p', this.t('Item Market website view is turned off on this realm.', 'Mục Chợ vật phẩm trên web đang tắt ở máy chủ này.')));
+    }
+
+    const pendingZen = state?.pendingZen ?? 0;
+    const deliveries = asList(state?.deliveries);
+    if (pendingZen > 0 || deliveries.length > 0) {
+      const summary = this.node('p', `${this.t('Pending Zen', 'Zen chờ nhận')}: ${this.fmtNumber(pendingZen)} · ${this.t('Pending deliveries', 'Vật phẩm chờ nhận')}: ${deliveries.length}`);
+      panel.append(summary);
+    }
+
+    const mine = asList(state?.listings).filter((l) => l.isMine);
+    panel.append(this.node('h3', this.t('My active market listings', 'Đồ tôi đang treo bán')));
+    if (!mine.length) {
+      panel.append(this.node('p', this.t('No active listings.', 'Hiện không có món nào đang treo bán.')));
+    } else {
+      for (const l of mine) {
+        const row = this.node('div', '', 'account-history-row');
+        const name = (this.vi ? l.item?.nameVi || l.item?.nameEn : l.item?.nameEn) || l.id;
+        const lvl = (l.item?.level ?? 0) > 0 ? ` +${l.item?.level}` : '';
+        row.append(this.node('span', `${name}${lvl} — ${this.fmtNumber(l.price)} ${l.currency ?? 'Zen'} · ${this.fmtTime(l.expiresAt)}`));
+        const cancelBtn = this.node('button', this.t('Cancel', 'Hủy'), 'secondary');
+        cancelBtn.type = 'button';
+        cancelBtn.addEventListener('click', () => { void this.cancelListing(l.id); });
+        row.append(cancelBtn);
+        panel.append(row);
+      }
+    }
+
+    const coinRows = ledger
+      .filter((c) => c.balanceChange?.action && ['MarketPurchase', 'MarketSale', 'MarketAccess'].includes(c.balanceChange.action))
+      .map((c) => [
+        this.fmtTime(c.createdAt),
+        c.balanceChange!.action === 'MarketPurchase' ? this.t('Coin purchase', 'Mua bằng Coin')
+          : c.balanceChange!.action === 'MarketSale' ? this.t('Coin sale', 'Bán nhận Coin')
+            : this.t('Market access fee', 'Phí mở quyền chợ'),
+        `${c.amount > 0 ? '+' : ''}${this.fmtNumber(c.amount)} ${c.coinType}`,
+        c.pending ? this.t('Pending', 'Đang chờ') : this.t('Recorded', 'Đã ghi nhận'),
+      ]);
+
+    panel.append(this.node('h3', this.t('Coin market ledger', 'Giao dịch Chợ bằng Coin')));
+    if (!coinRows.length) {
+      panel.append(this.node('p', this.t('No Coin market transactions recorded on this page yet.', 'Chưa có giao dịch Chợ bằng Coin nào trên trang này.')));
+    } else {
+      panel.append(this.renderTable([
+        this.dateHeader(),
+        this.t('Action', 'Hoạt động'),
+        this.t('Amount', 'Số lượng'),
+        this.t('Status', 'Trạng thái'),
+      ], coinRows));
+    }
+  }
+
+  private renderJewels(panel: HTMLElement): void {
+    const ledger = asList(this.options.accountHistory());
+    const state = this.jewels?.state;
+    if (this.jewelsError) {
+      panel.append(this.node('p', this.t('Jewel Bank is currently unavailable.', 'Ngân hàng Ngọc hiện chưa thể truy cập.')));
+    } else if (state?.enabled === false || this.jewels?.enabled === false) {
+      panel.append(this.node('p', this.t('Jewel Bank website view is turned off on this realm.', 'Ngân hàng Ngọc trên web đang tắt ở máy chủ này.')));
+    }
+
+    const jewelBalances = asList(state?.jewels);
+    panel.append(this.node('h3', this.t('Jewel balances & pending withdrawals', 'Số dư ngọc & lượt rút chờ nhận')));
+    const rows = jewelBalances
+      .filter((j) => (j.balance ?? 0) > 0 || (j.boundBalance ?? 0) > 0)
+      .map((j) => [
+        (this.vi ? j.nameVi || j.nameEn : j.nameEn) || j.key,
+        this.fmtNumber(j.balance),
+        this.fmtNumber(j.boundBalance),
+      ]);
+    if (rows.length > 0) {
+      panel.append(this.renderTable([
+        this.t('Jewel', 'Loại ngọc'),
+        this.t('Tradeable', 'Ngọc thường'),
+        this.t('Bound', 'Ngọc khóa'),
+      ], rows));
+    } else {
+      panel.append(this.node('p', this.t('No jewels stored in the bank yet.', 'Chưa có ngọc nào trong Ngân hàng Ngọc.')));
+    }
+
+    const pendingWithdrawals = asList(state?.pending);
+    if (pendingWithdrawals.length > 0) {
+      panel.append(this.node('p', `${this.t('Waiting in-game claim', 'Đang chờ nhận trong game')}: ${pendingWithdrawals.map((p) => `${p.key} ×${p.quantity}`).join(', ')}`));
+    }
+
+    const clearMasterCoinRows = ledger
+      .filter((c) => c.balanceChange?.action === 'ClearMaster')
+      .map((c) => [
+        this.fmtTime(c.createdAt),
+        this.t('Clear master skill points', 'Tẩy điểm Master'),
+        `${this.fmtNumber(Math.abs(c.amount))} ${c.coinType}`,
+        c.pending ? this.t('Pending', 'Đang chờ') : this.t('Recorded', 'Đã ghi nhận'),
+      ]);
+
+    panel.append(this.node('h3', this.t('Master reset Coin history', 'Lịch sử tẩy điểm Master bằng Coin')));
+    if (!clearMasterCoinRows.length) {
+      panel.append(this.node('p', this.t('No Coin-paid master resets recorded on this page yet.', 'Chưa có lượt tẩy điểm Master bằng Coin nào trên trang này.')));
+    } else {
+      panel.append(this.renderTable([
+        this.dateHeader(),
+        this.t('Action', 'Hoạt động'),
+        this.t('Amount', 'Số lượng'),
+        this.t('Status', 'Trạng thái'),
+      ], clearMasterCoinRows));
+    }
+  }
+}

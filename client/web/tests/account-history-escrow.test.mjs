@@ -1,0 +1,235 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const webRoot = path.resolve(__dirname, '..');
+
+class FakeDomNode {
+  constructor(tag) {
+    this.tagName = tag.toUpperCase();
+    this.children = [];
+    this.style = {};
+    this.dataset = {};
+    this.attributes = new Map();
+    this.listeners = new Map();
+    this.className = '';
+    this.textContent = '';
+    this.id = '';
+    this.type = '';
+    this.disabled = false;
+    this.hidden = false;
+    this.scope = '';
+    this.href = '';
+  }
+  setAttribute(k, v) { this.attributes.set(k, String(v)); }
+  getAttribute(k) { return this.attributes.get(k) ?? null; }
+  append(...nodes) {
+    for (const n of nodes) {
+      this.children.push(typeof n === 'string' ? { tagName: '#text', textContent: n, children: [], attributes: new Map(), listeners: new Map() } : n);
+    }
+  }
+  replaceChildren(...nodes) {
+    this.children = [];
+    this.append(...nodes);
+  }
+  addEventListener(type, fn) {
+    if (!this.listeners.has(type)) this.listeners.set(type, []);
+    this.listeners.get(type).push(fn);
+  }
+  async clickAsync() {
+    for (const fn of this.listeners.get('click') ?? []) await fn({ target: this });
+  }
+  collectText() {
+    let out = this.textContent ? [this.textContent] : [];
+    for (const c of this.children) {
+      if (typeof c.collectText === 'function') out = out.concat(c.collectText());
+      else if (c.textContent) out.push(c.textContent);
+    }
+    return out.join(' ');
+  }
+  findAll(pred) {
+    const out = [];
+    const walk = (n) => {
+      if (pred(n)) out.push(n);
+      for (const c of n.children ?? []) walk(c);
+    };
+    walk(this);
+    return out;
+  }
+}
+
+function setupEnv() {
+  const prevDoc = globalThis.document;
+  const prevStorage = globalThis.localStorage;
+  const storage = new Map();
+  let storageReads = 0;
+  let storageWrites = 0;
+  globalThis.localStorage = {
+    getItem: (k) => { storageReads++; return storage.has(k) ? storage.get(k) : null; },
+    setItem: (k, v) => { storageWrites++; storage.set(k, String(v)); },
+    removeItem: (k) => { storage.delete(k); },
+  };
+  globalThis.document = {
+    createElement: (tag) => new FakeDomNode(tag),
+  };
+  return {
+    storage,
+    getStorageReads: () => storageReads,
+    getStorageWrites: () => storageWrites,
+    restore() {
+      globalThis.document = prevDoc;
+      globalThis.localStorage = prevStorage;
+    },
+  };
+}
+
+test('ESC-04: escrowAccount renders contracts, owedDeliveries, frozen badge, and cancels via request helper without ?season= or dark hex leaks', async () => {
+  const env = setupEnv();
+  try {
+    const calls = [];
+    const host = new FakeDomNode('div');
+    const { mountEscrowContractsSection } = await import('../public/js/escrowAccount.js');
+    const handle = mountEscrowContractsSection(host, {
+      loginName: '',
+      password: 'session',
+      request: async (reqPath, body) => {
+        calls.push({ reqPath, body });
+        if (reqPath === '/portal/escrow/cancel') {
+          return { result: 'Ok', messageEn: 'Cancelled contract.', messageVi: 'Đã hủy hợp đồng.' };
+        }
+        return {
+          v: 1,
+          enabled: true,
+          reputation: { score: 98, completed: 4, cancelled: 1 },
+          contracts: [
+            { contractId: 'ESC-1', mode: 'DirectVnd', isSeller: true, buyerCharacter: 'KnightX', status: 'Open', priceCurrency: 'VND', priceAmount: 150000, feeAmount: 0, createdAtSydney: '2026-12-16', expiresAtSydney: '2026-12-17', frozenByAdmin: false },
+            { contractId: 'ESC-2', mode: 'Coin', isSeller: false, sellerCharacter: 'ElfY', status: 'Frozen', priceCurrency: 'WCoinC', priceAmount: 500, feeAmount: 25, createdAtSydney: '2026-12-16', expiresAtSydney: '2026-12-17', frozenByAdmin: true },
+          ],
+          owedDeliveries: [
+            { contractId: 'ESC-0', reasonEn: 'Seller payout returned', reasonVi: 'Hoàn tiền ký gửi', zen: 500000, itemCount: 2, jewelCount: 3 },
+          ],
+        };
+      },
+    });
+
+    await handle.refresh();
+    assert.equal(calls[0].reqPath, '/portal/escrow/account');
+    const txt = host.collectText();
+    assert.match(txt, /ESC-1/);
+    assert.match(txt, /ESC-2/);
+    assert.match(txt, /Frozen for check|ESC-0/);
+    assert.match(txt, /500,000 Zen/);
+
+    const cancelBtns = host.findAll((n) => n.tagName === 'BUTTON' && n.textContent === 'Cancel');
+    assert.equal(cancelBtns.length, 1, 'only open non-frozen seller contract gets Cancel button');
+    await cancelBtns[0].clickAsync();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.ok(calls.some((c) => c.reqPath === '/portal/escrow/cancel' && c.body.contractId === 'ESC-1'));
+    handle.destroy();
+
+    const src = fs.readFileSync(path.join(webRoot, 'src/escrowAccount.ts'), 'utf8');
+    assert.doesNotMatch(src, /#12151f|#f1cf7a|#172236/i);
+    assert.doesNotMatch(src, /\?season=/);
+  } finally {
+    env.restore();
+  }
+});
+
+test('Transaction History renders only server-backed Market & Jewel Bank tabs, dynamic host timezone headers, and never touches localStorage', async () => {
+  const env = setupEnv();
+  try {
+    const { setHostTimeZone } = await import('../public/js/hostTimeZone.js');
+    const historyMod = await import('../public/js/accountHistory.js');
+    assert.equal(historyMod.readLocalGiftCodeRecords, undefined);
+    assert.equal(historyMod.rememberLocalGiftCodeRecord, undefined);
+
+    setHostTimeZone('Asia/Ho_Chi_Minh');
+    const { AccountTransactionHistory } = historyMod;
+    const calls = [];
+    const widget = new AccountTransactionHistory({
+      language: () => 'en',
+      loginName: () => 'TestAcc',
+      request: async (reqPath, body) => {
+        calls.push({ reqPath, body });
+        if (reqPath === '/portal/market/account') {
+          return {
+            v: 1,
+            state: {
+              enabled: true,
+              pendingZen: 1200000,
+              deliveries: [{ id: 'd1', nameEn: 'Jewel of Bless' }],
+              listings: [{ id: 'L1', isMine: true, currency: 'Zen', price: 900000, expiresAt: Date.UTC(2026, 11, 17), item: { nameEn: 'Dragon Helm', level: 11 } }],
+            },
+          };
+        }
+        if (reqPath === '/portal/market/cancel') {
+          return { v: 1 };
+        }
+        if (reqPath === '/portal/jewel-bank/account') {
+          return {
+            v: 1,
+            state: {
+              enabled: true,
+              jewels: [{ key: 'bless', nameEn: 'Jewel of Bless', balance: 15, boundBalance: 2 }],
+              pending: [{ id: 'p1', key: 'soul', quantity: 3 }],
+            },
+          };
+        }
+        throw new Error(`Unexpected portal route: ${reqPath}`);
+      },
+      accountHistory: () => [
+        { id: 'm1', coinType: 'WCoinC', amount: -300, createdAt: '2026-12-16T05:00:00Z', pending: false, balanceChange: { action: 'MarketPurchase', otherCharacter: null } },
+        { id: 'c1', coinType: 'WCoinC', amount: -200, createdAt: '2026-12-16T02:00:00Z', pending: false, balanceChange: { action: 'ClearMaster', otherCharacter: null } },
+      ],
+    });
+
+    await widget.open('market');
+    const tabButtons = widget.root.findAll((n) => n.tagName === 'BUTTON' && typeof n.dataset.historyTab === 'string');
+    assert.deepEqual(tabButtons.map((b) => b.dataset.historyTab), ['market', 'jewels']);
+
+    const marketTxt = widget.root.collectText();
+    assert.match(marketTxt, /Dragon Helm \+11/);
+    assert.match(marketTxt, /1,200,000/);
+    assert.match(marketTxt, /Coin purchase/);
+    const marketHeaders = widget.root.findAll((n) => n.tagName === 'TH').map((n) => n.textContent);
+    assert.ok(marketHeaders.includes('Date (Asia/Ho_Chi_Minh)'), `expected host timezone header, got ${JSON.stringify(marketHeaders)}`);
+    assert.ok(!marketHeaders.includes('Date (Sydney)'));
+
+    const cancelBtn = widget.root.findAll((n) => n.tagName === 'BUTTON' && n.textContent === 'Cancel').pop();
+    assert.ok(cancelBtn, 'expected Cancel button for active listing');
+    await cancelBtn.clickAsync();
+
+    setHostTimeZone('America/New_York');
+    await widget.open('jewels');
+    const jewelsTxt = widget.root.collectText();
+    assert.match(jewelsTxt, /Jewel of Bless/);
+    assert.match(jewelsTxt, /soul ×3/);
+    assert.match(jewelsTxt, /Clear master skill points/);
+    const jewelHeaders = widget.root.findAll((n) => n.tagName === 'TH').map((n) => n.textContent);
+    assert.ok(jewelHeaders.includes('Date (America/New_York)'), `expected updated host timezone header, got ${JSON.stringify(jewelHeaders)}`);
+
+    assert.deepEqual(calls.map((c) => c.reqPath), ['/portal/market/account', '/portal/market/cancel', '/portal/market/account', '/portal/jewel-bank/account']);
+    assert.equal(env.getStorageReads(), 0);
+    assert.equal(env.getStorageWrites(), 0);
+  } finally {
+    env.restore();
+  }
+});
+
+test('Static hygiene: realm switch is hidden, unbacked history fields removed, and account.html untouched', () => {
+  const historySrc = fs.readFileSync(path.join(webRoot, 'src/accountHistory.ts'), 'utf8');
+  const pageSrc = fs.readFileSync(path.join(webRoot, 'src/accountPage.ts'), 'utf8');
+  const textsSrc = fs.readFileSync(path.join(webRoot, 'src/accountPageTexts.ts'), 'utf8');
+  const htmlSrc = fs.readFileSync(path.join(webRoot, 'public/account.html'), 'utf8');
+
+  assert.doesNotMatch(historySrc, /Date \(Sydney\)|Thời gian \(Sydney\)/);
+  assert.doesNotMatch(historySrc, /localStorage|hnmo\.giftcode\.recent|hnmo\.topup\.tickets/);
+  assert.doesNotMatch(historySrc, /topups|giftcodes|marketHistory|jewelBankHistory|topUpHistory|giftCodeHistory|coinHistory/);
+  assert.doesNotMatch(pageSrc, /accountCoinRealms|COIN_REALMS|loadRealmCoins|coinRealm|marketHistory|jewelBankHistory|topUpHistory|giftCodeHistory|coinHistory|\?season=/);
+  assert.doesNotMatch(textsSrc, /coinRealmLabel|coinRealmS9Unavailable|coinRealmUnavailable|VietQR|Gift Code/);
+  assert.doesNotMatch(htmlSrc, /hnmo\.giftcode\.recent/);
+  assert.equal(fs.existsSync(path.join(webRoot, 'tests/e2e/account-coin-classic.spec.ts')), false);
+});

@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['client/web/**', 'server/**/*.resx', '.github/workflows/web-client.yml']
+    paths: ['client/web/**', 'mobile/**', 'server/**/*.resx', '.github/workflows/web-client.yml']
   pull_request:
-    paths: ['client/web/**', 'server/**/*.resx', '.github/workflows/web-client.yml']
+    paths: ['client/web/**', 'mobile/**', 'server/**/*.resx', '.github/workflows/web-client.yml']
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -42,3 +42,40 @@ jobs:
         run: npm run build --prefix client/web
       - name: Unit tests (file formats, Season 9 pack script)
         run: npm run test:unit --prefix client/web
+      - name: Mobile shell build, type-check, and unit tests
+        run: |
+          npm run build:launcher --prefix mobile
+          npm run typecheck --prefix mobile
+          npm test --prefix mobile
+      - name: Set up JDK 21 for Android policy tests
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - name: Set up pinned Gradle 8.14
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14'
+          validate-wrappers: false
+      - name: Android LanOriginPolicy JVM JUnit tests
+        run: |
+          gradle --no-daemon --console=plain -p mobile/android/policy-test test
+          python3 -c "
+          import glob, sys, xml.etree.ElementTree as ET
+          files = sorted(glob.glob('mobile/android/policy-test/build/test-results/test/TEST-*.xml'))
+          if not files:
+              print('ERROR: no JUnit XML files found under mobile/android/policy-test/build/test-results/test/', file=sys.stderr)
+              sys.exit(1)
+          tests = failures = errors = skipped = 0
+          for f in files:
+              root = ET.parse(f).getroot()
+              suites = [root] if root.tag == 'testsuite' else root.findall('.//testsuite')
+              for s in suites:
+                  tests += int(s.attrib.get('tests', 0))
+                  failures += int(s.attrib.get('failures', 0))
+                  errors += int(s.attrib.get('errors', 0))
+                  skipped += int(s.attrib.get('skipped', 0))
+          print(f'Android LanOriginPolicy JUnit results: files={len(files)} tests={tests} failures={failures} errors={errors} skipped={skipped}')
+          if tests <= 0 or failures > 0 or errors > 0 or skipped > 0:
+              sys.exit(1)
+          "
