@@ -16,6 +16,11 @@
 #include "UI/Core/WindowCommon.h"
 #include "UI/Core/SceneUICoordinator.h"
 #include "Character/CharMakeWin.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "UI/Windows/LoginWin.h"
+#include "UI/Windows/ServerSelWin.h"
+#include "I18N/All.h"
+#include "I18N/Game.h"
 
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/ComputedValues.h>
@@ -29,6 +34,7 @@
 #include <string>
 
 extern bool g_bWndActive;
+extern const wchar_t* szServerIpAddress;
 
 namespace
 {
@@ -635,4 +641,117 @@ TEST_CASE("font fallback tokens that name each other end at the bundled face [ui
     const UI::RmlBridge::ThemeInheritance theme(fixture.Theme("child"));
     CHECK(UI::RmlBridge::ResolveThemeFontToken(theme, "font-a") == std::optional<std::string>("Liberation Sans"));
     CHECK(UI::RmlBridge::ResolveThemeFontToken(theme, "font-a-style") == std::optional<std::string>("normal"));
+}
+
+TEST_CASE("Login and server-select screens render localized developer credit in EN and VI [ui][rml-theme]")
+{
+    struct LocaleRestorer
+    {
+        std::string prevLocale = I18N::GetCurrentLocale() ? I18N::GetCurrentLocale() : "en";
+        const wchar_t* prevIp = szServerIpAddress;
+        LocaleRestorer()
+        {
+            szServerIpAddress = L"";
+        }
+        ~LocaleRestorer()
+        {
+            GameLogic::SeasonNine::RealmSessionCache::Instance().ClearAll();
+            szServerIpAddress = prevIp;
+            I18N::SetLocale(prevLocale.c_str());
+        }
+    } restoreLocale;
+
+    Fixture fixture;
+    const std::filesystem::path assets = MU_RMLUI_DIR;
+    std::filesystem::create_directories(fixture.root / "Data/Interface");
+    std::filesystem::copy(assets, fixture.root / "Data/Interface/RmlUi", std::filesystem::copy_options::recursive);
+    fixture.ActivateRoot();
+    for (const char* name : {"LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf", "DejaVuSans.ttf", "DejaVuSans-Bold.ttf"})
+        REQUIRE(Rml::LoadFontFace((std::filesystem::path(MU_FONT_DIR) / name).generic_string()));
+
+    auto serverSel = std::make_unique<CServerSelWin>();
+    auto login = std::make_unique<CLoginWin>();
+    struct WindowCleanup
+    {
+        CServerSelWin* serverSel;
+        CLoginWin* login;
+        ~WindowCleanup()
+        {
+            if (serverSel)
+            {
+                serverSel->Release();
+                CSceneUICoordinator::Instance().GetNewStyleMng().RemoveUIObj(serverSel);
+            }
+            if (login)
+            {
+                login->Release();
+                CSceneUICoordinator::Instance().GetNewStyleMng().RemoveUIObj(login);
+            }
+        }
+    } cleanup{serverSel.get(), login.get()};
+
+    serverSel->Create();
+    login->Create();
+    serverSel->Show(true);
+    login->Show(true);
+
+    auto findDocumentByTitle = [&](std::string_view title) -> Rml::ElementDocument*
+    {
+        for (int i = 0; i < fixture.context->GetNumDocuments(); ++i)
+        {
+            Rml::ElementDocument* doc = fixture.context->GetDocument(i);
+            if (doc != nullptr && doc->GetTitle() == title)
+                return doc;
+        }
+        return nullptr;
+    };
+
+    const std::string expectedEn = "Powered by HNMO, developed by HenryN";
+    const std::string expectedVi = "V\xE1\xBA\xADn h\xC3\xA0nh b\xE1\xBB\x9Fi HNMO, ph\xC3\xA1t tri\xE1\xBB\x83n b\xE1\xBB\x9Fi HenryN";
+
+    for (const char* theme : {"legacy", "modern", "classic", "s9"})
+    {
+        CAPTURE(theme);
+        if (std::string_view(theme) == "s9")
+            GameLogic::SeasonNine::RealmSessionCache::Instance().SwitchRealm(
+                GameLogic::SeasonNine::RealmKey::SeasonNine, 44506);
+        else
+            GameLogic::SeasonNine::RealmSessionCache::Instance().ClearAll();
+
+        UI::RmlBridge::SetActiveThemeName(theme);
+        UI::RmlBridge::ReloadAllThemedDocuments();
+        serverSel->Show(true);
+        login->Show(true);
+
+        I18N::SetLocale("en");
+        serverSel->Update();
+        login->Update();
+        login->Render();
+        fixture.context->Update();
+
+        Rml::ElementDocument* serverDoc = findDocumentByTitle("Select Server");
+        Rml::ElementDocument* loginDoc = findDocumentByTitle("Login");
+        REQUIRE(serverDoc != nullptr);
+        REQUIRE(loginDoc != nullptr);
+
+        Rml::Element* serverCredit = serverDoc->GetElementById("developer_credit");
+        Rml::Element* loginCredit = loginDoc->GetElementById("developer_credit");
+        REQUIRE(serverCredit != nullptr);
+        REQUIRE(loginCredit != nullptr);
+        CHECK(serverCredit->GetComputedValues().display() != Rml::Style::Display::None);
+        CHECK(loginCredit->GetComputedValues().display() != Rml::Style::Display::None);
+        CHECK(serverCredit->GetInnerRML() == expectedEn);
+        CHECK(loginCredit->GetInnerRML() == expectedEn);
+        CHECK(serverCredit->GetInnerRML().find("made " "by HenryN") == std::string::npos);
+        CHECK(loginCredit->GetInnerRML().find("made " "by HenryN") == std::string::npos);
+
+        I18N::SetLocale("vi");
+        serverSel->Update();
+        login->Update();
+        login->Render();
+        fixture.context->Update();
+
+        CHECK(serverCredit->GetInnerRML() == expectedVi);
+        CHECK(loginCredit->GetInnerRML() == expectedVi);
+    }
 }
