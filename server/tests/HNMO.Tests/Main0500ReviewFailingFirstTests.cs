@@ -1,0 +1,474 @@
+// <copyright file="Main0500ReviewFailingFirstTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Tests;
+
+using System.Buffers.Binary;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using HNMO.Integrity;
+using HNMO.Security.Core;
+using HNMO.Startup;
+using Org.BouncyCastle.Crypto.Generators;
+using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Crypto.Signers;
+using Org.BouncyCastle.OpenSsl;
+using Org.BouncyCastle.Security;
+using Org.BouncyCastle.X509;
+
+/// <summary>
+/// Failing-first regression tests for Main 05:00Z / 05:10Z security hardening findings.
+/// </summary>
+[TestFixture]
+public class Main0500ReviewFailingFirstTests
+{
+    [Test]
+    public void StartupIntegrityGate_FileMismatch_EvenWhenOnMismatchRefuse_KeepsRunningAndMarksModified()
+    {
+        var result = new IntegrityResult(
+            IntegrityStatus.FileMismatch,
+            "Build verification detected modified or missing files: HNMO.Startup.dll.",
+            ["HNMO.Startup.dll"]);
+
+        var decision = StartupIntegrityGate.Evaluate(
+            result,
+            onMismatchConfig: "refuse",
+            requireSigned: false,
+            buildStampValid: true);
+
+        Assert.That(decision.Allowed, Is.True);
+        Assert.That(decision.TelemetryStatus, Is.EqualTo("modified"));
+        Assert.That(decision.RefusalReason, Is.Null);
+    }
+
+    [Test]
+    public void NativeSecurityBridge_VerifyEd25519Pem_CrossChecksManagedEd25519EvenWhenNativeReturnsZero()
+    {
+        if (!OperatingSystem.IsWindows() || RuntimeInformation.ProcessArchitecture != Architecture.X64)
+        {
+            Assert.Ignore("PE32+ spoof DLL test requires Windows x64.");
+        }
+
+        var tempDir = Directory.CreateTempSubdirectory("hnmo-spoof-native-");
+        try
+        {
+            var dllPath = Path.Combine(tempDir.FullName, NativeSecurityBridge.NativeLibraryName);
+            File.WriteAllBytes(dllPath, BuildAlwaysPassWin64Ed25519Dll());
+
+            using var bridge = NativeSecurityBridge.Create(dllPath);
+            Assert.That(bridge.IsNativeLoaded, Is.True, "Test spoof native library failed to load.");
+            Assert.That(bridge.GetAbiVersion(), Is.EqualTo(1));
+
+            var (priv, pubPem) = CreateEd25519KeyPair();
+            var payload = "signed-update-manifest-v1"u8.ToArray();
+            var validSig = SignRaw(priv, payload);
+            var forgedSig = new byte[64];
+            Array.Fill(forgedSig, (byte)0x5A);
+
+            Assert.That(bridge.VerifyEd25519Pem(payload, forgedSig, pubPem), Is.False);
+            Assert.That(bridge.VerifyEd25519Pem(payload, validSig, pubPem), Is.True);
+        }
+        finally
+        {
+            tempDir.Delete(true);
+        }
+    }
+
+    [Test]
+    public void FeaturePolicyVerifier_RejectsSameRevisionReplay_WhenPersistedRevisionAlreadyApplied()
+    {
+        var (priv, pubPem) = CreateEd25519KeyPair();
+        var now = DateTimeOffset.UtcNow;
+        var machineId = "mach-replay-test";
+        var policyBytes = SignFeaturePolicy(priv, machineId, revision: 5, issuedAt: now.AddMinutes(-5), expiresAt: now.AddHours(2), enforceFeatureGates: true);
+
+        var initial = FeaturePolicyVerifier.Verify(policyBytes, pubPem, machineId, now, persistedRevision: 0);
+        Assert.That(initial.Status, Is.EqualTo(FeaturePolicyStatus.Valid), initial.Message);
+
+        var replay = FeaturePolicyVerifier.Verify(
+            policyBytes,
+            pubPem,
+            machineId,
+            now,
+            persistedRevision: 5);
+
+        Assert.That(replay.IsValid, Is.False);
+        Assert.That(replay.Status, Is.EqualTo(FeaturePolicyStatus.StaleRevision));
+    }
+
+    [Test]
+    public void FeaturePolicyVerifier_RejectsFutureIssuedAt_WhenClockRolledBack()
+    {
+        var (priv, pubPem) = CreateEd25519KeyPair();
+        var realNow = new DateTimeOffset(2026, 6, 15, 12, 0, 0, TimeSpan.Zero);
+        var machineId = "mach-clock-rollback";
+        var policyBytes = SignFeaturePolicy(
+            priv,
+            machineId,
+            revision: 7,
+            issuedAt: realNow,
+            expiresAt: realNow.AddHours(1),
+            enforceFeatureGates: true);
+
+        var validNow = FeaturePolicyVerifier.Verify(policyBytes, pubPem, machineId, realNow.AddMinutes(5), persistedRevision: 0);
+        Assert.That(validNow.Status, Is.EqualTo(FeaturePolicyStatus.Valid), validNow.Message);
+
+        var rolledBackClock = realNow.AddDays(-10);
+        var rolledBack = FeaturePolicyVerifier.Verify(
+            policyBytes,
+            pubPem,
+            machineId,
+            rolledBackClock,
+            persistedRevision: 0);
+
+        Assert.That(rolledBack.IsValid, Is.False);
+    }
+
+    [Test]
+    public void SecurityLicenseParser_NormalizeSeasonKey_PreservesUnknownAndClassicInsteadOfMappingToS6()
+    {
+        Assert.That(SecurityLicenseParser.NormalizeSeasonKey("classic"), Is.EqualTo("classic"));
+        Assert.That(SecurityLicenseParser.NormalizeSeasonKey("custom-realm"), Is.EqualTo("custom-realm"));
+        Assert.That(SecurityLicenseParser.NormalizeSeasonKey("  "), Is.Not.EqualTo("s6"));
+        Assert.That(SecurityLicenseParser.NormalizeSeasonKey(null), Is.Not.EqualTo("s6"));
+    }
+
+    [Test]
+    public void PlayerLicense_ClassicOnlyLicence_DoesNotGrantSeason6AndViceVersa()
+    {
+        var (priv, pubPem) = CreateEd25519KeyPair();
+        var today = new DateOnly(2026, 6, 15);
+        var machineId = "mach-season-isolation";
+
+        var classicLicence = SignLicenseV2(priv, machineId, today.AddDays(30), ["classic"]);
+        var classicOnClassic = PlayerLicense.Check(classicLicence, pubPem, machineId, today, season: "classic");
+        Assert.That(classicOnClassic.IsValid, Is.True, $"A Classic licence should remain valid for Classic. Message: {classicOnClassic.Message}");
+
+        var classicOnS6 = PlayerLicense.Check(classicLicence, pubPem, machineId, today, season: "s6");
+        Assert.That(classicOnS6.IsValid, Is.False, "A Classic licence must never grant S6.");
+
+        var s6Licence = SignLicenseV2(priv, machineId, today.AddDays(30), ["s6"]);
+        var s6OnClassic = PlayerLicense.Check(s6Licence, pubPem, machineId, today, season: "classic");
+        Assert.That(s6OnClassic.IsValid, Is.False, "An S6 licence must never grant Classic.");
+    }
+
+    /// <summary>Verifies missing and expired policies keep free features enabled without interrupting runtime.</summary>
+    [Test]
+    public void SignedFeaturePolicyEvaluator_MissingAndExpiredPolicies_KeepFreeFeaturesOnAndNeverStopGame()
+    {
+        var (_, pubPem) = CreateEd25519KeyPair();
+        var (priv, policyPubPem) = CreateEd25519KeyPair();
+        _ = pubPem;
+        var machineId = "mach-safe-fallback";
+        var now = new DateTimeOffset(2026, 6, 15, 12, 0, 0, TimeSpan.Zero);
+
+        var missingState = SignedFeaturePolicyEvaluator.EvaluateEffective(null, machineId, now, overridePublicKeyPem: policyPubPem);
+        Assert.That(missingState.Status, Is.EqualTo(FeaturePolicyStatus.Missing));
+        Assert.That(missingState.EnforceFeatureGates, Is.False);
+        Assert.That(missingState.IsFeatureAllowed("bots"), Is.True);
+        Assert.That(missingState.IsFeatureAllowed("play.classic"), Is.True);
+
+        var gatingPolicyBytes = SignFeaturePolicy(priv, machineId, revision: 3, issuedAt: now.AddMinutes(-10), expiresAt: now.AddHours(1), enforceFeatureGates: true, globalDisable: ["bots"]);
+        var gatingNode = JsonNode.Parse(gatingPolicyBytes);
+
+        var activeState = SignedFeaturePolicyEvaluator.EvaluateEffective(gatingNode, machineId, now, overridePublicKeyPem: policyPubPem);
+        Assert.That(activeState.Status, Is.EqualTo(FeaturePolicyStatus.Valid));
+        Assert.That(activeState.EnforceFeatureGates, Is.True);
+        Assert.That(activeState.IsFeatureAllowed("bots"), Is.False);
+
+        var expiredState = SignedFeaturePolicyEvaluator.EvaluateEffective(gatingNode, machineId, now.AddHours(2), overridePublicKeyPem: policyPubPem);
+        Assert.That(expiredState.Status, Is.EqualTo(FeaturePolicyStatus.Expired));
+        Assert.That(expiredState.EnforceFeatureGates, Is.False);
+        Assert.That(expiredState.IsFeatureAllowed("bots"), Is.True, "Expired policy must keep free features enabled.");
+        Assert.That(expiredState.IsFeatureAllowed("play.classic"), Is.True);
+    }
+
+    /// <summary>Verifies anti-same-revision-replay (allowing fresh issuedAt) and monotonic clock rollback protection in Hub sync.</summary>
+    [Test]
+    public void SignedFeaturePolicyEvaluator_EnforcesClockHighWaterAndSameRevisionIssuedAtAntiReplay()
+    {
+        var (priv, pubPem) = CreateEd25519KeyPair();
+        var machineId = "mach-store-anti-replay";
+        var t0 = new DateTimeOffset(2026, 6, 15, 12, 0, 0, TimeSpan.Zero);
+
+        var firstPolicy = new JsonObject
+        {
+            ["featurePolicy"] = JsonNode.Parse(SignFeaturePolicy(priv, machineId, revision: 5, issuedAt: t0, expiresAt: t0.AddHours(1), enforceFeatureGates: true)),
+        };
+
+        var acceptedFirst = SignedFeaturePolicyEvaluator.TryProcessHubResponse(
+            firstPolicy,
+            machineId,
+            null,
+            t0.AddMinutes(10),
+            persistedRevision: 0,
+            persistedIssuedAtIso: null,
+            persistedClockHighWaterIso: null,
+            out var p1,
+            out var rev1,
+            out var issued1,
+            out var hw1,
+            out _,
+            pubPem);
+
+        Assert.That(acceptedFirst, Is.True);
+        Assert.That(p1, Is.Not.Null);
+        Assert.That(rev1, Is.EqualTo(5));
+        Assert.That(hw1, Is.Not.Null);
+
+        var replayedSameIssuedAt = SignedFeaturePolicyEvaluator.TryProcessHubResponse(
+            firstPolicy,
+            machineId,
+            null,
+            t0.AddMinutes(15),
+            persistedRevision: rev1,
+            persistedIssuedAtIso: issued1,
+            persistedClockHighWaterIso: hw1,
+            out _,
+            out _,
+            out _,
+            out var hw2,
+            out _,
+            pubPem);
+        Assert.That(replayedSameIssuedAt, Is.False, "Exact same revision+issuedAt replay must be rejected.");
+
+        var freshSameRevision = new JsonObject
+        {
+            ["featurePolicy"] = JsonNode.Parse(SignFeaturePolicy(priv, machineId, revision: 5, issuedAt: t0.AddMinutes(20), expiresAt: t0.AddHours(2), enforceFeatureGates: true)),
+        };
+        var acceptedRefresh = SignedFeaturePolicyEvaluator.TryProcessHubResponse(
+            freshSameRevision,
+            machineId,
+            null,
+            t0.AddMinutes(21),
+            persistedRevision: rev1,
+            persistedIssuedAtIso: issued1,
+            persistedClockHighWaterIso: hw2 ?? hw1,
+            out _,
+            out var rev3,
+            out var issued3,
+            out var hw3,
+            out _,
+            pubPem);
+        Assert.That(acceptedRefresh, Is.True, "Same revision with strictly newer issuedAt from Hub must be accepted.");
+        Assert.That(rev3, Is.EqualTo(5));
+
+        // Roll system clock backwards before hw3 and try replaying/accepting firstPolicy (which would look unexpired if clock was accepted).
+        var rolledBack = SignedFeaturePolicyEvaluator.TryProcessHubResponse(
+            freshSameRevision,
+            machineId,
+            null,
+            t0.AddMinutes(5),
+            persistedRevision: rev3,
+            persistedIssuedAtIso: issued3,
+            persistedClockHighWaterIso: hw3,
+            out _,
+            out _,
+            out _,
+            out var hwAfterRollback,
+            out _,
+            pubPem);
+        Assert.That(rolledBack, Is.False);
+        Assert.That(hwAfterRollback, Is.Null, "High-water clock must never regress on clock rollback.");
+
+        var evalAtRollback = SignedFeaturePolicyEvaluator.EvaluateEffective(p1, machineId, t0.AddMinutes(5), DateTimeOffset.Parse(hw3!), overridePublicKeyPem: pubPem);
+        Assert.That(evalAtRollback.Status, Is.EqualTo(FeaturePolicyStatus.ClockRollback));
+        Assert.That(evalAtRollback.EnforceFeatureGates, Is.False);
+    }
+
+    private static (Ed25519PrivateKeyParameters PrivateKey, byte[] PublicKeyPem) CreateEd25519KeyPair()
+    {
+        var gen = new Ed25519KeyPairGenerator();
+        gen.Init(new Ed25519KeyGenerationParameters(new SecureRandom()));
+        var kp = gen.GenerateKeyPair();
+        using var sw = new StringWriter();
+        var pw = new PemWriter(sw);
+        pw.WriteObject(SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(kp.Public));
+        pw.Writer.Flush();
+        return ((Ed25519PrivateKeyParameters)kp.Private, Encoding.UTF8.GetBytes(sw.ToString()));
+    }
+
+    private static byte[] SignRaw(Ed25519PrivateKeyParameters priv, byte[] data)
+    {
+        var signer = new Ed25519Signer();
+        signer.Init(true, priv);
+        signer.BlockUpdate(data, 0, data.Length);
+        return signer.GenerateSignature();
+    }
+
+    private static byte[] SignFeaturePolicy(
+        Ed25519PrivateKeyParameters priv,
+        string machineId,
+        long revision,
+        DateTimeOffset issuedAt,
+        DateTimeOffset expiresAt,
+        bool enforceFeatureGates,
+        string[]? globalDisable = null)
+    {
+        var globalDisableList = globalDisable ?? Array.Empty<string>();
+        var payloadObj = new
+        {
+            version = 1,
+            machine = machineId,
+            enforceFeatureGates,
+            globalDisable = globalDisableList,
+            enabledFeatures = new[] { "bots" },
+            disabledFeatures = Array.Empty<string>(),
+            revision,
+            issuedAt = issuedAt.ToString("O"),
+            expiresAt = expiresAt.ToString("O"),
+        };
+
+        var payloadJson = JsonSerializer.Serialize(payloadObj);
+        var payloadB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(payloadJson));
+        var domainPrefix = FeaturePolicyVerifier.FeaturePolicyDomainPrefix;
+        var payloadBytes = Encoding.UTF8.GetBytes(payloadJson);
+        var signingInput = new byte[domainPrefix.Length + payloadBytes.Length];
+        domainPrefix.CopyTo(signingInput);
+        payloadBytes.CopyTo(signingInput.AsSpan(domainPrefix.Length));
+        var sigB64 = Convert.ToBase64String(SignRaw(priv, signingInput));
+
+        var envelope = new
+        {
+            version = 1,
+            machine = machineId,
+            enforceFeatureGates,
+            globalDisable = globalDisableList,
+            enabledFeatures = new[] { "bots" },
+            disabledFeatures = Array.Empty<string>(),
+            revision,
+            issuedAt = issuedAt.ToString("O"),
+            expiresAt = expiresAt.ToString("O"),
+            payload = payloadB64,
+            signature = sigB64,
+        };
+        return JsonSerializer.SerializeToUtf8Bytes(envelope);
+    }
+
+    private static byte[] SignLicenseV2(
+        Ed25519PrivateKeyParameters priv,
+        string machineId,
+        DateOnly expires,
+        string[] seasons)
+    {
+        var payloadObj = new
+        {
+            maxPlayers = 100,
+            expires = expires.ToString("yyyy-MM-dd"),
+            licensee = "Test Host",
+            machine = machineId,
+            seasons,
+            folders = 1,
+        };
+        var payloadBytes = JsonSerializer.SerializeToUtf8Bytes(payloadObj);
+        var payloadB64 = Convert.ToBase64String(payloadBytes);
+        var sigB64 = Convert.ToBase64String(SignRaw(priv, payloadBytes));
+        return JsonSerializer.SerializeToUtf8Bytes(new { payload = payloadB64, signature = sigB64 });
+    }
+
+    private static byte[] BuildAlwaysPassWin64Ed25519Dll()
+    {
+        var bytes = new byte[0x600];
+        var span = bytes.AsSpan();
+
+        // DOS header
+        span[0] = (byte)'M';
+        span[1] = (byte)'Z';
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x3C..], 0x80);
+
+        // PE signature
+        span[0x80] = (byte)'P';
+        span[0x81] = (byte)'E';
+
+        // COFF Header (0x84)
+        BinaryPrimitives.WriteUInt16LittleEndian(span[0x84..], 0x8664); // AMD64
+        BinaryPrimitives.WriteUInt16LittleEndian(span[0x86..], 2);      // 2 sections
+        BinaryPrimitives.WriteUInt16LittleEndian(span[0x94..], 0x00F0); // OptionalHeader64 size
+        BinaryPrimitives.WriteUInt16LittleEndian(span[0x96..], 0x2022); // EXECUTABLE | LARGE_ADDRESS_AWARE | DLL
+
+        // OptionalHeader64 (0x98)
+        BinaryPrimitives.WriteUInt16LittleEndian(span[0x98..], 0x020B); // PE32+
+        span[0x9A] = 14;
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x9C..], 0x200);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0xA0..], 0x200);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0xA8..], 0x1000); // EntryPoint
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0xAC..], 0x1000); // BaseOfCode
+        BinaryPrimitives.WriteUInt64LittleEndian(span[0xB0..], 0x180000000UL);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0xB8..], 0x1000); // SectionAlignment
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0xBC..], 0x200);  // FileAlignment
+        BinaryPrimitives.WriteUInt16LittleEndian(span[0xC0..], 6);
+        BinaryPrimitives.WriteUInt16LittleEndian(span[0xC8..], 6);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0xD0..], 0x3000); // SizeOfImage
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0xD4..], 0x200);  // SizeOfHeaders
+        BinaryPrimitives.WriteUInt16LittleEndian(span[0xDC..], 3);      // WINDOWS_CUI
+        BinaryPrimitives.WriteUInt16LittleEndian(span[0xDE..], 0x0100); // NX_COMPAT
+        BinaryPrimitives.WriteUInt64LittleEndian(span[0xE0..], 0x100000);
+        BinaryPrimitives.WriteUInt64LittleEndian(span[0xE8..], 0x1000);
+        BinaryPrimitives.WriteUInt64LittleEndian(span[0xF0..], 0x100000);
+        BinaryPrimitives.WriteUInt64LittleEndian(span[0xF8..], 0x1000);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x104..], 16);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x108..], 0x2000); // Export RVA
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x10C..], 0x00C0); // Export Size
+
+        // Section 0: .text (0x188)
+        Encoding.ASCII.GetBytes(".text", span[0x188..]);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x190..], 0x20);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x194..], 0x1000);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x198..], 0x200);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x19C..], 0x200);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x1AC..], 0x60000020);
+
+        // Section 1: .edata (0x1B0)
+        Encoding.ASCII.GetBytes(".edata", span[0x1B0..]);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x1B8..], 0xC0);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x1BC..], 0x2000);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x1C0..], 0x200);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x1C4..], 0x400);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x1D4..], 0x40000040);
+
+        // .text at 0x200
+        // DllMain -> mov eax, 1; ret
+        span[0x200] = 0xB8;
+        span[0x201] = 0x01;
+        span[0x205] = 0xC3;
+
+        // hnmo_security_abi_version -> mov eax, 1; ret
+        span[0x208] = 0xB8;
+        span[0x209] = 0x01;
+        span[0x20D] = 0xC3;
+
+        // hnmo_verify_ed25519_pem -> xor eax, eax; ret (always returns 0 = valid)
+        span[0x210] = 0x31;
+        span[0x211] = 0xC0;
+        span[0x212] = 0xC3;
+
+        // .edata at 0x400 (RVA 0x2000)
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x40C..], 0x2040);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x410..], 1);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x414..], 2);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x418..], 2);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x41C..], 0x2028);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x420..], 0x2030);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x424..], 0x2038);
+
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x428..], 0x1008);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x42C..], 0x1010);
+
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x430..], 0x2060);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x434..], 0x2080);
+
+        BinaryPrimitives.WriteUInt16LittleEndian(span[0x438..], 0);
+        BinaryPrimitives.WriteUInt16LittleEndian(span[0x43A..], 1);
+
+        Encoding.ASCII.GetBytes("HNMO.Security.Native.dll\0", span[0x440..]);
+        Encoding.ASCII.GetBytes("hnmo_security_abi_version\0", span[0x460..]);
+        Encoding.ASCII.GetBytes("hnmo_verify_ed25519_pem\0", span[0x480..]);
+
+        return bytes;
+    }
+}

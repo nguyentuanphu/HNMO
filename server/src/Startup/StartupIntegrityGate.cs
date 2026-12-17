@@ -65,7 +65,8 @@ internal static class StartupIntegrityGate
         }
 
         var allowOnMismatch = ParseAllowOnMismatch(onMismatchConfig);
-        if (result.ShouldRefuseStartup(allowOnMismatch))
+        var refuseStartup = result.Status != IntegrityStatus.FileMismatch && result.ShouldRefuseStartup(allowOnMismatch);
+        if (refuseStartup)
         {
             var mismatchDetail = result.MismatchedFiles.Count > 0
                 ? $" Files: {string.Join(", ", result.MismatchedFiles)}"
@@ -73,7 +74,7 @@ internal static class StartupIntegrityGate
             return new StartupIntegrityDecision(
                 Allowed: false,
                 TelemetryStatus: "modified",
-                RefusalReason: $"{result.Message}{mismatchDetail} Set Integrity:OnMismatch=warn only if you intentionally modified signed files.");
+                RefusalReason: $"{result.Message}{mismatchDetail}");
         }
 
         var telemetry = result.Status == IntegrityStatus.Ok ? "ok" : "modified";

@@ -15,12 +15,14 @@ public static class FeaturePolicyVerifier
     /// <summary>Maximum allowed validity window (14 days) for any signed feature policy.</summary>
     public static readonly TimeSpan MaxPolicyTtl = TimeSpan.FromDays(14);
 
+    private static readonly TimeSpan MaxClockSkew = TimeSpan.FromMinutes(5);
+
     /// <summary>Gets the domain separation prefix required for feature policy Ed25519 signatures.</summary>
     public static ReadOnlySpan<byte> FeaturePolicyDomainPrefix => "HNMO-FEATURE-POLICY-V1\n"u8;
 
-    /// <summary>Verifies a signed <c>featurePolicy</c> JSON document against one or more trusted Hub licence public keys.</summary>
+    /// <summary>Verifies a signed <c>featurePolicy</c> JSON document against one or more trusted Hub licence SPKI PEM public keys (supports key rotation).</summary>
     /// <param name="policyJson">Raw UTF-8 JSON bytes of the <c>featurePolicy</c> object.</param>
-    /// <param name="licencePublicKeysPem">Trusted Hub licence SPKI PEM public keys (e.g. <c>licence-pub.pem</c>).</param>
+    /// <param name="licencePublicKeysPem">Ordered list of trusted Hub licence SPKI PEM public keys.</param>
     /// <param name="machineId">This computer's current machine id.</param>
     /// <param name="nowUtc">Current UTC timestamp.</param>
     /// <param name="persistedRevision">Highest previously accepted monotonic revision (<c>0</c> if none stored yet).</param>
@@ -33,6 +35,27 @@ public static class FeaturePolicyVerifier
         DateTimeOffset nowUtc,
         long persistedRevision = 0,
         string? legacyMachineId = null)
+        => VerifyWithKeys(policyJson, licencePublicKeysPem, machineId, nowUtc, persistedRevision, legacyMachineId, persistedIssuedAtUtc: null, persistedClockHighWaterUtc: null);
+
+    /// <summary>Verifies a signed <c>featurePolicy</c> JSON document against one or more trusted Hub licence SPKI PEM public keys, enforcing anti-replay and anti-clock-rollback checks.</summary>
+    /// <param name="policyJson">Raw UTF-8 JSON bytes of the <c>featurePolicy</c> object.</param>
+    /// <param name="licencePublicKeysPem">Ordered list of trusted Hub licence SPKI PEM public keys.</param>
+    /// <param name="machineId">This computer's current machine id.</param>
+    /// <param name="nowUtc">Current UTC timestamp.</param>
+    /// <param name="persistedRevision">Highest previously accepted monotonic revision (<c>0</c> if none stored yet).</param>
+    /// <param name="legacyMachineId">Optional legacy machine id also accepted.</param>
+    /// <param name="persistedIssuedAtUtc">Previously applied <c>issuedAt</c> timestamp for same-revision anti-replay checking.</param>
+    /// <param name="persistedClockHighWaterUtc">Monotonic highest observed UTC timestamp to detect OS clock rollback.</param>
+    /// <returns>Fail-closed validation result.</returns>
+    public static FeaturePolicyValidationResult VerifyWithKeys(
+        ReadOnlySpan<byte> policyJson,
+        IReadOnlyList<byte[]> licencePublicKeysPem,
+        string machineId,
+        DateTimeOffset nowUtc,
+        long persistedRevision,
+        string? legacyMachineId,
+        DateTimeOffset? persistedIssuedAtUtc,
+        DateTimeOffset? persistedClockHighWaterUtc)
     {
         if (licencePublicKeysPem.Count == 0)
         {
@@ -47,7 +70,7 @@ public static class FeaturePolicyVerifier
                 continue;
             }
 
-            var result = Verify(policyJson, keyPem, machineId, nowUtc, persistedRevision, legacyMachineId);
+            var result = Verify(policyJson, keyPem, machineId, nowUtc, persistedRevision, legacyMachineId, persistedIssuedAtUtc, persistedClockHighWaterUtc);
             firstResult ??= result;
             if (result.IsValid || result.Status != FeaturePolicyStatus.InvalidSignature)
             {
@@ -73,6 +96,27 @@ public static class FeaturePolicyVerifier
         DateTimeOffset nowUtc,
         long persistedRevision = 0,
         string? legacyMachineId = null)
+        => Verify(policyJson, licencePublicKeyPem, machineId, nowUtc, persistedRevision, legacyMachineId, persistedIssuedAtUtc: null, persistedClockHighWaterUtc: null);
+
+    /// <summary>Verifies a signed <c>featurePolicy</c> JSON document against a single trusted Hub licence SPKI PEM public key, enforcing anti-replay and anti-clock-rollback checks.</summary>
+    /// <param name="policyJson">Raw UTF-8 JSON bytes of the <c>featurePolicy</c> object.</param>
+    /// <param name="licencePublicKeyPem">Trusted Hub licence SPKI PEM public key.</param>
+    /// <param name="machineId">This computer's current machine id.</param>
+    /// <param name="nowUtc">Current UTC timestamp.</param>
+    /// <param name="persistedRevision">Highest previously accepted monotonic revision (<c>0</c> if none stored yet).</param>
+    /// <param name="legacyMachineId">Optional legacy machine id also accepted.</param>
+    /// <param name="persistedIssuedAtUtc">Previously applied <c>issuedAt</c> timestamp for same-revision anti-replay checking.</param>
+    /// <param name="persistedClockHighWaterUtc">Monotonic highest observed UTC timestamp to detect OS clock rollback.</param>
+    /// <returns>Fail-closed validation result.</returns>
+    public static FeaturePolicyValidationResult Verify(
+        ReadOnlySpan<byte> policyJson,
+        byte[] licencePublicKeyPem,
+        string machineId,
+        DateTimeOffset nowUtc,
+        long persistedRevision,
+        string? legacyMachineId,
+        DateTimeOffset? persistedIssuedAtUtc,
+        DateTimeOffset? persistedClockHighWaterUtc)
     {
         if (policyJson.Length == 0)
         {
@@ -157,10 +201,24 @@ public static class FeaturePolicyVerifier
                     return new(FeaturePolicyStatus.MachineMismatch, false, $"Feature policy is bound to another machine ({claims.Machine}).");
                 }
 
-                if (claims.ExpiresAt <= nowUtc
+                if (persistedClockHighWaterUtc is { } hw && nowUtc + MaxClockSkew < hw)
+                {
+                    return new(FeaturePolicyStatus.ClockRollback, false, "System clock moved backwards behind the persisted feature policy high-water clock.");
+                }
+
+                if (claims.IssuedAt > nowUtc + MaxClockSkew)
+                {
+                    return new(FeaturePolicyStatus.ClockRollback, false, "Signed feature policy issuedAt is ahead of the current system clock.");
+                }
+
+                var effectiveNowUtc = persistedClockHighWaterUtc is { } clockHw && clockHw > nowUtc
+                    ? clockHw
+                    : nowUtc;
+
+                if (claims.ExpiresAt <= effectiveNowUtc
                     || claims.ExpiresAt < claims.IssuedAt
                     || (claims.ExpiresAt - claims.IssuedAt) > MaxPolicyTtl
-                    || (claims.ExpiresAt - nowUtc) > MaxPolicyTtl + TimeSpan.FromMinutes(5))
+                    || (claims.ExpiresAt - nowUtc) > MaxPolicyTtl + MaxClockSkew)
                 {
                     return new(FeaturePolicyStatus.Expired, false, "Signed feature policy has expired or exceeds the 14-day maximum TTL.");
                 }
@@ -168,6 +226,21 @@ public static class FeaturePolicyVerifier
                 if (claims.Revision < persistedRevision)
                 {
                     return new(FeaturePolicyStatus.StaleRevision, false, $"Signed feature policy revision {claims.Revision} is older than persisted revision {persistedRevision}.");
+                }
+
+                if (claims.Revision == persistedRevision)
+                {
+                    if (persistedIssuedAtUtc is { } prevIssuedAt)
+                    {
+                        if (claims.IssuedAt <= prevIssuedAt)
+                        {
+                            return new(FeaturePolicyStatus.StaleRevision, false, $"Signed feature policy revision {claims.Revision} (issuedAt {claims.IssuedAt:O}) replays an already-applied policy (issuedAt {prevIssuedAt:O}).");
+                        }
+                    }
+                    else if (persistedRevision > 0)
+                    {
+                        return new(FeaturePolicyStatus.StaleRevision, false, $"Signed feature policy revision {claims.Revision} replays already-persisted revision {persistedRevision}.");
+                    }
                 }
 
                 return new(FeaturePolicyStatus.Valid, true, $"Signed feature policy revision {claims.Revision} verified.", claims);

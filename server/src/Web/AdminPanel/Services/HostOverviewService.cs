@@ -223,6 +223,14 @@ public sealed class HostOverviewService
             problems.Add(new HostProblem("This folder has no place in the server plan: the plan allows fewer folders than are in use.", "Thư mục này không có chỗ trong gói máy chủ: gói cho ít thư mục hơn số đang dùng.", ServerPlanText.Route));
         }
 
+        if (string.Equals(DeveloperHub.Integrity, "modified", StringComparison.OrdinalIgnoreCase))
+        {
+            problems.Add(new HostProblem(
+                "Modified or missing signed program files were detected (for example, quarantined by antivirus). The server is still running, capped at 10 players.",
+                "Phát hiện tệp chương trình đã ký bị sửa đổi hoặc thiếu (ví dụ do phần mềm diệt virus cách ly). Máy chủ vẫn đang chạy nhưng giới hạn tối đa 10 người chơi.",
+                ServerPlanText.Route));
+        }
+
         if (overview.Licence is { IsValid: false, Exists: true, Message.Length: > 0 } bad)
         {
             var (problemEn, problemVi) = ServerPlanText.Problem(bad);

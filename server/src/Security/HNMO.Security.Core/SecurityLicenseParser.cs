@@ -63,15 +63,32 @@ public static class SecurityLicenseParser
         return normalized;
     }
 
-    /// <summary>Normalizes a season identifier (<c>s9</c>, <c>arena</c>, defaulting to <c>s6</c>).</summary>
+    /// <summary>Normalizes a season identifier token without falling back to a default season.</summary>
     /// <param name="value">Raw season value.</param>
-    /// <returns>Canonical season key.</returns>
-    public static string NormalizeSeasonKey(string? value) => value?.Trim().ToLowerInvariant() switch
+    /// <returns>Normalized lowercase season key, or an empty string if null or invalid.</returns>
+    public static string NormalizeSeasonKey(string? value)
     {
-        "s9" => "s9",
-        "arena" => "arena",
-        _ => "s6",
-    };
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return string.Empty;
+        }
+
+        var normalized = value.Trim().ToLowerInvariant();
+        if (normalized.Length > 32)
+        {
+            return string.Empty;
+        }
+
+        foreach (var ch in normalized)
+        {
+            if ((ch < 'a' || ch > 'z') && (ch < '0' || ch > '9') && ch != '-' && ch != '_')
+            {
+                return string.Empty;
+            }
+        }
+
+        return normalized;
+    }
 
     /// <summary>
     /// Verifies and parses <paramref name="licenseBytes"/> against a set of candidate PEM public keys.
@@ -189,8 +206,8 @@ public static class SecurityLicenseParser
 
         if (payload.Seasons is { } allowedSeasons)
         {
-            var currentSeason = NormalizeSeasonKey(season);
-            if (!allowedSeasons.Contains(currentSeason))
+            var currentSeason = season is null ? "s6" : NormalizeSeasonKey(season);
+            if (string.IsNullOrEmpty(currentSeason) || !allowedSeasons.Contains(currentSeason))
             {
                 return new LicenseValidationResult(
                     LicenseValidationStatus.SeasonMismatch,
@@ -411,7 +428,7 @@ public static class SecurityLicenseParser
                             if (reader.TokenType == JsonTokenType.String)
                             {
                                 var normalized = NormalizeSeasonKey(reader.GetString());
-                                if (!seasons.Contains(normalized))
+                                if (!string.IsNullOrEmpty(normalized) && !seasons.Contains(normalized))
                                 {
                                     seasons.Add(normalized);
                                 }

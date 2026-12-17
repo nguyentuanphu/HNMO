@@ -482,6 +482,10 @@ internal sealed class Program : IDisposable
         {
             this._logger.Information("{Message} (security core: {Backend})", cachedResult.Message, IntegrityVerifier.IsNativeSecurityLoaded ? "native" : "managed");
         }
+        else if (initialStatus == IntegrityStatus.FileMismatch)
+        {
+            this._logger.Warning("{Message} Keeping the server online with players capped at {DefaultLimit}.", cachedResult.Message, PlayerLicense.DefaultMaximumPlayers);
+        }
         else
         {
             this._logger.Warning("{Message}", cachedResult.Message);

@@ -580,6 +580,95 @@ internal sealed class HnmoUpdater
         {
             HubFolderLimits.Remember(Path.Combine(this._saveDir, HubFolderLimits.StateFileName), enforce == true, DateTime.UtcNow);
         }
+
+        this.RememberFeaturePolicy(status, answer);
+    }
+
+    private void RememberFeaturePolicy(HttpStatusCode status, string answer)
+    {
+        if (string.IsNullOrWhiteSpace(answer)
+            || !((int)status is >= 200 and < 300 || status is HttpStatusCode.Forbidden or HttpStatusCode.NotFound))
+        {
+            return;
+        }
+
+        JsonNode? parsed;
+        try
+        {
+            parsed = JsonNode.Parse(answer);
+        }
+        catch (JsonException)
+        {
+            return;
+        }
+
+        if (parsed?["featurePolicy"] is not JsonObject)
+        {
+            return;
+        }
+
+        var machineId = (this._machineIdProvider ?? (() => HostMachineIdentity.MachineId))();
+        var legacyMachineId = (this._legacyMachineIdProvider ?? (() => HostMachineIdentity.LegacyMachineId))();
+        var stateFile = Path.Combine(this._saveDir, HubFolderLimits.StateFileName);
+        var nowUtc = DateTimeOffset.UtcNow;
+
+        using var fileLock = SharedStateFile.Lock(stateFile);
+        JsonObject stateObj;
+        try
+        {
+            stateObj = File.Exists(stateFile)
+                ? (JsonNode.Parse(File.ReadAllText(stateFile)) as JsonObject ?? new JsonObject())
+                : new JsonObject();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            stateObj = new JsonObject();
+        }
+
+        // Keep PascalCase JSON property names aligned with HNMO.GameLogic.DeveloperHubState.
+        var revNode = stateObj["FeaturePolicyRevision"] ?? stateObj["featurePolicyRevision"];
+        var persistedRevision = revNode is JsonValue revVal && revVal.TryGetValue<long>(out var rev) ? rev : 0L;
+        var persistedIssuedAt = (stateObj["FeaturePolicyIssuedAtUtc"] ?? stateObj["featurePolicyIssuedAtUtc"])?.GetValue<string?>();
+        var persistedHw = (stateObj["FeaturePolicyClockHighWaterUtc"] ?? stateObj["featurePolicyClockHighWaterUtc"])?.GetValue<string?>();
+
+        if (HNMO.Integrity.SignedFeaturePolicyEvaluator.TryProcessHubResponse(
+                parsed,
+                machineId,
+                legacyMachineId,
+                nowUtc,
+                persistedRevision,
+                persistedIssuedAt,
+                persistedHw,
+                out var acceptedPolicy,
+                out var acceptedRevision,
+                out var acceptedIssuedAtIso,
+                out var nextClockHighWaterIso,
+                out var acceptedReceivedIso))
+        {
+            stateObj["FeaturePolicy"] = acceptedPolicy;
+            stateObj["FeaturePolicyRevision"] = acceptedRevision;
+            stateObj["FeaturePolicyIssuedAtUtc"] = acceptedIssuedAtIso;
+            stateObj["FeaturePolicyReceivedUtc"] = acceptedReceivedIso;
+            stateObj.Remove("featurePolicy");
+            stateObj.Remove("featurePolicyRevision");
+            stateObj.Remove("featurePolicyIssuedAtUtc");
+            stateObj.Remove("featurePolicyReceivedUtc");
+        }
+
+        if (nextClockHighWaterIso is not null)
+        {
+            stateObj["FeaturePolicyClockHighWaterUtc"] = nextClockHighWaterIso;
+            stateObj.Remove("featurePolicyClockHighWaterUtc");
+        }
+
+        try
+        {
+            SharedStateFile.Replace(stateFile, stateObj.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Non-fatal: next Hub check retries.
+        }
     }
 
     private async Task CheckAsync(CancellationToken cancellationToken)

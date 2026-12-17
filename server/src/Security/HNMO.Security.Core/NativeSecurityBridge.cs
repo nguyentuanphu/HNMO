@@ -71,6 +71,11 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
     public bool VerifyEd25519Pem(ReadOnlySpan<byte> message, ReadOnlySpan<byte> signature, ReadOnlySpan<byte> publicKeyPem)
     {
         ObjectDisposedException.ThrowIf(this._disposed, this);
+        if (!Ed25519Verifier.VerifyPem(message, signature, publicKeyPem))
+        {
+            return false;
+        }
+
         if (this._libraryHandle != 0
             && NativeLibrary.TryGetExport(this._libraryHandle, "hnmo_verify_ed25519_pem", out var fnPtr))
         {
@@ -87,7 +92,7 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
             }
         }
 
-        return Ed25519Verifier.VerifyPem(message, signature, publicKeyPem);
+        return true;
     }
 
     /// <summary>
@@ -167,6 +172,11 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
     public bool ValidateBuildStamp(string? buildStamp, string? expectedProjectId = null)
     {
         ObjectDisposedException.ThrowIf(this._disposed, this);
+        if (!BuildStampValidator.IsValid(buildStamp, expectedProjectId))
+        {
+            return false;
+        }
+
         if (this._libraryHandle != 0
             && NativeLibrary.TryGetExport(this._libraryHandle, "hnmo_validate_build_stamp", out var fnPtr))
         {
@@ -182,7 +192,7 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
             }
         }
 
-        return BuildStampValidator.IsValid(buildStamp, expectedProjectId);
+        return true;
     }
 
     /// <summary>Verifies and parses a <c>license.hnmo</c> buffer using the native C-ABI export when loaded or the managed parser otherwise.</summary>

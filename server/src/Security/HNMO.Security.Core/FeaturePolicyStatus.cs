@@ -31,6 +31,9 @@ public enum FeaturePolicyStatus
     /// <summary>The policy is expired or exceeds the 14-day maximum TTL.</summary>
     Expired = 7,
 
-    /// <summary>The policy revision regressed behind the persisted monotonic revision.</summary>
+    /// <summary>The policy revision regressed behind or replays a previously persisted revision.</summary>
     StaleRevision = 8,
+
+    /// <summary>System clock moved backwards relative to persisted high-water mark or policy issuedAt.</summary>
+    ClockRollback = 9,
 }

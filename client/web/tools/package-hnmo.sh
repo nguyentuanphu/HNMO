@@ -177,8 +177,13 @@ if [ "${HNMO_BUILD_NATIVE_SECURITY:-0}" = 1 ] && [ "$RUNTIME" != portable ] && [
   echo "Building NativeAOT HNMO.Security.Native for $RUNTIME"
   dotnet publish "$SERVER_SOURCE/src/Security/HNMO.Security.Native/HNMO.Security.Native.csproj" -c Release -r "$RUNTIME" -v quiet
 fi
-if [ "$RUNTIME" = portable ]; then
-  for nrid in win-x64 linux-x64 linux-arm64 osx-x64 osx-arm64; do
+if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
+  if [ "$RUNTIME" = macos ]; then
+    native_rids=(osx-x64 osx-arm64)
+  else
+    native_rids=(win-x64 linux-x64 linux-arm64 osx-x64 osx-arm64)
+  fi
+  for nrid in "${native_rids[@]}"; do
     nfile_name="libHNMO.Security.Native.so"
     [ "$nrid" = win-x64 ] && nfile_name="HNMO.Security.Native.dll"
     case "$nrid" in osx-*) nfile_name="libHNMO.Security.Native.dylib" ;; esac
@@ -273,14 +278,14 @@ fi
 # The game server talks to the folder's own database on its own port
 sed -i 's/Port=5432;/Port=55432;/g' "$OUT/server/ConnectionSettings.xml"
 
-# A shipped build is signed: a changed file in it must stop the server (not just warn). The dev
-# appsettings keeps "warn" so a local unsigned build still runs; here it is forced to refuse.
+# Keep OnMismatch at "warn" on shipped builds so modified or quarantined files keep the server
+# running with the 10-player cap and an admin warning instead of blocking startup.
 if [ -f "$OUT/server/appsettings.json" ]; then
   node -e '
     const fs = require("fs");
     const file = process.argv[1];
     const data = JSON.parse(fs.readFileSync(file, "utf8"));
-    data.Integrity = { ...(data.Integrity || {}), OnMismatch: "refuse" };
+    data.Integrity = { ...(data.Integrity || {}), OnMismatch: "warn" };
     fs.writeFileSync(file, JSON.stringify(data, null, 2) + "\n");
   ' "$OUT/server/appsettings.json"
 fi

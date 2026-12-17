@@ -83,7 +83,10 @@ public static partial class DeveloperHub
 
         try
         {
-            var address = $"{hub}/api/licence-packages?machine={Uri.EscapeDataString(MachineId)}";
+            var legacyQuery = LegacyMachineId.Length > 0 && !string.Equals(LegacyMachineId, MachineId, StringComparison.OrdinalIgnoreCase)
+                ? $"&legacyMachine={Uri.EscapeDataString(LegacyMachineId)}"
+                : string.Empty;
+            var address = $"{hub}/api/licence-packages?machine={Uri.EscapeDataString(MachineId)}{legacyQuery}";
             using var response = await (client ?? DefaultClient).GetAsync(address).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
             if (!response.IsSuccessStatusCode || ParseCatalogue(text) is not { } catalogue)

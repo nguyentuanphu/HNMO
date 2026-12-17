@@ -237,7 +237,68 @@ public static partial class DeveloperHub
     internal static void RememberFolderLimits(JsonNode? answer, DateTime nowUtc)
     {
         var enforce = HNMO.Interfaces.HubFolderLimits.EnforceOf(answer);
-        ChangeState(s => s.FolderLimits = new HNMO.Interfaces.HubFolderLimits { Enforce = enforce, ReceivedUtc = nowUtc });
+        ChangeState(s =>
+        {
+            s.FolderLimits = new HNMO.Interfaces.HubFolderLimits { Enforce = enforce, ReceivedUtc = nowUtc };
+            ApplyFeaturePolicy(s, answer, nowUtc);
+        });
+    }
+
+    /// <summary>Applies a signed <c>featurePolicy</c> from a Hub response if valid and not replayed or clock-rolled-back.</summary>
+    /// <param name="state">State object being mutated inside <see cref="ChangeState"/>.</param>
+    /// <param name="answer">Parsed Hub response JSON.</param>
+    /// <param name="nowUtc">Current UTC timestamp.</param>
+    internal static void ApplyFeaturePolicy(DeveloperHubState state, JsonNode? answer, DateTime nowUtc)
+    {
+        var nowOffset = new DateTimeOffset(DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc), TimeSpan.Zero);
+        if (HNMO.Integrity.SignedFeaturePolicyEvaluator.TryProcessHubResponse(
+                answer,
+                MachineId,
+                LegacyMachineId,
+                nowOffset,
+                state.FeaturePolicyRevision,
+                state.FeaturePolicyIssuedAtUtc,
+                state.FeaturePolicyClockHighWaterUtc,
+                out var acceptedPolicy,
+                out var acceptedRevision,
+                out var acceptedIssuedAtIso,
+                out var nextClockHighWaterIso,
+                out var acceptedReceivedIso))
+        {
+            state.FeaturePolicy = acceptedPolicy;
+            state.FeaturePolicyRevision = acceptedRevision;
+            state.FeaturePolicyIssuedAtUtc = acceptedIssuedAtIso;
+            state.FeaturePolicyReceivedUtc = acceptedReceivedIso;
+        }
+
+        if (nextClockHighWaterIso is not null)
+        {
+            state.FeaturePolicyClockHighWaterUtc = nextClockHighWaterIso;
+        }
+    }
+
+    /// <summary>Evaluates the persisted signed feature policy cleanly without failing missing/expired free features.</summary>
+    /// <param name="nowUtc">Current UTC timestamp (optional, defaults to <see cref="DateTime.UtcNow"/>).</param>
+    /// <param name="overridePublicKeyPem">Optional public key override for tests.</param>
+    /// <returns>Safe non-throwing runtime policy state.</returns>
+    public static HNMO.Integrity.EffectiveFeaturePolicyState EvaluateFeaturePolicy(DateTime? nowUtc = null, byte[]? overridePublicKeyPem = null)
+    {
+        var state = ReadState();
+        var utc = DateTime.SpecifyKind(nowUtc ?? DateTime.UtcNow, DateTimeKind.Utc);
+        var clockHw = DateTimeOffset.TryParse(
+            state.FeaturePolicyClockHighWaterUtc,
+            System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal,
+            out var parsedHw)
+            ? parsedHw
+            : (DateTimeOffset?)null;
+        return HNMO.Integrity.SignedFeaturePolicyEvaluator.EvaluateEffective(
+            state.FeaturePolicy,
+            MachineId,
+            new DateTimeOffset(utc, TimeSpan.Zero),
+            clockHw,
+            LegacyMachineId,
+            overridePublicKeyPem);
     }
 
     /// <summary>Gets a value indicating whether a licence file's licence was withdrawn by the developer.</summary>
@@ -485,6 +546,11 @@ public static partial class DeveloperHub
         var retryAfter = answer?["retryAfterSeconds"] is JsonValue r && r.TryGetValue<int>(out var seconds) ? seconds : (int?)null;
         ChangeState(s =>
         {
+            if (ok && answer is not null)
+            {
+                ApplyFeaturePolicy(s, answer, now);
+            }
+
             if (s.Request is { } kept)
             {
                 kept.LastCheckUtc = now;
@@ -577,6 +643,7 @@ public static partial class DeveloperHub
 
                 // The hub's folder limit switch (missing: off).
                 s.FolderLimits = new HNMO.Interfaces.HubFolderLimits { Enforce = HNMO.Interfaces.HubFolderLimits.EnforceOf(answer), ReceivedUtc = now };
+                ApplyFeaturePolicy(s, answer, now);
             }
             else if (nextUtc is not null)
             {
@@ -685,6 +752,7 @@ public static partial class DeveloperHub
         {
             s.SetupTriedUtc = now;
             ApplyReportsSettings(s, answer);
+            ApplyFeaturePolicy(s, answer, now);
             if (ok)
             {
                 s.SetupReportedUtc = now;

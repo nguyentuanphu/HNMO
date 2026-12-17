@@ -199,7 +199,8 @@ public static class IntegrityVerifier
     /// <param name="publicKeyPem">The public key in PEM form.</param>
     /// <returns><c>true</c> for a valid signature.</returns>
     public static bool VerifySignature(byte[] message, byte[] signature, byte[] publicKeyPem)
-        => GetSecurityBridge().VerifyEd25519Pem(message, signature, publicKeyPem);
+        => Ed25519Verifier.VerifyPem(message, signature, publicKeyPem)
+           && GetSecurityBridge().VerifyEd25519Pem(message, signature, publicKeyPem);
 
     /// <summary>Gets the active security verification bridge (native C-ABI when loaded, otherwise managed core).</summary>
     /// <returns>The active <see cref="NativeSecurityBridge"/> instance.</returns>
@@ -220,11 +221,22 @@ public static class IntegrityVerifier
                 ? "libHNMO.Security.Native.dylib"
                 : "libHNMO.Security.Native.so";
 
+        var portableRid = RuntimeInformation.OSArchitecture switch
+        {
+            Architecture.Arm64 when OperatingSystem.IsWindows() => "win-arm64",
+            Architecture.X64 when OperatingSystem.IsWindows() => "win-x64",
+            Architecture.Arm64 when OperatingSystem.IsLinux() => "linux-arm64",
+            Architecture.X64 when OperatingSystem.IsLinux() => "linux-x64",
+            Architecture.Arm64 when OperatingSystem.IsMacOS() => "osx-arm64",
+            Architecture.X64 when OperatingSystem.IsMacOS() => "osx-x64",
+            _ => RuntimeInformation.RuntimeIdentifier,
+        };
         string[] candidates =
         [
             Path.Combine(baseDir, nativeFileName),
             Path.Combine(baseDir, "Native", nativeFileName),
             Path.Combine(baseDir, "runtimes", RuntimeInformation.RuntimeIdentifier, "native", nativeFileName),
+            Path.Combine(baseDir, "runtimes", portableRid, "native", nativeFileName),
         ];
 
         foreach (var candidate in candidates)

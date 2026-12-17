@@ -70,6 +70,21 @@ public sealed class DeveloperHubState
     /// <summary>Gets or sets the hub's reporting cadence and cap settings from the last answer.</summary>
     public DeveloperHubReportSettings Reports { get; set; } = new();
 
+    /// <summary>Gets or sets the signed feature policy envelope received from the Hub.</summary>
+    public System.Text.Json.Nodes.JsonObject? FeaturePolicy { get; set; }
+
+    /// <summary>Gets or sets the monotonic revision of the persisted signed feature policy.</summary>
+    public long FeaturePolicyRevision { get; set; }
+
+    /// <summary>Gets or sets the ISO UTC <c>issuedAt</c> timestamp of the persisted signed feature policy.</summary>
+    public string? FeaturePolicyIssuedAtUtc { get; set; }
+
+    /// <summary>Gets or sets the monotonic UTC high-water clock timestamp observed during policy verification.</summary>
+    public string? FeaturePolicyClockHighWaterUtc { get; set; }
+
+    /// <summary>Gets or sets the ISO UTC timestamp when the persisted feature policy was stored.</summary>
+    public string? FeaturePolicyReceivedUtc { get; set; }
+
     /// <summary>Gets or sets when the last bug-report batch was taken by the hub (UTC).</summary>
     public DateTime? LastBugsUtc { get; set; }
 

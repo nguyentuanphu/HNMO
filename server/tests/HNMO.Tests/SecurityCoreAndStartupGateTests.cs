@@ -138,8 +138,12 @@ public class SecurityCoreAndStartupGateTests
         var unsignedResult = IntegrityVerifier.Verify(null, null, this._publicKeyPem, path => validFiles.GetValueOrDefault(path));
 
         Assert.That(StartupIntegrityGate.Evaluate(okResult, "refuse").Allowed, Is.True);
-        Assert.That(StartupIntegrityGate.Evaluate(tamperedResult, "refuse").Allowed, Is.False);
-        Assert.That(StartupIntegrityGate.Evaluate(tamperedResult, null).Allowed, Is.False, "missing config must fail closed");
+        var refuseFileMismatch = StartupIntegrityGate.Evaluate(tamperedResult, "refuse");
+        Assert.That(refuseFileMismatch.Allowed, Is.True, "signed-file mismatch keeps server running with cap+warn (Main 05:10Z #1)");
+        Assert.That(refuseFileMismatch.TelemetryStatus, Is.EqualTo("modified"));
+        var defaultFileMismatch = StartupIntegrityGate.Evaluate(tamperedResult, null);
+        Assert.That(defaultFileMismatch.Allowed, Is.True, "missing OnMismatch config keeps server running with cap+warn");
+        Assert.That(defaultFileMismatch.TelemetryStatus, Is.EqualTo("modified"));
         Assert.That(StartupIntegrityGate.Evaluate(tamperedResult, "warn").Allowed, Is.True);
         Assert.That(StartupIntegrityGate.Evaluate(badSigResult, "warn").Allowed, Is.False, "invalid signature never starts even with warn");
         Assert.That(StartupIntegrityGate.Evaluate(okResult, "warn", buildStampValid: false).Allowed, Is.False, "tampered build stamp refuses startup");

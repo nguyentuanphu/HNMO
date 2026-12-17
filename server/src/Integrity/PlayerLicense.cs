@@ -107,7 +107,9 @@ public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Lic
     /// names its seasons covers only those; one that names none covers all (older licences).</param>
     public static PlayerLicense Check(byte[]? fileBytes, byte[] publicKeyPem, string machineId, DateOnly today, string? legacyMachineId = null, string? season = null)
     {
-        var resolvedSeason = HnmoSeasonInstance.Parse(season ?? HnmoSeasonInstance.Current);
+        var resolvedSeason = season is not null
+            ? SecurityLicenseParser.NormalizeSeasonKey(season)
+            : HnmoSeasonInstance.Current;
 
         // If native binary is loaded, run C-ABI license gate first; if signature/constraint fails natively, clamp immediately.
         if (IntegrityVerifier.IsNativeSecurityLoaded && fileBytes is not null)

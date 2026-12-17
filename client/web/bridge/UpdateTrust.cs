@@ -110,7 +110,10 @@ internal sealed class UpdateTrust
             return $"the update is signed with an unknown key ({keyId})";
         }
 
-        return IntegrityVerifier.VerifySignature(manifest, signature, pem) ? null : "the update manifest's signature is invalid (the manifest was changed)";
+        return HNMO.Security.Core.Ed25519Verifier.VerifyPem(manifest, signature, pem)
+            && IntegrityVerifier.VerifySignature(manifest, signature, pem)
+            ? null
+            : "the update manifest's signature is invalid (the manifest was changed)";
     }
 
     private static UpdateTrust LoadEmbedded()
