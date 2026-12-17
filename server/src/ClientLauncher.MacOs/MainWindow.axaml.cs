@@ -79,6 +79,7 @@ public sealed partial class MainWindow : Window
     private MenuItem? _menuAddManual;
     private MenuItem? _menuScanLan;
     private MenuItem? _menuRemoveServer;
+    private TextBlock? _developerCreditLabel;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MainWindow"/> class for XAML designer / default runtime.
@@ -153,6 +154,9 @@ public sealed partial class MainWindow : Window
 
     /// <summary>Gets the active launcher UI language.</summary>
     public LauncherLanguage CurrentLanguage => this._language;
+
+    /// <summary>Gets the localized developer credit shown in the launcher footer.</summary>
+    public string DeveloperCreditText => this._developerCreditLabel?.Text ?? string.Empty;
 
     /// <summary>Gets the currently selected server entry, if any.</summary>
     public SavedServerEntry? GetSelectedServer() => this._selectedServer;
@@ -374,6 +378,7 @@ public sealed partial class MainWindow : Window
         this._menuAddManual = this.FindControl<MenuItem>("MenuAddManual");
         this._menuScanLan = this.FindControl<MenuItem>("MenuScanLan");
         this._menuRemoveServer = this.FindControl<MenuItem>("MenuRemoveServer");
+        this._developerCreditLabel = this.FindControl<TextBlock>("DeveloperCreditLabel");
     }
 
     private void WireEvents()
@@ -550,6 +555,12 @@ public sealed partial class MainWindow : Window
         {
             this._menuRemoveServer.Header = LauncherLocalization.Get("MenuRemoveServer", lang);
             this._menuRemoveServer.IsEnabled = this._selectedServer is not null;
+        }
+
+        if (this._developerCreditLabel is not null)
+        {
+            this._developerCreditLabel.Text = LauncherLocalization.Get("PoweredByHnmoDevelopedBy", lang);
+            this._developerCreditLabel.IsVisible = true;
         }
 
         this.RenderSelectedServer();

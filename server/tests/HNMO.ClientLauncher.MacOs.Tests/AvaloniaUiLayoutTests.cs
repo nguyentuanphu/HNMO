@@ -7,6 +7,8 @@ namespace HNMO.ClientLauncher.MacOs.Tests;
 using System.Diagnostics;
 using System.IO;
 using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
 using HNMO.ClientLauncher.Core;
 
 [TestFixture]
@@ -111,6 +113,204 @@ public sealed class AvaloniaUiLayoutTests
             Assert.That(capturedStartInfo.Environment["HNMO_LOGIN_TICKET"], Is.EqualTo("tok42"));
 
             win.Close();
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                try
+                {
+                    Directory.Delete(tempRoot, recursive: true);
+                }
+                catch (IOException)
+                {
+                }
+            }
+        }
+    }
+
+    [Test]
+    public void DeveloperCredit_CoreAndMacOsMarkupParity_UsesStandardizedEnViText()
+    {
+        const string expectedEn = "Powered by HNMO, developed by HenryN";
+        const string expectedVi = "Vận hành bởi HNMO, phát triển bởi HenryN";
+        var retiredPhrase = "made " + "by HenryN";
+        var retiredKey = "PoweredByHnmo" + "MadeBy";
+
+        var macOsDir = FindMacOsLauncherProjectDir();
+        var repoRoot = Path.GetFullPath(Path.Combine(macOsDir, "..", "..", ".."));
+        var scanRoots = new[]
+        {
+            Path.Combine(repoRoot, "server", "src", "ClientLauncher.Core"),
+            macOsDir,
+            Path.Combine(repoRoot, "server", "tests", "HNMO.ClientLauncher.MacOs.Tests"),
+        };
+
+        var retiredHits = new List<string>();
+        foreach (var root in scanRoots)
+        {
+            foreach (var file in Directory.EnumerateFiles(root, "*.*", SearchOption.AllDirectories))
+            {
+                if (!file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) &&
+                    !file.EndsWith(".axaml", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var normalized = file.Replace('\\', '/');
+                if (normalized.Contains("/bin/", StringComparison.OrdinalIgnoreCase) ||
+                    normalized.Contains("/obj/", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var text = File.ReadAllText(file);
+                if (text.Contains(retiredPhrase, StringComparison.Ordinal) ||
+                    text.Contains(retiredKey, StringComparison.Ordinal))
+                {
+                    retiredHits.Add(Path.GetRelativePath(repoRoot, file));
+                }
+            }
+        }
+
+        Assert.That(retiredHits, Is.Empty, "Found retired developer credit text or key");
+
+        var axaml = File.ReadAllText(Path.Combine(macOsDir, "MainWindow.axaml"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(axaml, Does.Contain("DockPanel.Dock=\"Bottom\""));
+            Assert.That(axaml, Does.Contain("x:Name=\"DeveloperCreditLabel\""));
+            Assert.That(axaml, Does.Contain($"Text=\"{expectedEn}\""));
+            Assert.That(axaml, Does.Contain("Foreground=\"#98A29A\""));
+        });
+
+        var codeBehind = File.ReadAllText(Path.Combine(macOsDir, "MainWindow.axaml.cs"));
+        Assert.That(codeBehind, Does.Contain("PoweredByHnmoDevelopedBy"));
+
+        var locSource = File.ReadAllText(Path.Combine(repoRoot, "server", "src", "ClientLauncher.Core", "LauncherLocalization.cs"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(locSource, Does.Contain(expectedEn));
+            Assert.That(locSource, Does.Contain(expectedVi));
+        });
+    }
+
+    [Test]
+    public void MainWindow_DisplaysDeveloperCreditFooter_InEnglishAndVietnamese_WithoutClipping()
+    {
+        if (OperatingSystem.IsLinux() &&
+            string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")) &&
+            string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")))
+        {
+            // Linux CI headless jobs without an X11/Wayland server run Core + parity tests cleanly.
+            return;
+        }
+
+        EnsureAvaloniaInitialized();
+
+        const string expectedEn = "Powered by HNMO, developed by HenryN";
+        const string expectedVi = "Vận hành bởi HNMO, phát triển bởi HenryN";
+
+        var tempRoot = Path.Combine(Path.GetTempPath(), "hnmo-mac-credit-" + Guid.NewGuid().ToString("N"));
+        var clientDir = Path.Combine(tempRoot, "client");
+        var userDir = Path.Combine(tempRoot, "user");
+        Directory.CreateDirectory(clientDir);
+        Directory.CreateDirectory(userDir);
+
+        try
+        {
+            var win = new MainWindow(
+                initialJoinUri: null,
+                overrideClientRoot: clientDir,
+                overrideUserDataDir: userDir,
+                autoRefreshOnOpen: false);
+            try
+            {
+                win.ApplyTemplate();
+                var rootContent = win.Content as Control;
+                Assert.That(rootContent, Is.Not.Null, "MainWindow must have root DockPanel content");
+                rootContent!.Measure(new Size(win.Width, win.Height));
+                rootContent.Arrange(new Rect(0, 0, win.Width, win.Height));
+
+                var creditText = win.FindControl<TextBlock>("DeveloperCreditLabel");
+                var creditFooter = win.FindControl<Border>("DeveloperCreditFooter");
+                var topBar = win.FindControl<Grid>("TopBarGrid");
+                var mainContent = win.FindControl<Grid>("MainContentGrid");
+                var langViBtn = win.FindControl<Button>("LangViButton");
+                var langEnBtn = win.FindControl<Button>("LangEnButton");
+
+                Assert.Multiple(() =>
+                {
+                    Assert.That(creditText, Is.Not.Null, "MainWindow footer must include DeveloperCreditText");
+                    Assert.That(creditFooter, Is.Not.Null, "MainWindow footer must include DeveloperCreditFooter");
+                    Assert.That(topBar, Is.Not.Null);
+                    Assert.That(mainContent, Is.Not.Null);
+                    Assert.That(langViBtn, Is.Not.Null);
+                    Assert.That(langEnBtn, Is.Not.Null);
+                });
+
+                Assert.Multiple(() =>
+                {
+                    Assert.That(creditText!.IsVisible, Is.True);
+                    Assert.That(creditFooter!.IsVisible, Is.True);
+                    Assert.That(win.DeveloperCreditText, Is.EqualTo(expectedEn));
+                    Assert.That(creditText.Text, Is.EqualTo(expectedEn));
+                    Assert.That(creditText.DesiredSize.Width, Is.GreaterThan(0));
+                    Assert.That(creditText.DesiredSize.Height, Is.GreaterThan(0));
+                    Assert.That(creditText.Bounds.Width, Is.GreaterThanOrEqualTo(creditText.DesiredSize.Width));
+                    Assert.That(creditText.Bounds.Height, Is.GreaterThanOrEqualTo(creditText.DesiredSize.Height));
+                    Assert.That(creditFooter.Bounds.Bottom, Is.LessThanOrEqualTo(win.Height));
+                    Assert.That(creditFooter.Bounds.Intersects(topBar!.Bounds), Is.False, "Footer must not overlap top bar");
+                    Assert.That(creditFooter.Bounds.Intersects(mainContent!.Bounds), Is.False, "Footer must not overlap main content");
+                });
+
+                langViBtn!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                rootContent.Measure(new Size(win.MinWidth, win.MinHeight));
+                rootContent.Arrange(new Rect(0, 0, win.MinWidth, win.MinHeight));
+
+                Assert.Multiple(() =>
+                {
+                    Assert.That(win.CurrentLanguage, Is.EqualTo(LauncherLanguage.Vietnamese));
+                    Assert.That(win.DeveloperCreditText, Is.EqualTo(expectedVi));
+                    Assert.That(creditText!.Text, Is.EqualTo(expectedVi));
+                    Assert.That(creditText.Bounds.Width, Is.GreaterThanOrEqualTo(creditText.DesiredSize.Width));
+                    Assert.That(creditText.Bounds.Height, Is.GreaterThanOrEqualTo(creditText.DesiredSize.Height));
+                    Assert.That(creditFooter!.Bounds.Bottom, Is.LessThanOrEqualTo(win.MinHeight));
+                    Assert.That(creditFooter.Bounds.Intersects(topBar!.Bounds), Is.False, "VI footer must not overlap top bar");
+                    Assert.That(creditFooter.Bounds.Intersects(mainContent!.Bounds), Is.False, "VI footer must not overlap main content");
+                });
+
+                langEnBtn!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.That(win.CurrentLanguage, Is.EqualTo(LauncherLanguage.English));
+                Assert.That(win.DeveloperCreditText, Is.EqualTo(expectedEn));
+                Assert.That(creditText!.Text, Is.EqualTo(expectedEn));
+
+                // Toggle back to VI so persistence across reopen is also verified.
+                win.SwitchLanguage(LauncherLanguage.Vietnamese);
+                Assert.That(win.DeveloperCreditText, Is.EqualTo(expectedVi));
+                Assert.That(creditText.Text, Is.EqualTo(expectedVi));
+            }
+            finally
+            {
+                win.Close();
+            }
+
+            var reopened = new MainWindow(
+                initialJoinUri: null,
+                overrideClientRoot: clientDir,
+                overrideUserDataDir: userDir,
+                autoRefreshOnOpen: false);
+            try
+            {
+                Assert.That(reopened.CurrentLanguage, Is.EqualTo(LauncherLanguage.Vietnamese));
+                Assert.That(reopened.DeveloperCreditText, Is.EqualTo(expectedVi));
+                var reopenedCredit = reopened.FindControl<TextBlock>("DeveloperCreditLabel");
+                Assert.That(reopenedCredit?.Text, Is.EqualTo(expectedVi));
+            }
+            finally
+            {
+                reopened.Close();
+            }
         }
         finally
         {

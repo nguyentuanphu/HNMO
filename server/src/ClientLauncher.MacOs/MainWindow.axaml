@@ -2,16 +2,16 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:HNMO.ClientLauncher.MacOs"
         x:Class="HNMO.ClientLauncher.MacOs.MainWindow"
-        Width="960" Height="610"
-        MinWidth="860" MinHeight="550"
+        Width="960" Height="630"
+        MinWidth="860" MinHeight="570"
         WindowStartupLocation="CenterScreen"
         Background="#111613"
         Foreground="#ECEFEA"
         Title="HNMO Launcher">
-  <DockPanel Margin="18,14,18,18">
+  <DockPanel Margin="18,14,18,12">
 
     <!-- Mockup V2 Top Bar -->
-    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,14">
+    <Grid x:Name="TopBarGrid" DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,14">
       <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
         <Border Width="30" Height="30" CornerRadius="7" Background="#F1C67E">
           <TextBlock Text="H" FontWeight="ExtraBold" FontSize="16" Foreground="#1B1710"
@@ -35,8 +35,19 @@
       </StackPanel>
     </Grid>
 
+    <!-- Developer Credit Footer -->
+    <Border x:Name="DeveloperCreditFooter" DockPanel.Dock="Bottom" Margin="0,10,0,0" Padding="2,2,2,0">
+      <TextBlock x:Name="DeveloperCreditLabel"
+                 Text="Powered by HNMO, developed by HenryN"
+                 FontSize="11.5"
+                 Foreground="#98A29A"
+                 HorizontalAlignment="Left"
+                 VerticalAlignment="Center"
+                 TextTrimming="None" />
+    </Border>
+
     <!-- Mockup V2 Two-Column Content -->
-    <Grid ColumnDefinitions="*,365" ColumnSpacing="16">
+    <Grid x:Name="MainContentGrid" ColumnDefinitions="*,365" ColumnSpacing="16">
 
       <!-- Left Column: Hero Banner + Selected Server Details -->
       <Grid Grid.Column="0" RowDefinitions="245,*" RowSpacing="14">

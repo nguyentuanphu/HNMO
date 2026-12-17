@@ -415,8 +415,8 @@ if find "$APP_DIR" \( -iname 'main.exe' -o -iname 'muerror.log' -o -iname 'mumai
   exit 1
 fi
 
-# Reject Windows drive-letter path leaks in text/config/plist artifacts.
-if grep -rnE '([CD]:\\|[CD]:/Users/|[CD]:/WorkSpace/)' "$RESOURCES_DIR/README.txt" "$RESOURCES_DIR/config.ini" "$CONTENTS_DIR/Info.plist" 2>/dev/null; then
+# Reject Windows drive-letter or home-directory path leaks in text/config/plist artifacts.
+if grep -rnE '([CD]:[\\/]|/(Users|home)/[A-Za-z0-9._-]+)' "$RESOURCES_DIR/README.txt" "$RESOURCES_DIR/config.ini" "$CONTENTS_DIR/Info.plist" 2>/dev/null; then
   echo "ERROR: Local Windows path leak detected inside HNMO.app." >&2
   exit 1
 fi

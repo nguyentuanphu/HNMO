@@ -5,6 +5,7 @@
 namespace HNMO.ClientLauncher.MacOs.Tests;
 
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
@@ -255,11 +256,53 @@ public sealed class UpdaterIntegrityAndSupportTests
     }
 
     [Test]
+    public void LauncherLocalization_PoweredByHnmoDevelopedBy_ReturnsStandardizedEnAndViStrings()
+    {
+        const string expectedEn = "Powered by HNMO, developed by HenryN";
+        const string expectedVi = "Vận hành bởi HNMO, phát triển bởi HenryN";
+        var retiredPhrase = "made " + "by HenryN";
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(LauncherLocalization.GetAllKeys(), Does.Contain("PoweredByHnmoDevelopedBy"));
+            Assert.That(LauncherLocalization.Get("PoweredByHnmoDevelopedBy", LauncherLanguage.English), Is.EqualTo(expectedEn));
+            Assert.That(LauncherLocalization.Get("PoweredByHnmoDevelopedBy", LauncherLanguage.Vietnamese), Is.EqualTo(expectedVi));
+            Assert.That(LauncherLocalization.Get("PoweredByHnmoDevelopedBy", CultureInfo.GetCultureInfo("en-US")), Is.EqualTo(expectedEn));
+            Assert.That(LauncherLocalization.Get("PoweredByHnmoDevelopedBy", CultureInfo.GetCultureInfo("vi-VN")), Is.EqualTo(expectedVi));
+            Assert.That(LauncherLocalization.ParseLanguageTag("vi-VN"), Is.EqualTo(LauncherLanguage.Vietnamese));
+            Assert.That(LauncherLocalization.ParseLanguageTag("en-US"), Is.EqualTo(LauncherLanguage.English));
+            Assert.That(expectedEn, Does.Not.Contain(retiredPhrase));
+            Assert.That(expectedVi, Does.Not.Contain(retiredPhrase));
+        });
+
+        var originalCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
+            Assert.That(LauncherLocalization.PoweredByHnmoDevelopedBy, Is.EqualTo(expectedEn));
+
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi-VN");
+            Assert.That(LauncherLocalization.PoweredByHnmoDevelopedBy, Is.EqualTo(expectedVi));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = originalCulture;
+        }
+    }
+
+    [Test]
     public void ResolveSafeRelativePath_BlocksTraversal()
     {
+        var rootedChild = Path.GetFullPath(Path.Combine(_tempDir, "nested", "file.txt"));
         Assert.That(() => PakRepairAndUpdater.ResolveSafeRelativePath(_tempDir, "../escape.txt"), Throws.InvalidOperationException);
         Assert.That(() => PakRepairAndUpdater.ResolveSafeRelativePath(_tempDir, "/etc/passwd"), Throws.InvalidOperationException);
-        Assert.That(() => PakRepairAndUpdater.ResolveSafeRelativePath(_tempDir, "C:/Windows/System32/cmd.exe"), Throws.InvalidOperationException);
+        Assert.That(() => PakRepairAndUpdater.ResolveSafeRelativePath(_tempDir, @"\\server\share\payload.bin"), Throws.InvalidOperationException);
+        Assert.That(() => PakRepairAndUpdater.ResolveSafeRelativePath(_tempDir, "volume:escape.txt"), Throws.InvalidOperationException);
+        Assert.That(() => PakRepairAndUpdater.ResolveSafeRelativePath(_tempDir, rootedChild), Throws.InvalidOperationException);
+        if (OperatingSystem.IsWindows() && !string.IsNullOrEmpty(Environment.SystemDirectory))
+        {
+            Assert.That(() => PakRepairAndUpdater.ResolveSafeRelativePath(_tempDir, Environment.SystemDirectory), Throws.InvalidOperationException);
+        }
     }
 
     private static (Ed25519PrivateKeyParameters Private, byte[] PublicPem) CreateEphemeralEd25519Pair()
