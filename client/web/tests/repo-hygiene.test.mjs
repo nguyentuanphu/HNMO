@@ -26,11 +26,11 @@ const WIN_DRIVE_RE = /(?<![\p{L}\p{N}_:\\.%])[A-Za-z]:(?:\\\\|\\|\/)/gu;
 const MSYS_DRIVE_RE = new RegExp(`/(?:c|d)/(?:Users|${WORKSPACE_WORD}|MuOnline|hnmo)/`, 'gi');
 const UNIX_HOME_RE = /\/(?:Users|home)\/[A-Za-z0-9._-]+/g;
 const WORKSPACE_RE = new RegExp(
-  `\\b(?:${WORKSPACE_WORD}|${QA_I135}|${QA_I129}|${DEMO_WT}|${WIN_WT}(?!-(?:x64|arm64))|${DESKTOP_WT})\\b`,
+  `(?<![A-Za-z0-9])(?:${WORKSPACE_WORD}|${QA_I135}|${QA_I129}|${DEMO_WT}|${WIN_WT}(?!-(?:x64|arm64))|${DESKTOP_WT})(?![A-Za-z0-9])`,
   'g',
 );
-const AT_HANDLE_RE = new RegExp(`@${HANDLE_NAME}\\b`, 'gi');
-const BARE_HANDLE_RE = new RegExp(`\\b${HANDLE_NAME}\\b`, 'gi');
+const AT_HANDLE_RE = new RegExp(`@${HANDLE_NAME}(?![A-Za-z0-9])`, 'gi');
+const BARE_HANDLE_RE = new RegExp(`(?<![A-Za-z0-9])${HANDLE_NAME}(?![A-Za-z0-9])`, 'gi');
 const GITHUB_URL_RE = /https?:\/\/(?:[\w.-]+\.)?github\.(?:com|io|usercontent\.com)\/[^\s)>\]"']+/gi;
 
 const EXCLUDED_DIRS = new Set([
@@ -166,10 +166,16 @@ function collectTextFiles(rootDir, requiredRoots, optionalRoots = []) {
       const full = path.join(rootDir, rel);
       if (!fs.existsSync(full) || !fs.statSync(full).isFile()) continue;
       const ext = path.extname(rel).toLowerCase();
-      if (BINARY_EXTS.has(ext)) continue;
+      if (BINARY_EXTS.has(ext)) {
+        out.push({ relPath: rel, lines: [], hasTextContent: false });
+        continue;
+      }
       const text = decodeTextBuffer(fs.readFileSync(full));
-      if (text === null) continue;
-      out.push({ relPath: rel, lines: text.split(/\r?\n/) });
+      if (text === null) {
+        out.push({ relPath: rel, lines: [], hasTextContent: false });
+        continue;
+      }
+      out.push({ relPath: rel, lines: text.split(/\r?\n/), hasTextContent: true });
     }
     return out;
   }
@@ -187,10 +193,16 @@ function collectTextFiles(rootDir, requiredRoots, optionalRoots = []) {
           stack.push(full);
         } else if (entry.isFile()) {
           const ext = path.extname(entry.name).toLowerCase();
-          if (BINARY_EXTS.has(ext)) continue;
+          if (BINARY_EXTS.has(ext)) {
+            out.push({ relPath: rel, lines: [], hasTextContent: false });
+            continue;
+          }
           const text = decodeTextBuffer(fs.readFileSync(full));
-          if (text === null) continue;
-          out.push({ relPath: rel, lines: text.split(/\r?\n/) });
+          if (text === null) {
+            out.push({ relPath: rel, lines: [], hasTextContent: false });
+            continue;
+          }
+          out.push({ relPath: rel, lines: text.split(/\r?\n/), hasTextContent: true });
         }
       }
     }
@@ -202,6 +214,9 @@ function scanFileForBannedSequence(file, opaqueCounts, tokenCounts) {
   const hits = [];
   if (BANNED_RE.test(file.relPath)) {
     hits.push(`${file.relPath}: banned vendor sequence in path`);
+  }
+  if (file.hasTextContent === false) {
+    return hits;
   }
   for (let i = 0; i < file.lines.length; i++) {
     const line = file.lines[i];
@@ -263,6 +278,12 @@ function collectLocalPathSpans(line) {
 
 function scanFileForLocalPaths(file, requiredAllow, requiredCounts, transitionalAllow) {
   const hits = [];
+  if (collectLocalPathSpans(file.relPath).length > 0) {
+    hits.push(`${file.relPath}: local path or personal handle in filename`);
+  }
+  if (file.hasTextContent === false) {
+    return hits;
+  }
   for (let i = 0; i < file.lines.length; i++) {
     const line = file.lines[i];
     const spans = collectLocalPathSpans(line);
@@ -454,6 +475,50 @@ test('Part B hygiene control: git ls-files ignores untracked temp files and scan
     assert.match(vendorHits[0], /^client\/web\/src\/out\/tracked_out\.ts:1:/);
     assert.equal(localHits.length, 1);
     assert.match(localHits[0], /^client\/web\/src\/dist\/tracked_dist\.ts:1:/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Part B hygiene control: binary and NUL files still fail filename checks while binary payloads are skipped', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-hygiene-bin-'));
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: tmpDir });
+    execFileSync('git', ['config', 'user.name', 'Hygiene Test'], { cwd: tmpDir });
+    execFileSync('git', ['config', 'user.email', 'hygiene@example.invalid'], { cwd: tmpDir });
+
+    const payload = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]),
+      Buffer.from([`${BANNED_SEQ}_payload `, 'D:', '\\', WORKSPACE_WORD, '\\leak'].join('')),
+    ]);
+    const writeBin = (rel) => {
+      const full = path.join(tmpDir, rel);
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, payload);
+    };
+
+    writeBin('client/web/public/icon.png');
+    writeBin(`client/web/public/bad_${BANNED_SEQ}_icon.png`);
+    writeBin(`client/web/public/${WORKSPACE_WORD}_shot.png`);
+    writeBin(`client/web/public/nul_${BANNED_SEQ}.dat`);
+    execFileSync('git', ['add', '.'], { cwd: tmpDir });
+
+    const files = collectTextFiles(tmpDir, ['client/web/public']);
+    const byPath = new Map(files.map((f) => [f.relPath, f]));
+    assert.equal(byPath.get('client/web/public/icon.png')?.hasTextContent, false);
+    assert.equal(byPath.get(`client/web/public/bad_${BANNED_SEQ}_icon.png`)?.hasTextContent, false);
+    assert.equal(byPath.get(`client/web/public/${WORKSPACE_WORD}_shot.png`)?.hasTextContent, false);
+    assert.equal(byPath.get(`client/web/public/nul_${BANNED_SEQ}.dat`)?.hasTextContent, false);
+
+    const opaqueCounts = new Array(REQUIRED_OPAQUE_ALLOWLIST.length).fill(0);
+    const tokenCounts = new Map(REQUIRED_ALLOWED_TOKENS.map((t) => [t, 0]));
+    const localCounts = new Array(REQUIRED_LOCAL_PATH_ALLOWLIST.length).fill(0);
+
+    const vendorHits = files.flatMap((f) => scanFileForBannedSequence(f, opaqueCounts, tokenCounts));
+    const localHits = files.flatMap((f) => scanFileForLocalPaths(f, REQUIRED_LOCAL_PATH_ALLOWLIST, localCounts, TRANSITIONAL_LOCAL_PATH_ALLOWLIST));
+    assert.equal(vendorHits.length, 2);
+    assert.equal(localHits.length, 1);
+    assert.match(localHits[0], new RegExp(`^client/web/public/${WORKSPACE_WORD}_shot\\.png:`));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

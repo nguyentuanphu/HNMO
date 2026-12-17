@@ -56,15 +56,15 @@ public partial class RepoHygieneGuardTests
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly Regex WorkspaceMarkerRegex = new(
-        $@"\b(?:{WorkspaceWord}|{QaI135Marker}|{QaI129Marker}|{DemoWorktreeMarker}|{WinWorktreeMarker}(?!-(?:x64|arm64))|{DesktopWorktreeMarker})\b",
+        $@"(?<![A-Za-z0-9])(?:{WorkspaceWord}|{QaI135Marker}|{QaI129Marker}|{DemoWorktreeMarker}|{WinWorktreeMarker}(?!-(?:x64|arm64))|{DesktopWorktreeMarker})(?![A-Za-z0-9])",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly Regex AtHandleRegex = new(
-        $@"@{HandleName}\b",
+        $@"@{HandleName}(?![A-Za-z0-9])",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly Regex BareHandleRegex = new(
-        $@"\b{HandleName}\b",
+        $@"(?<![A-Za-z0-9]){HandleName}(?![A-Za-z0-9])",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly Regex GitHubRepoUrlRegex = new(
@@ -101,7 +101,7 @@ public partial class RepoHygieneGuardTests
         ".claude/worktrees",
     };
 
-    private static readonly ConcurrentDictionary<string, IReadOnlyList<ScannedTextFile>> RepoTextFilesCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, IReadOnlyList<ScannedRepoFile>> RepoTextFilesCache = new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly HashSet<string> PinnedQaLogLocalPathFiles = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -459,6 +459,23 @@ public partial class RepoHygieneGuardTests
         new("docs/reference/qa-reports/packaging-status.md", string.Concat(HandleName, "/HNMO")),
     ];
 
+    private static readonly Regex[] PinnedQaLogAllowedLinePatterns =
+    [
+        new(string.Concat("/ho", "me/runner/"), RegexOptions.CultureInvariant | RegexOptions.Compiled),
+        new(@"D:(?:\\|/)a(?:\\|/)HNMO(?:\\|/)", RegexOptions.CultureInvariant | RegexOptions.Compiled),
+        new(@"C:(?:\\\\|\\|/)Program Files", RegexOptions.CultureInvariant | RegexOptions.Compiled),
+        new(@"C:(?:\\\\|\\|/)Windows", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled),
+        new(@"C:(?:\\\\|\\|/)hnmo test \(1\)", RegexOptions.CultureInvariant | RegexOptions.Compiled),
+        new(@"C:(?:\\\\|\\|/)Users(?:\\\\|\\|/)nguye(?:ntuanphu)?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled),
+        new(string.Concat("/Us", "ers/nguye/"), RegexOptions.CultureInvariant | RegexOptions.Compiled),
+        new(
+            $@"(?:[A-Za-z]:(?:\\\\|\\|/))?(?<![A-Za-z0-9]){WorkspaceWord}(?:\\\\|\\|/)(?:{string.Join('|', DesktopWorktreeMarker, string.Concat("HNMO-", "s9art"), QaI135Marker, QaI129Marker, string.Concat("HNMO-", "benchA"), DemoWorktreeMarker, string.Concat("HNMO-", "509balloon"), WinWorktreeMarker, string.Concat("HNMO-", "fresh"), string.Concat("HNMO-", "build"), string.Concat("hnmo-", "reference"), string.Concat("HNMO-", "claude-desktop"))})(?![A-Za-z0-9])",
+            RegexOptions.CultureInvariant | RegexOptions.Compiled),
+        new($@"\.\.\\\.\.\\\.\.\\{QaI135Marker}\\", RegexOptions.CultureInvariant | RegexOptions.Compiled),
+        new(@"D:(?:\\\\|\\)MuOnline(?:\\\\|\\)(?:gonogo-508-509-2026-12-03|claude-takeover-2026-12-03)\.md", RegexOptions.CultureInvariant | RegexOptions.Compiled),
+        new($@"(?<![A-Za-z0-9]){HandleName}/HNMO", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled),
+    ];
+
     /// <summary>Scans all tracked/repo non-binary text files and filenames for banned vendor sequence regressions.</summary>
     [Test]
     public void NoBannedVendorSequenceInTextFilesOrPaths()
@@ -495,13 +512,16 @@ public partial class RepoHygieneGuardTests
                 }
             }
 
-            contentViolations.AddRange(
-                ScanLinesForBannedSequence(
-                    file.RelativePath,
-                    file.Lines,
-                    RequiredOpaquePayloadAllowList,
-                    requiredOpaqueCounts,
-                    requiredTokenCounts));
+            if (file.HasTextContent)
+            {
+                contentViolations.AddRange(
+                    ScanLinesForBannedSequence(
+                        file.RelativePath,
+                        file.Lines,
+                        RequiredOpaquePayloadAllowList,
+                        requiredOpaqueCounts,
+                        requiredTokenCounts));
+            }
         }
 
         var unusedPaths = RequiredAllowedVendorPaths
@@ -536,10 +556,21 @@ public partial class RepoHygieneGuardTests
 
         var requiredCounts = new int[RequiredLocalPathAllowEntries.Length];
         var pinnedQaLogCounts = PinnedQaLogLocalPathFiles.ToDictionary(p => p, _ => 0, StringComparer.OrdinalIgnoreCase);
+        var qaRuleCounts = new int[PinnedQaLogAllowedLinePatterns.Length];
         var violations = new List<string>();
 
         foreach (var file in files)
         {
+            if (CollectLocalPathMatchSpans(file.RelativePath).Count > 0)
+            {
+                violations.Add($"{file.RelativePath}: local path or personal handle in filename");
+            }
+
+            if (!file.HasTextContent)
+            {
+                continue;
+            }
+
             violations.AddRange(
                 ScanFileForLocalPaths(
                     file.RelativePath,
@@ -548,7 +579,8 @@ public partial class RepoHygieneGuardTests
                     requiredCounts,
                     TransitionalLocalPathAllowEntries,
                     PinnedQaLogLocalPathFiles,
-                    pinnedQaLogCounts));
+                    pinnedQaLogCounts,
+                    qaRuleCounts));
         }
 
         var unusedRequired = RequiredLocalPathAllowEntries
@@ -558,6 +590,10 @@ public partial class RepoHygieneGuardTests
         var unusedPinned = pinnedQaLogCounts
             .Where(kvp => kvp.Value == 0)
             .Select(kvp => kvp.Key)
+            .ToList();
+        var unusedQaRules = PinnedQaLogAllowedLinePatterns
+            .Where((_, idx) => qaRuleCounts[idx] == 0)
+            .Select(r => r.ToString())
             .ToList();
 
         Assert.Multiple(() =>
@@ -569,6 +605,7 @@ public partial class RepoHygieneGuardTests
             Assert.That(violations, Is.Empty, "Unexpected local paths or handles found:\n" + string.Join('\n', violations));
             Assert.That(unusedRequired, Is.Empty, "Required local-path allowlist entries matched nothing:\n" + string.Join('\n', unusedRequired));
             Assert.That(unusedPinned, Is.Empty, "Pinned qa-logs local-path exemptions matched nothing (remove stale entries):\n" + string.Join('\n', unusedPinned));
+            Assert.That(unusedQaRules, Is.Empty, "Pinned qa-logs historical line rules matched nothing (remove stale patterns):\n" + string.Join('\n', unusedQaRules));
         });
     }
 
@@ -825,7 +862,7 @@ public partial class RepoHygieneGuardTests
             pinnedCounts);
         var pinnedWithLeakViolations = ScanFileForLocalPaths(
             "docs/reference/qa-logs/pinned-legacy.log",
-            [string.Concat("D:", "\\", WorkspaceWord, "\\old.log")],
+            [string.Concat("D:", "\\", WorkspaceWord, "\\", DesktopWorktreeMarker, "\\old.log")],
             RequiredLocalPathAllowEntries,
             requiredCounts,
             TransitionalLocalPathAllowEntries,
@@ -866,6 +903,110 @@ public partial class RepoHygieneGuardTests
             tokenCounts);
 
         Assert.That(violations, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>Negative control: appending a new unpinned local path or handle onto an existing pinned qa-log file must still fail.</summary>
+    [Test]
+    public void ScanFailsWhenNewLeakAppendedToPinnedQaLog_NegativeControl()
+    {
+        var requiredCounts = new int[RequiredLocalPathAllowEntries.Length];
+        var pinnedSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "docs/reference/qa-logs/README.md",
+        };
+        var pinnedCounts = pinnedSet.ToDictionary(p => p, _ => 0, StringComparer.OrdinalIgnoreCase);
+
+        var violations = ScanFileForLocalPaths(
+            "docs/reference/qa-logs/README.md",
+            [
+                string.Concat("D:", "\\", WorkspaceWord, "\\", DesktopWorktreeMarker, "\\logs\\run.log"),
+                string.Concat("C:", "\\Users\\alice\\new-appended-secret.txt"),
+                string.Concat("ping @", HandleName),
+            ],
+            RequiredLocalPathAllowEntries,
+            requiredCounts,
+            TransitionalLocalPathAllowEntries,
+            pinnedSet,
+            pinnedCounts);
+
+        Assert.That(violations, Has.Count.EqualTo(2));
+    }
+
+    /// <summary>Control: binary-extension and NUL-byte files still have their filenames checked while skipping binary payload content.</summary>
+    [Test]
+    public void CollectTextFilesChecksBinaryAndNulFilenamesWhileSkippingBinaryPayloads_Control()
+    {
+        var tmpDir = Path.Combine(Path.GetTempPath(), $"hnmo-hygiene-bin-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tmpDir);
+        try
+        {
+            RunGit(tmpDir, ["init", "-q"]);
+            RunGit(tmpDir, ["config", "user.name", "Hygiene Test"]);
+            RunGit(tmpDir, ["config", "user.email", "hygiene@example.invalid"]);
+
+            WriteTestFile(tmpDir, "docs/clean.md", "# clean\n");
+            WriteTestFile(tmpDir, "server/src/Clean.cs", "namespace Clean;\n");
+
+            var cleanPng = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00 }
+                .Concat(Encoding.UTF8.GetBytes(string.Concat("// ", BannedVendorSequence, "_payload D:", "\\", WorkspaceWord, "\\bin")))
+                .ToArray();
+            var badVendorPngPath = Path.Combine(tmpDir, "client", "web", "public", $"bad_{BannedVendorSequence}_icon.png");
+            Directory.CreateDirectory(Path.GetDirectoryName(badVendorPngPath)!);
+            File.WriteAllBytes(badVendorPngPath, cleanPng);
+
+            var cleanBinPngPath = Path.Combine(tmpDir, "client", "web", "public", "icon.png");
+            File.WriteAllBytes(cleanBinPngPath, cleanPng);
+
+            var badLocalPngPath = Path.Combine(tmpDir, "docs", $"{WorkspaceWord}_shot.png");
+            File.WriteAllBytes(badLocalPngPath, cleanPng);
+
+            var badNulDatPath = Path.Combine(tmpDir, "docs", $"nul_{BannedVendorSequence}_blob.dat");
+            File.WriteAllBytes(badNulDatPath, cleanPng);
+
+            RunGit(tmpDir, ["add", "."]);
+
+            var collected = CollectTextFiles(tmpDir);
+            var byPath = collected.ToDictionary(f => f.RelativePath, StringComparer.OrdinalIgnoreCase);
+
+            var vendorPathHits = collected
+                .Where(f => BannedSequenceRegex.IsMatch(f.RelativePath))
+                .Select(f => f.RelativePath)
+                .ToList();
+            var localPathHits = collected
+                .Where(f => CollectLocalPathMatchSpans(f.RelativePath).Count > 0)
+                .Select(f => f.RelativePath)
+                .ToList();
+
+            var opaqueCounts = new int[RequiredOpaquePayloadAllowList.Length];
+            var tokenCounts = RequiredAllowedCoincidentalTokens.ToDictionary(t => t, _ => 0, StringComparer.Ordinal);
+            var vendorContentHits = collected
+                .Where(f => f.HasTextContent)
+                .SelectMany(f => ScanLinesForBannedSequence(f.RelativePath, f.Lines, RequiredOpaquePayloadAllowList, opaqueCounts, tokenCounts))
+                .ToList();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(byPath.ContainsKey("client/web/public/icon.png"), Is.True);
+                Assert.That(byPath["client/web/public/icon.png"].HasTextContent, Is.False);
+                Assert.That(byPath[$"client/web/public/bad_{BannedVendorSequence}_icon.png"].HasTextContent, Is.False);
+                Assert.That(byPath[$"docs/{WorkspaceWord}_shot.png"].HasTextContent, Is.False);
+                Assert.That(byPath[$"docs/nul_{BannedVendorSequence}_blob.dat"].HasTextContent, Is.False);
+                Assert.That(vendorPathHits, Is.EquivalentTo(new[]
+                {
+                    $"client/web/public/bad_{BannedVendorSequence}_icon.png",
+                    $"docs/nul_{BannedVendorSequence}_blob.dat",
+                }));
+                Assert.That(localPathHits, Is.EquivalentTo(new[]
+                {
+                    $"docs/{WorkspaceWord}_shot.png",
+                }));
+                Assert.That(vendorContentHits, Is.Empty);
+            });
+        }
+        finally
+        {
+            DeleteDirectoryForce(tmpDir);
+        }
     }
 
     private static List<string> ScanLinesForBannedSequence(
@@ -950,20 +1091,51 @@ public partial class RepoHygieneGuardTests
         int[] requiredCounts,
         IReadOnlyList<AllowEntry> transitionalAllowEntries,
         ISet<string> pinnedQaLogFiles,
-        IDictionary<string, int> pinnedQaLogCounts)
+        IDictionary<string, int> pinnedQaLogCounts,
+        int[]? qaRuleCounts = null)
     {
         if (pinnedQaLogFiles.Contains(relPath))
         {
-            foreach (var line in lines)
+            var qaViolations = new List<string>();
+            for (var i = 0; i < lines.Count; i++)
             {
-                if (CollectLocalPathMatchSpans(line).Count > 0)
+                var line = lines[i];
+                var matchSpans = CollectLocalPathMatchSpans(line);
+                if (matchSpans.Count == 0)
+                {
+                    continue;
+                }
+
+                var allowedSpans = new List<(int Start, int End)>();
+                for (var j = 0; j < PinnedQaLogAllowedLinePatterns.Length; j++)
+                {
+                    var pattern = PinnedQaLogAllowedLinePatterns[j];
+                    var matchedRule = false;
+                    foreach (Match m in pattern.Matches(line))
+                    {
+                        matchedRule = true;
+                        allowedSpans.Add((m.Index, m.Index + m.Length));
+                    }
+
+                    if (matchedRule && qaRuleCounts is not null)
+                    {
+                        qaRuleCounts[j]++;
+                    }
+                }
+
+                var allCovered = matchSpans.All(
+                    span => allowedSpans.Any(allowed => span.Start >= allowed.Start && span.Start < allowed.End));
+                if (allCovered)
                 {
                     pinnedQaLogCounts[relPath] = pinnedQaLogCounts.TryGetValue(relPath, out var existing) ? existing + 1 : 1;
-                    break;
+                }
+                else
+                {
+                    qaViolations.Add($"{relPath}:{i + 1}: {line.Trim()}");
                 }
             }
 
-            return [];
+            return qaViolations;
         }
 
         return ScanLinesForLocalPaths(relPath, lines, requiredAllowEntries, requiredCounts, transitionalAllowEntries);
@@ -1087,7 +1259,7 @@ public partial class RepoHygieneGuardTests
         return spans;
     }
 
-    private static List<ScannedTextFile> CollectTextFiles(string repoRoot)
+    private static List<ScannedRepoFile> CollectTextFiles(string repoRoot)
     {
         ValidateRequiredRoots(repoRoot, ["docs", "server/src"]);
 
@@ -1100,7 +1272,7 @@ public partial class RepoHygieneGuardTests
         return CollectTextFilesFromDiskFallback(repoRoot);
     }
 
-    private static List<ScannedTextFile> CollectTrackedTextFilesViaGit(string repoRoot)
+    private static List<ScannedRepoFile> CollectTrackedTextFilesViaGit(string repoRoot)
     {
         var psi = new ProcessStartInfo("git", ["-C", repoRoot, "ls-files", "-z"])
         {
@@ -1125,7 +1297,7 @@ public partial class RepoHygieneGuardTests
         }
 
         var trackedPaths = stdout.Split('\0', StringSplitOptions.RemoveEmptyEntries);
-        var slots = new ScannedTextFile?[trackedPaths.Length];
+        var slots = new ScannedRepoFile?[trackedPaths.Length];
         Parallel.For(
             0,
             trackedPaths.Length,
@@ -1139,20 +1311,16 @@ public partial class RepoHygieneGuardTests
                     return;
                 }
 
-                if (BinaryExtensions.Contains(Path.GetExtension(fullPath)))
+                if (BinaryExtensions.Contains(Path.GetExtension(fullPath)) || !TryReadTextLines(fullPath, out var lines))
                 {
+                    slots[i] = new ScannedRepoFile(relPath, [], HasTextContent: false);
                     return;
                 }
 
-                if (!TryReadTextLines(fullPath, out var lines))
-                {
-                    return;
-                }
-
-                slots[i] = new ScannedTextFile(relPath, lines);
+                slots[i] = new ScannedRepoFile(relPath, lines, HasTextContent: true);
             });
 
-        var results = new List<ScannedTextFile>(trackedPaths.Length);
+        var results = new List<ScannedRepoFile>(trackedPaths.Length);
         foreach (var item in slots)
         {
             if (item is not null)
@@ -1164,9 +1332,9 @@ public partial class RepoHygieneGuardTests
         return results;
     }
 
-    private static List<ScannedTextFile> CollectTextFilesFromDiskFallback(string repoRoot)
+    private static List<ScannedRepoFile> CollectTextFilesFromDiskFallback(string repoRoot)
     {
-        var results = new List<ScannedTextFile>();
+        var results = new List<ScannedRepoFile>();
         var stack = new Stack<string>();
         stack.Push(repoRoot);
 
@@ -1197,17 +1365,13 @@ public partial class RepoHygieneGuardTests
                 }
 
                 var ext = Path.GetExtension(file);
-                if (BinaryExtensions.Contains(ext))
+                if (BinaryExtensions.Contains(ext) || !TryReadTextLines(file, out var lines))
                 {
+                    results.Add(new ScannedRepoFile(relPath, [], HasTextContent: false));
                     continue;
                 }
 
-                if (!TryReadTextLines(file, out var lines))
-                {
-                    continue;
-                }
-
-                results.Add(new ScannedTextFile(relPath, lines));
+                results.Add(new ScannedRepoFile(relPath, lines, HasTextContent: true));
             }
         }
 
@@ -1312,5 +1476,5 @@ public partial class RepoHygieneGuardTests
 
     private sealed record AllowEntry(string RelativePath, string RequiredSubstring);
 
-    private sealed record ScannedTextFile(string RelativePath, string[] Lines);
+    private sealed record ScannedRepoFile(string RelativePath, string[] Lines, bool HasTextContent);
 }

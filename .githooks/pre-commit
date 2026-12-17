@@ -26,11 +26,11 @@ const WIN_DRIVE_RE = /(?<![\p{L}\p{N}_:\\.%])[A-Za-z]:(?:\\\\|\\|\/)/gu;
 const MSYS_DRIVE_RE = new RegExp(`/(?:c|d)/(?:Users|${WORKSPACE_WORD}|MuOnline|hnmo)/`, "gi");
 const UNIX_HOME_RE = /\/(?:Users|home)\/[A-Za-z0-9._-]+/g;
 const WORKSPACE_RE = new RegExp(
-  `\\b(?:${WORKSPACE_WORD}|${QA_I135}|${QA_I129}|${DEMO_WT}|${WIN_WT}(?!-(?:x64|arm64))|${DESKTOP_WT})\\b`,
+  `(?<![A-Za-z0-9])(?:${WORKSPACE_WORD}|${QA_I135}|${QA_I129}|${DEMO_WT}|${WIN_WT}(?!-(?:x64|arm64))|${DESKTOP_WT})(?![A-Za-z0-9])`,
   "g"
 );
-const AT_HANDLE_RE = new RegExp(`@${HANDLE_NAME}\\b`, "gi");
-const BARE_HANDLE_RE = new RegExp(`\\b${HANDLE_NAME}\\b`, "gi");
+const AT_HANDLE_RE = new RegExp(`@${HANDLE_NAME}(?![A-Za-z0-9])`, "gi");
+const BARE_HANDLE_RE = new RegExp(`(?<![A-Za-z0-9])${HANDLE_NAME}(?![A-Za-z0-9])`, "gi");
 const GITHUB_URL_RE = /https?:\/\/(?:[\w.-]+\.)?github\.(?:com|io|usercontent\.com)\/[^\s)>\]"'\'']+/gi;
 
 const BINARY_EXTS = new Set([
@@ -208,14 +208,16 @@ const failures = [];
 
 for (const relPathRaw of stagedPaths) {
   const relPath = relPathRaw.replace(/\\/g, "/");
-  if (relPath.startsWith("docs/reference/qa-logs/")) continue;
-
-  const ext = path.extname(relPath).toLowerCase();
-  if (BINARY_EXTS.has(ext)) continue;
 
   if (BANNED_RE.test(relPath) && !ALLOWED_VENDOR_PATHS.has(relPath)) {
     failures.push(`${relPath}:1: staged filename contains banned vendor sequence`);
   }
+  if (collectLocalSpans(relPath).length > 0) {
+    failures.push(`${relPath}:1: staged filename contains local path or personal handle`);
+  }
+
+  const ext = path.extname(relPath).toLowerCase();
+  if (BINARY_EXTS.has(ext)) continue;
 
   let buf;
   try {
@@ -227,6 +229,7 @@ for (const relPathRaw of stagedPaths) {
   const text = decodeBlob(buf);
   if (text === null) continue;
 
+  const isQaLog = relPath.startsWith("docs/reference/qa-logs/");
   const lines = text.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -251,7 +254,7 @@ for (const relPathRaw of stagedPaths) {
       }
     }
 
-    const spans = collectLocalSpans(line);
+    const spans = isQaLog ? [] : collectLocalSpans(line);
     if (spans.length > 0) {
       const allowedSpans = [];
       for (const e of LOCAL_ALLOWLIST) {
@@ -303,20 +306,23 @@ run_self_test() {
     printf '/// (<c>%s_SkillList.xml</c>)\n' "$seq" > bad_vendor.cs
     printf 'const x = 1;\n' > "docs/example_${seq}.md"
     printf 'Path: D:''\\%s\\proj\nHome: %sbob/dev\nHandle: @%s\n' "$ws" "$u_home" "$dev" > bad_paths.md
-    git add bad_vendor.cs "docs/example_${seq}.md" bad_paths.md
+    printf '\x89PNG\r\n\x1a\n\x00' > "docs/bad_${seq}_icon.png"
+    printf '\x89PNG\r\n\x1a\n\x00' > "docs/${ws}_shot.png"
+    printf '// %s_SkillList.xml\n' "$seq" > docs/reference/qa-logs/bad_vendor.log
+    git add bad_vendor.cs "docs/example_${seq}.md" bad_paths.md "docs/bad_${seq}_icon.png" "docs/${ws}_shot.png" docs/reference/qa-logs/bad_vendor.log
 
     local out=""
     if out="$(bash "$hook_path" 2>&1)"; then
       echo "self-test FAIL: expected pre-commit hook to fail on staged bad content/paths" >&2
       return 1
     fi
-    if [[ "$out" != *"bad_vendor.cs:1:"* ]] || [[ "$out" != *"docs/example_${seq}.md:1:"* ]] || [[ "$out" != *"bad_paths.md:1:"* ]]; then
+    if [[ "$out" != *"bad_vendor.cs:1:"* ]] || [[ "$out" != *"docs/example_${seq}.md:1:"* ]] || [[ "$out" != *"bad_paths.md:1:"* ]] || [[ "$out" != *"docs/bad_${seq}_icon.png:1:"* ]] || [[ "$out" != *"docs/${ws}_shot.png:1:"* ]] || [[ "$out" != *"docs/reference/qa-logs/bad_vendor.log:1:"* ]]; then
       echo "self-test FAIL: unexpected hook output: $out" >&2
       return 1
     fi
 
     git reset -q
-    rm -f bad_vendor.cs "docs/example_${seq}.md" bad_paths.md
+    rm -f bad_vendor.cs "docs/example_${seq}.md" bad_paths.md "docs/bad_${seq}_icon.png" "docs/${ws}_shot.png" docs/reference/qa-logs/bad_vendor.log
 
     printf '#pragma once\n' > "client/src/source/Data/GameConfig/GameConfi""gConstants.h"
     printf '<manifest android:confi''gChanges="orientation" />\n' > mobile/android/app/src/main/AndroidManifest.xml

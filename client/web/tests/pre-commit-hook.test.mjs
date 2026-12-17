@@ -52,14 +52,20 @@ test('pre-commit hook --self-test exits 0', () => {
   assert.match(out, /pre-commit --self-test PASS/);
 });
 
-test('pre-commit hook rejects staged banned vendor tokens, filenames, UTF-16 leaks, and local paths', () => {
+test('pre-commit hook rejects staged banned vendor tokens, filenames, binary-named violations, UTF-16 leaks, and local paths', () => {
   // UTF-16 LE BOM text containing a banned vendor reference
   const utf16Text = `// ${BANNED_SEQ}_MasterSkillTree.xml\n`;
   const utf16Buf = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(utf16Text, 'utf16le')]);
+  const binaryPng = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]),
+    Buffer.from('clean binary payload'),
+  ]);
 
   const result = runHookInTempRepo({
     'server/src/Bad.cs': `/// <summary>See ${BANNED_SEQ}_SkillList.xml</summary>\nconst x = new New${BANNED_SEQ}Helper();\n`,
     [`docs/bad_${BANNED_SEQ}.md`]: '# test\n',
+    [`client/web/public/bad_${BANNED_SEQ}_icon.png`]: binaryPng,
+    [`docs/${WORKSPACE_WORD}_shot.png`]: binaryPng,
     'docs/local.md': [
       ['D:', '\\', WORKSPACE_WORD, '\\proj'].join(''),
       ['/c/', 'Users/alice/dev'].join(''),
@@ -71,6 +77,8 @@ test('pre-commit hook rejects staged banned vendor tokens, filenames, UTF-16 lea
   assert.notEqual(result.exitCode, 0);
   assert.match(result.output, /server\/src\/Bad\.cs:1:/);
   assert.match(result.output, new RegExp(`docs/bad_${BANNED_SEQ}\\.md:1:`));
+  assert.match(result.output, new RegExp(`client/web/public/bad_${BANNED_SEQ}_icon\\.png:1:`));
+  assert.match(result.output, new RegExp(`docs/${WORKSPACE_WORD}_shot\\.png:1:`));
   assert.match(result.output, /docs\/local\.md:1:/);
   assert.match(result.output, /docs\/local\.md:2:/);
   assert.match(result.output, /docs\/local\.md:3:/);
