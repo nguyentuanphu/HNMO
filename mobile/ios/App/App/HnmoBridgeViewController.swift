@@ -360,6 +360,114 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
         return nil
     }
 
+    private func runOnMainThread(_ work: @escaping () -> Void) {
+        if Thread.isMainThread {
+            work()
+        } else {
+            DispatchQueue.main.async(execute: work)
+        }
+    }
+
+    private func presentJavaScriptAlert(_ alert: UIAlertController, onFallback: @escaping () -> Void) {
+        var presenter: UIViewController = self
+        while let next = presenter.presentedViewController, !next.isBeingDismissed {
+            presenter = next
+        }
+        guard presenter.isViewLoaded,
+              presenter.view.window != nil,
+              !presenter.isBeingDismissed,
+              presenter.presentedViewController == nil else {
+            onFallback()
+            return
+        }
+        presenter.present(alert, animated: true, completion: nil)
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptAlertPanelWithMessage message: String,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping () -> Void
+    ) {
+        runOnMainThread { [weak self] in
+            var completed = false
+            let finish = {
+                guard !completed else { return }
+                completed = true
+                completionHandler()
+            }
+            guard let self else {
+                finish()
+                return
+            }
+            let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default) { _ in
+                finish()
+            })
+            self.presentJavaScriptAlert(alert, onFallback: finish)
+        }
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptConfirmPanelWithMessage message: String,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping (Bool) -> Void
+    ) {
+        runOnMainThread { [weak self] in
+            var completed = false
+            let finish: (Bool) -> Void = { confirmed in
+                guard !completed else { return }
+                completed = true
+                completionHandler(confirmed)
+            }
+            guard let self else {
+                finish(false)
+                return
+            }
+            let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel) { _ in
+                finish(false)
+            })
+            alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default) { _ in
+                finish(true)
+            })
+            self.presentJavaScriptAlert(alert) { finish(false) }
+        }
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptTextInputPanelWithPrompt prompt: String,
+        defaultText: String?,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping (String?) -> Void
+    ) {
+        runOnMainThread { [weak self] in
+            var completed = false
+            let finish: (String?) -> Void = { value in
+                guard !completed else { return }
+                completed = true
+                completionHandler(value)
+            }
+            guard let self else {
+                finish(nil)
+                return
+            }
+            let alert = UIAlertController(title: nil, message: prompt, preferredStyle: .alert)
+            alert.addTextField { textField in
+                textField.text = defaultText
+            }
+            alert.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel) { _ in
+                finish(nil)
+            })
+            alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default) { [weak alert] _ in
+                finish(alert?.textFields?.first?.text)
+            })
+            self.presentJavaScriptAlert(alert) { finish(nil) }
+        }
+    }
+
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == scriptHandlerName,
               message.frameInfo.isMainFrame,
