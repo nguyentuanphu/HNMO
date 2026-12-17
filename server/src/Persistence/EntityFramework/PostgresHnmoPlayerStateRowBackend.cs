@@ -394,6 +394,17 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
 
     /// <inheritdoc />
     public IReadOnlyList<HnmoFeatureRow> LoadActivityItemPage(Guid serial, DateTime fromUtc, int limit, bool excludeBots, IReadOnlyCollection<string>? excludedKeys = null)
+        => this.LoadActivityItemPage(serial, fromUtc, limit, excludeBots, excludedKeys, allowedKinds: null, requireAccount: false);
+
+    /// <inheritdoc />
+    public IReadOnlyList<HnmoFeatureRow> LoadActivityItemPage(
+        Guid serial,
+        DateTime fromUtc,
+        int limit,
+        bool excludeBots,
+        IReadOnlyCollection<string>? excludedKeys,
+        IReadOnlyCollection<int>? allowedKinds,
+        bool requireAccount)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, 101);
@@ -403,16 +414,27 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
             "AND string_to_array(payload_json ->> 'itemSerials', ',') @> ARRAY[@serial]::text[]",
             excludeBots,
             excludedKeys,
-            allowedKinds: null,
+            allowedKinds,
+            requireAccount,
             cmd => cmd.Parameters.AddWithValue("serial", serial.ToString("N")));
     }
 
     /// <inheritdoc />
     public IReadOnlyList<HnmoFeatureRow> LoadActivityRecentPage(DateTime fromUtc, int limit, bool excludeBots, IReadOnlyCollection<string>? excludedKeys = null, IReadOnlyCollection<int>? allowedKinds = null)
+        => this.LoadActivityRecentPage(fromUtc, limit, excludeBots, excludedKeys, allowedKinds, requireAccount: false);
+
+    /// <inheritdoc />
+    public IReadOnlyList<HnmoFeatureRow> LoadActivityRecentPage(
+        DateTime fromUtc,
+        int limit,
+        bool excludeBots,
+        IReadOnlyCollection<string>? excludedKeys,
+        IReadOnlyCollection<int>? allowedKinds,
+        bool requireAccount)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, 101);
-        return this.QueryActivityPage(fromUtc, limit, extraPredicateSql: string.Empty, excludeBots, excludedKeys, allowedKinds);
+        return this.QueryActivityPage(fromUtc, limit, extraPredicateSql: string.Empty, excludeBots, excludedKeys, allowedKinds, requireAccount);
     }
 
     /// <inheritdoc />
@@ -456,6 +478,7 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
             excludeBots,
             excludedKeys,
             allowedKinds: null,
+            requireAccount: false,
             cmd =>
             {
                 cmd.Parameters.AddWithValue("kind", kind.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -470,6 +493,7 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
         bool excludeBots,
         IReadOnlyCollection<string>? excludedKeys,
         IReadOnlyCollection<int>? allowedKinds,
+        bool requireAccount = false,
         Action<NpgsqlCommand>? bindExtra = null)
     {
         const string feature = "activityLog.entry";
@@ -495,6 +519,9 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
         var kindsClause = kindTexts is { Length: > 0 }
             ? "AND payload_json ->> 'kind' = ANY(@kinds)"
             : string.Empty;
+        var accountClause = requireAccount
+            ? "AND NULLIF(BTRIM(COALESCE(payload_json ->> 'account', '')), '') IS NOT NULL"
+            : string.Empty;
 
         cmd.CommandText = $"""
             SELECT scope_id, payload_json::text, updated_at_utc, expires_at_utc
@@ -505,6 +532,7 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
                 {botClause}
                 {excludedClause}
                 {kindsClause}
+                {accountClause}
             ORDER BY updated_at_utc DESC, scope_id DESC
             LIMIT @limit
             """;

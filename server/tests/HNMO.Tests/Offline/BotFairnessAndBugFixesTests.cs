@@ -10,6 +10,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Reflection;
 using System.Text.Json;
 using System.Threading;
@@ -25,6 +26,7 @@ using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlayerActions.Duel;
 using HNMO.GameLogic.PlayerActions.Messenger;
 using HNMO.GameLogic.PlayerActions.Party;
@@ -37,12 +39,20 @@ using HNMO.GameLogic.PlugIns.PlayerRanking;
 using HNMO.GameLogic.PlugIns.WorldBosses;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Duel;
+using HNMO.GameLogic.Views.Login;
 using HNMO.GameLogic.Views.Messenger;
+using HNMO.GameServer;
 using HNMO.Interfaces;
+using HNMO.Network.PlugIns;
 using HNMO.Pathfinding;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
+using HNMO.Persistence.Worlds;
 using HNMO.PlugIns;
+using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Operations;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using NUnit.Framework;
@@ -975,6 +985,238 @@ public class BotFairnessAndBugFixesTests
             {
                 File.Delete(whisperFile);
             }
+        }
+    }
+
+    /// <summary>
+    /// G3 (Owner spec, Classic 0.97d realm): Verifies both states of <see cref="BotConfiguration.IncludeBotsInLoadIndicators"/>
+    /// (<c>true</c> default and <c>false</c>) on a <c>0.97d</c> Classic ConnectServer/GameServer pair using the old server list
+    /// protocol, covering in-game load, admin totals, Website, Hub/plan limit, and real-player capacity.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async ValueTask Classic097dRealm_IncludeBotsInLoadIndicators_BothStatesRespectLoadAdminWebsiteHubAndCapacityAsync()
+    {
+        var previousStateFile = DeveloperHub.StateFile;
+        DeveloperHub.StateFile = null;
+        DeveloperHub.ResetMemoryState();
+        LicensedPlayerLimit.ResetVerification();
+        LicensedPlayerLimit.Reset();
+        DeveloperHub.TakePeak(0);
+        try
+        {
+            var gameConfig = new Persistence.BasicModel.GameConfiguration();
+            var mapDef = CreateFlatMap(0);
+            gameConfig.Maps.Add(mapDef);
+            var classicClient = new Persistence.BasicModel.GameClientDefinition
+            {
+                Season = 0,
+                Episode = 97,
+                Language = ClientLanguage.English,
+                Description = "MU Classic 0.97d",
+            };
+            var serverDef = new Persistence.BasicModel.GameServerDefinition
+            {
+                ServerID = 9,
+                Description = "Classic 0.97d Realm",
+                GameConfiguration = gameConfig,
+                ServerConfiguration = new Persistence.BasicModel.GameServerConfiguration
+                {
+                    MaximumPlayers = 2,
+                    Maps = { mapDef },
+                },
+            };
+
+            var loginServer = new Mock<ILoginServer>();
+            loginServer.Setup(l => l.TryLoginAsync(It.IsAny<string>(), It.IsAny<byte>())).ReturnsAsync(true);
+            var playerContext = new Mock<IPlayerContext> { DefaultValue = DefaultValue.Mock };
+            playerContext
+                .Setup(c => c.AuthenticateAsync(It.IsAny<string>(), "pw", It.IsAny<CancellationToken>()))
+                .ReturnsAsync(AccountState.Normal);
+            playerContext
+                .Setup(c => c.GetAccountByLoginNameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((string login, CancellationToken _) => new Persistence.BasicModel.Account
+                {
+                    LoginName = login,
+                    IsBot = false,
+                });
+            var persistence = LoginTestSetup.CreatePersistence(playerContext.Object);
+
+            var plugInManager = new PlugInManager(
+                [
+                    new PlugInConfiguration
+                    {
+                        TypeId = typeof(BotFeaturePlugIn).GUID,
+                        IsActive = true,
+                        CustomConfiguration = JsonSerializer.Serialize(new BotConfiguration()),
+                    },
+                ],
+                NullLoggerFactory.Instance,
+                null,
+                null);
+            await using var gameServer = new HNMO.GameServer.GameServer(
+                serverDef,
+                Mock.Of<IGuildServer>(),
+                Mock.Of<IEventPublisher>(),
+                loginServer.Object,
+                persistence,
+                Mock.Of<IFriendServer>(),
+                NullLoggerFactory.Instance,
+                plugInManager,
+                new ConfigurationChangeMediator());
+            var activeBotConfig = BotFeaturePlugIn.GetConfiguration(gameServer.Context)!;
+            Assert.That(activeBotConfig.IncludeBotsInLoadIndicators, Is.True);
+
+            var csSettings = new Mock<IConnectServerSettings>();
+            csSettings.SetupGet(s => s.ServerId).Returns(1);
+            csSettings.SetupGet(s => s.Description).Returns("Classic 0.97d ConnectServer");
+            csSettings.SetupGet(s => s.Client).Returns(classicClient);
+            csSettings.SetupGet(s => s.MaxConnections).Returns(100);
+            csSettings.SetupGet(s => s.Timeout).Returns(TimeSpan.FromMinutes(1));
+            var connectServer = new HNMO.ConnectServer.ConnectServer(csSettings.Object, NullLoggerFactory.Instance);
+            Assert.That(connectServer.ClientVersion, Is.EqualTo(new ClientVersion(0, 97, ClientLanguage.Invariant)));
+
+            var resolver = new Mock<HNMO.Network.IIpAddressResolver>();
+            resolver.Setup(r => r.ResolveIPv4Async()).ReturnsAsync(IPAddress.Loopback);
+            var listener = new DefaultTcpGameServerListener(
+                new Persistence.BasicModel.GameServerEndpoint
+                {
+                    NetworkPort = 0,
+                    Client = classicClient,
+                },
+                gameServer.CreateServerInfo(),
+                gameServer.Context,
+                connectServer,
+                resolver.Object,
+                NullLoggerFactory.Instance,
+                listenerPort: 0,
+                idleTimeout: null);
+
+            await listener.StartAsync().ConfigureAwait(false);
+            try
+            {
+                // Spawn 2 bots on the 2-slot Classic realm; plan limit is 1.
+                LicensedPlayerLimit.Maximum = 1;
+                foreach (var botLogin in new[] { "classic_bot_1", "classic_bot_2" })
+                {
+                    var bot = new OfflinePlayer(gameServer.Context)
+                    {
+                        Account = new Persistence.BasicModel.Account { LoginName = botLogin, IsBot = true },
+                    };
+                    await bot.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+                    await bot.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+                    await gameServer.Context.AddPlayerAsync(bot).ConfigureAwait(false);
+                }
+
+                // Real humans still enter up to MaximumPlayers = 2 (even with 2 bots pushing Classic ConnectServer load to 100%).
+                var human1 = new LoginTestPlayer(gameServer.Context);
+                await gameServer.Context.AddPlayerAsync(human1).ConfigureAwait(false);
+                await human1.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+                await new LoginAction().LoginAsync(human1, "c_human1", "pw").ConfigureAwait(false);
+                Mock.Get(human1.ViewPlugIns.GetPlugIn<IShowLoginResultPlugIn>()!).Verify(v => v.ShowLoginResultAsync(LoginResult.Ok), Times.Once);
+
+                // Plan limit capped at 1 admits only 1st human (0 bots counted in plan/Hub).
+                Assert.That(LicensedPlayerLimit.Count, Is.EqualTo(1));
+                Assert.That(LicensedPlayerLimit.TotalCount, Is.EqualTo(1));
+                Assert.That(DeveloperHub.TakePeak(0), Is.EqualTo(1));
+
+                var serverProviderMock = new Mock<IServerProvider>();
+                serverProviderMock.SetupGet(p => p.Servers).Returns([gameServer]);
+                var configSourceMock = new Mock<IDataSource<GameConfiguration>>();
+                configSourceMock.Setup(c => c.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+                var readOperations = new ServerReadOperations(
+                    serverProviderMock.Object,
+                    loginServer.Object,
+                    persistence,
+                    configSourceMock.Object,
+                    Mock.Of<IAdminReadModel>());
+                var websiteController = new WebsiteController(
+                    new Dictionary<int, IGameServer> { [9] = gameServer },
+                    new WorldRegistryService())
+                {
+                    ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+                };
+
+                // 1. Switch ON (true, default): bots count in Classic 0.97d ConnectServer load AND admin totals, never Website/Hub/plan.
+                var classicEntry = connectServer.RegisteredGameServers.Single();
+                var overviewOn = await readOperations.OverviewAsync(CancellationToken.None).ConfigureAwait(false);
+                var serverRowOn = overviewOn["servers"]!.AsArray().Single()!.AsObject();
+                var webOn = (OkObjectResult)websiteController.Get();
+                using (var webDoc = JsonDocument.Parse(JsonSerializer.Serialize(webOn.Value!, JsonSerializerOptions.Web)))
+                {
+                    Assert.That(webDoc.RootElement.GetProperty("servers")[0].GetProperty("players").GetInt32(), Is.EqualTo(1));
+                }
+
+                Assert.Multiple(() =>
+                {
+                    Assert.That(classicEntry.CurrentConnections, Is.EqualTo(3));
+                    Assert.That(classicEntry.ServerLoadPercentage, Is.EqualTo(100));
+                    Assert.That(connectServer.CurrentGameServerConnections, Is.EqualTo(3));
+                    Assert.That(serverRowOn["currentConnections"]!.GetValue<int>(), Is.EqualTo(3));
+                    Assert.That(serverRowOn["loggedInConnections"]!.GetValue<int>(), Is.EqualTo(3));
+                    Assert.That(serverRowOn["botConnections"]!.GetValue<int>(), Is.EqualTo(2));
+                });
+
+                // Raise plan limit so we also prove 2nd human enters 2-slot Classic server while 2 bots are logged in, and 3rd human gets ServerIsFull.
+                LicensedPlayerLimit.Maximum = 10;
+                var human2 = new LoginTestPlayer(gameServer.Context);
+                await gameServer.Context.AddPlayerAsync(human2).ConfigureAwait(false);
+                await human2.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+                await new LoginAction().LoginAsync(human2, "c_human2", "pw").ConfigureAwait(false);
+                Mock.Get(human2.ViewPlugIns.GetPlugIn<IShowLoginResultPlugIn>()!).Verify(v => v.ShowLoginResultAsync(LoginResult.Ok), Times.Once);
+
+                var human3 = new LoginTestPlayer(gameServer.Context);
+                await gameServer.Context.AddPlayerAsync(human3).ConfigureAwait(false);
+                await human3.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+                await new LoginAction().LoginAsync(human3, "c_human3", "pw").ConfigureAwait(false);
+                Mock.Get(human3.ViewPlugIns.GetPlugIn<IShowLoginResultPlugIn>()!).Verify(v => v.ShowLoginResultAsync(LoginResult.ServerIsFull), Times.Once);
+
+                // 2. Switch OFF (false): disconnect human2 so 1 human + 2 bots remain and ConnectServer receives push with 0 bots.
+                activeBotConfig.IncludeBotsInLoadIndicators = false;
+                await human2.DisconnectAsync().ConfigureAwait(false);
+                _ = DeveloperHub.TakePeak(LicensedPlayerLimit.TotalCount);
+
+                var overviewOff = await readOperations.OverviewAsync(CancellationToken.None).ConfigureAwait(false);
+                var serverRowOff = overviewOff["servers"]!.AsArray().Single()!.AsObject();
+                var webOff = (OkObjectResult)websiteController.Get();
+                using (var webDocOff = JsonDocument.Parse(JsonSerializer.Serialize(webOff.Value!, JsonSerializerOptions.Web)))
+                {
+                    Assert.That(webDocOff.RootElement.GetProperty("servers")[0].GetProperty("players").GetInt32(), Is.EqualTo(1));
+                }
+
+                // Admit an extra bot to confirm Hub/plan peak stays at human count only (1, never bots).
+                var extraBot = new OfflinePlayer(gameServer.Context)
+                {
+                    Account = new Persistence.BasicModel.Account { LoginName = "classic_bot_extra", IsBot = true },
+                };
+                Assert.That(LicensedPlayerLimit.TryAdmit(extraBot, "classic_bot_extra"), Is.True);
+                Assert.That(LicensedPlayerLimit.Count, Is.EqualTo(1));
+                Assert.That(LicensedPlayerLimit.TotalCount, Is.EqualTo(1));
+                Assert.That(DeveloperHub.TakePeak(LicensedPlayerLimit.TotalCount), Is.EqualTo(1));
+
+                Assert.Multiple(() =>
+                {
+                    Assert.That(classicEntry.CurrentConnections, Is.EqualTo(1));
+                    Assert.That(classicEntry.ServerLoadPercentage, Is.EqualTo(50));
+                    Assert.That(connectServer.CurrentGameServerConnections, Is.EqualTo(1));
+                    Assert.That(serverRowOff["currentConnections"]!.GetValue<int>(), Is.EqualTo(1));
+                    Assert.That(serverRowOff["loggedInConnections"]!.GetValue<int>(), Is.EqualTo(1));
+                    Assert.That(serverRowOff["humanConnections"]!.GetValue<int>(), Is.EqualTo(1));
+                    Assert.That(serverRowOff["botConnections"]!.GetValue<int>(), Is.EqualTo(0));
+                });
+            }
+            finally
+            {
+                listener.Stop();
+            }
+        }
+        finally
+        {
+            LicensedPlayerLimit.ResetVerification();
+            LicensedPlayerLimit.Reset();
+            DeveloperHub.TakePeak(0);
+            DeveloperHub.ResetMemoryState();
+            DeveloperHub.StateFile = previousStateFile;
         }
     }
 

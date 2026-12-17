@@ -43,9 +43,10 @@ public sealed class ServerReadOperations(
             servers = servers.Servers.OrderBy(s => s.Type).ThenBy(s => s.Id).Take(AdminReadResult.MaximumRows).Select(s =>
             {
                 var provider = s as IGameServerContextProvider;
-                var loggedInConnections = provider?.Context.LoggedInPlayerCount ?? s.CurrentConnections;
+                var includeBots = provider is null || HNMO.GameLogic.Bots.BotFairnessRules.ShouldIncludeBotsInLoadIndicators(provider.Context);
+                var loggedInConnections = provider?.Context.LoadIndicatorPlayerCount ?? s.CurrentConnections;
                 var humanConnections = provider?.Context.HumanLoggedInPlayerCount ?? s.CurrentConnections;
-                var botConnections = provider?.Context.BotLoggedInPlayerCount ?? 0;
+                var botConnections = includeBots ? (provider?.Context.BotLoggedInPlayerCount ?? 0) : 0;
                 return new
                 {
                     s.Id,
