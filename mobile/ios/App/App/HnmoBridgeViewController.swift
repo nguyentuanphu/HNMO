@@ -714,6 +714,65 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
               return origOpen.apply(window, arguments);
             };
           }
+          if (!window.__hnmoCleartextGuardInstalled && typeof window.WebSocket === 'function') {
+            window.__hnmoCleartextGuardInstalled = true;
+            var strictOctet = /^(0|[1-9][0-9]{0,2})$/;
+            var isPrivateHost = function(h) {
+              var c = String(h || '').trim().replace(/^\\[|\\]$/g, '').replace(/\\.+$/, '').toLowerCase();
+              if (!c) return false;
+              if (c.slice(-6) === '.local') {
+                var prefix = c.slice(0, -6);
+                return Boolean(prefix) && c !== 'app.hnmo.local' && prefix.slice(-1) !== '.';
+              }
+              if (c === 'localhost' || c.slice(-10) === '.localhost' || c === '::1' || c === '0:0:0:0:0:0:0:1') return true;
+              var parts = c.split('.');
+              if (parts.length !== 4) return false;
+              for (var i = 0; i < 4; i++) {
+                if (!strictOctet.test(parts[i])) return false;
+                var n = Number(parts[i]);
+                if (n < 0 || n > 255) return false;
+              }
+              var a = Number(parts[0]), b = Number(parts[1]);
+              if (a === 10 || a === 127) return true;
+              if (a === 172 && b >= 16 && b <= 31) return true;
+              if (a === 192 && b === 168) return true;
+              if (a === 100 && b >= 64 && b <= 127) return true;
+              return false;
+            };
+            var isAllowedWs = function(raw) {
+              var trimmed = String(raw || '').trim();
+              var m = /^[a-zA-Z][a-zA-Z0-9+.-]*:\\/\\/([^\\/?#]+)/.exec(trimmed);
+              if (m) {
+                var auth = m[1];
+                if (auth.indexOf('@') !== -1) return false;
+                if (auth.charAt(0) !== '[') {
+                  var rh = auth.replace(/:\\d+$/, '');
+                  var segs = rh.split('.');
+                  if (segs.every(function(s){ return /^[+-]?(?:0[xX][0-9a-fA-F]+|[0-9]+)$/.test(s); })) {
+                    if (segs.length !== 4 || !segs.every(function(s){ return strictOctet.test(s) && Number(s) <= 255; })) return false;
+                  }
+                }
+              }
+              try {
+                var u = new URL(trimmed, window.location.href);
+                if (u.protocol === 'wss:') return true;
+                if (u.protocol === 'ws:') return !u.username && !u.password && isPrivateHost(u.hostname);
+                return false;
+              } catch(e) { return false; }
+            };
+            var OrigWS = window.WebSocket;
+            var GuardedWS = function(url, protocols) {
+              if (!isAllowedWs(url)) {
+                throw new DOMException('Blocked insecure public ws:// WebSocket in HNMO mobile shell.', 'SecurityError');
+              }
+              return arguments.length > 1 ? new OrigWS(url, protocols) : new OrigWS(url);
+            };
+            GuardedWS.prototype = OrigWS.prototype;
+            ['CONNECTING','OPEN','CLOSING','CLOSED'].forEach(function(k){
+              if (k in OrigWS) Object.defineProperty(GuardedWS, k, { value: OrigWS[k] });
+            });
+            window.WebSocket = GuardedWS;
+          }
         })();
         """
         return WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true)

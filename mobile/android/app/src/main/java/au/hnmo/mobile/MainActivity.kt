@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -25,6 +26,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.ServiceWorkerClientCompat
+import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -121,31 +124,137 @@ class MainActivity : BridgeActivity() {
     }
 
     private fun isPrivateOrLanHost(rawHost: String): Boolean {
-        val cleaned = rawHost.trim().removePrefix("[").removeSuffix("]").trimEnd('.').lowercase()
-        if (cleaned.isEmpty()) return false
-        if (cleaned.endsWith(".local")) {
-            val prefix = cleaned.removeSuffix(".local")
-            return prefix.isNotEmpty() && cleaned != "app.hnmo.local" && !prefix.endsWith(".")
+        return LanOriginPolicy.isPrivateOrLanHost(rawHost)
+    }
+
+    private fun interceptDisallowedCleartextRequest(request: WebResourceRequest?): WebResourceResponse? {
+        val uri = request?.url ?: return null
+        val scheme = uri.scheme?.lowercase() ?: ""
+        if (scheme == "http") {
+            if (!LanOriginPolicy.isAllowedCleartextNetworkUrl(scheme, uri.userInfo, uri.host)) {
+                return WebResourceResponse(
+                    "text/plain",
+                    "utf-8",
+                    403,
+                    "Forbidden",
+                    emptyMap(),
+                    ByteArrayInputStream(ByteArray(0)),
+                )
+            }
         }
-        if (cleaned == "localhost" || cleaned.endsWith(".localhost") || cleaned == "::1" || cleaned == "0:0:0:0:0:0:0:1") {
-            return true
+        return null
+    }
+
+    private fun installServiceWorkerCleartextGuard() {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE) ||
+            !WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)) {
+            return
         }
-        val parts = cleaned.split('.')
-        if (parts.size != 4) return false
-        val strictOctet = Regex("^(0|[1-9][0-9]{0,2})$")
-        if (parts.any { !strictOctet.matches(it) }) return false
-        val octets = parts.map { it.toIntOrNull() ?: return false }
-        if (octets.any { it !in 0..255 }) return false
-        val a = octets[0]
-        val b = octets[1]
-        return when {
-            a == 10 -> true // 10.0.0.0/8
-            a == 172 && b in 16..31 -> true // 172.16.0.0/12
-            a == 192 && b == 168 -> true // 192.168.0.0/16
-            a == 100 && b in 64..127 -> true // 100.64.0.0/10 (Tailscale CGNAT)
-            a == 127 -> true // 127.0.0.0/8 loopback
-            else -> false
-        }
+        val controller = ServiceWorkerControllerCompat.getInstance()
+        controller.setServiceWorkerClient(object : ServiceWorkerClientCompat() {
+            override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
+                return interceptDisallowedCleartextRequest(request)
+            }
+        })
+    }
+
+    private fun cleartextNetworkGuardScript(): String {
+        return """
+            (function(){
+              if (window.__hnmoCleartextGuardInstalled) return;
+              window.__hnmoCleartextGuardInstalled = true;
+              var strictOctet = /^(0|[1-9][0-9]{0,2})$/;
+              var isPrivateHost = function(h) {
+                var c = String(h || '').trim().replace(/^\[|\]$/g, '').replace(/\.+$/, '').toLowerCase();
+                if (!c) return false;
+                if (c.slice(-6) === '.local') {
+                  var prefix = c.slice(0, -6);
+                  return Boolean(prefix) && c !== 'app.hnmo.local' && prefix.slice(-1) !== '.';
+                }
+                if (c === 'localhost' || c.slice(-10) === '.localhost' || c === '::1' || c === '0:0:0:0:0:0:0:1') return true;
+                var parts = c.split('.');
+                if (parts.length !== 4) return false;
+                for (var i = 0; i < 4; i++) {
+                  if (!strictOctet.test(parts[i])) return false;
+                  var n = Number(parts[i]);
+                  if (n < 0 || n > 255) return false;
+                }
+                var a = Number(parts[0]), b = Number(parts[1]);
+                if (a === 10 || a === 127) return true;
+                if (a === 172 && b >= 16 && b <= 31) return true;
+                if (a === 192 && b === 168) return true;
+                if (a === 100 && b >= 64 && b <= 127) return true;
+                return false;
+              };
+              var isAllowedUrl = function(raw) {
+                var trimmed = String(raw || '').trim();
+                var m = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/([^\/?#]+)/.exec(trimmed);
+                if (m) {
+                  var auth = m[1];
+                  if (auth.indexOf('@') !== -1) return false;
+                  if (auth.charAt(0) !== '[') {
+                    var rh = auth.replace(/:\d+$/, '');
+                    var segs = rh.split('.');
+                    if (segs.every(function(s){ return /^[+-]?(?:0[xX][0-9a-fA-F]+|[0-9]+)$/.test(s); })) {
+                      if (segs.length !== 4 || !segs.every(function(s){ return strictOctet.test(s) && Number(s) <= 255; })) return false;
+                    }
+                  }
+                }
+                try {
+                  var u = new URL(trimmed, window.location.href);
+                  if (u.protocol === 'https:' || u.protocol === 'wss:' || u.protocol === 'data:' || u.protocol === 'blob:') return true;
+                  if (u.protocol === 'http:' || u.protocol === 'ws:') {
+                    return !u.username && !u.password && isPrivateHost(u.hostname);
+                  }
+                  return false;
+                } catch(e) { return false; }
+              };
+              if (typeof window.WebSocket === 'function') {
+                var OrigWS = window.WebSocket;
+                var GuardedWS = function(url, protocols) {
+                  if (!isAllowedUrl(url)) {
+                    throw new DOMException('Blocked insecure public ws:// WebSocket in HNMO mobile shell.', 'SecurityError');
+                  }
+                  return arguments.length > 1 ? new OrigWS(url, protocols) : new OrigWS(url);
+                };
+                GuardedWS.prototype = OrigWS.prototype;
+                ['CONNECTING','OPEN','CLOSING','CLOSED'].forEach(function(k){
+                  if (k in OrigWS) Object.defineProperty(GuardedWS, k, { value: OrigWS[k] });
+                });
+                window.WebSocket = GuardedWS;
+              }
+              if (typeof window.EventSource === 'function') {
+                var OrigES = window.EventSource;
+                var GuardedES = function(url, init) {
+                  if (!isAllowedUrl(url)) {
+                    throw new DOMException('Blocked insecure public http:// EventSource in HNMO mobile shell.', 'SecurityError');
+                  }
+                  return arguments.length > 1 ? new OrigES(url, init) : new OrigES(url);
+                };
+                GuardedES.prototype = OrigES.prototype;
+                window.EventSource = GuardedES;
+              }
+              if (window.XMLHttpRequest && window.XMLHttpRequest.prototype && window.XMLHttpRequest.prototype.open) {
+                var origXhrOpen = window.XMLHttpRequest.prototype.open;
+                window.XMLHttpRequest.prototype.open = function(method, url) {
+                  if (!isAllowedUrl(url)) {
+                    throw new DOMException('Blocked insecure public http:// XMLHttpRequest in HNMO mobile shell.', 'SecurityError');
+                  }
+                  return origXhrOpen.apply(this, arguments);
+                };
+              }
+              if (typeof window.fetch === 'function') {
+                var origFetch = window.fetch.bind(window);
+                window.fetch = function(input, init) {
+                  var targetUrl = typeof input === 'string' ? input : (input && typeof input === 'object' && 'url' in input ? input.url : String(input));
+                  if (!isAllowedUrl(targetUrl)) {
+                    return Promise.reject(new DOMException('Blocked insecure public http:// fetch in HNMO mobile shell.', 'SecurityError'));
+                  }
+                  return origFetch(input, init);
+                };
+              }
+            })();
+        """.trimIndent()
     }
 
     private fun normalizeAllowedOrigin(raw: String?, allowPrivateLanHttp: Boolean = true): String? {
@@ -500,27 +609,17 @@ class MainActivity : BridgeActivity() {
             displayZoomControls = false
         }
         installWebMessageListener(webView)
+        installServiceWorkerCleartextGuard()
 
         val capBridge = bridge ?: return
         webView.webViewClient = object : BridgeWebViewClient(capBridge) {
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                view?.evaluateJavascript(cleartextNetworkGuardScript(), null)
+            }
+
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-                val uri = request?.url ?: return super.shouldInterceptRequest(view, request)
-                val scheme = uri.scheme?.lowercase() ?: ""
-                if (scheme == "http") {
-                    val host = uri.host?.lowercase() ?: ""
-                    // Dual-gate cleartext protection: network_security_config enables base-config cleartext so private
-                    // RFC1918/Tailscale IPs can load, so subresource/redirect http:// fetches to ANY public host must be blocked here.
-                    if (host.isEmpty() || !uri.userInfo.isNullOrEmpty() || !isPrivateOrLanHost(host)) {
-                        return WebResourceResponse(
-                            "text/plain",
-                            "utf-8",
-                            403,
-                            "Forbidden",
-                            emptyMap(),
-                            ByteArrayInputStream(ByteArray(0)),
-                        )
-                    }
-                }
+                interceptDisallowedCleartextRequest(request)?.let { return it }
                 return super.shouldInterceptRequest(view, request)
             }
 
@@ -566,6 +665,7 @@ class MainActivity : BridgeActivity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                view?.evaluateJavascript(cleartextNetworkGuardScript(), null)
                 if (isAuthorizedBridgeOrigin(url)) {
                     injectUnifiedNativeWrapper(view, isAuthorizedLauncherOrigin(url))
                     pushSafeAreaInsetsToWeb()
