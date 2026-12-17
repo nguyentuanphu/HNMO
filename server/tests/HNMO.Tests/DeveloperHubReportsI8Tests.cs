@@ -208,8 +208,8 @@ public class DeveloperHubReportsI8Tests
     }
 
     /// <summary>
-    /// Should-Fix #3: When Season 6.3 is disabled, the active Season 9 instance becomes the primary hub leader
-    /// and starts <see cref="DeveloperHubWeeklyService"/> instead of exiting immediately on <c>IsSecondary</c>.
+    /// Should-Fix #3 + N5: When Season 6.3 is disabled, secondary services remain alive on standby
+    /// to evaluate primary hub ownership per tick in <see cref="DeveloperHubWeeklyService"/>.
     /// </summary>
     /// <returns>The test task.</returns>
     [Test]
@@ -221,6 +221,7 @@ public class DeveloperHubReportsI8Tests
             SeasonSixEnabled = false,
             SeasonNineEnabled = true,
             ArenaEnabled = false,
+            ClassicEnabled = true,
         });
 
         var prevSettings = Environment.GetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName);
@@ -236,6 +237,7 @@ public class DeveloperHubReportsI8Tests
                 SeasonSixEnabled = true,
                 SeasonNineEnabled = true,
                 ArenaEnabled = false,
+                ClassicEnabled = false,
             });
             var s9WithS6OnStarted = await CheckWeeklyServiceStaysActiveAsync(HnmoSeasonInstance.SeasonNine).ConfigureAwait(false);
             Assert.That(s9WithS6OnStarted, Is.True, "N5: Secondary service must stay alive to react dynamically if Season 6.3 later stops.");
@@ -247,9 +249,9 @@ public class DeveloperHubReportsI8Tests
     }
 
     /// <summary>
-    /// N5: When Season 6.3 starts enabled and is later disabled (or re-enabled) while the Season 9 process
-    /// keeps running, <see cref="DeveloperHubWeeklyService"/> must dynamically evaluate primary hub ownership
-    /// on every tick rather than permanently exiting at startup.
+    /// N5: When Season 6.3 starts enabled and is later disabled (or Classic becomes primary when S6 and S9 are off),
+    /// <see cref="DeveloperHubWeeklyService"/> must dynamically evaluate primary hub ownership on every tick
+    /// rather than permanently exiting at startup.
     /// </summary>
     /// <returns>The test task.</returns>
     [Test]
@@ -261,12 +263,15 @@ public class DeveloperHubReportsI8Tests
             SeasonSixEnabled = true,
             SeasonNineEnabled = true,
             ArenaEnabled = false,
+            ClassicEnabled = true,
         });
 
         var prevSettings = Environment.GetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName);
+        var prevMachineId = DeveloperHub.MachineId;
         try
         {
             Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, settingsPath);
+            DeveloperHub.MachineId = string.Empty;
             var ticksEvaluated = 0;
             var service = new DeveloperHubWeeklyService(
                 new EmptyServerProvider(),
@@ -292,6 +297,7 @@ public class DeveloperHubReportsI8Tests
                 SeasonSixEnabled = false,
                 SeasonNineEnabled = true,
                 ArenaEnabled = false,
+                ClassicEnabled = true,
             });
             DeveloperHub.ChangeState(s => s.LastWeeklyUtc = DateTime.UtcNow);
             var runOnce = typeof(DeveloperHubWeeklyService).GetMethod(
@@ -301,8 +307,19 @@ public class DeveloperHubReportsI8Tests
             {
                 await ((Task)runOnce.Invoke(service, [])!).ConfigureAwait(false);
             }
+
             var evalsAfterOff = Volatile.Read(ref ticksEvaluated);
             Assert.That(evalsAfterOff, Is.GreaterThanOrEqualTo(1), "RunOnceAsync must re-evaluate primary hub dynamically.");
+            Assert.That(HnmoSeasonInstance.IsPrimaryHubInstance(HnmoSeasonInstance.Classic, HostSettingsStore.TryLoad(settingsPath)), Is.False, "Classic stays secondary while S9 is active.");
+
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = false,
+                ArenaEnabled = false,
+                ClassicEnabled = true,
+            });
+            Assert.That(HnmoSeasonInstance.IsPrimaryHubInstance(HnmoSeasonInstance.Classic, HostSettingsStore.TryLoad(settingsPath)), Is.True, "Classic becomes primary hub when S6 and S9 are disabled.");
 
             cts.Cancel();
             try
@@ -315,6 +332,7 @@ public class DeveloperHubReportsI8Tests
         }
         finally
         {
+            DeveloperHub.MachineId = prevMachineId;
             Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, prevSettings);
         }
     }
