@@ -7,8 +7,9 @@
   "scripts": {
     "sync:bridge": "node scripts/sync-bridge.mjs",
     "check:bridge": "node scripts/sync-bridge.mjs --check",
+    "generate:assets": "node scripts/generate-assets.mjs",
     "typecheck": "node scripts/sync-bridge.mjs --check && node scripts/run-tsc.mjs -p tsconfig.check.json --noEmit",
-    "build:launcher": "node scripts/sync-bridge.mjs && node scripts/run-tsc.mjs -p tsconfig.json",
+    "build:launcher": "node scripts/sync-bridge.mjs && node scripts/generate-assets.mjs && node scripts/run-tsc.mjs -p tsconfig.json",
     "test": "node scripts/sync-bridge.mjs --check && node --test tests/*.test.mjs",
     "cap:sync": "npm run build:launcher && npx cap sync",
     "cap:android": "npx cap open android",

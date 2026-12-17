@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2732 2732">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="46%" r="55%">
+      <stop offset="0%" stop-color="#1d2436"/>
+      <stop offset="55%" stop-color="#0d111b"/>
+      <stop offset="100%" stop-color="#080b12"/>
+    </radialGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f2d488"/>
+      <stop offset="100%" stop-color="#b8882c"/>
+    </linearGradient>
+  </defs>
+  <rect width="2732" height="2732" fill="url(#bgGlow)"/>
+  <g transform="translate(1046 980)">
+    <rect width="640" height="640" rx="136" fill="#12141a" stroke="#d4a84f" stroke-width="28"/>
+    <path d="M220 182h60v108h80V182h60v276h-60V344h-80v114h-60z" fill="url(#goldGrad)"/>
+  </g>
+  <text x="1366" y="1770" text-anchor="middle" fill="#e5bf63" font-family="Georgia, 'Times New Roman', serif" font-size="92" font-weight="700" letter-spacing="14">HENRYN MU ONLINE</text>
+</svg>
