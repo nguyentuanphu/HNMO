@@ -1411,12 +1411,6 @@
   <data name="BotConfiguration_AutoEquipMilestoneWings_Description" xml:space="preserve">
     <value>启用后，机器人在180/280/400级自动获得里程碑翅膀（受最高装备等级限制）。</value>
   </data>
-  <data name="BotConfiguration_HideBotsFromPublicListings_Name" xml:space="preserve">
-    <value>在公开列表中隐藏机器人</value>
-  </data>
-  <data name="BotConfiguration_HideBotsFromPublicListings_Description" xml:space="preserve">
-    <value>启用后，机器人不会出现在在线排行榜、服务器状态玩家列表、网站追踪器和Discord角色查询中。</value>
-  </data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve">
     <value>负载指示计入机器人</value>
   </data>

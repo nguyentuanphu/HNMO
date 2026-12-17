@@ -111,8 +111,8 @@ public class BotFairnessAndAntiLeakWebTests
     }
 
     /// <summary>
-    /// Verifies <c>GET /api/status</c> excludes bots from <c>playersList</c> when <see cref="BotConfiguration.HideBotsFromPublicListings"/>
-    /// is true and respects <see cref="BotConfiguration.IncludeBotsInLoadIndicators"/> for <c>players</c>.
+    /// Verifies <c>GET /api/status</c> respects <see cref="BotConfiguration.IncludeBotsInLoadIndicators"/>
+    /// for both <c>players</c> and <c>playersList</c> while Website always counts humans only.
     /// </summary>
     /// <returns>The test task.</returns>
     [Test]
@@ -141,7 +141,6 @@ public class BotFairnessAndAntiLeakWebTests
 
         var botConfig = new BotConfiguration
         {
-            HideBotsFromPublicListings = true,
             IncludeBotsInLoadIndicators = false,
         };
         var plugInManager = new PlugInManager(
@@ -229,7 +228,6 @@ public class BotFairnessAndAntiLeakWebTests
             Assert.That(webDoc1.RootElement.GetProperty("servers")[0].GetProperty("players").GetInt32(), Is.EqualTo(1));
         }
 
-        activeBotConfig.HideBotsFromPublicListings = false;
         activeBotConfig.IncludeBotsInLoadIndicators = true;
         var res2 = (OkObjectResult)await controller.ServerStateAsync().ConfigureAwait(false);
         using (var doc2 = JsonDocument.Parse((string)res2.Value!))
@@ -242,7 +240,7 @@ public class BotFairnessAndAntiLeakWebTests
         var webRes2 = (OkObjectResult)websiteController.Get();
         using (var webDoc2 = JsonDocument.Parse(JsonSerializer.Serialize(webRes2.Value!)))
         {
-            // Owner invariant: Website NEVER counts bots regardless of HideBotsFromPublicListings or IncludeBotsInLoadIndicators.
+            // Owner invariant: Website NEVER counts bots regardless of IncludeBotsInLoadIndicators.
             Assert.That(webDoc2.RootElement.GetProperty("servers")[0].GetProperty("players").GetInt32(), Is.EqualTo(1));
         }
     }
@@ -453,10 +451,9 @@ public class BotFairnessAndAntiLeakWebTests
     }
 
     /// <summary>
-    /// Should-Fix #3: Under default <see cref="BotConfiguration"/> (<c>HideBotsFromPublicListings = true</c>,
-    /// <c>IncludeBotsInLoadIndicators = true</c>), <c>/api/status</c> and public website endpoints must reconcile
-    /// player totals with the visible public player lists while keeping <see cref="IGameServer.CurrentConnections"/>
-    /// accurate for admin monitoring.
+    /// Should-Fix #3: Under default <see cref="BotConfiguration"/> (<c>IncludeBotsInLoadIndicators = true</c>),
+    /// <c>/api/status</c> reconciles <c>players</c> with <c>playersList</c> following <see cref="BotConfiguration.IncludeBotsInLoadIndicators"/>,
+    /// while Website endpoints always stay humans-only and <see cref="IGameServer.CurrentConnections"/> matches load indicators.
     /// </summary>
     /// <returns>The test task.</returns>
     [Test]
@@ -483,7 +480,7 @@ public class BotFairnessAndAntiLeakWebTests
             },
         };
 
-        // Use default BotConfiguration (HideBotsFromPublicListings = true, IncludeBotsInLoadIndicators = true).
+        // Use default BotConfiguration (IncludeBotsInLoadIndicators = true).
         var botConfig = new BotConfiguration();
         var plugInManager = new PlugInManager(
             [
@@ -558,15 +555,16 @@ public class BotFairnessAndAntiLeakWebTests
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
 
-        // 1. Default config (HideBotsFromPublicListings = true, IncludeBotsInLoadIndicators = true):
-        // Public totals must match visible players (1), while admin CurrentConnections still tracks 2.
+        // 1. Default config (IncludeBotsInLoadIndicators = true):
+        // /api/status follows IncludeBotsInLoadIndicators (2, matching playersList), admin CurrentConnections tracks 2,
+        // and public Website endpoints stay humans-only (1).
         Assert.That(gameServer.CurrentConnections, Is.EqualTo(2));
 
         var statusRes = (OkObjectResult)await serverController.ServerStateAsync().ConfigureAwait(false);
         using (var statusDoc = JsonDocument.Parse((string)statusRes.Value!))
         {
             var playersList = statusDoc.RootElement.GetProperty("playersList").EnumerateArray().Select(e => e.GetString()).ToArray();
-            Assert.That(playersList, Is.EqualTo(new[] { "VisibleHero" }));
+            Assert.That(playersList, Is.EquivalentTo(new[] { "VisibleHero", "HiddenBot" }));
             Assert.That(statusDoc.RootElement.GetProperty("players").GetInt32(), Is.EqualTo(playersList.Length));
         }
 
@@ -861,7 +859,6 @@ public class BotFairnessAndAntiLeakWebTests
                     IsActive = true,
                     CustomConfiguration = JsonSerializer.Serialize(new BotConfiguration
                     {
-                        HideBotsFromPublicListings = true,
                         IncludeBotsInLoadIndicators = false,
                     }),
                 },
@@ -968,7 +965,7 @@ public class BotFairnessAndAntiLeakWebTests
                 Assert.That(gameServer.CurrentConnections, Is.EqualTo(3));
                 Assert.That(gameServer.CreateServerInfo().CurrentConnections, Is.EqualTo(3));
                 Assert.That(pushedConnections.Last(), Is.EqualTo(3));
-                Assert.That(gameServer.Context.PublicPlayerCount, Is.EqualTo(2));
+                Assert.That(gameServer.Context.HumanLoggedInPlayerCount, Is.EqualTo(2));
             });
 
             // Toggle back off and verify live parity returns to humans-only load while total logged-in remains 2.
@@ -980,7 +977,7 @@ public class BotFairnessAndAntiLeakWebTests
                 Assert.That(gameServer.CreateServerInfo().CurrentConnections, Is.EqualTo(1));
                 Assert.That(pushedConnections.Last(), Is.EqualTo(1));
                 Assert.That(gameServer.Context.LoggedInPlayerCount, Is.EqualTo(2));
-                Assert.That(gameServer.Context.PublicPlayerCount, Is.EqualTo(1));
+                Assert.That(gameServer.Context.HumanLoggedInPlayerCount, Is.EqualTo(1));
             });
         }
         finally
@@ -1376,7 +1373,6 @@ public class BotFairnessAndAntiLeakWebTests
 
                 // 1. Switch ON (true, default): bots count in in-game load AND admin totals, while Website/Hub/Plan/Capacity NEVER count bots.
                 activeBotConfig.IncludeBotsInLoadIndicators = true;
-                activeBotConfig.HideBotsFromPublicListings = false; // Even when public lists are toggled, Website counts humans only.
                 var overviewOn = await readOperations.OverviewAsync(CancellationToken.None).ConfigureAwait(false);
                 var serverRowOn = overviewOn["servers"]!.AsArray().Single()!.AsObject();
                 var totalCounterOn = bunit.Render<TotalOnlineCounter>(p => p.Add(c => c.Servers, [gameServer]));
@@ -1421,7 +1417,6 @@ public class BotFairnessAndAntiLeakWebTests
 
                 // 2. Switch OFF (false): bots are NOT counted anywhere (0 in in-game load and 0 in admin totals).
                 activeBotConfig.IncludeBotsInLoadIndicators = false;
-                activeBotConfig.HideBotsFromPublicListings = true;
                 var helperTrigger = new TestWebPlayer(gameServer.Context)
                 {
                     Account = new Persistence.BasicModel.Account { LoginName = "trigger_g3", IsBot = false },
@@ -1492,6 +1487,302 @@ public class BotFairnessAndAntiLeakWebTests
             DeveloperHub.ResetMemoryState();
             DeveloperHub.StateFile = previousStateFile;
         }
+    }
+
+    /// <summary>
+    /// Nit #2: Verifies <c>HideBotsFromPublicListings</c> is retired so <see cref="BotConfiguration"/> exposes strictly
+    /// one bot-counting switch (<see cref="BotConfiguration.IncludeBotsInLoadIndicators"/>), and <c>GET /api/status</c>
+    /// (<see cref="ServerController.ServerStateAsync"/>) follows <see cref="BotConfiguration.IncludeBotsInLoadIndicators"/>
+    /// with <c>players</c> matching <c>playersList.Count</c> while Website endpoints always stay humans-only.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task ServerControllerStatus_AndBotConfiguration_FollowSingleIncludeBotsSwitchAsync()
+    {
+        Assert.That(
+            typeof(BotConfiguration).GetProperty("HideBotsFromPublicListings"),
+            Is.Null,
+            "Owner requires strictly ONE switch (IncludeBotsInLoadIndicators); HideBotsFromPublicListings must be removed.");
+
+        var persistence = new InMemoryPersistenceContextProvider();
+        var gameConfig = new Persistence.BasicModel.GameConfiguration();
+        var mapDef = new Persistence.BasicModel.GameMapDefinition
+        {
+            Number = 0,
+            TerrainData = new byte[ushort.MaxValue + 3],
+        };
+        gameConfig.Maps.Add(mapDef);
+        var charClass = new Persistence.BasicModel.CharacterClass { Number = 0, CanGetCreated = true, HomeMap = mapDef };
+        var gameServerDef = new GameServerDefinition
+        {
+            ServerID = 1,
+            Description = "GS1",
+            GameConfiguration = gameConfig,
+            ServerConfiguration = new Persistence.BasicModel.GameServerConfiguration
+            {
+                MaximumPlayers = 10,
+                Maps = { mapDef },
+            },
+        };
+
+        var plugInManager = new PlugInManager(
+            [
+                new PlugInConfiguration
+                {
+                    TypeId = typeof(BotFeaturePlugIn).GUID,
+                    IsActive = true,
+                    CustomConfiguration = JsonSerializer.Serialize(new BotConfiguration()),
+                },
+            ],
+            NullLoggerFactory.Instance,
+            null,
+            null);
+        await using var gameServer = new GameServer(
+            gameServerDef,
+            Mock.Of<IGuildServer>(),
+            Mock.Of<IEventPublisher>(),
+            Mock.Of<ILoginServer>(),
+            persistence,
+            Mock.Of<IFriendServer>(),
+            NullLoggerFactory.Instance,
+            plugInManager,
+            new ConfigurationChangeMediator());
+        var activeBotConfig = BotFeaturePlugIn.GetConfiguration(gameServer.Context)!;
+
+        var human = new TestWebPlayer(gameServer.Context)
+        {
+            Account = new Persistence.BasicModel.Account { LoginName = "human_nit2", IsBot = false },
+        };
+        var humanChar = new Persistence.BasicModel.Character
+        {
+            Name = "StatusHero",
+            CharacterClass = charClass,
+            CurrentMap = mapDef,
+            Inventory = new Persistence.BasicModel.ItemStorage(),
+        };
+        await human.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+        await human.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+        await human.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+        await human.SetSelectedCharacterAsync(humanChar).ConfigureAwait(false);
+        await gameServer.Context.AddPlayerAsync(human).ConfigureAwait(false);
+
+        var bot = new HNMO.GameLogic.Offline.OfflinePlayer(gameServer.Context)
+        {
+            Account = new Persistence.BasicModel.Account { LoginName = "bot_nit2", IsBot = true },
+        };
+        var botChar = new Persistence.BasicModel.Character
+        {
+            Name = "StatusBot",
+            CharacterClass = charClass,
+            CurrentMap = mapDef,
+            Inventory = new Persistence.BasicModel.ItemStorage(),
+        };
+        await bot.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+        await bot.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+        await bot.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+        await bot.SetSelectedCharacterAsync(botChar).ConfigureAwait(false);
+        await gameServer.Context.AddPlayerAsync(bot).ConfigureAwait(false);
+
+        var serverController = new ServerController(
+            new Dictionary<int, IGameServer> { [1] = gameServer },
+            null!)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+        var websiteController = new WebsiteController(
+            new Dictionary<int, IGameServer> { [1] = gameServer },
+            new WorldRegistryService())
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+
+        // Default ON (IncludeBotsInLoadIndicators = true): /api/status follows IncludeBotsInLoadIndicators while Website stays humans-only.
+        var resOn = (OkObjectResult)await serverController.ServerStateAsync().ConfigureAwait(false);
+        using (var docOn = JsonDocument.Parse((string)resOn.Value!))
+        {
+            var listOn = docOn.RootElement.GetProperty("playersList").EnumerateArray().Select(e => e.GetString()).ToArray();
+            Assert.That(docOn.RootElement.GetProperty("players").GetInt32(), Is.EqualTo(2));
+            Assert.That(listOn, Is.EquivalentTo(new[] { "StatusHero", "StatusBot" }));
+        }
+
+        var webOn = (OkObjectResult)websiteController.Get();
+        using (var webDocOn = JsonDocument.Parse(JsonSerializer.Serialize(webOn.Value!)))
+        {
+            Assert.That(webDocOn.RootElement.GetProperty("servers")[0].GetProperty("players").GetInt32(), Is.EqualTo(1));
+        }
+
+        // Switch OFF (IncludeBotsInLoadIndicators = false): /api/status reports humans-only (0 bots).
+        activeBotConfig.IncludeBotsInLoadIndicators = false;
+        var resOff = (OkObjectResult)await serverController.ServerStateAsync().ConfigureAwait(false);
+        using (var docOff = JsonDocument.Parse((string)resOff.Value!))
+        {
+            var listOff = docOff.RootElement.GetProperty("playersList").EnumerateArray().Select(e => e.GetString()).ToArray();
+            Assert.That(docOff.RootElement.GetProperty("players").GetInt32(), Is.EqualTo(1));
+            Assert.That(listOff, Is.EqualTo(new[] { "StatusHero" }));
+        }
+    }
+
+    /// <summary>
+    /// Nit #3: Verifies stopped or cached realms on Website endpoints (<c>/api/website/worlds</c>,
+    /// <c>/api/website/launcher-info</c>, <c>/api/website</c>) never reuse bot-including <c>CachedOnlinePlayers</c>
+    /// values populated by admin operations or stale realm metadata.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task Website_StoppedAndCachedRealms_AlwaysReportHumansOnlyNeverReusingBotsAsync()
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        var gameConfig = new Persistence.BasicModel.GameConfiguration();
+        var mapDef = new Persistence.BasicModel.GameMapDefinition
+        {
+            Number = 0,
+            TerrainData = new byte[ushort.MaxValue + 3],
+        };
+        gameConfig.Maps.Add(mapDef);
+        var charClass = new Persistence.BasicModel.CharacterClass { Number = 0, CanGetCreated = true, HomeMap = mapDef };
+        var gameServerDef = new GameServerDefinition
+        {
+            ServerID = 1,
+            Description = "GS1",
+            GameConfiguration = gameConfig,
+            ServerConfiguration = new Persistence.BasicModel.GameServerConfiguration
+            {
+                MaximumPlayers = 20,
+                Maps = { mapDef },
+            },
+        };
+
+        var plugInManager = new PlugInManager(
+            [
+                new PlugInConfiguration
+                {
+                    TypeId = typeof(BotFeaturePlugIn).GUID,
+                    IsActive = true,
+                    CustomConfiguration = JsonSerializer.Serialize(new BotConfiguration { IncludeBotsInLoadIndicators = true }),
+                },
+            ],
+            NullLoggerFactory.Instance,
+            null,
+            null);
+        await using var gameServer = new GameServer(
+            gameServerDef,
+            Mock.Of<IGuildServer>(),
+            Mock.Of<IEventPublisher>(),
+            Mock.Of<ILoginServer>(),
+            persistence,
+            Mock.Of<IFriendServer>(),
+            NullLoggerFactory.Instance,
+            plugInManager,
+            new ConfigurationChangeMediator());
+
+        var human = new TestWebPlayer(gameServer.Context)
+        {
+            Account = new Persistence.BasicModel.Account { LoginName = "human_w", IsBot = false },
+        };
+        await human.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+        await human.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+        await human.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+        await human.SetSelectedCharacterAsync(new Persistence.BasicModel.Character
+        {
+            Name = "WebHuman",
+            CharacterClass = charClass,
+            CurrentMap = mapDef,
+            Inventory = new Persistence.BasicModel.ItemStorage(),
+        }).ConfigureAwait(false);
+        await gameServer.Context.AddPlayerAsync(human).ConfigureAwait(false);
+
+        for (var i = 0; i < 2; i++)
+        {
+            var bot = new HNMO.GameLogic.Offline.OfflinePlayer(gameServer.Context)
+            {
+                Account = new Persistence.BasicModel.Account { LoginName = $"bot_w_{i}", IsBot = true },
+            };
+            await bot.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+            await bot.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+            await bot.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+            await bot.SetSelectedCharacterAsync(new Persistence.BasicModel.Character
+            {
+                Name = $"WebBot{i}",
+                CharacterClass = charClass,
+                CurrentMap = mapDef,
+                Inventory = new Persistence.BasicModel.ItemStorage(),
+            }).ConfigureAwait(false);
+            await gameServer.Context.AddPlayerAsync(bot).ConfigureAwait(false);
+        }
+
+        var registry = new WorldRegistryService();
+        registry.UpsertWorld(new WorldDefinition
+        {
+            WorldId = "main",
+            NameEn = "Main Realm",
+            ServerIds = [1],
+            IsRunning = true,
+            IsDefault = true,
+            CachedOnlinePlayers = 3,
+        });
+        registry.UpsertWorld(new WorldDefinition
+        {
+            WorldId = "stopped-realm",
+            NameEn = "Stopped Realm",
+            ServerIds = [2],
+            IsRunning = false,
+            CachedOnlinePlayers = 5, // Stale cached count including bots before stop.
+        });
+        registry.UpsertWorld(new WorldDefinition
+        {
+            WorldId = "offline-cached",
+            NameEn = "Offline Cached Realm",
+            ServerIds = [99],
+            IsRunning = true,
+            CachedOnlinePlayers = 4, // External/cached count that could include bots.
+        });
+
+        var serverProvider = new Mock<IServerProvider>();
+        serverProvider.SetupGet(p => p.Servers).Returns([gameServer]);
+        var worldsOps = new WorldsOperations(registry, serverProvider.Object, persistence, AdminOperationTestServices.CreateExecutor());
+        var adminWorlds = await worldsOps.GetWorldsAsync().ConfigureAwait(false);
+        Assert.That(adminWorlds.Single(w => w.WorldId == "main").CachedOnlinePlayers, Is.EqualTo(3));
+
+        var website = new WebsiteController(new Dictionary<int, IGameServer> { [1] = gameServer }, registry)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+
+        foreach (var result in new[] { website.Get(), website.GetWorlds() })
+        {
+            var ok = (OkObjectResult)result;
+            using var doc = JsonDocument.Parse(JsonSerializer.Serialize(ok.Value!, JsonSerializerOptions.Web));
+            var worldsById = doc.RootElement.GetProperty("worlds").EnumerateArray()
+                .ToDictionary(w => w.GetProperty("worldId").GetString()!, w => w.GetProperty("totalPlayers").GetInt32());
+            Assert.Multiple(() =>
+            {
+                Assert.That(worldsById["main"], Is.EqualTo(1));
+                Assert.That(worldsById["stopped-realm"], Is.EqualTo(0));
+                Assert.That(worldsById["offline-cached"], Is.EqualTo(0));
+            });
+        }
+
+        var launcherOk = (OkObjectResult)await website.GetLauncherInfoAsync().ConfigureAwait(false);
+        using (var launcherDoc = JsonDocument.Parse(JsonSerializer.Serialize(launcherOk.Value!, JsonSerializerOptions.Web)))
+        {
+            Assert.That(launcherDoc.RootElement.GetProperty("playersOnline").GetInt32(), Is.EqualTo(1));
+        }
+
+        var directOfflineSnapshot = registry.BuildGroupedSnapshot([], DateTimeOffset.UtcNow).ToDictionary(w => w.WorldId, w => w.TotalPlayers);
+        Assert.Multiple(() =>
+        {
+            Assert.That(directOfflineSnapshot["main"], Is.EqualTo(0));
+            Assert.That(directOfflineSnapshot["stopped-realm"], Is.EqualTo(0));
+            Assert.That(directOfflineSnapshot["offline-cached"], Is.EqualTo(0));
+        });
+
+        // Stopping the main realm via SetWorldRunningAsync must also drop Website totalPlayers to 0 even if gameServer remains registered.
+        await registry.SetWorldRunningAsync("main", start: false).ConfigureAwait(false);
+        var afterStop = (OkObjectResult)website.GetWorlds();
+        using var stopDoc = JsonDocument.Parse(JsonSerializer.Serialize(afterStop.Value!, JsonSerializerOptions.Web));
+        var mainAfterStop = stopDoc.RootElement.GetProperty("worlds").EnumerateArray()
+            .Single(w => w.GetProperty("worldId").GetString() == "main");
+        Assert.That(mainAfterStop.GetProperty("totalPlayers").GetInt32(), Is.EqualTo(0));
     }
 
     private sealed class SqlSimulatingActivityBackend : IHnmoPlayerStateRowQueryBackend

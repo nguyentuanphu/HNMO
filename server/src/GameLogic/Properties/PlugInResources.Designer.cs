@@ -4660,12 +4660,6 @@ namespace HNMO.GameLogic.Properties {
         /// <summary>Gets the localized BotConfiguration_AutoEquipMilestoneWings_Description text.</summary>
         public static string BotConfiguration_AutoEquipMilestoneWings_Description => ResourceManager.GetString("BotConfiguration_AutoEquipMilestoneWings_Description", resourceCulture)!;
 
-        /// <summary>Gets the localized BotConfiguration_HideBotsFromPublicListings_Name text.</summary>
-        public static string BotConfiguration_HideBotsFromPublicListings_Name => ResourceManager.GetString("BotConfiguration_HideBotsFromPublicListings_Name", resourceCulture)!;
-
-        /// <summary>Gets the localized BotConfiguration_HideBotsFromPublicListings_Description text.</summary>
-        public static string BotConfiguration_HideBotsFromPublicListings_Description => ResourceManager.GetString("BotConfiguration_HideBotsFromPublicListings_Description", resourceCulture)!;
-
         /// <summary>Gets the localized BotConfiguration_IncludeBotsInLoadIndicators_Name text.</summary>
         public static string BotConfiguration_IncludeBotsInLoadIndicators_Name => ResourceManager.GetString("BotConfiguration_IncludeBotsInLoadIndicators_Name", resourceCulture)!;
 

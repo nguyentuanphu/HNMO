@@ -487,12 +487,13 @@ public sealed class WorldRegistryService
             {
                 if (serverLookup.TryGetValue(sid, out var live) && listedServerIds.Add(sid))
                 {
+                    var running = world.IsRunning && live.ServerState == ServerState.Started;
                     matched.Add(new WorldServerEntry
                     {
                         Id = live.Id,
-                        Players = selectPlayers(live),
+                        Players = world.IsRunning ? selectPlayers(live) : 0,
                         Capacity = live.MaximumConnections,
-                        IsRunning = live.ServerState == ServerState.Started,
+                        IsRunning = running,
                     });
                 }
             }
@@ -503,12 +504,13 @@ public sealed class WorldRegistryService
                 {
                     if (assignedServerIds.Add(live.Id))
                     {
+                        var running = world.IsRunning && live.ServerState == ServerState.Started;
                         matched.Add(new WorldServerEntry
                         {
                             Id = live.Id,
-                            Players = selectPlayers(live),
+                            Players = world.IsRunning ? selectPlayers(live) : 0,
                             Capacity = live.MaximumConnections,
-                            IsRunning = live.ServerState == ServerState.Started,
+                            IsRunning = running,
                         });
                     }
                 }
@@ -534,7 +536,7 @@ public sealed class WorldRegistryService
                 ServerChoiceTextEn = world.ServerChoiceTextEn,
                 ServerChoiceTextVi = world.ServerChoiceTextVi,
                 TransferEnabled = world.TransferEnabled,
-                TotalPlayers = matched.Count > 0 ? matched.Sum(s => s.Players) : world.CachedOnlinePlayers,
+                TotalPlayers = world.IsRunning && matched.Count > 0 ? matched.Sum(s => s.Players) : 0,
                 TotalCapacity = matched.Sum(s => s.Capacity),
                 Servers = matched,
             });

@@ -253,11 +253,6 @@ public class GameContext : AsyncDisposable, IGameContext
         : Volatile.Read(ref this._humanLoggedInPlayerCount);
 
     /// <inheritdoc />
-    public int PublicPlayerCount => Bots.BotFairnessRules.ShouldHideBotsFromPublicListings(this)
-        ? Volatile.Read(ref this._humanLoggedInPlayerCount)
-        : this.LoadIndicatorPlayerCount;
-
-    /// <inheritdoc />
     public int WaitingForLoginCount => Volatile.Read(ref this._waitingForLoginCount);
 
     /// <summary>

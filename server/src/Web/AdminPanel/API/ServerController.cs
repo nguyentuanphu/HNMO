@@ -107,10 +107,10 @@ namespace HNMO.Web.AdminPanel.API
             var sum = 0;
             foreach (var server in this._gameServers.Values.OfType<GameServer>())
             {
-                var hideBots = HNMO.GameLogic.Bots.BotFairnessRules.ShouldHideBotsFromPublicListings(server.Context);
+                var includeBots = HNMO.GameLogic.Bots.BotFairnessRules.ShouldIncludeBotsInLoadIndicators(server.Context);
                 var players = await server.Context.GetPlayersAsync().ConfigureAwait(false);
                 var visiblePlayers = players
-                    .Where(player => !hideBots || player.Account?.IsBot != true)
+                    .Where(player => includeBots || player.Account?.IsBot != true)
                     .ToList();
                 list.AddRange(visiblePlayers.Select(player => player.GetName()));
                 sum += visiblePlayers.Count;
