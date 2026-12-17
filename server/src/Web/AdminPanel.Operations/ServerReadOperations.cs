@@ -40,14 +40,24 @@ public sealed class ServerReadOperations(
             uptimeSeconds = (DateTime.UtcNow - process.StartTime.ToUniversalTime()).TotalSeconds,
             databaseReachable,
             pendingConfigurationUpdates = pendingUpdates,
-            servers = servers.Servers.OrderBy(s => s.Type).ThenBy(s => s.Id).Take(AdminReadResult.MaximumRows).Select(s => new
+            servers = servers.Servers.OrderBy(s => s.Type).ThenBy(s => s.Id).Take(AdminReadResult.MaximumRows).Select(s =>
             {
-                s.Id,
-                s.Description,
-                type = s.Type.ToString(),
-                state = s.ServerState.ToString(),
-                s.CurrentConnections,
-                s.MaximumConnections,
+                var provider = s as IGameServerContextProvider;
+                var loggedInConnections = provider?.Context.LoggedInPlayerCount ?? s.CurrentConnections;
+                var humanConnections = provider?.Context.HumanLoggedInPlayerCount ?? s.CurrentConnections;
+                var botConnections = provider?.Context.BotLoggedInPlayerCount ?? 0;
+                return new
+                {
+                    s.Id,
+                    s.Description,
+                    type = s.Type.ToString(),
+                    state = s.ServerState.ToString(),
+                    s.CurrentConnections,
+                    s.MaximumConnections,
+                    loggedInConnections,
+                    humanConnections,
+                    botConnections,
+                };
             }),
         });
     }

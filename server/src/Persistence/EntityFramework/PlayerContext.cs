@@ -184,6 +184,25 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
     }
 
     /// <inheritdoc />
+    public async ValueTask<IReadOnlySet<string>> ReadBotAccountKeysAsync(CancellationToken cancellationToken = default)
+    {
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        var botLogins = await this.Context.Set<Account>().AsNoTracking()
+            .Where(account => account.IsBot && !string.IsNullOrEmpty(account.LoginName))
+            .Select(account => account.LoginName)
+            .ToArrayAsync(cancellationToken).ConfigureAwait(false);
+        var botCharacters = await this.Context.Set<Account>().AsNoTracking()
+            .Where(account => account.IsBot)
+            .SelectMany(account => account.RawCharacters)
+            .Where(character => !string.IsNullOrEmpty(character.Name))
+            .Select(character => character.Name)
+            .ToArrayAsync(cancellationToken).ConfigureAwait(false);
+        var result = new HashSet<string>(botLogins, StringComparer.OrdinalIgnoreCase);
+        result.UnionWith(botCharacters);
+        return result;
+    }
+
+    /// <inheritdoc />
     public async ValueTask<IEnumerable<DataModel.Entities.Account>> SearchAccountsAsync(string searchTerm, int skip, int count, CancellationToken cancellationToken = default)
     {
         using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);

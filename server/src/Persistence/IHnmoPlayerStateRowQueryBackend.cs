@@ -28,9 +28,29 @@ public interface IHnmoPlayerStateRowQueryBackend : IHnmoPlayerStateRowBackend
     /// <returns>The bounded results, or null if this backend does not support indexed serial reads.</returns>
     IReadOnlyList<HnmoFeatureRow>? LoadActivityItemPage(Guid serial, DateTime fromUtc, int limit) => null;
 
+    /// <summary>Reads recent active activity rows with optional server-side bot and kind filtering.</summary>
+    /// <param name="fromUtc">The inclusive retention cutoff.</param>
+    /// <param name="limit">The maximum number of matches, between 1 and 101.</param>
+    /// <param name="excludeBots">Whether rows flagged <c>isBot</c> are excluded before limiting.</param>
+    /// <param name="excludedKeys">Optional case-insensitive bot login/character keys to exclude before limiting.</param>
+    /// <param name="allowedKinds">Optional serialized activity kind values to include before limiting.</param>
+    /// <returns>The bounded results, or null if this backend does not support filtered recent reads.</returns>
+    IReadOnlyList<HnmoFeatureRow>? LoadActivityRecentPage(DateTime fromUtc, int limit, bool excludeBots, IReadOnlyCollection<string>? excludedKeys = null, IReadOnlyCollection<int>? allowedKinds = null) => null;
+
+    /// <summary>Reads active item log rows with optional server-side bot exclusion before limiting.</summary>
+    /// <param name="serial">The origin serial, maintained by item persistence.</param>
+    /// <param name="fromUtc">The inclusive retention cutoff.</param>
+    /// <param name="limit">The maximum number of matches, between 1 and 101.</param>
+    /// <param name="excludeBots">Whether rows flagged <c>isBot</c> are excluded before limiting.</param>
+    /// <param name="excludedKeys">Optional case-insensitive bot login/character keys to exclude before limiting.</param>
+    /// <returns>The bounded results, or null if filtered item reads are not supported.</returns>
+    IReadOnlyList<HnmoFeatureRow>? LoadActivityItemPage(Guid serial, DateTime fromUtc, int limit, bool excludeBots, IReadOnlyCollection<string>? excludedKeys = null)
+        => excludeBots || excludedKeys is { Count: > 0 } ? null : this.LoadActivityItemPage(serial, fromUtc, limit);
+
     /// <summary>Reads only the latest stored economy jewel projection.</summary>
     /// <returns>The bounded projection, or null when none is available.</returns>
     HnmoFeatureRow? LoadLatestEconomyJewels() => null;
+
     /// <summary>Reads a bounded active activity page for a recorded kind and combat mode.</summary>
     /// <param name="kind">The persisted numeric activity kind.</param>
     /// <param name="mode">The persisted numeric PvP mode.</param>
@@ -38,4 +58,15 @@ public interface IHnmoPlayerStateRowQueryBackend : IHnmoPlayerStateRowBackend
     /// <param name="limit">The maximum number of matches, between 1 and 101.</param>
     /// <returns>The bounded results, or null if this backend has no mode query.</returns>
     IReadOnlyList<HnmoFeatureRow>? LoadActivityCombatPage(int kind, int mode, DateTime fromUtc, int limit) => null;
+
+    /// <summary>Reads a bounded active PvP combat page with optional server-side bot exclusion before limiting.</summary>
+    /// <param name="kind">The persisted numeric activity kind.</param>
+    /// <param name="mode">The persisted numeric PvP mode.</param>
+    /// <param name="fromUtc">The inclusive retention cutoff.</param>
+    /// <param name="limit">The maximum number of matches, between 1 and 101.</param>
+    /// <param name="excludeBots">Whether rows flagged <c>isBot</c> are excluded before limiting.</param>
+    /// <param name="excludedKeys">Optional case-insensitive bot login/character keys to exclude before limiting.</param>
+    /// <returns>The bounded results, or null if filtered combat reads are not supported.</returns>
+    IReadOnlyList<HnmoFeatureRow>? LoadActivityCombatPage(int kind, int mode, DateTime fromUtc, int limit, bool excludeBots, IReadOnlyCollection<string>? excludedKeys = null)
+        => excludeBots || excludedKeys is { Count: > 0 } ? null : this.LoadActivityCombatPage(kind, mode, fromUtc, limit);
 }
