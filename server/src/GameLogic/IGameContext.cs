@@ -122,6 +122,12 @@ public interface IGameContext
     int LoadIndicatorPlayerCount => this.LoggedInPlayerCount;
 
     /// <summary>
+    /// Gets the player count shown on public website and status endpoints so totals stay consistent
+    /// with visible public player listings.
+    /// </summary>
+    int PublicPlayerCount => this.LoggedInPlayerCount;
+
+    /// <summary>
     /// Gets the number of players which wait for their login: they are connected, but didn't log in yet.
     /// </summary>
     /// <remarks>

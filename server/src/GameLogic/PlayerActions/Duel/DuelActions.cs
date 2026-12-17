@@ -39,9 +39,6 @@ public class DuelActions
 
         if (target is Offline.OfflinePlayer || Bots.BotFairnessRules.IsBot(target))
         {
-            await player.ShowBlueMessageAsync(player.Culture.TwoLetterISOLanguageName == "vi"
-                ? $"{target.Name} hiện không thể nhận lời mời đấu."
-                : $"{target.Name} cannot accept duel requests right now.").ConfigureAwait(false);
             await player.InvokeViewPlugInAsync<IShowDuelRequestResultPlugIn>(p => p.ShowDuelRequestResultAsync(DuelStartResult.Refused, target)).ConfigureAwait(false);
             return;
         }
@@ -143,7 +140,7 @@ public class DuelActions
         await duelRoom.Requester.WarpToAsync(duelArea.FirstPlayerGate).ConfigureAwait(false);
         await duelRoom.Opponent.WarpToAsync(duelArea.SecondPlayerGate).ConfigureAwait(false);
 
-        _ = Task.Run(duelRoom.RunDuelAsync);
+        _ = DetachedTask.Run(duelRoom.RunDuelAsync);
     }
 
     /// <summary>

@@ -413,6 +413,7 @@ public sealed class ActivityLogStore
             PickupQuantity = entry.PickupQuantity,
             ZenDelta = entry.ZenDelta,
             Details = entry.Details ?? string.Empty,
+            IsBot = entry.IsBot,
         };
     }
 
