@@ -1,0 +1,387 @@
+// Part B repository hygiene guard for web, mobile, and admin web surfaces.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, '../../..');
+
+const BANNED_SEQ = ['i', 'g', 'c'].join('');
+const HANDLE_NAME = ['nguyen', 'tuanphu'].join('');
+const WORKSPACE_WORD = ['Work', 'Space'].join('');
+const QA_I135 = ['qa-', 'i135'].join('');
+const QA_I129 = ['qa-', 'i129'].join('');
+const DEMO_WT = ['HNMO-', 'c508'].join('');
+const WIN_WT = ['HNMO-', 'win'].join('');
+const DESKTOP_WT = ['HNMO-', 'desktop'].join('');
+
+const BANNED_RE = new RegExp(BANNED_SEQ, 'i');
+const IDENTIFIER_TOKEN_RE = /[A-Za-z0-9_]+/g;
+
+const WIN_DRIVE_RE = /(?<![\p{L}\p{N}_:\\.%])[A-Za-z]:(?:\\\\|\\|\/)/gu;
+const MSYS_DRIVE_RE = new RegExp(`/(?:c|d)/(?:Users|${WORKSPACE_WORD}|MuOnline|hnmo)/`, 'gi');
+const UNIX_HOME_RE = /\/(?:Users|home)\/[A-Za-z0-9._-]+/g;
+const WORKSPACE_RE = new RegExp(
+  `\\b(?:${WORKSPACE_WORD}|${QA_I135}|${QA_I129}|${DEMO_WT}|${WIN_WT}(?!-(?:x64|arm64))|${DESKTOP_WT})\\b`,
+  'g',
+);
+const AT_HANDLE_RE = new RegExp(`@${HANDLE_NAME}\\b`, 'gi');
+const BARE_HANDLE_RE = new RegExp(`\\b${HANDLE_NAME}\\b`, 'gi');
+const GITHUB_URL_RE = /https?:\/\/(?:[\w.-]+\.)?github\.(?:com|io|usercontent\.com)\/[^\s)>\]"']+/gi;
+
+const EXCLUDED_DIRS = new Set([
+  '.git',
+  'bin',
+  'obj',
+  'out',
+  'dist',
+  'node_modules',
+  '.vs',
+  'TestResults',
+  'playwright-report',
+  'test-results',
+  '.gradle',
+  'Pods',
+  '.vite',
+]);
+
+const EXCLUDED_REL_DIRS = new Set([
+  'client/web/public/js',
+  'client/web/save',
+]);
+
+const BINARY_EXTS = new Set([
+  '.png', '.jpg', '.jpeg', '.webp', '.gif', '.ico', '.bmp', '.tga',
+  '.ozj', '.ozt', '.ozb', '.ozg', '.ozd', '.bmd', '.map', '.att',
+  '.obj', '.mp3', '.wav', '.ogg', '.opus', '.otf', '.ttf', '.swf',
+  '.psd', '.lib', '.dll', '.exe', '.pdb', '.pak', '.hpk', '.zip',
+  '.tar', '.gz', '.pdf', '.woff2', '.ktx2', '.tsbuildinfo',
+  '.wasm', '.node', '.so', '.dylib', '.a', '.o', '.class', '.jar',
+  '.dex', '.apk', '.aab',
+]);
+
+const REQUIRED_SCAN_ROOTS = [
+  'client/web/src',
+  'client/web/public',
+  'client/web/bridge',
+  'client/web/tray',
+  'client/web/tools',
+  'client/web/tests',
+  'server/src/Web',
+];
+
+const OPTIONAL_SCAN_ROOTS = [
+  'mobile',
+];
+
+const REQUIRED_OPAQUE_ALLOWLIST = [
+  {
+    relPath: 'client/web/public/vendor/three/examples/jsm/libs/zstddec.module.js',
+    substring: 'let A,I,B;const g={env:{emscripten_notify_memory_growth:',
+  },
+];
+
+const REQUIRED_ALLOWED_TOKENS = [
+  ['Confi', 'gChecks'].join(''),
+  ['Confi', 'gCreateAsync'].join(''),
+  ['ori', 'gCreate'].join(''),
+  ['__ori', 'gCreate'].join(''),
+];
+
+const TRANSITIONAL_ALLOWED_TOKENS = new Set([
+  ['ori', 'gCreateUrl'].join(''),
+  ['confi', 'gClassic'].join(''),
+]);
+
+const TRANSITIONAL_SCOPED_TOKENS = [
+  { relPath: 'mobile/android/app/src/main/AndroidManifest.xml', token: ['confi', 'gChanges'].join('') },
+];
+
+const REQUIRED_LOCAL_PATH_ALLOWLIST = [
+  { relPath: 'client/web/tests/reconnect-real/.env.example', substring: ['/home/', 'hnmo/rc'].join('') },
+  { relPath: 'client/web/tests/reconnect-real/README.md', substring: ['/home/', 'hnmo/rc-publish'].join('') },
+  { relPath: 'client/web/tests/reconnect-real/reconnect-real-ticket.spec.ts', substring: ['/home/', 'hnmo/rc'].join('') },
+  { relPath: 'client/web/tests/reconnect-real/run-audit.sh', substring: ['/home/', 'hnmo/rc'].join('') },
+  { relPath: 'client/web/tests/reconnect-real/stack.sh', substring: ['/home/', 'hnmo/rc'].join('') },
+  { relPath: 'client/web/tests/reconnect-real/support.ts', substring: ['/home/', 'hnmo/rc'].join('') },
+  { relPath: 'client/web/tests/auto-errors.test.mjs', substring: ['/home/', 'private-name.js'].join('') },
+  { relPath: 'client/web/tests/e2e/crash-watch.spec.ts', substring: ["'C:", "\\\\'"].join('') },
+  { relPath: 'client/web/tests/launchers.test.mjs', substring: ['C:', '\\\\Program Files\\\\Git\\\\bin\\\\bash.exe'].join('') },
+  { relPath: 'client/web/tests/r2-upload.test.mjs', substring: ['C:', '\\\\Program Files\\\\Git\\\\bin\\\\bash.exe'].join('') },
+  { relPath: 'client/web/tools/test_update_manifest.py', substring: ['C:', '\\\\Users\\\\x'].join('') },
+  { relPath: 'server/src/Web/Map/wwwroot/js/system-production.js', substring: ['/g:', '/file:'].join('') },
+  { relPath: 'server/src/Web/AdminPanel/Pages/ImportServer.razor', substring: ['placeholder="C:', '\\MuServer"'].join('') },
+];
+
+const TRANSITIONAL_LOCAL_PATH_ALLOWLIST = [
+  { relPath: 'client/web/tools/hnmo/smoke-security-obfuscated.py', substring: ['C:', '\\Program Files\\Git\\'].join('') },
+  { relPath: 'client/web/tools/hnmo/verify-linux-container.sh', substring: ['/home/', 'hnmo'].join('') },
+  { relPath: 'server/src/Web/AdminPanel/HNMO.Web.AdminPanel.csproj', substring: ['C:', '\\Users\\[user]\\.nuget\\'].join('') },
+];
+
+function decodeTextBuffer(buf) {
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) {
+    return buf.subarray(2).toString('utf16le');
+  }
+  if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
+    const swapped = Buffer.allocUnsafe(buf.length - 2);
+    for (let i = 2; i + 1 < buf.length; i += 2) {
+      swapped[i - 2] = buf[i + 1];
+      swapped[i - 1] = buf[i];
+    }
+    return swapped.toString('utf16le');
+  }
+  if (buf.includes(0)) return null;
+  return buf.toString('utf8');
+}
+
+function collectTextFiles(rootDir, requiredRoots, optionalRoots = []) {
+  const out = [];
+  const allRoots = [
+    ...requiredRoots.map((r) => ({ relRoot: r, required: true })),
+    ...optionalRoots.map((r) => ({ relRoot: r, required: false })),
+  ];
+  for (const { relRoot, required } of allRoots) {
+    const absRoot = path.join(rootDir, relRoot);
+    if (!fs.existsSync(absRoot)) {
+      if (required) {
+        throw new Error(`Expected hygiene scan root is missing: ${relRoot}`);
+      }
+      continue;
+    }
+    const stack = [absRoot];
+    while (stack.length > 0) {
+      const dir = stack.pop();
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        const rel = path.relative(rootDir, full).replace(/\\/g, '/');
+        if (entry.isDirectory()) {
+          if (EXCLUDED_DIRS.has(entry.name) || EXCLUDED_REL_DIRS.has(rel)) continue;
+          stack.push(full);
+        } else if (entry.isFile()) {
+          const ext = path.extname(entry.name).toLowerCase();
+          if (BINARY_EXTS.has(ext)) continue;
+          const text = decodeTextBuffer(fs.readFileSync(full));
+          if (text === null) continue;
+          out.push({ relPath: rel, lines: text.split(/\r?\n/) });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+function scanFileForBannedSequence(file, opaqueCounts, tokenCounts) {
+  const hits = [];
+  if (BANNED_RE.test(file.relPath)) {
+    hits.push(`${file.relPath}: banned vendor sequence in path`);
+  }
+  for (let i = 0; i < file.lines.length; i++) {
+    const line = file.lines[i];
+    if (!BANNED_RE.test(line)) continue;
+
+    let opaqueOk = false;
+    for (let j = 0; j < REQUIRED_OPAQUE_ALLOWLIST.length; j++) {
+      const entry = REQUIRED_OPAQUE_ALLOWLIST[j];
+      if (file.relPath === entry.relPath && line.includes(entry.substring)) {
+        opaqueCounts[j]++;
+        opaqueOk = true;
+        break;
+      }
+    }
+    if (opaqueOk) continue;
+
+    IDENTIFIER_TOKEN_RE.lastIndex = 0;
+    let m;
+    let lineBad = false;
+    while ((m = IDENTIFIER_TOKEN_RE.exec(line)) !== null) {
+      const token = m[0];
+      if (!BANNED_RE.test(token)) continue;
+      if (tokenCounts.has(token)) {
+        tokenCounts.set(token, tokenCounts.get(token) + 1);
+        continue;
+      }
+      if (TRANSITIONAL_ALLOWED_TOKENS.has(token)) continue;
+      const scopedOk = TRANSITIONAL_SCOPED_TOKENS.some(
+        (entry) => entry.relPath === file.relPath && entry.token === token,
+      );
+      if (scopedOk) continue;
+      lineBad = true;
+      break;
+    }
+    if (lineBad) {
+      hits.push(`${file.relPath}:${i + 1}: ${line.trim()}`);
+    }
+  }
+  return hits;
+}
+
+function collectLocalPathSpans(line) {
+  const spans = [];
+  for (const re of [WIN_DRIVE_RE, MSYS_DRIVE_RE, UNIX_HOME_RE, WORKSPACE_RE, AT_HANDLE_RE]) {
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(line)) !== null) {
+      spans.push({ start: m.index, end: m.index + m[0].length });
+    }
+  }
+  const stripped = line.replace(GITHUB_URL_RE, (m) => ' '.repeat(m.length));
+  BARE_HANDLE_RE.lastIndex = 0;
+  let hm;
+  while ((hm = BARE_HANDLE_RE.exec(stripped)) !== null) {
+    spans.push({ start: hm.index, end: hm.index + hm[0].length });
+  }
+  return spans;
+}
+
+function scanFileForLocalPaths(file, requiredAllow, requiredCounts, transitionalAllow) {
+  const hits = [];
+  for (let i = 0; i < file.lines.length; i++) {
+    const line = file.lines[i];
+    const spans = collectLocalPathSpans(line);
+    if (spans.length === 0) continue;
+
+    const allowedSpans = [];
+    for (let j = 0; j < requiredAllow.length; j++) {
+      const entry = requiredAllow[j];
+      if (file.relPath !== entry.relPath) continue;
+      let start = 0;
+      let found = false;
+      while (true) {
+        const idx = line.indexOf(entry.substring, start);
+        if (idx < 0) break;
+        found = true;
+        allowedSpans.push({ start: idx, end: idx + entry.substring.length });
+        start = idx + entry.substring.length;
+      }
+      if (found) requiredCounts[j]++;
+    }
+
+    for (const entry of transitionalAllow) {
+      if (file.relPath !== entry.relPath) continue;
+      let start = 0;
+      while (true) {
+        const idx = line.indexOf(entry.substring, start);
+        if (idx < 0) break;
+        allowedSpans.push({ start: idx, end: idx + entry.substring.length });
+        start = idx + entry.substring.length;
+      }
+    }
+
+    const covered = spans.every((s) => allowedSpans.some((a) => s.start >= a.start && s.start < a.end));
+    if (!covered) {
+      hits.push(`${file.relPath}:${i + 1}: ${line.trim()}`);
+    }
+  }
+  return hits;
+}
+
+test('Part B hygiene: no banned vendor sequence in web, mobile, or AdminPanel surfaces', () => {
+  const files = collectTextFiles(repoRoot, REQUIRED_SCAN_ROOTS, OPTIONAL_SCAN_ROOTS);
+  assert.ok(files.length > 50, 'expected web/mobile/AdminPanel files to be scanned');
+
+  const opaqueCounts = new Array(REQUIRED_OPAQUE_ALLOWLIST.length).fill(0);
+  const tokenCounts = new Map(REQUIRED_ALLOWED_TOKENS.map((t) => [t, 0]));
+  const hits = [];
+
+  for (const file of files) {
+    hits.push(...scanFileForBannedSequence(file, opaqueCounts, tokenCounts));
+  }
+
+  const unusedOpaque = REQUIRED_OPAQUE_ALLOWLIST
+    .filter((_, idx) => opaqueCounts[idx] === 0)
+    .map((e) => `${e.relPath} (${e.substring})`);
+  const unusedTokens = [...tokenCounts.entries()]
+    .filter(([, c]) => c === 0)
+    .map(([t]) => t);
+
+  assert.deepEqual(hits, [], `Unexpected banned vendor sequences:\n${hits.join('\n')}`);
+  assert.deepEqual(unusedOpaque, [], `Unused opaque allowlist entries:\n${unusedOpaque.join('\n')}`);
+  assert.deepEqual(unusedTokens, [], `Unused coincidental token allowlist entries:\n${unusedTokens.join('\n')}`);
+});
+
+test('Part B hygiene: no developer-local paths or handles in web, mobile, or AdminPanel surfaces', () => {
+  const files = collectTextFiles(repoRoot, REQUIRED_SCAN_ROOTS, OPTIONAL_SCAN_ROOTS);
+  assert.ok(files.length > 50, 'expected web/mobile/AdminPanel files to be scanned');
+
+  const requiredCounts = new Array(REQUIRED_LOCAL_PATH_ALLOWLIST.length).fill(0);
+  const hits = [];
+
+  for (const file of files) {
+    hits.push(
+      ...scanFileForLocalPaths(
+        file,
+        REQUIRED_LOCAL_PATH_ALLOWLIST,
+        requiredCounts,
+        TRANSITIONAL_LOCAL_PATH_ALLOWLIST,
+      ),
+    );
+  }
+
+  const unusedRequired = REQUIRED_LOCAL_PATH_ALLOWLIST
+    .filter((_, idx) => requiredCounts[idx] === 0)
+    .map((e) => `${e.relPath} (${e.substring})`);
+
+  assert.deepEqual(hits, [], `Unexpected local paths or handles:\n${hits.join('\n')}`);
+  assert.deepEqual(unusedRequired, [], `Unused local-path allowlist entries:\n${unusedRequired.join('\n')}`);
+});
+
+test('Part B hygiene negative control: detects banned vendor tokens, filenames, and local paths', () => {
+  const opaqueCounts = new Array(REQUIRED_OPAQUE_ALLOWLIST.length).fill(0);
+  const tokenCounts = new Map(REQUIRED_ALLOWED_TOKENS.map((t) => [t, 0]));
+  const localCounts = new Array(REQUIRED_LOCAL_PATH_ALLOWLIST.length).fill(0);
+
+  const badVendorFile = {
+    relPath: `client/web/src/fake_${BANNED_SEQ}.ts`,
+    lines: [
+      `// ${BANNED_SEQ}_SkillList.xml`,
+      `const New${BANNED_SEQ}Helper = 1;`,
+    ],
+  };
+  const vendorHits = scanFileForBannedSequence(badVendorFile, opaqueCounts, tokenCounts);
+  assert.equal(vendorHits.length, 3);
+
+  const badLocalFile = {
+    relPath: 'client/web/src/leak.ts',
+    lines: [
+      'const safe = ["D:", "\\\\Work", "Space"].join("");',
+      ['const a = "D:', '\\', WORKSPACE_WORD, '\\repo";'].join(''),
+      ['const b = "/Users/', 'bob/dev";'].join(''),
+      ['// ping @', HANDLE_NAME].join(''),
+    ],
+  };
+  const localHits = scanFileForLocalPaths(
+    badLocalFile,
+    REQUIRED_LOCAL_PATH_ALLOWLIST,
+    localCounts,
+    TRANSITIONAL_LOCAL_PATH_ALLOWLIST,
+  );
+  assert.equal(localHits.length, 3);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-hygiene-'));
+  try {
+    assert.throws(() => collectTextFiles(tmpDir, ['does-not-exist']), /missing/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Part B hygiene positive control: allows allowlisted coincidental tokens and manifest rules', () => {
+  const opaqueCounts = new Array(REQUIRED_OPAQUE_ALLOWLIST.length).fill(0);
+  const tokenCounts = new Map(REQUIRED_ALLOWED_TOKENS.map((t) => [t, 0]));
+
+  const manifestFile = {
+    relPath: 'mobile/android/app/src/main/AndroidManifest.xml',
+    lines: [`android:${['confi', 'gChanges'].join('')}="orientation"`],
+  };
+  const okFile = {
+    relPath: 'client/web/tests/bmd-ktx2-no-fallback.test.mjs',
+    lines: [`const orig = ${['ori', 'gCreateUrl'].join('')};`],
+  };
+
+  assert.deepEqual(scanFileForBannedSequence(manifestFile, opaqueCounts, tokenCounts), []);
+  assert.deepEqual(scanFileForBannedSequence(okFile, opaqueCounts, tokenCounts), []);
+});
