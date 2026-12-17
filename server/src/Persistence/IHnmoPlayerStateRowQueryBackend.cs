@@ -37,6 +37,17 @@ public interface IHnmoPlayerStateRowQueryBackend : IHnmoPlayerStateRowBackend
     /// <returns>The bounded results, or null if this backend does not support filtered recent reads.</returns>
     IReadOnlyList<HnmoFeatureRow>? LoadActivityRecentPage(DateTime fromUtc, int limit, bool excludeBots, IReadOnlyCollection<string>? excludedKeys = null, IReadOnlyCollection<int>? allowedKinds = null) => null;
 
+    /// <summary>Reads recent active activity rows with server-side bot, kind, and non-blank account filtering before limiting.</summary>
+    /// <param name="fromUtc">The inclusive retention cutoff.</param>
+    /// <param name="limit">The maximum number of matches, between 1 and 101.</param>
+    /// <param name="excludeBots">Whether rows flagged <c>isBot</c> are excluded before limiting.</param>
+    /// <param name="excludedKeys">Optional case-insensitive bot login/character keys to exclude before limiting.</param>
+    /// <param name="allowedKinds">Optional serialized activity kind values to include before limiting.</param>
+    /// <param name="requireAccount">Whether rows with blank accounts are excluded before limiting.</param>
+    /// <returns>The bounded results, or null if this backend does not support account-required recent reads.</returns>
+    IReadOnlyList<HnmoFeatureRow>? LoadActivityRecentPage(DateTime fromUtc, int limit, bool excludeBots, IReadOnlyCollection<string>? excludedKeys, IReadOnlyCollection<int>? allowedKinds, bool requireAccount)
+        => requireAccount ? null : this.LoadActivityRecentPage(fromUtc, limit, excludeBots, excludedKeys, allowedKinds);
+
     /// <summary>Reads active item log rows with optional server-side bot exclusion before limiting.</summary>
     /// <param name="serial">The origin serial, maintained by item persistence.</param>
     /// <param name="fromUtc">The inclusive retention cutoff.</param>
@@ -46,6 +57,18 @@ public interface IHnmoPlayerStateRowQueryBackend : IHnmoPlayerStateRowBackend
     /// <returns>The bounded results, or null if filtered item reads are not supported.</returns>
     IReadOnlyList<HnmoFeatureRow>? LoadActivityItemPage(Guid serial, DateTime fromUtc, int limit, bool excludeBots, IReadOnlyCollection<string>? excludedKeys = null)
         => excludeBots || excludedKeys is { Count: > 0 } ? null : this.LoadActivityItemPage(serial, fromUtc, limit);
+
+    /// <summary>Reads active item log rows with server-side bot, kind, and non-blank account filtering before limiting.</summary>
+    /// <param name="serial">The origin serial, maintained by item persistence.</param>
+    /// <param name="fromUtc">The inclusive retention cutoff.</param>
+    /// <param name="limit">The maximum number of matches, between 1 and 101.</param>
+    /// <param name="excludeBots">Whether rows flagged <c>isBot</c> are excluded before limiting.</param>
+    /// <param name="excludedKeys">Optional case-insensitive bot login/character keys to exclude before limiting.</param>
+    /// <param name="allowedKinds">Optional serialized activity kind values to include before limiting.</param>
+    /// <param name="requireAccount">Whether rows with blank accounts are excluded before limiting.</param>
+    /// <returns>The bounded results, or null if kind/account filtered item reads are not supported.</returns>
+    IReadOnlyList<HnmoFeatureRow>? LoadActivityItemPage(Guid serial, DateTime fromUtc, int limit, bool excludeBots, IReadOnlyCollection<string>? excludedKeys, IReadOnlyCollection<int>? allowedKinds, bool requireAccount = false)
+        => allowedKinds is { Count: > 0 } || requireAccount ? null : this.LoadActivityItemPage(serial, fromUtc, limit, excludeBots, excludedKeys);
 
     /// <summary>Reads only the latest stored economy jewel projection.</summary>
     /// <returns>The bounded projection, or null when none is available.</returns>

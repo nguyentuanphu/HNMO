@@ -330,7 +330,7 @@ public sealed class ActivityLogStore
         }
 
         if (backend is IHnmoPlayerStateRowQueryBackend indexed
-            && indexed.LoadActivityRecentPage(fromUtc, limit, excludeBots, excludedAccounts, allowedKinds?.Select(k => (int)k).ToArray()) is { } rows)
+            && indexed.LoadActivityRecentPage(fromUtc, limit, excludeBots, excludedAccounts, allowedKinds?.Select(k => (int)k).ToArray(), requireAccount) is { } rows)
         {
             return ParseRows(rows, fromUtc, entry => MatchesFilter(entry, excludeBots, excludedAccounts, allowedKinds, requireAccount));
         }
@@ -382,7 +382,7 @@ public sealed class ActivityLogStore
         var token = serial.ToString("N");
         var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(this._resolvedStatePath);
         if (backend is IHnmoPlayerStateRowQueryBackend indexed
-            && indexed.LoadActivityItemPage(serial, fromUtc, limit, excludeBots, excludedAccounts) is { } rows)
+            && indexed.LoadActivityItemPage(serial, fromUtc, limit, excludeBots, excludedAccounts, allowedKinds?.Select(k => (int)k).ToArray(), requireAccount) is { } rows)
         {
             return ParseRows(rows, fromUtc, entry => HasSerial(entry, token) && MatchesFilter(entry, excludeBots, excludedAccounts, allowedKinds, requireAccount));
         }

@@ -134,7 +134,7 @@ public sealed class WebsiteController(
 
     private static int GetPublicPlayerCount(IGameServer server)
         => server is IGameServerContextProvider provider
-            ? provider.Context.PublicPlayerCount
+            ? provider.Context.HumanLoggedInPlayerCount
             : server.CurrentConnections;
 
     private static string SafeLogoUrl(string? raw)
@@ -233,7 +233,7 @@ public sealed class WebsiteController(
                     isOpen = ownerWorld?.IsOpen ?? true,
                     openingDateUtc = ownerWorld?.OpeningDateUtc,
                     openingDateSydney = ownerWorld?.OpeningDateSydney ?? string.Empty,
-                    players = context.PublicPlayerCount,
+                    players = context.HumanLoggedInPlayerCount,
                     capacity = context.ServerConfiguration.MaximumPlayers,
                     context.ExperienceRate,
                     context.MasterExperienceRate,
