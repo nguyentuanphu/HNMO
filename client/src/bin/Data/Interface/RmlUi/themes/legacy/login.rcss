@@ -181,3 +181,13 @@ body {
    Editor's Events tab gives each kind its sound (interfaceClick). */
 .btn-ok { click-sound: confirm; }
 .btn-cancel { click-sound: cancel; }
+
+.developer-credit {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 286rem;
+	text-align: center;
+	font-size: 10rem;
+	color: token(text-muted);
+}

@@ -34,7 +34,10 @@
 #include "Data/GameData/ServerListData/LoadBar.h"
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
+#include <condition_variable>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <string>
@@ -111,13 +114,26 @@ std::optional<Data::ServerList::CoveredSegments> MeasureCoveredSegments(Rml::Ele
 
 CServerSelWin g_ServerSelWin;
 
+struct CServerSelWin::LauncherInfoFetchState
+{
+    std::mutex mutex;
+    std::condition_variable cv;
+    std::atomic<bool> cancelled{false};
+    bool done = false;
+    bool ready = false;
+    std::optional<std::string> hostName;
+    uint64_t generation = 0;
+};
+
 CServerSelWin::CServerSelWin()
+    : m_applyWindowTitle(&Core::Platform::ApplyGameWindowTitle)
 {
 }
 
 CServerSelWin::~CServerSelWin()
 {
     Release();
+    CancelLauncherInfoTitleFetch(true);
 }
 
 void CServerSelWin::Create()
@@ -202,6 +218,7 @@ void CServerSelWin::BindRmlModel(Rml::DataModelConstructor& c, ServerSelRmlModel
     c.Bind("pvp_notice_line2", &model.pvpNoticeLine2);
 
     c.Bind("description_text", &model.descriptionText);
+    c.Bind("developer_credit", &model.developerCredit);
 
     c.BindEventCallback("serversel_select_group",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& arguments)
@@ -228,14 +245,150 @@ void CServerSelWin::BindRmlModel(Rml::DataModelConstructor& c, ServerSelRmlModel
 
 void CServerSelWin::Release()
 {
+    CancelLauncherInfoTitleFetch(false);
     Show(false);
+}
+
+void CServerSelWin::SetLauncherInfoHooksForTesting(GameLogic::SeasonNine::HttpGetFn fetcher,
+                                                   std::function<void(std::string_view)> onHostTitle)
+{
+    m_launcherInfoFetcherOverride = std::move(fetcher);
+    m_applyWindowTitle = onHostTitle ? std::move(onHostTitle) : std::function<void(std::string_view)>(&Core::Platform::ApplyGameWindowTitle);
+}
+
+void CServerSelWin::StartLauncherInfoTitleFetch(const GameLogic::SeasonNine::MetadataEndpoint& endpoint,
+                                                uint64_t generation)
+{
+    CancelLauncherInfoTitleFetch(false);
+    if (!endpoint.ok && !m_launcherInfoFetcherOverride)
+        return;
+
+    auto state = std::make_shared<LauncherInfoFetchState>();
+    state->generation = generation;
+    m_launcherInfoState = state;
+
+    GameLogic::SeasonNine::HttpGetFn fetch = m_launcherInfoFetcherOverride
+        ? m_launcherInfoFetcherOverride
+        : GameLogic::SeasonNine::MakeCancelableMetadataFetcher(
+              endpoint, std::shared_ptr<const std::atomic<bool>>(state, &state->cancelled));
+
+    // Capture only value copies and shared state so closing/destroying CServerSelWin mid-fetch
+    // cannot use-after-free UI objects or block the UI thread.
+    std::thread worker([endpoint, fetch = std::move(fetch), state]() mutable {
+        std::optional<std::string> resolved;
+        if (!state->cancelled.load(std::memory_order_acquire))
+        {
+            resolved = GameLogic::SeasonNine::FetchHostNameFromLauncherInfoWithFetcher(endpoint, fetch);
+        }
+        {
+            std::lock_guard<std::mutex> lock(state->mutex);
+            if (!state->cancelled.load(std::memory_order_acquire) && resolved.has_value())
+            {
+                state->hostName = std::move(resolved);
+                state->ready = true;
+            }
+            state->done = true;
+        }
+        state->cv.notify_all();
+    });
+
+    m_launcherInfoWorkers.push_back(LauncherInfoWorker{std::move(state), std::move(worker)});
+}
+
+void CServerSelWin::ReapFinishedLauncherInfoWorkers()
+{
+    for (auto it = m_launcherInfoWorkers.begin(); it != m_launcherInfoWorkers.end();)
+    {
+        bool isDone = false;
+        {
+            std::lock_guard<std::mutex> lock(it->state->mutex);
+            isDone = it->state->done;
+        }
+        if (isDone)
+        {
+            if (it->thread.joinable())
+                it->thread.join();
+            it = m_launcherInfoWorkers.erase(it);
+        }
+        else
+        {
+            ++it;
+        }
+    }
+}
+
+void CServerSelWin::CancelLauncherInfoTitleFetch(bool waitForWorkers)
+{
+    if (m_launcherInfoState)
+    {
+        m_launcherInfoState->cancelled.store(true, std::memory_order_release);
+        m_launcherInfoState.reset();
+    }
+    for (auto& worker : m_launcherInfoWorkers)
+    {
+        worker.state->cancelled.store(true, std::memory_order_release);
+    }
+    if (!waitForWorkers)
+    {
+        ReapFinishedLauncherInfoWorkers();
+        return;
+    }
+
+    for (auto& worker : m_launcherInfoWorkers)
+    {
+        {
+            std::unique_lock<std::mutex> lock(worker.state->mutex);
+            worker.state->cv.wait(lock, [&] { return worker.state->done; });
+        }
+        if (worker.thread.joinable())
+            worker.thread.join();
+    }
+    m_launcherInfoWorkers.clear();
+}
+
+void CServerSelWin::PollLauncherInfoTitleFetch()
+{
+    ReapFinishedLauncherInfoWorkers();
+    if (!m_launcherInfoState)
+        return;
+
+    std::optional<std::string> pendingTitle;
+    uint64_t fetchGeneration = 0;
+    bool isDone = false;
+    {
+        std::lock_guard<std::mutex> lock(m_launcherInfoState->mutex);
+        isDone = m_launcherInfoState->done;
+        if (m_launcherInfoState->ready && !m_launcherInfoState->cancelled.load(std::memory_order_acquire))
+        {
+            pendingTitle = std::move(m_launcherInfoState->hostName);
+            fetchGeneration = m_launcherInfoState->generation;
+            m_launcherInfoState->ready = false;
+        }
+    }
+
+    if (pendingTitle.has_value() &&
+        GameLogic::SeasonNine::RealmSessionCache::Instance().IsCurrentGeneration(fetchGeneration) &&
+        m_applyWindowTitle)
+    {
+        m_applyWindowTitle(*pendingTitle);
+    }
+
+    if (isDone)
+    {
+        m_launcherInfoState.reset();
+        ReapFinishedLauncherInfoWorkers();
+    }
 }
 
 void CServerSelWin::Show(bool bShow)
 {
     mu::ui::window::CObject::Show(bShow);
 
-    if (bShow)
+    if (!bShow)
+    {
+        CancelLauncherInfoTitleFetch(false);
+    }
+    else
     {
         auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
         if (!cache.Discovery().ok && szServerIpAddress[0] != L'\0')
@@ -252,11 +405,6 @@ void CServerSelWin::Show(bool bShow)
                 if (discovery.ok)
                 {
                     cache.SetDiscovery(discovery);
-                    if (const auto hostName =
-                            GameLogic::SeasonNine::FetchHostNameFromLauncherInfoWithFetcher(endpoint, fetch))
-                    {
-                        Core::Platform::ApplyGameWindowTitle(*hostName);
-                    }
                     // A client started on another realm's connect port (config.ini, a launcher) is in that
                     // realm without a tab click: the Season 9 port is the Season 9 Realm, with its map files.
                     const auto portRealm =
@@ -267,6 +415,7 @@ void CServerSelWin::Show(bool bShow)
                         cache.SetDiscovery(discovery);
                         QueueThemeForRealm(*portRealm);
                     }
+                    StartLauncherInfoTitleFetch(endpoint, cache.Generation());
                     auto refreshFailure = GameLogic::SeasonNine::RealmFailureKind::None;
                     if (!GameLogic::SeasonNine::RefreshRealmMetadata(endpoint, cache.ActiveRealm(), &refreshFailure))
                         LogMetadataFailure(refreshFailure, endpoint.BaseUrl());
@@ -806,6 +955,10 @@ bool CServerSelWin::UpdateMouseEvent()
 
 bool CServerSelWin::Update()
 {
+    PollLauncherInfoTitleFetch();
+    if (IsVisible() && m_RmlView.Document())
+        SyncRmlModel();
+
     if (!m_pendingThemeName.empty())
     {
         const std::string targetTheme = std::move(m_pendingThemeName);
@@ -955,5 +1108,12 @@ void CServerSelWin::SyncRmlModel()
     {
         model.serverListVisible = serverListVisible;
         m_RmlView.MarkDirty("server_list_visible");
+    }
+
+    const std::string creditUtf8 = StringUtils::WideToNarrow(I18N::Game::DeveloperCredit);
+    if (model.developerCredit != creditUtf8)
+    {
+        model.developerCredit = creditUtf8;
+        m_RmlView.MarkDirty("developer_credit");
     }
 }

@@ -146,6 +146,7 @@ void CLoginWin::BindRmlModel(Rml::DataModelConstructor& c, LoginRmlModel& model)
     c.Bind("trust_warning", &model.trustWarning);
     c.Bind("ok_label", &model.okLabel);
     c.Bind("cancel_label", &model.cancelLabel);
+    c.Bind("developer_credit", &model.developerCredit);
     c.Bind("username", &model.username);
     c.Bind("password", &model.password);
 
@@ -517,6 +518,7 @@ void CLoginWin::SyncRmlModel()
     syncLabel(&LoginRmlModel::trustWarning, "trust_warning", I18N::Game::LoginTrustWarning);
     syncLabel(&LoginRmlModel::okLabel, "ok_label", I18N::Game::OK);
     syncLabel(&LoginRmlModel::cancelLabel, "cancel_label", I18N::Game::Cancel);
+    syncLabel(&LoginRmlModel::developerCredit, "developer_credit", I18N::Game::DeveloperCredit);
 }
 
 bool CLoginWin::UpdateMouseEvent()

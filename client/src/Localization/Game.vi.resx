@@ -232,4 +232,7 @@
   <data name="EnterYourWEBZENCOMPassword697" xml:space="preserve">
     <value>Nhập mật khẩu tài khoản game</value>
   </data>
+  <data name="DeveloperCredit" xml:space="preserve">
+    <value>Vận hành bởi HNMO, phát triển bởi HenryN</value>
+  </data>
 </root>

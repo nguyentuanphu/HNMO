@@ -29,18 +29,24 @@
 #include "UI/Windows/SysMenuWin.h"
 
 #include "Dotnet/Connection.h"
+#include "Data/GameConfig/GameConfig.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "Network/IncomingPacketQueue.h"
 #include "Network/Reconnect/LoginSceneReconnect.h"
 #include "Network/Reconnect/ReconnectManager.h"
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #ifdef _WIN32
@@ -852,5 +858,467 @@ TEST_SUITE("Game login scene link")
         g_LoginWin.RmlClickCancel();
         CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
         CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+    }
+
+    TEST_CASE("Server select Show offloads launcher-info fetch from UI thread [network][u4]")
+    {
+        LoginScreen screen;
+
+        class LocalHttpMetadataServer
+        {
+        public:
+            int port = 0;
+            std::atomic<bool> launcherInfoRequested{false};
+            std::atomic<bool> ready{false};
+
+            LocalHttpMetadataServer()
+            {
+#ifdef _WIN32
+                WSADATA data{};
+                if (WSAStartup(MAKEWORD(2, 2), &data) != 0)
+                    return;
+                m_wsaStarted = true;
+                m_listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+                if (m_listener == INVALID_SOCKET)
+                    return;
+                sockaddr_in addr{};
+                addr.sin_family = AF_INET;
+                addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+                if (bind(m_listener, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 ||
+                    listen(m_listener, 8) != 0)
+                    return;
+                int len = sizeof(addr);
+                if (getsockname(m_listener, reinterpret_cast<sockaddr*>(&addr), &len) != 0)
+                    return;
+#else
+                m_listener = socket(AF_INET, SOCK_STREAM, 0);
+                if (m_listener < 0)
+                    return;
+                sockaddr_in addr{};
+                addr.sin_family = AF_INET;
+                addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+                if (bind(m_listener, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 ||
+                    listen(m_listener, 8) != 0)
+                    return;
+                socklen_t len = sizeof(addr);
+                if (getsockname(m_listener, reinterpret_cast<sockaddr*>(&addr), &len) != 0)
+                    return;
+#endif
+                port = ntohs(addr.sin_port);
+                ready.store(true);
+                m_thread = std::thread([this] { Serve(); });
+            }
+
+            ~LocalHttpMetadataServer()
+            {
+                m_stop.store(true);
+#ifdef _WIN32
+                if (m_listener != INVALID_SOCKET)
+                {
+                    closesocket(m_listener);
+                    m_listener = INVALID_SOCKET;
+                }
+                if (m_thread.joinable())
+                    m_thread.join();
+                for (auto& clientThread : m_clientThreads)
+                {
+                    if (clientThread.joinable())
+                        clientThread.join();
+                }
+                if (m_wsaStarted)
+                    WSACleanup();
+#else
+                if (m_listener >= 0)
+                {
+                    close(m_listener);
+                    m_listener = -1;
+                }
+                if (m_thread.joinable())
+                    m_thread.join();
+                for (auto& clientThread : m_clientThreads)
+                {
+                    if (clientThread.joinable())
+                        clientThread.join();
+                }
+#endif
+            }
+
+        private:
+#ifdef _WIN32
+            void HandleClient(SOCKET client)
+#else
+            void HandleClient(int client)
+#endif
+            {
+                char buf[2048]{};
+                const int n = static_cast<int>(recv(client, buf, sizeof(buf) - 1, 0));
+                const std::string req = n > 0 ? std::string(buf, static_cast<std::size_t>(n)) : std::string();
+
+                std::string body = "{}";
+                if (req.find("/data/seasons.json") != std::string::npos)
+                {
+                    body = R"({"s6":true,"s9":false,"connect":{"s6":44406,"s9":null,"arena":null}})";
+                }
+                else if (req.find("/website/data") != std::string::npos)
+                {
+                    body = R"({"updatedAt":"2026-12-02T00:00:00Z","worlds":[{"worldId":"s6-1","season":"s6","seasonBadge":"S6","nameEn":"Lorencia","nameVi":"Lorencia","isRunning":true,"isOpen":true,"experienceMultiplier":10.0,"totalPlayers":5,"totalCapacity":100,"servers":[{"id":0,"isRunning":true}]}],"servers":[{"id":0,"players":5,"capacity":100,"isRunning":true,"experienceRate":10,"masterExperienceRate":5,"maximumLevel":400,"maximumMasterLevel":200,"maximumPartySize":5,"maximumCharactersPerAccount":5}]})";
+                }
+                else if (req.find("/api/website/launcher-info") != std::string::npos)
+                {
+                    launcherInfoRequested.store(true);
+                    for (int i = 0; i < 35 && !m_stop.load(); ++i)
+                        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                    body = R"({"name":"Async Realm","status":"online"})";
+                }
+
+                const std::string reply =
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: " +
+                    std::to_string(body.size()) + "\r\n\r\n" + body;
+                send(client, reply.data(), static_cast<int>(reply.size()), 0);
+#ifdef _WIN32
+                closesocket(client);
+#else
+                close(client);
+#endif
+            }
+
+            void Serve()
+            {
+                while (!m_stop.load())
+                {
+                    fd_set readable;
+                    FD_ZERO(&readable);
+                    FD_SET(m_listener, &readable);
+                    timeval wait{0, 20000};
+#ifdef _WIN32
+                    const int sel = select(0, &readable, nullptr, nullptr, &wait);
+                    if (sel <= 0)
+                        continue;
+                    SOCKET client = accept(m_listener, nullptr, nullptr);
+                    if (client == INVALID_SOCKET)
+                        continue;
+#else
+                    const int sel = select(m_listener + 1, &readable, nullptr, nullptr, &wait);
+                    if (sel <= 0)
+                        continue;
+                    int client = accept(m_listener, nullptr, nullptr);
+                    if (client < 0)
+                        continue;
+#endif
+                    m_clientThreads.emplace_back([this, client] { HandleClient(client); });
+                }
+            }
+
+            std::atomic<bool> m_stop{false};
+            std::thread m_thread;
+            std::vector<std::thread> m_clientThreads;
+#ifdef _WIN32
+            bool m_wsaStarted = false;
+            SOCKET m_listener = INVALID_SOCKET;
+#else
+            int m_listener = -1;
+#endif
+        } server;
+
+        REQUIRE(server.ready.load());
+
+        struct ScopedMetadataTestEnv
+        {
+            std::filesystem::path configPath = GameConfig::GetInstance().GetConfigPath();
+            bool hadConfig = false;
+            std::string prevConfig;
+            const wchar_t* prevIp = szServerIpAddress;
+
+            explicit ScopedMetadataTestEnv(int testPort)
+            {
+                if (std::filesystem::exists(configPath))
+                {
+                    hadConfig = true;
+                    std::ifstream in(configPath, std::ios::binary);
+                    prevConfig.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+                }
+                std::ofstream out(configPath, std::ios::binary | std::ios::trunc);
+                out << "[CONNECTION SETTINGS]\r\nWebScheme=http\r\nLocalWebHttp=1\r\nWebPort=" << testPort << "\r\n";
+                out.close();
+                GameConfig::GetInstance().Load();
+                szServerIpAddress = L"127.0.0.1";
+                GameLogic::SeasonNine::RealmSessionCache::Instance().ClearAll();
+            }
+
+            ~ScopedMetadataTestEnv()
+            {
+                g_ServerSelWin.Release();
+                GameLogic::SeasonNine::RealmSessionCache::Instance().ClearAll();
+                szServerIpAddress = prevIp;
+                if (hadConfig)
+                {
+                    std::ofstream out(configPath, std::ios::binary | std::ios::trunc);
+                    out.write(prevConfig.data(), static_cast<std::streamsize>(prevConfig.size()));
+                }
+                else
+                {
+                    std::error_code ec;
+                    std::filesystem::remove(configPath, ec);
+                }
+                GameConfig::GetInstance().Load();
+            }
+        } env(server.port);
+
+        const auto t0 = std::chrono::steady_clock::now();
+        g_ServerSelWin.Show(true);
+        const auto elapsedMs =
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+
+        CHECK(elapsedMs < 150);
+        for (int i = 0; i < 40 && !server.launcherInfoRequested.load(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        CHECK(server.launcherInfoRequested.load());
+        g_ServerSelWin.Release();
+    }
+
+    TEST_CASE("Server select async launcher-info applies resolved title and cancels cleanly on release or destroy [network][u4]")
+    {
+        LoginScreen screen;
+
+        class LocalSeasonsOnlyServer
+        {
+        public:
+            int port = 0;
+            std::atomic<bool> ready{false};
+
+            LocalSeasonsOnlyServer()
+            {
+#ifdef _WIN32
+                WSADATA data{};
+                if (WSAStartup(MAKEWORD(2, 2), &data) != 0)
+                    return;
+                m_wsaStarted = true;
+                m_listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+                if (m_listener == INVALID_SOCKET)
+                    return;
+                sockaddr_in addr{};
+                addr.sin_family = AF_INET;
+                addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+                if (bind(m_listener, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 ||
+                    listen(m_listener, 8) != 0)
+                    return;
+                int len = sizeof(addr);
+                if (getsockname(m_listener, reinterpret_cast<sockaddr*>(&addr), &len) != 0)
+                    return;
+#else
+                m_listener = socket(AF_INET, SOCK_STREAM, 0);
+                if (m_listener < 0)
+                    return;
+                sockaddr_in addr{};
+                addr.sin_family = AF_INET;
+                addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+                if (bind(m_listener, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 ||
+                    listen(m_listener, 8) != 0)
+                    return;
+                socklen_t len = sizeof(addr);
+                if (getsockname(m_listener, reinterpret_cast<sockaddr*>(&addr), &len) != 0)
+                    return;
+#endif
+                port = ntohs(addr.sin_port);
+                ready.store(true);
+                m_thread = std::thread([this] { Serve(); });
+            }
+
+            ~LocalSeasonsOnlyServer()
+            {
+                m_stop.store(true);
+#ifdef _WIN32
+                if (m_listener != INVALID_SOCKET)
+                {
+                    closesocket(m_listener);
+                    m_listener = INVALID_SOCKET;
+                }
+                if (m_thread.joinable())
+                    m_thread.join();
+                if (m_wsaStarted)
+                    WSACleanup();
+#else
+                if (m_listener >= 0)
+                {
+                    close(m_listener);
+                    m_listener = -1;
+                }
+                if (m_thread.joinable())
+                    m_thread.join();
+#endif
+            }
+
+        private:
+            void Serve()
+            {
+                while (!m_stop.load())
+                {
+                    fd_set readable;
+                    FD_ZERO(&readable);
+                    FD_SET(m_listener, &readable);
+                    timeval wait{0, 20000};
+#ifdef _WIN32
+                    if (select(0, &readable, nullptr, nullptr, &wait) <= 0)
+                        continue;
+                    SOCKET client = accept(m_listener, nullptr, nullptr);
+                    if (client == INVALID_SOCKET)
+                        continue;
+#else
+                    if (select(m_listener + 1, &readable, nullptr, nullptr, &wait) <= 0)
+                        continue;
+                    int client = accept(m_listener, nullptr, nullptr);
+                    if (client < 0)
+                        continue;
+#endif
+                    char buf[2048]{};
+                    const int n = static_cast<int>(recv(client, buf, sizeof(buf) - 1, 0));
+                    const std::string req = n > 0 ? std::string(buf, static_cast<std::size_t>(n)) : std::string();
+                    std::string body = "{}";
+                    if (req.find("/data/seasons.json") != std::string::npos)
+                        body = R"({"s6":true,"s9":false,"connect":{"s6":44406,"s9":null,"arena":null}})";
+                    else if (req.find("/website/data") != std::string::npos)
+                        body = R"({"updatedAt":"2026-12-02T00:00:00Z","worlds":[{"worldId":"s6-1","season":"s6","seasonBadge":"S6","nameEn":"Lorencia","nameVi":"Lorencia","isRunning":true,"isOpen":true,"experienceMultiplier":10.0,"totalPlayers":5,"totalCapacity":100,"servers":[{"id":0,"isRunning":true}]}],"servers":[{"id":0,"players":5,"capacity":100,"isRunning":true,"experienceRate":10,"masterExperienceRate":5,"maximumLevel":400,"maximumMasterLevel":200,"maximumPartySize":5,"maximumCharactersPerAccount":5}]})";
+                    const std::string reply =
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: " +
+                        std::to_string(body.size()) + "\r\n\r\n" + body;
+                    send(client, reply.data(), static_cast<int>(reply.size()), 0);
+#ifdef _WIN32
+                    closesocket(client);
+#else
+                    close(client);
+#endif
+                }
+            }
+
+            std::atomic<bool> m_stop{false};
+            std::thread m_thread;
+#ifdef _WIN32
+            bool m_wsaStarted = false;
+            SOCKET m_listener = INVALID_SOCKET;
+#else
+            int m_listener = -1;
+#endif
+        } server;
+
+        REQUIRE(server.ready.load());
+
+        struct ScopedMetadataTestEnv
+        {
+            std::filesystem::path configPath = GameConfig::GetInstance().GetConfigPath();
+            bool hadConfig = false;
+            std::string prevConfig;
+            const wchar_t* prevIp = szServerIpAddress;
+
+            explicit ScopedMetadataTestEnv(int testPort)
+            {
+                if (std::filesystem::exists(configPath))
+                {
+                    hadConfig = true;
+                    std::ifstream in(configPath, std::ios::binary);
+                    prevConfig.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+                }
+                std::ofstream out(configPath, std::ios::binary | std::ios::trunc);
+                out << "[CONNECTION SETTINGS]\r\nWebScheme=http\r\nLocalWebHttp=1\r\nWebPort=" << testPort << "\r\n";
+                out.close();
+                GameConfig::GetInstance().Load();
+                szServerIpAddress = L"127.0.0.1";
+                GameLogic::SeasonNine::RealmSessionCache::Instance().ClearAll();
+            }
+
+            ~ScopedMetadataTestEnv()
+            {
+                GameLogic::SeasonNine::RealmSessionCache::Instance().ClearAll();
+                szServerIpAddress = prevIp;
+                if (hadConfig)
+                {
+                    std::ofstream out(configPath, std::ios::binary | std::ios::trunc);
+                    out.write(prevConfig.data(), static_cast<std::streamsize>(prevConfig.size()));
+                }
+                else
+                {
+                    std::error_code ec;
+                    std::filesystem::remove(configPath, ec);
+                }
+                GameConfig::GetInstance().Load();
+            }
+        } env(server.port);
+
+        auto fetchStarted = std::make_shared<std::atomic<bool>>(false);
+        auto allowFinish = std::make_shared<std::atomic<bool>>(false);
+        auto fetchFinished = std::make_shared<std::atomic<bool>>(false);
+        std::vector<std::string> appliedTitles;
+
+        auto makeMockFetcher = [](std::shared_ptr<std::atomic<bool>> started,
+                                  std::shared_ptr<std::atomic<bool>> allow,
+                                  std::shared_ptr<std::atomic<bool>> done,
+                                  std::string jsonBody)
+        {
+            return [started, allow, done, jsonBody = std::move(jsonBody)](const std::string&, long) -> GameLogic::SeasonNine::HttpFetchResult
+            {
+                started->store(true);
+                for (int i = 0; i < 100 && !allow->load(); ++i)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                done->store(true);
+                return {true, 200, GameLogic::SeasonNine::RealmFailureKind::None, jsonBody};
+            };
+        };
+
+        auto win = std::make_unique<CServerSelWin>();
+        win->SetLauncherInfoHooksForTesting(
+            makeMockFetcher(fetchStarted, allowFinish, fetchFinished, R"({"name":"M\u00e1y ch\u1ee7 Vi\u1ec7t","status":"online"})"),
+            [&appliedTitles](std::string_view title) { appliedTitles.emplace_back(title); });
+
+        // 1. Happy async path: Show(true) returns immediately, Update() applies title after fetch finishes.
+        const auto t0 = std::chrono::steady_clock::now();
+        win->Show(true);
+        CHECK(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count() < 150);
+        CHECK(appliedTitles.empty());
+        allowFinish->store(true);
+        for (int i = 0; i < 100 && !fetchFinished->load(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        REQUIRE(fetchFinished->load());
+        win->Update();
+        REQUIRE(appliedTitles.size() == 1);
+        CHECK(appliedTitles[0] == "M\xC3\xA1y ch\xE1\xBB\xA7 Vi\xE1\xBB\x87t");
+
+        // 2. Release while fetch is blocked cancels without blocking UI thread and discards late result.
+        fetchStarted->store(false);
+        allowFinish->store(false);
+        fetchFinished->store(false);
+        appliedTitles.clear();
+        GameLogic::SeasonNine::RealmSessionCache::Instance().ClearAll();
+        win->SetLauncherInfoHooksForTesting(
+            makeMockFetcher(fetchStarted, allowFinish, fetchFinished, R"({"name":"Stale After Release","status":"online"})"),
+            [&appliedTitles](std::string_view title) { appliedTitles.emplace_back(title); });
+        win->Show(true);
+        for (int i = 0; i < 100 && !fetchStarted->load(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        REQUIRE(fetchStarted->load());
+        const auto tRelease = std::chrono::steady_clock::now();
+        win->Release();
+        CHECK(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - tRelease).count() < 100);
+        allowFinish->store(true);
+        for (int i = 0; i < 100 && !fetchFinished->load(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        win->Update();
+        CHECK(appliedTitles.empty());
+
+        // 3. Destroying CServerSelWin mid-fetch cancels and joins safely without UAF.
+        fetchStarted->store(false);
+        allowFinish->store(false);
+        fetchFinished->store(false);
+        GameLogic::SeasonNine::RealmSessionCache::Instance().ClearAll();
+        win->Show(true);
+        for (int i = 0; i < 100 && !fetchStarted->load(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        REQUIRE(fetchStarted->load());
+        std::thread releaser([allowFinish]() {
+            std::this_thread::sleep_for(std::chrono::milliseconds(15));
+            allowFinish->store(true);
+        });
+        win.reset();
+        releaser.join();
+        CHECK(fetchFinished->load());
+        CHECK(appliedTitles.empty());
     }
 }

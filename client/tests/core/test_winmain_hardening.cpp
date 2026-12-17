@@ -220,3 +220,73 @@ TEST_CASE("Desktop SDL window title resolves configured host name with neutral f
     CHECK_FALSE(Core::Platform::ParseLauncherInfoHostName(R"({"status":"online"})").has_value());
     CHECK_FALSE(Core::Platform::ParseLauncherInfoHostName("not-json").has_value());
 }
+
+TEST_CASE("Window title decodes wide host name env var and strips bidi format characters [core][winmain][u4]")
+{
+    struct ScopedWideHostNameEnv
+    {
+#ifdef _WIN32
+        std::wstring previous;
+        bool hadValue = false;
+        ScopedWideHostNameEnv()
+        {
+            if (const wchar_t* raw = _wgetenv(L"HNMO_HOST_NAME"); raw != nullptr)
+            {
+                previous = raw;
+                hadValue = true;
+            }
+        }
+        ~ScopedWideHostNameEnv()
+        {
+            SetWide(hadValue ? previous.c_str() : nullptr);
+        }
+        static void SetWide(const wchar_t* value)
+        {
+            _wputenv_s(L"HNMO_HOST_NAME", value != nullptr ? value : L"");
+        }
+#else
+        std::string previous;
+        bool hadValue = false;
+        ScopedWideHostNameEnv()
+        {
+            if (const char* raw = std::getenv(Core::Platform::kHostNameEnvVar); raw != nullptr)
+            {
+                previous = raw;
+                hadValue = true;
+            }
+        }
+        ~ScopedWideHostNameEnv()
+        {
+            SetNarrow(hadValue ? previous.c_str() : nullptr);
+        }
+        static void SetNarrow(const char* value)
+        {
+            if (value == nullptr || value[0] == '\0')
+                ::unsetenv(Core::Platform::kHostNameEnvVar);
+            else
+                ::setenv(Core::Platform::kHostNameEnvVar, value, 1);
+        }
+#endif
+    } scopedEnv;
+
+#ifdef _WIN32
+    ScopedWideHostNameEnv::SetWide(L"M\u00E1y ch\u1EE7 Vi\u1EC7t");
+#else
+    ScopedWideHostNameEnv::SetNarrow("M\xC3\xA1y ch\xE1\xBB\xA7 Vi\xE1\xBB\x87t");
+#endif
+    CHECK(Core::Platform::ResolveInitialWindowTitle() == "M\xC3\xA1y ch\xE1\xBB\xA7 Vi\xE1\xBB\x87t");
+
+    // Strip bidi embeddings/overrides/isolates (U+202A..U+202E and U+2066..U+2069).
+    CHECK(Core::Platform::SanitizeHostNameTitle("Val\xE2\x80\xAEhalla") == "Valhalla");
+    CHECK(Core::Platform::SanitizeHostNameTitle(
+              "\xE2\x80\xAA\xE2\x80\xAB\xE2\x80\xAC\xE2\x80\xAD\xE2\x80\xAE"
+              "Realm\xE2\x81\xA6\xE2\x81\xA7\xE2\x81\xA8\xE2\x81\xA9 MU") == "Realm MU");
+    CHECK(Core::Platform::SanitizeHostNameTitle("\xE2\x80\xAE \r\n\t \xE2\x81\xA6").empty());
+    CHECK(Core::Platform::ParseLauncherInfoHostName(
+              "{\"name\":\"\xE2\x80\xAE" "M\xC3\xA1y ch\xE1\xBB\xA7 Vi\xE1\xBB\x87t\xE2\x80\xAC\"}") ==
+          std::optional<std::string>("M\xC3\xA1y ch\xE1\xBB\xA7 Vi\xE1\xBB\x87t"));
+
+    // 4-byte astral emoji straddling the 128-byte UTF-8 cap must truncate cleanly before lead byte.
+    const std::string emojiBoundary = std::string(126, 'A') + "\xF0\x9F\x8F\xB0" + "Z";
+    CHECK(Core::Platform::SanitizeHostNameTitle(emojiBoundary) == std::string(126, 'A'));
+}

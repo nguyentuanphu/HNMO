@@ -28,6 +28,7 @@ internal sealed class HostWindowForm : Form
     private readonly Button _webGameBtn;
     private readonly Panel _navPanel;
     private readonly Panel _contentPanel;
+    private readonly Label _developerCreditLabel;
     private readonly Button[] _navButtons = new Button[6];
     private readonly Panel[] _sections = new Panel[6];
     private readonly System.Windows.Forms.Timer _clockTimer;
@@ -266,6 +267,26 @@ internal sealed class HostWindowForm : Form
 
         this.Controls.Add(this._contentPanel);
         this.Controls.Add(this._navPanel);
+
+        var footerBar = new Panel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 28,
+            BackColor = Color.FromArgb(17, 24, 39),
+            Padding = new Padding(16, 4, 16, 4),
+        };
+        this._developerCreditLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            ForeColor = Color.FromArgb(148, 163, 184),
+            Font = new Font("Segoe UI", 8.5f),
+            TextAlign = ContentAlignment.MiddleCenter,
+            Text = TrayState.DeveloperCreditText(this._tray.Settings.Language),
+            UseMnemonic = false,
+        };
+        footerBar.Controls.Add(this._developerCreditLabel);
+
+        this.Controls.Add(footerBar);
         this.Controls.Add(topBar);
         this.SelectSection(0);
     }
@@ -818,6 +839,7 @@ internal sealed class HostWindowForm : Form
         this._langCombo.SelectedIndexChanged += (_, _) =>
         {
             this._tray.Settings.Language = this._langCombo.SelectedIndex == 1 ? "vi" : "en";
+            this._developerCreditLabel.Text = TrayState.DeveloperCreditText(this._tray.Settings.Language);
             this._tray.SaveSettings();
         };
 

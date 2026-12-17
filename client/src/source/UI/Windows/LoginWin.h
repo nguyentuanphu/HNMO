@@ -121,6 +121,7 @@ private:
         Rml::String trustWarning;
         Rml::String okLabel;
         Rml::String cancelLabel;
+        Rml::String developerCredit;
 
         // Two-way bound to #input_account/#input_password. RmlUi owns the edit buffers, caret,
         // selection, masking and IME; these carry the committed values that SubmitCredentials()

@@ -233,6 +233,10 @@ public class Launcher : ILauncher
         }
     }
 
+    private static bool IsBidiFormatCodePoint(int codePoint) =>
+        (codePoint >= 0x202A && codePoint <= 0x202E)
+        || (codePoint >= 0x2066 && codePoint <= 0x2069);
+
     private static string? NormalizeHostNameForEnvironment(string? rawHostName)
     {
         if (string.IsNullOrWhiteSpace(rawHostName))
@@ -240,11 +244,39 @@ public class Launcher : ILauncher
             return null;
         }
 
-        var cleaned = new System.Text.StringBuilder(Math.Min(rawHostName.Length, 128));
+        const int maxHostNameChars = 128;
+        var cleaned = new System.Text.StringBuilder(Math.Min(rawHostName.Length, maxHostNameChars));
         var pendingSpace = false;
-        foreach (var ch in rawHostName)
+        for (var i = 0; i < rawHostName.Length;)
         {
-            if (char.IsControl(ch) || ch == ' ')
+            int codePoint;
+            int unitLength;
+            if (char.IsSurrogatePair(rawHostName, i))
+            {
+                codePoint = char.ConvertToUtf32(rawHostName, i);
+                unitLength = 2;
+            }
+            else
+            {
+                var ch = rawHostName[i];
+                if (char.IsSurrogate(ch))
+                {
+                    i++;
+                    continue;
+                }
+
+                codePoint = ch;
+                unitLength = 1;
+            }
+
+            i += unitLength;
+
+            if (IsBidiFormatCodePoint(codePoint))
+            {
+                continue;
+            }
+
+            if (System.Text.Rune.IsControl(new System.Text.Rune(codePoint)) || codePoint == ' ')
             {
                 if (cleaned.Length > 0)
                 {
@@ -254,23 +286,27 @@ public class Launcher : ILauncher
                 continue;
             }
 
-            if (pendingSpace)
-            {
-                if (cleaned.Length + 1 >= 128)
-                {
-                    break;
-                }
-
-                cleaned.Append(' ');
-                pendingSpace = false;
-            }
-
-            if (cleaned.Length >= 128)
+            var spaceUnits = pendingSpace ? 1 : 0;
+            if (cleaned.Length + spaceUnits + unitLength > maxHostNameChars)
             {
                 break;
             }
 
-            cleaned.Append(ch);
+            if (pendingSpace)
+            {
+                cleaned.Append(' ');
+                pendingSpace = false;
+            }
+
+            if (unitLength == 2)
+            {
+                cleaned.Append(rawHostName[i - 2]);
+                cleaned.Append(rawHostName[i - 1]);
+            }
+            else
+            {
+                cleaned.Append((char)codePoint);
+            }
         }
 
         var result = cleaned.ToString().TrimEnd();

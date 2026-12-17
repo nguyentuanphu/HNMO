@@ -9825,4 +9825,7 @@
   <data name="S9 Rummy Match" xml:space="preserve">
     <value>Match Selected 3 Cards</value>
   </data>
+  <data name="DeveloperCredit" xml:space="preserve">
+    <value>Powered by HNMO, developed by HenryN</value>
+  </data>
 </root>
