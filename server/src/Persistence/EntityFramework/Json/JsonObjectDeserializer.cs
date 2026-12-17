@@ -17,6 +17,7 @@ public class JsonObjectDeserializer : HNMO.Persistence.Json.JsonObjectDeserializ
     protected override void BeforeDeserialize(JsonSerializerOptions options)
     {
         base.BeforeDeserialize(options);
+        options.Converters.Add(new UtcDateTimeJsonConverter());
         options.Converters.Add(new IntervalAsTimeSpanJsonConverter());
         if (!JsonConverterRegistry.Converters.Any(converter => converter is BinaryAsHexJsonConverter))
         {

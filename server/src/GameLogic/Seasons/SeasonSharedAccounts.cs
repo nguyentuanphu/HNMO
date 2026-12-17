@@ -6,7 +6,9 @@ namespace HNMO.GameLogic.Seasons;
 
 using System.Collections.Concurrent;
 using System.Threading;
+using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.Persistence;
+using Microsoft.Extensions.Logging;
 
 /// <summary>Outcome of verifying and mirroring an account against the shared database.</summary>
 public enum SharedAccountMirrorStatus
@@ -365,6 +367,135 @@ public static class SeasonSharedAccounts
                 Math.Max(0, settled.Balances.GoblinPoints + inFlightDelta.GoblinPoints)).ApplyTo(account);
             Baselines[account.LoginName] = settled.Balances;
             return settled.AppliedCount;
+        }
+        finally
+        {
+            syncLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Refreshes an account's coin balances from the canonical shared store when no uncommitted local delta is pending,
+    /// keeping live VIP quotes aligned with canonical shared <c>WCoin</c>.
+    /// </summary>
+    /// <param name="store">The shared account store, or <c>null</c> on standalone realms.</param>
+    /// <param name="account">The local realm account entity.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task.</returns>
+    public static async ValueTask RefreshCanonicalCoinsAsync(
+        ISharedAccountStore? store,
+        Account? account,
+        CancellationToken cancellationToken = default)
+    {
+        if (store is null || account is null || account.IsBot || account.IsTemplate || string.IsNullOrEmpty(account.LoginName))
+        {
+            return;
+        }
+
+        var syncLock = SyncLocks.GetOrAdd(account.LoginName, static _ => new SemaphoreSlim(1, 1));
+        await syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (Baselines.TryGetValue(account.LoginName, out var known) && CoinBalances.Of(account) != known)
+            {
+                return;
+            }
+
+            if (await store.FindAsync(account.LoginName, cancellationToken).ConfigureAwait(false) is { } shared)
+            {
+                shared.Coins.ApplyTo(account);
+                Baselines[account.LoginName] = shared.Coins;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Canonical availability will still fail closed during 2PC purchase prepare if unreachable.
+        }
+        finally
+        {
+            syncLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Persists a VIP purchase via <see cref="SharedCoinCoordinator"/> two-phase commit against
+    /// <paramref name="store"/>, ensuring canonical shared <c>WCoin</c> debits and local VIP grants commit or
+    /// refuse atomically.
+    /// </summary>
+    /// <param name="store">Coordinated canonical shared coin store.</param>
+    /// <param name="localContext">Local realm persistence context containing the pending VIP grants.</param>
+    /// <param name="createVerificationContext">Factory for recovery verification contexts.</param>
+    /// <param name="account">The local account entity.</param>
+    /// <param name="operationId">Caller-chosen stable operation identifier.</param>
+    /// <param name="debitDelta">The negative canonical coin delta to debit.</param>
+    /// <param name="source">Caller origin (<c>game</c> or <c>website</c>).</param>
+    /// <param name="logger">Operational logger.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The coordinated save outcome.</returns>
+    public static async ValueTask<VipSaveOutcome> SaveVipWithCoordinatedCoinsAsync(
+        ICoordinatedSharedCoinStore store,
+        IPlayerContext localContext,
+        Func<IPlayerContext> createVerificationContext,
+        Account account,
+        Guid operationId,
+        CoinBalances debitDelta,
+        string source,
+        ILogger logger,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(localContext);
+        ArgumentNullException.ThrowIfNull(createVerificationContext);
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(logger);
+
+        if (debitDelta.IsZero || account.IsBot || account.IsTemplate || string.IsNullOrEmpty(account.LoginName))
+        {
+            return await localContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false)
+                ? VipSaveOutcome.Saved
+                : VipSaveOutcome.Pending;
+        }
+
+        var syncLock = SyncLocks.GetOrAdd(account.LoginName, static _ => new SemaphoreSlim(1, 1));
+        await syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var payload = $"{SharedCoinRealm.Current}|vip|{account.LoginName}|{operationId:N}|{debitDelta.WCoinC},{debitDelta.WCoinP},{debitDelta.GoblinPoints}";
+            SharedCoinCommitResult result;
+            try
+            {
+                result = await SharedCoinCoordinator.ExecuteAsync(
+                    store,
+                    localContext,
+                    createVerificationContext,
+                    account,
+                    operationId,
+                    debitDelta,
+                    "vip-purchase",
+                    source,
+                    AssetOperationCommitter.PayloadHash(payload),
+                    SharedCoinRealm.Current,
+                    logger,
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "VIP payment {OperationId} could not prepare canonical shared coin debit before local commit.", operationId);
+                return VipSaveOutcome.AbortedBeforeCommit;
+            }
+
+            switch (result.Outcome)
+            {
+                case SharedCoinCommitOutcome.Committed:
+                case SharedCoinCommitOutcome.AlreadyCommitted:
+                case SharedCoinCommitOutcome.CanonicalCommitDeferred:
+                    Baselines[account.LoginName] = result.After;
+                    return VipSaveOutcome.Saved;
+                case SharedCoinCommitOutcome.Conflict:
+                    return VipSaveOutcome.Conflict;
+                default:
+                    return result.Gid is null ? VipSaveOutcome.RefusedInsufficientCoins : VipSaveOutcome.AbortedBeforeCommit;
+            }
         }
         finally
         {

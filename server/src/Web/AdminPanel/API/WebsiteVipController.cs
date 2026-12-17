@@ -9,6 +9,7 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns.Vip;
+using HNMO.GameLogic.Seasons;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Auth;
@@ -90,6 +91,7 @@ public sealed class WebsiteVipController(
             if (action == "state")
             {
                 await WebsiteSharedAccountAuth.ApplyPendingSharedCoinsToRealmAsync(persistence, sharedPersistence, game, account, this._clock.GetUtcNow().UtcDateTime, cancellationToken).ConfigureAwait(false);
+                await SeasonSharedAccounts.RefreshCanonicalCoinsAsync(SharedAccountStore.Current, account, cancellationToken).ConfigureAwait(false);
                 return await this.ReplyAsync(configuration, wallet, initial, account, request.OperationId).ConfigureAwait(false);
             }
 
@@ -120,12 +122,54 @@ public sealed class WebsiteVipController(
                     return await this.ReplyAsync(configuration, wallet, owned, current, request.OperationId, "Pending").ConfigureAwait(false);
                 }
 
-                var beforePurchase = CoinBalances.Of(current);
-                var result = await wallet.PurchaseAsync(owned, current, request.OperationId!.Value, request.LevelId, request.Days, nowUtc, () => owned.SaveChangesAsync(cancellationToken), request.OfferToken, cancellationToken).ConfigureAwait(false);
-                var purchaseDelta = CoinBalances.Of(current) - beforePurchase;
-                if (result.Status == "Confirmed" && !purchaseDelta.IsZero)
+                await SeasonSharedAccounts.RefreshCanonicalCoinsAsync(SharedAccountStore.Current, current, cancellationToken).ConfigureAwait(false);
+
+                var coordinatedSucceeded = false;
+                var result = await wallet.PurchaseCoordinatedAsync(
+                    owned,
+                    current,
+                    request.OperationId!.Value,
+                    request.LevelId,
+                    request.Days,
+                    nowUtc,
+                    async debitDelta =>
+                    {
+                        if (!debitDelta.IsZero && SharedAccountStore.Current is ICoordinatedSharedCoinStore coordinatedStore)
+                        {
+                            var outcome = await SeasonSharedAccounts.SaveVipWithCoordinatedCoinsAsync(
+                                coordinatedStore,
+                                owned,
+                                () => persistence.CreateNewPlayerContext(game),
+                                current,
+                                request.OperationId!.Value,
+                                debitDelta,
+                                "website",
+                                logger,
+                                cancellationToken).ConfigureAwait(false);
+                            coordinatedSucceeded = outcome == VipSaveOutcome.Saved;
+                            return outcome;
+                        }
+
+                        return await owned.SaveChangesAsync(cancellationToken).ConfigureAwait(false)
+                            ? VipSaveOutcome.Saved
+                            : VipSaveOutcome.Pending;
+                    },
+                    request.OfferToken,
+                    cancellationToken).ConfigureAwait(false);
+                if (!coordinatedSucceeded && result.Status == "Applied")
                 {
-                    await WebsiteSharedAccountAuth.ApplySharedCoinDeltaAsync(persistence, sharedPersistence, game, current.LoginName, purchaseDelta, cancellationToken).ConfigureAwait(false);
+                    var purchaseDelta = await owned.GetCashShopCoinGrantByReferenceAsync($"vip:{current.GetId():N}:{request.OperationId.Value:N}", cancellationToken).ConfigureAwait(false) is { Amount: < 0 } receipt
+                        ? receipt.CoinType switch
+                        {
+                            CashShopCoinType.WCoinP => new CoinBalances(0, receipt.Amount, 0),
+                            CashShopCoinType.GoblinPoints => new CoinBalances(0, 0, receipt.Amount),
+                            _ => new CoinBalances(receipt.Amount, 0, 0),
+                        }
+                        : default;
+                    if (!purchaseDelta.IsZero)
+                    {
+                        await WebsiteSharedAccountAuth.ApplySharedCoinDeltaAsync(persistence, sharedPersistence, game, current.LoginName, purchaseDelta, cancellationToken).ConfigureAwait(false);
+                    }
                 }
 
                 return await this.ReplyAsync(configuration, wallet, owned, current, request.OperationId, result.Status, result.Rule).ConfigureAwait(false);
