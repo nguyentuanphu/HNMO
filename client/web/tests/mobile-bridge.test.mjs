@@ -84,6 +84,17 @@ test('parseHnmoDeepLink, normalizeOriginUrl, and LAN HTTP allowlist enforce priv
   assert.equal(isAllowedNativeServerOrigin('http://192.168.1.50:8080'), true);
   assert.equal(isAllowedNativeServerOrigin('http://public.example:8080'), false);
   assert.equal(isAllowedNativeServerOrigin('https://public.example'), true);
+  // Strict IPv4 octet check (no leading zeros, no '+' prefix)
+  assert.equal(isPrivateOrLanHostname('010.1.2.3'), false);
+  assert.equal(isPrivateOrLanHostname('192.168.01.1'), false);
+  assert.equal(isPrivateOrLanHostname('+10.0.0.1'), false);
+  assert.equal(isAllowedNativeServerOrigin('http://010.1.2.3:8080'), false);
+  assert.equal(isAllowedNativeServerOrigin('http://012.0.0.1:8080'), false);
+  assert.equal(isAllowedNativeServerOrigin('http://192.168.01.1:8080'), false);
+  assert.equal(isAllowedNativeServerOrigin('http://+10.0.0.1:8080'), false);
+  assert.equal(normalizeOriginUrl('http://010.1.2.3:8080'), undefined);
+  assert.equal(normalizeOriginUrl('http://192.168.01.1:8080'), undefined);
+  assert.equal(normalizeOriginUrl('http://+10.0.0.1:8080'), undefined);
 
   const join = parseHnmoDeepLink('hnmo://join?url=https://play.hnmo.au&season=s9&ticket=tk1&user=hero&serverId=2');
   assert.deepEqual(join, {

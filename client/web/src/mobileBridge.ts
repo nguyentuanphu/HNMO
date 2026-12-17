@@ -272,6 +272,23 @@ html.hnmo-native.hnmo-keyboard-open body[data-website-page] {
 }
 `;
 
+const STRICT_IPV4_OCTET_RE = /^(0|[1-9][0-9]{0,2})$/;
+
+function hasAmbiguousNumericHost(rawUrlOrAuthority: string): boolean {
+  const trimmed = rawUrlOrAuthority.trim();
+  const match = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/([^/?#]+)/.exec(trimmed);
+  const authority = match ? match[1] : trimmed.split('/')[0].split('?')[0].split('#')[0];
+  if (!authority || authority.includes('@')) return true;
+  if (authority.startsWith('[')) return false;
+  const rawHost = authority.replace(/:\d+$/, '');
+  if (!rawHost) return true;
+  const segments = rawHost.split('.');
+  const looksNumericOrSigned = segments.every((seg) => /^[+-]?(?:0[xX][0-9a-fA-F]+|[0-9]+)$/.test(seg));
+  if (!looksNumericOrSigned) return false;
+  if (segments.length !== 4) return true;
+  return !segments.every((seg) => STRICT_IPV4_OCTET_RE.test(seg) && Number(seg) <= 255);
+}
+
 export function parseHnmoDeepLink(rawUrl: string): ParsedDeepLink | null {
   const trimmed = rawUrl.trim();
   if (!trimmed) return null;
@@ -316,6 +333,9 @@ export function parseHnmoDeepLink(rawUrl: string): ParsedDeepLink | null {
       hashParams.get('user') ??
       undefined;
     const explicitUrl = parsed.searchParams.get('url') ?? undefined;
+    if (!explicitUrl && hasAmbiguousNumericHost(trimmed)) {
+      return null;
+    }
     return {
       rawUrl: trimmed,
       action: ticket ? 'ticket' : 'join',
@@ -346,12 +366,12 @@ export function isPrivateOrLanHostname(hostname: string): boolean {
   if (cleaned === 'localhost' || cleaned.endsWith('.localhost') || cleaned === '::1' || cleaned === '0:0:0:0:0:0:0:1') {
     return true;
   }
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(cleaned);
-  if (!m) return false;
-  const a = Number(m[1]);
-  const b = Number(m[2]);
-  const c = Number(m[3]);
-  const d = Number(m[4]);
+  const parts = cleaned.split('.');
+  if (parts.length !== 4 || !parts.every((part) => STRICT_IPV4_OCTET_RE.test(part))) return false;
+  const a = Number(parts[0]);
+  const b = Number(parts[1]);
+  const c = Number(parts[2]);
+  const d = Number(parts[3]);
   if ([a, b, c, d].some((oct) => oct < 0 || oct > 255)) return false;
   if (a === 10) return true; // 10.0.0.0/8
   if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12
@@ -369,8 +389,10 @@ export function isPrivateOrLanHostname(hostname: string): boolean {
  */
 export function isAllowedNativeServerOrigin(originUrl: string | undefined): boolean {
   if (!originUrl) return false;
+  const trimmed = originUrl.trim();
+  if (!trimmed || hasAmbiguousNumericHost(trimmed)) return false;
   try {
-    const u = new URL(originUrl.trim());
+    const u = new URL(trimmed);
     if (u.username || u.password || !u.hostname) return false;
     if (u.protocol === 'https:') return true;
     if (u.protocol === 'http:') return isPrivateOrLanHostname(u.hostname);
@@ -396,6 +418,7 @@ export function normalizeOriginUrl(candidate: string | undefined): string | unde
     : isBareLanLike
       ? `http://${trimmed}`
       : `https://${trimmed}`;
+  if (hasAmbiguousNumericHost(withScheme)) return undefined;
   try {
     const u = new URL(withScheme);
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return undefined;
