@@ -56,6 +56,7 @@ var offset = season switch
 {
     "s9" => 100,
     "arena" => 200,
+    "classic" => 300,
     _ => 0,
 };
 var connectPort = baseConnectPort + offset;

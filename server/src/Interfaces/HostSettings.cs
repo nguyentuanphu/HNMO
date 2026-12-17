@@ -217,7 +217,7 @@ public sealed class HostSettings
 
     /// <summary>
     /// Gets or sets a value indicating whether the launcher also starts the Classic 0.97d independent realm (its own
-    /// database <c>_classic</c>, ports 300 higher, admin panel three ports up; accounts, coins, and VIP shared with Season 6.3).
+    /// database <c>_classic</c>, ports 300 higher, admin panel three ports up; accounts and shared coins use the shared database, while VIP and characters remain per-realm).
     /// Defaults to <c>false</c>.
     /// </summary>
     public bool ClassicEnabled { get; set; }

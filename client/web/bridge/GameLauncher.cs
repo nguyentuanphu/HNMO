@@ -146,6 +146,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         + (this.IsArenaEnabled() ? 1 : 0)
         + (this.IsClassicEnabled() ? 1 : 0);
 
+    internal static int ActiveProgramCount(LauncherOptions options) =>
+        (options.SeasonSixEnabled ? 1 : 0)
+        + (options.SeasonNineEnabled ? 1 : 0)
+        + (options.ArenaEnabled && options.SeasonSixEnabled && options.SeasonNineEnabled ? 1 : 0)
+        + (options.ClassicEnabled ? 1 : 0);
+
     internal string PrimaryAdminUrl
     {
         get
@@ -1237,7 +1243,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 this._shutdownCts.Dispose();
                 this._shutdownCts = new CancellationTokenSource();
 
-                if (s6Enabled && this._server is not { HasExited: false })
+                if (s6Enabled && this._server is not { HasExited: false } && Volatile.Read(ref this._stopped) == 0 && !this._intentionalStop)
                 {
                     var s6Admin = Uri.TryCreate(SecondaryAdminUrl(options, 0), UriKind.Absolute, out var aUri) ? aUri.Port : 0;
                     var (p, g, t) = this.StartServerProcessLocked();
@@ -1246,6 +1252,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
                 foreach (var sec in this._secondary.Where(s => s.Enabled() && s.Process is not { HasExited: false }))
                 {
+                    if (Volatile.Read(ref this._stopped) != 0 || this._intentionalStop)
+                    {
+                        break;
+                    }
+
                     if (sec.Season == HnmoSeasonInstance.SeasonNine && !options.SeasonNineDataAvailable)
                     {
                         sec.DownReason = "missing-data";
@@ -1810,7 +1821,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     {
                         var desc = HnmoSeasonInstance.Describe(fallbackPrimary);
                         var fallbackConnectPort = connectPort + desc.PortOffset;
-                        await WithProgressAsync(logger, $"Still starting {desc.EnglishName} (the first start takes a few minutes)", () => WaitForPortAsync(fallbackConnectPort, ServerStartTimeout, cancellationToken)).ConfigureAwait(false);
+                        await WithProgressAsync(logger, $"Still starting {desc.DisplayName} (the first start takes a few minutes)", () => WaitForPortAsync(fallbackConnectPort, ServerStartTimeout, cancellationToken)).ConfigureAwait(false);
                         if (Uri.TryCreate(SecondaryAdminUrl(options, desc.AdminPortOffset), UriKind.Absolute, out var fallbackAdminUri) && fallbackAdminUri.Port > 0)
                         {
                             await WaitForPortAsync(fallbackAdminUri.Port, ServerStartTimeout, cancellationToken).ConfigureAwait(false);
@@ -1823,7 +1834,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             // (RealmReadiness), with a deadline. When the web way still fails then, the start isn't "failed" (desktop
             // players can play, and a taken bridge port is bound again as soon as it is free), but it is said loudly
             // and /api/readiness, /api/control/status and the control page show which endpoint fails.
-            var primarySeason = s6Enabled ? HnmoSeasonInstance.SeasonSix : (s9Enabled ? HnmoSeasonInstance.SeasonNine : HnmoSeasonInstance.SeasonSix);
+            var primarySeason = HnmoSeasonInstance.GetPrimarySeason(s6Enabled, s9Enabled, this.IsClassicEnabled());
             if (this.WebReadiness is { } readiness)
             {
                 progress.SetPhase(LaunchPhase.WaitingPorts, "Checking that the web game can connect");

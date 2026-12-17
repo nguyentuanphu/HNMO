@@ -5252,7 +5252,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Đang tắt: bật &quot;Cổ điển 0.97d&quot; trong trang Các Season rồi khởi động lại HNMO.</value>
   </data>
   <data name="ClassicEnabledHint" xml:space="preserve">
-    <value>Trình khởi động chạy thêm máy chủ Cổ điển 0.97d (database riêng, cổng connect server +300, trang quản trị cách ba cổng; dùng chung tài khoản, coin và VIP với Season 6.3). Khởi động lại HNMO sau khi đổi.</value>
+    <value>Trình khởi động chạy thêm máy chủ Cổ điển 0.97d (database riêng, cổng connect server +300, trang quản trị cách ba cổng; dùng chung tài khoản và coin, còn nhân vật và VIP riêng từng máy chủ). Khởi động lại HNMO sau khi đổi.</value>
   </data>
   <data name="PageHelpTextBugReports" xml:space="preserve">
     <value>Báo lỗi người chơi gửi từ trong game (🐞). Xác nhận, đánh dấu đã sửa, không phải lỗi hoặc trùng, và trả lời: người chơi thấy trong game. Lỗi được xác nhận nhận phần thưởng bạn đặt trong Plugins (Báo lỗi HNMO). "Gửi cho nhà phát triển HNMO" gửi báo lỗi (không có tài khoản, email hay IP) tới nhà phát triển HNMO, kèm tên trong gói máy chủ của server.</value>

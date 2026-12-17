@@ -733,13 +733,13 @@ IReadOnlyList<ClientDownloadSeason> BuildDownloadSeasons(ClientDownloadMetadata 
         s6Enabled: s6On,
         s6Online: realmReadiness.Get(HnmoSeasonInstance.SeasonSix).WebReady,
         s9Enabled: s9On,
-        s9Port: launcherOptions.SeasonNineConnectServerPort,
+        s9Port: ClientDownloadPage.FallbackSeasonPort(HnmoSeasonInstance.SeasonNine, basePort),
         s9Online: realmReadiness.Get(HnmoSeasonInstance.SeasonNine).WebReady,
         arenaEnabled: arenaOn,
-        arenaPort: launcherOptions.ArenaConnectServerPort,
+        arenaPort: ClientDownloadPage.FallbackSeasonPort(HnmoSeasonInstance.Arena, basePort),
         arenaOnline: realmReadiness.Get(HnmoSeasonInstance.Arena).WebReady,
         classicEnabled: classicOn,
-        classicPort: launcherOptions.ClassicConnectServerPort,
+        classicPort: ClientDownloadPage.FallbackSeasonPort(HnmoSeasonInstance.Classic, basePort),
         classicOnline: realmReadiness.Get(HnmoSeasonInstance.Classic).WebReady);
 }
 
