@@ -158,10 +158,11 @@ public static class WebApplicationExtensions
             app.UseBadRequestStatus();
         }
 
-        app.UseAdminPanelForwardedHeaders();
-
         // Through the public website: the admin path as the path base, closed while no admin user exists.
+        // Run before forwarded headers so the loopback check verifies the local website proxy peer, not X-Forwarded-For.
         app.UseWebsitePrefix();
+
+        app.UseAdminPanelForwardedHeaders();
 
         app.UseResponseCompression();
         app.UseStaticFiles();
