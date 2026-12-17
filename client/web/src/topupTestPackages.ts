@@ -130,7 +130,11 @@ async function createOrder(packageId: string, provider: PaymentProvider): Promis
       if (provider === 'stripe' && result.checkoutUrl) {
         const target = new URL(result.checkoutUrl);
         if (target.origin !== 'https://checkout.stripe.com' || target.username || target.password) throw new Error('Checkout URL');
-        location.assign(target.href);
+        if (window.HNMOMobileBridge && (window.HNMONative || window.Capacitor?.isNativePlatform?.())) {
+          void window.HNMOMobileBridge.openExternalUrl(target.href);
+        } else {
+          location.assign(target.href);
+        }
         return;
       }
 
@@ -145,7 +149,11 @@ async function createOrder(packageId: string, provider: PaymentProvider): Promis
   }
 }
 
-if (panel) {
+const storeModeActive = document.documentElement.classList.contains('hnmo-store-mode')
+  || Boolean(window.HNMONative?.storeMode)
+  || Boolean(window.HNMOMobileBridge?.storeMode);
+
+if (panel && !storeModeActive) {
   installSessionTransport();
   new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   fetch('/website/test-topup', { cache: 'no-store' })

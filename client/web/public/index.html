@@ -12,7 +12,8 @@
   <link rel="apple-touch-icon" href="/images/icon-192.png">
   <title>HenryN Mu Online</title>
   <style>
-    :root { --panel: rgba(10, 12, 20, .86); --line: rgba(255, 255, 255, .14); --gold: #c9a24a; --text: #e6e8ef; --muted: #9aa0b2; --error: #ef7a6c; }
+    :root { --panel: rgba(10, 12, 20, .86); --line: rgba(255, 255, 255, .14); --gold: #c9a24a; --text: #e6e8ef; --muted: #9aa0b2; --error: #ef7a6c; --hnmo-safe-top: env(safe-area-inset-top, 0px); --hnmo-safe-right: env(safe-area-inset-right, 0px); --hnmo-safe-bottom: env(safe-area-inset-bottom, 0px); --hnmo-safe-left: env(safe-area-inset-left, 0px); --hnmo-keyboard-inset: 0px; }
+    html.hnmo-store-mode [data-hnmo-topup-entry], html.hnmo-store-mode a[href*="topup.html"], html.hnmo-store-mode #mobileHud [data-menu-event="hnmo-topup-milestones-open"], html.hnmo-store-mode #touchMore [data-event="hnmo-topup-milestones-open"] { display: none !important; }
     [hidden] { display: none !important; }
     html, body { height: 100%; margin: 0; background: #0a0d14; color: var(--text); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
     #stage { position: fixed; inset: 0; }
