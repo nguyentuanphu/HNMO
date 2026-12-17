@@ -7,7 +7,6 @@ namespace HNMO.GameServer.MessageHandler.Character;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Character;
-using HNMO.GameLogic.Views.Login;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -36,8 +35,9 @@ internal class CharacterListRequestPacketHandlerPlugIn : ISubPacketHandlerPlugIn
         {
             if (!player.PlayerState.CurrentState.IsDisconnectedOrFinished())
             {
-                await player.InvokeViewPlugInAsync<ILogoutPlugIn>(p => p.LogoutAsync(LogoutType.BackToServerSelection)).ConfigureAwait(false);
-                await player.DisconnectAsync().ConfigureAwait(false);
+                await player.ShowBlueMessageAsync(player.Culture.TwoLetterISOLanguageName == "vi"
+                    ? "Yêu cầu danh sách nhân vật quá nhanh, vui lòng chờ một chút."
+                    : "Too many character list requests. Please wait a moment.").ConfigureAwait(false);
             }
 
             return;

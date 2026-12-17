@@ -10,6 +10,7 @@ using System.Threading;
 using HNMO.DataModel;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.Login;
@@ -327,10 +328,10 @@ public class HnmoPacketRateLimiterTest
             .Verify(p => p.ShowResultAsync(null, ItemBuyResult.NotAvailable, null), Times.Exactly(8));
     }
 
-    /// <summary>Rate-limited character list requests log the client back to server selection instead of hanging UI.</summary>
+    /// <summary>Rate-limited character list requests preserve the connection without disconnecting or logging out.</summary>
     /// <returns>A task.</returns>
     [Test]
-    public async Task CharacterListRequestHandler_RateLimited_SendsLogoutBackToServerSelectionAsync()
+    public async Task CharacterListRequestHandler_RateLimited_KeepsConnectionAliveWithoutLogoutAsync()
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         var handler = new CharacterListRequestPacketHandlerPlugIn();
@@ -349,8 +350,10 @@ public class HnmoPacketRateLimiterTest
         Mock.Get(player.ViewPlugIns.GetPlugIn<IShowCharacterListPlugIn>()!)
             .Verify(p => p.ShowCharacterListAsync(), Times.Exactly(6));
         Mock.Get(player.ViewPlugIns.GetPlugIn<ILogoutPlugIn>()!)
-            .Verify(p => p.LogoutAsync(LogoutType.BackToServerSelection), Times.Once);
-        Assert.That(player.PlayerState.CurrentState.IsDisconnectedOrFinished(), Is.True);
+            .Verify(p => p.LogoutAsync(It.IsAny<LogoutType>()), Times.Never);
+        Assert.That(player.PlayerState.CurrentState.IsDisconnectedOrFinished(), Is.False);
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
+            .Verify(p => p.ShowMessageAsync(It.IsAny<string>(), HNMO.Interfaces.MessageType.BlueNormal), Times.Exactly(2));
     }
 
     /// <summary>Rate-limited trade requests return <see cref="IShowTradeRequestAnswerPlugIn.ShowTradeRequestAnswerAsync"/> with <c>false</c>.</summary>
@@ -387,30 +390,78 @@ public class HnmoPacketRateLimiterTest
             .Verify(p => p.ShowTradeRequestAnswerAsync(false), Times.Exactly(10));
     }
 
-    /// <summary>Rate-limited trade button packets reset the sender's confirm button via <see cref="TradeButtonState.Red"/>.</summary>
+    /// <summary>Rate-limited trade accept requests must also notify the waiting requester and clear <see cref="PlayerState.TradeRequested"/>.</summary>
     /// <returns>A task.</returns>
     [Test]
-    public async Task TradeButtonHandler_RateLimited_SendsTradeButtonRedToSenderAsync()
+    public async Task TradeAcceptHandler_RateLimited_NotifiesRequesterAndClearsTradeRequestedAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var accepter = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var requester = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var handler = new TradeAcceptHandlerPlugIn();
+        var declinePacket = new byte[] { 0xC1, 4, 0x37, 0x00 };
+
+        // Exhaust accepter's burst before the requester opens a trade request.
+        for (var i = 0; i < 8; i++)
+        {
+            await handler.HandlePacketAsync(accepter, declinePacket).ConfigureAwait(false);
+        }
+
+        Assert.That(await requester.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false), Is.True);
+        Assert.That(await accepter.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false), Is.True);
+        requester.TradingPartner = accepter;
+        accepter.TradingPartner = requester;
+        Mock.Get(requester.ViewPlugIns.GetPlugIn<IShowTradeRequestAnswerPlugIn>()!).Invocations.Clear();
+        Mock.Get(accepter.ViewPlugIns.GetPlugIn<IShowTradeRequestAnswerPlugIn>()!).Invocations.Clear();
+
+        await handler.HandlePacketAsync(accepter, new byte[] { 0xC1, 4, 0x37, 0x01 }).ConfigureAwait(false);
+
+        Mock.Get(requester.ViewPlugIns.GetPlugIn<IShowTradeRequestAnswerPlugIn>()!)
+            .Verify(p => p.ShowTradeRequestAnswerAsync(false), Times.Once);
+        Mock.Get(accepter.ViewPlugIns.GetPlugIn<IShowTradeRequestAnswerPlugIn>()!)
+            .Verify(p => p.ShowTradeRequestAnswerAsync(false), Times.Once);
+        Assert.That(requester.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
+        Assert.That(requester.TradingPartner, Is.Null);
+        Assert.That(accepter.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
+        Assert.That(accepter.TradingPartner, Is.Null);
+    }
+
+    /// <summary>Rate-limited trade button packets must not spoof partner button state via <see cref="IChangeTradeButtonStatePlugIn"/> and warn the sender.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TradeButtonHandler_RateLimited_DoesNotOverwritePartnerButtonStateAndWarnsSenderAsync()
     {
         var gameContext = GameContextTestHelper.CreateGameContext();
         var trader = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
         var partner = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
-        await trader.PlayerState.TryAdvanceToAsync(PlayerState.TradeOpened).ConfigureAwait(false);
-        await partner.PlayerState.TryAdvanceToAsync(PlayerState.TradeOpened).ConfigureAwait(false);
-        trader.TradingPartner = partner;
-        partner.TradingPartner = trader;
+        Assert.That(await trader.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false), Is.True);
+        Assert.That(await trader.PlayerState.TryAdvanceToAsync(PlayerState.TradeOpened).ConfigureAwait(false), Is.True);
 
         var handler = new TradeButtonHandlerPlugIn();
-        for (var i = 0; i < 10; i++)
+        for (var i = 0; i < 8; i++)
         {
             var stateByte = (byte)((i & 1) == 0 ? 1 : 0);
             await handler.HandlePacketAsync(trader, new byte[] { 0xC1, 4, 0x3C, stateByte }).ConfigureAwait(false);
         }
 
+        Assert.That(await partner.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false), Is.True);
+        Assert.That(await partner.PlayerState.TryAdvanceToAsync(PlayerState.TradeOpened).ConfigureAwait(false), Is.True);
+        Assert.That(await partner.PlayerState.TryAdvanceToAsync(PlayerState.TradeButtonPressed).ConfigureAwait(false), Is.True);
+        trader.TradingPartner = partner;
+        partner.TradingPartner = trader;
+        Mock.Get(trader.ViewPlugIns.GetPlugIn<IChangeTradeButtonStatePlugIn>()!).Invocations.Clear();
+        Mock.Get(partner.ViewPlugIns.GetPlugIn<IChangeTradeButtonStatePlugIn>()!).Invocations.Clear();
+        Mock.Get(trader.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!).Invocations.Clear();
+
+        await handler.HandlePacketAsync(trader, new byte[] { 0xC1, 4, 0x3C, 0x01 }).ConfigureAwait(false);
+
         Mock.Get(trader.ViewPlugIns.GetPlugIn<IChangeTradeButtonStatePlugIn>()!)
-            .Verify(p => p.ChangeTradeButtonStateAsync(TradeButtonState.Red), Times.Exactly(2));
+            .Verify(p => p.ChangeTradeButtonStateAsync(It.IsAny<TradeButtonState>()), Times.Never);
         Mock.Get(partner.ViewPlugIns.GetPlugIn<IChangeTradeButtonStatePlugIn>()!)
-            .Verify(p => p.ChangeTradeButtonStateAsync(It.IsAny<TradeButtonState>()), Times.AtMost(8));
+            .Verify(p => p.ChangeTradeButtonStateAsync(It.IsAny<TradeButtonState>()), Times.Never);
+        Assert.That(partner.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeButtonPressed));
+        Mock.Get(trader.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
+            .Verify(p => p.ShowMessageAsync(It.IsAny<string>(), HNMO.Interfaces.MessageType.BlueNormal), Times.Once);
     }
 
     /// <summary>Verifies that <see cref="PlayerShopOpenedPlugIn.PlayerShopOpenFailedAsync"/> clears non-zero pooled output bytes before writing bitfield flags.</summary>

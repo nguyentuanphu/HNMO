@@ -35,7 +35,16 @@ internal class TradeAcceptHandlerPlugIn : IPacketHandlerPlugIn
     {
         if (!RateLimiter.TryTake(player))
         {
-            await player.InvokeViewPlugInAsync<IShowTradeRequestAnswerPlugIn>(p => p.ShowTradeRequestAnswerAsync(false)).ConfigureAwait(false);
+            if (player.PlayerState.CurrentState == PlayerState.TradeRequested)
+            {
+                await this._acceptAction.HandleTradeAcceptAsync(player, false).ConfigureAwait(false);
+            }
+            else if (player.PlayerState.CurrentState != PlayerState.TradeOpened
+                     && player.PlayerState.CurrentState != PlayerState.TradeButtonPressed)
+            {
+                await player.InvokeViewPlugInAsync<IShowTradeRequestAnswerPlugIn>(p => p.ShowTradeRequestAnswerAsync(false)).ConfigureAwait(false);
+            }
+
             return;
         }
 

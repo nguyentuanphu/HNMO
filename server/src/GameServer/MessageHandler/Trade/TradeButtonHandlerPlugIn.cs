@@ -35,7 +35,9 @@ internal class TradeButtonHandlerPlugIn : IPacketHandlerPlugIn
     {
         if (!RateLimiter.TryTake(player))
         {
-            await player.InvokeViewPlugInAsync<IChangeTradeButtonStatePlugIn>(p => p.ChangeTradeButtonStateAsync(TradeButtonState.Red)).ConfigureAwait(false);
+            await player.ShowBlueMessageAsync(player.Culture.TwoLetterISOLanguageName == "vi"
+                ? "Thao tác xác nhận giao dịch quá nhanh, vui lòng chờ một chút."
+                : "Too many trade confirm changes. Please wait a moment.").ConfigureAwait(false);
             return;
         }
 
