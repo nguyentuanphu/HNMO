@@ -4,19 +4,44 @@
 
 namespace HNMO.Web.Tests;
 
+using System.Collections.Concurrent;
+using System.IO;
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Threading;
 using HNMO.GameLogic;
 using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.Services;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Moq;
 
 /// <summary>
 /// The Host page's pure parts: the addresses and the list of problems.
 /// </summary>
 [TestFixture]
+[NonParallelizable]
 public sealed class HostOverviewServiceTests
 {
+    private string? _oldHub;
+    private string? _oldHostToken;
+
+    /// <summary>Saves environment variables modified by tests.</summary>
+    [SetUp]
+    public void SetUp()
+    {
+        this._oldHub = Environment.GetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName);
+        this._oldHostToken = Environment.GetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN");
+    }
+
+    /// <summary>Restores environment variables after each test.</summary>
+    [TearDown]
+    public void TearDown()
+    {
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, this._oldHub);
+        Environment.SetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN", this._oldHostToken);
+    }
     /// <summary>The addresses follow the host settings; an empty admin path means off.</summary>
     [Test]
     public void BuildsTheAddresses()
@@ -76,5 +101,202 @@ public sealed class HostOverviewServiceTests
 
         listener.Stop();
         Assert.That(await HostOverviewService.ProbeAsync("localhost", port, CancellationToken.None), Is.False, "nothing listens any more");
+    }
+
+    /// <summary>Asking <c>/api/control/updates</c> attaches <c>X-HNMO-Host-Token</c> so the launcher returns 200 instead of 403.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task GetLatestAsyncSendsHostTokenAndReturnsLatestVersion()
+    {
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example.test");
+        Environment.SetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN", "secret-host-token");
+
+        string? seenToken = null;
+        var loggerProvider = new RecordingLoggerProvider();
+        var services = new ServiceCollection();
+        services.AddLogging(b => b.AddProvider(loggerProvider));
+        services.AddSingleton(CreateSettings(18080));
+        services.AddSingleton(CreateHttpFactory(req =>
+        {
+            Assert.That(req.RequestUri!.ToString(), Is.EqualTo("http://127.0.0.1:18080/api/control/updates"));
+            seenToken = req.Headers.TryGetValues("X-HNMO-Host-Token", out var vals) ? vals.SingleOrDefault() : null;
+            if (!string.Equals(seenToken, "secret-host-token", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.Forbidden);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"latestTag":"1.0.7","publishedAtSydney":"17/12/2026 20:00","downloadUrl":"https://hnmo.au/releases/1.0.7","isUpdateAvailable":true}"""),
+            };
+        }));
+        services.AddSingleton<HostOverviewService>();
+
+        using var provider = services.BuildServiceProvider();
+        var service = provider.GetRequiredService<HostOverviewService>();
+
+        var result = await service.GetLatestAsync(forceRefresh: true);
+
+        Assert.That(seenToken, Is.EqualTo("secret-host-token"));
+        Assert.That(result.Known, Is.True);
+        Assert.That(result.Latest?.LatestTag, Is.EqualTo("1.0.7"));
+        Assert.That(result.Latest?.IsUpdateAvailable, Is.True);
+    }
+
+    /// <summary>When <c>/api/control/updates</c> returns 403 or fails, a warning naming 403 is logged instead of swallowing silently.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task GetLatestAsyncWhenLauncherReturns403LogsWarning()
+    {
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example.test");
+        Environment.SetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN", "secret-host-token");
+
+        var loggerProvider = new RecordingLoggerProvider();
+        var services = new ServiceCollection();
+        services.AddLogging(b => b.AddProvider(loggerProvider));
+        services.AddSingleton(CreateSettings(18080));
+        services.AddSingleton(CreateHttpFactory(_ => new HttpResponseMessage(HttpStatusCode.Forbidden)));
+        services.AddSingleton<HostOverviewService>();
+
+        using var provider = services.BuildServiceProvider();
+        var service = provider.GetRequiredService<HostOverviewService>();
+
+        var result = await service.GetLatestAsync(forceRefresh: true);
+
+        Assert.That(result.Known, Is.False);
+        Assert.That(
+            loggerProvider.Messages,
+            Has.Some.Matches<(LogLevel Level, string Message)>(m => m.Level == LogLevel.Warning && m.Message.Contains("403", StringComparison.Ordinal)),
+            "Expected a warning log mentioning HTTP 403");
+    }
+
+    /// <summary>When <c>/api/control/updates</c> throws an HTTP failure or invalid JSON, a warning is logged.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task GetLatestAsyncWhenHttpFailsOrJsonInvalidLogsWarning()
+    {
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example.test");
+        Environment.SetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN", "secret-host-token");
+
+        var loggerProvider = new RecordingLoggerProvider();
+        var services = new ServiceCollection();
+        services.AddLogging(b => b.AddProvider(loggerProvider));
+        services.AddSingleton(CreateSettings(18080));
+        services.AddSingleton(CreateHttpFactory(_ => throw new HttpRequestException("connection refused")));
+        services.AddSingleton<HostOverviewService>();
+
+        using var provider = services.BuildServiceProvider();
+        var service = provider.GetRequiredService<HostOverviewService>();
+
+        var result = await service.GetLatestAsync(forceRefresh: true);
+
+        Assert.That(result.Known, Is.False);
+        Assert.That(
+            loggerProvider.Messages,
+            Has.Some.Matches<(LogLevel Level, string Message)>(m => m.Level == LogLevel.Warning),
+            "Expected a warning log on HTTP failure");
+    }
+
+    /// <summary>Classic-only single-realm settings still load overview and check for updates with <c>X-HNMO-Host-Token</c>.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LoadAndGetLatestAsyncWorkForClassicSingleRealmSettings()
+    {
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example.test");
+        Environment.SetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN", "classic-token");
+
+        var classicDir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var settingsMock = new Mock<IHostSettingsService>();
+            settingsMock.Setup(s => s.Load()).Returns(new HostSettings
+            {
+                WebPort = 18080,
+                AdminPort = 18095,
+                DatabasePort = 1,
+                ConnectServerPort = 1,
+                SeasonNineEnabled = false,
+                ArenaEnabled = false,
+            });
+            settingsMock.Setup(s => s.SettingsFilePath).Returns(Path.Combine(classicDir.FullName, "hnmo-settings.json"));
+            settingsMock.Setup(s => s.GetLicenseStatus(It.IsAny<string?>()))
+                .Returns(new LicenseStatusInfo(10, "ok", "m", "license.hnmo", false));
+
+            string? seenToken = null;
+            var service = new HostOverviewService(
+                settingsMock.Object,
+                CreateHttpFactory(req =>
+                {
+                    seenToken = req.Headers.TryGetValues("X-HNMO-Host-Token", out var vals) ? vals.SingleOrDefault() : null;
+                    if (!string.Equals(seenToken, "classic-token", StringComparison.Ordinal))
+                    {
+                        return new HttpResponseMessage(HttpStatusCode.Forbidden);
+                    }
+
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("""{"latestTag":"1.0.7","publishedAtSydney":"17/12/2026 20:00","downloadUrl":"https://hnmo.au/releases/1.0.7","isUpdateAvailable":true}"""),
+                    };
+                }));
+
+            var overview = await service.LoadAsync([], null);
+            var latest = await service.GetLatestAsync(forceRefresh: true);
+
+            Assert.That(overview.Seasons.Where(s => s.Enabled).Select(s => s.Season), Is.EqualTo(new[] { HnmoSeasonInstance.SeasonSix }));
+            Assert.That(seenToken, Is.EqualTo("classic-token"));
+            Assert.That(latest.Known, Is.True);
+            Assert.That(latest.Latest?.LatestTag, Is.EqualTo("1.0.7"));
+        }
+        finally
+        {
+            classicDir.Delete(recursive: true);
+        }
+    }
+
+    private static IHostSettingsService CreateSettings(int webPort)
+    {
+        var settings = new Mock<IHostSettingsService>();
+        settings.Setup(s => s.Load()).Returns(new HostSettings { WebPort = webPort });
+        return settings.Object;
+    }
+
+    private static IHttpClientFactory CreateHttpFactory(Func<HttpRequestMessage, HttpResponseMessage> respond)
+    {
+        var factory = new Mock<IHttpClientFactory>();
+        factory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient(new DelegateHandler(respond)));
+        return factory.Object;
+    }
+
+    private sealed class DelegateHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(respond(request));
+    }
+
+    private sealed class RecordingLoggerProvider : ILoggerProvider
+    {
+        public ConcurrentQueue<(LogLevel Level, string Message)> Messages { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) => new RecordingLogger(this.Messages);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class RecordingLogger(ConcurrentQueue<(LogLevel Level, string Message)> messages) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state)
+                where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                if (this.IsEnabled(logLevel))
+                {
+                    messages.Enqueue((logLevel, formatter(state, exception)));
+                }
+            }
+        }
     }
 }

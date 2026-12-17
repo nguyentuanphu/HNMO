@@ -5,13 +5,16 @@
 namespace HNMO.Web.AdminPanel.Services;
 
 using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Text.Json;
 using System.Threading;
 using HNMO.GameLogic;
 using HNMO.Interfaces;
-using System.IO;
-using System.Net.Http;
+using HNMO.Web.AdminPanel.Auth;
+using Microsoft.Extensions.Logging;
 
 /// <summary>The addresses the Host page shows.</summary>
 /// <param name="PlayUrl">Where players open the game.</param>
@@ -102,6 +105,7 @@ public sealed class HostOverviewService
     private readonly IHostSettingsService _settings;
     private readonly IHttpClientFactory _http;
     private readonly Func<DateTime> _clock;
+    private readonly ILogger<HostOverviewService>? _logger;
     private readonly SemaphoreSlim _latestGate = new(1, 1);
     private HostLatestVersion _latest = new(false, null);
     private DateTime _latestUntil = DateTime.MinValue;
@@ -113,11 +117,17 @@ public sealed class HostOverviewService
     /// <param name="settings">The host settings.</param>
     /// <param name="http">The HTTP client factory.</param>
     /// <param name="clock">The clock (tests).</param>
-    public HostOverviewService(IHostSettingsService settings, IHttpClientFactory http, Func<DateTime>? clock = null)
+    /// <param name="logger">The optional logger.</param>
+    public HostOverviewService(
+        IHostSettingsService settings,
+        IHttpClientFactory http,
+        Func<DateTime>? clock = null,
+        ILogger<HostOverviewService>? logger = null)
     {
         this._settings = settings;
         this._http = http;
         this._clock = clock ?? (() => DateTime.UtcNow);
+        this._logger = logger;
     }
 
     /// <summary>
@@ -332,9 +342,30 @@ public sealed class HostOverviewService
             var settings = this._settings.Load();
             using var client = this._http.CreateClient();
             client.Timeout = TimeSpan.FromSeconds(12);
-            using var response = await client.GetAsync(new Uri($"http://127.0.0.1:{settings.WebPort}/api/control/updates"), cancellationToken).ConfigureAwait(false);
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri($"http://127.0.0.1:{settings.WebPort}/api/control/updates"));
+            if (Environment.GetEnvironmentVariable(HostSetupEndpoints.TokenVariableName) is { Length: > 0 } hostToken)
+            {
+                request.Headers.TryAddWithoutValidation(HostSetupEndpoints.TokenHeaderName, hostToken);
+            }
+
+            using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
+                if (response.StatusCode == HttpStatusCode.Forbidden)
+                {
+                    this._logger?.LogWarning(
+                        "Checking the newest version at the local launcher (/api/control/updates on port {WebPort}) returned HTTP {StatusCode} (missing or rejected X-HNMO-Host-Token).",
+                        settings.WebPort,
+                        (int)response.StatusCode);
+                }
+                else
+                {
+                    this._logger?.LogWarning(
+                        "Checking the newest version at the local launcher (/api/control/updates on port {WebPort}) returned HTTP {StatusCode}.",
+                        settings.WebPort,
+                        (int)response.StatusCode);
+                }
+
                 return new HostLatestVersion(false, null);
             }
 
@@ -343,6 +374,7 @@ public sealed class HostOverviewService
             var tag = root.TryGetProperty("latestTag", out var t) ? t.GetString() : null;
             if (string.IsNullOrEmpty(tag))
             {
+                this._logger?.LogWarning("The local launcher (/api/control/updates) answered HTTP 200 without a latestTag.");
                 return new HostLatestVersion(false, null);
             }
 
@@ -357,6 +389,11 @@ public sealed class HostOverviewService
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
+            if (ex is not TaskCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                this._logger?.LogWarning(ex, "Checking the newest version at the local launcher (/api/control/updates) failed.");
+            }
+
             return new HostLatestVersion(false, null);
         }
     }
