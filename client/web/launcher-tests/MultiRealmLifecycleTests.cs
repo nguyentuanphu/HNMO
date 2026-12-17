@@ -491,9 +491,21 @@ public class MultiRealmLifecycleTests
                     return [];
                 }
 
-                using var fs = new FileStream(eventsPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                using var sr = new StreamReader(fs);
-                return sr.ReadToEnd().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+                for (var attempt = 0; attempt < 20; attempt++)
+                {
+                    try
+                    {
+                        using var fs = new FileStream(eventsPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                        using var sr = new StreamReader(fs);
+                        return sr.ReadToEnd().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+                    }
+                    catch (IOException)
+                    {
+                        Thread.Sleep(10);
+                    }
+                }
+
+                return [];
             }
             static async Task<int> WaitForStartedPidAsync(string eventsPath, string season, int minOccurrences = 1)
             {
@@ -926,18 +938,40 @@ public class MultiRealmLifecycleTests
 
                 static void AppendEvent(string path, string line)
                 {
-                    for (var i = 0; i < 20; i++)
+                    var keyBytes = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToLowerInvariant()));
+                    using var mutex = new Mutex(false, "hnmo-i264-evt-" + Convert.ToHexString(keyBytes));
+                    var acquired = false;
+                    try
                     {
                         try
                         {
-                            using var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
-                            using var sw = new StreamWriter(fs, Encoding.UTF8);
-                            sw.WriteLine(line);
-                            return;
+                            acquired = mutex.WaitOne(5000);
                         }
-                        catch (IOException)
+                        catch (AbandonedMutexException)
                         {
-                            Thread.Sleep(10);
+                            acquired = true;
+                        }
+
+                        for (var i = 0; i < 40; i++)
+                        {
+                            try
+                            {
+                                using var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+                                using var sw = new StreamWriter(fs, Encoding.UTF8);
+                                sw.WriteLine(line);
+                                return;
+                            }
+                            catch (IOException)
+                            {
+                                Thread.Sleep(10);
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        if (acquired)
+                        {
+                            try { mutex.ReleaseMutex(); } catch { }
                         }
                     }
                 }
