@@ -42,6 +42,7 @@ namespace HNMO.ClientLauncher
         private System.Windows.Forms.Button _repairButton = null!;
         private System.Windows.Forms.Button _reportProblemButton = null!;
         private System.Windows.Forms.LinkLabel _playInBrowserLink = null!;
+        private System.Windows.Forms.Label _developerCreditLabel = null!;
 
         /// <summary>Clean up any resources being used.</summary>
         protected override void Dispose(bool disposing)
@@ -93,6 +94,7 @@ namespace HNMO.ClientLauncher
             this._repairButton = new System.Windows.Forms.Button();
             this._reportProblemButton = new System.Windows.Forms.Button();
             this._playInBrowserLink = new System.Windows.Forms.LinkLabel();
+            this._developerCreditLabel = new System.Windows.Forms.Label();
 
             this._sidebarPanel.SuspendLayout();
             this._brandBarPanel.SuspendLayout();
@@ -392,6 +394,14 @@ namespace HNMO.ClientLauncher
             this._playInBrowserLink.Text = "Play in the browser instead";
             this._playInBrowserLink.LinkClicked += this.PlayInBrowserLinkClicked;
 
+            this._developerCreditLabel.ForeColor = textMuted;
+            this._developerCreditLabel.Font = new System.Drawing.Font("Segoe UI", 8.5F);
+            this._developerCreditLabel.Location = new System.Drawing.Point(24, 504);
+            this._developerCreditLabel.Size = new System.Drawing.Size(548, 22);
+            this._developerCreditLabel.Text = "Powered by HNMO, developed by HenryN";
+            this._developerCreditLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            this._developerCreditLabel.UseMnemonic = false;
+
             this._mainPanel.Controls.AddRange(new System.Windows.Forms.Control[]
             {
                 this._serverLogoBox,
@@ -412,11 +422,12 @@ namespace HNMO.ClientLauncher
                 this._repairButton,
                 this._reportProblemButton,
                 this._playInBrowserLink,
+                this._developerCreditLabel,
             });
 
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 15F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(860, 514);
+            this.ClientSize = new System.Drawing.Size(860, 534);
             this.Controls.Add(this._mainPanel);
             this.Controls.Add(this._sidebarPanel);
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedSingle;
