@@ -9,6 +9,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Threading;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
@@ -147,6 +148,94 @@ public sealed class HostWindowRuntimeStateTests
         var loginAction = new LoginAction();
         await loginAction.LoginAsync(player, "player1", "pw").ConfigureAwait(false);
         loginView.Verify(v => v.ShowLoginResultAsync(LoginResult.ServerIsFull), Times.Once);
+    }
+
+    /// <summary>Hot-path calls to <see cref="HostWindowRuntimeState.GetExperienceMultiplier"/> and <see cref="HostWindowRuntimeState.IsMaintenanceModeActive"/> must not allocate per kill/login and must invalidate immediately on toggle/config updates.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task GetExperienceMultiplierCachesWithoutAllocationAndInvalidatesOnUpdatesAsync()
+    {
+        using var scope = HostWindowRuntimeState.OverrideDefaultStateFileForTests(this._stateFile);
+        var config = new GameConfiguration { ExperienceRate = 3.0f, MasterExperienceRate = 5.0f };
+        var persistence = new InMemoryPersistenceContextProvider();
+        using var gameContext = new GameContext(
+            config,
+            persistence,
+            Mock.Of<IMapInitializer>(),
+            NullLoggerFactory.Instance,
+            new PlugInManager([], NullLoggerFactory.Instance, null, null!),
+            Mock.Of<IDropGenerator>(),
+            Mock.Of<IConfigurationChangeMediator>());
+
+        static long MeasureHotReads(GameContext ctx)
+        {
+            // Warm up JIT and initial cache load.
+            for (var i = 0; i < 64; i++)
+            {
+                _ = HostWindowRuntimeState.GetExperienceMultiplier();
+                _ = HostWindowRuntimeState.IsMaintenanceModeActive();
+                _ = ctx.ExperienceRate;
+                _ = ctx.MasterExperienceRate;
+            }
+
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            float sink = 0;
+            var flag = false;
+            for (var i = 0; i < 10_000; i++)
+            {
+                sink += HostWindowRuntimeState.GetExperienceMultiplier();
+                sink += ctx.ExperienceRate;
+                sink += ctx.MasterExperienceRate;
+                flag ^= HostWindowRuntimeState.IsMaintenanceModeActive();
+            }
+
+            var after = GC.GetAllocatedBytesForCurrentThread();
+            if (sink < 0 || flag)
+            {
+                Assert.That(sink, Is.GreaterThanOrEqualTo(0));
+            }
+
+            return after - before;
+        }
+
+        Assert.That(MeasureHotReads(gameContext), Is.EqualTo(0), "Steady-state multiplier reads must allocate 0 bytes.");
+
+        HostSetupEndpoints.SetWeekendBoost(true, stateFile: null, activityLogFile: this._activityFile);
+        Assert.That(HostWindowRuntimeState.GetExperienceMultiplier(), Is.EqualTo(2.0f));
+        Assert.That(gameContext.ExperienceRate, Is.EqualTo(6.0f));
+        Assert.That(MeasureHotReads(gameContext), Is.EqualTo(0), "Multiplier reads after weekend boost toggle must allocate 0 bytes.");
+
+        config.ExperienceRate = 4.0f;
+        Assert.That(gameContext.ExperienceRate, Is.EqualTo(8.0f));
+
+        HostSetupEndpoints.SetWeekendBoost(false, stateFile: null, activityLogFile: this._activityFile);
+        Assert.That(HostWindowRuntimeState.GetExperienceMultiplier(), Is.EqualTo(1.0f));
+        Assert.That(gameContext.ExperienceRate, Is.EqualTo(4.0f));
+        Assert.That(MeasureHotReads(gameContext), Is.EqualTo(0));
+
+        // Concurrent readers & writers must stay race-free and observe only valid multiplier values.
+        using var cts = new CancellationTokenSource();
+        var invalidObserved = false;
+        var readers = Enumerable.Range(0, 4).Select(_ => Task.Run(() =>
+        {
+            while (!cts.IsCancellationRequested)
+            {
+                var mult = HostWindowRuntimeState.GetExperienceMultiplier();
+                if (mult != 1.0f && mult != 2.0f)
+                {
+                    Volatile.Write(ref invalidObserved, true);
+                }
+            }
+        })).ToArray();
+
+        for (var i = 0; i < 40; i++)
+        {
+            HostWindowRuntimeState.SetWeekendBoost(i % 2 == 0);
+        }
+
+        cts.Cancel();
+        await Task.WhenAll(readers).ConfigureAwait(false);
+        Assert.That(invalidObserved, Is.False);
     }
 
     private static async Task<WebApplication> StartHostWindowAppAsync(string stateFile, string activityFile)

@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.IO;
 using System.Text.Json;
 using System.Threading;
 
@@ -20,7 +21,7 @@ public static class HostWindowRuntimeState
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = false, PropertyNameCaseInsensitive = true };
     private static readonly Lock Gate = new();
-    private static HostWindowToggleState? _cachedDefault;
+    private static volatile HostWindowToggleState? _cachedDefault;
     private static string? _defaultStateFileOverride;
 
     /// <summary>Loads the persisted toggle state for <paramref name="stateFile"/> (or the default season store when <c>null</c>).</summary>
@@ -28,23 +29,12 @@ public static class HostWindowRuntimeState
     /// <returns>A snapshot copy of the current <see cref="HostWindowToggleState"/>.</returns>
     public static HostWindowToggleState Load(string? stateFile = null)
     {
-        lock (Gate)
+        if (stateFile is null && _cachedDefault is { } cached)
         {
-            if (stateFile is null && _cachedDefault is not null)
-            {
-                return Clone(_cachedDefault);
-            }
-
-            var effectiveFile = ResolveStorePath(stateFile);
-            var store = HnmoStateStore.Open(effectiveFile);
-            var loaded = store?.ReadSection<HostWindowToggleState>(SectionKey, JsonOptions) ?? new HostWindowToggleState();
-            if (stateFile is null)
-            {
-                _cachedDefault = Clone(loaded);
-            }
-
-            return Clone(loaded);
+            return Clone(cached);
         }
+
+        return Clone(LoadCore(stateFile));
     }
 
     /// <summary>Persists and activates <see cref="HostWindowToggleState.MaintenanceMode"/>.</summary>
@@ -77,13 +67,27 @@ public static class HostWindowRuntimeState
     /// <param name="stateFile">Optional state file path override.</param>
     /// <returns><c>true</c> if maintenance mode is active; otherwise <c>false</c>.</returns>
     public static bool IsMaintenanceModeActive(string? stateFile = null)
-        => Load(stateFile).MaintenanceMode;
+    {
+        if (stateFile is null && _cachedDefault is { } cached)
+        {
+            return cached.MaintenanceMode;
+        }
+
+        return LoadCore(stateFile).MaintenanceMode;
+    }
 
     /// <summary>Gets the active host-window experience multiplier (<c>2.0f</c> when weekend boost is on, else <c>1.0f</c>).</summary>
     /// <param name="stateFile">Optional state file path override.</param>
     /// <returns>The experience rate multiplier.</returns>
     public static float GetExperienceMultiplier(string? stateFile = null)
-        => Load(stateFile).WeekendBoost ? WeekendBoostExperienceMultiplier : 1.0f;
+    {
+        if (stateFile is null && _cachedDefault is { } cached)
+        {
+            return cached.WeekendBoost ? WeekendBoostExperienceMultiplier : 1.0f;
+        }
+
+        return LoadCore(stateFile).WeekendBoost ? WeekendBoostExperienceMultiplier : 1.0f;
+    }
 
     /// <summary>Clears the in-memory cache and any test store override so tests reload cleanly from disk.</summary>
     public static void ResetCacheForTests()
@@ -110,16 +114,52 @@ public static class HostWindowRuntimeState
         return new TestOverrideScope();
     }
 
+    private static HostWindowToggleState LoadCore(string? stateFile)
+    {
+        lock (Gate)
+        {
+            if (stateFile is null && _cachedDefault is { } cached)
+            {
+                return cached;
+            }
+
+            var effectiveFile = ResolveStorePath(stateFile);
+            var store = HnmoStateStore.Open(effectiveFile);
+            var loaded = store?.ReadSection<HostWindowToggleState>(SectionKey, JsonOptions) ?? new HostWindowToggleState();
+            if (stateFile is null)
+            {
+                var snapshot = Clone(loaded);
+                _cachedDefault = snapshot;
+                return snapshot;
+            }
+
+            return loaded;
+        }
+    }
+
     private static string ResolveStorePath(string? stateFile)
         => !string.IsNullOrWhiteSpace(stateFile)
             ? stateFile
             : (!string.IsNullOrWhiteSpace(_defaultStateFileOverride) ? _defaultStateFileOverride : HnmoStateStore.StateFileName);
 
+    private static bool PathsEqual(string left, string right)
+    {
+        try
+        {
+            return string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     private static HostWindowToggleState Update(Action<HostWindowToggleState> mutate, string? stateFile)
     {
         lock (Gate)
         {
-            var store = HnmoStateStore.Open(ResolveStorePath(stateFile));
+            var effectiveFile = ResolveStorePath(stateFile);
+            var store = HnmoStateStore.Open(effectiveFile);
             HostWindowToggleState current;
             if (store is not null)
             {
@@ -136,7 +176,7 @@ public static class HostWindowRuntimeState
                 mutate(current);
             }
 
-            if (stateFile is null)
+            if (stateFile is null || PathsEqual(effectiveFile, ResolveStorePath(null)))
             {
                 _cachedDefault = Clone(current);
             }
