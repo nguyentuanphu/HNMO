@@ -77,14 +77,17 @@ public sealed class HostSettingsService : IHostSettingsService
     private readonly string _baseDirectory;
     private readonly IHostLicenseProvider? _licenseProvider;
     private readonly IDatabasePasswordUpdater? _passwordUpdater;
+    private readonly HostBrandState? _brandState;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="HostSettingsService"/> class.
     /// </summary>
     /// <param name="licenseProvider">Optional license provider.</param>
     /// <param name="passwordUpdater">Optional database password updater.</param>
-    public HostSettingsService(IHostLicenseProvider? licenseProvider = null, IDatabasePasswordUpdater? passwordUpdater = null)
-        : this(AppContext.BaseDirectory, licenseProvider, passwordUpdater)
+    /// <param name="brandState">Optional shared brand cache to invalidate on save.</param>
+    [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
+    public HostSettingsService(IHostLicenseProvider? licenseProvider = null, IDatabasePasswordUpdater? passwordUpdater = null, HostBrandState? brandState = null)
+        : this(AppContext.BaseDirectory, licenseProvider, passwordUpdater, brandState)
     {
     }
 
@@ -94,11 +97,13 @@ public sealed class HostSettingsService : IHostSettingsService
     /// <param name="baseDirectory">The server application base directory.</param>
     /// <param name="licenseProvider">Optional license provider.</param>
     /// <param name="passwordUpdater">Optional database password updater.</param>
-    public HostSettingsService(string baseDirectory, IHostLicenseProvider? licenseProvider = null, IDatabasePasswordUpdater? passwordUpdater = null)
+    /// <param name="brandState">Optional shared brand cache to invalidate on save.</param>
+    public HostSettingsService(string baseDirectory, IHostLicenseProvider? licenseProvider = null, IDatabasePasswordUpdater? passwordUpdater = null, HostBrandState? brandState = null)
     {
         this._baseDirectory = baseDirectory;
         this._licenseProvider = licenseProvider;
         this._passwordUpdater = passwordUpdater;
+        this._brandState = brandState;
         this.SettingsFilePath = HostSettingsStore.ResolveDefaultPath(baseDirectory);
     }
 
@@ -133,6 +138,7 @@ public sealed class HostSettingsService : IHostSettingsService
 
         SyncWebUrlsPort(settings);
         HostSettingsStore.Save(this.SettingsFilePath, settings);
+        this._brandState?.Invalidate();
     }
 
     private static void SyncWebUrlsPort(HostSettings settings)

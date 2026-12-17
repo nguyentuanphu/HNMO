@@ -20,6 +20,7 @@ using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using QRCoder;
 
@@ -68,6 +69,9 @@ public partial class HostProfile : ComponentBase
     private IHostSettingsService SettingsService { get; set; } = null!;
 
     [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
+    [Inject]
     private IToastService ToastService { get; set; } = null!;
 
     [Inject]
@@ -86,7 +90,7 @@ public partial class HostProfile : ComponentBase
             this._gameAddressRefreshSeconds = settings.GameAddressRefreshSeconds;
             this._webPort = settings.WebPort > 0 ? settings.WebPort : 8080;
             this.LoadPhoneReach();
-            var snapshot = await HostBrandResolver.LoadAsync(this.SettingsService, this.ContextProvider).ConfigureAwait(true);
+            var snapshot = await HostBrandResolver.LoadAsync(this.SettingsService, this.ContextProvider, this.Services.GetService<HostBrandState>()).ConfigureAwait(true);
             this._brand = snapshot.Brand;
             this._brandName = snapshot.EffectiveName;
             this._brandMonogram = snapshot.Monogram;

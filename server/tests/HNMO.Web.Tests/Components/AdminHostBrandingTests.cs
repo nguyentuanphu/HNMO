@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Bunit;
@@ -21,6 +22,7 @@ using HNMO.Persistence.AdminAuth;
 using HNMO.Persistence.InMemory;
 using HNMO.Persistence.Initialization.Updates;
 using HNMO.PlugIns;
+using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Components.Dashboard;
 using HNMO.Web.AdminPanel.Components.Layout;
@@ -128,6 +130,51 @@ public sealed class AdminHostBrandingTests
             CultureInfo.CurrentUICulture = previousUi;
             CultureInfo.CurrentCulture = previous;
         }
+    }
+
+    /// <summary>
+    /// Must-Fix #3: Hostile HTML/backslash/bidi/zero-width characters are stripped before rendering
+    /// <see cref="MainLayout"/>, <see cref="LoginLayout"/>, and <see cref="GameNameController"/>.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task HostileServerName_IsStrippedAcrossMainLayoutLoginLayoutAndPublicApiAsync()
+    {
+        var hostileName = "<script>alert(1)</script>\u202E\u200B\\Valkyrie\u2066\uFEFF MU";
+        var settings = new HostSettings
+        {
+            Brand = new HostBrandSettings
+            {
+                Name = hostileName,
+                ShortDescription = "<img src=x>\u200B\u202EMulti-realm",
+            },
+        };
+        HostSettingsStore.Save(this._settingsPath, settings);
+
+        using var ctx = await this.CreateLayoutContextAsync();
+
+        var mainLayout = ctx.Render<MainLayout>(p => p.Add(c => c.Body, (RenderFragment)(b => b.AddContent(0, "Body"))));
+        mainLayout.WaitForState(() => mainLayout.FindAll("#admin-footer").Count == 1, TimeSpan.FromSeconds(10));
+        var brandNavText = mainLayout.Find(".hn-brand__text").TextContent;
+        Assert.That(brandNavText, Does.Not.Contain("<").And.Not.Contain(">").And.Not.Contain("\\"));
+        Assert.That(brandNavText.Any(HostBrandSettings.IsDisallowedHiddenUnicode), Is.False);
+        Assert.That(brandNavText, Does.Contain("Valkyrie"));
+
+        var loginLayout = ctx.Render<LoginLayout>(p => p.Add(c => c.Body, (RenderFragment)(b => b.AddContent(0, "LoginBody"))));
+        var loginTitle = loginLayout.Find("h1").TextContent;
+        Assert.That(loginTitle, Does.Not.Contain("<").And.Not.Contain(">").And.Not.Contain("\\"));
+        Assert.That(loginTitle.Any(HostBrandSettings.IsDisallowedHiddenUnicode), Is.False);
+
+        var controller = new GameNameController(new InMemoryPersistenceContextProvider(), new HostSettingsService(this._tempDir));
+        var apiResult = await controller.GetGameNameAsync() as Microsoft.AspNetCore.Mvc.JsonResult;
+        Assert.That(apiResult, Is.Not.Null);
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(apiResult!.Value));
+        var apiName = doc.RootElement.GetProperty("name").GetString()!;
+        var apiDesc = doc.RootElement.GetProperty("shortDescription").GetString()!;
+        Assert.That(apiName, Does.Not.Contain("<").And.Not.Contain(">").And.Not.Contain("\\"));
+        Assert.That(apiName.Any(HostBrandSettings.IsDisallowedHiddenUnicode), Is.False);
+        Assert.That(apiDesc, Does.Not.Contain("<").And.Not.Contain(">"));
+        Assert.That(apiDesc.Any(HostBrandSettings.IsDisallowedHiddenUnicode), Is.False);
     }
 
     private async Task<BunitContext> CreateLayoutContextAsync()

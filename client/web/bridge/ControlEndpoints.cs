@@ -1344,7 +1344,11 @@ internal static class ControlEndpoints
             settings["WebUrls"] = $"http://0.0.0.0:{req.WebPort}";
             settings["OpenBrowserUrl"] = $"http://{publicAddr}:{req.WebPort}/";
             settings["LauncherEnabled"] = true;
-            ApplyBrandStep(settings, req.GameName, req.ShortDescription, req.AccentColor);
+            if (!TryApplyBrandStep(settings, req.GameName, req.ShortDescription, req.AccentColor, req.Language is "vi", out var brandError))
+            {
+                return Results.BadRequest(new { message = brandError, messageKey = "invalidBrand" });
+            }
+
             var settingsJson = settings.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
             await File.WriteAllTextAsync(settingsPath, settingsJson, ctx.RequestAborted).ConfigureAwait(false);
             options.SettingsFilePath = settingsPath;
@@ -1865,35 +1869,72 @@ internal static class ControlEndpoints
         }
     }
 
-    private static void ApplyBrandStep(
+    private static bool TryApplyBrandStep(
         System.Text.Json.Nodes.JsonObject settings,
         string? gameName,
         string? shortDescription,
-        string? accentColor)
+        string? accentColor,
+        bool isVi,
+        out string? error)
     {
         var brandNode = settings["Brand"] as System.Text.Json.Nodes.JsonObject ?? new System.Text.Json.Nodes.JsonObject();
-        var cleanName = gameName?.Trim() ?? string.Empty;
-        if (cleanName.Length > 0 && cleanName.Length <= HostBrandSettings.MaxNameLength)
+        var candidate = new HostBrandSettings
         {
-            brandNode["Name"] = cleanName;
+            Name = brandNode["Name"]?.GetValue<string>() ?? string.Empty,
+            ShortDescription = brandNode["ShortDescription"]?.GetValue<string>() ?? string.Empty,
+            AccentColor = brandNode["AccentColor"]?.GetValue<string>() ?? string.Empty,
+            BackgroundColor = brandNode["BackgroundColor"]?.GetValue<string>() ?? string.Empty,
+            PanelColor = brandNode["PanelColor"]?.GetValue<string>() ?? string.Empty,
+            TextColor = brandNode["TextColor"]?.GetValue<string>() ?? string.Empty,
+            WebsiteLink = brandNode["WebsiteLink"]?.GetValue<string>() ?? string.Empty,
+            DiscordLink = brandNode["DiscordLink"]?.GetValue<string>() ?? string.Empty,
+            ZaloLink = brandNode["ZaloLink"]?.GetValue<string>() ?? string.Empty,
+            FacebookLink = brandNode["FacebookLink"]?.GetValue<string>() ?? string.Empty,
+            LogoFileName = brandNode["LogoFileName"]?.GetValue<string>() ?? string.Empty,
+            LogoVersion = brandNode["LogoVersion"]?.GetValue<string>() ?? string.Empty,
+        };
+
+        if (gameName is not null)
+        {
+            candidate.Name = gameName.Trim();
         }
 
-        if (!string.IsNullOrWhiteSpace(shortDescription))
+        if (shortDescription is not null)
         {
-            var cleanDesc = shortDescription.Trim();
-            brandNode["ShortDescription"] = cleanDesc.Length > HostBrandSettings.MaxDescriptionLength
-                ? cleanDesc[..HostBrandSettings.MaxDescriptionLength]
-                : cleanDesc;
+            candidate.ShortDescription = shortDescription.Trim();
         }
 
-        var accent = accentColor?.Trim() ?? string.Empty;
-        if (accent.Length == 7 && accent[0] == '#' && accent.Skip(1).All(Uri.IsHexDigit))
+        if (accentColor is not null)
         {
-            brandNode["AccentColor"] = accent;
+            candidate.AccentColor = accentColor.Trim();
+        }
+
+        var errors = HostSettingsValidator.ValidateBrand(candidate, requireName: false, vi: isVi);
+        if (errors.Count > 0)
+        {
+            error = errors[0];
+            return false;
+        }
+
+        if (candidate.Name.Length > 0)
+        {
+            brandNode["Name"] = candidate.Name;
+        }
+
+        if (shortDescription is not null && candidate.ShortDescription.Length > 0)
+        {
+            brandNode["ShortDescription"] = candidate.ShortDescription;
+        }
+
+        if (accentColor is not null && candidate.AccentColor.Length > 0)
+        {
+            brandNode["AccentColor"] = candidate.AccentColor;
         }
 
         brandNode["MigratedFromSeasonSix"] = true;
         settings["Brand"] = brandNode;
+        error = null;
+        return true;
     }
 
     private static void RunElevatedSystemTool(string fileName, string arguments)

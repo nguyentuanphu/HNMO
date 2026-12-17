@@ -20,6 +20,7 @@ using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Persistence.InMemory;
+using HNMO.Persistence.Worlds;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
@@ -165,6 +166,7 @@ public sealed class BrandPageTests
         Assert.That(enText, Does.Contain("saved and included in backups"));
         Assert.That(enText, Does.Not.Contain("save/brand/"));
         Assert.That(enText, Does.Not.Contain("hnmo-settings.json"));
+        Assert.That(enText, Does.Not.Contain("brand-logo-url"));
 
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
         var pageVi = this._context.Render<Brand>();
@@ -299,5 +301,109 @@ public sealed class BrandPageTests
         Assert.That(result!.ContentType, Is.EqualTo("image/png"));
         Assert.That(result.FileContents, Is.EqualTo(png));
         Assert.That(controller.Response.Headers["X-Content-Type-Options"].ToString(), Is.EqualTo("nosniff"));
+    }
+
+    /// <summary>Must-Fix #4: Classic realm in launcher-info uses +300 port (44706) and Classic world online state, never S6 running state.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task WebsiteController_ClassicRealmUsesPlus300Port44706AndTracksClassicRealmOnlineStateAsync()
+    {
+        var s6Server = new Mock<IGameServer>();
+        s6Server.SetupGet(s => s.Id).Returns(0);
+        s6Server.SetupGet(s => s.ServerState).Returns(ServerState.Started);
+        s6Server.SetupGet(s => s.CurrentConnections).Returns(3);
+        s6Server.SetupGet(s => s.MaximumConnections).Returns(100);
+        s6Server.SetupGet(s => s.Description).Returns("S6 Server");
+
+        var registry = new WorldRegistryService();
+        registry.UpsertWorld(new WorldDefinition
+        {
+            WorldId = "main",
+            Season = WorldSeason.Season6,
+            IsDefault = true,
+            IsRunning = true,
+            ServerIds = [0],
+        });
+
+        var servers = new Dictionary<int, IGameServer> { [0] = s6Server.Object };
+        var controller = new WebsiteController(servers, registry, this._provider, new HostSettingsService(this._tempDir))
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+
+        var resultOnlyS6 = await controller.GetLauncherInfoAsync().ConfigureAwait(false) as OkObjectResult;
+        Assert.That(resultOnlyS6, Is.Not.Null);
+        using (var doc = JsonDocument.Parse(JsonSerializer.Serialize(resultOnlyS6!.Value)))
+        {
+            var seasons = doc.RootElement.GetProperty("seasons").EnumerateArray().ToList();
+            var classic = seasons.Single(s => s.GetProperty("id").GetString() == "classic");
+            Assert.That(classic.GetProperty("port").GetInt32(), Is.EqualTo(44706));
+            Assert.That(classic.GetProperty("online").GetBoolean(), Is.False, "Classic must stay offline when only S6.3 is running.");
+        }
+
+        // Now start a Classic track server + realm definition.
+        var classicServer = new Mock<IGameServer>();
+        classicServer.SetupGet(s => s.Id).Returns(20);
+        classicServer.SetupGet(s => s.ServerState).Returns(ServerState.Started);
+        classicServer.SetupGet(s => s.CurrentConnections).Returns(1);
+        classicServer.SetupGet(s => s.MaximumConnections).Returns(50);
+        classicServer.SetupGet(s => s.Description).Returns("Classic 0.97d");
+        servers[20] = classicServer.Object;
+
+        registry.UpsertWorld(new WorldDefinition
+        {
+            WorldId = HnmoSeasonInstance.Classic,
+            Season = WorldSeason.Season6,
+            IsRunning = true,
+            ServerIds = [20],
+        });
+
+        var resultWithClassic = await controller.GetLauncherInfoAsync().ConfigureAwait(false) as OkObjectResult;
+        Assert.That(resultWithClassic, Is.Not.Null);
+        using (var doc = JsonDocument.Parse(JsonSerializer.Serialize(resultWithClassic!.Value)))
+        {
+            var seasons = doc.RootElement.GetProperty("seasons").EnumerateArray().ToList();
+            var classic = seasons.Single(s => s.GetProperty("id").GetString() == "classic");
+            Assert.That(classic.GetProperty("port").GetInt32(), Is.EqualTo(44706));
+            Assert.That(classic.GetProperty("online").GetBoolean(), Is.True);
+        }
+    }
+
+    /// <summary>Should-Fix #1 &amp; #5: <see cref="HostBrandState"/> caches brand across renders/API hits and reloads on save; <c>App.razor</c> uses <see cref="IHostSettingsService"/>.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task HostBrandStateCachesAcrossCallsAndReloadsOnSaveAsync()
+    {
+        var loadCalls = 0;
+        var current = HostSettingsStore.TryLoad(this._settingsPath)!;
+        var settingsMock = new Mock<IHostSettingsService>();
+        settingsMock.SetupGet(s => s.SettingsFilePath).Returns(this._settingsPath);
+        settingsMock.Setup(s => s.Load()).Returns(() =>
+        {
+            Interlocked.Increment(ref loadCalls);
+            return current;
+        });
+        settingsMock.Setup(s => s.SaveAsync(It.IsAny<HostSettings>(), null, It.IsAny<CancellationToken>()))
+            .Callback<HostSettings, string?, CancellationToken>((s, _, _) => current = s)
+            .Returns(Task.CompletedTask);
+
+        var brandState = new HostBrandState();
+        var gameNameController = new GameNameController(this._provider, settingsMock.Object, brandState);
+
+        var first = await HostBrandResolver.LoadAsync(settingsMock.Object, this._provider, brandState).ConfigureAwait(false);
+        var second = await HostBrandResolver.LoadAsync(settingsMock.Object, this._provider, brandState).ConfigureAwait(false);
+        await gameNameController.GetGameNameAsync().ConfigureAwait(false);
+
+        Assert.That(first.EffectiveName, Is.EqualTo("Titan MU"));
+        Assert.That(second.EffectiveName, Is.EqualTo("Titan MU"));
+        Assert.That(loadCalls, Is.EqualTo(1), "Repeated loads and /api/game-name calls must reuse HostBrandState cache.");
+
+        var updated = current.Brand.Clone();
+        updated.Name = "Cached Reload MU";
+        await HostBrandResolver.SaveAsync(settingsMock.Object, this._provider, null, updated, null, false, brandState).ConfigureAwait(false);
+
+        var third = await HostBrandResolver.LoadAsync(settingsMock.Object, this._provider, brandState).ConfigureAwait(false);
+        Assert.That(third.EffectiveName, Is.EqualTo("Cached Reload MU"));
+        Assert.That(brandState.Current?.EffectiveName, Is.EqualTo("Cached Reload MU"));
     }
 }

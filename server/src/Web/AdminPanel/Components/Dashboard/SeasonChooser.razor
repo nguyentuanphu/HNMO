@@ -14,7 +14,7 @@
         @foreach (var panel in this._panels)
         {
             var title = panel.Season switch { HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButton, HnmoSeasonInstance.Arena => Resources.ArenaButton, HnmoSeasonInstance.Classic => "Classic 0.97d", _ => Resources.SeasonSixButton };
-            var hint = panel.Season switch { HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButtonHint, HnmoSeasonInstance.Arena => Resources.ArenaButtonHint, HnmoSeasonInstance.Classic => "Original Windows client (port 44405).", _ => Resources.SeasonSixButtonHint };
+            var hint = panel.Season switch { HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButtonHint, HnmoSeasonInstance.Arena => Resources.ArenaButtonHint, HnmoSeasonInstance.Classic => "Classic 0.97d (+300).", _ => Resources.SeasonSixButtonHint };
             if (panel.Url is null)
             {
                 <div class="season-button season-@panel.Season is-off" id="season-button-@panel.Season" aria-disabled="true">

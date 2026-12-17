@@ -212,12 +212,12 @@ public static class HostSettingsValidator
                     $"Tên máy chủ không được dài quá {HostBrandSettings.MaxNameLength} ký tự."));
             }
 
-            if (name.Any(c => char.IsControl(c) || c == '<' || c == '>' || c == '\\'))
+            if (name.Any(c => char.IsControl(c) || HostBrandSettings.IsDisallowedHiddenUnicode(c) || c == '<' || c == '>' || c == '\\'))
             {
                 errors.Add(Pick(
                     isVi,
-                    "Server name cannot contain control characters, '<', '>', or '\\'.",
-                    "Tên máy chủ không được chứa ký tự điều khiển, '<', '>' hoặc '\\'."));
+                    "Server name cannot contain control/hidden characters, '<', '>', or '\\'.",
+                    "Tên máy chủ không được chứa ký tự điều khiển/ẩn, '<', '>' hoặc '\\'."));
             }
             else if (!name.Any(char.IsLetterOrDigit))
             {
@@ -236,12 +236,12 @@ public static class HostSettingsValidator
                 $"Short description cannot exceed {HostBrandSettings.MaxDescriptionLength} characters.",
                 $"Mô tả ngắn không được dài quá {HostBrandSettings.MaxDescriptionLength} ký tự."));
         }
-        else if (desc.Any(c => char.IsControl(c) || c == '<' || c == '>'))
+        else if (desc.Any(c => char.IsControl(c) || HostBrandSettings.IsDisallowedHiddenUnicode(c) || c == '<' || c == '>'))
         {
             errors.Add(Pick(
                 isVi,
-                "Short description cannot contain HTML brackets ('<' / '>') or control characters.",
-                "Mô tả ngắn không được chứa dấu ngoặc HTML ('<' / '>') hoặc ký tự điều khiển."));
+                "Short description cannot contain HTML brackets ('<' / '>') or control/hidden characters.",
+                "Mô tả ngắn không được chứa dấu ngoặc HTML ('<' / '>') hoặc ký tự điều khiển/ẩn."));
         }
 
         ValidateHexColor(brand.AccentColor, "Accent color", "Màu nhấn", isVi, errors);
@@ -261,15 +261,6 @@ public static class HostSettingsValidator
                 isVi,
                 "Logo file name is invalid.",
                 "Tên tệp logo không hợp lệ."));
-        }
-
-        var logoUrl = brand.LogoUrl?.Trim() ?? string.Empty;
-        if (logoUrl.Length > 0 && !IsValidSafeLogoUrl(logoUrl))
-        {
-            errors.Add(Pick(
-                isVi,
-                "Logo URL must be a relative path starting with '/' or an HTTPS address.",
-                "Đường dẫn logo phải bắt đầu bằng '/' hoặc là địa chỉ HTTPS."));
         }
 
         return errors;
@@ -509,7 +500,7 @@ public static class HostSettingsValidator
         }
 
         if (trimmed.Length > HostBrandSettings.MaxLinkLength
-            || trimmed.Any(c => char.IsWhiteSpace(c) || c == '\\' || c == '<' || c == '>' || c == '"' || c == '\'')
+            || trimmed.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || HostBrandSettings.IsDisallowedHiddenUnicode(c) || c == '\\' || c == '<' || c == '>' || c == '"' || c == '\'')
             || !Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
             || uri.Scheme != Uri.UriSchemeHttps
             || !string.IsNullOrEmpty(uri.UserInfo))
@@ -518,23 +509,5 @@ public static class HostSettingsValidator
                 ? $"{labelVi} phải là liên kết HTTPS bắt đầu bằng https:// và tối đa {HostBrandSettings.MaxLinkLength} ký tự."
                 : $"{labelEn} must be an HTTPS address starting with https:// (max {HostBrandSettings.MaxLinkLength} characters).");
         }
-    }
-
-    private static bool IsValidSafeLogoUrl(string value)
-    {
-        if (value.Length > 500
-            || value.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c == '\\' || c == '<' || c == '>' || c == '"' || c == '\''))
-        {
-            return false;
-        }
-
-        if (value.StartsWith('/'))
-        {
-            return !value.StartsWith("//", StringComparison.Ordinal);
-        }
-
-        return Uri.TryCreate(value, UriKind.Absolute, out var uri)
-            && string.IsNullOrEmpty(uri.UserInfo)
-            && (uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback));
     }
 }

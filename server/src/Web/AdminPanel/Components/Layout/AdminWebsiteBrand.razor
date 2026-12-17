@@ -30,7 +30,10 @@
             return;
         }
 
-        var snapshot = await HostBrandResolver.LoadAsync(hostSettings, persistence).ConfigureAwait(true);
+        var snapshot = await HostBrandResolver.LoadAsync(
+            hostSettings,
+            persistence,
+            this.Services.GetService<HostBrandState>()).ConfigureAwait(true);
         this._name = snapshot.EffectiveName;
         this._logoUrl = snapshot.AdminLogoUrl;
         this._brand = HostBrandResolver.ToWebsiteBrand(snapshot.Brand, snapshot.WebsiteLogoUrl);

@@ -37,7 +37,8 @@
     {
         var snapshot = await HostBrandResolver.LoadAsync(
             this.Services.GetService<IHostSettingsService>(),
-            this.Services.GetService<IPersistenceContextProvider>()).ConfigureAwait(true);
+            this.Services.GetService<IPersistenceContextProvider>(),
+            this.Services.GetService<HostBrandState>()).ConfigureAwait(true);
         this._gameName = snapshot.EffectiveName;
         this._logoUrl = snapshot.AdminLogoUrl;
     }
