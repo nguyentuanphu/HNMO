@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
@@ -12,19 +13,107 @@ internal sealed record HostWindowToggleDto(bool Enabled);
 
 internal sealed record HostWindowCountdownDto(int Minutes);
 
+internal sealed record HostRecentEvent(string Time, string Message);
+
+internal static class HostRecentEvents
+{
+    private const int MaxEntries = 24;
+    private static readonly object Gate = new();
+    private static readonly List<HostRecentEvent> Entries = [];
+
+    public static TimeZoneInfo ResolveTimeZone(string? settingsFilePath, TimeZoneInfo? fallbackTimeZone = null)
+    {
+        if (!string.IsNullOrWhiteSpace(settingsFilePath))
+        {
+            var settings = HostSettingsStore.TryLoad(settingsFilePath);
+            if (!string.IsNullOrWhiteSpace(settings?.TimeZoneId))
+            {
+                return HostSettings.ResolveTimeZone(settings.TimeZoneId);
+            }
+        }
+
+        return fallbackTimeZone ?? TimeZoneInfo.Local;
+    }
+
+    public static void Record(
+        string message,
+        string? settingsFilePath = null,
+        DateTimeOffset? utcNow = null,
+        TimeZoneInfo? fallbackTimeZone = null)
+    {
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            return;
+        }
+
+        var tz = ResolveTimeZone(settingsFilePath, fallbackTimeZone);
+        var localTime = TimeZoneInfo.ConvertTime(utcNow ?? DateTimeOffset.UtcNow, tz);
+        var hhmm = localTime.ToString("HH:mm", CultureInfo.InvariantCulture);
+        lock (Gate)
+        {
+            Entries.Insert(0, new HostRecentEvent(hhmm, message.Trim()));
+            if (Entries.Count > MaxEntries)
+            {
+                Entries.RemoveRange(MaxEntries, Entries.Count - MaxEntries);
+            }
+        }
+    }
+
+    public static void ClearForTests()
+    {
+        lock (Gate)
+        {
+            Entries.Clear();
+        }
+    }
+
+    public static IReadOnlyList<object> Snapshot(string saveDir, int max = 8)
+    {
+        List<HostRecentEvent> items;
+        lock (Gate)
+        {
+            items = Entries.Take(max).ToList();
+        }
+
+        if (items.Count < max)
+        {
+            var restoreLog = Path.Combine(saveDir, ControlOperations.RestoreLogRelativePath);
+            if (File.Exists(restoreLog))
+            {
+                foreach (var line in ControlOperations.ReadTailLines(restoreLog, max - items.Count).Reverse())
+                {
+                    if (line.Length >= 16 && line[10] == ' ')
+                    {
+                        items.Add(new HostRecentEvent(line.Substring(11, 5), line));
+                    }
+                    else
+                    {
+                        items.Add(new HostRecentEvent("--:--", line));
+                    }
+                }
+            }
+        }
+
+        return items.Take(max).Select(e => (object)new { time = e.Time, message = e.Message }).ToList();
+    }
+}
+
 internal static class HostRestartCountdown
 {
     private static readonly object Gate = new();
     private static CancellationTokenSource? _cts;
     private static DateTimeOffset? _targetUtc;
+    private static int? _totalMinutes;
 
     public static object Status()
     {
         lock (Gate)
         {
+            var active = _cts is not null && _targetUtc is not null;
             return new
             {
-                active = _cts is not null && _targetUtc is not null,
+                active,
+                minutes = active ? _totalMinutes : null,
                 targetUtc = _targetUtc,
                 remainingSeconds = _targetUtc is { } t ? Math.Max(0, (int)(t - DateTimeOffset.UtcNow).TotalSeconds) : (int?)null,
             };
@@ -46,6 +135,7 @@ internal static class HostRestartCountdown
             _cts?.Dispose();
             _cts = null;
             _targetUtc = null;
+            _totalMinutes = null;
         }
     }
 
@@ -60,6 +150,7 @@ internal static class HostRestartCountdown
             _cts?.Cancel();
             _cts?.Dispose();
             _cts = new CancellationTokenSource();
+            _totalMinutes = totalMinutes;
             _targetUtc = DateTimeOffset.UtcNow.AddMinutes(totalMinutes);
             token = _cts.Token;
         }
@@ -95,6 +186,7 @@ internal static class HostRestartCountdown
                     _cts?.Dispose();
                     _cts = null;
                     _targetUtc = null;
+                    _totalMinutes = null;
                 }
             }
         });
@@ -501,6 +593,7 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Unknown realm.", messageKey = "unknownRealm" });
             }
 
+            HostRecentEvents.Record($"Restarting {normalized.ToUpperInvariant()} realm.", options.SettingsFilePath);
             _ = Task.Run(() => launcher.RestartRealmAsync(normalized, CancellationToken.None));
             return Results.Ok(new { ok = true, season = normalized });
         });
@@ -523,6 +616,7 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Unknown realm.", messageKey = "unknownRealm" });
             }
 
+            HostRecentEvents.Record($"Starting {normalized.ToUpperInvariant()} realm.", options.SettingsFilePath);
             _ = Task.Run(() => launcher.StartRealmAsync(normalized, CancellationToken.None));
             return Results.Ok(new { ok = true, season = normalized });
         });
@@ -546,6 +640,11 @@ internal static class ControlEndpoints
             }
 
             var ok = await launcher.StopRealmAsync(normalized, ctx.RequestAborted).ConfigureAwait(false);
+            if (ok)
+            {
+                HostRecentEvents.Record($"Stopped {normalized.ToUpperInvariant()} realm.", options.SettingsFilePath);
+            }
+
             return Results.Ok(new { ok, season = normalized });
         });
 
@@ -559,7 +658,6 @@ internal static class ControlEndpoints
             var hostSettings = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
                 ? HostSettingsStore.TryLoad(options.SettingsFilePath)
                 : null;
-            var realmStatuses = launcher?.RealmStatusSnapshots() ?? [];
             var tailscaleIp = HNMO.Web.TailscaleHelper.DetectLocalTailscaleIpv4();
             var tailscaleUrl = tailscaleIp is null ? null : $"http://{tailscaleIp}:{options.WebPort}/";
             var tailscaleQrSvg = tailscaleUrl is null ? null : HNMO.Web.TailscaleHelper.BuildQrSvg(tailscaleUrl);
@@ -572,6 +670,7 @@ internal static class ControlEndpoints
             var lanUrl = lanIp is null ? $"http://localhost:{options.WebPort}/" : $"http://{lanIp}:{options.WebPort}/";
 
             var snapshots = new List<JsonElement>();
+            var onlineByRealm = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var adminUrls = new List<(string Season, string Url)>
             {
                 (HnmoSeasonInstance.SeasonSix, options.AdminUrl),
@@ -593,7 +692,15 @@ internal static class ControlEndpoints
                     {
                         await using var stream = await resp.Content.ReadAsStreamAsync(ctx.RequestAborted).ConfigureAwait(false);
                         using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ctx.RequestAborted).ConfigureAwait(false);
-                        snapshots.Add(doc.RootElement.Clone());
+                        var clone = doc.RootElement.Clone();
+                        snapshots.Add(clone);
+                        if (clone.TryGetProperty("onlineCount", out var ocEl) && ocEl.TryGetInt32(out var oc))
+                        {
+                            var realmKey = clone.TryGetProperty("realm", out var rEl) && rEl.ValueKind == JsonValueKind.String
+                                ? rEl.GetString() ?? sName
+                                : sName;
+                            onlineByRealm[realmKey] = oc;
+                        }
                     }
                 }
                 catch
@@ -603,23 +710,37 @@ internal static class ControlEndpoints
 
             var internetUrl = ResolveInternetPlayUrl(hostSettings, options.WebPort, snapshots, options.OpenBrowserUrl);
 
+            var realmStatuses = launcher?.RealmStatusSnapshots(onlineByRealm) ?? [];
             var proc = Process.GetCurrentProcess();
             var workingSetMb = Math.Round(proc.WorkingSet64 / (1024.0 * 1024.0), 1);
             var settings = MaintenanceSettings.Load(saveDir);
             var disk = ControlOperations.GetDiskUsage(saveDir, settings.LowDiskWarningMb);
             var dbUp = await ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false);
             var s6Readiness = readiness?.Get(HnmoSeasonInstance.SeasonSix);
+            var backups = ControlOperations.ListBackups(saveDir);
+            var maintenanceMode = snapshots.Any(s => s.TryGetProperty("maintenanceMode", out var mm) && mm.ValueKind == JsonValueKind.True);
+            var weekendBoost = snapshots.Any(s => s.TryGetProperty("weekendBoost", out var wb) && wb.ValueKind == JsonValueKind.True);
+            var gameName = ReadConfiguredGameName(setupMarker);
 
             return Results.Ok(new
             {
-                gameName = "HNMO",
+                gameName,
                 version = PackageBuildInfo.Running?.Version ?? "1.0.7",
                 database = dbUp,
                 webGame = s6Readiness?.WebReady ?? false,
+                webGameState = s6Readiness?.State,
+                webGameReason = s6Readiness?.Reason,
+                desktopReady = s6Readiness?.DesktopReady,
+                maintenanceMode,
+                weekendBoost,
                 disk,
                 ramUsedMb = workingSetMb,
                 realmStatuses,
                 snapshots,
+                backups,
+                lastBackup = backups.FirstOrDefault(),
+                backupTotalBytes = backups.Sum(b => b.SizeBytes),
+                recentEvents = HostRecentEvents.Snapshot(saveDir, 8),
                 addresses = new { lanUrl, internetUrl, tailscaleUrl, tailscaleQrSvg },
                 scheduledRestart = HostRestartCountdown.Status(),
             });
@@ -736,6 +857,7 @@ internal static class ControlEndpoints
                 }
             }
 
+            HostRecentEvents.Record(body.Enabled ? "Maintenance mode enabled." : "Maintenance mode disabled.", options.SettingsFilePath);
             return Results.Ok(new { ok = true, enabled = body.Enabled });
         });
 
@@ -766,6 +888,7 @@ internal static class ControlEndpoints
                 }
             }
 
+            HostRecentEvents.Record(body.Enabled ? "Maintenance mode enabled." : "Maintenance mode disabled.", options.SettingsFilePath);
             return Results.Ok(new { ok = true, enabled = body.Enabled });
         });
 
@@ -811,7 +934,8 @@ internal static class ControlEndpoints
                 },
                 token => launcher.RestartGameAsync(token));
 
-            return Results.Ok(new { ok = true, minutes });
+            HostRecentEvents.Record($"Scheduled restart in {minutes} min.", options.SettingsFilePath);
+            return Results.Ok(new { ok = true, minutes, scheduledRestart = HostRestartCountdown.Status() });
         });
 
         app.MapPost("/api/control/host-window/restart-countdown/cancel", (HttpContext ctx) =>
@@ -822,7 +946,8 @@ internal static class ControlEndpoints
             }
 
             HostRestartCountdown.Cancel();
-            return Results.Ok(new { ok = true });
+            HostRecentEvents.Record("Scheduled restart cancelled.", options.SettingsFilePath);
+            return Results.Ok(new { ok = true, scheduledRestart = HostRestartCountdown.Status() });
         });
 
         app.MapPost("/api/control/host-window/test-outside", async (HttpContext ctx) =>
@@ -1116,6 +1241,22 @@ internal static class ControlEndpoints
             }
         });
 
+        app.MapGet("/api/control/backups", (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            var backups = ControlOperations.ListBackups(saveDir);
+            return Results.Ok(new
+            {
+                backups,
+                totalBytes = backups.Sum(b => b.SizeBytes),
+                lastBackup = backups.FirstOrDefault(),
+            });
+        });
+
         app.MapPost("/api/control/backup", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
@@ -1144,6 +1285,7 @@ internal static class ControlEndpoints
                 var databaseDump = dumped && File.Exists(dumpPath); // the updater starts no update without it (SF1)
                 var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null);
                 var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
+                HostRecentEvents.Record(databaseDump ? $"Manual backup completed ({backup.FileName}, DB dump included)." : $"Manual backup completed ({backup.FileName}, config only).", options.SettingsFilePath);
                 return Results.Ok(new { backup, summary, databaseDump });
             }
             catch (Exception ex)
@@ -1243,6 +1385,7 @@ internal static class ControlEndpoints
                     UpdateApplier.SaveRestored(Path.GetFullPath(Path.Combine(contentRoot, "..")), req.FileName, fromOtherFolder);
                 }
 
+                HostRecentEvents.Record(dbRestored ? $"Restored backup and database from {req.FileName}." : $"Restored configuration files from {req.FileName}.", options.SettingsFilePath);
                 return Results.Ok(new { ok = true, dbRestored, message = dbRestored ? "Backup and database restored. Start HNMO to play." : "Save files restored. Start HNMO to use the restored save." });
             }
             catch (Exception ex)
@@ -1501,6 +1644,32 @@ internal static class ControlEndpoints
 
         logger.LogError(ex, "Restore failed.");
         return Results.BadRequest(new { message = ex.Message, messageKey = "restoreFailed" });
+    }
+
+    private static string ReadConfiguredGameName(string setupMarkerPath)
+    {
+        if (!File.Exists(setupMarkerPath))
+        {
+            return "HNMO";
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(setupMarkerPath));
+            if (doc.RootElement.TryGetProperty("gameName", out var gn) && gn.ValueKind == JsonValueKind.String)
+            {
+                var text = gn.GetString()?.Trim();
+                if (!string.IsNullOrWhiteSpace(text))
+                {
+                    return text;
+                }
+            }
+        }
+        catch
+        {
+        }
+
+        return "HNMO";
     }
 
     private static async Task<bool> ProbeTcpAsync(string host, int port, CancellationToken cancellationToken)
