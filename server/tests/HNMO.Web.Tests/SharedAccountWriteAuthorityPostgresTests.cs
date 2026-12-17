@@ -34,7 +34,7 @@ using Npgsql;
 /// <list type="bullet">
 /// <item><description>Registration, website &amp; admin password resets, bans, and synthetic-ref coin top-ups target canonical <c>hnmo</c> across restarts and S6 re-enable.</description></item>
 /// <item><description>Concurrent duplicate and case-variant registrations create only one canonical account and reject all contenders with 409 Conflict.</description></item>
-/// <item><description>Shared DB unavailability fails closed, records <see cref="SharedAccountStoreHealth.IsUnreachable"/>, surfaces the Admin Panel host problem, and recovers cleanly.</description></item>
+/// <item><description>Shared DB unavailability fails closed, records <see cref="SharedAccountHealth.CurrentOutage"/>, surfaces the Admin Panel host problem, and recovers cleanly.</description></item>
 /// </list>
 /// </summary>
 [TestFixture]
@@ -166,7 +166,7 @@ internal sealed class SharedAccountWriteAuthorityPostgresTests
     public void SaveSharedState()
     {
         this._previousSharedStore = SharedAccountStore.Current;
-        SharedAccountStoreHealth.Reset();
+        SharedAccountHealth.RecordSuccess();
         SeasonSharedAccounts.Reset();
     }
 
@@ -175,7 +175,7 @@ internal sealed class SharedAccountWriteAuthorityPostgresTests
     public void RestoreSharedState()
     {
         SharedAccountStore.Current = this._previousSharedStore;
-        SharedAccountStoreHealth.Reset();
+        SharedAccountHealth.RecordSuccess();
         SeasonSharedAccounts.Reset();
     }
 
@@ -215,11 +215,11 @@ internal sealed class SharedAccountWriteAuthorityPostgresTests
 
         // Mirror into both hnmo_classic and hnmo_s9 as first login would.
         Assert.That(
-            await SeasonSharedAccounts.MirrorWithOutcomeAsync(sharedStore, () => classicProvider.CreateNewPlayerContext(classicDb.Config), "clauser").ConfigureAwait(false),
-            Is.EqualTo(SharedAccountMirrorOutcome.Verified));
+            await SeasonSharedAccounts.MirrorDetailedAsync(sharedStore, () => classicProvider.CreateNewPlayerContext(classicDb.Config), "clauser").ConfigureAwait(false),
+            Is.EqualTo(SharedAccountMirrorStatus.Mirrored));
         Assert.That(
-            await SeasonSharedAccounts.MirrorWithOutcomeAsync(sharedStore, () => s9Provider.CreateNewPlayerContext(s9Db.Config), "clauser").ConfigureAwait(false),
-            Is.EqualTo(SharedAccountMirrorOutcome.Verified));
+            await SeasonSharedAccounts.MirrorDetailedAsync(sharedStore, () => s9Provider.CreateNewPlayerContext(s9Db.Config), "clauser").ConfigureAwait(false),
+            Is.EqualTo(SharedAccountMirrorStatus.Mirrored));
 
         // 2. Password reset from Classic admin/website updates canonical hnmo.
         var classicWriteOps = new AccountWriteOperations(classicProvider, ConfigSource(classicDb.Config), login.Object, executor);
@@ -245,13 +245,13 @@ internal sealed class SharedAccountWriteAuthorityPostgresTests
             Assert.That(await s6Players.AuthenticateAsync("clauser", "reset-pw-2").ConfigureAwait(false), Is.EqualTo(AccountState.Normal));
         }
 
-        // Back to co-hosted secondary mode: MirrorWithOutcomeAsync keeps reset-pw-2 and rejects initial-pw-1 on S9 & Classic.
+        // Back to co-hosted secondary mode: MirrorDetailedAsync keeps reset-pw-2 and rejects initial-pw-1 on S9 & Classic.
         SharedAccountStore.Current = sharedStore;
         foreach (var (provider, cfg) in new[] { (s9Provider, s9Db.Config), (classicProvider, classicDb.Config) })
         {
             Assert.That(
-                await SeasonSharedAccounts.MirrorWithOutcomeAsync(sharedStore, () => provider.CreateNewPlayerContext(cfg), "clauser").ConfigureAwait(false),
-                Is.EqualTo(SharedAccountMirrorOutcome.Verified));
+                await SeasonSharedAccounts.MirrorDetailedAsync(sharedStore, () => provider.CreateNewPlayerContext(cfg), "clauser").ConfigureAwait(false),
+                Is.EqualTo(SharedAccountMirrorStatus.Mirrored));
             using var check = provider.CreateNewPlayerContext(cfg);
             Assert.That(await check.AuthenticateAsync("clauser", "initial-pw-1").ConfigureAwait(false), Is.Null);
             Assert.That(await check.AuthenticateAsync("clauser", "reset-pw-2").ConfigureAwait(false), Is.EqualTo(AccountState.Normal));
@@ -338,7 +338,7 @@ internal sealed class SharedAccountWriteAuthorityPostgresTests
     }
 
     /// <summary>
-    /// Verifies that shared PostgreSQL unavailability sets <see cref="SharedAccountStoreHealth.IsUnreachable"/>,
+    /// Verifies that shared PostgreSQL unavailability sets <see cref="SharedAccountHealth.CurrentOutage"/>,
     /// surfaces the outage in <see cref="HostOverviewService.Problems"/>, and clears cleanly upon recovery.
     /// </summary>
     /// <returns>The test task.</returns>
@@ -359,12 +359,12 @@ internal sealed class SharedAccountWriteAuthorityPostgresTests
         var brokenStore = new PostgresSharedAccountStore(deadConn, NullLoggerFactory.Instance);
         SharedAccountStore.Current = brokenStore;
 
-        var outcome = await SeasonSharedAccounts.MirrorWithOutcomeAsync(
+        var outcome = await SeasonSharedAccounts.MirrorDetailedAsync(
             brokenStore,
             () => classicProvider.CreateNewPlayerContext(classicDb.Config),
             "nobody").ConfigureAwait(false);
-        Assert.That(outcome, Is.EqualTo(SharedAccountMirrorOutcome.StoreUnavailable));
-        Assert.That(SharedAccountStoreHealth.IsUnreachable, Is.True);
+        Assert.That(outcome, Is.EqualTo(SharedAccountMirrorStatus.Unavailable));
+        Assert.That(SharedAccountHealth.CurrentOutage, Is.Not.Null);
 
         var overview = new HostOverview(
             DatabaseUp: true,
@@ -377,18 +377,19 @@ internal sealed class SharedAccountWriteAuthorityPostgresTests
             new FolderSeatStatus(false, true, 1, "ok", []),
             "1.0.8",
             null,
-            []);
+            [],
+            SharedAccountOutage: SharedAccountHealth.CurrentOutage);
         var problems = HostOverviewService.Problems(overview, []);
         Assert.That(problems.Any(p => p.TextEn.Contains("shared account database is unreachable", StringComparison.OrdinalIgnoreCase)), Is.True);
         Assert.That(problems.Any(p => p.TextVi.Contains("tài khoản dùng chung", StringComparison.OrdinalIgnoreCase)), Is.True);
 
-        // Recovery clears SharedAccountStoreHealth.IsUnreachable and the HostOverview problem.
-        await SeasonSharedAccounts.MirrorWithOutcomeAsync(
+        // Recovery clears SharedAccountHealth.CurrentOutage and the HostOverview problem.
+        await SeasonSharedAccounts.MirrorDetailedAsync(
             sharedStore,
             () => classicProvider.CreateNewPlayerContext(classicDb.Config),
             "nobody").ConfigureAwait(false);
-        Assert.That(SharedAccountStoreHealth.IsUnreachable, Is.False);
-        Assert.That(HostOverviewService.Problems(overview, []), Is.Empty);
+        Assert.That(SharedAccountHealth.CurrentOutage, Is.Null);
+        Assert.That(HostOverviewService.Problems(overview with { SharedAccountOutage = SharedAccountHealth.CurrentOutage }, []), Is.Empty);
     }
 
     private static IPersistenceContextProvider CreateRealmProvider(string realmConn)

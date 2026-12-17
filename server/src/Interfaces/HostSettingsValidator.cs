@@ -189,7 +189,7 @@ public static class HostSettingsValidator
         var issues = new List<RealmCombinationError>();
         if (!settings.SeasonSixEnabled
             && !settings.SeasonNineEnabled
-            && settings.IsExtensionFlagTrue(HostSettings.ClassicEnabledKey)
+            && settings.ClassicEnabled
             && !HnmoSeasonInstance.SupportsClassicStandalone)
         {
             issues.Add(new RealmCombinationError(

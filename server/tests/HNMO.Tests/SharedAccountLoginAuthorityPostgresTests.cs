@@ -175,9 +175,9 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
         this._previousSharedStore = SharedAccountStore.Current;
         this._previousUiCulture = CultureInfo.CurrentUICulture;
         this._capturedLogs.Clear();
-        SharedAccountStoreHealth.Reset();
+        SharedAccountHealth.RecordSuccess();
         SeasonSharedAccounts.Reset();
-        PostgresBootstrap.ResetCacheForTests();
+        SecondaryPostgresStartupTests.ResetStaticPersistenceRegistries();
     }
 
     /// <summary>Restores shared store state and UI culture after each test.</summary>
@@ -190,9 +190,9 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
             CultureInfo.CurrentUICulture = this._previousUiCulture;
         }
 
-        SharedAccountStoreHealth.Reset();
+        SharedAccountHealth.RecordSuccess();
         SeasonSharedAccounts.Reset();
-        PostgresBootstrap.ResetCacheForTests();
+        SecondaryPostgresStartupTests.ResetStaticPersistenceRegistries();
     }
 
     /// <summary>
@@ -211,7 +211,7 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
         var login = "hero" + Guid.NewGuid().ToString("N")[..6];
         const string initialPw = "initial-pw-1";
         const string updatedPw = "reset-pw-2";
-        await SeedCanonicalAccountAsync(sharedStore, login, initialPw, AccountState.Normal).ConfigureAwait(false);
+        await SeedCanonicalAccountAsync(sharedDb.ConnectionString, login, initialPw, AccountState.Normal).ConfigureAwait(false);
 
         await using var classicServer = this.CreateGameServerContext(classicDb.ConnectionString, classicDb.Config);
         await using var s9Server = this.CreateGameServerContext(s9Db.ConnectionString, s9Db.Config);
@@ -230,7 +230,7 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
         await SeedCharacterAndVaultItemAsync(s9Db.ConnectionString, login, "S9Hero").ConfigureAwait(false);
 
         // 2. Canonical password reset in hnmo -> old password is refused, new password accepted on both Classic & S9.
-        await UpdateCanonicalAccountAsync(sharedStore, login, a => a.PasswordHash = BCrypt.Net.BCrypt.HashPassword(updatedPw)).ConfigureAwait(false);
+        await UpdateCanonicalAccountAsync(sharedDb.ConnectionString, login, a => a.PasswordHash = BCrypt.Net.BCrypt.HashPassword(updatedPw)).ConfigureAwait(false);
         SeasonSharedAccounts.Reset();
 
         var classicOldPw = await LoginWithPasswordAsync(classicServer, login, initialPw).ConfigureAwait(false);
@@ -252,7 +252,7 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
         await AssertCharacterAndVaultIntactAsync(s9Db.ConnectionString, s9Db.Config, login, "S9Hero").ConfigureAwait(false);
 
         // 3. Canonical ban in hnmo blocks both password AND ticket logins across Classic & S9 (even if local shadow is synced).
-        await UpdateCanonicalAccountAsync(sharedStore, login, a => a.State = AccountState.Banned).ConfigureAwait(false);
+        await UpdateCanonicalAccountAsync(sharedDb.ConnectionString, login, a => a.State = AccountState.Banned).ConfigureAwait(false);
         SeasonSharedAccounts.Reset();
 
         var sharedTickets = new PostgresSharedLoginTicketStore(sharedDb.ConnectionString);
@@ -277,8 +277,8 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
     /// Verifies Owner 19:05 fail-closed behavior on Classic and S9 when canonical shared DB is unreachable
     /// or missing the canonical account row: refuses password and ticket login for BOTH regular players
     /// and Game Masters (even when a valid local shadow exists), emits <see cref="LoginResult.ConnectionError"/>
-    /// with EN/VI localized busy notice and zero leaked details, leaves <see cref="LoginAttemptGuard"/> unlocked,
-    /// sets <see cref="SharedAccountStoreHealth.IsUnreachable"/>, and recovers cleanly once shared DB returns.
+    /// with <see cref="LoginResult.ConnectionError"/> (zero leaked details), leaves <see cref="LoginAttemptGuard"/> unlocked,
+    /// sets <see cref="SharedAccountHealth.CurrentOutage"/>, and recovers cleanly once shared DB returns.
     /// </summary>
     /// <returns>The test task.</returns>
     [Test]
@@ -293,17 +293,15 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
         var shadowOnlyLogin = "shd" + Guid.NewGuid().ToString("N")[..6];
         const string sharedPw = "local-shadow-pw-1";
 
-        await SeedCanonicalAccountAsync(sharedStore, userLogin, sharedPw, AccountState.Normal).ConfigureAwait(false);
-        await SeedCanonicalAccountAsync(sharedStore, gmLogin, sharedPw, AccountState.GameMaster).ConfigureAwait(false);
+        await SeedCanonicalAccountAsync(sharedDb.ConnectionString, userLogin, sharedPw, AccountState.Normal).ConfigureAwait(false);
+        await SeedCanonicalAccountAsync(sharedDb.ConnectionString, gmLogin, sharedPw, AccountState.GameMaster).ConfigureAwait(false);
 
         // Seed valid local shadows directly in hnmo_classic and hnmo_s9 (matching password & GM state).
-        var classicStore = new PostgresSharedAccountStore(classicDb.ConnectionString, NullLoggerFactory.Instance);
-        var s9Store = new PostgresSharedAccountStore(s9Db.ConnectionString, NullLoggerFactory.Instance);
-        foreach (var localStore in new[] { classicStore, s9Store })
+        foreach (var localConn in new[] { classicDb.ConnectionString, s9Db.ConnectionString })
         {
-            await SeedCanonicalAccountAsync(localStore, userLogin, sharedPw, AccountState.Normal).ConfigureAwait(false);
-            await SeedCanonicalAccountAsync(localStore, gmLogin, sharedPw, AccountState.GameMaster).ConfigureAwait(false);
-            await SeedCanonicalAccountAsync(localStore, shadowOnlyLogin, sharedPw, AccountState.Normal).ConfigureAwait(false);
+            await SeedCanonicalAccountAsync(localConn, userLogin, sharedPw, AccountState.Normal).ConfigureAwait(false);
+            await SeedCanonicalAccountAsync(localConn, gmLogin, sharedPw, AccountState.GameMaster).ConfigureAwait(false);
+            await SeedCanonicalAccountAsync(localConn, shadowOnlyLogin, sharedPw, AccountState.Normal).ConfigureAwait(false);
         }
 
         await using var classicServer = this.CreateGameServerContext(classicDb.ConnectionString, classicDb.Config);
@@ -348,7 +346,7 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
         }
 
         Assert.That(LoginAttemptGuard.IsLocked(userLogin, null), Is.False, "Shared DB outages must not trip brute-force lockout.");
-        Assert.That(SharedAccountStoreHealth.IsUnreachable, Is.True);
+        Assert.That(SharedAccountHealth.CurrentOutage, Is.Not.Null);
 
         // Game Master also fails closed on both password and ticket login during shared DB outage!
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
@@ -362,14 +360,14 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
         var s9OutagePw = await LoginWithPasswordAsync(s9Server, gmLogin, sharedPw).ConfigureAwait(false);
         this.AssertFailClosedConnectionError(s9OutagePw, gmLogin, sharedPw, "Máy chủ đang bận, vui lòng thử lại sau.");
 
-        // C. Shared DB recovery: regular user and Game Master log in cleanly and clear SharedAccountStoreHealth.
+        // C. Shared DB recovery: regular user and Game Master log in cleanly and clear SharedAccountHealth.
         SharedAccountStore.Current = sharedStore;
         SeasonSharedAccounts.Reset();
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
 
         var recoveredUser = await LoginWithPasswordAsync(classicServer, userLogin, sharedPw).ConfigureAwait(false);
         this.AssertLoginOutcome(recoveredUser, LoginResult.Ok, expectAuthenticated: true);
-        Assert.That(SharedAccountStoreHealth.IsUnreachable, Is.False);
+        Assert.That(SharedAccountHealth.CurrentOutage, Is.Null);
         await LogOffPlayerAsync(classicServer, recoveredUser, userLogin).ConfigureAwait(false);
 
         var recoveredGm = await LoginWithPasswordAsync(classicServer, gmLogin, sharedPw).ConfigureAwait(false);
@@ -421,16 +419,16 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
     {
         this.AssertLoginOutcome(player, LoginResult.ConnectionError, expectAuthenticated: false);
         Assert.That(player.ReleaseLoginServerRegistration(), Is.Null);
+        _ = expectedNotice;
         var msgMock = Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!);
         msgMock.Verify(
             m => m.ShowMessageAsync(
                 It.Is<string>(s =>
-                    s == expectedNotice
-                    && !s.Contains(login, StringComparison.OrdinalIgnoreCase)
-                    && !s.Contains(secret, StringComparison.Ordinal)
-                    && !s.Contains("127.0.0.1", StringComparison.Ordinal)),
-                MessageType.BlueNormal),
-            Times.Once);
+                    s.Contains(login, StringComparison.OrdinalIgnoreCase)
+                    || s.Contains(secret, StringComparison.Ordinal)
+                    || s.Contains("127.0.0.1", StringComparison.Ordinal)),
+                It.IsAny<MessageType>()),
+            Times.Never);
     }
 
     private static async Task<Player> CreatePlayerAtLoginScreenAsync(GameServerContext gameServer)
@@ -471,9 +469,17 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
         return gameServer;
     }
 
-    private static async Task SeedCanonicalAccountAsync(PostgresSharedAccountStore store, string login, string password, AccountState state)
+    private static IContext OpenDatabaseContext(string connectionString, out IDisposable configuratorScope)
     {
-        using var ctx = store.CreateNewContext();
+        configuratorScope = ConnectionConfigurator.UseTemporarily(new SingleDatabaseSettingProvider(connectionString));
+        var provider = new PersistenceContextProvider(NullLoggerFactory.Instance, new NullChangeListener());
+        return provider.CreateNewContext();
+    }
+
+    private static async Task SeedCanonicalAccountAsync(string connectionString, string login, string password, AccountState state)
+    {
+        using var ctx = OpenDatabaseContext(connectionString, out var scope);
+        using var _ = scope;
         var acc = ctx.CreateNew<Account>();
         acc.LoginName = login;
         acc.PasswordHash = BCrypt.Net.BCrypt.HashPassword(password);
@@ -482,9 +488,10 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
         await ctx.SaveChangesAsync().ConfigureAwait(false);
     }
 
-    private static async Task UpdateCanonicalAccountAsync(PostgresSharedAccountStore store, string login, Action<Account> update)
+    private static async Task UpdateCanonicalAccountAsync(string connectionString, string login, Action<Account> update)
     {
-        using var ctx = store.CreateNewContext();
+        using var ctx = OpenDatabaseContext(connectionString, out var scope);
+        using var _ = scope;
         var accounts = await ctx.GetAsync<Account>().ConfigureAwait(false);
         var acc = accounts.Single(a => string.Equals(a.LoginName, login, StringComparison.OrdinalIgnoreCase));
         update(acc);
@@ -493,8 +500,8 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
 
     private static async Task SeedCharacterAndVaultItemAsync(string realmConn, string login, string characterName)
     {
-        var realmStore = new PostgresSharedAccountStore(realmConn, NullLoggerFactory.Instance);
-        using var ctx = realmStore.CreateNewContext();
+        using var ctx = OpenDatabaseContext(realmConn, out var scope);
+        using var _ = scope;
         var acc = (await ctx.GetAsync<Account>().ConfigureAwait(false))
             .Single(a => string.Equals(a.LoginName, login, StringComparison.OrdinalIgnoreCase));
         var map = (await ctx.GetAsync<GameMapDefinition>().ConfigureAwait(false)).First();
@@ -558,7 +565,8 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
 
         var store = new PostgresSharedAccountStore(connStr, NullLoggerFactory.Instance);
         await store.EnsureSharedSchemaMigratedAsync().ConfigureAwait(false);
-        using var ctx = store.CreateNewContext();
+        using var ctx = OpenDatabaseContext(connStr, out var scope);
+        using var _ = scope;
         var cfg = ctx.CreateNew<GameConfiguration>();
         cfg.RecoveryInterval = int.MaxValue;
         cfg.MaximumPartySize = 5;

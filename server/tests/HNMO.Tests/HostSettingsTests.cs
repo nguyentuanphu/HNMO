@@ -263,10 +263,9 @@ public class HostSettingsTests
     }
 
     /// <summary>
-    /// Refuses Classic-only configurations when Classic runtime support is absent on this branch
-    /// (<see cref="HnmoSeasonInstance.SupportsClassicStandalone"/> == <see langword="false"/>), preserves
-    /// <c>ClassicEnabled</c> extension JSON across save/load round-trips, and permits Classic-only once enabled
-    /// (capability seam for <c>classic-097d</c>) while always rejecting all-realms-off and Arena without S6+S9.
+    /// Permits Classic-only configurations when <see cref="HnmoSeasonInstance.SupportsClassicStandalone"/> is
+    /// <see langword="true"/>, preserves <see cref="HostSettings.ClassicEnabled"/> across save/load round-trips,
+    /// and rejects all-realms-off and Arena without S6+S9.
     /// </summary>
     [Test]
     public void ClassicOnlyConfig_RefusedWithoutClassicRuntime_AllowedWhenCapabilityEnabled_PreservesJsonRoundTrip()
@@ -285,17 +284,18 @@ public class HostSettingsTests
 
         var loaded = HostSettingsStore.TryLoad(path);
         Assert.That(loaded, Is.Not.Null);
+        Assert.That(HnmoSeasonInstance.SupportsClassicStandalone, Is.True);
         Assert.That(
             HostSettingsValidator.Validate(loaded!),
-            Has.Some.Contains("Classic"),
-            "N3: Classic-only must be refused while no Classic executable exists on season-arena-rule.");
+            Is.Empty,
+            "Classic-only must be permitted once Classic runtime support is enabled.");
 
-        // Saving and reloading must keep unrecognized/extension playable-realm flags such as ClassicEnabled intact.
+        // Saving and reloading must keep strongly-typed ClassicEnabled intact.
         var roundTripPath = Path.Combine(this._tempDir, "hnmo-classic-roundtrip.json");
         HostSettingsStore.Save(roundTripPath, loaded!);
         var roundTripped = HostSettingsStore.TryLoad(roundTripPath);
         Assert.That(roundTripped, Is.Not.Null);
-        Assert.That(roundTripped!.ExtensionData?["ClassicEnabled"].GetBoolean(), Is.True);
+        Assert.That(roundTripped!.ClassicEnabled, Is.True);
 
         // Arena still requires both Season 6.3 and Season 9 even when Classic is on.
         loaded!.ArenaEnabled = true;
@@ -338,7 +338,7 @@ public class HostSettingsTests
 
     /// <summary>
     /// Verifies Classic-only primary helpers (<c>classic</c>, admin port <c>+3</c>, connect port <c>+300</c>),
-    /// <see cref="HnmoSeasonInstance.HasClassicSupport"/>, and <see cref="HostSettingsValidator"/> Classic-only acceptance.
+    /// <see cref="HnmoSeasonInstance.SupportsClassicStandalone"/>, and <see cref="HostSettingsValidator"/> Classic-only acceptance.
     /// </summary>
     [Test]
     public void PrimarySeasonHelpersFollowSeasonSixNineAndClassicSwitches()

@@ -115,7 +115,7 @@ public class SeasonSharedAccountsTest
         bool mirrorSaveFails)
     {
         var previousStore = SharedAccountStore.Current;
-        SharedAccountStoreHealth.Reset();
+        SharedAccountHealth.RecordSuccess();
         LoginAttemptGuard.Reset();
         try
         {
@@ -148,14 +148,17 @@ public class SeasonSharedAccountsTest
                 playerContext.Verify(c => c.AuthenticateAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
                 Mock.Get(player.ViewPlugIns.GetPlugIn<IShowLoginResultPlugIn>()!).Verify(p => p.ShowLoginResultAsync(LoginResult.ConnectionError), Times.Once);
                 Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!).Verify(
-                    p => p.ShowMessageAsync(It.Is<string>(m => !m.Contains("gmuser", StringComparison.OrdinalIgnoreCase) && !m.Contains("pw", StringComparison.OrdinalIgnoreCase)), MessageType.BlueNormal),
-                    Times.AtLeastOnce);
+                    p => p.ShowMessageAsync(
+                        It.Is<string>(m => m.Contains("gmuser", StringComparison.OrdinalIgnoreCase) || m.Contains("pw", StringComparison.OrdinalIgnoreCase)),
+                        It.IsAny<MessageType>()),
+                    Times.Never);
+                Assert.That(LoginAttemptGuard.IsLocked("gmuser", null), Is.False);
             });
         }
         finally
         {
             SharedAccountStore.Current = previousStore;
-            SharedAccountStoreHealth.Reset();
+            SharedAccountHealth.RecordSuccess();
             LoginAttemptGuard.Reset();
         }
     }

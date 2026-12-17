@@ -230,7 +230,7 @@ public sealed class HostOverviewService
         {
             problems.Add(new HostProblem("The database doesn't answer.", "Cơ sở dữ liệu không trả lời.", "server-logs?tab=files"));
         }
-        else if (HNMO.Persistence.SharedAccountStoreHealth.IsUnreachable)
+        else if (overview.SharedAccountOutage is not null)
         {
             problems.Add(new HostProblem(
                 "The shared account database is unreachable; secondary-realm logins are paused until it recovers.",

@@ -133,7 +133,7 @@ public class HnmoSeasonInstanceTest
 
     /// <summary>
     /// Verifies <see cref="HnmoSeasonInstance.IsEnabled"/> reads <see cref="HostSettings.SeasonSixEnabled"/>,
-    /// exposes <c>HasClassicSupport = true</c>, and resolves Classic-only primary season cleanly.
+    /// exposes <see cref="HnmoSeasonInstance.SupportsClassicStandalone"/> == <see langword="true"/>, and resolves Classic-only primary season cleanly.
     /// </summary>
     [Test]
     public void SeasonSixIsEnabledReadsHostSettingsAndPrimarySeasonResolvesClassicOnly()
@@ -149,8 +149,7 @@ public class HnmoSeasonInstanceTest
         Assert.Multiple(() =>
         {
             Assert.That(HnmoSeasonInstance.IsEnabled(classicOnly, HnmoSeasonInstance.SeasonSix), Is.False);
-            var hasClassicField = typeof(HnmoSeasonInstance).GetField("HasClassicSupport");
-            Assert.That(hasClassicField?.GetValue(null), Is.EqualTo(true));
+            Assert.That(HnmoSeasonInstance.SupportsClassicStandalone, Is.True);
             var primaryMethod = typeof(HnmoSeasonInstance).GetMethod("GetPrimarySeason", [typeof(HostSettings)]);
             Assert.That(primaryMethod?.Invoke(null, [classicOnly]), Is.EqualTo(HnmoSeasonInstance.Classic));
         });
