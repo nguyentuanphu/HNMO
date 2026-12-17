@@ -1187,9 +1187,29 @@ export class MobileBridge {
         if (!isAllowedNativeNetworkUrl(raw, baseHref())) {
           throw createError('Blocked insecure public ws:// WebSocket in HNMO mobile shell; use wss:// or a private/LAN host.');
         }
-        return protocols !== undefined ? new OrigWebSocket(url, protocols) : new OrigWebSocket(url);
+        const instance = protocols !== undefined ? new OrigWebSocket(url, protocols) : new OrigWebSocket(url);
+        try {
+          if (typeof Object.setPrototypeOf === 'function' && instance && typeof instance === 'object') {
+            Object.setPrototypeOf(instance, GuardedWebSocket.prototype);
+          }
+        } catch {
+          // Ignore if host WebSocket instance rejects prototype updates.
+        }
+        return instance;
       } as unknown as typeof WebSocket;
-      GuardedWebSocket.prototype = OrigWebSocket.prototype;
+      GuardedWebSocket.prototype = Object.create(OrigWebSocket.prototype);
+      Object.defineProperty(GuardedWebSocket.prototype, 'constructor', {
+        value: GuardedWebSocket,
+        writable: true,
+        configurable: true,
+      });
+      if (typeof Object.setPrototypeOf === 'function') {
+        try {
+          Object.setPrototypeOf(GuardedWebSocket, OrigWebSocket);
+        } catch {
+          // Ignore if constructor prototype update is disallowed.
+        }
+      }
       for (const constantName of ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'] as const) {
         if (constantName in OrigWebSocket) {
           Object.defineProperty(GuardedWebSocket, constantName, { value: OrigWebSocket[constantName] });
@@ -1210,9 +1230,30 @@ export class MobileBridge {
         if (!isAllowedNativeNetworkUrl(String(url), baseHref())) {
           throw createError('Blocked insecure public http:// EventSource in HNMO mobile shell.');
         }
-        return eventSourceInitDict !== undefined ? new OrigEventSource(url, eventSourceInitDict) : new OrigEventSource(url);
+        const instance =
+          eventSourceInitDict !== undefined ? new OrigEventSource(url, eventSourceInitDict) : new OrigEventSource(url);
+        try {
+          if (typeof Object.setPrototypeOf === 'function' && instance && typeof instance === 'object') {
+            Object.setPrototypeOf(instance, GuardedEventSource.prototype);
+          }
+        } catch {
+          // Ignore if host EventSource instance rejects prototype updates.
+        }
+        return instance;
       } as unknown as typeof EventSource;
-      GuardedEventSource.prototype = OrigEventSource.prototype;
+      GuardedEventSource.prototype = Object.create(OrigEventSource.prototype);
+      Object.defineProperty(GuardedEventSource.prototype, 'constructor', {
+        value: GuardedEventSource,
+        writable: true,
+        configurable: true,
+      });
+      if (typeof Object.setPrototypeOf === 'function') {
+        try {
+          Object.setPrototypeOf(GuardedEventSource, OrigEventSource);
+        } catch {
+          // Ignore if constructor prototype update is disallowed.
+        }
+      }
       window.EventSource = GuardedEventSource;
       this.cleanups.push(() => {
         if (window.EventSource === GuardedEventSource) {

@@ -765,9 +765,23 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
               if (!isAllowedWs(url)) {
                 throw new DOMException('Blocked insecure public ws:// WebSocket in HNMO mobile shell.', 'SecurityError');
               }
-              return arguments.length > 1 ? new OrigWS(url, protocols) : new OrigWS(url);
+              var instance = arguments.length > 1 ? new OrigWS(url, protocols) : new OrigWS(url);
+              try {
+                if (Object.setPrototypeOf && instance && typeof instance === 'object') {
+                  Object.setPrototypeOf(instance, GuardedWS.prototype);
+                }
+              } catch(e){}
+              return instance;
             };
-            GuardedWS.prototype = OrigWS.prototype;
+            GuardedWS.prototype = Object.create(OrigWS.prototype);
+            Object.defineProperty(GuardedWS.prototype, 'constructor', {
+              value: GuardedWS,
+              writable: true,
+              configurable: true
+            });
+            if (Object.setPrototypeOf) {
+              try { Object.setPrototypeOf(GuardedWS, OrigWS); } catch(e){}
+            }
             ['CONNECTING','OPEN','CLOSING','CLOSED'].forEach(function(k){
               if (k in OrigWS) Object.defineProperty(GuardedWS, k, { value: OrigWS[k] });
             });

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -179,7 +180,26 @@ test('native config, AndroidManifest, Info.plist, and native bridges enforce HTT
   assert.match(kt, /ServiceWorkerClientCompat/);
   assert.match(kt, /interceptDisallowedCleartextRequest/);
   assert.match(kt, /LanOriginPolicy\.isPrivateOrLanHost/);
+  assert.match(kt, /WebViewFeature\.DOCUMENT_START_JAVASCRIPT/);
+  assert.match(kt, /WebViewCompat\.addDocumentStartJavaScript/);
+  assert.match(kt, /GuardedWS\.prototype\s*=\s*Object\.create\(OrigWS\.prototype\)/);
+  assert.match(kt, /constructor[\s\S]{0,80}GuardedWS/);
+  assert.doesNotMatch(kt, /GuardedWS\.prototype\s*=\s*OrigWS\.prototype/);
   assert.match(kt, /WebSocket/);
+
+  const policyGradlePath = path.join(mobileRoot, 'android/policy-test/build.gradle.kts');
+  const policySettingsPath = path.join(mobileRoot, 'android/policy-test/settings.gradle.kts');
+  assert.equal(fs.existsSync(policyGradlePath), true, 'minimal Gradle JVM test build.gradle.kts must exist');
+  assert.equal(fs.existsSync(policySettingsPath), true, 'minimal Gradle JVM test settings.gradle.kts must exist');
+  const policyGradle = fs.readFileSync(policyGradlePath, 'utf8');
+  assert.match(policyGradle, /kotlin\("jvm"\)/);
+  assert.match(policyGradle, /junit:junit:/);
+  assert.match(policyGradle, /LanOriginPolicy\.kt/);
+  assert.match(policyGradle, /LanOriginPolicyTest\.kt/);
+
+  const webWorkflowPath = path.join(repoRoot, '.github/workflows/web-client.yml');
+  const webWorkflow = fs.readFileSync(webWorkflowPath, 'utf8');
+  assert.match(webWorkflow, /mobile\/android\/policy-test/);
 
   const lanPolicyPath = path.join(mobileRoot, 'android/app/src/main/java/au/hnmo/mobile/LanOriginPolicy.kt');
   assert.equal(fs.existsSync(lanPolicyPath), true, 'LanOriginPolicy.kt pure-Kotlin host policy must exist');
@@ -218,6 +238,8 @@ test('native config, AndroidManifest, Info.plist, and native bridges enforce HTT
   assert.match(swift, /originalUiDelegate\s*=\s*webView\?\.uiDelegate/);
   assert.match(swift, /requestDeviceOrientationAndMotionPermissionFor[\s\S]{0,400}isAuthorizedOrigin\([\s\S]{0,160}decisionHandler\(\.deny\)/);
   assert.match(swift, /requestMediaCapturePermissionFor[\s\S]{0,300}frame\.isMainFrame[\s\S]{0,200}isAuthorizedOrigin\([\s\S]{0,160}decisionHandler\(\.deny\)/);
+  assert.match(swift, /GuardedWS\.prototype\s*=\s*Object\.create\(OrigWS\.prototype\)/);
+  assert.doesNotMatch(swift, /GuardedWS\.prototype\s*=\s*OrigWS\.prototype/);
   assert.match(swift, /WebSocket/);
   for (const uiMethod of [
     'runJavaScriptAlertPanelWithMessage',
@@ -791,5 +813,97 @@ test('private/LAN http:// allowlist accepts RFC1918/Tailscale/mDNS/loopback, rej
     globalThis.Event = prevEvent;
     globalThis.CustomEvent = prevCustomEvent;
     globalThis.getComputedStyle = prevGetComputedStyle;
+  }
+});
+
+test('Android and iOS injected JS WebSocket guards block WebSocket.prototype.constructor and instance.constructor bypasses at runtime', () => {
+  const kt = fs.readFileSync(path.join(mobileRoot, 'android/app/src/main/java/au/hnmo/mobile/MainActivity.kt'), 'utf8');
+  const ktMatch = kt.match(/private fun cleartextNetworkGuardScript\(\): String \{\s*return """([\s\S]*?)"""\.trimIndent\(\)/);
+  assert.ok(ktMatch, 'Could not extract cleartextNetworkGuardScript() from MainActivity.kt');
+  const androidGuardJs = ktMatch[1];
+
+  const swift = fs.readFileSync(path.join(mobileRoot, 'ios/App/App/HnmoBridgeViewController.swift'), 'utf8');
+  const swiftMatch = swift.match(/if \(!window\.__hnmoCleartextGuardInstalled && typeof window\.WebSocket === 'function'\) \{[\s\S]*?window\.WebSocket = GuardedWS;\s*\}/);
+  assert.ok(swiftMatch, 'Could not extract WebSocket guard snippet from HnmoBridgeViewController.swift');
+  const iosGuardJs = `(function(){\n${swiftMatch[0].replace(/\\\\/g, '\\')}\n})();`;
+
+  for (const [label, script, hasEventSource] of [
+    ['Android MainActivity cleartextNetworkGuardScript', androidGuardJs, true],
+    ['iOS HnmoBridgeViewController WebSocket guard', iosGuardJs, false],
+  ]) {
+    const wsOpened = [];
+    const esOpened = [];
+    class OrigWS {
+      static CONNECTING = 0;
+      static OPEN = 1;
+      static CLOSING = 2;
+      static CLOSED = 3;
+      constructor(url) {
+        wsOpened.push(String(url));
+      }
+    }
+    class OrigES {
+      constructor(url) {
+        esOpened.push(String(url));
+      }
+    }
+    class FakeDOMException extends Error {
+      constructor(msg, name) {
+        super(msg);
+        this.name = name;
+      }
+    }
+    const sandboxWin = {
+      location: { href: 'http://192.168.1.50:8080/index.html', origin: 'http://192.168.1.50:8080' },
+      WebSocket: OrigWS,
+      EventSource: OrigES,
+      XMLHttpRequest: function FakeXHR() {},
+      fetch: async () => ({ status: 200 }),
+    };
+    sandboxWin.XMLHttpRequest.prototype.open = function () {};
+    sandboxWin.window = sandboxWin;
+
+    const ctx = vm.createContext({
+      window: sandboxWin,
+      DOMException: FakeDOMException,
+      URL,
+      Object,
+      Error,
+      Promise,
+    });
+    vm.runInContext(script, ctx);
+
+    assert.throws(() => new sandboxWin.WebSocket('ws://public.example/relay'), /SecurityError|Blocked insecure/i, `${label}: direct public ws://`);
+    assert.throws(() => new sandboxWin.WebSocket('ws://012.0.0.1:8080/relay'), /SecurityError|Blocked insecure/i, `${label}: octal ws://`);
+    assert.throws(() => new sandboxWin.WebSocket('ws://172.32.0.1:8080/relay'), /SecurityError|Blocked insecure/i, `${label}: non-RFC1918 ws://`);
+    assert.notEqual(sandboxWin.WebSocket.prototype, OrigWS.prototype, `${label}: prototype must not alias OrigWS.prototype`);
+    assert.throws(
+      () => new sandboxWin.WebSocket.prototype.constructor('ws://public.example/relay'),
+      /SecurityError|Blocked insecure/i,
+      `${label}: WebSocket.prototype.constructor bypass must throw`,
+    );
+
+    const wssInstance = new sandboxWin.WebSocket('wss://play.hnmo.au/relay');
+    assert.equal(wssInstance instanceof OrigWS, true, `${label}: wss instance still instanceof OrigWS`);
+    assert.equal(wssInstance instanceof sandboxWin.WebSocket, true, `${label}: wss instance instanceof GuardedWS`);
+    assert.throws(
+      () => new wssInstance.constructor('ws://public.example/relay'),
+      /SecurityError|Blocked insecure/i,
+      `${label}: wsInstance.constructor bypass must throw`,
+    );
+
+    const lanInstance = new sandboxWin.WebSocket('ws://192.168.1.50:8080/relay');
+    assert.equal(lanInstance instanceof OrigWS, true);
+    assert.deepEqual(wsOpened, ['wss://play.hnmo.au/relay', 'ws://192.168.1.50:8080/relay']);
+
+    if (hasEventSource) {
+      assert.notEqual(sandboxWin.EventSource.prototype, OrigES.prototype, `${label}: EventSource prototype must not alias`);
+      assert.throws(
+        () => new sandboxWin.EventSource.prototype.constructor('http://public.example/events'),
+        /SecurityError|Blocked insecure/i,
+        `${label}: EventSource.prototype.constructor bypass must throw`,
+      );
+      assert.deepEqual(esOpened, []);
+    }
   }
 });
