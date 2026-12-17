@@ -1,0 +1,108 @@
+// <copyright file="SavedServerEntry.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.ClientLauncher.Core;
+
+using System;
+using System.Collections.Generic;
+using System.Text.Json.Serialization;
+
+/// <summary>
+/// A player-saved server card displayed in the launcher's right-hand server list.
+/// </summary>
+public sealed class SavedServerEntry
+{
+    /// <summary>Gets or sets the unique server identifier (if provided by host).</summary>
+    [JsonPropertyName("serverId")]
+    public string ServerId { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the display name shown on the server card.</summary>
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the ConnectServer hostname or IP address.</summary>
+    [JsonPropertyName("host")]
+    public string Host { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the base ConnectServer TCP port (defaults to 44406).</summary>
+    [JsonPropertyName("port")]
+    public int Port { get; set; } = 44406;
+
+    /// <summary>Gets or sets the server website origin URL.</summary>
+    [JsonPropertyName("websiteUrl")]
+    public string? WebsiteUrl { get; set; }
+
+    /// <summary>Gets or sets the optional server logo URL.</summary>
+    [JsonPropertyName("logoUrl")]
+    public string? LogoUrl { get; set; }
+
+    /// <summary>Gets or sets the optional logo content hash for cache invalidation.</summary>
+    [JsonPropertyName("logoHash")]
+    public string? LogoHash { get; set; }
+
+    /// <summary>Gets or sets the optional tagline/slogan displayed under the selected server.</summary>
+    [JsonPropertyName("tagline")]
+    public string? Tagline { get; set; }
+
+    /// <summary>Gets or sets the server version reported by <c>/api/website/launcher-info</c>.</summary>
+    [JsonPropertyName("serverVersion")]
+    public string? ServerVersion { get; set; }
+
+    /// <summary>Gets or sets the minimum desktop client version required by this server.</summary>
+    [JsonPropertyName("minClientVersion")]
+    public string? MinClientVersion { get; set; }
+
+    /// <summary>Gets or sets the live reachability status (<c>online</c>, <c>offline</c>, <c>checking</c>, <c>unknown</c>).</summary>
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = "unknown";
+
+    /// <summary>Gets or sets the player's last selected season key (<c>s6</c>, <c>s9</c>, or <c>classic</c>).</summary>
+    [JsonPropertyName("selectedSeason")]
+    public string SelectedSeason { get; set; } = "s6";
+
+    /// <summary>Gets or sets the optional signed-in website ticket account name.</summary>
+    [JsonPropertyName("lastUsername")]
+    public string? LastUsername { get; set; }
+
+    /// <summary>Gets or sets the optional pending single-use desktop ticket (not persisted across restarts).</summary>
+    [JsonIgnore]
+    public string? PendingTicket { get; set; }
+
+    /// <summary>Gets or sets the optional per-server client update manifest URL override.</summary>
+    [JsonPropertyName("clientManifestUrl")]
+    public string? ClientManifestUrl { get; set; }
+
+    /// <summary>Gets or sets the optional per-server pak manifest URL override.</summary>
+    [JsonPropertyName("pakManifestUrl")]
+    public string? PakManifestUrl { get; set; }
+
+    /// <summary>Gets or sets the list of seasons published by this server.</summary>
+    [JsonPropertyName("seasons")]
+    public List<ServerSeasonOption> Seasons { get; set; } = new();
+
+    /// <summary>Gets or sets cached server news announcements.</summary>
+    [JsonPropertyName("notices")]
+    public List<ServerNoticeItem> Notices { get; set; } = new();
+
+    /// <summary>Gets or sets support and community links.</summary>
+    [JsonPropertyName("supportLinks")]
+    public ServerSupportLinks? SupportLinks { get; set; }
+
+    /// <summary>Gets or sets the most recent TCP ping in milliseconds.</summary>
+    [JsonPropertyName("lastPingMs")]
+    public int? LastPingMs { get; set; }
+
+    /// <summary>Gets or sets the timestamp when reachability/info was last checked.</summary>
+    [JsonPropertyName("lastCheckedUtc")]
+    public DateTimeOffset? LastCheckedUtc { get; set; }
+
+    /// <summary>
+    /// Computes the canonical unique key identifying this server card.
+    /// </summary>
+    /// <returns>Server key string.</returns>
+    public string GetStableKey() =>
+        !string.IsNullOrWhiteSpace(this.ServerId)
+            ? this.ServerId.Trim()
+            : $"{this.Host.Trim().ToLowerInvariant()}:{this.Port}";
+}
