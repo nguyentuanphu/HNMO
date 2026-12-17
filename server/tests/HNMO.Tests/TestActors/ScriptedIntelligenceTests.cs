@@ -251,4 +251,72 @@ public class ScriptedIntelligenceTests
         Assert.That(firstResult.Code, Is.EqualTo(ActorErrorCodes.Interrupted));
         Assert.That(secondResult.Ok, Is.True, secondResult.Error);
     }
+
+    /// <summary>
+    /// Talking to an unknown NPC fails cleanly with <c>not_in_view</c>.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TalkToUnknownNpcIsRefusedAsync()
+    {
+        var gameContext = ActorTestHelper.CreateGameContext();
+        await using var actor = await ActorTestHelper.CreateActorAsync(gameContext, "test1", "Actor1").ConfigureAwait(false);
+
+        var result = await actor.Intelligence!.ExecuteAsync(new TalkCommand("MissingNpc")).ConfigureAwait(false);
+
+        Assert.That(result.Ok, Is.False);
+        Assert.That(result.Code, Is.EqualTo(ActorErrorCodes.NotInView));
+    }
+
+    /// <summary>
+    /// Talking to a visible NPC invokes <c>TalkNpcAction</c>, opens its window, and allows subsequent
+    /// movement without stalling in <c>NpcDialogOpened</c>.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TalkToNpcOpensWindowAndAllowsSubsequentWalkAsync()
+    {
+        var gameContext = ActorTestHelper.CreateGameContext();
+        await using var actor = await ActorTestHelper.CreateActorAsync(gameContext, "test1", "Actor1").ConfigureAwait(false);
+        await actor.MoveAsync(new Point(100, 100)).ConfigureAwait(false);
+        var map = actor.CurrentMap!;
+        var npcDef = new HNMO.Persistence.BasicModel.MonsterDefinition
+        {
+            Number = 252,
+            ObjectKind = HNMO.DataModel.Configuration.NpcObjectKind.PassiveNpc,
+            NpcWindow = HNMO.DataModel.Configuration.NpcWindow.ChaosMachine,
+            Designation = "Chaos Goblin",
+        };
+        var spawn = new HNMO.Persistence.BasicModel.MonsterSpawnArea
+        {
+            MonsterDefinition = npcDef,
+            GameMap = map.Definition,
+            X1 = 102,
+            X2 = 102,
+            Y1 = 100,
+            Y2 = 100,
+            Quantity = 1,
+        };
+        var npc = new HNMO.GameLogic.NPC.NonPlayerCharacter(spawn, npcDef, map)
+        {
+            Position = new Point(102, 100),
+        };
+        await map.AddAsync(npc).ConfigureAwait(false);
+        var seqBefore = actor.EventLog.LastSequence;
+
+        var talkResult = await actor.Intelligence!.ExecuteAsync(new TalkCommand("Chaos Goblin")).ConfigureAwait(false);
+
+        Assert.That(talkResult.Ok, Is.True, talkResult.Error);
+        Assert.That(talkResult.Fields.First(f => f.Name == "window").Value, Is.EqualTo("ChaosMachine"));
+        Assert.That(actor.OpenedNpc, Is.SameAs(npc));
+        Assert.That(actor.PlayerState.CurrentState, Is.EqualTo(HNMO.GameLogic.PlayerState.NpcDialogOpened));
+        Assert.That(actor.EventLog.Since(seqBefore).Any(e => e.Type == "npc_window"), Is.True);
+
+        var walkResult = await actor.Intelligence.ExecuteAsync(new WalkCommand(101, 101)).ConfigureAwait(false);
+
+        Assert.That(walkResult.Ok, Is.True, walkResult.Error);
+        Assert.That(actor.OpenedNpc, Is.Null);
+        Assert.That(actor.PlayerState.CurrentState, Is.EqualTo(HNMO.GameLogic.PlayerState.EnteredWorld));
+        Assert.That(actor.EventLog.Since(seqBefore).Any(e => e.Type == "npc_closed"), Is.True);
+    }
 }

@@ -15,7 +15,8 @@ public sealed class PostgresSharedLoginTicketStore(string connectionString) : IS
         CREATE UNLOGGED TABLE IF NOT EXISTS public.hnmo_login_ticket (hash text PRIMARY KEY, login_name text NOT NULL, expires_at timestamptz NOT NULL);
         """;
 
-    private int _tableReady;
+    private readonly SemaphoreSlim _tableInitLock = new(1, 1);
+    private volatile bool _tableReady;
 
     /// <inheritdoc />
     public async ValueTask AddAsync(string hash, string loginName, DateTimeOffset expiresAtUtc, CancellationToken cancellationToken = default)
@@ -52,11 +53,23 @@ public sealed class PostgresSharedLoginTicketStore(string connectionString) : IS
     {
         var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-        if (Interlocked.CompareExchange(ref this._tableReady, 1, 0) == 0)
+        if (!this._tableReady)
         {
-            await using var create = connection.CreateCommand();
-            create.CommandText = CreateTable;
-            await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            await this._tableInitLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (!this._tableReady)
+                {
+                    await using var create = connection.CreateCommand();
+                    create.CommandText = CreateTable;
+                    await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                    this._tableReady = true;
+                }
+            }
+            finally
+            {
+                this._tableInitLock.Release();
+            }
         }
 
         return connection;

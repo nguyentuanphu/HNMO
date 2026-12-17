@@ -6,7 +6,7 @@ namespace HNMO.PlugIns;
 
 using System.ComponentModel;
 using System.Reflection;
-using System.Runtime.ExceptionServices;
+using Microsoft.Extensions.Logging;
 using Nito.AsyncEx;
 
 /// <summary>
@@ -142,6 +142,36 @@ public class PlugInContainerBase<TPlugIn> : IPlugInContainer<TPlugIn>, IDisposab
     }
 
     /// <summary>
+    /// Creates a point-in-time snapshot of <see cref="ActivePlugIns"/> under the reader lock.
+    /// </summary>
+    /// <returns>A snapshot array of currently active plugins.</returns>
+    protected TPlugIn[] SnapshotActivePlugIns()
+    {
+        using var l = this.Lock.ReaderLock();
+        return this.ActivePlugIns.Count == 0 ? Array.Empty<TPlugIn>() : this.ActivePlugIns.ToArray();
+    }
+
+    /// <summary>
+    /// Asynchronously creates a point-in-time snapshot of <see cref="ActivePlugIns"/> under the reader lock.
+    /// </summary>
+    /// <returns>A snapshot array of currently active plugins.</returns>
+    protected async ValueTask<TPlugIn[]> SnapshotActivePlugInsAsync()
+    {
+        using var l = await this.Lock.ReaderLockAsync().ConfigureAwait(false);
+        return this.ActivePlugIns.Count == 0 ? Array.Empty<TPlugIn>() : this.ActivePlugIns.ToArray();
+    }
+
+    /// <summary>
+    /// Logs an unhandled exception thrown by an invoked plugin so sibling plugins continue running.
+    /// </summary>
+    /// <param name="plugIn">The plugin that threw.</param>
+    /// <param name="exception">The exception thrown.</param>
+    protected void LogPlugInError(TPlugIn plugIn, Exception exception)
+    {
+        this.Manager.Logger.LogError(exception, "Error while invoking plugin {PlugInType} on {ContainerType}.", plugIn.GetType().FullName, this.GetType().Name);
+    }
+
+    /// <summary>
     /// Releases the subscriptions to the <see cref="Manager"/>.
     /// </summary>
     /// <param name="disposing"><c>true</c> to release both managed and unmanaged resources; <c>false</c> to release only unmanaged resources.</param>
@@ -180,9 +210,8 @@ public class PlugInContainerBase<TPlugIn> : IPlugInContainer<TPlugIn>, IDisposab
     /// <param name="cancelEventArgsIndex">The index of a <see cref="CancelEventArgs"/> argument, or <c>-1</c>.</param>
     protected void DispatchPlugInMethod(MethodInfo interfaceMethod, object?[] args, int cancelEventArgsIndex)
     {
-        using var l = this.Lock.ReaderLock();
         var cancelArgs = cancelEventArgsIndex >= 0 ? args[cancelEventArgsIndex] as CancelEventArgs : null;
-        foreach (var plugIn in this.ActivePlugIns)
+        foreach (var plugIn in this.SnapshotActivePlugIns())
         {
             if (cancelArgs is { Cancel: true })
             {
@@ -195,7 +224,11 @@ public class PlugInContainerBase<TPlugIn> : IPlugInContainer<TPlugIn>, IDisposab
             }
             catch (TargetInvocationException ex) when (ex.InnerException is not null)
             {
-                ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
+                this.LogPlugInError(plugIn, ex.InnerException);
+            }
+            catch (Exception ex)
+            {
+                this.LogPlugInError(plugIn, ex);
             }
         }
     }
@@ -207,34 +240,8 @@ public class PlugInContainerBase<TPlugIn> : IPlugInContainer<TPlugIn>, IDisposab
     /// <param name="args">The invocation arguments.</param>
     /// <param name="cancelEventArgsIndex">The index of a <see cref="CancelEventArgs"/> argument, or <c>-1</c>.</param>
     /// <returns>A task representing the asynchronous dispatch operation.</returns>
-    protected async Task DispatchPlugInTaskAsync(MethodInfo interfaceMethod, object?[] args, int cancelEventArgsIndex)
-    {
-        using var l = await this.Lock.ReaderLockAsync().ConfigureAwait(false);
-        var cancelArgs = cancelEventArgsIndex >= 0 ? args[cancelEventArgsIndex] as CancelEventArgs : null;
-        foreach (var plugIn in this.ActivePlugIns)
-        {
-            if (cancelArgs is { Cancel: true })
-            {
-                break;
-            }
-
-            object? result;
-            try
-            {
-                result = interfaceMethod.Invoke(plugIn, args);
-            }
-            catch (TargetInvocationException ex) when (ex.InnerException is not null)
-            {
-                ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
-                throw;
-            }
-
-            if (result is Task task)
-            {
-                await task.ConfigureAwait(false);
-            }
-        }
-    }
+    protected Task DispatchPlugInTaskAsync(MethodInfo interfaceMethod, object?[] args, int cancelEventArgsIndex)
+        => this.DispatchPlugInCoreAsync(interfaceMethod, args, cancelEventArgsIndex).AsTask();
 
     /// <summary>
     /// Dispatches an asynchronous <see cref="ValueTask"/> plugin interface method across all active plugins in this container.
@@ -243,31 +250,38 @@ public class PlugInContainerBase<TPlugIn> : IPlugInContainer<TPlugIn>, IDisposab
     /// <param name="args">The invocation arguments.</param>
     /// <param name="cancelEventArgsIndex">The index of a <see cref="CancelEventArgs"/> argument, or <c>-1</c>.</param>
     /// <returns>A value task representing the asynchronous dispatch operation.</returns>
-    protected async ValueTask DispatchPlugInValueTaskAsync(MethodInfo interfaceMethod, object?[] args, int cancelEventArgsIndex)
+    protected ValueTask DispatchPlugInValueTaskAsync(MethodInfo interfaceMethod, object?[] args, int cancelEventArgsIndex)
+        => this.DispatchPlugInCoreAsync(interfaceMethod, args, cancelEventArgsIndex);
+
+    private async ValueTask DispatchPlugInCoreAsync(MethodInfo interfaceMethod, object?[] args, int cancelEventArgsIndex)
     {
-        using var l = await this.Lock.ReaderLockAsync().ConfigureAwait(false);
         var cancelArgs = cancelEventArgsIndex >= 0 ? args[cancelEventArgsIndex] as CancelEventArgs : null;
-        foreach (var plugIn in this.ActivePlugIns)
+        foreach (var plugIn in await this.SnapshotActivePlugInsAsync().ConfigureAwait(false))
         {
             if (cancelArgs is { Cancel: true })
             {
                 break;
             }
 
-            object? result;
             try
             {
-                result = interfaceMethod.Invoke(plugIn, args);
+                var result = interfaceMethod.Invoke(plugIn, args);
+                if (result is Task task)
+                {
+                    await task.ConfigureAwait(false);
+                }
+                else if (result is ValueTask valueTask)
+                {
+                    await valueTask.ConfigureAwait(false);
+                }
             }
             catch (TargetInvocationException ex) when (ex.InnerException is not null)
             {
-                ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
-                throw;
+                this.LogPlugInError(plugIn, ex.InnerException);
             }
-
-            if (result is ValueTask valueTask)
+            catch (Exception ex)
             {
-                await valueTask.ConfigureAwait(false);
+                this.LogPlugInError(plugIn, ex);
             }
         }
     }
@@ -287,14 +301,15 @@ public class PlugInContainerBase<TPlugIn> : IPlugInContainer<TPlugIn>, IDisposab
             return;
         }
 
-        var plugIn = this.FindActivePlugin(e.PlugInType);
-        if (plugIn is null)
-        {
-            return;
-        }
-
+        TPlugIn? plugIn;
         using (this.Lock.WriterLock())
         {
+            plugIn = this.ActivePlugIns.FirstOrDefault(p => p.GetType() == e.PlugInType);
+            if (plugIn is null)
+            {
+                return;
+            }
+
             this.DeactivatePlugIn(plugIn);
         }
 
@@ -310,20 +325,19 @@ public class PlugInContainerBase<TPlugIn> : IPlugInContainer<TPlugIn>, IDisposab
 
         this.BeforeActivatePlugInType(e.PlugInType);
 
-        var plugIn = this.FindActivePlugin(e.PlugInType);
-        if (plugIn != null)
-        {
-            return;
-        }
-
-        plugIn = this.FindKnownPlugin(e.PlugInType);
-        if (plugIn is null)
-        {
-            return;
-        }
-
         using (this.Lock.WriterLock())
         {
+            if (this.ActivePlugIns.Any(p => p.GetType() == e.PlugInType))
+            {
+                return;
+            }
+
+            var plugIn = this._knownPlugIns.FirstOrDefault(p => p.GetType() == e.PlugInType);
+            if (plugIn is null)
+            {
+                return;
+            }
+
             this.ActivatePlugIn(plugIn);
         }
     }

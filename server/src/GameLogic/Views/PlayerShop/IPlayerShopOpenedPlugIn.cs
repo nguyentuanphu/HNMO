@@ -14,4 +14,9 @@ public interface IPlayerShopOpenedPlugIn : IViewPlugIn
     /// </summary>
     /// <param name="player">The player who opened the shop.</param>
     ValueTask PlayerShopOpenedAsync(Player player);
+
+    /// <summary>
+    /// Notifies the player that opening his personal shop failed.
+    /// </summary>
+    ValueTask PlayerShopOpenFailedAsync();
 }

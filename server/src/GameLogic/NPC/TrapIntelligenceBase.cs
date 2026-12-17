@@ -113,7 +113,7 @@ public abstract class TrapIntelligenceBase : INpcIntelligence, IDisposable
         }
         catch (Exception ex)
         {
-            Debug.Fail(ex.Message, ex.StackTrace);
+            Trace.TraceError($"Trap intelligence tick failed: {ex}");
         }
     }
 }

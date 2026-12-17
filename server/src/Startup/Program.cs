@@ -55,7 +55,7 @@ using Serilog.Extensions.Logging;
 /// <summary>
 /// The startup class for an all-in-one game server.
 /// </summary>
-internal sealed class Program : IDisposable
+internal sealed class Program : IDisposable, IAsyncDisposable
 {
     private static bool _confirmExit;
     private static SystemConfiguration? _systemConfiguration;
@@ -72,6 +72,7 @@ internal sealed class Program : IDisposable
     private IHost? _serverHost;
     private CancellationTokenSource? _exitCts;
     private WebApplication? _startingAdminHost;
+    private ChatLogBatchSink? _chatLogBatchSink;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Program"/> class.
@@ -133,19 +134,7 @@ internal sealed class Program : IDisposable
 
         void OnCancelKeyPress(object? sender, ConsoleCancelEventArgs e)
         {
-            if (_confirmExit)
-            {
-#pragma warning disable VSTHRD103 // Call async methods when in an async method
-                exitCts.Cancel();
-#pragma warning restore VSTHRD103 // Call async methods when in an async method
-                Console.CancelKeyPress -= OnCancelKeyPress;
-                Console.WriteLine("\nBye! Press enter to finish");
-            }
-            else
-            {
-                _confirmExit = true;
-                Console.Write("\nConfirm shutdown? (y/N) ");
-            }
+            HandleCancelKeyPress(ref _confirmExit, e, exitCts, Console.Out, () => Console.CancelKeyPress -= OnCancelKeyPress);
         }
 
         Console.CancelKeyPress += OnCancelKeyPress;
@@ -161,7 +150,7 @@ internal sealed class Program : IDisposable
             }
         };
 
-        using var program = new Program();
+        await using var program = new Program();
         try
         {
             await program.InitializeAsync(args, exitCts).ConfigureAwait(false);
@@ -225,12 +214,62 @@ internal sealed class Program : IDisposable
         }
     }
 
+    /// <summary>
+    /// Handles Ctrl+C confirmation and graceful cancellation without immediately terminating the process mid-save.
+    /// </summary>
+    internal static void HandleCancelKeyPress(
+        ref bool confirmExit,
+        ConsoleCancelEventArgs e,
+        CancellationTokenSource exitCts,
+        TextWriter output,
+        Action? unsubscribe = null)
+    {
+        e.Cancel = true;
+        if (confirmExit)
+        {
+#pragma warning disable VSTHRD103 // Synchronous Console.CancelKeyPress handler
+            exitCts.Cancel();
+#pragma warning restore VSTHRD103
+            unsubscribe?.Invoke();
+            output.WriteLine("\nBye! Press enter to finish");
+        }
+        else
+        {
+            confirmExit = true;
+            output.Write("\nConfirm shutdown? (y/N) ");
+        }
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask DisposeAsync()
+    {
+        await this.StopStartingAdminHostAsync().ConfigureAwait(false);
+        if (this._serverHost is { } serverHost)
+        {
+            this._serverHost = null;
+            using var stopCts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            try
+            {
+                await serverHost.StopAsync(stopCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // Bounded shutdown timeout expired.
+            }
+
+            serverHost.Dispose();
+        }
+
+        if (Interlocked.Exchange(ref this._chatLogBatchSink, null) is { } chatLogBatchSink)
+        {
+            await chatLogBatchSink.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
     /// <inheritdoc/>
     public void Dispose()
     {
-        this.StopStartingAdminHostAsync().WaitAndUnwrapException();
-        this._serverHost?.StopAsync().WaitAndUnwrapException();
-        this._serverHost?.Dispose();
+        this.DisposeAsync().AsTask().GetAwaiter().GetResult();
     }
 
     private async Task StartStartingAdminHostAsync(string[] args)
@@ -720,11 +759,9 @@ internal sealed class Program : IDisposable
                 var referenceHandler = new ByDataSourceReferenceHandler(dataSource);
                 return referenceHandler;
             })
-            .AddSingleton<IDataSource<GameConfiguration>, GameConfigurationDataSource>()
-            .AddHostedService<ChatServerContainer>()
-            .AddHostedService<GameServerContainer>()
-            .AddHostedService(provider => provider.GetService<GameServerContainer>()!)
-            .AddHostedService(provider => provider.GetService<ConnectServerContainer>()!)
+            .AddSingleton<IDataSource<GameConfiguration>, GameConfigurationDataSource>();
+
+        RegisterHostedServerContainers(builder.Services)
             .AddNetworkObservation()
             .AddControllers().AddApplicationPart(typeof(ServerController).Assembly);
 
@@ -782,10 +819,18 @@ internal sealed class Program : IDisposable
 
         public async Task RequestRestartAsync(CancellationToken cancellationToken = default)
         {
-            logger.Information("Server restart requested; shutting down {Count} server(s)...", servers.Count);
-            foreach (var server in servers)
+            var snapshot = servers.ToArray();
+            logger.Information("Server restart requested; shutting down {Count} server(s)...", snapshot.Length);
+            foreach (var server in snapshot)
             {
-                await server.ShutdownAsync().ConfigureAwait(false);
+                try
+                {
+                    await server.ShutdownAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    logger.Error(ex, "Error shutting down server {Server} during restart; continuing shutdown.", server);
+                }
             }
 
             Environment.ExitCode = HostSettingsStore.RestartExitCode;
@@ -1295,29 +1340,19 @@ internal sealed class Program : IDisposable
             PostgresDbLogRetentionStore.RegisterExporter(dbConn);
             HNMO.Interfaces.ItemTraceScan.Configure(new PostgresItemTraceScanner(dbConn));
             HNMO.Interfaces.ItemTraceRegistry.OnWriteProblem = (message, exception) => this._logger.Warning(exception, message);
-            HNMO.GameLogic.PlugIns.Chat.ChatLog.PersistentSink = entry =>
-            {
-                _ = Task.Run(() =>
-                {
-                    try
-                    {
-                        PostgresDbLogRetentionStore.AppendChatLine(
-                            dbConn,
-                            entry.TimeUtc,
-                            entry.ServerId,
-                            entry.MapName,
-                            entry.Sender,
-                            entry.AccountId,
-                            (int)entry.Kind,
-                            entry.Receiver,
-                            entry.Text);
-                    }
-                    catch
-                    {
-                        // Avoid disrupting game chat if DB is busy or offline.
-                    }
-                });
-            };
+            var batchSink = new ChatLogBatchSink(entry =>
+                PostgresDbLogRetentionStore.AppendChatLine(
+                    dbConn,
+                    entry.TimeUtc,
+                    entry.ServerId,
+                    entry.MapName,
+                    entry.Sender,
+                    entry.AccountId,
+                    (int)entry.Kind,
+                    entry.Receiver,
+                    entry.Text));
+            this._chatLogBatchSink = batchSink;
+            HNMO.GameLogic.PlugIns.Chat.ChatLog.PersistentSink = entry => batchSink.Enqueue(entry);
         }
 
         if (reinit || !await contextProvider.DatabaseExistsAsync().ConfigureAwait(false))
@@ -1535,6 +1570,19 @@ internal sealed class Program : IDisposable
         {
             logger?.Warning(ex, "Could not write test account cleanup entries to AdminAuditEntry.");
         }
+    }
+
+    /// <summary>
+    /// Registers the container hosted services exactly once.
+    /// </summary>
+    /// <param name="services">The service collection.</param>
+    /// <returns>The updated service collection.</returns>
+    internal static IServiceCollection RegisterHostedServerContainers(IServiceCollection services)
+    {
+        return services
+            .AddHostedService<ChatServerContainer>()
+            .AddHostedService(provider => provider.GetRequiredService<GameServerContainer>())
+            .AddHostedService(provider => provider.GetRequiredService<ConnectServerContainer>());
     }
 
     private static async Task<IReadOnlySet<string>?> LoadHostAdminLoginNamesAsync()

@@ -11,3 +11,5 @@ using System.Runtime.CompilerServices;
 [assembly: AssemblyTitle("HNMO.Pathfinding")]
 
 [assembly: InternalsVisibleTo("HNMO.Pathfinding.Tests")]
+
+[assembly: InternalsVisibleTo("HNMO.Tests")]

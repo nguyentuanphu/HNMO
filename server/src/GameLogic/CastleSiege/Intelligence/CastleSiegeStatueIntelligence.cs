@@ -14,18 +14,18 @@ public sealed class CastleSiegeStatueIntelligence : CastleSiegeNpcIntelligenceBa
 {
     private static readonly TimeSpan RegenerationInterval = TimeSpan.FromSeconds(5);
     private Timer? _timer;
+    private int _isTicking;
 
     /// <inheritdoc />
     public override void Start()
     {
-        this._timer ??= new Timer(_ => this.Regenerate(), null, RegenerationInterval, RegenerationInterval);
+        this._timer ??= new Timer(_ => this.SafeRegenerate(), null, RegenerationInterval, RegenerationInterval);
     }
 
     /// <inheritdoc />
     public override void Pause()
     {
-        this._timer?.Dispose();
-        this._timer = null;
+        Interlocked.Exchange(ref this._timer, null)?.Dispose();
     }
 
     /// <summary>
@@ -37,6 +37,32 @@ public sealed class CastleSiegeStatueIntelligence : CastleSiegeNpcIntelligenceBa
         return this.Npc is CastleSiegeStatue statue
             ? statue.Regenerate()
             : 0;
+    }
+
+    /// <summary>
+    /// Executes one regeneration tick safely inside timer callbacks without letting exceptions escape the threadpool.
+    /// </summary>
+    /// <returns>The restored hit points, or 0 if already ticking or an error occurred.</returns>
+    internal int SafeRegenerate()
+    {
+        if (Interlocked.Exchange(ref this._isTicking, 1) != 0)
+        {
+            return 0;
+        }
+
+        try
+        {
+            return this.Regenerate();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceError($"CastleSiegeStatueIntelligence.SafeRegenerate failed: {ex}");
+            return 0;
+        }
+        finally
+        {
+            Volatile.Write(ref this._isTicking, 0);
+        }
     }
 
     /// <inheritdoc />

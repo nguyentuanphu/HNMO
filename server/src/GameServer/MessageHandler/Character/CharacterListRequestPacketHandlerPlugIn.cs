@@ -7,6 +7,7 @@ namespace HNMO.GameServer.MessageHandler.Character;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Character;
+using HNMO.GameLogic.Views.Login;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -18,6 +19,8 @@ using HNMO.PlugIns;
 [BelongsToGroup(CharacterGroupHandlerPlugIn.GroupKey)]
 internal class CharacterListRequestPacketHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private static readonly HnmoPacketRateLimiter RateLimiter = new(burst: 6, perSecond: 2.0);
+
     private readonly RequestCharacterListAction _requestCharacterListAction = new();
 
     /// <inheritdoc/>
@@ -29,6 +32,25 @@ internal class CharacterListRequestPacketHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (!RateLimiter.TryTake(player))
+        {
+            if (player.PlayerState.CurrentState == PlayerState.Authenticated)
+            {
+                // An Authenticated client blocks waiting for 0xF3 0x00 and MU has no failure packet
+                // (an empty list hides characters); exit cleanly to server selection instead of hanging.
+                await player.InvokeViewPlugInAsync<ILogoutPlugIn>(p => p.LogoutAsync(LogoutType.BackToServerSelection)).ConfigureAwait(false);
+                await player.DisconnectAsync().ConfigureAwait(false);
+            }
+            else if (!player.PlayerState.CurrentState.IsDisconnectedOrFinished())
+            {
+                await player.ShowBlueMessageAsync(player.Culture.TwoLetterISOLanguageName == "vi"
+                    ? "Yêu cầu danh sách nhân vật quá nhanh, vui lòng chờ một chút."
+                    : "Too many character list requests. Please wait a moment.").ConfigureAwait(false);
+            }
+
+            return;
+        }
+
         await this._requestCharacterListAction.RequestCharacterListAsync(player).ConfigureAwait(false);
     }
 }

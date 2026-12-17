@@ -8,3 +8,4 @@ using System.Runtime.CompilerServices;
 [assembly: AssemblyTitle("HNMO.PlugIns.RuntimeCompiler")]
 [assembly: InternalsVisibleTo("HNMO.PlugIns.Tests")]
 [assembly: InternalsVisibleTo("HNMO.Measurements")]
+[assembly: InternalsVisibleTo("HNMO.Tests")]

@@ -34,6 +34,7 @@ public sealed class DiscordGameDataProvider : IDiscordGameDataProvider
     private readonly IGuildServer _guildServer;
     private readonly PlugInManager _plugInManager;
     private readonly Func<TimeZoneInfo> _getServerTimeZone;
+    private readonly System.Threading.SemaphoreSlim _rankingLock = new(1, 1);
 
     private (DateTime CreatedAtUtc, int Count, IReadOnlyList<CharacterInfo> Ranking)? _rankingCache;
 
@@ -134,18 +135,26 @@ public sealed class DiscordGameDataProvider : IDiscordGameDataProvider
     /// </remarks>
     public async ValueTask<IReadOnlyList<CharacterInfo>> GetRankingAsync(int count)
     {
-        var now = DateTime.UtcNow;
-        if (this._rankingCache is { } cache && cache.Count == count && now - cache.CreatedAtUtc < RankingCacheDuration)
+        await this._rankingLock.WaitAsync().ConfigureAwait(false);
+        try
         {
-            return cache.Ranking;
-        }
+            var now = DateTime.UtcNow;
+            if (this._rankingCache is { } cache && cache.Count == count && now - cache.CreatedAtUtc < RankingCacheDuration)
+            {
+                return cache.Ranking;
+            }
 
-        using var context = this.CreatePlayerContext();
-        var ranking = (await context.GetCharacterRankingAsync(Stats.Level.Id, Stats.MasterLevel.Id, Stats.Resets.Id, count).ConfigureAwait(false))
-            .Select(summary => ToInfo(summary, null))
-            .ToList();
-        this._rankingCache = (now, count, ranking);
-        return ranking;
+            using var context = this.CreatePlayerContext();
+            var ranking = (await context.GetCharacterRankingAsync(Stats.Level.Id, Stats.MasterLevel.Id, Stats.Resets.Id, count).ConfigureAwait(false))
+                .Select(summary => ToInfo(summary, null))
+                .ToList();
+            this._rankingCache = (now, count, ranking);
+            return ranking;
+        }
+        finally
+        {
+            this._rankingLock.Release();
+        }
     }
 
     private static CharacterInfo ToInfo(CharacterSummary summary, string? onlineServerName)

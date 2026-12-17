@@ -163,25 +163,22 @@ internal class ChatClient : IChatClient
     /// <inheritdoc/>
     public async ValueTask LogOffAsync()
     {
-        if (this._connection is null)
+        var connection = System.Threading.Interlocked.Exchange(ref this._connection, null);
+        if (connection is null)
         {
             this._logger.LogDebug("Client {Nickname} is already disconnected.", this.Nickname);
             return;
         }
 
-        this._logger.LogDebug("Client {Connection} is going to be disconnected.", this._connection);
-        if (this._room != null)
+        connection.PacketReceived -= this.ReadPacketAsync;
+        connection.Disconnected -= this.LogOffAsync;
+        this._logger.LogDebug("Client {Connection} is going to be disconnected.", connection);
+        if (System.Threading.Interlocked.Exchange(ref this._room, null) is { } room)
         {
-            await this._room.LeaveAsync(this).ConfigureAwait(false);
-            this._room = null;
+            await room.LeaveAsync(this).ConfigureAwait(false);
         }
 
-        if (this._connection is { } connection)
-        {
-            await connection.DisconnectAsync().ConfigureAwait(false);
-        }
-
-        this._connection = null;
+        await connection.DisconnectAsync().ConfigureAwait(false);
         this.Disconnected?.Invoke(this, EventArgs.Empty);
         this.Disconnected = null;
     }
@@ -199,8 +196,10 @@ internal class ChatClient : IChatClient
 
     private async ValueTask ReadPacketAsync(ReadOnlySequence<byte> sequence)
     {
-        if (sequence.Length < 3)
+        if (sequence.Length < 3 || sequence.Length > this._packetBuffer.Length)
         {
+            this._logger.LogWarning("Received invalid packet length {Length}; disconnecting chat client.", sequence.Length);
+            await this.LogOffAsync().ConfigureAwait(false);
             return;
         }
 
@@ -257,6 +256,13 @@ internal class ChatClient : IChatClient
 
     private async ValueTask AuthenticateAsync(Memory<byte> packet)
     {
+        if (packet.Length < TokenOffset)
+        {
+            this._logger.LogWarning("Received truncated authentication packet of length {Length}; disconnecting.", packet.Length);
+            await this.LogOffAsync().ConfigureAwait(false);
+            return;
+        }
+
         var roomId = NumberConversionExtensions.MakeWord(packet.Span[4], packet.Span[5]);
         var requestedRoom = this._manager.GetChatRoom(roomId);
         if (requestedRoom is null)

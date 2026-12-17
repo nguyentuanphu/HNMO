@@ -6,6 +6,7 @@ namespace HNMO.Discord;
 
 using System.Globalization;
 using HNMO.Discord.Properties;
+using HNMO.Interfaces;
 
 /// <summary>
 /// Formats the status of the game servers, for the status message and the presence of the bot.
@@ -23,20 +24,46 @@ public sealed class DiscordStatusFormatter
     internal const int OfflineColor = 0xE74C3C;
 
     private readonly CultureInfo _culture;
+    private readonly string _seasonLabel;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DiscordStatusFormatter"/> class.
     /// </summary>
     /// <param name="culture">The culture of the texts.</param>
     public DiscordStatusFormatter(CultureInfo culture)
+        : this(culture, HnmoSeasonInstance.Current)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="DiscordStatusFormatter"/> class for a specific season instance.
+    /// </summary>
+    /// <param name="culture">The culture of the texts.</param>
+    /// <param name="season">The season key (e.g. <c>s6</c>, <c>s9</c>, <c>arena</c>).</param>
+    internal DiscordStatusFormatter(CultureInfo culture, string? season)
     {
         this._culture = culture;
+        this._seasonLabel = SeasonLabelFor(season);
     }
 
     /// <summary>
     /// Gets the title of the status, by which the bot finds its status message again.
     /// </summary>
-    public string StatusTitle => this.Text(nameof(Resources.Status_Title));
+    public string StatusTitle => string.IsNullOrEmpty(this._seasonLabel)
+        ? this.Text(nameof(Resources.Status_Title))
+        : $"{this.Text(nameof(Resources.Status_Title))} [{this._seasonLabel}]";
+
+    /// <summary>
+    /// Returns the short badge suffix used for secondary season instances, or an empty string for Season 6.3.
+    /// </summary>
+    /// <param name="season">The season key.</param>
+    /// <returns>The season label.</returns>
+    internal static string SeasonLabelFor(string? season) => HnmoSeasonInstance.Parse(season) switch
+    {
+        HnmoSeasonInstance.SeasonNine => "S9",
+        HnmoSeasonInstance.Arena => "Arena",
+        _ => string.Empty,
+    };
 
     /// <summary>
     /// Creates the status message.
@@ -62,7 +89,8 @@ public sealed class DiscordStatusFormatter
     /// <returns>The text.</returns>
     public string CreatePresence(IReadOnlyList<GameServerStatus> servers)
     {
-        return this.Text(nameof(Resources.Presence), servers.Where(server => server.IsOnline).Sum(server => server.CurrentPlayers));
+        var text = this.Text(nameof(Resources.Presence), servers.Where(server => server.IsOnline).Sum(server => server.CurrentPlayers));
+        return string.IsNullOrEmpty(this._seasonLabel) ? text : $"{text} [{this._seasonLabel}]";
     }
 
     private string Text(string resourceKey, params object[] args)

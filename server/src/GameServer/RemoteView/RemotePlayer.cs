@@ -111,13 +111,18 @@ public class RemotePlayer : Player, IClientVersionProvider, IHasIpAddress, IHasC
     /// <inheritdoc/>
     protected override async ValueTask InternalDisconnectAsync()
     {
-        await base.InternalDisconnectAsync().ConfigureAwait(false);
-        if (this.Connection is { Connected: true })
+        if (this.Connection is { } connection)
         {
-            await this.Connection.DisconnectAsync().ConfigureAwait(false);
-            this.Connection.Dispose();
             this.Connection = null;
+            if (connection.Connected)
+            {
+                await connection.DisconnectAsync().ConfigureAwait(false);
+            }
+
+            connection.Dispose();
         }
+
+        await base.InternalDisconnectAsync().ConfigureAwait(false);
     }
 
     /// <inheritdoc/>

@@ -19,6 +19,8 @@ using HNMO.PlugIns;
 [BelongsToGroup(CharacterGroupHandlerPlugIn.GroupKey)]
 internal class CharacterCreatePacketHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private static readonly HnmoPacketRateLimiter RateLimiter = new(burst: 8, perSecond: 3.0);
+
     private readonly CreateCharacterAction _createCharacterAction = new();
 
     /// <inheritdoc/>
@@ -30,6 +32,11 @@ internal class CharacterCreatePacketHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (!RateLimiter.TryTake(player))
+        {
+            return;
+        }
+
         CreateCharacter message = packet;
         await this._createCharacterAction.CreateCharacterAsync(player, message.Name, (byte)message.Class).ConfigureAwait(false);
     }

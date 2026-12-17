@@ -26,6 +26,7 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
     private readonly ConnectServerFactory _connectServerFactory;
     private readonly IList<IConnectServer> _connectServers = new List<IConnectServer>();
     private readonly Dictionary<GameClientDefinition, MulticastConnectionServerStateObserver> _observers = new();
+    private readonly Lock _syncRoot = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ConnectServerContainer" /> class.
@@ -52,7 +53,13 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
             .ConfigureAwait(false);
 
         var newConnectServer = this.InitializeConnectServer(definition ?? throw new InvalidOperationException($"ConnectServerDefinition with id {connectServerDefinitionId} was not found."));
-        if (this._observers.TryGetValue(definition.Client!, out var observer))
+        MulticastConnectionServerStateObserver? observer;
+        lock (this._syncRoot)
+        {
+            this._observers.TryGetValue(definition.Client!, out observer);
+        }
+
+        if (observer is not null)
         {
             observer.PullRegistrations(newConnectServer);
         }
@@ -61,11 +68,24 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
     /// <inheritdoc />
     public async ValueTask RemoveConnectServerAsync(Guid connectServerDefinitionId)
     {
-        var connectServer = this._connectServers
-            .FirstOrDefault(server => server.ConfigurationId == connectServerDefinitionId)
-                            ?? throw new InvalidOperationException($"ConnectServer with Definition with id {connectServerDefinitionId} was not found.");
+        IConnectServer connectServer;
+        lock (this._syncRoot)
+        {
+            connectServer = this._connectServers
+                .FirstOrDefault(server => server.ConfigurationId == connectServerDefinitionId)
+                ?? throw new InvalidOperationException($"ConnectServer with Definition with id {connectServerDefinitionId} was not found.");
+        }
+
         await connectServer.StopAsync(default).ConfigureAwait(false);
-        this._servers.Remove(connectServer);
+        lock (this._syncRoot)
+        {
+            this._connectServers.Remove(connectServer);
+            this._servers.Remove(connectServer);
+            foreach (var observer in this._observers.Values)
+            {
+                observer.RemoveObserver(connectServer);
+            }
+        }
     }
 
     /// <summary>
@@ -75,20 +95,29 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
     /// <returns>The observer for the client.</returns>
     public IGameServerStateObserver GetObserver(GameClientDefinition gameClient)
     {
-        if (!this._observers.TryGetValue(gameClient, out var observer))
+        lock (this._syncRoot)
         {
-            // In this case, most probably the game server gets started before the connection server.
-            observer = new MulticastConnectionServerStateObserver();
-            this._observers[gameClient] = observer;
-        }
+            if (!this._observers.TryGetValue(gameClient, out var observer))
+            {
+                // In this case, most probably the game server gets started before the connection server.
+                observer = new MulticastConnectionServerStateObserver();
+                this._observers[gameClient] = observer;
+            }
 
-        return observer;
+            return observer;
+        }
     }
 
     /// <inheritdoc />
     public IEnumerator<IConnectServer> GetEnumerator()
     {
-        return this._connectServers.GetEnumerator();
+        List<IConnectServer> snapshot;
+        lock (this._syncRoot)
+        {
+            snapshot = this._connectServers.ToList();
+        }
+
+        return snapshot.GetEnumerator();
     }
 
     /// <inheritdoc />
@@ -121,7 +150,13 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
     /// <inheritdoc />
     protected override Task StartListenersAsync(CancellationToken cancellationToken)
     {
-        return Task.WhenAll(this._connectServers.Select(server => server.StartAsync(cancellationToken)));
+        List<IConnectServer> snapshot;
+        lock (this._syncRoot)
+        {
+            snapshot = this._connectServers.ToList();
+        }
+
+        return Task.WhenAll(snapshot.Select(server => server.StartAsync(cancellationToken)));
     }
 
     /// <inheritdoc />
@@ -137,13 +172,29 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
     /// <inheritdoc />
     protected override async Task StopInnerAsync(CancellationToken cancellationToken)
     {
-        foreach (var connectServer in this._connectServers)
+        List<IConnectServer> snapshot;
+        lock (this._syncRoot)
         {
-            await connectServer.StopAsync(cancellationToken).ConfigureAwait(false);
-            this._servers.Remove(connectServer);
+            snapshot = this._connectServers.ToList();
         }
 
-        this._connectServers.Clear();
+        foreach (var connectServer in snapshot)
+        {
+            await connectServer.StopAsync(cancellationToken).ConfigureAwait(false);
+            lock (this._syncRoot)
+            {
+                this._servers.Remove(connectServer);
+                foreach (var observer in this._observers.Values)
+                {
+                    observer.RemoveObserver(connectServer);
+                }
+            }
+        }
+
+        lock (this._syncRoot)
+        {
+            this._connectServers.Clear();
+        }
     }
 
     private IConnectServer InitializeConnectServer(ConnectServerDefinition connectServerDefinition)

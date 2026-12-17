@@ -12,6 +12,8 @@ namespace HNMO.Pathfinding;
 public class FullGridNetwork : BaseGridNetwork
 {
     private readonly Node[] _nodes;
+    private readonly int[] _generations;
+    private int _currentGeneration = 1;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FullGridNetwork"/> class.
@@ -21,6 +23,7 @@ public class FullGridNetwork : BaseGridNetwork
         : base(allowDiagonals)
     {
         this._nodes = new Node[0x10000];
+        this._generations = new int[0x10000];
     }
 
     /// <inheritdoc/>
@@ -32,6 +35,12 @@ public class FullGridNetwork : BaseGridNetwork
         {
             node = new Node { Position = position };
             this._nodes[nodeIndex] = node;
+            this._generations[nodeIndex] = this._currentGeneration;
+        }
+        else if (this._generations[nodeIndex] != this._currentGeneration)
+        {
+            node.Status = NodeStatus.Undefined;
+            this._generations[nodeIndex] = this._currentGeneration;
         }
 
         return node;
@@ -40,10 +49,11 @@ public class FullGridNetwork : BaseGridNetwork
     /// <inheritdoc/>
     public override bool Prepare(Point start, Point end, byte[,] grid, bool includeSafezone)
     {
-        var nodes = this._nodes;
-        for (int i = 0; i < nodes.Length; i++)
+        this._currentGeneration++;
+        if (this._currentGeneration == int.MaxValue)
         {
-            nodes[i]?.Status = NodeStatus.Undefined;
+            Array.Clear(this._generations);
+            this._currentGeneration = 1;
         }
 
         return base.Prepare(start, end, grid, includeSafezone);

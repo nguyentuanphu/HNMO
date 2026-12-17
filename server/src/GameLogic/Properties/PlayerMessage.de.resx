@@ -792,6 +792,9 @@
   <data name="CantResetStatsWithOpenedWindows" xml:space="preserve">
     <value>Statuswerte können nicht zurückgesetzt werden, solange Fenster geöffnet sind.</value>
   </data>
+  <data name="CantResetStatsWithEquippedItems" xml:space="preserve">
+    <value>Statuswerte können nicht zurückgesetzt werden, solange Gegenstände ausgerüstet sind.</value>
+  </data>
   <data name="StatResetChatCommandDisabled" xml:space="preserve">
     <value>Der Befehl /resetstats ist deaktiviert.</value>
   </data>

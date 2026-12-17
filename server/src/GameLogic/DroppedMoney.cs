@@ -122,7 +122,7 @@ public sealed class DroppedMoney : AsyncDisposable, ILocateable
             }
             catch (Exception e)
             {
-                Debug.Fail(e.Message, e.StackTrace);
+                Trace.TraceError($"DroppedMoney cleanup failed: {e}");
             }
         }
 
@@ -181,7 +181,7 @@ public sealed class DroppedMoney : AsyncDisposable, ILocateable
         }
         catch (Exception ex)
         {
-            Debug.Fail(ex.Message, ex.StackTrace);
+            Trace.TraceError($"DroppedMoney timeout disposal failed: {ex}");
         }
     }
 }

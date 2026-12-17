@@ -48,6 +48,9 @@ public class PipelinedXor32Encryptor : PacketPipeReaderBase, IPipelinedEncryptor
     public PipeWriter Writer => this._pipe.Writer;
 
     /// <inheritdoc />
+    protected override int MaxPacketSize => ushort.MaxValue;
+
+    /// <inheritdoc />
     protected override ValueTask OnCompleteAsync(Exception? exception)
     {
         return this._target.CompleteAsync(exception);

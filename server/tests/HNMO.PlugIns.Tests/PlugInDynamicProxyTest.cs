@@ -110,4 +110,37 @@ public class PlugInDynamicProxyTest
         Assert.Throws<ArgumentException>(() => PlugInDynamicProxy.GenerateProxy<ICloneable>(manager));
         Assert.Throws<ArgumentException>(() => PlugInDynamicProxy.GenerateProxy<PlugInProxyTypeGeneratorTest.IUnsupportedPlugIn>(manager));
     }
+
+    /// <summary>
+    /// Tests that sync and Task-returning dynamic proxies snapshot active plugins and isolate exceptions.
+    /// </summary>
+    [Test]
+    public async ValueTask SyncAndTaskDispatchIsolateExceptionsAndAllowReentrancyAsync()
+    {
+        var manager = new PlugInManager(null, NullLoggerFactory.Instance, null, null);
+        var syncProxy = PlugInDynamicProxy.GenerateProxy<IExamplePlugIn>(manager);
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var args = new MyEventArgs();
+
+        var firstSync = new Mock<IExamplePlugIn>();
+        var secondSync = new Mock<IExamplePlugIn>();
+        firstSync.Setup(p => p.DoStuff(player, "cmd", args)).Throws(new InvalidOperationException("sync boom"));
+        secondSync.Setup(p => p.DoStuff(player, "cmd", args)).Verifiable();
+        syncProxy.AddPlugIn(firstSync.Object, true);
+        syncProxy.AddPlugIn(secondSync.Object, true);
+
+        ((IExamplePlugIn)syncProxy).DoStuff(player, "cmd", args);
+        secondSync.VerifyAll();
+
+        var taskProxy = PlugInDynamicProxy.GenerateProxy<IDynamicTaskPlugIn>(manager);
+        var firstTask = new Mock<IDynamicTaskPlugIn>();
+        var secondTask = new Mock<IDynamicTaskPlugIn>();
+        firstTask.Setup(p => p.RunAsync(7)).Returns(Task.FromException(new InvalidOperationException("async boom")));
+        secondTask.Setup(p => p.RunAsync(7)).Returns(Task.CompletedTask).Verifiable();
+        taskProxy.AddPlugIn(firstTask.Object, true);
+        taskProxy.AddPlugIn(secondTask.Object, true);
+
+        await ((IDynamicTaskPlugIn)taskProxy).RunAsync(7).ConfigureAwait(false);
+        secondTask.VerifyAll();
+    }
 }

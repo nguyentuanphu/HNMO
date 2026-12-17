@@ -278,7 +278,11 @@ public class TargetedSkillDefaultPlugin : TargetedSkillPluginBase
                 if (!target.IsAtSafezone() && !player.IsAtSafezone() && target != player)
                 {
                     var hitInfo = await target.AttackByAsync(player, skillEntry, isCombo, 1, skill.NumberOfHitsPerAttack > 1 ? false : null).ConfigureAwait(false);
-                    player.LastAttackedTarget.SetTarget(target);
+                    if (hitInfo is not null)
+                    {
+                        player.RecordAttackOn(target);
+                    }
+
                     success = await target.TryApplyElementalEffectsAsync(player, skillEntry, hitInfo).ConfigureAwait(false) || success;
 
                     for (int hit = 2; hit <= skill.NumberOfHitsPerAttack; hit++)

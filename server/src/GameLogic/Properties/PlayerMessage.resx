@@ -843,6 +843,9 @@
   <data name="CantResetStatsWithOpenedWindows" xml:space="preserve">
     <value>Cannot reset stats with any windows opened.</value>
   </data>
+  <data name="CantResetStatsWithEquippedItems" xml:space="preserve">
+    <value>Cannot reset stats while items are equipped. Please unequip all items first.</value>
+  </data>
   <data name="StatResetChatCommandDisabled" xml:space="preserve">
     <value>The /resetstats command is disabled.</value>
   </data>

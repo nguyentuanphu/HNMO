@@ -34,11 +34,11 @@ internal class ClientConnectionCountPlugin : IAfterSocketAcceptPlugin
     public bool OnAfterSocketAccept(ClientAcceptingEventArgs admission)
     {
         var socket = admission.AcceptingSocket;
-        var ipAddress = (socket.RemoteEndPoint as IPEndPoint)?.Address;
+        var ipAddress = (admission.RemoteEndPoint as IPEndPoint)?.Address ?? (socket.RemoteEndPoint as IPEndPoint)?.Address;
         if (ipAddress is null)
         {
             // should never happen - but who knows. In this case, we allow the connection.
-            this._logger.LogDebug($"Non-IPEndPoint connected: {socket.RemoteEndPoint}.");
+            this._logger.LogDebug($"Non-IPEndPoint connected: {admission.RemoteEndPoint ?? socket.RemoteEndPoint}.");
             return true;
         }
 
@@ -49,8 +49,8 @@ internal class ClientConnectionCountPlugin : IAfterSocketAcceptPlugin
             return false;
         }
 
-        // The slot belongs to the address which was counted here (the raw one, not a relayed one), and is given back
-        // by the listener exactly once, on whichever path the socket is dropped or disconnected.
+        // The slot belongs to the resolved endpoint address (including the relayed address after PROXY header parsing),
+        // and is given back by the listener exactly once, on whichever path the socket is dropped or disconnected.
         this._clientCounter.AddConnection(ipAddress);
         admission.RegisterCleanup(() => this._clientCounter.RemoveConnection(ipAddress));
         return true;

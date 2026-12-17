@@ -38,6 +38,7 @@ public class PlugInManager
     private readonly ConcurrentDictionary<Type, ISet<Type>> _knownPlugInsPerInterfaceType = new();
     private readonly ConcurrentDictionary<Guid, Type> _activePlugIns = new();
     private readonly List<PlugInConfiguration> _observedConfigurations = new();
+    private readonly System.Threading.Lock _activationLock = new();
     private object? _lastCreatedPlugIn;
 
     /// <summary>
@@ -92,6 +93,11 @@ public class PlugInManager
     /// Gets the reference handler for references in custom plugin configurations.
     /// </summary>
     public ReferenceHandler? CustomConfigReferenceHandler { get; }
+
+    /// <summary>
+    /// Gets the logger for generated plugin proxies.
+    /// </summary>
+    internal ILogger Logger => this._logger;
 
     /// <summary>
     /// Discovers the plugin types of the specified assembly, which are the classes marked with the <see cref="PlugInAttribute"/>.
@@ -217,10 +223,13 @@ public class PlugInManager
     /// <param name="plugInId">The plugin identifier.</param>
     public void DeactivatePlugIn(Guid plugInId)
     {
-        if (this._knownPlugIns.TryGetValue(plugInId, out var plugInType))
+        lock (this._activationLock)
         {
-            this._activePlugIns.TryRemove(plugInId, out _);
-            this.PlugInDeactivated?.Invoke(this, new PlugInEventArgs(plugInType));
+            if (this._knownPlugIns.TryGetValue(plugInId, out var plugInType))
+            {
+                this._activePlugIns.TryRemove(plugInId, out _);
+                this.PlugInDeactivated?.Invoke(this, new PlugInEventArgs(plugInType));
+            }
         }
     }
 
@@ -242,10 +251,13 @@ public class PlugInManager
     /// <param name="plugInId">The plugin identifier.</param>
     public void ActivatePlugIn(Guid plugInId)
     {
-        if (this._knownPlugIns.TryGetValue(plugInId, out var plugInType))
+        lock (this._activationLock)
         {
-            this._activePlugIns.TryAdd(plugInId, plugInType);
-            this.PlugInActivated?.Invoke(this, new PlugInEventArgs(plugInType));
+            if (this._knownPlugIns.TryGetValue(plugInId, out var plugInType))
+            {
+                this._activePlugIns.TryAdd(plugInId, plugInType);
+                this.PlugInActivated?.Invoke(this, new PlugInEventArgs(plugInType));
+            }
         }
     }
 
