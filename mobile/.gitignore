@@ -8,5 +8,7 @@ android/.gradle/
 android/gradle/
 android/build/
 android/app/build/
+android/policy-test/.gradle/
+android/policy-test/build/
 ios/App/Pods/
 ios/App/build/

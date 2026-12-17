@@ -51,6 +51,8 @@ class MainActivity : BridgeActivity() {
     private var pendingDeepLinkUrl: String? = null
     @Volatile
     private var latestReplyProxy: JavaScriptReplyProxy? = null
+    @Volatile
+    private var documentStartCleartextGuardInstalled = false
 
     private companion object {
         const val PREFS_NAME = "hnmo_mobile_security"
@@ -158,6 +160,19 @@ class MainActivity : BridgeActivity() {
         })
     }
 
+    private fun installDocumentStartCleartextGuard(webView: WebView) {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_JAVASCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(
+                webView,
+                cleartextNetworkGuardScript(),
+                setOf("*"),
+            )
+            documentStartCleartextGuardInstalled = true
+        } else {
+            documentStartCleartextGuardInstalled = false
+        }
+    }
+
     private fun cleartextNetworkGuardScript(): String {
         return """
             (function(){
@@ -215,9 +230,23 @@ class MainActivity : BridgeActivity() {
                   if (!isAllowedUrl(url)) {
                     throw new DOMException('Blocked insecure public ws:// WebSocket in HNMO mobile shell.', 'SecurityError');
                   }
-                  return arguments.length > 1 ? new OrigWS(url, protocols) : new OrigWS(url);
+                  var instance = arguments.length > 1 ? new OrigWS(url, protocols) : new OrigWS(url);
+                  try {
+                    if (Object.setPrototypeOf && instance && typeof instance === 'object') {
+                      Object.setPrototypeOf(instance, GuardedWS.prototype);
+                    }
+                  } catch(e){}
+                  return instance;
                 };
-                GuardedWS.prototype = OrigWS.prototype;
+                GuardedWS.prototype = Object.create(OrigWS.prototype);
+                Object.defineProperty(GuardedWS.prototype, 'constructor', {
+                  value: GuardedWS,
+                  writable: true,
+                  configurable: true
+                });
+                if (Object.setPrototypeOf) {
+                  try { Object.setPrototypeOf(GuardedWS, OrigWS); } catch(e){}
+                }
                 ['CONNECTING','OPEN','CLOSING','CLOSED'].forEach(function(k){
                   if (k in OrigWS) Object.defineProperty(GuardedWS, k, { value: OrigWS[k] });
                 });
@@ -229,9 +258,23 @@ class MainActivity : BridgeActivity() {
                   if (!isAllowedUrl(url)) {
                     throw new DOMException('Blocked insecure public http:// EventSource in HNMO mobile shell.', 'SecurityError');
                   }
-                  return arguments.length > 1 ? new OrigES(url, init) : new OrigES(url);
+                  var instance = arguments.length > 1 ? new OrigES(url, init) : new OrigES(url);
+                  try {
+                    if (Object.setPrototypeOf && instance && typeof instance === 'object') {
+                      Object.setPrototypeOf(instance, GuardedES.prototype);
+                    }
+                  } catch(e){}
+                  return instance;
                 };
-                GuardedES.prototype = OrigES.prototype;
+                GuardedES.prototype = Object.create(OrigES.prototype);
+                Object.defineProperty(GuardedES.prototype, 'constructor', {
+                  value: GuardedES,
+                  writable: true,
+                  configurable: true
+                });
+                if (Object.setPrototypeOf) {
+                  try { Object.setPrototypeOf(GuardedES, OrigES); } catch(e){}
+                }
                 window.EventSource = GuardedES;
               }
               if (window.XMLHttpRequest && window.XMLHttpRequest.prototype && window.XMLHttpRequest.prototype.open) {
@@ -610,12 +653,15 @@ class MainActivity : BridgeActivity() {
         }
         installWebMessageListener(webView)
         installServiceWorkerCleartextGuard()
+        installDocumentStartCleartextGuard(webView)
 
         val capBridge = bridge ?: return
         webView.webViewClient = object : BridgeWebViewClient(capBridge) {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
-                view?.evaluateJavascript(cleartextNetworkGuardScript(), null)
+                if (!documentStartCleartextGuardInstalled) {
+                    view?.evaluateJavascript(cleartextNetworkGuardScript(), null)
+                }
             }
 
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
@@ -665,7 +711,9 @@ class MainActivity : BridgeActivity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                view?.evaluateJavascript(cleartextNetworkGuardScript(), null)
+                if (!documentStartCleartextGuardInstalled) {
+                    view?.evaluateJavascript(cleartextNetworkGuardScript(), null)
+                }
                 if (isAuthorizedBridgeOrigin(url)) {
                     injectUnifiedNativeWrapper(view, isAuthorizedLauncherOrigin(url))
                     pushSafeAreaInsetsToWeb()

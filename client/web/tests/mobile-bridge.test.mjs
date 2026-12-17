@@ -863,6 +863,18 @@ test('MobileBridge blocks public ws:// WebSocket and public http:// fetch/XHR/Ev
     for (const blockedWs of ['ws://public.example/relay', 'ws://8.8.8.8:8080/ws', 'ws://172.32.0.1/ws', 'ws://012.0.0.1/ws']) {
       assert.throws(() => new nativeWin.WebSocket(blockedWs), /SecurityError|Blocked insecure/i);
     }
+    assert.notEqual(nativeWin.WebSocket.prototype, FakeWebSocket.prototype);
+    assert.notEqual(nativeWin.WebSocket.prototype.constructor, FakeWebSocket);
+    assert.throws(
+      () => new nativeWin.WebSocket.prototype.constructor('ws://public.example/relay'),
+      /SecurityError|Blocked insecure/i,
+    );
+    assert.notEqual(nativeWin.EventSource.prototype, FakeEventSource.prototype);
+    assert.notEqual(nativeWin.EventSource.prototype.constructor, FakeEventSource);
+    assert.throws(
+      () => new nativeWin.EventSource.prototype.constructor('http://public.example/events'),
+      /SecurityError|Blocked insecure/i,
+    );
     assert.throws(() => {
       const xhr = new nativeWin.XMLHttpRequest();
       xhr.open('GET', 'http://public.example/data');
@@ -876,6 +888,8 @@ test('MobileBridge blocks public ws:// WebSocket and public http:// fetch/XHR/Ev
 
     const okWss = new nativeWin.WebSocket('wss://play.hnmo.au/relay');
     assert.equal(okWss instanceof FakeWebSocket, true);
+    assert.equal(okWss instanceof nativeWin.WebSocket, true);
+    assert.throws(() => new okWss.constructor('ws://public.example/relay'), /SecurityError|Blocked insecure/i);
     const okLanWs = new nativeWin.WebSocket('ws://192.168.1.50:8080/relay');
     assert.equal(okLanWs instanceof FakeWebSocket, true);
     const xhr = new nativeWin.XMLHttpRequest();
@@ -896,4 +910,72 @@ test('MobileBridge blocks public ws:// WebSocket and public http:// fetch/XHR/Ev
     globalThis.Event = prevEvent;
     globalThis.CustomEvent = prevCustomEvent;
   }
+});
+
+test('LanOriginPolicy Kotlin twin vectors match TypeScript isPrivateOrLanHostname and isAllowedNativeNetworkUrl', async () => {
+  const { isPrivateOrLanHostname, isAllowedNativeNetworkUrl } = await import('../public/js/mobileBridge.js');
+  const lanPolicyKtPath = path.resolve(webRoot, '../../mobile/android/app/src/main/java/au/hnmo/mobile/LanOriginPolicy.kt');
+  const lanPolicyTestKtPath = path.resolve(webRoot, '../../mobile/android/app/src/test/java/au/hnmo/mobile/LanOriginPolicyTest.kt');
+  const ktPolicy = fs.readFileSync(lanPolicyKtPath, 'utf8');
+  const ktTests = fs.readFileSync(lanPolicyTestKtPath, 'utf8');
+  assert.match(ktPolicy, /STRICT_IPV4_OCTET\s*=\s*Regex\("\^\(0\|\[1-9\]\[0-9\]\{0,2\}\)\$"\)/);
+
+  const allowedHosts = [
+    '10.0.0.1',
+    '10.255.255.254',
+    '172.16.0.1',
+    '172.31.255.254',
+    '192.168.0.1',
+    '192.168.1.50',
+    '100.64.0.1',
+    '100.127.255.254',
+    'myserver.local',
+    'nas.local',
+    'localhost',
+    '127.0.0.1',
+    '::1',
+    '[::1]',
+  ];
+  for (const host of allowedHosts) {
+    assert.ok(ktTests.includes(`"${host}"`), `LanOriginPolicyTest.kt missing allowed vector ${host}`);
+    const authority = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
+    assert.equal(isPrivateOrLanHostname(host), true, `TS twin expected private/LAN true: ${host}`);
+    assert.equal(isAllowedNativeNetworkUrl(`http://${authority}:8080/health`, 'https://app.hnmo.local/'), true);
+    assert.equal(isAllowedNativeNetworkUrl(`ws://${authority}:8080/relay`, 'https://app.hnmo.local/'), true);
+  }
+
+  const refusedHosts = [
+    '',
+    'play.hnmo.au',
+    'public.example',
+    '8.8.8.8',
+    '172.15.255.255',
+    '172.32.0.1',
+    '100.63.255.255',
+    '100.128.0.1',
+    '11.0.0.1',
+    '192.169.1.1',
+    'app.hnmo.local',
+    '010.1.2.3',
+    '012.0.0.1',
+    '192.168.01.1',
+    '+10.0.0.1',
+    '256.0.0.1',
+  ];
+  for (const host of refusedHosts) {
+    assert.ok(ktTests.includes(`"${host}"`), `LanOriginPolicyTest.kt missing refused vector ${host}`);
+    assert.equal(isPrivateOrLanHostname(host), false, `TS twin expected private/LAN false: ${host}`);
+    if (host) {
+      assert.equal(isAllowedNativeNetworkUrl(`http://${host}:8080/api`, 'http://192.168.1.50:8080/'), false, `http rejected: ${host}`);
+      assert.equal(isAllowedNativeNetworkUrl(`ws://${host}:8080/relay`, 'http://192.168.1.50:8080/'), false, `ws rejected: ${host}`);
+      if (!host.startsWith('+') && host !== '256.0.0.1' && !['010.1.2.3', '012.0.0.1', '192.168.01.1'].includes(host)) {
+        assert.equal(isAllowedNativeNetworkUrl(`https://${host}/health`, 'https://app.hnmo.local/'), true, `https allowed: ${host}`);
+        assert.equal(isAllowedNativeNetworkUrl(`wss://${host}/relay`, 'https://app.hnmo.local/'), true, `wss allowed: ${host}`);
+      } else {
+        assert.equal(isAllowedNativeNetworkUrl(`https://${host}/health`, 'https://app.hnmo.local/'), false, `ambiguous/invalid IPv4 rejected even on https: ${host}`);
+        assert.equal(isAllowedNativeNetworkUrl(`wss://${host}/relay`, 'https://app.hnmo.local/'), false, `ambiguous/invalid IPv4 rejected even on wss: ${host}`);
+      }
+    }
+  }
+  assert.equal(isAllowedNativeNetworkUrl('http://user:pass@192.168.1.50:8080/api', 'http://192.168.1.50:8080/'), false);
 });
