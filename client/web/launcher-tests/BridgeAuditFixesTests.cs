@@ -372,7 +372,7 @@ public sealed class BridgeAuditFixesTests
                 var startDeadline = DateTime.UtcNow.AddSeconds(5);
                 while (DateTime.UtcNow < startDeadline)
                 {
-                    var currentLog = File.Exists(env.PsqlLogPath) ? File.ReadAllText(env.PsqlLogPath) : string.Empty;
+                    var currentLog = TryReadSharedText(env.PsqlLogPath);
                     if (currentLog.Contains("RESTORED_HNMO", StringComparison.Ordinal))
                     {
                         break;
@@ -395,7 +395,7 @@ public sealed class BridgeAuditFixesTests
                 var deadline = DateTime.UtcNow.AddSeconds(8);
                 while (DateTime.UtcNow < deadline)
                 {
-                    var log = File.Exists(env.PsqlLogPath) ? File.ReadAllText(env.PsqlLogPath) : string.Empty;
+                    var log = TryReadSharedText(env.PsqlLogPath);
                     if (log.Contains("RESTORED_S9", StringComparison.Ordinal))
                     {
                         break;
@@ -905,8 +905,8 @@ public sealed class BridgeAuditFixesTests
                 var deadline = DateTime.UtcNow.AddSeconds(5);
                 while (DateTime.UtcNow < deadline)
                 {
-                    var log = File.Exists(env.PsqlLogPath) ? File.ReadAllText(env.PsqlLogPath) : string.Empty;
-                    if (log.Contains("SLOW_RESTORE_SQL", StringComparison.Ordinal))
+                    var log = TryReadSharedText(env.PsqlLogPath);
+                    if (log.Contains("SLOW_RESTORE_SQL", StringComparison.Ordinal) && env.Launcher.IsRestoreInProgress)
                     {
                         break;
                     }
@@ -1165,6 +1165,25 @@ public sealed class BridgeAuditFixesTests
         {
             Environment.SetEnvironmentVariable("HNMO_CLIENT_UPDATE_SIGNING_KEY_FILE", prev);
             try { Directory.Delete(root, true); } catch { }
+        }
+    }
+
+    private static string TryReadSharedText(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return string.Empty;
+        }
+
+        try
+        {
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var sr = new StreamReader(fs, Encoding.UTF8);
+            return sr.ReadToEnd();
+        }
+        catch (IOException)
+        {
+            return string.Empty;
         }
     }
 
