@@ -74,11 +74,13 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connect to trusted HTTPS HNMO servers on your local network or Tailscale.</string>
 
-	<!-- Enforce strict HTTPS/TLS App Transport Security across all hosts (matches Android usesCleartextTraffic="false" and HnmoBridgeViewController HTTPS-only policy) -->
+	<!-- Allows plain-HTTP private/LAN networking (10/8, 172.16/12, 192.168/16, 100.64/10 CGNAT, .local, loopback) while enforcing strict ATS HTTPS elsewhere -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<key>NSAllowsLocalNetworking</key>
+		<key>NSAllowsArbitraryLoads</key>
 		<false/>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
 	</dict>
 </dict>
 </plist>

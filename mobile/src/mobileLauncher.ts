@@ -1,5 +1,6 @@
 import {
   installMobileBridge,
+  isAllowedNativeServerOrigin,
   normalizeOriginUrl,
   parseHnmoDeepLink,
   type ParsedDeepLink,
@@ -55,7 +56,10 @@ interface ProbeElements {
   statusMeta: HTMLElement;
   realmsBox: HTMLElement;
   accountBtn: HTMLButtonElement;
+  lanWarning: HTMLElement | null;
 }
+
+const LAN_HTTP_WARNING_TEXT = 'LAN connection, not encrypted · Kết nối LAN, không mã hóa';
 
 function loadSavedServers(isNative: boolean): SavedServerEntry[] {
   try {
@@ -67,7 +71,7 @@ function loadSavedServers(isNative: boolean): SavedServerEntry[] {
       if (!item || typeof item !== 'object' || typeof (item as SavedServerEntry).url !== 'string') return false;
       const origin = normalizeOriginUrl((item as SavedServerEntry).url);
       if (!origin) return false;
-      if (isNative && !origin.startsWith('https://')) return false;
+      if (isNative && !isAllowedNativeServerOrigin(origin)) return false;
       return true;
     });
     return filtered.length > 0 ? filtered : [...DEFAULT_SERVERS];
@@ -82,10 +86,10 @@ function syncSavedHostsToNative(servers: readonly SavedServerEntry[]): void {
   } catch {
     return;
   }
-  const httpsOrigins = servers
+  const allowedOrigins = servers
     .map((s) => normalizeOriginUrl(s.url))
-    .filter((u): u is string => Boolean(u && u.startsWith('https://')));
-  const payload = JSON.stringify(httpsOrigins);
+    .filter((u): u is string => Boolean(u && isAllowedNativeServerOrigin(u)));
+  const payload = JSON.stringify(allowedOrigins);
   try {
     if (window.HNMONative?.syncSavedHosts) {
       window.HNMONative.syncSavedHosts(payload);
@@ -280,12 +284,13 @@ async function promptHostConfirmation(origin: string, name?: string, season?: st
   const cancelBtn = document.getElementById('confirmHostCancel');
 
   const label = name && name !== origin ? `${name} (${origin})` : origin;
+  const lanNote = origin.startsWith('http://') ? ` ${LAN_HTTP_WARNING_TEXT}.` : '';
   if (dialog && titleEl && originEl && metaEl && acceptBtn && cancelBtn) {
     titleEl.textContent = name ? `Connect to "${name}"?` : 'Connect to unrecognized server?';
     originEl.textContent = origin;
     metaEl.textContent = season
-      ? `This invite wants to save and open ${origin} (realm: ${REALM_LABELS[season] ?? season}). Only continue if you trust this host.`
-      : `This invite wants to save and open ${origin}. Only continue if you trust this host.`;
+      ? `This invite wants to save and open ${origin} (realm: ${REALM_LABELS[season] ?? season}).${lanNote} Only continue if you trust this host.`
+      : `This invite wants to save and open ${origin}.${lanNote} Only continue if you trust this host.`;
     return new Promise<boolean>((resolve) => {
       let settled = false;
       const finish = (accepted: boolean): void => {
@@ -317,7 +322,7 @@ async function promptHostConfirmation(origin: string, name?: string, season?: st
   }
 
   if (typeof window.confirm === 'function') {
-    return window.confirm(`Save and connect to unrecognized server ${label}?`);
+    return window.confirm(`Save and connect to unrecognized server ${label}?${lanNote}`);
   }
   return false;
 }
@@ -342,6 +347,7 @@ export function bootMobileLauncher(): void {
     statusMeta: requireEl<HTMLElement>('probeMeta'),
     realmsBox: requireEl<HTMLElement>('probeRealms'),
     accountBtn: requireEl<HTMLButtonElement>('openAccountBtn'),
+    lanWarning: document.getElementById('lanHttpWarning'),
   };
 
   let servers = loadSavedServers(bridge.isNative);
@@ -349,7 +355,18 @@ export function bootMobileLauncher(): void {
   let activeProbeUrl = servers[0]?.url ?? '';
   let selectedSeason: string | undefined;
 
+  function updateLanWarning(rawCandidate?: string): void {
+    if (!el.lanWarning) return;
+    const raw = rawCandidate ?? el.input.value;
+    const deep = parseHnmoDeepLink(raw);
+    const origin = deep?.serverUrl ?? normalizeOriginUrl(raw);
+    const show = Boolean(origin && origin.startsWith('http://') && isAllowedNativeServerOrigin(origin));
+    el.lanWarning.textContent = LAN_HTTP_WARNING_TEXT;
+    el.lanWarning.hidden = !show;
+  }
+
   syncSavedHostsToNative(servers);
+  el.input.addEventListener('input', () => updateLanWarning());
 
   function isRecognizedHost(origin: string): boolean {
     if (origin === OFFICIAL_SERVER_ORIGIN) return true;
@@ -412,10 +429,13 @@ export function bootMobileLauncher(): void {
       urlLine.textContent = srv.url;
 
       card.append(head, urlLine);
-      if (srv.note) {
+      const noteText = srv.url.startsWith('http://')
+        ? (srv.note ? `${srv.note} · ${LAN_HTTP_WARNING_TEXT}` : LAN_HTTP_WARNING_TEXT)
+        : srv.note;
+      if (noteText) {
         const noteLine = document.createElement('div');
         noteLine.className = 'server-card-note';
-        noteLine.textContent = srv.note;
+        noteLine.textContent = noteText;
         card.appendChild(noteLine);
       }
 
@@ -438,12 +458,14 @@ export function bootMobileLauncher(): void {
       el.statusMeta.textContent = 'Use https://your-host.ts.net or paste an hnmo://join?... link.';
       return;
     }
-    if (bridge.isNative && !resolvedOrigin.startsWith('https://')) {
+    if (bridge.isNative && !isAllowedNativeServerOrigin(resolvedOrigin)) {
+      updateLanWarning(resolvedOrigin);
       el.statusBox.dataset.state = 'error';
-      el.statusTitle.textContent = 'HTTPS required in mobile shell';
-      el.statusMeta.textContent = 'Cleartext http:// hosts are disabled. Use an https:// origin (for example Tailscale *.ts.net).';
+      el.statusTitle.textContent = 'HTTPS required for public hosts';
+      el.statusMeta.textContent = 'Public hosts require https://. Unencrypted http:// is allowed only for private/LAN hosts (10/8, 172.16–31/12, 192.168/16, 100.64–127/10, .local).';
       return;
     }
+    updateLanWarning(resolvedOrigin);
 
     activeProbeUrl = resolvedOrigin;
     el.statusBox.dataset.state = 'loading';
@@ -467,7 +489,7 @@ export function bootMobileLauncher(): void {
     const realmsLabel = result.seasons?.length
       ? `Realms: ${result.seasons.map((s) => REALM_LABELS[s] ?? s.toUpperCase()).join(', ')}`
       : 'Default realm';
-    const tlsNote = isHttp ? ' · HTTP' : ' · HTTPS';
+    const tlsNote = isHttp ? ` · HTTP (${LAN_HTTP_WARNING_TEXT})` : ' · HTTPS';
 
     el.statusBox.dataset.state = 'ok';
     el.statusTitle.textContent = `${result.serverName} · Online (${result.latencyMs} ms)`;
@@ -508,6 +530,7 @@ export function bootMobileLauncher(): void {
     el.nameInput.value = srv.name;
     activeProbeUrl = srv.url;
     selectedSeason = undefined;
+    updateLanWarning(srv.url);
     renderServers();
     if (skipAutoProbe) {
       el.statusBox.dataset.state = 'error';
@@ -527,12 +550,14 @@ export function bootMobileLauncher(): void {
       el.statusMeta.textContent = 'Example: https://play.hnmo.au or https://your-host.ts.net';
       return;
     }
-    if (bridge.isNative && !origin.startsWith('https://')) {
+    if (bridge.isNative && !isAllowedNativeServerOrigin(origin)) {
+      updateLanWarning(origin);
       el.statusBox.dataset.state = 'error';
-      el.statusTitle.textContent = 'HTTPS required in mobile shell';
-      el.statusMeta.textContent = 'Cleartext http:// navigation is disabled. Enter an https:// server URL.';
+      el.statusTitle.textContent = 'HTTPS required for public hosts';
+      el.statusMeta.textContent = 'Public hosts require https://. Unencrypted http:// is allowed only for private/LAN hosts (10/8, 172.16–31/12, 192.168/16, 100.64–127/10, .local).';
       return;
     }
+    updateLanWarning(origin);
     bridge.haptic('confirm');
     const saved = upsertServer(origin, el.nameInput.value || deepLink?.name);
     selectedId = saved.id;
@@ -547,12 +572,13 @@ export function bootMobileLauncher(): void {
 
   async function handleIncomingDeepLink(link: ParsedDeepLink): Promise<void> {
     if (!link.serverUrl || link.action === 'unknown') return;
-    if (bridge.isNative && !link.serverUrl.startsWith('https://')) {
+    if (bridge.isNative && !isAllowedNativeServerOrigin(link.serverUrl)) {
       el.statusBox.dataset.state = 'error';
       el.statusTitle.textContent = 'Rejected insecure invite link';
-      el.statusMeta.textContent = 'Only https:// server links are permitted in the mobile shell.';
+      el.statusMeta.textContent = 'Public hosts require https://. Unencrypted http:// links are only accepted for private/LAN ranges.';
       return;
     }
+    updateLanWarning(link.serverUrl);
 
     if (!isRecognizedHost(link.serverUrl)) {
       const confirmed = await promptHostConfirmation(link.serverUrl, link.name, link.season);

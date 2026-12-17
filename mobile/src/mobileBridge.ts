@@ -331,18 +331,75 @@ export function parseHnmoDeepLink(rawUrl: string): ParsedDeepLink | null {
   return null;
 }
 
+/**
+ * Returns `true` only for RFC1918 private LAN IPv4 ranges (`10/8`, `172.16/12`, `192.168/16`),
+ * Tailscale CGNAT (`100.64/10`), `.local` mDNS hosts (excluding bundled `app.hnmo.local`),
+ * and loopback addresses (`localhost`, `127.0.0.0/8`, `::1`).
+ */
+export function isPrivateOrLanHostname(hostname: string): boolean {
+  const cleaned = hostname.trim().replace(/^\[|\]$/g, '').replace(/\.+$/, '').toLowerCase();
+  if (!cleaned) return false;
+  if (cleaned.endsWith('.local')) {
+    const prefix = cleaned.slice(0, -'.local'.length);
+    return Boolean(prefix) && cleaned !== 'app.hnmo.local' && !prefix.endsWith('.');
+  }
+  if (cleaned === 'localhost' || cleaned.endsWith('.localhost') || cleaned === '::1' || cleaned === '0:0:0:0:0:0:0:1') {
+    return true;
+  }
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(cleaned);
+  if (!m) return false;
+  const a = Number(m[1]);
+  const b = Number(m[2]);
+  const c = Number(m[3]);
+  const d = Number(m[4]);
+  if ([a, b, c, d].some((oct) => oct < 0 || oct > 255)) return false;
+  if (a === 10) return true; // 10.0.0.0/8
+  if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12
+  if (a === 192 && b === 168) return true; // 192.168.0.0/16
+  if (a === 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10 (Tailscale CGNAT)
+  if (a === 127) return true; // 127.0.0.0/8 loopback
+  return false;
+}
+
+/**
+ * Validates whether a server origin is permitted inside the native mobile shell:
+ * - `https://`: allowed for official and verified community hosts.
+ * - `http://`: permitted ONLY for private/LAN/Tailscale-CGNAT/mDNS `.local`/loopback hosts;
+ *   all public hosts and public IPs MUST use `https://`.
+ */
+export function isAllowedNativeServerOrigin(originUrl: string | undefined): boolean {
+  if (!originUrl) return false;
+  try {
+    const u = new URL(originUrl.trim());
+    if (u.username || u.password || !u.hostname) return false;
+    if (u.protocol === 'https:') return true;
+    if (u.protocol === 'http:') return isPrivateOrLanHostname(u.hostname);
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export function normalizeOriginUrl(candidate: string | undefined): string | undefined {
   if (!candidate) return undefined;
   const trimmed = candidate.trim();
   if (!trimmed) return undefined;
+  const bareHostPort = trimmed.split('/')[0].split('?')[0].split('#')[0];
+  const bareHost = bareHostPort.replace(/:\d+$/, '').toLowerCase();
+  const isBareLanLike =
+    /^(\d{1,3}\.){3}\d{1,3}(:\d+)?$/.test(trimmed) ||
+    trimmed.startsWith('localhost') ||
+    trimmed.startsWith('[::1]') ||
+    (bareHost.endsWith('.local') && bareHost !== 'app.hnmo.local');
   const withScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed)
     ? trimmed
-    : /^(\d{1,3}\.){3}\d{1,3}(:\d+)?$/.test(trimmed) || trimmed.startsWith('localhost')
+    : isBareLanLike
       ? `http://${trimmed}`
       : `https://${trimmed}`;
   try {
     const u = new URL(withScheme);
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return undefined;
+    if (u.username || u.password || !u.hostname) return undefined;
     return u.origin;
   } catch {
     return undefined;
@@ -799,7 +856,10 @@ export class MobileBridge {
     }
     if (typeof window.confirm === 'function') {
       const label = parsed.name && parsed.name !== targetOrigin ? `${parsed.name} (${targetOrigin})` : targetOrigin;
-      return window.confirm(`Connect to server ${label}?`);
+      const lanSuffix = targetOrigin.startsWith('http://')
+        ? ' (LAN connection, not encrypted / Kết nối LAN, không mã hóa)'
+        : '';
+      return window.confirm(`Connect to server ${label}?${lanSuffix}`);
     }
     return false;
   }
@@ -808,8 +868,8 @@ export class MobileBridge {
     const parsed = parseHnmoDeepLink(rawUrl);
     if (!parsed || parsed.action === 'unknown') return;
 
-    if (this.isNative && parsed.serverUrl && !parsed.serverUrl.startsWith('https://')) {
-      this.showTransientToast('HTTPS is required for server links in the mobile shell.');
+    if (this.isNative && parsed.serverUrl && !isAllowedNativeServerOrigin(parsed.serverUrl)) {
+      this.showTransientToast('HTTPS is required for public servers in the mobile shell.');
       return;
     }
 

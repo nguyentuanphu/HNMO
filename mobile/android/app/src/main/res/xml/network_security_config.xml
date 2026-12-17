@@ -1,12 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
     <!--
-        Strict HTTPS baseline for TestFlight/APK test builds and production releases:
-        global cleartext traffic is disabled; only verified HTTPS origins are permitted.
+        Keep global cleartext disabled (matching android:usesCleartextTraffic="false") while permitting
+        cleartext where Android network-security-config domain XML supports it natively (.local mDNS & localhost).
+        Note: Android XML <domain> accepts domain names only (not CIDR IPv4 ranges like 192.168.0.0/16);
+        MainActivity.kt enforces the full RFC1918/100.64/10/.local allowlist and blocks all public http:// hosts.
     -->
     <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
     </base-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">local</domain>
+        <domain includeSubdomains="true">localhost</domain>
+    </domain-config>
 </network-security-config>

@@ -14,6 +14,7 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
     private lazy var storeMode: Bool = (Bundle.main.object(forInfoDictionaryKey: "HNMOStoreMode") as? Bool) ?? false
     private var incomingUrlObserver: NSObjectProtocol?
     private weak var originalNavigationDelegate: WKNavigationDelegate?
+    private weak var originalUiDelegate: WKUIDelegate?
     private var savedHttpsOrigins: Set<String> = []
     private var pendingDeepLinkUrl: String?
 
@@ -100,7 +101,34 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
         return "capacitor://\(localHostName())"
     }
 
-    private func normalizeOrigin(_ raw: String?, allowCapacitorScheme: Bool = false) -> String? {
+    private func isPrivateOrLanHost(_ rawHost: String) -> Bool {
+        let cleaned = rawHost.trimmingCharacters(in: CharacterSet(charactersIn: "[] \t\r\n")).trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
+        guard !cleaned.isEmpty else { return false }
+        if cleaned.hasSuffix(".local") {
+            let prefix = String(cleaned.dropLast(".local".count))
+            return !prefix.isEmpty && cleaned != "app.hnmo.local" && !prefix.hasSuffix(".")
+        }
+        if cleaned == "localhost" || cleaned.hasSuffix(".localhost") || cleaned == "::1" || cleaned == "0:0:0:0:0:0:0:1" {
+            return true
+        }
+        let parts = cleaned.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 4 else { return false }
+        var octets: [Int] = []
+        for part in parts {
+            guard let val = Int(part), (0...255).contains(val) else { return false }
+            octets.append(val)
+        }
+        let a = octets[0]
+        let b = octets[1]
+        if a == 10 { return true } // 10.0.0.0/8
+        if a == 172 && (16...31).contains(b) { return true } // 172.16.0.0/12
+        if a == 192 && b == 168 { return true } // 192.168.0.0/16
+        if a == 100 && (64...127).contains(b) { return true } // 100.64.0.0/10 (Tailscale CGNAT)
+        if a == 127 { return true } // 127.0.0.0/8 loopback
+        return false
+    }
+
+    private func normalizeOrigin(_ raw: String?, allowCapacitorScheme: Bool = false, allowPrivateLanHttp: Bool = false) -> String? {
         guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
               !trimmed.isEmpty,
               let components = URLComponents(string: trimmed),
@@ -115,15 +143,28 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
             guard allowCapacitorScheme, host == localHostName() else { return nil }
             return "capacitor://\(host)"
         }
-        guard scheme == "https" else { return nil }
-        if let port = components.port, port != 443 {
-            return "https://\(host):\(port)"
+        if scheme == "https" {
+            if let port = components.port, port != 443 {
+                return "https://\(host):\(port)"
+            }
+            return "https://\(host)"
         }
-        return "https://\(host)"
+        if scheme == "http" {
+            guard allowPrivateLanHttp, isPrivateOrLanHost(host) else { return nil }
+            if let port = components.port, port != 80 {
+                return "http://\(host):\(port)"
+            }
+            return "http://\(host)"
+        }
+        return nil
     }
 
     private func normalizeHttpsOrigin(_ raw: String?) -> String? {
-        return normalizeOrigin(raw, allowCapacitorScheme: false)
+        return normalizeOrigin(raw, allowCapacitorScheme: false, allowPrivateLanHttp: false)
+    }
+
+    private func normalizeAllowedServerOrigin(_ raw: String?) -> String? {
+        return normalizeOrigin(raw, allowCapacitorScheme: false, allowPrivateLanHttp: true)
     }
 
     private func isGoogleAuthHost(_ host: String) -> Bool {
@@ -138,13 +179,17 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
 
     private func isAuthorizedBridgeOrigin(_ raw: String?) -> Bool {
         if isAuthorizedLauncherOrigin(raw) { return true }
-        guard let origin = normalizeHttpsOrigin(raw),
-              let host = URLComponents(string: origin)?.host?.lowercased() else {
+        guard let origin = normalizeAllowedServerOrigin(raw),
+              let components = URLComponents(string: origin),
+              let scheme = components.scheme?.lowercased(),
+              let host = components.host?.lowercased() else {
             return false
         }
         if isGoogleAuthHost(host) { return false }
-        if origin == officialHttpsOrigin { return true }
-        if host.hasSuffix(".hnmo.au") { return true }
+        if scheme == "https" {
+            if origin == officialHttpsOrigin { return true }
+            if host.hasSuffix(".hnmo.au") { return true }
+        }
         return savedHttpsOrigins.contains(origin)
     }
 
@@ -155,12 +200,20 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
         if scheme == "capacitor" {
             return host == localHostName() ? "capacitor://\(host)" : nil
         }
-        guard scheme == "https" else { return nil }
         let port = securityOrigin.port
-        if port > 0 && port != 443 {
-            return "https://\(host):\(port)"
+        if scheme == "https" {
+            if port > 0 && port != 443 {
+                return "https://\(host):\(port)"
+            }
+            return "https://\(host)"
         }
-        return "https://\(host)"
+        if scheme == "http" && isPrivateOrLanHost(host) {
+            if port > 0 && port != 80 {
+                return "http://\(host):\(port)"
+            }
+            return "http://\(host)"
+        }
+        return nil
     }
 
     private func isAuthorizedOrigin(from securityOrigin: WKSecurityOrigin) -> Bool {
@@ -171,22 +224,28 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
         if isAuthorizedLauncherOrigin(url.absoluteString) {
             return true
         }
-        guard url.scheme?.lowercased() == "https",
+        guard let scheme = url.scheme?.lowercased(),
               url.user == nil,
               url.password == nil,
               let host = url.host?.lowercased(),
               !host.isEmpty else {
             return false
         }
-        if isGoogleAuthHost(host) { return true }
-        return isAuthorizedBridgeOrigin(url.absoluteString)
+        if scheme == "https" {
+            if isGoogleAuthHost(host) { return true }
+            return isAuthorizedBridgeOrigin(url.absoluteString)
+        }
+        if scheme == "http" {
+            return isPrivateOrLanHost(host) && isAuthorizedBridgeOrigin(url.absoluteString)
+        }
+        return false
     }
 
     private func loadSavedHttpsOrigins() {
         let stored = UserDefaults.standard.stringArray(forKey: savedOriginsDefaultsKey) ?? []
         var next: Set<String> = [launcherOrigin(), officialHttpsOrigin]
         for item in stored {
-            guard let origin = normalizeHttpsOrigin(item),
+            guard let origin = normalizeAllowedServerOrigin(item),
                   let host = URLComponents(string: origin)?.host?.lowercased(),
                   !isGoogleAuthHost(host) else {
                 continue
@@ -203,7 +262,7 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
         }
         var next: Set<String> = [launcherOrigin(), officialHttpsOrigin]
         for item in parsed {
-            guard let origin = normalizeHttpsOrigin(item),
+            guard let origin = normalizeAllowedServerOrigin(item),
                   let host = URLComponents(string: origin)?.host?.lowercased(),
                   !isGoogleAuthHost(host) else {
                 continue
@@ -239,6 +298,7 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
         webView?.scrollView.bounces = false
         webView?.allowsBackForwardNavigationGestures = false
         originalNavigationDelegate = webView?.navigationDelegate
+        originalUiDelegate = webView?.uiDelegate
         webView?.navigationDelegate = self
         webView?.uiDelegate = self
         pushSafeAreaInsetsToWeb()
@@ -280,13 +340,17 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
             return
         }
 
-        // Strictly reject non-HTTPS remote schemes (http:, javascript:, file:, tel:, intent:, data:)
-        guard scheme == "https", url.user == nil, url.password == nil, let host = url.host?.lowercased(), !host.isEmpty else {
+        // External payment/social browsing stays HTTPS-only; private/LAN HTTP hosts are permitted only inside game WebView.
+        guard (scheme == "https" || (scheme == "http" && isPrivateOrLanHost(url.host ?? ""))),
+              url.user == nil,
+              url.password == nil,
+              let host = url.host?.lowercased(),
+              !host.isEmpty else {
             decisionHandler(.cancel)
             return
         }
 
-        if isExternalHost(host) {
+        if scheme == "https" && isExternalHost(host) {
             if isMainFrame {
                 presentExternalSafari(url: url)
             }
@@ -295,19 +359,19 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
         }
 
         if isAllowedNavigationUrl(url) {
-            if host == "play.hnmo.au" || host.hasSuffix(".hnmo.au") {
+            if scheme == "https" && (host == "play.hnmo.au" || host.hasSuffix(".hnmo.au")) {
                 if let orig = originalNavigationDelegate,
                    orig.responds(to: #selector(WKNavigationDelegate.webView(_:decidePolicyFor:decisionHandler:) as (WKNavigationDelegate) -> ((WKWebView, WKNavigationAction, @escaping (WKNavigationActionPolicy) -> Void) -> Void)?)) {
                     orig.webView?(webView, decidePolicyFor: navigationAction, decisionHandler: decisionHandler)
                     return
                 }
             }
-            // Saved verified community HTTPS host or Google OAuth: allow inside WebView without CapacitorHttp exposure.
+            // Saved verified community host (HTTPS or private/LAN HTTP) or Google OAuth: allow inside WebView without CapacitorHttp exposure.
             decisionHandler(.allow)
             return
         }
 
-        if isMainFrame && navigationAction.navigationType == .linkActivated {
+        if scheme == "https" && isMainFrame && navigationAction.navigationType == .linkActivated {
             presentExternalSafari(url: url)
         }
         decisionHandler(.cancel)
@@ -358,6 +422,52 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
             }
         }
         return nil
+    }
+
+    @available(iOS 15.0, *)
+    func webView(
+        _ webView: WKWebView,
+        requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+        initiatedByFrame frame: WKFrameInfo,
+        type: WKMediaCaptureType,
+        decisionHandler: @escaping (WKPermissionDecision) -> Void
+    ) {
+        guard isAuthorizedOrigin(from: origin) else {
+            decisionHandler(.deny)
+            return
+        }
+        if originalUiDelegate?.webView?(
+            webView,
+            requestMediaCapturePermissionFor: origin,
+            initiatedByFrame: frame,
+            type: type,
+            decisionHandler: decisionHandler
+        ) != nil {
+            return
+        }
+        decisionHandler(.prompt)
+    }
+
+    @available(iOS 15.0, *)
+    func webView(
+        _ webView: WKWebView,
+        requestDeviceOrientationAndMotionPermissionFor origin: WKSecurityOrigin,
+        initiatedByFrame frame: WKFrameInfo,
+        decisionHandler: @escaping (WKPermissionDecision) -> Void
+    ) {
+        if originalUiDelegate?.webView?(
+            webView,
+            requestDeviceOrientationAndMotionPermissionFor: origin,
+            initiatedByFrame: frame,
+            decisionHandler: decisionHandler
+        ) != nil {
+            return
+        }
+        decisionHandler(.prompt)
+    }
+
+    func webViewDidClose(_ webView: WKWebView) {
+        originalUiDelegate?.webViewDidClose?(webView)
     }
 
     private func runOnMainThread(_ work: @escaping () -> Void) {
@@ -634,9 +744,9 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
         }
         let explicit = components.queryItems?.first(where: { $0.name == "url" })?.value
         if scheme == "hnmo" {
-            return normalizeHttpsOrigin(explicit)
+            return normalizeAllowedServerOrigin(explicit)
         }
-        return normalizeHttpsOrigin(explicit) ?? normalizeHttpsOrigin(rawUrl)
+        return normalizeAllowedServerOrigin(explicit) ?? normalizeAllowedServerOrigin(rawUrl)
     }
 
     private func forwardDeepLinkToWeb(_ rawUrl: String) {
@@ -646,7 +756,7 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
             return
         }
         let currentUrl = webView.url?.absoluteString
-        let currentOrigin = normalizeHttpsOrigin(currentUrl)
+        let currentOrigin = normalizeAllowedServerOrigin(currentUrl)
         let targetOrigin = resolveTargetOriginFromDeepLink(rawUrl)
         let onLauncher = isAuthorizedLauncherOrigin(currentUrl)
         let sameSavedOrigin = currentOrigin != nil && targetOrigin == currentOrigin && isAuthorizedBridgeOrigin(currentUrl)

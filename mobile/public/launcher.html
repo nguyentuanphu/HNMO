@@ -241,6 +241,16 @@
       color: var(--muted);
     }
 
+    .lan-warning {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(243, 198, 105, 0.45);
+      background: rgba(243, 198, 105, 0.12);
+      color: #f3c669;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
     .realm-pills {
       display: flex;
       flex-wrap: wrap;
@@ -397,6 +407,10 @@
           </div>
         </div>
 
+        <div id="lanHttpWarning" class="lan-warning" role="status" hidden>
+          LAN connection, not encrypted · Kết nối LAN, không mã hóa
+        </div>
+
         <div id="probeStatus" class="status-box" data-state="idle">
           <div id="probeTitle" class="status-title">Select or enter an HNMO host</div>
           <div id="probeMeta" class="status-meta">Tap Test Host to verify server status, or Play Now to launch.</div>
@@ -411,7 +425,7 @@
         </div>
 
         <p class="hint">
-          Supports official and community-hosted <code>HNMO.Web</code> realms over HTTPS (including Tailscale <code>*.ts.net</code>).
+          Public hosts require HTTPS (including Tailscale <code>*.ts.net</code>). Unencrypted <code>http://</code> is allowed only for local/LAN hosts (<code>10/8</code>, <code>172.16–31/12</code>, <code>192.168/16</code>, <code>100.64–127/10</code>, <code>.local</code>).
         </p>
       </section>
     </section>
