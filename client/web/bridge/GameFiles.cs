@@ -53,6 +53,8 @@ internal sealed class GameFiles : IDisposable
 
     private readonly ConcurrentDictionary<string, byte> _reportedMissing = new(StringComparer.OrdinalIgnoreCase);
 
+    internal DataPackArchive? Packs => this._packs;
+
     public GameFiles(string root, ILogger? logger = null, GameFiles? baseFiles = null)
     {
         this._root = Path.GetFullPath(root);
@@ -251,9 +253,9 @@ internal sealed class GameFiles : IDisposable
             return;
         }
 
-        var uncompressed = packs.ReadEntryBytes(entry, verifyContentHash: true);
+        var uncompressed = packs.ReadCachedDecompressedPayload(entry);
         await context.Response.Body.WriteAsync(
-            uncompressed.AsMemory((int)rangeStart, (int)rangeLength),
+            uncompressed.Slice((int)rangeStart, (int)rangeLength),
             context.RequestAborted).ConfigureAwait(false);
     }
 

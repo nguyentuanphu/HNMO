@@ -491,7 +491,7 @@ internal static partial class HpkCodec
             return false;
         }
 
-        if (TerrainTileRegex().IsMatch(normalized))
+        if (NonKtx2WorldAssetRegex().IsMatch(normalized))
         {
             return false;
         }
@@ -1265,6 +1265,7 @@ internal static partial class HpkCodec
         stream.Write(header);
     }
 
-    [GeneratedRegex(@"^world\d+/(?:tile|exttile|terrain)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex TerrainTileRegex();
+    // Terrain tiles and minimap textures (World*/mini_map.ozt|.tga loaded directly by the UI via loadImage with no KTX2 fallback) must stay unstripped.
+    [GeneratedRegex(@"^world\d+/(?:tile|exttile|terrain|mini_map(?:\.|$))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NonKtx2WorldAssetRegex();
 }

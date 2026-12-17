@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const THREE = await import('three');
 const bmd = await import(pathToFileURL(path.resolve(__dirname, '../public/js/bmd.js')).href);
+const { shouldConvert } = await import(pathToFileURL(path.resolve(__dirname, '../tools/convert-textures-ktx2.mjs')).href);
 
 function installMockStorage(textureQuality) {
   const store = new Map();
@@ -133,4 +134,12 @@ test('loadTexture falls back cleanly to .ktx2 when original source returns 404',
     URL.createObjectURL = origCreateUrl;
     URL.revokeObjectURL = origRevokeUrl;
   }
+});
+
+test('convert-textures-ktx2 skips World*/mini_map textures and terrain tiles that lack KTX2 fallback', () => {
+  assert.equal(shouldConvert('World1/mini_map.ozt'), false);
+  assert.equal(shouldConvert('World12/mini_map.tga'), false);
+  assert.equal(shouldConvert('World1/TileGrass01.ozj'), false);
+  assert.equal(shouldConvert('Interface/panel.ozj'), false);
+  assert.equal(shouldConvert('World1/rock_tex.ozj'), true);
 });

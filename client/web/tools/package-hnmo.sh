@@ -110,11 +110,10 @@ echo "Building HNMO for $RUNTIME into $OUT"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
-NET_MAJOR="$(sed -n 's#.*<TargetFramework>net\([0-9]*\)\..*#\1#p' "$WEB/bridge/HNMO.Web.csproj" | head -1)"
-ASPNET_VERSION="${HNMO_RUNTIME_VERSION:-$(dotnet --list-runtimes | awk -v major="$NET_MAJOR" '$1 == "Microsoft.AspNetCore.App" && index($2, major ".") == 1 {v=$2} END{print v}')}"
-if [ -z "$ASPNET_VERSION" ]; then echo "No .NET $NET_MAJOR runtime installed here (dotnet --list-runtimes)" >&2; exit 1; fi
-
 if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
+  NET_MAJOR="$(sed -n 's#.*<TargetFramework>net\([0-9]*\)\..*#\1#p' "$WEB/bridge/HNMO.Web.csproj" | head -1)"
+  ASPNET_VERSION="${HNMO_RUNTIME_VERSION:-$(dotnet --list-runtimes | awk -v major="$NET_MAJOR" '$1 == "Microsoft.AspNetCore.App" && index($2, major ".") == 1 {v=$2} END{print v}')}"
+  if [ -z "$ASPNET_VERSION" ]; then echo "No .NET $NET_MAJOR runtime installed here (dotnet --list-runtimes)" >&2; exit 1; fi
   # One folder for every system: the server and the web server as portable .NET programs (built once),
   # and Microsoft's .NET runtime for each system next to them (runtime/<system>). The start files pick
   # the runtime of the computer they run on; the web server starts the game server with the same one.
@@ -136,35 +135,31 @@ if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
     echo "Adding the .NET runtime $ASPNET_VERSION for Windows, Linux and macOS"
     runtime_rids=(win-x64 linux-x64 linux-arm64 osx-arm64 osx-x64)
   fi
-  # Runtime archives are downloaded once below via runtime_rids.
+  for rid in "${runtime_rids[@]}"; do
+    ext=$([ "$rid" = win-x64 ] && echo zip || echo tar.gz)
+    url="https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/$ASPNET_VERSION/aspnetcore-runtime-$ASPNET_VERSION-$rid.$ext"
+    mkdir -p "$OUT/runtime/$rid"
+    download_verified "$url" "$OUT/runtime/$rid.$ext"
+    if [ "$ext" = zip ]; then unzip -q "$OUT/runtime/$rid.$ext" -d "$OUT/runtime/$rid"; else tar -xzf "$OUT/runtime/$rid.$ext" -C "$OUT/runtime/$rid"; fi
+    rm -f "$OUT/runtime/$rid.$ext"
+    # The runtime's own licence texts stay with it (ThirdPartyNotices, LICENSE).
+  done
 else
-  # Per-OS archive: publish server/ and web/ framework-dependent with native apphosts
-  # (keeping package-signing / desktop launch compatibility) and bundle one shared runtime/<rid>/.
-  dotnet publish "$SERVER_SOURCE/src/Startup/HNMO.Startup.csproj" -c Release -r "$RUNTIME" --no-self-contained \
+  # Per-OS archive: publish server/ and web/ self-contained with native apphosts so 1.0.7 -> 1.0.8
+  # upgrades, Run keys, services, shortcuts and the stripped-env updater runner all keep working without DOTNET_ROOT.
+  dotnet publish "$SERVER_SOURCE/src/Startup/HNMO.Startup.csproj" -c Release -r "$RUNTIME" --self-contained \
     -p:PublishSingleFile=false \
     -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
     -p:AllowedReferenceRelatedFileExtensions=.no-related-files \
     -o "$OUT/server" -v quiet
-  dotnet publish "$WEB/bridge/HNMO.Web.csproj" -c Release -r "$RUNTIME" --no-self-contained \
-    -p:PublishSingleFile=false \
+  dotnet publish "$WEB/bridge/HNMO.Web.csproj" -c Release -r "$RUNTIME" --self-contained \
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
     -p:HnmoServerSource="$SERVER_SOURCE" -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
     -p:AllowedReferenceRelatedFileExtensions=.no-related-files -o "$OUT/web" -v quiet
-  echo "Adding the shared .NET runtime $ASPNET_VERSION for $RUNTIME"
-  runtime_rids=("$RUNTIME")
 fi
 
 # Debug symbols, code documentation (HNMO.*.xml), crash dumpers and build configs aren't needed at runtime.
 find "$OUT/server" "$OUT/web" -maxdepth 1 \( -name "*.pdb" -o -name "HNMO.*.xml" -o -name "createdump" -o -name "createdump.exe" -o -name "tsconfig.json" \) -delete
-
-for rid in "${runtime_rids[@]}"; do
-  ext=$([ "$rid" = win-x64 ] && echo zip || echo tar.gz)
-  url="https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/$ASPNET_VERSION/aspnetcore-runtime-$ASPNET_VERSION-$rid.$ext"
-  mkdir -p "$OUT/runtime/$rid"
-  download_verified "$url" "$OUT/runtime/$rid.$ext"
-  if [ "$ext" = zip ]; then unzip -q "$OUT/runtime/$rid.$ext" -d "$OUT/runtime/$rid"; else tar -xzf "$OUT/runtime/$rid.$ext" -C "$OUT/runtime/$rid"; fi
-  rm -f "$OUT/runtime/$rid.$ext"
-  # The runtime's own licence texts stay with it (ThirdPartyNotices, LICENSE).
-done
 
 # Layer 3 hardening: obfuscate internal/private symbols in HNMO.GameLogic, HNMO.Startup and
 # HNMO.Persistence while excluding EF Core entities/models/migrations, Blazor components,
@@ -191,14 +186,16 @@ if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ]; then
   OBF_OUT="$OBF_WORK/out"
   mkdir -p "$OBF_OUT"
   SEARCH_XML="  <AssemblySearchPath path=\"$(to_native_path "$OUT/server")\" />"
-  for fwname in Microsoft.NETCore.App Microsoft.AspNetCore.App; do
-    fwline="$(dotnet --list-runtimes | awk -v name="$fwname" -v major="$NET_MAJOR" '$1 == name && index($2, major ".") == 1' | sort -V -k2,2 | tail -n 1)"
-    [ -n "$fwline" ] || { echo "ERROR: no $fwname $NET_MAJOR runtime for Obfuscar" >&2; exit 1; }
-    fwver="$(printf '%s' "$fwline" | awk '{print $2}')"
-    fwdir="$(printf '%s' "$fwline" | sed -n 's#.*\[\(.*\)\].*#\1#p')/$fwver"
-    [ -d "$fwdir" ] || { echo "ERROR: $fwdir not found for Obfuscar" >&2; exit 1; }
-    SEARCH_XML="$SEARCH_XML"$'\n'"  <AssemblySearchPath path=\"$(to_native_path "$fwdir")\" />"
-  done
+  if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
+    for fwname in Microsoft.NETCore.App Microsoft.AspNetCore.App; do
+      fwline="$(dotnet --list-runtimes | awk -v name="$fwname" -v major="$NET_MAJOR" '$1 == name && index($2, major ".") == 1' | sort -V -k2,2 | tail -n 1)"
+      [ -n "$fwline" ] || { echo "ERROR: no $fwname $NET_MAJOR runtime for Obfuscar" >&2; exit 1; }
+      fwver="$(printf '%s' "$fwline" | awk '{print $2}')"
+      fwdir="$(printf '%s' "$fwline" | sed -n 's#.*\[\(.*\)\].*#\1#p')/$fwver"
+      [ -d "$fwdir" ] || { echo "ERROR: $fwdir not found for Obfuscar" >&2; exit 1; }
+      SEARCH_XML="$SEARCH_XML"$'\n'"  <AssemblySearchPath path=\"$(to_native_path "$fwdir")\" />"
+    done
+  fi
 
   IN_NATIVE="$(to_native_path "$OUT/server")"
   OUT_NATIVE="$(to_native_path "$OBF_OUT")"

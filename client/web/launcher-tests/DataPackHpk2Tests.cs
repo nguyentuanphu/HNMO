@@ -140,6 +140,146 @@ public class DataPackHpk2Tests
     }
 
     [Test]
+    public void StripKtx2Sources_PreservesMiniMapOztAndTga()
+    {
+        Assert.That(
+            HpkCodec.ShouldStripKtx2Source("World1/mini_map.ozt", _ => true),
+            Is.False,
+            "mini_map.ozt has no KTX2 fallback in the browser UI and must never be stripped.");
+        Assert.That(
+            HpkCodec.ShouldStripKtx2Source("World2/mini_map.tga", _ => true),
+            Is.False,
+            "mini_map.tga has no KTX2 fallback in the browser UI and must never be stripped.");
+
+        var dataDir = Path.Combine(this._root, "DataMiniMap");
+        Directory.CreateDirectory(Path.Combine(dataDir, "World1"));
+        Directory.CreateDirectory(Path.Combine(dataDir, "World2"));
+
+        var oztStub = new byte[48];
+        var tgaStub = new byte[44];
+        var ozjStub = new byte[48];
+        ozjStub[24] = 0xFF;
+        ozjStub[25] = 0xD8;
+
+        File.WriteAllBytes(Path.Combine(dataDir, "World1", "mini_map.ozt"), oztStub);
+        File.WriteAllBytes(Path.Combine(dataDir, "World1", "mini_map.ktx2"), [0xAB, 0x4B, 0x54, 0x58, 1, 2, 3, 4]);
+        File.WriteAllBytes(Path.Combine(dataDir, "World2", "mini_map.tga"), tgaStub);
+        File.WriteAllBytes(Path.Combine(dataDir, "World2", "mini_map.ktx2"), [0xAB, 0x4B, 0x54, 0x58, 5, 6, 7, 8]);
+        File.WriteAllBytes(Path.Combine(dataDir, "World1", "rock_tex.ozj"), ozjStub);
+        File.WriteAllBytes(Path.Combine(dataDir, "World1", "rock_tex.ktx2"), [0xAB, 0x4B, 0x54, 0x58, 9, 8, 7, 6]);
+
+        var packsDir = Path.Combine(dataDir, "packs");
+        DataPackArchive.BuildPacks(dataDir, packsDir, allowlistPath: null, new HpkPackOptions { StripKtx2Sources = true });
+
+        using var archive = DataPackArchive.TryLoad(packsDir);
+        Assert.That(archive, Is.Not.Null);
+        Assert.That(archive!.TryGetEntry("world1/mini_map.ozt", out _), Is.True, "World1/mini_map.ozt must survive source stripping.");
+        Assert.That(archive.TryGetEntry("world2/mini_map.tga", out _), Is.True, "World2/mini_map.tga must survive source stripping.");
+        Assert.That(archive.TryGetEntry("world1/rock_tex.ozj", out _), Is.False, "3D BMD texture source should still be stripped when .ktx2 exists.");
+    }
+
+    [Test]
+    public async Task GameFilesHttp_CachesDecompressedZstdPayloadAcrossNonZstdRequestsAsync()
+    {
+        var dataDir = Path.Combine(this._root, "DataCache");
+        Directory.CreateDirectory(Path.Combine(dataDir, "World1"));
+
+        var bmdPayload = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("CACHED_ZSTD_PAYLOAD_PATTERN_0123456789|", 8000)));
+        Assert.That(bmdPayload.Length, Is.GreaterThan(256 * 1024));
+        File.WriteAllBytes(Path.Combine(dataDir, "World1", "terrain_cached.bmd"), bmdPayload);
+
+        var packsDir = Path.Combine(dataDir, "packs");
+        DataPackArchive.BuildPacks(dataDir, packsDir, allowlistPath: null);
+        Directory.Delete(Path.Combine(dataDir, "World1"), recursive: true);
+
+        using var gameFiles = new GameFiles(dataDir);
+
+        // Warm-up request from a browser without zstd support.
+        {
+            var body = new MemoryStream();
+            var ctx = new DefaultHttpContext { Response = { Body = body } };
+            ctx.Request.Method = HttpMethods.Get;
+            ctx.Request.Headers.AcceptEncoding = "gzip, deflate";
+            Assert.That(await gameFiles.TryServeAsync(ctx, "World1/terrain_cached.bmd"), Is.True);
+            Assert.That(body.ToArray(), Is.EqualTo(bmdPayload));
+        }
+
+        // Repeated non-zstd and range requests must reuse the cached uncompressed payload rather than re-allocating & re-decompressing 300KB+ every time.
+        var beforeAllocated = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 20; i++)
+        {
+            var ctx = new DefaultHttpContext { Response = { Body = Stream.Null } };
+            ctx.Request.Method = HttpMethods.Get;
+            ctx.Request.Headers.AcceptEncoding = "gzip, deflate";
+            Assert.That(await gameFiles.TryServeAsync(ctx, "World1/terrain_cached.bmd"), Is.True);
+        }
+
+        for (var i = 0; i < 10; i++)
+        {
+            var ctx = new DefaultHttpContext { Response = { Body = Stream.Null } };
+            ctx.Request.Method = HttpMethods.Get;
+            ctx.Request.Headers.Range = "bytes=64-191";
+            Assert.That(await gameFiles.TryServeAsync(ctx, "World1/terrain_cached.bmd"), Is.True);
+            Assert.That(ctx.Response.StatusCode, Is.EqualTo(StatusCodes.Status206PartialContent));
+        }
+
+        var allocatedAfterWarmup = GC.GetAllocatedBytesForCurrentThread() - beforeAllocated;
+        Assert.That(
+            allocatedAfterWarmup,
+            Is.LessThan(bmdPayload.Length),
+            $"Expected cached non-zstd responses to avoid per-request decompression buffers, but allocated {allocatedAfterWarmup} bytes across 30 requests (payload={bmdPayload.Length} bytes).");
+        Assert.That(gameFiles.Packs!.DecompressedCacheMisses, Is.EqualTo(1));
+        Assert.That(gameFiles.Packs.DecompressedCacheHits, Is.EqualTo(30));
+    }
+
+    [Test]
+    public void DecompressedCache_EvictsLeastRecentlyUsedWithinByteLimit()
+    {
+        var dataDir = Path.Combine(this._root, "DataLru");
+        Directory.CreateDirectory(Path.Combine(dataDir, "World1"));
+
+        var p1 = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("ENTRY_ONE_PATTERN_", 120)));
+        var p2 = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("ENTRY_TWO_PATTERN_", 120)));
+        var p3 = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("ENTRY_THREE_PATRN_", 120)));
+        File.WriteAllBytes(Path.Combine(dataDir, "World1", "one.bmd"), p1);
+        File.WriteAllBytes(Path.Combine(dataDir, "World1", "two.bmd"), p2);
+        File.WriteAllBytes(Path.Combine(dataDir, "World1", "three.bmd"), p3);
+
+        var packsDir = Path.Combine(dataDir, "packs");
+        DataPackArchive.BuildPacks(dataDir, packsDir, allowlistPath: null);
+
+        var maxCacheBytes = p1.Length + p2.Length;
+        using var archive = DataPackArchive.TryLoad(
+            packsDir,
+            fallbackCas: null,
+            maxDecompressedCacheBytes: maxCacheBytes,
+            maxDecompressedEntryBytes: Math.Max(p1.Length, p3.Length));
+        Assert.That(archive, Is.Not.Null);
+        Assert.That(archive!.TryGetEntry("world1/one.bmd", out var e1), Is.True);
+        Assert.That(archive.TryGetEntry("world1/two.bmd", out var e2), Is.True);
+        Assert.That(archive.TryGetEntry("world1/three.bmd", out var e3), Is.True);
+
+        Assert.That(archive.ReadCachedDecompressedPayload(e1).ToArray(), Is.EqualTo(p1));
+        Assert.That(archive.ReadCachedDecompressedPayload(e2).ToArray(), Is.EqualTo(p2));
+        // Touch e1 so e2 becomes least recently used.
+        Assert.That(archive.ReadCachedDecompressedPayload(e1).ToArray(), Is.EqualTo(p1));
+        Assert.That(archive.DecompressedCacheHits, Is.EqualTo(1));
+        Assert.That(archive.DecompressedCacheMisses, Is.EqualTo(2));
+
+        // Reading e3 overflows maxCacheBytes and must evict e2 while keeping e1 hot.
+        Assert.That(archive.ReadCachedDecompressedPayload(e3).ToArray(), Is.EqualTo(p3));
+        Assert.That(archive.DecompressedCacheBytes, Is.LessThanOrEqualTo(maxCacheBytes));
+        Assert.That(archive.DecompressedCacheEntryCount, Is.EqualTo(2));
+        Assert.That(archive.ReadCachedDecompressedPayload(e1).ToArray(), Is.EqualTo(p1));
+        Assert.That(archive.DecompressedCacheHits, Is.EqualTo(2));
+        Assert.That(archive.DecompressedCacheMisses, Is.EqualTo(3));
+
+        // e2 was evicted so re-reading it counts as a miss.
+        Assert.That(archive.ReadCachedDecompressedPayload(e2).ToArray(), Is.EqualTo(p2));
+        Assert.That(archive.DecompressedCacheMisses, Is.EqualTo(4));
+    }
+
+    [Test]
     public void CrossSeasonBasePacks_DeduplicatesDataS9AgainstDataAndFailsClosedIfBaseMissing()
     {
         var dataDir = Path.Combine(this._root, "Data");

@@ -16,20 +16,37 @@ internal sealed class DataPackArchive : IDisposable
         "Audio", "Buffs", "Effects", "Grading", "Items", "Maps", "Models", "Monsters", "Render",
     };
 
+    internal const long DefaultMaxDecompressedCacheBytes = 64L * 1024 * 1024;
+    internal const long DefaultMaxDecompressedEntryBytes = 4L * 1024 * 1024;
+
     private readonly List<SafeFileHandle> _handles;
     private readonly Dictionary<string, PackEntry> _entries;
     private readonly Dictionary<HpkSha256, LocalBlobLocation> _localBlobs;
     private readonly HpkDecompressorPool _decompressorPool = new();
+    private readonly object _decompressedCacheLock = new();
+    private readonly Dictionary<HpkSha256, LinkedListNode<CachedDecompressedEntry>> _decompressedCacheMap = new();
+    private readonly LinkedList<CachedDecompressedEntry> _decompressedCacheLru = new();
+    private readonly long _maxDecompressedCacheBytes;
+    private readonly long _maxDecompressedEntryBytes;
+    private long _decompressedCacheBytes;
+    private long _decompressedCacheHits;
+    private long _decompressedCacheMisses;
 
     private DataPackArchive(
         List<SafeFileHandle> handles,
         Dictionary<string, PackEntry> entries,
-        Dictionary<HpkSha256, LocalBlobLocation> localBlobs)
+        Dictionary<HpkSha256, LocalBlobLocation> localBlobs,
+        long maxDecompressedCacheBytes,
+        long maxDecompressedEntryBytes)
     {
         this._handles = handles;
         this._entries = entries;
         this._localBlobs = localBlobs;
+        this._maxDecompressedCacheBytes = Math.Max(0, maxDecompressedCacheBytes);
+        this._maxDecompressedEntryBytes = Math.Max(0, maxDecompressedEntryBytes);
     }
+
+    private sealed record CachedDecompressedEntry(HpkSha256 Hash, byte[] Payload);
 
     internal readonly record struct LocalBlobLocation(
         SafeFileHandle Handle,
@@ -44,10 +61,113 @@ internal sealed class DataPackArchive : IDisposable
 
     internal int LocalBlobCount => this._localBlobs.Count;
 
+    internal long DecompressedCacheHits
+    {
+        get
+        {
+            lock (this._decompressedCacheLock)
+            {
+                return this._decompressedCacheHits;
+            }
+        }
+    }
+
+    internal long DecompressedCacheMisses
+    {
+        get
+        {
+            lock (this._decompressedCacheLock)
+            {
+                return this._decompressedCacheMisses;
+            }
+        }
+    }
+
+    internal long DecompressedCacheBytes
+    {
+        get
+        {
+            lock (this._decompressedCacheLock)
+            {
+                return this._decompressedCacheBytes;
+            }
+        }
+    }
+
+    internal int DecompressedCacheEntryCount
+    {
+        get
+        {
+            lock (this._decompressedCacheLock)
+            {
+                return this._decompressedCacheMap.Count;
+            }
+        }
+    }
+
     public IEnumerable<string> EntryPaths => this._entries.Keys;
 
     public bool TryGetEntry(string lowerRelativePath, out PackEntry entry) =>
         this._entries.TryGetValue(lowerRelativePath, out entry);
+
+    /// <summary>
+    /// Reads and verifies an entry's decompressed payload, reusing a bounded LRU cache for Zstd entries
+    /// so repeated non-zstd and byte-range HTTP requests do not re-decompress and re-allocate on every hit.
+    /// </summary>
+    public ReadOnlyMemory<byte> ReadCachedDecompressedPayload(in PackEntry entry)
+    {
+        if (entry.Compression != HpkCompression.Zstd
+            || !entry.HasContentHash
+            || entry.Length <= 0
+            || entry.Length > this._maxDecompressedEntryBytes
+            || this._maxDecompressedCacheBytes <= 0)
+        {
+            return this.ReadEntryBytes(entry, verifyContentHash: true);
+        }
+
+        lock (this._decompressedCacheLock)
+        {
+            if (this._decompressedCacheMap.TryGetValue(entry.ContentHash, out var existing))
+            {
+                this._decompressedCacheLru.Remove(existing);
+                this._decompressedCacheLru.AddFirst(existing);
+                this._decompressedCacheHits++;
+                return existing.Value.Payload;
+            }
+
+            this._decompressedCacheMisses++;
+        }
+
+        var payload = this.ReadEntryBytes(entry, verifyContentHash: true);
+        if (payload.Length > this._maxDecompressedCacheBytes || payload.Length > this._maxDecompressedEntryBytes)
+        {
+            return payload;
+        }
+
+        lock (this._decompressedCacheLock)
+        {
+            if (this._decompressedCacheMap.TryGetValue(entry.ContentHash, out var raceWinner))
+            {
+                this._decompressedCacheLru.Remove(raceWinner);
+                this._decompressedCacheLru.AddFirst(raceWinner);
+                return raceWinner.Value.Payload;
+            }
+
+            while (this._decompressedCacheBytes + payload.Length > this._maxDecompressedCacheBytes
+                   && this._decompressedCacheLru.Last is { } oldest)
+            {
+                this._decompressedCacheLru.RemoveLast();
+                this._decompressedCacheMap.Remove(oldest.Value.Hash);
+                this._decompressedCacheBytes -= oldest.Value.Payload.Length;
+            }
+
+            var node = this._decompressedCacheLru.AddFirst(new CachedDecompressedEntry(entry.ContentHash, payload));
+            this._decompressedCacheMap[entry.ContentHash] = node;
+            this._decompressedCacheBytes += payload.Length;
+        }
+
+        return payload;
+    }
 
     public byte[] ReadEntryBytes(in PackEntry entry, bool verifyContentHash = true)
     {
@@ -90,6 +210,13 @@ internal sealed class DataPackArchive : IDisposable
 
     public void Dispose()
     {
+        lock (this._decompressedCacheLock)
+        {
+            this._decompressedCacheMap.Clear();
+            this._decompressedCacheLru.Clear();
+            this._decompressedCacheBytes = 0;
+        }
+
         this._decompressorPool.Dispose();
         foreach (var handle in this._handles)
         {
@@ -97,7 +224,11 @@ internal sealed class DataPackArchive : IDisposable
         }
     }
 
-    public static DataPackArchive? TryLoad(string packsDirectory, DataPackArchive? fallbackCas = null)
+    public static DataPackArchive? TryLoad(
+        string packsDirectory,
+        DataPackArchive? fallbackCas = null,
+        long maxDecompressedCacheBytes = DefaultMaxDecompressedCacheBytes,
+        long maxDecompressedEntryBytes = DefaultMaxDecompressedEntryBytes)
     {
         if (!Directory.Exists(packsDirectory))
         {
@@ -199,7 +330,12 @@ internal sealed class DataPackArchive : IDisposable
                 }
             }
 
-            return new DataPackArchive(handles, entries, localBlobs);
+            return new DataPackArchive(
+                handles,
+                entries,
+                localBlobs,
+                maxDecompressedCacheBytes,
+                maxDecompressedEntryBytes);
         }
         catch
         {
