@@ -53,6 +53,11 @@
     <div class="alert alert-danger" role="alert" id="login-limits-error">@this._statusError</div>
 }
 
+@if (!string.IsNullOrEmpty(this._statusWarning))
+{
+    <div class="alert alert-warning" role="status" id="login-limits-warning">@this._statusWarning</div>
+}
+
 @if (!string.IsNullOrEmpty(this._message))
 {
     <div class="alert alert-success" role="status" id="login-limits-saved">@this._message</div>
