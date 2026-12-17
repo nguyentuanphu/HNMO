@@ -52,6 +52,9 @@
   --hn-sidebar-active-bar: #8293ff;
   --hn-sidebar-width: 248px;
   --hn-header-height: 3.5rem;
+  --hn-item-frame-bg: radial-gradient(circle at 50% 42%, #f4f7fc 0%, #e1e7f2 100%);
+  --hn-item-frame-border: #c5cedf;
+  --hn-item-frame-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 2px rgba(16, 24, 40, 0.06);
 }
 
 [data-bs-theme=dark] {
@@ -86,6 +89,9 @@
 
   --hn-sidebar-bg: #0a0e16;
   --hn-sidebar-border: #182031;
+  --hn-item-frame-bg: radial-gradient(circle at 50% 42%, #2c3750 0%, #1d2536 100%);
+  --hn-item-frame-border: #435375;
+  --hn-item-frame-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 6px rgba(0, 0, 0, 0.4);
 }
 
 /* Bootstrap and legacy tokens, mapped onto the HNMO tokens. */

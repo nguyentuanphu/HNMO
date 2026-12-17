@@ -5,12 +5,14 @@
 @using HNMO.Persistence
 @using HNMO.Web.AdminPanel.API
 @using HNMO.Web.AdminPanel.Operations
+@using HNMO.Web.AdminPanel.Services
 @using HNMO.Web.Shared.Components.Toast
 @using Microsoft.Extensions.Logging
 @inject IPersistenceContextProvider PersistenceContextProvider
 @inject PluginWriteOperations PluginOperations
 @inject IToastService ToastService
 @inject ILogger<CashShopSwitch> Logger
+@inject IServiceProvider Services
 
 <section class="card mb-3" id="cash-shop-switch">
     <div class="card-body">
@@ -47,14 +49,15 @@
     private bool _saving;
     private bool _confirmingTurnOff;
 
-    /// <summary>Gets or sets a callback raised after the cash shop switch is toggled on or off.</summary>
+    /// <summary>Gets or sets a callback raised when the switch state loads or changes.</summary>
     [Parameter]
-    public EventCallback<bool> Switched { get; set; }
+    public EventCallback<bool> ActiveChanged { get; set; }
 
-    private string SeasonName => HnmoSeasonInstance.Current switch
+    private string SeasonName => AdminPanelSeason.Of(this.Services) switch
     {
         HnmoSeasonInstance.SeasonNine => "Season 9",
         HnmoSeasonInstance.Arena => "Arena",
+        HnmoSeasonInstance.Classic => "Classic 0.97d",
         _ => "Season 6.3",
     };
 
@@ -65,6 +68,10 @@
         {
             var (_, active, _) = await PlugInSettings.ReadStoredAsync<CashShopSettings>(this.PersistenceContextProvider, typeof(CashShopFeaturePlugIn), default).ConfigureAwait(true);
             this._enabled = active;
+            if (this.ActiveChanged.HasDelegate)
+            {
+                await this.ActiveChanged.InvokeAsync(this._enabled).ConfigureAwait(true);
+            }
         }
         catch (Exception ex)
         {
@@ -111,7 +118,11 @@
             }
 
             this._enabled = enable;
-            await this.Switched.InvokeAsync(enable).ConfigureAwait(true);
+            if (this.ActiveChanged.HasDelegate)
+            {
+                await this.ActiveChanged.InvokeAsync(this._enabled).ConfigureAwait(true);
+            }
+
             this.ToastService.ShowSuccess(enable
                 ? L("The cash shop is on.", "Đã bật cash shop.")
                 : L("The cash shop is off: classic play.", "Đã tắt cash shop: chơi kiểu classic."));
