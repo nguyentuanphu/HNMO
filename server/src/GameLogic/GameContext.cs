@@ -242,6 +242,12 @@ public class GameContext : AsyncDisposable, IGameContext
     public int LoggedInPlayerCount => Volatile.Read(ref this._loggedInPlayerCount);
 
     /// <inheritdoc />
+    public int HumanLoggedInPlayerCount => Volatile.Read(ref this._humanLoggedInPlayerCount);
+
+    /// <inheritdoc />
+    public int BotLoggedInPlayerCount => Math.Max(0, this.LoggedInPlayerCount - this.HumanLoggedInPlayerCount);
+
+    /// <inheritdoc />
     public int LoadIndicatorPlayerCount => Bots.BotFairnessRules.ShouldIncludeBotsInLoadIndicators(this)
         ? Volatile.Read(ref this._loggedInPlayerCount)
         : Volatile.Read(ref this._humanLoggedInPlayerCount);

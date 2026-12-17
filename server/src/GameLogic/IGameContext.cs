@@ -116,6 +116,16 @@ public interface IGameContext
     int LoggedInPlayerCount { get; }
 
     /// <summary>
+    /// Gets the number of human players which are logged in (excluding bots).
+    /// </summary>
+    int HumanLoggedInPlayerCount => this.LoggedInPlayerCount;
+
+    /// <summary>
+    /// Gets the number of logged-in bot connections.
+    /// </summary>
+    int BotLoggedInPlayerCount => Math.Max(0, this.LoggedInPlayerCount - this.HumanLoggedInPlayerCount);
+
+    /// <summary>
     /// Gets the player count reported in public server load indicators and ConnectServer status,
     /// honoring <see cref="Bots.BotConfiguration.IncludeBotsInLoadIndicators"/>.
     /// </summary>
