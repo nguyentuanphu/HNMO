@@ -2255,20 +2255,27 @@ internal static class UpdateApplier
     /// <returns>The backup to restore, or <c>null</c>.</returns>
     internal static string? IsSaveRestorePending(string root)
     {
-        var updates = Path.Combine(root, "save", "updates");
-        if (!Directory.Exists(updates))
+        try
+        {
+            var updates = Path.Combine(root, "save", "updates");
+            if (!Directory.Exists(updates))
+            {
+                return null;
+            }
+
+            foreach (var folder in Directory.EnumerateDirectories(updates))
+            {
+                if (ReadVerifyMarker(folder) is { Confirmed: false, Started: true, FilesBack: true, SaveBack: false } marker
+                    && HnmoUpdater.ReadVersion(root) == marker.FromVersion
+                    && ReadPlan(folder)?.BackupZip is { Length: > 0 } zip)
+                {
+                    return zip;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
             return null;
-        }
-
-        foreach (var folder in Directory.EnumerateDirectories(updates))
-        {
-            if (ReadVerifyMarker(folder) is { Confirmed: false, Started: true, FilesBack: true, SaveBack: false } marker
-                && HnmoUpdater.ReadVersion(root) == marker.FromVersion
-                && ReadPlan(folder)?.BackupZip is { Length: > 0 } zip)
-            {
-                return zip;
-            }
         }
 
         return null;
@@ -2831,11 +2838,18 @@ internal static class UpdateApplier
             return false;
         }
 
-        if (!string.IsNullOrWhiteSpace(restoringBackupZip)
-            && IsSaveRestorePending(root) is { } pendingBackup
-            && string.Equals(Path.GetFileName(restoringBackupZip), pendingBackup, StringComparison.OrdinalIgnoreCase))
+        try
         {
-            return false;
+            if (!string.IsNullOrWhiteSpace(restoringBackupZip)
+                && IsSaveRestorePending(root) is { } pendingBackup
+                && string.Equals(Path.GetFileName(restoringBackupZip), Path.GetFileName(pendingBackup), StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return true;
         }
 
         return true;

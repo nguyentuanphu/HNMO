@@ -2358,6 +2358,177 @@ public class SignedUpdateTests
         }
     }
 
+    [Test]
+    public async Task RollbackPendingSnapshotEndpoint_RefusedWith409WhileUpdateIsInProgress_Async()
+    {
+        var key = TestKey.Create();
+        var baseFiles = BaseFiles();
+        this.Install("1.0.5", baseFiles, signer: null, target: "portable");
+        var release = Release.Make("1.0.6", Changed(baseFiles, "HNMO.dll", "v2"), key, target: "portable", channel: null);
+
+        var runDir = ControlOperations.CreateRestoreSnapshotRunDirectory(this._save, out var snapshotId);
+        ControlOperations.WriteRestoreSnapshotManifest(runDir, new RestoreSnapshotManifest
+        {
+            RunId = snapshotId,
+            State = "failed-rollback",
+            CreatedUtc = DateTimeOffset.UtcNow,
+            HasSaveFiles = false,
+            Databases = ["hnmo"],
+            PreExistingDatabases = ["hnmo"],
+            TargetDatabases = ["hnmo"],
+        });
+
+        var sqlPath = Path.Combine(this._save, "restore.sql");
+        File.WriteAllText(sqlPath, "-- HNMO_DB_BEGIN hnmo\nSELECT 1;\n-- HNMO_DB_END hnmo\n");
+        var backup = ControlOperations.CreateBackupZip(this._save, sqlPath);
+        File.Delete(sqlPath);
+
+        var hub = new Hub(release)
+        {
+            SendSigned = false,
+            SendSignature = false,
+            Control = path => path.EndsWith("/backup", StringComparison.Ordinal)
+                ? new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(JsonSerializer.Serialize(new { fileName = backup.FileName }), Encoding.UTF8, "application/json"),
+                }
+                : null,
+        };
+
+        var downloadEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseDownload = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var factory = new BlockingDownloadFactory(hub, downloadEntered, releaseDownload.Task);
+
+        var webDir = Path.Combine(this._root, "web");
+        Directory.CreateDirectory(webDir);
+        const string hostToken = "snapshot-update-gate-token";
+        var options = new LauncherOptions
+        {
+            Enabled = false,
+            SavePath = this._save,
+            WebPort = FreePort(),
+            AdminUrl = $"http://127.0.0.1:{FreePort()}",
+            HostSetupToken = hostToken,
+        };
+
+        var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder();
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<IHttpClientFactory>(builder.Services, factory);
+        Microsoft.AspNetCore.Hosting.HostingAbstractionsWebHostBuilderExtensions.UseUrls(builder.WebHost, "http://127.0.0.1:0");
+        await using var app = builder.Build();
+        var launcher = new GameLauncher(options, webDir, app.Lifetime, NullLogger<GameLauncher>.Instance);
+        ControlEndpoints.Map(app, launcher, null, options, webDir, webDir, new HttpClient(), NullLogger.Instance);
+        await app.StartAsync();
+
+        try
+        {
+            var baseUrl = app.Urls.Single();
+            using var client = new HttpClient { BaseAddress = new Uri(baseUrl) };
+            client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, hostToken);
+
+            // 1. Snapshot rollback refused with 409 restoreBlockedByUpdate while updater.IsBusy is true.
+            using var checkResp = await client.GetAsync("/api/control/update?check");
+            Assert.That((int)checkResp.StatusCode, Is.EqualTo(200));
+            using var startResp = await client.PostAsync("/api/control/update", null);
+            Assert.That((int)startResp.StatusCode, Is.EqualTo(200));
+            await downloadEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+            try
+            {
+                using var busyResp = await System.Net.Http.Json.HttpClientJsonExtensions.PostAsJsonAsync(
+                    client,
+                    "/api/control/restore-snapshots/rollback",
+                    new { SnapshotId = snapshotId });
+                var busyBody = await busyResp.Content.ReadAsStringAsync();
+                Assert.That((int)busyResp.StatusCode, Is.EqualTo(409), $"POST /api/control/restore-snapshots/rollback must return 409 while update is downloading/installing. Body: {busyBody}");
+                Assert.That(busyBody, Does.Contain("restoreBlockedByUpdate"));
+
+                var directOutcome = await launcher.RollbackPendingSnapshotAsync(this._save, snapshotId, allowDatabaseRestore: false);
+                Assert.That(directOutcome.Ok, Is.False);
+                Assert.That(directOutcome.StatusCode, Is.EqualTo(409));
+                Assert.That(directOutcome.ErrorKey, Is.EqualTo("restoreBlockedByUpdate"));
+                Assert.That(Directory.Exists(runDir), Is.True, "Blocked snapshot rollback must preserve snapshot on disk");
+            }
+            finally
+            {
+                releaseDownload.TrySetResult();
+            }
+
+            var deadline = DateTime.UtcNow.AddSeconds(15);
+            while (DateTime.UtcNow < deadline)
+            {
+                using var statusResp = await client.GetAsync("/api/control/update");
+                var statusJson = await statusResp.Content.ReadAsStringAsync();
+                if (!statusJson.Contains("\"downloading\"", StringComparison.Ordinal) && !statusJson.Contains("\"installing\"", StringComparison.Ordinal))
+                {
+                    break;
+                }
+
+                await Task.Delay(50);
+            }
+
+            // 2. Snapshot rollback STILL refused with 409 restoreBlockedByUpdate while IsForwardUpdateActive is true (even if a post-rollback save zip is pending for /restore).
+            var runnerDir = Path.Combine(this._save, "updates", "runner");
+            Directory.CreateDirectory(runnerDir);
+            using var runnerLock = UpdateApplier.HoldRunnerLock(runnerDir);
+            Assert.That(runnerLock, Is.Not.Null);
+            Assert.That(UpdateApplier.IsForwardUpdateActive(this._root, null), Is.True);
+
+            using var forwardLockedResp = await System.Net.Http.Json.HttpClientJsonExtensions.PostAsJsonAsync(
+                client,
+                "/api/control/restore-snapshots/rollback",
+                new { SnapshotId = snapshotId });
+            var forwardBody = await forwardLockedResp.Content.ReadAsStringAsync();
+            Assert.That((int)forwardLockedResp.StatusCode, Is.EqualTo(409), $"POST /api/control/restore-snapshots/rollback must return 409 while forward runner lock is active. Body: {forwardBody}");
+            Assert.That(forwardBody, Does.Contain("restoreBlockedByUpdate"));
+        }
+        finally
+        {
+            await app.StopAsync();
+        }
+    }
+
+    [Test]
+    public void IsForwardUpdateActive_HandlesPendingBackupExceptionsAndCorruptStateCleanly()
+    {
+        this.Install("1.0.5", BaseFiles(), signer: null, target: "portable");
+        var runnerDir = Path.Combine(this._save, "updates", "runner");
+        Directory.CreateDirectory(runnerDir);
+
+        // Corrupt sibling update folders must NOT throw or hide a genuine pending post-rollback backup zip.
+        var corruptDir = Path.Combine(this._save, "updates", "000-corrupt");
+        Directory.CreateDirectory(corruptDir);
+        File.WriteAllText(Path.Combine(corruptDir, UpdateApplier.VerifyFileName), "{not-valid-json");
+        File.WriteAllText(Path.Combine(corruptDir, "plan.json"), "{also-corrupt");
+
+        var uRollback = Path.Combine(this._save, "updates", "u-rollback");
+        Directory.CreateDirectory(uRollback);
+        var pendingZip = "before-1.0.6.zip";
+        var plan = new UpdatePlan(
+            this._root,
+            "1.0.5",
+            "1.0.6",
+            Path.Combine(uRollback, "staged"),
+            Path.Combine(uRollback, "previous"),
+            [],
+            [],
+            pendingZip,
+            8080,
+            0);
+        File.WriteAllText(Path.Combine(uRollback, "plan.json"), JsonSerializer.Serialize(plan));
+        UpdateApplier.WriteVerifyMarker(uRollback, UpdateApplier.VerifyMarker.For(plan, started: true) with { FilesBack = true, SaveBack = false });
+
+        using var runnerLock = UpdateApplier.HoldRunnerLock(runnerDir);
+        Assert.That(runnerLock, Is.Not.Null);
+        Assert.That(UpdateApplier.IsSaveRestorePending(this._root), Is.EqualTo(pendingZip));
+
+        // Exception ONLY applies to the matching pending backup zip: null, unrelated zip, and invalid path chars stay blocked without throwing.
+        Assert.That(UpdateApplier.IsForwardUpdateActive(this._root, null), Is.True);
+        Assert.That(UpdateApplier.IsForwardUpdateActive(this._root, "different-backup.zip"), Is.True);
+        Assert.That(UpdateApplier.IsForwardUpdateActive(this._root, "bad\0zip.zip"), Is.True);
+        Assert.That(UpdateApplier.IsForwardUpdateActive(this._root, pendingZip), Is.False, "Matching pending rollback zip must be exempted cleanly");
+        Assert.That(UpdateApplier.IsForwardUpdateActive(this._root, $"save/backups/{pendingZip}"), Is.False, "Qualified pending backup path resolving to matching zip name must be exempted cleanly");
+    }
+
     private sealed class BlockingDownloadFactory(Hub hub, TaskCompletionSource entered, Task release) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(new BlockingDownloadHandler(hub, entered, release), disposeHandler: true);

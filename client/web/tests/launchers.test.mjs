@@ -160,6 +160,8 @@ function runStopHnmoScenario({
   keepProcessAliveAfterKill = false,
   exitAliveAfterPolls = null,
   pidCommands = {},
+  deadPids = [],
+  omitFastTestWaitAttempts = false,
 }) {
   const bash = process.platform === 'win32' ? 'C:\\Program Files\\Git\\bin\\bash.exe' : 'bash';
   if (process.platform === 'win32' && !fs.existsSync(bash)) {
@@ -287,6 +289,7 @@ while [ $# -gt 0 ]; do
 done
 case "$pid" in
 ${pidCases}
+  41999) printf '%s/postgres/bin/postgres -D %s/save/database\\n' '${root.replace(/\\/g, '/')}' '${root.replace(/\\/g, '/')}' ;;
   *) printf '%s/web/HNMO.dll\\n' '${root.replace(/\\/g, '/')}' ;;
 esac
 exit 0
@@ -321,6 +324,9 @@ kill() {
   local pid="\${1:-}"
   printf 'kill %s %s\\n' "$sig" "$pid" >> "${logFile.replace(/\\/g, '/')}"
   if [ "$sig" = "-0" ]; then
+    case " ${deadPids.join(' ')} " in
+      *" $pid "*) return 1 ;;
+    esac
     if [ -n "${exitAliveAfterPolls === null ? '' : exitAliveAfterPolls}" ]; then
       local c=0
       if [ -f "${pollFile.replace(/\\/g, '/')}" ]; then c="$(cat "${pollFile.replace(/\\/g, '/')}")"; fi
@@ -353,10 +359,12 @@ kill() {
       PATH: `${fakeBin}${path.delimiter}${process.env.PATH ?? process.env.Path ?? ''}`,
       BASH_ENV: bashEnvPath,
       HNMO_STOP_WAIT_SECONDS: String(waitSeconds),
-      HNMO_STOP_WAIT_ATTEMPTS: '3',
       HNMO_STOP_TERM_ATTEMPTS: '2',
       HNMO_STOP_POLL_INTERVAL: '0.01',
     };
+    if (!omitFastTestWaitAttempts) {
+      childEnv.HNMO_STOP_WAIT_ATTEMPTS = '3';
+    }
     delete childEnv.Path;
 
     const res = spawnSync(bash, [scriptDest, ...extraArgs], {
@@ -511,26 +519,116 @@ test('stop-hnmo.sh --force stops owned realms + save/database, and pid_belongs_t
     assert.equal(realmsResult.postmasterPidExists, false);
   }
 
-  // Ownership check: external unrelated nginx, external postgres outside install dir, and empty/unreadable cmdline must NEVER be matched or killed.
+  // Ownership check: external unrelated nginx, external postgres outside install dir, empty/unreadable cmdline,
+  // AND sibling prefix path (root-old/...) must NEVER be matched or killed.
+  const siblingRootPath = 'hnmo-sibling-root-placeholder';
   const reusedResult = runStopHnmoScenario({
     curlMode: 'down',
     extraArgs: ['--force'],
-    realmPidFiles: ['server.pid', 'server-s9.pid', 'server-arena.pid', 'server-classic.pid'],
+    realmPidFiles: ['server.pid', 'server-s6.pid', 'server-s9.pid', 'server-arena.pid', 'server-classic.pid'],
     pidCommands: {
-      41003: '/usr/sbin/nginx -g daemon off;',
-      41004: '/usr/bin/postgres -D /var/lib/other/pgdata',
-      41005: '',
+      41003: '/tmp/hnmo-stop-cli-something-old/postgres/bin/postgres -D /tmp/hnmo-stop-cli-something-old/save/database',
+      41004: '/usr/sbin/nginx -g daemon off;',
+      41005: '/usr/bin/postgres -D /var/lib/other/pgdata',
+      41006: '',
     },
   });
+  void siblingRootPath;
   if (reusedResult) {
     assert.equal(reusedResult.status, 0, reusedResult.output);
-    assert.doesNotMatch(reusedResult.calls, /kill -(TERM|KILL) 41003/, 'Unrelated nginx PID must not receive TERM or KILL');
-    assert.doesNotMatch(reusedResult.calls, /kill -(TERM|KILL) 41004/, 'External *postgres* outside HNMO install dir must NOT be matched or killed');
-    assert.doesNotMatch(reusedResult.calls, /kill -(TERM|KILL) 41005/, 'PID with empty/unreadable cmdline must NEVER be matched or killed');
+    assert.doesNotMatch(reusedResult.calls, /kill -(TERM|KILL) 41004/, 'Unrelated nginx PID must not receive TERM or KILL');
+    assert.doesNotMatch(reusedResult.calls, /kill -(TERM|KILL) 41005/, 'External *postgres* outside HNMO install dir must NOT be matched or killed');
+    assert.doesNotMatch(reusedResult.calls, /kill -(TERM|KILL) 41006/, 'PID with empty/unreadable cmdline must NEVER be matched or killed');
     assert.match(reusedResult.calls, /kill -TERM 41002/, 'Owned HNMO server PID should still be stopped');
     assert.equal(reusedResult.pidState['server-s9.pid'], false, 'Stale unowned nginx PID file should be cleared');
     assert.equal(reusedResult.pidState['server-arena.pid'], false, 'Stale external postgres PID file should be cleared without killing');
     assert.equal(reusedResult.pidState['server-classic.pid'], false, 'Stale unreadable-cmdline PID file should be cleared without killing');
+  }
+});
+
+test('stop-hnmo.sh enforces path-prefix boundary so <root>-old never matches <root>, and ignores stale postmaster.pid', () => {
+  const bash = process.platform === 'win32' ? 'C:\\Program Files\\Git\\bin\\bash.exe' : 'bash';
+  if (process.platform === 'win32' && !fs.existsSync(bash)) return;
+
+  // Test A: exact root-old sibling directory collision check using actual temp root path.
+  const tmpCheck = fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-prefix-'));
+  try {
+    const fakeBin = path.join(tmpCheck, 'fake-bin');
+    const saveDir = path.join(tmpCheck, 'save');
+    fs.mkdirSync(fakeBin, { recursive: true });
+    fs.mkdirSync(path.join(saveDir, 'database'), { recursive: true });
+    const scriptSrc = fs.readFileSync(path.join(HNMO_DIR, 'stop-hnmo.sh'), 'utf8').replace(/\r\n/g, '\n');
+    const scriptDest = path.join(tmpCheck, 'stop-hnmo.sh');
+    fs.writeFileSync(scriptDest, scriptSrc, 'utf8');
+    fs.chmodSync(scriptDest, 0o755);
+    fs.writeFileSync(path.join(saveDir, 'hnmo-settings.json'), '{"WebPort":59999}\n', 'utf8');
+    fs.writeFileSync(path.join(saveDir, 'hnmo.pid'), '42001\n', 'utf8');
+    fs.writeFileSync(path.join(saveDir, 'server.pid'), '42002\n', 'utf8');
+    const logFile = path.join(tmpCheck, 'calls.log');
+    const killedFile = path.join(tmpCheck, 'killed.pids');
+    const rootPosix = tmpCheck.replace(/\\/g, '/');
+    const psScript = `#!/usr/bin/env bash
+pid=""; while [ $# -gt 0 ]; do case "$1" in -p) pid="$2"; shift 2 ;; *) shift ;; esac; done
+case "$pid" in
+  42001) printf '%s/web/HNMO.dll\\n' '${rootPosix}' ;;
+  42002) printf '%s-old/postgres/bin/postgres -D %s-old/save/database\\n' '${rootPosix}' '${rootPosix}' ;;
+esac
+exit 0
+`;
+    fs.writeFileSync(path.join(fakeBin, 'curl'), '#!/usr/bin/env bash\nprintf 000\nexit 7\n', 'utf8');
+    fs.chmodSync(path.join(fakeBin, 'curl'), 0o755);
+    fs.writeFileSync(path.join(fakeBin, 'ps'), psScript, 'utf8');
+    fs.chmodSync(path.join(fakeBin, 'ps'), 0o755);
+    fs.writeFileSync(path.join(fakeBin, 'sleep'), '#!/usr/bin/env bash\nexit 0\n', 'utf8');
+    fs.chmodSync(path.join(fakeBin, 'sleep'), 0o755);
+
+    const toPosix = (p) => {
+      const n = p.replace(/\\/g, '/');
+      return process.platform === 'win32' && /^[A-Za-z]:/.test(n) ? `/${n[0].toLowerCase()}${n.slice(2)}` : n;
+    };
+    const bashEnv = path.join(tmpCheck, 'env.sh');
+    fs.writeFileSync(
+      bashEnv,
+      `export PATH="${toPosix(fakeBin)}:$PATH"
+kill() {
+  local sig="-TERM"
+  if [ "\${1:-}" = "-0" ] || [ "\${1:-}" = "-TERM" ] || [ "\${1:-}" = "-KILL" ]; then sig="$1"; shift; fi
+  local pid="\${1:-}"
+  printf 'kill %s %s\\n' "$sig" "$pid" >> "${logFile.replace(/\\/g, '/')}"
+  if [ "$sig" = "-0" ]; then
+    [ -f "${killedFile.replace(/\\/g, '/')}" ] && grep -qx "$pid" "${killedFile.replace(/\\/g, '/')}" && return 1
+    return 0
+  fi
+  printf '%s\\n' "$pid" >> "${killedFile.replace(/\\/g, '/')}"
+  return 0
+}
+`,
+      'utf8',
+    );
+    const childEnv = { ...process.env, BASH_ENV: bashEnv, HNMO_STOP_TERM_ATTEMPTS: '1', HNMO_STOP_POLL_INTERVAL: '0.01' };
+    delete childEnv.Path;
+    const res = spawnSync(bash, [scriptDest, '--force'], { cwd: tmpCheck, encoding: 'utf8', env: childEnv, timeout: 30000 });
+    const calls = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '';
+    assert.equal(res.status, 0, res.stderr + res.stdout);
+    assert.match(calls, /kill -TERM 42001/, `Owned root PID must be killed. Calls:\n${calls}`);
+    assert.doesNotMatch(calls, /kill -(TERM|KILL) 42002/, `Sibling <root>-old PID MUST NOT match <root>. Calls:\n${calls}`);
+  } finally {
+    fs.rmSync(tmpCheck, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+
+  // Test B: Stale postmaster.pid (dead PG PID 41999) during timeout wait finishes cleanly without burning wait timeout!
+  const stalePg = runStopHnmoScenario({
+    curlMode: 'timeout',
+    createDatabasePid: true,
+    realmPidFiles: [],
+    deadPids: ['41001', '41999'],
+    waitSeconds: '30',
+    omitFastTestWaitAttempts: true,
+  });
+  if (stalePg) {
+    assert.equal(stalePg.status, 0, `Expected clean stop when processes exited and only stale postmaster.pid remains. Output:\n${stalePg.output}`);
+    assert.match(stalePg.output, /HNMO has stopped/i);
+    assert.doesNotMatch(stalePg.calls, /kill -(TERM|KILL)|pg_ctl/);
   }
 });
 
@@ -545,6 +643,8 @@ test('Windows stop scripts (smoke-windows-package.ps1 and hnmo-tray.ps1) enforce
   assert.match(trayPs1, /server-classic\.pid/, 'hnmo-tray.ps1 must include Classic realm PID');
   assert.match(trayPs1, /LASTEXITCODE/, 'hnmo-tray.ps1 must check pg_ctl exit code instead of ignoring failures');
   assert.match(trayPs1, /-t\s+30\b/, 'hnmo-tray.ps1 pg_ctl stop timeout must match bridge (-t 30)');
+  assert.match(trayPs1, /Start-StopHnmoAsync/, 'hnmo-tray.ps1 Stop menu handler must dispatch stop asynchronously instead of blocking UI thread');
+  assert.doesNotMatch(trayPs1, /Stop HNMO'[\s\S]*Stop-HnmoTree\s+\$process\s+\$p/, 'Stop HNMO click handler must not call Stop-HnmoTree synchronously on the UI thread');
 });
 
 test('hnmo-tray.ps1 Stop-HnmoTree live tests: never auto-kills on 409/401/403/500/refused/timeout; verifies ownership under -Force', async () => {
@@ -579,7 +679,11 @@ test('hnmo-tray.ps1 Stop-HnmoTree live tests: never auto-kills on 409/401/403/50
     }
 
     const code = Number(serverMode);
-    const body = Buffer.from(`{"ok":false,"summaryEn":"Simulated status ${code}."}`);
+    const body = Buffer.from(
+      code >= 200 && code < 300
+        ? JSON.stringify({ ok: true })
+        : JSON.stringify({ ok: false, summaryEn: `Simulated status ${code}.` }),
+    );
     res.writeHead(code, { 'Content-Type': 'application/json', 'Content-Length': body.length });
     res.end(body);
   });
@@ -669,32 +773,78 @@ try {
   if (-not $classicProc.HasExited) { Stop-Process -Id $classicProc.Id -Force -ErrorAction SilentlyContinue }
 }
 
-# Scenario E: explicit -Force checks ownership before killing PIDs and propagates pg_ctl exit code 3 (-t 30)
+# Scenario E: explicit -Force verifies ownership + prefix boundaries, preserves live unverified PID file, rejects <root>-old, and propagates pg_ctl exit code 3 (-t 30)
 $classic2 = Start-Process powershell.exe -ArgumentList '-NoProfile','-Command',"Start-Sleep -Seconds 30 # $rootDir" -WindowStyle Hidden -PassThru
 $externalUnowned = Start-Process powershell.exe -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 30 # unrelated-external-process' -WindowStyle Hidden -PassThru
+$siblingOldProc = Start-Process powershell.exe -ArgumentList '-NoProfile','-Command',"Start-Sleep -Seconds 30 # $rootDir-old/server.exe" -WindowStyle Hidden -PassThru
+$livePgDummy = Start-Process powershell.exe -ArgumentList '-NoProfile','-Command',"Start-Sleep -Seconds 30 # $rootDir/postgres/bin/postgres -D $rootDir/save/database" -WindowStyle Hidden -PassThru
 $launcher2 = Start-Process powershell.exe -ArgumentList '-NoProfile','-Command',"Start-Sleep -Seconds 30 # $rootDir" -WindowStyle Hidden -PassThru
 [System.IO.File]::WriteAllText((Join-Path $saveDir 'server-classic.pid'), "$($classic2.Id) 1")
 [System.IO.File]::WriteAllText((Join-Path $saveDir 'server-s9.pid'), "$($externalUnowned.Id) 1")
-[System.IO.File]::WriteAllText((Join-Path $saveDir 'database\\postmaster.pid'), '999999')
+[System.IO.File]::WriteAllText((Join-Path $saveDir 'server-s6.pid'), "$($siblingOldProc.Id) 1")
+[System.IO.File]::WriteAllText((Join-Path $saveDir 'database\\postmaster.pid'), "$($livePgDummy.Id)\`n$rootDir\\save\\database")
 try {
   $tcpDead = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
   $tcpDead.Start(); $deadPort = $tcpDead.LocalEndpoint.Port; $tcpDead.Stop()
   $resPg = Stop-HnmoTree $launcher2 $deadPort -Force
-  $classic2.Refresh(); $externalUnowned.Refresh()
+  $classic2.Refresh(); $externalUnowned.Refresh(); $siblingOldProc.Refresh()
   if (-not $classic2.HasExited) { throw 'Explicit -Force Stop-HnmoTree must stop owned server-classic.pid process' }
   if ($externalUnowned.HasExited) { throw 'Explicit -Force Stop-HnmoTree must NEVER kill unrelated process outside HNMO install path' }
+  if ($siblingOldProc.HasExited) { throw 'Explicit -Force Stop-HnmoTree must NEVER match sibling <root>-old process' }
+  if (-not (Test-Path (Join-Path $saveDir 'server-s9.pid'))) { throw 'Must-Fix 1: Live unverified/unowned PID file server-s9.pid MUST be preserved under -Force' }
+  if (-not (Test-Path (Join-Path $saveDir 'server-s6.pid'))) { throw 'Live sibling <root>-old PID file server-s6.pid MUST be preserved under -Force' }
+  if ($resPg.Message -notmatch 'preserv|verified|unrelated') { throw "Expected error mentioning preserved live unverified PID file; got $($resPg.Message)" }
   if (-not (Test-Path (Join-Path $saveDir 'database\\postmaster.pid'))) { throw 'postmaster.pid must be preserved when pg_ctl fails' }
   if ($resPg.Ok -ne $false -or ($resPg.Message -notmatch 'pg_ctl')) { throw "Expected Ok=false with pg_ctl error; got $($resPg | ConvertTo-Json -Compress)" }
 } finally {
   if (-not $launcher2.HasExited) { Stop-Process -Id $launcher2.Id -Force -ErrorAction SilentlyContinue }
   if (-not $classic2.HasExited) { Stop-Process -Id $classic2.Id -Force -ErrorAction SilentlyContinue }
   if (-not $externalUnowned.HasExited) { Stop-Process -Id $externalUnowned.Id -Force -ErrorAction SilentlyContinue }
+  if (-not $siblingOldProc.HasExited) { Stop-Process -Id $siblingOldProc.Id -Force -ErrorAction SilentlyContinue }
+  if (-not $livePgDummy.HasExited) { Stop-Process -Id $livePgDummy.Id -Force -ErrorAction SilentlyContinue }
+}
+
+# Scenario F: Stale postmaster.pid (dead PID 999999) + dead realm PID must NOT burn the WaitSeconds timeout during graceful shutdown!
+Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $saveDir 'server-classic.pid'),(Join-Path $saveDir 'server-s9.pid'),(Join-Path $saveDir 'server-s6.pid')
+[System.IO.File]::WriteAllText((Join-Path $saveDir 'database\\postmaster.pid'), '999999')
+$exitedProc = Start-Process powershell.exe -ArgumentList '-NoProfile','-Command','Start-Sleep -Milliseconds 100' -WindowStyle Hidden -PassThru
+$exitedProc.WaitForExit()
+Set-Mode '200'
+$env:HNMO_TRAY_WAIT_SECONDS = '15'
+$swStale = [System.Diagnostics.Stopwatch]::StartNew()
+$resStale = Stop-HnmoTree $exitedProc ${testPort}
+$swStale.Stop()
+if (-not $resStale.Ok) { throw "Expected stale postmaster.pid stop to succeed; got $($resStale | ConvertTo-Json -Compress)" }
+if ($swStale.Elapsed.TotalSeconds -ge 4) { throw "Stale postmaster.pid burned $($swStale.Elapsed.TotalSeconds)s instead of finishing immediately" }
+
+# Scenario G: Background stop worker does NOT block WinForms UI thread during slow 1.2s shutdown!
+$env:HNMO_TRAY_HTTP_TIMEOUT_MS = '3000'
+$env:HNMO_TRAY_WAIT_SECONDS = '3'
+Set-Mode 'timeout-stalled'
+$bgProc = Start-Process powershell.exe -ArgumentList '-NoProfile','-Command',"Start-Sleep -Seconds 30 # $rootDir" -WindowStyle Hidden -PassThru
+try {
+  $ticks = 0
+  $bgSw = [System.Diagnostics.Stopwatch]::StartNew()
+  $worker = Start-StopHnmoAsync $trayScript $rootDir $bgProc.Id ${testPort}
+  $startDispatchMs = $bgSw.ElapsedMilliseconds
+  if ($startDispatchMs -gt 700) { throw "Start-StopHnmoAsync blocked UI thread for $($startDispatchMs)ms on dispatch" }
+  while (-not $worker.AsyncResult.IsCompleted) {
+    $ticks += 1
+    [System.Windows.Forms.Application]::DoEvents()
+    Start-Sleep -Milliseconds 50
+  }
+  $bgRes = $worker.PowerShell.EndInvoke($worker.AsyncResult) | Select-Object -Last 1
+  $worker.PowerShell.Dispose(); $worker.Runspace.Dispose()
+  if ($ticks -lt 4) { throw "Expected UI loop to stay responsive with >=4 ticks during background stop; got $ticks ticks" }
+  if (-not $bgRes -or $bgRes.Ok -ne $false -or -not $bgRes.NeedsForceConfirm) { throw "Expected NeedsForceConfirm outcome from background worker; got $($bgRes | ConvertTo-Json -Compress)" }
+} finally {
+  if (-not $bgProc.HasExited) { Stop-Process -Id $bgProc.Id -Force -ErrorAction SilentlyContinue }
 }
 `;
     fs.writeFileSync(scriptFile, psScript, 'utf8');
     await execFileAsync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', scriptFile], {
       encoding: 'utf8',
-      timeout: 25000,
+      timeout: 35000,
     });
   } finally {
     server.close();

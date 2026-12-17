@@ -7,6 +7,7 @@ Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 $root = Split-Path -Parent $PSScriptRoot
+$script:TrayScriptPath = $PSCommandPath
 $vi = (Get-Culture).TwoLetterISOLanguageName -eq 'vi'
 function T([string]$en, [string]$viText) { if ($vi) { $viText } else { $en } }
 function Show-TrayWarning([string]$en, [string]$viText) {
@@ -39,24 +40,61 @@ function Get-Ports {
   return @{ Web = $wp; Admin = $ap }
 }
 
-function Test-HnmoOwnedProcess([int]$targetPid, [string]$resolvedRoot) {
-  if ([string]::IsNullOrWhiteSpace($resolvedRoot)) { return $false }
-  $normRoot = ([System.IO.Path]::GetFullPath($resolvedRoot)).TrimEnd('\', '/').Replace('\', '/')
-  if ([string]::IsNullOrWhiteSpace($normRoot)) { return $false }
+function Get-ProcessCommandStrings([int]$targetPid) {
+  $procInfo = $null
   try {
     $procInfo = Get-CimInstance Win32_Process -Filter "ProcessId = $targetPid" -ErrorAction Stop
   } catch {
     try {
       $procInfo = Get-WmiObject Win32_Process -Filter "ProcessId = $targetPid" -ErrorAction Stop
     } catch {
-      return $false
+      return $null
     }
   }
-  if ($null -eq $procInfo) { return $false }
+  if ($null -eq $procInfo) { return $null }
   $exe = if ($procInfo.ExecutablePath) { ([string]$procInfo.ExecutablePath).Replace('\', '/') } else { '' }
   $cmd = if ($procInfo.CommandLine) { ([string]$procInfo.CommandLine).Replace('\', '/') } else { '' }
+  return [pscustomobject]@{ Exe = $exe; Cmd = $cmd }
+}
+
+function Test-NormalizedPathMatch([string]$exe, [string]$cmd, [string]$resolvedRoot) {
+  if ([string]::IsNullOrWhiteSpace($resolvedRoot)) { return $false }
+  $normRoot = ([System.IO.Path]::GetFullPath($resolvedRoot)).TrimEnd('\', '/').Replace('\', '/')
+  if ([string]::IsNullOrWhiteSpace($normRoot)) { return $false }
   if ([string]::IsNullOrWhiteSpace($exe) -and [string]::IsNullOrWhiteSpace($cmd)) { return $false }
-  return ($exe.IndexOf($normRoot, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) -or ($cmd.IndexOf($normRoot, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
+  $escRoot = [regex]::Escape($normRoot)
+  $pattern = '(?i)(?:^|[\s"'']|=|-D)' + $escRoot + '(?:$|[/\\\s"'':,;])'
+  return ($exe -match $pattern) -or ($cmd -match $pattern)
+}
+
+function Test-HnmoOwnedProcess([int]$targetPid, [string]$resolvedRoot) {
+  $info = Get-ProcessCommandStrings $targetPid
+  if ($null -eq $info) { return $false }
+  return (Test-NormalizedPathMatch $info.Exe $info.Cmd $resolvedRoot)
+}
+
+function Test-PostmasterAlive([string]$dbDir, [string]$resolvedRoot) {
+  $pidFile = Join-Path $dbDir 'postmaster.pid'
+  if (-not (Test-Path $pidFile)) { return $false }
+  try {
+    $lines = Get-Content -LiteralPath $pidFile -TotalCount 1 -ErrorAction Stop
+    if (-not $lines) { return $false }
+    $first = ([string]$lines).Trim()
+    if (-not ($first -as [int])) { return $false }
+    $pgPid = [int]$first
+    $alive = Get-Process -Id $pgPid -ErrorAction SilentlyContinue
+    if ($null -eq $alive) { return $false }
+    $info = Get-ProcessCommandStrings $pgPid
+    if ($null -eq $info) { return $false }
+    if (-not (Test-NormalizedPathMatch $info.Exe $info.Cmd $resolvedRoot)) { return $false }
+    return ($info.Exe -match '(?i)postgres|postmaster') -or ($info.Cmd -match '(?i)postgres|postmaster')
+  } catch {
+    return $false
+  }
+}
+
+function Test-AnyPostmasterAlive([string]$resolvedRoot) {
+  return (Test-PostmasterAlive (Join-Path $resolvedRoot 'save\database') $resolvedRoot) -or (Test-PostmasterAlive (Join-Path $resolvedRoot 'save\db') $resolvedRoot)
 }
 
 function Get-HnmoRealmPidFiles([string]$resolvedRoot) {
@@ -94,7 +132,7 @@ function Test-AnyHnmoRealmAlive([string]$resolvedRoot) {
   return $false
 }
 
-function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp, [switch]$Force, [int]$WaitSeconds = 0) {
+function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp, [switch]$Force, [int]$WaitSeconds = 0, [switch]$NoPrompts) {
   $resolvedRoot = $root
   $uri = "http://127.0.0.1:$wp/api/control/shutdown"
   # The control API needs the host secret HNMO writes to the save folder at each start.
@@ -177,8 +215,8 @@ function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp, [switch]$For
   if ($statusCode -eq 409 -or ($statusCode -ge 200 -and $statusCode -lt 300 -and $null -ne $parsed -and $parsed.ok -eq $false)) {
     $enMsg = if ($detail) { "HNMO could not stop safely (HTTP $statusCode): $detail" } else { "HNMO could not stop safely (HTTP $statusCode)." }
     $viMsg = if ($detail) { "HNMO không thể tắt an toàn (HTTP $statusCode): $detail" } else { "HNMO không thể tắt an toàn (HTTP $statusCode)." }
-    Show-TrayWarning $enMsg $viMsg
-    return [pscustomobject]@{ Ok = $false; HttpStatus = $statusCode; Aborted = $true; Forced = $false; Message = $(if ($detail) { $detail } else { $enMsg }) }
+    if (-not $NoPrompts) { Show-TrayWarning $enMsg $viMsg }
+    return [pscustomobject]@{ Ok = $false; HttpStatus = $statusCode; Aborted = $true; Forced = $false; NeedsForceConfirm = $false; WarningEn = $enMsg; WarningVi = $viMsg; Message = $(if ($detail) { $detail } else { $enMsg }) }
   }
 
   $cleanStop = $false
@@ -211,7 +249,7 @@ function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp, [switch]$For
       } catch { }
 
       $procExited = ($null -eq $proc -or $proc.HasExited)
-      $pgRunning = (Test-Path (Join-Path $resolvedRoot 'save\database\postmaster.pid')) -or (Test-Path (Join-Path $resolvedRoot 'save\db\postmaster.pid'))
+      $pgRunning = Test-AnyPostmasterAlive $resolvedRoot
       $realmAlive = Test-AnyHnmoRealmAlive $resolvedRoot
       if ($procExited -and -not $pgRunning -and -not $realmAlive) {
         $cleanStop = $true
@@ -228,12 +266,14 @@ function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp, [switch]$For
     foreach ($serverPidFile in $pidFiles) {
       Remove-Item $serverPidFile -Force -ErrorAction SilentlyContinue
     }
-    return [pscustomobject]@{ Ok = $true; HttpStatus = $statusCode; Aborted = $false; Forced = $false; Message = $null }
+    return [pscustomobject]@{ Ok = $true; HttpStatus = $statusCode; Aborted = $false; Forced = $false; NeedsForceConfirm = $false; WarningEn = $null; WarningVi = $null; Message = $null }
   }
 
   if ($statusFailure) {
-    Show-TrayWarning "HNMO shutdown failed: $statusFailure" "Tắt HNMO thất bại: $statusFailure"
-    return [pscustomobject]@{ Ok = $false; HttpStatus = $statusCode; Aborted = $true; Forced = $false; Message = $statusFailure }
+    $enWarn = "HNMO shutdown failed: $statusFailure"
+    $viWarn = "Tắt HNMO thất bại: $statusFailure"
+    if (-not $NoPrompts) { Show-TrayWarning $enWarn $viWarn }
+    return [pscustomobject]@{ Ok = $false; HttpStatus = $statusCode; Aborted = $true; Forced = $false; NeedsForceConfirm = $false; WarningEn = $enWarn; WarningVi = $viWarn; Message = $statusFailure }
   }
 
   $reasonEn = if ($timedOut) {
@@ -257,6 +297,9 @@ function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp, [switch]$For
 
   $allowForce = [bool]$Force
   if (-not $allowForce) {
+    if ($NoPrompts) {
+      return [pscustomobject]@{ Ok = $false; HttpStatus = $statusCode; Aborted = $true; Forced = $false; NeedsForceConfirm = $true; WarningEn = $reasonEn; WarningVi = $reasonVi; Message = $(if ($vi) { $reasonVi } else { $reasonEn }) }
+    }
     if ($env:HNMO_TRAY_HEADLESS -ne '1') {
       $forcePrompt = [System.Windows.Forms.MessageBox]::Show(
         (T "$reasonEn. Force-close HNMO processes now? (Unsaved player progress may be lost.)" "$reasonVi. Buộc đóng các tiến trình HNMO ngay bây giờ? (Tiến trình chưa lưu có thể bị mất.)"),
@@ -269,7 +312,7 @@ function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp, [switch]$For
       Show-TrayWarning "$reasonEn. Automatic force-kill is disabled; pass -Force or confirm interactively if confirmed stalled." "$reasonVi. Không tự buộc tắt để bảo vệ dữ liệu; xác nhận thủ công nếu bị treo."
     }
     if (-not $allowForce) {
-      return [pscustomobject]@{ Ok = $false; HttpStatus = $statusCode; Aborted = $true; Forced = $false; Message = $(if ($vi) { $reasonVi } else { $reasonEn }) }
+      return [pscustomobject]@{ Ok = $false; HttpStatus = $statusCode; Aborted = $true; Forced = $false; NeedsForceConfirm = $false; WarningEn = $reasonEn; WarningVi = $reasonVi; Message = $(if ($vi) { $reasonVi } else { $reasonEn }) }
     }
   }
 
@@ -295,13 +338,16 @@ function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp, [switch]$For
           if ($null -ne $aliveProc) {
             if (Test-HnmoOwnedProcess $targetPid $resolvedRoot) {
               Stop-Process -Id $targetPid -Force -ErrorAction SilentlyContinue
+              try { $null = $aliveProc.WaitForExit(1500) } catch { }
               $aliveProc = Get-Process -Id $targetPid -ErrorAction SilentlyContinue
               if ($null -ne $aliveProc) {
                 $stillAlive = $true
                 $errors.Add("Process $targetPid ($serverPidFile) stayed running.")
               }
             } else {
-              $stillAlive = $false
+              # Must-Fix 1: Preserve live PID file whenever ownership cannot be positively verified (e.g., elevated or external process).
+              $stillAlive = $true
+              $errors.Add("Live PID $targetPid ($serverPidFile) could not be verified under $resolvedRoot (unrelated or unreadable/elevated process); preserved $serverPidFile without stopping it.")
             }
           }
         }
@@ -318,30 +364,70 @@ function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp, [switch]$For
     ForEach-Object { Join-Path $resolvedRoot $_ } |
     Where-Object { Test-Path $_ } |
     Select-Object -First 1
-  if ($pgCtl) {
-    foreach ($dbRel in @('save\database', 'save\db')) {
-      $dbDir = Join-Path $resolvedRoot $dbRel
-      if (Test-Path (Join-Path $dbDir 'postmaster.pid')) {
-        try {
-          $pgOut = (& $pgCtl stop -D $dbDir -m fast -w -t 30 2>&1) -join "`n"
-          $pgRc = $LASTEXITCODE
-          if ($pgRc -ne 0 -or (Test-Path (Join-Path $dbDir 'postmaster.pid'))) {
-            $errors.Add("pg_ctl stop failed (exit $pgRc) for $dbRel`: $pgOut")
+  foreach ($dbRel in @('save\database', 'save\db')) {
+    $dbDir = Join-Path $resolvedRoot $dbRel
+    $pmPidFile = Join-Path $dbDir 'postmaster.pid'
+    if (-not (Test-Path $pmPidFile)) { continue }
+    if (-not (Test-PostmasterAlive $dbDir $resolvedRoot)) {
+      # Preserve postmaster.pid if its PID belongs to an unrelated/unverified live process; remove only if truly dead/stale.
+      $pmAliveOther = $false
+      try {
+        $firstLine = (Get-Content -LiteralPath $pmPidFile -TotalCount 1 -ErrorAction SilentlyContinue)
+        if ($firstLine -and ($firstLine.Trim() -as [int])) {
+          if ($null -ne (Get-Process -Id ([int]$firstLine.Trim()) -ErrorAction SilentlyContinue)) {
+            $pmAliveOther = $true
+            $errors.Add("Live PID $($firstLine.Trim()) in $dbRel\postmaster.pid could not be verified as HNMO postgres; preserved postmaster.pid.")
           }
-        } catch {
-          $errors.Add("pg_ctl stop failed for $dbRel`: $($_.Exception.Message)")
         }
+      } catch { }
+      if (-not $pmAliveOther) {
+        Remove-Item $pmPidFile -Force -ErrorAction SilentlyContinue
       }
+      continue
+    }
+    if ($pgCtl) {
+      try {
+        $pgOut = (& $pgCtl stop -D $dbDir -m fast -w -t 30 2>&1) -join "`n"
+        $pgRc = $LASTEXITCODE
+        if ($pgRc -ne 0 -or (Test-Path $pmPidFile)) {
+          $errors.Add("pg_ctl stop failed (exit $pgRc) for $dbRel`: $pgOut")
+        }
+      } catch {
+        $errors.Add("pg_ctl stop failed for $dbRel`: $($_.Exception.Message)")
+      }
+    } else {
+      $errors.Add("PostgreSQL in $dbRel is still running and pg_ctl.exe was not found.")
     }
   }
 
   if ($errors.Count -gt 0) {
     $combined = $errors -join ' '
-    Show-TrayWarning "HNMO did not stop cleanly: $combined" "HNMO tắt chưa hoàn tất: $combined"
-    return [pscustomobject]@{ Ok = $false; HttpStatus = $statusCode; Aborted = $false; Forced = $true; Message = $combined }
+    $enWarn = "HNMO did not stop cleanly: $combined"
+    $viWarn = "HNMO tắt chưa hoàn tất: $combined"
+    if (-not $NoPrompts) { Show-TrayWarning $enWarn $viWarn }
+    return [pscustomobject]@{ Ok = $false; HttpStatus = $statusCode; Aborted = $false; Forced = $true; NeedsForceConfirm = $false; WarningEn = $enWarn; WarningVi = $viWarn; Message = $combined }
   }
 
-  return [pscustomobject]@{ Ok = $true; HttpStatus = $statusCode; Aborted = $false; Forced = $true; Message = $null }
+  return [pscustomobject]@{ Ok = $true; HttpStatus = $statusCode; Aborted = $false; Forced = $true; NeedsForceConfirm = $false; WarningEn = $null; WarningVi = $null; Message = $null }
+}
+
+function Start-StopHnmoAsync([string]$scriptPath, [string]$resolvedRoot, [int]$procId, [int]$wp, [switch]$Force) {
+  $rs = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
+  $rs.Open()
+  $ps = [System.Management.Automation.PowerShell]::Create()
+  $ps.Runspace = $rs
+  $null = $ps.AddScript({
+    param($pathArg, $rootDirArg, $targetProcId, $portArg, $forceArg)
+    . $pathArg -SkipUiLoop
+    $script:root = $rootDirArg
+    $p = $null
+    if ($targetProcId -gt 0) {
+      try { $p = [System.Diagnostics.Process]::GetProcessById($targetProcId) } catch { }
+    }
+    Stop-HnmoTree $p $portArg -Force:$forceArg -NoPrompts
+  }).AddArgument($scriptPath).AddArgument($resolvedRoot).AddArgument($procId).AddArgument($wp).AddArgument([bool]$Force)
+  $async = $ps.BeginInvoke()
+  return [pscustomobject]@{ Runspace = $rs; PowerShell = $ps; AsyncResult = $async }
 }
 
 if ($SkipUiLoop) {
@@ -380,22 +466,72 @@ try { $icon.Icon = [System.Drawing.Icon]::ExtractAssociatedIcon($(if (Test-Path 
 $icon.Text = 'HNMO'
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $script:stopping = $false
+$script:stopMenuItem = $null
 function Open-Url([string]$url) { Start-Process $url }
+function Start-TrayStopWorker([bool]$useForce, [int]$portArg) {
+  $worker = Start-StopHnmoAsync $script:TrayScriptPath $root $process.Id $portArg -Force:$useForce
+  $stopTimer = New-Object System.Windows.Forms.Timer
+  $stopTimer.Interval = 200
+  $stopTimer.add_Tick({
+    if (-not $worker.AsyncResult.IsCompleted) { return }
+    $stopTimer.Stop()
+    $stopTimer.Dispose()
+    $stopOutcome = $null
+    try {
+      $results = $worker.PowerShell.EndInvoke($worker.AsyncResult)
+      if ($results -and $results.Count -gt 0) {
+        $stopOutcome = $results[$results.Count - 1]
+      }
+    } catch {
+      $msg = $_.Exception.Message
+      $stopOutcome = [pscustomobject]@{ Ok = $false; Aborted = $true; Forced = $useForce; NeedsForceConfirm = $false; WarningEn = $msg; WarningVi = $msg; Message = $msg }
+    } finally {
+      $worker.PowerShell.Dispose()
+      $worker.Runspace.Dispose()
+    }
+
+    if ($stopOutcome -and $stopOutcome.NeedsForceConfirm) {
+      $forcePrompt = [System.Windows.Forms.MessageBox]::Show(
+        (T "$($stopOutcome.WarningEn). Force-close HNMO processes now? (Unsaved player progress may be lost.)" "$($stopOutcome.WarningVi). Buộc đóng các tiến trình HNMO ngay bây giờ? (Tiến trình chưa lưu có thể bị mất.)"),
+        'HNMO',
+        'YesNo',
+        'Warning'
+      )
+      if ($forcePrompt -eq 'Yes') {
+        Start-TrayStopWorker $true $portArg
+        return
+      }
+      $script:stopping = $false
+      if ($script:stopMenuItem) { $script:stopMenuItem.Enabled = $true }
+      $icon.Text = 'HNMO'
+      return
+    }
+
+    if ($stopOutcome -and (-not $stopOutcome.Ok) -and $stopOutcome.WarningEn) {
+      Show-TrayWarning $stopOutcome.WarningEn $stopOutcome.WarningVi
+    }
+
+    if ($stopOutcome -and $stopOutcome.Aborted) {
+      $script:stopping = $false
+      if ($script:stopMenuItem) { $script:stopMenuItem.Enabled = $true }
+      $icon.Text = 'HNMO'
+    }
+  }.GetNewClosure())
+  $stopTimer.Start()
+}
 [void]$menu.Items.Add((T 'Open the game' 'Mở game'), $null, { $p = (Get-Ports).Web; Open-Url "http://localhost:$p/" })
 [void]$menu.Items.Add((T 'Open the admin panel' 'Mở admin panel'), $null, { $p = (Get-Ports).Admin; Open-Url "http://localhost:$p/" })
 [void]$menu.Items.Add((T 'Show the log' 'Xem nhật ký'), $null, { $p = (Get-Ports).Admin; Open-Url "http://localhost:$p/server-log" })
 [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
-[void]$menu.Items.Add((T 'Stop HNMO' 'Tắt HNMO'), $null, {
+$script:stopMenuItem = $menu.Items.Add((T 'Stop HNMO' 'Tắt HNMO'), $null, {
+  if ($script:stopping) { return }
   $answer = [System.Windows.Forms.MessageBox]::Show((T 'Stop the game for everyone?' 'Tắt game cho mọi người?'), 'HNMO', 'YesNo', 'Question')
   if ($answer -ne 'Yes') { return }
   $script:stopping = $true
+  if ($script:stopMenuItem) { $script:stopMenuItem.Enabled = $false }
   $icon.Text = (T 'HNMO is stopping...' 'HNMO đang tắt...')
   $p = (Get-Ports).Web
-  $stopOutcome = Stop-HnmoTree $process $p
-  if ($stopOutcome -and $stopOutcome.Aborted) {
-    $script:stopping = $false
-    $icon.Text = 'HNMO'
-  }
+  Start-TrayStopWorker $false $p
 })
 $icon.ContextMenuStrip = $menu
 $icon.add_DoubleClick({ $p = (Get-Ports).Web; Open-Url "http://localhost:$p/" })

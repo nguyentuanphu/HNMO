@@ -3,6 +3,18 @@
 set -uo pipefail
 cd "$(dirname "$0")"
 
+regex_escape() {
+  local s="$1" out="" i c
+  for ((i = 0; i < ${#s}; i++)); do
+    c="${s:i:1}"
+    case "$c" in
+      '\'|'.'|'['|']'|'^'|'$'|'*'|'+'|'?'|'('|')'|'{'|'}'|'|') out+="\\$c" ;;
+      *) out+="$c" ;;
+    esac
+  done
+  printf '%s' "$out"
+}
+
 ROOT_LOGICAL="$(pwd)"
 ROOT_LOGICAL="${ROOT_LOGICAL//\\//}"
 ROOT_LOGICAL="${ROOT_LOGICAL%/}"
@@ -22,6 +34,12 @@ DB_PHYSICAL=""
 if [ -d "$ROOT_PHYSICAL/save/database" ]; then
   DB_PHYSICAL="$ROOT_PHYSICAL/save/database"
 fi
+
+ROOT_LOGICAL_RE="$(regex_escape "$ROOT_LOGICAL")"
+ROOT_PHYSICAL_RE="$(regex_escape "$ROOT_PHYSICAL")"
+ROOT_READLINK_RE="$(regex_escape "$ROOT_READLINK")"
+ROOT_WIN_RE="$(regex_escape "$ROOT_WIN")"
+DB_PHYSICAL_RE="$(regex_escape "$DB_PHYSICAL")"
 
 force=0
 wait_seconds="${HNMO_STOP_WAIT_SECONDS:-120}"
@@ -93,25 +111,21 @@ pid_from_file() {
 
 cmd_matches_install_root() {
   [ -n "$2" ] || return 1
+  local re="(^|[[:space:]\"']|=|-D)${2}(/|[[:space:]\"':,;]|$)"
   if [ -n "$ROOT_WIN" ]; then
     shopt -s nocasematch 2>/dev/null || true
-    if [[ "$1" == *"$2"* ]]; then
+    if [[ "$1" =~ $re ]]; then
       shopt -u nocasematch 2>/dev/null || true
       return 0
     fi
     shopt -u nocasematch 2>/dev/null || true
     return 1
   fi
-  case "$1" in
-    *"$2"*) return 0 ;;
-  esac
-  return 1
+  [[ "$1" =~ $re ]]
 }
 
-pid_belongs_to_hnmo() {
-  local pid="$1" cmd="" cmd_norm=""
-  [ -n "$pid" ] || return 1
-  case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+read_pid_cmdline() {
+  local pid="$1" cmd=""
   if command -v ps >/dev/null 2>&1; then
     cmd="$(ps -p "$pid" -o command= 2>/dev/null || ps -p "$pid" -o args= 2>/dev/null || true)"
   fi
@@ -120,14 +134,44 @@ pid_belongs_to_hnmo() {
   fi
   cmd="${cmd#"${cmd%%[![:space:]]*}"}"
   cmd="${cmd%"${cmd##*[![:space:]]}"}"
+  printf '%s' "$cmd"
+}
+
+pid_belongs_to_hnmo() {
+  local pid="$1" cmd="" cmd_norm=""
+  [ -n "$pid" ] || return 1
+  case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+  cmd="$(read_pid_cmdline "$pid")"
   # Refuse/skip when command line cannot be positively verified (never assume empty cmdline belongs to HNMO).
   [ -n "$cmd" ] || return 1
   cmd_norm="${cmd//\\//}"
-  cmd_matches_install_root "$cmd_norm" "$ROOT_PHYSICAL" && return 0
-  cmd_matches_install_root "$cmd_norm" "$ROOT_LOGICAL" && return 0
-  cmd_matches_install_root "$cmd_norm" "$ROOT_READLINK" && return 0
-  cmd_matches_install_root "$cmd_norm" "$ROOT_WIN" && return 0
-  cmd_matches_install_root "$cmd_norm" "$DB_PHYSICAL" && return 0
+  cmd_matches_install_root "$cmd_norm" "$ROOT_PHYSICAL_RE" && return 0
+  cmd_matches_install_root "$cmd_norm" "$ROOT_LOGICAL_RE" && return 0
+  cmd_matches_install_root "$cmd_norm" "$ROOT_READLINK_RE" && return 0
+  cmd_matches_install_root "$cmd_norm" "$ROOT_WIN_RE" && return 0
+  cmd_matches_install_root "$cmd_norm" "$DB_PHYSICAL_RE" && return 0
+  return 1
+}
+
+postmaster_alive() {
+  local db_dir="$1" pg_pid="" cmd="" cmd_norm=""
+  [ -f "$db_dir/postmaster.pid" ] || return 1
+  pg_pid="$(pid_from_file "$db_dir/postmaster.pid" || true)"
+  [ -n "$pg_pid" ] || return 1
+  case "$pg_pid" in ''|*[!0-9]*) return 1 ;; esac
+  kill -0 "$pg_pid" 2>/dev/null || return 1
+  cmd="$(read_pid_cmdline "$pg_pid")"
+  [ -n "$cmd" ] || return 1
+  cmd_norm="${cmd//\\//}"
+  case "$cmd_norm" in
+    *postgres*|*postmaster*) ;;
+    *) return 1 ;;
+  esac
+  cmd_matches_install_root "$cmd_norm" "$ROOT_PHYSICAL_RE" && return 0
+  cmd_matches_install_root "$cmd_norm" "$ROOT_LOGICAL_RE" && return 0
+  cmd_matches_install_root "$cmd_norm" "$ROOT_READLINK_RE" && return 0
+  cmd_matches_install_root "$cmd_norm" "$ROOT_WIN_RE" && return 0
+  cmd_matches_install_root "$cmd_norm" "$DB_PHYSICAL_RE" && return 0
   return 1
 }
 
@@ -138,13 +182,13 @@ pid_alive() {
 }
 
 any_tracked_alive() {
-  local f
+  local f d
   for f in save/hnmo.pid save/server.pid save/server-*.pid; do
     [ -f "$f" ] || continue
     if pid_alive "$f"; then return 0; fi
   done
-  for f in save/database/postmaster.pid save/db/postmaster.pid; do
-    [ -f "$f" ] && return 0
+  for d in save/database save/db; do
+    if postmaster_alive "$d"; then return 0; fi
   done
   return 1
 }
@@ -346,6 +390,16 @@ done
 if [ "$force" = 1 ]; then
   for db_dir in save/database save/db; do
     [ -f "$db_dir/postmaster.pid" ] || continue
+    if ! postmaster_alive "$db_dir"; then
+      pg_pid="$(pid_from_file "$db_dir/postmaster.pid" || true)"
+      if [ -n "$pg_pid" ] && kill -0 "$pg_pid" 2>/dev/null; then
+        stop_failed=1
+        echo "PostgreSQL PID $pg_pid in $db_dir/postmaster.pid is alive but not verified as HNMO in $ROOT_PHYSICAL; preserving $db_dir/postmaster.pid." >&2
+      else
+        stale_pidfiles+=("$db_dir/postmaster.pid")
+      fi
+      continue
+    fi
     pg_ctl_bin="$(find_pg_ctl || true)"
     if [ -n "$pg_ctl_bin" ]; then
       stopped=1
