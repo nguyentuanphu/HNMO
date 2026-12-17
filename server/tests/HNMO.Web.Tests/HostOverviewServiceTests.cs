@@ -21,15 +21,18 @@ public sealed class HostOverviewServiceTests
     [Test]
     public void BuildsTheAddresses()
     {
-        var settings = new HostSettings { PublicAddress = " play.example.com ", WebPort = 8080, AdminPort = 8095 };
+        var settings = new HostSettings { PublicAddress = " play.example.com ", GameAddress = " public ", GameAddressRefreshSeconds = 120, WebPort = 8080, AdminPort = 8095 };
 
-        var on = HostAddresses.From(settings, "/admin-abc/");
+        var on = HostAddresses.From(settings, "/admin-abc/", advertisedIp: " 198.51.100.42 ");
         var off = HostAddresses.From(settings, string.Empty);
 
         Assert.That(on.PlayUrl, Is.EqualTo("http://play.example.com:8080/"));
         Assert.That(on.AdminUrl, Is.EqualTo("http://127.0.0.1:8095/"));
         Assert.That(on.AdminPathUrl, Is.EqualTo("http://play.example.com:8080/admin-abc/"));
         Assert.That(on.AdminPathIsLocalOnly, Is.False);
+        Assert.That(on.GameAddress, Is.EqualTo("public"));
+        Assert.That(on.GameAddressRefreshSeconds, Is.EqualTo(120));
+        Assert.That(on.AdvertisedIp, Is.EqualTo("198.51.100.42"));
         Assert.That(off.AdminPathUrl, Is.Null);
         Assert.That(HostAddresses.From(new HostSettings(), "x").AdminPathIsLocalOnly, Is.True, "localhost");
     }

@@ -29,7 +29,10 @@ public partial class HostSettingsPage
     private string _newDatabasePassword = string.Empty;
     private string? _statusMessage;
     private string? _timeZoneNotice;
+    private string? _gameAddressNotice;
     private string _initialTimeZoneId = string.Empty;
+    private string _initialGameAddress = string.Empty;
+    private int _initialGameAddressRefreshSeconds = 300;
     private IReadOnlyCollection<TimeZoneInfo> _timeZones = [];
     private bool _confirmRestart;
     private HashSet<int> _initialPorts = [];
@@ -66,6 +69,8 @@ public partial class HostSettingsPage
         this._timeZones = TimeZoneInfo.GetSystemTimeZones();
         this._settings = this.SettingsService.Load();
         this._initialTimeZoneId = this._settings.TimeZoneId?.Trim() ?? string.Empty;
+        this._initialGameAddress = this._settings.GameAddress?.Trim() ?? string.Empty;
+        this._initialGameAddressRefreshSeconds = this._settings.GameAddressRefreshSeconds;
         this._relayAllowedHostsText = string.Join(", ", this._settings.RelayAllowedHosts);
         this._initialPorts = [this._settings.WebPort, this._settings.AdminPort, this._settings.ConnectServerPort, this._settings.DatabasePort];
         this._licenseStatus = this.SettingsService.GetLicenseStatus(this._settings.LicenseFilePath);
@@ -112,6 +117,7 @@ public partial class HostSettingsPage
         this._errors.Clear();
         this._statusMessage = null;
         this._timeZoneNotice = null;
+        this._gameAddressNotice = null;
         this._settings.TimeZoneId = this._settings.TimeZoneId?.Trim() ?? string.Empty;
         this._settings.RelayAllowedHosts = this._relayAllowedHostsText
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -134,6 +140,8 @@ public partial class HostSettingsPage
         try
         {
             var savedTimeZoneId = this._settings.TimeZoneId;
+            var savedGameAddress = this._settings.GameAddress;
+            var savedGameAddressRefreshSeconds = this._settings.GameAddressRefreshSeconds;
             await this.SettingsService.SaveAsync(this._settings, this._newDatabasePassword).ConfigureAwait(true);
             this._newDatabasePassword = string.Empty;
             this._initialPorts = [this._settings.WebPort, this._settings.AdminPort, this._settings.ConnectServerPort, this._settings.DatabasePort];
@@ -145,6 +153,16 @@ public partial class HostSettingsPage
                 this._timeZoneNotice = L(
                     "Timezone saved. Restart the game servers for schedule changes to take effect.",
                     "Đã lưu múi giờ. Hãy khởi động lại các máy chủ game để áp dụng lịch mới.");
+            }
+
+            if (!string.Equals(this._initialGameAddress, savedGameAddress, StringComparison.OrdinalIgnoreCase)
+                || this._initialGameAddressRefreshSeconds != savedGameAddressRefreshSeconds)
+            {
+                this._initialGameAddress = savedGameAddress;
+                this._initialGameAddressRefreshSeconds = savedGameAddressRefreshSeconds;
+                this._gameAddressNotice = L(
+                    "Game address saved. Restart Season 6.3 and any enabled secondary realms (Season 9, Arena) for the new advertised IP or refresh interval to take effect.",
+                    "Đã lưu địa chỉ game. Hãy khởi động lại Season 6.3 và các cụm phụ đang bật (Season 9, Arena) để áp dụng IP quảng bá hoặc chu kỳ làm mới mới.");
             }
         }
         catch (Exception ex)

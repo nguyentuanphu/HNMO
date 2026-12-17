@@ -1,0 +1,31 @@
+<Project>
+  <!--
+    Modular opt-in Obfuscar MSBuild hook (imported via -p:CustomAfterMicrosoftCommonTargets=...).
+    Keeps *.csproj files untouched across feature branches while supporting both loose and
+    single-file publishes (-p:HnmoObfuscate=true -p:HnmoObfuscarConfig=<path-to-xml.in>).
+  -->
+  <Target Name="HnmoObfuscateCompiledAssembly"
+          AfterTargets="CoreCompile"
+          BeforeTargets="CopyFilesToOutputDirectory;ComputeResolvedFilesToPublishList;PrepareForBundle"
+          Inputs="@(IntermediateAssembly)"
+          Outputs="$(IntermediateOutputPath)hnmo-obf.stamp"
+          Condition="'$(HnmoObfuscate)' == 'true' and '$(HnmoObfuscarConfig)' != '' and Exists('$(HnmoObfuscarConfig)') and ('$(HnmoObfuscateProject)' == '' or '$(MSBuildProjectName)' == '$(HnmoObfuscateProject)')">
+    <PropertyGroup>
+      <_HnmoObfSearchFile>$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)hnmo-obf-search.txt'))</_HnmoObfSearchFile>
+      <_HnmoObfInDir>$([System.IO.Path]::GetDirectoryName('$(_HnmoObfSearchFile)'))</_HnmoObfInDir>
+      <_HnmoObfScript>$(MSBuildThisFileDirectory)run-obfuscar.mjs</_HnmoObfScript>
+      <_HnmoObfNetMajor>$([System.Text.RegularExpressions.Regex]::Match('$(TargetFramework)', '^net(\d+)').Groups[1].Value)</_HnmoObfNetMajor>
+      <_HnmoObfNetMajor Condition="'$(_HnmoObfNetMajor)' == ''">10</_HnmoObfNetMajor>
+      <_HnmoObfDesktopArg Condition="'$(UseWindowsForms)' == 'true' or '$(UseWPF)' == 'true'">--desktop</_HnmoObfDesktopArg>
+    </PropertyGroup>
+    <ItemGroup>
+      <_HnmoRefDir Include="@(ReferencePath-&gt;'%(RootDir)%(Directory)'-&gt;Distinct())" />
+      <_HnmoRefDir Include="@(ReferenceCopyLocalPaths-&gt;'%(RootDir)%(Directory)'-&gt;Distinct())" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_HnmoObfSearchFile)"
+                      Lines="@(_HnmoRefDir-&gt;Distinct())"
+                      Overwrite="true" />
+    <Exec Command="node &quot;$(_HnmoObfScript)&quot; --config &quot;$(HnmoObfuscarConfig)&quot; --in-dir &quot;$(_HnmoObfInDir)&quot; --net-major $(_HnmoObfNetMajor) $(_HnmoObfDesktopArg) --search-file &quot;$(_HnmoObfSearchFile)&quot;" />
+    <Touch Files="$(IntermediateOutputPath)hnmo-obf.stamp" AlwaysCreate="true" />
+  </Target>
+</Project>

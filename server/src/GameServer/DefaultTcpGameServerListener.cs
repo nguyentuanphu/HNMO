@@ -156,21 +156,36 @@ public class DefaultTcpGameServerListener : IGameServerListener
             this._logger.LogWarning("GameServer endpoint of port {0} has registered an alternative public port of {1}.", port, this.PublishedPort);
         }
 
-        var advertised = await this._addressResolver.ResolveIPv4Async().ConfigureAwait(false);
-        this._advertisedHost = advertised.ToString();
-        this._stateObserver.RegisterGameServer(this._gameServerInfo, new IPEndPoint(advertised, this.PublishedPort));
-
-        if (this._addressResolver is ConfigurableIpResolver configurableIpResolver)
-        {
-            configurableIpResolver.ConfigurationChanged += this.OnResolverConfigurationChanged;
-            configurableIpResolver.AddressChanged += this.OnResolverAddressChanged;
-        }
-
+        // Bind primary socket, WebSocket bridge listener, and EndpointRegistry first so a slow/blocked
+        // external public-IP lookup never stalls listener readiness or ConnectServer startup.
         this._listener.Start();
         this._bridgeListener?.Stop();
         this._bridgeListener = this.StartBridgeListener(port);
         this._registration?.Dispose();
         this._registration = this.RegisterEndpoint(this._listener, this._bridgeListener, port);
+
+        IPAddress advertised;
+        if (this._addressResolver is ConfigurableIpResolver configurableIpResolver)
+        {
+            configurableIpResolver.ConfigurationChanged += this.OnResolverConfigurationChanged;
+            configurableIpResolver.AddressChanged += this.OnResolverAddressChanged;
+            advertised = await configurableIpResolver.ResolveInitialNonBlockingAsync().ConfigureAwait(false);
+        }
+        else
+        {
+            advertised = await this._addressResolver.ResolveIPv4Async().ConfigureAwait(false);
+        }
+
+        this._advertisedHost = advertised.ToString();
+        this._stateObserver.RegisterGameServer(this._gameServerInfo, new IPEndPoint(advertised, this.PublishedPort));
+
+        if (this._addressResolver is ConfigurableIpResolver postConfigurable
+            && postConfigurable.LastGoodAddress is { } updatedAddress
+            && !updatedAddress.Equals(advertised))
+        {
+            this._advertisedHost = updatedAddress.ToString();
+            this._stateObserver.RegisterGameServer(this._gameServerInfo, new IPEndPoint(updatedAddress, this.PublishedPort));
+        }
 
         // Only after the start succeeded, so that a failed start doesn't leave a subscription
         // behind, which a following start would add a second time.

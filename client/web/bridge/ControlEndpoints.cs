@@ -124,12 +124,94 @@ internal sealed record ControlSetupRequest(
     int AdminPort,
     int ConnectServerPort,
     int DatabasePort,
-    string Language);
+    string Language,
+    string? GameAddress = null,
+    int? GameAddressRefreshSeconds = null);
 
 internal sealed record ControlRouteDecision(string? RedirectUrl, string? HtmlFile);
 
 internal static class ControlEndpoints
 {
+    internal static string? ResolveInternetPlayUrl(
+        HostSettings? hostSettings,
+        int webPort,
+        IReadOnlyList<JsonElement> snapshots,
+        string? openBrowserUrl = null)
+    {
+        var scheme = !string.IsNullOrWhiteSpace(openBrowserUrl)
+            && openBrowserUrl.TrimStart().StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                ? "https"
+                : "http";
+
+        static bool IsLocalOrPlaceholder(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return true;
+            }
+
+            var v = value.Trim();
+            return v.Equals("public", StringComparison.OrdinalIgnoreCase)
+                || v.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+                || v.Equals("::1", StringComparison.OrdinalIgnoreCase)
+                || v.Equals("0.0.0.0", StringComparison.Ordinal)
+                || v.Equals("::", StringComparison.Ordinal)
+                || v.Equals("127.127.127.127", StringComparison.Ordinal)
+                || v.StartsWith("127.", StringComparison.Ordinal);
+        }
+
+        var gameAddr = hostSettings?.GameAddress?.Trim();
+        if (!IsLocalOrPlaceholder(gameAddr))
+        {
+            return $"{scheme}://{gameAddr}:{webPort}/";
+        }
+
+        var pubRaw = hostSettings?.PublicAddress?.Trim();
+        if (!string.IsNullOrWhiteSpace(pubRaw))
+        {
+            if (Uri.TryCreate(pubRaw, UriKind.Absolute, out var pubUri)
+                && (pubUri.Scheme == Uri.UriSchemeHttp || pubUri.Scheme == Uri.UriSchemeHttps)
+                && !IsLocalOrPlaceholder(pubUri.Host))
+            {
+                return $"{pubUri.Scheme}://{pubUri.Authority}/";
+            }
+
+            if (!IsLocalOrPlaceholder(pubRaw))
+            {
+                return $"{scheme}://{pubRaw}:{webPort}/";
+            }
+        }
+
+        if (string.Equals(gameAddr, "public", StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (var snap in snapshots)
+            {
+                if (snap.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                if (snap.TryGetProperty("endpoints", out var endpointsEl) && endpointsEl.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var ep in endpointsEl.EnumerateArray())
+                    {
+                        if (ep.ValueKind == JsonValueKind.Object
+                            && ep.TryGetProperty("advertisedHost", out var hostEl)
+                            && hostEl.ValueKind == JsonValueKind.String)
+                        {
+                            var advertised = hostEl.GetString()?.Trim();
+                            if (!IsLocalOrPlaceholder(advertised))
+                            {
+                                return $"{scheme}://{advertised}:{webPort}/";
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
     internal static async Task<ControlRouteDecision> ResolveControlPageAsync(
         bool launcherEnabled,
         bool setupMarkerExists,
@@ -488,9 +570,6 @@ internal static class ControlEndpoints
                 .Select(a => a.Address)
                 .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))?.ToString();
             var lanUrl = lanIp is null ? $"http://localhost:{options.WebPort}/" : $"http://{lanIp}:{options.WebPort}/";
-            var internetUrl = !string.IsNullOrWhiteSpace(hostSettings?.GameAddress)
-                ? $"http://{hostSettings.GameAddress.Trim()}:{options.WebPort}/"
-                : null;
 
             var snapshots = new List<JsonElement>();
             var adminUrls = new List<(string Season, string Url)>
@@ -521,6 +600,8 @@ internal static class ControlEndpoints
                 {
                 }
             }
+
+            var internetUrl = ResolveInternetPlayUrl(hostSettings, options.WebPort, snapshots, options.OpenBrowserUrl);
 
             var proc = Process.GetCurrentProcess();
             var workingSetMb = Math.Round(proc.WorkingSet64 / (1024.0 * 1024.0), 1);
@@ -1216,6 +1297,18 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Ports must be unique numbers between 1 and 65535.", messageKey = "invalidPorts" });
             }
 
+            var gameAddress = (req.GameAddress ?? string.Empty).Trim();
+            if (!HostSettingsValidator.IsValidGameAddress(gameAddress))
+            {
+                return Results.BadRequest(new { message = "GameAddress must be empty, \"public\", a DNS name or an IPv4 address.", messageKey = "invalidGameAddress" });
+            }
+
+            var gameAddressRefreshSeconds = req.GameAddressRefreshSeconds ?? 300;
+            if (gameAddressRefreshSeconds != 0 && gameAddressRefreshSeconds is < 30 or > 86400)
+            {
+                return Results.BadRequest(new { message = "GameAddressRefreshSeconds must be 0 (off) or between 30 and 86400 seconds.", messageKey = "invalidGameAddressRefreshSeconds" });
+            }
+
             Directory.CreateDirectory(saveDir);
             var publicAddr = string.IsNullOrWhiteSpace(req.PublicAddress) ? "localhost" : req.PublicAddress.Trim();
             // Only the wizard's own fields change: whatever else the host has set before (database password,
@@ -1238,6 +1331,8 @@ internal static class ControlEndpoints
             settings["ConnectServerPort"] = req.ConnectServerPort;
             settings["DatabasePort"] = req.DatabasePort;
             settings["PublicAddress"] = publicAddr;
+            settings["GameAddress"] = gameAddress;
+            settings["GameAddressRefreshSeconds"] = gameAddressRefreshSeconds;
             settings["WebUrls"] = $"http://0.0.0.0:{req.WebPort}";
             settings["OpenBrowserUrl"] = $"http://{publicAddr}:{req.WebPort}/";
             settings["LauncherEnabled"] = true;

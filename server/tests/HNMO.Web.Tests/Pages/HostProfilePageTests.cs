@@ -79,7 +79,7 @@ public sealed class HostProfilePageTests
         await this._users.AddAsync(this._user).ConfigureAwait(false);
 
         var settings = new Mock<IHostSettingsService>();
-        settings.Setup(s => s.Load()).Returns(new HostSettings { PublicAddress = "play.example.com" });
+        settings.Setup(s => s.Load()).Returns(new HostSettings { PublicAddress = "play.example.com", GameAddress = "public", GameAddressRefreshSeconds = 300 });
 
         this._context = new BunitContext();
         this._context.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -198,5 +198,15 @@ public sealed class HostProfilePageTests
         var json = JsonSerializer.Serialize(brand);
         Assert.That(json.ToLowerInvariant(), Does.Not.Contain("email").And.Not.Contain("publicaddress").And.Not.Contain("adminpath"));
         Assert.That(WebsiteBrand.FromConfiguration(new GameNameConfiguration { ShortDescription = new string('x', 500) }).ShortDescription, Has.Length.EqualTo(200));
+    }
+
+    /// <summary>i251 A2: HostProfile shows GameAddress and its refresh interval with link to host settings.</summary>
+    [Test]
+    public void ShowsConfiguredGameAddressOnProfile()
+    {
+        var page = this._context.Render<HostProfile>();
+        page.WaitForState(() => page.FindAll("#profile-game-address").Count == 1, Timeout);
+        Assert.That(page.Find("#profile-public-address").TextContent, Is.EqualTo("play.example.com"));
+        Assert.That(page.Find("#profile-game-address").TextContent, Is.EqualTo("public"));
     }
 }

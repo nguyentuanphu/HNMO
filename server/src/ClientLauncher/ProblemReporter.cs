@@ -43,9 +43,75 @@ public static class ProblemReporter
     /// <summary>Maximum bytes/characters read from config.ini or hnmo-server.json.</summary>
     public const int MaxConfigReadBytes = 256 * 1024;
 
+    /// <summary>Maximum uncompressed bytes copied from safe-config.json (32 KiB).</summary>
+    public const int MaxSafeConfigBytes = 32 * 1024;
+
+    /// <summary>Maximum uncompressed bytes copied from pc-info.txt (16 KiB).</summary>
+    public const int MaxPcInfoBytes = 16 * 1024;
+
+    /// <summary>Maximum problem reports allowed per client directory within <see cref="RateLimitWindow"/>.</summary>
+    public const int MaxReportsPerWindow = 5;
+
+    /// <summary>Rolling window duration enforced by <see cref="CreateReport(string, string?, TimeProvider, int)"/>.</summary>
+    public static readonly TimeSpan RateLimitWindow = TimeSpan.FromMinutes(1);
+
+    private const int MaxTrackedRateLimitDirs = 128;
+    private const int MaxMultilineSecretLines = 256;
+
     private static readonly Regex SensitiveLogWordRegex = new(
-        @"(?<![a-zA-Z0-9])(?:login|password|token|ticket|key|cookie)(?![a-zA-Z0-9])",
+        @"(?<![a-zA-Z0-9])(?:login|password|passwd|pwd|secret|token|ticket|key|apikey|cookie|credential|credentials|authorization|bearer|passphrase|privatekey|sessionid|jwt|hmac)(?![a-zA-Z0-9])",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex CompoundSecretKeyRegex = new(
+        @"(?:(?:api|secret|private|access|session|auth|encryption|master|signing|publish|hub|jwt|oauth|bearer|hmac|ssh|db|pg)[_-]?key|(?:access|refresh|id|auth|bearer|session|secret|host|setup|join)[_-]?token|client[_-]?secret|private[_-]?key|db[_-]?(?:pass|password)|conn(?:ection)?[_-]?str(?:ing)?|x-api-key|x-hnmo-[a-z0-9_-]*)\s*[:=]",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex SensitiveJsonPropertyRegex = new(
+        @"""[^""\r\n]*(?:password|passwd|pwd|secret|token|ticket|apikey|api_key|private_key|passphrase|cookie|credential|authorization|auth_header|connectionstring|connstr|dsn)[^""\r\n]*""\s*:",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex AuthHeaderSchemeRegex = new(
+        @"(?:Authorization\s*:\s*(?:Bearer|Basic|Digest|Token)\b|(?<![a-zA-Z0-9])(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{6,}|X-Amz-Security-Token\b|X-HNMO-[A-Za-z0-9-]+\s*:)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex DatabaseDsnOrConnStrRegex = new(
+        @"(?:(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|mssql|sqlserver)://[^\s'""<>]+|(?:Host|Server|Data\s+Source)\s*=[^;\r\n]+;\s*(?:[^;\r\n]*;\s*)*(?:User(?:\s+Id)?|Username|UID|Password|Pwd)\s*=)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex QuerySecretRegex = new(
+        @"[?&](?:token|ticket|key|secret|password|pass|pwd|code|sig|signature|auth|jwt|session|apikey|api_key)=[^&\s'""#]+",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex JwtTokenRegex = new(
+        @"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex PemPrivateKeyBeginRegex = new(
+        @"-----BEGIN\s+(?:[A-Z0-9 _-]*PRIVATE\s+KEY|OPENSSH\s+PRIVATE\s+KEY|PGP\s+PRIVATE\s+KEY\s+BLOCK)-----",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex PemBlockEndRegex = new(
+        @"-----END\s+[A-Z0-9 _-]+-----",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex TimestampedLogPrefixRegex = new(
+        @"^\s*(?:\[\d{4}-\d{2}-\d{2}|\d{4}-\d{2}-\d{2}[T ])",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex WindowsUserPathRegex = new(
+        @"([A-Za-z]:\\Users\\)([^\\\r\n""'<>|;*?]+)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex UnixUsersPathRegex = new(
+        @"(/Users/)([^/\r\n""'<>|;*?]+)",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex LinuxHomePathRegex = new(
+        @"(/home/)([^/\r\n""'<>|;*?]+)",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly object RateLimitLock = new();
+    private static readonly Dictionary<string, Queue<DateTimeOffset>> ReportTimestampsByDir = new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly JsonWriterOptions JsonOptions = new()
     {
@@ -57,8 +123,31 @@ public static class ProblemReporter
     /// and returns its path and included entries.
     /// </summary>
     public static ProblemReportResult CreateReport(string clientDir, string? outputZipPath = null)
+        => CreateReport(clientDir, outputZipPath, TimeProvider.System, MaxReportsPerWindow);
+
+    /// <summary>
+    /// Creates a sanitized diagnostic zip file using an explicit <see cref="TimeProvider"/> and burst cap.
+    /// </summary>
+    /// <param name="clientDir">The client installation directory.</param>
+    /// <param name="outputZipPath">Optional destination archive path.</param>
+    /// <param name="timeProvider">Clock used for rate-limit enforcement.</param>
+    /// <param name="maxReportsPerWindow">Maximum reports allowed per <see cref="RateLimitWindow"/>.</param>
+    /// <returns>Summary of the created report archive.</returns>
+    public static ProblemReportResult CreateReport(
+        string clientDir,
+        string? outputZipPath,
+        TimeProvider timeProvider,
+        int maxReportsPerWindow = MaxReportsPerWindow)
     {
-        var fullTarget = Path.GetFullPath(ResolveTargetZipPath(clientDir, outputZipPath));
+        ArgumentNullException.ThrowIfNull(clientDir);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+        if (maxReportsPerWindow < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxReportsPerWindow), "Rate limit must be at least 1.");
+        }
+
+        var fullClientDir = Path.GetFullPath(clientDir);
+        var fullTarget = Path.GetFullPath(ResolveTargetZipPath(fullClientDir, outputZipPath));
         var targetDir = Path.GetDirectoryName(fullTarget)
             ?? throw new InvalidOperationException("Target report path has no parent directory.");
         Directory.CreateDirectory(targetDir);
@@ -73,18 +162,24 @@ public static class ProblemReporter
                 throw new IOException($"Problem report already exists: {fullTarget}");
             }
 
+            ConsumeRateLimitSlot(fullClientDir, timeProvider.GetUtcNow(), maxReportsPerWindow);
+
             using (var archive = ZipFile.Open(tempZip, ZipArchiveMode.Create))
             {
-                if (TryWriteSanitizedLog(archive, Path.Combine(clientDir, "HNMO-error.log")))
+                if (TryWriteSanitizedLog(archive, Path.Combine(fullClientDir, "HNMO-error.log")))
                 {
                     entries.Add("HNMO-error.log");
                 }
 
-                var safeConfigJson = BuildSafeConfigJson(clientDir);
+                var safeConfigJson = TruncateUtf8ToByteLimit(
+                    RedactSensitivePaths(BuildSafeConfigJson(fullClientDir)),
+                    MaxSafeConfigBytes);
                 WriteUtf8Entry(archive, "safe-config.json", safeConfigJson);
                 entries.Add("safe-config.json");
 
-                var pcInfo = BuildPcInfo(clientDir);
+                var pcInfo = TruncateUtf8ToByteLimit(
+                    RedactSensitivePaths(BuildPcInfo(fullClientDir)),
+                    MaxPcInfoBytes);
                 WriteUtf8Entry(archive, "pc-info.txt", pcInfo);
                 entries.Add("pc-info.txt");
             }
@@ -103,6 +198,15 @@ public static class ProblemReporter
         {
             TryDeleteFile(tempZip);
             throw;
+        }
+    }
+
+    /// <summary>Resets per-directory report rate-limit tracking (intended for unit tests).</summary>
+    public static void ResetRateLimits()
+    {
+        lock (RateLimitLock)
+        {
+            ReportTimestampsByDir.Clear();
         }
     }
 
@@ -154,6 +258,41 @@ public static class ProblemReporter
         return sb.ToString();
     }
 
+    /// <summary>Redacts local OS usernames/home directories inside paths before archiving.</summary>
+    /// <param name="text">Raw log or metadata text.</param>
+    /// <returns>Text with OS profile paths redacted.</returns>
+    public static string RedactSensitivePaths(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return text;
+        }
+
+        var redacted = WindowsUserPathRegex.Replace(text, "$1<redacted>");
+        redacted = UnixUsersPathRegex.Replace(redacted, "$1<redacted>");
+        redacted = LinuxHomePathRegex.Replace(redacted, "$1<redacted>");
+
+        var currentUser = Environment.UserName;
+        if (!string.IsNullOrWhiteSpace(currentUser) && currentUser.Length >= 2)
+        {
+            redacted = Regex.Replace(
+                redacted,
+                @"([\\/])" + Regex.Escape(currentUser) + @"(?=[\\/""':;\r\n\s]|$)",
+                "$1<redacted>",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        }
+
+        return redacted;
+    }
+
+    private enum BoundedLineStatus
+    {
+        Complete,
+        Eof,
+        Overlong,
+        BudgetTruncated,
+    }
+
     private static string ResolveTargetZipPath(string clientDir, string? outputZipPath)
     {
         if (outputZipPath is not null)
@@ -202,6 +341,7 @@ public static class ProblemReporter
             {
                 var bytesWritten = 0;
                 var totalCharsRead = 0;
+                var redactor = new LogSanitizerState();
                 while (true)
                 {
                     var status = ReadBoundedLine(reader, MaxLineLength, ref totalCharsRead, MaxLogReadChars, out var line);
@@ -210,12 +350,18 @@ public static class ProblemReporter
                         break;
                     }
 
-                    if (status == BoundedLineStatus.Overlong || IsSensitiveLogLine(line!))
+                    if (status == BoundedLineStatus.Overlong)
+                    {
+                        redactor.OnSkippedOverlongLine();
+                        continue;
+                    }
+
+                    if (!redactor.TrySanitizeLine(line!, out var sanitizedLine))
                     {
                         continue;
                     }
 
-                    var lineWithNewline = line + "\n";
+                    var lineWithNewline = sanitizedLine + "\n";
                     var lineBytes = Encoding.UTF8.GetByteCount(lineWithNewline);
                     if (bytesWritten + lineBytes > MaxLogBytes)
                     {
@@ -250,12 +396,97 @@ public static class ProblemReporter
 
     private static bool IsSensitiveLogLine(string line)
     {
-        if (SensitiveLogWordRegex.IsMatch(line))
+        if (SensitiveLogWordRegex.IsMatch(line)
+            || CompoundSecretKeyRegex.IsMatch(line)
+            || SensitiveJsonPropertyRegex.IsMatch(line)
+            || AuthHeaderSchemeRegex.IsMatch(line)
+            || DatabaseDsnOrConnStrRegex.IsMatch(line)
+            || QuerySecretRegex.IsMatch(line)
+            || JwtTokenRegex.IsMatch(line)
+            || PemPrivateKeyBeginRegex.IsMatch(line)
+            || PemBlockEndRegex.IsMatch(line))
         {
             return true;
         }
 
         return line.Contains("Encrypted", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void ConsumeRateLimitSlot(string normalizedClientDir, DateTimeOffset nowUtc, int maxReportsPerWindow)
+    {
+        lock (RateLimitLock)
+        {
+            var cutoff = nowUtc - RateLimitWindow;
+            if (ReportTimestampsByDir.Count >= MaxTrackedRateLimitDirs && !ReportTimestampsByDir.ContainsKey(normalizedClientDir))
+            {
+                var staleKeys = ReportTimestampsByDir
+                    .Where(kv =>
+                    {
+                        while (kv.Value.Count > 0 && kv.Value.Peek() <= cutoff)
+                        {
+                            kv.Value.Dequeue();
+                        }
+
+                        return kv.Value.Count == 0;
+                    })
+                    .Select(kv => kv.Key)
+                    .ToList();
+
+                foreach (var staleKey in staleKeys)
+                {
+                    ReportTimestampsByDir.Remove(staleKey);
+                }
+
+                if (ReportTimestampsByDir.Count >= MaxTrackedRateLimitDirs)
+                {
+                    var oldestKey = ReportTimestampsByDir.Keys.First();
+                    ReportTimestampsByDir.Remove(oldestKey);
+                }
+            }
+
+            if (!ReportTimestampsByDir.TryGetValue(normalizedClientDir, out var timestamps))
+            {
+                timestamps = new Queue<DateTimeOffset>();
+                ReportTimestampsByDir[normalizedClientDir] = timestamps;
+            }
+
+            while (timestamps.Count > 0 && timestamps.Peek() <= cutoff)
+            {
+                timestamps.Dequeue();
+            }
+
+            if (timestamps.Count >= maxReportsPerWindow)
+            {
+                throw new InvalidOperationException(
+                    $"Too many problem reports created within {RateLimitWindow.TotalSeconds:0} seconds (limit: {maxReportsPerWindow}). Please wait before creating another.");
+            }
+
+            timestamps.Enqueue(nowUtc);
+        }
+    }
+
+    private static string TruncateUtf8ToByteLimit(string text, int maxBytes)
+    {
+        if (Encoding.UTF8.GetByteCount(text) <= maxBytes)
+        {
+            return text;
+        }
+
+        var sb = new StringBuilder(Math.Min(text.Length, maxBytes));
+        var byteCount = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            var runeBytes = rune.Utf8SequenceLength;
+            if (byteCount + runeBytes > maxBytes)
+            {
+                break;
+            }
+
+            sb.Append(rune.ToString());
+            byteCount += runeBytes;
+        }
+
+        return sb.ToString();
     }
 
     private static string BuildSafeConfigJson(string clientDir)
@@ -499,14 +730,6 @@ public static class ProblemReporter
         }
     }
 
-    private enum BoundedLineStatus
-    {
-        Complete,
-        Eof,
-        Overlong,
-        BudgetTruncated,
-    }
-
     private static BoundedLineStatus ReadBoundedLine(
         StreamReader reader,
         int maxLineChars,
@@ -625,6 +848,279 @@ public static class ProblemReporter
         catch (UnauthorizedAccessException)
         {
             // Best-effort cleanup of temp file.
+        }
+    }
+
+    private sealed class LogSanitizerState
+    {
+        private bool _inPemPrivateKey;
+        private int _sensitiveJsonDepth;
+        private bool _expectingValueContinuation;
+        private bool _inSensitiveQuotedString;
+        private int _blockLinesRemaining;
+
+        public void OnSkippedOverlongLine()
+        {
+            if (this._expectingValueContinuation || this._inSensitiveQuotedString)
+            {
+                this._blockLinesRemaining = Math.Max(this._blockLinesRemaining - 1, 0);
+            }
+        }
+
+        public bool TrySanitizeLine(string line, out string sanitized)
+        {
+            sanitized = string.Empty;
+
+            if (this._inPemPrivateKey)
+            {
+                if (PemBlockEndRegex.IsMatch(line) || --this._blockLinesRemaining <= 0)
+                {
+                    this._inPemPrivateKey = false;
+                    this._blockLinesRemaining = 0;
+                }
+
+                return false;
+            }
+
+            if (PemPrivateKeyBeginRegex.IsMatch(line))
+            {
+                this._inPemPrivateKey = !PemBlockEndRegex.IsMatch(line);
+                this._blockLinesRemaining = this._inPemPrivateKey ? MaxMultilineSecretLines : 0;
+                return false;
+            }
+
+            if (this._sensitiveJsonDepth > 0)
+            {
+                if (TimestampedLogPrefixRegex.IsMatch(line) || --this._blockLinesRemaining <= 0)
+                {
+                    this._sensitiveJsonDepth = 0;
+                    this._blockLinesRemaining = 0;
+                }
+                else
+                {
+                    this._sensitiveJsonDepth += CountBraceDelta(line);
+                    if (this._sensitiveJsonDepth <= 0)
+                    {
+                        this._sensitiveJsonDepth = 0;
+                        this._blockLinesRemaining = 0;
+                    }
+
+                    return false;
+                }
+            }
+
+            if (this._inSensitiveQuotedString)
+            {
+                if (TimestampedLogPrefixRegex.IsMatch(line) || --this._blockLinesRemaining <= 0)
+                {
+                    this._inSensitiveQuotedString = false;
+                    this._blockLinesRemaining = 0;
+                }
+                else
+                {
+                    if (HasUnescapedClosingQuote(line))
+                    {
+                        this._inSensitiveQuotedString = false;
+                        this._blockLinesRemaining = 0;
+                    }
+
+                    return false;
+                }
+            }
+
+            if (this._expectingValueContinuation)
+            {
+                if (IsContinuationLine(line) && --this._blockLinesRemaining > 0)
+                {
+                    if (line.TrimEnd().EndsWith('\\'))
+                    {
+                        return false;
+                    }
+
+                    if (!HasMoreContinuationHint(line) && line.Length > 0 && line[0] != ' ' && line[0] != '\t')
+                    {
+                        this._expectingValueContinuation = false;
+                        this._blockLinesRemaining = 0;
+                    }
+
+                    return false;
+                }
+
+                this._expectingValueContinuation = false;
+                this._blockLinesRemaining = 0;
+            }
+
+            if (IsSensitiveLogLine(line))
+            {
+                this.TrackMultilineTrigger(line);
+                return false;
+            }
+
+            sanitized = RedactSensitivePaths(line);
+            return true;
+        }
+
+        private static bool IsContinuationLine(string line)
+        {
+            if (string.IsNullOrWhiteSpace(line) || TimestampedLogPrefixRegex.IsMatch(line))
+            {
+                return false;
+            }
+
+            if (line[0] == ' ' || line[0] == '\t')
+            {
+                return true;
+            }
+
+            var trimmed = line.Trim();
+            if (trimmed.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("eyJ", StringComparison.Ordinal)
+                || trimmed.StartsWith("\"", StringComparison.Ordinal)
+                || trimmed.StartsWith("'", StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            return !trimmed.Contains(' ') && trimmed.Length >= 4;
+        }
+
+        private static bool HasMoreContinuationHint(string line)
+            => line.TrimEnd().EndsWith('\\') || line.TrimEnd().EndsWith(',');
+
+        private static bool HasTrailingContinuationMarker(string line)
+        {
+            var trimmed = line.TrimEnd();
+            return trimmed.Length > 0 && trimmed[^1] is ':' or '=' or '\\';
+        }
+
+        private static int CountBraceDelta(string line)
+        {
+            var delta = 0;
+            var inString = false;
+            var escaped = false;
+            foreach (var ch in line)
+            {
+                if (escaped)
+                {
+                    escaped = false;
+                    continue;
+                }
+
+                if (ch == '\\')
+                {
+                    if (inString)
+                    {
+                        escaped = true;
+                    }
+
+                    continue;
+                }
+
+                if (ch == '"')
+                {
+                    inString = !inString;
+                    continue;
+                }
+
+                if (!inString)
+                {
+                    if (ch is '{' or '[')
+                    {
+                        delta++;
+                    }
+                    else if (ch is '}' or ']')
+                    {
+                        delta--;
+                    }
+                }
+            }
+
+            return delta;
+        }
+
+        private static bool HasUnclosedQuoteAfterDelimiter(string line)
+        {
+            var sepIndex = line.LastIndexOfAny([':', '=']);
+            if (sepIndex < 0 || sepIndex + 1 >= line.Length)
+            {
+                return false;
+            }
+
+            var tail = line[(sepIndex + 1)..];
+            var quotes = 0;
+            var escaped = false;
+            foreach (var ch in tail)
+            {
+                if (escaped)
+                {
+                    escaped = false;
+                    continue;
+                }
+
+                if (ch == '\\')
+                {
+                    escaped = true;
+                    continue;
+                }
+
+                if (ch == '"')
+                {
+                    quotes++;
+                }
+            }
+
+            return (quotes % 2) == 1;
+        }
+
+        private static bool HasUnescapedClosingQuote(string line)
+        {
+            var escaped = false;
+            foreach (var ch in line)
+            {
+                if (escaped)
+                {
+                    escaped = false;
+                    continue;
+                }
+
+                if (ch == '\\')
+                {
+                    escaped = true;
+                    continue;
+                }
+
+                if (ch == '"')
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private void TrackMultilineTrigger(string line)
+        {
+            var delta = CountBraceDelta(line);
+            if (delta > 0)
+            {
+                this._sensitiveJsonDepth = delta;
+                this._blockLinesRemaining = MaxMultilineSecretLines;
+                return;
+            }
+
+            if (HasUnclosedQuoteAfterDelimiter(line))
+            {
+                this._inSensitiveQuotedString = true;
+                this._blockLinesRemaining = MaxMultilineSecretLines;
+                return;
+            }
+
+            if (HasTrailingContinuationMarker(line))
+            {
+                this._expectingValueContinuation = true;
+                this._blockLinesRemaining = MaxMultilineSecretLines;
+            }
         }
     }
 }

@@ -7,12 +7,12 @@
   <Var name="RenameProperties" value="true" />
   <Var name="RenameEvents" value="true" />
   <Var name="RenameFields" value="true" />
-  <Var name="HideStrings" value="false" />
+  <Var name="HideStrings" value="true" />
   <Var name="UseUnicodeNames" value="false" />
   <Var name="ReuseNames" value="true" />
-  <Var name="OptimizeMethods" value="true" />
+  <Var name="OptimizeMethods" value="false" />
   <Var name="XmlMapping" value="false" />
-  <Var name="SuppressIldasm" value="false" />
+  <Var name="SuppressIldasm" value="true" />
 
 __SEARCH_PATHS__
 
@@ -26,47 +26,98 @@ __SEARCH_PATHS__
     <SkipType name="*Migration*" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="*Model*" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="*Snapshot*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="*Configuration*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="*Options*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="*Entry*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="*Request*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="*Summary*" skipMethods="true" skipProperties="true" skipFields="true" />
+  </Module>
+
+  <Module file="$(InPath)/HNMO.Integrity.dll">
+    <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
+  </Module>
+
+  <Module file="$(InPath)/HNMO.Security.Core.dll">
+    <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*NativeMethods*" skipMethods="true" skipProperties="true" skipFields="true" />
+  </Module>
+
+  <Module file="$(InPath)/HNMO.Network.dll">
+    <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Metadata" skipMethods="true" skipProperties="true" skipFields="true" />
   </Module>
 
   <Module file="$(InPath)/HNMO.Startup.dll">
     <SkipNamespace name="AspNetCoreGeneratedDocument*" />
     <SkipNamespace name="HNMO.Startup.TestActors*" />
     <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="Program" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="*_Imports*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="*Component*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="*Page*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="*Layout*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="*Routes*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="*PlugIn*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="*Configuration*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="*Options*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="*HostSettings*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="HNMO.Startup.Program" skipMethods="false" skipProperties="false" skipFields="false" skipEvents="false" skipStringHiding="false" />
+    <SkipMethod type="HNMO.Startup.Program" name="Main" />
   </Module>
 
   <Module file="$(InPath)/HNMO.GameLogic.dll">
-    <SkipNamespace name="HNMO.GameLogic.PlayerActions*" />
     <SkipNamespace name="HNMO.GameLogic.Views*" />
     <SkipNamespace name="HNMO.GameLogic.PlugIns.AnimationCounters*" />
+    <SkipType name="HNMO.GameLogic.*" skipFields="true" skipMethods="false" skipProperties="false" skipEvents="false" skipStringHiding="false" />
     <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="*PlugIn*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="*Writer*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="*Configuration*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="*Config*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="*Strategy*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="*Handler*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="*Action*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="*StoreData*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="*Record*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="*Entry*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <!-- Keep plugin class names (logs / GUID fallback) while obfuscating their private fields, helpers, and strings. -->
+    <SkipType name="*PlugIn*" skipMethods="false" skipProperties="false" skipFields="false" skipEvents="false" skipStringHiding="false" />
+    <!-- Keep serialized DTOs / EF configuration / record payloads used via System.Text.Json reflection. -->
+    <SkipType name="*Dto" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Request" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Payload*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Receipt*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Proof" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Record" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Entry" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Reward" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Letter" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="*Snapshot*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="*Report*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="*State*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="DeveloperHubRequest" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*State" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Details" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Settings" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Configuration" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Definition" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Unlocks" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="HNMO.GameLogic.DeveloperHubRequest" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="HNMO.GameLogic.FolderSeats/SeatRecord" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="HNMO.GameLogic.PlugIns.AccountSafety.*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="HNMO.GameLogic.PlugIns.Moderation.BanManagerService/*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="HNMO.GameLogic.PlugIns.Onboarding.OnboardingStore/*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="HNMO.GameLogic.PlugIns.PlayerRanking.PlayerRankingEngine/BulkStatInput" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="HNMO.GameLogic.ServerImporter.MssqlLegacyDatabaseReader/*" skipMethods="true" skipProperties="true" skipFields="true" />
+  </Module>
+
+  <Module file="$(InPath)/HNMO.GameServer.dll">
+    <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <!-- Keep handler plugin class metadata/GUIDs while obfuscating internal helper methods, fields, and strings. -->
+    <SkipType name="*PlugIn*" skipMethods="false" skipProperties="false" skipFields="false" skipEvents="false" skipStringHiding="false" />
+    <SkipType name="*Request" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*WirePayload*" skipMethods="true" skipProperties="true" skipFields="true" />
+  </Module>
+
+  <Module file="$(InPath)/HNMO.Web.AdminPanel.dll">
+    <SkipNamespace name="AspNetCoreGeneratedDocument*" />
+    <SkipNamespace name="HNMO.Web.AdminPanel.Pages*" />
+    <SkipNamespace name="HNMO.Web.AdminPanel.Components*" />
+    <SkipNamespace name="HNMO.Web.AdminPanel.Shared*" />
+    <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Controller" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Dto" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Request" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Response" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Result" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Status" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*View*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Settings*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Flags" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Package" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Order" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Day" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Summary" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Snapshot" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Parameters" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Credentials" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Endpoint*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="HNMO.Web.AdminPanel.Auth.AuthEndpoints*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="HNMO.Web.AdminPanel.Auth.HostSetupEndpoints*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="HNMO.Web.AdminPanel.ItemIconEndpoint*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="HNMO.Web.AdminPanel.API.*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="HNMO.Web.AdminPanel.Program/NullPersistenceContextProvider" skipMethods="true" skipProperties="true" skipFields="true" />
   </Module>
 </Obfuscator>

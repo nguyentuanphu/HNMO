@@ -584,5 +584,37 @@ class OfficialReleasePolicyTests(unittest.TestCase):
             quiet(bm.precheck, str(plain), 'win-x64', [], {'HNMO_OFFICIAL_RELEASE': '1'})
 
 
+class NativeLibraryManifestTests(unittest.TestCase):
+    def test_linux_macos_and_portable_include_native_libraries_in_integrity_files(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('pkg_signing_mod', os.path.join(os.path.dirname(__file__), 'package-signing.py'))
+        ps = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ps)
+
+        cases = [
+            ('linux-x64', ['server/libHNMO.Security.Native.so']),
+            ('osx-arm64', ['server/libHNMO.Security.Native.dylib']),
+            ('portable', [
+                'server/runtimes/win-x64/native/HNMO.Security.Native.dll',
+                'server/runtimes/linux-x64/native/libHNMO.Security.Native.so',
+                'server/runtimes/osx-arm64/native/libHNMO.Security.Native.dylib',
+            ]),
+            ('macos', [
+                'server/runtimes/osx-x64/native/libHNMO.Security.Native.dylib',
+                'server/runtimes/osx-arm64/native/libHNMO.Security.Native.dylib',
+            ]),
+        ]
+        for target, expected_native in cases:
+            with self.subTest(target=target), tempfile.TemporaryDirectory() as tmp:
+                for rel in ps.required_files(target) + ['web/wwwroot/js/main.min.js', 'version.json'] + expected_native:
+                    full = os.path.join(tmp, rel)
+                    os.makedirs(os.path.dirname(full), exist_ok=True)
+                    with open(full, 'wb') as f:
+                        f.write(b'{"version":"1.0.8","build":"HNMO-x-20261217"}' if rel == 'version.json' else b'stub-' + rel.encode('ascii'))
+                files = ps.integrity_files(tmp, target)
+                for rel in expected_native:
+                    self.assertIn(rel, files, f'{target} integrity manifest must include {rel}')
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=1)
