@@ -11,6 +11,7 @@
     "start": "npm run build && dotnet run --project bridge -c Release",
     "generate-packets": "node tools/generate-packets.mjs",
     "test:e2e": "playwright test",
+    "test:e2e:v3-sweep": "playwright test --grep @visual-sweep-long",
     "test:unit": "node --test tests/*.test.mjs"
   },
   "dependencies": {
