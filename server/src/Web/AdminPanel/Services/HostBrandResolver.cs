@@ -18,15 +18,69 @@ using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Operations;
 
 /// <summary>
-/// Notifies AdminPanel layout components when the host changes shared brand identity on <c>/brand</c>.
+/// Caches the active <see cref="HostBrandSnapshot"/> in memory across AdminPanel renders and public API reads,
+/// refreshing when shared host brand settings or host settings are saved.
 /// </summary>
 public sealed class HostBrandState
 {
+    private readonly object _sync = new();
+    private HostBrandSnapshot? _snapshot;
+    private string _cachedSettingsPath = string.Empty;
+    private bool _cachedHasHostSettings;
+
     /// <summary>Raised after the shared host brand settings or logo are saved.</summary>
     public event Action? Changed;
 
+    /// <summary>Gets the latest cached brand snapshot, if loaded.</summary>
+    public HostBrandSnapshot? Current
+    {
+        get
+        {
+            lock (this._sync)
+            {
+                return this._snapshot;
+            }
+        }
+    }
+
+    /// <summary>Clears any cached brand snapshot so the next read reloads from disk/database.</summary>
+    public void Invalidate()
+    {
+        lock (this._sync)
+        {
+            this._snapshot = null;
+        }
+    }
+
     /// <summary>Signals all listeners that the shared brand changed.</summary>
     public void NotifyChanged() => this.Changed?.Invoke();
+
+    internal bool TryGet(string settingsPath, bool hasHostSettings, out HostBrandSnapshot snapshot)
+    {
+        lock (this._sync)
+        {
+            if (this._snapshot is not null
+                && this._cachedHasHostSettings == hasHostSettings
+                && string.Equals(this._cachedSettingsPath, settingsPath, StringComparison.OrdinalIgnoreCase))
+            {
+                snapshot = this._snapshot;
+                return true;
+            }
+
+            snapshot = null!;
+            return false;
+        }
+    }
+
+    internal void Set(string settingsPath, bool hasHostSettings, HostBrandSnapshot snapshot)
+    {
+        lock (this._sync)
+        {
+            this._cachedSettingsPath = settingsPath;
+            this._cachedHasHostSettings = hasHostSettings;
+            this._snapshot = snapshot;
+        }
+    }
 }
 
 /// <summary>
@@ -34,10 +88,10 @@ public sealed class HostBrandState
 /// </summary>
 /// <param name="Settings">The owning <see cref="HostSettings"/>.</param>
 /// <param name="Brand">The unified <see cref="HostBrandSettings"/>.</param>
-/// <param name="EffectiveName">Public display name (trimmed or default).</param>
+/// <param name="EffectiveName">Public display name (sanitized or default).</param>
 /// <param name="Monogram">Single-character initial for emblem badges.</param>
-/// <param name="AdminLogoUrl">Logo URL safe for AdminPanel rendering (uses <c>/api/website/brand-logo</c> when uploaded).</param>
-/// <param name="WebsiteLogoUrl">Logo URL safe for Bridge/Website rendering (uses <c>/website/brand-logo</c> when uploaded).</param>
+/// <param name="AdminLogoUrl">Logo URL safe for AdminPanel rendering (uploaded logo only).</param>
+/// <param name="WebsiteLogoUrl">Logo URL safe for Bridge/Website rendering (uploaded logo only, or legacy DB fallback when no host settings service exists).</param>
 /// <param name="MigratedFromSeasonSix">Whether legacy Season 6.3 settings were migrated during load.</param>
 public sealed record HostBrandSnapshot(
     HostSettings Settings,
@@ -49,8 +103,8 @@ public sealed record HostBrandSnapshot(
     bool MigratedFromSeasonSix);
 
 /// <summary>
-/// Loads, migrates (from Season 6.3 <see cref="GameNameConfiguration"/> once when unset),
-/// persists, and syncs the unified <see cref="HostBrandSettings"/>.
+/// Loads, migrates (from Season 6.3 <see cref="GameNameConfiguration"/> once when unset with sanitization),
+/// persists, caches, and syncs the unified <see cref="HostBrandSettings"/>.
 /// </summary>
 public static class HostBrandResolver
 {
@@ -63,20 +117,42 @@ public static class HostBrandResolver
             : HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
 
     /// <summary>
-    /// Loads unified host brand settings, automatically migrating Season 6.3's <see cref="GameNameConfiguration"/>
-    /// once when shared brand is still unset.
+    /// Loads unified host brand settings, reusing <paramref name="cache"/> across renders and API calls
+    /// until settings are saved or invalidated, and automatically sanitizing any migrated Season 6.3 settings.
     /// </summary>
     /// <param name="hostSettingsService">Optional settings service.</param>
     /// <param name="persistence">Optional database persistence provider.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The resolved <see cref="HostBrandSnapshot"/>.</returns>
+    public static Task<HostBrandSnapshot> LoadAsync(
+        IHostSettingsService? hostSettingsService,
+        IPersistenceContextProvider? persistence,
+        CancellationToken cancellationToken = default) =>
+        LoadAsync(hostSettingsService, persistence, cache: null, cancellationToken);
+
+    /// <summary>
+    /// Loads unified host brand settings, reusing <paramref name="cache"/> across renders and API calls
+    /// until settings are saved or invalidated, and checking logo presence via <see cref="HostBrandLogoProcessor.HasLogoFile"/>.
+    /// </summary>
+    /// <param name="hostSettingsService">Optional settings service.</param>
+    /// <param name="persistence">Optional database persistence provider.</param>
+    /// <param name="cache">Optional shared singleton brand cache.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The resolved <see cref="HostBrandSnapshot"/>.</returns>
     public static async Task<HostBrandSnapshot> LoadAsync(
         IHostSettingsService? hostSettingsService,
         IPersistenceContextProvider? persistence,
+        HostBrandState? cache,
         CancellationToken cancellationToken = default)
     {
-        var settingsPath = ResolveSettingsPath(hostSettingsService);
         var hasHostSettings = hostSettingsService is not null;
+        var settingsPath = hasHostSettings ? ResolveSettingsPath(hostSettingsService) : string.Empty;
+
+        if (hasHostSettings && cache is not null && cache.TryGet(settingsPath, hasHostSettings: true, out var cached))
+        {
+            return cached;
+        }
+
         var settings = hasHostSettings
             ? SafeLoadSettings(hostSettingsService, settingsPath)
             : new HostSettings();
@@ -84,20 +160,19 @@ public static class HostBrandResolver
 
         var migrated = false;
         GameNameConfiguration? legacy = null;
-        if (persistence is not null)
+        if (persistence is not null && (!hasHostSettings || (!settings.Brand.MigratedFromSeasonSix && string.IsNullOrWhiteSpace(settings.Brand.Name))))
         {
             legacy = await ReadSeasonSixConfigSafeAsync(persistence, cancellationToken).ConfigureAwait(false);
         }
 
-        if (legacy is not null
+        if (hasHostSettings
+            && legacy is not null
             && !settings.Brand.MigratedFromSeasonSix
-            && string.IsNullOrWhiteSpace(settings.Brand.Name)
-            && hasHostSettings)
+            && string.IsNullOrWhiteSpace(settings.Brand.Name))
         {
             migrated = settings.ApplySeasonSixBrandMigration(
                 legacy.Name,
                 legacy.ShortDescription,
-                legacy.LogoUrl,
                 legacy.AccentColor,
                 legacy.BackgroundColor,
                 legacy.PanelColor,
@@ -108,82 +183,30 @@ public static class HostBrandResolver
                 legacy.FacebookLink);
             if (migrated)
             {
-                await TryPersistAsync(hostSettingsService, settingsPath, settings, cancellationToken).ConfigureAwait(false);
+                await TryPersistAsync(hostSettingsService, settings, cancellationToken).ConfigureAwait(false);
             }
         }
 
-        // If shared brand is still blank (e.g. unit tests with DB only and no settings service), fall back safely to S6.3 values.
         var brand = settings.Brand.Clone();
-        if (string.IsNullOrWhiteSpace(brand.Name) && legacy is not null)
+        if (!hasHostSettings && legacy is not null)
         {
-            if (!string.IsNullOrWhiteSpace(legacy.Name))
-            {
-                brand.Name = legacy.Name.Trim();
-            }
-
-            if (string.IsNullOrWhiteSpace(brand.ShortDescription) && !string.IsNullOrWhiteSpace(legacy.ShortDescription))
-            {
-                brand.ShortDescription = legacy.ShortDescription.Trim();
-            }
-
-            if (string.IsNullOrWhiteSpace(brand.LogoUrl) && string.IsNullOrWhiteSpace(brand.LogoFileName) && !string.IsNullOrWhiteSpace(legacy.LogoUrl))
-            {
-                brand.LogoUrl = legacy.LogoUrl.Trim();
-            }
-
-            if (string.IsNullOrWhiteSpace(brand.AccentColor))
-            {
-                brand.AccentColor = legacy.AccentColor?.Trim() ?? string.Empty;
-            }
-
-            if (string.IsNullOrWhiteSpace(brand.BackgroundColor))
-            {
-                brand.BackgroundColor = legacy.BackgroundColor?.Trim() ?? string.Empty;
-            }
-
-            if (string.IsNullOrWhiteSpace(brand.PanelColor))
-            {
-                brand.PanelColor = legacy.PanelColor?.Trim() ?? string.Empty;
-            }
-
-            if (string.IsNullOrWhiteSpace(brand.TextColor))
-            {
-                brand.TextColor = legacy.TextColor?.Trim() ?? string.Empty;
-            }
-
-            if (string.IsNullOrWhiteSpace(brand.WebsiteLink))
-            {
-                brand.WebsiteLink = legacy.WebsiteLink?.Trim() ?? string.Empty;
-            }
-
-            if (string.IsNullOrWhiteSpace(brand.DiscordLink))
-            {
-                brand.DiscordLink = legacy.DiscordLink?.Trim() ?? string.Empty;
-            }
-
-            if (string.IsNullOrWhiteSpace(brand.ZaloLink))
-            {
-                brand.ZaloLink = legacy.ZaloLink?.Trim() ?? string.Empty;
-            }
-
-            if (string.IsNullOrWhiteSpace(brand.FacebookLink))
-            {
-                brand.FacebookLink = legacy.FacebookLink?.Trim() ?? string.Empty;
-            }
+            ApplySanitizedFallback(brand, legacy);
         }
 
-        var hasStoredLogo = !string.IsNullOrWhiteSpace(brand.LogoFileName)
-            && HostBrandLogoProcessor.TryLoadLogo(settingsPath, brand.LogoFileName) is not null;
+        // Existence check only (File.Exists via HasLogoFile) — never reads image bytes on renders/API metadata queries.
+        var hasStoredLogo = hasHostSettings
+            && !string.IsNullOrWhiteSpace(brand.LogoFileName)
+            && HostBrandLogoProcessor.HasLogoFile(settingsPath, brand.LogoFileName);
 
         var adminLogo = hasStoredLogo
             ? (string.IsNullOrWhiteSpace(brand.LogoVersion) ? "/api/website/brand-logo" : $"/api/website/brand-logo?v={Uri.EscapeDataString(brand.LogoVersion.Trim())}")
-            : SafeLogoUrl(brand.LogoUrl);
+            : string.Empty;
 
         var websiteLogo = hasStoredLogo
             ? (string.IsNullOrWhiteSpace(brand.LogoVersion) ? "/website/brand-logo" : $"/website/brand-logo?v={Uri.EscapeDataString(brand.LogoVersion.Trim())}")
-            : SafeLogoUrl(brand.LogoUrl);
+            : (!hasHostSettings && legacy is not null ? SafeLegacyLogoUrl(legacy.LogoUrl) : string.Empty);
 
-        return new HostBrandSnapshot(
+        var snapshot = new HostBrandSnapshot(
             settings,
             brand,
             brand.EffectiveName,
@@ -191,10 +214,18 @@ public static class HostBrandResolver
             adminLogo,
             websiteLogo,
             migrated);
+
+        if (hasHostSettings && cache is not null)
+        {
+            cache.Set(settingsPath, hasHostSettings: true, snapshot);
+        }
+
+        return snapshot;
     }
 
     /// <summary>
-    /// Saves updated unified brand settings (and optionally syncs to Season 6.3's <see cref="GameNamePlugIn"/> row).
+    /// Saves updated unified brand settings, updates the in-memory cache immediately,
+    /// raises <see cref="HostBrandState.Changed"/>, and syncs Season 6.3's <see cref="GameNamePlugIn"/> row.
     /// </summary>
     /// <param name="hostSettingsService">Optional host settings service.</param>
     /// <param name="persistence">Optional database persistence provider.</param>
@@ -202,7 +233,7 @@ public static class HostBrandResolver
     /// <param name="updatedBrand">The updated brand configuration.</param>
     /// <param name="pendingUploadedLogo">Optional processed uploaded logo file name and bytes.</param>
     /// <param name="removeUploadedLogo">Whether to delete any stored logo file.</param>
-    /// <param name="notifier">Optional notifier to refresh active AdminPanel header components.</param>
+    /// <param name="notifier">Optional singleton brand cache and notifier.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The updated <see cref="HostBrandSnapshot"/>.</returns>
     public static async Task<HostBrandSnapshot> SaveAsync(
@@ -216,51 +247,59 @@ public static class HostBrandResolver
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(updatedBrand);
+        var hasHostSettings = hostSettingsService is not null;
         var settingsPath = ResolveSettingsPath(hostSettingsService);
         var settings = SafeLoadSettings(hostSettingsService, settingsPath);
         settings.Brand ??= new HostBrandSettings();
 
         var target = updatedBrand.Clone();
-        target.Name = target.Name.Trim();
-        target.ShortDescription = target.ShortDescription.Trim();
-        target.WebsiteLink = target.WebsiteLink.Trim();
-        target.DiscordLink = target.DiscordLink.Trim();
-        target.ZaloLink = target.ZaloLink.Trim();
-        target.FacebookLink = target.FacebookLink.Trim();
-        target.LogoUrl = target.LogoUrl.Trim();
-        target.AccentColor = target.AccentColor.Trim();
-        target.BackgroundColor = target.BackgroundColor.Trim();
-        target.PanelColor = target.PanelColor.Trim();
-        target.TextColor = target.TextColor.Trim();
+        target.Name = HostBrandSettings.SanitizeName(target.Name);
+        target.ShortDescription = HostBrandSettings.SanitizeDescription(target.ShortDescription);
+        target.WebsiteLink = HostBrandSettings.SanitizeHttpsLink(target.WebsiteLink);
+        target.DiscordLink = HostBrandSettings.SanitizeHttpsLink(target.DiscordLink);
+        target.ZaloLink = HostBrandSettings.SanitizeHttpsLink(target.ZaloLink);
+        target.FacebookLink = HostBrandSettings.SanitizeHttpsLink(target.FacebookLink);
+        target.AccentColor = HostBrandSettings.SanitizeHexColor(target.AccentColor);
+        target.BackgroundColor = HostBrandSettings.SanitizeHexColor(target.BackgroundColor);
+        target.PanelColor = HostBrandSettings.SanitizeHexColor(target.PanelColor);
+        target.TextColor = HostBrandSettings.SanitizeHexColor(target.TextColor);
         target.MigratedFromSeasonSix = true;
 
         if (removeUploadedLogo)
         {
-            HostBrandLogoProcessor.DeleteLogo(settingsPath);
+            if (hasHostSettings)
+            {
+                HostBrandLogoProcessor.DeleteLogo(settingsPath);
+            }
+
             target.LogoFileName = string.Empty;
             target.LogoVersion = string.Empty;
         }
-        else if (pendingUploadedLogo is { Bytes.Length: > 0 } upload)
+        else if (pendingUploadedLogo is { Bytes.Length: > 0 } upload && hasHostSettings)
         {
             var savedFileName = HostBrandLogoProcessor.SaveProcessedLogo(settingsPath, upload.FileName, upload.Bytes);
             target.LogoFileName = savedFileName;
             target.LogoVersion = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
-            target.LogoUrl = string.Empty;
         }
 
         settings.Brand = target;
-        await TryPersistAsync(hostSettingsService, settingsPath, settings, cancellationToken).ConfigureAwait(false);
+        await TryPersistAsync(hostSettingsService, settings, cancellationToken).ConfigureAwait(false);
 
         if (persistence is not null && pluginOperations is not null)
         {
             await TrySyncPluginAsync(persistence, pluginOperations, target, cancellationToken).ConfigureAwait(false);
         }
 
+        notifier?.Invalidate();
+        var fresh = await LoadAsync(hostSettingsService, persistence, notifier, cancellationToken).ConfigureAwait(false);
         notifier?.NotifyChanged();
-        return await LoadAsync(hostSettingsService, persistence, cancellationToken).ConfigureAwait(false);
+        return fresh;
     }
 
     /// <summary>Converts unified <see cref="HostBrandSettings"/> into a public <see cref="WebsiteBrand"/>.</summary>
+    /// <param name="brand">Unified host brand settings.</param>
+    /// <param name="resolvedLogoUrl">Optional resolved logo URL.</param>
+    /// <returns>The validated <see cref="WebsiteBrand"/>.</returns>
     public static WebsiteBrand ToWebsiteBrand(HostBrandSettings brand, string? resolvedLogoUrl = null)
     {
         ArgumentNullException.ThrowIfNull(brand);
@@ -268,13 +307,16 @@ public static class HostBrandResolver
     }
 
     /// <summary>Builds a compatible <see cref="GameNameConfiguration"/> projection from <see cref="HostBrandSettings"/>.</summary>
+    /// <param name="brand">Unified host brand settings.</param>
+    /// <param name="resolvedLogoUrl">Optional resolved logo URL.</param>
+    /// <returns>The projected <see cref="GameNameConfiguration"/>.</returns>
     public static GameNameConfiguration ToGameNameConfiguration(HostBrandSettings brand, string? resolvedLogoUrl = null)
     {
         ArgumentNullException.ThrowIfNull(brand);
         return new GameNameConfiguration
         {
             Name = brand.EffectiveName,
-            ShortDescription = brand.ShortDescription,
+            ShortDescription = HostBrandSettings.SanitizeDescription(brand.ShortDescription),
             LogoUrl = resolvedLogoUrl ?? brand.EffectiveWebsiteLogoUrl,
             AccentColor = brand.AccentColor,
             BackgroundColor = brand.BackgroundColor,
@@ -287,8 +329,60 @@ public static class HostBrandResolver
         };
     }
 
-    /// <summary>Validates a logo URL for safe inclusion in admin/public API payloads.</summary>
-    public static string SafeLogoUrl(string? raw)
+    private static void ApplySanitizedFallback(HostBrandSettings brand, GameNameConfiguration legacy)
+    {
+        if (string.IsNullOrWhiteSpace(brand.Name))
+        {
+            brand.Name = HostBrandSettings.SanitizeName(legacy.Name);
+        }
+
+        if (string.IsNullOrWhiteSpace(brand.ShortDescription))
+        {
+            brand.ShortDescription = HostBrandSettings.SanitizeDescription(legacy.ShortDescription);
+        }
+
+        if (string.IsNullOrWhiteSpace(brand.AccentColor))
+        {
+            brand.AccentColor = HostBrandSettings.SanitizeHexColor(legacy.AccentColor);
+        }
+
+        if (string.IsNullOrWhiteSpace(brand.BackgroundColor))
+        {
+            brand.BackgroundColor = HostBrandSettings.SanitizeHexColor(legacy.BackgroundColor);
+        }
+
+        if (string.IsNullOrWhiteSpace(brand.PanelColor))
+        {
+            brand.PanelColor = HostBrandSettings.SanitizeHexColor(legacy.PanelColor);
+        }
+
+        if (string.IsNullOrWhiteSpace(brand.TextColor))
+        {
+            brand.TextColor = HostBrandSettings.SanitizeHexColor(legacy.TextColor);
+        }
+
+        if (string.IsNullOrWhiteSpace(brand.WebsiteLink))
+        {
+            brand.WebsiteLink = HostBrandSettings.SanitizeHttpsLink(legacy.WebsiteLink);
+        }
+
+        if (string.IsNullOrWhiteSpace(brand.DiscordLink))
+        {
+            brand.DiscordLink = HostBrandSettings.SanitizeHttpsLink(legacy.DiscordLink);
+        }
+
+        if (string.IsNullOrWhiteSpace(brand.ZaloLink))
+        {
+            brand.ZaloLink = HostBrandSettings.SanitizeHttpsLink(legacy.ZaloLink);
+        }
+
+        if (string.IsNullOrWhiteSpace(brand.FacebookLink))
+        {
+            brand.FacebookLink = HostBrandSettings.SanitizeHttpsLink(legacy.FacebookLink);
+        }
+    }
+
+    private static string SafeLegacyLogoUrl(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
         {
@@ -297,7 +391,7 @@ public static class HostBrandResolver
 
         var trimmed = raw.Trim();
         if (trimmed.Length > 500
-            || trimmed.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))
+            || trimmed.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || HostBrandSettings.IsDisallowedHiddenUnicode(c))
             || trimmed.Contains('\\', StringComparison.Ordinal))
         {
             return string.Empty;
@@ -334,7 +428,6 @@ public static class HostBrandResolver
 
     private static async Task TryPersistAsync(
         IHostSettingsService? service,
-        string settingsPath,
         HostSettings settings,
         CancellationToken cancellationToken)
     {

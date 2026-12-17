@@ -394,19 +394,17 @@ internal static class HostAccountEndpoints
                 : (!string.IsNullOrWhiteSpace(saveDir) ? Path.Combine(saveDir, "hnmo-settings.json") : HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
             var settings = HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath) ?? new HNMO.Interfaces.HostSettings();
             settings.Brand ??= new HNMO.Interfaces.HostBrandSettings();
-            if (!string.IsNullOrWhiteSpace(brandName) && brandName.Length <= HNMO.Interfaces.HostBrandSettings.MaxNameLength)
+            if (!string.IsNullOrWhiteSpace(brandName))
             {
                 settings.Brand.Name = brandName;
             }
 
             if (!string.IsNullOrWhiteSpace(brandDesc))
             {
-                settings.Brand.ShortDescription = brandDesc.Length > HNMO.Interfaces.HostBrandSettings.MaxDescriptionLength
-                    ? brandDesc[..HNMO.Interfaces.HostBrandSettings.MaxDescriptionLength]
-                    : brandDesc;
+                settings.Brand.ShortDescription = brandDesc;
             }
 
-            if (!string.IsNullOrWhiteSpace(brandAccent) && brandAccent.Length == 7 && brandAccent[0] == '#' && brandAccent.Skip(1).All(Uri.IsHexDigit))
+            if (!string.IsNullOrWhiteSpace(brandAccent))
             {
                 settings.Brand.AccentColor = brandAccent;
             }

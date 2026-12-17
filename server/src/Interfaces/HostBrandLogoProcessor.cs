@@ -248,6 +248,15 @@ public static class HostBrandLogoProcessor
     }
 
     /// <summary>
+    /// Checks whether a stored logo file exists inside <c>save/brand</c> without reading image bytes from disk.
+    /// </summary>
+    /// <param name="settingsPathOrBaseDir">Path to settings file or save/base folder.</param>
+    /// <param name="logoFileName">Expected stored file name from <see cref="HostBrandSettings.LogoFileName"/>.</param>
+    /// <returns><c>true</c> if the canonical file exists under <c>save/brand</c>.</returns>
+    public static bool HasLogoFile(string settingsPathOrBaseDir, string? logoFileName = null) =>
+        FindExistingLogoPath(settingsPathOrBaseDir, logoFileName) is not null;
+
+    /// <summary>
     /// Reads the active stored logo from <c>save/brand</c> and returns bytes paired with the magic-byte verified content type.
     /// </summary>
     /// <param name="settingsPathOrBaseDir">Path to settings file or save/base folder.</param>
@@ -255,6 +264,24 @@ public static class HostBrandLogoProcessor
     /// <returns>The bytes and exact content type, or <c>null</c> if missing or invalid.</returns>
     public static (byte[] Bytes, string ContentType)? TryLoadLogo(string settingsPathOrBaseDir, string? logoFileName = null)
     {
+        var full = FindExistingLogoPath(settingsPathOrBaseDir, logoFileName);
+        if (full is null)
+        {
+            return null;
+        }
+
+        var bytes = File.ReadAllBytes(full);
+        var contentType = DetectRasterContentType(bytes);
+        return contentType is not null ? (bytes, contentType) : null;
+    }
+
+    private static string? FindExistingLogoPath(string settingsPathOrBaseDir, string? logoFileName)
+    {
+        if (string.IsNullOrWhiteSpace(settingsPathOrBaseDir))
+        {
+            return null;
+        }
+
         var brandDir = Path.GetFullPath(ResolveBrandDirectory(settingsPathOrBaseDir));
         if (!Directory.Exists(brandDir))
         {
@@ -263,21 +290,14 @@ public static class HostBrandLogoProcessor
 
         IEnumerable<string> candidates = IsAllowedStoredFileName(logoFileName)
             ? [AllowedFileNames.First(n => n.Equals(logoFileName!.Trim(), StringComparison.OrdinalIgnoreCase))]
-            : AllowedFileNames;
+            : (string.IsNullOrWhiteSpace(logoFileName) ? AllowedFileNames : []);
 
         foreach (var candidate in candidates)
         {
             var full = Path.GetFullPath(Path.Combine(brandDir, candidate));
-            if (!full.StartsWith(brandDir + Path.DirectorySeparatorChar, StringComparison.Ordinal) || !File.Exists(full))
+            if (full.StartsWith(brandDir + Path.DirectorySeparatorChar, StringComparison.Ordinal) && File.Exists(full))
             {
-                continue;
-            }
-
-            var bytes = File.ReadAllBytes(full);
-            var contentType = DetectRasterContentType(bytes);
-            if (contentType is not null)
-            {
-                return (bytes, contentType);
+                return full;
             }
         }
 
@@ -338,10 +358,15 @@ public static class HostBrandLogoProcessor
                 vi);
         }
 
-        // Try full decode + resize + clean re-encode for standard 8-bit non-interlaced PNGs (0, 2, 3, 4, 6).
-        if (interlace == 0 && bitDepth == 8 && (colorType is 0 or 2 or 3 or 4 or 6)
-            && TryDecodePngPixels(width, height, colorType, chunks, out var rgba))
+        // Decode, validate, and resize/re-encode standard 8-bit non-interlaced PNGs (0, 2, 3, 4, 6).
+        // Corrupt or inflated IDAT streams must fail immediately rather than bypassing via fallback chunk copy.
+        if (interlace == 0 && bitDepth == 8 && (colorType is 0 or 2 or 3 or 4 or 6))
         {
+            if (!TryDecodePngPixels(width, height, colorType, chunks, out var rgba))
+            {
+                return Fail("PNG image data is corrupted or invalid.", "Dữ liệu ảnh PNG bị lỗi hoặc không hợp lệ.", vi);
+            }
+
             var outW = width;
             var outH = height;
             if (width > MaxPngTargetDimension || height > MaxPngTargetDimension)
@@ -732,19 +757,37 @@ public static class HostBrandLogoProcessor
 
         var stride = width * bpp;
         var expected = (long)height * (1 + stride);
+        const long MaxDecodedScanlineBytes = 68_000_000;
+        if (expected <= 0 || expected > MaxDecodedScanlineBytes)
+        {
+            return false;
+        }
+
         byte[] scanlines;
         try
         {
             idat.Position = 0;
             using var z = new ZLibStream(idat, CompressionMode.Decompress);
-            using var decompressed = new MemoryStream();
-            z.CopyTo(decompressed);
-            if (decompressed.Length != expected)
+            var limit = (int)expected;
+            var buffer = new byte[limit + 1];
+            var totalRead = 0;
+            while (totalRead < buffer.Length)
+            {
+                var read = z.Read(buffer, totalRead, buffer.Length - totalRead);
+                if (read == 0)
+                {
+                    break;
+                }
+
+                totalRead += read;
+            }
+
+            if (totalRead != limit)
             {
                 return false;
             }
 
-            scanlines = decompressed.ToArray();
+            scanlines = buffer;
         }
         catch (InvalidDataException)
         {

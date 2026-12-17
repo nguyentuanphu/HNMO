@@ -636,6 +636,11 @@ var gameNameClient = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
 var gameInfo = Tuple.Create(DefaultGameName, new Dictionary<string, string>(), string.Empty, DateTime.MinValue); // swapped whole
 async Task RefreshGameInfoAsync(HttpContext context)
 {
+    if (DateTime.UtcNow < gameInfo.Item4)
+    {
+        return;
+    }
+
     var settingsPath = !string.IsNullOrWhiteSpace(launcherOptions.SettingsFilePath)
         ? launcherOptions.SettingsFilePath
         : HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
@@ -645,9 +650,10 @@ async Task RefreshGameInfoAsync(HttpContext context)
         var localLinks = new Dictionary<string, string>();
         void AddLink(string key, string raw)
         {
-            if (Uri.TryCreate(raw, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(u.UserInfo))
+            var safe = HostBrandSettings.SanitizeHttpsLink(raw);
+            if (safe.Length > 0)
             {
-                localLinks[key] = u.AbsoluteUri;
+                localLinks[key] = safe;
             }
         }
 
@@ -659,32 +665,40 @@ async Task RefreshGameInfoAsync(HttpContext context)
         return;
     }
 
-    if (DateTime.UtcNow >= gameInfo.Item4)
+    var (name, links, logoUrl) = (gameInfo.Item1, gameInfo.Item2, gameInfo.Item3);
+    try
     {
-        var (name, links, logoUrl) = (gameInfo.Item1, gameInfo.Item2, gameInfo.Item3);
-        try
+        using var document = System.Text.Json.JsonDocument.Parse(await gameNameClient.GetStringAsync(gameNameSource, context.RequestAborted));
+        var root = document.RootElement;
+        if (root.TryGetProperty("name", out var value) && HostBrandSettings.SanitizeName(value.GetString()) is { Length: > 0 } fetched)
         {
-            using var document = System.Text.Json.JsonDocument.Parse(await gameNameClient.GetStringAsync(gameNameSource, context.RequestAborted));
-            var root = document.RootElement;
-            if (root.TryGetProperty("name", out var value) && value.GetString() is { Length: > 0 } fetched) name = fetched.Trim();
-            if (root.TryGetProperty("logoUrl", out var logoEl) && logoEl.GetString() is { } fetchedLogo) logoUrl = fetchedLogo.Trim();
-            links = new Dictionary<string, string>();
-            if (root.TryGetProperty("links", out var linkList) && linkList.ValueKind == System.Text.Json.JsonValueKind.Object)
+            name = fetched;
+        }
+
+        if (root.TryGetProperty("logoUrl", out var logoEl) && logoEl.GetString() is { } fetchedLogo)
+        {
+            logoUrl = fetchedLogo.Trim();
+        }
+
+        links = new Dictionary<string, string>();
+        if (root.TryGetProperty("links", out var linkList) && linkList.ValueKind == System.Text.Json.JsonValueKind.Object)
+        {
+            foreach (var link in linkList.EnumerateObject())
             {
-                foreach (var link in linkList.EnumerateObject())
+                var safeUrl = HostBrandSettings.SanitizeHttpsLink(link.Value.GetString());
+                if (safeUrl.Length > 0)
                 {
-                    // Only https links (the admin panel already checks; this keeps the page safe either way).
-                    if (link.Value.GetString() is { } url && Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps) links[link.Name] = uri.AbsoluteUri;
+                    links[link.Name] = safeUrl;
                 }
             }
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
-        {
-            // The admin panel is still starting or not reachable: keep what's known.
-        }
-
-        gameInfo = Tuple.Create(name, links, logoUrl, DateTime.UtcNow.AddSeconds(30));
     }
+    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+    {
+        // The admin panel is still starting or not reachable: keep what's known.
+    }
+
+    gameInfo = Tuple.Create(name, links, logoUrl, DateTime.UtcNow.AddSeconds(30));
 }
 
 app.MapGet("/game-name.json", async (HttpContext context) =>

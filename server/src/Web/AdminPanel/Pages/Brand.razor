@@ -75,16 +75,11 @@ else
                                 </div>
                             </div>
 
-                            <div class="row g-2 align-items-end mt-1">
-                                <div class="col">
-                                    <label class="form-label small mb-1" for="brand-logo-url">@L("Or external HTTPS image URL (when no uploaded file)", "Hoặc URL ảnh HTTPS (khi chưa tải tệp lên)")</label>
-                                    <input id="brand-logo-url" class="form-control form-control-sm" maxlength="500" placeholder="https://" @bind="this._brand.LogoUrl" @bind:event="oninput" disabled="@this.HasStoredOrPendingUpload" />
-                                </div>
-                                <div class="col-auto">
-                                    <button type="button" class="btn btn-sm btn-outline-danger" id="brand-logo-remove" title="@this.RemoveLogoTitle" @onclick="this.ClearLogo" disabled="@this.IsRemoveLogoDisabled">
-                                        @L("Remove logo", "Xóa logo")
-                                    </button>
-                                </div>
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-1">
+                                <span class="small text-body-secondary">@L("Uploaded static logo is stored and included in backups.", "Logo tĩnh tải lên được lưu và gộp vào bản sao lưu.")</span>
+                                <button type="button" class="btn btn-sm btn-outline-danger" id="brand-logo-remove" title="@this.RemoveLogoTitle" @onclick="this.ClearLogo" disabled="@this.IsRemoveLogoDisabled">
+                                    @L("Remove logo", "Xóa logo")
+                                </button>
                             </div>
 
                             @if (!string.IsNullOrEmpty(this._logoError))

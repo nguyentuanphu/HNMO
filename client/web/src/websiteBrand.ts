@@ -12,9 +12,11 @@ export interface WebsiteBrand {
   discordLink?: string;
 }
 
-/** A link the host chose to show: https only, no credentials, no spaces or markup characters. */
+const HIDDEN_OR_CONTROL_RE = /[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+
+/** A link the host chose to show: https only, no credentials, no spaces, hidden unicode, or markup characters. */
 function readHttpsLink(value: unknown): string | undefined {
-  if (typeof value !== 'string' || !value || value.length > 200 || /[\s\\<>"']/.test(value)) return undefined;
+  if (typeof value !== 'string' || !value || value.length > 200 || /[\s\\<>"'\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(value)) return undefined;
   try {
     const url = new URL(value);
     return url.protocol === 'https:' && !url.username && !url.password ? url.href : undefined;
@@ -31,7 +33,7 @@ export function readWebsiteBrand(value: unknown): WebsiteBrand {
   }
   const description = source.shortDescription;
   if (typeof description === 'string') {
-    const text = description.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 200);
+    const text = description.replace(HIDDEN_OR_CONTROL_RE, '').replace(/[<>]/g, '').trim().slice(0, 200);
     if (text) brand.shortDescription = text;
   }
   for (const key of ['websiteLink', 'discordLink'] as const) {
@@ -39,7 +41,7 @@ export function readWebsiteBrand(value: unknown): WebsiteBrand {
     if (link) brand[key] = link;
   }
   const logo = source.logoUrl;
-  if (typeof logo !== 'string' || !logo || logo.length > 500 || /[\s\\<>"']/.test(logo)) return brand;
+  if (typeof logo !== 'string' || !logo || logo.length > 500 || /[\s\\<>"'\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(logo)) return brand;
   if (logo.startsWith('/') && !logo.startsWith('//')) { brand.logoUrl = logo; return brand; }
   try {
     const url = new URL(logo);

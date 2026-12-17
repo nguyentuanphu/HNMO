@@ -23,16 +23,19 @@ public class WebsiteSettingsController : Controller
 {
     private readonly IPersistenceContextProvider _contextProvider;
     private readonly IHostSettingsService? _hostSettings;
+    private readonly HostBrandState? _brandState;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WebsiteSettingsController"/> class.
     /// </summary>
     /// <param name="contextProvider">The persistence context provider.</param>
     /// <param name="hostSettings">Optional host settings service.</param>
-    public WebsiteSettingsController(IPersistenceContextProvider contextProvider, IHostSettingsService? hostSettings = null)
+    /// <param name="brandState">Optional shared brand cache.</param>
+    public WebsiteSettingsController(IPersistenceContextProvider contextProvider, IHostSettingsService? hostSettings = null, HostBrandState? brandState = null)
     {
         this._contextProvider = contextProvider;
         this._hostSettings = hostSettings;
+        this._brandState = brandState;
     }
 
     /// <summary>
@@ -44,7 +47,7 @@ public class WebsiteSettingsController : Controller
     {
         this.Response.Headers.CacheControl = "no-cache";
         var config = await this.ReadAsync().ConfigureAwait(false);
-        var snapshot = await HostBrandResolver.LoadAsync(this._hostSettings, this._contextProvider, this.HttpContext.RequestAborted).ConfigureAwait(false);
+        var snapshot = await HostBrandResolver.LoadAsync(this._hostSettings, this._contextProvider, this._brandState, this.HttpContext.RequestAborted).ConfigureAwait(false);
         var vip = await PlugInSettings.ReadActiveAsync<VipConfiguration>(this._contextProvider, typeof(VipPlugIn), this.HttpContext.RequestAborted).ConfigureAwait(false);
         var hostTimeZoneId = (this._hostSettings is not null
             ? HostSettings.ResolveTimeZone(this._hostSettings.Load().TimeZoneId)
