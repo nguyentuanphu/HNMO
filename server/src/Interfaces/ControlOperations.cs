@@ -10,6 +10,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text.Json;
+using System.Threading.Tasks;
 
 /// <summary>
 /// Shared helper operations for the HNMO Control page (backups, Sydney time formatting,
@@ -181,17 +182,58 @@ public static class ControlOperations
     /// <exception cref="InstallIdChoiceRequiredException">The backup comes from another folder and no choice was given.</exception>
     public static string? RestoreBackupZip(string saveDirectory, string backupFileName, InstallIdChoice installId = InstallIdChoice.NotGiven)
     {
-        var zipPath = BackupPath(saveDirectory, backupFileName);
+        var fullSaveDir = Path.GetFullPath(saveDirectory);
+        var zipPath = BackupPath(fullSaveDir, backupFileName);
         using var zip = ZipFile.OpenRead(zipPath);
-        var origin = OriginOf(saveDirectory, zip);
+        var dbEntry = RestoreBackupFilesCore(fullSaveDir, backupFileName, installId, zip);
+        if (dbEntry is null)
+        {
+            return null;
+        }
+
+        var restoredSqlPath = Path.Combine(fullSaveDir, "restore-database.sql");
+        dbEntry.ExtractToFile(restoredSqlPath, overwrite: true);
+        return restoredSqlPath;
+    }
+
+    /// <summary>
+    /// Restores <c>save/</c> files from a backup archive and streams <c>database.sql</c> directly from the
+    /// archive without writing any plaintext SQL file to disk.
+    /// </summary>
+    public static async Task<bool> RestoreBackupFilesAndStreamSqlAsync(
+        string saveDirectory,
+        string backupFileName,
+        InstallIdChoice installId = InstallIdChoice.NotGiven,
+        Func<Stream, Task>? onDatabaseSql = null)
+    {
+        var fullSaveDir = Path.GetFullPath(saveDirectory);
+        var zipPath = BackupPath(fullSaveDir, backupFileName);
+        using var zip = ZipFile.OpenRead(zipPath);
+        var dbEntry = RestoreBackupFilesCore(fullSaveDir, backupFileName, installId, zip);
+        if (dbEntry is null || onDatabaseSql is null)
+        {
+            return false;
+        }
+
+        await using var sqlStream = dbEntry.Open();
+        await onDatabaseSql(sqlStream).ConfigureAwait(false);
+        return true;
+    }
+
+    private static ZipArchiveEntry? RestoreBackupFilesCore(
+        string fullSaveDir,
+        string backupFileName,
+        InstallIdChoice installId,
+        ZipArchive zip)
+    {
+        var origin = OriginOf(fullSaveDir, zip);
         if (origin.FromOtherFolder && installId == InstallIdChoice.NotGiven)
         {
             throw new InstallIdChoiceRequiredException();
         }
 
         var takeIdentity = !origin.FromOtherFolder || installId == InstallIdChoice.TakeBackup;
-        string? restoredSqlPath = null;
-        var fullSaveDir = Path.GetFullPath(saveDirectory);
+        ZipArchiveEntry? databaseEntry = null;
         var identity = IdentityEntries(fullSaveDir, zip);
         foreach (var entry in zip.Entries)
         {
@@ -202,8 +244,7 @@ public static class ControlOperations
 
             if (entry.FullName.Equals("database.sql", StringComparison.OrdinalIgnoreCase))
             {
-                restoredSqlPath = Path.Combine(fullSaveDir, "restore-database.sql");
-                entry.ExtractToFile(restoredSqlPath, overwrite: true);
+                databaseEntry = entry;
                 continue;
             }
 
@@ -253,7 +294,7 @@ public static class ControlOperations
         }
 
         WriteRestoreLog(fullSaveDir, backupFileName, origin, installId);
-        return restoredSqlPath;
+        return databaseEntry;
     }
 
     /// <summary>

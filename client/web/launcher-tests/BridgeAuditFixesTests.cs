@@ -13,8 +13,13 @@ using HNMO.Interfaces;
 using HNMO.Web;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
 namespace HNMO.Launcher.Tests;
@@ -241,5 +246,377 @@ public sealed class BridgeAuditFixesTests
         {
             await app.StopAsync();
         }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Finding #2 (Should-Fix #1): Multi-DB Restore (allowlist, live backup + rollback, no RequestAborted, no temp SQL)
+    // ---------------------------------------------------------------------------------------------------------------
+
+    [Test]
+    public void ShouldFix1_SplitDatabaseDumpSectionsRejectsNonAllowlistedDatabase()
+    {
+        foreach (var badDb in new[] { "postgres", "template1", "template0", "arbitrary_db", "hnmo_evil" })
+        {
+            var dump = $"-- HNMO_DB_BEGIN {badDb}\nSELECT 1;\n-- HNMO_DB_END {badDb}\n";
+            Assert.Throws<InvalidDataException>(
+                () => GameLauncher.SplitDatabaseDumpSections(dump),
+                $"Database '{badDb}' must be rejected by strict allowlist");
+        }
+    }
+
+    [Test]
+    public async Task ShouldFix1_MultiDbRestoreWritesNoPlaintextSqlToTempFolderAsync()
+    {
+        var env = await CreateStubPostgresEnvAsync(failDb: null);
+        try
+        {
+            var sqlFile = Path.Combine(env.TempWorkDir, "input-dump.sql");
+            File.WriteAllText(
+                sqlFile,
+                "-- HNMO_DB_BEGIN hnmo\nCREATE TABLE t1(id int);\n-- HNMO_DB_END hnmo\n" +
+                "-- HNMO_DB_BEGIN hnmo_s9\nCREATE TABLE t2(id int);\n-- HNMO_DB_END hnmo_s9\n");
+
+            var createdTempSql = new List<string>();
+            using var watcher = new FileSystemWatcher(Path.GetTempPath(), "hnmo-restore-*.sql")
+            {
+                EnableRaisingEvents = true,
+            };
+            watcher.Created += (_, e) => createdTempSql.Add(e.FullPath);
+
+            await env.Launcher.RestoreDatabaseSqlAsync(sqlFile, CancellationToken.None);
+
+            Assert.That(createdTempSql, Is.Empty, "Multi-DB restore must never write plaintext SQL to the OS temp folder");
+            var psqlLog = File.ReadAllText(env.PsqlLogPath);
+            Assert.That(psqlLog, Does.Not.Contain("hnmo-restore-"), "psql must not be invoked with a temp SQL file");
+            Assert.That(psqlLog, Does.Contain("CREATE TABLE t1(id int);"));
+            Assert.That(psqlLog, Does.Contain("CREATE TABLE t2(id int);"));
+        }
+        finally
+        {
+            env.Dispose();
+        }
+    }
+
+    [Test]
+    public async Task ShouldFix1_MultiDbRestoreBacksUpLiveDatabasesAndRollsBackOnFailureAsync()
+    {
+        var env = await CreateStubPostgresEnvAsync(failDb: "hnmo_s9", failAfterCalls: 1);
+        try
+        {
+            var sqlFile = Path.Combine(env.TempWorkDir, "restore-multi.sql");
+            File.WriteAllText(
+                sqlFile,
+                "-- HNMO_DB_BEGIN hnmo\n-- NEW_HNMO_DATA\n-- HNMO_DB_END hnmo\n" +
+                "-- HNMO_DB_BEGIN hnmo_s9\n-- BAD_S9_DATA\n-- HNMO_DB_END hnmo_s9\n");
+
+            Assert.ThrowsAsync<InvalidOperationException>(() => env.Launcher.RestoreDatabaseSqlAsync(sqlFile, CancellationToken.None));
+
+            var pgDumpLog = File.Exists(env.PgDumpLogPath) ? File.ReadAllText(env.PgDumpLogPath) : string.Empty;
+            var psqlLog = File.Exists(env.PsqlLogPath) ? File.ReadAllText(env.PsqlLogPath) : string.Empty;
+            Assert.That(pgDumpLog, Does.Contain("DUMP:hnmo"), "Live hnmo database must be backed up before dropping");
+            Assert.That(pgDumpLog, Does.Contain("DUMP:hnmo_s9"), "Live hnmo_s9 database must be backed up before dropping");
+            Assert.That(psqlLog, Does.Contain("LIVE_BACKUP_SQL_hnmo"), "Live hnmo must be rolled back after multi-DB restore failure");
+        }
+        finally
+        {
+            env.Dispose();
+        }
+    }
+
+    [Test]
+    public async Task ShouldFix1_RestoreEndpointDoesNotCancelMidRestoreWhenClientDisconnectsAsync()
+    {
+        var env = await CreateStubPostgresEnvAsync(failDb: null, psqlDelayMsOnRestore: 550);
+        try
+        {
+            File.WriteAllText(Path.Combine(env.SaveDir, "hnmo-state.json"), "{\"state\":\"live\"}");
+            var dumpFile = Path.Combine(env.TempWorkDir, "backup-src.sql");
+            File.WriteAllText(
+                dumpFile,
+                "-- HNMO_DB_BEGIN hnmo\n-- RESTORED_HNMO\n-- HNMO_DB_END hnmo\n" +
+                "-- HNMO_DB_BEGIN hnmo_s9\n-- RESTORED_S9\n-- HNMO_DB_END hnmo_s9\n");
+            var backup = ControlOperations.CreateBackupZip(env.SaveDir, dumpFile, utcNow: new DateTimeOffset(2026, 12, 16, 11, 0, 0, TimeSpan.Zero));
+            File.WriteAllText(Path.Combine(env.SaveDir, "hnmo-state.json"), "{\"state\":\"modified\"}");
+
+            const string Secret = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+            env.Options.HostSetupToken = Secret;
+
+            var builder = WebApplication.CreateBuilder();
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.AddHttpClient();
+            await using var app = builder.Build();
+            using var http = new HttpClient();
+            ControlEndpoints.Map(app, env.Launcher, null, env.Options, env.RootDir, env.RootDir, http, NullLogger.Instance);
+            await app.StartAsync();
+
+            try
+            {
+                var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+                using var client = new HttpClient { BaseAddress = new Uri(address) };
+                client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, Secret);
+
+                // Warm up Kestrel & routing before starting the timed disconnect check.
+                var warmup = await client.GetAsync($"/api/control/backup-origin?file={Uri.EscapeDataString(backup.FileName)}");
+                Assert.That((int)warmup.StatusCode, Is.EqualTo(200));
+
+                using var browserCts = new CancellationTokenSource();
+                var postTask = client.PostAsJsonAsync("/api/control/restore", new ControlRestoreRequest(backup.FileName), browserCts.Token);
+
+                // Wait until psql starts restoring hnmo, then abort the browser connection mid-restore.
+                var startDeadline = DateTime.UtcNow.AddSeconds(5);
+                while (DateTime.UtcNow < startDeadline)
+                {
+                    var currentLog = File.Exists(env.PsqlLogPath) ? File.ReadAllText(env.PsqlLogPath) : string.Empty;
+                    if (currentLog.Contains("RESTORED_HNMO", StringComparison.Ordinal))
+                    {
+                        break;
+                    }
+
+                    await Task.Delay(25);
+                }
+
+                browserCts.Cancel();
+                try
+                {
+                    await postTask;
+                }
+                catch (OperationCanceledException)
+                {
+                    // Expected: browser tab closed / cancelled mid-restore!
+                }
+
+                // Wait for the server-side restore to finish cleanly without leaving half-restored DBs.
+                var deadline = DateTime.UtcNow.AddSeconds(8);
+                while (DateTime.UtcNow < deadline)
+                {
+                    var log = File.Exists(env.PsqlLogPath) ? File.ReadAllText(env.PsqlLogPath) : string.Empty;
+                    if (log.Contains("RESTORED_S9", StringComparison.Ordinal))
+                    {
+                        break;
+                    }
+
+                    await Task.Delay(50);
+                }
+
+                var finalLog = File.Exists(env.PsqlLogPath) ? File.ReadAllText(env.PsqlLogPath) : string.Empty;
+                Assert.That(finalLog, Does.Contain("RESTORED_HNMO"));
+                Assert.That(finalLog, Does.Contain("RESTORED_S9"), "Restore must not abort mid-way when browser disconnects");
+                Assert.That(File.Exists(Path.Combine(env.SaveDir, "restore-database.sql")), Is.False, "Plaintext restore-database.sql must not remain on disk");
+            }
+            finally
+            {
+                await app.StopAsync();
+            }
+        }
+        finally
+        {
+            env.Dispose();
+        }
+    }
+
+    private static string CompileStubExe(string folder, string exeName, string csharpSource)
+    {
+        var srcPath = Path.Combine(folder, Path.GetFileNameWithoutExtension(exeName) + ".cs");
+        var outPath = Path.Combine(folder, exeName);
+        File.WriteAllText(srcPath, csharpSource);
+        var csc = @"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe";
+        if (OperatingSystem.IsWindows() && File.Exists(csc))
+        {
+            var psi = new ProcessStartInfo(csc)
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            };
+            psi.ArgumentList.Add("/nologo");
+            psi.ArgumentList.Add($"/out:{outPath}");
+            psi.ArgumentList.Add(srcPath);
+            using var p = Process.Start(psi)!;
+            var stdout = p.StandardOutput.ReadToEnd();
+            var stderr = p.StandardError.ReadToEnd();
+            p.WaitForExit(30_000);
+            if (p.ExitCode != 0)
+            {
+                throw new InvalidOperationException($"csc failed: {stdout}\n{stderr}");
+            }
+
+            return outPath;
+        }
+
+        throw new PlatformNotSupportedException("Stub exe compilation helper currently expects Windows csc.exe.");
+    }
+
+    private sealed class StubPostgresEnv : IDisposable
+    {
+        public required string TempWorkDir { get; init; }
+        public required string RootDir { get; init; }
+        public required string SaveDir { get; init; }
+        public required string PsqlLogPath { get; init; }
+        public required string PgDumpLogPath { get; init; }
+        public required LauncherOptions Options { get; init; }
+        public required GameLauncher Launcher { get; init; }
+        public required TcpListener Listener { get; init; }
+
+        public void Dispose()
+        {
+            try { this.Listener.Stop(); } catch { }
+            try { Directory.Delete(this.TempWorkDir, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    private static async Task<StubPostgresEnv> CreateStubPostgresEnvAsync(string? failDb, int failAfterCalls = 0, int psqlDelayMsOnRestore = 0)
+    {
+        var work = Path.Combine(Path.GetTempPath(), "hnmo-pgstub-" + Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(work, "hnmo");
+        var web = Path.Combine(root, "web");
+        var save = Path.Combine(root, "save");
+        var dbDir = Path.Combine(save, "database");
+        var pgBin = Path.Combine(root, "postgres", "bin");
+        Directory.CreateDirectory(web);
+        Directory.CreateDirectory(dbDir);
+        Directory.CreateDirectory(pgBin);
+
+        File.WriteAllText(Path.Combine(dbDir, "PG_VERSION"), "16\n");
+        File.WriteAllText(Path.Combine(dbDir, "postmaster.pid"), "12345\n");
+
+        var psqlLog = Path.Combine(work, "psql.log");
+        var pgDumpLog = Path.Combine(work, "pgdump.log");
+        var failCounterFile = Path.Combine(work, "fail-counter.txt");
+
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var dbPort = ((IPEndPoint)listener.LocalEndpoint).Port;
+        _ = Task.Run(async () =>
+        {
+            while (true)
+            {
+                try
+                {
+                    using var c = await listener.AcceptTcpClientAsync().ConfigureAwait(false);
+                }
+                catch
+                {
+                    break;
+                }
+            }
+        });
+
+        CompileStubExe(pgBin, "pg_ctl.exe", "class Program { static int Main() { return 0; } }");
+
+        CompileStubExe(
+            pgBin,
+            "pg_dump.exe",
+            $$"""
+            using System;
+            using System.IO;
+            class Program {
+                static int Main(string[] args) {
+                    string outFile = null;
+                    string db = args.Length > 0 ? args[args.Length - 1] : "hnmo";
+                    for (int i = 0; i < args.Length - 1; i++) {
+                        if (args[i] == "-f") outFile = args[i + 1];
+                    }
+                    File.AppendAllText(@"{{pgDumpLog}}", "DUMP:" + db + " ARGS:" + string.Join(" ", args) + "\n");
+                    string sql = "-- LIVE_BACKUP_SQL_" + db + "\nSELECT 1;\n";
+                    if (outFile != null) File.WriteAllText(outFile, sql);
+                    else Console.Write(sql);
+                    return 0;
+                }
+            }
+            """);
+
+        var failDbEsc = (failDb ?? string.Empty).Replace("\\", "\\\\");
+        CompileStubExe(
+            pgBin,
+            "psql.exe",
+            $$"""
+            using System;
+            using System.IO;
+            using System.Threading;
+            class Program {
+                static int Main(string[] args) {
+                    string db = "postgres";
+                    string file = null;
+                    string cmd = null;
+                    bool tuplesOnly = false;
+                    for (int i = 0; i < args.Length; i++) {
+                        if (args[i] == "-d" && i + 1 < args.Length) db = args[i + 1];
+                        else if (args[i] == "-f" && i + 1 < args.Length) file = args[i + 1];
+                        else if (args[i] == "-c" && i + 1 < args.Length) cmd = args[i + 1];
+                        else if (args[i] == "-t") tuplesOnly = true;
+                    }
+                    string stdinText = (file == null && cmd == null) ? Console.In.ReadToEnd() : "";
+                    string fileText = file != null && File.Exists(file) ? File.ReadAllText(file) : "";
+                    File.AppendAllText(@"{{psqlLog}}", "DB=" + db + " ARGS=" + string.Join(" ", args) + "\n" + fileText + stdinText + "\n---\n");
+
+                    if (cmd != null && cmd.IndexOf("SHOW max_connections", StringComparison.OrdinalIgnoreCase) >= 0) {
+                        Console.WriteLine("300");
+                        return 0;
+                    }
+                    if (cmd != null && cmd.IndexOf("SELECT datname FROM pg_database", StringComparison.OrdinalIgnoreCase) >= 0) {
+                        Console.WriteLine("hnmo");
+                        Console.WriteLine("hnmo_s9");
+                        return 0;
+                    }
+                    if (cmd != null && cmd.IndexOf("SELECT 1 FROM pg_database", StringComparison.OrdinalIgnoreCase) >= 0) {
+                        Console.WriteLine("1");
+                        return 0;
+                    }
+
+                    bool isRestoreSql = file != null || (cmd == null && stdinText.Length > 0);
+                    if (isRestoreSql && {{psqlDelayMsOnRestore}} > 0) {
+                        Thread.Sleep({{psqlDelayMsOnRestore}});
+                    }
+
+                    string failDb = "{{failDbEsc}}";
+                    if (isRestoreSql && failDb.Length > 0 && string.Equals(db, failDb, StringComparison.Ordinal)) {
+                        string counterPath = @"{{failCounterFile}}";
+                        int count = File.Exists(counterPath) ? int.Parse(File.ReadAllText(counterPath)) : 0;
+                        count++;
+                        File.WriteAllText(counterPath, count.ToString());
+                        if (count <= {{Math.Max(1, failAfterCalls)}}) {
+                            Console.Error.WriteLine("simulated restore failure on " + db);
+                            return 1;
+                        }
+                    }
+                    return 0;
+                }
+            }
+            """);
+
+        var options = new LauncherOptions
+        {
+            Enabled = true,
+            PostgresPath = pgBin,
+            SavePath = save,
+            DatabasePort = dbPort,
+            DatabasePassword = "test",
+            WebPort = FreePort(),
+            AdminUrl = $"http://127.0.0.1:{FreePort()}",
+            ConnectServerPort = FreePort(),
+        };
+        var launcher = new GameLauncher(options, web, new NoopLifetime(), NullLogger<GameLauncher>.Instance);
+        await Task.CompletedTask;
+        return new StubPostgresEnv
+        {
+            TempWorkDir = work,
+            RootDir = root,
+            SaveDir = save,
+            PsqlLogPath = psqlLog,
+            PgDumpLogPath = pgDumpLog,
+            Options = options,
+            Launcher = launcher,
+            Listener = listener,
+        };
+    }
+
+    private sealed class NoopLifetime : IHostApplicationLifetime
+    {
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+        public CancellationToken ApplicationStopping => CancellationToken.None;
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+        public void StopApplication() { }
     }
 }

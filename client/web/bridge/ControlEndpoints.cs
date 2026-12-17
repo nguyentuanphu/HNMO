@@ -1236,30 +1236,26 @@ internal static class ControlEndpoints
                     return Results.Conflict(new { message = new InstallIdChoiceRequiredException().Message, messageKey = "installIdChoiceRequired", fromOtherFolder = true });
                 }
 
+                // Do not bind stop/restore to ctx.RequestAborted after validation so a closed tab never aborts mid-restore.
                 if (launcher is not null)
                 {
-                    await launcher.StopGameAsync(ctx.RequestAborted).ConfigureAwait(false);
+                    await launcher.StopGameAsync(CancellationToken.None).ConfigureAwait(false);
                 }
 
-                var sqlPath = ControlOperations.RestoreBackupZip(saveDir, req.FileName, choice);
-                logger.LogInformation("Restored {File} (install id choice: {Choice}).", req.FileName, choice);
-                SyncLiveOptionsFromSavedSettings(saveDir, options, portalOptions);
                 var dbRestored = false;
-                if (sqlPath is not null && File.Exists(sqlPath))
-                {
-                    try
-                    {
-                        if (launcher is not null && options.Enabled)
+                await ControlOperations.RestoreBackupFilesAndStreamSqlAsync(
+                    saveDir,
+                    req.FileName,
+                    choice,
+                    launcher is not null && options.Enabled
+                        ? async sqlStream =>
                         {
-                            await launcher.RestoreDatabaseSqlAsync(sqlPath, ctx.RequestAborted).ConfigureAwait(false);
+                            await launcher.RestoreDatabaseSqlAsync(sqlStream, CancellationToken.None).ConfigureAwait(false);
                             dbRestored = true;
                         }
-                    }
-                    finally
-                    {
-                        File.Delete(sqlPath);
-                    }
-                }
+                        : null).ConfigureAwait(false);
+                logger.LogInformation("Restored {File} (install id choice: {Choice}).", req.FileName, choice);
+                SyncLiveOptionsFromSavedSettings(saveDir, options, portalOptions);
 
                 if (dbRestored)
                 {

@@ -6,6 +6,7 @@
 // development the server and database are started separately.
 
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
@@ -493,29 +494,122 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
     }
 
+    private static readonly SemaphoreSlim DatabaseRestoreLock = new(1, 1);
+
+    private static readonly HashSet<string> AllowedDatabaseNames = new(StringComparer.Ordinal)
+    {
+        MainDatabaseName,
+        "hnmo_s9",
+        "hnmo_arena",
+        "hnmo_classic",
+        "classic",
+    };
+
     public async Task RestoreDatabaseSqlAsync(string sqlFilePath, CancellationToken cancellationToken)
     {
-        await this.EnsureDatabaseRunningAsync(cancellationToken).ConfigureAwait(false);
-        var psql = this.PostgresTool("psql");
-        var sections = SplitDatabaseDumpSections(await File.ReadAllTextAsync(sqlFilePath, cancellationToken).ConfigureAwait(false));
-        if (sections is null)
-        {
-            await RestoreSingleDatabaseAsync(psql, options.DatabasePort, options.DatabasePassword, MainDatabaseName, sqlFilePath, cancellationToken).ConfigureAwait(false);
-            return;
-        }
+        var sqlContent = await File.ReadAllTextAsync(sqlFilePath, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+        await this.RestoreDatabaseSqlCoreAsync(sqlContent, cancellationToken).ConfigureAwait(false);
+    }
 
-        foreach (var (db, sql) in sections)
+    public async Task RestoreDatabaseSqlAsync(Stream sqlStream, CancellationToken cancellationToken)
+    {
+        using var reader = new StreamReader(sqlStream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+        var sqlContent = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+        await this.RestoreDatabaseSqlCoreAsync(sqlContent, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task RestoreDatabaseSqlCoreAsync(string sqlContent, CancellationToken cancellationToken)
+    {
+        var sections = SplitDatabaseDumpSections(sqlContent);
+        var targets = sections ?? [(MainDatabaseName, sqlContent)];
+
+        await DatabaseRestoreLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            var tempPart = Path.Combine(Path.GetTempPath(), $"hnmo-restore-{db}-{Guid.NewGuid():N}.sql");
+            await this.EnsureDatabaseRunningAsync(cancellationToken).ConfigureAwait(false);
+            var psql = this.PostgresTool("psql");
+            var pgDump = this.PostgresTool("pg_dump");
+
+            var existingDbs = await DiscoverExistingAllowlistedDatabasesAsync(psql, options.DatabasePort, options.DatabasePassword, cancellationToken).ConfigureAwait(false);
+            var existingSet = new HashSet<string>(existingDbs, StringComparer.Ordinal);
+            var liveBackups = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+
+            // Snapshot every existing target database in memory (gzipped) before dropping anything.
+            foreach (var (db, _) in targets)
+            {
+                if (!IsSafeDatabaseIdentifier(db))
+                {
+                    throw new InvalidDataException($"Database '{db}' is not in the restore allowlist.");
+                }
+
+                if (existingSet.Contains(db) && !liveBackups.ContainsKey(db))
+                {
+                    liveBackups[db] = await RunPgDumpCompressedToMemoryAsync(pgDump, options.DatabasePort, options.DatabasePassword, db, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            var mutatedExisting = new List<string>();
+            var createdNew = new List<string>();
             try
             {
-                await File.WriteAllTextAsync(tempPart, sql, cancellationToken).ConfigureAwait(false);
-                await RestoreSingleDatabaseAsync(psql, options.DatabasePort, options.DatabasePassword, db, tempPart, cancellationToken).ConfigureAwait(false);
+                foreach (var (db, sql) in targets)
+                {
+                    if (existingSet.Contains(db))
+                    {
+                        mutatedExisting.Add(db);
+                    }
+                    else
+                    {
+                        createdNew.Add(db);
+                    }
+
+                    await RestoreSingleDatabaseFromUtf8Async(psql, options.DatabasePort, options.DatabasePassword, db, sql, cancellationToken).ConfigureAwait(false);
+                }
             }
-            finally
+            catch (Exception restoreEx)
             {
-                try { File.Delete(tempPart); } catch { }
+                var rollbackErrors = new List<Exception>();
+                for (var i = createdNew.Count - 1; i >= 0; i--)
+                {
+                    try
+                    {
+                        await DropDatabaseIfExistsAsync(psql, options.DatabasePort, options.DatabasePassword, createdNew[i], CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        rollbackErrors.Add(ex);
+                    }
+                }
+
+                for (var i = mutatedExisting.Count - 1; i >= 0; i--)
+                {
+                    var db = mutatedExisting[i];
+                    if (!liveBackups.TryGetValue(db, out var compressedSql))
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        await RestoreSingleDatabaseFromCompressedSnapshotAsync(psql, options.DatabasePort, options.DatabasePassword, db, compressedSql, CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        rollbackErrors.Add(ex);
+                    }
+                }
+
+                if (rollbackErrors.Count > 0)
+                {
+                    throw new AggregateException("Database restore failed and live-database rollback encountered errors.", [restoreEx, .. rollbackErrors]);
+                }
+
+                throw;
             }
+        }
+        finally
+        {
+            DatabaseRestoreLock.Release();
         }
     }
 
@@ -528,18 +622,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
         try
         {
-            var raw = await RunPsqlAsync(
-                psqlPath,
-                port,
-                password,
-                "postgres",
-                ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", "SELECT datname FROM pg_database WHERE datistemplate = false AND (datname = 'hnmo' OR datname LIKE 'hnmo\\_%' ESCAPE '\\' OR datname = 'classic') ORDER BY CASE WHEN datname = 'hnmo' THEN 0 ELSE 1 END, datname;"],
-                cancellationToken).ConfigureAwait(false);
-            var list = raw
-                .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Where(IsSafeDatabaseIdentifier)
-                .Distinct(StringComparer.Ordinal)
-                .ToList();
+            var list = await DiscoverExistingAllowlistedDatabasesAsync(psqlPath, port, password, cancellationToken).ConfigureAwait(false);
             return list.Count > 0 ? list : [MainDatabaseName];
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
@@ -548,9 +631,26 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
     }
 
+    private static async Task<IReadOnlyList<string>> DiscoverExistingAllowlistedDatabasesAsync(string psqlPath, int port, string password, CancellationToken cancellationToken)
+    {
+        var raw = await RunPsqlAsync(
+            psqlPath,
+            port,
+            password,
+            "postgres",
+            ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", "SELECT datname FROM pg_database WHERE datistemplate = false AND datname IN ('hnmo', 'hnmo_s9', 'hnmo_arena', 'hnmo_classic', 'classic') ORDER BY CASE WHEN datname = 'hnmo' THEN 0 ELSE 1 END, datname;"],
+            cancellationToken).ConfigureAwait(false);
+        return raw
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(IsSafeDatabaseIdentifier)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+    }
+
     internal static IReadOnlyList<(string Database, string Sql)>? SplitDatabaseDumpSections(string sqlContent)
     {
         var sections = new List<(string Database, string Sql)>();
+        var seenDatabases = new HashSet<string>(StringComparer.Ordinal);
         string? currentDb = null;
         var currentSql = new StringBuilder();
         using var reader = new StringReader(sqlContent);
@@ -558,10 +658,20 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         {
             if (line.StartsWith("-- HNMO_DB_BEGIN ", StringComparison.Ordinal))
             {
+                if (currentDb is not null)
+                {
+                    throw new InvalidDataException($"Nested database dump header while inside '{currentDb}'.");
+                }
+
                 var db = line["-- HNMO_DB_BEGIN ".Length..].Trim();
                 if (!IsSafeDatabaseIdentifier(db))
                 {
-                    throw new InvalidDataException($"Invalid database identifier in dump header: {db}");
+                    throw new InvalidDataException($"Database identifier '{db}' is not in the HNMO allowlist.");
+                }
+
+                if (!seenDatabases.Add(db))
+                {
+                    throw new InvalidDataException($"Duplicate database dump section for '{db}'.");
                 }
 
                 currentDb = db;
@@ -572,13 +682,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             if (line.StartsWith("-- HNMO_DB_END ", StringComparison.Ordinal))
             {
                 var db = line["-- HNMO_DB_END ".Length..].Trim();
-                if (currentDb is not null && string.Equals(currentDb, db, StringComparison.Ordinal))
+                if (currentDb is null || !IsSafeDatabaseIdentifier(db) || !string.Equals(currentDb, db, StringComparison.Ordinal))
                 {
-                    sections.Add((currentDb, currentSql.ToString()));
-                    currentDb = null;
-                    currentSql.Clear();
+                    throw new InvalidDataException($"Mismatched database dump footer '{db}' (expected '{currentDb ?? "<none>"}').");
                 }
 
+                sections.Add((currentDb, currentSql.ToString()));
+                currentDb = null;
+                currentSql.Clear();
                 continue;
             }
 
@@ -588,36 +699,121 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
         }
 
+        if (currentDb is not null)
+        {
+            throw new InvalidDataException($"Unterminated database dump section '{currentDb}'.");
+        }
+
         return sections.Count > 0 ? sections : null;
     }
 
     internal static bool IsSafeDatabaseIdentifier(string name)
     {
-        if (string.IsNullOrWhiteSpace(name) || name.Length > 63)
-        {
-            return false;
-        }
-
-        foreach (var ch in name)
-        {
-            if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_'))
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return !string.IsNullOrEmpty(name) && AllowedDatabaseNames.Contains(name);
     }
 
-    private static async Task RestoreSingleDatabaseAsync(string psqlPath, int port, string password, string database, string sqlFilePath, CancellationToken cancellationToken)
+    private static Task RestoreSingleDatabaseFromUtf8Async(string psqlPath, int port, string password, string database, string sqlContent, CancellationToken cancellationToken)
+    {
+        return RestoreSingleDatabaseFromPipeAsync(
+            psqlPath,
+            port,
+            password,
+            database,
+            async (stdin, ct) =>
+            {
+                var bytes = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(sqlContent);
+                await stdin.WriteAsync(bytes, ct).ConfigureAwait(false);
+            },
+            cancellationToken);
+    }
+
+    private static Task RestoreSingleDatabaseFromCompressedSnapshotAsync(string psqlPath, int port, string password, string database, byte[] compressedSql, CancellationToken cancellationToken)
+    {
+        return RestoreSingleDatabaseFromPipeAsync(
+            psqlPath,
+            port,
+            password,
+            database,
+            async (stdin, ct) =>
+            {
+                using var source = new MemoryStream(compressedSql, writable: false);
+                await using var gzip = new GZipStream(source, CompressionMode.Decompress);
+                await gzip.CopyToAsync(stdin, ct).ConfigureAwait(false);
+            },
+            cancellationToken);
+    }
+
+    private static async Task RestoreSingleDatabaseFromPipeAsync(
+        string psqlPath,
+        int port,
+        string password,
+        string database,
+        Func<Stream, CancellationToken, Task> writeSqlAsync,
+        CancellationToken cancellationToken)
     {
         if (!IsSafeDatabaseIdentifier(database))
         {
-            throw new InvalidOperationException($"Refused unsafe database name '{database}'.");
+            throw new InvalidOperationException($"Refused non-allowlisted database name '{database}'.");
         }
 
-        await RunPsqlAsync(psqlPath, port, password, "postgres", ["-v", "ON_ERROR_STOP=1", "-c", $"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{database}' AND pid <> pg_backend_pid();", "-c", $"DROP DATABASE IF EXISTS \"{database}\";", "-c", $"CREATE DATABASE \"{database}\";"], cancellationToken).ConfigureAwait(false);
-        await RunPsqlAsync(psqlPath, port, password, database, ["-v", "ON_ERROR_STOP=1", "-f", sqlFilePath], cancellationToken).ConfigureAwait(false);
+        await DropDatabaseIfExistsAsync(psqlPath, port, password, database, cancellationToken).ConfigureAwait(false);
+        await RunPsqlAsync(psqlPath, port, password, "postgres", ["-v", "ON_ERROR_STOP=1", "-c", $"CREATE DATABASE \"{database}\";"], cancellationToken).ConfigureAwait(false);
+        await RunPsqlWithStdinAsync(psqlPath, port, password, database, writeSqlAsync, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static Task DropDatabaseIfExistsAsync(string psqlPath, int port, string password, string database, CancellationToken cancellationToken)
+    {
+        if (!IsSafeDatabaseIdentifier(database))
+        {
+            throw new InvalidOperationException($"Refused non-allowlisted database name '{database}'.");
+        }
+
+        return RunPsqlAsync(
+            psqlPath,
+            port,
+            password,
+            "postgres",
+            ["-v", "ON_ERROR_STOP=1", "-c", $"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{database}' AND pid <> pg_backend_pid();", "-c", $"DROP DATABASE IF EXISTS \"{database}\";"],
+            cancellationToken);
+    }
+
+    private static async Task<byte[]> RunPgDumpCompressedToMemoryAsync(string pgDumpPath, int port, string password, string database, CancellationToken cancellationToken)
+    {
+        if (!IsSafeDatabaseIdentifier(database))
+        {
+            throw new InvalidOperationException($"Refused non-allowlisted database name '{database}'.");
+        }
+
+        var psi = new ProcessStartInfo(pgDumpPath)
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+        psi.ArgumentList.Add("-h");
+        psi.ArgumentList.Add("127.0.0.1");
+        psi.ArgumentList.Add("-p");
+        psi.ArgumentList.Add(port.ToString());
+        psi.ArgumentList.Add("-U");
+        psi.ArgumentList.Add("postgres");
+        psi.ArgumentList.Add(database);
+        psi.Environment["PGPASSWORD"] = password;
+        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("pg_dump could not start.");
+        using var compressed = new MemoryStream();
+        var errorTask = proc.StandardError.ReadToEndAsync(cancellationToken);
+        var copyTask = Task.Run(async () =>
+        {
+            await using var gzip = new GZipStream(compressed, CompressionLevel.Fastest, leaveOpen: true);
+            await proc.StandardOutput.BaseStream.CopyToAsync(gzip, cancellationToken).ConfigureAwait(false);
+        }, cancellationToken);
+        await Task.WhenAll(copyTask, errorTask, proc.WaitForExitAsync(cancellationToken)).ConfigureAwait(false);
+        if (proc.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"pg_dump failed ({database}): {await errorTask.ConfigureAwait(false)}");
+        }
+
+        return compressed.ToArray();
     }
 
     // The game server's process of the last start (id and start time), so a server left running by a
@@ -2041,21 +2237,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     private static async Task<string> RunPsqlAsync(string psqlPath, int port, string password, string database, string[] args, CancellationToken cancellationToken)
     {
-        var psi = new ProcessStartInfo(psqlPath) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true, CreateNoWindow = true };
-        psi.ArgumentList.Add("-h");
-        psi.ArgumentList.Add("127.0.0.1");
-        psi.ArgumentList.Add("-p");
-        psi.ArgumentList.Add(port.ToString());
-        psi.ArgumentList.Add("-U");
-        psi.ArgumentList.Add("postgres");
-        psi.ArgumentList.Add("-d");
-        psi.ArgumentList.Add(database);
+        var psi = CreatePsqlStartInfo(psqlPath, port, password, database, redirectStdin: false);
         foreach (var arg in args)
         {
             psi.ArgumentList.Add(arg);
         }
 
-        psi.Environment["PGPASSWORD"] = password;
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("psql could not start.");
         var output = proc.StandardOutput.ReadToEndAsync(cancellationToken);
         var error = proc.StandardError.ReadToEndAsync(cancellationToken);
@@ -2066,6 +2253,65 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
 
         return await output.ConfigureAwait(false);
+    }
+
+    private static async Task RunPsqlWithStdinAsync(
+        string psqlPath,
+        int port,
+        string password,
+        string database,
+        Func<Stream, CancellationToken, Task> writeInputAsync,
+        CancellationToken cancellationToken)
+    {
+        var psi = CreatePsqlStartInfo(psqlPath, port, password, database, redirectStdin: true);
+        psi.ArgumentList.Add("-v");
+        psi.ArgumentList.Add("ON_ERROR_STOP=1");
+        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("psql could not start.");
+        var output = proc.StandardOutput.ReadToEndAsync(cancellationToken);
+        var error = proc.StandardError.ReadToEndAsync(cancellationToken);
+        try
+        {
+            await writeInputAsync(proc.StandardInput.BaseStream, cancellationToken).ConfigureAwait(false);
+            await proc.StandardInput.BaseStream.FlushAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (IOException)
+        {
+            // psql may exit early on syntax/connection error; ExitCode handling below surfaces stderr.
+        }
+        finally
+        {
+            try { proc.StandardInput.Close(); } catch { }
+        }
+
+        await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        var outText = await output.ConfigureAwait(false);
+        var errText = await error.ConfigureAwait(false);
+        if (proc.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"psql failed: {errText}{outText}");
+        }
+    }
+
+    private static ProcessStartInfo CreatePsqlStartInfo(string psqlPath, int port, string password, string database, bool redirectStdin)
+    {
+        var psi = new ProcessStartInfo(psqlPath)
+        {
+            UseShellExecute = false,
+            RedirectStandardInput = redirectStdin,
+            RedirectStandardError = true,
+            RedirectStandardOutput = true,
+            CreateNoWindow = true,
+        };
+        psi.ArgumentList.Add("-h");
+        psi.ArgumentList.Add("127.0.0.1");
+        psi.ArgumentList.Add("-p");
+        psi.ArgumentList.Add(port.ToString());
+        psi.ArgumentList.Add("-U");
+        psi.ArgumentList.Add("postgres");
+        psi.ArgumentList.Add("-d");
+        psi.ArgumentList.Add(database);
+        psi.Environment["PGPASSWORD"] = password;
+        return psi;
     }
 
     private static async Task RunAsync(string program, string[] arguments, CancellationToken cancellationToken)
