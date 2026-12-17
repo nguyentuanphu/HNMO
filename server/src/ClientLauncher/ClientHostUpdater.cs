@@ -1192,6 +1192,7 @@ public static class ClientHostUpdater
         var backupDir = Path.Combine(stagingRoot, "backup");
         var versionBackupDir = Path.Combine(stagingRoot, "backup-versions");
         Directory.CreateDirectory(stagedFilesDir);
+        PruneDownloadResumeCache(rootFull);
 
         var requiredBytes = plan.FilesToDownload.Sum(f => Math.Max(0L, f.Size)) * 2L + ClientUpdateTransactionStore.MinimumFreeSpaceReserveBytes;
         ClientUpdateTransactionStore.EnsureSufficientDiskSpace(rootFull, requiredBytes);
@@ -1519,10 +1520,17 @@ public static class ClientHostUpdater
             // Release our exclusive install lock right before runner waits on parent exit.
             await lockHandle.DisposeAsync().ConfigureAwait(false);
 
-            var runnerPid = SpawnOutOfProcessRunner(journal.StagingRoot, rootFull, planPath);
+            var (runnerPid, runnerProcessName, runnerStartTimeUtcTicks) = SpawnOutOfProcessRunner(journal.StagingRoot, rootFull, planPath);
             try
             {
-                ClientUpdateTransactionStore.WriteJournalAtomic(rootFull, pendingJournal with { RunnerPid = runnerPid });
+                ClientUpdateTransactionStore.WriteJournalAtomic(
+                    rootFull,
+                    pendingJournal with
+                    {
+                        RunnerPid = runnerPid,
+                        RunnerProcessName = runnerProcessName,
+                        RunnerStartTimeUtcTicks = runnerStartTimeUtcTicks,
+                    });
             }
             catch
             {
@@ -1760,8 +1768,9 @@ public static class ClientHostUpdater
             ? plan.PreviousVersion!
             : ReadLocalVersion(fullClientDir);
 
+        var (selfProcessName, selfStartTimeUtcTicks) = CaptureCurrentProcessIdentity();
         var existingJournal = ClientUpdateTransactionStore.TryReadJournal(fullClientDir);
-        var journal = existingJournal ?? new ClientUpdateJournal(
+        var journal = (existingJournal ?? new ClientUpdateJournal(
             ClientUpdateTransactionStore.JournalSchemaVersion,
             Path.GetFileName(Path.GetFullPath(plan.StagingRoot)),
             fullClientDir,
@@ -1778,7 +1787,14 @@ public static class ClientHostUpdater
             plan.RelaunchSeason,
             Environment.ProcessId,
             LastError: null,
-            DateTimeOffset.UtcNow);
+            DateTimeOffset.UtcNow,
+            selfProcessName,
+            selfStartTimeUtcTicks)) with
+        {
+            RunnerPid = Environment.ProcessId,
+            RunnerProcessName = selfProcessName,
+            RunnerStartTimeUtcTicks = selfStartTimeUtcTicks,
+        };
 
         try
         {
@@ -1890,6 +1906,102 @@ public static class ClientHostUpdater
         if (changed && diskCache is not null)
         {
             TrySaveDiskHashCache(clientDir, diskCache);
+        }
+    }
+
+    /// <summary>
+    /// Prunes expired, orphaned, excess, or completed <c>.resume</c>/<c>.meta.json</c>/<c>.tmp</c> files inside
+    /// <c>.hnmo-update-staging/dl-cache</c>.
+    /// </summary>
+    /// <param name="clientDir">Client installation directory.</param>
+    /// <param name="maxAge">Maximum age before idle partial resume entries expire (defaults to 7 days).</param>
+    /// <param name="maxEntries">Maximum number of newest partial resume entries to retain (defaults to 8).</param>
+    /// <param name="clearAll">When <see langword="true"/>, removes all resume cache files (e.g., on completed update commit).</param>
+    internal static void PruneDownloadResumeCache(string clientDir, TimeSpan? maxAge = null, int maxEntries = 8, bool clearAll = false)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(clientDir))
+            {
+                return;
+            }
+
+            var cacheDir = Path.Combine(Path.GetFullPath(clientDir), StagingFolderName, DownloadResumeCacheFolderName);
+            if (!Directory.Exists(cacheDir))
+            {
+                return;
+            }
+
+            if (clearAll)
+            {
+                foreach (var file in Directory.EnumerateFiles(cacheDir, "*", SearchOption.TopDirectoryOnly))
+                {
+                    TryDeleteFile(file);
+                }
+
+                return;
+            }
+
+            var ttl = maxAge ?? TimeSpan.FromDays(7);
+            var cutoffUtc = DateTime.UtcNow - ttl;
+            var keepResumePaths = new List<(string ResumePath, string MetaPath, DateTime LastWriteUtc)>();
+
+            foreach (var file in Directory.EnumerateFiles(cacheDir, "*", SearchOption.TopDirectoryOnly))
+            {
+                var name = Path.GetFileName(file);
+                if (name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
+                {
+                    TryDeleteFile(file);
+                    continue;
+                }
+
+                if (name.EndsWith(".resume", StringComparison.OrdinalIgnoreCase))
+                {
+                    var stem = name[..^".resume".Length];
+                    var metaPath = Path.Combine(cacheDir, stem + ".meta.json");
+                    var lastWriteUtc = File.GetLastWriteTimeUtc(file);
+                    if (lastWriteUtc < cutoffUtc)
+                    {
+                        TryDeleteFile(file);
+                        TryDeleteFile(metaPath);
+                        continue;
+                    }
+
+                    keepResumePaths.Add((file, metaPath, lastWriteUtc));
+                    continue;
+                }
+
+                if (name.EndsWith(".meta.json", StringComparison.OrdinalIgnoreCase))
+                {
+                    var stem = name[..^".meta.json".Length];
+                    var resumePath = Path.Combine(cacheDir, stem + ".resume");
+                    if (!File.Exists(resumePath) || File.GetLastWriteTimeUtc(file) < cutoffUtc)
+                    {
+                        TryDeleteFile(file);
+                    }
+
+                    continue;
+                }
+
+                if (File.GetLastWriteTimeUtc(file) < cutoffUtc)
+                {
+                    TryDeleteFile(file);
+                }
+            }
+
+            var cap = Math.Max(0, maxEntries);
+            if (keepResumePaths.Count > cap)
+            {
+                foreach (var excess in keepResumePaths.OrderByDescending(x => x.LastWriteUtc).Skip(cap))
+                {
+                    TryDeleteFile(excess.ResumePath);
+                    TryDeleteFile(excess.MetaPath);
+                }
+            }
+        }
+        catch
+        {
+            // Best-effort cache pruning only.
         }
     }
 
@@ -2460,6 +2572,7 @@ public static class ClientHostUpdater
                 ClientUpdateTransactionStore.WriteJournalAtomic(clientDir, committedJournal);
                 ClientUpdateTransactionStore.WriteLastUpdateStatus(clientDir, ok: true, baseJournal.TargetVersion, error: null, ClientUpdateState.Committed);
                 ClientUpdateTransactionStore.DeleteJournalIfExists(clientDir);
+                PruneDownloadResumeCache(clientDir, clearAll: true);
             }
             else
             {
@@ -2633,7 +2746,7 @@ public static class ClientHostUpdater
         }
     }
 
-    private static int SpawnOutOfProcessRunner(string stagingRoot, string clientDir, string planPath)
+    private static (int Pid, string? ProcessName, long? StartTimeUtcTicks) SpawnOutOfProcessRunner(string stagingRoot, string clientDir, string planPath)
     {
         var runnerDir = Path.Combine(stagingRoot, "runner");
         Directory.CreateDirectory(runnerDir);
@@ -2698,7 +2811,31 @@ public static class ClientHostUpdater
 
         using var proc = Process.Start(startInfo)
             ?? throw new InvalidOperationException("Could not start client update runner process.");
-        return proc.Id;
+        string? processName = null;
+        long? startTimeUtcTicks = null;
+        try
+        {
+            processName = proc.ProcessName;
+            startTimeUtcTicks = proc.StartTime.ToUniversalTime().Ticks;
+        }
+        catch
+        {
+        }
+
+        return (proc.Id, processName, startTimeUtcTicks);
+    }
+
+    private static (string? ProcessName, long? StartTimeUtcTicks) CaptureCurrentProcessIdentity()
+    {
+        try
+        {
+            using var current = Process.GetCurrentProcess();
+            return (current.ProcessName, current.StartTime.ToUniversalTime().Ticks);
+        }
+        catch
+        {
+            return (null, null);
+        }
     }
 
     private static bool IsTargetLockedForReplace(string targetPath)

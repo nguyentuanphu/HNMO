@@ -654,6 +654,218 @@ public sealed class ClientLauncherFixHardeningTests
         }
     }
 
+    /// <summary>
+    /// Finding L1(a): Ensures <see cref="ClientUpdateTransactionStore.RecoverOnStartup"/> rejects a reused OS PID
+    /// (mismatched process name / start time or stale post-reboot journal) instead of staying stuck in
+    /// <see cref="ClientUpdateState.RestartPending"/> forever.
+    /// </summary>
+    [Test]
+    public void L1_RestartPending_ReusedPidDoesNotReturnRestartPendingForever()
+    {
+        // Case 1: Live PID whose process name & start time mismatch recorded runner metadata -> rollback instead of RestartPending.
+        var dir1 = Path.Combine(Path.GetTempPath(), "hnmo-l1-pid1-" + Guid.NewGuid().ToString("N"));
+        Process? sleeper = null;
+        try
+        {
+            sleeper = StartSleeperProcess();
+            var targetFile = SetupRestartPendingFixture(dir1, "tx-reused-meta", sleeper.Id, "HNMO", DateTimeOffset.UtcNow.AddHours(-2).UtcTicks, DateTimeOffset.UtcNow);
+
+            var recovery1 = ClientUpdateTransactionStore.RecoverOnStartup(dir1);
+
+            Assert.That(recovery1.State, Is.Not.EqualTo(ClientUpdateState.RestartPending), "Reused PID with mismatched runner name/start time must not stay RestartPending.");
+            Assert.That(recovery1.State, Is.EqualTo(ClientUpdateState.Failed));
+            Assert.That(recovery1.WasRolledBack, Is.True);
+            Assert.That(recovery1.EffectiveVersion, Is.EqualTo("1.0.6"));
+            Assert.That(File.ReadAllBytes(targetFile), Is.EqualTo("OLD-PAYLOAD"u8.ToArray()));
+
+            // Case 2: Legacy RestartPending journal written hours ago before reboot/power loss (no runner name/start ticks), now reused PID started recently -> rollback.
+            var dir2 = Path.Combine(Path.GetTempPath(), "hnmo-l1-pid2-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var targetFile2 = SetupRestartPendingFixture(dir2, "tx-reused-stale", sleeper.Id, null, null, DateTimeOffset.UtcNow.AddHours(-2));
+                var recovery2 = ClientUpdateTransactionStore.RecoverOnStartup(dir2);
+
+                Assert.That(recovery2.State, Is.Not.EqualTo(ClientUpdateState.RestartPending), "Reused PID on stale RestartPending journal must not stay RestartPending.");
+                Assert.That(recovery2.State, Is.EqualTo(ClientUpdateState.Failed));
+                Assert.That(recovery2.WasRolledBack, Is.True);
+                Assert.That(File.ReadAllBytes(targetFile2), Is.EqualTo("OLD-PAYLOAD"u8.ToArray()));
+            }
+            finally
+            {
+                if (Directory.Exists(dir2))
+                {
+                    Directory.Delete(dir2, recursive: true);
+                }
+            }
+        }
+        finally
+        {
+            KillProcessSafely(sleeper);
+            try
+            {
+                if (Directory.Exists(dir1))
+                {
+                    Directory.Delete(dir1, recursive: true);
+                }
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
+    /// <summary>
+    /// Finding L1(b): Ensures <c>dl-cache</c> <c>.resume</c>/<c>.meta.json</c>/<c>.tmp</c> files are pruned when
+    /// stale/orphaned, when exceeding max cache entry cap, and when an update finishes committing.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test execution.</returns>
+    [Test]
+    public async Task L1_DownloadResumeCache_PrunesStaleExcessAndCompletedEntriesAsync()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "hnmo-l1-dlcache-" + Guid.NewGuid().ToString("N"));
+        var cacheDir = Path.Combine(dir, ClientUpdateTransactionStore.StagingFolderName, "dl-cache");
+        Directory.CreateDirectory(Path.Combine(dir, "Data"));
+        Directory.CreateDirectory(cacheDir);
+
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "version.txt"), "1.0.7");
+
+            var staleResume = Path.Combine(cacheDir, "stale-old.resume");
+            var staleMeta = Path.Combine(cacheDir, "stale-old.meta.json");
+            var orphanTmp = Path.Combine(cacheDir, "orphan.resume.tmp");
+            File.WriteAllBytes(staleResume, new byte[64]);
+            File.WriteAllText(staleMeta, "{}");
+            File.WriteAllBytes(orphanTmp, new byte[32]);
+            var staleTime = DateTime.UtcNow.AddDays(-10);
+            File.SetLastWriteTimeUtc(staleResume, staleTime);
+            File.SetLastWriteTimeUtc(staleMeta, staleTime);
+
+            for (var i = 0; i < 10; i++)
+            {
+                var r = Path.Combine(cacheDir, $"entry-{i:D2}.resume");
+                var m = Path.Combine(cacheDir, $"entry-{i:D2}.meta.json");
+                File.WriteAllBytes(r, new byte[32]);
+                File.WriteAllText(m, "{}");
+                var ts = DateTime.UtcNow.AddHours(-(10 - i));
+                File.SetLastWriteTimeUtc(r, ts);
+                File.SetLastWriteTimeUtc(m, ts);
+            }
+
+            ClientUpdateTransactionStore.CleanupCompletedJobFolders(dir, preserveJobRoot: null);
+
+            Assert.That(File.Exists(staleResume), Is.False, "Stale >7d .resume file must be pruned.");
+            Assert.That(File.Exists(staleMeta), Is.False, "Stale >7d .meta.json file must be pruned.");
+            Assert.That(File.Exists(orphanTmp), Is.False, "Orphan .tmp file in dl-cache must be pruned.");
+
+            var remainingResume = Directory.GetFiles(cacheDir, "*.resume")
+                .Select(Path.GetFileName)
+                .OrderBy(n => n, StringComparer.Ordinal)
+                .ToArray();
+            Assert.That(remainingResume.Length, Is.LessThanOrEqualTo(8), "dl-cache should enforce max entry limit.");
+            Assert.That(remainingResume, Does.Not.Contain("entry-00.resume"));
+            Assert.That(remainingResume, Does.Not.Contain("entry-01.resume"));
+            Assert.That(remainingResume, Does.Contain("entry-09.resume"));
+
+            // Completing an update should also clear completed/abandoned dl-cache resume entries.
+            var payload = "COMPLETE-UPDATE-L1"u8.ToArray();
+            var sha = Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant();
+            using var http = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(payload),
+            }));
+            var manifest = new ClientUpdateManifest(
+                "1.0.8",
+                MinVersion: null,
+                ForceUpdate: false,
+                BrandName: null,
+                Files: new[] { new ClientManifestFile("Data/l1.pak", sha, payload.Length) },
+                GenerationId: "gen-l1-clear");
+            var plan = ClientHostUpdater.PlanUpdate(manifest, dir, localVersion: null, allowDowngrade: false);
+            var apply = await ClientHostUpdater.ApplyUpdateAsync(http, "https://cdn.hnmo.test", dir, manifest, plan, progress: null).ConfigureAwait(false);
+            Assert.That(apply.RestartRequired, Is.False);
+
+            var afterUpdateResume = Directory.Exists(cacheDir) ? Directory.GetFiles(cacheDir, "*.resume") : Array.Empty<string>();
+            Assert.That(afterUpdateResume, Is.Empty, "Completed update commit must prune remaining dl-cache .resume files.");
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
+
+    private static string SetupRestartPendingFixture(
+        string dir,
+        string txId,
+        int runnerPid,
+        string? runnerProcessName,
+        long? runnerStartTimeUtcTicks,
+        DateTimeOffset updatedUtc)
+    {
+        var jobRoot = Path.Combine(dir, ClientUpdateTransactionStore.StagingFolderName, txId);
+        var backupDir = Path.Combine(jobRoot, "backup");
+        var versionBackupDir = Path.Combine(jobRoot, "backup-versions");
+        Directory.CreateDirectory(Path.Combine(dir, "Data"));
+        Directory.CreateDirectory(backupDir);
+        Directory.CreateDirectory(versionBackupDir);
+
+        var targetFile = Path.Combine(dir, "Data", "patch.bin");
+        File.WriteAllText(Path.Combine(dir, "version.txt"), "1.0.6");
+        File.WriteAllBytes(targetFile, "CORRUPT-NEW"u8.ToArray());
+        var backupPath = Path.Combine(backupDir, "0000.bak");
+        File.WriteAllBytes(backupPath, "OLD-PAYLOAD"u8.ToArray());
+
+        var payload = new Dictionary<string, object?>
+        {
+            ["schemaVersion"] = ClientUpdateTransactionStore.JournalSchemaVersion,
+            ["transactionId"] = txId,
+            ["clientDir"] = dir,
+            ["stagingRoot"] = jobRoot,
+            ["backupDir"] = backupDir,
+            ["versionBackupDir"] = versionBackupDir,
+            ["previousVersion"] = "1.0.6",
+            ["targetVersion"] = "1.0.8",
+            ["manifestGenerationId"] = "gen-l1",
+            ["state"] = ClientUpdateState.RestartPending.ToString(),
+            ["files"] = new[]
+            {
+                new Dictionary<string, object?>
+                {
+                    ["relativePath"] = "Data/patch.bin",
+                    ["stagedPath"] = Path.Combine(jobRoot, "files", "Data", "patch.bin"),
+                    ["targetPath"] = targetFile,
+                    ["expectedSha256"] = Convert.ToHexString(SHA256.HashData("NEW-PAYLOAD"u8.ToArray())).ToLowerInvariant(),
+                    ["expectedSize"] = 11L,
+                    ["backupPath"] = backupPath,
+                    ["targetExistedBefore"] = true,
+                    ["appliedToTarget"] = true,
+                    ["rolledBack"] = false,
+                },
+            },
+            ["versionBackups"] = Array.Empty<object>(),
+            ["relaunchServerKey"] = "srv-1",
+            ["relaunchSeason"] = "s6",
+            ["runnerPid"] = runnerPid,
+            ["lastError"] = null,
+            ["updatedUtc"] = updatedUtc,
+        };
+        if (runnerProcessName is not null)
+        {
+            payload["runnerProcessName"] = runnerProcessName;
+        }
+
+        if (runnerStartTimeUtcTicks is not null)
+        {
+            payload["runnerStartTimeUtcTicks"] = runnerStartTimeUtcTicks;
+        }
+
+        File.WriteAllText(ClientUpdateTransactionStore.JournalPath(dir), JsonSerializer.Serialize(payload));
+        return targetFile;
+    }
+
     private static string FindClientLauncherProjectDirectory()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

@@ -130,7 +130,9 @@ public sealed record ClientUpdateJournal(
     [property: JsonPropertyName("relaunchSeason")] string? RelaunchSeason,
     [property: JsonPropertyName("runnerPid")] int? RunnerPid,
     [property: JsonPropertyName("lastError")] string? LastError,
-    [property: JsonPropertyName("updatedUtc")] DateTimeOffset UpdatedUtc);
+    [property: JsonPropertyName("updatedUtc")] DateTimeOffset UpdatedUtc,
+    [property: JsonPropertyName("runnerProcessName")] string? RunnerProcessName = null,
+    [property: JsonPropertyName("runnerStartTimeUtcTicks")] long? RunnerStartTimeUtcTicks = null);
 
 /// <summary>
 /// Result of startup recovery or health checking of interrupted client update transactions.
@@ -724,6 +726,7 @@ internal static class ClientUpdateTransactionStore
                     WriteLastUpdateStatus(fullClientDir, ok: true, journal.TargetVersion, error: null, ClientUpdateState.Committed);
                     DeleteJournalIfExists(fullClientDir);
                     CleanupCompletedJobFolders(fullClientDir, preserveJobRoot: null);
+                    ClientHostUpdater.PruneDownloadResumeCache(fullClientDir, clearAll: true);
                     return new ClientUpdateRecoveryResult(
                         ClientUpdateState.Committed,
                         false,
@@ -736,7 +739,8 @@ internal static class ClientUpdateTransactionStore
                 }
 
                 // Runner is actively waiting on parent exit or swapping staged files: do not block 5s, roll back, or stamp Failed.
-                if (journal.RunnerPid is { } livePid && IsProcessAlive(livePid))
+                // Guard against OS PID reuse after power loss/reboot by validating runner process name and start time.
+                if (IsExpectedLiveRunner(journal))
                 {
                     return new ClientUpdateRecoveryResult(
                         ClientUpdateState.RestartPending,
@@ -749,11 +753,11 @@ internal static class ClientUpdateTransactionStore
                         null);
                 }
 
-                // Runner exited or crashed before completing a consistent commit -> fall through to rollback!
+                // Runner exited, crashed, or PID was reused before completing commit -> fall through to rollback!
                 goto case ClientUpdateState.Applying;
 
             case ClientUpdateState.HealthChecking:
-                if (journal.RunnerPid is { } healthPid && IsProcessAlive(healthPid) && !VerifyHealthAfterRunnerCommit(journal))
+                if (IsExpectedLiveRunner(journal) && !VerifyHealthAfterRunnerCommit(journal) && journal.RunnerPid is { } healthPid)
                 {
                     WaitForRunnerBriefly(healthPid, TimeSpan.FromSeconds(5));
                     journal = TryReadJournal(fullClientDir) ?? journal;
@@ -766,6 +770,7 @@ internal static class ClientUpdateTransactionStore
                     WriteLastUpdateStatus(fullClientDir, ok: true, journal.TargetVersion, error: null, ClientUpdateState.Committed);
                     DeleteJournalIfExists(fullClientDir);
                     CleanupCompletedJobFolders(fullClientDir, preserveJobRoot: null);
+                    ClientHostUpdater.PruneDownloadResumeCache(fullClientDir, clearAll: true);
                     return new ClientUpdateRecoveryResult(
                         ClientUpdateState.Committed,
                         false,
@@ -893,6 +898,8 @@ internal static class ClientUpdateTransactionStore
 
                 TryDeleteDirectory(fullDir);
             }
+
+            ClientHostUpdater.PruneDownloadResumeCache(clientDir);
         }
         catch
         {
@@ -1000,9 +1007,9 @@ internal static class ClientUpdateTransactionStore
         }
     }
 
-    private static bool IsProcessAlive(int pid)
+    private static bool IsExpectedLiveRunner(ClientUpdateJournal journal)
     {
-        if (pid <= 0 || pid == Environment.ProcessId)
+        if (journal.RunnerPid is not { } pid || pid <= 0 || pid == Environment.ProcessId)
         {
             return false;
         }
@@ -1010,7 +1017,29 @@ internal static class ClientUpdateTransactionStore
         try
         {
             using var proc = Process.GetProcessById(pid);
-            return !proc.HasExited;
+            if (proc.HasExited)
+            {
+                return false;
+            }
+
+            var actualName = proc.ProcessName;
+            var actualStartUtc = proc.StartTime.ToUniversalTime();
+
+            if (!string.IsNullOrWhiteSpace(journal.RunnerProcessName)
+                && !string.Equals(actualName, journal.RunnerProcessName, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (journal.RunnerStartTimeUtcTicks is { } recordedStartTicks and > 0)
+            {
+                return Math.Abs(actualStartUtc.Ticks - recordedStartTicks) <= TimeSpan.FromSeconds(5).Ticks;
+            }
+
+            // Legacy journal without explicit runner start ticks: reject processes started long before or after journal update (PID reuse after crash/reboot).
+            var updatedUtc = journal.UpdatedUtc.UtcDateTime;
+            return actualStartUtc >= updatedUtc - TimeSpan.FromMinutes(2)
+                && actualStartUtc <= updatedUtc + TimeSpan.FromMinutes(2);
         }
         catch
         {
