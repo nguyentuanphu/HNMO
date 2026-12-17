@@ -1188,6 +1188,8 @@ public static class ClientHostUpdater
         var txId = Guid.NewGuid().ToString("N");
         var stagingRoot = Path.Combine(rootFull, StagingFolderName, txId);
         var resumeCacheDir = Path.Combine(rootFull, StagingFolderName, DownloadResumeCacheFolderName);
+        ClientUpdateTransactionStore.ThrowIfReparsePointInTree(rootFull, stagingRoot);
+        ClientUpdateTransactionStore.ThrowIfReparsePointInTree(rootFull, resumeCacheDir);
         var stagedFilesDir = Path.Combine(stagingRoot, "files");
         var backupDir = Path.Combine(stagingRoot, "backup");
         var versionBackupDir = Path.Combine(stagingRoot, "backup-versions");
@@ -1384,6 +1386,8 @@ public static class ClientHostUpdater
         var txId = Guid.NewGuid().ToString("N");
         var stagingRoot = Path.Combine(rootFull, StagingFolderName, txId);
         var resumeCacheDir = Path.Combine(rootFull, StagingFolderName, DownloadResumeCacheFolderName);
+        ClientUpdateTransactionStore.ThrowIfReparsePointInTree(rootFull, stagingRoot);
+        ClientUpdateTransactionStore.ThrowIfReparsePointInTree(rootFull, resumeCacheDir);
         var stagedFilesDir = Path.Combine(stagingRoot, "files");
         var backupDir = Path.Combine(stagingRoot, "backup");
         var versionBackupDir = Path.Combine(stagingRoot, "backup-versions");
@@ -1926,7 +1930,17 @@ public static class ClientHostUpdater
                 return;
             }
 
-            var cacheDir = Path.Combine(Path.GetFullPath(clientDir), StagingFolderName, DownloadResumeCacheFolderName);
+            var fullClientDir = Path.GetFullPath(clientDir);
+            var stagingDir = Path.Combine(fullClientDir, StagingFolderName);
+            var cacheDir = Path.Combine(stagingDir, DownloadResumeCacheFolderName);
+            if (!ClientUpdateTransactionStore.IsPathInsideDirectory(fullClientDir, cacheDir))
+            {
+                return;
+            }
+
+            ClientUpdateTransactionStore.ThrowIfReparsePointInTree(fullClientDir, stagingDir);
+            ClientUpdateTransactionStore.ThrowIfReparsePointInTree(fullClientDir, cacheDir);
+
             if (!Directory.Exists(cacheDir))
             {
                 return;
@@ -1936,6 +1950,7 @@ public static class ClientHostUpdater
             {
                 foreach (var file in Directory.EnumerateFiles(cacheDir, "*", SearchOption.TopDirectoryOnly))
                 {
+                    ClientUpdateTransactionStore.ThrowIfReparsePointInTree(fullClientDir, file);
                     TryDeleteFile(file);
                 }
 
@@ -1948,6 +1963,7 @@ public static class ClientHostUpdater
 
             foreach (var file in Directory.EnumerateFiles(cacheDir, "*", SearchOption.TopDirectoryOnly))
             {
+                ClientUpdateTransactionStore.ThrowIfReparsePointInTree(fullClientDir, file);
                 var name = Path.GetFileName(file);
                 if (name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
                 {
@@ -1963,6 +1979,7 @@ public static class ClientHostUpdater
                     if (lastWriteUtc < cutoffUtc)
                     {
                         TryDeleteFile(file);
+                        ClientUpdateTransactionStore.ThrowIfReparsePointInTree(fullClientDir, metaPath);
                         TryDeleteFile(metaPath);
                         continue;
                     }
@@ -1994,14 +2011,17 @@ public static class ClientHostUpdater
             {
                 foreach (var excess in keepResumePaths.OrderByDescending(x => x.LastWriteUtc).Skip(cap))
                 {
+                    ClientUpdateTransactionStore.ThrowIfReparsePointInTree(fullClientDir, excess.ResumePath);
+                    ClientUpdateTransactionStore.ThrowIfReparsePointInTree(fullClientDir, excess.MetaPath);
                     TryDeleteFile(excess.ResumePath);
                     TryDeleteFile(excess.MetaPath);
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Best-effort cache pruning only.
+            // Preserve non-fatal cleanup contract on callers while surfacing unsafe reparse/I/O errors clearly.
+            Trace.TraceWarning($"Skipping download resume cache pruning for '{clientDir}': {ex.Message}");
         }
     }
 
