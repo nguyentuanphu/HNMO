@@ -90,6 +90,46 @@ OPTIONAL_WEB = ('HNMO.dll', 'HNMO.deps.json', 'HNMO.runtimeconfig.json')
 LAUNCHER_SUFFIXES = ('.ps1', '.vbs')
 MAIN_BUNDLES = ('web/wwwroot/js/main.min.js', 'web/wwwroot/js/main.js')
 
+# Explicit credit-bearing / credit-styling allowlist (excluded: save/, logs/, appsettings.json, ConnectionSettings.xml,
+# web/wwwroot/images/, account-profile-preview.html, and non-credit assets).
+CREDIT_PUBLIC_HTML = (
+    'web/wwwroot/home.html',
+    'web/wwwroot/index.html',
+    'web/wwwroot/account.html',
+    'web/wwwroot/topup.html',
+    'web/wwwroot/information.html',
+    'web/wwwroot/guide.html',
+    'web/wwwroot/calculator.html',
+    'web/wwwroot/tracker.html',
+    'web/wwwroot/jewel-history.html',
+    'web/wwwroot/pvp-history.html',
+)
+CREDIT_BRIDGE_HTML = (
+    'web/wwwroot/starting.html',
+    'web/wwwroot/control.html',
+    'web/wwwroot/control-recovery.html',
+)
+CREDIT_WEB_CSS = (
+    'web/wwwroot/website-shell.css',
+    'web/wwwroot/website-themes.css',
+)
+CREDIT_SERVER_STATIC = (
+    'server/wwwroot/_content/HNMO.Web.AdminPanel/HNMO.Web.AdminPanel.styles.css',
+    'server/wwwroot/HNMO.Startup.styles.css',
+)
+CREDIT_LAUNCHER_BINARIES = ('launcher/Start HNMO.exe', 'launcher/Start HNMO.dll')
+CREDIT_EXACT_PATHS = frozenset({
+    'server/HNMO.Web.AdminPanel.dll',
+    'web/HNMO.dll',
+    'web/HNMO.exe',
+    'web/HNMO',
+    *CREDIT_LAUNCHER_BINARIES,
+    *CREDIT_SERVER_STATIC,
+    *CREDIT_PUBLIC_HTML,
+    *CREDIT_BRIDGE_HTML,
+    *CREDIT_WEB_CSS,
+})
+
 
 class PolicyError(Exception):
     """The build must not go on (official signing rules)."""
@@ -145,9 +185,44 @@ def required_files(target: str) -> list[str]:
     raise ValueError(f'unknown package target {target!r}')
 
 
+def _culture_resource_files(folder: str, base_rel: str, skip_dirs: tuple[str, ...], predicate) -> list[str]:
+    """Lists regular files inside direct subdirectories `<base_rel>/<culture>/<name>` matching `predicate(name)`."""
+    base_dir = os.path.join(folder, base_rel)
+    out: list[str] = []
+    try:
+        with os.scandir(base_dir) as dirs:
+            subdirs = sorted((d.name for d in dirs if d.name not in skip_dirs and d.is_dir(follow_symlinks=False)))
+    except FileNotFoundError:
+        return out
+    for sub in subdirs:
+        sub_rel = f'{base_rel}/{sub}'
+        for name in sorted(entries_of(folder, sub_rel)):
+            if predicate(name):
+                out.append(f'{sub_rel}/{name}')
+    return out
+
+
+def is_credit_file(rel: str) -> bool:
+    """Returns True when `rel` belongs to the shipped developer-credit / fixed-theme integrity allowlist."""
+    norm = rel.replace('\\', '/')
+    if norm in CREDIT_EXACT_PATHS:
+        return True
+    parts = norm.split('/')
+    if len(parts) == 3 and parts[0] == 'server' and parts[1] not in ('wwwroot', 'runtimes'):
+        return parts[2].startswith('HNMO.') and parts[2].endswith('.resources.dll')
+    if parts[0] == 'launcher':
+        if len(parts) == 2:
+            return parts[1].lower().endswith(LAUNCHER_SUFFIXES)
+        if len(parts) == 3:
+            return parts[2] == 'Start HNMO.resources.dll'
+    if len(parts) == 4 and norm.startswith('web/wwwroot/js/') and parts[3].endswith('.js'):
+        return True
+    return False
+
+
 def integrity_files(folder: str, target: str) -> list[str]:
     """The security-sensitive immutable files of the folder, exact paths, sorted; raises on a missing or colliding one."""
-    names = {d: entries_of(folder, d) for d in ('', 'server', 'web', 'launcher', 'web/wwwroot/js')}
+    names = {d: entries_of(folder, d) for d in ('', 'server', 'web', 'launcher', 'web/wwwroot', 'web/wwwroot/js')}
 
     def exists(rel: str) -> bool:
         d, _, n = rel.rpartition('/')
@@ -160,7 +235,16 @@ def integrity_files(folder: str, target: str) -> list[str]:
     files = list(required)
     native_lib_names = ('HNMO.Security.Native.dll', 'libHNMO.Security.Native.so', 'libHNMO.Security.Native.dylib')
     files += [f'server/{n}' for n in sorted(names['server']) if (n.startswith('HNMO.') and n.endswith('.dll')) or n in native_lib_names]
+    files += _culture_resource_files(
+        folder,
+        'server',
+        ('wwwroot', 'runtimes'),
+        lambda n: n.startswith('HNMO.') and n.endswith('.resources.dll'),
+    )
     files += [f'server/{n}' for n in OPTIONAL_SERVER if n in names['server'] and f'server/{n}' not in files]
+    for rel in CREDIT_SERVER_STATIC:
+        if exists(rel):
+            files.append(rel)
     runtimes_dir = os.path.join(folder, 'server', 'runtimes')
     if os.path.isdir(runtimes_dir):
         for rid_name in sorted(os.listdir(runtimes_dir)):
@@ -175,11 +259,26 @@ def integrity_files(folder: str, target: str) -> list[str]:
                         files.append(rel_native)
     files += [f'web/{n}' for n in OPTIONAL_WEB if n in names['web']]
     files += [n for n in OPTIONAL_TOP if n in names['']]
+    files += [rel for rel in CREDIT_LAUNCHER_BINARIES if exists(rel)]
+    files += _culture_resource_files(
+        folder,
+        'launcher',
+        (),
+        lambda n: n == 'Start HNMO.resources.dll',
+    )
     files += [f'launcher/{n}' for n in sorted(names['launcher']) if n.lower().endswith(LAUNCHER_SUFFIXES)]
+    for rel in CREDIT_PUBLIC_HTML + CREDIT_BRIDGE_HTML + CREDIT_WEB_CSS:
+        if exists(rel):
+            files.append(rel)
     bundle = next((b for b in MAIN_BUNDLES if exists(b)), None)
     if bundle is None:
         raise VerifyError('the web client bundle (web/wwwroot/js/main.min.js or main.js) is missing')
     files.append(bundle)
+    files += [
+        f'web/wwwroot/js/{n}'
+        for n in sorted(names['web/wwwroot/js'])
+        if n.endswith('.min.js') or (n.startswith('chunk-') and n.endswith('.js'))
+    ]
     if not exists('version.json'):
         raise VerifyError('version.json is missing')
     files.append('version.json')
@@ -207,7 +306,8 @@ def integrity_bytes(folder: str, files: list[str], project_id: str, stamp: str, 
              f'  "created": {json.dumps(created)},', '  "algorithm": "SHA-256",', '  "files": [']
     for i, rel in enumerate(files):
         sep = ',' if i < len(files) - 1 else ''
-        lines.append(f'    {{ "path": {json.dumps(rel)}, "sha256": "{sha256_file(os.path.join(folder, rel))}" }}{sep}')
+        role_part = ', "role": "credit"' if is_credit_file(rel) else ''
+        lines.append(f'    {{ "path": {json.dumps(rel)}, "sha256": "{sha256_file(os.path.join(folder, rel))}"{role_part} }}{sep}')
     lines += ['  ]', '}']
     return ('\n'.join(lines) + '\n').encode('utf-8')
 

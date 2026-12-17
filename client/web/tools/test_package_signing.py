@@ -616,5 +616,203 @@ class NativeLibraryManifestTests(unittest.TestCase):
                     self.assertIn(rel, files, f'{target} integrity manifest must include {rel}')
 
 
+@unittest.skipUnless(HAS_OPENSSL, 'openssl is needed')
+class CreditAllowlistTests(unittest.TestCase):
+    PUBLIC_CREDIT_HTML = (
+        'home.html', 'index.html', 'account.html', 'topup.html', 'information.html',
+        'guide.html', 'calculator.html', 'tracker.html', 'jewel-history.html', 'pvp-history.html',
+    )
+    BRIDGE_CREDIT_HTML = ('starting.html', 'control.html', 'control-recovery.html')
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.key, self.pub = make_key(self.root, 'credit')
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _build_full_package(self, target: str) -> Path:
+        folder = make_package(self.root / f'pkg_{target}', target)
+        extra_files = [
+            'server/HNMO.Web.AdminPanel.dll',
+            'server/HNMO.Network.dll',
+            'server/HNMO.Startup.runtimeconfig.json',
+            'server/vi/HNMO.Web.AdminPanel.resources.dll',
+            'server/de/HNMO.Startup.resources.dll',
+            'server/zh-CN/HNMO.GameLogic.resources.dll',
+            'server/wwwroot/_content/HNMO.Web.AdminPanel/HNMO.Web.AdminPanel.styles.css',
+            'server/wwwroot/HNMO.Startup.styles.css',
+            'server/wwwroot/_content/HNMO.Web.ItemEditor/img/items.zip',
+            'launcher/Start HNMO.exe',
+            'launcher/Start HNMO.dll',
+            'launcher/vi/Start HNMO.resources.dll',
+            'launcher/pt-BR/Start HNMO.resources.dll',
+            'web/wwwroot/website-shell.css',
+            'web/wwwroot/website-themes.css',
+            'web/wwwroot/home.css',
+            'web/wwwroot/account-profile-preview.html',
+            'web/wwwroot/images/custom-banner.png',
+            'web/wwwroot/js/websiteThemeEntry.min.js',
+            'web/wwwroot/js/calculator.min.js',
+            'web/wwwroot/js/chunk-ABCD1234.js',
+            'web/appsettings.json',
+            'server/ConnectionSettings.xml',
+            'logs/server.log',
+            'save/custom-theme.css',
+            'save/brand.json',
+            'save/custom-page.html',
+        ]
+        for html in self.PUBLIC_CREDIT_HTML + self.BRIDGE_CREDIT_HTML:
+            extra_files.append(f'web/wwwroot/{html}')
+        for rel in extra_files:
+            path = folder / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(f'content:{rel}'.encode('utf-8'))
+        meta = json.loads((folder / 'version.json').read_text(encoding='utf-8'))['buildMetadata']
+        writer.write_outputs(str(folder), '1.0.8', STAMP, meta)
+        return folder
+
+    def test_exact_credit_allowlist_tags_credit_and_excludes_host_content(self):
+        for target, web_bin, non_credit_extra in (
+            ('portable', 'web/HNMO.dll', ()),
+            ('win-x64', 'web/HNMO.exe', ('server/HNMO.Startup.exe',)),
+        ):
+            with self.subTest(target=target):
+                folder = self._build_full_package(target)
+                quiet(ps.sign_folder, str(folder), target,
+                      {'HNMO_SIGNING_KEY_FILE': str(self.key)},
+                      official=False, trusted=str(self.pub))
+                doc = json.loads((folder / 'server/HNMO.integrity.json').read_text(encoding='utf-8'))
+                by_path = {entry['path']: entry for entry in doc['files']}
+
+                expected_credit = {
+                    'server/HNMO.Web.AdminPanel.dll',
+                    'server/vi/HNMO.Web.AdminPanel.resources.dll',
+                    'server/de/HNMO.Startup.resources.dll',
+                    'server/zh-CN/HNMO.GameLogic.resources.dll',
+                    'server/wwwroot/_content/HNMO.Web.AdminPanel/HNMO.Web.AdminPanel.styles.css',
+                    'server/wwwroot/HNMO.Startup.styles.css',
+                    web_bin,
+                    'launcher/Start HNMO.exe',
+                    'launcher/Start HNMO.dll',
+                    'launcher/vi/Start HNMO.resources.dll',
+                    'launcher/pt-BR/Start HNMO.resources.dll',
+                    'launcher/hnmo-tray.ps1',
+                    'launcher/start-hidden.vbs',
+                    'web/wwwroot/website-shell.css',
+                    'web/wwwroot/website-themes.css',
+                    'web/wwwroot/js/main.min.js',
+                    'web/wwwroot/js/websiteThemeEntry.min.js',
+                    'web/wwwroot/js/calculator.min.js',
+                    'web/wwwroot/js/chunk-ABCD1234.js',
+                    *(f'web/wwwroot/{h}' for h in self.PUBLIC_CREDIT_HTML + self.BRIDGE_CREDIT_HTML),
+                }
+                for rel in sorted(expected_credit):
+                    self.assertIn(rel, by_path, f'missing credit entry {rel}')
+                    self.assertEqual(by_path[rel].get('role'), 'credit', f'expected role=credit for {rel}')
+
+                expected_non_credit = {
+                    'server/HNMO.Startup.dll',
+                    'server/HNMO.GameLogic.dll',
+                    'server/HNMO.Network.dll',
+                    'server/HNMO.Startup.runtimeconfig.json',
+                    'start-hnmo.sh',
+                    'Start HNMO.bat',
+                    'version.json',
+                    *non_credit_extra,
+                }
+                for rel in sorted(expected_non_credit):
+                    self.assertIn(rel, by_path, f'missing security entry {rel}')
+                    self.assertNotIn('role', by_path[rel], f'non-credit file {rel} must not have credit role')
+
+                excluded = (
+                    'save/hnmo-settings.json',
+                    'save/custom-theme.css',
+                    'save/brand.json',
+                    'save/custom-page.html',
+                    'logs/server.log',
+                    'server/appsettings.json',
+                    'web/appsettings.json',
+                    'server/ConnectionSettings.xml',
+                    'web/wwwroot/account-profile-preview.html',
+                    'web/wwwroot/images/custom-banner.png',
+                    'web/wwwroot/home.css',
+                    'server/wwwroot/_content/HNMO.Web.ItemEditor/img/items.zip',
+                    'server/Microsoft.Extensions.Logging.dll',
+                )
+                for rel in excluded:
+                    self.assertNotIn(rel, by_path, f'excluded path {rel} must not be in HNMO.integrity.json')
+
+    def test_save_host_theme_edits_pass_while_website_themes_css_or_chunks_fail(self):
+        folder = self._build_full_package('portable')
+        quiet(ps.sign_folder, str(folder), 'portable',
+              {'HNMO_SIGNING_KEY_FILE': str(self.key)},
+              official=False, trusted=str(self.pub))
+
+        # Host custom theme/colors/news/custom CSS in save/ stay unsigned and verify cleanly.
+        (folder / 'save/hnmo-settings.json').write_text('{"WebsiteTheme":"obsidian","Brand":"#123456"}', encoding='utf-8')
+        (folder / 'save/custom-theme.css').write_text(':root { --host-accent: gold; }', encoding='utf-8')
+        (folder / 'save/host-news.json').write_text('{"items":["Event"]}', encoding='utf-8')
+        res = ps.verify_folder(str(folder), 'portable', [self.pub.read_bytes()])
+        self.assertEqual(res['version'], '1.0.8')
+
+        for tampered in (
+            'web/wwwroot/website-themes.css',
+            'web/wwwroot/js/chunk-ABCD1234.js',
+            'server/vi/HNMO.Web.AdminPanel.resources.dll',
+            'server/wwwroot/_content/HNMO.Web.AdminPanel/HNMO.Web.AdminPanel.styles.css',
+        ):
+            target_file = folder / tampered
+            original = target_file.read_bytes()
+            target_file.write_bytes(original + b'\n/* tampered */')
+            try:
+                with self.assertRaises(ps.VerifyError) as ctx:
+                    ps.verify_folder(str(folder), 'portable', [self.pub.read_bytes()])
+                self.assertIn(tampered, str(ctx.exception))
+                self.assertIn('does not match HNMO.integrity.json', str(ctx.exception))
+            finally:
+                target_file.write_bytes(original)
+
+    def test_stamped_index_html_and_split_chunks_are_signed_together(self):
+        folder = self._build_full_package('portable')
+        index = folder / 'web/wwwroot/index.html'
+        index.write_bytes(index.read_bytes() + b'\n<!-- HNMO-STAMP -->\n')
+        quiet(ps.sign_folder, str(folder), 'portable',
+              {'HNMO_SIGNING_KEY_FILE': str(self.key)},
+              official=False, trusted=str(self.pub))
+        res = ps.verify_folder(str(folder), 'portable', [self.pub.read_bytes()])
+        self.assertEqual(res['version'], '1.0.8')
+        index.write_bytes(index.read_bytes() + b'<!-- post-sign tamper -->')
+        with self.assertRaises(ps.VerifyError) as ctx:
+            ps.verify_folder(str(folder), 'portable', [self.pub.read_bytes()])
+        self.assertIn('web/wwwroot/index.html', str(ctx.exception))
+        self.assertIn('does not match HNMO.integrity.json', str(ctx.exception))
+
+    def test_legacy_integrity_manifest_without_role_still_verifies(self):
+        folder = make_package(self.root / 'legacy_roleless', 'portable')
+        files = ['server/HNMO.Startup.dll', 'web/HNMO.dll', 'web/wwwroot/js/main.min.js', 'version.json']
+        entries = [{'path': rel, 'sha256': ps.sha256_file(str(folder / rel))} for rel in sorted(files)]
+        payload = json.dumps({
+            'projectId': 'test',
+            'buildStamp': STAMP,
+            'created': '2026-12-17T00:00:00Z',
+            'algorithm': 'SHA-256',
+            'files': entries,
+        }, indent=2).encode('utf-8')
+        (folder / ps.INTEGRITY_JSON).write_bytes(payload)
+        sig = ps.SigningKey({'HNMO_SIGNING_KEY_FILE': str(self.key)}).__enter__().sign(payload)
+        (folder / ps.INTEGRITY_SIG).write_bytes(base64.b64encode(sig))
+        meta = json.loads((folder / 'version.json').read_text(encoding='utf-8'))['buildMetadata']
+        writer.write_outputs(str(folder), '1.0.3', STAMP, meta, channel='development')
+        manifest_sig = ps.signature_file_bytes(
+            ps.SigningKey({'HNMO_SIGNING_KEY_FILE': str(self.key)}).__enter__().sign((folder / ps.MANIFEST).read_bytes()),
+            self.pub.read_bytes(),
+        )
+        (folder / ps.MANIFEST_SIG).write_bytes(manifest_sig)
+        res = ps.verify_folder(str(folder), 'portable', [self.pub.read_bytes()])
+        self.assertEqual(res['version'], '1.0.3')
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=1)
