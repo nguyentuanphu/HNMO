@@ -122,6 +122,7 @@ internal sealed class HnmoUpdater
     private readonly object _gate = new();
     private readonly Func<string>? _machineIdProvider;
     private readonly Func<string>? _legacyMachineIdProvider;
+    private readonly Func<bool>? _isRestoreBlocked;
     private string? _latest;
     private string? _notes;
     private string? _filesUrl;
@@ -148,6 +149,7 @@ internal sealed class HnmoUpdater
     /// <param name="machineIdProvider">Optional override for tests.</param>
     /// <param name="legacyMachineIdProvider">Optional override for tests.</param>
     /// <param name="trust">The signing keys (tests); the ones built into this program by default.</param>
+    /// <param name="isRestoreBlocked">Optional callback checking whether a backup restore is active.</param>
     public HnmoUpdater(
         string root,
         string saveDir,
@@ -157,7 +159,8 @@ internal sealed class HnmoUpdater
         ILogger logger,
         Func<string>? machineIdProvider = null,
         Func<string>? legacyMachineIdProvider = null,
-        UpdateTrust? trust = null)
+        UpdateTrust? trust = null,
+        Func<bool>? isRestoreBlocked = null)
     {
         this._root = root;
         this._trust = trust ?? UpdateTrust.Embedded;
@@ -168,6 +171,7 @@ internal sealed class HnmoUpdater
         this._logger = logger;
         this._machineIdProvider = machineIdProvider;
         this._legacyMachineIdProvider = legacyMachineIdProvider;
+        this._isRestoreBlocked = isRestoreBlocked;
         this.ReadLastResult();
     }
 
@@ -340,6 +344,11 @@ internal sealed class HnmoUpdater
             if (this._state is "downloading" or "installing")
             {
                 return (false, "An update is already running.");
+            }
+
+            if (this.IsBackupRestoreActive())
+            {
+                return (false, "Cannot start an update while a backup restore is in progress. Try again once the restore completes. / Không thể cập nhật trong khi đang khôi phục bản sao lưu.");
             }
 
             if (!IsNewer(this._latest, this.CurrentVersion)
@@ -1173,6 +1182,11 @@ internal sealed class HnmoUpdater
                 Directory.Delete(runner, true);
             }
 
+            if (this.IsBackupRestoreActive())
+            {
+                throw new InvalidOperationException("Cannot install an update while a backup restore is in progress. Nothing was changed. / Không thể cài đặt bản cập nhật khi đang khôi phục bản sao lưu.");
+            }
+
             CopyFolder(AppContext.BaseDirectory, runner);
             lock (this._gate)
             {
@@ -1231,6 +1245,9 @@ internal sealed class HnmoUpdater
             throw new InvalidOperationException($"The save game couldn't be backed up: {ex.Message}", ex);
         }
     }
+
+    private bool IsBackupRestoreActive() =>
+        GameLauncher.IsAnyRestoreInProgress || (this._isRestoreBlocked?.Invoke() ?? false);
 
     /// <summary>Whether a file exists with the size (when known) and SHA-256 of a manifest entry.</summary>
     /// <param name="path">The file.</param>

@@ -1,5 +1,6 @@
 ﻿# Runs HNMO without a console window and keeps its icon next to the clock.
 # Double-click: open the game. Right-click: Open the game / Open the admin panel / Show the log / Stop HNMO.
+param([switch]$SkipUiLoop)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
@@ -8,8 +9,20 @@ Add-Type -AssemblyName System.Drawing
 $root = Split-Path -Parent $PSScriptRoot
 $vi = (Get-Culture).TwoLetterISOLanguageName -eq 'vi'
 function T([string]$en, [string]$viText) { if ($vi) { $viText } else { $en } }
+function Show-TrayWarning([string]$en, [string]$viText) {
+  $msg = T $en $viText
+  if ($env:HNMO_TRAY_HEADLESS -eq '1') {
+    [Console]::Error.WriteLine($msg)
+    return
+  }
+  [void][System.Windows.Forms.MessageBox]::Show($msg, 'HNMO', 'OK', 'Warning')
+}
 function Fail([string]$en, [string]$viText) {
-  [void][System.Windows.Forms.MessageBox]::Show((T $en $viText), 'HNMO', 'OK', 'Error')
+  $msg = T $en $viText
+  if ($env:HNMO_TRAY_HEADLESS -eq '1') {
+    throw $msg
+  }
+  [void][System.Windows.Forms.MessageBox]::Show($msg, 'HNMO', 'OK', 'Error')
   exit 1
 }
 
@@ -32,29 +45,123 @@ function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp) {
   $headers = @{}
   $tokenFile = Join-Path $root 'save\host-setup.token'
   if (Test-Path $tokenFile) { try { $headers['X-HNMO-Host-Token'] = (Get-Content $tokenFile -Raw).Trim() } catch { } }
+
+  $statusCode = 0
+  $body = ''
+  $timedOut = $false
   try {
-    Invoke-RestMethod -Method Post -Uri $uri -Headers $headers -TimeoutSec 6 | Out-Null
-    $null = $proc.WaitForExit(8000)
+    $req = [System.Net.HttpWebRequest]::Create($uri)
+    $req.Method = 'POST'
+    $req.Timeout = 30000
+    $req.ReadWriteTimeout = 30000
+    $req.Proxy = $null
+    $req.ContentLength = 0
+    foreach ($k in $headers.Keys) {
+      $req.Headers[$k] = $headers[$k]
+    }
+    $resp = $req.GetResponse()
+    try {
+      $statusCode = [int]$resp.StatusCode
+      $sr = New-Object System.IO.StreamReader($resp.GetResponseStream(), [System.Text.Encoding]::UTF8)
+      $body = $sr.ReadToEnd()
+      $sr.Dispose()
+    } finally {
+      $resp.Dispose()
+    }
+  } catch [System.Net.WebException] {
+    $we = $_.Exception
+    if ($we.Status -eq [System.Net.WebExceptionStatus]::Timeout) {
+      $timedOut = $true
+    }
+    if ($null -ne $we.Response -and $we.Response -is [System.Net.HttpWebResponse]) {
+      $errResp = $we.Response
+      try {
+        $statusCode = [int]$errResp.StatusCode
+        $sr = New-Object System.IO.StreamReader($errResp.GetResponseStream(), [System.Text.Encoding]::UTF8)
+        $body = $sr.ReadToEnd()
+        $sr.Dispose()
+      } finally {
+        $errResp.Dispose()
+      }
+    }
   } catch { }
 
-  if (-not $proc.HasExited) {
+  $parsed = $null
+  if (-not [string]::IsNullOrWhiteSpace($body)) {
+    try { $parsed = $body | ConvertFrom-Json } catch { }
+  }
+  $detail = $null
+  if ($null -ne $parsed) {
+    if ($vi -and $parsed.summaryVi) { $detail = [string]$parsed.summaryVi }
+    elseif ($parsed.summaryEn) { $detail = [string]$parsed.summaryEn }
+    elseif ($parsed.error) { $detail = [string]$parsed.error }
+    elseif ($parsed.message) { $detail = [string]$parsed.message }
+  } elseif (-not [string]::IsNullOrWhiteSpace($body)) {
+    $detail = $body.Trim()
+  }
+
+  # Honor HTTP 409 (or explicit ok=false shutdown error): do NOT taskkill realms mid-save.
+  if ($statusCode -eq 409 -or ($statusCode -ge 200 -and $statusCode -lt 300 -and $null -ne $parsed -and $parsed.ok -eq $false)) {
+    $enMsg = if ($detail) { "HNMO could not stop safely (HTTP $statusCode): $detail" } else { "HNMO could not stop safely (HTTP $statusCode)." }
+    $viMsg = if ($detail) { "HNMO không thể tắt an toàn (HTTP $statusCode): $detail" } else { "HNMO không thể tắt an toàn (HTTP $statusCode)." }
+    Show-TrayWarning $enMsg $viMsg
+    return [pscustomobject]@{ Ok = $false; HttpStatus = $statusCode; Aborted = $true; Message = $(if ($detail) { $detail } else { $enMsg }) }
+  }
+
+  if ($statusCode -eq 200 -or $timedOut) {
+    if ($null -ne $proc) { $null = $proc.WaitForExit(8000) }
+  }
+
+  if ($null -ne $proc -and -not $proc.HasExited) {
     try { & taskkill.exe /F /T /PID $proc.Id 2>$null | Out-Null } catch { }
     try { if (-not $proc.HasExited) { $proc.Kill() } } catch { }
   }
 
-  # Clean up any child game server or PostgreSQL instance left behind if killed mid-startup.
-  foreach ($pidRel in @('save\server.pid', 'save\server-s9.pid', 'save\server-arena.pid')) {
-    $serverPidFile = Join-Path $root $pidRel
+  $errors = New-Object System.Collections.Generic.List[string]
+  if ($timedOut) {
+    $errors.Add('Shutdown request timed out after 30s; fallback cleanup ran.')
+  }
+
+  # Clean up any child game server (Season 6.3, Season 9, Arena, Classic) or PostgreSQL instance left behind if killed mid-startup.
+  $pidFiles = New-Object System.Collections.Generic.List[string]
+  foreach ($pidRel in @('save\server.pid', 'save\server-s6.pid', 'save\server-s9.pid', 'save\server-arena.pid', 'save\server-classic.pid')) {
+    $candidate = Join-Path $root $pidRel
+    if ((Test-Path $candidate) -and -not $pidFiles.Contains($candidate)) {
+      $pidFiles.Add($candidate)
+    }
+  }
+  $saveRoot = Join-Path $root 'save'
+  if (Test-Path $saveRoot) {
+    foreach ($f in (Get-ChildItem -LiteralPath $saveRoot -Filter 'server-*.pid' -File -ErrorAction SilentlyContinue)) {
+      if (-not $pidFiles.Contains($f.FullName)) {
+        $pidFiles.Add($f.FullName)
+      }
+    }
+  }
+
+  foreach ($serverPidFile in $pidFiles) {
     if (Test-Path $serverPidFile) {
       try {
         $parts = (Get-Content $serverPidFile -Raw).Trim() -split '\s+'
+        $stillAlive = $false
         if ($parts.Length -ge 1 -and ($parts[0] -as [int])) {
-          Stop-Process -Id ([int]$parts[0]) -Force -ErrorAction SilentlyContinue
+          $targetPid = [int]$parts[0]
+          Stop-Process -Id $targetPid -Force -ErrorAction SilentlyContinue
+          $aliveProc = Get-Process -Id $targetPid -ErrorAction SilentlyContinue
+          if ($null -ne $aliveProc) {
+            $stillAlive = $true
+            $errors.Add("Process $targetPid ($serverPidFile) stayed running.")
+          }
         }
-        Remove-Item $serverPidFile -Force -ErrorAction SilentlyContinue
-      } catch { }
+        if (-not $stillAlive) {
+          Remove-Item $serverPidFile -Force -ErrorAction SilentlyContinue
+        }
+      } catch {
+        $errors.Add("Failed reading $serverPidFile`: $($_.Exception.Message)")
+      }
     }
   }
+
   $pgCtl = @('postgres\win-x64\bin\pg_ctl.exe', 'postgres\bin\pg_ctl.exe') |
     ForEach-Object { Join-Path $root $_ } |
     Where-Object { Test-Path $_ } |
@@ -63,10 +170,30 @@ function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp) {
     foreach ($dbRel in @('save\database', 'save\db')) {
       $dbDir = Join-Path $root $dbRel
       if (Test-Path (Join-Path $dbDir 'postmaster.pid')) {
-        try { & $pgCtl stop -D $dbDir -m fast -w -t 8 2>$null | Out-Null } catch { }
+        try {
+          $pgOut = (& $pgCtl stop -D $dbDir -m fast -w -t 8 2>&1) -join "`n"
+          $pgRc = $LASTEXITCODE
+          if ($pgRc -ne 0 -or (Test-Path (Join-Path $dbDir 'postmaster.pid'))) {
+            $errors.Add("pg_ctl stop failed (exit $pgRc) for $dbRel`: $pgOut")
+          }
+        } catch {
+          $errors.Add("pg_ctl stop failed for $dbRel`: $($_.Exception.Message)")
+        }
       }
     }
   }
+
+  if ($errors.Count -gt 0) {
+    $combined = $errors -join ' '
+    Show-TrayWarning "HNMO did not stop cleanly: $combined" "HNMO tắt chưa hoàn tất: $combined"
+    return [pscustomobject]@{ Ok = $false; HttpStatus = $statusCode; Aborted = $false; Message = $combined }
+  }
+
+  return [pscustomobject]@{ Ok = $true; HttpStatus = $statusCode; Aborted = $false; Message = $null }
+}
+
+if ($SkipUiLoop) {
+  return
 }
 
 $ports = Get-Ports
@@ -112,7 +239,11 @@ function Open-Url([string]$url) { Start-Process $url }
   $script:stopping = $true
   $icon.Text = (T 'HNMO is stopping...' 'HNMO đang tắt...')
   $p = (Get-Ports).Web
-  Stop-HnmoTree $process $p
+  $stopOutcome = Stop-HnmoTree $process $p
+  if ($stopOutcome -and $stopOutcome.Aborted) {
+    $script:stopping = $false
+    $icon.Text = 'HNMO'
+  }
 })
 $icon.ContextMenuStrip = $menu
 $icon.add_DoubleClick({ $p = (Get-Ports).Web; Open-Url "http://localhost:$p/" })

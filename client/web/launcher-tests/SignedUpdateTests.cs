@@ -2076,6 +2076,144 @@ public class SignedUpdateTests
         Assert.That(updater.LastCheck.Kind, Is.EqualTo("offered"));
     }
 
+    [Test]
+    public async Task UpdaterStart_RefusedWhileBackupRestoreIsActive_Async()
+    {
+        var key = TestKey.Create();
+        var baseFiles = BaseFiles();
+        this.Install("1.0.2", baseFiles, key);
+        var release = Release.Make("1.0.3", Changed(baseFiles, "server/app.dll", "dll v2"), key);
+        var hub = new Hub(release)
+        {
+            Control = path => path == "/api/control/backup"
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"backup":{"fileName":"before-update.zip"},"databaseDump":true}""") }
+                : null,
+        };
+        var updater = this.Updater(hub, key);
+        Assert.That((await updater.StatusAsync(true, CancellationToken.None)).Available, Is.True);
+
+        // Compile a tiny pg_ctl/psql/pg_dump stub so GameLauncher.ExecuteBackupRestoreAsync deterministically pauses inside DatabaseRestoreLock + _restoreInProgressCount.
+        var pgBin = Path.Combine(this._root, "postgres", "bin");
+        var dbDir = Path.Combine(this._save, "database");
+        var serverDir = Path.Combine(this._root, "server");
+        Directory.CreateDirectory(pgBin);
+        Directory.CreateDirectory(dbDir);
+        Directory.CreateDirectory(serverDir);
+        File.WriteAllText(Path.Combine(dbDir, "PG_VERSION"), "16\n");
+        var insideRestoreFlag = Path.Combine(this._root, "inside-restore.flag");
+        var releaseRestoreFlag = Path.Combine(this._root, "release-restore.flag");
+
+        var csc = @"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe";
+        void Compile(string exe, string src)
+        {
+            var srcFile = Path.Combine(pgBin, exe + ".cs");
+            File.WriteAllText(srcFile, src);
+            var psi = new ProcessStartInfo(csc) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+            psi.ArgumentList.Add("/nologo");
+            psi.ArgumentList.Add($"/out:{Path.Combine(pgBin, exe)}");
+            psi.ArgumentList.Add(srcFile);
+            using var p = Process.Start(psi)!;
+            var so = p.StandardOutput.ReadToEnd();
+            var se = p.StandardError.ReadToEnd();
+            p.WaitForExit(30_000);
+            Assert.That(p.ExitCode, Is.Zero, $"csc failed: {so}\n{se}");
+        }
+
+        Compile("pg_ctl.exe", "class P { static int Main(string[] a) { return 0; } }");
+        Compile("pg_dump.exe", "using System; class P { static int Main(string[] a) { Console.WriteLine(\"-- snap\"); return 0; } }");
+        Compile(
+            "psql.exe",
+            $$"""
+            using System;
+            using System.IO;
+            using System.Threading;
+            class P {
+                static int Main(string[] args) {
+                    if (!Array.Exists(args, a => a == "-c") && Array.Exists(args, a => a == "ON_ERROR_STOP=1")) {
+                        File.WriteAllText(@"{{insideRestoreFlag}}", "HOLDING");
+                        var deadline = DateTime.UtcNow.AddSeconds(15);
+                        while (!File.Exists(@"{{releaseRestoreFlag}}") && DateTime.UtcNow < deadline) {
+                            Thread.Sleep(25);
+                        }
+                        Console.In.ReadToEnd();
+                        return 0;
+                    }
+                    string cmd = "";
+                    for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-c") cmd = args[i + 1];
+                    if (cmd.IndexOf("datname", StringComparison.OrdinalIgnoreCase) >= 0) Console.WriteLine("hnmo");
+                    else if (cmd.IndexOf("SELECT 1 FROM pg_database", StringComparison.OrdinalIgnoreCase) >= 0) Console.WriteLine("1");
+                    return 0;
+                }
+            }
+            """);
+
+        var sqlPath = Path.Combine(this._save, "restore.sql");
+        File.WriteAllText(sqlPath, "-- HNMO_DB_BEGIN hnmo\nSELECT 1;\n-- HNMO_DB_END hnmo\n");
+        var backup = ControlOperations.CreateBackupZip(this._save, sqlPath);
+        File.Delete(sqlPath);
+
+        var dbPort = FreePort();
+        using var pgListener = new TcpListener(IPAddress.Loopback, dbPort);
+        pgListener.Start();
+        var options = new LauncherOptions
+        {
+            Enabled = true,
+            PostgresPath = pgBin,
+            ServerPath = serverDir,
+            SavePath = this._save,
+            DatabasePort = dbPort,
+            DatabasePassword = "test",
+        };
+        var launcher = new GameLauncher(options, Path.Combine(this._root, "web"), new NoopLifetime(), NullLogger<GameLauncher>.Instance);
+        Directory.CreateDirectory(Path.Combine(this._root, "web"));
+
+        var restoreTask = launcher.ExecuteBackupRestoreAsync(this._save, backup.FileName, InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true);
+        var waitStart = DateTime.UtcNow.AddSeconds(10);
+        while (!File.Exists(insideRestoreFlag) && DateTime.UtcNow < waitStart)
+        {
+            await Task.Delay(25);
+        }
+
+        Assert.That(File.Exists(insideRestoreFlag), Is.True, "Restore did not enter paused psql stage in time");
+
+        var stopped = false;
+        try
+        {
+            var (ok, message) = updater.Start(() =>
+            {
+                stopped = true;
+                return Task.CompletedTask;
+            });
+
+            Assert.That(ok, Is.False, $"Updater.Start must be refused while a backup restore is active (message: {message})");
+            Assert.That(message, Does.Contain("restore").IgnoreCase);
+            Assert.That(stopped, Is.False);
+        }
+        finally
+        {
+            File.WriteAllText(releaseRestoreFlag, "GO");
+            await restoreTask;
+        }
+
+        // Once the restore completes and releases the gate, Updater.Start must no longer be refused by the restore gate.
+        using var heldRunner = UpdateApplier.HoldRunnerLock(Path.Combine(this._save, "updates", "runner"));
+        var (afterOk, afterMessage) = updater.Start(() => Task.CompletedTask);
+        Assert.That(afterOk, Is.True, $"Updater.Start should be permitted once restore finishes ({afterMessage})");
+        var waitDone = DateTime.UtcNow.AddSeconds(15);
+        while ((await updater.StatusAsync(false, CancellationToken.None)).State is "downloading" or "installing" && DateTime.UtcNow < waitDone)
+        {
+            await Task.Delay(50);
+        }
+    }
+
+    private sealed class NoopLifetime : Microsoft.Extensions.Hosting.IHostApplicationLifetime
+    {
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+        public CancellationToken ApplicationStopping => CancellationToken.None;
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+        public void StopApplication() { }
+    }
+
     private sealed class CrossOriginStorageFactory(Hub hub, List<HttpRequestMessage> storageRequests, Release release) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(new CrossOriginHandler(hub, storageRequests, release), disposeHandler: true);

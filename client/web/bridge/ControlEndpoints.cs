@@ -984,7 +984,14 @@ internal static class ControlEndpoints
         var adminPort = Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var adminUri) ? adminUri.Port : 8095;
         // The build this launcher runs (version.json when it started), kept apart from what is installed later.
         PackageBuildInfo.CaptureRunning(Path.GetFullPath(Path.Combine(contentRoot, "..")));
-        var updater = new HnmoUpdater(Path.GetFullPath(Path.Combine(contentRoot, "..")), saveDir, options.WebPort, adminPort, app.Services.GetRequiredService<IHttpClientFactory>(), logger);
+        var updater = new HnmoUpdater(
+            Path.GetFullPath(Path.Combine(contentRoot, "..")),
+            saveDir,
+            options.WebPort,
+            adminPort,
+            app.Services.GetRequiredService<IHttpClientFactory>(),
+            logger,
+            isRestoreBlocked: () => (launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress);
 
         // The host update flow (owner, 12 Dec 2026; HostUpdateService.cs): a weekly look at the latest file, the banners and
         // the popup, and the install by itself at the host's quiet time through this updater.
@@ -1022,7 +1029,10 @@ internal static class ControlEndpoints
             if (!ok)
             {
                 logger.LogWarning("Could not start the update: {Reason}", message);
-                return Results.BadRequest(new { message, messageKey = "updateFailed" });
+                var restoreBlocked = (launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress;
+                return restoreBlocked
+                    ? Results.Conflict(new { ok = false, message, messageKey = "restoreInProgress" })
+                    : Results.BadRequest(new { message, messageKey = "updateFailed" });
             }
 
             return Results.Ok(new { ok, message });

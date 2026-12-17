@@ -1062,6 +1062,335 @@ public sealed class RestartRealmAuditTests
         }
     }
 
+    [Test]
+    public async Task NitA_ExecuteBackupRestoreClearsActiveRestoreRunIdOnEarlyValidationFailure_Async()
+    {
+        using var env = CreateStubMultiRealmEnv(s9DataAvailable: true);
+        var launcher = env.CreateLauncher();
+        Directory.CreateDirectory(env.SaveDir);
+
+        // Create a backup archive whose database.sql fails InspectDumpSectionsAsync (unterminated/disallowed section) BEFORE inner try.
+        var badSql = Path.Combine(env.SaveDir, "bad-restore-dump.sql");
+        File.WriteAllText(badSql, "-- HNMO_DB_BEGIN evil_not_allowlisted\nSELECT 1;\n-- HNMO_DB_END evil_not_allowlisted\n");
+        var backup = ControlOperations.CreateBackupZip(env.SaveDir, badSql, utcNow: new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero));
+        File.Delete(badSql);
+
+        var thrown = Assert.ThrowsAsync<InvalidDataException>(() =>
+            launcher.ExecuteBackupRestoreAsync(env.SaveDir, backup.FileName, InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true, CancellationToken.None));
+        Assert.That(thrown, Is.Not.Null);
+        Assert.That(launcher.IsRestoreInProgress, Is.False);
+        Assert.That(launcher.ActiveRestoreRunId, Is.Null, "ActiveRestoreRunId must be cleared in outer finally even on early validation exception");
+    }
+
+    [Test]
+    public async Task NitB_RestartAllRefusedAfterShutdownCompletedInSameEpoch_Async()
+    {
+        using var env = CreateStubMultiRealmEnv(s9DataAvailable: true);
+        var prevWebReady = GameLauncher.WebReadyTimeout;
+        var prevGraceful = GameLauncher.GracefulStopTimeout;
+        GameLauncher.WebReadyTimeout = TimeSpan.FromSeconds(5);
+        GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(3);
+        try
+        {
+            var launcher = env.CreateLauncher(CreateReadiness());
+            await launcher.StartGameAsync(CancellationToken.None);
+            await using var host = await StartControlHostAsync(launcher, env);
+
+            using var shutdownResp = await host.Client.PostAsync("/api/control/shutdown", null);
+            Assert.That((int)shutdownResp.StatusCode, Is.EqualTo(200), await shutdownResp.Content.ReadAsStringAsync());
+
+            await using var postHost = await StartControlHostAsync(launcher, env);
+            using var restartResp = await postHost.Client.PostAsync("/api/control/restart", null);
+            var restartBody = await restartResp.Content.ReadAsStringAsync();
+
+            Assert.That((int)restartResp.StatusCode, Is.EqualTo(409), $"restart-all after shutdown must be refused: {restartBody}");
+            using var doc = JsonDocument.Parse(restartBody);
+            Assert.That(GetBool(doc.RootElement, "ok"), Is.False, restartBody);
+            Assert.That(GetString(doc.RootElement, "state"), Is.EqualTo("failed"), restartBody);
+            Assert.That(GetString(doc.RootElement, "error") ?? string.Empty, Does.Contain("shutdown").IgnoreCase);
+
+            var (directOk, directErr) = await launcher.RestartGameDetailedAsync(CancellationToken.None);
+            Assert.That(directOk, Is.False);
+            Assert.That(directErr, Does.Contain("shutdown").IgnoreCase);
+            Assert.That(File.Exists(env.PgRunningFlagPath), Is.False, "Refused restart-all must keep PostgreSQL stopped");
+            Assert.That(File.Exists(Path.Combine(env.SaveDir, "server.pid")), Is.False);
+        }
+        finally
+        {
+            GameLauncher.WebReadyTimeout = prevWebReady;
+            GameLauncher.GracefulStopTimeout = prevGraceful;
+        }
+    }
+
+    [Test]
+    public async Task NitC_RequestAbortedDecoupled_S9Restart_RestartAll_AndCrashWatchSelfHeal_Async()
+    {
+        // Part 1: /api/control/realms/s9/restart with HTTP client abort mid-restart completes cleanly and preserves S6 PID.
+        using (var s9Env = CreateStubMultiRealmEnv(s9DataAvailable: true))
+        {
+            var prevWebReady = GameLauncher.WebReadyTimeout;
+            var prevGraceful = GameLauncher.GracefulStopTimeout;
+            var prevWaitWindow = GameLauncher.EndpointWaitWindow;
+            GameLauncher.WebReadyTimeout = TimeSpan.FromSeconds(5);
+            GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(3);
+            GameLauncher.EndpointWaitWindow = TimeSpan.FromSeconds(5);
+            try
+            {
+                var launcher = s9Env.CreateLauncher(CreateReadiness());
+                await launcher.StartGameAsync(CancellationToken.None);
+                var s6PidBefore = ReadPid(s9Env.SaveDir, "server.pid");
+                var s9PidBefore = ReadPid(s9Env.SaveDir, "server-s9.pid");
+                var offset = ReadEventsText(s9Env.ServerEventsPath).Length;
+
+                File.WriteAllText(s9Env.BehaviorPath, "s9:shutdown-delay:500\ns9:delay:300");
+                await using var host = await StartControlHostAsync(launcher, s9Env);
+
+                using var cts = new CancellationTokenSource();
+                var postTask = host.Client.PostAsync("/api/control/realms/s9/restart", null, cts.Token);
+                var waitDeadline = DateTime.UtcNow.AddSeconds(5);
+                while (DateTime.UtcNow < waitDeadline)
+                {
+                    var text = ReadEventsText(s9Env.ServerEventsPath);
+                    if (text.Length > offset && text[offset..].Contains("SAVED:s9:", StringComparison.Ordinal))
+                    {
+                        break;
+                    }
+
+                    await Task.Delay(25);
+                }
+
+                cts.Cancel();
+                try { using var _ = await postTask; } catch (OperationCanceledException) { }
+
+                var deadline = DateTime.UtcNow.AddSeconds(10);
+                var s9Restarted = false;
+                while (DateTime.UtcNow < deadline)
+                {
+                    var pidPath = Path.Combine(s9Env.SaveDir, "server-s9.pid");
+                    if (File.Exists(pidPath))
+                    {
+                        var pid = int.Parse(File.ReadAllText(pidPath).Split(' ', StringSplitOptions.RemoveEmptyEntries)[0]);
+                        if (pid != s9PidBefore && await GameLauncher.IsPortOpenAsync(s9Env.S9ConnectPort, CancellationToken.None))
+                        {
+                            s9Restarted = true;
+                            break;
+                        }
+                    }
+
+                    await Task.Delay(50);
+                }
+
+                Assert.That(s9Restarted, Is.True, "S9 restart must finish even when HTTP request aborts mid-restart");
+                Assert.That(ReadPid(s9Env.SaveDir, "server.pid"), Is.EqualTo(s6PidBefore), "S6 PID must remain unchanged");
+                await launcher.StopGameAsync(CancellationToken.None);
+            }
+            finally
+            {
+                GameLauncher.WebReadyTimeout = prevWebReady;
+                GameLauncher.GracefulStopTimeout = prevGraceful;
+                GameLauncher.EndpointWaitWindow = prevWaitWindow;
+            }
+        }
+
+        // Part 2: /api/control/restart (restart-all) with HTTP client abort mid-restart restarts all realms cleanly.
+        using (var allEnv = CreateStubMultiRealmEnv(s9DataAvailable: true))
+        {
+            var prevWebReady = GameLauncher.WebReadyTimeout;
+            var prevGraceful = GameLauncher.GracefulStopTimeout;
+            var prevWaitWindow = GameLauncher.EndpointWaitWindow;
+            GameLauncher.WebReadyTimeout = TimeSpan.FromSeconds(5);
+            GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(3);
+            GameLauncher.EndpointWaitWindow = TimeSpan.FromSeconds(5);
+            try
+            {
+                var launcher = allEnv.CreateLauncher(CreateReadiness());
+                await launcher.StartGameAsync(CancellationToken.None);
+                var s6Before = ReadPid(allEnv.SaveDir, "server.pid");
+                var s9Before = ReadPid(allEnv.SaveDir, "server-s9.pid");
+                var arenaBefore = ReadPid(allEnv.SaveDir, "server-arena.pid");
+                var offset = ReadEventsText(allEnv.ServerEventsPath).Length;
+
+                File.WriteAllText(allEnv.BehaviorPath, "s6:shutdown-delay:500\ns6:delay:250");
+                await using var host = await StartControlHostAsync(launcher, allEnv);
+                using var cts = new CancellationTokenSource();
+                var postTask = host.Client.PostAsync("/api/control/restart", null, cts.Token);
+                var waitDeadline = DateTime.UtcNow.AddSeconds(5);
+                while (DateTime.UtcNow < waitDeadline)
+                {
+                    var text = ReadEventsText(allEnv.ServerEventsPath);
+                    if (text.Length > offset && text[offset..].Contains("SAVED:s6:", StringComparison.Ordinal))
+                    {
+                        break;
+                    }
+
+                    await Task.Delay(25);
+                }
+
+                cts.Cancel();
+                try { using var _ = await postTask; } catch (OperationCanceledException) { }
+
+                var deadline = DateTime.UtcNow.AddSeconds(12);
+                var allRestarted = false;
+                while (DateTime.UtcNow < deadline)
+                {
+                    var s6Path = Path.Combine(allEnv.SaveDir, "server.pid");
+                    var s9Path = Path.Combine(allEnv.SaveDir, "server-s9.pid");
+                    var arenaPath = Path.Combine(allEnv.SaveDir, "server-arena.pid");
+                    if (File.Exists(s6Path) && File.Exists(s9Path) && File.Exists(arenaPath))
+                    {
+                        var s6Now = ReadPid(allEnv.SaveDir, "server.pid");
+                        var s9Now = ReadPid(allEnv.SaveDir, "server-s9.pid");
+                        var arenaNow = ReadPid(allEnv.SaveDir, "server-arena.pid");
+                        if (s6Now != s6Before && s9Now != s9Before && arenaNow != arenaBefore
+                            && await GameLauncher.IsPortOpenAsync(allEnv.ConnectPort, CancellationToken.None)
+                            && await GameLauncher.IsPortOpenAsync(allEnv.S9ConnectPort, CancellationToken.None)
+                            && await GameLauncher.IsPortOpenAsync(allEnv.ArenaConnectPort, CancellationToken.None))
+                        {
+                            allRestarted = true;
+                            break;
+                        }
+                    }
+
+                    await Task.Delay(50);
+                }
+
+                Assert.That(allRestarted, Is.True, "restart-all must complete for S6.3, S9, and Arena despite HTTP client abort mid-restart");
+                await launcher.StopGameAsync(CancellationToken.None);
+            }
+            finally
+            {
+                GameLauncher.WebReadyTimeout = prevWebReady;
+                GameLauncher.GracefulStopTimeout = prevGraceful;
+                GameLauncher.EndpointWaitWindow = prevWaitWindow;
+            }
+        }
+
+        // Part 3: After HTTP-aborted S6.3 restart completes, CrashWatch must still self-heal S6.3 (never left with _primaryIntentionalStop=true).
+        using (var healEnv = CreateStubMultiRealmEnv(s9DataAvailable: true))
+        {
+            MaintenanceSettings.Save(healEnv.SaveDir, new MaintenanceSettings
+            {
+                AutoRestartOnCrash = true,
+                MaxCrashRestartsPerHour = 10,
+                CrashRestartDelaySeconds = 1,
+            });
+            var prevWebReady = GameLauncher.WebReadyTimeout;
+            var prevGraceful = GameLauncher.GracefulStopTimeout;
+            var prevWaitWindow = GameLauncher.EndpointWaitWindow;
+            GameLauncher.WebReadyTimeout = TimeSpan.FromSeconds(5);
+            GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(3);
+            GameLauncher.EndpointWaitWindow = TimeSpan.FromSeconds(5);
+            try
+            {
+                var launcher = healEnv.CreateLauncher(CreateReadiness());
+                await launcher.StartGameAsync(CancellationToken.None);
+                var s6Pid0 = ReadPid(healEnv.SaveDir, "server.pid");
+                var offset = ReadEventsText(healEnv.ServerEventsPath).Length;
+
+                File.WriteAllText(healEnv.BehaviorPath, "s6:shutdown-delay:450\ns6:delay:250");
+                await using var host = await StartControlHostAsync(launcher, healEnv);
+                using var cts = new CancellationTokenSource();
+                var postTask = host.Client.PostAsync("/api/control/realms/s6/restart", null, cts.Token);
+                var waitDeadline = DateTime.UtcNow.AddSeconds(5);
+                while (DateTime.UtcNow < waitDeadline)
+                {
+                    var text = ReadEventsText(healEnv.ServerEventsPath);
+                    if (text.Length > offset && text[offset..].Contains("SAVED:s6:", StringComparison.Ordinal))
+                    {
+                        break;
+                    }
+
+                    await Task.Delay(25);
+                }
+
+                cts.Cancel();
+                try { using var _ = await postTask; } catch (OperationCanceledException) { }
+
+                var restartedPid = s6Pid0;
+                var restartDeadline = DateTime.UtcNow.AddSeconds(15);
+                while (DateTime.UtcNow < restartDeadline)
+                {
+                    var pidPath = Path.Combine(healEnv.SaveDir, "server.pid");
+                    var recent = launcher.RecentOperations();
+                    var opDone = recent.Any(o => o.Action == "restart" && o.Season == "s6" && o.State == "done");
+                    if (opDone && File.Exists(pidPath))
+                    {
+                        var candidate = int.Parse(File.ReadAllText(pidPath).Split(' ', StringSplitOptions.RemoveEmptyEntries)[0]);
+                        if (candidate != s6Pid0 && await GameLauncher.IsPortOpenAsync(healEnv.ConnectPort, CancellationToken.None))
+                        {
+                            restartedPid = candidate;
+                            break;
+                        }
+                    }
+
+                    await Task.Delay(50);
+                }
+
+                Assert.That(restartedPid, Is.Not.EqualTo(s6Pid0));
+                File.WriteAllText(healEnv.BehaviorPath, string.Empty);
+
+                // Kill the newly restarted S6.3 process: CrashWatch must self-heal it to a fresh PID!
+                using (var proc = Process.GetProcessById(restartedPid))
+                {
+                    proc.Kill(entireProcessTree: true);
+                    proc.WaitForExit(3000);
+                }
+
+                var healedPid = restartedPid;
+                var healDeadline = DateTime.UtcNow.AddSeconds(25);
+                while (DateTime.UtcNow < healDeadline)
+                {
+                    var pidPath = Path.Combine(healEnv.SaveDir, "server.pid");
+                    if (File.Exists(pidPath))
+                    {
+                        var candidate = int.Parse(File.ReadAllText(pidPath).Split(' ', StringSplitOptions.RemoveEmptyEntries)[0]);
+                        if (candidate != restartedPid && await GameLauncher.IsPortOpenAsync(healEnv.ConnectPort, CancellationToken.None))
+                        {
+                            healedPid = candidate;
+                            break;
+                        }
+                    }
+
+                    await Task.Delay(100);
+                }
+
+                Assert.That(healedPid, Is.Not.EqualTo(restartedPid), "CrashWatch must self-heal S6.3 after HTTP-aborted restart");
+                Assert.That(await GameLauncher.IsPortOpenAsync(healEnv.ConnectPort, CancellationToken.None), Is.True);
+                await launcher.StopGameAsync(CancellationToken.None);
+            }
+            finally
+            {
+                GameLauncher.WebReadyTimeout = prevWebReady;
+                GameLauncher.GracefulStopTimeout = prevGraceful;
+                GameLauncher.EndpointWaitWindow = prevWaitWindow;
+            }
+        }
+    }
+
+    private static string ReadEventsText(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return string.Empty;
+        }
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var sr = new StreamReader(fs, Encoding.UTF8);
+                return sr.ReadToEnd();
+            }
+            catch (IOException) when (attempt < 4)
+            {
+                Thread.Sleep(15);
+            }
+        }
+
+        return string.Empty;
+    }
+
     private static bool ProcessHasExited(int pid)
     {
         try
