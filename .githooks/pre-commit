@@ -1,0 +1,343 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+run_check() {
+  if ! command -v node >/dev/null 2>&1; then
+    echo "pre-commit hygiene check requires Node.js on PATH" >&2
+    return 1
+  fi
+
+  node -e '
+const { execFileSync } = require("node:child_process");
+const path = require("node:path");
+
+const BANNED_SEQ = ["i", "g", "c"].join("");
+const HANDLE_NAME = ["nguyen", "tuanphu"].join("");
+const WORKSPACE_WORD = ["Work", "Space"].join("");
+const QA_I135 = ["qa-", "i135"].join("");
+const QA_I129 = ["qa-", "i129"].join("");
+const DEMO_WT = ["HNMO-", "c508"].join("");
+const WIN_WT = ["HNMO-", "win"].join("");
+const DESKTOP_WT = ["HNMO-", "desktop"].join("");
+
+const BANNED_RE = new RegExp(BANNED_SEQ, "i");
+const IDENT_TOKEN_RE = /[A-Za-z0-9_]+/g;
+const WIN_DRIVE_RE = /(?<![\p{L}\p{N}_:\\.%])[A-Za-z]:(?:\\\\|\\|\/)/gu;
+const MSYS_DRIVE_RE = new RegExp(`/(?:c|d)/(?:Users|${WORKSPACE_WORD}|MuOnline|hnmo)/`, "gi");
+const UNIX_HOME_RE = /\/(?:Users|home)\/[A-Za-z0-9._-]+/g;
+const WORKSPACE_RE = new RegExp(
+  `\\b(?:${WORKSPACE_WORD}|${QA_I135}|${QA_I129}|${DEMO_WT}|${WIN_WT}(?!-(?:x64|arm64))|${DESKTOP_WT})\\b`,
+  "g"
+);
+const AT_HANDLE_RE = new RegExp(`@${HANDLE_NAME}\\b`, "gi");
+const BARE_HANDLE_RE = new RegExp(`\\b${HANDLE_NAME}\\b`, "gi");
+const GITHUB_URL_RE = /https?:\/\/(?:[\w.-]+\.)?github\.(?:com|io|usercontent\.com)\/[^\s)>\]"'\'']+/gi;
+
+const BINARY_EXTS = new Set([
+  ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".bmp", ".tga",
+  ".ozj", ".ozt", ".ozb", ".ozg", ".ozd", ".bmd", ".map", ".att",
+  ".obj", ".mp3", ".wav", ".ogg", ".opus", ".otf", ".ttf", ".swf",
+  ".psd", ".lib", ".dll", ".exe", ".pdb", ".pak", ".hpk", ".zip",
+  ".tar", ".gz", ".pdf", ".woff2", ".ktx2", ".csr", ".tsbuildinfo",
+  ".wasm", ".node", ".so", ".dylib", ".a", ".o", ".class", ".jar",
+  ".dex", ".apk", ".aab"
+]);
+
+const ALLOWED_VENDOR_PATHS = new Set([
+  ["client/src/source/Data/GameConfig/GameConfi", "gConstants.h"].join("")
+]);
+
+const OPAQUE_ALLOWLIST = [
+  {
+    relPath: "client/web/public/vendor/three/examples/jsm/libs/zstddec.module.js",
+    substring: "let A,I,B;const g={env:{emscripten_notify_memory_growth:"
+  },
+  { relPath: "server/docs-website/package-lock.json", substring: "\"sha512-" },
+  {
+    relPath: "server/tests/HNMO.Network.Tests/PipelinedEncryptorTests.cs",
+    substring: ["RJuJQkMca16v5yM3nL5kXDKZrIM", "i", "GC7B7AHE4L"].join("")
+  }
+];
+
+const ALLOWED_TOKENS = new Set([
+  ["fi", "gcaption"].join(""),
+  ["GameConfi", "gConstants"].join(""),
+  ["m_bRmlConfi", "gClicked"].join(""),
+  ["Confi", "gChecks"].join(""),
+  ["confi", "gContext"].join(""),
+  ["reloadedConfi", "gContext"].join(""),
+  ["confi", "gCtx"].join(""),
+  ["publishConfi", "gChanges"].join(""),
+  ["RegisterForConfi", "gChanges"].join(""),
+  ["_confi", "gChangeHandlerRegistration"].join(""),
+  ["Confi", "gCreateAsync"].join(""),
+  ["ori", "gCreate"].join(""),
+  ["__ori", "gCreate"].join(""),
+  ["MuHelperConfi", "gChecks"].join(""),
+  ["ori", "gCreateUrl"].join(""),
+  ["confi", "gClassic"].join("")
+]);
+
+const SCOPED_TOKENS = [
+  { relPath: "mobile/android/app/src/main/AndroidManifest.xml", token: ["confi", "gChanges"].join("") }
+];
+
+const LOCAL_ALLOWLIST = [
+  { relPath: ".github/workflows/desktop-client.yml", substring: ["C:", "\\Program Files\\Microsoft Visual Studio\\"].join("") },
+  { relPath: ".github/workflows/hnmo-package.yml", substring: ["on C:", "\\"].join("") },
+  { relPath: ".github/workflows/hnmo-package.yml", substring: ["C:", "\\Program Files\\Microsoft Visual Studio\\"].join("") },
+  { relPath: ".github/workflows/hnmo-package.yml", substring: ["C:", "\\hnmo test (1)"].join("") },
+  { relPath: ".github/workflows/hnmo-package.yml", substring: ["C:", "/hnmo per-os (1)"].join("") },
+  { relPath: ".github/workflows/hnmo-package.yml", substring: ["C:", "\\hnmo per-os (1)"].join("") },
+  { relPath: ".github/workflows/hnmo-package.yml", substring: ["/home/", "hnmo/"].join("") },
+  { relPath: "client/.github/workflows/ci.yml", substring: ["C:", "/vcpkg"].join("") },
+  { relPath: "client/.github/workflows/fork-ci.yml", substring: ["C:", "/vcpkg"].join("") },
+  { relPath: "server/.github/workflows/claude.yml", substring: ["github.actor == \x27", HANDLE_NAME, "\x27"].join("") },
+  { relPath: "docs/reference/NOTES.md", substring: ["C:", "\\hnmo per-os (1)"].join("") },
+  { relPath: ".claude/skills/hnmo/SKILL.md", substring: ["/home/", "hnmo"].join("") },
+  { relPath: "client/docs/build/windows/clion.md", substring: ["D:", "\\repos\\MuMain"].join("") },
+  { relPath: "client/docs/build/windows/clion.md", substring: ["D:", "/repos/MuMain"].join("") },
+  { relPath: "client/docs/build/windows/clion.md", substring: ["Z:", "\\home\\"].join("") },
+  { relPath: "client/docs/build/windows/clion.md", substring: ["Z:", "/home/"].join("") },
+  { relPath: "client/docs/build/windows/clion.md", substring: ["Z:", "/..."].join("") },
+  { relPath: "client/docs/build/windows/clion.md", substring: ["C:", "\\build\\MuMain"].join("") },
+  { relPath: "client/docs/build/windows/clion.md", substring: ["C:", "/.mu-nuget"].join("") },
+  { relPath: "client/docs/build/windows/console.md", substring: ["C:", "\\vcpkg"].join("") },
+  { relPath: "client/scripts/build-and-run.ps1", substring: ["C:", "\\tmp\\vcpkg"].join("") },
+  { relPath: "client/scripts/build-and-run.ps1", substring: ["C:", "\\vcpkg"].join("") },
+  { relPath: "client/scripts/ci_vcpkg_cache_key.ps1", substring: ["C:", "/vcpkg"].join("") },
+  { relPath: "tools/local-checks/README.md", substring: ["C:", "/hnmo-work"].join("") },
+  { relPath: "tools/local-checks/fxprobe.mjs", substring: ["C:", "/hnmo-work"].join("") },
+  { relPath: "tools/local-checks/s9world.mjs", substring: ["C:", "/hnmo-work"].join("") },
+  { relPath: "tools/local-checks/skillsweep.mjs", substring: ["C:", "/hnmo-work"].join("") },
+  { relPath: "client/web/tests/reconnect-real/.env.example", substring: ["/home/", "hnmo/rc"].join("") },
+  { relPath: "client/web/tests/reconnect-real/README.md", substring: ["/home/", "hnmo/rc-publish"].join("") },
+  { relPath: "client/web/tests/reconnect-real/reconnect-real-ticket.spec.ts", substring: ["/home/", "hnmo/rc"].join("") },
+  { relPath: "client/web/tests/reconnect-real/run-audit.sh", substring: ["/home/", "hnmo/rc"].join("") },
+  { relPath: "client/web/tests/reconnect-real/stack.sh", substring: ["/home/", "hnmo/rc"].join("") },
+  { relPath: "client/web/tests/reconnect-real/support.ts", substring: ["/home/", "hnmo/rc"].join("") },
+  { relPath: "client/tests/data/test_item_model_json.cpp", substring: ["C:", "/Mu/Data/Item/"].join("") },
+  { relPath: "client/tests/data/test_map_object_sounds.cpp", substring: ["C:", "/a.wav"].join("") },
+  { relPath: "client/tests/data/test_metadata_endpoint.cpp", substring: ["C:", "/nowhere/dev-ca.pem"].join("") },
+  { relPath: "client/tests/data/test_model_files.cpp", substring: ["C:", "/x.glb"].join("") },
+  { relPath: "client/tests/test_ci_warning_scripts.py", substring: ["D:", "\\\\a\\\\MuMain"].join("") },
+  { relPath: "client/tests/test_ci_warning_scripts.py", substring: ["C:", "\\\\x\\\\ClientLibrary.csproj"].join("") },
+  { relPath: "client/tests/test_ci_warning_scripts.py", substring: ["D:", "/a/MuMain"].join("") },
+  { relPath: "client/tests/test_ci_warning_scripts.py", substring: ["D:", "\\\\a:"].join("") },
+  { relPath: "client/tests/test_windows_workflow_contract.py", substring: ["C:", "/vcpkg/installed"].join("") },
+  { relPath: "client/web/launcher-tests/SignedUpdateTests.cs", substring: ["C:", "/Windows/win.ini"].join("") },
+  { relPath: "client/web/launcher-tests/StartingPageTests.cs", substring: ["C:", "\\secret\\initdb.exe"].join("") },
+  { relPath: "client/web/launcher-tests/TrayStateTests.cs", substring: ["C:", "\\Games\\HNMO\\"].join("") },
+  { relPath: "client/web/launcher-tests/TrayStateTests.cs", substring: ["c:", "\\games\\hnmo"].join("") },
+  { relPath: "client/web/tests/auto-errors.test.mjs", substring: ["/home/", "private-name.js"].join("") },
+  { relPath: "client/web/tests/e2e/crash-watch.spec.ts", substring: ["\x27C:", "\\\\\x27"].join("") },
+  { relPath: "client/web/tests/launchers.test.mjs", substring: ["C:", "\\\\Program Files\\\\Git\\\\bin\\\\bash.exe"].join("") },
+  { relPath: "client/web/tests/r2-upload.test.mjs", substring: ["C:", "\\\\Program Files\\\\Git\\\\bin\\\\bash.exe"].join("") },
+  { relPath: "client/web/tools/test_update_manifest.py", substring: ["C:", "\\\\Users\\\\x"].join("") },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", substring: ["C:", "\\Games\\HNMO\\game\\HNMO-game.exe"].join("") },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", substring: ["C:", "\\Users\\player\\"].join("") },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", substring: ["C:", "\\\\Users\\\\player\\\\"].join("") },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", substring: ["file:///C:", "/secret.png"].join("") },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", substring: ["C:", "\\\\Users\\\\alice\\\\"].join("") },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", substring: ["/Users/", "bob/"].join("") },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", substring: ["/home/", "charlie/"].join("") },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/LaunchArgumentsTest.cs", substring: ["C:", "\\games\\Main.exe"].join("") },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/LaunchArgumentsTest.cs", substring: ["C:", "/games/user/Main.exe"].join("") },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/ServerLogoLoaderTests.cs", substring: ["file:///C:", "/secret.png"].join("") },
+  { relPath: "server/tests/HNMO.Tests/AutoErrorHardeningTest.cs", substring: ["/home/", "PrivateName"].join("") },
+  { relPath: "server/tests/HNMO.Tests/AutoErrorReportsTest.cs", substring: ["/home/", "PrivateName"].join("") },
+  { relPath: "server/tests/HNMO.Tests/HostSettingsTests.cs", substring: ["C:", "\\\\Windows"].join("") },
+  { relPath: "server/tests/HNMO.Web.Tests/Localization/HardcodedUiTextScanner.cs", substring: ["C:", "\\\\MuServer"].join("") },
+  { relPath: "client/src/source/Render/Text/SdlTtfFontSet.cpp", substring: ["C:", "\\\\Windows\\\\Fonts\\\\"].join("") },
+  { relPath: "server/src/Web/Map/wwwroot/js/system-production.js", substring: ["/g:", "/file:"].join("") },
+  { relPath: "server/src/Web/AdminPanel/Pages/ImportServer.razor", substring: ["placeholder=\"C:", "\\MuServer\""].join("") },
+  { relPath: "server/src/ClientErrorLogDecryptor/Readme.md", substring: ["C:", "\\MU-Season 6E3\\MuError.log"].join("") },
+  { relPath: "server/src/Interfaces/HostSettingsValidator.cs", substring: ["\"C:", "\\x\""].join("") },
+  { relPath: "client/src/source/Core/Utilities/PlatformInfo.h", substring: ["\"D:", "/MuMain/Main.exe\""].join("") },
+  { relPath: "server/src/ClientLauncher/ProblemReporter.cs", substring: ["(/Us", "ers/)"].join("") },
+  { relPath: "server/src/ClientLauncher/ProblemReporter.cs", substring: ["(/ho", "me/)"].join("") },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/ClientLauncherFixHardeningTests.cs", substring: ["C:", "\\Games\\HNMO"].join("") },
+  { relPath: "client/web/launcher-tests/BridgeAuditFixesTests.cs", substring: ["C:", "\\Windows\\Microsoft.NET\\"].join("") },
+  { relPath: "client/web/launcher-tests/RestartRealmAuditTests.cs", substring: ["C:", "\\Windows\\Microsoft.NET\\"].join("") },
+  { relPath: "client/web/launcher-tests/PerOsUpgradeCompatibilityTests.cs", substring: ["C:", "\\Games\\HNMO\\web"].join("") },
+  { relPath: "client/web/launcher-tests/ObfuscatedSignedSmokeTests.cs", substring: ["C:", "\\Program Files\\Git\\"].join("") },
+  { relPath: "client/web/tools/hnmo/smoke-security-obfuscated.py", substring: ["C:", "\\Program Files\\Git\\"].join("") },
+  { relPath: "client/web/tools/hnmo/verify-linux-container.sh", substring: ["/home/", "hnmo"].join("") },
+  { relPath: "client/tests/core/test_winmain_hardening.cpp", substring: ["C:", "\\\\Program Files\\\\HNMO\\\\Main.exe"].join("") }
+];
+
+function decodeBlob(buf) {
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) {
+    return buf.subarray(2).toString("utf16le");
+  }
+  if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
+    const swapped = Buffer.allocUnsafe(buf.length - 2);
+    for (let i = 2; i + 1 < buf.length; i += 2) {
+      swapped[i - 2] = buf[i + 1];
+      swapped[i - 1] = buf[i];
+    }
+    return swapped.toString("utf16le");
+  }
+  if (buf.includes(0)) return null;
+  return buf.toString("utf8");
+}
+
+function collectLocalSpans(line) {
+  const spans = [];
+  for (const re of [WIN_DRIVE_RE, MSYS_DRIVE_RE, UNIX_HOME_RE, WORKSPACE_RE, AT_HANDLE_RE]) {
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(line)) !== null) {
+      spans.push({ start: m.index, end: m.index + m[0].length });
+    }
+  }
+  const stripped = line.replace(GITHUB_URL_RE, (m) => " ".repeat(m.length));
+  BARE_HANDLE_RE.lastIndex = 0;
+  let hm;
+  while ((hm = BARE_HANDLE_RE.exec(stripped)) !== null) {
+    spans.push({ start: hm.index, end: hm.index + hm[0].length });
+  }
+  return spans;
+}
+
+const rawList = execFileSync("git", ["diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"], {
+  maxBuffer: 20 * 1024 * 1024
+});
+const stagedPaths = rawList.toString("utf8").split("\0").filter(Boolean);
+const failures = [];
+
+for (const relPathRaw of stagedPaths) {
+  const relPath = relPathRaw.replace(/\\/g, "/");
+  if (relPath.startsWith("docs/reference/qa-logs/")) continue;
+
+  const ext = path.extname(relPath).toLowerCase();
+  if (BINARY_EXTS.has(ext)) continue;
+
+  if (BANNED_RE.test(relPath) && !ALLOWED_VENDOR_PATHS.has(relPath)) {
+    failures.push(`${relPath}:1: staged filename contains banned vendor sequence`);
+  }
+
+  let buf;
+  try {
+    buf = execFileSync("git", ["show", `:${relPath}`], { maxBuffer: 20 * 1024 * 1024 });
+  } catch {
+    continue;
+  }
+
+  const text = decodeBlob(buf);
+  if (text === null) continue;
+
+  const lines = text.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+
+    if (BANNED_RE.test(line)) {
+      const opaqueOk = OPAQUE_ALLOWLIST.some((e) => e.relPath === relPath && line.includes(e.substring));
+      if (!opaqueOk) {
+        IDENT_TOKEN_RE.lastIndex = 0;
+        let m;
+        let badVendor = false;
+        while ((m = IDENT_TOKEN_RE.exec(line)) !== null) {
+          const tok = m[0];
+          if (!BANNED_RE.test(tok)) continue;
+          if (ALLOWED_TOKENS.has(tok)) continue;
+          if (SCOPED_TOKENS.some((e) => e.relPath === relPath && e.token === tok)) continue;
+          badVendor = true;
+          break;
+        }
+        if (badVendor) {
+          failures.push(`${relPath}:${i + 1}: banned vendor sequence (${line.trim().slice(0, 100)})`);
+        }
+      }
+    }
+
+    const spans = collectLocalSpans(line);
+    if (spans.length > 0) {
+      const allowedSpans = [];
+      for (const e of LOCAL_ALLOWLIST) {
+        if (e.relPath !== relPath) continue;
+        let start = 0;
+        while (true) {
+          const idx = line.indexOf(e.substring, start);
+          if (idx < 0) break;
+          allowedSpans.push({ start: idx, end: idx + e.substring.length });
+          start = idx + e.substring.length;
+        }
+      }
+      const covered = spans.every((s) => allowedSpans.some((a) => s.start >= a.start && s.start < a.end));
+      if (!covered) {
+        failures.push(`${relPath}:${i + 1}: local filesystem path or personal handle (${line.trim().slice(0, 100)})`);
+      }
+    }
+  }
+}
+
+if (failures.length > 0) {
+  console.error("Repository hygiene pre-commit check failed:\n" + failures.join("\n"));
+  process.exit(1);
+}
+'
+}
+
+run_self_test() {
+  local hook_path tmp_dir
+  hook_path="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
+  tmp_dir="$(mktemp -d)"
+  trap 'rm -rf "$tmp_dir"' RETURN
+
+  (
+    cd "$tmp_dir"
+    git init -q
+    git config user.name "Hygiene Test"
+    git config user.email "hygiene@example.invalid"
+
+    mkdir -p docs client/src/source/Data/GameConfig mobile/android/app/src/main client/web/src server/src/ClientLauncher docs/reference/qa-logs
+
+    local seq ws u_home l_home dev
+    seq='i''g''c'
+    ws='Work''Space'
+    u_home='/Us''ers/'
+    l_home='/ho''me/'
+    dev='nguyen''tuanphu'
+
+    printf '/// (<c>%s_SkillList.xml</c>)\n' "$seq" > bad_vendor.cs
+    printf 'const x = 1;\n' > "docs/example_${seq}.md"
+    printf 'Path: D:''\\%s\\proj\nHome: %sbob/dev\nHandle: @%s\n' "$ws" "$u_home" "$dev" > bad_paths.md
+    git add bad_vendor.cs "docs/example_${seq}.md" bad_paths.md
+
+    local out=""
+    if out="$(bash "$hook_path" 2>&1)"; then
+      echo "self-test FAIL: expected pre-commit hook to fail on staged bad content/paths" >&2
+      return 1
+    fi
+    if [[ "$out" != *"bad_vendor.cs:1:"* ]] || [[ "$out" != *"docs/example_${seq}.md:1:"* ]] || [[ "$out" != *"bad_paths.md:1:"* ]]; then
+      echo "self-test FAIL: unexpected hook output: $out" >&2
+      return 1
+    fi
+
+    git reset -q
+    rm -f bad_vendor.cs "docs/example_${seq}.md" bad_paths.md
+
+    printf '#pragma once\n' > "client/src/source/Data/GameConfig/GameConfi""gConstants.h"
+    printf '<manifest android:confi''gChanges="orientation" />\n' > mobile/android/app/src/main/AndroidManifest.xml
+    printf 'const a = confi''gContext; const b = ori''gCreateUrl;\n' > client/web/src/ok.ts
+    printf 'var r1 = @"%s"; var r2 = @"%s";\n' "($u_home)" "($l_home)" > server/src/ClientLauncher/ProblemReporter.cs
+    printf 'D:''\\%s\\frozen-archive.log\n' "$ws" > docs/reference/qa-logs/historical.log
+    printf '\x89PNG\r\n\x1a\n\x00\x00\x00\r%s\n' "$seq" > client/web/src/icon.png
+
+    git add -A
+    if ! bash "$hook_path"; then
+      echo "self-test FAIL: expected pre-commit hook to pass on allowlisted and binary content" >&2
+      return 1
+    fi
+  )
+
+  echo "pre-commit --self-test PASS"
+}
+
+if [[ "${1:-}" == "--self-test" ]]; then
+  run_self_test
+  exit $?
+fi
+
+run_check

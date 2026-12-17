@@ -1,0 +1,99 @@
+// Tests for the opt-in local hygiene pre-commit hook (.githooks/pre-commit).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, '../../..');
+const hookPath = path.join(repoRoot, '.githooks/pre-commit');
+const bashExe = process.platform === 'win32'
+  ? path.join('C:', 'Program Files', 'Git', 'bin', 'bash.exe')
+  : 'bash';
+
+const BANNED_SEQ = ['i', 'g', 'c'].join('');
+const WORKSPACE_WORD = ['Work', 'Space'].join('');
+const HANDLE_NAME = ['nguyen', 'tuanphu'].join('');
+
+function runHookInTempRepo(setupFiles) {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-precommit-'));
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: tmpDir });
+    execFileSync('git', ['config', 'user.name', 'Hygiene Test'], { cwd: tmpDir });
+    execFileSync('git', ['config', 'user.email', 'hygiene@example.invalid'], { cwd: tmpDir });
+
+    for (const [relPath, content] of Object.entries(setupFiles)) {
+      const fullPath = path.join(tmpDir, relPath);
+      fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+      fs.writeFileSync(fullPath, content);
+    }
+
+    execFileSync('git', ['add', '-A'], { cwd: tmpDir });
+
+    try {
+      const stdout = execFileSync(bashExe, [hookPath], { cwd: tmpDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+      return { exitCode: 0, output: stdout };
+    } catch (err) {
+      return {
+        exitCode: err.status ?? 1,
+        output: `${err.stdout ?? ''}${err.stderr ?? ''}`,
+      };
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
+test('pre-commit hook --self-test exits 0', () => {
+  const out = execFileSync(bashExe, [hookPath, '--self-test'], { cwd: repoRoot, encoding: 'utf8' });
+  assert.match(out, /pre-commit --self-test PASS/);
+});
+
+test('pre-commit hook rejects staged banned vendor tokens, filenames, UTF-16 leaks, and local paths', () => {
+  // UTF-16 LE BOM text containing a banned vendor reference
+  const utf16Text = `// ${BANNED_SEQ}_MasterSkillTree.xml\n`;
+  const utf16Buf = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(utf16Text, 'utf16le')]);
+
+  const result = runHookInTempRepo({
+    'server/src/Bad.cs': `/// <summary>See ${BANNED_SEQ}_SkillList.xml</summary>\nconst x = new New${BANNED_SEQ}Helper();\n`,
+    [`docs/bad_${BANNED_SEQ}.md`]: '# test\n',
+    'docs/local.md': [
+      ['D:', '\\', WORKSPACE_WORD, '\\proj'].join(''),
+      ['/c/', 'Users/alice/dev'].join(''),
+      ['ping @', HANDLE_NAME].join(''),
+    ].join('\n') + '\n',
+    'client/src/bad.rc': utf16Buf,
+  });
+
+  assert.notEqual(result.exitCode, 0);
+  assert.match(result.output, /server\/src\/Bad\.cs:1:/);
+  assert.match(result.output, new RegExp(`docs/bad_${BANNED_SEQ}\\.md:1:`));
+  assert.match(result.output, /docs\/local\.md:1:/);
+  assert.match(result.output, /docs\/local\.md:2:/);
+  assert.match(result.output, /docs\/local\.md:3:/);
+  assert.match(result.output, /client\/src\/bad\.rc:1:/);
+});
+
+test('pre-commit hook allows allowlisted coincidental tokens, PII regexes, frozen logs, and binaries', () => {
+  const binaryPng = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]),
+    Buffer.from(`${BANNED_SEQ}_binary_payload`),
+  ]);
+
+  const result = runHookInTempRepo({
+    [`client/src/source/Data/GameConfig/GameConfi${'gConstants.h'}`]: '#pragma once\n',
+    'mobile/android/app/src/main/AndroidManifest.xml': `<manifest android:${['confi', 'gChanges'].join('')}="orientation" />\n`,
+    'client/web/src/ok.ts': `const c = ${['confi', 'gContext'].join('')}; const u = ${['ori', 'gCreateUrl'].join('')};\n`,
+    'server/src/ClientLauncher/ProblemReporter.cs': [
+      `var a = @"(${['/Us', 'ers/'].join('')})";`,
+      `var b = @"(${['/ho', 'me/'].join('')})";`,
+    ].join('\n') + '\n',
+    'docs/reference/qa-logs/historical.log': ['D:', '\\', WORKSPACE_WORD, '\\old.log\n'].join(''),
+    'client/web/public/icon.png': binaryPng,
+  });
+
+  assert.equal(result.exitCode, 0, result.output);
+});

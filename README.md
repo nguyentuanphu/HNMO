@@ -47,6 +47,8 @@ dotnet test server/src/HNMO.sln -c Release --no-build
 
 Web client during development: see [`client/web/README.md`](client/web/README.md).
 
+Optional local repository hygiene pre-commit hook: `git config core.hooksPath .githooks`.
+
 ## Licenses
 
 The server is released under the MIT license ([`server/licenses/LICENSE.txt`](server/licenses/LICENSE.txt)).
