@@ -24,7 +24,7 @@ def _find_bash() -> str:
     for candidate in (
         os.environ.get("BASH_BIN"),
         shutil.which("bash"),
-        r"C:\Program Files\Git\bin\bash.exe",
+        str(Path(os.environ["ProgramFiles"]) / "Git" / "bin" / "bash.exe") if os.environ.get("ProgramFiles") else None,
     ):
         if candidate and Path(candidate).is_file():
             return candidate
