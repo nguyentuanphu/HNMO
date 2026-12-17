@@ -36,4 +36,10 @@ public class PlayerShopOpenedPlugIn : IPlayerShopOpenedPlugIn
             await connection.SendPlayerShopOpenSuccessfulAsync().ConfigureAwait(false);
         }
     }
+
+    /// <inheritdoc/>
+    public async ValueTask PlayerShopOpenFailedAsync()
+    {
+        await this._player.Connection.SendPlayerShopOpenSuccessfulAsync(false).ConfigureAwait(false);
+    }
 }

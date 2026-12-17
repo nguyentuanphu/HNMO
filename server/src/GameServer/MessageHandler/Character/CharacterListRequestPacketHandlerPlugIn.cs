@@ -7,6 +7,7 @@ namespace HNMO.GameServer.MessageHandler.Character;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Character;
+using HNMO.GameLogic.Views.Login;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -33,6 +34,12 @@ internal class CharacterListRequestPacketHandlerPlugIn : ISubPacketHandlerPlugIn
     {
         if (!RateLimiter.TryTake(player))
         {
+            if (!player.PlayerState.CurrentState.IsDisconnectedOrFinished())
+            {
+                await player.InvokeViewPlugInAsync<ILogoutPlugIn>(p => p.LogoutAsync(LogoutType.BackToServerSelection)).ConfigureAwait(false);
+                await player.DisconnectAsync().ConfigureAwait(false);
+            }
+
             return;
         }
 

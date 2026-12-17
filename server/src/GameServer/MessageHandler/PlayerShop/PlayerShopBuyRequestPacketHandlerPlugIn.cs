@@ -38,6 +38,7 @@ internal class PlayerShopBuyRequestPacketHandlerPlugIn : ISubPacketHandlerPlugIn
     {
         if (!RateLimiter.TryTake(player))
         {
+            await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(null, ItemBuyResult.NotAvailable, null)).ConfigureAwait(false);
             return;
         }
 

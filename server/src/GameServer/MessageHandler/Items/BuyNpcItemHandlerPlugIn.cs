@@ -7,6 +7,7 @@ namespace HNMO.GameServer.MessageHandler.Items;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Items;
+using HNMO.GameLogic.Views.Inventory;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.PlugIns;
 
@@ -33,6 +34,7 @@ internal class BuyNpcItemHandlerPlugIn : IPacketHandlerPlugIn
     {
         if (!RateLimiter.TryTake(player))
         {
+            await player.InvokeViewPlugInAsync<IBuyNpcItemFailedPlugIn>(p => p.BuyNpcItemFailedAsync()).ConfigureAwait(false);
             return;
         }
 

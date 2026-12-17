@@ -7,6 +7,7 @@ namespace HNMO.GameServer.MessageHandler.Trade;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Trade;
+using HNMO.GameLogic.Views.Trade;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.PlugIns;
 using TradeButtonState = HNMO.GameLogic.Views.Trade.TradeButtonState;
@@ -34,6 +35,7 @@ internal class TradeButtonHandlerPlugIn : IPacketHandlerPlugIn
     {
         if (!RateLimiter.TryTake(player))
         {
+            await player.InvokeViewPlugInAsync<IChangeTradeButtonStatePlugIn>(p => p.ChangeTradeButtonStateAsync(TradeButtonState.Red)).ConfigureAwait(false);
             return;
         }
 

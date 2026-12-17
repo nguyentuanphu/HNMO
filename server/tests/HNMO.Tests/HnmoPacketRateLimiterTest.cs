@@ -4,19 +4,32 @@
 
 namespace HNMO.Tests;
 
+using System.IO;
+using System.IO.Pipelines;
 using HNMO.DataModel;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Inventory;
+using HNMO.GameLogic.Views.Login;
 using HNMO.GameLogic.Views.PlayerShop;
+using HNMO.GameLogic.Views.Trade;
+using HNMO.GameServer;
 using HNMO.GameServer.MessageHandler;
 using HNMO.GameServer.MessageHandler.Character;
 using HNMO.GameServer.MessageHandler.Items;
 using HNMO.GameServer.MessageHandler.PlayerShop;
+using HNMO.GameServer.MessageHandler.Trade;
+using HNMO.GameServer.RemoteView.PlayerShop;
+using HNMO.Interfaces;
 using HNMO.Network.Packets.ClientToServer;
+using HNMO.Persistence;
+using HNMO.Persistence.InMemory;
+using HNMO.PlugIns;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using BasicModel = HNMO.Persistence.BasicModel;
+using TradeButtonState = HNMO.GameLogic.Views.Trade.TradeButtonState;
 
 /// <summary>The per-player limit on HNMO's own packets.</summary>
 [TestFixture]
@@ -64,13 +77,34 @@ public class HnmoPacketRateLimiterTest
         Assert.That(limiter.TryTake(second), Is.True, "another player's bucket is full");
     }
 
-    /// <summary>NPC buy and sell handlers enforce per-player burst caps (10) while keeping another player unaffected.</summary>
+    /// <summary>NPC buy and sell handlers enforce per-player burst caps (10) while still returning normal failure packets.</summary>
     /// <returns>A task.</returns>
     [Test]
     public async Task NpcBuyAndSellHandlersRateLimitFloodsPerPlayerAsync()
     {
         var first = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         var second = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+
+        var storeItem = new BasicModel.Item
+        {
+            Definition = new BasicModel.ItemDefinition
+            {
+                Group = 14,
+                Number = 0,
+                Width = 1,
+                Height = 1,
+                Durability = 1,
+                Value = 500,
+                IsSellableToNpc = false,
+                PriceDefinition = new BasicModel.ItemPriceDefinition { BasePriceFormula = "value" },
+            },
+            ItemSlot = 0,
+            Durability = 1,
+        };
+        var merchantStore = new BasicModel.ItemStorage();
+        merchantStore.Items.Add(storeItem);
+        first.OpenedNpc = new HNMO.GameLogic.NPC.NonPlayerCharacter(null!, new BasicModel.MonsterDefinition { MerchantStore = merchantStore }, null!);
+        first.Money = 0;
 
         var buyHandler = new BuyNpcItemHandlerPlugIn();
         var buyPacket = (Memory<byte>)new BuyItemFromNpcRequest(new byte[BuyItemFromNpcRequest.Length]);
@@ -80,21 +114,34 @@ public class HnmoPacketRateLimiterTest
         }
 
         await buyHandler.HandlePacketAsync(second, buyPacket).ConfigureAwait(false);
+        Mock.Get(first.ViewPlugIns.GetPlugIn<HNMO.GameLogic.Views.IShowMessagePlugIn>()!)
+            .Verify(p => p.ShowMessageAsync(It.IsAny<string>(), HNMO.Interfaces.MessageType.BlueNormal), Times.Exactly(10));
         Mock.Get(first.ViewPlugIns.GetPlugIn<IBuyNpcItemFailedPlugIn>()!)
-            .Verify(p => p.BuyNpcItemFailedAsync(), Times.Exactly(10));
+            .Verify(p => p.BuyNpcItemFailedAsync(), Times.Exactly(20));
         Mock.Get(second.ViewPlugIns.GetPlugIn<IBuyNpcItemFailedPlugIn>()!)
             .Verify(p => p.BuyNpcItemFailedAsync(), Times.Once);
 
+        var nonSellable = new BasicModel.Item
+        {
+            Definition = storeItem.Definition,
+            ItemSlot = 12,
+            Durability = 1,
+        };
+        await first.Inventory!.AddItemAsync(12, nonSellable).ConfigureAwait(false);
+
         var sellHandler = new SellItemToNpcHandlerPlugIn();
-        var sellPacket = (Memory<byte>)new SellItemToNpcRequest(new byte[SellItemToNpcRequest.Length]);
+        var sellPacket = (Memory<byte>)new SellItemToNpcRequest(new byte[SellItemToNpcRequest.Length]) { ItemSlot = 12 };
+        Mock.Get(first.ViewPlugIns.GetPlugIn<HNMO.GameLogic.Views.IShowMessagePlugIn>()!).Invocations.Clear();
         for (var i = 0; i < 20; i++)
         {
             await sellHandler.HandlePacketAsync(first, sellPacket).ConfigureAwait(false);
         }
 
         await sellHandler.HandlePacketAsync(second, sellPacket).ConfigureAwait(false);
+        Mock.Get(first.ViewPlugIns.GetPlugIn<HNMO.GameLogic.Views.IShowMessagePlugIn>()!)
+            .Verify(p => p.ShowMessageAsync(It.IsAny<string>(), HNMO.Interfaces.MessageType.BlueNormal), Times.Exactly(10));
         Mock.Get(first.ViewPlugIns.GetPlugIn<IItemSoldToNpcPlugIn>()!)
-            .Verify(p => p.ItemSoldToNpcAsync(false), Times.Exactly(10));
+            .Verify(p => p.ItemSoldToNpcAsync(false), Times.Exactly(20));
         Mock.Get(second.ViewPlugIns.GetPlugIn<IItemSoldToNpcPlugIn>()!)
             .Verify(p => p.ItemSoldToNpcAsync(false), Times.Once);
     }
@@ -136,14 +183,22 @@ public class HnmoPacketRateLimiterTest
 
         var buyer1 = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         var buyer2 = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        seller2.SelectedCharacter!.Name = "SellerTwo";
+        await buyer1.CurrentMap!.AddAsync(seller2).ConfigureAwait(false);
         var buyShopHandler = new PlayerShopBuyRequestPacketHandlerPlugIn();
-        var buyShopPacket = (Memory<byte>)new PlayerShopItemBuyRequest(new byte[PlayerShopItemBuyRequest.Length]);
+        var buyShopPacket = (Memory<byte>)new PlayerShopItemBuyRequest(new byte[PlayerShopItemBuyRequest.Length])
+        {
+            PlayerId = seller2.Id,
+            PlayerName = "Mismatch",
+        };
         for (var i = 0; i < 12; i++)
         {
             await buyShopHandler.HandlePacketAsync(buyer1, buyShopPacket).ConfigureAwait(false);
         }
 
         await buyShopHandler.HandlePacketAsync(buyer2, buyShopPacket).ConfigureAwait(false);
+        Mock.Get(buyer1.ViewPlugIns.GetPlugIn<IPlayerShopBuyRequestResultPlugIn>()!)
+            .Verify(p => p.ShowResultAsync(null, ItemBuyResult.NameMismatchOrPriceMissing, null), Times.Exactly(6));
         Mock.Get(buyer1.ViewPlugIns.GetPlugIn<IPlayerShopBuyRequestResultPlugIn>()!)
             .Verify(p => p.ShowResultAsync(null, ItemBuyResult.NotAvailable, null), Times.Exactly(6));
         Mock.Get(buyer2.ViewPlugIns.GetPlugIn<IPlayerShopBuyRequestResultPlugIn>()!)
@@ -170,5 +225,187 @@ public class HnmoPacketRateLimiterTest
             .Verify(p => p.ShowCharacterListAsync(), Times.Exactly(6));
         Mock.Get(list2.ViewPlugIns.GetPlugIn<IShowCharacterListPlugIn>()!)
             .Verify(p => p.ShowCharacterListAsync(), Times.Once);
+    }
+
+    /// <summary>Rate-limited NPC buy requests return <see cref="IBuyNpcItemFailedPlugIn.BuyNpcItemFailedAsync"/>.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task BuyNpcItemHandler_RateLimited_SendsBuyNpcItemFailedAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var handler = new BuyNpcItemHandlerPlugIn();
+        var packet = (Memory<byte>)new BuyItemFromNpcRequest(new byte[BuyItemFromNpcRequest.Length]);
+        for (var i = 0; i < 12; i++)
+        {
+            await handler.HandlePacketAsync(player, packet).ConfigureAwait(false);
+        }
+
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IBuyNpcItemFailedPlugIn>()!)
+            .Verify(p => p.BuyNpcItemFailedAsync(), Times.Exactly(12));
+    }
+
+    /// <summary>Rate-limited NPC sell requests return <see cref="IItemSoldToNpcPlugIn.ItemSoldToNpcAsync"/> with <c>false</c>.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task SellItemToNpcHandler_RateLimited_SendsItemSoldToNpcFalseAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var handler = new SellItemToNpcHandlerPlugIn();
+        var packet = (Memory<byte>)new SellItemToNpcRequest(new byte[SellItemToNpcRequest.Length]);
+        for (var i = 0; i < 12; i++)
+        {
+            await handler.HandlePacketAsync(player, packet).ConfigureAwait(false);
+        }
+
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IItemSoldToNpcPlugIn>()!)
+            .Verify(p => p.ItemSoldToNpcAsync(false), Times.Exactly(12));
+    }
+
+    /// <summary>Rate-limited personal shop open requests return the failed <c>0x3F 0x02 0x00</c> result.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task PlayerShopOpenHandler_RateLimited_SendsOpenFailedPacketAsync()
+    {
+        var manager = new PlugInManager(null, new NullLoggerFactory(), null, null);
+        manager.RegisterPlugIn<HNMO.GameLogic.Views.IViewPlugIn, PlayerShopOpenedPlugIn>();
+        var baseConfig = PlayerTestHelper.CreateGameConfiguration();
+        var mapInitializer = new MapInitializer(baseConfig, NullLogger<MapInitializer>.Instance, NullDropGenerator.Instance, null);
+        await using var gameContext = new GameServerContext(
+            new BasicModel.GameServerDefinition
+            {
+                GameConfiguration = baseConfig,
+                ServerConfiguration = new BasicModel.GameServerConfiguration(),
+            },
+            new Mock<IGuildServer>().Object,
+            new Mock<IEventPublisher>().Object,
+            new Mock<ILoginServer>().Object,
+            new Mock<IFriendServer>().Object,
+            new InMemoryPersistenceContextProvider(),
+            mapInitializer,
+            NullLoggerFactory.Instance,
+            manager,
+            NullDropGenerator.Instance,
+            new ConfigurationChangeMediator());
+        mapInitializer.PlugInManager = manager;
+        mapInitializer.PathFinderPool = gameContext.PathFinderPool;
+
+        var (player, output) = CastleSiegeRemoteViewTestHelper.CreatePlayer(gameContext);
+        await PlayerTestHelper.EnterWorldAsync(player, PlayerTestHelper.CreateCharacter(gameContext)).ConfigureAwait(false);
+        player.Attributes![Stats.Level] = 1;
+
+        var handler = new PlayerShopOpenPacketHandlerPlugIn();
+        var packet = (Memory<byte>)new PlayerShopOpen(new byte[PlayerShopOpen.Length]) { StoreName = "Shop" };
+        for (var i = 0; i < 6; i++)
+        {
+            await handler.HandlePacketAsync(player, packet).ConfigureAwait(false);
+        }
+
+        Assert.That(output.Length, Is.EqualTo(0), "first 6 invalid-open calls fail silently without opening");
+
+        await handler.HandlePacketAsync(player, packet).ConfigureAwait(false);
+        Assert.That(output.ToArray(), Is.EqualTo(new byte[] { 0xC1, 0x05, 0x3F, 0x02, 0x00 }));
+    }
+
+    /// <summary>Rate-limited personal shop buy requests return <see cref="ItemBuyResult.NotAvailable"/>.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task PlayerShopBuyRequestHandler_RateLimited_SendsNotAvailableResultAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var handler = new PlayerShopBuyRequestPacketHandlerPlugIn();
+        var packet = (Memory<byte>)new PlayerShopItemBuyRequest(new byte[PlayerShopItemBuyRequest.Length]);
+        for (var i = 0; i < 8; i++)
+        {
+            await handler.HandlePacketAsync(player, packet).ConfigureAwait(false);
+        }
+
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IPlayerShopBuyRequestResultPlugIn>()!)
+            .Verify(p => p.ShowResultAsync(null, ItemBuyResult.NotAvailable, null), Times.Exactly(8));
+    }
+
+    /// <summary>Rate-limited character list requests log the client back to server selection instead of hanging UI.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task CharacterListRequestHandler_RateLimited_SendsLogoutBackToServerSelectionAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var handler = new CharacterListRequestPacketHandlerPlugIn();
+        var packet = new byte[4];
+        for (var i = 0; i < 8; i++)
+        {
+            if (player.PlayerState.CurrentState == PlayerState.CharacterSelection)
+            {
+                await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+            }
+
+            await player.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+            await handler.HandlePacketAsync(player, packet).ConfigureAwait(false);
+        }
+
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowCharacterListPlugIn>()!)
+            .Verify(p => p.ShowCharacterListAsync(), Times.Exactly(6));
+        Mock.Get(player.ViewPlugIns.GetPlugIn<ILogoutPlugIn>()!)
+            .Verify(p => p.LogoutAsync(LogoutType.BackToServerSelection), Times.Once);
+        Assert.That(player.PlayerState.CurrentState.IsDisconnectedOrFinished(), Is.True);
+    }
+
+    /// <summary>Rate-limited trade requests return <see cref="IShowTradeRequestAnswerPlugIn.ShowTradeRequestAnswerAsync"/> with <c>false</c>.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TradeRequestHandler_RateLimited_SendsTradeRequestAnswerFalseAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var handler = new TradeRequestHandlerPlugIn();
+        var packet = new byte[] { 0xC3, 5, 0x36, 0x00, 0x99 };
+        for (var i = 0; i < 10; i++)
+        {
+            await handler.HandlePacketAsync(player, packet).ConfigureAwait(false);
+        }
+
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowTradeRequestAnswerPlugIn>()!)
+            .Verify(p => p.ShowTradeRequestAnswerAsync(false), Times.Exactly(2));
+    }
+
+    /// <summary>Rate-limited trade accept packets return <see cref="IShowTradeRequestAnswerPlugIn.ShowTradeRequestAnswerAsync"/> with <c>false</c>.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TradeAcceptHandler_RateLimited_SendsTradeRequestAnswerFalseAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var handler = new TradeAcceptHandlerPlugIn();
+        var packet = new byte[] { 0xC1, 4, 0x37, 0x00 };
+        for (var i = 0; i < 10; i++)
+        {
+            await handler.HandlePacketAsync(player, packet).ConfigureAwait(false);
+        }
+
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowTradeRequestAnswerPlugIn>()!)
+            .Verify(p => p.ShowTradeRequestAnswerAsync(false), Times.Exactly(10));
+    }
+
+    /// <summary>Rate-limited trade button packets reset the sender's confirm button via <see cref="TradeButtonState.Red"/>.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TradeButtonHandler_RateLimited_SendsTradeButtonRedToSenderAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var trader = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var partner = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        await trader.PlayerState.TryAdvanceToAsync(PlayerState.TradeOpened).ConfigureAwait(false);
+        await partner.PlayerState.TryAdvanceToAsync(PlayerState.TradeOpened).ConfigureAwait(false);
+        trader.TradingPartner = partner;
+        partner.TradingPartner = trader;
+
+        var handler = new TradeButtonHandlerPlugIn();
+        for (var i = 0; i < 10; i++)
+        {
+            var stateByte = (byte)((i & 1) == 0 ? 1 : 0);
+            await handler.HandlePacketAsync(trader, new byte[] { 0xC1, 4, 0x3C, stateByte }).ConfigureAwait(false);
+        }
+
+        Mock.Get(trader.ViewPlugIns.GetPlugIn<IChangeTradeButtonStatePlugIn>()!)
+            .Verify(p => p.ChangeTradeButtonStateAsync(TradeButtonState.Red), Times.Exactly(2));
+        Mock.Get(partner.ViewPlugIns.GetPlugIn<IChangeTradeButtonStatePlugIn>()!)
+            .Verify(p => p.ChangeTradeButtonStateAsync(It.IsAny<TradeButtonState>()), Times.AtMost(8));
     }
 }

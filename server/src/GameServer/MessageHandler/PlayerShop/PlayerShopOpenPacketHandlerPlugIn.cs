@@ -7,6 +7,7 @@ namespace HNMO.GameServer.MessageHandler.PlayerShop;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.PlayerStore;
+using HNMO.GameLogic.Views.PlayerShop;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.PlugIns;
 
@@ -34,6 +35,7 @@ internal class PlayerShopOpenPacketHandlerPlugIn : ISubPacketHandlerPlugIn
     {
         if (!RateLimiter.TryTake(player))
         {
+            await player.InvokeViewPlugInAsync<IPlayerShopOpenedPlugIn>(p => p.PlayerShopOpenFailedAsync()).ConfigureAwait(false);
             return;
         }
 

@@ -438,6 +438,11 @@ public class HnmoShieldTests
             .Verify(v => v.ShowGuildJoinResponseAsync(It.IsAny<GuildRequestAnswerResult>()), Times.AtMost(10));
 
         var tradeAcceptPlayer = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var tradeAcceptPartner = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        await tradeAcceptPlayer.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false);
+        await tradeAcceptPartner.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false);
+        tradeAcceptPlayer.TradingPartner = tradeAcceptPartner;
+        tradeAcceptPartner.TradingPartner = tradeAcceptPlayer;
         var tradeAcceptHandler = new TradeAcceptHandlerPlugIn();
         var tradeAcceptPacket = new byte[] { 0xC1, 4, 0x37, 0x00 };
         for (var i = 0; i < 20; i++)
@@ -445,8 +450,10 @@ public class HnmoShieldTests
             await tradeAcceptHandler.HandlePacketAsync(tradeAcceptPlayer, tradeAcceptPacket).ConfigureAwait(false);
         }
 
+        Mock.Get(tradeAcceptPartner.ViewPlugIns.GetPlugIn<IShowTradeRequestAnswerPlugIn>()!)
+            .Verify(v => v.ShowTradeRequestAnswerAsync(false), Times.Once);
         Mock.Get(tradeAcceptPlayer.ViewPlugIns.GetPlugIn<IShowTradeRequestAnswerPlugIn>()!)
-            .Verify(v => v.ShowTradeRequestAnswerAsync(false), Times.AtMost(10));
+            .Verify(v => v.ShowTradeRequestAnswerAsync(false), Times.Exactly(20));
 
         var trader = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
         var partner = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);

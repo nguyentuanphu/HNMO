@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Trade;
 using HNMO.GameLogic.Properties;
+using HNMO.GameLogic.Views.Trade;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.PlugIns;
 using PlugInResources = HNMO.GameServer.Properties.PlugInResources;
@@ -35,6 +36,7 @@ internal class TradeRequestHandlerPlugIn : IPacketHandlerPlugIn
     {
         if (!RateLimiter.TryTake(player))
         {
+            await player.InvokeViewPlugInAsync<IShowTradeRequestAnswerPlugIn>(p => p.ShowTradeRequestAnswerAsync(false)).ConfigureAwait(false);
             return;
         }
 
