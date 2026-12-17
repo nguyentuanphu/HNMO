@@ -59,6 +59,9 @@ internal sealed class CapturedPacketReader : PacketPipeReaderBase
     /// </summary>
     public PipeWriter Writer => this._pipe.Writer;
 
+    /// <inheritdoc />
+    protected override int MaxPacketSize => ushort.MaxValue;
+
     /// <summary>
     /// Starts reading the captured data.
     /// </summary>

@@ -19,6 +19,7 @@ using HNMO.Interfaces;
 using HNMO.Network;
 using HNMO.Network.PlugIns;
 using HNMO.Network.SimpleModulus;
+using HNMO.Network.Xor;
 using HNMO.Persistence;
 
 /// <summary>
@@ -366,6 +367,119 @@ public class CoreNetworkReliabilityTests
         var trailing = new byte[4];
         Assert.That(server.Receive(trailing), Is.EqualTo(4));
         Assert.That(trailing, Is.EqualTo(new byte[] { 0xC1, 0x04, 0x00, 0x01 }));
+    }
+
+    /// <summary>
+    /// Verifies that outgoing encryptors (<see cref="PipelinedEncryptor"/>, <see cref="PipelinedSimpleModulusEncryptor"/>,
+    /// <see cref="PipelinedXor32Encryptor"/>) and <see cref="CapturedPacketReader"/> allow legitimate outbound packets
+    /// larger than <see cref="PacketPipeReaderBase.DefaultMaxPacketSize"/> (16 KB), while inbound decryptors still
+    /// enforce the 16 KB inbound cap.
+    /// </summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task OutgoingPacketsAbove16KbAllowedWhileInboundCappedAsync()
+    {
+        const int outboundLength = 20 * 1024;
+
+        // 1. Outgoing 0xC2 (e.g. large vault/shop/quest list) through PipelinedEncryptor passes through intact.
+        var c2Payload = new byte[outboundLength];
+        c2Payload[0] = 0xC2;
+        c2Payload[1] = (byte)(outboundLength >> 8);
+        c2Payload[2] = (byte)(outboundLength & 0xFF);
+        c2Payload[3] = 0x31;
+
+        var c2Pipe = new Pipe();
+        var c2Encryptor = new PipelinedEncryptor(c2Pipe.Writer);
+        await c2Encryptor.Writer.WriteAsync(c2Payload).ConfigureAwait(false);
+        await c2Encryptor.Writer.CompleteAsync().ConfigureAwait(false);
+        var c2Read = await c2Pipe.Reader.ReadAtLeastAsync(outboundLength).AsTask().WaitAsync(TestTimeout).ConfigureAwait(false);
+        Assert.That(c2Read.Buffer.Length, Is.EqualTo(outboundLength), "0xC2 >16KB outbound packet should not be rejected by encryptor");
+        c2Pipe.Reader.AdvanceTo(c2Read.Buffer.End);
+
+        // 2. Outgoing 0xC4 (>16KB) through PipelinedSimpleModulusEncryptor encrypts without rejecting >16KB plaintext.
+        var c4Payload = new byte[outboundLength];
+        c4Payload[0] = 0xC4;
+        c4Payload[1] = (byte)(outboundLength >> 8);
+        c4Payload[2] = (byte)(outboundLength & 0xFF);
+        c4Payload[3] = 0xF3;
+
+        var c4Pipe = new Pipe();
+        var c4Encryptor = new PipelinedSimpleModulusEncryptor(c4Pipe.Writer);
+        await c4Encryptor.Writer.WriteAsync(c4Payload).ConfigureAwait(false);
+        await c4Encryptor.Writer.CompleteAsync().ConfigureAwait(false);
+        var c4Encrypted = await ReadAllBytesAsync(c4Pipe.Reader).WaitAsync(TestTimeout).ConfigureAwait(false);
+        Assert.That(c4Encrypted.Length, Is.GreaterThan(outboundLength), "0xC4 >16KB outbound packet should encrypt cleanly");
+
+        // 3. Outgoing 0xC2 (>16KB) through PipelinedXor32Encryptor succeeds.
+        var xorPipe = new Pipe();
+        var xorEncryptor = new PipelinedXor32Encryptor(xorPipe.Writer);
+        await xorEncryptor.Writer.WriteAsync(c2Payload).ConfigureAwait(false);
+        await xorEncryptor.Writer.CompleteAsync().ConfigureAwait(false);
+        var xorEncrypted = await ReadAllBytesAsync(xorPipe.Reader).WaitAsync(TestTimeout).ConfigureAwait(false);
+        Assert.That(xorEncrypted.Length, Is.EqualTo(outboundLength), "Xor32 >16KB outbound packet should encrypt cleanly");
+
+        // 4. Outgoing packet capture reader handles >16KB outbound packets.
+        var captured = new List<byte[]>();
+        var captureCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var captureReader = new CapturedPacketReader(p => captured.Add(p.ToArray()), () => captureCompleted.TrySetResult(), NullLogger.Instance);
+        captureReader.Start();
+        await captureReader.Writer.WriteAsync(c2Payload).ConfigureAwait(false);
+        captureReader.Stop();
+        await captureCompleted.Task.WaitAsync(TestTimeout).ConfigureAwait(false);
+        Assert.That(captured, Has.Count.EqualTo(1));
+        Assert.That(captured[0].Length, Is.EqualTo(outboundLength));
+
+        // 5. Inbound decryptors still reject >16KB packets with InvalidPacketHeaderException.
+        var inboundXorPipe = new Pipe();
+        var inboundXorDecryptor = new PipelinedXor32Decryptor(inboundXorPipe.Reader);
+        await inboundXorPipe.Writer.WriteAsync(xorEncrypted).ConfigureAwait(false);
+        Exception? xorInboundError = null;
+        try
+        {
+            await inboundXorDecryptor.Reader.ReadAsync().AsTask().WaitAsync(TestTimeout).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            xorInboundError = ex;
+        }
+
+        Assert.That(xorInboundError, Is.TypeOf<InvalidPacketHeaderException>());
+
+        var inboundModulusPipe = new Pipe();
+        var inboundModulusDecryptor = new PipelinedSimpleModulusDecryptor(inboundModulusPipe.Reader, PipelinedSimpleModulusDecryptor.DefaultClientKey);
+        await inboundModulusPipe.Writer.WriteAsync(c4Encrypted).ConfigureAwait(false);
+        Exception? modulusInboundError = null;
+        try
+        {
+            await inboundModulusDecryptor.Reader.ReadAsync().AsTask().WaitAsync(TestTimeout).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            modulusInboundError = ex;
+        }
+
+        Assert.That(modulusInboundError, Is.TypeOf<InvalidPacketHeaderException>());
+    }
+
+    private static async Task<byte[]> ReadAllBytesAsync(PipeReader reader)
+    {
+        using var ms = new System.IO.MemoryStream();
+        while (true)
+        {
+            var result = await reader.ReadAsync().ConfigureAwait(false);
+            foreach (var segment in result.Buffer)
+            {
+                ms.Write(segment.Span);
+            }
+
+            reader.AdvanceTo(result.Buffer.End);
+            if (result.IsCompleted)
+            {
+                break;
+            }
+        }
+
+        return ms.ToArray();
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition)
