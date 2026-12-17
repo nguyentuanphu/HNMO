@@ -228,11 +228,11 @@ public sealed class WebsiteDetailsController(
             .Take(60)
             .Select(group => new
             {
-                name = group.Description.Value,
+                name = group.Description.ToString(),
                 chancePercent = Math.Round(group.Chance * 100, 4),
                 minimumMonsterLevel = group.MinimumMonsterLevel,
                 maximumMonsterLevel = group.MaximumMonsterLevel,
-                monster = group.Monster?.Designation.Value,
+                monster = group.Monster?.Designation.ToString(),
                 itemType = group.ItemType.ToString(),
                 itemCount = group.PossibleItems.Count,
             }).ToList();

@@ -413,7 +413,7 @@ public partial class EditItemDrops : ComponentBase, IAsyncDisposable
     private void OnAddMonsterGroup(MonsterDefinition monster)
     {
         var group = this.CreateGroup();
-        group.Description = string.Format(Resources.NewDropItemGroupOf, monster.Designation);
+        group.Description = string.Format(Resources.NewDropItemGroupOf, monster.Designation.ToString());
         monster.DropItemGroups.Add(group);
     }
 

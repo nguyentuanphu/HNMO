@@ -322,7 +322,7 @@ public partial class WorldEditor : IAsyncDisposable
         {
             id = s.GetId().ToString(),
             monsterNumber = s.MonsterDefinition?.Number ?? 0,
-            monsterName = s.MonsterDefinition?.Designation ?? string.Empty,
+            monsterName = s.MonsterDefinition?.Designation.ToString() ?? string.Empty,
             x1 = (int)s.X1,
             y1 = (int)s.Y1,
             x2 = (int)s.X2,
