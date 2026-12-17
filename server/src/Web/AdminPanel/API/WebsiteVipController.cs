@@ -23,6 +23,7 @@ using Microsoft.Extensions.Logging;
 /// <param name="logger">The operational logger.</param>
 /// <param name="state">Optional shared-state override for hosts and isolated tests.</param>
 /// <param name="clock">The host clock.</param>
+/// <param name="sharedPersistence">Optional shared-account database provider (<c>hnmo</c>).</param>
 [ApiController]
 [Route("api/website/account/vip")]
 [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
@@ -33,7 +34,8 @@ public sealed class WebsiteVipController(
     ILoginServer loginServer,
     ILogger<WebsiteVipController> logger,
     VipStateStore? state = null,
-    TimeProvider? clock = null) : ControllerBase
+    TimeProvider? clock = null,
+    ISharedPersistenceContextProvider? sharedPersistence = null) : ControllerBase
 {
     private readonly VipStateStore _state = state ?? VipStateStore.OpenHost();
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
@@ -56,21 +58,8 @@ public sealed class WebsiteVipController(
     [HttpPost("daily")]
     public Task<IActionResult> DailyAsync([FromBody] WebsiteVipRequest request) => this.HandleAsync(request, "daily");
 
-    private static async ValueTask<Account?> AuthenticateAsync(IPlayerContext context, WebsiteVipRequest request, CancellationToken cancellationToken)
-    {
-        if (request.LoginName is not { Length: > 0 and <= 10 } login || request.Password is not { Length: > 0 and <= 20 } password)
-        {
-            return null;
-        }
-
-        var account = await context.GetAccountByLoginNameAsync(login, cancellationToken).ConfigureAwait(false);
-        if (account is not { IsBot: false } || account.State is AccountState.Banned or AccountState.TemporarilyBanned || string.IsNullOrEmpty(account.PasswordHash))
-        {
-            return null;
-        }
-
-        return BCrypt.Net.BCrypt.Verify(password, account.PasswordHash) ? account : null;
-    }
+    private ValueTask<Account?> AuthenticateAsync(IPlayerContext context, GameConfiguration configuration, WebsiteVipRequest request, CancellationToken cancellationToken)
+        => WebsiteSharedAccountAuth.AuthenticateRealmAccountAsync(persistence, sharedPersistence, context, configuration, request.LoginName, request.Password, cancellationToken);
 
     private async Task<IActionResult> HandleAsync(WebsiteVipRequest request, string action)
     {
@@ -93,13 +82,14 @@ public sealed class WebsiteVipController(
 
             var wallet = new VipWallet(configuration, this._state, game, logger);
             using var initial = persistence.CreateNewPlayerContext(game);
-            if (await AuthenticateAsync(initial, request, cancellationToken).ConfigureAwait(false) is not { } account)
+            if (await this.AuthenticateAsync(initial, game, request, cancellationToken).ConfigureAwait(false) is not { } account)
             {
                 return this.Unauthorized(new { error = "login" });
             }
 
             if (action == "state")
             {
+                await WebsiteSharedAccountAuth.ApplyPendingSharedCoinsToRealmAsync(persistence, sharedPersistence, game, account, this._clock.GetUtcNow().UtcDateTime, cancellationToken).ConfigureAwait(false);
                 return await this.ReplyAsync(configuration, wallet, initial, account, request.OperationId).ConfigureAwait(false);
             }
 
@@ -116,7 +106,7 @@ public sealed class WebsiteVipController(
             }
 
             using var owned = persistence.CreateNewPlayerContext(game);
-            if (await AuthenticateAsync(owned, request, cancellationToken).ConfigureAwait(false) is not { } current || current.GetId() != account.GetId())
+            if (await this.AuthenticateAsync(owned, game, request, cancellationToken).ConfigureAwait(false) is not { } current || current.GetId() != account.GetId())
             {
                 return this.Unauthorized(new { error = "login" });
             }
@@ -124,12 +114,20 @@ public sealed class WebsiteVipController(
             var nowUtc = this._clock.GetUtcNow().UtcDateTime;
             if (action == "purchase")
             {
+                await WebsiteSharedAccountAuth.ApplyPendingSharedCoinsToRealmAsync(persistence, sharedPersistence, game, current, nowUtc, cancellationToken).ConfigureAwait(false);
                 if (!await VipPendingCoins.ApplyAsync(owned, current, nowUtc, () => owned.SaveChangesAsync(cancellationToken)).ConfigureAwait(false))
                 {
                     return await this.ReplyAsync(configuration, wallet, owned, current, request.OperationId, "Pending").ConfigureAwait(false);
                 }
 
+                var beforePurchase = CoinBalances.Of(current);
                 var result = await wallet.PurchaseAsync(owned, current, request.OperationId!.Value, request.LevelId, request.Days, nowUtc, () => owned.SaveChangesAsync(cancellationToken), request.OfferToken, cancellationToken).ConfigureAwait(false);
+                var purchaseDelta = CoinBalances.Of(current) - beforePurchase;
+                if (result.Status == "Confirmed" && !purchaseDelta.IsZero)
+                {
+                    await WebsiteSharedAccountAuth.ApplySharedCoinDeltaAsync(persistence, sharedPersistence, game, current.LoginName, purchaseDelta, cancellationToken).ConfigureAwait(false);
+                }
+
                 return await this.ReplyAsync(configuration, wallet, owned, current, request.OperationId, result.Status, result.Rule).ConfigureAwait(false);
             }
 
@@ -141,7 +139,15 @@ public sealed class WebsiteVipController(
             {
                 try
                 {
-                    await VipPendingCoins.ApplyAsync(owned, current, nowUtc, () => owned.SaveChangesAsync(cancellationToken)).ConfigureAwait(false);
+                    var beforeDaily = CoinBalances.Of(current);
+                    if (await VipPendingCoins.ApplyAsync(owned, current, nowUtc, () => owned.SaveChangesAsync(cancellationToken)).ConfigureAwait(false))
+                    {
+                        var dailyDelta = CoinBalances.Of(current) - beforeDaily;
+                        if (!dailyDelta.IsZero)
+                        {
+                            await WebsiteSharedAccountAuth.ApplySharedCoinDeltaAsync(persistence, sharedPersistence, game, current.LoginName, dailyDelta, cancellationToken).ConfigureAwait(false);
+                        }
+                    }
                 }
                 catch (Exception exception)
                 {

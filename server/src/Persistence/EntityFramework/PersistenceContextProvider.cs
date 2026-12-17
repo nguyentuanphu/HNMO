@@ -201,7 +201,13 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
             return true;
         }
 
-        return !assumeExternallyProvisioned && !await this.IsExistingDatabaseEmptyAsync(cancellationToken).ConfigureAwait(false);
+        if (assumeExternallyProvisioned || await this.IsExistingDatabaseEmptyAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        // Preserve shared hnmo databases already migrated cleanly while Season 6.3 was disabled.
+        return !await this.IsDatabaseUpToDateAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />

@@ -26,8 +26,10 @@ using Microsoft.AspNetCore.Mvc;
 public sealed class WebsiteLoginTicketController(
     IPersistenceContextProvider persistence,
     IDataSource<GameConfiguration> gameConfigurationSource,
-    IHnmoPlayerStateRowBackend? banRows = null) : ControllerBase
+    IHnmoPlayerStateRowBackend? banRows = null,
+    ISharedPersistenceContextProvider? sharedPersistence = null) : ControllerBase
 {
+    private ISharedPersistenceContextProvider SharedPersistence => SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
     /// <summary>
     /// Verifies the account's password and issues a one-time login ticket.
     /// </summary>
@@ -44,7 +46,7 @@ public sealed class WebsiteLoginTicketController(
         }
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
-        using var context = persistence.CreateNewPlayerContext(configuration);
+        using var context = this.SharedPersistence.CreateNewPlayerContext(configuration);
         var state = await context.AuthenticateAsync(loginName, request.Password, cancellationToken).ConfigureAwait(false);
         if (state is null)
         {
@@ -82,7 +84,7 @@ public sealed class WebsiteLoginTicketController(
         }
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
-        using var context = persistence.CreateNewPlayerContext(configuration);
+        using var context = this.SharedPersistence.CreateNewPlayerContext(configuration);
         var account = await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
         if (account is null)
         {
@@ -127,7 +129,7 @@ public sealed class WebsiteLoginTicketController(
         }
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
-        using var context = persistence.CreateNewPlayerContext(configuration);
+        using var context = this.SharedPersistence.CreateNewPlayerContext(configuration);
         var account = await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
         if (account is null)
         {
@@ -181,7 +183,7 @@ public sealed class WebsiteLoginTicketController(
 
         var loginName = request.LoginName!.Trim();
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
-        using var context = persistence.CreateNewPlayerContext(configuration);
+        using var context = this.SharedPersistence.CreateNewPlayerContext(configuration);
         var account = await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
         if (account is null)
         {
@@ -213,7 +215,7 @@ public sealed class WebsiteLoginTicketController(
 
     private IActionResult? BuildBlockResponse(string loginName, AccountState state)
     {
-        var service = banRows is not null ? new BanManagerService(banRows) : BanManagerService.Default;
+        var service = banRows is not null ? new BanManagerService(banRows) : BanManagerService.SharedDefault;
         var clientIp = this.Request.Headers["X-HNMO-Client-Ip"].FirstOrDefault();
         var deviceId = this.Request.Headers["X-HNMO-Device-Id"].FirstOrDefault();
         var now = DateTime.UtcNow;

@@ -39,9 +39,10 @@ public class CashShopController : ControllerBase
         IPersistenceContextProvider persistenceContextProvider,
         IDataSource<GameConfiguration> gameConfigurationSource,
         ILogger<CashShopController> logger,
-        AdminOperationExecutor executor)
+        AdminOperationExecutor executor,
+        ISharedPersistenceContextProvider? sharedPersistence = null)
     {
-        this._coinService = new CashShopCoinService(persistenceContextProvider, gameConfigurationSource);
+        this._coinService = new CashShopCoinService(persistenceContextProvider, gameConfigurationSource, sharedPersistence);
         this._logger = logger;
         this._executor = executor;
     }

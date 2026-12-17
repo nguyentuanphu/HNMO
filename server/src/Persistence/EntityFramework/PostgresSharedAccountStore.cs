@@ -5,13 +5,203 @@
 namespace HNMO.Persistence.EntityFramework;
 
 using System.Threading;
+using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.Interfaces;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
 /// <summary>The shared accounts and coins in the shared (Season 6.3) PostgreSQL database.</summary>
 /// <param name="connectionString">The connection string of the shared database.</param>
-public sealed class PostgresSharedAccountStore(string connectionString) : ICoordinatedSharedCoinStore
+/// <param name="loggerFactory">Optional logger factory for EF contexts.</param>
+public sealed class PostgresSharedAccountStore(string connectionString, ILoggerFactory? loggerFactory = null)
+    : ICoordinatedSharedCoinStore, ISharedPersistenceContextProvider
 {
+    private readonly ILoggerFactory _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
+    private readonly CacheAwareRepositoryProvider _sharedRepositoryProvider = new(loggerFactory ?? NullLoggerFactory.Instance, null);
+    private readonly PostgresHnmoPlayerStateRowBackend _sharedRowBackend = new(connectionString);
+
+    /// <inheritdoc />
+    public IHnmoPlayerStateRowBackend RowBackend => this._sharedRowBackend;
+
+    /// <inheritdoc />
+    public IPlayerContext CreateNewPlayerContext(DataModel.Configuration.GameConfiguration gameConfiguration)
+    {
+        var accountContext = new AccountContext
+        {
+            ConnectionStringOverride = connectionString,
+            CurrentGameConfiguration = gameConfiguration as HNMO.Persistence.EntityFramework.Model.GameConfiguration,
+        };
+        return new PlayerContext(accountContext, this._sharedRepositoryProvider, this._loggerFactory.CreateLogger<PlayerContext>());
+    }
+
+    /// <summary>
+    /// Ensures the shared <c>hnmo</c> database has the EF Core <see cref="EntityDataContext"/> migrations and shared HNMO schema
+    /// applied before secondary realms (e.g. Season 9 running while Season 6.3 is off) read or write shared accounts.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The task.</returns>
+    public async Task EnsureSharedSchemaMigratedAsync(CancellationToken cancellationToken = default)
+    {
+        await PostgresBootstrap.WithDatabaseBootstrapLockAsync(
+            connectionString,
+            async _ =>
+            {
+                await using var migrationContext = new EntityDataContext { ConnectionStringOverride = connectionString };
+                if ((await migrationContext.Database.GetPendingMigrationsAsync(cancellationToken).ConfigureAwait(false)).Any())
+                {
+                    await migrationContext.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                await PostgresBootstrap.EnsureSharedSchemaAsync(connectionString, cancellationToken).ConfigureAwait(false);
+            },
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<SharedCoinGrantApplyResult?> ApplyPendingGrantsAsync(string loginName, DateTime nowUtc, CancellationToken cancellationToken = default)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        Guid accountId;
+        int startC;
+        int startP;
+        int startG;
+        await using (var selectAcc = connection.CreateCommand())
+        {
+            selectAcc.Transaction = tx;
+            selectAcc.CommandText = """
+                SELECT "Id", "WCoinC", "WCoinP", "GoblinPoints" FROM data."Account"
+                WHERE lower("LoginName") = lower(@login) AND NOT "IsTemplate" AND NOT "IsBot"
+                LIMIT 1 FOR UPDATE;
+                """;
+            selectAcc.Parameters.AddWithValue("login", loginName);
+            await using var reader = await selectAcc.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                return null;
+            }
+
+            accountId = reader.GetGuid(0);
+            startC = reader.GetInt32(1);
+            startP = reader.GetInt32(2);
+            startG = reader.GetInt32(3);
+        }
+
+        var grants = new List<(Guid Id, CashShopCoinType CoinType, int Amount)>();
+        await using (var selectGrants = connection.CreateCommand())
+        {
+            selectGrants.Transaction = tx;
+            selectGrants.CommandText = """
+                SELECT "Id", "CoinType", "Amount" FROM data."CashShopCoinGrant"
+                WHERE "AccountId" = @accountId AND "AppliedAt" IS NULL
+                ORDER BY "CreatedAt";
+                """;
+            selectGrants.Parameters.AddWithValue("accountId", accountId);
+            await using var reader = await selectGrants.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                grants.Add((reader.GetGuid(0), (CashShopCoinType)reader.GetInt32(1), reader.GetInt32(2)));
+            }
+        }
+
+        var curC = startC;
+        var curP = startP;
+        var curG = startG;
+        var appliedIds = new List<Guid>();
+        foreach (var (grantId, coinType, amount) in grants)
+        {
+            if (!Enum.IsDefined(coinType))
+            {
+                continue;
+            }
+
+            var current = coinType switch
+            {
+                CashShopCoinType.WCoinC => curC,
+                CashShopCoinType.WCoinP => curP,
+                _ => curG,
+            };
+            var next = (long)current + amount;
+            if (next > int.MaxValue)
+            {
+                continue;
+            }
+
+            var clamped = (int)Math.Max(next, 0);
+            switch (coinType)
+            {
+                case CashShopCoinType.WCoinC:
+                    curC = clamped;
+                    break;
+                case CashShopCoinType.WCoinP:
+                    curP = clamped;
+                    break;
+                default:
+                    curG = clamped;
+                    break;
+            }
+
+            appliedIds.Add(grantId);
+        }
+
+        if (appliedIds.Count > 0)
+        {
+            await using (var updateAcc = connection.CreateCommand())
+            {
+                updateAcc.Transaction = tx;
+                updateAcc.CommandText = """
+                    UPDATE data."Account"
+                    SET "WCoinC" = @c, "WCoinP" = @p, "GoblinPoints" = @g
+                    WHERE "Id" = @accountId;
+                    """;
+                updateAcc.Parameters.AddWithValue("c", curC);
+                updateAcc.Parameters.AddWithValue("p", curP);
+                updateAcc.Parameters.AddWithValue("g", curG);
+                updateAcc.Parameters.AddWithValue("accountId", accountId);
+                await updateAcc.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            await using (var markApplied = connection.CreateCommand())
+            {
+                markApplied.Transaction = tx;
+                markApplied.CommandText = """
+                    UPDATE data."CashShopCoinGrant"
+                    SET "AppliedAt" = @now
+                    WHERE "Id" = ANY(@ids) AND "AppliedAt" IS NULL;
+                    """;
+                markApplied.Parameters.AddWithValue("now", DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc));
+                markApplied.Parameters.AddWithValue("ids", appliedIds.ToArray());
+                await markApplied.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        var before = new CoinBalances(startC, startP, startG);
+        var after = new CoinBalances(curC, curP, curG);
+        return new SharedCoinGrantApplyResult(after, after - before, appliedIds.Count);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<bool> SetAccountStateAsync(string loginName, AccountState state, CancellationToken cancellationToken = default)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE data."Account"
+            SET "State" = @state
+            WHERE lower("LoginName") = lower(@login) AND NOT "IsTemplate" AND NOT "IsBot";
+            """;
+        command.Parameters.AddWithValue("state", (int)state);
+        command.Parameters.AddWithValue("login", loginName);
+        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
+    }
     /// <inheritdoc />
     public async ValueTask<SharedAccount?> FindAsync(string loginName, CancellationToken cancellationToken = default)
     {

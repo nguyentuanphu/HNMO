@@ -97,7 +97,32 @@ public interface ISharedAccountStore
 
         return (before.Coins, after);
     }
+
+    /// <summary>
+    /// Atomically applies all pending <see cref="CashShopCoinGrant"/> rows in the shared database for
+    /// <paramref name="loginName"/> and returns the updated shared balances and applied delta.
+    /// </summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="nowUtc">The UTC timestamp recorded in <c>AppliedAt</c>.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The grant application result, or <c>null</c> if unsupported or missing.</returns>
+    ValueTask<SharedCoinGrantApplyResult?> ApplyPendingGrantsAsync(string loginName, DateTime nowUtc, CancellationToken cancellationToken = default)
+        => ValueTask.FromResult<SharedCoinGrantApplyResult?>(null);
+
+    /// <summary>Updates the canonical <see cref="Account.State"/> in the shared database.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="state">The new account state.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>true</c> if a shared account row was updated; otherwise <c>false</c>.</returns>
+    ValueTask<bool> SetAccountStateAsync(string loginName, AccountState state, CancellationToken cancellationToken = default)
+        => ValueTask.FromResult(false);
 }
+
+/// <summary>Outcome of applying pending cash-shop coin grants in the shared database.</summary>
+/// <param name="Balances">Canonical shared coin balances after applying grants.</param>
+/// <param name="AppliedDelta">Net coin delta applied across all settled grants.</param>
+/// <param name="AppliedCount">Number of pending grants marked as applied.</param>
+public readonly record struct SharedCoinGrantApplyResult(CoinBalances Balances, CoinBalances AppliedDelta, int AppliedCount);
 
 /// <summary>The shared account store of this program; <c>null</c> in a Season 6.3 program, which owns the accounts.</summary>
 public static class SharedAccountStore

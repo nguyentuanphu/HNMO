@@ -246,6 +246,57 @@ public static class SeasonSharedAccounts
 
     /// <summary>Forgets what was taken (tests).</summary>
     internal static void Reset() => Baselines.Clear();
+
+    /// <summary>
+    /// Applies pending cash-shop coin grants recorded in the canonical shared database for a secondary realm
+    /// player and advances the player's coin sync baseline so subsequent realm saves do not double-count them.
+    /// </summary>
+    /// <param name="store">The shared account store.</param>
+    /// <param name="player">The live player holding the account.</param>
+    /// <param name="nowUtc">The current UTC timestamp.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Number of shared grants settled.</returns>
+    public static async ValueTask<int> ApplyPendingGrantsAsync(
+        ISharedAccountStore? store,
+        Player player,
+        DateTime nowUtc,
+        CancellationToken cancellationToken = default)
+    {
+        if (store is null || player.Account is not { } account || account.IsBot || account.IsTemplate || string.IsNullOrEmpty(account.LoginName))
+        {
+            return 0;
+        }
+
+        var syncLock = SyncLocks.GetOrAdd(account.LoginName, static _ => new SemaphoreSlim(1, 1));
+        await syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var result = await store.ApplyPendingGrantsAsync(account.LoginName, nowUtc, cancellationToken).ConfigureAwait(false);
+            if (result is null && store is IPersistenceContextProvider sharedPersistence)
+            {
+                using var sharedCtx = sharedPersistence.CreateNewPlayerContext(player.GameContext.Configuration);
+                result = await SharedPersistenceResolver.ApplyPendingGrantsInContextAsync(sharedCtx, account.LoginName, nowUtc, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (result is not { AppliedCount: > 0 } settled)
+            {
+                return 0;
+            }
+
+            var baseline = Baselines.TryGetValue(account.LoginName, out var known) ? known : CoinBalances.Of(account);
+            var inFlightDelta = CoinBalances.Of(account) - baseline;
+            new CoinBalances(
+                Math.Max(0, settled.Balances.WCoinC + inFlightDelta.WCoinC),
+                Math.Max(0, settled.Balances.WCoinP + inFlightDelta.WCoinP),
+                Math.Max(0, settled.Balances.GoblinPoints + inFlightDelta.GoblinPoints)).ApplyTo(account);
+            Baselines[account.LoginName] = settled.Balances;
+            return settled.AppliedCount;
+        }
+        finally
+        {
+            syncLock.Release();
+        }
+    }
 }
 
 /// <summary>What one <see cref="SeasonSharedAccounts.TrySyncCoinsAsync"/> did, to take it back if the caller's save fails.</summary>

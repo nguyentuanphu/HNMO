@@ -1223,7 +1223,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         {
             contextProvider = await this.PrepareRepositoryProviderAsync(args.Contains("-reinit"), version, loggerFactory, changeListener).ConfigureAwait(false);
             await this.MoveSeasonNinePortsAsync().ConfigureAwait(false);
-            this.UseSharedAccounts();
+            await this.UseSharedAccountsAsync(loggerFactory, cancellationToken: CancellationToken.None).ConfigureAwait(false);
             await this.RecoverSharedCoinsAsync(contextProvider).ConfigureAwait(false);
         }
 
@@ -1263,7 +1263,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// A Season 9 or Arena program takes logins and coins from the shared (Season 6.3) database (owner's decisions,
     /// 2026-11-19 and 2026-11-20).
     /// </summary>
-    private void UseSharedAccounts()
+    private async Task UseSharedAccountsAsync(ILoggerFactory loggerFactory, CancellationToken cancellationToken)
     {
         if (PersistenceContextProvider.ResolveConnectionString() is not { Length: > 0 } connectionString)
         {
@@ -1288,7 +1288,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             return;
         }
 
-        SharedAccountStore.Current = new PostgresSharedAccountStore(builder.ToString());
+        var sharedStore = new PostgresSharedAccountStore(builder.ToString(), loggerFactory);
+        await sharedStore.EnsureSharedSchemaMigratedAsync(cancellationToken).ConfigureAwait(false);
+        SharedAccountStore.Current = sharedStore;
         this._logger.Information("{Season}: accounts and coins are shared with Season 6.3 (database {Database}).", SeasonLabel, builder.Database);
     }
 

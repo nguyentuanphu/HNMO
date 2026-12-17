@@ -41,7 +41,7 @@ public class LoginAction
     /// </summary>
     internal TimeSpan OfflineSessionStopTimeout { get; init; } = TimeSpan.FromSeconds(10);
 
-    private BanManagerService BanService => this._banService ?? BanManagerService.Default;
+    private BanManagerService BanService => this._banService ?? BanManagerService.SharedDefault;
 
     /// <summary>
     /// Logins the specified player.

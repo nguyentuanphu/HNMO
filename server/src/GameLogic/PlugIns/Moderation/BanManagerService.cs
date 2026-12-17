@@ -38,6 +38,16 @@ public sealed class BanManagerService(IHnmoPlayerStateRowBackend backend)
         => defaultInstance ??= new BanManagerService(
             HnmoPlayerStateRowStoreRegistry.GetBackend(Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName)));
 
+    /// <summary>
+    /// Gets the shared-database moderation service when shared accounts are active (e.g. Season 9),
+    /// or <see cref="Default"/> otherwise.
+    /// </summary>
+    public static BanManagerService SharedDefault
+        => SharedAccountStore.Current is ISharedPersistenceContextProvider shared
+            && shared.RowBackend is { } sharedBackend
+                ? new BanManagerService(sharedBackend)
+                : Default;
+
     /// <summary>Formats a UTC expiration time into Australia/Sydney local time in EN or VI.</summary>
     /// <param name="expiresAtUtc">UTC expiry or <c>null</c> for permanent.</param>
     /// <param name="vietnamese">Whether to format Vietnamese text.</param>

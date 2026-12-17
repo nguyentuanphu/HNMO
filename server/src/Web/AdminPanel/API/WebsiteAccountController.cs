@@ -39,7 +39,8 @@ public sealed class WebsiteAccountController(
     IDataSource<GameConfiguration> configurations,
     ILoginServer loginServer,
     IServerProvider servers,
-    ILogger<WebsiteAccountController> logger) : ControllerBase
+    ILogger<WebsiteAccountController> logger,
+    ISharedPersistenceContextProvider? sharedPersistence = null) : ControllerBase
 {
     private const int PageSize = 20;
     private const int StoragePreviewSize = 48;
@@ -64,7 +65,8 @@ public sealed class WebsiteAccountController(
 
         var cancellationToken = this.HttpContext.RequestAborted;
         var configuration = await configurations.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
-        using var context = persistence.CreateNewPlayerContext(configuration);
+        var shared = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
+        using var context = shared.CreateNewPlayerContext(configuration);
         var offset = request.Page * PageSize;
         var snapshot = await context.InReadSnapshotAsync(async () =>
         {
@@ -92,7 +94,14 @@ public sealed class WebsiteAccountController(
         var goblinPoints = SumBalanceWithPending(account.GoblinPoints, pendingGrants, CashShopCoinType.GoblinPoints);
         var online = await loginServer.GetSnapshotAsync().ConfigureAwait(false);
         var presence = await WebsiteAccountPresence.ReadAsync(account, online, servers, logger, cancellationToken).ConfigureAwait(false);
-        var vipLevel = (int)account.GetAccountAttributeValue(Stats.IsVip, DateTime.UtcNow);
+        Account? realmAccount = account;
+        if (SharedPersistenceResolver.IsSeparateProvider(persistence, shared))
+        {
+            using var realmContext = persistence.CreateNewPlayerContext(configuration);
+            realmAccount = await realmContext.GetAccountByLoginNameAsync(account.LoginName, cancellationToken).ConfigureAwait(false);
+        }
+
+        var vipLevel = realmAccount is null ? 0 : (int)realmAccount.GetAccountAttributeValue(Stats.IsVip, DateTime.UtcNow);
         var vipConfig = await PlugInSettings.ReadActiveAsync<VipConfiguration>(persistence, typeof(VipPlugIn), cancellationToken).ConfigureAwait(false);
         var vipTier = vipConfig?.Levels.FirstOrDefault(l => l.Id == vipLevel);
         return this.Ok(new
@@ -104,8 +113,8 @@ public sealed class WebsiteAccountController(
             vipEnabled = vipConfig is { Enabled: true },
             vipNameEn = vipTier?.NameEn ?? string.Empty,
             vipNameVi = vipTier?.NameVi ?? string.Empty,
-            storedItems = StoredItemRows(account),
-            characters = account.Characters.OrderBy(c => c.CharacterSlot).Select(c => new
+            storedItems = realmAccount is null ? EmptyStoredItems() : StoredItemRows(realmAccount),
+            characters = (realmAccount?.Characters ?? []).OrderBy(c => c.CharacterSlot).Select(c => new
             {
                 c.Name,
                 online = presence[c.GetId()],
@@ -165,7 +174,8 @@ public sealed class WebsiteAccountController(
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
         var cancellationToken = timeout.Token;
         var configuration = await configurations.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
-        using var authentication = persistence.CreateNewPlayerContext(configuration);
+        var shared = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
+        using var authentication = shared.CreateNewPlayerContext(configuration);
         var account = await authentication.GetAccountByLoginNameAsync(request.LoginName.Trim(), request.Password, cancellationToken).ConfigureAwait(false);
         if (account is null || account.IsBot || account.State is AccountState.Banned or AccountState.TemporarilyBanned)
         {
@@ -190,7 +200,8 @@ public sealed class WebsiteAccountController(
 
     private async ValueTask<IActionResult> WritePasswordAsync(GameConfiguration configuration, string loginName, string password, string nextPassword, CancellationToken cancellationToken)
     {
-        using var context = persistence.CreateNewPlayerContext(configuration);
+        var shared = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
+        using var context = shared.CreateNewPlayerContext(configuration);
 
         // Re-read and authenticate under the reservation: an earlier password change must invalidate old credentials.
         var account = await context.GetAccountByLoginNameAsync(loginName, password, cancellationToken).ConfigureAwait(false);
@@ -204,6 +215,14 @@ public sealed class WebsiteAccountController(
         {
             return this.StatusCode(StatusCodes.Status500InternalServerError, new { error = "server" });
         }
+
+        await SharedPersistenceResolver.SyncMirrorIfPresentAsync(
+            persistence,
+            shared,
+            configuration,
+            account.LoginName,
+            shadow => shadow.PasswordHash = account.PasswordHash,
+            cancellationToken).ConfigureAwait(false);
 
         logger.LogInformation("The account {LoginName} changed its password on the website.", account.LoginName);
         return this.Ok(new { changed = true });
@@ -237,6 +256,12 @@ public sealed class WebsiteAccountController(
 
         return new { inventory = Storage(bagItems), vault = Storage(vaultItems) };
     }
+
+    private static object EmptyStoredItems() => new
+    {
+        inventory = new { truncated = false, items = Array.Empty<object>() },
+        vault = new { truncated = false, items = Array.Empty<object>() },
+    };
 
     private static int SumBalanceWithPending(int baseBalance, IReadOnlyList<CashShopCoinGrant> pending, CashShopCoinType coinType)
     {
