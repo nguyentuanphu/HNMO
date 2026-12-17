@@ -5526,9 +5526,6 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="AdminUsersManageInTeam" xml:space="preserve">
     <value>Manage members, roles &amp; API keys in</value>
   </data>
-  <data name="PoweredByHnmo" xml:space="preserve">
-    <value>Powered by HNMO</value>
-  </data>
   <data name="PoweredByHnmoDevelopedBy" xml:space="preserve">
     <value>Powered by HNMO, developed by HenryN</value>
   </data>
