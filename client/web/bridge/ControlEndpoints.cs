@@ -482,21 +482,17 @@ internal static class ControlEndpoints
             var live = !string.IsNullOrWhiteSpace(options.SettingsFilePath) && File.Exists(options.SettingsFilePath)
                 ? HostSettingsStore.TryLoad(options.SettingsFilePath)
                 : null;
-            if (live is not null)
+            if (live is not null
+                && HostSettingsValidator.ValidateRealmCombination(live).FirstOrDefault() is { } realmError)
             {
-                if (!live.SeasonSixEnabled && !live.SeasonNineEnabled)
+                return Results.BadRequest(new
                 {
-                    const string msgEn = "At least one regular season (Season 6.3 or Season 9) must stay enabled.";
-                    const string msgVi = "Phải bật ít nhất một máy chủ chính (Season 6.3 hoặc Season 9).";
-                    return Results.BadRequest(new { ok = false, message = $"{msgEn} / {msgVi}", messageEn = msgEn, messageVi = msgVi, messageKey = "atLeastOneSeasonRequired" });
-                }
-
-                if (live.ArenaEnabled && (!live.SeasonSixEnabled || !live.SeasonNineEnabled))
-                {
-                    const string msgEn = "Arena requires both Season 6.3 and Season 9 to be enabled.";
-                    const string msgVi = "Đấu trường (Arena) yêu cầu bật cả Season 6.3 và Season 9.";
-                    return Results.BadRequest(new { ok = false, message = $"{msgEn} / {msgVi}", messageEn = msgEn, messageVi = msgVi, messageKey = "arenaRequiresBoth" });
-                }
+                    ok = false,
+                    message = $"{realmError.MessageEn} / {realmError.MessageVi}",
+                    messageEn = realmError.MessageEn,
+                    messageVi = realmError.MessageVi,
+                    messageKey = realmError.Key,
+                });
             }
 
             var sync = await launcher.SyncSecondaryProgramsAsync(ctx.RequestAborted).ConfigureAwait(false);

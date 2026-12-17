@@ -261,4 +261,65 @@ public class HostSettingsTests
             Assert.That(s9Only.GetPrimaryConnectServerPort(), Is.EqualTo(44506));
         });
     }
+
+    /// <summary>
+    /// Allows Classic-only configurations (Classic enabled alone with Season 6.3 and Season 9 off) while keeping
+    /// all-playable-realms-off and Arena-without-both-regular-seasons rejected.
+    /// </summary>
+    [Test]
+    public void ClassicOnlyConfig_WithSeasonSixAndNineOff_IsPreservedAndPermittedWhileAllOffIsRejected()
+    {
+        var path = Path.Combine(this._tempDir, "hnmo-classic-settings.json");
+        File.WriteAllText(
+            path,
+            """
+            {
+              "SeasonSixEnabled": false,
+              "SeasonNineEnabled": false,
+              "ArenaEnabled": false,
+              "ClassicEnabled": true
+            }
+            """);
+
+        var loaded = HostSettingsStore.TryLoad(path);
+        Assert.That(loaded, Is.Not.Null);
+        Assert.That(HostSettingsValidator.Validate(loaded!), Is.Empty, "Classic solo must be allowed when S6 and S9 are off.");
+
+        // Saving and reloading must keep unrecognized/extension playable-realm flags such as ClassicEnabled intact.
+        var roundTripPath = Path.Combine(this._tempDir, "hnmo-classic-roundtrip.json");
+        HostSettingsStore.Save(roundTripPath, loaded!);
+        var roundTripped = HostSettingsStore.TryLoad(roundTripPath);
+        Assert.That(roundTripped, Is.Not.Null);
+        Assert.That(HostSettingsValidator.Validate(roundTripped!), Is.Empty);
+
+        // Arena still requires both Season 6.3 and Season 9 even when Classic is on.
+        loaded!.ArenaEnabled = true;
+        Assert.That(HostSettingsValidator.Validate(loaded), Has.Some.Contains("Arena requires both"));
+
+        // Turning every playable realm off (no S6, no S9, no Classic) must still be rejected.
+        var allOff = new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = false, ArenaEnabled = false };
+        Assert.That(HostSettingsValidator.Validate(allOff), Has.Some.Contains("At least one"));
+    }
+
+    /// <summary>
+    /// Migrates legacy 1.0.7 settings that saved <c>ArenaEnabled = true</c> when Season 6.3 or Season 9 is off
+    /// so updated hosts can load and save settings cleanly.
+    /// </summary>
+    [TestCase("""{"SeasonSixEnabled":true,"ArenaEnabled":true}""")]
+    [TestCase("""{"SeasonSixEnabled":false,"SeasonNineEnabled":true,"ArenaEnabled":true}""")]
+    public void LegacyOnePointSevenArenaEnabledWithDisabledSeason_MigratesArenaOffAndValidates(string json)
+    {
+        var path = Path.Combine(this._tempDir, "hnmo-107-settings.json");
+        File.WriteAllText(path, json);
+
+        var loaded = HostSettingsStore.LoadOrMigrate(path, Path.Combine(this._tempDir, "missing-web.json"), Path.Combine(this._tempDir, "missing-conn.xml"));
+        var reloaded = HostSettingsStore.TryLoad(path);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(loaded.ArenaEnabled, Is.False);
+            Assert.That(reloaded?.ArenaEnabled, Is.False);
+            Assert.That(HostSettingsValidator.Validate(loaded), Is.Empty);
+        });
+    }
 }

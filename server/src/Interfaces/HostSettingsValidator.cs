@@ -163,21 +163,47 @@ public static class HostSettingsValidator
             errors.Add(T("AdminGoogleClientId must be at most 256 characters with no spaces or control characters.", $"{Vi(nameof(HostSettings.AdminGoogleClientId))} tối đa 256 ký tự, không có khoảng trắng hoặc ký tự điều khiển."));
         }
 
-        if (!settings.SeasonSixEnabled && !settings.SeasonNineEnabled)
+        foreach (var issue in ValidateRealmCombination(settings))
         {
-            errors.Add(T(
-                "At least one regular season (Season 6.3 or Season 9) must stay enabled.",
-                "Phải bật ít nhất một máy chủ chính (Season 6.3 hoặc Season 9)."));
+            errors.Add(T(issue.MessageEn, issue.MessageVi));
+        }
+
+        return errors;
+    }
+
+    /// <summary>Represents a bilingual validation failure for realm/Arena switch combinations.</summary>
+    /// <param name="Key">The machine-readable error key.</param>
+    /// <param name="MessageEn">The English message.</param>
+    /// <param name="MessageVi">The Vietnamese message.</param>
+    public sealed record RealmCombinationError(string Key, string MessageEn, string MessageVi);
+
+    /// <summary>
+    /// Validates active playable realm and Arena combinations so validator, admin panel, and launcher control
+    /// endpoints share one canonical rule (including standalone Classic configs without requiring S6/S9).
+    /// </summary>
+    /// <param name="settings">The host settings to evaluate.</param>
+    /// <returns>Validation failures, or an empty list when the combination is valid.</returns>
+    public static IReadOnlyList<RealmCombinationError> ValidateRealmCombination(HostSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var issues = new List<RealmCombinationError>();
+        if (!settings.HasEnabledPlayableRealm)
+        {
+            issues.Add(new RealmCombinationError(
+                "atLeastOneSeasonRequired",
+                "At least one regular season or playable realm (Season 6.3, Season 9, or Classic) must stay enabled.",
+                "Phải bật ít nhất một máy chủ chính (Season 6.3, Season 9 hoặc Classic)."));
         }
 
         if (settings.ArenaEnabled && (!settings.SeasonSixEnabled || !settings.SeasonNineEnabled))
         {
-            errors.Add(T(
+            issues.Add(new RealmCombinationError(
+                "arenaRequiresBoth",
                 "Arena requires both Season 6.3 and Season 9 to be enabled.",
                 "Đấu trường (Arena) yêu cầu bật cả Season 6.3 và Season 9."));
         }
 
-        return errors;
+        return issues;
     }
 
     /// <summary>

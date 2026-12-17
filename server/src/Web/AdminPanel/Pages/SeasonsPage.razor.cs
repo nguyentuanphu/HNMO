@@ -120,18 +120,9 @@ public partial class SeasonsPage : IDisposable
         this._errors.Clear();
         this._statusMessage = null;
         var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        if (!this._settings.SeasonSixEnabled && !this._settings.SeasonNineEnabled)
+        foreach (var issue in HostSettingsValidator.ValidateRealmCombination(this._settings))
         {
-            this._errors.Add(isVi
-                ? "Phải bật ít nhất một máy chủ chính (Season 6.3 hoặc Season 9)."
-                : "At least one regular season (Season 6.3 or Season 9) must stay enabled.");
-        }
-
-        if (this._settings.ArenaEnabled && (!this._settings.SeasonSixEnabled || !this._settings.SeasonNineEnabled))
-        {
-            this._errors.Add(isVi
-                ? "Đấu trường (Arena) yêu cầu bật cả Season 6.3 và Season 9."
-                : "Arena requires both Season 6.3 and Season 9 to be enabled.");
+            this._errors.Add(isVi ? issue.MessageVi : issue.MessageEn);
         }
     }
 

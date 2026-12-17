@@ -618,4 +618,65 @@ public sealed class SeasonArenaRuleTests
 
         throw new InvalidOperationException("No free port pair found.");
     }
+
+    /// <summary>
+    /// Ensures <c>/api/control/seasons/sync</c> permits Classic-only settings (<c>ClassicEnabled = true</c> with S6 and S9 off)
+    /// while still refusing all playable realms off.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task SeasonsSync_AllowsClassicOnlyWhileRejectingAllPlayableRealmsOffAsync()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-classic-sync-{Guid.NewGuid():N}");
+        var saveDir = Path.Combine(tempDir, "save");
+        var webRoot = Path.Combine(tempDir, "public");
+        Directory.CreateDirectory(saveDir);
+        Directory.CreateDirectory(webRoot);
+        var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
+        try
+        {
+            var options = new LauncherOptions
+            {
+                Enabled = true,
+                SavePath = saveDir,
+                ServerPath = Path.Combine(tempDir, "server"),
+                SettingsFilePath = settingsPath,
+                HostSetupToken = "test-host-token",
+                AdminUrl = "http://127.0.0.1:18095",
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = false,
+                ArenaEnabled = false,
+            };
+            var launcher = new GameLauncher(options, tempDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+            var builder = WebApplication.CreateBuilder();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.AddHttpClient();
+            builder.Services.AddRateLimiter(r => r.AddFixedWindowLimiter("per-visitor", l => { l.PermitLimit = 100; l.Window = TimeSpan.FromMinutes(1); }));
+            await using var app = builder.Build();
+            app.UseRateLimiter();
+            ControlEndpoints.Map(app, launcher, null, options, tempDir, webRoot, new HttpClient(), NullLogger.Instance);
+            await app.StartAsync().ConfigureAwait(false);
+
+            using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+            client.DefaultRequestHeaders.Add("X-HNMO-Host-Token", "test-host-token");
+
+            File.WriteAllText(settingsPath, """{"SeasonSixEnabled":false,"SeasonNineEnabled":false,"ArenaEnabled":false}""");
+            using var allOffResp = await client.PostAsJsonAsync("/api/control/seasons/sync", new { }).ConfigureAwait(false);
+            Assert.That(allOffResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(await allOffResp.Content.ReadAsStringAsync().ConfigureAwait(false), Does.Contain("atLeastOneSeasonRequired"));
+
+            File.WriteAllText(settingsPath, """{"SeasonSixEnabled":false,"SeasonNineEnabled":false,"ArenaEnabled":false,"ClassicEnabled":true}""");
+            using var classicOnlyResp = await client.PostAsJsonAsync("/api/control/seasons/sync", new { }).ConfigureAwait(false);
+            Assert.That(classicOnlyResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+            await app.StopAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                try { Directory.Delete(tempDir, recursive: true); } catch { }
+            }
+        }
+    }
 }

@@ -365,45 +365,20 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         var s6Active = this.IsSeasonSixEnabled() || this._server is { HasExited: false };
         var s9Active = this.IsSeasonNineEnabled() || (this._secondary.FirstOrDefault(s => s.Season == HnmoSeasonInstance.SeasonNine)?.Process is { HasExited: false });
         var arenaActive = this.IsArenaEnabled() || (this._secondary.FirstOrDefault(s => s.Season == HnmoSeasonInstance.Arena)?.Process is { HasExited: false });
+        var live = LoadLiveHostSettings(options);
 
-        if (normalized == HnmoSeasonInstance.SeasonSix)
+        if (normalized is HnmoSeasonInstance.SeasonSix or HnmoSeasonInstance.SeasonNine)
         {
-            if (arenaActive)
+            var postStop = new HostSettings
             {
-                return (
-                    false,
-                    "arenaRequiresBoth",
-                    "Cannot stop Season 6.3 while Arena is enabled (Arena requires both Season 6.3 and Season 9).",
-                    "Không thể tắt Season 6.3 khi Đấu trường (Arena) đang bật (Đấu trường yêu cầu bật cả Season 6.3 và Season 9).");
-            }
-
-            if (!s9Active)
+                SeasonSixEnabled = normalized == HnmoSeasonInstance.SeasonSix ? false : s6Active,
+                SeasonNineEnabled = normalized == HnmoSeasonInstance.SeasonNine ? false : s9Active,
+                ArenaEnabled = arenaActive,
+                ExtensionData = live?.ExtensionData,
+            };
+            if (HostSettingsValidator.ValidateRealmCombination(postStop).FirstOrDefault() is { } realmError)
             {
-                return (
-                    false,
-                    "atLeastOneSeasonRequired",
-                    "Cannot stop Season 6.3 while Season 9 is off — at least one regular season must stay active.",
-                    "Không thể tắt Season 6.3 khi Season 9 đang tắt — phải giữ ít nhất một máy chủ chính hoạt động.");
-            }
-        }
-        else if (normalized == HnmoSeasonInstance.SeasonNine)
-        {
-            if (arenaActive)
-            {
-                return (
-                    false,
-                    "arenaRequiresBoth",
-                    "Cannot stop Season 9 while Arena is enabled (Arena requires both Season 6.3 and Season 9).",
-                    "Không thể tắt Season 9 khi Đấu trường (Arena) đang bật (Đấu trường yêu cầu bật cả Season 6.3 và Season 9).");
-            }
-
-            if (!s6Active)
-            {
-                return (
-                    false,
-                    "atLeastOneSeasonRequired",
-                    "Cannot stop Season 9 while Season 6.3 is off — at least one regular season must stay active.",
-                    "Không thể tắt Season 9 khi Season 6.3 đang tắt — phải giữ ít nhất một máy chủ chính hoạt động.");
+                return (false, realmError.Key, realmError.MessageEn, realmError.MessageVi);
             }
         }
 

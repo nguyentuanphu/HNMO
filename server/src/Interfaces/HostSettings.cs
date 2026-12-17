@@ -7,6 +7,8 @@ namespace HNMO.Interfaces;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 /// <summary>
 /// Unified host settings stored in <c>save/hnmo-settings.json</c> and shared by the
@@ -195,6 +197,12 @@ public sealed class HostSettings
     public string DatabasePassword { get; set; } = "admin";
 
     /// <summary>
+    /// JSON property name for the standalone Classic realm switch (used by stacked Classic releases while
+    /// preserving forward compatibility across upgrades).
+    /// </summary>
+    public const string ClassicEnabledKey = "ClassicEnabled";
+
+    /// <summary>
     /// Gets or sets a value indicating whether the Season 6.3 game server program runs.
     /// Defaults to <see langword="true"/> so existing host settings keep Season 6.3 enabled.
     /// </summary>
@@ -212,6 +220,20 @@ public sealed class HostSettings
     /// Requires both <see cref="SeasonSixEnabled"/> and <see cref="SeasonNineEnabled"/>.
     /// </summary>
     public bool ArenaEnabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets unrecognized JSON extension properties (such as <see cref="ClassicEnabledKey"/>)
+    /// so save/load round-trips preserve switches owned by stacked feature branches.
+    /// </summary>
+    [JsonExtensionData]
+    public IDictionary<string, JsonElement>? ExtensionData { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether at least one playable game realm is enabled
+    /// (Season 6.3, Season 9, or a Classic realm configured via <see cref="ClassicEnabledKey"/>).
+    /// </summary>
+    [JsonIgnore]
+    public bool HasEnabledPlayableRealm => this.SeasonSixEnabled || this.SeasonNineEnabled || this.HasClassicExtensionEnabled();
 
     /// <summary>
     /// Gets or sets the player license file path (relative to the package root or server directory).
@@ -360,7 +382,32 @@ public sealed class HostSettings
     /// <summary>Gets the active primary regular season key (<c>s6</c> when Season 6.3 is enabled, otherwise <c>s9</c>).</summary>
     /// <returns>The primary season key.</returns>
     public string GetPrimarySeason() =>
-        this.SeasonSixEnabled ? HnmoSeasonInstance.SeasonSix : HnmoSeasonInstance.SeasonNine;
+        this.SeasonSixEnabled
+            ? HnmoSeasonInstance.SeasonSix
+            : this.SeasonNineEnabled
+                ? HnmoSeasonInstance.SeasonNine
+                : this.HasClassicExtensionEnabled()
+                    ? "classic"
+                    : HnmoSeasonInstance.SeasonSix;
+
+    private bool HasClassicExtensionEnabled()
+    {
+        if (this.ExtensionData is null)
+        {
+            return false;
+        }
+
+        foreach (var entry in this.ExtensionData)
+        {
+            if (string.Equals(entry.Key, ClassicEnabledKey, StringComparison.OrdinalIgnoreCase)
+                && entry.Value.ValueKind == JsonValueKind.True)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>Gets the active primary AdminPanel HTTP port (Season 6.3's port when enabled, otherwise Season 9's).</summary>
     /// <returns>The primary admin port.</returns>

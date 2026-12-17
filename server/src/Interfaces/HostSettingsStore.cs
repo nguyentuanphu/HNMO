@@ -73,7 +73,7 @@ public static class HostSettingsStore
             return DefaultsWhenMissing?.Invoke();
         }
 
-        return TryLoadFile(settingsPath);
+        return TryLoadFile(settingsPath, out _);
     }
 
     /// <summary>
@@ -105,8 +105,9 @@ public static class HostSettingsStore
     /// </summary>
     public static Func<HostSettings>? DefaultsWhenMissing { get; set; }
 
-    private static HostSettings? TryLoadFile(string settingsPath)
+    private static HostSettings? TryLoadFile(string settingsPath, out bool migrated)
     {
+        migrated = false;
         if (!File.Exists(settingsPath))
         {
             return null;
@@ -117,7 +118,9 @@ public static class HostSettingsStore
             try
             {
                 using var stream = new FileStream(settingsPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                return JsonSerializer.Deserialize<HostSettings>(stream, JsonOptions);
+                var settings = JsonSerializer.Deserialize<HostSettings>(stream, JsonOptions);
+                migrated = NormalizeLoadedSettings(settings);
+                return settings;
             }
             catch (Exception ex) when (attempt < 4 && ex is IOException or UnauthorizedAccessException)
             {
@@ -130,6 +133,23 @@ public static class HostSettingsStore
         }
 
         return null;
+    }
+
+    private static bool NormalizeLoadedSettings(HostSettings? settings)
+    {
+        if (settings is null)
+        {
+            return false;
+        }
+
+        // Legacy 1.0.7 configs could persist ArenaEnabled=true before SeasonSixEnabled/SeasonNineEnabled existed or were enabled.
+        if (settings.ArenaEnabled && (!settings.SeasonSixEnabled || !settings.SeasonNineEnabled))
+        {
+            settings.ArenaEnabled = false;
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -145,9 +165,14 @@ public static class HostSettingsStore
         string? webAppSettingsPath = null,
         string? connectionSettingsXmlPath = null)
     {
-        var existing = TryLoadFile(settingsPath);
+        var existing = TryLoadFile(settingsPath, out var migrated);
         if (existing is not null)
         {
+            if (migrated)
+            {
+                Save(settingsPath, existing);
+            }
+
             return existing;
         }
 
