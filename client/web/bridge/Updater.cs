@@ -560,7 +560,7 @@ internal sealed class HnmoUpdater
     /// </summary>
     /// <param name="status">The answer's status.</param>
     /// <param name="answer">The answer's text.</param>
-    private void RememberFolderLimits(HttpStatusCode status, string answer)
+    private void RememberFolderLimits(HttpStatusCode status, string answer, DateTimeOffset? trustedServerUtc = null)
     {
         bool? enforce = null;
         try
@@ -581,10 +581,10 @@ internal sealed class HnmoUpdater
             HubFolderLimits.Remember(Path.Combine(this._saveDir, HubFolderLimits.StateFileName), enforce == true, DateTime.UtcNow);
         }
 
-        this.RememberFeaturePolicy(status, answer);
+        this.RememberFeaturePolicy(status, answer, trustedServerUtc);
     }
 
-    private void RememberFeaturePolicy(HttpStatusCode status, string answer)
+    private void RememberFeaturePolicy(HttpStatusCode status, string answer, DateTimeOffset? trustedServerUtc = null)
     {
         if (string.IsNullOrWhiteSpace(answer)
             || !((int)status is >= 200 and < 300 || status is HttpStatusCode.Forbidden or HttpStatusCode.NotFound))
@@ -643,7 +643,9 @@ internal sealed class HnmoUpdater
                 out var acceptedRevision,
                 out var acceptedIssuedAtIso,
                 out var nextClockHighWaterIso,
-                out var acceptedReceivedIso))
+                out var acceptedReceivedIso,
+                overridePublicKeyPem: null,
+                trustedServerUtc: trustedServerUtc))
         {
             stateObj["FeaturePolicy"] = acceptedPolicy;
             stateObj["FeaturePolicyRevision"] = acceptedRevision;
@@ -712,7 +714,7 @@ internal sealed class HnmoUpdater
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
             using var response = await this._clients.CreateClient().PostAsJsonAsync(url, requestBody, timeout.Token).ConfigureAwait(false);
             var answer = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
-            this.RememberFolderLimits(response.StatusCode, answer);
+            this.RememberFolderLimits(response.StatusCode, answer, response.Headers.Date);
             if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
             {
                 this.ClearAuthorizedOffer();
@@ -3123,15 +3125,20 @@ internal static class UpdateApplier
     private static async Task WaitForExitAsync(int processId)
     {
         MarkProgress(); // at most 3 minutes without a mark
+        if (processId <= 0)
+        {
+            return;
+        }
+
         try
         {
             using var process = Process.GetProcessById(processId);
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
             await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or OperationCanceledException)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or OperationCanceledException or System.ComponentModel.Win32Exception)
         {
-            // already gone, or it took too long: the port check follows
+            // already gone, access-denied on exited handle, or it took too long: the port check follows
         }
     }
 

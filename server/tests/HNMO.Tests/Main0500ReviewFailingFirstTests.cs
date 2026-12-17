@@ -27,6 +27,7 @@ using Org.BouncyCastle.X509;
 [TestFixture]
 public class Main0500ReviewFailingFirstTests
 {
+    /// <summary>Verifies FileMismatch keeps running capped and reports modified telemetry even with OnMismatch=refuse.</summary>
     [Test]
     public void StartupIntegrityGate_FileMismatch_EvenWhenOnMismatchRefuse_KeepsRunningAndMarksModified()
     {
@@ -46,6 +47,7 @@ public class Main0500ReviewFailingFirstTests
         Assert.That(decision.RefusalReason, Is.Null);
     }
 
+    /// <summary>Verifies NativeSecurityBridge cross-checks managed Ed25519 even if a native export returns valid (0).</summary>
     [Test]
     public void NativeSecurityBridge_VerifyEd25519Pem_CrossChecksManagedEd25519EvenWhenNativeReturnsZero()
     {
@@ -79,6 +81,7 @@ public class Main0500ReviewFailingFirstTests
         }
     }
 
+    /// <summary>Verifies FeaturePolicyVerifier rejects replaying the same revision without a newer issuedAt.</summary>
     [Test]
     public void FeaturePolicyVerifier_RejectsSameRevisionReplay_WhenPersistedRevisionAlreadyApplied()
     {
@@ -101,6 +104,7 @@ public class Main0500ReviewFailingFirstTests
         Assert.That(replay.Status, Is.EqualTo(FeaturePolicyStatus.StaleRevision));
     }
 
+    /// <summary>Verifies FeaturePolicyVerifier rejects policies whose issuedAt lies ahead of the local clock.</summary>
     [Test]
     public void FeaturePolicyVerifier_RejectsFutureIssuedAt_WhenClockRolledBack()
     {
@@ -129,6 +133,7 @@ public class Main0500ReviewFailingFirstTests
         Assert.That(rolledBack.IsValid, Is.False);
     }
 
+    /// <summary>Verifies NormalizeSeasonKey preserves unknown and classic season tokens instead of mapping to s6.</summary>
     [Test]
     public void SecurityLicenseParser_NormalizeSeasonKey_PreservesUnknownAndClassicInsteadOfMappingToS6()
     {
@@ -138,6 +143,7 @@ public class Main0500ReviewFailingFirstTests
         Assert.That(SecurityLicenseParser.NormalizeSeasonKey(null), Is.Not.EqualTo("s6"));
     }
 
+    /// <summary>Verifies a classic-only licence stays isolated from s6 and vice versa.</summary>
     [Test]
     public void PlayerLicense_ClassicOnlyLicence_DoesNotGrantSeason6AndViceVersa()
     {
@@ -279,6 +285,120 @@ public class Main0500ReviewFailingFirstTests
         var evalAtRollback = SignedFeaturePolicyEvaluator.EvaluateEffective(p1, machineId, t0.AddMinutes(5), DateTimeOffset.Parse(hw3!), overridePublicKeyPem: pubPem);
         Assert.That(evalAtRollback.Status, Is.EqualTo(FeaturePolicyStatus.ClockRollback));
         Assert.That(evalAtRollback.EnforceFeatureGates, Is.False);
+    }
+
+    /// <summary>Verifies a temporary forward OS clock jump never locks out future Hub kill-switches once real time resumes.</summary>
+    [Test]
+    public void SignedFeaturePolicyEvaluator_ForwardLocalClockJump_DoesNotLockOutSubsequentHubKillSwitch()
+    {
+        var (priv, pubPem) = CreateEd25519KeyPair();
+        var machineId = "mach-forward-clock-jump";
+        var t0 = new DateTimeOffset(2026, 6, 15, 12, 0, 0, TimeSpan.Zero);
+
+        var initialResponse = new JsonObject
+        {
+            ["featurePolicy"] = JsonNode.Parse(SignFeaturePolicy(priv, machineId, revision: 1, issuedAt: t0, expiresAt: t0.AddDays(14), enforceFeatureGates: false)),
+        };
+        Assert.That(
+            SignedFeaturePolicyEvaluator.TryProcessHubResponse(
+                initialResponse,
+                machineId,
+                null,
+                t0,
+                persistedRevision: 0,
+                persistedIssuedAtIso: null,
+                persistedClockHighWaterIso: null,
+                out var p1,
+                out var rev1,
+                out var issued1,
+                out var hw1,
+                out _,
+                pubPem),
+            Is.True);
+
+        // Local host clock temporarily jumps +5 days (still within 14d TTL so sync accepts) AND/OR to 2099.
+        var spikedWithinTtl = t0.AddDays(5);
+        var withinTtlRev2 = new JsonObject
+        {
+            ["featurePolicy"] = JsonNode.Parse(SignFeaturePolicy(priv, machineId, revision: 2, issuedAt: t0.AddMinutes(5), expiresAt: t0.AddDays(14), enforceFeatureGates: false)),
+        };
+        Assert.That(
+            SignedFeaturePolicyEvaluator.TryProcessHubResponse(
+                withinTtlRev2,
+                machineId,
+                null,
+                spikedWithinTtl,
+                persistedRevision: rev1,
+                persistedIssuedAtIso: issued1,
+                persistedClockHighWaterIso: hw1,
+                out var pAfterJump,
+                out var revAfterJump,
+                out var issuedAfterJump,
+                out var hwAfterJump,
+                out _,
+                pubPem),
+            Is.True);
+        var activePolicy = pAfterJump ?? p1;
+        var currentHw = hwAfterJump ?? hw1;
+        Assert.That(DateTimeOffset.Parse(currentHw!), Is.LessThan(spikedWithinTtl), "High-water mark must use Hub-trusted time, never untrusted forward local clock.");
+
+        // Real clock resumes (t0 + 1h) and Hub issues rev 3 with globalDisable for payments-vip.
+        var t1 = t0.AddHours(1);
+        var killSwitchResponse = new JsonObject
+        {
+            ["featurePolicy"] = JsonNode.Parse(SignFeaturePolicy(priv, machineId, revision: 3, issuedAt: t1, expiresAt: t1.AddDays(14), enforceFeatureGates: false, globalDisable: ["payments-vip"])),
+        };
+        var acceptedKillSwitch = SignedFeaturePolicyEvaluator.TryProcessHubResponse(
+            killSwitchResponse,
+            machineId,
+            null,
+            t1,
+            persistedRevision: revAfterJump,
+            persistedIssuedAtIso: issuedAfterJump,
+            persistedClockHighWaterIso: currentHw,
+            out var p2,
+            out var rev2,
+            out _,
+            out var hw2,
+            out _,
+            pubPem);
+
+        Assert.That(acceptedKillSwitch, Is.True, "Forward local clock jump must never lock out future Hub policies.");
+        Assert.That(rev2, Is.EqualTo(3));
+        var effective = SignedFeaturePolicyEvaluator.EvaluateEffective(
+            p2 ?? activePolicy,
+            machineId,
+            t1,
+            DateTimeOffset.Parse((hw2 ?? currentHw)!),
+            overridePublicKeyPem: pubPem);
+        Assert.That(effective.IsFeatureAllowed("payments-vip"), Is.False, "Hub globalDisable must still take effect after forward clock jump recovers.");
+
+        // Also recover cleanly if a pre-existing high-water mark was already locked at 2099 before upgrade.
+        var jumpedClock = new DateTimeOffset(2099, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var pollutedRecovery = SignedFeaturePolicyEvaluator.TryProcessHubResponse(
+            killSwitchResponse,
+            machineId,
+            null,
+            t1,
+            persistedRevision: 1,
+            persistedIssuedAtIso: t0.ToString("O"),
+            persistedClockHighWaterIso: jumpedClock.ToString("O"),
+            out var recoveredPolicy,
+            out var recoveredRev,
+            out _,
+            out var recoveredHw,
+            out _,
+            pubPem);
+        Assert.That(pollutedRecovery, Is.True, "Strictly newer signed Hub revision must reset an ahead-of-real-time high-water mark.");
+        Assert.That(recoveredRev, Is.EqualTo(3));
+        Assert.That(
+            SignedFeaturePolicyEvaluator.EvaluateEffective(
+                recoveredPolicy,
+                machineId,
+                t1,
+                DateTimeOffset.Parse(recoveredHw!),
+                overridePublicKeyPem: pubPem).IsFeatureAllowed("payments-vip"),
+            Is.False);
     }
 
     private static (Ed25519PrivateKeyParameters PrivateKey, byte[] PublicKeyPem) CreateEd25519KeyPair()

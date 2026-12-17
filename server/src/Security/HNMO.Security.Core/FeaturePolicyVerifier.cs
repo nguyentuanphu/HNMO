@@ -56,6 +56,29 @@ public static class FeaturePolicyVerifier
         string? legacyMachineId,
         DateTimeOffset? persistedIssuedAtUtc,
         DateTimeOffset? persistedClockHighWaterUtc)
+        => VerifyWithKeys(policyJson, licencePublicKeysPem, machineId, nowUtc, persistedRevision, legacyMachineId, persistedIssuedAtUtc, persistedClockHighWaterUtc, resetClockHighWaterOnNewerRevision: false);
+
+    /// <summary>Verifies a signed <c>featurePolicy</c> JSON document against one or more trusted Hub licence SPKI PEM public keys, enforcing anti-replay and anti-clock-rollback checks.</summary>
+    /// <param name="policyJson">Raw UTF-8 JSON bytes of the <c>featurePolicy</c> object.</param>
+    /// <param name="licencePublicKeysPem">Ordered list of trusted Hub licence SPKI PEM public keys.</param>
+    /// <param name="machineId">This computer's current machine id.</param>
+    /// <param name="nowUtc">Current UTC timestamp.</param>
+    /// <param name="persistedRevision">Highest previously accepted monotonic revision (<c>0</c> if none stored yet).</param>
+    /// <param name="legacyMachineId">Optional legacy machine id also accepted.</param>
+    /// <param name="persistedIssuedAtUtc">Previously applied <c>issuedAt</c> timestamp for same-revision anti-replay checking.</param>
+    /// <param name="persistedClockHighWaterUtc">Monotonic highest observed UTC timestamp to detect OS clock rollback.</param>
+    /// <param name="resetClockHighWaterOnNewerRevision">Whether a strictly newer signed revision may supersede a higher persisted high-water clock.</param>
+    /// <returns>Fail-closed validation result.</returns>
+    public static FeaturePolicyValidationResult VerifyWithKeys(
+        ReadOnlySpan<byte> policyJson,
+        IReadOnlyList<byte[]> licencePublicKeysPem,
+        string machineId,
+        DateTimeOffset nowUtc,
+        long persistedRevision,
+        string? legacyMachineId,
+        DateTimeOffset? persistedIssuedAtUtc,
+        DateTimeOffset? persistedClockHighWaterUtc,
+        bool resetClockHighWaterOnNewerRevision)
     {
         if (licencePublicKeysPem.Count == 0)
         {
@@ -70,7 +93,7 @@ public static class FeaturePolicyVerifier
                 continue;
             }
 
-            var result = Verify(policyJson, keyPem, machineId, nowUtc, persistedRevision, legacyMachineId, persistedIssuedAtUtc, persistedClockHighWaterUtc);
+            var result = Verify(policyJson, keyPem, machineId, nowUtc, persistedRevision, legacyMachineId, persistedIssuedAtUtc, persistedClockHighWaterUtc, resetClockHighWaterOnNewerRevision);
             firstResult ??= result;
             if (result.IsValid || result.Status != FeaturePolicyStatus.InvalidSignature)
             {
@@ -96,7 +119,7 @@ public static class FeaturePolicyVerifier
         DateTimeOffset nowUtc,
         long persistedRevision = 0,
         string? legacyMachineId = null)
-        => Verify(policyJson, licencePublicKeyPem, machineId, nowUtc, persistedRevision, legacyMachineId, persistedIssuedAtUtc: null, persistedClockHighWaterUtc: null);
+        => Verify(policyJson, licencePublicKeyPem, machineId, nowUtc, persistedRevision, legacyMachineId, persistedIssuedAtUtc: null, persistedClockHighWaterUtc: null, resetClockHighWaterOnNewerRevision: false);
 
     /// <summary>Verifies a signed <c>featurePolicy</c> JSON document against a single trusted Hub licence SPKI PEM public key, enforcing anti-replay and anti-clock-rollback checks.</summary>
     /// <param name="policyJson">Raw UTF-8 JSON bytes of the <c>featurePolicy</c> object.</param>
@@ -117,6 +140,29 @@ public static class FeaturePolicyVerifier
         string? legacyMachineId,
         DateTimeOffset? persistedIssuedAtUtc,
         DateTimeOffset? persistedClockHighWaterUtc)
+        => Verify(policyJson, licencePublicKeyPem, machineId, nowUtc, persistedRevision, legacyMachineId, persistedIssuedAtUtc, persistedClockHighWaterUtc, resetClockHighWaterOnNewerRevision: false);
+
+    /// <summary>Verifies a signed <c>featurePolicy</c> JSON document against a single trusted Hub licence SPKI PEM public key, enforcing anti-replay and anti-clock-rollback checks.</summary>
+    /// <param name="policyJson">Raw UTF-8 JSON bytes of the <c>featurePolicy</c> object.</param>
+    /// <param name="licencePublicKeyPem">Trusted Hub licence SPKI PEM public key.</param>
+    /// <param name="machineId">This computer's current machine id.</param>
+    /// <param name="nowUtc">Current UTC timestamp.</param>
+    /// <param name="persistedRevision">Highest previously accepted monotonic revision (<c>0</c> if none stored yet).</param>
+    /// <param name="legacyMachineId">Optional legacy machine id also accepted.</param>
+    /// <param name="persistedIssuedAtUtc">Previously applied <c>issuedAt</c> timestamp for same-revision anti-replay checking.</param>
+    /// <param name="persistedClockHighWaterUtc">Monotonic highest observed UTC timestamp to detect OS clock rollback.</param>
+    /// <param name="resetClockHighWaterOnNewerRevision">Whether a strictly newer signed revision may supersede a higher persisted high-water clock.</param>
+    /// <returns>Fail-closed validation result.</returns>
+    public static FeaturePolicyValidationResult Verify(
+        ReadOnlySpan<byte> policyJson,
+        byte[] licencePublicKeyPem,
+        string machineId,
+        DateTimeOffset nowUtc,
+        long persistedRevision,
+        string? legacyMachineId,
+        DateTimeOffset? persistedIssuedAtUtc,
+        DateTimeOffset? persistedClockHighWaterUtc,
+        bool resetClockHighWaterOnNewerRevision)
     {
         if (policyJson.Length == 0)
         {
@@ -201,7 +247,8 @@ public static class FeaturePolicyVerifier
                     return new(FeaturePolicyStatus.MachineMismatch, false, $"Feature policy is bound to another machine ({claims.Machine}).");
                 }
 
-                if (persistedClockHighWaterUtc is { } hw && nowUtc + MaxClockSkew < hw)
+                var bypassStaleHighWater = resetClockHighWaterOnNewerRevision && claims.Revision > persistedRevision;
+                if (persistedClockHighWaterUtc is { } hw && !bypassStaleHighWater && nowUtc + MaxClockSkew < hw)
                 {
                     return new(FeaturePolicyStatus.ClockRollback, false, "System clock moved backwards behind the persisted feature policy high-water clock.");
                 }
@@ -211,7 +258,7 @@ public static class FeaturePolicyVerifier
                     return new(FeaturePolicyStatus.ClockRollback, false, "Signed feature policy issuedAt is ahead of the current system clock.");
                 }
 
-                var effectiveNowUtc = persistedClockHighWaterUtc is { } clockHw && clockHw > nowUtc
+                var effectiveNowUtc = persistedClockHighWaterUtc is { } clockHw && !bypassStaleHighWater && clockHw > nowUtc
                     ? clockHw
                     : nowUtc;
 

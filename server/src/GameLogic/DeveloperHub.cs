@@ -234,13 +234,14 @@ public static partial class DeveloperHub
     /// <summary>Keeps the hub's folder limit switch from one of its answers (missing: off).</summary>
     /// <param name="answer">The answer.</param>
     /// <param name="nowUtc">The time.</param>
-    internal static void RememberFolderLimits(JsonNode? answer, DateTime nowUtc)
+    /// <param name="trustedServerUtc">Optional Hub HTTP response <c>Date</c> timestamp.</param>
+    internal static void RememberFolderLimits(JsonNode? answer, DateTime nowUtc, DateTimeOffset? trustedServerUtc = null)
     {
         var enforce = HNMO.Interfaces.HubFolderLimits.EnforceOf(answer);
         ChangeState(s =>
         {
             s.FolderLimits = new HNMO.Interfaces.HubFolderLimits { Enforce = enforce, ReceivedUtc = nowUtc };
-            ApplyFeaturePolicy(s, answer, nowUtc);
+            ApplyFeaturePolicy(s, answer, nowUtc, trustedServerUtc);
         });
     }
 
@@ -248,7 +249,8 @@ public static partial class DeveloperHub
     /// <param name="state">State object being mutated inside <see cref="ChangeState"/>.</param>
     /// <param name="answer">Parsed Hub response JSON.</param>
     /// <param name="nowUtc">Current UTC timestamp.</param>
-    internal static void ApplyFeaturePolicy(DeveloperHubState state, JsonNode? answer, DateTime nowUtc)
+    /// <param name="trustedServerUtc">Optional Hub HTTP response <c>Date</c> header timestamp.</param>
+    internal static void ApplyFeaturePolicy(DeveloperHubState state, JsonNode? answer, DateTime nowUtc, DateTimeOffset? trustedServerUtc = null)
     {
         var nowOffset = new DateTimeOffset(DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc), TimeSpan.Zero);
         if (HNMO.Integrity.SignedFeaturePolicyEvaluator.TryProcessHubResponse(
@@ -263,7 +265,9 @@ public static partial class DeveloperHub
                 out var acceptedRevision,
                 out var acceptedIssuedAtIso,
                 out var nextClockHighWaterIso,
-                out var acceptedReceivedIso))
+                out var acceptedReceivedIso,
+                overridePublicKeyPem: null,
+                trustedServerUtc: trustedServerUtc))
         {
             state.FeaturePolicy = acceptedPolicy;
             state.FeaturePolicyRevision = acceptedRevision;
@@ -276,6 +280,14 @@ public static partial class DeveloperHub
             state.FeaturePolicyClockHighWaterUtc = nextClockHighWaterIso;
         }
     }
+
+    /// <summary>Returns whether a catalog/commercial feature is currently allowed by the persisted signed Hub policy (missing/expired keeps free features enabled).</summary>
+    /// <param name="featureId">Feature identifier (for example <c>scale-bots</c> or <c>payments-vip</c>).</param>
+    /// <param name="nowUtc">Current UTC timestamp (optional, defaults to <see cref="DateTime.UtcNow"/>).</param>
+    /// <param name="overridePublicKeyPem">Optional public key override for tests.</param>
+    /// <returns><see langword="true"/> when allowed.</returns>
+    public static bool IsFeatureAllowed(string? featureId, DateTime? nowUtc = null, byte[]? overridePublicKeyPem = null)
+        => EvaluateFeaturePolicy(nowUtc, overridePublicKeyPem).IsFeatureAllowed(featureId);
 
     /// <summary>Evaluates the persisted signed feature policy cleanly without failing missing/expired free features.</summary>
     /// <param name="nowUtc">Current UTC timestamp (optional, defaults to <see cref="DateTime.UtcNow"/>).</param>
@@ -376,11 +388,11 @@ public static partial class DeveloperHub
             if (response.IsSuccessStatusCode)
             {
                 // The hub's folder limit switch comes with any of its answers (missing: off).
-                RememberFolderLimits(TryParse(json), DateTime.UtcNow);
+                RememberFolderLimits(TryParse(json), DateTime.UtcNow, response.Headers.Date);
             }
             else if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound && TryParse(json) is JsonObject refusal)
             {
-                RememberFolderLimits(refusal, DateTime.UtcNow);
+                RememberFolderLimits(refusal, DateTime.UtcNow, response.Headers.Date);
             }
 
             if (response.StatusCode == HttpStatusCode.Forbidden)
@@ -541,14 +553,14 @@ public static partial class DeveloperHub
             ask["needAutoErrorKey"] = true;
         }
 
-        var (ok, answer, _, _) = await PostAsync("api/licence", ask, client).ConfigureAwait(false);
+        var (ok, answer, _, _, serverDateUtc) = await PostWithDateAsync("api/licence", ask, client).ConfigureAwait(false);
         var now = DateTime.UtcNow;
         var retryAfter = answer?["retryAfterSeconds"] is JsonValue r && r.TryGetValue<int>(out var seconds) ? seconds : (int?)null;
         ChangeState(s =>
         {
             if (ok && answer is not null)
             {
-                ApplyFeaturePolicy(s, answer, now);
+                ApplyFeaturePolicy(s, answer, now, serverDateUtc);
             }
 
             if (s.Request is { } kept)
@@ -619,14 +631,14 @@ public static partial class DeveloperHub
             weekly.Remove("autoErrors");
         }
 
-        var (ok, statusCode, answer, en, _) = await PostWithStatusAsync("api/weekly", weekly, client, key).ConfigureAwait(false);
+        var (ok, statusCode, answer, en, _, serverDateUtc) = await PostWithStatusAndDateAsync("api/weekly", weekly, client, key).ConfigureAwait(false);
         if (!ok && key is not null && answer?["error"]?.GetValue<string>() == AutomaticCredentialRefused)
         {
             // The hub refuses the whole report before it writes anything when the automatic error credential is wrong;
             // the weekly report and the players' reports go without the automatic errors, which stay in the outbox.
             weekly.Remove("autoErrors");
             acceptAuto = null;
-            (ok, statusCode, answer, en, _) = await PostWithStatusAsync("api/weekly", weekly, client).ConfigureAwait(false);
+            (ok, statusCode, answer, en, _, serverDateUtc) = await PostWithStatusAndDateAsync("api/weekly", weekly, client).ConfigureAwait(false);
         }
 
         var withdrawn = ok && answer?["revoked"]?.GetValue<bool>() == true;
@@ -643,7 +655,7 @@ public static partial class DeveloperHub
 
                 // The hub's folder limit switch (missing: off).
                 s.FolderLimits = new HNMO.Interfaces.HubFolderLimits { Enforce = HNMO.Interfaces.HubFolderLimits.EnforceOf(answer), ReceivedUtc = now };
-                ApplyFeaturePolicy(s, answer, now);
+                ApplyFeaturePolicy(s, answer, now, serverDateUtc);
             }
             else if (nextUtc is not null)
             {
@@ -681,7 +693,7 @@ public static partial class DeveloperHub
         ArgumentNullException.ThrowIfNull(payload);
         AddFolder(payload);
         var sentCount = (payload["bugs"] as JsonArray)?.Count ?? 0;
-        var (ok, statusCode, answer, en, _) = await PostWithStatusAsync("api/bugs", payload, client).ConfigureAwait(false);
+        var (ok, statusCode, answer, en, _, _) = await PostWithStatusAndDateAsync("api/bugs", payload, client).ConfigureAwait(false);
         var acceptedCount = 0;
         if (ok)
         {
@@ -745,14 +757,14 @@ public static partial class DeveloperHub
             setup["needAutoErrorKey"] = true;
         }
 
-        var (ok, _, answer, en, _) = await PostWithStatusAsync("api/setup", setup, client).ConfigureAwait(false);
+        var (ok, _, answer, en, _, serverDateUtc) = await PostWithStatusAndDateAsync("api/setup", setup, client).ConfigureAwait(false);
         KeepAutoErrorKey(answer);
         var now = DateTime.UtcNow;
         ChangeState(s =>
         {
             s.SetupTriedUtc = now;
             ApplyReportsSettings(s, answer);
-            ApplyFeaturePolicy(s, answer, now);
+            ApplyFeaturePolicy(s, answer, now, serverDateUtc);
             if (ok)
             {
                 s.SetupReportedUtc = now;
@@ -850,21 +862,27 @@ public static partial class DeveloperHub
 
     private static async Task<(bool Ok, JsonNode? Answer, string En, string Vi)> PostAsync(string path, JsonObject message, HttpClient? client, string? autoErrorKey = null)
     {
-        var (ok, _, answer, en, vi) = await PostWithStatusAsync(path, message, client, autoErrorKey).ConfigureAwait(false);
+        var (ok, _, answer, en, vi, _) = await PostWithStatusAndDateAsync(path, message, client, autoErrorKey).ConfigureAwait(false);
         return (ok, answer, en, vi);
     }
 
-    private static async Task<(bool Ok, int StatusCode, JsonNode? Answer, string En, string Vi)> PostWithStatusAsync(string path, JsonObject message, HttpClient? client, string? autoErrorKey = null)
+    private static async Task<(bool Ok, JsonNode? Answer, string En, string Vi, DateTimeOffset? ServerDateUtc)> PostWithDateAsync(string path, JsonObject message, HttpClient? client, string? autoErrorKey = null)
+    {
+        var (ok, _, answer, en, vi, serverDateUtc) = await PostWithStatusAndDateAsync(path, message, client, autoErrorKey).ConfigureAwait(false);
+        return (ok, answer, en, vi, serverDateUtc);
+    }
+
+    private static async Task<(bool Ok, int StatusCode, JsonNode? Answer, string En, string Vi, DateTimeOffset? ServerDateUtc)> PostWithStatusAndDateAsync(string path, JsonObject message, HttpClient? client, string? autoErrorKey = null)
     {
         var hub = Url;
         if (hub.Length == 0)
         {
-            return (false, 0, null, "Sending to the HNMO developer is off on this server.", "Server này đã tắt gửi tới nhà phát triển HNMO.");
+            return (false, 0, null, "Sending to the HNMO developer is off on this server.", "Server này đã tắt gửi tới nhà phát triển HNMO.", null);
         }
 
         if (MachineId.Length == 0)
         {
-            return (false, 0, null, "This computer's id isn't known yet; restart HNMO.", "Chưa biết mã máy này; hãy khởi động lại HNMO.");
+            return (false, 0, null, "This computer's id isn't known yet; restart HNMO.", "Chưa biết mã máy này; hãy khởi động lại HNMO.", null);
         }
 
         message["machine"] = MachineId;
@@ -891,6 +909,7 @@ public static partial class DeveloperHub
             }
 
             using var response = await (client ?? (autoErrorKey is null ? DefaultClient : AutoErrorClient)).SendAsync(request).ConfigureAwait(false);
+            var serverDateUtc = response.Headers.Date;
             var now = DateTime.UtcNow;
             ChangeState(s =>
             {
@@ -912,21 +931,21 @@ public static partial class DeveloperHub
             var statusCode = (int)response.StatusCode;
             if (response.IsSuccessStatusCode)
             {
-                return (true, statusCode, answer, "Sent to the HNMO developer.", "Đã gửi tới nhà phát triển HNMO.");
+                return (true, statusCode, answer, "Sent to the HNMO developer.", "Đã gửi tới nhà phát triển HNMO.", serverDateUtc);
             }
 
             if (statusCode == 429)
             {
-                return (false, statusCode, answer, "The HNMO developer's hub takes this once a week (plan requests: 3 a day); try again later.", "Hub của nhà phát triển HNMO chỉ nhận việc này mỗi tuần một lần (xin gói: 3 lần một ngày); hãy thử lại sau.");
+                return (false, statusCode, answer, "The HNMO developer's hub takes this once a week (plan requests: 3 a day); try again later.", "Hub của nhà phát triển HNMO chỉ nhận việc này mỗi tuần một lần (xin gói: 3 lần một ngày); hãy thử lại sau.", serverDateUtc);
             }
 
-            return (false, statusCode, answer, $"The hub answered {statusCode}.", $"Hub trả lời {statusCode}.");
+            return (false, statusCode, answer, $"The hub answered {statusCode}.", $"Hub trả lời {statusCode}.", serverDateUtc);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             var now = DateTime.UtcNow;
             ChangeState(s => s.FirstHubUnreachableUtc ??= now);
-            return (false, 0, null, $"The hub can't be reached: {ex.Message}", $"Không kết nối được hub: {ex.Message}");
+            return (false, 0, null, $"The hub can't be reached: {ex.Message}", $"Không kết nối được hub: {ex.Message}", null);
         }
     }
 }

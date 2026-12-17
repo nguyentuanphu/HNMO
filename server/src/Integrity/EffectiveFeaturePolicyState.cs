@@ -39,7 +39,7 @@ public sealed record EffectiveFeaturePolicyState(
     /// <returns><see langword="true"/> if allowed; <see langword="false"/> if disabled by verified policy.</returns>
     public bool IsFeatureAllowed(string? featureId)
     {
-        if (!this.IsVerified || !this.EnforceFeatureGates)
+        if (!this.IsVerified)
         {
             return true;
         }

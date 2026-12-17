@@ -22,11 +22,16 @@
     <ProjectReference Include="..\Security\HNMO.Security.Core\HNMO.Security.Core.csproj" />
   </ItemGroup>
 
+  <PropertyGroup>
+    <HnmoIntegrityPublicKey Condition="'$(HnmoIntegrityPublicKey)' == ''">..\..\..\client\web\tools\hnmo\integrity-pub.pem</HnmoIntegrityPublicKey>
+    <HnmoLicencePublicKey Condition="'$(HnmoLicencePublicKey)' == ''">..\..\..\client\web\tools\hnmo\licence-pub.pem</HnmoLicencePublicKey>
+  </PropertyGroup>
+
   <ItemGroup>
     <!-- The signing public key is embedded so a tamperer cannot simply swap a file on disk. -->
-    <EmbeddedResource Include="..\..\..\client\web\tools\hnmo\integrity-pub.pem" Link="integrity-pub.pem" />
+    <EmbeddedResource Include="$(HnmoIntegrityPublicKey)" Link="integrity-pub.pem" />
     <!-- The developer hub's licence key (public half), once the developer made it on the hub. -->
-    <EmbeddedResource Include="..\..\..\client\web\tools\hnmo\licence-pub.pem" Link="licence-pub.pem" Condition="Exists('..\..\..\client\web\tools\hnmo\licence-pub.pem')" />
+    <EmbeddedResource Include="$(HnmoLicencePublicKey)" Link="licence-pub.pem" Condition="Exists('$(HnmoLicencePublicKey)')" />
     <!-- The previous build key (key id 2a5f31c533c2509e), replaced in 1.0.4 by the hub-held release key. Its private half
          is lost, so it signs nothing new; it stays only so licences signed with it before 1.0.4 remain valid. -->
     <EmbeddedResource Include="..\..\..\client\web\tools\hnmo\legacy-build-pub.pem" Link="legacy-build-pub.pem" />

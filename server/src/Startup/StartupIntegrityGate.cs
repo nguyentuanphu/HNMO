@@ -8,12 +8,13 @@ using HNMO.Integrity;
 
 /// <summary>
 /// Evaluates build integrity and stamp validation at startup according to <c>Integrity:OnMismatch</c>.
-/// Fails closed on tampered signatures, invalid manifests, invalid build stamps, and mismatched files
-/// unless <c>Integrity:OnMismatch</c> explicitly opts out with <c>warn</c>.
+/// Fails closed on tampered signatures, invalid manifests, invalid build stamps, and unsigned builds when
+/// <c>RequireSigned</c> is enabled, while keeping <see cref="IntegrityStatus.FileMismatch"/> online capped at
+/// 10 players with an admin warning.
 /// </summary>
 internal static class StartupIntegrityGate
 {
-    /// <summary>Parses <c>Integrity:OnMismatch</c> (<c>warn</c> permits file mismatches with warning; anything else refuses).</summary>
+    /// <summary>Parses <c>Integrity:OnMismatch</c> (<c>warn</c> logs modified-file warnings while keeping the server online capped at 10 players).</summary>
     /// <param name="configuredValue">Raw configuration value.</param>
     /// <returns><c>true</c> only when explicitly set to <c>warn</c>.</returns>
     public static bool ParseAllowOnMismatch(string? configuredValue)
@@ -28,7 +29,7 @@ internal static class StartupIntegrityGate
 
     /// <summary>Evaluates whether server startup may proceed for the given integrity result and settings.</summary>
     /// <param name="result">Build integrity verification result.</param>
-    /// <param name="onMismatchConfig">Configured <c>Integrity:OnMismatch</c> value (<c>refuse</c> vs <c>warn</c>).</param>
+    /// <param name="onMismatchConfig">Configured <c>Integrity:OnMismatch</c> value (<c>warn</c>; <see cref="IntegrityStatus.FileMismatch"/> keeps running capped at 10 players with admin warning).</param>
     /// <param name="requireSigned">Whether <see cref="IntegrityStatus.Unsigned"/> is also refused.</param>
     /// <param name="buildStampValid">Whether compiled-in <see cref="HnmoBuildStamp"/> validated cleanly.</param>
     /// <returns>Gate decision containing refusal status, telemetry integrity string, and refusal reason.</returns>

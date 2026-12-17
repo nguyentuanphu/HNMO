@@ -129,17 +129,65 @@ public static class SignedFeaturePolicyEvaluator
         out string? nextClockHighWaterIso,
         out string? acceptedReceivedIso,
         byte[]? overridePublicKeyPem = null)
+        => TryProcessHubResponse(
+            answer,
+            machineId,
+            legacyMachineId,
+            nowUtc,
+            persistedRevision,
+            persistedIssuedAtIso,
+            persistedClockHighWaterIso,
+            out acceptedPolicy,
+            out acceptedRevision,
+            out acceptedIssuedAtIso,
+            out nextClockHighWaterIso,
+            out acceptedReceivedIso,
+            overridePublicKeyPem,
+            trustedServerUtc: null);
+
+    /// <summary>
+    /// Verifies an incoming Hub response <c>featurePolicy</c> node and computes updated persisted state values using
+    /// Hub-trusted timestamps so temporary forward jumps of the local clock never lock out subsequent signed policies.
+    /// </summary>
+    /// <param name="answer">Parsed Hub JSON response root.</param>
+    /// <param name="machineId">Current machine id.</param>
+    /// <param name="legacyMachineId">Optional legacy machine id.</param>
+    /// <param name="nowUtc">Current UTC timestamp.</param>
+    /// <param name="persistedRevision">Existing persisted revision.</param>
+    /// <param name="persistedIssuedAtIso">Existing persisted <c>issuedAt</c> ISO-8601 string.</param>
+    /// <param name="persistedClockHighWaterIso">Existing monotonic clock high-water ISO-8601 string.</param>
+    /// <param name="acceptedPolicy">On success, the cloned <see cref="JsonObject"/> to persist.</param>
+    /// <param name="acceptedRevision">On success, the new revision.</param>
+    /// <param name="acceptedIssuedAtIso">On success, the new <c>issuedAt</c> ISO-8601 string.</param>
+    /// <param name="nextClockHighWaterIso">Updated high-water timestamp derived strictly from Hub-trusted time, or <see langword="null"/> when unchanged.</param>
+    /// <param name="acceptedReceivedIso">On success, the UTC receipt ISO-8601 string.</param>
+    /// <param name="overridePublicKeyPem">Optional public key override for tests.</param>
+    /// <param name="trustedServerUtc">Optional Hub HTTP response <c>Date</c> header UTC timestamp.</param>
+    /// <returns><see langword="true"/> if an incoming <c>featurePolicy</c> verified and should replace stored policy.</returns>
+    public static bool TryProcessHubResponse(
+        JsonNode? answer,
+        string machineId,
+        string? legacyMachineId,
+        DateTimeOffset nowUtc,
+        long persistedRevision,
+        string? persistedIssuedAtIso,
+        string? persistedClockHighWaterIso,
+        out JsonObject? acceptedPolicy,
+        out long acceptedRevision,
+        out string? acceptedIssuedAtIso,
+        out string? nextClockHighWaterIso,
+        out string? acceptedReceivedIso,
+        byte[]? overridePublicKeyPem,
+        DateTimeOffset? trustedServerUtc)
     {
         acceptedPolicy = null;
         acceptedRevision = persistedRevision;
         acceptedIssuedAtIso = persistedIssuedAtIso;
+        nextClockHighWaterIso = null;
         acceptedReceivedIso = null;
 
         DateTimeOffset? persistedIssuedAt = TryParseIsoUtc(persistedIssuedAtIso);
         DateTimeOffset? persistedHw = TryParseIsoUtc(persistedClockHighWaterIso);
-        nextClockHighWaterIso = persistedHw is null || nowUtc > persistedHw.Value
-            ? nowUtc.ToString("O", CultureInfo.InvariantCulture)
-            : null;
 
         if (answer?["featurePolicy"] is not JsonObject policyObj)
         {
@@ -158,7 +206,8 @@ public static class SignedFeaturePolicyEvaluator
             persistedRevision,
             legacyMachineId,
             persistedIssuedAt,
-            persistedHw);
+            persistedHw,
+            resetClockHighWaterOnNewerRevision: true);
         if (!validation.IsValid || validation.Claims is not { } claims)
         {
             return false;
@@ -169,20 +218,28 @@ public static class SignedFeaturePolicyEvaluator
         acceptedIssuedAtIso = claims.IssuedAt.ToString("O", CultureInfo.InvariantCulture);
         acceptedReceivedIso = nowUtc.ToString("O", CultureInfo.InvariantCulture);
 
-        var maxClock = nowUtc;
-        if (claims.IssuedAt > maxClock)
+        // Advance or reset high-water strictly from Hub-trusted timestamps (signed claims.IssuedAt and bounded Hub HTTP Date),
+        // never untrusted local nowUtc, so a forward OS clock spike never permanently locks out future Hub kill-switches.
+        var trustedHighWater = claims.IssuedAt;
+        if (trustedServerUtc is { } serverUtc
+            && serverUtc >= claims.IssuedAt
+            && serverUtc <= claims.ExpiresAt
+            && (serverUtc - claims.IssuedAt) <= FeaturePolicyVerifier.MaxPolicyTtl)
         {
-            maxClock = claims.IssuedAt;
+            trustedHighWater = serverUtc;
         }
 
-        if (persistedHw is { } prevHw && prevHw > maxClock)
+        var newerRevision = claims.Revision > persistedRevision;
+        if (newerRevision)
         {
-            maxClock = prevHw;
+            if (persistedHw is null || persistedHw.Value != trustedHighWater)
+            {
+                nextClockHighWaterIso = trustedHighWater.ToString("O", CultureInfo.InvariantCulture);
+            }
         }
-
-        if (persistedHw is null || maxClock > persistedHw.Value)
+        else if (persistedHw is null || trustedHighWater > persistedHw.Value)
         {
-            nextClockHighWaterIso = maxClock.ToString("O", CultureInfo.InvariantCulture);
+            nextClockHighWaterIso = trustedHighWater.ToString("O", CultureInfo.InvariantCulture);
         }
 
         return true;

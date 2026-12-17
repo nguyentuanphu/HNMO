@@ -415,9 +415,10 @@ internal sealed class Program : IDisposable
     }
 
     /// <summary>
-    /// Verifies the signed HNMO build integrity manifest and enforces <c>Integrity:OnMismatch</c>
-    /// (<c>refuse</c> by default for tampered/mismatched signed builds; <c>warn</c> only downgrades
-    /// <see cref="IntegrityStatus.FileMismatch"/> while capping <see cref="LicensedPlayerLimit"/>).
+    /// Verifies the signed HNMO build integrity manifest and enforces startup safety: invalid signatures,
+    /// corrupt manifests, and bad build stamps fail closed, while <see cref="IntegrityStatus.FileMismatch"/> keeps
+    /// running capped at <see cref="PlayerLicense.DefaultMaximumPlayers"/> via <see cref="LicensedPlayerLimit"/> with
+    /// admin warning.
     /// </summary>
     private void VerifyBuildIntegrity()
     {
