@@ -7,6 +7,7 @@ namespace HNMO.GameServer.RemoteView.PlayerShop;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Views.PlayerShop;
+using HNMO.Network;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.PlugIns;
 
@@ -30,16 +31,33 @@ public class PlayerShopOpenedPlugIn : IPlayerShopOpenedPlugIn
     public async ValueTask PlayerShopOpenedAsync(Player playerWithShop)
     {
         await this._player.InvokeViewPlugInAsync<IShowShopsOfPlayersPlugIn>(p => p.ShowShopsOfPlayersAsync(new List<Player>(1) { playerWithShop })).ConfigureAwait(false);
-        if (this._player == playerWithShop && this._player.Connection is { } connection)
+        if (this._player == playerWithShop)
         {
             // Success of opening the own shop
-            await connection.SendPlayerShopOpenSuccessfulAsync().ConfigureAwait(false);
+            await this.SendOpenResultAsync(true).ConfigureAwait(false);
         }
     }
 
     /// <inheritdoc/>
-    public async ValueTask PlayerShopOpenFailedAsync()
+    public ValueTask PlayerShopOpenFailedAsync() => this.SendOpenResultAsync(false);
+
+    private async ValueTask SendOpenResultAsync(bool success)
     {
-        await this._player.Connection.SendPlayerShopOpenSuccessfulAsync(false).ConfigureAwait(false);
+        if (this._player.Connection is not { } connection)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = PlayerShopOpenSuccessfulRef.Length;
+            var span = connection.Output.GetSpan(length)[..length];
+            span.Clear();
+            var packet = new PlayerShopOpenSuccessfulRef(span);
+            packet.Success = success;
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
     }
 }

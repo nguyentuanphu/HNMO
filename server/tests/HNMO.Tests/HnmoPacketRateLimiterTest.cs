@@ -6,6 +6,7 @@ namespace HNMO.Tests;
 
 using System.IO;
 using System.IO.Pipelines;
+using System.Threading;
 using HNMO.DataModel;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
@@ -20,14 +21,17 @@ using HNMO.GameServer.MessageHandler.Character;
 using HNMO.GameServer.MessageHandler.Items;
 using HNMO.GameServer.MessageHandler.PlayerShop;
 using HNMO.GameServer.MessageHandler.Trade;
+using HNMO.GameServer.RemoteView;
 using HNMO.GameServer.RemoteView.PlayerShop;
 using HNMO.Interfaces;
+using HNMO.Network;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using Nito.AsyncEx;
 using BasicModel = HNMO.Persistence.BasicModel;
 using TradeButtonState = HNMO.GameLogic.Views.Trade.TradeButtonState;
 
@@ -407,5 +411,60 @@ public class HnmoPacketRateLimiterTest
             .Verify(p => p.ChangeTradeButtonStateAsync(TradeButtonState.Red), Times.Exactly(2));
         Mock.Get(partner.ViewPlugIns.GetPlugIn<IChangeTradeButtonStatePlugIn>()!)
             .Verify(p => p.ChangeTradeButtonStateAsync(It.IsAny<TradeButtonState>()), Times.AtMost(8));
+    }
+
+    /// <summary>Verifies that <see cref="PlayerShopOpenedPlugIn.PlayerShopOpenFailedAsync"/> clears non-zero pooled output bytes before writing bitfield flags.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task PlayerShopOpenedPlugIn_OpenFailed_ClearsDirtyOutputSpanAsync()
+    {
+        var output = new MemoryStream();
+        var writer = new DirtySpanPipeWriter(PipeWriter.Create(output, new StreamPipeWriterOptions(leaveOpen: true)), fillByte: 0x34);
+        var connection = new Mock<IConnection>();
+        connection.SetupGet(c => c.Connected).Returns(true);
+        connection.SetupGet(c => c.Output).Returns(writer);
+        connection.SetupGet(c => c.OutputLock).Returns(new AsyncLock());
+
+        var manager = new PlugInManager(null, NullLoggerFactory.Instance, null, null);
+        var gameContext = new Mock<IGameServerContext>();
+        gameContext.Setup(c => c.PersistenceContextProvider).Returns(new Mock<IPersistenceContextProvider>().Object);
+        gameContext.Setup(c => c.Configuration).Returns(new DataModel.Configuration.GameConfiguration());
+        gameContext.Setup(c => c.PlugInManager).Returns(manager);
+        gameContext.Setup(c => c.FeaturePlugIns).Returns(new FeaturePlugInContainer(manager));
+        gameContext.Setup(c => c.LoggerFactory).Returns(NullLoggerFactory.Instance);
+        var remotePlayer = new RemotePlayer(gameContext.Object, connection.Object, default);
+
+        var plugIn = new PlayerShopOpenedPlugIn(remotePlayer);
+        await plugIn.PlayerShopOpenFailedAsync().ConfigureAwait(false);
+        Assert.That(output.ToArray(), Is.EqualTo(new byte[] { 0xC1, 0x05, 0x3F, 0x02, 0x00 }));
+
+        output.SetLength(0);
+        await plugIn.PlayerShopOpenedAsync(remotePlayer).ConfigureAwait(false);
+        Assert.That(output.ToArray(), Is.EqualTo(new byte[] { 0xC1, 0x05, 0x3F, 0x02, 0x01 }));
+    }
+
+    private sealed class DirtySpanPipeWriter(PipeWriter inner, byte fillByte) : PipeWriter
+    {
+        public override void Advance(int bytes) => inner.Advance(bytes);
+
+        public override void CancelPendingFlush() => inner.CancelPendingFlush();
+
+        public override void Complete(Exception? exception = null) => inner.Complete(exception);
+
+        public override ValueTask<FlushResult> FlushAsync(CancellationToken cancellationToken = default) => inner.FlushAsync(cancellationToken);
+
+        public override Memory<byte> GetMemory(int sizeHint = 0)
+        {
+            var mem = inner.GetMemory(sizeHint);
+            mem.Span.Fill(fillByte);
+            return mem;
+        }
+
+        public override Span<byte> GetSpan(int sizeHint = 0)
+        {
+            var span = inner.GetSpan(sizeHint);
+            span.Fill(fillByte);
+            return span;
+        }
     }
 }
