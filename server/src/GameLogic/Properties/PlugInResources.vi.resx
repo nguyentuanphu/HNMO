@@ -1380,12 +1380,6 @@
   <data name="BotConfiguration_AutoEquipMilestoneWings_Description" xml:space="preserve">
     <value>Khi bật, bot tự nhận cánh ở mốc cấp 180, 280 và 400 (giới hạn theo Cấp cường hóa trang bị tối đa).</value>
   </data>
-  <data name="BotConfiguration_HideBotsFromPublicListings_Name" xml:space="preserve">
-    <value>Ẩn bot khỏi danh sách công khai</value>
-  </data>
-  <data name="BotConfiguration_HideBotsFromPublicListings_Description" xml:space="preserve">
-    <value>Khi bật, bot được ẩn khỏi bảng xếp hạng online, danh sách người chơi API status, tracker website và tra cứu Discord.</value>
-  </data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve">
     <value>Tính bot vào chỉ số tải server</value>
   </data>

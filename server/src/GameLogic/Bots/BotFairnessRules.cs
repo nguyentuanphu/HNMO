@@ -173,14 +173,6 @@ public static class BotFairnessRules
         => gameContext is not null && (BotFeaturePlugIn.GetConfiguration(gameContext)?.ForbidBossAndGoldenTargets ?? true);
 
     /// <summary>
-    /// Returns whether bots should be hidden from public rankings, status player lists, tracker events, and Discord lookups.
-    /// </summary>
-    /// <param name="gameContext">The game context.</param>
-    /// <returns><c>true</c> if bots should be hidden.</returns>
-    public static bool ShouldHideBotsFromPublicListings(IGameContext? gameContext)
-        => gameContext is null || (BotFeaturePlugIn.GetConfiguration(gameContext)?.HideBotsFromPublicListings ?? true);
-
-    /// <summary>
     /// Returns whether bots should be included in public load indicators and server connection counts.
     /// </summary>
     /// <param name="gameContext">The game context.</param>
