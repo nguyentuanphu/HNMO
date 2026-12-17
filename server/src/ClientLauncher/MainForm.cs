@@ -117,6 +117,9 @@ public partial class MainForm : Form
     /// <summary>Gets the current text shown in the transient status/progress label.</summary>
     public string ProgressLabelText => this._progressLabel.Text;
 
+    /// <summary>Gets the localized developer credit shown in the launcher footer.</summary>
+    public string DeveloperCreditText => this._developerCreditLabel.Text;
+
     /// <summary>Gets the image currently displayed in the server logo box.</summary>
     public Image? CurrentServerLogoImage => this._serverLogoBox.Image;
 
@@ -795,6 +798,7 @@ public partial class MainForm : Form
         this._repairButton.Text = LauncherLocalization.Get("RepairFiles", this._language);
         this._reportProblemButton.Text = LauncherLocalization.Get("ReportProblem", this._language);
         this._playInBrowserLink.Text = LauncherLocalization.Get("PlayInBrowser", this._language);
+        this._developerCreditLabel.Text = LauncherLocalization.Get("DeveloperCredit", this._language);
         this._serversListBox.Invalidate();
         this.BindSelectedServer();
     }
