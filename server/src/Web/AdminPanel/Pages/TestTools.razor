@@ -3,7 +3,7 @@
 @using HNMO.Web.AdminPanel.Services
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
-<PageTitle>@L("Test tools", "Công cụ thử nghiệm")</PageTitle>
+<AdminPageTitle>@L("Test tools", "Công cụ thử nghiệm")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Test tools", "Công cụ thử nghiệm")" />
 <h1>@L("Test tools", "Công cụ thử nghiệm")</h1>
 <PageHelp Text="@L("Available only in Test mode: bulk test accounts, GM accounts, server-side bots, one-time credential download, and safe cleanup.", "Chỉ hoạt động ở chế độ thử nghiệm: tạo hàng loạt tài khoản thử/GM, bot mô phỏng, tải danh sách mật khẩu một lần và xoá toàn bộ dữ liệu thử nghiệm.")" />

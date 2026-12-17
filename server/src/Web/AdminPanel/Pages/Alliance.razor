@@ -5,14 +5,14 @@
 
 @if (this._alliance is null && !this._isLoading)
 {
-    <PageTitle>HNMO: @Resources.Alliance</PageTitle>
+    <AdminPageTitle>@Resources.Alliance</AdminPageTitle>
     <Breadcrumb IsFirstFromRoot="false" Caption="@Resources.Alliance" />
     <div class="alert alert-warning" role="alert">@Resources.GuildNotFound</div>
     <NavLink title="@HelpResources.PageHelpHintNavigate" href="guilds" class="btn btn-secondary">&lt; @Resources.Back</NavLink>
 }
 else if (this._alliance is { } alliance)
 {
-    <PageTitle>HNMO: @alliance.Master.Name</PageTitle>
+    <AdminPageTitle>@alliance.Master.Name</AdminPageTitle>
     <Breadcrumb IsFirstFromRoot="false" Caption="@alliance.Master.Name" />
     <div class="d-flex flex-row align-items-center gap-3">
         <NavLink title="@HelpResources.PageHelpHintNavigate" href="guilds" class="btn btn-secondary">&lt; @Resources.Back</NavLink>
@@ -52,5 +52,5 @@ else if (this._alliance is { } alliance)
 }
 else
 {
-    <PageTitle>HNMO: @Resources.Alliance</PageTitle>
+    <AdminPageTitle>@Resources.Alliance</AdminPageTitle>
 }

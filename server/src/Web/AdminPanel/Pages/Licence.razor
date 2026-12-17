@@ -6,7 +6,7 @@
 @using HNMO.GameLogic
 @using HNMO.Web.AdminPanel.Services
 
-<PageTitle>HNMO: @ServerPlanText.Name(IsVi)</PageTitle>
+<AdminPageTitle>@ServerPlanText.Name(IsVi)</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@ServerPlanText.Name(IsVi)" />
 <h1>@ServerPlanText.Name(IsVi)</h1>
 <PageHelp Text="@(this.IsFree ? L($"The plan this server runs on and the limits in force. The Free plan lets up to {LicensedPlayerLimit.DefaultMaximum} players in at once, in every season, with every HNMO update. If you ever need more players, a paid plan raises the limit; it arrives here by itself and is used at once, without a restart.", $"Gói máy chủ đang dùng và các giới hạn đang áp dụng. Gói Miễn phí cho tối đa {LicensedPlayerLimit.DefaultMaximum} người chơi cùng lúc, mọi season, nhận mọi bản cập nhật HNMO. Khi cần thêm người chơi, gói trả phí nâng giới hạn; gói tự về đây và được dùng ngay, không cần khởi động lại.") : L("The plan this server runs on and its limits. Renew or change the plan here and pay by card or bank transfer; the plan arrives here by itself and is used at once, without a restart. Every plan gets every HNMO update.", "Gói máy chủ đang dùng và các giới hạn. Gia hạn hoặc đổi gói ở đây, trả bằng thẻ hoặc chuyển khoản; gói tự về đây và được dùng ngay, không cần khởi động lại. Mọi gói đều nhận mọi bản cập nhật HNMO."))" />

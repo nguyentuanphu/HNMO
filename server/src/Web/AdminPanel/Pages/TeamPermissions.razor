@@ -3,7 +3,7 @@
 @using HNMO.Persistence.AdminAuth
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
-<PageTitle>HNMO: @L("Team & permissions", "Nhóm & phân quyền")</PageTitle>
+<AdminPageTitle>@L("Team & permissions", "Nhóm & phân quyền")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Team & permissions", "Nhóm & phân quyền")" />
 <h1>@L("Team & permissions", "Nhóm & phân quyền")</h1>
 <PageHelp Text="@L("Manage team members, custom roles from templates, and API keys with explicit MCP tool allowlists. Administrator changes require re-entering your password or 2FA code.", "Quản lý thành viên, vai trò tùy chỉnh từ mẫu và khóa API với danh sách công cụ MCP rõ ràng. Thay đổi quyền Quản trị viên cần nhập lại mật khẩu hoặc mã 2FA.")" />

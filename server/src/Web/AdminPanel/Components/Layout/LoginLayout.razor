@@ -1,9 +1,7 @@
 @inherits LayoutComponentBase
 @using HNMO.GameLogic.PlugIns
-@using HNMO.Persistence
-@using HNMO.Web.AdminPanel.API
 @using HNMO.Web.AdminPanel.Properties
-@using Microsoft.Extensions.DependencyInjection
+@using HNMO.Web.AdminPanel.Services
 @inject IServiceProvider Services
 
 <div class="login-layout d-flex flex-column align-items-center justify-content-center min-vh-100 px-3">
@@ -27,16 +25,6 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var persistence = this.Services.GetService<IPersistenceContextProvider>();
-        if (persistence is null)
-        {
-            return;
-        }
-
-        var settings = await PlugInSettings.ReadActiveAsync<GameNameConfiguration>(persistence, typeof(GameNamePlugIn), default);
-        if (!string.IsNullOrWhiteSpace(settings?.Name))
-        {
-            this._gameName = settings.Name.Trim();
-        }
+        this._gameName = await AdminHostBranding.ResolveHostNameAsync(this.Services).ConfigureAwait(true);
     }
 }
