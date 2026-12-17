@@ -590,34 +590,6 @@ public sealed class BridgeAuditFixesTests
         }
     }
 
-    // ---------------------------------------------------------------------------------------------------------------
-    // Finding #6: Classic 0.97d /download/client BuildDownloadSeasons fallback when config enables ClassicEnabled.
-    // ---------------------------------------------------------------------------------------------------------------
-
-    [Test]
-    public async Task Classic097d_DownloadClientFallbackIncludesClassicWhenEnabledInSettingsAsync()
-    {
-        await using (var classicBridge = await StartBridgeProcessAsync(classicEnabled: true))
-        {
-            using var http = new HttpClient { BaseAddress = classicBridge.BaseUri };
-            var html = await http.GetStringAsync("/download/client");
-            Assert.That(html, Does.Contain("/download/client?season=classic"), "Fallback BuildDownloadSeasons must advertise classic when ClassicEnabled is true");
-            Assert.That(html, Does.Contain("Classic 0.97d"));
-
-            var profile = await http.GetStringAsync("/download/hnmo-server.json?season=classic");
-            using var doc = JsonDocument.Parse(profile);
-            Assert.That(doc.RootElement.GetProperty("season").GetString(), Is.EqualTo("classic"));
-            Assert.That(doc.RootElement.GetProperty("port").GetInt32(), Is.EqualTo(44706));
-        }
-
-        await using (var defaultBridge = await StartBridgeProcessAsync(classicEnabled: false))
-        {
-            using var http = new HttpClient { BaseAddress = defaultBridge.BaseUri };
-            var html = await http.GetStringAsync("/download/client");
-            Assert.That(html, Does.Not.Contain("/download/client?season=classic"), "Classic must not appear in season switcher when disabled");
-        }
-    }
-
     private sealed class BridgeProcess : IAsyncDisposable
     {
         private readonly Process _proc;

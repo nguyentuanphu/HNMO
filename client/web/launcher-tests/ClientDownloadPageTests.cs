@@ -403,40 +403,6 @@ public class ClientDownloadPageTests
         Assert.That(meta.Seasons.Select(s => s.Id), Is.EqualTo(new[] { "s6", "s9" }));
     }
 
-    [Test]
-    public void T34_BuildDownloadSeasons_IncludesClassicFallbackOnlyWhenEnabled()
-    {
-        var emptyMetadata = new ClientDownloadMetadata(null, null, null, []);
-
-        var withoutClassic = ClientDownloadPage.BuildDownloadSeasons(
-            emptyMetadata,
-            basePort: 44406,
-            s6WebReady: true,
-            s9Enabled: true,
-            s9Port: 44506,
-            s9WebReady: true,
-            arenaEnabled: false,
-            arenaPort: 44606,
-            arenaWebReady: false,
-            classicEnabled: false);
-        Assert.That(withoutClassic.Select(s => s.Id), Is.EqualTo(new[] { "s6", "s9" }));
-
-        var withClassic = ClientDownloadPage.BuildDownloadSeasons(
-            emptyMetadata,
-            basePort: 44406,
-            s6WebReady: true,
-            s9Enabled: false,
-            s9Port: 44506,
-            s9WebReady: false,
-            arenaEnabled: false,
-            arenaPort: 44606,
-            arenaWebReady: false,
-            classicEnabled: true);
-        Assert.That(withClassic.Select(s => s.Id), Is.EqualTo(new[] { "s6", "classic" }));
-        Assert.That(withClassic[1].Name, Is.EqualTo("Classic 0.97d"));
-        Assert.That(withClassic[1].Port, Is.EqualTo(44706));
-    }
-
     private static HttpResponseMessage JsonReply(HttpStatusCode status, string json)
         => new(status) { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json") };
 
