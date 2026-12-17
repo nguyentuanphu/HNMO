@@ -685,26 +685,30 @@ app.MapGet("/game-name.json", async (HttpContext context) =>
 }).RequireRateLimiting("website-read");
 List<ClientDownloadSeason> BuildDownloadSeasons(ClientDownloadMetadata metadata, int basePort)
 {
-    var list = metadata.Seasons.ToList();
-    if (!list.Any(s => string.Equals(s.Id, "s6", StringComparison.OrdinalIgnoreCase)))
-    {
-        list.Insert(0, new ClientDownloadSeason("s6", "Season 6.3", basePort, realmReadiness.Get(HnmoSeasonInstance.SeasonSix).WebReady));
-    }
-
     var liveDownloadSettings = File.Exists(settingsPath) ? HostSettingsStore.TryLoad(settingsPath) : null;
     var s9On = liveDownloadSettings?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
-    if (s9On && !list.Any(s => string.Equals(s.Id, "s9", StringComparison.OrdinalIgnoreCase)))
-    {
-        list.Add(new ClientDownloadSeason("s9", "Season 9", launcherOptions.SeasonNineConnectServerPort, realmReadiness.Get(HnmoSeasonInstance.SeasonNine).WebReady));
-    }
-
     var arenaOn = liveDownloadSettings?.ArenaEnabled ?? launcherOptions.ArenaEnabled;
-    if (arenaOn && !list.Any(s => string.Equals(s.Id, "arena", StringComparison.OrdinalIgnoreCase)))
-    {
-        list.Add(new ClientDownloadSeason("arena", "Arena", launcherOptions.ArenaConnectServerPort, realmReadiness.Get(HnmoSeasonInstance.Arena).WebReady));
-    }
+    var configClassic = string.Equals(app.Configuration["Launcher:ClassicEnabled"], "true", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(app.Configuration["Launcher:ClassicEnabled"], "1", StringComparison.OrdinalIgnoreCase);
+    var propClassic = (liveDownloadSettings?.GetType().GetProperty("ClassicEnabled")?.GetValue(liveDownloadSettings) as bool?)
+        ?? (launcherOptions.GetType().GetProperty("ClassicEnabled")?.GetValue(launcherOptions) as bool?);
+    var classicOn = ClientDownloadPage.TryReadSettingsBool(settingsPath, "ClassicEnabled") ?? propClassic ?? configClassic;
+    var classicPort = launcherOptions.GetType().GetProperty("ClassicConnectServerPort")?.GetValue(launcherOptions) as int?;
+    var classicWebReady = realmReadiness.Get("classic").WebReady;
 
-    return list;
+    return ClientDownloadPage.BuildDownloadSeasons(
+        metadata,
+        basePort,
+        s6WebReady: realmReadiness.Get(HnmoSeasonInstance.SeasonSix).WebReady,
+        s9Enabled: s9On,
+        s9Port: launcherOptions.SeasonNineConnectServerPort,
+        s9WebReady: realmReadiness.Get(HnmoSeasonInstance.SeasonNine).WebReady,
+        arenaEnabled: arenaOn,
+        arenaPort: launcherOptions.ArenaConnectServerPort,
+        arenaWebReady: realmReadiness.Get(HnmoSeasonInstance.Arena).WebReady,
+        classicEnabled: classicOn,
+        classicPort: classicPort,
+        classicWebReady: classicWebReady);
 }
 
 app.MapGet("/download/hnmo-server.json", async (HttpContext ctx, IHttpClientFactory clients) =>
