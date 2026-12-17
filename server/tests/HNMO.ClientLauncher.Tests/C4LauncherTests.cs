@@ -843,6 +843,89 @@ public class C4LauncherTests
         Assert.That(entry.Seasons.Count, Is.EqualTo(2));
     }
 
+    /// <summary>
+    /// Ensures <see cref="MainForm"/> displays the EN/VI developer credit in its footer without clipping or sibling overlap.
+    /// </summary>
+    [Test]
+    public void MainForm_DisplaysDeveloperCreditFooter_InEnglishAndVietnamese_WithoutClipping()
+    {
+        const string expectedEn = "Powered by HNMO, developed by HenryN";
+        const string expectedVi = "Vận hành bởi HNMO, phát triển bởi HenryN";
+
+        Assert.That(LauncherLocalization.Get("DeveloperCredit", "en"), Is.EqualTo(expectedEn));
+        Assert.That(LauncherLocalization.Get("DeveloperCredit", "vi"), Is.EqualTo(expectedVi));
+        Assert.That(expectedEn, Does.Not.Contain("made " + "by HenryN"));
+        Assert.That(expectedVi, Does.Not.Contain("made " + "by HenryN"));
+
+        using var form = new MainForm();
+        form.ShowInTaskbar = false;
+        form.StartPosition = FormStartPosition.Manual;
+        form.Location = new Point(-2000, -2000);
+        form.SetServersForTest(Array.Empty<SavedServerEntry>());
+        form.Show();
+        try
+        {
+            form.PerformLayout();
+
+            var creditLabel = FindLabels(form).FirstOrDefault(l => l.Text == expectedEn);
+            Assert.That(creditLabel, Is.Not.Null, "Launcher footer must display EN developer credit by default");
+            Assert.That(creditLabel!.UseMnemonic, Is.False);
+            Assert.That(creditLabel.Visible, Is.True);
+            Assert.That(form.DeveloperCreditText, Is.EqualTo(expectedEn));
+
+            var enMeasured = TextRenderer.MeasureText(creditLabel.Text, creditLabel.Font);
+            Assert.That(creditLabel.Width, Is.GreaterThanOrEqualTo(enMeasured.Width));
+            Assert.That(creditLabel.Height, Is.GreaterThanOrEqualTo(enMeasured.Height));
+            Assert.That(creditLabel.Bottom, Is.LessThanOrEqualTo(creditLabel.Parent!.ClientSize.Height));
+
+            form.SetLanguage("vi");
+            form.PerformLayout();
+            Assert.That(creditLabel.Text, Is.EqualTo(expectedVi));
+            Assert.That(form.DeveloperCreditText, Is.EqualTo(expectedVi));
+
+            var viMeasured = TextRenderer.MeasureText(creditLabel.Text, creditLabel.Font);
+            Assert.That(creditLabel.Width, Is.GreaterThanOrEqualTo(viMeasured.Width));
+            Assert.That(creditLabel.Height, Is.GreaterThanOrEqualTo(viMeasured.Height));
+            Assert.That(creditLabel.Bottom, Is.LessThanOrEqualTo(creditLabel.Parent!.ClientSize.Height));
+
+            foreach (Control sibling in creditLabel.Parent.Controls)
+            {
+                if (ReferenceEquals(sibling, creditLabel) || !sibling.Visible)
+                {
+                    continue;
+                }
+
+                Assert.That(
+                    creditLabel.Bounds.IntersectsWith(sibling.Bounds),
+                    Is.False,
+                    $"Developer credit footer collides with '{sibling.Text}' ({sibling.Bounds} vs {creditLabel.Bounds})");
+            }
+
+            form.SetLanguage("en");
+            Assert.That(creditLabel.Text, Is.EqualTo(expectedEn));
+        }
+        finally
+        {
+            form.Close();
+        }
+    }
+
+    private static IEnumerable<Label> FindLabels(Control root)
+    {
+        foreach (Control child in root.Controls)
+        {
+            if (child is Label lbl)
+            {
+                yield return lbl;
+            }
+
+            foreach (var nested in FindLabels(child))
+            {
+                yield return nested;
+            }
+        }
+    }
+
     private sealed class TestTimeProvider(DateTimeOffset initialUtc) : TimeProvider
     {
         private DateTimeOffset _utcNow = initialUtc;
