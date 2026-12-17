@@ -123,6 +123,13 @@ export function opusName(file: string): string {
   return file.replace(/\.(wav|mp3|ogg)$/i, '.opus');
 }
 
+/** A sound or music file's name with its extension changed to .m4a (the iOS WebKit AAC fallback form). */
+export function m4aName(file: string): string {
+  return file.replace(/\.(wav|mp3|ogg|opus)$/i, '.m4a');
+}
+
+type AudioPackFormat = 'opus' | 'm4a' | 'original';
+
 /** A file name as the desktop compares them: forward slashes, lower case. */
 function fileKey(file: string): string {
   return file.replace(/\\/g, '/').toLowerCase();
@@ -173,6 +180,7 @@ export class AudioSystem {
   private readonly context: AudioContext | null;
   private readonly masterGain: GainNode | null;
   private readonly effectsGain: GainNode | null;
+  private readonly musicGain: GainNode | null;
   private settings: AudioSettings;
 
   private soundFiles: Map<string, SoundFileEntry> | null = null;
@@ -187,6 +195,8 @@ export class AudioSystem {
   private listenerFacing = 0;
 
   private music: HTMLAudioElement | null = null;
+  private musicSource: MediaElementAudioSourceNode | null = null;
+  private musicSourceElement: HTMLAudioElement | null = null;
   /** The track asked for (as named), whether or not the browser lets it play yet. */
   private musicName: string | null = null;
   private readonly failedMusic = new Set<string>();
@@ -198,16 +208,23 @@ export class AudioSystem {
   private readonly focusHandler = (): void => {
     if (!this.hidden) this.resumeWhenVisible();
   };
-  /** Whether the sound files are asked for as .opus. */
-  private readonly opus: Promise<boolean>;
+  /** Preferred audio pack format resolved from Data/Audio/Opus.json and codec capabilities. */
+  private readonly packFormat: Promise<AudioPackFormat>;
 
   constructor(options: { dataRoot?: string } = {}) {
     this.dataRoot = options.dataRoot ?? '/data';
-    // The packaged folder keeps its sounds and music as Opus (Data/Audio/Opus.json says so); a
-    // browser that plays Opus asks for those, others for the original names.
-    this.opus = typeof fetch === 'function'
-      ? fetch(`${this.dataRoot}/Audio/Opus.json`).then((response) => response.ok && canPlayOpus()).catch(() => false)
-      : Promise.resolve(false);
+    // The packaged folder keeps its sounds and music as Opus (and optional .m4a AAC for iOS WKWebView)
+    // when Data/Audio/Opus.json is present.
+    this.packFormat = typeof fetch === 'function'
+      ? fetch(`${this.dataRoot}/Audio/Opus.json`)
+        .then((response): AudioPackFormat => {
+          if (!response.ok) return 'original';
+          if (canPlayOpus()) return 'opus';
+          if (canPlayM4a()) return 'm4a';
+          return 'original';
+        })
+        .catch((): AudioPackFormat => 'original')
+      : Promise.resolve('original');
     this.settings = readSettings();
     const Context = findAudioContext();
     let context: AudioContext | null = null;
@@ -220,11 +237,14 @@ export class AudioSystem {
     if (context !== null) {
       this.masterGain = context.createGain();
       this.effectsGain = context.createGain();
+      this.musicGain = context.createGain();
       this.effectsGain.connect(this.masterGain);
+      this.musicGain.connect(this.masterGain);
       this.masterGain.connect(context.destination);
     } else {
       this.masterGain = null;
       this.effectsGain = null;
+      this.musicGain = null;
     }
     this.applyVolumes();
     if (typeof document !== 'undefined') {
@@ -321,9 +341,58 @@ export class AudioSystem {
 
   private applyVolumes(): void {
     const master = this.settings.muted ? 0 : this.settings.master;
+    const musicLevel = clamp(this.settings.musicLevel / MAX_VOLUME_LEVEL, 0, 1);
     if (this.masterGain !== null) this.masterGain.gain.value = master;
     if (this.effectsGain !== null) this.effectsGain.gain.value = this.settings.effectsLevel / MAX_VOLUME_LEVEL;
-    if (this.music !== null) this.music.volume = clamp(master * (this.settings.musicLevel / MAX_VOLUME_LEVEL), 0, 1);
+    if (this.musicGain !== null) this.musicGain.gain.value = musicLevel;
+    if (this.music !== null) {
+      // On iOS WebKit, HTMLAudioElement.volume is read-only; when WebAudio MediaElementSource routes
+      // through musicGain * masterGain, keep element.volume at 1 to avoid double attenuation.
+      this.music.volume = this.musicSourceElement === this.music ? 1 : clamp(master * musicLevel, 0, 1);
+    }
+  }
+
+  private candidatesFor(file: string, format: AudioPackFormat): string[] {
+    const candidates: string[] = [];
+    const pushUnique = (name: string): void => {
+      if (!candidates.includes(name)) candidates.push(name);
+    };
+    if (format === 'opus') {
+      pushUnique(opusName(file));
+      if (canPlayM4a()) pushUnique(m4aName(file));
+    } else if (format === 'm4a') {
+      pushUnique(m4aName(file));
+    }
+    pushUnique(file);
+    return candidates;
+  }
+
+  private attachMusicGain(element: HTMLAudioElement): void {
+    if (this.context === null || this.musicGain === null || this.musicSourceElement === element) return;
+    const ctx = this.context as AudioContext & { createMediaElementSource?: (el: HTMLMediaElement) => MediaElementAudioSourceNode };
+    if (typeof ctx.createMediaElementSource !== 'function') return;
+    this.detachMusicGain();
+    try {
+      const source = ctx.createMediaElementSource(element);
+      source.connect(this.musicGain);
+      this.musicSource = source;
+      this.musicSourceElement = element;
+    } catch {
+      this.musicSource = null;
+      this.musicSourceElement = null;
+    }
+  }
+
+  private detachMusicGain(): void {
+    if (this.musicSource !== null) {
+      try {
+        this.musicSource.disconnect();
+      } catch {
+        /* already disconnected */
+      }
+      this.musicSource = null;
+    }
+    this.musicSourceElement = null;
   }
 
   // --- listener -----------------------------------------------------------------------------
@@ -427,15 +496,22 @@ export class AudioSystem {
     const context = this.context;
     if (context === null) return Promise.resolve(null);
     if (!this.channelCounts.has(key)) this.channelCounts.set(key, channels);
-    const promise = this.opus
-      .then((opus) => fetch(dataUrl(opus ? opusName(file) : file, this.dataRoot)))
-      .then(async (response) => {
-        if (!response.ok) return null;
-        const bytes = await response.arrayBuffer();
-        const buffer = await context.decodeAudioData(bytes);
-        const count = this.channelCounts.get(key) ?? channels;
-        const sound: LoadedSound = { buffer, channels: new Array<AudioBufferSourceNode | null>(count).fill(null), next: 0 };
-        return sound;
+    const promise = this.packFormat
+      .then(async (format) => {
+        for (const candidate of this.candidatesFor(file, format)) {
+          try {
+            const response = await fetch(dataUrl(candidate, this.dataRoot));
+            if (!response.ok) continue;
+            const bytes = await response.arrayBuffer();
+            const buffer = await context.decodeAudioData(bytes);
+            const count = this.channelCounts.get(key) ?? channels;
+            const sound: LoadedSound = { buffer, channels: new Array<AudioBufferSourceNode | null>(count).fill(null), next: 0 };
+            return sound;
+          } catch {
+            /* try next candidate format */
+          }
+        }
+        return null;
       })
       .catch(() => null)
       .then((sound) => {
@@ -547,19 +623,31 @@ export class AudioSystem {
     if (!force && this.failedMusic.has(key)) return;
     if (typeof Audio === 'undefined') return;
     const element = new Audio();
+    element.crossOrigin = 'anonymous';
     element.loop = true;
     element.preload = 'auto';
+    let candidates: string[] = [file];
+    let candidateIndex = 0;
     element.addEventListener('error', () => {
+      if (this.music === element && candidateIndex + 1 < candidates.length) {
+        candidateIndex += 1;
+        element.src = dataUrl(candidates[candidateIndex], this.dataRoot);
+        if (!this.hidden) element.play().catch(() => undefined);
+        return;
+      }
       this.failedMusic.add(key);
       if (this.music === element) this.releaseMusic();
     });
     this.music = element;
     this.musicName = file;
     this.failedMusic.delete(key);
+    this.attachMusicGain(element);
     this.applyVolumes();
-    void this.opus.then((opus) => {
+    void this.packFormat.then((format) => {
       if (this.music !== element) return;
-      element.src = dataUrl(opus ? opusName(file) : file, this.dataRoot);
+      candidates = this.candidatesFor(file, format);
+      candidateIndex = 0;
+      element.src = dataUrl(candidates[candidateIndex], this.dataRoot);
       // Before a user gesture the browser refuses; unlock() starts it then. Out of sight, setHidden(false) does.
       if (!this.hidden) element.play().catch(() => undefined);
     });
@@ -594,6 +682,7 @@ export class AudioSystem {
     const element = this.music;
     this.music = null;
     this.musicName = null;
+    this.detachMusicGain();
     if (element !== null) {
       element.pause();
       element.removeAttribute('src');
@@ -624,7 +713,16 @@ export function audioSystem(): AudioSystem {
 }
 
 /** Whether this browser plays Ogg Opus (Chrome, Edge, Firefox, recent Safari). */
-function canPlayOpus(): boolean {
+export function canPlayOpus(): boolean {
   if (typeof Audio === 'undefined') return false;
   try { return new Audio().canPlayType('audio/ogg; codecs="opus"') !== ''; } catch { return false; }
+}
+
+/** Whether this browser plays AAC in MP4/.m4a containers (iOS Safari / WKWebView fallback). */
+export function canPlayM4a(): boolean {
+  if (typeof Audio === 'undefined') return false;
+  try {
+    const probe = new Audio();
+    return probe.canPlayType('audio/mp4; codecs="mp4a.40.2"') !== '' || probe.canPlayType('audio/mp4') !== '';
+  } catch { return false; }
 }

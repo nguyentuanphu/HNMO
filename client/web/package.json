@@ -5,9 +5,9 @@
   "description": "HNMO web client.",
   "type": "module",
   "scripts": {
-    "build": "tsc -p . && node tools/build-world-editor.mjs",
+    "build": "tsc -p . && tsc -p tsconfig.workers.json && node tools/build-world-editor.mjs",
     "watch": "tsc -p . --watch --preserveWatchOutput",
-    "typecheck": "tsc -p . --noEmit && tsc -p tsconfig.tests.json",
+    "typecheck": "tsc -p . --noEmit && tsc -p tsconfig.workers.json --noEmit && tsc -p tsconfig.tests.json",
     "start": "npm run build && dotnet run --project bridge -c Release",
     "generate-packets": "node tools/generate-packets.mjs",
     "test:e2e": "playwright test",
