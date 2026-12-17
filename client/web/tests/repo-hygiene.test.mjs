@@ -1,6 +1,7 @@
 // Part B repository hygiene guard for web, mobile, and admin web surfaces.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -139,20 +140,43 @@ function decodeTextBuffer(buf) {
 }
 
 function collectTextFiles(rootDir, requiredRoots, optionalRoots = []) {
-  const out = [];
-  const allRoots = [
-    ...requiredRoots.map((r) => ({ relRoot: r, required: true })),
-    ...optionalRoots.map((r) => ({ relRoot: r, required: false })),
-  ];
-  for (const { relRoot, required } of allRoots) {
+  const presentRoots = [];
+  for (const relRoot of requiredRoots) {
     const absRoot = path.join(rootDir, relRoot);
     if (!fs.existsSync(absRoot)) {
-      if (required) {
-        throw new Error(`Expected hygiene scan root is missing: ${relRoot}`);
-      }
-      continue;
+      throw new Error(`Expected hygiene scan root is missing: ${relRoot}`);
     }
-    const stack = [absRoot];
+    presentRoots.push(relRoot);
+  }
+  for (const relRoot of optionalRoots) {
+    if (fs.existsSync(path.join(rootDir, relRoot))) {
+      presentRoots.push(relRoot);
+    }
+  }
+
+  if (fs.existsSync(path.join(rootDir, '.git'))) {
+    const raw = execFileSync('git', ['-C', rootDir, 'ls-files', '-z'], {
+      maxBuffer: 50 * 1024 * 1024,
+    });
+    const out = [];
+    for (const rawPath of raw.toString('utf8').split('\0')) {
+      if (!rawPath) continue;
+      const rel = rawPath.replace(/\\/g, '/');
+      if (!presentRoots.some((r) => rel.startsWith(`${r}/`))) continue;
+      const full = path.join(rootDir, rel);
+      if (!fs.existsSync(full) || !fs.statSync(full).isFile()) continue;
+      const ext = path.extname(rel).toLowerCase();
+      if (BINARY_EXTS.has(ext)) continue;
+      const text = decodeTextBuffer(fs.readFileSync(full));
+      if (text === null) continue;
+      out.push({ relPath: rel, lines: text.split(/\r?\n/) });
+    }
+    return out;
+  }
+
+  const out = [];
+  for (const relRoot of presentRoots) {
+    const stack = [path.join(rootDir, relRoot)];
     while (stack.length > 0) {
       const dir = stack.pop();
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -384,4 +408,53 @@ test('Part B hygiene positive control: allows allowlisted coincidental tokens an
 
   assert.deepEqual(scanFileForBannedSequence(manifestFile, opaqueCounts, tokenCounts), []);
   assert.deepEqual(scanFileForBannedSequence(okFile, opaqueCounts, tokenCounts), []);
+});
+
+test('Part B hygiene control: git ls-files ignores untracked temp files and scans tracked out/dist/bin subdirs', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-hygiene-git-'));
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: tmpDir });
+    execFileSync('git', ['config', 'user.name', 'Hygiene Test'], { cwd: tmpDir });
+    execFileSync('git', ['config', 'user.email', 'hygiene@example.invalid'], { cwd: tmpDir });
+
+    const writeRel = (rel, content) => {
+      const full = path.join(tmpDir, rel);
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, content);
+    };
+
+    writeRel('client/web/src/clean.ts', 'export const ok = 1;\n');
+    writeRel('client/web/src/out/tracked_out.ts', `// ${BANNED_SEQ}_SkillList.xml\n`);
+    writeRel('client/web/src/dist/tracked_dist.ts', ['// D:', '\\', WORKSPACE_WORD, '\\leak\n'].join(''));
+    writeRel('client/web/src/bin/tracked_bin.ts', 'export const b = 1;\n');
+    execFileSync('git', ['add', '.'], { cwd: tmpDir });
+
+    // Untracked temp leak inside scanned root must NOT be collected when using git ls-files.
+    writeRel('client/web/src/untracked_leak.ts', [
+      `// ${BANNED_SEQ}_SkillList.xml`,
+      ['// D:', '\\', WORKSPACE_WORD, '\\untracked'].join(''),
+    ].join('\n') + '\n');
+
+    const files = collectTextFiles(tmpDir, ['client/web/src']);
+    const paths = new Set(files.map((f) => f.relPath));
+
+    assert.equal(paths.has('client/web/src/clean.ts'), true);
+    assert.equal(paths.has('client/web/src/out/tracked_out.ts'), true);
+    assert.equal(paths.has('client/web/src/dist/tracked_dist.ts'), true);
+    assert.equal(paths.has('client/web/src/bin/tracked_bin.ts'), true);
+    assert.equal(paths.has('client/web/src/untracked_leak.ts'), false);
+
+    const opaqueCounts = new Array(REQUIRED_OPAQUE_ALLOWLIST.length).fill(0);
+    const tokenCounts = new Map(REQUIRED_ALLOWED_TOKENS.map((t) => [t, 0]));
+    const localCounts = new Array(REQUIRED_LOCAL_PATH_ALLOWLIST.length).fill(0);
+
+    const vendorHits = files.flatMap((f) => scanFileForBannedSequence(f, opaqueCounts, tokenCounts));
+    const localHits = files.flatMap((f) => scanFileForLocalPaths(f, REQUIRED_LOCAL_PATH_ALLOWLIST, localCounts, TRANSITIONAL_LOCAL_PATH_ALLOWLIST));
+    assert.equal(vendorHits.length, 1);
+    assert.match(vendorHits[0], /^client\/web\/src\/out\/tracked_out\.ts:1:/);
+    assert.equal(localHits.length, 1);
+    assert.match(localHits[0], /^client\/web\/src\/dist\/tracked_dist\.ts:1:/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

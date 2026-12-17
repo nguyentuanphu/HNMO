@@ -7,17 +7,19 @@ namespace HNMO.Tests;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using NUnit.Framework;
 
 /// <summary>
 /// Part B repository hygiene guard: prevents legacy third-party vendor sequence regressions
 /// and developer-local filesystem paths or personal handles from entering tracked source or docs.
-/// Scans text filenames and UTF-8 / UTF-16 BOM text files while skipping binary media/libraries
-/// and the frozen historical log archive (<c>docs/reference/qa-logs/</c>).
+/// Scans tracked files via <c>git ls-files</c> (skipping binary media/libraries and NUL blobs)
+/// while freezing historical local-path exemptions under <c>docs/reference/qa-logs/</c> to a pinned list.
 /// </summary>
 [TestFixture]
 public partial class RepoHygieneGuardTests
@@ -93,7 +95,6 @@ public partial class RepoHygieneGuardTests
         "client/web/public/js",
         "client/web/save",
         "client/build",
-        "docs/reference/qa-logs",
         "mobile/android/build",
         "mobile/android/app/build",
         "server/docs-website/build",
@@ -101,6 +102,195 @@ public partial class RepoHygieneGuardTests
     };
 
     private static readonly ConcurrentDictionary<string, IReadOnlyList<ScannedTextFile>> RepoTextFilesCache = new(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly HashSet<string> PinnedQaLogLocalPathFiles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "docs/reference/qa-logs/MuError-dual-realm-evidence.log",
+        "docs/reference/qa-logs/MuError-dual-realm.log",
+        "docs/reference/qa-logs/MuError-stale-build.log",
+        "docs/reference/qa-logs/README.md",
+        "docs/reference/qa-logs/apt1.txt",
+        "docs/reference/qa-logs/apt2.txt",
+        "docs/reference/qa-logs/apt3.txt",
+        "docs/reference/qa-logs/art/obj/HNMO.Client.Library/HNMO.Client.Library.csproj.nuget.dgspec.json",
+        "docs/reference/qa-logs/art/obj/HNMO.Client.Library/project.assets.json",
+        "docs/reference/qa-logs/art/obj/HNMO.Client.Library/release/HNMO.Client.Library.csproj.FileListAbsolute.txt",
+        "docs/reference/qa-logs/art/obj/HNMO.Client.Library/release/HNMO.Client.Library.sourcelink.json",
+        "docs/reference/qa-logs/art/obj/HNMO.Network.Packets/HNMO.Network.Packets.csproj.nuget.dgspec.json",
+        "docs/reference/qa-logs/art/obj/HNMO.Network.Packets/project.assets.json",
+        "docs/reference/qa-logs/art/obj/HNMO.Network.Packets/release/HNMO.Network.Packets.csproj.FileListAbsolute.txt",
+        "docs/reference/qa-logs/art/obj/HNMO.Network.Packets/release/HNMO.Network.Packets.sourcelink.json",
+        "docs/reference/qa-logs/art/obj/HNMO.Network/HNMO.Network.csproj.nuget.dgspec.json",
+        "docs/reference/qa-logs/art/obj/HNMO.Network/project.assets.json",
+        "docs/reference/qa-logs/art/obj/HNMO.Network/release/HNMO.Network.csproj.FileListAbsolute.txt",
+        "docs/reference/qa-logs/art/obj/HNMO.Network/release/HNMO.Network.sourcelink.json",
+        "docs/reference/qa-logs/art/obj/HNMO.PlugIns.Generators/HNMO.PlugIns.Generators.csproj.nuget.dgspec.json",
+        "docs/reference/qa-logs/art/obj/HNMO.PlugIns.Generators/project.assets.json",
+        "docs/reference/qa-logs/art/obj/HNMO.PlugIns.Generators/release/HNMO.PlugIns.Generators.csproj.FileListAbsolute.txt",
+        "docs/reference/qa-logs/art/obj/HNMO.PlugIns.Generators/release/HNMO.PlugIns.Generators.sourcelink.json",
+        "docs/reference/qa-logs/art/obj/HNMO.PlugIns/HNMO.PlugIns.csproj.nuget.dgspec.json",
+        "docs/reference/qa-logs/art/obj/HNMO.PlugIns/project.assets.json",
+        "docs/reference/qa-logs/art/obj/HNMO.PlugIns/release/HNMO.PlugIns.csproj.FileListAbsolute.txt",
+        "docs/reference/qa-logs/art/obj/HNMO.PlugIns/release/HNMO.PlugIns.sourcelink.json",
+        "docs/reference/qa-logs/art/obj/LoginWireSelfCheck/LoginWireSelfCheck.csproj.nuget.dgspec.json",
+        "docs/reference/qa-logs/art/obj/LoginWireSelfCheck/project.assets.json",
+        "docs/reference/qa-logs/art/obj/LoginWireSelfCheck/release/LoginWireSelfCheck.csproj.FileListAbsolute.txt",
+        "docs/reference/qa-logs/art/obj/LoginWireSelfCheck/release/LoginWireSelfCheck.sourcelink.json",
+        "docs/reference/qa-logs/art7/x/_temp/server.log",
+        "docs/reference/qa-logs/art7/x/_temp/web.log",
+        "docs/reference/qa-logs/b.txt",
+        "docs/reference/qa-logs/balloon-509/controls/control-A.log",
+        "docs/reference/qa-logs/balloon-509/controls/control-B.log",
+        "docs/reference/qa-logs/balloon-509/controls/control-C.log",
+        "docs/reference/qa-logs/balloon-509/realm-evidence.txt",
+        "docs/reference/qa-logs/build-main3.log",
+        "docs/reference/qa-logs/build-neg.log",
+        "docs/reference/qa-logs/build-qa-main.log",
+        "docs/reference/qa-logs/build-qa-main2.log",
+        "docs/reference/qa-logs/build-qa-tests.log",
+        "docs/reference/qa-logs/build-stale-main.log",
+        "docs/reference/qa-logs/build-stale-main2.log",
+        "docs/reference/qa-logs/build-stale.log",
+        "docs/reference/qa-logs/build-stale2.log",
+        "docs/reference/qa-logs/build-trace.log",
+        "docs/reference/qa-logs/ci509-e2e/run47154350219/web-e2e-report-3/_temp/server.log",
+        "docs/reference/qa-logs/ci509-e2e/run47154350219/web-e2e-report-3/_temp/web.log",
+        "docs/reference/qa-logs/ci509-e2e/run47215796956/web-e2e-report-10/_temp/server.log",
+        "docs/reference/qa-logs/ci509-e2e/run47215796956/web-e2e-report-10/_temp/web.log",
+        "docs/reference/qa-logs/ci509-e2e/run47215796956/web-e2e-report-2/_temp/server.log",
+        "docs/reference/qa-logs/ci509-e2e/run47215796956/web-e2e-report-2/_temp/web.log",
+        "docs/reference/qa-logs/ci509-e2e/run47215796956/web-e2e-report-3/_temp/server.log",
+        "docs/reference/qa-logs/ci509-e2e/run47215796956/web-e2e-report-3/_temp/web.log",
+        "docs/reference/qa-logs/ci509-e2e/run47215796956/web-e2e-report-7/_temp/server.log",
+        "docs/reference/qa-logs/ci509-e2e/run47215796956/web-e2e-report-7/_temp/web.log",
+        "docs/reference/qa-logs/ci509-e2e/up-47206255698.log",
+        "docs/reference/qa-logs/ctest-stale.log",
+        "docs/reference/qa-logs/e1.txt",
+        "docs/reference/qa-logs/e2.txt",
+        "docs/reference/qa-logs/e2e-fixes1.txt",
+        "docs/reference/qa-logs/e2e-fixes2.txt",
+        "docs/reference/qa-logs/e2e-smooth.txt",
+        "docs/reference/qa-logs/e3.txt",
+        "docs/reference/qa-logs/gpu-bench/bench-log.txt",
+        "docs/reference/qa-logs/gpu-bench/logs/bench.out",
+        "docs/reference/qa-logs/gpu-bench/logs/bridgeA.err",
+        "docs/reference/qa-logs/gpu-bench/logs/bridgeA.out",
+        "docs/reference/qa-logs/gpu-bench/logs/bridgeA2.out",
+        "docs/reference/qa-logs/gpu-bench/trial/bench-log.txt",
+        "docs/reference/qa-logs/gpu-bench/trial2/bench-log.txt",
+        "docs/reference/qa-logs/gpu-bench/trial3/bench-log.txt",
+        "docs/reference/qa-logs/gpu-bench/trial4/bench-log.txt",
+        "docs/reference/qa-logs/gpu-bench/trial5/bench-log.txt",
+        "docs/reference/qa-logs/gpu-bench/trial6/bench-log.txt",
+        "docs/reference/qa-logs/gpu-bench/trial7/bench-log.txt",
+        "docs/reference/qa-logs/gpu-bench/trial8/bench-log.txt",
+        "docs/reference/qa-logs/logs/143783417538.log",
+        "docs/reference/qa-logs/logs/143807709191.log",
+        "docs/reference/qa-logs/logs/143957076050.log",
+        "docs/reference/qa-logs/logs/144099709142.log",
+        "docs/reference/qa-logs/logs/144152174651.log",
+        "docs/reference/qa-logs/logs/144161161760.log",
+        "docs/reference/qa-logs/matrix/full1/MuError.log",
+        "docs/reference/qa-logs/matrix/neg1/MuError.log",
+        "docs/reference/qa-logs/matrix/smoke1/MuError.log",
+        "docs/reference/qa-logs/matrix/smoke2/02-A-S6-c1.log",
+        "docs/reference/qa-logs/matrix/smoke2/MuError.log",
+        "docs/reference/qa-logs/matrix/smoke3/MuError.log",
+        "docs/reference/qa-logs/net-test.log",
+        "docs/reference/qa-logs/qa-stack.out",
+        "docs/reference/qa-logs/red508-local.txt",
+        "docs/reference/qa-logs/red508-rerun.txt",
+        "docs/reference/qa-logs/runs1/move6.txt",
+        "docs/reference/qa-logs/runs1/move8.txt",
+        "docs/reference/qa-logs/runs1/touch3.txt",
+        "docs/reference/qa-logs/runs1/touch4.txt",
+        "docs/reference/qa-logs/runs1/touch5.txt",
+        "docs/reference/qa-logs/runs1/touch6.txt",
+        "docs/reference/qa-logs/runs1/touch7.txt",
+        "docs/reference/qa-logs/runs1/touch8.txt",
+        "docs/reference/qa-logs/runs2/move2.txt",
+        "docs/reference/qa-logs/runs4/move1.txt",
+        "docs/reference/qa-logs/runs4/move2.txt",
+        "docs/reference/qa-logs/runs4/move3.txt",
+        "docs/reference/qa-logs/runs5/other.txt",
+        "docs/reference/qa-logs/s9-art-509/A.MuError.log",
+        "docs/reference/qa-logs/s9-art-509/B.MuError.log",
+        "docs/reference/qa-logs/s9-art-509/C.MuError.log",
+        "docs/reference/qa-logs/s9-art-509/D.MuError.log",
+        "docs/reference/qa-logs/s9-art-509/E.MuError.log",
+        "docs/reference/qa-logs/s9-art-509/auditC.txt",
+        "docs/reference/qa-logs/s9-art-509/auditD.txt",
+        "docs/reference/qa-logs/s9-art-509/b0.txt",
+        "docs/reference/qa-logs/s9-art-509/b1.txt",
+        "docs/reference/qa-logs/s9-art-509/c.txt",
+        "docs/reference/qa-logs/s9-art-509/ch.txt",
+        "docs/reference/qa-logs/s9-art-509/chat.txt",
+        "docs/reference/qa-logs/s9-art-509/d0.txt",
+        "docs/reference/qa-logs/s9-art-509/d1.txt",
+        "docs/reference/qa-logs/s9-art-509/dbg.txt",
+        "docs/reference/qa-logs/s9-art-509/e0.txt",
+        "docs/reference/qa-logs/s9-art-509/e1.txt",
+        "docs/reference/qa-logs/s9-art-509/o.txt",
+        "docs/reference/qa-logs/s9-art-509/s.txt",
+        "docs/reference/qa-logs/s9-art-509/sc.txt",
+        "docs/reference/qa-logs/s9-art-509/sh.txt",
+        "docs/reference/qa-logs/s9-art-509/shop.txt",
+        "docs/reference/qa-logs/s9-art-509/shotsC.txt",
+        "docs/reference/qa-logs/s9-art-509/shotsD.txt",
+        "docs/reference/qa-logs/s9-art-509/shotsE.txt",
+        "docs/reference/qa-logs/s9-art-509/shotsEW.txt",
+        "docs/reference/qa-logs/s9-art-509/shotsG.txt",
+        "docs/reference/qa-logs/s9-art-509/shotsH.txt",
+        "docs/reference/qa-logs/s9-art-509/shotsHW.txt",
+        "docs/reference/qa-logs/s9-art-509/shotsJ.txt",
+        "docs/reference/qa-logs/s9-art-509/shotsJW.txt",
+        "docs/reference/qa-logs/s9-art-509/shw.txt",
+        "docs/reference/qa-logs/s9-art-509/sk.txt",
+        "docs/reference/qa-logs/s9-art-509/st.txt",
+        "docs/reference/qa-logs/s9-art-509/stor.txt",
+        "docs/reference/qa-logs/s9-art-509/stor2.txt",
+        "docs/reference/qa-logs/s9-art-509/stw.txt",
+        "docs/reference/qa-logs/s9-data-509/e1.txt",
+        "docs/reference/qa-logs/s9-data-509/e10.txt",
+        "docs/reference/qa-logs/s9-data-509/e2.txt",
+        "docs/reference/qa-logs/s9-data-509/e3.txt",
+        "docs/reference/qa-logs/s9-data-509/e4.txt",
+        "docs/reference/qa-logs/s9-data-509/e5.txt",
+        "docs/reference/qa-logs/s9-data-509/e6.txt",
+        "docs/reference/qa-logs/s9-data-509/e7.txt",
+        "docs/reference/qa-logs/s9-data-509/e8.txt",
+        "docs/reference/qa-logs/s9-data-509/e9.txt",
+        "docs/reference/qa-logs/s9-data-509/m1.txt",
+        "docs/reference/qa-logs/s9-data-509/n1.txt",
+        "docs/reference/qa-logs/s9-data-509/n2.txt",
+        "docs/reference/qa-logs/s9-data-509/n4.txt",
+        "docs/reference/qa-logs/s9-data-509/n5.txt",
+        "docs/reference/qa-logs/s9-data-509/n6.txt",
+        "docs/reference/qa-logs/s9-data-509/n7.txt",
+        "docs/reference/qa-logs/s9-data-509/n9.txt",
+        "docs/reference/qa-logs/s9-data-509/p1.txt",
+        "docs/reference/qa-logs/s9-data-509/p2.txt",
+        "docs/reference/qa-logs/s9-data-509/p3.txt",
+        "docs/reference/qa-logs/s9-data-509/p4.txt",
+        "docs/reference/qa-logs/s9-data-509/p5.txt",
+        "docs/reference/qa-logs/s9-data-509/p6.txt",
+        "docs/reference/qa-logs/s9-data-509/p7.txt",
+        "docs/reference/qa-logs/s9-data-509/rmus.txt",
+        "docs/reference/qa-logs/s9-data-509/rsel.txt",
+        "docs/reference/qa-logs/s9-data-509/rto9.txt",
+        "docs/reference/qa-logs/s9-data-509/sel.txt",
+        "docs/reference/qa-logs/s9-data-509/t.txt",
+        "docs/reference/qa-logs/t0.txt",
+        "docs/reference/qa-logs/trk/items/i138.json",
+        "docs/reference/qa-logs/trk2/items/i129.json",
+        "docs/reference/qa-logs/trk2/items/i135.json",
+        "docs/reference/qa-logs/trk2/items/i138.json",
+        "docs/reference/qa-logs/trk2/items/i140.json",
+        "docs/reference/qa-logs/web-unit-509.txt",
+        "docs/reference/qa-logs/wf/job-144156181723.log",
+        "docs/reference/qa-logs/wf/job-144166627837.log",
+        "docs/reference/qa-logs/wf/job-144171450791.log",
+    };
 
     private static readonly HashSet<string> BinaryExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -228,7 +418,9 @@ public partial class RepoHygieneGuardTests
         new("server/tests/HNMO.Tests/HostSettingsTests.cs", string.Concat("C:", "\\\\Windows")),
         new("server/tests/HNMO.Web.Tests/Localization/HardcodedUiTextScanner.cs", string.Concat("C:", "\\\\MuServer")),
 
-        // (d) Windows system font fallback & vendored minified loader
+        // (d) Windows system font fallback, third-party stb comment examples & vendored minified loader
+        new("client/src/ThirdParty/stb/stb_truetype.h", string.Concat("c:", "/windows/fonts/times.ttf")),
+        new("client/src/ThirdParty/stb/stb_truetype.h", string.Concat("c:", "/windows/fonts/arialbd.ttf")),
         new("client/src/source/Render/Text/SdlTtfFontSet.cpp", string.Concat("C:", "\\\\Windows\\\\Fonts\\\\")),
         new("server/src/Web/Map/wwwroot/js/system-production.js", string.Concat("/g:", "/file:")),
 
@@ -343,28 +535,40 @@ public partial class RepoHygieneGuardTests
         Assert.That(files, Is.Not.Empty, "Repository text file collection must find files.");
 
         var requiredCounts = new int[RequiredLocalPathAllowEntries.Length];
+        var pinnedQaLogCounts = PinnedQaLogLocalPathFiles.ToDictionary(p => p, _ => 0, StringComparer.OrdinalIgnoreCase);
         var violations = new List<string>();
 
         foreach (var file in files)
         {
             violations.AddRange(
-                ScanLinesForLocalPaths(
+                ScanFileForLocalPaths(
                     file.RelativePath,
                     file.Lines,
                     RequiredLocalPathAllowEntries,
                     requiredCounts,
-                    TransitionalLocalPathAllowEntries));
+                    TransitionalLocalPathAllowEntries,
+                    PinnedQaLogLocalPathFiles,
+                    pinnedQaLogCounts));
         }
 
         var unusedRequired = RequiredLocalPathAllowEntries
             .Where((_, idx) => requiredCounts[idx] == 0)
             .Select(e => $"{e.RelativePath} ({e.RequiredSubstring})")
             .ToList();
+        var unusedPinned = pinnedQaLogCounts
+            .Where(kvp => kvp.Value == 0)
+            .Select(kvp => kvp.Key)
+            .ToList();
 
         Assert.Multiple(() =>
         {
+            Assert.That(
+                PinnedQaLogLocalPathFiles.All(p => p.StartsWith(FrozenArchivePrefix, StringComparison.Ordinal)),
+                Is.True,
+                "All pinned archive local-path entries must reside under docs/reference/qa-logs/.");
             Assert.That(violations, Is.Empty, "Unexpected local paths or handles found:\n" + string.Join('\n', violations));
             Assert.That(unusedRequired, Is.Empty, "Required local-path allowlist entries matched nothing:\n" + string.Join('\n', unusedRequired));
+            Assert.That(unusedPinned, Is.Empty, "Pinned qa-logs local-path exemptions matched nothing (remove stale entries):\n" + string.Join('\n', unusedPinned));
         });
     }
 
@@ -538,6 +742,132 @@ public partial class RepoHygieneGuardTests
         Assert.Throws<DirectoryNotFoundException>(() => ValidateRequiredRoots(repoRoot, ["docs", "server/src", Path.GetFileName(missingRoot)]));
     }
 
+    /// <summary>Control: git ls-files ignores untracked local files and scans tracked out/dist/bin/dependencies/ThirdParty files.</summary>
+    [Test]
+    public void CollectTextFilesViaGitLsFilesIgnoresUntrackedFilesAndScansSubfolders_Control()
+    {
+        var tmpDir = Path.Combine(Path.GetTempPath(), $"hnmo-hygiene-git-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tmpDir);
+        try
+        {
+            RunGit(tmpDir, ["init", "-q"]);
+            RunGit(tmpDir, ["config", "user.name", "Hygiene Test"]);
+            RunGit(tmpDir, ["config", "user.email", "hygiene@example.invalid"]);
+
+            WriteTestFile(tmpDir, "docs/clean.md", "# Clean\n");
+            WriteTestFile(tmpDir, "server/src/Clean.cs", "namespace Clean;\n");
+            WriteTestFile(tmpDir, "server/src/out/TrackedOut.cs", $"// {BannedVendorSequence}_SkillList.xml\n");
+            WriteTestFile(tmpDir, "client/web/dist/TrackedDist.ts", string.Concat("// D:", "\\", WorkspaceWord, "\\leak\n"));
+            WriteTestFile(tmpDir, "server/src/bin/TrackedBin.cs", "// clean bin\n");
+            WriteTestFile(tmpDir, "client/src/dependencies/TrackedDep.h", "// clean dep\n");
+            WriteTestFile(tmpDir, "client/src/ThirdParty/TrackedTp.h", "// clean third party\n");
+
+            RunGit(tmpDir, ["add", "."]);
+
+            // Untracked local temp files with leaks must not appear in CollectTextFiles.
+            WriteTestFile(tmpDir, "docs/untracked_local.md", string.Concat("D:", "\\", WorkspaceWord, "\\untracked\n"));
+            WriteTestFile(tmpDir, $"server/src/untracked_{BannedVendorSequence}.cs", $"// {BannedVendorSequence}_SkillList.xml\n");
+
+            var collected = CollectTextFiles(tmpDir);
+            var paths = collected.Select(f => f.RelativePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            var opaqueCounts = new int[RequiredOpaquePayloadAllowList.Length];
+            var tokenCounts = RequiredAllowedCoincidentalTokens.ToDictionary(t => t, _ => 0, StringComparer.Ordinal);
+            var requiredCounts = new int[RequiredLocalPathAllowEntries.Length];
+            var pinnedCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            var vendorHits = collected.SelectMany(
+                f => ScanLinesForBannedSequence(f.RelativePath, f.Lines, RequiredOpaquePayloadAllowList, opaqueCounts, tokenCounts)).ToList();
+            var localHits = collected.SelectMany(
+                f => ScanFileForLocalPaths(f.RelativePath, f.Lines, RequiredLocalPathAllowEntries, requiredCounts, TransitionalLocalPathAllowEntries, new HashSet<string>(), pinnedCounts)).ToList();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(paths, Does.Contain("docs/clean.md"));
+                Assert.That(paths, Does.Contain("server/src/out/TrackedOut.cs"));
+                Assert.That(paths, Does.Contain("client/web/dist/TrackedDist.ts"));
+                Assert.That(paths, Does.Contain("server/src/bin/TrackedBin.cs"));
+                Assert.That(paths, Does.Contain("client/src/dependencies/TrackedDep.h"));
+                Assert.That(paths, Does.Contain("client/src/ThirdParty/TrackedTp.h"));
+                Assert.That(paths, Does.Not.Contain("docs/untracked_local.md"));
+                Assert.That(paths, Does.Not.Contain($"server/src/untracked_{BannedVendorSequence}.cs"));
+                Assert.That(vendorHits, Has.Count.EqualTo(1));
+                Assert.That(vendorHits[0], Does.StartWith("server/src/out/TrackedOut.cs:1:"));
+                Assert.That(localHits, Has.Count.EqualTo(1));
+                Assert.That(localHits[0], Does.StartWith("client/web/dist/TrackedDist.ts:1:"));
+            });
+        }
+        finally
+        {
+            DeleteDirectoryForce(tmpDir);
+        }
+    }
+
+    /// <summary>Negative control: unpinned files added under docs/reference/qa-logs/ must fail local-path checks, while stale pinned entries must be caught.</summary>
+    [Test]
+    public void ScanFailsOnUnpinnedQaLogLocalPath_NegativeControl()
+    {
+        var requiredCounts = new int[RequiredLocalPathAllowEntries.Length];
+        var pinnedSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "docs/reference/qa-logs/pinned-legacy.log",
+            "docs/reference/qa-logs/pinned-clean-stale.log",
+        };
+        var pinnedCounts = pinnedSet.ToDictionary(p => p, _ => 0, StringComparer.OrdinalIgnoreCase);
+
+        var unpinnedViolations = ScanFileForLocalPaths(
+            "docs/reference/qa-logs/new-pr-check.log",
+            [string.Concat("D:", "\\", WorkspaceWord, "\\new-leak.log")],
+            RequiredLocalPathAllowEntries,
+            requiredCounts,
+            TransitionalLocalPathAllowEntries,
+            pinnedSet,
+            pinnedCounts);
+        var pinnedWithLeakViolations = ScanFileForLocalPaths(
+            "docs/reference/qa-logs/pinned-legacy.log",
+            [string.Concat("D:", "\\", WorkspaceWord, "\\old.log")],
+            RequiredLocalPathAllowEntries,
+            requiredCounts,
+            TransitionalLocalPathAllowEntries,
+            pinnedSet,
+            pinnedCounts);
+        var pinnedCleanViolations = ScanFileForLocalPaths(
+            "docs/reference/qa-logs/pinned-clean-stale.log",
+            ["all clean now"],
+            RequiredLocalPathAllowEntries,
+            requiredCounts,
+            TransitionalLocalPathAllowEntries,
+            pinnedSet,
+            pinnedCounts);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(unpinnedViolations, Has.Count.EqualTo(1));
+            Assert.That(pinnedWithLeakViolations, Is.Empty);
+            Assert.That(pinnedCleanViolations, Is.Empty);
+            Assert.That(pinnedCounts["docs/reference/qa-logs/pinned-legacy.log"], Is.EqualTo(1));
+            Assert.That(pinnedCounts["docs/reference/qa-logs/pinned-clean-stale.log"], Is.EqualTo(0));
+        });
+    }
+
+    /// <summary>Negative control: docs/reference/qa-logs/ files are never exempted from banned vendor sequence scans.</summary>
+    [Test]
+    public void ScanFailsOnBannedVendorSequenceInsideQaLogs_NegativeControl()
+    {
+        var opaqueCounts = new int[RequiredOpaquePayloadAllowList.Length];
+        var tokenCounts = RequiredAllowedCoincidentalTokens.ToDictionary(t => t, _ => 0, StringComparer.Ordinal);
+        var lines = new[] { $"// legacy {BannedVendorSequence}_SkillList.xml output" };
+
+        var violations = ScanLinesForBannedSequence(
+            "docs/reference/qa-logs/pinned-legacy.log",
+            lines,
+            RequiredOpaquePayloadAllowList,
+            opaqueCounts,
+            tokenCounts);
+
+        Assert.That(violations, Has.Count.EqualTo(1));
+    }
+
     private static List<string> ScanLinesForBannedSequence(
         string relPath,
         IReadOnlyList<string> lines,
@@ -611,6 +941,32 @@ public partial class RepoHygieneGuardTests
         }
 
         return violations;
+    }
+
+    private static IReadOnlyList<string> ScanFileForLocalPaths(
+        string relPath,
+        IReadOnlyList<string> lines,
+        IReadOnlyList<AllowEntry> requiredAllowEntries,
+        int[] requiredCounts,
+        IReadOnlyList<AllowEntry> transitionalAllowEntries,
+        ISet<string> pinnedQaLogFiles,
+        IDictionary<string, int> pinnedQaLogCounts)
+    {
+        if (pinnedQaLogFiles.Contains(relPath))
+        {
+            foreach (var line in lines)
+            {
+                if (CollectLocalPathMatchSpans(line).Count > 0)
+                {
+                    pinnedQaLogCounts[relPath] = pinnedQaLogCounts.TryGetValue(relPath, out var existing) ? existing + 1 : 1;
+                    break;
+                }
+            }
+
+            return [];
+        }
+
+        return ScanLinesForLocalPaths(relPath, lines, requiredAllowEntries, requiredCounts, transitionalAllowEntries);
     }
 
     private static List<string> ScanLinesForLocalPaths(
@@ -735,6 +1091,81 @@ public partial class RepoHygieneGuardTests
     {
         ValidateRequiredRoots(repoRoot, ["docs", "server/src"]);
 
+        var gitMarkerPath = Path.Combine(repoRoot, ".git");
+        if (Directory.Exists(gitMarkerPath) || File.Exists(gitMarkerPath))
+        {
+            return CollectTrackedTextFilesViaGit(repoRoot);
+        }
+
+        return CollectTextFilesFromDiskFallback(repoRoot);
+    }
+
+    private static List<ScannedTextFile> CollectTrackedTextFilesViaGit(string repoRoot)
+    {
+        var psi = new ProcessStartInfo("git", ["-C", repoRoot, "ls-files", "-z"])
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+
+        using var process = Process.Start(psi)
+            ?? throw new InvalidOperationException("Failed to start git process for ls-files.");
+        var stderrTask = process.StandardError.ReadToEndAsync();
+        var stdout = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        var stderr = stderrTask.GetAwaiter().GetResult();
+
+        if (process.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"git ls-files -z failed (exit {process.ExitCode}): {stderr.Trim()}");
+        }
+
+        var trackedPaths = stdout.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        var slots = new ScannedTextFile?[trackedPaths.Length];
+        Parallel.For(
+            0,
+            trackedPaths.Length,
+            new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 8) },
+            i =>
+            {
+                var relPath = trackedPaths[i].Replace('\\', '/');
+                var fullPath = Path.Combine(repoRoot, relPath.Replace('/', Path.DirectorySeparatorChar));
+                if (!File.Exists(fullPath) || Directory.Exists(fullPath))
+                {
+                    return;
+                }
+
+                if (BinaryExtensions.Contains(Path.GetExtension(fullPath)))
+                {
+                    return;
+                }
+
+                if (!TryReadTextLines(fullPath, out var lines))
+                {
+                    return;
+                }
+
+                slots[i] = new ScannedTextFile(relPath, lines);
+            });
+
+        var results = new List<ScannedTextFile>(trackedPaths.Length);
+        foreach (var item in slots)
+        {
+            if (item is not null)
+            {
+                results.Add(item);
+            }
+        }
+
+        return results;
+    }
+
+    private static List<ScannedTextFile> CollectTextFilesFromDiskFallback(string repoRoot)
+    {
         var results = new List<ScannedTextFile>();
         var stack = new Stack<string>();
         stack.Push(repoRoot);
@@ -760,8 +1191,7 @@ public partial class RepoHygieneGuardTests
             foreach (var file in Directory.EnumerateFiles(dir))
             {
                 var relPath = Path.GetRelativePath(repoRoot, file).Replace('\\', '/');
-                if (string.Equals(relPath, ".git", StringComparison.OrdinalIgnoreCase)
-                    || relPath.StartsWith(FrozenArchivePrefix, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(relPath, ".git", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
@@ -782,6 +1212,52 @@ public partial class RepoHygieneGuardTests
         }
 
         return results;
+    }
+
+    private static void RunGit(string workingDirectory, IReadOnlyList<string> args)
+    {
+        var psi = new ProcessStartInfo("git", args)
+        {
+            WorkingDirectory = workingDirectory,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+
+        using var process = Process.Start(psi)
+            ?? throw new InvalidOperationException("Failed to start git.");
+        var stderrTask = process.StandardError.ReadToEndAsync();
+        _ = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        var stderr = stderrTask.GetAwaiter().GetResult();
+
+        if (process.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"git {string.Join(' ', args)} failed (exit {process.ExitCode}): {stderr.Trim()}");
+        }
+    }
+
+    private static void WriteTestFile(string root, string relPath, string content)
+    {
+        var full = Path.Combine(root, relPath.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        File.WriteAllText(full, content);
+    }
+
+    private static void DeleteDirectoryForce(string path)
+    {
+        if (!Directory.Exists(path))
+        {
+            return;
+        }
+
+        foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+        {
+            File.SetAttributes(file, FileAttributes.Normal);
+        }
+
+        Directory.Delete(path, recursive: true);
     }
 
     private static bool TryReadTextLines(string fullPath, out string[] lines)
