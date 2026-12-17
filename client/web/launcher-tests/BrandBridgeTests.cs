@@ -244,6 +244,112 @@ public sealed class BrandBridgeTests
         }
     }
 
+    [Test]
+    public async Task HostAccountEndpoint_CatchesSettingsSaveIoError_ReportsWarningWritesReadyMarkerAndRemainsIdempotentAsync()
+    {
+        var webRoot = Path.Combine(Path.GetTempPath(), "hnmo-bridge-ha-io-" + Guid.NewGuid().ToString("N"));
+        var saveDir = Path.Combine(webRoot, "save");
+        Directory.CreateDirectory(saveDir);
+        try
+        {
+            // A regular file standing in the parent path causes HostSettingsStore.Save's Directory.CreateDirectory to throw IOException cleanly.
+            var blockingParentFile = Path.Combine(webRoot, "settings-lock");
+            await File.WriteAllTextAsync(blockingParentFile, "lock");
+            var settingsPath = Path.Combine(blockingParentFile, "hnmo-settings.json");
+            var websiteKeyPath = Path.Combine(webRoot, "website.key");
+            var readyPath = Path.Combine(saveDir, HostAccountEndpoints.HostAccountReadyFileName);
+
+            var accountCreated = 0;
+            var adminBuilder = WebApplication.CreateBuilder();
+            adminBuilder.Logging.ClearProviders();
+            adminBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+            await using var admin = adminBuilder.Build();
+            admin.MapGet("/api/status", () => Results.Ok(new { ok = true }));
+            admin.MapGet("/api/host-setup/first-account", () =>
+                Results.Json(new { databaseReady = true, needsFirstAccount = Volatile.Read(ref accountCreated) == 0 }));
+            admin.MapPost("/api/host-setup/first-account", () =>
+            {
+                if (Interlocked.Exchange(ref accountCreated, 1) == 0)
+                {
+                    return Results.Json(new
+                    {
+                        status = "Done",
+                        websiteKey = "bridge-test-api-key-1234",
+                        signInToken = "one-time-signin-token-123",
+                    });
+                }
+
+                return Results.Json(new { status = "NotAllowed" }, statusCode: 409);
+            });
+            await admin.StartAsync();
+            var adminUrl = admin.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+
+            var bridgeBuilder = WebApplication.CreateBuilder();
+            bridgeBuilder.Logging.ClearProviders();
+            bridgeBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+            bridgeBuilder.Services.AddHttpClient();
+            await using var bridge = bridgeBuilder.Build();
+            using var http = bridge.Services.GetRequiredService<IHttpClientFactory>().CreateClient();
+            var options = new LauncherOptions
+            {
+                HostSetupToken = Secret,
+                SavePath = saveDir,
+                SettingsFilePath = settingsPath,
+                AdminUrl = adminUrl,
+            };
+            HostAccountEndpoints.Map(bridge, options, http, websiteKeyPath, saveDir);
+            await bridge.StartAsync();
+            var bridgeUrl = bridge.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+
+            using var client = new HttpClient { BaseAddress = new Uri(bridgeUrl) };
+            client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, Secret);
+
+            var payload = new
+            {
+                name = "hostadmin",
+                brandName = "Wizard IO Test MU",
+                brandDescription = "Resilient setup test.",
+                brandAccent = "#1188ff",
+                language = "en",
+            };
+
+            using var firstResp = await client.PostAsJsonAsync("/api/control/host-account", payload);
+            Assert.That(firstResp.StatusCode, Is.EqualTo(HttpStatusCode.OK), "Account step must still succeed even if HostSettingsStore.Save throws IOException.");
+            Assert.That(File.Exists(readyPath), Is.True, "host-account-ready.json must still be written when brand settings fail to save.");
+            Assert.That(File.Exists(websiteKeyPath), Is.True, "website.key must still be saved when brand settings fail to save.");
+
+            using var firstJson = JsonDocument.Parse(await firstResp.Content.ReadAsStringAsync());
+            Assert.That(firstJson.RootElement.GetProperty("status").GetString(), Is.EqualTo("Done"));
+            Assert.That(firstJson.RootElement.GetProperty("signInToken").GetString(), Is.EqualTo("one-time-signin-token-123"));
+            Assert.That(firstJson.RootElement.GetProperty("brandSaved").GetBoolean(), Is.False);
+            var saveError = firstJson.RootElement.GetProperty("brandSaveError").GetString();
+            Assert.That(saveError, Is.Not.Null.And.Not.Empty);
+            Assert.That(saveError, Does.Not.Contain(webRoot));
+
+            // Clear the I/O block and retry: existing account stays idempotent, ready marker persists/recreates, and brand saves cleanly.
+            File.Delete(blockingParentFile);
+            File.Delete(readyPath);
+
+            using var retryResp = await client.PostAsJsonAsync("/api/control/host-account", payload);
+            Assert.That(retryResp.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            Assert.That(File.Exists(readyPath), Is.True, "Retry after NotAllowed must keep host-account-ready.json present.");
+            using var retryJson = JsonDocument.Parse(await retryResp.Content.ReadAsStringAsync());
+            Assert.That(retryJson.RootElement.GetProperty("status").GetString(), Is.EqualTo("NotAllowed"));
+            Assert.That(retryJson.RootElement.GetProperty("brandSaved").GetBoolean(), Is.True);
+            Assert.That(HostSettingsStore.TryLoad(settingsPath)!.Brand.Name, Is.EqualTo("Wizard IO Test MU"));
+
+            var statusJson = await client.GetFromJsonAsync<JsonElement>("/api/control/host-account");
+            Assert.That(statusJson.GetProperty("hostAccountReady").GetBoolean(), Is.True);
+        }
+        finally
+        {
+            if (Directory.Exists(webRoot))
+            {
+                Directory.Delete(webRoot, recursive: true);
+            }
+        }
+    }
+
     private static byte[] BuildMinimalPng()
     {
         using var ms = new MemoryStream();
