@@ -208,7 +208,16 @@ test('native config, AndroidManifest, Info.plist, and native bridges enforce HTT
   assert.match(webWorkflow, /validate-wrappers:\s*false/);
   assert.match(webWorkflow, /mobile\/android\/policy-test\/build\/test-results\/test\/TEST-\*\.xml/);
   assert.match(webWorkflow, /tests\s*<=\s*0/);
-  assert.doesNotMatch(webWorkflow, /mobile\/\*\*/);
+  assert.match(
+    webWorkflow,
+    /(?:^|\r?\n)  push:\r?\n(?:    [^\r\n]*\r?\n)*?    paths:\s*\[[^\]]*['"]mobile\/\*\*['"][^\]]*\]/,
+    'web-client.yml push.paths must include mobile/**',
+  );
+  assert.match(
+    webWorkflow,
+    /(?:^|\r?\n)  pull_request:\r?\n(?:    [^\r\n]*\r?\n)*?    paths:\s*\[[^\]]*['"]mobile\/\*\*['"][^\]]*\]/,
+    'web-client.yml pull_request.paths must include mobile/**',
+  );
 
   const lanPolicyPath = path.join(mobileRoot, 'android/app/src/main/java/au/hnmo/mobile/LanOriginPolicy.kt');
   assert.equal(fs.existsSync(lanPolicyPath), true, 'LanOriginPolicy.kt pure-Kotlin host policy must exist');
