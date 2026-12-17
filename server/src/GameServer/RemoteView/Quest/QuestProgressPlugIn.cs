@@ -43,6 +43,7 @@ public class QuestProgressPlugIn : IQuestProgressPlugIn
         {
             var size = QuestProgressRef.Length;
             var span = connection.Output.GetSpan(size)[..size];
+            span.Clear();
             var packet = new QuestProgressRef(span)
             {
                 QuestGroup = (ushort)quest.Group,

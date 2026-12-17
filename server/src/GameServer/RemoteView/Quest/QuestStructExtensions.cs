@@ -82,36 +82,26 @@ public static class QuestStructExtensions
         message.QuestNumber = (ushort)activeQuest.Number;
 
         var itemSerializer = player.ItemSerializer;
-        if (activeQuest.RequiredItems.Any())
+        var i = 0;
+        foreach (var (requiredItem, requiredKill) in GetCappedConditions(activeQuest))
         {
-            message.ConditionCount = (byte)activeQuest.RequiredItems.Count;
-            int i = 0;
-            foreach (var requiredItem in activeQuest.RequiredItems)
+            var condition = message.GetQuestCondition(i++);
+            if (requiredItem is not null)
             {
-                requiredItem.AssignTo(message.GetQuestCondition(i), player);
-                i++;
+                requiredItem.AssignTo(condition, player);
             }
-        }
-        else if (activeQuest.RequiredMonsterKills.Any())
-        {
-            message.ConditionCount = (byte)activeQuest.RequiredMonsterKills.Count;
-            int i = 0;
-            foreach (var requiredKill in activeQuest.RequiredMonsterKills)
+            else
             {
-                requiredKill.AssignTo(message.GetQuestCondition(i), questState!);
-                i++;
+                requiredKill!.AssignTo(condition, questState!);
             }
-        }
-        else
-        {
-            // no requirement states available
         }
 
-        int r = 0;
-        foreach (var reward in activeQuest.Rewards)
+        message.ConditionCount = (byte)i;
+
+        var r = 0;
+        foreach (var (reward, wireType) in GetWireRewards(activeQuest))
         {
-            reward.AssignTo(message.GetQuestReward(r), itemSerializer);
-            r++;
+            reward.AssignTo(message.GetQuestReward(r++), wireType, itemSerializer);
         }
 
         message.RewardCount = (byte)r;
@@ -134,36 +124,26 @@ public static class QuestStructExtensions
         message.QuestNumber = (ushort)activeQuest.Number;
 
         var itemSerializer = player.ItemSerializer;
-        if (activeQuest.RequiredItems.Any())
+        var i = 0;
+        foreach (var (requiredItem, requiredKill) in GetCappedConditions(activeQuest))
         {
-            message.ConditionCount = (byte)activeQuest.RequiredItems.Count;
-            int i = 0;
-            foreach (var requiredItem in activeQuest.RequiredItems)
+            var condition = message.GetQuestConditionExtended(i++);
+            if (requiredItem is not null)
             {
-                requiredItem.AssignTo(message.GetQuestConditionExtended(i), player);
-                i++;
+                requiredItem.AssignTo(condition, player);
             }
-        }
-        else if (activeQuest.RequiredMonsterKills.Any())
-        {
-            message.ConditionCount = (byte)activeQuest.RequiredMonsterKills.Count;
-            int i = 0;
-            foreach (var requiredKill in activeQuest.RequiredMonsterKills)
+            else
             {
-                requiredKill.AssignTo(message.GetQuestConditionExtended(i), questState!);
-                i++;
+                requiredKill!.AssignTo(condition, questState!);
             }
-        }
-        else
-        {
-            // no requirement states available
         }
 
-        int r = 0;
-        foreach (var reward in activeQuest.Rewards)
+        message.ConditionCount = (byte)i;
+
+        var r = 0;
+        foreach (var (reward, wireType) in GetWireRewards(activeQuest))
         {
-            reward.AssignTo(message.GetQuestRewardExtended(r), itemSerializer);
-            r++;
+            reward.AssignTo(message.GetQuestRewardExtended(r++), wireType, itemSerializer);
         }
 
         message.RewardCount = (byte)r;
@@ -207,26 +187,91 @@ public static class QuestStructExtensions
         condition.CurrentCount = (uint)(questState.RequirementStates.FirstOrDefault(s => s.Requirement != null && s.Requirement.Equals(killRequirement))?.KillCount ?? 0);
     }
 
-    private static void AssignTo(this QuestReward questReward, Network.Packets.ServerToClient.QuestRewardRef rewardStruct, IItemSerializer itemSerializer)
+    private static IEnumerable<(QuestItemRequirement? Item, QuestMonsterKillRequirement? MonsterKill)> GetCappedConditions(QuestDefinition activeQuest, int maxEntries = 5)
     {
-        rewardStruct.Type = questReward.RewardType.Convert();
-        rewardStruct.RewardCount = (uint)questReward.Value;
-        if (questReward.RewardType == QuestRewardType.Item && questReward.ItemReward is { } itemReward)
+        var count = 0;
+        foreach (var requiredItem in activeQuest.RequiredItems)
         {
-            rewardStruct.RewardId = itemReward.Definition!.GetItemType();
-            itemSerializer.SerializeItem(rewardStruct.RewardedItemData, itemReward);
+            if (count >= maxEntries)
+            {
+                yield break;
+            }
+
+            yield return (requiredItem, null);
+            count++;
+        }
+
+        foreach (var requiredKill in activeQuest.RequiredMonsterKills)
+        {
+            if (count >= maxEntries)
+            {
+                yield break;
+            }
+
+            yield return (null, requiredKill);
+            count++;
         }
     }
 
-    private static void AssignTo(this QuestReward questReward, Network.Packets.ServerToClient.QuestRewardExtendedRef rewardStruct, IItemSerializer itemSerializer)
+    private static IEnumerable<(QuestReward Reward, RewardType WireType)> GetWireRewards(QuestDefinition activeQuest, int maxEntries = 5)
     {
-        rewardStruct.Type = questReward.RewardType.Convert();
-        rewardStruct.RewardCount = (uint)questReward.Value;
+        var count = 0;
+        foreach (var reward in activeQuest.Rewards)
+        {
+            var wireType = reward.RewardType.Convert();
+            if (wireType == RewardType.None)
+            {
+                // Non-wire rewards (such as Skill or Attribute) are granted server-side on completion.
+                // Writing RewardType.None into slot 0 would cause clients to ignore subsequent wire rewards.
+                continue;
+            }
+
+            if (count >= maxEntries)
+            {
+                yield break;
+            }
+
+            yield return (reward, wireType);
+            count++;
+        }
+    }
+
+    private static void PrepareRewardData(
+        QuestReward questReward,
+        RewardType wireType,
+        Span<byte> rewardedItemData,
+        IItemSerializer itemSerializer,
+        out RewardType rewardType,
+        out uint rewardCount,
+        out ushort rewardId)
+    {
+        rewardType = wireType;
+        rewardCount = (uint)questReward.Value;
         if (questReward.RewardType == QuestRewardType.Item && questReward.ItemReward is { } itemReward)
         {
-            rewardStruct.RewardId = itemReward.Definition!.GetItemType();
-            itemSerializer.SerializeItem(rewardStruct.RewardedItemData, itemReward);
+            rewardId = itemReward.Definition!.GetItemType();
+            itemSerializer.SerializeItem(rewardedItemData, itemReward);
         }
+        else
+        {
+            rewardId = 0;
+        }
+    }
+
+    private static void AssignTo(this QuestReward questReward, Network.Packets.ServerToClient.QuestRewardRef rewardStruct, RewardType wireType, IItemSerializer itemSerializer)
+    {
+        PrepareRewardData(questReward, wireType, rewardStruct.RewardedItemData, itemSerializer, out var rewardType, out var rewardCount, out var rewardId);
+        rewardStruct.Type = rewardType;
+        rewardStruct.RewardCount = rewardCount;
+        rewardStruct.RewardId = rewardId;
+    }
+
+    private static void AssignTo(this QuestReward questReward, Network.Packets.ServerToClient.QuestRewardExtendedRef rewardStruct, RewardType wireType, IItemSerializer itemSerializer)
+    {
+        PrepareRewardData(questReward, wireType, rewardStruct.RewardedItemData, itemSerializer, out var rewardType, out var rewardCount, out var rewardId);
+        rewardStruct.Type = rewardType;
+        rewardStruct.RewardCount = rewardCount;
+        rewardStruct.RewardId = rewardId;
     }
 
     private static ushort GetItemType(this ItemDefinition item)

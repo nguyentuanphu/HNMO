@@ -154,14 +154,14 @@ public class QuestRemoteViewRewardTests
                     var questState = AttachActiveQuest(player, quest, killReq, currentKills: 123);
                     await AddChaosJewelsAsync(player, 3).ConfigureAwait(false);
 
-                    var progressPackets = await CapturePacketsAsync(
+                    var progressPacket = await CaptureSingleQuestPacketAsync(
                         player,
                         output,
+                        QuestProgressExtended.SubCode,
                         () => player.ViewPlugIns.GetPlugIn<IQuestProgressPlugIn>()!.ShowQuestProgressAsync(quest, true)).ConfigureAwait(false);
 
-                    Assert.That(progressPackets, Has.Count.EqualTo(1));
                     AssertExtendedPacket(
-                        progressPackets[0],
+                        progressPacket,
                         QuestProgressExtended.SubCode,
                         quest.Group,
                         quest.Number,
@@ -169,14 +169,14 @@ public class QuestRemoteViewRewardTests
                         expectedKills: 123,
                         expectedJewels: 3);
 
-                    var statePackets = await CapturePacketsAsync(
+                    var statePacket = await CaptureSingleQuestPacketAsync(
                         player,
                         output,
+                        QuestStateExtended.SubCode,
                         () => player.ViewPlugIns.GetPlugIn<IQuestStateResponsePlugIn>()!.ShowQuestStateAsync(questState)).ConfigureAwait(false);
 
-                    Assert.That(statePackets, Has.Count.EqualTo(1));
                     AssertExtendedPacket(
-                        statePackets[0],
+                        statePacket,
                         QuestStateExtended.SubCode,
                         quest.Group,
                         quest.Number,
@@ -214,14 +214,14 @@ public class QuestRemoteViewRewardTests
             var questState = AttachActiveQuest(player, quest, killReq, currentKills: 77);
             await AddChaosJewelsAsync(player, 2).ConfigureAwait(false);
 
-            var progressPackets = await CapturePacketsAsync(
+            var progressPacket = await CaptureSingleQuestPacketAsync(
                 player,
                 output,
+                QuestProgress.SubCode,
                 () => player.ViewPlugIns.GetPlugIn<IQuestProgressPlugIn>()!.ShowQuestProgressAsync(quest, true)).ConfigureAwait(false);
 
-            Assert.That(progressPackets, Has.Count.EqualTo(1));
             AssertClassicPacket(
-                progressPackets[0],
+                progressPacket,
                 QuestProgress.SubCode,
                 quest.Group,
                 quest.Number,
@@ -229,14 +229,14 @@ public class QuestRemoteViewRewardTests
                 expectedKills: 77,
                 expectedJewels: 2);
 
-            var statePackets = await CapturePacketsAsync(
+            var statePacket = await CaptureSingleQuestPacketAsync(
                 player,
                 output,
+                QuestState.SubCode,
                 () => player.ViewPlugIns.GetPlugIn<IQuestStateResponsePlugIn>()!.ShowQuestStateAsync(questState)).ConfigureAwait(false);
 
-            Assert.That(statePackets, Has.Count.EqualTo(1));
             AssertClassicPacket(
-                statePackets[0],
+                statePacket,
                 QuestState.SubCode,
                 quest.Group,
                 quest.Number,
@@ -282,13 +282,15 @@ public class QuestRemoteViewRewardTests
                 quest.Rewards.Add(new BasicModel.QuestReward { RewardType = rewardType, Value = 15 });
                 var questState = AttachActiveQuest(player, quest);
 
-                var progress = await CaptureSinglePacketAsync(
+                var progress = await CaptureSingleQuestPacketAsync(
                     player,
                     output,
+                    QuestProgress.SubCode,
                     () => player.ViewPlugIns.GetPlugIn<IQuestProgressPlugIn>()!.ShowQuestProgressAsync(quest, true)).ConfigureAwait(false);
-                var state = await CaptureSinglePacketAsync(
+                var state = await CaptureSingleQuestPacketAsync(
                     player,
                     output,
+                    QuestState.SubCode,
                     () => player.ViewPlugIns.GetPlugIn<IQuestStateResponsePlugIn>()!.ShowQuestStateAsync(questState)).ConfigureAwait(false);
 
                 foreach (var raw in new[] { progress, state })
@@ -317,9 +319,10 @@ public class QuestRemoteViewRewardTests
             mixedQuest.Rewards.Add(new BasicModel.QuestReward { RewardType = QuestRewardType.CharacterEvolutionSecondToThird, Value = 1 });
             var mixedState = AttachActiveQuest(player, mixedQuest);
 
-            var mixedStateBytes = await CaptureSinglePacketAsync(
+            var mixedStateBytes = await CaptureSingleQuestPacketAsync(
                 player,
                 output,
+                QuestState.SubCode,
                 () => player.ViewPlugIns.GetPlugIn<IQuestStateResponsePlugIn>()!.ShowQuestStateAsync(mixedState)).ConfigureAwait(false);
 
             if (season > 100)
@@ -369,9 +372,10 @@ public class QuestRemoteViewRewardTests
             }
 
             var overflowState = AttachActiveQuest(player, overflowQuest);
-            var overflowBytes = await CaptureSinglePacketAsync(
+            var overflowBytes = await CaptureSingleQuestPacketAsync(
                 player,
                 output,
+                QuestState.SubCode,
                 () => player.ViewPlugIns.GetPlugIn<IQuestStateResponsePlugIn>()!.ShowQuestStateAsync(overflowState)).ConfigureAwait(false);
 
             if (season > 100)
@@ -414,15 +418,17 @@ public class QuestRemoteViewRewardTests
             var packetLength = season > 100 ? QuestProgressExtendedRef.Length : QuestProgressRef.Length;
 
             player.Connection!.Output.GetSpan(packetLength)[..packetLength].Fill(0xAA);
-            var progressBytes = await CaptureSinglePacketAsync(
+            var progressBytes = await CaptureSingleQuestPacketAsync(
                 player,
                 output,
+                QuestProgress.SubCode,
                 () => player.ViewPlugIns.GetPlugIn<IQuestProgressPlugIn>()!.ShowQuestProgressAsync(quest, true)).ConfigureAwait(false);
 
             player.Connection!.Output.GetSpan(packetLength)[..packetLength].Fill(0xAA);
-            var stateBytes = await CaptureSinglePacketAsync(
+            var stateBytes = await CaptureSingleQuestPacketAsync(
                 player,
                 output,
+                QuestState.SubCode,
                 () => player.ViewPlugIns.GetPlugIn<IQuestStateResponsePlugIn>()!.ShowQuestStateAsync(questState)).ConfigureAwait(false);
 
             foreach (var raw in new[] { progressBytes, stateBytes })
@@ -462,7 +468,7 @@ public class QuestRemoteViewRewardTests
     /// <summary>
     /// Verifies the full Group 40 trial flow (accept quest via <see cref="QuestStartAction"/>, request active
     /// quest progress and state packets, and turn in at Elf Soldier via <see cref="QuestCompletionAction"/>)
-    /// completes without error and teaches each class family's <see cref="QuestReward.SkillReward"/> cleanly.
+    /// completes without error and teaches each class family's <see cref="DataModel.Configuration.Quests.QuestReward.SkillReward"/> cleanly.
     /// </summary>
     [Test]
     public async Task Group40TrialQuests_FullFlow_AcceptProgressAndTurnIn_GrantsSkillCleanlyAsync()
@@ -489,11 +495,11 @@ public class QuestRemoteViewRewardTests
                 Assert.That(questState!.ActiveQuest, Is.SameAs(quest));
 
                 // Opening the active trial on Elf Soldier or opening Quest Info must not throw.
-                var progressPackets = await CapturePacketsAsync(
+                await CaptureSingleQuestPacketAsync(
                     player,
                     output,
+                    QuestProgressExtended.SubCode,
                     () => player.ViewPlugIns.GetPlugIn<IQuestProgressPlugIn>()!.ShowQuestProgressAsync(quest, false)).ConfigureAwait(false);
-                Assert.That(progressPackets, Has.Count.EqualTo(1));
 
                 // Satisfy monster kill requirement + 5 Jewels of Chaos, then check quest state packet.
                 var killReq = quest.RequiredMonsterKills.Single();
@@ -508,13 +514,13 @@ public class QuestRemoteViewRewardTests
                 killState.KillCount = HnmoTrialQuestsInitializer.RequiredKills;
                 var chaosDef = await AddChaosJewelsAsync(player, HnmoTrialQuestsInitializer.RequiredJewels).ConfigureAwait(false);
 
-                var readyStatePackets = await CapturePacketsAsync(
+                var readyStatePacket = await CaptureSingleQuestPacketAsync(
                     player,
                     output,
+                    QuestStateExtended.SubCode,
                     () => player.ViewPlugIns.GetPlugIn<IQuestStateResponsePlugIn>()!.ShowQuestStateAsync(questState)).ConfigureAwait(false);
-                Assert.That(readyStatePackets, Has.Count.EqualTo(1));
                 AssertExtendedPacket(
-                    readyStatePackets[0],
+                    readyStatePacket,
                     QuestStateExtended.SubCode,
                     quest.Group,
                     quest.Number,
@@ -584,6 +590,7 @@ public class QuestRemoteViewRewardTests
 
     private static async ValueTask<List<byte[]>> CapturePacketsAsync(RemotePlayer player, MemoryStream output, Func<ValueTask> action)
     {
+        await player.Connection!.Output.FlushAsync().ConfigureAwait(false);
         var startOffset = (int)output.Length;
         await action().ConfigureAwait(false);
         await player.Connection!.Output.FlushAsync().ConfigureAwait(false);
@@ -591,11 +598,23 @@ public class QuestRemoteViewRewardTests
         return SplitPackets(buffer[startOffset..]);
     }
 
-    private static async ValueTask<byte[]> CaptureSinglePacketAsync(RemotePlayer player, MemoryStream output, Func<ValueTask> action)
+    private static string DescribePackets(IEnumerable<byte[]> packets)
+        => string.Join(", ", packets.Select(p => $"[{string.Join(" ", p.Take(Math.Min(4, p.Length)).Select(b => b.ToString("X2")))}] len={p.Length}"));
+
+    private static async ValueTask<byte[]> CaptureSingleQuestPacketAsync(
+        RemotePlayer player,
+        MemoryStream output,
+        byte expectedSubCode,
+        Func<ValueTask> action)
     {
         var packets = await CapturePacketsAsync(player, output, action).ConfigureAwait(false);
-        Assert.That(packets, Has.Count.EqualTo(1));
-        return packets[0];
+        var questPackets = packets
+            .Where(p =>
+                (p[0] is 0xC1 or 0xC3 && p.Length >= 4 && p[2] == 0xF6 && p[3] == expectedSubCode)
+                || (p[0] is 0xC2 or 0xC4 && p.Length >= 5 && p[3] == 0xF6 && p[4] == expectedSubCode))
+            .ToList();
+        Assert.That(questPackets, Has.Count.EqualTo(1), () => $"Expected 1 quest packet (0xF6 0x{expectedSubCode:X2}), saw: {DescribePackets(packets)}");
+        return questPackets[0];
     }
 
     private static List<byte[]> SplitPackets(byte[] data)

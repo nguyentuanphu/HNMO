@@ -26,6 +26,11 @@ public static class EnumExtensions
             QuestRewardType.Money => RewardType.Money,
             QuestRewardType.GensAttribution => RewardType.GensContribution,
             QuestRewardType.Undefined => RewardType.None,
+            QuestRewardType.LevelUpPoints => RewardType.None,
+            QuestRewardType.CharacterEvolutionFirstToSecond => RewardType.None,
+            QuestRewardType.CharacterEvolutionSecondToThird => RewardType.None,
+            QuestRewardType.Attribute => RewardType.None,
+            QuestRewardType.Skill => RewardType.None,
             _ => throw new ArgumentException($"Unknown reward type {questRewardType}."),
         };
     }
