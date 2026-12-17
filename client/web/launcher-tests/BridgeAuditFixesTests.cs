@@ -526,6 +526,185 @@ public sealed class BridgeAuditFixesTests
         }
     }
 
+    // ---------------------------------------------------------------------------------------------------------------
+    // Finding #5 (Should-Fix #4): Per-IP limits must not block shared NAT addresses (15 relay/min, 8 portal logins/min).
+    // ---------------------------------------------------------------------------------------------------------------
+
+    [Test]
+    public async Task ShouldFix4_SharedNatAddressesAreNotBlockedByPortalLoginLimitAsync()
+    {
+        await using var bridge = await StartBridgeProcessAsync(classicEnabled: false);
+        using var http = new HttpClient { BaseAddress = bridge.BaseUri };
+
+        // 20 distinct players logging in behind one shared NAT IP within 1 minute must not hit 429.
+        for (var i = 1; i <= 20; i++)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, "/portal/login-ticket")
+            {
+                Content = new StringContent($"{{\"loginName\":\"natplayer{i:D2}\",\"password\":\"pass1234\"}}", Encoding.UTF8, "application/json"),
+            };
+            req.Headers.TryAddWithoutValidation("X-Forwarded-For", "203.0.113.77");
+            using var resp = await http.SendAsync(req);
+            Assert.That((int)resp.StatusCode, Is.Not.EqualTo(429), $"Portal login #{i} from shared NAT was throttled with 429");
+        }
+    }
+
+    [Test]
+    public async Task ShouldFix4_SingleAccountSpamFromSharedNatIsStillRateLimitedAsync()
+    {
+        await using var bridge = await StartBridgeProcessAsync(classicEnabled: false);
+        using var http = new HttpClient { BaseAddress = bridge.BaseUri };
+
+        var got429 = false;
+        for (var i = 1; i <= 15; i++)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, "/portal/login-ticket")
+            {
+                Content = new StringContent("{\"loginName\":\"targeted_victim\",\"password\":\"pass1234\"}", Encoding.UTF8, "application/json"),
+            };
+            req.Headers.TryAddWithoutValidation("X-Forwarded-For", "203.0.113.79");
+            using var resp = await http.SendAsync(req);
+            if ((int)resp.StatusCode == 429)
+            {
+                got429 = true;
+                break;
+            }
+        }
+
+        Assert.That(got429, Is.True, "Repeated logins for one single account from an external IP must still be throttled");
+    }
+
+    [Test]
+    public async Task ShouldFix4_SharedNatAddressesAreNotBlockedByRelayUpgradeLimitAsync()
+    {
+        await using var bridge = await StartBridgeProcessAsync(classicEnabled: false);
+        using var http = new HttpClient { BaseAddress = bridge.BaseUri };
+
+        // 25 /relay upgrades from one shared NAT IP within 1 minute must not hit 429.
+        for (var i = 1; i <= 25; i++)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, "/relay");
+            req.Headers.TryAddWithoutValidation("X-Forwarded-For", "203.0.113.78");
+            using var resp = await http.SendAsync(req);
+            Assert.That((int)resp.StatusCode, Is.Not.EqualTo(429), $"Relay request #{i} from shared NAT was throttled with 429");
+        }
+    }
+
+    private sealed class BridgeProcess : IAsyncDisposable
+    {
+        private readonly Process _proc;
+        private readonly string _root;
+        public Uri BaseUri { get; }
+
+        public BridgeProcess(Process proc, string root, Uri baseUri)
+        {
+            this._proc = proc;
+            this._root = root;
+            this.BaseUri = baseUri;
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            try
+            {
+                if (!this._proc.HasExited)
+                {
+                    this._proc.Kill(entireProcessTree: true);
+                    await this._proc.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                }
+            }
+            catch
+            {
+            }
+            finally
+            {
+                this._proc.Dispose();
+                try { Directory.Delete(this._root, recursive: true); } catch { }
+            }
+        }
+    }
+
+    private static async Task<BridgeProcess> StartBridgeProcessAsync(bool classicEnabled)
+    {
+        var bridgeDll = typeof(UpdateApplier).Assembly.Location;
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-bridge-test-" + Guid.NewGuid().ToString("N"));
+        var webRoot = Path.Combine(root, "public");
+        var dataRoot = Path.Combine(root, "data");
+        var saveRoot = Path.Combine(root, "save");
+        Directory.CreateDirectory(webRoot);
+        Directory.CreateDirectory(dataRoot);
+        Directory.CreateDirectory(saveRoot);
+        File.WriteAllText(Path.Combine(saveRoot, "api-key.txt"), "test-api-key");
+
+        var webPort = FreePort();
+        var deadAdminPort = FreePort();
+        var settingsPath = Path.Combine(saveRoot, HostSettingsStore.FileName);
+        File.WriteAllText(
+            settingsPath,
+            $$"""
+            {
+              "WebPort": {{webPort}},
+              "AdminPort": {{deadAdminPort}},
+              "ConnectServerPort": 44406,
+              "DatabasePort": {{FreePort()}},
+              "LauncherEnabled": false,
+              "ClassicEnabled": {{(classicEnabled ? "true" : "false")}}
+            }
+            """);
+
+        var psi = new ProcessStartInfo("dotnet")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+        psi.ArgumentList.Add(bridgeDll);
+        psi.ArgumentList.Add($"--contentRoot={root}");
+        psi.ArgumentList.Add($"--urls=http://127.0.0.1:{webPort}");
+        psi.ArgumentList.Add("--Launcher:Enabled=false");
+        psi.ArgumentList.Add($"--Launcher:WebPort={webPort}");
+        psi.ArgumentList.Add($"--Launcher:SavePath={saveRoot}");
+        psi.ArgumentList.Add($"--Launcher:AdminUrl=http://127.0.0.1:{deadAdminPort}");
+        psi.ArgumentList.Add($"--Portal:ApiBaseUrl=http://127.0.0.1:{deadAdminPort}");
+        psi.ArgumentList.Add($"--HNMO:WebRoot={webRoot}");
+        psi.ArgumentList.Add($"--HNMO:DataPath={dataRoot}");
+        psi.ArgumentList.Add("--HNMO:KnownProxies=127.0.0.1");
+        psi.Environment["HNMO_SETTINGS_FILE"] = settingsPath;
+        psi.Environment["HNMO_DEVELOPER_HUB"] = "off";
+
+        var proc = Process.Start(psi)!;
+        var baseUri = new Uri($"http://127.0.0.1:{webPort}/");
+        using var probe = new HttpClient { Timeout = TimeSpan.FromSeconds(1) };
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (proc.HasExited)
+            {
+                var err = await proc.StandardError.ReadToEndAsync();
+                var outStr = await proc.StandardOutput.ReadToEndAsync();
+                throw new InvalidOperationException($"Bridge exited early ({proc.ExitCode}): {err}\n{outStr}");
+            }
+
+            try
+            {
+                var resp = await probe.GetAsync(new Uri(baseUri, "health"));
+                if (resp.IsSuccessStatusCode)
+                {
+                    return new BridgeProcess(proc, root, baseUri);
+                }
+            }
+            catch
+            {
+            }
+
+            await Task.Delay(100);
+        }
+
+        try { proc.Kill(entireProcessTree: true); } catch { }
+        throw new TimeoutException("Timed out waiting for test bridge process /health");
+    }
+
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle hFile, out BY_HANDLE_FILE_INFORMATION lpFileInformation);
 

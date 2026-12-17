@@ -351,46 +351,8 @@ builder.Services.AddHttpClient();
 builder.Services.AddHttpClient(HnmoUpdater.DownloadClientName)
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpForwarder();
-// Request rates per visitor address for the account, relay upgrade, read and payment endpoints (VisitorLimits.cs covers active game connections).
-builder.Services.AddRateLimiter(limiter =>
-{
-    limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    static string VisitorKey(HttpContext context) =>
-        context.Connection.RemoteIpAddress is { } address && !IPAddress.IsLoopback(address) ? address.ToString() : "local";
-
-    limiter.AddPolicy("per-visitor", context => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
-        VisitorKey(context),
-        key => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
-        {
-            PermitLimit = key == "local" ? 1000 : 30,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0,
-        }));
-    limiter.AddPolicy("auth-strict", context => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
-        VisitorKey(context),
-        key => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
-        {
-            PermitLimit = key == "local" ? 1000 : 8,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0,
-        }));
-    limiter.AddPolicy("relay-upgrade", context => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
-        VisitorKey(context),
-        key => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
-        {
-            PermitLimit = key == "local" ? 1000 : 15,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0,
-        }));
-    limiter.AddPolicy("website-read", context => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
-        VisitorKey(context),
-        key => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
-        {
-            PermitLimit = key == "local" ? 1000 : 60,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0,
-        }));
-});
+// Request rates per visitor address / account for the website, relay upgrade, read and payment endpoints (VisitorLimits.cs covers active game connections).
+builder.Services.AddRateLimiter(BridgeRateLimiter.Configure);
 if (launcherOptions.Enabled)
 {
     // The secret between this program and the admin panel it starts; the host's reset command reads it from the save folder.
@@ -547,11 +509,12 @@ if (trustCloudflare)
 
 app.UseForwardedHeaders(forwardedHeaders);
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
-app.UseRateLimiter();
 
 // Password guessing on the website, per account (audit 2.8) + strict 64 KB bounded JSON guard before buffering/parsing:
 // any /portal/* or /website/* POST exceeding its route cap fails closed with 413 regardless of X-HNMO-Session or chunked encoding.
+// Runs before UseRateLimiter so auth-strict can partition by parsed loginName under shared NAT IPs.
 app.Use((context, next) => AccountGuessGuard.InvokeWithBodyLimitAsync(context, next, app.Logger));
+app.UseRateLimiter();
 var visitorLimits = new VisitorLimits(app.Configuration.GetSection("Limits").Get<VisitorLimitOptions>() ?? new VisitorLimitOptions());
 
 string? LiveSeasonAdminUrl(int offset, Func<HostSettings?, bool> enabledSelector, bool fallbackEnabled, string fallbackUrl)

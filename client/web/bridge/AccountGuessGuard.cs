@@ -20,6 +20,8 @@ internal sealed class AccountGuessGuard(TimeProvider clock)
 
     public const int MaximumTrackedEntries = 10_000;
 
+    internal const string RateLimitLoginNameKey = "HNMO.RateLimit.LoginName";
+
     private readonly ConcurrentDictionary<string, Entry> _entries = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The guard of this web server.</summary>
@@ -177,6 +179,8 @@ internal sealed class AccountGuessGuard(TimeProvider clock)
                 await next().ConfigureAwait(false);
                 return;
             }
+
+            context.Items[RateLimitLoginNameKey] = login.Trim().ToLowerInvariant();
 
             var activeGuard = guard ?? Shared;
             if (activeGuard.IsLocked(login))
