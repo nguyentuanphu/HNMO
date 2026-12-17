@@ -928,6 +928,7 @@ public class C4LauncherTests
         }
         finally
         {
+            ProblemReporter.ResetRateLimits();
             Environment.SetEnvironmentVariable("LOCALAPPDATA", prevLocalAppData);
             if (Directory.Exists(tmpDir))
             {
@@ -1024,8 +1025,9 @@ public class C4LauncherTests
     [Test]
     public void LauncherStartInfo_PassesHostNameInEnvironment_AndOmitsWhenBlank()
     {
+        var gameExePath = GetSyntheticGameExePath();
         var withHost = Launcher.CreateStartInfo(
-            @"C:\Games\HNMO\game\HNMO-game.exe",
+            gameExePath,
             "play.hnmo.au",
             44406,
             hostName: "  Valhalla MU\r\n");
@@ -1035,7 +1037,7 @@ public class C4LauncherTests
         Assert.That(string.Join(" ", withHost.ArgumentList), Does.Not.Contain("Valhalla MU"));
 
         var blankHost = Launcher.CreateStartInfo(
-            @"C:\Games\HNMO\game\HNMO-game.exe",
+            gameExePath,
             "play.hnmo.au",
             44406,
             hostName: " \r\n\t ");
@@ -1050,10 +1052,12 @@ public class C4LauncherTests
     [Test]
     public void LauncherStartInfo_NormalizesBidiFormatChars_AndTruncatesWithoutSplittingSurrogatePairs()
     {
+        var gameExePath = GetSyntheticGameExePath();
+
         // Astral emoji (2 UTF-16 code units) straddling the 128-char cap at index 127 must drop cleanly before high surrogate.
         var straddlingHost = new string('A', 127) + "\U0001F3F0" + "Z";
         var truncated = Launcher.CreateStartInfo(
-            @"C:\Games\HNMO\game\HNMO-game.exe",
+            gameExePath,
             "play.hnmo.au",
             44406,
             hostName: straddlingHost);
@@ -1065,7 +1069,7 @@ public class C4LauncherTests
         // Exact-fit astral emoji at indices 126..127 must remain intact.
         var exactFitHost = new string('A', 126) + "\U0001F3F0" + "Z";
         var exactFit = Launcher.CreateStartInfo(
-            @"C:\Games\HNMO\game\HNMO-game.exe",
+            gameExePath,
             "play.hnmo.au",
             44406,
             hostName: exactFitHost);
@@ -1075,14 +1079,14 @@ public class C4LauncherTests
         // Strip bidi embeddings/overrides/isolates (U+202A..U+202E and U+2066..U+2069).
         var bidiHost = "\u202A\u202B\u202C\u202D\u202E" + "Val\u2066halla\u2067 \u2068MU\u2069";
         var stripped = Launcher.CreateStartInfo(
-            @"C:\Games\HNMO\game\HNMO-game.exe",
+            gameExePath,
             "play.hnmo.au",
             44406,
             hostName: bidiHost);
         Assert.That(stripped.Environment["HNMO_HOST_NAME"], Is.EqualTo("Valhalla MU"));
 
         var bidiOnly = Launcher.CreateStartInfo(
-            @"C:\Games\HNMO\game\HNMO-game.exe",
+            gameExePath,
             "play.hnmo.au",
             44406,
             hostName: "\u202E\r\n   \u2066");
@@ -1155,6 +1159,9 @@ public class C4LauncherTests
             form.Close();
         }
     }
+
+    private static string GetSyntheticGameExePath() =>
+        Path.Combine(Path.GetTempPath(), "HNMO", "game", "HNMO-game.exe");
 
     private static IEnumerable<Label> FindLabels(Control root)
     {

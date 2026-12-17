@@ -33,18 +33,18 @@ TEST_CASE("GetFileNameOfFilePath handles null, empty, quoted, and oversized path
     CHECK(GetFileNameOfFilePath(out, L"") == TRUE);
     CHECK(out[0] == L'\0');
 
-    CHECK(GetFileNameOfFilePath(out, L"\"C:\\Program Files\\HNMO\\Main.exe\" --enable-taskpool") == TRUE);
+    CHECK(GetFileNameOfFilePath(out, L"\"apps\\HNMO Client\\Main.exe\" --enable-taskpool") == TRUE);
     CHECK(std::wstring(out) == L"Main.exe");
 
     CHECK(GetFileNameOfFilePath(out, L"Main.exe /u 127.0.0.1") == TRUE);
     CHECK(std::wstring(out) == L"Main.exe");
 
-    CHECK(GetFileNameOfFilePath(out, L"C:\\HNMO\\") == TRUE);
+    CHECK(GetFileNameOfFilePath(out, L"dir\\HNMO\\") == TRUE);
     CHECK(std::wstring(out).empty());
 
     std::array<wchar_t, 12> guarded{};
     guarded.fill(L'#');
-    CHECK(GetFileNameOfFilePath(guarded.data(), L"C:\\dir\\VeryLongExecutableName.exe", 8) == FALSE);
+    CHECK(GetFileNameOfFilePath(guarded.data(), L"dir\\subdir\\VeryLongExecutableName.exe", 8) == FALSE);
     CHECK(guarded[0] == L'\0');
     for (std::size_t i = 8; i < guarded.size(); ++i)
     {
