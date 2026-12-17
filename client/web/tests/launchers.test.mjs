@@ -694,7 +694,7 @@ test('Windows stop scripts (smoke-windows-package.ps1 and hnmo-tray.ps1) enforce
 
 test('hnmo-tray.ps1 Stop-HnmoTree live tests: never auto-kills on 409/401/403/500/refused/timeout; verifies ownership under -Force', async () => {
   if (process.platform !== 'win32') return;
-  const csc = 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe';
+  const csc = path.join(process.env.WINDIR || process.env.SystemRoot || '', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
   if (!fs.existsSync(csc)) return;
 
   const trayPath = path.join(HNMO_DIR, 'launcher/hnmo-tray.ps1');

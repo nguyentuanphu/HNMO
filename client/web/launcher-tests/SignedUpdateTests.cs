@@ -2103,7 +2103,16 @@ public class SignedUpdateTests
         var insideRestoreFlag = Path.Combine(this._root, "inside-restore.flag");
         var releaseRestoreFlag = Path.Combine(this._root, "release-restore.flag");
 
-        var csc = @"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe";
+        var csc = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            "Microsoft.NET",
+            "Framework64",
+            "v4.0.30319",
+            "csc.exe");
+        if (!OperatingSystem.IsWindows() || !File.Exists(csc))
+        {
+            Assert.Ignore("Windows csc.exe is required for stub compilation.");
+        }
         void Compile(string exe, string src)
         {
             var srcFile = Path.Combine(pgBin, exe + ".cs");
