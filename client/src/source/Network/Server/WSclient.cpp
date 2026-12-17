@@ -2,6 +2,7 @@
 #include "Core/Utilities/Random.h"
 #include "App/Control/ControlTaps.h"
 #include "Audio/SoundPlaces.h"
+#include "Core/Platform/OneTimeLoginTicket.h"
 #include "Core/Utilities/Log/MuLogger.h"
 #include "UI/Chat/Chat.h"
 #include "UI/Chat/ChatMessages.h"
@@ -504,6 +505,7 @@ std::unique_ptr<Connection> OpenConnectionForLater(const wchar_t* IpAddr, unsign
 
 bool FinishFailedConnect()
 {
+    Core::Platform::ClearOneTimeLoginTicket();
     ReportConnectFailure(s_connectAttempt);
     DeleteSocket();
     if (s_connectAttempt.serverPick && SceneFlag == LOG_IN_SCENE)
@@ -767,26 +769,6 @@ void ReceiveJoinServer(const BYTE* ReceiveBuffer)
     }
     else
     {
-        switch (Data2->Result)
-        {
-        case 0x01:
-            // Auto-reconnect logs in on its own and keeps its dialog on top, so
-            // don't surface the manual login window underneath it.
-            if (!ReconnectManager::Instance().IsActive())
-            {
-                UI::LoginScene::ShowLoginWindow();
-            }
-            HeroKey = ((int)(Data2->NumberH) << 8) + Data2->NumberL;
-            CurrentProtocolState = RECEIVE_JOIN_SERVER_SUCCESS;
-            break;
-
-        default:
-            g_ErrorReport.Write(L"Connecting error. ");
-            g_ErrorReport.WriteCurrentTime();
-            UI::LoginScene::ShowMessage(MESSAGE_SERVER_LOST);
-            break;
-        }
-
         u_int64 received = 0;
         u_int64 actual = 0;
         for (int i = 0; i < SIZE_PROTOCOLVERSION; ++i)
@@ -797,14 +779,32 @@ void ReceiveJoinServer(const BYTE* ReceiveBuffer)
             actual <<= 8;
         }
 
-        if (actual < received)
+        if (Data2->Result != 0x01)
         {
+            Core::Platform::ClearOneTimeLoginTicket();
+            g_ErrorReport.Write(L"Connecting error. ");
+            g_ErrorReport.WriteCurrentTime();
+            UI::LoginScene::ShowMessage(MESSAGE_SERVER_LOST);
+        }
+        else if (actual < received)
+        {
+            Core::Platform::ClearOneTimeLoginTicket();
             UI::LoginScene::HideLoginWindow();
             UI::LoginScene::ShowMessage(MESSAGE_VERSION);
             g_ErrorReport.Write(L"Version dismatch - Join server.\r\n");
         }
-
-        readyForLogin = Data2->Result == 0x01 && actual >= received;
+        else
+        {
+            HeroKey = ((int)(Data2->NumberH) << 8) + Data2->NumberL;
+            CurrentProtocolState = RECEIVE_JOIN_SERVER_SUCCESS;
+            readyForLogin = true;
+            // Auto-reconnect logs in on its own and keeps its dialog on top, so
+            // don't surface the manual login window underneath it.
+            if (!ReconnectManager::Instance().IsActive())
+            {
+                UI::LoginScene::ShowLoginWindow();
+            }
+        }
     }
 
     g_GuildCache.Reset();
@@ -1149,6 +1149,7 @@ void InitGame()
 
 BOOL ReceiveLogOut(const BYTE* ReceiveBuffer, BOOL bEncrypted)
 {
+    Core::Platform::ClearOneTimeLoginTicket();
     LogOut = false;
     auto Data = (LPPHEADER_DEFAULT_SUBCODE)ReceiveBuffer;
     switch (Data->Value)
@@ -1227,6 +1228,7 @@ BOOL ReceiveLogOut(const BYTE* ReceiveBuffer, BOOL bEncrypted)
 
 void ResetClientToLoginScene()
 {
+    Core::Platform::ClearOneTimeLoginTicket();
     App::Control::Events::RecordDisconnected("the game session was torn down");
 
     // Mirror of the in-game logout path (see ReceiveLogOut, case 2): release the
@@ -13454,6 +13456,10 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
             break;
         case 0x01: // receive log in
             // AddDebugText(ReceiveBuffer,Size);
+            if (Data->Value != 0x01 && Data->Value != 0x20)
+            {
+                Core::Platform::ClearOneTimeLoginTicket();
+            }
             switch (Data->Value)
             {
             case 0x20:

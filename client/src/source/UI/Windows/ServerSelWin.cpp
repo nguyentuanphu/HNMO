@@ -15,6 +15,7 @@
 #include "GameLogic/SeasonNine/S9InterfaceImporter.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
 #include "UI/RmlBridge/S9ThemeLayout.h"
+#include "Core/Platform/OneTimeLoginTicket.h"
 #include "Core/Utilities/Log/ErrorReport.h"
 #include "Scenes/SceneCore.h"
 #include "Core/Globals/_enum.h"
@@ -655,6 +656,7 @@ bool CServerSelWin::SwitchRealmByKey(std::string_view realmKey)
     const auto validatedSnapshot = cache.GetWebsiteData(targetRealm);
 
     m_RmlView.GetModel().realmStatusText.clear();
+    Core::Platform::ClearOneTimeLoginTicket();
     cache.SwitchRealm(targetRealm, connectPort);
     cache.SetDiscovery(validatedDiscovery);
     if (validatedSnapshot.has_value() && validatedSnapshot->ok)

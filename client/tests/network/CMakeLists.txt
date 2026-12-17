@@ -106,6 +106,9 @@ mu_add_test(
     LINK_LIBS
         MuClient
 )
+if(WIN32)
+    target_link_libraries(test_game_login_scene_link PRIVATE ws2_32)
+endif()
 
 mu_add_test(
     NAME test_standby_check

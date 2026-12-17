@@ -28,12 +28,36 @@
 #include "UI/Windows/ServerSelWin.h"
 #include "UI/Windows/SysMenuWin.h"
 
+#include "Dotnet/Connection.h"
+#include "Network/IncomingPacketQueue.h"
+#include "Network/Reconnect/LoginSceneReconnect.h"
+#include "Network/Reconnect/ReconnectManager.h"
+
 #include <array>
+#include <chrono>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+#include <winsock2.h>
+#else
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
+
 extern BOOL g_bGameServerConnected;
 extern bool g_bWndActive;
+extern int LogIn;
+extern wchar_t LogInID[MAX_USERNAME_SIZE + 1];
+extern BYTE Version[SIZE_PROTOCOLVERSION];
+
+void ReceiveJoinServer(const BYTE* ReceiveBuffer);
 
 namespace
 {
@@ -441,5 +465,384 @@ TEST_SUITE("Game login scene link")
 
         const std::vector<std::string> expected{MUSIC_MUTHEME, MUSIC_LOGIN_THEME};
         CHECK(music.log.starts == expected);
+    }
+
+    namespace
+    {
+    std::string GetEnvString(const char* name)
+    {
+        const char* val = std::getenv(name);
+        return val != nullptr ? std::string(val) : std::string();
+    }
+
+    void SetEnvString(const char* name, const char* value)
+    {
+#ifdef _WIN32
+        _putenv_s(name, value != nullptr ? value : "");
+#else
+        if (value == nullptr || value[0] == '\0')
+        {
+            unsetenv(name);
+        }
+        else
+        {
+            setenv(name, value, 1);
+        }
+#endif
+    }
+
+    class ScopedTicketEnv
+    {
+    public:
+        ScopedTicketEnv()
+            : m_prevUser(GetEnvString("HNMO_LOGIN_USER")),
+              m_prevTicket(GetEnvString("HNMO_LOGIN_TICKET"))
+        {
+        }
+
+        ~ScopedTicketEnv()
+        {
+            SetEnvString("HNMO_LOGIN_USER", m_prevUser.c_str());
+            SetEnvString("HNMO_LOGIN_TICKET", m_prevTicket.c_str());
+        }
+
+        ScopedTicketEnv(const ScopedTicketEnv&) = delete;
+        ScopedTicketEnv& operator=(const ScopedTicketEnv&) = delete;
+
+    private:
+        std::string m_prevUser;
+        std::string m_prevTicket;
+    };
+
+    class ScopedJoinState
+    {
+    public:
+        ScopedJoinState()
+            : m_socket(SocketClient),
+              m_logIn(LogIn),
+              m_heroKey(HeroKey),
+              m_protocol(CurrentProtocolState)
+        {
+            std::memcpy(m_logInId, LogInID, sizeof(m_logInId));
+            std::memcpy(m_version, Version, sizeof(m_version));
+        }
+
+        ~ScopedJoinState()
+        {
+            SocketClient = m_socket;
+            LogIn = m_logIn;
+            HeroKey = m_heroKey;
+            CurrentProtocolState = m_protocol;
+            std::memcpy(LogInID, m_logInId, sizeof(LogInID));
+            std::memcpy(Version, m_version, sizeof(Version));
+            ReconnectManager::Instance().ClearSession();
+            LoginSceneReconnect::Instance().Reset();
+        }
+
+        ScopedJoinState(const ScopedJoinState&) = delete;
+        ScopedJoinState& operator=(const ScopedJoinState&) = delete;
+
+    private:
+        Connection* m_socket = nullptr;
+        int m_logIn = 0;
+        int m_heroKey = 0;
+        int m_protocol = 0;
+        wchar_t m_logInId[MAX_USERNAME_SIZE + 1]{};
+        BYTE m_version[SIZE_PROTOCOLVERSION]{};
+    };
+
+    class LoopbackPeer
+    {
+    public:
+        LoopbackPeer() { Open(); }
+        ~LoopbackPeer() { Close(); }
+        LoopbackPeer(const LoopbackPeer&) = delete;
+        LoopbackPeer& operator=(const LoopbackPeer&) = delete;
+
+        int port = 0;
+
+        void Accept()
+        {
+            fd_set readable;
+            FD_ZERO(&readable);
+            FD_SET(m_listener, &readable);
+            timeval wait{2, 0};
+#ifdef _WIN32
+            REQUIRE(select(0, &readable, nullptr, nullptr, &wait) == 1);
+            m_peer = accept(m_listener, nullptr, nullptr);
+            REQUIRE(m_peer != INVALID_SOCKET);
+#else
+            REQUIRE(select(m_listener + 1, &readable, nullptr, nullptr, &wait) == 1);
+            m_peer = accept(m_listener, nullptr, nullptr);
+            REQUIRE(m_peer >= 0);
+#endif
+        }
+
+        std::vector<BYTE> Collect()
+        {
+            std::vector<BYTE> bytes;
+            const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
+            while (std::chrono::steady_clock::now() < until)
+            {
+                fd_set readable;
+                FD_ZERO(&readable);
+                FD_SET(m_peer, &readable);
+                timeval wait{0, 10000};
+#ifdef _WIN32
+                const int ready = select(0, &readable, nullptr, nullptr, &wait);
+#else
+                const int ready = select(m_peer + 1, &readable, nullptr, nullptr, &wait);
+#endif
+                if (ready <= 0)
+                    continue;
+                char buffer[2048];
+                const int count = static_cast<int>(recv(m_peer, buffer, sizeof(buffer), 0));
+                if (count <= 0)
+                    break;
+                bytes.insert(bytes.end(), reinterpret_cast<const BYTE*>(buffer),
+                             reinterpret_cast<const BYTE*>(buffer) + count);
+            }
+            return bytes;
+        }
+
+    private:
+        void Open()
+        {
+#ifdef _WIN32
+            WSADATA data{};
+            REQUIRE(WSAStartup(MAKEWORD(2, 2), &data) == 0);
+            m_started = true;
+            m_listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+            REQUIRE(m_listener != INVALID_SOCKET);
+            sockaddr_in address{};
+            address.sin_family = AF_INET;
+            address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+            REQUIRE(bind(m_listener, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0);
+            REQUIRE(listen(m_listener, 1) == 0);
+            int size = sizeof(address);
+            REQUIRE(getsockname(m_listener, reinterpret_cast<sockaddr*>(&address), &size) == 0);
+            port = ntohs(address.sin_port);
+#else
+            m_listener = socket(AF_INET, SOCK_STREAM, 0);
+            REQUIRE(m_listener >= 0);
+            sockaddr_in address{};
+            address.sin_family = AF_INET;
+            address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+            REQUIRE(bind(m_listener, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0);
+            REQUIRE(listen(m_listener, 1) == 0);
+            socklen_t size = sizeof(address);
+            REQUIRE(getsockname(m_listener, reinterpret_cast<sockaddr*>(&address), &size) == 0);
+            port = ntohs(address.sin_port);
+#endif
+        }
+
+        void Close()
+        {
+#ifdef _WIN32
+            if (m_peer != INVALID_SOCKET) closesocket(m_peer);
+            if (m_listener != INVALID_SOCKET) closesocket(m_listener);
+            if (m_started) WSACleanup();
+#else
+            if (m_peer >= 0) close(m_peer);
+            if (m_listener >= 0) close(m_listener);
+#endif
+        }
+
+#ifdef _WIN32
+        SOCKET m_listener = INVALID_SOCKET;
+        SOCKET m_peer = INVALID_SOCKET;
+        bool m_started = false;
+#else
+        int m_listener = -1;
+        int m_peer = -1;
+#endif
+    };
+
+    PRECEIVE_JOIN_SERVER MakeJoinServerPacket(BYTE result, BYTE numH, BYTE numL, const BYTE* versionBytes)
+    {
+        PRECEIVE_JOIN_SERVER pkt{};
+        pkt.Header.Code = 0xC1;
+        pkt.Header.Size = sizeof(pkt);
+        pkt.Header.HeadCode = 0xF1;
+        pkt.SubCode = 0x00;
+        pkt.Result = result;
+        pkt.NumberH = numH;
+        pkt.NumberL = numL;
+        std::memcpy(pkt.Version, versionBytes, SIZE_PROTOCOLVERSION);
+        return pkt;
+    }
+    } // namespace
+
+    TEST_CASE("ReceiveJoinServer greeting sets protocol state and HeroKey before one-time ticket login [network][i265]")
+    {
+        LoginScreen screen;
+        ScopedTicketEnv ticketEnv;
+        ScopedJoinState joinState;
+
+        LoadManagedLibrary();
+        REQUIRE(hnmo_client_library_handle != nullptr);
+
+        LoopbackPeer peer;
+        auto conn = std::make_unique<Connection>(u"127.0.0.1", peer.port, false, nullptr);
+        SocketClient = conn.get();
+        peer.Accept();
+
+        Version[0] = '1';
+        Version[1] = '0';
+        Version[2] = '4';
+        Version[3] = '0';
+        Version[4] = '4';
+
+        // 1. Happy path: greeting MUST set HeroKey & RECEIVE_JOIN_SERVER_SUCCESS BEFORE ShowLoginWindow triggers ticket login.
+        SetEnvString("HNMO_LOGIN_USER", "alice");
+        SetEnvString("HNMO_LOGIN_TICKET", "one-time-secret-999");
+        CurrentProtocolState = REQUEST_JOIN_SERVER;
+        LogIn = 0;
+        HeroKey = 0;
+
+        const auto okJoin = MakeJoinServerPacket(0x01, 0x12, 0x34, Version);
+        ReceiveJoinServer(reinterpret_cast<const BYTE*>(&okJoin));
+
+        CHECK(HeroKey == 0x1234);
+        CHECK(LogIn == 1);
+        CHECK(CurrentProtocolState == REQUEST_LOG_IN);
+        CHECK_FALSE(g_LoginWin.IsVisible());
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+        CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+
+        const std::vector<BYTE> wire = peer.Collect();
+        REQUIRE_FALSE(wire.empty());
+        const std::string wireText(reinterpret_cast<const char*>(wire.data()), wire.size());
+        CHECK(wireText.find("alice") != std::string::npos);
+        CHECK(wireText.find("one-time-secret-999") != std::string::npos);
+
+        // 2. Version mismatch MUST clear ticket, keep LogIn == 0, and never transmit the one-time ticket.
+        SetEnvString("HNMO_LOGIN_USER", "bob");
+        SetEnvString("HNMO_LOGIN_TICKET", "mismatch-ticket-888");
+        CurrentProtocolState = REQUEST_JOIN_SERVER;
+        LogIn = 0;
+        BYTE newerVersion[SIZE_PROTOCOLVERSION] = {'9', '0', '4', '0', '4'};
+        const auto badVerJoin = MakeJoinServerPacket(0x01, 0x00, 0x01, newerVersion);
+        ReceiveJoinServer(reinterpret_cast<const BYTE*>(&badVerJoin));
+
+        CHECK(LogIn == 0);
+        CHECK_FALSE(g_LoginWin.IsVisible());
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+        CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+        CHECK(peer.Collect().empty());
+    }
+
+    TEST_CASE("One-time ticket environment variables are cleared across every failure, cancel, fallback, and teardown path [network][i265]")
+    {
+        LoginScreen screen;
+        ScopedTicketEnv ticketEnv;
+        ScopedJoinState joinState;
+
+        // 1. Partial env vars (orphan ticket without user, or user without ticket) must both be wiped.
+        CurrentProtocolState = RECEIVE_JOIN_SERVER_SUCCESS;
+        SetEnvString("HNMO_LOGIN_TICKET", "orphan-ticket-1");
+        SetEnvString("HNMO_LOGIN_USER", "");
+        g_LoginWin.Show(true);
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+        CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+
+        SetEnvString("HNMO_LOGIN_USER", "orphan-user");
+        SetEnvString("HNMO_LOGIN_TICKET", "");
+        g_LoginWin.Show(true);
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+        CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+
+        // 2. ReceiveJoinServer non-success Result clears both env vars.
+        SetEnvString("HNMO_LOGIN_USER", "alice");
+        SetEnvString("HNMO_LOGIN_TICKET", "fail-join-ticket");
+        CurrentProtocolState = REQUEST_JOIN_SERVER;
+        const auto errJoin = MakeJoinServerPacket(0x00, 0x00, 0x00, Version);
+        ReceiveJoinServer(reinterpret_cast<const BYTE*>(&errJoin));
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+        CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+
+        // 3. GameServer login rejection (0xF1 0x01 non-success values) clears both env vars.
+        LoadManagedLibrary();
+        REQUIRE(hnmo_client_library_handle != nullptr);
+        LoopbackPeer peer;
+        auto conn = std::make_unique<Connection>(u"127.0.0.1", peer.port, false, nullptr);
+        SocketClient = conn.get();
+        peer.Accept();
+
+        for (const BYTE failCode : {BYTE{0x00}, BYTE{0x02}, BYTE{0x05}, BYTE{0x06}, BYTE{0x08}})
+        {
+            CAPTURE(failCode);
+            SetEnvString("HNMO_LOGIN_USER", "alice");
+            SetEnvString("HNMO_LOGIN_TICKET", "reject-ticket");
+
+            PacketInfo pkt{};
+            pkt.ConnectionHandle = conn->GetId();
+            pkt.Size = 5;
+            pkt.ReceiveBuffer = std::make_unique<std::uint8_t[]>(5);
+            pkt.ReceiveBuffer[0] = 0xC1;
+            pkt.ReceiveBuffer[1] = 0x05;
+            pkt.ReceiveBuffer[2] = 0xF1;
+            pkt.ReceiveBuffer[3] = 0x01;
+            pkt.ReceiveBuffer[4] = failCode;
+            ProcessPacketCallback(&pkt);
+
+            CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+            CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+        }
+
+        // 4. Manual login button attempt clears leftover ticket env vars.
+        SetEnvString("HNMO_LOGIN_USER", "alice");
+        SetEnvString("HNMO_LOGIN_TICKET", "manual-login-leftover");
+        CurrentProtocolState = RECEIVE_JOIN_SERVER_SUCCESS;
+        g_LoginWin.RmlClickOk();
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+        CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+
+        // 5. MsgWin OK dismissal of a login failure clears ticket env vars before re-showing login window.
+        SetEnvString("HNMO_LOGIN_USER", "alice");
+        SetEnvString("HNMO_LOGIN_TICKET", "msgwin-leftover");
+        CurrentProtocolState = REQUEST_LOG_IN;
+        g_MsgWin.PopUp(RECEIVE_LOG_IN_FAIL_PASSWORD);
+        CHECK(g_MsgWin.DismissMessage());
+        CHECK(CurrentProtocolState == RECEIVE_JOIN_SERVER_SUCCESS);
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+        CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+
+        // 6. Reconnect lifecycle transitions clear ticket env vars.
+        SetEnvString("HNMO_LOGIN_USER", "alice");
+        SetEnvString("HNMO_LOGIN_TICKET", "reconnect-begin-ticket");
+        ReconnectManager::Instance().RequestBegin();
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+        CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+
+        SetEnvString("HNMO_LOGIN_USER", "alice");
+        SetEnvString("HNMO_LOGIN_TICKET", "reconnect-clear-ticket");
+        ReconnectManager::Instance().ClearSession();
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+        CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+
+        // 7. Null SocketClient, manual SubmitCredentials, and CancelLogin must wipe tickets cleanly.
+        SocketClient = nullptr;
+        CurrentProtocolState = RECEIVE_JOIN_SERVER_SUCCESS;
+        LogIn = 0;
+        SetEnvString("HNMO_LOGIN_USER", "alice");
+        SetEnvString("HNMO_LOGIN_TICKET", "null-socket-ticket");
+        g_LoginWin.Show(true);
+        CHECK(LogIn == 0);
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+        CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+
+        SetEnvString("HNMO_LOGIN_USER", "alice");
+        SetEnvString("HNMO_LOGIN_TICKET", "submit-creds-ticket");
+        CurrentProtocolState = RECEIVE_JOIN_SERVER_SUCCESS;
+        g_LoginWin.SubmitCredentials(L"alice", L"secret");
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+        CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+
+        SetEnvString("HNMO_LOGIN_USER", "alice");
+        SetEnvString("HNMO_LOGIN_TICKET", "cancel-login-ticket");
+        g_LoginWin.RmlClickCancel();
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+        CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
     }
 }

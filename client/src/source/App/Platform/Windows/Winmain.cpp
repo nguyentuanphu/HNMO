@@ -15,6 +15,8 @@
 #include "Core/Text/Utf8.h"
 #include "App/Platform/DiagnosticFrameCaptureSchedule.h"
 #include "App/Platform/DiagnosticFrameCaptureWriter.h"
+#include "Core/Platform/OneTimeLoginTicket.h"
+#include "Core/Utilities/VersionFiles.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -2101,7 +2103,7 @@ bool StartClient(char* szCmdLine)
         }
     }
 
-    WriteStartupDiagnostics(lpszExeVersion, wVersion);
+    WriteStartupDiagnostics(Core::Build::ResolveDisplayVersion(lpszExeVersion), wVersion);
     {
         std::string pakError;
         const bool requirePak = Data::SeasonData::DetectPackagedClientLayout(
@@ -2578,7 +2580,8 @@ bool StartClient(char* szCmdLine)
         });
 
     // Opened only when the launcher set the path; silent otherwise.
-    App::Control::ControlServer::Instance().Start(Core::Text::ToUtf8(lpszExeVersion));
+    App::Control::ControlServer::Instance().Start(
+        Core::Text::ToUtf8(Core::Build::ResolveDisplayVersion(lpszExeVersion)));
     // Closes the control socket and removes its file, so a later client with
     // the same name does not find a live-looking socket.
     g_teardown.Push([] { App::Control::ControlServer::Instance().Stop(); });
@@ -2607,5 +2610,6 @@ bool StartClient(char* szCmdLine)
 // After the last frame, or after StartClient failed, as SDL_AppQuit calls it.
 void ShutdownClient()
 {
+    Core::Platform::ClearOneTimeLoginTicket();
     g_teardown.Unwind();
 }

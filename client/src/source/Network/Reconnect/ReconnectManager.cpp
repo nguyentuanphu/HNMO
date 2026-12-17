@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cwchar>
 
+#include "Core/Platform/OneTimeLoginTicket.h"
 #include "Core/Utilities/Log/MuLogger.h"
 #include "Network/EndpointForLog.h"
 #include "Network/Reconnect/Rediscovery.h"
@@ -138,6 +139,7 @@ void ReconnectManager::CacheCharacter(const wchar_t* characterName)
 
 void ReconnectManager::ClearSession()
 {
+    Core::Platform::ClearOneTimeLoginTicket();
     m_hasSession = false;
     m_realmGeneration = 0;
     m_serverId = -1;
@@ -149,6 +151,7 @@ void ReconnectManager::ClearSession()
 
 void ReconnectManager::RequestBegin()
 {
+    Core::Platform::ClearOneTimeLoginTicket();
     if (m_active || m_beginPending || !m_hasSession)
     {
         return;
@@ -172,6 +175,7 @@ void ReconnectManager::RequestBegin()
 
 void ReconnectManager::Begin()
 {
+    Core::Platform::ClearOneTimeLoginTicket();
     // Runs between frames once the background connection found the server back. The
     // teardown (ReleaseMainData etc.) must run here, not mid-render.
     if (!m_beginPending)
@@ -205,6 +209,7 @@ void ReconnectManager::Begin()
 
 void ReconnectManager::RequestCancel()
 {
+    Core::Platform::ClearOneTimeLoginTicket();
     if (!m_active)
     {
         return;
@@ -734,6 +739,7 @@ void ReconnectManager::FinishRediscovery()
 
 void ReconnectManager::GiveUp()
 {
+    Core::Platform::ClearOneTimeLoginTicket();
     mu::log::Get("network")->info(
         "NET: reconnect gave up: {} did not answer after {} rediscoveries; back to the login screen",
         Network::DescribeEndpointForLog(mu_wchar_to_utf8(m_serverIp), m_serverPort), m_budget.Rediscoveries());
@@ -772,6 +778,7 @@ bool ReconnectManager::TrySelectCachedCharacter()
 
 void ReconnectManager::Abort()
 {
+    Core::Platform::ClearOneTimeLoginTicket();
     m_active = false;
     m_beginPending = false;
     m_cancelRequested = false;
