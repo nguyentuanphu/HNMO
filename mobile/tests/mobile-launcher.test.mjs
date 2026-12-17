@@ -206,6 +206,8 @@ test('native config, AndroidManifest, Info.plist, and native bridges enforce HTT
   assert.match(webWorkflow, /gradle\/actions\/setup-gradle@v4/);
   assert.match(webWorkflow, /gradle-version:\s*['"]8\.14['"]/);
   assert.match(webWorkflow, /validate-wrappers:\s*false/);
+  assert.match(webWorkflow, /mobile\/android\/policy-test\/build\/test-results\/test\/TEST-\*\.xml/);
+  assert.match(webWorkflow, /tests\s*<=\s*0/);
   assert.doesNotMatch(webWorkflow, /mobile\/\*\*/);
 
   const lanPolicyPath = path.join(mobileRoot, 'android/app/src/main/java/au/hnmo/mobile/LanOriginPolicy.kt');
