@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.AdminPanel;
 
+using System.Globalization;
 using System.IO;
 using HNMO.DataModel;
 using HNMO.DataModel.Configuration;
@@ -56,15 +57,13 @@ public static class WebApplicationExtensions
         builder.WebHost.ConfigureAdminPanelKestrel();
         services.ConfigureAdminPanelSecurityServices(builder.Configuration);
 
-        var supportedCultures = CultureHelper
-            .GetAvailableCultures<Properties.Resources>()
-            .Select(culture => culture.Name)
-            .ToArray();
+        string[] supportedCultures = ["en", "vi"];
         services.AddLocalization()
             .Configure<RequestLocalizationOptions>(o =>
             {
-                o.AddSupportedCultures(supportedCultures);
-                o.AddSupportedUICultures(supportedCultures);
+                o.SetDefaultCulture("en");
+                o.SupportedCultures = supportedCultures.Select(CultureInfo.GetCultureInfo).ToList();
+                o.SupportedUICultures = supportedCultures.Select(CultureInfo.GetCultureInfo).ToList();
             });
         services.AddRazorComponents()
             .AddInteractiveServerComponents();
