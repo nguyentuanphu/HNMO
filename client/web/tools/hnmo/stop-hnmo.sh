@@ -137,20 +137,35 @@ read_pid_cmdline() {
   printf '%s' "$cmd"
 }
 
-pid_belongs_to_hnmo() {
-  local pid="$1" cmd="" cmd_norm=""
-  [ -n "$pid" ] || return 1
-  case "$pid" in ''|*[!0-9]*) return 1 ;; esac
-  cmd="$(read_pid_cmdline "$pid")"
-  # Refuse/skip when command line cannot be positively verified (never assume empty cmdline belongs to HNMO).
-  [ -n "$cmd" ] || return 1
-  cmd_norm="${cmd//\\//}"
+cmd_belongs_to_hnmo() {
+  local cmd_norm="${1//\\//}"
   cmd_matches_install_root "$cmd_norm" "$ROOT_PHYSICAL_RE" && return 0
   cmd_matches_install_root "$cmd_norm" "$ROOT_LOGICAL_RE" && return 0
   cmd_matches_install_root "$cmd_norm" "$ROOT_READLINK_RE" && return 0
   cmd_matches_install_root "$cmd_norm" "$ROOT_WIN_RE" && return 0
   cmd_matches_install_root "$cmd_norm" "$DB_PHYSICAL_RE" && return 0
   return 1
+}
+
+pid_ownership_state() {
+  local pid="$1" cmd=""
+  [ -n "$pid" ] || { printf 'foreign\n'; return 0; }
+  case "$pid" in ''|*[!0-9]*) printf 'foreign\n'; return 0 ;; esac
+  cmd="$(read_pid_cmdline "$pid")"
+  # Never treat unreadable/empty cmdline as verified foreign (or owned): callers must preserve live PID files.
+  if [ -z "$cmd" ]; then
+    printf 'unverified\n'
+    return 0
+  fi
+  if cmd_belongs_to_hnmo "$cmd"; then
+    printf 'owned\n'
+    return 0
+  fi
+  printf 'foreign\n'
+}
+
+pid_belongs_to_hnmo() {
+  [ "$(pid_ownership_state "$1")" = "owned" ]
 }
 
 postmaster_alive() {
@@ -167,12 +182,7 @@ postmaster_alive() {
     *postgres*|*postmaster*) ;;
     *) return 1 ;;
   esac
-  cmd_matches_install_root "$cmd_norm" "$ROOT_PHYSICAL_RE" && return 0
-  cmd_matches_install_root "$cmd_norm" "$ROOT_LOGICAL_RE" && return 0
-  cmd_matches_install_root "$cmd_norm" "$ROOT_READLINK_RE" && return 0
-  cmd_matches_install_root "$cmd_norm" "$ROOT_WIN_RE" && return 0
-  cmd_matches_install_root "$cmd_norm" "$DB_PHYSICAL_RE" && return 0
-  return 1
+  cmd_belongs_to_hnmo "$cmd_norm"
 }
 
 pid_alive() {
@@ -350,7 +360,14 @@ for pidfile in ${pidfiles[@]+"${pidfiles[@]}"}; do
   fi
 
   if kill -0 "$pid" 2>/dev/null; then
-    if ! pid_belongs_to_hnmo "$pid"; then
+    ownership="$(pid_ownership_state "$pid")"
+    if [ "$ownership" = "unverified" ]; then
+      stop_failed=1
+      echo "Warning: live PID $pid ($pidfile) could not be verified under $ROOT_PHYSICAL (process command line unavailable); left running and preserving $pidfile." >&2
+      continue
+    fi
+
+    if [ "$ownership" = "foreign" ]; then
       echo "Warning: PID $pid from $pidfile does not match HNMO install path ($ROOT_PHYSICAL); skipping kill and clearing stale PID file." >&2
       stale_pidfiles+=("$pidfile")
       continue
@@ -415,6 +432,15 @@ if [ "$force" = 1 ]; then
         stop_failed=1
         echo "PostgreSQL in $db_dir is still running (PID $pg_pid) and pg_ctl was not found." >&2
       fi
+    fi
+  done
+else
+  for db_dir in save/database save/db; do
+    [ -f "$db_dir/postmaster.pid" ] || continue
+    pg_pid="$(pid_from_file "$db_dir/postmaster.pid" || true)"
+    if [ -n "$pg_pid" ] && kill -0 "$pg_pid" 2>/dev/null && [ "$(pid_ownership_state "$pg_pid")" = "unverified" ]; then
+      stop_failed=1
+      echo "Warning: live PostgreSQL PID $pg_pid in $db_dir/postmaster.pid could not be verified under $ROOT_PHYSICAL; left running and preserving $db_dir/postmaster.pid." >&2
     fi
   done
 fi

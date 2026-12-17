@@ -161,6 +161,7 @@ function runStopHnmoScenario({
   exitAliveAfterPolls = null,
   pidCommands = {},
   deadPids = [],
+  psExitCode = 0,
   omitFastTestWaitAttempts = false,
 }) {
   const bash = process.platform === 'win32' ? 'C:\\Program Files\\Git\\bin\\bash.exe' : 'bash';
@@ -280,6 +281,9 @@ exit ${pgCtlExitCode}
       .map(([pid, cmd]) => `    ${pid}) printf '%s\\n' '${cmd.replace(/'/g, "'\\''")}' ;;`)
       .join('\n');
     const psScript = `#!/usr/bin/env bash
+if [ ${psExitCode} -ne 0 ]; then
+  exit ${psExitCode}
+fi
 pid=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -519,30 +523,71 @@ test('stop-hnmo.sh --force stops owned realms + save/database, and pid_belongs_t
     assert.equal(realmsResult.postmasterPidExists, false);
   }
 
-  // Ownership check: external unrelated nginx, external postgres outside install dir, empty/unreadable cmdline,
-  // AND sibling prefix path (root-old/...) must NEVER be matched or killed.
-  const siblingRootPath = 'hnmo-sibling-root-placeholder';
+  // Verified foreign ownership check: external unrelated nginx, external postgres outside install dir,
+  // AND sibling prefix path (root-old/...) must NEVER be matched or killed, and their stale PID files are cleared.
   const reusedResult = runStopHnmoScenario({
     curlMode: 'down',
     extraArgs: ['--force'],
-    realmPidFiles: ['server.pid', 'server-s6.pid', 'server-s9.pid', 'server-arena.pid', 'server-classic.pid'],
+    realmPidFiles: ['server.pid', 'server-s6.pid', 'server-s9.pid', 'server-arena.pid'],
     pidCommands: {
       41003: '/tmp/hnmo-stop-cli-something-old/postgres/bin/postgres -D /tmp/hnmo-stop-cli-something-old/save/database',
       41004: '/usr/sbin/nginx -g daemon off;',
       41005: '/usr/bin/postgres -D /var/lib/other/pgdata',
-      41006: '',
     },
   });
-  void siblingRootPath;
   if (reusedResult) {
     assert.equal(reusedResult.status, 0, reusedResult.output);
+    assert.doesNotMatch(reusedResult.calls, /kill -(TERM|KILL) 41003/, 'Sibling <root>-old PID must not receive TERM or KILL');
     assert.doesNotMatch(reusedResult.calls, /kill -(TERM|KILL) 41004/, 'Unrelated nginx PID must not receive TERM or KILL');
     assert.doesNotMatch(reusedResult.calls, /kill -(TERM|KILL) 41005/, 'External *postgres* outside HNMO install dir must NOT be matched or killed');
-    assert.doesNotMatch(reusedResult.calls, /kill -(TERM|KILL) 41006/, 'PID with empty/unreadable cmdline must NEVER be matched or killed');
     assert.match(reusedResult.calls, /kill -TERM 41002/, 'Owned HNMO server PID should still be stopped');
-    assert.equal(reusedResult.pidState['server-s9.pid'], false, 'Stale unowned nginx PID file should be cleared');
-    assert.equal(reusedResult.pidState['server-arena.pid'], false, 'Stale external postgres PID file should be cleared without killing');
-    assert.equal(reusedResult.pidState['server-classic.pid'], false, 'Stale unreadable-cmdline PID file should be cleared without killing');
+    assert.equal(reusedResult.pidState['server-s6.pid'], false, 'Verified sibling <root>-old PID file should be cleared');
+    assert.equal(reusedResult.pidState['server-s9.pid'], false, 'Verified foreign nginx PID file should be cleared');
+    assert.equal(reusedResult.pidState['server-arena.pid'], false, 'Verified external postgres PID file should be cleared without killing');
+  }
+});
+
+test('stop-hnmo.sh preserves unverified live PID files and exits non-zero in both default and --force modes', () => {
+  const unverifiedScenarios = [
+    { label: 'default + empty ps', extraArgs: [], pidCommands: { 41001: '', 41002: '', 41999: '' }, psExitCode: 0 },
+    { label: 'default + ps unavailable', extraArgs: [], pidCommands: {}, psExitCode: 1 },
+    { label: '--force + empty ps', extraArgs: ['--force'], pidCommands: { 41001: '', 41002: '', 41999: '' }, psExitCode: 0 },
+    { label: '--force + ps unavailable', extraArgs: ['--force'], pidCommands: {}, psExitCode: 1 },
+  ];
+
+  for (const scenario of unverifiedScenarios) {
+    const res = runStopHnmoScenario({
+      curlMode: 'down',
+      extraArgs: scenario.extraArgs,
+      realmPidFiles: ['server.pid'],
+      createDatabasePid: true,
+      pidCommands: scenario.pidCommands,
+      psExitCode: scenario.psExitCode,
+    });
+    if (!res) return;
+
+    assert.notEqual(res.status, 0, `[${scenario.label}] Live unverified PID must exit non-zero. Output:\n${res.output}`);
+    assert.doesNotMatch(res.calls, /kill -(TERM|KILL)/, `[${scenario.label}] Must never TERM/KILL unverified live PIDs. Calls:\n${res.calls}`);
+    assert.doesNotMatch(res.calls, /pg_ctl/, `[${scenario.label}] Must never run pg_ctl for unverified live postgres PID. Calls:\n${res.calls}`);
+    assert.doesNotMatch(res.output, /HNMO doesn't seem to run|HNMO has stopped/i, `[${scenario.label}] Must not claim HNMO is stopped/not running`);
+    assert.match(res.output, /could not be verified|not verified|preserv/i, `[${scenario.label}] Should report unverified live PID preserved`);
+    assert.equal(res.hnmoPidExists, true, `[${scenario.label}] save/hnmo.pid must be preserved`);
+    assert.equal(res.serverPidExists, true, `[${scenario.label}] save/server.pid must be preserved`);
+    assert.equal(res.postmasterPidExists, true, `[${scenario.label}] postmaster.pid must be preserved`);
+  }
+
+  // Distinct verified foreign PID path remains preserved: verified nginx PID is skipped, cleared, and exits 0.
+  const verifiedForeign = runStopHnmoScenario({
+    curlMode: 'down',
+    extraArgs: [],
+    realmPidFiles: ['server-s9.pid'],
+    deadPids: ['41001'],
+    pidCommands: { 41002: '/usr/sbin/nginx -g daemon off;' },
+  });
+  if (verifiedForeign) {
+    assert.equal(verifiedForeign.status, 0, verifiedForeign.output);
+    assert.doesNotMatch(verifiedForeign.calls, /kill -(TERM|KILL) 41002/);
+    assert.equal(verifiedForeign.pidState['server-s9.pid'], false, 'Verified foreign PID file should still be cleared');
   }
 });
 
