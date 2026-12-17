@@ -7,7 +7,7 @@
   "scripts": {
     "build": "tsc -p . && node tools/build-world-editor.mjs && node tools/build-cash-shop-catalog.mjs",
     "watch": "tsc -p . --watch --preserveWatchOutput",
-    "typecheck": "tsc -p . --noEmit && tsc -p tsconfig.tests.json",
+    "typecheck": "tsc -p . --noEmit && tsc -p tsconfig.tests.json && tsc -p ../../server/src/Web/AdminPanel/Scripts/tsconfig.json",
     "start": "npm run build && dotnet run --project bridge -c Release",
     "generate-packets": "node tools/generate-packets.mjs",
     "test:e2e": "playwright test",

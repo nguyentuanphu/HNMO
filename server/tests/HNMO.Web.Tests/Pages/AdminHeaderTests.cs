@@ -89,6 +89,10 @@ public class AdminHeaderTests
         var classic = cut.Find("#season-switch-classic");
         Assert.That(classic.TextContent, Is.EqualTo("Classic 0.97d"));
         Assert.That(classic.GetAttribute("aria-current"), Is.EqualTo("page"));
+
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+        var cutVi = context.Render<SeasonSwitcher>();
+        Assert.That(cutVi.Find("#season-switch-classic").TextContent, Is.EqualTo("Classic 0.97d"));
     }
 
     /// <summary>EN/VI: the one in use is pressed; the address goes through the shared culture controller and back.</summary>
