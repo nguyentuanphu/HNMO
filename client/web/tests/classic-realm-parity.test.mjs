@@ -262,3 +262,30 @@ test('C4: Hud hides #btn_cshop and #btn_cshop_top completely whenever Cash Shop 
     globalThis.requestAnimationFrame = prevRaf;
   }
 });
+
+test('C5: Web and Desktop C++ hide DL/SUM/RF/ML/SD/Gens/CashShop identically in Classic 0.97d mode', () => {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+  const mainTs = fs.readFileSync(path.join(repoRoot, 'client/web/src/main.ts'), 'utf8');
+  const charMakeCpp = fs.readFileSync(path.join(repoRoot, 'client/src/source/Character/CharMakeWin.cpp'), 'utf8');
+  const clientStateCpp = fs.readFileSync(path.join(repoRoot, 'client/src/source/GameLogic/SeasonNine/SeasonNineClientState.cpp'), 'utf8');
+  const mainFrameCpp = fs.readFileSync(path.join(repoRoot, 'client/src/source/UI/HUD/MainFrameWindow.cpp'), 'utf8');
+  const charInfoCpp = fs.readFileSync(path.join(repoRoot, 'client/src/source/UI/Character/CharacterInfoWindow.cpp'), 'utf8');
+  const windowMenuCpp = fs.readFileSync(path.join(repoRoot, 'client/src/source/UI/Dialogs/WindowMenu.cpp'), 'utf8');
+
+  // Web hides DL(4), SUM(5), RF(6) in askNewCharacter + disables ML/SD/Gens/CashShop via seasonNineClient defaults & syncClassicRealmUi.
+  assert.match(mainTs, /const classIndices = isClassicRealm \? \[0, 1, 2, 3\] : CLASSES\.map/);
+  assert.match(mainTs, /hnmo-no-master-level/);
+  assert.match(mainTs, /hnmo-no-sd-shield/);
+  assert.match(mainTs, /hnmo-no-gens/);
+
+  // Desktop C++ hides CLASS_DARK_LORD..MAX_CLASS (DL/SUM/RF) + disables ML/SD/Gens/CashShop in Classic.
+  assert.match(charMakeCpp, /IsClassicRealm\(\)[\s\S]*?CLASS_DARK_LORD/);
+  assert.match(clientStateCpp, /m_hasServerFeatures \? m_cashShopEnabled : !IsClassicRealm\(\)/);
+  assert.match(clientStateCpp, /m_hasServerFeatures \? m_masterLevelEnabled : !IsClassicRealm\(\)/);
+  assert.match(clientStateCpp, /m_hasServerFeatures \? m_sdShieldEnabled : !IsClassicRealm\(\)/);
+  assert.match(clientStateCpp, /m_hasServerFeatures \? m_gensEnabled : !IsClassicRealm\(\)/);
+  assert.match(mainFrameCpp, /SdShieldEnabled\(\)/);
+  assert.match(mainFrameCpp, /CashShopEnabled\(\)/);
+  assert.match(charInfoCpp, /MasterLevelEnabled\(\)/);
+  assert.match(windowMenuCpp, /GensEnabled\(\)/);
+});
