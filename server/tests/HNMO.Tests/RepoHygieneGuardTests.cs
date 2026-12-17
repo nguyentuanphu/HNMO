@@ -344,9 +344,11 @@ public partial class RepoHygieneGuardTests
         string.Concat("confi", "gClassic"),
     ];
 
-    private static readonly AllowEntry[] TransitionalScopedCoincidentalTokens =
+    private static readonly ScopedTokenHashEntry[] RequiredScopedCoincidentalTokenHashes =
     [
-        new("mobile/android/app/src/main/AndroidManifest.xml", string.Concat("confi", "gChanges")),
+        ScopedTokenHashEntry.FromSha256Hex(
+            "mobile/android/app/src/main/AndroidManifest.xml",
+            "2588f788f5e11078f4b8566cf1a79d44b27479fd06467c7944df9dcd62f14b45"),
     ];
 
     private static readonly AllowEntry[] RequiredLocalPathAllowEntries =
@@ -398,6 +400,7 @@ public partial class RepoHygieneGuardTests
         new("client/tests/test_ci_warning_scripts.py", string.Concat("D:", "/a/MuMain")),
         new("client/tests/test_ci_warning_scripts.py", string.Concat("D:", "\\\\a:")),
         new("client/tests/test_windows_workflow_contract.py", string.Concat("C:", "/vcpkg/installed")),
+        new("client/web/launcher-tests/PerOsUpgradeCompatibilityTests.cs", string.Concat("C:", "\\Games\\HNMO\\runtime\\win-x64\\dotnet.exe")),
         new("client/web/launcher-tests/SignedUpdateTests.cs", string.Concat("C:", "/Windows/win.ini")),
         new("client/web/launcher-tests/StartingPageTests.cs", string.Concat("C:", "\\secret\\initdb.exe")),
         new("client/web/launcher-tests/TrayStateTests.cs", string.Concat("C:", "\\Games\\HNMO\\")),
@@ -406,10 +409,12 @@ public partial class RepoHygieneGuardTests
         new("client/web/tests/e2e/crash-watch.spec.ts", string.Concat("'C:", "\\\\'")),
         new("client/web/tests/launchers.test.mjs", string.Concat("C:", "\\\\Program Files\\\\Git\\\\bin\\\\bash.exe")),
         new("client/web/tests/r2-upload.test.mjs", string.Concat("C:", "\\\\Program Files\\\\Git\\\\bin\\\\bash.exe")),
+        new("client/web/tools/hnmo/smoke-security-obfuscated.py", string.Concat("C:", "\\Program Files\\nodejs\\node.exe")),
         new("client/web/tools/test_update_manifest.py", string.Concat("C:", "\\\\Users\\\\x")),
         new("server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", string.Concat("C:", "\\Games\\HNMO\\game\\HNMO-game.exe")),
         new("server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", string.Concat("C:", "\\Users\\player\\")),
         new("server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", string.Concat("C:", "\\\\Users\\\\player\\\\")),
+        new("server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", string.Concat("C:", "\\Users\\<redacted>\\AppData\\Local\\HNMO\\client.exe")),
         new("server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", string.Concat("file:///C:", "/secret.png")),
         new("server/tests/HNMO.ClientLauncher.Tests/LaunchArgumentsTest.cs", string.Concat("C:", "\\games\\Main.exe")),
         new("server/tests/HNMO.ClientLauncher.Tests/LaunchArgumentsTest.cs", string.Concat("C:", "/games/user/Main.exe")),
@@ -449,11 +454,7 @@ public partial class RepoHygieneGuardTests
         new("client/web/tools/hnmo/verify-linux-container.sh", string.Concat("/home/", "hnmo")),
         new("client/tests/core/test_winmain_hardening.cpp", string.Concat("C:", "\\\\Program Files\\\\HNMO\\\\Main.exe")),
 
-        // Removed on feat/108-data-dedup-zstd (kept transitional to avoid merge conflicts)
-        new("server/src/Dapr/AdminPanel.Host/HNMO.AdminPanel.Host.csproj", string.Concat("C:", "\\Users\\[user]\\.nuget\\")),
-        new("server/src/Dapr/GameServer.Host/HNMO.GameServer.Host.csproj", string.Concat("C:", "\\Users\\[user]\\.nuget\\")),
-        new("server/src/Startup/HNMO.Startup.csproj", string.Concat("C:", "\\Users\\[user]\\.nuget\\")),
-        new("server/src/Web/AdminPanel/HNMO.Web.AdminPanel.csproj", string.Concat("C:", "\\Users\\[user]\\.nuget\\")),
+        // Removed on sibling docs/108-k5-strip-github-links (kept transitional until merged)
         new("docs/plans/developer-hub-2026-11-20.md", string.Concat(HandleName, "/hnmo-hosts")),
         new("docs/plans/developer-hub-2026-11-20.md", string.Concat(HandleName, "/hnmobug")),
         new("docs/reference/qa-reports/audit-bridge-readiness.md", string.Concat(HandleName, "/HNMO")),
@@ -488,6 +489,7 @@ public partial class RepoHygieneGuardTests
         var requiredPathCounts = new int[RequiredAllowedVendorPaths.Length];
         var requiredOpaqueCounts = new int[RequiredOpaquePayloadAllowList.Length];
         var requiredTokenCounts = RequiredAllowedCoincidentalTokens.ToDictionary(t => t, _ => 0, StringComparer.Ordinal);
+        var requiredScopedTokenCounts = new int[RequiredScopedCoincidentalTokenHashes.Length];
 
         var pathViolations = new List<string>();
         var contentViolations = new List<string>();
@@ -521,7 +523,8 @@ public partial class RepoHygieneGuardTests
                         file.Lines,
                         RequiredOpaquePayloadAllowList,
                         requiredOpaqueCounts,
-                        requiredTokenCounts));
+                        requiredTokenCounts,
+                        requiredScopedTokenCounts));
             }
         }
 
@@ -536,6 +539,10 @@ public partial class RepoHygieneGuardTests
             .Where(kvp => kvp.Value == 0)
             .Select(kvp => kvp.Key)
             .ToList();
+        var unusedScopedTokens = RequiredScopedCoincidentalTokenHashes
+            .Where((_, idx) => requiredScopedTokenCounts[idx] == 0)
+            .Select(e => $"{e.RelativePath} (sha256:{e.TokenSha256Hex.AsSpan(0, 12)})")
+            .ToList();
 
         Assert.Multiple(() =>
         {
@@ -544,6 +551,7 @@ public partial class RepoHygieneGuardTests
             Assert.That(unusedPaths, Is.Empty, "Required vendor path allowlist matched nothing:\n" + string.Join('\n', unusedPaths));
             Assert.That(unusedOpaque, Is.Empty, "Required opaque payload allowlist matched nothing:\n" + string.Join('\n', unusedOpaque));
             Assert.That(unusedTokens, Is.Empty, "Required coincidental token allowlist matched nothing:\n" + string.Join('\n', unusedTokens));
+            Assert.That(unusedScopedTokens, Is.Empty, "Required scoped coincidental token allowlist matched nothing:\n" + string.Join('\n', unusedScopedTokens));
         });
     }
 
@@ -732,7 +740,9 @@ public partial class RepoHygieneGuardTests
     {
         var opaqueCounts = new int[RequiredOpaquePayloadAllowList.Length];
         var tokenCounts = RequiredAllowedCoincidentalTokens.ToDictionary(t => t, _ => 0, StringComparer.Ordinal);
+        var scopedCounts = new int[RequiredScopedCoincidentalTokenHashes.Length];
         var localCounts = new int[RequiredLocalPathAllowEntries.Length];
+        var androidConfigAttr = CreateSyntheticAllowedAndroidAttributeToken();
 
         var vendorLines = new[]
         {
@@ -743,7 +753,7 @@ public partial class RepoHygieneGuardTests
         };
         var manifestLines = new[]
         {
-            string.Concat("android:", "confi", "gChanges=\"orientation|screenSize\""),
+            $"android:{androidConfigAttr}=\"orientation|screenSize\"",
         };
         var piiRegexLines = new[]
         {
@@ -756,13 +766,15 @@ public partial class RepoHygieneGuardTests
             vendorLines,
             RequiredOpaquePayloadAllowList,
             opaqueCounts,
-            tokenCounts);
+            tokenCounts,
+            scopedCounts);
         var manifestViolations = ScanLinesForBannedSequence(
             "mobile/android/app/src/main/AndroidManifest.xml",
             manifestLines,
             RequiredOpaquePayloadAllowList,
             opaqueCounts,
-            tokenCounts);
+            tokenCounts,
+            scopedCounts);
         var localViolations = ScanLinesForLocalPaths(
             "server/src/ClientLauncher/ProblemReporter.cs",
             piiRegexLines,
@@ -778,7 +790,65 @@ public partial class RepoHygieneGuardTests
             Assert.That(vendorPathOk, Is.True);
             Assert.That(vendorViolations, Is.Empty);
             Assert.That(manifestViolations, Is.Empty);
+            Assert.That(scopedCounts[0], Is.EqualTo(1));
             Assert.That(localViolations, Is.Empty);
+        });
+    }
+
+    /// <summary>Control: exact Android manifest attribute is allowed only in AndroidManifest.xml and rejected in any other file or mutated form.</summary>
+    [Test]
+    public void ScanAllowsExactAndroidManifestAttributeAndRejectsMisuse_Control()
+    {
+        var opaqueCounts = new int[RequiredOpaquePayloadAllowList.Length];
+        var tokenCounts = RequiredAllowedCoincidentalTokens.ToDictionary(t => t, _ => 0, StringComparer.Ordinal);
+        var scopedCounts = new int[RequiredScopedCoincidentalTokenHashes.Length];
+        var androidConfigAttr = CreateSyntheticAllowedAndroidAttributeToken();
+        var seq = CreateSyntheticBannedTestSequence();
+
+        var allowedManifestLines = new[]
+        {
+            $"android:{androidConfigAttr}=\"orientation|keyboardHidden|screenSize\"",
+        };
+        var wrongFileLines = new[]
+        {
+            $"android:{androidConfigAttr}=\"orientation\"",
+        };
+        var mutatedTokenInManifestLines = new[]
+        {
+            $"android:custom_{androidConfigAttr}=\"orientation\"",
+            $"android:{androidConfigAttr}Extra=\"orientation\"",
+            $"android:{androidConfigAttr.ToUpperInvariant()}=\"orientation\"",
+            $"android:{androidConfigAttr}=\"{seq}\"",
+        };
+
+        var allowedViolations = ScanLinesForBannedSequence(
+            "mobile/android/app/src/main/AndroidManifest.xml",
+            allowedManifestLines,
+            RequiredOpaquePayloadAllowList,
+            opaqueCounts,
+            tokenCounts,
+            scopedCounts);
+        var wrongFileViolations = ScanLinesForBannedSequence(
+            "server/src/Example.cs",
+            wrongFileLines,
+            RequiredOpaquePayloadAllowList,
+            opaqueCounts,
+            tokenCounts,
+            scopedCounts);
+        var mutatedViolations = ScanLinesForBannedSequence(
+            "mobile/android/app/src/main/AndroidManifest.xml",
+            mutatedTokenInManifestLines,
+            RequiredOpaquePayloadAllowList,
+            opaqueCounts,
+            tokenCounts,
+            scopedCounts);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allowedViolations, Is.Empty);
+            Assert.That(scopedCounts[0], Is.EqualTo(2));
+            Assert.That(wrongFileViolations, Has.Count.EqualTo(1));
+            Assert.That(mutatedViolations, Has.Count.EqualTo(4));
         });
     }
 
@@ -1044,7 +1114,8 @@ public partial class RepoHygieneGuardTests
         IReadOnlyList<string> lines,
         IReadOnlyList<AllowEntry> requiredOpaqueAllowList,
         int[] requiredOpaqueCounts,
-        IDictionary<string, int> requiredTokenCounts)
+        IDictionary<string, int> requiredTokenCounts,
+        int[]? requiredScopedTokenCounts = null)
     {
         var violations = new List<string>();
         for (var i = 0; i < lines.Count; i++)
@@ -1093,10 +1164,7 @@ public partial class RepoHygieneGuardTests
                     continue;
                 }
 
-                var scopedAllowed = TransitionalScopedCoincidentalTokens.Any(
-                    entry => string.Equals(relPath, entry.RelativePath, StringComparison.OrdinalIgnoreCase)
-                        && string.Equals(token, entry.RequiredSubstring, StringComparison.Ordinal));
-                if (scopedAllowed)
+                if (IsScopedTokenAllowed(relPath, token, requiredScopedTokenCounts))
                 {
                     continue;
                 }
@@ -1112,6 +1180,37 @@ public partial class RepoHygieneGuardTests
         }
 
         return violations;
+    }
+
+    private static bool IsScopedTokenAllowed(string relPath, string token, int[]? requiredScopedTokenCounts)
+    {
+        if (RequiredScopedCoincidentalTokenHashes.Length == 0)
+        {
+            return false;
+        }
+
+        var byteCount = Encoding.UTF8.GetByteCount(token);
+        Span<byte> tokenBytes = byteCount <= 256 ? stackalloc byte[byteCount] : new byte[byteCount];
+        Encoding.UTF8.GetBytes(token, tokenBytes);
+        Span<byte> digest = stackalloc byte[SHA256.HashSizeInBytes];
+        SHA256.HashData(tokenBytes, digest);
+
+        for (var i = 0; i < RequiredScopedCoincidentalTokenHashes.Length; i++)
+        {
+            var entry = RequiredScopedCoincidentalTokenHashes[i];
+            if (string.Equals(relPath, entry.RelativePath, StringComparison.OrdinalIgnoreCase)
+                && digest.SequenceEqual(entry.TokenSha256Bytes))
+            {
+                if (requiredScopedTokenCounts is not null)
+                {
+                    requiredScopedTokenCounts[i]++;
+                }
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool ContainsBannedSequence(ReadOnlySpan<char> text)
@@ -1184,6 +1283,12 @@ public partial class RepoHygieneGuardTests
     // Synthesized via XOR purely for negative-control test fixtures; guard scanning uses only BannedVendorSequenceSha256Hex.
     private static string CreateSyntheticBannedTestSequence() =>
         Encoding.ASCII.GetString(Array.ConvertAll(new byte[] { 0x33, 0x3D, 0x39 }, static b => (byte)(b ^ 0x5A)));
+
+    // Synthesized via XOR purely for scoped Android manifest test fixtures; guard allowlist uses only RequiredScopedCoincidentalTokenHashes.
+    private static string CreateSyntheticAllowedAndroidAttributeToken() =>
+        Encoding.ASCII.GetString(Array.ConvertAll(
+            new byte[] { 0x39, 0x35, 0x34, 0x3C, 0x33, 0x3D, 0x19, 0x32, 0x3B, 0x34, 0x3D, 0x3F, 0x29 },
+            static b => (byte)(b ^ 0x5A)));
 
     private static IReadOnlyList<string> ScanFileForLocalPaths(
         string relPath,
@@ -1576,6 +1681,12 @@ public partial class RepoHygieneGuardTests
     }
 
     private sealed record AllowEntry(string RelativePath, string RequiredSubstring);
+
+    private sealed record ScopedTokenHashEntry(string RelativePath, string TokenSha256Hex, byte[] TokenSha256Bytes)
+    {
+        public static ScopedTokenHashEntry FromSha256Hex(string relativePath, string tokenSha256Hex) =>
+            new(relativePath, tokenSha256Hex, Convert.FromHexString(tokenSha256Hex));
+    }
 
     private sealed record ScannedRepoFile(string RelativePath, string[] Lines, bool HasTextContent);
 }

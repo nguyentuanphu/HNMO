@@ -22,6 +22,13 @@ function createSyntheticBannedTestSequence() {
   return Buffer.from([0x33, 0x3d, 0x39].map((b) => b ^ 0x5a)).toString('ascii');
 }
 
+// Synthesized via XOR purely for scoped Android manifest test fixtures; hook allowlist uses SHA-256 digest matching.
+function createSyntheticAllowedAndroidAttributeToken() {
+  return Buffer.from(
+    [0x39, 0x35, 0x34, 0x3c, 0x33, 0x3d, 0x19, 0x32, 0x3b, 0x34, 0x3d, 0x3f, 0x29].map((b) => b ^ 0x5a),
+  ).toString('ascii');
+}
+
 function runHookInTempRepo(setupFiles) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-precommit-'));
   try {
@@ -94,6 +101,7 @@ test('pre-commit hook rejects staged banned vendor tokens, filenames, binary-nam
 
 test('pre-commit hook allows allowlisted coincidental tokens, PII regexes, frozen logs, and binaries', () => {
   const seq = createSyntheticBannedTestSequence();
+  const androidConfigAttr = createSyntheticAllowedAndroidAttributeToken();
   const binaryPng = Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]),
     Buffer.from(`${seq}_binary_payload`),
@@ -101,7 +109,7 @@ test('pre-commit hook allows allowlisted coincidental tokens, PII regexes, froze
 
   const result = runHookInTempRepo({
     [`client/src/source/Data/GameConfig/GameConfi${'gConstants.h'}`]: '#pragma once\n',
-    'mobile/android/app/src/main/AndroidManifest.xml': `<manifest android:${['confi', 'gChanges'].join('')}="orientation" />\n`,
+    'mobile/android/app/src/main/AndroidManifest.xml': `<manifest android:${androidConfigAttr}="orientation" />\n`,
     'client/web/src/ok.ts': `const c = ${['confi', 'gContext'].join('')}; const u = ${['ori', 'gCreateUrl'].join('')};\n`,
     'server/src/ClientLauncher/ProblemReporter.cs': [
       `var a = @"(${['/Us', 'ers/'].join('')})";`,
@@ -112,4 +120,16 @@ test('pre-commit hook allows allowlisted coincidental tokens, PII regexes, froze
   });
 
   assert.equal(result.exitCode, 0, result.output);
+});
+
+test('pre-commit hook rejects scoped Android manifest attribute in wrong file or mutated form', () => {
+  const androidConfigAttr = createSyntheticAllowedAndroidAttributeToken();
+  const result = runHookInTempRepo({
+    'client/web/src/wrong_file.ts': `const a = "${androidConfigAttr}";\n`,
+    'mobile/android/app/src/main/AndroidManifest.xml': `<manifest android:${androidConfigAttr}Extra="orientation" />\n`,
+  });
+
+  assert.notEqual(result.exitCode, 0);
+  assert.match(result.output, /client\/web\/src\/wrong_file\.ts:1:/);
+  assert.match(result.output, /mobile\/android\/app\/src\/main\/AndroidManifest\.xml:1:/);
 });

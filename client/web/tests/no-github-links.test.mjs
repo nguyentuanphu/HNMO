@@ -42,7 +42,6 @@ const JS_SCAN_PREFIXES = [
 ];
 
 const NARROW_ALLOWLIST = [
-  { relPath: 'server/src/Web/AdminPanel/HNMO.Web.AdminPanel.csproj', substring: `https://${GH_COM}/dotnet/sdk/issues/52089` },
   { relPath: 'server/docs-website/README.md', substring: `https://<user>.${GH_IO}` },
   { relPath: 'server/docs-website/README.md', substring: `https://${GH_COM}/advisories/GHSA-` },
 ];

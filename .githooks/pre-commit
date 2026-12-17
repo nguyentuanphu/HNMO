@@ -80,8 +80,11 @@ const ALLOWED_TOKENS = new Set([
   ["confi", "gClassic"].join("")
 ]);
 
-const SCOPED_TOKENS = [
-  { relPath: "mobile/android/app/src/main/AndroidManifest.xml", token: ["confi", "gChanges"].join("") }
+const SCOPED_TOKEN_HASHES = [
+  {
+    relPath: "mobile/android/app/src/main/AndroidManifest.xml",
+    tokenSha256: "2588f788f5e11078f4b8566cf1a79d44b27479fd06467c7944df9dcd62f14b45"
+  }
 ];
 
 const LOCAL_ALLOWLIST = [
@@ -139,6 +142,7 @@ const LOCAL_ALLOWLIST = [
   { relPath: "server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", substring: ["C:", "\\Games\\HNMO\\game\\HNMO-game.exe"].join("") },
   { relPath: "server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", substring: ["C:", "\\Users\\player\\"].join("") },
   { relPath: "server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", substring: ["C:", "\\\\Users\\\\player\\\\"].join("") },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", substring: ["C:", "\\Users\\<redacted>\\AppData\\Local\\HNMO\\client.exe"].join("") },
   { relPath: "server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", substring: ["file:///C:", "/secret.png"].join("") },
   { relPath: "server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", substring: ["C:", "\\\\Users\\\\alice\\\\"].join("") },
   { relPath: "server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", substring: ["/Users/", "bob/"].join("") },
@@ -162,8 +166,10 @@ const LOCAL_ALLOWLIST = [
   { relPath: "client/web/launcher-tests/BridgeAuditFixesTests.cs", substring: ["C:", "\\Windows\\Microsoft.NET\\"].join("") },
   { relPath: "client/web/launcher-tests/RestartRealmAuditTests.cs", substring: ["C:", "\\Windows\\Microsoft.NET\\"].join("") },
   { relPath: "client/web/launcher-tests/PerOsUpgradeCompatibilityTests.cs", substring: ["C:", "\\Games\\HNMO\\web"].join("") },
+  { relPath: "client/web/launcher-tests/PerOsUpgradeCompatibilityTests.cs", substring: ["C:", "\\Games\\HNMO\\runtime\\win-x64\\dotnet.exe"].join("") },
   { relPath: "client/web/launcher-tests/ObfuscatedSignedSmokeTests.cs", substring: ["C:", "\\Program Files\\Git\\"].join("") },
   { relPath: "client/web/tools/hnmo/smoke-security-obfuscated.py", substring: ["C:", "\\Program Files\\Git\\"].join("") },
+  { relPath: "client/web/tools/hnmo/smoke-security-obfuscated.py", substring: ["C:", "\\Program Files\\nodejs\\node.exe"].join("") },
   { relPath: "client/web/tools/hnmo/verify-linux-container.sh", substring: ["/home/", "hnmo"].join("") },
   { relPath: "client/tests/core/test_winmain_hardening.cpp", substring: ["C:", "\\\\Program Files\\\\HNMO\\\\Main.exe"].join("") }
 ];
@@ -283,7 +289,8 @@ for (const relPathRaw of stagedPaths) {
           const tok = m[0];
           if (!hasBannedSequence(tok)) continue;
           if (ALLOWED_TOKENS.has(tok)) continue;
-          if (SCOPED_TOKENS.some((e) => e.relPath === relPath && e.token === tok)) continue;
+          const tokHash = crypto.createHash("sha256").update(tok, "utf8").digest("hex");
+          if (SCOPED_TOKEN_HASHES.some((e) => e.relPath === relPath && e.tokenSha256 === tokHash)) continue;
           badVendor = true;
           break;
         }
@@ -335,8 +342,9 @@ run_self_test() {
 
     mkdir -p docs client/src/source/Data/GameConfig mobile/android/app/src/main client/web/src server/src/ClientLauncher docs/reference/qa-logs
 
-    local seq ws u_home l_home dev
+    local seq android_attr ws u_home l_home dev
     seq="$(node -e 'process.stdout.write(Buffer.from([0x33, 0x3d, 0x39].map((b) => b ^ 0x5a)).toString("ascii"))')"
+    android_attr="$(node -e 'process.stdout.write(Buffer.from([0x39, 0x35, 0x34, 0x3c, 0x33, 0x3d, 0x19, 0x32, 0x3b, 0x34, 0x3d, 0x3f, 0x29].map((b) => b ^ 0x5a)).toString("ascii"))')"
     ws='Work''Space'
     u_home='/Us''ers/'
     l_home='/ho''me/'
@@ -364,7 +372,7 @@ run_self_test() {
     rm -f bad_vendor.cs "docs/example_${seq}.md" bad_paths.md "docs/bad_${seq}_icon.png" "docs/${ws}_shot.png" docs/reference/qa-logs/bad_vendor.log
 
     printf '#pragma once\n' > "client/src/source/Data/GameConfig/GameConfi""gConstants.h"
-    printf '<manifest android:confi''gChanges="orientation" />\n' > mobile/android/app/src/main/AndroidManifest.xml
+    printf '<manifest android:%s="orientation" />\n' "$android_attr" > mobile/android/app/src/main/AndroidManifest.xml
     printf 'const a = confi''gContext; const b = ori''gCreateUrl;\n' > client/web/src/ok.ts
     printf 'var r1 = @"%s"; var r2 = @"%s";\n' "($u_home)" "($l_home)" > server/src/ClientLauncher/ProblemReporter.cs
     printf 'D:''\\%s\\frozen-archive.log\n' "$ws" > docs/reference/qa-logs/historical.log

@@ -99,8 +99,11 @@ const TRANSITIONAL_ALLOWED_TOKENS = new Set([
   ['confi', 'gClassic'].join(''),
 ]);
 
-const TRANSITIONAL_SCOPED_TOKENS = [
-  { relPath: 'mobile/android/app/src/main/AndroidManifest.xml', token: ['confi', 'gChanges'].join('') },
+const REQUIRED_SCOPED_TOKEN_HASHES = [
+  {
+    relPath: 'mobile/android/app/src/main/AndroidManifest.xml',
+    tokenSha256: '2588f788f5e11078f4b8566cf1a79d44b27479fd06467c7944df9dcd62f14b45',
+  },
 ];
 
 const REQUIRED_LOCAL_PATH_ALLOWLIST = [
@@ -114,6 +117,7 @@ const REQUIRED_LOCAL_PATH_ALLOWLIST = [
   { relPath: 'client/web/tests/e2e/crash-watch.spec.ts', substring: ["'C:", "\\\\'"].join('') },
   { relPath: 'client/web/tests/launchers.test.mjs', substring: ['C:', '\\\\Program Files\\\\Git\\\\bin\\\\bash.exe'].join('') },
   { relPath: 'client/web/tests/r2-upload.test.mjs', substring: ['C:', '\\\\Program Files\\\\Git\\\\bin\\\\bash.exe'].join('') },
+  { relPath: 'client/web/tools/hnmo/smoke-security-obfuscated.py', substring: ['C:', '\\Program Files\\nodejs\\node.exe'].join('') },
   { relPath: 'client/web/tools/test_update_manifest.py', substring: ['C:', '\\\\Users\\\\x'].join('') },
   { relPath: 'server/src/Web/Map/wwwroot/js/system-production.js', substring: ['/g:', '/file:'].join('') },
   { relPath: 'server/src/Web/AdminPanel/Pages/ImportServer.razor', substring: ['placeholder="C:', '\\MuServer"'].join('') },
@@ -122,7 +126,6 @@ const REQUIRED_LOCAL_PATH_ALLOWLIST = [
 const TRANSITIONAL_LOCAL_PATH_ALLOWLIST = [
   { relPath: 'client/web/tools/hnmo/smoke-security-obfuscated.py', substring: ['C:', '\\Program Files\\Git\\'].join('') },
   { relPath: 'client/web/tools/hnmo/verify-linux-container.sh', substring: ['/home/', 'hnmo'].join('') },
-  { relPath: 'server/src/Web/AdminPanel/HNMO.Web.AdminPanel.csproj', substring: ['C:', '\\Users\\[user]\\.nuget\\'].join('') },
 ];
 
 function decodeTextBuffer(buf) {
@@ -254,7 +257,27 @@ function createSyntheticBannedTestSequence() {
   return Buffer.from([0x33, 0x3d, 0x39].map((b) => b ^ 0x5a)).toString('ascii');
 }
 
-function scanFileForBannedSequence(file, opaqueCounts, tokenCounts) {
+// Synthesized via XOR purely for scoped Android manifest test fixtures; guard allowlist uses only REQUIRED_SCOPED_TOKEN_HASHES.
+function createSyntheticAllowedAndroidAttributeToken() {
+  return Buffer.from(
+    [0x39, 0x35, 0x34, 0x3c, 0x33, 0x3d, 0x19, 0x32, 0x3b, 0x34, 0x3d, 0x3f, 0x29].map((b) => b ^ 0x5a),
+  ).toString('ascii');
+}
+
+function isScopedTokenAllowed(relPath, token, scopedCounts) {
+  if (REQUIRED_SCOPED_TOKEN_HASHES.length === 0) return false;
+  const tokenSha256 = crypto.createHash('sha256').update(token, 'utf8').digest('hex');
+  for (let i = 0; i < REQUIRED_SCOPED_TOKEN_HASHES.length; i++) {
+    const entry = REQUIRED_SCOPED_TOKEN_HASHES[i];
+    if (entry.relPath === relPath && entry.tokenSha256 === tokenSha256) {
+      if (scopedCounts) scopedCounts[i]++;
+      return true;
+    }
+  }
+  return false;
+}
+
+function scanFileForBannedSequence(file, opaqueCounts, tokenCounts, scopedCounts = null) {
   const hits = [];
   if (hasBannedSequence(file.relPath)) {
     hits.push(`${file.relPath}: banned vendor sequence in path`);
@@ -288,10 +311,7 @@ function scanFileForBannedSequence(file, opaqueCounts, tokenCounts) {
         continue;
       }
       if (TRANSITIONAL_ALLOWED_TOKENS.has(token)) continue;
-      const scopedOk = TRANSITIONAL_SCOPED_TOKENS.some(
-        (entry) => entry.relPath === file.relPath && entry.token === token,
-      );
-      if (scopedOk) continue;
+      if (isScopedTokenAllowed(file.relPath, token, scopedCounts)) continue;
       lineBad = true;
       break;
     }
@@ -374,10 +394,11 @@ test('Part B hygiene: no banned vendor sequence in web, mobile, or AdminPanel su
 
   const opaqueCounts = new Array(REQUIRED_OPAQUE_ALLOWLIST.length).fill(0);
   const tokenCounts = new Map(REQUIRED_ALLOWED_TOKENS.map((t) => [t, 0]));
+  const scopedCounts = new Array(REQUIRED_SCOPED_TOKEN_HASHES.length).fill(0);
   const hits = [];
 
   for (const file of files) {
-    hits.push(...scanFileForBannedSequence(file, opaqueCounts, tokenCounts));
+    hits.push(...scanFileForBannedSequence(file, opaqueCounts, tokenCounts, scopedCounts));
   }
 
   const unusedOpaque = REQUIRED_OPAQUE_ALLOWLIST
@@ -386,10 +407,14 @@ test('Part B hygiene: no banned vendor sequence in web, mobile, or AdminPanel su
   const unusedTokens = [...tokenCounts.entries()]
     .filter(([, c]) => c === 0)
     .map(([t]) => t);
+  const unusedScoped = REQUIRED_SCOPED_TOKEN_HASHES
+    .filter((_, idx) => scopedCounts[idx] === 0)
+    .map((e) => `${e.relPath} (sha256:${e.tokenSha256.slice(0, 12)})`);
 
   assert.deepEqual(hits, [], `Unexpected banned vendor sequences:\n${hits.join('\n')}`);
   assert.deepEqual(unusedOpaque, [], `Unused opaque allowlist entries:\n${unusedOpaque.join('\n')}`);
   assert.deepEqual(unusedTokens, [], `Unused coincidental token allowlist entries:\n${unusedTokens.join('\n')}`);
+  assert.deepEqual(unusedScoped, [], `Unused scoped token allowlist entries:\n${unusedScoped.join('\n')}`);
 });
 
 test('Part B hygiene: no developer-local paths or handles in web, mobile, or AdminPanel surfaces', () => {
@@ -466,21 +491,40 @@ test('Part B hygiene negative control: detects banned vendor tokens, filenames, 
   }
 });
 
-test('Part B hygiene positive control: allows allowlisted coincidental tokens and manifest rules', () => {
+test('Part B hygiene positive control: allows allowlisted coincidental tokens and manifest rules, and rejects scoped misuse', () => {
   const opaqueCounts = new Array(REQUIRED_OPAQUE_ALLOWLIST.length).fill(0);
   const tokenCounts = new Map(REQUIRED_ALLOWED_TOKENS.map((t) => [t, 0]));
+  const scopedCounts = new Array(REQUIRED_SCOPED_TOKEN_HASHES.length).fill(0);
+  const androidConfigAttr = createSyntheticAllowedAndroidAttributeToken();
+  const seq = createSyntheticBannedTestSequence();
 
   const manifestFile = {
     relPath: 'mobile/android/app/src/main/AndroidManifest.xml',
-    lines: [`android:${['confi', 'gChanges'].join('')}="orientation"`],
+    lines: [`android:${androidConfigAttr}="orientation"`],
   };
   const okFile = {
     relPath: 'client/web/tests/bmd-ktx2-no-fallback.test.mjs',
     lines: [`const orig = ${['ori', 'gCreateUrl'].join('')};`],
   };
+  const wrongFile = {
+    relPath: 'client/web/src/fake.ts',
+    lines: [`android:${androidConfigAttr}="orientation"`],
+  };
+  const mutatedManifestFile = {
+    relPath: 'mobile/android/app/src/main/AndroidManifest.xml',
+    lines: [
+      `android:custom_${androidConfigAttr}="orientation"`,
+      `android:${androidConfigAttr}Extra="orientation"`,
+      `android:${androidConfigAttr.toUpperCase()}="orientation"`,
+      `android:${androidConfigAttr}="${seq}"`,
+    ],
+  };
 
-  assert.deepEqual(scanFileForBannedSequence(manifestFile, opaqueCounts, tokenCounts), []);
-  assert.deepEqual(scanFileForBannedSequence(okFile, opaqueCounts, tokenCounts), []);
+  assert.deepEqual(scanFileForBannedSequence(manifestFile, opaqueCounts, tokenCounts, scopedCounts), []);
+  assert.equal(scopedCounts[0], 1);
+  assert.deepEqual(scanFileForBannedSequence(okFile, opaqueCounts, tokenCounts, scopedCounts), []);
+  assert.equal(scanFileForBannedSequence(wrongFile, opaqueCounts, tokenCounts, scopedCounts).length, 1);
+  assert.equal(scanFileForBannedSequence(mutatedManifestFile, opaqueCounts, tokenCounts, scopedCounts).length, 4);
 });
 
 test('Part B hygiene control: git ls-files ignores untracked temp files and scans tracked out/dist/bin subdirs', () => {
