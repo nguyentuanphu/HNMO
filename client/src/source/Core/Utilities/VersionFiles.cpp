@@ -135,13 +135,44 @@ const wchar_t* AppVersionWide()
     return wideVersion.c_str();
 }
 
+namespace
+{
+bool EqualsAsciiIgnoreCase(std::wstring_view a, std::wstring_view b)
+{
+    if (a.size() != b.size())
+    {
+        return false;
+    }
+    for (std::size_t i = 0; i < a.size(); ++i)
+    {
+        const wchar_t ca = (a[i] >= L'A' && a[i] <= L'Z') ? static_cast<wchar_t>(a[i] - L'A' + L'a') : a[i];
+        const wchar_t cb = (b[i] >= L'A' && b[i] <= L'Z') ? static_cast<wchar_t>(b[i] - L'A' + L'a') : b[i];
+        if (ca != cb)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool IsUsableVersionString(const wchar_t* version)
+{
+    if (version == nullptr || version[0] == L'\0')
+    {
+        return false;
+    }
+    const std::wstring_view sv(version);
+    return !EqualsAsciiIgnoreCase(sv, L"unknown") && sv != L"0.0.0";
+}
+} // namespace
+
 const wchar_t* ResolveDisplayVersion(const wchar_t* exeVersion, const wchar_t* fallback)
 {
-    if (exeVersion != nullptr && exeVersion[0] != L'\0')
+    if (IsUsableVersionString(exeVersion))
     {
         return exeVersion;
     }
-    if (fallback != nullptr && fallback[0] != L'\0')
+    if (IsUsableVersionString(fallback))
     {
         return fallback;
     }

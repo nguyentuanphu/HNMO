@@ -116,6 +116,8 @@ TEST_CASE("early logger adopts explicit log directory")
     CHECK(earlyAt < logContents.find("mu logger early-init self-check"));
     CHECK(logContents.find("mu logger early-init self-check") != std::string::npos);
     CHECK(ReadFile(std::filesystem::current_path() / "HNMO-error.log").find(staticInitLine) == std::string::npos);
+    CHECK(ReadFile(std::filesystem::current_path() / "MuError.log").find(staticInitLine) == std::string::npos);
+    CHECK_FALSE(std::filesystem::exists(directory / "MuError.log"));
     CHECK_FALSE(std::filesystem::exists(ignoredDirectory));
     std::filesystem::remove_all(directory);
 }
@@ -240,6 +242,7 @@ TEST_CASE("an unwritable log folder costs the file log, not the process")
     CHECK(warning.find("No log file") != std::string::npos);
     CHECK(warning.find("logged without a log file") != std::string::npos);
     CHECK_FALSE(std::filesystem::exists(blocker / "logs" / "HNMO-error.log"));
+    CHECK_FALSE(std::filesystem::exists(blocker / "logs" / "MuError.log"));
     std::filesystem::remove_all(directory);
 }
 
@@ -289,9 +292,23 @@ TEST_CASE("logger falls back to writable appdata directory when primary director
     mu::log::Shutdown();
 
     CHECK_FALSE(std::filesystem::exists(blocker / "logs" / "HNMO-error.log"));
+    CHECK_FALSE(std::filesystem::exists(fallbackDir / "MuError.log"));
     const std::string fallbackLog = ReadFile(fallbackDir / "HNMO-error.log");
     CHECK(fallbackLog.find("startup error reaches fallback log") != std::string::npos);
     CHECK(fallbackLog.find("using fallback log") != std::string::npos);
-    CHECK_FALSE(mu::log::DefaultFallbackLogDirectory().empty());
+    const std::filesystem::path defaultFallback = mu::log::DefaultFallbackLogDirectory();
+    CHECK_FALSE(defaultFallback.empty());
+    CHECK(defaultFallback.filename() == "logs");
+    CHECK(defaultFallback.parent_path().filename() == "HNMO");
+
+#ifdef _WIN32
+    const wchar_t* prevLocalAppData = _wgetenv(L"LOCALAPPDATA");
+    const std::wstring savedLocalAppData = prevLocalAppData != nullptr ? std::wstring(prevLocalAppData) : std::wstring();
+    const auto customAppData = base / "custom_localappdata";
+    _wputenv_s(L"LOCALAPPDATA", customAppData.c_str());
+    const std::filesystem::path resolvedFallback = mu::log::DefaultFallbackLogDirectory();
+    _wputenv_s(L"LOCALAPPDATA", savedLocalAppData.c_str());
+    CHECK(resolvedFallback == customAppData / "HNMO" / "logs");
+#endif
     std::filesystem::remove_all(base);
 }
