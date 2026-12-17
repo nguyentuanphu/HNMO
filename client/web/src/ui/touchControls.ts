@@ -99,6 +99,13 @@ const CSS = `
 @keyframes hnmoTurn { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
 #touchRotate button { all: unset; padding: 10px 18px; border: 1px solid rgba(255,220,150,.6); border-radius: 8px; font-size: 15px; background: rgba(110,80,30,.6); }
 #touchRotate .sub { font-size: 12px; opacity: .7; font-weight: 500; }
+body[data-panel-open="true"] #touchBar,
+body[data-panel-open="true"] #touchMore,
+body[data-panel-open="true"] #touchFight {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
 #touchInstall { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 90; display: flex; gap: 8px; align-items: center;
   padding: 6px 8px 6px 12px; border-radius: 999px; background: rgba(12,14,22,.94); border: 1px solid rgba(255,220,150,.5); color: #f3e2bd; font: 600 12px system-ui, sans-serif; }
 #touchInstall[hidden] { display: none; }
@@ -218,22 +225,37 @@ export function installTouchControls(actions: TouchActions): HTMLElement {
     }, true);
   };
   let skillKeys = SKILL_KEYS;
+  const makeFightChild = (tag: string, cls: string, txt = '') => {
+    const span = document.createElement(tag);
+    span.className = cls;
+    if (txt) span.textContent = txt;
+    return span;
+  };
   const skillButtons = SKILL_KEYS.map((name, slot) => {
-    const el = button(name, `Skill ${name} (hold to assign)`, () => key(skillKeys[slot]));
+    const el = button('', `Skill ${name} (hold to assign)`, () => key(skillKeys[slot]));
+    el.append(makeFightChild('span', 'tc-key', name));
     wireLongPress(el, () => window.dispatchEvent(new CustomEvent('hnmo-assign-skill', { detail: { slot, key: skillKeys[slot], anchor: el } })));
     return el;
   });
   fight.append(...skillButtons);
   window.addEventListener('hnmo-skill-page', (event) => {
     skillKeys = (event as CustomEvent<{ page: number }>).detail?.page === 1 ? SKILL_KEYS_PAGE2 : SKILL_KEYS;
-    skillButtons.forEach((b, slot) => { b.textContent = skillKeys[slot]; b.title = `Skill ${skillKeys[slot]} (hold to assign)`; });
+    skillButtons.forEach((b, slot) => {
+      const keyEl = b.querySelector<HTMLElement>('.tc-key');
+      if (keyEl) keyEl.textContent = skillKeys[slot];
+      else b.textContent = skillKeys[slot];
+      b.title = `Skill ${skillKeys[slot]} (hold to assign)`;
+    });
   });
   POTION_KEYS.forEach((name, slot) => {
-    const el = button(name.toUpperCase(), `Potion ${name.toUpperCase()} (hold to assign)`, () => key(name), 'potion');
+    const el = button('', `Potion ${name.toUpperCase()} (hold to assign)`, () => key(name), 'potion');
+    el.append(makeFightChild('span', 'tc-key', name.toUpperCase()));
     wireLongPress(el, () => window.dispatchEvent(new CustomEvent('hnmo-assign-potion', { detail: { slot, key: name.toUpperCase(), anchor: el } })));
     fight.append(el);
   });
-  fight.append(button('ATK', 'Fight the nearest monster', () => { actions.fight(); }, 'fight'));
+  const fightBtn = button('', 'Fight the nearest monster', () => { actions.fight(); }, 'fight');
+  fightBtn.append(makeFightChild('span', 'tc-fight-label', 'ATK'));
+  fight.append(fightBtn);
   // A phone held upright: a hint to turn it (the game is laid out for landscape).
   const rotate = document.createElement('div');
   rotate.id = 'touchRotate';

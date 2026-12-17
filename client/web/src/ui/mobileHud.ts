@@ -5,10 +5,14 @@
 // rest. It keeps #touchBar and #touchFight (restyled while it shows).
 
 import type { Chat, ChatKind } from '../game/chat.js';
+import type { Item } from '../game/inventory.js';
+import { skillIconSprite } from '../game/skills.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { isBlocked as chatIsBlocked, loadWindowSize, saveWindowSize, setBlocked as chatSetBlocked, type BoxWindowBounds } from '../game/chatExtras.js';
 import { loadMiniMapData, type MiniMapMarker } from '../game/miniMapData.js';
 import { isWakeLockActive, type HudMode } from '../render/quality.js';
+import { drawItem } from './itemIcons.js';
+import { decoratorBackground, syncOpenPanelState } from './rml.js';
 
 const MACROS_KEY = 'hnmo.chatMacros';
 const LOOT_FILTER_KEY = 'hnmo.autoLootFilter';
@@ -75,10 +79,25 @@ export interface MobileHudSnapshot {
   buffs: MobileBuffBadge[];
   partyDots: MobilePartyDot[];
   targetName: string | null;
-  skillHotkeys: { hotkey: string; selected: boolean; cooldown: number; usable: boolean }[];
+  skillHotkeys: {
+    hotkey: string;
+    selected: boolean;
+    cooldown: number;
+    usable: boolean;
+    skillId?: number;
+    cooldownRemainingSec?: number;
+  }[];
   potionCounts: number[];
+  /** Live potion items bound to slots Q/W/E/R for genuine 3D MU sprite rendering. */
+  potionItems?: (Item | null)[];
   /** The target's life as a share (0-1) from the last hit; null or -1 while unknown. */
   targetHealth?: number | null;
+  /** True when the locked target is a boss/elite mob. */
+  targetIsBoss?: boolean;
+  /** Live audio mute flag for the quick sound button. */
+  muted?: boolean;
+  /** Compact quest / onboarding tracker line pair. */
+  quest?: { title: string; detail: string; done?: boolean } | null;
   /** Zen in the bag. */
   zen?: number;
   /** The round trip to the server in ms, when the game measures it. */
@@ -115,6 +134,11 @@ export interface MobileHudActions {
   /** Blocks or unblocks a player's chat (long press on their line). */
   setBlocked?: (name: string, blocked: boolean) => void;
   isBlocked?: (name: string) => boolean;
+  /** Opens Quest window or active onboarding step. */
+  openQuest?: () => void;
+  /** Toggles game sound mute and returns the new muted state. */
+  toggleSound?: () => boolean;
+  isMuted?: () => boolean;
   /** Back to the character list. */
   switchCharacter?: () => void;
 }
@@ -173,6 +197,10 @@ interface Labels {
   switchConfirm: string;
   battery: string;
   powerSave: string;
+  questDefaultTitle: string;
+  questDefaultDetail: string;
+  soundMute: string;
+  fullMap: string;
 }
 
 function labels(): Labels {
@@ -239,6 +267,10 @@ function labels(): Labels {
     switchConfirm: vi ? 'Về màn chọn nhân vật? Trò chơi sẽ tải lại.' : 'Go back to the character list? The game reloads.',
     battery: vi ? 'Pin' : 'Battery',
     powerSave: vi ? 'Tiết kiệm pin' : 'Power save',
+    questDefaultTitle: vi ? 'Nhiệm vụ & Hướng dẫn' : 'Quests & Guide',
+    questDefaultDetail: vi ? 'Chạm để xem nhiệm vụ (T/Y)' : 'Tap for quests & steps (T/Y)',
+    soundMute: vi ? 'Bật / Tắt âm thanh' : 'Mute / Unmute sound',
+    fullMap: vi ? 'Bản đồ lớn' : 'Full map',
   };
 }
 
@@ -246,6 +278,34 @@ const HUD_SCALE_KEY = 'hnmo.mobileHudScale';
 const HUD_SCALES = [0.85, 1, 1.18] as const;
 const SKILL_PAGE_KEY = 'hnmo.mobileSkillPage';
 const MAP_OPEN_KEY = 'hnmo.mobileMiniMapOpen';
+const QUEST_COLLAPSED_KEY = 'hnmo.mobileQuestCollapsed';
+
+const CLASS_CREST_SVGS: readonly string[] = [
+  '<svg viewBox="0 0 36 36" aria-hidden="true"><path d="M10 26L23 11" stroke="#f4d388" stroke-width="2.2" stroke-linecap="round"/><circle cx="24" cy="10" r="3.8" fill="#38bdf8" stroke="#bae6fd" stroke-width="1"/></svg>',
+  '<svg viewBox="0 0 36 36" aria-hidden="true"><path d="M11 25L24 10M14 27L26 15" stroke="#f87171" stroke-width="2.2" stroke-linecap="round"/><path d="M9 22l4 4" stroke="#f4d388" stroke-width="2" stroke-linecap="round"/></svg>',
+  '<svg viewBox="0 0 36 36" aria-hidden="true"><path d="M12 8C21 11 21 25 12 28" fill="none" stroke="#86efac" stroke-width="2" stroke-linecap="round"/><path d="M11 18h14M22 15l3 3-3 3" fill="none" stroke="#f4d388" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  '<svg viewBox="0 0 36 36" aria-hidden="true"><path d="M10 25L23 10" stroke="#f4d388" stroke-width="2.2" stroke-linecap="round"/><circle cx="24" cy="10" r="3.2" fill="#a855f7" stroke="#e9d5ff" stroke-width="1"/></svg>',
+  '<svg viewBox="0 0 36 36" aria-hidden="true"><path d="M11 25L22 12" stroke="#f4d388" stroke-width="2.2" stroke-linecap="round"/><path d="M19 9l4 1-1 4" fill="#fbbf24"/></svg>',
+  '<svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="14" r="5" fill="#c084fc" fill-opacity="0.35" stroke="#e9d5ff" stroke-width="1.6"/><path d="M18 19v9" stroke="#f4d388" stroke-width="2" stroke-linecap="round"/></svg>',
+  '<svg viewBox="0 0 36 36" aria-hidden="true"><path d="M11 21l6-9 8 5-5 8z" fill="#fb923c" fill-opacity="0.4" stroke="#fdba74" stroke-width="1.6"/></svg>',
+];
+
+const RADAR_ICON_SVG = '<svg class="mh-radar-svg" viewBox="0 0 44 44" aria-hidden="true"><rect x="1" y="1" width="42" height="42" rx="7" fill="#0d1119"/><path d="M11 1V43M22 1V43M33 1V43M1 11H43M1 22H43M1 33H43" stroke="#334155" stroke-width="0.7" stroke-opacity="0.7"/><circle cx="22" cy="22" r="11" fill="none" stroke="#4ade80" stroke-opacity="0.35" stroke-dasharray="2 2"/><path d="M22 22L29 14L33 21Z" fill="#facc15" fill-opacity="0.25"/><circle cx="22" cy="22" r="2.4" fill="#fde047"/><circle cx="30" cy="14" r="1.7" fill="#38bdf8"/><circle cx="14" cy="30" r="1.7" fill="#ef4444"/></svg>';
+const SOUND_ON_SVG = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8h4l5-4v12l-5-4H3V8z" fill="currentColor"/><path d="M14.5 6.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
+const SOUND_OFF_SVG = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8h4l5-4v12l-5-4H3V8z" fill="currentColor"/><path d="M14 7l4 6M18 7l-4 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
+const SWORD_ICON_SVG = '<svg viewBox="0 0 36 36" class="mh-sword-icon" aria-hidden="true"><path d="M27 7l-4 1-11 11-2-2-2 2 3 3-3 3 2 2 3-3 3 3 2-2-2-2 11-11 1-4z" fill="#f4d388" stroke="#fff3c4" stroke-width="0.9" stroke-linejoin="round"/></svg>';
+const TARGET_SKULL_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="7" r="4.8" fill="#dc2626" fill-opacity="0.38" stroke="#fca5a5" stroke-width="1.2"/><circle cx="6.4" cy="6.6" r="1" fill="#fecaca"/><circle cx="9.6" cy="6.6" r="1" fill="#fecaca"/><path d="M6.2 11.5V13.5M8 11.5V13.5M9.8 11.5V13.5" stroke="#fca5a5" stroke-width="1.1"/></svg>';
+const AUTO_BOLT_SVG = '<svg viewBox="0 0 24 24" class="mh-btn-ico" aria-hidden="true"><path d="M13 3L6 14h6l-1 7 7-11h-6l1-7z" fill="currentColor"/></svg>';
+const PICK_ICON_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 4v8m0 0-3-3m3 3 3-3M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const TARGET_ICON_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+
+function buffIconSvg(label: string): string {
+  const low = label.toLowerCase();
+  if (low.includes('vip')) {
+    return '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l1.8 4H14l-3.4 2.6L11.8 13 8 10.4 4.2 13l1.2-4.4L2 6h4.2L8 2z" fill="#fbbf24" fill-opacity="0.45" stroke="#fde68a" stroke-width="1.2"/></svg>';
+  }
+  return '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5L13.5 3.5V7.5C13.5 11 11 13.5 8 14.5C5 13.5 2.5 11 2.5 7.5V3.5L8 1.5Z" fill="#38bdf8" fill-opacity="0.35" stroke="#7dd3fc" stroke-width="1.3"/></svg>';
+}
 
 function readNumber(key: string, fallback: number): number {
   try { const v = Number(localStorage.getItem(key)); return Number.isFinite(v) && localStorage.getItem(key) !== null ? v : fallback; } catch { return fallback; }
@@ -360,76 +420,90 @@ body.hnmo-modern-hud #loading #track { display: none; }
 #mobileHud[hidden] { display: none !important; }
 #mobileHud button, #mobileHud input, #mobileHud .mh-interactive { pointer-events: auto; }
 
-/* Round buttons, at least 36 px */
+/* Round / RPG dark-gold bevel buttons, at least 36 px */
 .mh-top-btn, .mh-round-btn {
   all: unset;
   box-sizing: border-box;
   cursor: pointer;
   min-width: 40px;
   height: 40px;
-  border-radius: 999px;
+  border-radius: 10px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(10, 13, 20, 0.62);
-  border: 1px solid rgba(201, 162, 74, 0.55);
+  gap: 4px;
+  background: linear-gradient(180deg, rgba(24, 29, 44, 0.88), rgba(11, 14, 22, 0.9));
+  border: 1.5px solid rgba(201, 162, 74, 0.62);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 173, 0.16), 0 2px 6px rgba(0, 0, 0, 0.45);
   color: #f3e4bc;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 700;
   line-height: 1;
   touch-action: manipulation;
 }
-.mh-round-btn { min-width: 36px; height: 36px; font-size: 15px; }
-.mh-top-btn.on, .mh-round-btn.on { background: rgba(201, 162, 74, 0.35); border-color: #ffd666; }
+.mh-round-btn { min-width: 36px; height: 36px; border-radius: 999px; font-size: 15px; }
+.mh-top-btn.on, .mh-round-btn.on {
+  background: linear-gradient(180deg, rgba(168, 125, 42, 0.6), rgba(92, 66, 18, 0.72));
+  border-color: #ffd666;
+  color: #fff3c4;
+}
+.mh-btn-ico { width: 14px; height: 14px; flex: 0 0 auto; }
 
-/* 1. Hero card, top left (about 160 px); a tap opens AG / SD and the status line */
+/* 1. Hero card V2, top left (compact 174 px): crest badge, name/Lv/RS, Safe Zone pill, HP/MP + mini SD/AG; tap toggles full status/power-save */
 .mh-hero {
   position: fixed;
   top: max(6px, env(safe-area-inset-top, 0px));
   left: max(8px, env(safe-area-inset-left, 0px));
-  width: 160px;
+  width: 174px;
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: 30px 1fr;
+  grid-template-columns: 34px 1fr;
   gap: 6px;
   align-items: start;
-  padding: 4px 6px 5px 4px;
+  padding: 5px 7px 5px 5px;
   border-radius: 10px;
-  background: rgba(10, 13, 20, 0.55);
-  border: 1px solid rgba(201, 162, 74, 0.35);
+  background: linear-gradient(180deg, rgba(16, 20, 32, 0.84), rgba(9, 12, 20, 0.86));
+  border: 1.5px solid rgba(201, 162, 74, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 173, 0.14), 0 3px 10px rgba(0, 0, 0, 0.45);
 }
 .mh-avatar {
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #584321, #191d2b);
-  border: 1.5px solid #d9b155;
+  background: radial-gradient(circle at 35% 30%, #634a22, #151926);
+  border: 1.5px solid #e2ba60;
+  box-shadow: 0 0 8px rgba(226, 186, 96, 0.28);
   display: grid;
   place-items: center;
   font-weight: 800;
   font-size: 10px;
   color: #ffe8ad;
+  overflow: hidden;
 }
+.mh-avatar svg { width: 26px; height: 26px; display: block; }
 .mh-hero-meta { display: grid; gap: 2px; min-width: 0; }
-.mh-hero-top { display: flex; gap: 4px; align-items: baseline; font-size: 11px; line-height: 1.15; white-space: nowrap; overflow: hidden; }
+.mh-hero-top { display: flex; gap: 4px; align-items: center; font-size: 11px; line-height: 1.15; white-space: nowrap; overflow: hidden; }
 .mh-hero-name { font-weight: 700; color: #f6e7c1; overflow: hidden; text-overflow: ellipsis; }
-.mh-hero-lv { font-size: 9.5px; color: #bac1d4; flex: 0 0 auto; }
+.mh-hero-lv { font-size: 9px; color: #c7cde0; flex: 0 0 auto; }
 .mh-bars { display: grid; gap: 2px; }
-.mh-bar { position: relative; height: 8px; border-radius: 3px; background: rgba(0, 0, 0, 0.55); overflow: hidden; }
-.mh-bar.ag, .mh-bar.sd { display: none; }
-.mh-hero.mh-expanded .mh-bar.ag, .mh-hero.mh-expanded .mh-bar.sd:not([hidden]) { display: block; }
+.mh-bars-mini { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+.mh-bar { position: relative; height: 8.5px; border-radius: 3px; background: rgba(0, 0, 0, 0.62); border: 1px solid rgba(255, 255, 255, 0.08); overflow: hidden; }
+.mh-bars-mini .mh-bar { height: 6.5px; }
+.mh-bar.sd[hidden] { display: none; }
 .mh-bar-fill { position: absolute; inset: 0 auto 0 0; width: 0%; transition: width 0.15s; }
-.mh-bar.hp .mh-bar-fill { background: linear-gradient(90deg, #8d1310, #ef5244); }
-.mh-bar.mp .mh-bar-fill { background: linear-gradient(90deg, #113a88, #4b94f7); }
-.mh-bar.ag .mh-bar-fill { background: linear-gradient(90deg, #6b5a12, #e8c547); }
-.mh-bar.sd .mh-bar-fill { background: linear-gradient(90deg, #4a4f5e, #c9d2e6); }
-.mh-bar-text { position: absolute; inset: 0; display: grid; place-items: center; font-size: 7.5px; font-weight: 700; color: #fff; text-shadow: 0 1px 1px #000; line-height: 1; }
-.mh-hero-more { display: none; gap: 3px; font-size: 9.5px; color: #b8bfd2; }
+.mh-bar.hp .mh-bar-fill { background: linear-gradient(90deg, #991b1b, #ef4444); }
+.mh-bar.mp .mh-bar-fill { background: linear-gradient(90deg, #1d4ed8, #3b82f6); }
+.mh-bar.ag .mh-bar-fill { background: linear-gradient(90deg, #854d0e, #eab308); }
+.mh-bar.sd .mh-bar-fill { background: linear-gradient(90deg, #475569, #cbd5e1); }
+.mh-bar-text { position: absolute; inset: 0; display: grid; place-items: center; font-size: 7px; font-weight: 700; color: #fff; text-shadow: 0 1px 1px #000; line-height: 1; white-space: nowrap; }
+.mh-bars-mini .mh-bar-text { font-size: 5.8px; }
+.mh-hero-badges { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-top: 1px; }
+.mh-hero-more { display: none; gap: 3px; font-size: 9.5px; color: #b8bfd2; margin-top: 2px; }
 .mh-hero.mh-expanded .mh-hero-more { display: grid; }
-.mh-hero.mh-expanded { width: 200px; }
-.mh-zone { justify-self: start; padding: 0 5px; border-radius: 999px; font-size: 9px; font-weight: 700; background: rgba(72, 185, 110, 0.22); color: #84e5a4; }
-.mh-zone.combat { background: rgba(235, 136, 72, 0.2); color: #ffb988; }
-.mh-telemetry { font-size: 9.5px; color: #9aa0b2; }
+.mh-hero.mh-expanded { width: 204px; }
+.mh-zone { justify-self: start; padding: 1px 5px; border-radius: 999px; font-size: 8.5px; font-weight: 700; background: rgba(72, 185, 110, 0.22); color: #86efac; border: 1px solid rgba(72, 185, 110, 0.35); line-height: 1.15; }
+.mh-zone.combat { background: rgba(235, 136, 72, 0.22); color: #fdba74; border-color: rgba(235, 136, 72, 0.38); }
+.mh-telemetry { font-size: 9px; color: #a5acc0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mh-status { display: flex; align-items: center; gap: 4px; white-space: normal; }
 .mh-power {
   all: unset;
@@ -447,17 +521,30 @@ body.hnmo-modern-hud #loading #track { display: none; }
 .mh-power.on { background: rgba(201, 162, 74, 0.35); border-color: #d9b155; }
 .mh-buffs {
   position: fixed;
-  top: max(52px, calc(env(safe-area-inset-top, 0px) + 50px));
+  top: max(64px, calc(env(safe-area-inset-top, 0px) + 64px));
   left: max(8px, env(safe-area-inset-left, 0px));
   display: flex;
   gap: 3px;
   flex-wrap: wrap;
-  max-width: 160px;
+  max-width: 174px;
+  max-height: 38px;
+  overflow: hidden;
 }
 .mh-hero.mh-expanded ~ .mh-buffs { display: none; }
-.mh-buff { padding: 1px 4px; border-radius: 5px; background: rgba(14, 18, 28, 0.6); font-size: 9px; color: #ffe8ad; }
+.mh-buff {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px 1px 3px;
+  border-radius: 5px;
+  background: rgba(12, 16, 26, 0.78);
+  border: 1px solid rgba(201, 162, 74, 0.35);
+  font-size: 8.5px;
+  color: #ffe8ad;
+}
+.mh-buff svg { width: 11px; height: 11px; flex: 0 0 auto; }
 
-/* 2. Top right, one row: [key bar 🎒 🏷 ⋯] [Auto] [☰ without the key bar] [🗺] */
+/* 2. Top right, one RPG row: [Bag Alt Menu] [Auto] [Radar] */
 .mh-topright {
   position: fixed;
   top: max(6px, env(safe-area-inset-top, 0px));
@@ -465,7 +552,7 @@ body.hnmo-modern-hud #loading #track { display: none; }
   display: flex;
   gap: 4px;
 }
-.mh-auto-toggle { width: 72px; font-size: 11px; }
+.mh-auto-toggle { width: 74px; min-width: 74px; padding: 0 6px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 body.hnmo-modern-hud:has(#touchBar.shown) #mobileMenuBtn { display: none; }
 body.hnmo-modern-hud #touchBar {
   top: max(6px, env(safe-area-inset-top, 0px)) !important;
@@ -487,16 +574,17 @@ body.hnmo-modern-hud #touchBar button {
   width: 40px;
   height: 40px;
   padding: 0;
-  border-radius: 999px;
+  border-radius: 10px;
   font-size: 0;
-  background: rgba(10, 13, 20, 0.62);
-  border-color: rgba(201, 162, 74, 0.55);
+  background: linear-gradient(180deg, rgba(24, 29, 44, 0.88), rgba(11, 14, 22, 0.9));
+  border: 1.5px solid rgba(201, 162, 74, 0.62);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 173, 0.16), 0 2px 6px rgba(0, 0, 0, 0.45);
 }
-body.hnmo-modern-hud #touchBar button::before { font-size: 12px; font-weight: 700; line-height: 1; }
+body.hnmo-modern-hud #touchBar button::before { font-size: 11px; font-weight: 700; line-height: 1; color: #f3e4bc; }
 body.hnmo-modern-hud #touchBar button[data-key="i"]::before { content: 'Bag'; }
 body.hnmo-modern-hud #touchBar button.names::before { content: 'Alt'; }
-body.hnmo-modern-hud #touchBar button.more::before { content: 'Menu'; color: #f3e4bc; }
-body.hnmo-modern-hud #touchBar button.on { background: rgba(201, 162, 74, 0.35); border-color: #ffd666; }
+body.hnmo-modern-hud #touchBar button.more::before { content: 'Menu'; }
+body.hnmo-modern-hud #touchBar button.on { background: linear-gradient(180deg, rgba(168, 125, 42, 0.6), rgba(92, 66, 18, 0.72)); border-color: #ffd666; }
 /* The ⋯ list lives in the menu sheet while the modern HUD shows. */
 body.hnmo-modern-hud > #touchMore { display: none !important; }
 #mobileHudSheet #touchMore {
@@ -513,49 +601,107 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
 }
 #mobileHudSheet #touchMore button { min-width: 36px; min-height: 36px; padding: 0 6px; font-size: 12px; }
 
-/* Target bar, top centre */
+/* Interactive Target / Boss bar, bounded cleanly between Hero card and top-right #touchBar across narrow & 1.18x viewports */
 .mh-targetbar {
+  all: unset;
+  box-sizing: border-box;
+  cursor: pointer;
   position: fixed;
   top: max(6px, env(safe-area-inset-top, 0px));
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(200px, 28vw);
+  left: calc(max(8px, env(safe-area-inset-left, 0px)) + 180px);
+  right: calc(max(8px, env(safe-area-inset-right, 0px)) + 264px);
+  width: auto;
+  max-width: 210px;
+  min-width: 0;
+  margin-inline: auto;
   display: grid;
   gap: 2px;
-  padding: 2px 8px 3px;
-  border-radius: 8px;
-  background: rgba(9, 12, 20, 0.6);
-  border: 1px solid rgba(235, 120, 90, 0.45);
+  padding: 3px 9px 4px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, rgba(22, 13, 18, 0.86), rgba(10, 12, 20, 0.88));
+  border: 1.5px solid rgba(235, 110, 86, 0.58);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
   text-align: center;
+  touch-action: manipulation;
 }
+@media (min-width: 601px) {
+  #mobileHud:has(.mh-hero.mh-expanded) .mh-targetbar {
+    left: calc(max(8px, env(safe-area-inset-left, 0px)) + 210px);
+  }
+}
+@media (max-width: 600px) {
+  .mh-targetbar {
+    top: max(50px, calc(env(safe-area-inset-top, 0px) + 50px));
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: min(210px, 46vw);
+  }
+}
+.mh-targetbar.boss { border-color: #fbbf24; background: linear-gradient(180deg, rgba(46, 14, 20, 0.92), rgba(18, 9, 14, 0.92)); box-shadow: 0 0 12px rgba(251, 191, 36, 0.25); }
 .mh-targetbar[hidden] { display: none; }
+.mh-targetbar-row { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; }
+.mh-targetbar-icon { display: inline-flex; width: 13px; height: 13px; flex: 0 0 auto; }
+.mh-targetbar-icon[hidden] { display: none; }
+.mh-targetbar-icon svg { width: 13px; height: 13px; }
 .mh-targetbar-name { font-size: 10.5px; font-weight: 700; color: #ffd2c4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mh-targetbar-track { height: 5px; border-radius: 3px; background: rgba(0, 0, 0, 0.6); overflow: hidden; }
-.mh-targetbar-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #8d1310, #ef5244); transition: width 0.15s; }
-.mh-targetbar.unknown .mh-targetbar-fill { opacity: 0.45; }
+.mh-targetbar.boss .mh-targetbar-name { color: #fde68a; }
+.mh-targetbar-track { height: 5px; border-radius: 3px; background: rgba(0, 0, 0, 0.65); overflow: hidden; }
+.mh-targetbar-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #991b1b, #ef4444); transition: width 0.15s; }
+.mh-targetbar.boss .mh-targetbar-fill { background: linear-gradient(90deg, #b91c1c, #f59e0b); }
+.mh-targetbar.unknown .mh-targetbar-fill { opacity: 0.48; }
 
-/* 3. Mini map: a round button; open, a 110 px card under the top row */
+/* 3. Radar Mini map + Collapsible 2-line Quest Tracker on Top Right */
 .mh-minimap {
   position: fixed;
   top: max(6px, env(safe-area-inset-top, 0px));
   right: max(8px, env(safe-area-inset-right, 0px));
 }
+.mh-map-btn { width: 40px; height: 40px; padding: 0; overflow: hidden; }
+.mh-radar-svg { width: 34px; height: 34px; display: block; border-radius: 6px; }
 .mh-minimap-body {
   position: absolute;
   top: 44px;
   right: 0;
-  width: 110px;
-  border-radius: 8px;
-  background: rgba(9, 12, 20, 0.7);
-  border: 1px solid rgba(201, 162, 74, 0.45);
+  width: 118px;
+  border-radius: 9px;
+  background: rgba(9, 12, 20, 0.84);
+  border: 1.5px solid rgba(201, 162, 74, 0.55);
   overflow: hidden;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
 }
 .mh-minimap.mh-map-closed .mh-minimap-body { display: none; }
-.mh-minimap-head { padding: 2px 5px; font-size: 9.5px; font-weight: 600; color: #ffe8ad; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mh-minimap canvas { display: block; width: 110px; height: 74px; touch-action: none; cursor: crosshair; }
+.mh-minimap-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 2px 5px; font-size: 9px; font-weight: 600; color: #ffe8ad; white-space: nowrap; background: rgba(20, 25, 38, 0.9); }
+.mh-minimap-head span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.mh-fullmap-btn { all: unset; cursor: pointer; font-size: 9px; padding: 1px 4px; border-radius: 4px; background: rgba(201, 162, 74, 0.25); border: 1px solid rgba(201, 162, 74, 0.45); color: #fff3c4; flex: 0 0 auto; }
+.mh-minimap canvas { display: block; width: 118px; height: 74px; touch-action: none; cursor: crosshair; }
 .mh-mini-btn { all: unset; cursor: pointer; }
+.mh-quest-tracker {
+  position: fixed;
+  top: max(52px, calc(env(safe-area-inset-top, 0px) + 52px));
+  right: max(8px, env(safe-area-inset-right, 0px));
+  width: 152px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: rgba(10, 13, 20, 0.78);
+  border: 1px solid rgba(201, 162, 74, 0.45);
+  padding: 3px 6px;
+  display: grid;
+  gap: 1px;
+  transition: top 0.14s ease;
+}
+#mobileMiniMap:not(.mh-map-closed) ~ .mh-quest-tracker {
+  top: max(154px, calc(env(safe-area-inset-top, 0px) + 154px));
+  width: 140px;
+}
+.mh-quest-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.mh-quest-open { all: unset; cursor: pointer; flex: 1; min-width: 0; display: grid; gap: 1px; text-align: left; }
+.mh-quest-title { font-size: 9.5px; font-weight: 700; color: #fde68a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
+.mh-quest-detail { font-size: 8.5px; color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
+.mh-quest-collapse { all: unset; cursor: pointer; font-size: 9px; color: #d4b25c; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 4px; flex: 0 0 auto; }
+.mh-quest-tracker.collapsed .mh-quest-detail { display: none; }
 
-/* 4. Bottom left: chat bubble over the joystick */
+/* 4. Bottom left: chat + mute over the joystick, plus compact 2-line chat ticker low beside the joystick */
 .mh-left-cluster {
   position: fixed;
   left: max(12px, env(safe-area-inset-left, 0px));
@@ -564,6 +710,9 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
   justify-items: start;
   gap: 6px;
 }
+.mh-left-top { display: flex; gap: 5px; align-items: center; }
+.mh-sound-btn svg { width: 16px; height: 16px; }
+.mh-sound-btn.muted { color: #fca5a5; border-color: rgba(248, 113, 113, 0.55); }
 .mh-stick {
   position: relative;
   width: 96px;
@@ -592,8 +741,32 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
 .mh-stick-mark.down { bottom: 5px; left: 50%; transform: translateX(-50%); }
 .mh-stick-mark.left { left: 6px; top: 50%; transform: translateY(-50%); }
 .mh-stick-mark.right { right: 6px; top: 50%; transform: translateY(-50%); }
+.mh-chat-ticker {
+  all: unset;
+  box-sizing: border-box;
+  cursor: pointer;
+  position: fixed;
+  left: max(116px, calc(env(safe-area-inset-left, 0px) + 114px));
+  bottom: max(10px, calc(env(safe-area-inset-bottom, 0px) + 4px));
+  width: min(176px, 24vw);
+  height: 34px;
+  padding: 3px 7px;
+  border-radius: 7px;
+  background: rgba(9, 12, 20, 0.58);
+  border: 1px solid rgba(201, 162, 74, 0.28);
+  display: grid;
+  align-content: center;
+  gap: 1px;
+  overflow: hidden;
+  touch-action: manipulation;
+}
+.mh-ticker-line { font-size: 9.5px; line-height: 1.25; color: #dfe4f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 1px #000; }
+.mh-ticker-line.system { color: #9de2a8; }
+.mh-ticker-line.whisper { color: #f6b2ef; }
+.mh-ticker-line.party { color: #8ad2ff; }
+.mh-ticker-line.guild { color: #ffd484; }
 
-/* 5. Chat: closed until 💬; open, a small see-through panel low on the left, clear of the centre */
+/* 5. Chat: closed until 💬 or ticker tap; open, a small see-through panel low on the left, clear of the centre */
 .mh-chat {
   position: fixed;
   left: max(12px, env(safe-area-inset-left, 0px));
@@ -621,7 +794,7 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
 }
 .mh-chat.mh-collapsed { display: none; }
 .mh-chat-tabs { display: flex; gap: 2px; align-items: center; overflow-x: auto; scrollbar-width: none; }
-.mh-chat-tab { all: unset; cursor: pointer; flex: 1; text-align: center; font-size: 9.5px; padding: 2px 3px; border-radius: 4px; color: #a6aec2; white-space: nowrap; }
+.mh-chat-tab { all: unset; cursor: pointer; flex: 1; text-align: center; font-size: 9.5px; min-height: 28px; padding: 2px 4px; border-radius: 4px; color: #a6aec2; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; }
 .mh-chat-tab.active { background: rgba(201, 162, 74, 0.25); color: #ffe8ad; font-weight: 700; }
 .mh-chat-lines { height: 46px; overflow-y: auto; font-size: 10.5px; line-height: 1.3; color: #dfe4f0; touch-action: pan-y; text-shadow: 0 1px 1px #000; }
 .mh-chat-line.system { color: #9de2a8; }
@@ -637,8 +810,8 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
   box-sizing: border-box;
   cursor: pointer;
   min-width: 36px;
-  height: 30px;
-  padding: 0 7px;
+  height: 36px;
+  padding: 0 8px;
   border-radius: 999px;
   background: rgba(25, 31, 46, 0.92);
   border: 1px solid rgba(255, 255, 255, 0.16);
@@ -650,21 +823,23 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
   justify-content: center;
 }
 .mh-macros { display: flex; gap: 3px; align-items: center; overflow-x: auto; scrollbar-width: none; }
-.mh-macro-btn { all: unset; cursor: pointer; padding: 2px 6px; border-radius: 999px; background: rgba(34, 41, 60, 0.8); font-size: 9.5px; color: #d6dcf0; white-space: nowrap; }
+.mh-macro-btn { all: unset; cursor: pointer; min-height: 32px; padding: 2px 8px; border-radius: 999px; background: rgba(34, 41, 60, 0.8); font-size: 9.5px; color: #d6dcf0; white-space: nowrap; display: inline-flex; align-items: center; }
 
-/* 6. Exp: a thin line along the very bottom */
-.mh-exp { position: fixed; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(0, 0, 0, 0.45); }
-.mh-exp-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #9f7929, #f5cf70); }
+/* 6. Exp: a 10-pip ARPG bar along the very bottom */
+.mh-exp { position: fixed; left: 0; right: 0; bottom: 0; height: 5px; background: rgba(0, 0, 0, 0.62); overflow: hidden; }
+.mh-exp-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #9f7929, #f5cf70); transition: width 0.2s; }
+.mh-exp-ticks { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(10, 1fr); pointer-events: none; }
+.mh-exp-ticks span { border-right: 1px solid rgba(0, 0, 0, 0.65); }
+.mh-exp-ticks span:last-child { border-right: 0; }
 .mh-exp-label { display: none; }
 
-/* 7. Bottom right: the attack button, five skills on a tight arc, and on the outer ring the two first potions,
-   pick up, target lock and the skill page. #touchFight keeps its 10 buttons (E and R stay in the bar). */
+/* 7. Bottom right: ARPG attack button with Sword SVG, five skills with live sprite + SVG radial cooldown, and 3D potions Q/W/E + outer arc tools. */
 body.hnmo-modern-hud #touchFight, .mh-right-tools {
   position: fixed;
   right: max(8px, env(safe-area-inset-right, 0px)) !important;
   bottom: max(8px, env(safe-area-inset-bottom, 0px)) !important;
-  width: 200px;
-  height: 200px;
+  width: 220px;
+  height: 220px;
   pointer-events: none;
 }
 body.hnmo-modern-hud #touchFight { display: block !important; z-index: 25; }
@@ -677,53 +852,69 @@ body.hnmo-modern-hud #touchFight button, .mh-right-tools .mh-arc {
   place-items: center;
   padding: 0;
   border-radius: 50%;
-  background: rgba(16, 20, 32, 0.6);
-  border: 1.5px solid rgba(201, 162, 74, 0.7);
+  background: radial-gradient(circle at 35% 30%, rgba(28, 34, 52, 0.92), rgba(11, 14, 22, 0.94));
+  border: 1.5px solid rgba(201, 162, 74, 0.78);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
   color: #f6e7c1;
   font-weight: 700;
   touch-action: manipulation;
+  overflow: visible;
 }
 body.hnmo-modern-hud #touchFight button:not(.potion):not(.fight) { width: 40px; height: 40px; min-width: 40px; min-height: 40px; font-size: 13px; }
-body.hnmo-modern-hud #touchFight button:nth-of-type(1) { right: 111px; bottom: 6px; }
-body.hnmo-modern-hud #touchFight button:nth-of-type(2) { right: 108px; bottom: 49px; }
-body.hnmo-modern-hud #touchFight button:nth-of-type(3) { right: 86px; bottom: 86px; }
-body.hnmo-modern-hud #touchFight button:nth-of-type(4) { right: 49px; bottom: 108px; }
-body.hnmo-modern-hud #touchFight button:nth-of-type(5) { right: 6px; bottom: 111px; }
-body.hnmo-modern-hud #touchFight button.hnmo-skill-selected { border-color: #ffd666; box-shadow: 0 0 10px rgba(255, 206, 86, 0.6); }
-body.hnmo-modern-hud #touchFight button.potion { width: 36px; height: 36px; min-width: 36px; min-height: 36px; font-size: 11px; border-color: rgba(140, 175, 235, 0.65); }
-body.hnmo-modern-hud #touchFight button.potion:nth-of-type(6) { right: 164px; bottom: 12px; }
-body.hnmo-modern-hud #touchFight button.potion:nth-of-type(7) { right: 156px; bottom: 72px; }
-body.hnmo-modern-hud #touchFight button.potion:nth-of-type(8),
+body.hnmo-modern-hud #touchFight button:nth-of-type(1) { right: 128px; bottom: 4px; }
+body.hnmo-modern-hud #touchFight button:nth-of-type(2) { right: 120px; bottom: 48px; }
+body.hnmo-modern-hud #touchFight button:nth-of-type(3) { right: 92px; bottom: 92px; }
+body.hnmo-modern-hud #touchFight button:nth-of-type(4) { right: 48px; bottom: 120px; }
+body.hnmo-modern-hud #touchFight button:nth-of-type(5) { right: 4px; bottom: 128px; }
+body.hnmo-modern-hud #touchFight button.hnmo-skill-selected { border-color: #ffd666; box-shadow: 0 0 12px rgba(255, 206, 86, 0.75); }
+body.hnmo-modern-hud #touchFight button .mh-skill-icon { position: absolute; inset: 3px; border-radius: 50%; pointer-events: none; background-size: cover !important; background-position: center !important; }
+body.hnmo-modern-hud #touchFight button .mh-cd-ring { position: absolute; inset: -2px; width: 44px; height: 44px; transform: rotate(-90deg); pointer-events: none; opacity: 0; }
+body.hnmo-modern-hud #touchFight button.on-cd .mh-cd-ring { opacity: 1; }
+body.hnmo-modern-hud #touchFight button .mh-cd-ring circle { fill: rgba(6, 9, 15, 0.52); stroke: #facc15; stroke-width: 2.5; stroke-dasharray: 106.81; stroke-dashoffset: 106.81; stroke-linecap: round; }
+body.hnmo-modern-hud #touchFight button .mh-cd-sec { position: relative; z-index: 2; font-size: 10px; font-weight: 800; color: #fff; text-shadow: 0 1px 2px #000; pointer-events: none; }
+body.hnmo-modern-hud #touchFight button .tc-key { position: absolute; bottom: -3px; left: -3px; z-index: 3; min-width: 13px; height: 13px; padding: 0 2px; border-radius: 999px; background: rgba(10, 13, 20, 0.92); border: 1px solid rgba(201, 162, 74, 0.55); color: #f3e4bc; font-size: 8px; line-height: 11px; text-align: center; pointer-events: none; }
+body.hnmo-modern-hud #touchFight button.has-sprite .tc-key { opacity: 0.92; }
+body.hnmo-modern-hud #touchFight button.potion { width: 36px; height: 36px; min-width: 36px; min-height: 36px; font-size: 11px; border-color: rgba(140, 175, 235, 0.75); }
+body.hnmo-modern-hud #touchFight button.potion:nth-of-type(6) { right: 174px; bottom: 10px; }
+body.hnmo-modern-hud #touchFight button.potion:nth-of-type(7) { right: 170px; bottom: 58px; }
+body.hnmo-modern-hud #touchFight button.potion:nth-of-type(8) { right: 174px; bottom: 100px; display: grid !important; }
 body.hnmo-modern-hud #touchFight button.potion:nth-of-type(9) { display: none; }
+body.hnmo-modern-hud #touchFight button.potion .mh-potion-canvas { width: 24px; height: 24px; pointer-events: none; z-index: 1; }
+body.hnmo-modern-hud #touchFight button.potion .tc-key { top: -3px; left: -3px; bottom: auto; border-color: rgba(140, 175, 235, 0.65); }
 body.hnmo-modern-hud #touchFight button.potion[data-count]:not([data-count=""])::after {
   content: attr(data-count);
   position: absolute;
   bottom: -4px;
   right: -5px;
+  z-index: 3;
   min-width: 14px;
   padding: 0 3px;
   border-radius: 999px;
   background: #0a0d14;
+  border: 1px solid rgba(201, 162, 74, 0.45);
   color: #ffe9a8;
   font-size: 8.5px;
   line-height: 12px;
   text-align: center;
 }
-.mh-right-tools .mh-arc { width: 36px; height: 36px; min-width: 36px; font-size: 14px; }
-.mh-right-tools .mh-arc.pick { right: 123px; bottom: 123px; }
-.mh-right-tools .mh-arc.target { right: 72px; bottom: 156px; }
-.mh-right-tools .mh-arc.page { right: 12px; bottom: 164px; font-size: 11px; }
+.mh-right-tools .mh-arc { width: 36px; height: 36px; min-width: 36px; min-height: 36px; font-size: 13px; }
+.mh-right-tools .mh-arc.pick { right: 138px; bottom: 138px; }
+.mh-right-tools .mh-arc.target { right: 76px; bottom: 168px; }
+.mh-right-tools .mh-arc.page { right: 12px; bottom: 174px; font-size: 11px; }
 body.hnmo-modern-hud #touchFight button.fight {
   width: 64px;
   height: 64px;
   min-width: 64px;
   right: 10px;
   bottom: 10px;
-  font-size: 26px;
-  background: radial-gradient(circle at 35% 30%, rgba(97, 73, 31, 0.85), rgba(34, 25, 9, 0.85) 74%);
+  font-size: 10px;
+  background: radial-gradient(circle at 35% 30%, rgba(122, 86, 28, 0.92), rgba(40, 26, 8, 0.94) 74%);
   border: 2px solid #f0c96d;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 194, 0.3), 0 0 14px rgba(240, 201, 109, 0.35);
   color: #fff2c4;
 }
+body.hnmo-modern-hud #touchFight button.fight .mh-sword-icon { width: 32px; height: 32px; pointer-events: none; }
+body.hnmo-modern-hud #touchFight button.fight .tc-fight-label { position: absolute; bottom: 5px; font-size: 8.5px; font-weight: 800; letter-spacing: 0.4px; color: #fde68a; pointer-events: none; }
 
 /* The menu sheet (QoL row, grouped menu, the key list) and the macro / player sheets */
 #mobileHudSheet {
@@ -733,7 +924,7 @@ body.hnmo-modern-hud #touchFight button.fight {
   transform: translateX(-50%);
   width: min(600px, 100vw);
   box-sizing: border-box;
-  max-height: min(88vh, 520px);
+  max-height: min(calc(100vh - 20px), 520px);
   overflow-y: auto;
   background: rgba(11, 14, 23, 0.96);
   border: 1px solid #c9a24a;
@@ -776,6 +967,9 @@ body.hnmo-modern-hud #touchFight button.fight {
   cursor: pointer;
   display: grid;
   justify-items: center;
+  align-content: center;
+  min-width: 44px;
+  min-height: 44px;
   gap: 3px;
   padding: 7px 4px;
   border-radius: 9px;
@@ -787,6 +981,26 @@ body.hnmo-modern-hud #touchFight button.fight {
   text-align: center;
 }
 .mh-menu-icon { font-size: 19px; line-height: 1; }
+/* Suppress floating touch HUD controls whenever any RmlUi or DOM panel/modal is open so close buttons and tabs stay unobstructed. */
+body[data-panel-open="true"] #touchFight,
+body[data-panel-open="true"] #touchBar,
+body[data-panel-open="true"] #mobileHud .mh-right-tools,
+body[data-panel-open="true"] #mobileHud .mh-left-cluster,
+body[data-panel-open="true"] #mobileHud .mh-minimap,
+body[data-panel-open="true"] #mobileHud .mh-topright,
+body[data-panel-open="true"] #mobileHud .mh-targetbar,
+body[data-panel-open="true"] #mobileHud .mh-buffs,
+body[data-panel-open="true"] #mobileHud .mh-hero,
+body[data-panel-open="true"] #mobileQuestTracker,
+body[data-panel-open="true"] #mobileChatTicker,
+body[data-panel-open="true"] #mobileChatBox,
+body[data-panel-open="true"] .hnmo-guide-button,
+body[data-panel-open="true"] .rml-hnmo_onboarding {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  transition: opacity 0.12s ease;
+}
 `;
 
 const CLASS_BADGES = ['DW', 'DK', 'ELF', 'MG', 'DL', 'SUM', 'RF'];
@@ -868,9 +1082,19 @@ export class MobileHud {
   // The bars in the hero card, the top-right row, the target bar, the status line, the combat extras.
   private bars: Record<'hp' | 'mp' | 'ag' | 'sd', { fill: HTMLDivElement; text: HTMLSpanElement; row: HTMLDivElement }> = {} as never;
   private autoToggleEl!: HTMLButtonElement;
+  private autoTextEl!: HTMLSpanElement;
   private mapToggleEl!: HTMLButtonElement;
   private mapCardEl!: HTMLDivElement;
-  private targetBarEl!: HTMLDivElement;
+  private fullMapBtnEl!: HTMLButtonElement;
+  private questTrackerEl!: HTMLDivElement;
+  private questTitleEl!: HTMLSpanElement;
+  private questDetailEl!: HTMLSpanElement;
+  private questCollapseBtn!: HTMLButtonElement;
+  private chatToggleEl!: HTMLButtonElement;
+  private soundBtnEl!: HTMLButtonElement;
+  private chatTickerEl!: HTMLButtonElement;
+  private targetBarEl!: HTMLButtonElement;
+  private targetIconEl!: HTMLSpanElement;
   private targetNameEl!: HTMLSpanElement;
   private targetFillEl!: HTMLDivElement;
   private statusEl!: HTMLDivElement;
@@ -880,6 +1104,7 @@ export class MobileHud {
   private scale = readNumber(HUD_SCALE_KEY, 1);
   private skillPage = readNumber(SKILL_PAGE_KEY, 0) === 1 ? 1 : 0;
   private mapOpen = readNumber(MAP_OPEN_KEY, 0) === 1;
+  private questCollapsed = readNumber(QUEST_COLLAPSED_KEY, 0) === 1;
 
   constructor(private readonly actions: MobileHudActions) {
     const style = document.createElement('style');
@@ -979,7 +1204,62 @@ export class MobileHud {
 
   private applyMapOpen(): void {
     this.mapCardEl.classList.toggle('mh-map-closed', !this.mapOpen);
-    this.mapToggleEl.textContent = this.mapOpen ? '▲' : '▼';
+    this.mapToggleEl.classList.toggle('on', this.mapOpen);
+    this.mapToggleEl.setAttribute('aria-expanded', String(this.mapOpen));
+  }
+
+  private applyMutedState(muted: boolean): void {
+    this.soundBtnEl.classList.toggle('muted', muted);
+    this.soundBtnEl.innerHTML = muted ? SOUND_OFF_SVG : SOUND_ON_SVG;
+    const label = labels().soundMute;
+    this.soundBtnEl.title = label;
+    this.soundBtnEl.setAttribute('aria-label', label);
+    this.soundBtnEl.setAttribute('aria-pressed', String(muted));
+  }
+
+  private enhanceTouchFight(): void {
+    const fightEl = document.getElementById('touchFight');
+    if (!fightEl || fightEl.dataset.v2Enhanced === '1') return;
+    fightEl.dataset.v2Enhanced = '1';
+    const btns = fightEl.querySelectorAll<HTMLButtonElement>('button');
+    for (let i = 0; i < 5; i++) {
+      const b = btns[i];
+      if (!b) continue;
+      if (!b.querySelector('.mh-skill-icon')) {
+        const ico = document.createElement('span');
+        ico.className = 'mh-skill-icon';
+        b.prepend(ico);
+      }
+      if (!b.querySelector('.mh-cd-ring')) {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('class', 'mh-cd-ring');
+        svg.setAttribute('viewBox', '0 0 40 40');
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('cx', '20');
+        circle.setAttribute('cy', '20');
+        circle.setAttribute('r', '17');
+        svg.append(circle);
+        b.append(svg);
+      }
+      if (!b.querySelector('.mh-cd-sec')) {
+        const sec = document.createElement('span');
+        sec.className = 'mh-cd-sec';
+        b.append(sec);
+      }
+    }
+    for (let p = 0; p < 4; p++) {
+      const b = btns[5 + p];
+      if (!b || b.querySelector('.mh-potion-canvas')) continue;
+      const canvas = document.createElement('canvas');
+      canvas.className = 'mh-potion-canvas';
+      canvas.width = 24;
+      canvas.height = 24;
+      b.prepend(canvas);
+    }
+    const fightBtn = btns[9];
+    if (fightBtn && !fightBtn.querySelector('.mh-sword-icon')) {
+      fightBtn.insertAdjacentHTML('afterbegin', SWORD_ICON_SVG);
+    }
   }
 
   openGuideFromMenu(): void {
@@ -1000,12 +1280,13 @@ export class MobileHud {
     const l = labels();
     this.clearSheet();
     this.sheet.hidden = false;
+    syncOpenPanelState();
     const head = document.createElement('div');
     head.className = 'mh-sheet-head';
     const title = document.createElement('strong');
     title.textContent = name;
     const closeBtn = document.createElement('button');
-    closeBtn.type = 'button'; closeBtn.className = 'mh-sheet-btn'; closeBtn.style.minHeight = '30px'; closeBtn.textContent = l.close;
+    closeBtn.type = 'button'; closeBtn.className = 'mh-sheet-btn'; closeBtn.style.minHeight = '36px'; closeBtn.style.minWidth = '36px'; closeBtn.textContent = l.close;
     closeBtn.addEventListener('click', () => this.closeSheet());
     head.append(title, closeBtn);
     const grid = document.createElement('div');
@@ -1105,6 +1386,8 @@ export class MobileHud {
     top.append(this.nameEl, this.lvEl);
     const barsEl = document.createElement('div');
     barsEl.className = 'mh-bars';
+    const miniBarsEl = document.createElement('div');
+    miniBarsEl.className = 'mh-bars-mini';
     for (const kind of ['hp', 'mp', 'ag', 'sd'] as const) {
       const row = document.createElement('div');
       row.className = `mh-bar ${kind}`;
@@ -1113,11 +1396,16 @@ export class MobileHud {
       const text = document.createElement('span');
       text.className = 'mh-bar-text';
       row.append(fill, text);
-      barsEl.append(row);
+      if (kind === 'ag' || kind === 'sd') miniBarsEl.append(row);
+      else barsEl.append(row);
       this.bars[kind] = { fill, text, row };
     }
+    barsEl.append(miniBarsEl);
     this.zoneEl = document.createElement('span');
     this.zoneEl.className = 'mh-zone';
+    const badges = document.createElement('div');
+    badges.className = 'mh-hero-badges';
+    badges.append(this.zoneEl);
     this.telemetryEl = document.createElement('div');
     this.telemetryEl.className = 'mh-telemetry';
     this.statusEl = document.createElement('div');
@@ -1132,8 +1420,8 @@ export class MobileHud {
     this.statusEl.append(powerBtn, statusText);
     const more = document.createElement('div');
     more.className = 'mh-hero-more';
-    more.append(this.zoneEl, this.telemetryEl, this.statusEl);
-    meta.append(top, barsEl, more);
+    more.append(this.telemetryEl, this.statusEl);
+    meta.append(top, barsEl, badges, more);
     heroCard.append(this.avatarEl, meta);
     heroCard.addEventListener('click', (e) => {
       if ((e.target as HTMLElement).closest('button')) return;
@@ -1145,50 +1433,63 @@ export class MobileHud {
     this.buffsEl.className = 'mh-buffs';
 
     // 2. Top right: one small row. In the game the key bar (#touchBar) adds the bag, item names and its ⋯
-    // menu next to it (touchControls); here: auto play on / off, the menu (☰) and the mini map.
+    // menu next to it (touchControls); here: auto play on / off, the menu (☰) and the radar mini map.
     const topRight = document.createElement('div');
     topRight.id = 'mobileTopRight';
     topRight.className = 'mh-topright mh-interactive';
     stop(topRight);
     this.autoToggleEl = round('mobileAutoToggle', '', 'mh-top-btn mh-auto-toggle', () => this.actions.toggleAutoPlay());
+    this.autoToggleEl.innerHTML = AUTO_BOLT_SVG;
+    this.autoTextEl = document.createElement('span');
+    this.autoToggleEl.append(this.autoTextEl);
     const menuBtn = round('mobileMenuBtn', '☰', 'mh-top-btn', () => this.toggleMenu());
     menuBtn.setAttribute('aria-label', 'Menu');
     topRight.append(this.autoToggleEl, menuBtn);
 
-    // The target's name and life, top centre, while there is one.
-    this.targetBarEl = document.createElement('div');
-    this.targetBarEl.id = 'mobileTargetBar';
-    this.targetBarEl.className = 'mh-targetbar';
+    // The interactive target/boss HP bar, top centre, while locked onto a target (tap to cycle).
+    this.targetBarEl = round('mobileTargetBar', '', 'mh-targetbar mh-interactive', () => {
+      const locked = this.actions.cycleTarget();
+      this.showTargetLock(locked);
+    });
     this.targetBarEl.hidden = true;
+    const targetRow = document.createElement('div');
+    targetRow.className = 'mh-targetbar-row';
+    this.targetIconEl = document.createElement('span');
+    this.targetIconEl.className = 'mh-targetbar-icon';
+    this.targetIconEl.innerHTML = TARGET_SKULL_SVG;
+    this.targetIconEl.hidden = true;
     this.targetNameEl = document.createElement('span');
     this.targetNameEl.className = 'mh-targetbar-name';
+    targetRow.append(this.targetIconEl, this.targetNameEl);
     const targetTrack = document.createElement('div');
     targetTrack.className = 'mh-targetbar-track';
     this.targetFillEl = document.createElement('div');
     this.targetFillEl.className = 'mh-targetbar-fill';
     targetTrack.append(this.targetFillEl);
-    this.targetBarEl.append(this.targetNameEl, targetTrack);
+    this.targetBarEl.append(targetRow, targetTrack);
 
-    // 3. The mini map: a round 🗺 button; open, a small card (about 110 px) under the top row (remembered).
+    // 3. The radar mini map: a square radar button; open, a compact card under the top row (remembered).
     const mapCard = document.createElement('div');
     mapCard.id = 'mobileMiniMap';
     mapCard.className = 'mh-minimap mh-interactive';
     stop(mapCard);
-    this.mapToggleEl = round('mobileMiniMapToggle', 'Map', 'mh-top-btn mh-map-btn', () => {
+    this.mapToggleEl = round('mobileMiniMapToggle', '', 'mh-top-btn mh-map-btn', () => {
       this.mapOpen = !this.mapOpen;
       writeValue(MAP_OPEN_KEY, this.mapOpen ? '1' : '0');
       this.applyMapOpen();
     });
+    this.mapToggleEl.innerHTML = RADAR_ICON_SVG;
     const mapBody = document.createElement('div');
     mapBody.className = 'mh-minimap-body';
     const mapHead = document.createElement('div');
     mapHead.className = 'mh-minimap-head';
     this.mapTitleEl = document.createElement('span');
     this.mapTitleEl.textContent = '-';
-    mapHead.append(this.mapTitleEl);
+    this.fullMapBtnEl = round('mobileFullMapBtn', '⛶', 'mh-fullmap-btn', () => this.actions.openFullMap());
+    mapHead.append(this.mapTitleEl, this.fullMapBtnEl);
     this.mapCanvas = document.createElement('canvas');
     this.mapCanvas.id = 'mobileMiniMapCanvas';
-    this.mapCanvas.width = 110;
+    this.mapCanvas.width = 118;
     this.mapCanvas.height = 74;
     this.wireMiniMapGestures();
     this.hidePlayersBtn = document.createElement('button');
@@ -1198,9 +1499,40 @@ export class MobileHud {
     mapCard.append(this.mapToggleEl, mapBody);
     this.mapCardEl = mapCard;
 
-    // 4. Bottom left: the joystick (four direction marks) and the chat bubble above it.
+    // Collapsible 2-line Quest Tracker under top-right / minimap
+    this.questTrackerEl = document.createElement('div');
+    this.questTrackerEl.id = 'mobileQuestTracker';
+    this.questTrackerEl.className = `mh-quest-tracker mh-interactive${this.questCollapsed ? ' collapsed' : ''}`;
+    stop(this.questTrackerEl);
+    const questHead = document.createElement('div');
+    questHead.className = 'mh-quest-head';
+    const questOpen = document.createElement('button');
+    questOpen.type = 'button';
+    questOpen.className = 'mh-quest-open';
+    this.questTitleEl = document.createElement('span');
+    this.questTitleEl.className = 'mh-quest-title';
+    this.questDetailEl = document.createElement('span');
+    this.questDetailEl.className = 'mh-quest-detail';
+    questOpen.append(this.questTitleEl, this.questDetailEl);
+    questOpen.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.actions.openQuest) this.actions.openQuest();
+      else pressKey('t');
+    });
+    this.questCollapseBtn = round('mobileQuestCollapse', this.questCollapsed ? '▸' : '▾', 'mh-quest-collapse', () => {
+      this.questCollapsed = !this.questCollapsed;
+      writeValue(QUEST_COLLAPSED_KEY, this.questCollapsed ? '1' : '0');
+      this.questTrackerEl.classList.toggle('collapsed', this.questCollapsed);
+      this.questCollapseBtn.textContent = this.questCollapsed ? '▸' : '▾';
+    });
+    questHead.append(questOpen, this.questCollapseBtn);
+    this.questTrackerEl.append(questHead);
+
+    // 4. Bottom left: chat + mute over the joystick, plus compact 2-line chat ticker
     const leftCluster = document.createElement('div');
     leftCluster.className = 'mh-left-cluster';
+    const leftTop = document.createElement('div');
+    leftTop.className = 'mh-left-top';
     this.stickEl = document.createElement('div');
     this.stickEl.id = 'mobileThumbstick';
     this.stickEl.className = 'mh-stick mh-interactive';
@@ -1216,11 +1548,22 @@ export class MobileHud {
     }
     this.stickEl.append(this.knobEl);
     this.wireThumbstick();
-    const chatToggle = round('mobileChatToggle', '💬', 'mh-round-btn mh-chat-bubble', () => {
+    this.chatToggleEl = round('mobileChatToggle', '💬', 'mh-round-btn mh-chat-bubble', () => {
       const closed = this.chatCardEl.classList.toggle('mh-collapsed');
-      chatToggle.classList.toggle('on', !closed);
+      this.chatToggleEl.classList.toggle('on', !closed);
     });
-    leftCluster.append(chatToggle, this.stickEl);
+    this.soundBtnEl = round('mobileSoundQuick', '', 'mh-round-btn mh-sound-btn', () => {
+      const muted = this.actions.toggleSound ? this.actions.toggleSound() : !(this.latest?.muted ?? false);
+      this.applyMutedState(muted);
+    });
+    this.applyMutedState(this.actions.isMuted?.() ?? false);
+    leftTop.append(this.chatToggleEl, this.soundBtnEl);
+    leftCluster.append(leftTop, this.stickEl);
+
+    this.chatTickerEl = round('mobileChatTicker', '', 'mh-chat-ticker mh-interactive', () => {
+      const closed = this.chatCardEl.classList.toggle('mh-collapsed');
+      this.chatToggleEl.classList.toggle('on', !closed);
+    });
 
     // 5. Chat: closed until 💬; open, a small see-through panel low on the left (the macros inside it).
     const chatCard = document.createElement('div');
@@ -1281,13 +1624,15 @@ export class MobileHud {
     chatCard.append(resizeCorner, this.chatTabsWrap, this.chatLinesEl, inputRow, this.macroBarEl);
     this.chatCardEl = chatCard;
 
-    // 6. Exp: a thin line along the very bottom.
+    // 6. Exp: a 10-pip ARPG bar along the very bottom.
     const expWrap = document.createElement('div');
     expWrap.id = 'mobileExpLine';
     expWrap.className = 'mh-exp';
     this.expFillEl = document.createElement('div'); this.expFillEl.className = 'mh-exp-fill';
+    const expTicks = document.createElement('div'); expTicks.className = 'mh-exp-ticks';
+    for (let i = 0; i < 10; i++) expTicks.append(document.createElement('span'));
     this.expLabelEl = document.createElement('div'); this.expLabelEl.className = 'mh-exp-label';
-    expWrap.append(this.expFillEl, this.expLabelEl);
+    expWrap.append(this.expFillEl, expTicks, this.expLabelEl);
 
     // 7. Bottom right, on the outer ring of the fight buttons (#touchFight keeps its 10 buttons):
     // the skill page (1/2), target lock and pick up.
@@ -1299,14 +1644,17 @@ export class MobileHud {
       writeValue(SKILL_PAGE_KEY, String(this.skillPage));
       this.applySkillPage();
     });
-    this.targetPill = round('mobileTargetLock', '🎯', 'mh-round-btn mh-arc target', () => {
+    this.targetPill = round('mobileTargetLock', '', 'mh-round-btn mh-arc target', () => {
       const locked = this.actions.cycleTarget();
       this.showTargetLock(locked);
     });
-    const pickBtn = round('mobilePickBtn', '✋', 'mh-round-btn mh-arc pick', () => { this.actions.pickNearest(); });
+    this.targetPill.innerHTML = TARGET_ICON_SVG;
+    const pickBtn = round('mobilePickBtn', '', 'mh-round-btn mh-arc pick', () => { this.actions.pickNearest(); });
+    pickBtn.innerHTML = PICK_ICON_SVG;
     rightTools.append(this.skillPageEl, this.targetPill, pickBtn);
 
-    this.root.append(heroCard, this.buffsEl, topRight, this.targetBarEl, mapCard, leftCluster, chatCard, expWrap, rightTools);
+    this.root.append(heroCard, this.buffsEl, topRight, this.targetBarEl, mapCard, this.questTrackerEl, leftCluster, this.chatTickerEl, chatCard, expWrap, rightTools);
+    this.enhanceTouchFight();
     this.applyMapOpen();
     this.refreshLabels();
     this.renderChat();
@@ -1330,6 +1678,7 @@ export class MobileHud {
     this.sheet.hidden = true;
     this.sheet.classList.remove('mh-menu-sheet');
     document.getElementById('touchMore')?.classList.remove('open');
+    syncOpenPanelState();
   }
 
   autoBuff(): void {
@@ -1347,8 +1696,15 @@ export class MobileHud {
     for (const entry of this.actionLabels) entry.btn.textContent = entry.read(l);
     this.chatInputEl.placeholder = l.chatPlaceholder;
     if (!this.latest?.targetName) this.showTargetLock(null);
-    if (!this.latest) this.autoToggleEl.textContent = `${l.autoShort} ${l.off}`;
+    if (!this.latest) this.autoTextEl.textContent = `${l.autoShort} ${l.off}`;
     this.mapToggleEl.title = this.mapOpen ? '▲' : '▼';
+    this.mapToggleEl.setAttribute('aria-label', l.fullMap);
+    this.fullMapBtnEl.title = l.fullMap;
+    this.soundBtnEl.title = l.soundMute;
+    if (!this.latest?.quest) {
+      this.questTitleEl.textContent = l.questDefaultTitle;
+      this.questDetailEl.textContent = l.questDefaultDetail;
+    }
 
     this.chatTabsWrap.replaceChildren();
     l.tabs.forEach((name, idx) => {
@@ -1409,6 +1765,15 @@ export class MobileHud {
       this.chatLinesEl.append(line);
     }
     this.chatLinesEl.scrollTop = this.chatLinesEl.scrollHeight;
+    this.chatTickerEl.replaceChildren();
+    const recent = lines.slice(-2);
+    for (const msg of recent) {
+      const tl = document.createElement('div');
+      tl.className = `mh-ticker-line ${msg.kind as ChatKind}`;
+      tl.textContent = `${msg.id ? `${msg.id}: ` : ''}${msg.text}${msg.count > 1 ? ` (x${msg.count})` : ''}`;
+      this.chatTickerEl.append(tl);
+    }
+    this.chatTickerEl.hidden = recent.length === 0;
   }
 
   /** Holding a player's line for half a second opens Block / Report for that player. */
@@ -1635,12 +2000,13 @@ export class MobileHud {
     const l = labels();
     this.clearSheet();
     this.sheet.hidden = false;
+    syncOpenPanelState();
     const head = document.createElement('div');
     head.className = 'mh-sheet-head';
     const title = document.createElement('strong');
     title.textContent = l.editMacros;
     const closeBtn = document.createElement('button');
-    closeBtn.type = 'button'; closeBtn.className = 'mh-sheet-btn'; closeBtn.style.minHeight = '30px'; closeBtn.textContent = l.close;
+    closeBtn.type = 'button'; closeBtn.className = 'mh-sheet-btn'; closeBtn.style.minHeight = '36px'; closeBtn.style.minWidth = '36px'; closeBtn.textContent = l.close;
     closeBtn.addEventListener('click', () => this.closeSheet());
     head.append(title, closeBtn);
     this.sheet.append(head);
@@ -1680,13 +2046,14 @@ export class MobileHud {
     const snap = this.latest;
     this.clearSheet();
     this.sheet.hidden = false;
+    syncOpenPanelState();
 
     const head = document.createElement('div');
     head.className = 'mh-sheet-head';
     const title = document.createElement('strong');
     title.textContent = l.qolTitle;
     const closeBtn = document.createElement('button');
-    closeBtn.type = 'button'; closeBtn.className = 'mh-sheet-btn'; closeBtn.style.minHeight = '30px'; closeBtn.textContent = l.close;
+    closeBtn.type = 'button'; closeBtn.className = 'mh-sheet-btn'; closeBtn.style.minHeight = '36px'; closeBtn.style.minWidth = '36px'; closeBtn.textContent = l.close;
     closeBtn.addEventListener('click', () => this.closeSheet());
     head.append(title, closeBtn);
 
@@ -1801,7 +2168,14 @@ export class MobileHud {
     if (!this.active) return;
     const l = labels();
 
-    this.avatarEl.textContent = CLASS_BADGES[snap.classIndex] ?? 'MU';
+    const badge = CLASS_BADGES[snap.classIndex] ?? 'MU';
+    const crest = CLASS_CREST_SVGS[snap.classIndex];
+    if (this.avatarEl.dataset.crestIdx !== String(snap.classIndex)) {
+      this.avatarEl.dataset.crestIdx = String(snap.classIndex);
+      if (crest) this.avatarEl.innerHTML = crest;
+      else this.avatarEl.textContent = badge;
+      this.avatarEl.title = badge;
+    }
     this.nameEl.textContent = snap.heroName || '-';
     this.lvEl.textContent = `${l.lv}.${snap.level} · ${l.rs}:${snap.resets}`;
     this.zoneEl.textContent = snap.safeZone ? l.safeZone : l.combatZone;
@@ -1812,19 +2186,27 @@ export class MobileHud {
     for (const b of snap.buffs.slice(0, 6)) {
       const chip = document.createElement('span');
       chip.className = 'mh-buff';
-      chip.textContent = b.secondsLeft > 0 ? `${b.label} ${Math.ceil(b.secondsLeft)}s` : b.label;
+      chip.innerHTML = buffIconSvg(b.label);
+      const txt = document.createElement('span');
+      txt.textContent = b.secondsLeft > 0 ? `${b.label} ${Math.ceil(b.secondsLeft)}s` : b.label;
+      chip.append(txt);
       this.buffsEl.append(chip);
     }
 
     this.mapTitleEl.textContent = `${snap.mapName} ${snap.cell.x},${snap.cell.y}`;
     this.hidePlayersBtn.classList.toggle('on', snap.hideOtherPlayers);
     this.autoToggleEl.classList.toggle('on', snap.autoPlayActive);
-    this.autoToggleEl.textContent = `${l.autoShort} ${snap.autoPlayActive ? l.on : l.off}`;
+    this.autoTextEl.textContent = `${l.autoShort} ${snap.autoPlayActive ? l.on : l.off}`;
+    this.applyMutedState(snap.muted ?? this.actions.isMuted?.() ?? false);
+    this.questTitleEl.textContent = snap.quest?.title || l.questDefaultTitle;
+    this.questDetailEl.textContent = snap.quest?.detail || l.questDefaultDetail;
     this.showTargetLock(snap.targetName);
-    // The target bar: name and life fraction, hidden with no target.
+    // The target bar: name, boss state, and life fraction, hidden with no target.
     this.targetBarEl.hidden = !snap.targetName;
     if (snap.targetName) {
       const health = typeof snap.targetHealth === 'number' && snap.targetHealth >= 0 ? Math.min(1, snap.targetHealth) : null;
+      this.targetIconEl.hidden = !snap.targetIsBoss;
+      this.targetBarEl.classList.toggle('boss', !!snap.targetIsBoss);
       this.targetNameEl.textContent = health === null ? snap.targetName : `${snap.targetName} · ${Math.round(health * 100)}%`;
       this.targetFillEl.style.width = `${((health ?? 1) * 100).toFixed(1)}%`;
       this.targetBarEl.classList.toggle('unknown', health === null);
@@ -1848,22 +2230,57 @@ export class MobileHud {
     this.expFillEl.style.width = `${expPct.toFixed(2)}%`;
     this.expLabelEl.textContent = snap.expPercentText;
 
-    // Sync live potion counts & skill selection onto #touchFight buttons
+    // Sync live skill sprites, radial cooldowns, 3D potion sprites & counts onto #touchFight buttons
+    this.enhanceTouchFight();
     const fightEl = document.getElementById('touchFight');
     if (fightEl) {
       const btns = fightEl.querySelectorAll<HTMLButtonElement>('button');
       for (let i = 0; i < 5; i++) {
         const b = btns[i];
         const info = snap.skillHotkeys[i];
-        if (b && info) {
-          b.classList.toggle('hnmo-skill-selected', info.selected);
-          b.style.opacity = info.cooldown > 0 ? '0.62' : '1';
+        if (!b || !info) continue;
+        b.classList.toggle('hnmo-skill-selected', info.selected);
+        b.classList.toggle('on-cd', info.cooldown > 0);
+        const ico = b.querySelector<HTMLSpanElement>('.mh-skill-icon');
+        const sig = `${info.skillId ?? 0}:${info.usable ? 1 : 0}`;
+        if (ico && b.dataset.mhSkillSig !== sig) {
+          b.dataset.mhSkillSig = sig;
+          const sprite = info.skillId ? skillIconSprite(info.skillId, info.usable) : '';
+          b.classList.toggle('has-sprite', Boolean(sprite));
+          if (sprite) {
+            void decoratorBackground(`image(${sprite})`).then((css) => {
+              if (b.dataset.mhSkillSig === sig) ico.style.background = css.replace(/^background:\s*/, '').replace(/;\s*$/, '');
+            }).catch(() => undefined);
+          } else {
+            ico.style.background = '';
+          }
+        }
+        const circle = b.querySelector<SVGCircleElement>('.mh-cd-ring circle');
+        if (circle) {
+          circle.style.strokeDashoffset = (106.81 * (1 - Math.max(0, Math.min(1, info.cooldown)))).toFixed(1);
+        }
+        const secEl = b.querySelector<HTMLSpanElement>('.mh-cd-sec');
+        if (secEl) {
+          const left = info.cooldownRemainingSec ?? 0;
+          secEl.textContent = info.cooldown > 0 && left > 0.05 ? `${Math.ceil(left)}s` : '';
         }
       }
       for (let p = 0; p < 4; p++) {
         const b = btns[5 + p];
+        if (!b) continue;
         const count = snap.potionCounts[p] ?? 0;
-        if (b) b.dataset.count = count > 0 ? String(count) : '+';
+        b.dataset.count = count > 0 ? String(count) : '+';
+        const item = snap.potionItems?.[p] ?? null;
+        const canvas = b.querySelector<HTMLCanvasElement>('.mh-potion-canvas');
+        const pSig = item ? `${item.group}:${item.number}:${item.level}` : '';
+        if (canvas && b.dataset.mhPotionSig !== pSig) {
+          b.dataset.mhPotionSig = pSig;
+          if (item) {
+            void drawItem(canvas, item).catch(() => undefined);
+          } else {
+            canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
+          }
+        }
       }
     }
 
