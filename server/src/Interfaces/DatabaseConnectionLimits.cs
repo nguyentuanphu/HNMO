@@ -192,7 +192,12 @@ public static class DatabaseConnectionLimits
             : DefaultProgramCount;
 
     /// <summary>Gets whether the host should use compact 4-program pools (<see cref="ActiveProgramCount"/> &gt;= <see cref="ProgramsPerServer"/>).</summary>
-    public static bool IsCompactPoolProfile => ActiveProgramCount >= ProgramsPerServer;
+    public static bool IsCompactPoolProfile => IsCompactForProgramCount(ActiveProgramCount);
+
+    /// <summary>Returns whether <paramref name="programCount"/> running server programs use the compact 4-program pool profile.</summary>
+    /// <param name="programCount">The running server program count.</param>
+    /// <returns><c>true</c> when 4 or more programs run concurrently; otherwise <c>false</c>.</returns>
+    public static bool IsCompactForProgramCount(int programCount) => programCount >= ProgramsPerServer;
 
     /// <summary>Main pool size for <paramref name="programCount"/> active server programs.</summary>
     public static int MainPoolSizeFor(int programCount) => programCount >= ProgramsPerServer ? MainPoolSize : StandardMainPoolSize;
