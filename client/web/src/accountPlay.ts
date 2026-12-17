@@ -189,6 +189,7 @@ async function launchDesktopAsync(): Promise<void> {
       const ticketRes = await fetch('/portal/desktop-ticket', {
         method: 'POST',
         credentials: 'same-origin',
+        cache: 'no-store',
         headers: useCookie
           ? { 'Content-Type': 'application/json', 'X-HNMO-Session': '1' }
           : { 'Content-Type': 'application/json' },
@@ -208,6 +209,32 @@ async function launchDesktopAsync(): Promise<void> {
         if (ticketData?.ticket) {
           params.set('user', ticketData.loginName || signedInAccount || fallbackCreds?.loginName || '');
           params.set('ticket', ticketData.ticket);
+        }
+      }
+    } catch {
+      // ignore desktop ticket failure and launch bare protocol link
+    }
+  } else {
+    try {
+      const sessionRes = await fetch('/portal/session', { credentials: 'same-origin', cache: 'no-store' });
+      const sessionData = (sessionRes.ok ? await sessionRes.json().catch(() => null) : null) as { authenticated?: boolean } | null;
+      if (sessionData?.authenticated === true) {
+        const ticketRes = await fetch('/portal/desktop-ticket', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-HNMO-Session': '1' },
+          credentials: 'same-origin',
+          cache: 'no-store',
+          body: JSON.stringify({
+            serverId: serverId || 'default',
+            season,
+          }),
+        });
+        if (ticketRes.ok) {
+          const ticketData = (await ticketRes.json().catch(() => null)) as { ticket?: string; loginName?: string } | null;
+          if (ticketData?.ticket && ticketData?.loginName) {
+            params.set('user', ticketData.loginName);
+            params.set('ticket', ticketData.ticket);
+          }
         }
       }
     } catch {
