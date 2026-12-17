@@ -22,6 +22,8 @@ using HNMO.PlugIns;
 /// <param name="settings">The write policy.</param>
 public sealed class PluginWriteOperations(IPersistenceContextProvider persistence, IDataSource<GameConfiguration> configurations, PlugInManager plugins, AdminOperationExecutor executor, AdminChangeConfirmation confirmations, AdminWriteSettings settings)
 {
+    /// <summary>Raised after an administrative change persists and invalidates a plug-in configuration.</summary>
+    public static event Action<Guid>? PlugInConfigurationChanged;
     /// <summary>Previews or changes an installed plugin's active state.</summary>
     /// <param name="pluginId">The plugin type identifier from plugins_list.</param>
     /// <param name="active">The requested active state.</param>
@@ -243,6 +245,7 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
 
                 await AdminChangeExecution.SaveAsync(context, cancellationToken).ConfigureAwait(false);
                 await configurations.InvalidateAsync().ConfigureAwait(false);
+                PlugInConfigurationChanged?.Invoke(pluginId);
             },
             cancellationToken).ConfigureAwait(false);
     }

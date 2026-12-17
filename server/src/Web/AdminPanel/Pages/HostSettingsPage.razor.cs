@@ -126,6 +126,7 @@ public partial class HostSettingsPage
             var savedGameAddress = this._settings.GameAddress;
             var savedGameAddressRefreshSeconds = this._settings.GameAddressRefreshSeconds;
             await this.SettingsService.SaveAsync(this._settings, this._newDatabasePassword).ConfigureAwait(true);
+            AdminHostBranding.Invalidate();
             this._newDatabasePassword = string.Empty;
             this._initialPorts = [this._settings.WebPort, this._settings.AdminPort, this._settings.ConnectServerPort, this._settings.DatabasePort];
             this._statusMessage = Resources.HostSettingsSaved;
