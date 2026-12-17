@@ -1,6 +1,6 @@
 // Season 9 extra system windows (I4):
 // - Gremory Case (K): Character / Account event reward storage with expiry countdown & claim action.
-// - Event Inventory & MU Rummy: card piece summary + interactive 5-card MU Rummy board wired to /rummy commands.
+// - Event Inventory & MU Rummy: card piece summary + interactive 5-card MU Rummy board wired to F5 6C / F5 6D packets.
 // - Party / Guild Matching: search/filter & quick-post helpers for Party and Guild matching.
 // - Personal Store Search: live search across nearby open personal stores with one-click inspect/buy.
 
@@ -145,6 +145,60 @@ export function formatGremoryExpiry(expiresAtUtc: number | null, nowMs = Date.no
   if (days > 0) return tx(`${days}d ${hours}h left`, `Còn ${days} ngày ${hours} giờ`);
   if (hours > 0) return tx(`${hours}h ${mins}m left`, `Còn ${hours} giờ ${mins} phút`);
   return tx(`${Math.max(1, mins)}m left`, `Còn ${Math.max(1, mins)} phút`);
+}
+
+/** One MU Rummy card (color 1=Red, 2=Blue, 3=Yellow; number 1..8). */
+export interface MuRummyCard {
+  color: number;
+  number: number;
+}
+
+/** Server state payload for MU Rummy (F5 6D). */
+export interface MuRummyState {
+  action: string;
+  ok: boolean;
+  enabled: boolean;
+  error: string | null;
+  message: string;
+  pieces: number;
+  requiredPieces: number;
+  decks: number;
+  active: boolean;
+  rev: number;
+  score: number;
+  deckLeft: number;
+  rewardScoreFirst: number;
+  rewardScoreSecond: number;
+  hand: MuRummyCard[];
+  reward: string | null;
+}
+
+export type MuRummyAction = 'status' | 'combine' | 'start' | 'match' | 'finish';
+
+/** Evaluates a 3-card MU Rummy meld matching MuRummyEngine.EvaluateMeldScore (0 when not a valid meld). */
+export function evaluateRummyMeld(cards: readonly MuRummyCard[]): number {
+  if (cards.length !== 3) return 0;
+  const sorted = [...cards].sort((a, b) => a.number - b.number);
+  const sameNumber = sorted[0].number === sorted[1].number && sorted[1].number === sorted[2].number;
+  const distinctColors = new Set(sorted.map((c) => c.color)).size === 3;
+  if (sameNumber && distinctColors) return sorted[0].number * 10 + 10;
+  const sequential = sorted[1].number === sorted[0].number + 1 && sorted[2].number === sorted[1].number + 1;
+  if (!sequential) return 0;
+  const sameColor = sorted[0].color === sorted[1].color && sorted[1].color === sorted[2].color;
+  return sorted[0].number * 10 + (sameColor ? 30 : 0);
+}
+
+/** Builds a MU Rummy command JSON payload (HnmoMuRummyCommand, F5 6C). */
+export function rummyCommand(action: MuRummyAction, fields?: { slots?: readonly number[]; rev?: number }): string {
+  const payload: { action: MuRummyAction; slots?: number[]; rev?: number } = { action };
+  if (action === 'match' && fields?.slots) {
+    const unique = [...new Set(fields.slots)].filter((n) => Number.isInteger(n) && n >= 1 && n <= 5);
+    if (unique.length === 3) {
+      payload.slots = unique;
+      if (typeof fields.rev === 'number' && Number.isInteger(fields.rev)) payload.rev = fields.rev;
+    }
+  }
+  return JSON.stringify(payload);
 }
 
 /** Builds a `/rummy match i j k` command from 1-based selected hand indices. */
@@ -340,11 +394,20 @@ export class GremoryCaseWindow {
   }
 }
 
+const RUMMY_COLORS: Record<number, { bg: string; border: string; en: string; vi: string }> = {
+  1: { bg: '#681c1c', border: '#e26868', en: 'Red', vi: 'Đỏ' },
+  2: { bg: '#17386b', border: '#66a8ff', en: 'Blue', vi: 'Xanh' },
+  3: { bg: '#5d440d', border: '#f0c44d', en: 'Yellow', vi: 'Vàng' },
+};
+
 export class EventInventoryRummyWindow {
   private readonly panel: HnmoPanel;
   private selected: number[] = [];
+  private state: MuRummyState | null = null;
+  private status = '';
+  private lastReward = '';
 
-  constructor(private readonly options: { sendChat: (text: string) => void }) {
+  constructor(private readonly options: { message: (text: string) => void; send: SendPacket }) {
     this.panel = createHnmoPanel('hnmo-rummy-panel', tx('Event Inventory & MU Rummy', 'Túi Sự Kiện & MU Rummy'));
     onLanguageChange(() => {
       this.panel.setTitle(tx('Event Inventory & MU Rummy', 'Túi Sự Kiện & MU Rummy'));
@@ -353,58 +416,159 @@ export class EventInventoryRummyWindow {
   }
 
   isOpen(): boolean { return this.panel.isOpen(); }
-  open(): void { this.panel.open(); this.render(); }
+  open(): void { this.panel.open(); this.command('status'); this.render(); }
   close(): void { this.panel.close(); }
   toggle(): void { if (this.isOpen()) this.close(); else this.open(); }
 
+  /** F5 6D (MU Rummy state). Returns whether the packet was handled. */
+  handle(bytes: Uint8Array): boolean {
+    if (bytes.length < 5 || bytes[0] !== 0xc2 || bytes[3] !== 0xf5 || bytes[4] !== 0x6d) return false;
+    const parsed = read('ServerToClient', 'HnmoMuRummyState', bytes);
+    let data: Record<string, unknown>;
+    try {
+      data = JSON.parse(typeof parsed.Json === 'string' ? parsed.Json : '') as Record<string, unknown>;
+    } catch {
+      return true;
+    }
+    const rawHand = Array.isArray(data.hand) ? data.hand : [];
+    const hand: MuRummyCard[] = rawHand
+      .filter((entry): entry is Record<string, unknown> => typeof entry === 'object' && entry !== null)
+      .map((entry) => ({ color: Number(entry.color) || 0, number: Number(entry.number) || 0 }));
+    const next: MuRummyState = {
+      action: typeof data.action === 'string' ? data.action : 'status',
+      ok: data.ok === true,
+      enabled: data.enabled !== false,
+      error: typeof data.error === 'string' ? data.error : null,
+      message: typeof data.message === 'string' ? data.message : '',
+      pieces: Number(data.pieces) || 0,
+      requiredPieces: Math.max(1, Number(data.requiredPieces) || 24),
+      decks: Number(data.decks) || 0,
+      active: data.active === true,
+      rev: Number(data.rev) || 0,
+      score: Number(data.score) || 0,
+      deckLeft: Number(data.deckLeft) || 0,
+      rewardScoreFirst: Number(data.rewardScoreFirst) || 250,
+      rewardScoreSecond: Number(data.rewardScoreSecond) || 400,
+      hand,
+      reward: typeof data.reward === 'string' ? data.reward : null,
+    };
+    this.state = next;
+    if (!next.active || (next.action === 'match' && next.ok)) {
+      this.selected = [];
+    } else {
+      this.selected = this.selected.filter((idx) => idx >= 1 && idx <= next.hand.length);
+    }
+    if (next.action === 'start' && next.ok) this.lastReward = '';
+    if (next.reward) this.lastReward = next.reward;
+    this.status = next.message;
+    if (next.message && next.action !== 'status') this.options.message(next.message);
+    if (this.panel.isOpen()) this.render();
+    return true;
+  }
+
+  private command(action: MuRummyAction, fields?: { slots?: readonly number[]; rev?: number }): void {
+    this.options.send('HnmoMuRummyCommand', { Json: rummyCommand(action, fields) });
+  }
+
   private render(): void {
     const body = this.panel.body;
+    const state = this.state;
+    const piecesLabel = state ? `${state.pieces}/${state.requiredPieces}` : '—';
+    const decksLabel = state ? `${state.decks}` : '—';
+    const scoreLine = state?.active
+      ? `${escapeHtml(tx('Score', 'Điểm'))}: <strong id="rummy-score">${state.score}</strong> · ${escapeHtml(tx('Deck left', 'Bài còn lại'))}: <strong id="rummy-deck-left">${state.deckLeft}</strong> · ${escapeHtml(tx('Rewards', 'Mốc thưởng'))}: ${state.rewardScoreFirst} / ${state.rewardScoreSecond}`
+      : escapeHtml(tx('No active game. Combine Card Pieces into a Card Deck and press Start Game.', 'Chưa có ván đang chơi. Ghép Mảnh Bài thành Bộ Bài rồi bấm Bắt Đầu Ván.'));
+
     body.innerHTML = `
-      <p style="margin:0 0 8px;opacity:0.9;">${escapeHtml(tx(
-        'Combine Card Pieces and play MU Rummy directly via the server /rummy commands. Check the chat log for your current hand & score.',
-        'Ghép Mảnh Bài và chơi MU Rummy trực tiếp qua lệnh /rummy của máy chủ. Xem nhật ký chat để biết bài trên tay & điểm.',
-      ))}</p>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
-        <button type="button" id="rummy-status">${escapeHtml(tx('Check Status', 'Xem Trạng Thái'))}</button>
+      <div id="rummy-summary" style="display:flex;flex-wrap:wrap;gap:12px;padding:6px 8px;border:1px solid #6d5528;background:rgba(0,0,0,0.35);">
+        <span>${escapeHtml(tx('Card Pieces', 'Mảnh Bài'))}: <strong id="rummy-pieces">${piecesLabel}</strong></span>
+        <span>${escapeHtml(tx('Card Decks', 'Bộ Bài'))}: <strong id="rummy-decks">${decksLabel}</strong></span>
+      </div>
+      <div style="font-size:12px;opacity:0.9;">${state ? scoreLine : escapeHtml(tx('Loading MU Rummy status...', 'Đang tải trạng thái MU Rummy...'))}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;">
+        <button type="button" id="rummy-status">${escapeHtml(tx('Refresh', 'Làm Mới'))}</button>
         <button type="button" id="rummy-combine">${escapeHtml(tx('Combine Pieces', 'Ghép Mảnh'))}</button>
         <button type="button" id="rummy-start">${escapeHtml(tx('Start Game', 'Bắt Đầu Ván'))}</button>
         <button type="button" id="rummy-finish">${escapeHtml(tx('Finish & Claim', 'Kết Thúc & Nhận'))}</button>
       </div>
-      <div style="margin-bottom:6px;font-size:12px;opacity:0.85;">${escapeHtml(tx('Select 3 hand slots (1–5) to match:', 'Chọn 3 ô bài (1–5) để ghép bộ:'))}</div>
-      <div id="rummy-slots" style="display:flex;gap:6px;margin-bottom:10px;"></div>
-      <button type="button" id="rummy-match">${escapeHtml(tx('Match Selected 3 Cards', 'Ghép 3 Lá Đã Chọn'))}</button>
+      <div id="rummy-status-text" style="min-height:18px;font-size:12px;color:${state && !state.ok ? '#ff9a7a' : '#b7e8a0'};"></div>
+      <div id="rummy-reward-banner" style="padding:6px 8px;border:1px solid #917133;background:#2f2411;color:#ffe9a8;${this.lastReward ? '' : 'display:none;'}"></div>
+      <div style="font-size:12px;opacity:0.85;">${escapeHtml(tx('Select 3 hand cards (1–5) to form a set or sequence:', 'Chọn 3 lá bài trên tay (1–5) cùng số khác màu hoặc dãy liên tiếp:'))}</div>
+      <div id="rummy-slots" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+      <div id="rummy-meld-preview" style="font-size:12px;min-height:18px;opacity:0.9;"></div>
+      <div><button type="button" id="rummy-match">${escapeHtml(tx('Match Selected 3 Cards', 'Ghép 3 Lá Đã Chọn'))}</button></div>
     `;
-    body.querySelectorAll<HTMLButtonElement>('button').forEach((btn) => {
-      btn.style.cssText = 'padding:4px 10px;border:1px solid #8a6a30;background:#3a2b12;color:#ffe9a8;cursor:pointer;';
-    });
-    body.querySelector<HTMLButtonElement>('#rummy-status')!.onclick = () => this.options.sendChat('/rummy status');
-    body.querySelector<HTMLButtonElement>('#rummy-combine')!.onclick = () => this.options.sendChat('/rummy combine');
-    body.querySelector<HTMLButtonElement>('#rummy-start')!.onclick = () => this.options.sendChat('/rummy start');
-    body.querySelector<HTMLButtonElement>('#rummy-finish')!.onclick = () => this.options.sendChat('/rummy finish');
-    const slots = body.querySelector<HTMLElement>('#rummy-slots')!;
+
+    body.querySelector<HTMLElement>('#rummy-status-text')!.textContent = this.status;
+    if (this.lastReward) {
+      body.querySelector<HTMLElement>('#rummy-reward-banner')!.textContent = `${tx('Reward', 'Phần thưởng')}: ${this.lastReward}`;
+    }
+
+    const styleBtn = (btn: HTMLButtonElement, enabled: boolean, border = '#8a6a30', bg = '#3a2b12') => {
+      btn.disabled = !enabled;
+      btn.style.cssText = `padding:4px 10px;border:1px solid ${border};background:${bg};color:#ffe9a8;cursor:${enabled ? 'pointer' : 'default'};opacity:${enabled ? '1' : '0.45'};`;
+    };
+
+    const statusBtn = body.querySelector<HTMLButtonElement>('#rummy-status')!;
+    const combineBtn = body.querySelector<HTMLButtonElement>('#rummy-combine')!;
+    const startBtn = body.querySelector<HTMLButtonElement>('#rummy-start')!;
+    const finishBtn = body.querySelector<HTMLButtonElement>('#rummy-finish')!;
+    const matchBtn = body.querySelector<HTMLButtonElement>('#rummy-match')!;
+
+    styleBtn(statusBtn, true);
+    styleBtn(combineBtn, Boolean(state?.enabled && state.pieces >= state.requiredPieces));
+    styleBtn(startBtn, Boolean(state?.enabled && !state.active && state.decks >= 1));
+    styleBtn(finishBtn, Boolean(state?.enabled && state.active));
+
+    statusBtn.onclick = () => this.command('status');
+    combineBtn.onclick = () => this.command('combine');
+    startBtn.onclick = () => this.command('start');
+    finishBtn.onclick = () => this.command('finish');
+
+    const slotsEl = body.querySelector<HTMLElement>('#rummy-slots')!;
+    const hand = state?.active ? state.hand : [];
     for (let i = 1; i <= 5; i++) {
+      const card = hand[i - 1];
+      const active = Boolean(card && this.selected.includes(i));
+      const palette = card ? (RUMMY_COLORS[card.color] ?? { bg: '#222', border: '#6d5528', en: '?', vi: '?' }) : { bg: 'rgba(0,0,0,0.35)', border: '#4e3f21', en: '', vi: '' };
       const btn = document.createElement('button');
       btn.type = 'button';
-      const active = this.selected.includes(i);
-      btn.textContent = `#${i}`;
-      btn.style.cssText = `padding:6px 12px;border:1px solid ${active ? '#f0d27a' : '#6d5528'};background:${active ? '#5b4318' : 'rgba(0,0,0,0.4)'};color:#ffe9a8;cursor:pointer;`;
+      btn.className = 'rummy-slot';
+      btn.dataset.slot = String(i);
+      if (card) {
+        const colorName = currentLanguage() === 'vi' ? palette.vi : palette.en;
+        btn.textContent = `#${i} ${colorName} ${card.number}`;
+      } else {
+        btn.textContent = `#${i} —`;
+      }
+      styleBtn(btn, Boolean(state?.enabled && state.active && card), active ? '#ffe28a' : palette.border, palette.bg);
+      if (active) btn.style.boxShadow = '0 0 0 2px #f0d27a';
       btn.onclick = () => {
+        if (!card) return;
         if (this.selected.includes(i)) this.selected = this.selected.filter((n) => n !== i);
         else if (this.selected.length < 3) this.selected = [...this.selected, i];
         this.render();
       };
-      slots.append(btn);
+      slotsEl.append(btn);
     }
-    const matchBtn = body.querySelector<HTMLButtonElement>('#rummy-match')!;
-    const cmd = buildRummyMatchCommand(this.selected);
-    matchBtn.disabled = cmd === null;
-    matchBtn.style.opacity = cmd === null ? '0.5' : '1';
+
+    const previewEl = body.querySelector<HTMLElement>('#rummy-meld-preview')!;
+    const chosenCards = this.selected.map((idx) => hand[idx - 1]).filter((c): c is MuRummyCard => Boolean(c));
+    if (state?.active && chosenCards.length === 3) {
+      const pts = evaluateRummyMeld(chosenCards);
+      previewEl.style.color = pts > 0 ? '#b7e8a0' : '#ffcf7d';
+      previewEl.textContent = pts > 0
+        ? tx(`Valid meld: +${pts} pts`, `Bộ hợp lệ: +${pts} điểm`)
+        : tx('Selected 3 cards do not form a meld.', '3 lá đã chọn chưa tạo thành bộ hợp lệ.');
+    } else if (state?.active) {
+      previewEl.textContent = tx(`Selected ${this.selected.length}/3 cards.`, `Đã chọn ${this.selected.length}/3 lá.`);
+    }
+
+    const canMatch = Boolean(state?.enabled && state.active && this.selected.length === 3 && chosenCards.length === 3);
+    styleBtn(matchBtn, canMatch);
     matchBtn.onclick = () => {
-      const next = buildRummyMatchCommand(this.selected);
-      if (!next) return;
-      this.options.sendChat(next);
-      this.selected = [];
-      this.render();
+      if (!state?.active || this.selected.length !== 3) return;
+      this.command('match', { slots: this.selected, rev: state.rev });
     };
   }
 }
