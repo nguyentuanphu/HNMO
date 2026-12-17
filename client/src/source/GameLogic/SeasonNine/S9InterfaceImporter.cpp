@@ -1255,8 +1255,8 @@ std::optional<std::filesystem::path> ResolveSafeStagingFilePath(const std::files
         return std::nullopt;
     }
     const std::filesystem::path relToRoot = candidate.lexically_relative(normalizedDir);
-    if (relToRoot.empty() || relToRoot == "." || !relToRoot.parent_path().empty() ||
-        relToRoot.native().find(L"..") != std::wstring::npos)
+    if (relToRoot.empty() || relToRoot == "." || relToRoot == ".." || !relToRoot.parent_path().empty() ||
+        relToRoot != relFile)
     {
         return std::nullopt;
     }
