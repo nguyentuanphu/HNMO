@@ -47,6 +47,8 @@ public sealed class HostDisclaimerTests
     /// <param name="expectedText">The expected disclaimer fragment.</param>
     [TestCase("en", "HNMO Developments only develops the software; this server is run by its host.")]
     [TestCase("vi", "HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.")]
+    [TestCase("en", "Powered by HNMO, developed by HenryN")]
+    [TestCase("vi", "Vận hành bởi HNMO, phát triển bởi HenryN")]
     public void MainLayoutFooterRendersDisclaimer(string cultureName, string expectedText)
     {
         var previous = CultureInfo.CurrentUICulture;

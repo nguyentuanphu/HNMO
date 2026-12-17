@@ -513,12 +513,14 @@
 .hn-scope-badge--s6 { background: #f8ebcc; color: #5c4210; }
 .hn-scope-badge--s9 { background: #d3f0f5; color: #0f4b56; }
 .hn-scope-badge--arena { background: #fbe1d2; color: #6a2f10; }
+.hn-scope-badge--classic { background: #ebe5ff; color: #3c2273; }
 
 [data-bs-theme=dark] .hn-scope-badge--shared { background: #1d2d4a; color: #a9c9ff; }
 [data-bs-theme=dark] .hn-scope-badge--season { background: #1e3324; color: #a9e0b4; }
 [data-bs-theme=dark] .hn-scope-badge--s6 { background: #3a2e14; color: #f3cf86; }
 [data-bs-theme=dark] .hn-scope-badge--s9 { background: #163a42; color: #a7e6f2; }
 [data-bs-theme=dark] .hn-scope-badge--arena { background: #3d2516; color: #f2b996; }
+[data-bs-theme=dark] .hn-scope-badge--classic { background: #29204a; color: #cec0ff; }
 
 .sidebar .hn-scope-legend {
   list-style: none;
