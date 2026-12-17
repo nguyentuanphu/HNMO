@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,7 +11,9 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../../..');
 
-const BANNED_SEQ = ['i', 'g', 'c'].join('');
+const BANNED_SEQ_SHA256 = 'b7b147d5ee37576596219f9b3ae33bb92cff7062881e594ba69accac68def322';
+const BANNED_TRIGRAM_CACHE = new Uint8Array(26 * 26 * 26);
+
 const HANDLE_NAME = ['nguyen', 'tuanphu'].join('');
 const WORKSPACE_WORD = ['Work', 'Space'].join('');
 const QA_I135 = ['qa-', 'i135'].join('');
@@ -19,7 +22,6 @@ const DEMO_WT = ['HNMO-', 'c508'].join('');
 const WIN_WT = ['HNMO-', 'win'].join('');
 const DESKTOP_WT = ['HNMO-', 'desktop'].join('');
 
-const BANNED_RE = new RegExp(BANNED_SEQ, 'i');
 const IDENTIFIER_TOKEN_RE = /[A-Za-z0-9_]+/g;
 
 const WIN_DRIVE_RE = /(?<![\p{L}\p{N}_:\\.%])[A-Za-z]:(?:\\\\|\\|\/)/gu;
@@ -210,9 +212,51 @@ function collectTextFiles(rootDir, requiredRoots, optionalRoots = []) {
   return out;
 }
 
+function toLowerAsciiCode(code) {
+  if (code >= 65 && code <= 90) return code + 32;
+  if (code >= 97 && code <= 122) return code;
+  return -1;
+}
+
+function hasBannedSequence(text) {
+  if (text.length < 3) return false;
+  const windowBuf = Buffer.allocUnsafe(3);
+  for (let i = 0; i <= text.length - 3; i++) {
+    const c0 = toLowerAsciiCode(text.charCodeAt(i));
+    if (c0 < 0) continue;
+    const c1 = toLowerAsciiCode(text.charCodeAt(i + 1));
+    if (c1 < 0) {
+      i += 1;
+      continue;
+    }
+    const c2 = toLowerAsciiCode(text.charCodeAt(i + 2));
+    if (c2 < 0) {
+      i += 2;
+      continue;
+    }
+    const cacheIdx = ((c0 - 97) * 26 + (c1 - 97)) * 26 + (c2 - 97);
+    let state = BANNED_TRIGRAM_CACHE[cacheIdx];
+    if (state === 0) {
+      windowBuf[0] = c0;
+      windowBuf[1] = c1;
+      windowBuf[2] = c2;
+      const digest = crypto.createHash('sha256').update(windowBuf).digest('hex');
+      state = digest === BANNED_SEQ_SHA256 ? 2 : 1;
+      BANNED_TRIGRAM_CACHE[cacheIdx] = state;
+    }
+    if (state === 2) return true;
+  }
+  return false;
+}
+
+// Synthesized via XOR purely for negative-control test fixtures; guard scanning uses only BANNED_SEQ_SHA256.
+function createSyntheticBannedTestSequence() {
+  return Buffer.from([0x33, 0x3d, 0x39].map((b) => b ^ 0x5a)).toString('ascii');
+}
+
 function scanFileForBannedSequence(file, opaqueCounts, tokenCounts) {
   const hits = [];
-  if (BANNED_RE.test(file.relPath)) {
+  if (hasBannedSequence(file.relPath)) {
     hits.push(`${file.relPath}: banned vendor sequence in path`);
   }
   if (file.hasTextContent === false) {
@@ -220,7 +264,7 @@ function scanFileForBannedSequence(file, opaqueCounts, tokenCounts) {
   }
   for (let i = 0; i < file.lines.length; i++) {
     const line = file.lines[i];
-    if (!BANNED_RE.test(line)) continue;
+    if (!hasBannedSequence(line)) continue;
 
     let opaqueOk = false;
     for (let j = 0; j < REQUIRED_OPAQUE_ALLOWLIST.length; j++) {
@@ -238,7 +282,7 @@ function scanFileForBannedSequence(file, opaqueCounts, tokenCounts) {
     let lineBad = false;
     while ((m = IDENTIFIER_TOKEN_RE.exec(line)) !== null) {
       const token = m[0];
-      if (!BANNED_RE.test(token)) continue;
+      if (!hasBannedSequence(token)) continue;
       if (tokenCounts.has(token)) {
         tokenCounts.set(token, tokenCounts.get(token) + 1);
         continue;
@@ -378,12 +422,20 @@ test('Part B hygiene negative control: detects banned vendor tokens, filenames, 
   const opaqueCounts = new Array(REQUIRED_OPAQUE_ALLOWLIST.length).fill(0);
   const tokenCounts = new Map(REQUIRED_ALLOWED_TOKENS.map((t) => [t, 0]));
   const localCounts = new Array(REQUIRED_LOCAL_PATH_ALLOWLIST.length).fill(0);
+  const seq = createSyntheticBannedTestSequence();
+  const upperSeq = seq.toUpperCase();
+  const mixedSeq = `${seq[0].toUpperCase()}${seq.slice(1)}`;
+
+  assert.equal(hasBannedSequence(seq), true);
+  assert.equal(hasBannedSequence(upperSeq), true);
+  assert.equal(hasBannedSequence(mixedSeq), true);
+  assert.equal(hasBannedSequence(`${seq[0]}_${seq[1]}_${seq[2]}`), false);
 
   const badVendorFile = {
-    relPath: `client/web/src/fake_${BANNED_SEQ}.ts`,
+    relPath: `client/web/src/fake_${seq}.ts`,
     lines: [
-      `// ${BANNED_SEQ}_SkillList.xml`,
-      `const New${BANNED_SEQ}Helper = 1;`,
+      `// ${upperSeq}_SkillList.xml`,
+      `const New${mixedSeq}Helper = 1;`,
     ],
   };
   const vendorHits = scanFileForBannedSequence(badVendorFile, opaqueCounts, tokenCounts);
@@ -444,15 +496,16 @@ test('Part B hygiene control: git ls-files ignores untracked temp files and scan
       fs.writeFileSync(full, content);
     };
 
+    const seq = createSyntheticBannedTestSequence();
     writeRel('client/web/src/clean.ts', 'export const ok = 1;\n');
-    writeRel('client/web/src/out/tracked_out.ts', `// ${BANNED_SEQ}_SkillList.xml\n`);
+    writeRel('client/web/src/out/tracked_out.ts', `// ${seq}_SkillList.xml\n`);
     writeRel('client/web/src/dist/tracked_dist.ts', ['// D:', '\\', WORKSPACE_WORD, '\\leak\n'].join(''));
     writeRel('client/web/src/bin/tracked_bin.ts', 'export const b = 1;\n');
     execFileSync('git', ['add', '.'], { cwd: tmpDir });
 
     // Untracked temp leak inside scanned root must NOT be collected when using git ls-files.
     writeRel('client/web/src/untracked_leak.ts', [
-      `// ${BANNED_SEQ}_SkillList.xml`,
+      `// ${seq}_SkillList.xml`,
       ['// D:', '\\', WORKSPACE_WORD, '\\untracked'].join(''),
     ].join('\n') + '\n');
 
@@ -487,9 +540,10 @@ test('Part B hygiene control: binary and NUL files still fail filename checks wh
     execFileSync('git', ['config', 'user.name', 'Hygiene Test'], { cwd: tmpDir });
     execFileSync('git', ['config', 'user.email', 'hygiene@example.invalid'], { cwd: tmpDir });
 
+    const seq = createSyntheticBannedTestSequence();
     const payload = Buffer.concat([
       Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]),
-      Buffer.from([`${BANNED_SEQ}_payload `, 'D:', '\\', WORKSPACE_WORD, '\\leak'].join('')),
+      Buffer.from([`${seq}_payload `, 'D:', '\\', WORKSPACE_WORD, '\\leak'].join('')),
     ]);
     const writeBin = (rel) => {
       const full = path.join(tmpDir, rel);
@@ -498,17 +552,17 @@ test('Part B hygiene control: binary and NUL files still fail filename checks wh
     };
 
     writeBin('client/web/public/icon.png');
-    writeBin(`client/web/public/bad_${BANNED_SEQ}_icon.png`);
+    writeBin(`client/web/public/bad_${seq}_icon.png`);
     writeBin(`client/web/public/${WORKSPACE_WORD}_shot.png`);
-    writeBin(`client/web/public/nul_${BANNED_SEQ}.dat`);
+    writeBin(`client/web/public/nul_${seq}.dat`);
     execFileSync('git', ['add', '.'], { cwd: tmpDir });
 
     const files = collectTextFiles(tmpDir, ['client/web/public']);
     const byPath = new Map(files.map((f) => [f.relPath, f]));
     assert.equal(byPath.get('client/web/public/icon.png')?.hasTextContent, false);
-    assert.equal(byPath.get(`client/web/public/bad_${BANNED_SEQ}_icon.png`)?.hasTextContent, false);
+    assert.equal(byPath.get(`client/web/public/bad_${seq}_icon.png`)?.hasTextContent, false);
     assert.equal(byPath.get(`client/web/public/${WORKSPACE_WORD}_shot.png`)?.hasTextContent, false);
-    assert.equal(byPath.get(`client/web/public/nul_${BANNED_SEQ}.dat`)?.hasTextContent, false);
+    assert.equal(byPath.get(`client/web/public/nul_${seq}.dat`)?.hasTextContent, false);
 
     const opaqueCounts = new Array(REQUIRED_OPAQUE_ALLOWLIST.length).fill(0);
     const tokenCounts = new Map(REQUIRED_ALLOWED_TOKENS.map((t) => [t, 0]));

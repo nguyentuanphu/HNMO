@@ -9,9 +9,12 @@ run_check() {
 
   node -e '
 const { execFileSync } = require("node:child_process");
+const crypto = require("node:crypto");
 const path = require("node:path");
 
-const BANNED_SEQ = ["i", "g", "c"].join("");
+const BANNED_SEQ_SHA256 = "b7b147d5ee37576596219f9b3ae33bb92cff7062881e594ba69accac68def322";
+const BANNED_TRIGRAM_CACHE = new Uint8Array(26 * 26 * 26);
+
 const HANDLE_NAME = ["nguyen", "tuanphu"].join("");
 const WORKSPACE_WORD = ["Work", "Space"].join("");
 const QA_I135 = ["qa-", "i135"].join("");
@@ -20,7 +23,6 @@ const DEMO_WT = ["HNMO-", "c508"].join("");
 const WIN_WT = ["HNMO-", "win"].join("");
 const DESKTOP_WT = ["HNMO-", "desktop"].join("");
 
-const BANNED_RE = new RegExp(BANNED_SEQ, "i");
 const IDENT_TOKEN_RE = /[A-Za-z0-9_]+/g;
 const WIN_DRIVE_RE = /(?<![\p{L}\p{N}_:\\.%])[A-Za-z]:(?:\\\\|\\|\/)/gu;
 const MSYS_DRIVE_RE = new RegExp(`/(?:c|d)/(?:Users|${WORKSPACE_WORD}|MuOnline|hnmo)/`, "gi");
@@ -55,7 +57,7 @@ const OPAQUE_ALLOWLIST = [
   { relPath: "server/docs-website/package-lock.json", substring: "\"sha512-" },
   {
     relPath: "server/tests/HNMO.Network.Tests/PipelinedEncryptorTests.cs",
-    substring: ["RJuJQkMca16v5yM3nL5kXDKZrIM", "i", "GC7B7AHE4L"].join("")
+    substring: "var expected = Convert.FromBase64String(\"xBAgKYU7zdtM9gQ+FiM1xT9gyNZEAkY"
   }
 ];
 
@@ -166,6 +168,43 @@ const LOCAL_ALLOWLIST = [
   { relPath: "client/tests/core/test_winmain_hardening.cpp", substring: ["C:", "\\\\Program Files\\\\HNMO\\\\Main.exe"].join("") }
 ];
 
+function toLowerAsciiCode(code) {
+  if (code >= 65 && code <= 90) return code + 32;
+  if (code >= 97 && code <= 122) return code;
+  return -1;
+}
+
+function hasBannedSequence(text) {
+  if (text.length < 3) return false;
+  const windowBuf = Buffer.allocUnsafe(3);
+  for (let i = 0; i <= text.length - 3; i++) {
+    const c0 = toLowerAsciiCode(text.charCodeAt(i));
+    if (c0 < 0) continue;
+    const c1 = toLowerAsciiCode(text.charCodeAt(i + 1));
+    if (c1 < 0) {
+      i += 1;
+      continue;
+    }
+    const c2 = toLowerAsciiCode(text.charCodeAt(i + 2));
+    if (c2 < 0) {
+      i += 2;
+      continue;
+    }
+    const cacheIdx = ((c0 - 97) * 26 + (c1 - 97)) * 26 + (c2 - 97);
+    let state = BANNED_TRIGRAM_CACHE[cacheIdx];
+    if (state === 0) {
+      windowBuf[0] = c0;
+      windowBuf[1] = c1;
+      windowBuf[2] = c2;
+      const digest = crypto.createHash("sha256").update(windowBuf).digest("hex");
+      state = digest === BANNED_SEQ_SHA256 ? 2 : 1;
+      BANNED_TRIGRAM_CACHE[cacheIdx] = state;
+    }
+    if (state === 2) return true;
+  }
+  return false;
+}
+
 function decodeBlob(buf) {
   if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) {
     return buf.subarray(2).toString("utf16le");
@@ -209,7 +248,7 @@ const failures = [];
 for (const relPathRaw of stagedPaths) {
   const relPath = relPathRaw.replace(/\\/g, "/");
 
-  if (BANNED_RE.test(relPath) && !ALLOWED_VENDOR_PATHS.has(relPath)) {
+  if (hasBannedSequence(relPath) && !ALLOWED_VENDOR_PATHS.has(relPath)) {
     failures.push(`${relPath}:1: staged filename contains banned vendor sequence`);
   }
   if (collectLocalSpans(relPath).length > 0) {
@@ -234,7 +273,7 @@ for (const relPathRaw of stagedPaths) {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
 
-    if (BANNED_RE.test(line)) {
+    if (hasBannedSequence(line)) {
       const opaqueOk = OPAQUE_ALLOWLIST.some((e) => e.relPath === relPath && line.includes(e.substring));
       if (!opaqueOk) {
         IDENT_TOKEN_RE.lastIndex = 0;
@@ -242,7 +281,7 @@ for (const relPathRaw of stagedPaths) {
         let badVendor = false;
         while ((m = IDENT_TOKEN_RE.exec(line)) !== null) {
           const tok = m[0];
-          if (!BANNED_RE.test(tok)) continue;
+          if (!hasBannedSequence(tok)) continue;
           if (ALLOWED_TOKENS.has(tok)) continue;
           if (SCOPED_TOKENS.some((e) => e.relPath === relPath && e.token === tok)) continue;
           badVendor = true;
@@ -297,7 +336,7 @@ run_self_test() {
     mkdir -p docs client/src/source/Data/GameConfig mobile/android/app/src/main client/web/src server/src/ClientLauncher docs/reference/qa-logs
 
     local seq ws u_home l_home dev
-    seq='i''g''c'
+    seq="$(node -e 'process.stdout.write(Buffer.from([0x33, 0x3d, 0x39].map((b) => b ^ 0x5a)).toString("ascii"))')"
     ws='Work''Space'
     u_home='/Us''ers/'
     l_home='/ho''me/'

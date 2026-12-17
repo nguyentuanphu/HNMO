@@ -10,8 +10,10 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 
@@ -25,8 +27,11 @@ using NUnit.Framework;
 public partial class RepoHygieneGuardTests
 {
     private const string FrozenArchivePrefix = "docs/reference/qa-logs/";
+    private const string BannedVendorSequenceSha256Hex = "b7b147d5ee37576596219f9b3ae33bb92cff7062881e594ba69accac68def322";
 
-    private static readonly string BannedVendorSequence = string.Concat("i", "g", "c");
+    private static readonly byte[] BannedVendorSequenceSha256Bytes = Convert.FromHexString(BannedVendorSequenceSha256Hex);
+    private static readonly byte[] BannedTrigramCache = new byte[26 * 26 * 26];
+
     private static readonly string HandleName = string.Concat("nguyen", "tuanphu");
     private static readonly string WorkspaceWord = string.Concat("Work", "Space");
     private static readonly string QaI135Marker = string.Concat("qa-", "i135");
@@ -34,10 +39,6 @@ public partial class RepoHygieneGuardTests
     private static readonly string DemoWorktreeMarker = string.Concat("HNMO-", "c508");
     private static readonly string WinWorktreeMarker = string.Concat("HNMO-", "win");
     private static readonly string DesktopWorktreeMarker = string.Concat("HNMO-", "desktop");
-
-    private static readonly Regex BannedSequenceRegex = new(
-        Regex.Escape(BannedVendorSequence),
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly Regex IdentifierTokenRegex = new(
         @"[A-Za-z0-9_]+",
@@ -316,7 +317,7 @@ public partial class RepoHygieneGuardTests
         new("server/docs-website/package-lock.json", "\"sha512-"),
         new(
             "server/tests/HNMO.Network.Tests/PipelinedEncryptorTests.cs",
-            string.Concat("RJuJQkMca16v5yM3nL5kXDKZrIM", "i", "GC7B7AHE4L")),
+            "var expected = Convert.FromBase64String(\"xBAgKYU7zdtM9gQ+FiM1xT9gyNZEAkY"),
     ];
 
     private static readonly string[] RequiredAllowedCoincidentalTokens =
@@ -493,7 +494,7 @@ public partial class RepoHygieneGuardTests
 
         foreach (var file in files)
         {
-            if (BannedSequenceRegex.IsMatch(file.RelativePath))
+            if (ContainsBannedSequence(file.RelativePath))
             {
                 var pathAllowed = false;
                 for (var i = 0; i < RequiredAllowedVendorPaths.Length; i++)
@@ -615,12 +616,15 @@ public partial class RepoHygieneGuardTests
     {
         var opaqueCounts = new int[RequiredOpaquePayloadAllowList.Length];
         var tokenCounts = RequiredAllowedCoincidentalTokens.ToDictionary(t => t, _ => 0, StringComparer.Ordinal);
+        var seq = CreateSyntheticBannedTestSequence();
+        var upperSeq = seq.ToUpperInvariant();
+        var mixedSeq = $"{char.ToUpperInvariant(seq[0])}{seq[1..]}";
 
         var lines = new[]
         {
-            $"/// <summary>Legacy {BannedVendorSequence} helper</summary>",
-            $"/// (<c>{BannedVendorSequence}_SkillList.xml</c>)",
-            $"// foo_{BannedVendorSequence}.ini",
+            $"/// <summary>Legacy {seq} helper</summary>",
+            $"/// (<c>{upperSeq}_SkillList.xml</c>)",
+            $"// foo_{mixedSeq}.ini",
         };
 
         var violations = ScanLinesForBannedSequence(
@@ -633,17 +637,39 @@ public partial class RepoHygieneGuardTests
         Assert.That(violations, Has.Count.EqualTo(3));
     }
 
+    /// <summary>Control: SHA-256 banned sequence matcher detects any casing without matching non-contiguous letters.</summary>
+    [Test]
+    public void BannedSequenceSha256MatcherHandlesCaseAndBoundaries_Control()
+    {
+        var seq = CreateSyntheticBannedTestSequence();
+        var upperSeq = seq.ToUpperInvariant();
+        var mixedSeq = $"{char.ToUpperInvariant(seq[0])}{seq[1..]}";
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(seq))), Is.EqualTo(BannedVendorSequenceSha256Hex));
+            Assert.That(ContainsBannedSequence(seq), Is.True);
+            Assert.That(ContainsBannedSequence(upperSeq), Is.True);
+            Assert.That(ContainsBannedSequence(mixedSeq), Is.True);
+            Assert.That(ContainsBannedSequence($"New{mixedSeq}Helper"), Is.True);
+            Assert.That(ContainsBannedSequence($"{seq[0]}_{seq[1]}_{seq[2]}"), Is.False);
+            Assert.That(ContainsBannedSequence(seq.AsSpan(0, 2)), Is.False);
+            Assert.That(ContainsBannedSequence("clean_identifier"), Is.False);
+        });
+    }
+
     /// <summary>Negative control: unallowlisted identifiers containing the banned sequence must fail.</summary>
     [Test]
     public void ScanFailsOnUnallowlistedIdentifierContainingBannedSequence_NegativeControl()
     {
         var opaqueCounts = new int[RequiredOpaquePayloadAllowList.Length];
         var tokenCounts = RequiredAllowedCoincidentalTokens.ToDictionary(t => t, _ => 0, StringComparer.Ordinal);
+        var seq = CreateSyntheticBannedTestSequence();
 
         var lines = new[]
         {
-            $"public class New{BannedVendorSequence}Helper {{ }}",
-            $"<fig_{BannedVendorSequence}_caption>test</fig_{BannedVendorSequence}_caption>",
+            $"public class New{seq}Helper {{ }}",
+            $"<fig_{seq}_caption>test</fig_{seq}_caption>",
         };
 
         var violations = ScanLinesForBannedSequence(
@@ -660,13 +686,14 @@ public partial class RepoHygieneGuardTests
     [Test]
     public void ScanFailsOnBannedFilename_NegativeControl()
     {
-        var badPath = $"docs/example_{BannedVendorSequence}.md";
+        var seq = CreateSyntheticBannedTestSequence();
+        var badPath = $"docs/example_{seq}.md";
         var isAllowed = RequiredAllowedVendorPaths.Any(
             p => string.Equals(p, badPath, StringComparison.OrdinalIgnoreCase));
 
         Assert.Multiple(() =>
         {
-            Assert.That(BannedSequenceRegex.IsMatch(badPath), Is.True);
+            Assert.That(ContainsBannedSequence(badPath), Is.True);
             Assert.That(isAllowed, Is.False);
         });
     }
@@ -791,9 +818,10 @@ public partial class RepoHygieneGuardTests
             RunGit(tmpDir, ["config", "user.name", "Hygiene Test"]);
             RunGit(tmpDir, ["config", "user.email", "hygiene@example.invalid"]);
 
+            var seq = CreateSyntheticBannedTestSequence();
             WriteTestFile(tmpDir, "docs/clean.md", "# Clean\n");
             WriteTestFile(tmpDir, "server/src/Clean.cs", "namespace Clean;\n");
-            WriteTestFile(tmpDir, "server/src/out/TrackedOut.cs", $"// {BannedVendorSequence}_SkillList.xml\n");
+            WriteTestFile(tmpDir, "server/src/out/TrackedOut.cs", $"// {seq}_SkillList.xml\n");
             WriteTestFile(tmpDir, "client/web/dist/TrackedDist.ts", string.Concat("// D:", "\\", WorkspaceWord, "\\leak\n"));
             WriteTestFile(tmpDir, "server/src/bin/TrackedBin.cs", "// clean bin\n");
             WriteTestFile(tmpDir, "client/src/dependencies/TrackedDep.h", "// clean dep\n");
@@ -803,7 +831,7 @@ public partial class RepoHygieneGuardTests
 
             // Untracked local temp files with leaks must not appear in CollectTextFiles.
             WriteTestFile(tmpDir, "docs/untracked_local.md", string.Concat("D:", "\\", WorkspaceWord, "\\untracked\n"));
-            WriteTestFile(tmpDir, $"server/src/untracked_{BannedVendorSequence}.cs", $"// {BannedVendorSequence}_SkillList.xml\n");
+            WriteTestFile(tmpDir, $"server/src/untracked_{seq}.cs", $"// {seq}_SkillList.xml\n");
 
             var collected = CollectTextFiles(tmpDir);
             var paths = collected.Select(f => f.RelativePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -827,7 +855,7 @@ public partial class RepoHygieneGuardTests
                 Assert.That(paths, Does.Contain("client/src/dependencies/TrackedDep.h"));
                 Assert.That(paths, Does.Contain("client/src/ThirdParty/TrackedTp.h"));
                 Assert.That(paths, Does.Not.Contain("docs/untracked_local.md"));
-                Assert.That(paths, Does.Not.Contain($"server/src/untracked_{BannedVendorSequence}.cs"));
+                Assert.That(paths, Does.Not.Contain($"server/src/untracked_{seq}.cs"));
                 Assert.That(vendorHits, Has.Count.EqualTo(1));
                 Assert.That(vendorHits[0], Does.StartWith("server/src/out/TrackedOut.cs:1:"));
                 Assert.That(localHits, Has.Count.EqualTo(1));
@@ -893,7 +921,8 @@ public partial class RepoHygieneGuardTests
     {
         var opaqueCounts = new int[RequiredOpaquePayloadAllowList.Length];
         var tokenCounts = RequiredAllowedCoincidentalTokens.ToDictionary(t => t, _ => 0, StringComparer.Ordinal);
-        var lines = new[] { $"// legacy {BannedVendorSequence}_SkillList.xml output" };
+        var seq = CreateSyntheticBannedTestSequence();
+        var lines = new[] { $"// legacy {seq}_SkillList.xml output" };
 
         var violations = ScanLinesForBannedSequence(
             "docs/reference/qa-logs/pinned-legacy.log",
@@ -947,10 +976,11 @@ public partial class RepoHygieneGuardTests
             WriteTestFile(tmpDir, "docs/clean.md", "# clean\n");
             WriteTestFile(tmpDir, "server/src/Clean.cs", "namespace Clean;\n");
 
+            var seq = CreateSyntheticBannedTestSequence();
             var cleanPng = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00 }
-                .Concat(Encoding.UTF8.GetBytes(string.Concat("// ", BannedVendorSequence, "_payload D:", "\\", WorkspaceWord, "\\bin")))
+                .Concat(Encoding.UTF8.GetBytes(string.Concat("// ", seq, "_payload D:", "\\", WorkspaceWord, "\\bin")))
                 .ToArray();
-            var badVendorPngPath = Path.Combine(tmpDir, "client", "web", "public", $"bad_{BannedVendorSequence}_icon.png");
+            var badVendorPngPath = Path.Combine(tmpDir, "client", "web", "public", $"bad_{seq}_icon.png");
             Directory.CreateDirectory(Path.GetDirectoryName(badVendorPngPath)!);
             File.WriteAllBytes(badVendorPngPath, cleanPng);
 
@@ -960,7 +990,7 @@ public partial class RepoHygieneGuardTests
             var badLocalPngPath = Path.Combine(tmpDir, "docs", $"{WorkspaceWord}_shot.png");
             File.WriteAllBytes(badLocalPngPath, cleanPng);
 
-            var badNulDatPath = Path.Combine(tmpDir, "docs", $"nul_{BannedVendorSequence}_blob.dat");
+            var badNulDatPath = Path.Combine(tmpDir, "docs", $"nul_{seq}_blob.dat");
             File.WriteAllBytes(badNulDatPath, cleanPng);
 
             RunGit(tmpDir, ["add", "."]);
@@ -969,7 +999,7 @@ public partial class RepoHygieneGuardTests
             var byPath = collected.ToDictionary(f => f.RelativePath, StringComparer.OrdinalIgnoreCase);
 
             var vendorPathHits = collected
-                .Where(f => BannedSequenceRegex.IsMatch(f.RelativePath))
+                .Where(f => ContainsBannedSequence(f.RelativePath))
                 .Select(f => f.RelativePath)
                 .ToList();
             var localPathHits = collected
@@ -988,13 +1018,13 @@ public partial class RepoHygieneGuardTests
             {
                 Assert.That(byPath.ContainsKey("client/web/public/icon.png"), Is.True);
                 Assert.That(byPath["client/web/public/icon.png"].HasTextContent, Is.False);
-                Assert.That(byPath[$"client/web/public/bad_{BannedVendorSequence}_icon.png"].HasTextContent, Is.False);
+                Assert.That(byPath[$"client/web/public/bad_{seq}_icon.png"].HasTextContent, Is.False);
                 Assert.That(byPath[$"docs/{WorkspaceWord}_shot.png"].HasTextContent, Is.False);
-                Assert.That(byPath[$"docs/nul_{BannedVendorSequence}_blob.dat"].HasTextContent, Is.False);
+                Assert.That(byPath[$"docs/nul_{seq}_blob.dat"].HasTextContent, Is.False);
                 Assert.That(vendorPathHits, Is.EquivalentTo(new[]
                 {
-                    $"client/web/public/bad_{BannedVendorSequence}_icon.png",
-                    $"docs/nul_{BannedVendorSequence}_blob.dat",
+                    $"client/web/public/bad_{seq}_icon.png",
+                    $"docs/nul_{seq}_blob.dat",
                 }));
                 Assert.That(localPathHits, Is.EquivalentTo(new[]
                 {
@@ -1020,7 +1050,7 @@ public partial class RepoHygieneGuardTests
         for (var i = 0; i < lines.Count; i++)
         {
             var line = lines[i];
-            if (!BannedSequenceRegex.IsMatch(line))
+            if (!ContainsBannedSequence(line))
             {
                 continue;
             }
@@ -1047,7 +1077,7 @@ public partial class RepoHygieneGuardTests
             foreach (Match tokenMatch in IdentifierTokenRegex.Matches(line))
             {
                 var token = tokenMatch.Value;
-                if (!BannedSequenceRegex.IsMatch(token))
+                if (!ContainsBannedSequence(token))
                 {
                     continue;
                 }
@@ -1083,6 +1113,77 @@ public partial class RepoHygieneGuardTests
 
         return violations;
     }
+
+    private static bool ContainsBannedSequence(ReadOnlySpan<char> text)
+    {
+        if (text.Length < 3)
+        {
+            return false;
+        }
+
+        Span<byte> window = stackalloc byte[3];
+        Span<byte> digest = stackalloc byte[SHA256.HashSizeInBytes];
+        for (var i = 0; i <= text.Length - 3; i++)
+        {
+            var l0 = ToLowerAsciiLetter(text[i]);
+            if (l0 < 0)
+            {
+                continue;
+            }
+
+            var l1 = ToLowerAsciiLetter(text[i + 1]);
+            if (l1 < 0)
+            {
+                i += 1;
+                continue;
+            }
+
+            var l2 = ToLowerAsciiLetter(text[i + 2]);
+            if (l2 < 0)
+            {
+                i += 2;
+                continue;
+            }
+
+            var cacheIndex = ((l0 - 'a') * 26 + (l1 - 'a')) * 26 + (l2 - 'a');
+            var cached = Volatile.Read(ref BannedTrigramCache[cacheIndex]);
+            if (cached == 0)
+            {
+                window[0] = (byte)l0;
+                window[1] = (byte)l1;
+                window[2] = (byte)l2;
+                SHA256.HashData(window, digest);
+                cached = digest.SequenceEqual(BannedVendorSequenceSha256Bytes) ? (byte)2 : (byte)1;
+                Volatile.Write(ref BannedTrigramCache[cacheIndex], cached);
+            }
+
+            if (cached == 2)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static int ToLowerAsciiLetter(char ch)
+    {
+        if (ch >= 'A' && ch <= 'Z')
+        {
+            return ch + ('a' - 'A');
+        }
+
+        if (ch >= 'a' && ch <= 'z')
+        {
+            return ch;
+        }
+
+        return -1;
+    }
+
+    // Synthesized via XOR purely for negative-control test fixtures; guard scanning uses only BannedVendorSequenceSha256Hex.
+    private static string CreateSyntheticBannedTestSequence() =>
+        Encoding.ASCII.GetString(Array.ConvertAll(new byte[] { 0x33, 0x3D, 0x39 }, static b => (byte)(b ^ 0x5A)));
 
     private static IReadOnlyList<string> ScanFileForLocalPaths(
         string relPath,
