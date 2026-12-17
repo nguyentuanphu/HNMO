@@ -23,21 +23,36 @@ using HNMO.Web.AdminPanel.Operations;
 /// </summary>
 public sealed class HostBrandState
 {
+    private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(5);
+
     private readonly object _sync = new();
     private HostBrandSnapshot? _snapshot;
     private string _cachedSettingsPath = string.Empty;
     private bool _cachedHasHostSettings;
+    private FileStamp _cachedFileStamp;
+    private DateTime _cachedAtUtc;
 
     /// <summary>Raised after the shared host brand settings or logo are saved.</summary>
     public event Action? Changed;
 
-    /// <summary>Gets the latest cached brand snapshot, if loaded.</summary>
+    /// <summary>Gets the latest cached brand snapshot, if loaded and still fresh relative to the settings file timestamp and short TTL.</summary>
     public HostBrandSnapshot? Current
     {
         get
         {
             lock (this._sync)
             {
+                if (this._snapshot is null)
+                {
+                    return null;
+                }
+
+                if (this.IsExpiredOrModifiedLocked(this._cachedSettingsPath, this._cachedHasHostSettings))
+                {
+                    this._snapshot = null;
+                    return null;
+                }
+
                 return this._snapshot;
             }
         }
@@ -55,16 +70,43 @@ public sealed class HostBrandState
     /// <summary>Signals all listeners that the shared brand changed.</summary>
     public void NotifyChanged() => this.Changed?.Invoke();
 
+    internal static FileStamp ReadFileStamp(string settingsPath)
+    {
+        if (string.IsNullOrWhiteSpace(settingsPath))
+        {
+            return default;
+        }
+
+        try
+        {
+            var info = new FileInfo(settingsPath);
+            return info.Exists
+                ? new FileStamp(true, info.LastWriteTimeUtc.Ticks, info.Length)
+                : new FileStamp(false, 0, 0);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return default;
+        }
+    }
+
     internal bool TryGet(string settingsPath, bool hasHostSettings, out HostBrandSnapshot snapshot)
     {
         lock (this._sync)
         {
             if (this._snapshot is not null
                 && this._cachedHasHostSettings == hasHostSettings
-                && string.Equals(this._cachedSettingsPath, settingsPath, StringComparison.OrdinalIgnoreCase))
+                && string.Equals(this._cachedSettingsPath, settingsPath, StringComparison.OrdinalIgnoreCase)
+                && !this.IsExpiredOrModifiedLocked(settingsPath, hasHostSettings))
             {
                 snapshot = this._snapshot;
                 return true;
+            }
+
+            if (this._snapshot is not null
+                && string.Equals(this._cachedSettingsPath, settingsPath, StringComparison.OrdinalIgnoreCase))
+            {
+                this._snapshot = null;
             }
 
             snapshot = null!;
@@ -72,15 +114,23 @@ public sealed class HostBrandState
         }
     }
 
-    internal void Set(string settingsPath, bool hasHostSettings, HostBrandSnapshot snapshot)
+    internal void Set(string settingsPath, bool hasHostSettings, FileStamp fileStamp, HostBrandSnapshot snapshot)
     {
         lock (this._sync)
         {
             this._cachedSettingsPath = settingsPath;
             this._cachedHasHostSettings = hasHostSettings;
+            this._cachedFileStamp = fileStamp;
+            this._cachedAtUtc = DateTime.UtcNow;
             this._snapshot = snapshot;
         }
     }
+
+    private bool IsExpiredOrModifiedLocked(string settingsPath, bool hasHostSettings) =>
+        (DateTime.UtcNow - this._cachedAtUtc) >= CacheTtl
+        || (hasHostSettings && ReadFileStamp(settingsPath) != this._cachedFileStamp);
+
+    internal readonly record struct FileStamp(bool Exists, long LastWriteUtcTicks, long Length);
 }
 
 /// <summary>
@@ -153,6 +203,7 @@ public static class HostBrandResolver
             return cached;
         }
 
+        var loadedStamp = hasHostSettings ? HostBrandState.ReadFileStamp(settingsPath) : default;
         var settings = hasHostSettings
             ? SafeLoadSettings(hostSettingsService, settingsPath)
             : new HostSettings();
@@ -184,6 +235,7 @@ public static class HostBrandResolver
             if (migrated)
             {
                 await TryPersistAsync(hostSettingsService, settings, cancellationToken).ConfigureAwait(false);
+                loadedStamp = HostBrandState.ReadFileStamp(settingsPath);
             }
         }
 
@@ -217,7 +269,7 @@ public static class HostBrandResolver
 
         if (hasHostSettings && cache is not null)
         {
-            cache.Set(settingsPath, hasHostSettings: true, snapshot);
+            cache.Set(settingsPath, hasHostSettings: true, loadedStamp, snapshot);
         }
 
         return snapshot;

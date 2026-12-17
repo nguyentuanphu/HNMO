@@ -638,11 +638,11 @@
       haPassword: ["Password (12 or more characters)", "Mật khẩu (từ 12 ký tự)", "Passwort (mindestens 12 Zeichen)", "密码（至少 12 个字符）"],
       haConfirm: ["Password again", "Nhập lại mật khẩu", "Passwort wiederholen", "再次输入密码"],
       haHostName: ["Host name (optional)", "Tên chủ máy chủ (tuỳ chọn)", "Host-Name (optional)", "主机名称（可选）"],
-      haBrandStepTitle: ["Server Brand (applied across Admin, Website, Web Game, Launcher & Host Window)", "Thương hiệu máy chủ (áp dụng cho Quản trị, Website, Web Game, Launcher & Cửa sổ máy chủ)", "Server Brand (applied across Admin, Website, Web Game, Launcher & Host Window)", "Server Brand (applied across Admin, Website, Web Game, Launcher & Host Window)"],
-      haBrandStepHint: ["Set one server name, description, and accent color while Season 6.3, Season 9, Arena, and 0.97d keep their realm names. Saved and included in backups.", "Đặt một tên máy chủ, mô tả và màu nhấn chung trong khi Season 6.3, Season 9, Arena và 0.97d giữ nguyên tên cụm. Đã lưu và được gộp vào bản sao lưu.", "Set one server name, description, and accent color while Season 6.3, Season 9, Arena, and 0.97d keep their realm names. Saved and included in backups.", "Set one server name, description, and accent color while Season 6.3, Season 9, Arena, and 0.97d keep their realm names. Saved and included in backups."],
-      haBrandName: ["Server name", "Tên máy chủ", "Server name", "Server name"],
-      haBrandAccent: ["Accent color (#RRGGBB)", "Màu nhấn (#RRGGBB)", "Accent color (#RRGGBB)", "Accent color (#RRGGBB)"],
-      haBrandDesc: ["Short description (optional)", "Mô tả ngắn (tuỳ chọn)", "Short description (optional)", "Short description (optional)"],
+      haBrandStepTitle: ["Server Brand (applied across Admin, Website, Web Game, Launcher & Host Window)", "Thương hiệu máy chủ (áp dụng cho Quản trị, Website, Web Game, Launcher & Cửa sổ máy chủ)"],
+      haBrandStepHint: ["Set one server name, description, and accent color while Season 6.3, Season 9, Arena, and 0.97d keep their realm names. Saved and included in backups.", "Đặt một tên máy chủ, mô tả và màu nhấn chung trong khi Season 6.3, Season 9, Arena và 0.97d giữ nguyên tên cụm. Đã lưu và được gộp vào bản sao lưu."],
+      haBrandName: ["Server name", "Tên máy chủ"],
+      haBrandAccent: ["Accent color (#RRGGBB)", "Màu nhấn (#RRGGBB)"],
+      haBrandDesc: ["Short description (optional)", "Mô tả ngắn (tuỳ chọn)"],
       ctrlFooter: ["Powered by HNMO, developed by HenryN · HNMO Developments only develops the software; this server is run by its host.", "Vận hành bởi HNMO, phát triển bởi HenryN · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.", "Powered by HNMO, developed by HenryN · HNMO Developments only develops the software; this server is run by its host.", "Powered by HNMO, developed by HenryN · HNMO Developments only develops the software; this server is run by its host."],
       haHostContact: ["Contact (optional, Discord/Telegram/e-mail)", "Liên hệ (tuỳ chọn, Discord/Telegram/e-mail)", "Kontakt (optional, Discord/Telegram/E-Mail)", "联系方式（可选，Discord/Telegram/邮箱）"],
       haHeardFrom: ["How did you hear about HNMO? (optional)", "Bạn biết đến HNMO qua đâu? (tuỳ chọn)", "Wie haben Sie von HNMO erfahren? (optional)", "您是如何知道 HNMO 的？（可选）"],
@@ -767,7 +767,8 @@
     };
     const locales = ['en', 'vi', 'de', 'zh'];
     function copy(key, values = {}) {
-      return dynamicCopy[key][locales.indexOf(lang)].replace(/\{(\w+)\}/g, (_, name) => String(values[name] ?? ''));
+      const entry = dynamicCopy[key];
+      return (entry[locales.indexOf(lang)] ?? entry[0]).replace(/\{(\w+)\}/g, (_, name) => String(values[name] ?? ''));
     }
 
     let lang = new URLSearchParams(location.search).get('lang') || localStorage.getItem('hnmo_lang') || 'en';
@@ -1465,6 +1466,7 @@
             brandName: document.getElementById('haBrandName').value.trim(),
             brandDescription: document.getElementById('haBrandDesc').value.trim(),
             brandAccent: document.getElementById('haBrandAccent').value.trim(),
+            language: lang,
           }),
         }).catch(() => null);
         const data = res ? await res.json().catch(() => ({})) : {};
@@ -1482,7 +1484,7 @@
         }
         const keys = { InvalidName: 'haInvalidName', InvalidEmail: 'haInvalidEmail', WeakPassword: 'haShort', PasswordsDiffer: 'haDifferent',
           DisclaimerRequired: 'haDisclaimerRequired', NotAllowed: 'haExists', DatabaseNotReady: 'haNotReady', RateLimited: 'haRate' };
-        showMsg(copy(keys[data.status] || 'haFailed'), true);
+        showMsg(data.status === 'InvalidBrand' && data.message ? data.message : copy(keys[data.status] || 'haFailed'), true);
         refreshHostAccount();
       } finally { hostAccountBusy = false; }
     };
