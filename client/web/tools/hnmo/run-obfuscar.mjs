@@ -10,6 +10,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 function escapeXmlAttr(value) {
   return String(value)
@@ -97,7 +98,148 @@ function compareVersions(a, b) {
   return 0;
 }
 
-function discoverRuntimeSearchPaths(inDir, includeDesktop, netMajor) {
+const FRAMEWORK_FALLBACK_SPECS = {
+  "Microsoft.NETCore.App": {
+    markers: ["System.Private.CoreLib.dll", "System.Runtime.dll"],
+    packNames: ["Microsoft.NETCore.App.Ref"],
+    nugetPackages: [
+      { names: ["microsoft.netcore.app.ref", "Microsoft.NETCore.App.Ref"], subPath: (major) => path.join("ref", `net${major}.0`) },
+    ],
+  },
+  "Microsoft.AspNetCore.App": {
+    markers: ["Microsoft.AspNetCore.dll"],
+    packNames: ["Microsoft.AspNetCore.App.Ref"],
+    nugetPackages: [
+      { names: ["microsoft.aspnetcore.app.ref", "Microsoft.AspNetCore.App.Ref"], subPath: (major) => path.join("ref", `net${major}.0`) },
+    ],
+  },
+  "Microsoft.WindowsDesktop.App": {
+    markers: ["System.Windows.Forms.dll"],
+    packNames: ["Microsoft.WindowsDesktop.App.Ref"],
+    nugetPackages: [
+      {
+        names: ["microsoft.windowsdesktop.app.runtime.win-x64", "Microsoft.WindowsDesktop.App.Runtime.win-x64"],
+        subPath: (major) => path.join("runtimes", "win-x64", "lib", `net${major}.0`),
+      },
+      { names: ["microsoft.windowsdesktop.app.ref", "Microsoft.WindowsDesktop.App.Ref"], subPath: (major) => path.join("ref", `net${major}.0`) },
+    ],
+  },
+};
+
+function pushUniqueDir(dirs, candidate) {
+  if (!candidate) return;
+  const resolved = path.resolve(candidate);
+  if (!dirs.includes(resolved)) {
+    dirs.push(resolved);
+  }
+}
+
+function collectHighestMatchingDir(baseDir, subPathRel, netMajor, markers) {
+  if (!fs.existsSync(baseDir) || !fs.statSync(baseDir).isDirectory()) {
+    return null;
+  }
+  const matches = [];
+  for (const entry of fs.readdirSync(baseDir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !entry.name.startsWith(`${netMajor}.`)) continue;
+    const candidate = path.join(baseDir, entry.name, subPathRel);
+    if (markers.some((m) => fs.existsSync(path.join(candidate, m)))) {
+      matches.push({ ver: parseVersionTuple(entry.name), dir: candidate });
+    }
+  }
+  if (matches.length === 0) return null;
+  matches.sort((a, b) => compareVersions(a.ver, b.ver));
+  return matches[matches.length - 1].dir;
+}
+
+export function discoverDotnetRoots(listRuntimesStdout = "", listSdksStdout = "", env = process.env) {
+  const roots = [];
+  pushUniqueDir(roots, env.DOTNET_ROOT);
+  pushUniqueDir(roots, env.DOTNET_ROOT_X64);
+
+  for (const rawLine of listRuntimesStdout.split(/\r?\n/)) {
+    const m = /^\S+\s+\S+\s+\[(.+)\]$/.exec(rawLine.trim());
+    if (!m) continue;
+    // Runtime directory looks like <root>/shared/<Framework>
+    pushUniqueDir(roots, path.dirname(path.dirname(m[1])));
+  }
+
+  for (const rawLine of listSdksStdout.split(/\r?\n/)) {
+    const m = /^\S+\s+\[(.+)\]$/.exec(rawLine.trim());
+    if (!m) continue;
+    // SDK directory looks like <root>/sdk
+    pushUniqueDir(roots, path.dirname(m[1]));
+  }
+  return roots;
+}
+
+export function findNugetPackageDirs(env = process.env, homeDir = os.homedir(), options = {}) {
+  const dirs = [];
+  if (env.NUGET_PACKAGES) {
+    for (const part of env.NUGET_PACKAGES.split(path.delimiter)) {
+      pushUniqueDir(dirs, part.trim());
+    }
+  }
+  pushUniqueDir(dirs, path.join(homeDir, ".nuget", "packages"));
+
+  const hasExisting = dirs.some((d) => fs.existsSync(d) && fs.statSync(d).isDirectory());
+  if (!hasExisting && options.queryNugetLocals !== false) {
+    try {
+      const localsOut = execFileSync("dotnet", ["nuget", "locals", "global-packages", "--list"], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      const m = /global-packages:\s*(.+)/i.exec(localsOut);
+      if (m) {
+        pushUniqueDir(dirs, m[1].trim());
+      }
+    } catch {
+      // ignore if dotnet nuget is unavailable
+    }
+  }
+  return dirs;
+}
+
+function findPackFallbackForFramework(fwName, netMajor, dotnetRoots, nugetDirs) {
+  const spec = FRAMEWORK_FALLBACK_SPECS[fwName];
+  if (!spec) return null;
+
+  // Prefer runtime pack in NuGet cache when present (e.g. cross-OS runtime.win-x64), then targeting packs.
+  for (const pkg of spec.nugetPackages) {
+    const subPathRel = pkg.subPath(netMajor);
+    const isRuntimePkg = pkg.names.some((n) => n.toLowerCase().includes(".runtime."));
+    if (!isRuntimePkg) continue;
+    for (const root of nugetDirs) {
+      for (const pkgName of pkg.names) {
+        const hit = collectHighestMatchingDir(path.join(root, pkgName), subPathRel, netMajor, spec.markers);
+        if (hit) return hit;
+      }
+    }
+  }
+
+  for (const root of dotnetRoots) {
+    const subPathRel = path.join("ref", `net${netMajor}.0`);
+    for (const packName of spec.packNames) {
+      const hit = collectHighestMatchingDir(path.join(root, "packs", packName), subPathRel, netMajor, spec.markers);
+      if (hit) return hit;
+    }
+  }
+
+  for (const pkg of spec.nugetPackages) {
+    const subPathRel = pkg.subPath(netMajor);
+    const isRuntimePkg = pkg.names.some((n) => n.toLowerCase().includes(".runtime."));
+    if (isRuntimePkg) continue;
+    for (const root of nugetDirs) {
+      for (const pkgName of pkg.names) {
+        const hit = collectHighestMatchingDir(path.join(root, pkgName), subPathRel, netMajor, spec.markers);
+        if (hit) return hit;
+      }
+    }
+  }
+
+  return null;
+}
+
+export function discoverRuntimeSearchPaths(inDir, includeDesktop, netMajor, options = {}) {
   const paths = [inDir];
   if (
     fs.existsSync(path.join(inDir, "System.Private.CoreLib.dll")) &&
@@ -107,12 +249,13 @@ function discoverRuntimeSearchPaths(inDir, includeDesktop, netMajor) {
     return paths;
   }
 
-  const stdout = execFileSync("dotnet", ["--list-runtimes"], { encoding: "utf8" });
+  const stdout = options.listRuntimesStdout ?? execFileSync("dotnet", ["--list-runtimes"], { encoding: "utf8" });
   const needed = ["Microsoft.NETCore.App", "Microsoft.AspNetCore.App"];
   if (includeDesktop) {
     needed.push("Microsoft.WindowsDesktop.App");
   }
 
+  const missingFrameworks = [];
   for (const fwName of needed) {
     const matches = [];
     for (const rawLine of stdout.split(/\r?\n/)) {
@@ -131,8 +274,30 @@ function discoverRuntimeSearchPaths(inDir, includeDesktop, netMajor) {
       if (!paths.includes(chosen)) {
         paths.push(chosen);
       }
+    } else {
+      missingFrameworks.push(fwName);
     }
   }
+
+  if (missingFrameworks.length > 0) {
+    let sdksStdout = options.listSdksStdout;
+    if (sdksStdout === undefined) {
+      try {
+        sdksStdout = execFileSync("dotnet", ["--list-sdks"], { encoding: "utf8" });
+      } catch {
+        sdksStdout = "";
+      }
+    }
+    const dotnetRoots = options.dotnetRoots ?? discoverDotnetRoots(stdout, sdksStdout, options.env ?? process.env);
+    const nugetDirs = options.nugetPackagesDirs ?? findNugetPackageDirs(options.env ?? process.env, options.homeDir ?? os.homedir(), options);
+    for (const fwName of missingFrameworks) {
+      const fallbackDir = findPackFallbackForFramework(fwName, netMajor, dotnetRoots, nugetDirs);
+      if (fallbackDir && !paths.includes(fallbackDir)) {
+        paths.push(fallbackDir);
+      }
+    }
+  }
+
   return paths;
 }
 
@@ -165,8 +330,8 @@ function parseArgs(argv) {
   return parsed;
 }
 
-function main() {
-  const args = parseArgs(process.argv.slice(2));
+export function runObfuscar(argv, options = {}) {
+  const args = parseArgs(argv);
   const templatePath = path.resolve(args.config);
   const inDir = path.resolve(args.inDir);
   if (!fs.existsSync(templatePath)) throw new Error(`Obfuscar template not found: ${templatePath}`);
@@ -189,7 +354,7 @@ function main() {
     }
   }
 
-  const searchPaths = discoverRuntimeSearchPaths(inDir, args.desktop, args.netMajor);
+  const searchPaths = discoverRuntimeSearchPaths(inDir, args.desktop, args.netMajor, options);
   for (const extra of extraCandidates) {
     const resolved = path.resolve(extra);
     if (fs.existsSync(resolved) && fs.statSync(resolved).isDirectory() && !searchPaths.includes(resolved)) {
@@ -201,7 +366,9 @@ function main() {
     .map((p) => `  <AssemblySearchPath path="${escapeXmlAttr(p)}" />`)
     .join("\n");
 
-  const { bin: obfBin, tmpToolDir } = findObfuscarConsole();
+  const { bin: obfBin, tmpToolDir } = options.obfBin
+    ? { bin: options.obfBin, tmpToolDir: null }
+    : findObfuscarConsole();
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "hnmo-obf-work-"));
   const outDir = path.join(workDir, "out");
   fs.mkdirSync(outDir, { recursive: true });
@@ -215,7 +382,12 @@ function main() {
     const cfgFile = path.join(workDir, "obfuscar.xml");
     fs.writeFileSync(cfgFile, rendered, "utf8");
 
-    execFileSync(obfBin, [cfgFile], { stdio: "inherit" });
+    const outputChunks = [];
+    const obfOut = execFileSync(obfBin, [cfgFile], {
+      encoding: "utf8",
+      stdio: options.captureOutput ? "pipe" : "inherit",
+    });
+    if (obfOut) outputChunks.push(obfOut);
 
     for (const mod of modules) {
       const outAsm = path.join(outDir, mod);
@@ -223,8 +395,13 @@ function main() {
         throw new Error(`Obfuscar did not produce ${mod} in ${outDir}`);
       }
       fs.copyFileSync(outAsm, path.join(inDir, mod));
-      console.log(`Obfuscated ${mod} (${fs.statSync(outAsm).size} bytes)`);
+      const line = `Obfuscated ${mod} (${fs.statSync(outAsm).size} bytes)`;
+      outputChunks.push(line);
+      if (!options.captureOutput) {
+        console.log(line);
+      }
     }
+    return outputChunks.join("\n");
   } finally {
     fs.rmSync(workDir, { recursive: true, force: true });
     if (tmpToolDir) {
@@ -233,9 +410,14 @@ function main() {
   }
 }
 
-try {
-  main();
-} catch (err) {
-  console.error(`ERROR: ${err instanceof Error ? err.message : String(err)}`);
-  process.exit(1);
+const isMainEntry = Boolean(process.argv[1]) &&
+  fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(import.meta.url));
+
+if (isMainEntry) {
+  try {
+    runObfuscar(process.argv.slice(2));
+  } catch (err) {
+    console.error(`ERROR: ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  }
 }
