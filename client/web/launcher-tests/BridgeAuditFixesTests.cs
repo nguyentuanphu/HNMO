@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -473,6 +474,95 @@ public sealed class BridgeAuditFixesTests
             Environment.SetEnvironmentVariable("HNMO_CLOUDFLARED_PATH", prevCloudflared);
             try { Directory.Delete(root, recursive: true); } catch (IOException) { }
         }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Finding #4 (Should-Fix #3): Client publish deduplicates copies (not 4x disk) and writes valid manifest.json.sig.
+    // ---------------------------------------------------------------------------------------------------------------
+
+    [Test]
+    public void ShouldFix3_PublishDeduplicatesGenerationsAndWritesValidManifestSig()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "hnmo-cu-sf3-" + Guid.NewGuid().ToString("N"));
+        var saveDir = Path.Combine(tempRoot, "save");
+        var filesDir = ClientUpdateService.FilesRoot(saveDir);
+        Directory.CreateDirectory(Path.Combine(filesDir, "Data"));
+        try
+        {
+            var payload = new byte[256 * 1024];
+            new Random(42).NextBytes(payload);
+            var filePath = Path.Combine(filesDir, "Data", "big.bin");
+            File.WriteAllBytes(filePath, payload);
+
+            var g1 = ClientUpdateService.Publish(saveDir, "1.0.1", null, false, "MyMU");
+            var g2 = ClientUpdateService.Publish(saveDir, "1.0.2", null, false, "MyMU");
+            var g3 = ClientUpdateService.Publish(saveDir, "1.0.3", null, false, "MyMU");
+
+            // 1) manifest.json.sig must be written for both root and generations, with a real verifiable Ed25519 signature.
+            var rootSigPath = ClientUpdateService.TryResolveManifestSigPath(saveDir);
+            var g3SigPath = ClientUpdateService.TryResolveManifestSigPath(saveDir, g3.GenerationId);
+            Assert.That(rootSigPath, Is.Not.Null, "Publish must write manifest.json.sig");
+            Assert.That(g3SigPath, Is.Not.Null, "Generation manifest.json.sig must exist");
+
+            var pubKeyPath = Path.Combine(ClientUpdateService.UpdateRoot(saveDir), "signing-pub.pem");
+            Assert.That(File.Exists(pubKeyPath), Is.True, "Host signing public key must exist");
+
+            var trust = new UpdateTrust([File.ReadAllBytes(pubKeyPath)]);
+            var sigProblem = trust.CheckSignature(
+                File.ReadAllBytes(ClientUpdateService.ManifestPath(saveDir)),
+                File.ReadAllBytes(rootSigPath!));
+            Assert.That(sigProblem, Is.Null, "Published manifest.json.sig must verify against manifest.json bytes");
+
+            // 2) Unchanged files across 3 generations must share storage via hardlink (not 3 separate duplicate copies).
+            var p1 = ClientUpdateService.TryResolveFile(saveDir, "Data/big.bin", g1.GenerationId)!;
+            var p2 = ClientUpdateService.TryResolveFile(saveDir, "Data/big.bin", g2.GenerationId)!;
+            var p3 = ClientUpdateService.TryResolveFile(saveDir, "Data/big.bin", g3.GenerationId)!;
+            Assert.That(AreSamePhysicalFile(p1, p2), Is.True, "gen1 and gen2 unchanged files must share one physical file (hardlink)");
+            Assert.That(AreSamePhysicalFile(p2, p3), Is.True, "gen2 and gen3 unchanged files must share one physical file (hardlink)");
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle hFile, out BY_HANDLE_FILE_INFORMATION lpFileInformation);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BY_HANDLE_FILE_INFORMATION
+    {
+        public uint FileAttributes;
+        public System.Runtime.InteropServices.ComTypes.FILETIME CreationTime;
+        public System.Runtime.InteropServices.ComTypes.FILETIME LastAccessTime;
+        public System.Runtime.InteropServices.ComTypes.FILETIME LastWriteTime;
+        public uint VolumeSerialNumber;
+        public uint FileSizeHigh;
+        public uint FileSizeLow;
+        public uint NumberOfLinks;
+        public uint FileIndexHigh;
+        public uint FileIndexLow;
+    }
+
+    private static bool AreSamePhysicalFile(string pathA, string pathB)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            using var fsA = File.OpenRead(pathA);
+            using var fsB = File.OpenRead(pathB);
+            if (!GetFileInformationByHandle(fsA.SafeFileHandle, out var infoA)
+                || !GetFileInformationByHandle(fsB.SafeFileHandle, out var infoB))
+            {
+                return false;
+            }
+
+            return infoA.VolumeSerialNumber == infoB.VolumeSerialNumber
+                && infoA.FileIndexHigh == infoB.FileIndexHigh
+                && infoA.FileIndexLow == infoB.FileIndexLow
+                && infoA.NumberOfLinks >= 2;
+        }
+
+        return false;
     }
 
     private static string CompileStubExe(string folder, string exeName, string csharpSource)

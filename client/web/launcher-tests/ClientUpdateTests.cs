@@ -179,7 +179,11 @@ public sealed class ClientUpdateTests
 
         var gen1 = ClientUpdateService.Publish(saveDir, "1.0.8", null, forceUpdate: false, brandName: "MyMU");
         Assert.That(ClientUpdateService.IsSafeGenerationId(gen1.GenerationId), Is.True);
-        Assert.That(File.Exists(ClientUpdateService.ManifestSigPath(saveDir)), Is.False);
+        Assert.That(File.Exists(ClientUpdateService.ManifestSigPath(saveDir)), Is.True);
+        var gen1SigBytes = File.ReadAllBytes(ClientUpdateService.ManifestSigPath(saveDir));
+        Assert.That(Encoding.UTF8.GetString(gen1SigBytes), Does.Not.Contain("stale-sig"));
+        var pubKeyPem = File.ReadAllBytes(ClientUpdateService.SigningPublicKeyPath(saveDir));
+        Assert.That(new UpdateTrust([pubKeyPem]).CheckSignature(File.ReadAllBytes(ClientUpdateService.ManifestPath(saveDir)), gen1SigBytes), Is.Null);
 
         // Mutating and republishing files/ must not change gen1's pinned snapshot files.
         File.WriteAllBytes(targetFile, "GEN2-BYTES-MUTATED"u8.ToArray());

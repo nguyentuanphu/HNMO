@@ -3,9 +3,17 @@
 // </copyright>
 
 using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Org.BouncyCastle.Crypto;
+using Org.BouncyCastle.Crypto.Generators;
+using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Crypto.Signers;
+using Org.BouncyCastle.OpenSsl;
+using Org.BouncyCastle.Security;
 
 namespace HNMO.Web;
 
@@ -35,9 +43,33 @@ internal static class ClientUpdateService
 
     public static string UpdateRoot(string saveDir) => Path.Combine(saveDir, "client-update");
     public static string FilesRoot(string saveDir) => Path.Combine(UpdateRoot(saveDir), "files");
+    public static string BlobsRoot(string saveDir) => Path.Combine(UpdateRoot(saveDir), "blobs");
     public static string GenerationsRoot(string saveDir) => Path.Combine(UpdateRoot(saveDir), "generations");
     public static string ManifestPath(string saveDir) => Path.Combine(UpdateRoot(saveDir), "manifest.json");
     public static string ManifestSigPath(string saveDir) => Path.Combine(UpdateRoot(saveDir), "manifest.json.sig");
+    public static string SigningPrivateKeyPath(string saveDir) => Path.Combine(UpdateRoot(saveDir), "signing-key.pem");
+    public static string SigningPublicKeyPath(string saveDir) => Path.Combine(UpdateRoot(saveDir), "signing-pub.pem");
+
+    public static string? TryResolveManifestPath(string saveDir, string? generationId = null)
+    {
+        string path;
+        if (generationId is not null)
+        {
+            var genDir = TryResolveGenerationDir(saveDir, generationId);
+            if (genDir is null)
+            {
+                return null;
+            }
+
+            path = Path.Combine(genDir, "manifest.json");
+        }
+        else
+        {
+            path = ManifestPath(saveDir);
+        }
+
+        return File.Exists(path) ? path : null;
+    }
 
     public static bool IsSafeGenerationId(string? generationId) =>
         generationId is { Length: >= 8 and <= 64 }
@@ -134,8 +166,10 @@ internal static class ClientUpdateService
         {
             var updateRoot = UpdateRoot(saveDir);
             var filesRoot = Path.GetFullPath(FilesRoot(saveDir));
+            var blobsRoot = Path.GetFullPath(BlobsRoot(saveDir));
             Directory.CreateDirectory(updateRoot);
             Directory.CreateDirectory(filesRoot);
+            Directory.CreateDirectory(blobsRoot);
 
             var generationId = $"{DateTimeOffset.UtcNow:yyyyMMddTHHmmssfffZ}-{Guid.NewGuid():N}"[..32];
             var genDir = TryResolveGenerationDir(saveDir, generationId)
@@ -159,14 +193,49 @@ internal static class ClientUpdateService
                         continue;
                     }
 
+                    string hash;
+                    long size;
+                    string blobPath;
+                    var tmpBlob = Path.Combine(blobsRoot, $".staging-{Guid.NewGuid():N}.tmp");
+                    try
+                    {
+                        using (var sourceStream = File.OpenRead(file))
+                        {
+                            hash = Convert.ToHexString(SHA256.HashData(sourceStream));
+                            size = new FileInfo(file).Length;
+                        }
+
+                        blobPath = Path.Combine(blobsRoot, hash.ToLowerInvariant());
+                        if (!File.Exists(blobPath))
+                        {
+                            File.Copy(file, tmpBlob, overwrite: true);
+                            using (var blobStream = File.OpenRead(tmpBlob))
+                            {
+                                hash = Convert.ToHexString(SHA256.HashData(blobStream));
+                                size = new FileInfo(tmpBlob).Length;
+                            }
+
+                            blobPath = Path.Combine(blobsRoot, hash.ToLowerInvariant());
+                            if (File.Exists(blobPath))
+                            {
+                                TryDeleteFile(tmpBlob);
+                            }
+                            else
+                            {
+                                File.Move(tmpBlob, blobPath, overwrite: false);
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        TryDeleteFile(tmpBlob);
+                    }
+
                     var snapshotPath = Path.Combine(genFilesDir, rel.Replace('/', Path.DirectorySeparatorChar));
                     Directory.CreateDirectory(Path.GetDirectoryName(snapshotPath)!);
-                    File.Copy(file, snapshotPath, overwrite: true);
-
-                    // Compute SHA-256 and Size strictly from the immutable snapshot copy.
-                    using var stream = File.OpenRead(snapshotPath);
-                    var hash = Convert.ToHexString(SHA256.HashData(stream));
-                    entries.Add(new ManifestFile(rel, hash, new FileInfo(snapshotPath).Length));
+                    TryDeleteFile(snapshotPath);
+                    CreateHardLinkOrCopy(blobPath, snapshotPath);
+                    entries.Add(new ManifestFile(rel, hash, size));
                 }
 
                 entries.Sort((a, b) => StringComparer.Ordinal.Compare(a.Path, b.Path));
@@ -180,22 +249,16 @@ internal static class ClientUpdateService
                     generationId);
 
                 var json = JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true });
+                var manifestBytes = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(json);
+                var (privateKeyPem, publicKeyPem) = EnsureSigningKeys(saveDir);
+                var signatureBytes = BuildSignatureDocumentBytes(manifestBytes, privateKeyPem, publicKeyPem);
+
                 var genManifest = Path.Combine(genDir, "manifest.json");
-                var genTmp = genManifest + ".tmp";
-                File.WriteAllText(genTmp, json);
-                File.Move(genTmp, genManifest, overwrite: true);
+                WriteAtomically(genManifest, manifestBytes);
+                WriteAtomically(Path.Combine(genDir, "manifest.json.sig"), signatureBytes);
 
-                // Invalidate any stale root .sig from an earlier manifest before swapping manifest.json.
-                var sigPath = ManifestSigPath(saveDir);
-                if (File.Exists(sigPath))
-                {
-                    File.Delete(sigPath);
-                }
-
-                var target = ManifestPath(saveDir);
-                var tmp = target + ".tmp";
-                File.WriteAllText(tmp, json);
-                File.Move(tmp, target, overwrite: true);
+                WriteAtomically(ManifestPath(saveDir), manifestBytes);
+                WriteAtomically(ManifestSigPath(saveDir), signatureBytes);
 
                 PruneOldGenerations(saveDir, keepGenerationId: generationId);
                 return manifest;
@@ -353,10 +416,236 @@ internal static class ClientUpdateService
                     // Concurrent reader may still hold a handle; leave for later cleanup.
                 }
             }
+            PruneUnreferencedBlobs(saveDir);
         }
         catch
         {
             // Non-critical retention cleanup.
+        }
+    }
+
+    private static void PruneUnreferencedBlobs(string saveDir)
+    {
+        var blobsRoot = BlobsRoot(saveDir);
+        if (!Directory.Exists(blobsRoot))
+        {
+            return;
+        }
+
+        var referenced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (ReadManifest(saveDir) is { } current)
+        {
+            foreach (var entry in current.Files)
+            {
+                referenced.Add(entry.Sha256);
+            }
+        }
+
+        var gensRoot = GenerationsRoot(saveDir);
+        if (Directory.Exists(gensRoot))
+        {
+            foreach (var genDir in Directory.EnumerateDirectories(gensRoot))
+            {
+                var genManifestPath = Path.Combine(genDir, "manifest.json");
+                if (!File.Exists(genManifestPath))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var genManifest = JsonSerializer.Deserialize<Manifest>(File.ReadAllText(genManifestPath));
+                    if (genManifest is not null)
+                    {
+                        foreach (var entry in genManifest.Files)
+                        {
+                            referenced.Add(entry.Sha256);
+                        }
+                    }
+                }
+                catch
+                {
+                }
+            }
+        }
+
+        foreach (var blobFile in Directory.EnumerateFiles(blobsRoot))
+        {
+            var name = Path.GetFileName(blobFile);
+            if (!referenced.Contains(name))
+            {
+                TryDeleteFile(blobFile);
+            }
+        }
+    }
+
+    private static (byte[] PrivateKeyPem, byte[] PublicKeyPem) EnsureSigningKeys(string saveDir)
+    {
+        var envKey = Environment.GetEnvironmentVariable("HNMO_CLIENT_UPDATE_SIGNING_KEY");
+        var envKeyFile = Environment.GetEnvironmentVariable("HNMO_CLIENT_UPDATE_SIGNING_KEY_FILE");
+        byte[] privateKeyPem;
+        byte[] publicKeyPem;
+
+        if (!string.IsNullOrWhiteSpace(envKey))
+        {
+            privateKeyPem = Encoding.UTF8.GetBytes(envKey.Trim());
+            publicKeyPem = ExtractEd25519PublicKeyPem(privateKeyPem);
+            WriteAtomically(SigningPublicKeyPath(saveDir), publicKeyPem);
+            return (privateKeyPem, publicKeyPem);
+        }
+
+        if (!string.IsNullOrWhiteSpace(envKeyFile))
+        {
+            privateKeyPem = File.ReadAllBytes(envKeyFile.Trim());
+            publicKeyPem = ExtractEd25519PublicKeyPem(privateKeyPem);
+            WriteAtomically(SigningPublicKeyPath(saveDir), publicKeyPem);
+            return (privateKeyPem, publicKeyPem);
+        }
+
+        var privPath = SigningPrivateKeyPath(saveDir);
+        var pubPath = SigningPublicKeyPath(saveDir);
+        if (File.Exists(privPath))
+        {
+            privateKeyPem = File.ReadAllBytes(privPath);
+            publicKeyPem = ExtractEd25519PublicKeyPem(privateKeyPem);
+            if (!File.Exists(pubPath) || !File.ReadAllBytes(pubPath).AsSpan().SequenceEqual(publicKeyPem))
+            {
+                WriteAtomically(pubPath, publicKeyPem);
+            }
+
+            return (privateKeyPem, publicKeyPem);
+        }
+
+        (publicKeyPem, privateKeyPem) = GenerateEd25519KeyPairPem();
+        WriteAtomically(privPath, privateKeyPem, restrictOwnerOnly: true);
+        WriteAtomically(pubPath, publicKeyPem);
+        return (privateKeyPem, publicKeyPem);
+    }
+
+    private static byte[] BuildSignatureDocumentBytes(byte[] manifestBytes, byte[] privateKeyPem, byte[] publicKeyPem)
+    {
+        var keyId = UpdateTrust.KeyIdOf(publicKeyPem)
+            ?? throw new InvalidOperationException("Failed to derive signing keyId.");
+        var rawSig = SignMessage(manifestBytes, privateKeyPem);
+        var json = JsonSerializer.Serialize(
+            new
+            {
+                schemaVersion = 1,
+                algorithm = "Ed25519",
+                keyId,
+                signature = Convert.ToBase64String(rawSig),
+            },
+            new JsonSerializerOptions { WriteIndented = true });
+        return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(json);
+    }
+
+    private static void CreateHardLinkOrCopy(string sourceBlobPath, string destinationPath)
+    {
+        if (TryCreateHardLink(sourceBlobPath, destinationPath))
+        {
+            return;
+        }
+
+        File.Copy(sourceBlobPath, destinationPath, overwrite: true);
+    }
+
+    private static bool TryCreateHardLink(string existingFilePath, string newLinkPath)
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                return CreateHardLinkW(newLinkPath, existingFilePath, IntPtr.Zero);
+            }
+
+            return link(existingFilePath, newLinkPath) == 0;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CreateHardLinkW(string lpFileName, string lpExistingFileName, IntPtr lpSecurityAttributes);
+
+    [DllImport("libc", CharSet = CharSet.Ansi, SetLastError = true)]
+    private static extern int link(string oldpath, string newpath);
+
+    private static void WriteAtomically(string path, byte[] bytes, bool restrictOwnerOnly = false)
+    {
+        var tmp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+        File.WriteAllBytes(tmp, bytes);
+        if (restrictOwnerOnly && !OperatingSystem.IsWindows())
+        {
+            try
+            {
+                File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
+            catch
+            {
+            }
+        }
+
+        File.Move(tmp, path, overwrite: true);
+    }
+
+    private static (byte[] PublicKeyPem, byte[] PrivateKeyPem) GenerateEd25519KeyPairPem()
+    {
+        var generator = new Ed25519KeyPairGenerator();
+        generator.Init(new Ed25519KeyGenerationParameters(new SecureRandom()));
+        var pair = generator.GenerateKeyPair();
+        return (WritePemBytes(pair.Public), WritePemBytes(pair.Private));
+    }
+
+    private static byte[] ExtractEd25519PublicKeyPem(byte[] privateKeyPem)
+    {
+        var privateKey = ReadEd25519PrivateKey(privateKeyPem);
+        return WritePemBytes(privateKey.GeneratePublicKey());
+    }
+
+    private static byte[] SignMessage(byte[] message, byte[] privateKeyPem)
+    {
+        var privateKey = ReadEd25519PrivateKey(privateKeyPem);
+        var signer = new Ed25519Signer();
+        signer.Init(true, privateKey);
+        signer.BlockUpdate(message, 0, message.Length);
+        return signer.GenerateSignature();
+    }
+
+    private static Ed25519PrivateKeyParameters ReadEd25519PrivateKey(byte[] privateKeyPem)
+    {
+        using var reader = new StringReader(Encoding.UTF8.GetString(privateKeyPem));
+        var obj = new PemReader(reader).ReadObject();
+        return obj switch
+        {
+            Ed25519PrivateKeyParameters key => key,
+            AsymmetricCipherKeyPair { Private: Ed25519PrivateKeyParameters key } => key,
+            _ => throw new InvalidDataException("PEM does not contain an Ed25519 private key."),
+        };
+    }
+
+    private static byte[] WritePemBytes(object keyObject)
+    {
+        using var writer = new StringWriter();
+        var pemWriter = new PemWriter(writer);
+        pemWriter.WriteObject(keyObject);
+        pemWriter.Writer.Flush();
+        return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(writer.ToString().Replace("\r\n", "\n"));
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch
+        {
         }
     }
 }

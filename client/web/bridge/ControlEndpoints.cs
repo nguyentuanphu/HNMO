@@ -1398,8 +1398,10 @@ internal static class ControlEndpoints
         // Public host-branded desktop client update endpoints (i130).
         app.MapGet("/api/client-update/manifest.json", () =>
         {
-            var manifest = HNMO.Web.ClientUpdateService.ReadManifest(saveDir);
-            return manifest is null ? Results.NotFound() : Results.Ok(manifest);
+            var manifestPath = HNMO.Web.ClientUpdateService.TryResolveManifestPath(saveDir);
+            return manifestPath is null
+                ? Results.NotFound()
+                : Results.File(manifestPath, "application/json; charset=utf-8");
         });
 
         app.MapGet("/api/client-update/manifest.json.sig", () =>
@@ -1408,6 +1410,14 @@ internal static class ControlEndpoints
             return sigPath is null
                 ? Results.NotFound()
                 : Results.File(sigPath, "application/octet-stream");
+        });
+
+        app.MapGet("/api/client-update/public-key.pem", () =>
+        {
+            var pubPath = HNMO.Web.ClientUpdateService.SigningPublicKeyPath(saveDir);
+            return File.Exists(pubPath)
+                ? Results.File(pubPath, "application/x-pem-file; charset=utf-8")
+                : Results.NotFound();
         });
 
         app.MapGet("/api/client-update/files/{**path}", (string? path) =>
@@ -1420,8 +1430,10 @@ internal static class ControlEndpoints
 
         app.MapGet("/api/client-update/generations/{generationId}/manifest.json", (string generationId) =>
         {
-            var manifest = HNMO.Web.ClientUpdateService.ReadManifest(saveDir, generationId);
-            return manifest is null ? Results.NotFound() : Results.Ok(manifest);
+            var manifestPath = HNMO.Web.ClientUpdateService.TryResolveManifestPath(saveDir, generationId);
+            return manifestPath is null
+                ? Results.NotFound()
+                : Results.File(manifestPath, "application/json; charset=utf-8");
         });
 
         app.MapGet("/api/client-update/generations/{generationId}/manifest.json.sig", (string generationId) =>
