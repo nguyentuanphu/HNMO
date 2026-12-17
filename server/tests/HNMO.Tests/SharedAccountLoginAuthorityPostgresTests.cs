@@ -30,12 +30,12 @@ using Moq;
 using Npgsql;
 
 /// <summary>
-/// Real-PostgreSQL verification of Owner 19:05 fail-closed shared-account login authority across distinct
+/// Real-PostgreSQL verification of shared-account login authority across distinct
 /// <c>hnmo</c>, <c>hnmo_s9</c>, and <c>hnmo_classic</c> databases:
 /// <list type="bullet">
 /// <item><description>Password reset in canonical <c>hnmo</c> refuses old passwords and accepts new passwords across S9 &amp; Classic while preserving local characters &amp; vault items.</description></item>
 /// <item><description>Account ban in canonical <c>hnmo</c> refuses both password and ticket login across S9 &amp; Classic (including Game Masters).</description></item>
-/// <item><description>Shared PostgreSQL outage or missing canonical account fails closed for both regular and Game Master accounts on both password and ticket login with localized EN/VI busy notice, zero brute-force lockout, and clean recovery.</description></item>
+/// <item><description>Missing canonical account returns <see cref="LoginResult.InvalidPassword"/> ("account or password is incorrect"), while shared PostgreSQL outage fails closed with <see cref="LoginResult.ConnectionError"/> ("server busy") for both regular and Game Master accounts on both password and ticket login, zero brute-force lockout, and clean recovery.</description></item>
 /// </list>
 /// </summary>
 [TestFixture]
@@ -274,11 +274,11 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
     }
 
     /// <summary>
-    /// Verifies Owner 19:05 fail-closed behavior on Classic and S9 when canonical shared DB is unreachable
-    /// or missing the canonical account row: refuses password and ticket login for BOTH regular players
-    /// and Game Masters (even when a valid local shadow exists), emits <see cref="LoginResult.ConnectionError"/>
-    /// with <see cref="LoginResult.ConnectionError"/> (zero leaked details), leaves <see cref="LoginAttemptGuard"/> unlocked,
-    /// sets <see cref="SharedAccountHealth.CurrentOutage"/>, and recovers cleanly once shared DB returns.
+    /// Verifies Owner decision 7815347054 #3 and fail-closed outage behavior on Classic and S9: missing canonical
+    /// accounts refuse password and ticket login with <see cref="LoginResult.InvalidPassword"/> without reporting a
+    /// database outage, while unreachable shared DB refuses BOTH regular players and Game Masters (even when a valid
+    /// local shadow exists) with <see cref="LoginResult.ConnectionError"/> (zero leaked details), leaves
+    /// <see cref="LoginAttemptGuard"/> unlocked, sets <see cref="SharedAccountHealth.CurrentOutage"/>, and recovers cleanly once shared DB returns.
     /// </summary>
     /// <returns>The test task.</returns>
     [Test]
@@ -307,16 +307,20 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
         await using var classicServer = this.CreateGameServerContext(classicDb.ConnectionString, classicDb.Config);
         await using var s9Server = this.CreateGameServerContext(s9Db.ConnectionString, s9Db.Config);
 
-        // A. Missing canonical account (exists only in local realm shadow!) MUST fail closed on both password & ticket.
+        // A. Missing canonical account (exists only in local realm shadow!) MUST return InvalidPassword on both password & ticket, without reporting DB outage.
         var ticketStore = new WebLoginTicketStore();
         var (shadowOnlyTicket, _) = ticketStore.Issue(shadowOnlyLogin);
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
 
         var missingCanonPw = await LoginWithPasswordAsync(classicServer, shadowOnlyLogin, sharedPw).ConfigureAwait(false);
-        this.AssertFailClosedConnectionError(missingCanonPw, shadowOnlyLogin, sharedPw, "Server busy, please try again later.");
+        this.AssertLoginOutcome(missingCanonPw, LoginResult.InvalidPassword, expectAuthenticated: false);
+        Assert.That(missingCanonPw.ReleaseLoginServerRegistration(), Is.Null);
+        Assert.That(SharedAccountHealth.CurrentOutage, Is.Null);
 
         var missingCanonTicket = await LoginWithTicketAsync(s9Server, shadowOnlyLogin, shadowOnlyTicket, ticketStore).ConfigureAwait(false);
-        this.AssertFailClosedConnectionError(missingCanonTicket, shadowOnlyLogin, sharedPw, "Server busy, please try again later.");
+        this.AssertLoginOutcome(missingCanonTicket, LoginResult.InvalidPassword, expectAuthenticated: false);
+        Assert.That(missingCanonTicket.ReleaseLoginServerRegistration(), Is.Null);
+        Assert.That(SharedAccountHealth.CurrentOutage, Is.Null);
 
         // B. Shared PostgreSQL DB unreachable MUST fail closed for regular player AND Game Master, in EN and VI,
         //    even across 6 attempts without locking LoginAttemptGuard.
