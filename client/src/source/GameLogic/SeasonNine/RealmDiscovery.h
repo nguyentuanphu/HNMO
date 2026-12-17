@@ -174,6 +174,10 @@ bool RefreshRealmMetadataWithFetcher(const MetadataEndpoint& endpoint, RealmKey 
                                      RealmFailureKind* outErrorKind = nullptr,
                                      std::string* outErrorPath = nullptr);
 
+/// Fetches `/api/website/launcher-info` via `fetcher` and returns the configured host display name, if present.
+std::optional<std::string> FetchHostNameFromLauncherInfoWithFetcher(const MetadataEndpoint& endpoint,
+                                                                    const HttpGetFn& fetcher);
+
 /// Holds the active realm selection, `/data/seasons.json` discovery state, and `/website/data*` caches.
 class RealmSessionCache
 {

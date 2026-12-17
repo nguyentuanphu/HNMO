@@ -74,6 +74,7 @@
 #include "Core/Platform/Imm.h"
 #include "Core/Platform/ProcessLocale.h"
 #include "Core/Platform/ServerPort.h"
+#include "Core/Platform/WindowTitle.h"
 #include "Core/Platform/sdl3/SDLWindowFlags.h"
 #include "Core/Platform/BundledFonts.h"
 #include "Engine/Pathing/ZzzPath.h"
@@ -2241,8 +2242,9 @@ bool StartClient(char* szCmdLine)
     const SDL_WindowFlags windowFlags =
         Core::Platform::BuildSDLWindowFlags(g_bUseWindowMode != TRUE, false) | SDL_WINDOW_HIDDEN;
 
-    g_sdlWindow =
-        SDL_CreateWindow("MU Online", static_cast<int>(WindowWidth), static_cast<int>(WindowHeight), windowFlags);
+    const std::string initialWindowTitle = Core::Platform::ResolveInitialWindowTitle();
+    g_sdlWindow = SDL_CreateWindow(initialWindowTitle.c_str(), static_cast<int>(WindowWidth),
+                                   static_cast<int>(WindowHeight), windowFlags);
     if (!g_sdlWindow)
     {
         g_ErrorReport.Write(L"> SDL_CreateWindow failed.\r\n");
@@ -2398,7 +2400,12 @@ bool StartClient(char* szCmdLine)
     // Initialize translations with the saved UI locale (defaults to "en").
     // The options window and the editor's language box switch it later.
     {
+#ifdef _EDITOR
         std::wstring uiLocaleW = GameConfig::GetInstance().GetUILocale();
+#else
+        std::wstring uiLocaleW =
+            GameConfigValidation::NormalizeDesktopUiLocale(GameConfig::GetInstance().GetUILocale());
+#endif
         std::string uiLocale(uiLocaleW.begin(), uiLocaleW.end());
         I18N::SetLocale(uiLocale.c_str());
     }

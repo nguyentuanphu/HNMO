@@ -39,6 +39,11 @@ LookPreset ValidateLook(std::wstring_view text);
 // SDL_CreateGPUDevice's own fail-and-fallback path to handle safely.
 std::wstring ValidateRenderBackend(const std::wstring& value, const std::wstring& defaultValue);
 
+// Normalizes a saved [UI] Locale code to the supported desktop player locales ("en", "vi").
+// Legacy or unknown codes (e.g. "de", "zh-CN", "") fall back safely to "en".
+std::wstring NormalizeDesktopUiLocale(std::wstring_view locale);
+std::string NormalizeDesktopUiLocaleUtf8(std::string_view locale);
+
 // config.ini beside the executable, or `overridePath` when it is set and not empty (developer
 // builds pass MU_CONFIG_PATH here, so a scripted client can run with settings of its own).
 std::filesystem::path ResolveConfigPath(const std::filesystem::path& executableDirectory, const char* overridePath);

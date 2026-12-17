@@ -2,6 +2,7 @@
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "Core/Platform/WindowTitle.h"
 
 #include "json.hpp"
 #include <curl/curl.h>
@@ -1277,6 +1278,21 @@ void RealmSessionCache::ClearAll()
         m_pendingGeneration = 0;
     }
     SeasonNineClientState::Instance().Reset();
+}
+
+std::optional<std::string> FetchHostNameFromLauncherInfoWithFetcher(const MetadataEndpoint& endpoint,
+                                                                    const HttpGetFn& fetcher)
+{
+    if (!endpoint.ok || !fetcher)
+    {
+        return std::nullopt;
+    }
+    const HttpFetchResult resp = fetcher(endpoint.BaseUrl() + "/api/website/launcher-info", 500);
+    if (!resp.ok)
+    {
+        return std::nullopt;
+    }
+    return Core::Platform::ParseLauncherInfoHostName(resp.body);
 }
 
 } // namespace GameLogic::SeasonNine

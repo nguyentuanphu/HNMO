@@ -15,6 +15,7 @@
 #include "GameLogic/SeasonNine/S9InterfaceImporter.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
 #include "UI/RmlBridge/S9ThemeLayout.h"
+#include "Core/Platform/GameWindow.h"
 #include "Core/Platform/OneTimeLoginTicket.h"
 #include "Core/Utilities/Log/ErrorReport.h"
 #include "Scenes/SceneCore.h"
@@ -251,6 +252,11 @@ void CServerSelWin::Show(bool bShow)
                 if (discovery.ok)
                 {
                     cache.SetDiscovery(discovery);
+                    if (const auto hostName =
+                            GameLogic::SeasonNine::FetchHostNameFromLauncherInfoWithFetcher(endpoint, fetch))
+                    {
+                        Core::Platform::ApplyGameWindowTitle(*hostName);
+                    }
                     // A client started on another realm's connect port (config.ini, a launcher) is in that
                     // realm without a tab click: the Season 9 port is the Season 9 Realm, with its map files.
                     const auto portRealm =

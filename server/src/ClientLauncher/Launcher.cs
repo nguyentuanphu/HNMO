@@ -52,6 +52,11 @@ public class Launcher : ILauncher
     public string? LoginTicket { get; set; }
 
     /// <summary>
+    /// Gets or sets the configured server host name used to label the game window title.
+    /// </summary>
+    public string? HostName { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether a failed registry write is ignored.
     /// The HNMO client takes the address from the command line (which wins over its config.ini), so the registry,
     /// which only older clients read, is a best effort: the launcher runs without elevation (asInvoker).
@@ -109,13 +114,15 @@ public class Launcher : ILauncher
     /// <param name="port">The port.</param>
     /// <param name="loginUsername">Optional one-time website login username.</param>
     /// <param name="loginTicket">Optional one-time website login ticket.</param>
+    /// <param name="hostName">Optional configured host display name passed via environment.</param>
     /// <returns>The start info.</returns>
     public static ProcessStartInfo CreateStartInfo(
         string mainExePath,
         string host,
         int port,
         string? loginUsername = null,
-        string? loginTicket = null)
+        string? loginTicket = null,
+        string? hostName = null)
     {
         // A full path has only backslashes, so the client's search for "/u" and "/p" can't hit the exe path.
         var fullPath = Path.GetFullPath(mainExePath);
@@ -124,19 +131,28 @@ public class Launcher : ILauncher
             ? Directory.GetParent(exeDir)?.FullName ?? exeDir
             : exeDir;
         var hasTicket = !string.IsNullOrWhiteSpace(loginTicket) && !string.IsNullOrWhiteSpace(loginUsername);
+        var sanitizedHostName = NormalizeHostNameForEnvironment(hostName);
+        var hasHostName = sanitizedHostName is not null;
+        var needsEnvironment = hasTicket || hasHostName;
         var startInfo = new ProcessStartInfo(fullPath)
         {
             WorkingDirectory = workingDir,
-            UseShellExecute = !hasTicket,
+            UseShellExecute = !needsEnvironment,
         };
-        if (!hasTicket)
+        if (!needsEnvironment)
         {
             startInfo.Verb = "open";
         }
-        else
+
+        if (hasTicket)
         {
             startInfo.Environment["HNMO_LOGIN_USER"] = loginUsername!.Trim();
             startInfo.Environment["HNMO_LOGIN_TICKET"] = loginTicket!.Trim();
+        }
+
+        if (hasHostName)
+        {
+            startInfo.Environment["HNMO_HOST_NAME"] = sanitizedHostName!;
         }
 
         foreach (var argument in BuildArguments(host, port))
@@ -207,13 +223,58 @@ public class Launcher : ILauncher
 
         try
         {
-            Process.Start(CreateStartInfo(this.MainExePath!, clientHost, this.HostPort, this.LoginUsername, this.LoginTicket));
+            Process.Start(CreateStartInfo(this.MainExePath!, clientHost, this.HostPort, this.LoginUsername, this.LoginTicket, this.HostName));
         }
         finally
         {
             this.LoginUsername = null;
             this.LoginTicket = null;
+            this.HostName = null;
         }
+    }
+
+    private static string? NormalizeHostNameForEnvironment(string? rawHostName)
+    {
+        if (string.IsNullOrWhiteSpace(rawHostName))
+        {
+            return null;
+        }
+
+        var cleaned = new System.Text.StringBuilder(Math.Min(rawHostName.Length, 128));
+        var pendingSpace = false;
+        foreach (var ch in rawHostName)
+        {
+            if (char.IsControl(ch) || ch == ' ')
+            {
+                if (cleaned.Length > 0)
+                {
+                    pendingSpace = true;
+                }
+
+                continue;
+            }
+
+            if (pendingSpace)
+            {
+                if (cleaned.Length + 1 >= 128)
+                {
+                    break;
+                }
+
+                cleaned.Append(' ');
+                pendingSpace = false;
+            }
+
+            if (cleaned.Length >= 128)
+            {
+                break;
+            }
+
+            cleaned.Append(ch);
+        }
+
+        var result = cleaned.ToString().TrimEnd();
+        return result.Length > 0 ? result : null;
     }
 
     private void WriteRegistry(string ipAddress)

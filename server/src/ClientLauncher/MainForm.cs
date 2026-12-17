@@ -1015,6 +1015,7 @@ public partial class MainForm : Form
                     IsRegistryOptional = true,
                     LoginUsername = ticketUser,
                     LoginTicket = ticket,
+                    HostName = s.Name,
                 };
                 launcher.LaunchClient();
                 this.BindSelectedServer();

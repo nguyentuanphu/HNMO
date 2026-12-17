@@ -130,6 +130,40 @@ std::wstring ValidateRenderBackend(const std::wstring& value, const std::wstring
     return trimmed;
 }
 
+std::wstring NormalizeDesktopUiLocale(std::wstring_view locale)
+{
+    const auto first = locale.find_first_not_of(L" \t\r\n");
+    if (first == std::wstring_view::npos)
+    {
+        return L"en";
+    }
+    const auto last = locale.find_last_not_of(L" \t\r\n");
+    const std::wstring_view trimmed = locale.substr(first, last - first + 1);
+    if (trimmed.size() == 2 && (trimmed[0] == L'v' || trimmed[0] == L'V') &&
+        (trimmed[1] == L'i' || trimmed[1] == L'I'))
+    {
+        return L"vi";
+    }
+    return L"en";
+}
+
+std::string NormalizeDesktopUiLocaleUtf8(std::string_view locale)
+{
+    const auto first = locale.find_first_not_of(" \t\r\n");
+    if (first == std::string_view::npos)
+    {
+        return "en";
+    }
+    const auto last = locale.find_last_not_of(" \t\r\n");
+    const std::string_view trimmed = locale.substr(first, last - first + 1);
+    if (trimmed.size() == 2 && (trimmed[0] == 'v' || trimmed[0] == 'V') &&
+        (trimmed[1] == 'i' || trimmed[1] == 'I'))
+    {
+        return "vi";
+    }
+    return "en";
+}
+
 std::filesystem::path ResolveConfigPath(const std::filesystem::path& executableDirectory, const char* overridePath)
 {
     if (overridePath != nullptr && overridePath[0] != '\0')

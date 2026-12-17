@@ -4,13 +4,19 @@
 
 #include "App/Platform/Windows/Winmain.h"
 #include "Core/Platform/ServerPort.h"
+#include "Core/Platform/WindowTitle.h"
 #include "Network/Server/WSclient.h"
 
 #include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
+
+#ifndef _WIN32
+#include <stdlib.h>
+#endif
 
 extern BOOL g_bGameServerConnected;
 
@@ -163,4 +169,54 @@ TEST_CASE("TryApplyWorkingDirectory rejects invalid directories and updates CWD 
 
     std::filesystem::current_path(savedCwd);
     std::filesystem::remove_all(validBase);
+}
+
+TEST_CASE("Desktop SDL window title resolves configured host name with neutral fallback [core][winmain][u4]")
+{
+    struct ScopedHostNameEnv
+    {
+        std::string previous;
+        ScopedHostNameEnv()
+        {
+            const char* raw = std::getenv(Core::Platform::kHostNameEnvVar);
+            if (raw != nullptr)
+                previous = raw;
+        }
+        ~ScopedHostNameEnv()
+        {
+            SetValue(previous.empty() ? nullptr : previous.c_str());
+        }
+        static void SetValue(const char* value)
+        {
+#ifdef _WIN32
+            _putenv_s(Core::Platform::kHostNameEnvVar, value != nullptr ? value : "");
+#else
+            if (value == nullptr || value[0] == '\0')
+                ::unsetenv(Core::Platform::kHostNameEnvVar);
+            else
+                ::setenv(Core::Platform::kHostNameEnvVar, value, 1);
+#endif
+        }
+    } scopedEnv;
+
+    ScopedHostNameEnv::SetValue(nullptr);
+    CHECK(Core::Platform::ResolveInitialWindowTitle() == "MU Online");
+    CHECK(Core::Platform::ResolveInitialWindowTitle() != "HNMO");
+
+    ScopedHostNameEnv::SetValue(" \r\n\t ");
+    CHECK(Core::Platform::ResolveInitialWindowTitle() == "MU Online");
+
+    ScopedHostNameEnv::SetValue("  Valhalla\tMU\r\n");
+    CHECK(Core::Platform::ResolveInitialWindowTitle() == "Valhalla MU");
+
+    // Multi-byte UTF-8 boundary check: 127 ASCII bytes + 2-byte UTF-8 character ('é' = C3 A9) must trim cleanly.
+    const std::string boundaryHost = std::string(127, 'A') + "\xC3\xA9" + "Z";
+    const std::string sanitizedBoundary = Core::Platform::SanitizeHostNameTitle(boundaryHost);
+    CHECK(sanitizedBoundary.size() == 127);
+
+    CHECK(Core::Platform::ParseLauncherInfoHostName(R"({"name":"  Aurora Realm  ","status":"online"})") ==
+          std::optional<std::string>("Aurora Realm"));
+    CHECK_FALSE(Core::Platform::ParseLauncherInfoHostName(R"({"name":"   ","status":"online"})").has_value());
+    CHECK_FALSE(Core::Platform::ParseLauncherInfoHostName(R"({"status":"online"})").has_value());
+    CHECK_FALSE(Core::Platform::ParseLauncherInfoHostName("not-json").has_value());
 }

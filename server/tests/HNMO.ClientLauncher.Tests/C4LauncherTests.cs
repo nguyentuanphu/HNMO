@@ -1020,4 +1020,27 @@ public class C4LauncherTests
             }
         }
     }
+
+    [Test]
+    public void LauncherStartInfo_PassesHostNameInEnvironment_AndOmitsWhenBlank()
+    {
+        var withHost = Launcher.CreateStartInfo(
+            @"C:\Games\HNMO\game\HNMO-game.exe",
+            "play.hnmo.au",
+            44406,
+            hostName: "  Valhalla MU\r\n");
+
+        Assert.That(withHost.UseShellExecute, Is.False);
+        Assert.That(withHost.Environment["HNMO_HOST_NAME"], Is.EqualTo("Valhalla MU"));
+        Assert.That(string.Join(" ", withHost.ArgumentList), Does.Not.Contain("Valhalla MU"));
+
+        var blankHost = Launcher.CreateStartInfo(
+            @"C:\Games\HNMO\game\HNMO-game.exe",
+            "play.hnmo.au",
+            44406,
+            hostName: " \r\n\t ");
+
+        Assert.That(blankHost.UseShellExecute, Is.True);
+        Assert.That(blankHost.Environment.ContainsKey("HNMO_HOST_NAME"), Is.False);
+    }
 }
