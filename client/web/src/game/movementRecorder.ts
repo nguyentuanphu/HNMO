@@ -128,6 +128,13 @@ export interface PositionJumpEvent {
   budget: number;
 }
 
+/** Selects unexpected monster jumps that exceeded the frame's step budget ('snap' or 'snap+reversal'), excluding short non-snap reversals and server corrections. */
+export function selectMonsterSnapJumps(positionJumps: readonly PositionJumpEvent[]): PositionJumpEvent[] {
+  return positionJumps.filter(
+    (j) => j.kind === 'monster' && !j.serverCorrection && (j.jumpKind === 'snap' || j.jumpKind === 'snap+reversal'),
+  );
+}
+
 export interface TurnEvent {
   time: number;
   frame: number;

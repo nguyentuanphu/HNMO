@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -5,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const modulePath = process.env.MOVEMENT_RECORDER_JS ?? path.resolve(__dirname, '../public/js/game/movementRecorder.js');
-const { MovementRecorder } = await import(pathToFileURL(modulePath).href);
+const { MovementRecorder, selectMonsterSnapJumps } = await import(pathToFileURL(modulePath).href);
 
 // A replay of what the recorder saw in CI and in local runs: the hero rubber-banding back on a redirect is a reversal that
 // is a jump; a monster turning at its walking speed is a reversal at 300 units per second; a monster snapping is faster.
@@ -324,4 +325,58 @@ test('a snap which is also a path change keeps its snap (the path change does no
   const s = replayFrames([...a, heroSample(1035 + 70, { pathLoads: 2, goalX: 3000 }), heroSample(1110, { pathLoads: 2, goalX: 3000 })].map((h) => ({ hero: h })));
   assert.equal(s.events.positionJumps.length, 1);
   assert.equal(s.events.positionJumps[0].cause, 'new-path');
+});
+
+test('selectMonsterSnapJumps ignores a short non-snap reversal in < 1/60 s whose speed exceeds 450 while catching real snaps', () => {
+  const noHero = () => heroSample(0, { pathLength: 0, goalX: null, goalY: null });
+
+  // 1. Short non-snap reversal (6 units <= MIN_STEP_LIMIT 18) in a fast frame (dt = 0.008 < 1/60):
+  //    speed = 750 > 450, but jumpKind is 'reversal' (not 'snap' or 'snap+reversal').
+  const walkEast = walk(3000, 5, 8, (x) => monsterSample(x, { pathLoads: 1, goalX: 9000 }));
+  const shortReversal = replayFrames([
+    ...walkEast.map((m) => ({ hero: noHero(), monsters: [m] })),
+    { hero: noHero(), monsters: [monsterSample(3035 - 6, { pathLoads: 2, goalX: 9000 })], dt: 0.008 },
+  ]);
+  assert.equal(shortReversal.events.positionJumps.length, 1);
+  assert.equal(shortReversal.events.positionJumps[0].jumpKind, 'reversal');
+  assert.ok(shortReversal.events.positionJumps[0].speed > 450);
+  assert.deepEqual(selectMonsterSnapJumps(shortReversal.events.positionJumps), []);
+
+  // 2. Real forward snap (> allowed 18) in the same < 1/60 s frame: jumpKind is 'snap' and MUST fail.
+  const forwardSnap = replayFrames([
+    ...walkEast.map((m) => ({ hero: noHero(), monsters: [m] })),
+    { hero: noHero(), monsters: [monsterSample(3035 + 40, { pathLoads: 1, goalX: 9000 })], dt: 0.008 },
+  ]);
+  assert.equal(forwardSnap.events.positionJumps.length, 1);
+  assert.equal(forwardSnap.events.positionJumps[0].jumpKind, 'snap');
+  assert.equal(selectMonsterSnapJumps(forwardSnap.events.positionJumps).length, 1);
+
+  // 3. Real backward snap (> allowed 18): jumpKind is 'snap+reversal' and MUST fail.
+  const backwardSnap = replayFrames([
+    ...walkEast.map((m) => ({ hero: noHero(), monsters: [m] })),
+    { hero: noHero(), monsters: [monsterSample(3035 - 40, { pathLoads: 1, goalX: 9000 })], dt: 0.008 },
+  ]);
+  assert.equal(backwardSnap.events.positionJumps.length, 1);
+  assert.equal(backwardSnap.events.positionJumps[0].jumpKind, 'snap+reversal');
+  assert.equal(selectMonsterSnapJumps(backwardSnap.events.positionJumps).length, 1);
+
+  // 4. Server correction (ObjectMoved) and same-map teleport do not trigger monster jump failures.
+  const serverCorrection = replayFrames([
+    ...walkEast.map((m) => ({ hero: noHero(), monsters: [m] })),
+    { hero: noHero(), monsters: [monsterSample(3035 - 80, { placements: 1, pathLoads: 1, goalX: 9000 })], dt: 0.008 },
+  ]);
+  assert.equal(serverCorrection.events.positionJumps[0]?.serverCorrection, true);
+  assert.deepEqual(selectMonsterSnapJumps(serverCorrection.events.positionJumps), []);
+
+  const teleport = replayFrames([
+    ...walkEast.map((m) => ({ hero: noHero(), monsters: [m], teleports: 0 })),
+    { hero: noHero(), monsters: [monsterSample(3035 + 200, { placements: 1, pathLoads: 1, goalX: 9000 })], dt: 0.008, teleports: 1 },
+  ]);
+  assert.deepEqual(teleport.events.positionJumps, []);
+  assert.deepEqual(selectMonsterSnapJumps(teleport.events.positionJumps), []);
+
+  // 5. movement.spec.ts uses selectMonsterSnapJumps / jumpKind instead of speed > 450.
+  const movementSpecSrc = fs.readFileSync(path.join(__dirname, 'e2e', 'movement.spec.ts'), 'utf8');
+  assert.match(movementSpecSrc, /selectMonsterSnapJumps\(/);
+  assert.doesNotMatch(movementSpecSrc, /MONSTER_TURN_MAX_SPEED|j\.speed\s*>/);
 });
