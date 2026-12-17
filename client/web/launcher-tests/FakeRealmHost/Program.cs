@@ -84,7 +84,11 @@ if (adminPort > 0)
 }
 
 File.WriteAllText(Path.Combine(stateDir, $"{season}.pid"), Environment.ProcessId.ToString());
-File.AppendAllLines(Path.Combine(stateDir, $"{season}.events.log"), [$"STARTED:{Environment.ProcessId}:{connectPort}:{adminPort}"]);
+File.AppendAllLines(Path.Combine(stateDir, $"{season}.events.log"),
+[
+    $"STARTED:{Environment.ProcessId}:{connectPort}:{adminPort}",
+    $"PROGRAM_COUNT:{Environment.ProcessId}:{Environment.GetEnvironmentVariable("HNMO_DB_PROGRAM_COUNT") ?? "unset"}",
+]);
 
 using var shutdownCts = new CancellationTokenSource();
 var exitCode = 0;

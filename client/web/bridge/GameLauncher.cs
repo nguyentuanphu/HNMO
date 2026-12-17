@@ -219,6 +219,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             () => SecondaryAdminUrl(options, HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic))),
     ];
     private bool _wasSeasonSixEnabled = options.SeasonSixEnabled;
+    private int _primaryLaunchedProgramCount;
     private RollingLogWriter? _serverLogWriter;
     private bool _databaseStarted;
 
@@ -573,7 +574,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                         this._primaryIntentionalStop = false;
                         this._downReason = null;
                         this._serverZeroExitCount = 0;
-                        (spawnedProc, spawnedGen, opToken) = this.StartServerProcessLocked();
+                        var poolCount = this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: true);
+                        (spawnedProc, spawnedGen, opToken) = this.StartServerProcessLocked(poolCount);
                     }
                     finally
                     {
@@ -617,7 +619,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                         secondary.IntentionalStop = false;
                         secondary.ZeroExitCount = 0;
                         secondary.DownReason = null;
-                        (spawnedProc, spawnedGen, opToken) = this.StartSecondaryProcessLocked(secondary);
+                        var poolCount = this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: false, [secondary]);
+                        (spawnedProc, spawnedGen, opToken) = this.StartSecondaryProcessLocked(secondary, poolCount);
                     }
                     finally
                     {
@@ -727,13 +730,39 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                             return this.CompleteFailure(operationId, normalized, 409, "portInUse", $"Another program uses Season 6.3 port ({connectPort}/{adminPort}).", $"Một chương trình khác đang dùng cổng Season 6.3 ({connectPort}/{adminPort}).");
                         }
 
-                        await this.EnsureDatabaseRunningLockedAsync(cancellationToken).ConfigureAwait(false);
-                        Interlocked.Exchange(ref this._stopped, 0);
-                        this._intentionalStop = false;
-                        this._primaryIntentionalStop = false;
-                        this._downReason = null;
-                        this._serverZeroExitCount = 0;
-                        (spawnedProc, spawnedGen, opToken) = this.StartServerProcessLocked();
+                        var poolCount = this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: true);
+                        var (restartPrimarySiblings, restartedSiblings) = await this.RestartMismatchedPoolProfileRealmsLockedAsync(poolCount, cancellationToken, excludeSeason: normalized).ConfigureAwait(false);
+                        try
+                        {
+                            await this.EnsureDatabaseRunningLockedAsync(cancellationToken).ConfigureAwait(false);
+                            foreach (var sibling in restartedSiblings)
+                            {
+                                await this.EnsureDatabaseExistsAsync(SeasonDatabaseName(sibling.Season), cancellationToken).ConfigureAwait(false);
+                                sibling.IntentionalStop = false;
+                                sibling.ZeroExitCount = 0;
+                                sibling.DownReason = null;
+                                this.StartSecondaryProcessLocked(sibling, poolCount);
+                            }
+
+                            Interlocked.Exchange(ref this._stopped, 0);
+                            this._intentionalStop = false;
+                            this._primaryIntentionalStop = false;
+                            this._downReason = null;
+                            this._serverZeroExitCount = 0;
+                            (spawnedProc, spawnedGen, opToken) = this.StartServerProcessLocked(poolCount);
+                        }
+                        finally
+                        {
+                            if (restartPrimarySiblings)
+                            {
+                                this._serverRestarting = false;
+                            }
+
+                            foreach (var sibling in restartedSiblings)
+                            {
+                                sibling.Restarting = false;
+                            }
+                        }
                     }
                 }
                 else
@@ -766,14 +795,48 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                             return this.CompleteFailure(operationId, normalized, 409, "portInUse", $"Another program uses {secondary.Name} port ({connectPort}/{adminPort}).", $"Một chương trình khác đang dùng cổng {secondary.Name} ({connectPort}/{adminPort}).");
                         }
 
-                        await this.EnsureDatabaseRunningLockedAsync(cancellationToken).ConfigureAwait(false);
-                        await this.EnsureDatabaseExistsAsync(SeasonDatabaseName(secondary.Season), cancellationToken).ConfigureAwait(false);
-                        Interlocked.Exchange(ref this._stopped, 0);
-                        this._intentionalStop = false;
-                        secondary.IntentionalStop = false;
-                        secondary.ZeroExitCount = 0;
-                        secondary.DownReason = null;
-                        (spawnedProc, spawnedGen, opToken) = this.StartSecondaryProcessLocked(secondary);
+                        var poolCount = this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: false, [secondary]);
+                        var (restartPrimarySibling, restartedSiblings) = await this.RestartMismatchedPoolProfileRealmsLockedAsync(poolCount, cancellationToken, excludeSeason: normalized).ConfigureAwait(false);
+                        try
+                        {
+                            await this.EnsureDatabaseRunningLockedAsync(cancellationToken).ConfigureAwait(false);
+                            if (restartPrimarySibling)
+                            {
+                                this._primaryIntentionalStop = false;
+                                this._downReason = null;
+                                this._serverZeroExitCount = 0;
+                                this.StartServerProcessLocked(poolCount);
+                            }
+
+                            foreach (var sibling in restartedSiblings)
+                            {
+                                await this.EnsureDatabaseExistsAsync(SeasonDatabaseName(sibling.Season), cancellationToken).ConfigureAwait(false);
+                                sibling.IntentionalStop = false;
+                                sibling.ZeroExitCount = 0;
+                                sibling.DownReason = null;
+                                this.StartSecondaryProcessLocked(sibling, poolCount);
+                            }
+
+                            await this.EnsureDatabaseExistsAsync(SeasonDatabaseName(secondary.Season), cancellationToken).ConfigureAwait(false);
+                            Interlocked.Exchange(ref this._stopped, 0);
+                            this._intentionalStop = false;
+                            secondary.IntentionalStop = false;
+                            secondary.ZeroExitCount = 0;
+                            secondary.DownReason = null;
+                            (spawnedProc, spawnedGen, opToken) = this.StartSecondaryProcessLocked(secondary, poolCount);
+                        }
+                        finally
+                        {
+                            if (restartPrimarySibling)
+                            {
+                                this._serverRestarting = false;
+                            }
+
+                            foreach (var sibling in restartedSiblings)
+                            {
+                                sibling.Restarting = false;
+                            }
+                        }
                     }
                 }
             }
@@ -908,29 +971,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     stopped++;
                 }
             }
-            else if (s6Enabled && (!this._wasSeasonSixEnabled || this._databaseStarted) && this._server is not { HasExited: false } && this.HasServerBinary())
+            var startS6 = false;
+            var root = Path.GetFullPath(Path.Combine(contentRoot, ".."));
+            if (s6Enabled && (!this._wasSeasonSixEnabled || this._databaseStarted) && this._server is not { HasExited: false } && this.HasServerBinary() && UpdateApplier.IsSaveRestorePending(root) is null)
             {
-                var root = Path.GetFullPath(Path.Combine(contentRoot, ".."));
-                if (UpdateApplier.IsSaveRestorePending(root) is null)
-                {
-                    try
-                    {
-                        var connectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
-                        if (!await IsPortOpenAsync(connectPort, cancellationToken).ConfigureAwait(false))
-                        {
-                            await this.EnsureDatabaseRunningLockedAsync(cancellationToken).ConfigureAwait(false);
-                            this._primaryIntentionalStop = false;
-                            this._downReason = null;
-                            this._serverZeroExitCount = 0;
-                            this.StartServerProcessLocked();
-                            started++;
-                        }
-                    }
-                    catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
-                    {
-                        logger.LogError(ex, "Season 6.3 couldn't start during realm sync.");
-                    }
-                }
+                var connectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
+                startS6 = !await IsPortOpenAsync(connectPort, cancellationToken).ConfigureAwait(false);
             }
 
             this._wasSeasonSixEnabled = s6Enabled;
@@ -942,7 +988,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 {
                     if (secondary.Process is not { HasExited: false })
                     {
-                        toStart.Add(secondary);
+                        if (await this.CanSecondaryStartInSyncLockedAsync(secondary, cancellationToken).ConfigureAwait(false))
+                        {
+                            toStart.Add(secondary);
+                        }
                     }
                 }
                 else if (secondary.Process is { HasExited: false })
@@ -955,11 +1004,58 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 }
             }
 
-            foreach (var secondary in toStart)
+            var targetPoolCount = this.ResolveRunningProgramCountForPoolsLocked(startS6, toStart);
+            var (restartPrimary, restartedSecondaries) = await this.RestartMismatchedPoolProfileRealmsLockedAsync(targetPoolCount, cancellationToken).ConfigureAwait(false);
+            if (restartPrimary && s6Enabled && this.HasServerBinary() && UpdateApplier.IsSaveRestorePending(root) is null)
             {
-                if (await this.TryStartSecondaryInSyncLockedAsync(secondary, cancellationToken).ConfigureAwait(false))
+                startS6 = true;
+            }
+
+            foreach (var sec in restartedSecondaries)
+            {
+                if (!toStart.Contains(sec))
                 {
-                    started++;
+                    toStart.Add(sec);
+                }
+            }
+
+            try
+            {
+                if (startS6)
+                {
+                    try
+                    {
+                        await this.EnsureDatabaseRunningLockedAsync(cancellationToken).ConfigureAwait(false);
+                        this._primaryIntentionalStop = false;
+                        this._downReason = null;
+                        this._serverZeroExitCount = 0;
+                        this.StartServerProcessLocked(targetPoolCount);
+                        started++;
+                    }
+                    catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
+                    {
+                        logger.LogError(ex, "Season 6.3 couldn't start during realm sync.");
+                    }
+                }
+
+                foreach (var secondary in toStart)
+                {
+                    if (await this.TryStartSecondaryInSyncLockedAsync(secondary, cancellationToken, targetPoolCount).ConfigureAwait(false))
+                    {
+                        started++;
+                    }
+                }
+            }
+            finally
+            {
+                if (restartPrimary)
+                {
+                    this._serverRestarting = false;
+                }
+
+                foreach (var sec in restartedSecondaries)
+                {
+                    sec.Restarting = false;
                 }
             }
         }
@@ -1235,6 +1331,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     }
                 }
 
+                var plannedSecondaries = this._secondary
+                    .Where(s => s.Enabled() && s.Process is not { HasExited: false } && !(s.Season == HnmoSeasonInstance.SeasonNine && !options.SeasonNineDataAvailable))
+                    .ToList();
+                var s6WillStart = s6Enabled && this._server is not { HasExited: false };
+                var startPoolCount = this.ResolveRunningProgramCountForPoolsLocked(s6WillStart, plannedSecondaries);
+
                 await this.EnsureDatabaseRunningLockedAsync(cancellationToken).ConfigureAwait(false);
                 Interlocked.Exchange(ref this._stopped, 0);
                 this._intentionalStop = false;
@@ -1243,10 +1345,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 this._shutdownCts.Dispose();
                 this._shutdownCts = new CancellationTokenSource();
 
-                if (s6Enabled && this._server is not { HasExited: false } && Volatile.Read(ref this._stopped) == 0 && !this._intentionalStop)
+                if (s6WillStart && Volatile.Read(ref this._stopped) == 0 && !this._intentionalStop)
                 {
                     var s6Admin = Uri.TryCreate(SecondaryAdminUrl(options, 0), UriKind.Absolute, out var aUri) ? aUri.Port : 0;
-                    var (p, g, t) = this.StartServerProcessLocked();
+                    var (p, g, t) = this.StartServerProcessLocked(startPoolCount);
                     waitTargets.Add((HnmoSeasonInstance.SeasonSix, p, g, connectPort, s6Admin, t));
                 }
 
@@ -1269,7 +1371,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     sec.DownReason = null;
                     var sp = sec.ConnectPort();
                     var sa = Uri.TryCreate(sec.AdminUrl(), UriKind.Absolute, out var sau) ? sau.Port : 0;
-                    var (p, g, t) = this.StartSecondaryProcessLocked(sec);
+                    var (p, g, t) = this.StartSecondaryProcessLocked(sec, startPoolCount);
                     waitTargets.Add((sec.Season, p, g, sp, sa, t));
                 }
             }
@@ -1506,10 +1608,15 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     this._shutdownCts.Dispose();
                     this._shutdownCts = new CancellationTokenSource();
 
+                    var plannedSecondaries = this._secondary
+                        .Where(s => s.Enabled() && !(s.Season == HnmoSeasonInstance.SeasonNine && !options.SeasonNineDataAvailable))
+                        .ToList();
+                    var restartPoolCount = Math.Max(1, (s6Enabled ? 1 : 0) + plannedSecondaries.Count);
+
                     if (s6Enabled)
                     {
                         var s6Admin = Uri.TryCreate(SecondaryAdminUrl(options, 0), UriKind.Absolute, out var aUri) ? aUri.Port : 0;
-                        var (p, g, t) = this.StartServerProcessLocked();
+                        var (p, g, t) = this.StartServerProcessLocked(restartPoolCount);
                         waitTargets.Add((HnmoSeasonInstance.SeasonSix, p, g, connectPort, s6Admin, t));
                     }
 
@@ -1527,7 +1634,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                         sec.DownReason = null;
                         var sp = sec.ConnectPort();
                         var sa = Uri.TryCreate(sec.AdminUrl(), UriKind.Absolute, out var sau) ? sau.Port : 0;
-                        var (p, g, t) = this.StartSecondaryProcessLocked(sec);
+                        var (p, g, t) = this.StartSecondaryProcessLocked(sec, restartPoolCount);
                         waitTargets.Add((sec.Season, p, g, sp, sa, t));
                     }
                 }
@@ -1778,11 +1885,22 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 return;
             }
 
+            var runnableSecondaries = new List<SecondaryProgram>();
+            foreach (var sec in this._secondary.Where(s => s.Enabled()))
+            {
+                if (await this.CanSecondaryStartInSyncLockedAsync(sec, cancellationToken).ConfigureAwait(false))
+                {
+                    runnableSecondaries.Add(sec);
+                }
+            }
+
+            var bootPoolCount = this.ResolveRunningProgramCountForPoolsLocked(s6Enabled && this.HasServerBinary(), runnableSecondaries);
+
             if (s6Enabled)
             {
                 progress.SetPhase(LaunchPhase.StartingServer, "Setting up the game server");
                 this._primaryIntentionalStop = false;
-                this.StartServerProcessLocked();
+                this.StartServerProcessLocked(bootPoolCount);
                 logger.LogInformation("The game server is starting. The first start sets up the save game and takes a few minutes; this window stays open.");
                 await WithProgressAsync(logger, "Still starting the game server (the first start takes a few minutes)", () => WaitForPortAsync(connectPort, ServerStartTimeout, cancellationToken)).ConfigureAwait(false);
                 if (Uri.TryCreate(SecondaryAdminUrl(options, 0), UriKind.Absolute, out var adminUri) && adminUri.Port > 0)
@@ -1808,7 +1926,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
                 foreach (var sec in enabledSecondaries)
                 {
-                    await this.TryStartSecondaryInSyncLockedAsync(sec, cancellationToken).ConfigureAwait(false);
+                    await this.TryStartSecondaryInSyncLockedAsync(sec, cancellationToken, bootPoolCount).ConfigureAwait(false);
                 }
                 if (!s6Enabled)
                 {
@@ -2228,7 +2346,105 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
     }
 
-    private (Process Process, long Generation, CancellationToken OperationToken) StartServerProcessLocked()
+    private int ResolveRunningProgramCountForPoolsLocked(bool includePrimaryStart, IReadOnlyCollection<SecondaryProgram>? plannedSecondaries = null)
+    {
+        var count = (includePrimaryStart || this._server is { HasExited: false }) ? 1 : 0;
+        foreach (var sec in this._secondary)
+        {
+            if (sec.Process is { HasExited: false } || plannedSecondaries?.Contains(sec) == true)
+            {
+                count++;
+            }
+        }
+
+        return Math.Max(1, count);
+    }
+
+    private async Task<bool> CanSecondaryStartInSyncLockedAsync(SecondaryProgram secondary, CancellationToken cancellationToken)
+    {
+        if (!secondary.Enabled() || secondary.Process is { HasExited: false })
+        {
+            return false;
+        }
+
+        if (secondary.Season == HnmoSeasonInstance.SeasonNine && !options.SeasonNineDataAvailable)
+        {
+            return false;
+        }
+
+        if (!this.HasServerBinary())
+        {
+            return false;
+        }
+
+        var port = secondary.ConnectPort();
+        var adminPort = Uri.TryCreate(secondary.AdminUrl(), UriKind.Absolute, out var aUri) ? aUri.Port : 0;
+        return !await IsAnyPortOpenAsync(port, adminPort, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<(bool RestartPrimary, List<SecondaryProgram> RestartedSecondaries)> RestartMismatchedPoolProfileRealmsLockedAsync(
+        int targetProgramCount,
+        CancellationToken cancellationToken,
+        string? excludeSeason = null)
+    {
+        var targetCompact = DatabaseConnectionLimits.IsCompactForProgramCount(targetProgramCount);
+        var restartPrimary = false;
+        var restartedSecondaries = new List<SecondaryProgram>();
+
+        if (!string.Equals(excludeSeason, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase)
+            && this._server is { HasExited: false }
+            && this._primaryLaunchedProgramCount > 0
+            && DatabaseConnectionLimits.IsCompactForProgramCount(this._primaryLaunchedProgramCount) != targetCompact)
+        {
+            logger.LogWarning(
+                "Recomputing PostgreSQL pools for {TargetCount} running realms (compact={Compact}); restarting Season 6.3 (was started for {PreviousCount}).",
+                targetProgramCount,
+                targetCompact,
+                this._primaryLaunchedProgramCount);
+            this._serverRestarting = true;
+            this._primaryIntentionalStop = true;
+            var stopRes = await this.StopPrimaryLockedAsync(cancellationToken).ConfigureAwait(false);
+            if (stopRes != StopProcessOutcome.StillRunning)
+            {
+                var connectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
+                var adminPort = Uri.TryCreate(SecondaryAdminUrl(options, 0), UriKind.Absolute, out var aUri) ? aUri.Port : 0;
+                _ = await this.WaitForPortsClosedAfterStopAsync(connectPort, adminPort, cancellationToken).ConfigureAwait(false);
+                restartPrimary = true;
+            }
+        }
+
+        foreach (var sec in this._secondary)
+        {
+            if (string.Equals(excludeSeason, sec.Season, StringComparison.OrdinalIgnoreCase)
+                || !sec.Enabled()
+                || sec.Process is not { HasExited: false }
+                || sec.LaunchedProgramCount <= 0
+                || DatabaseConnectionLimits.IsCompactForProgramCount(sec.LaunchedProgramCount) == targetCompact)
+            {
+                continue;
+            }
+
+            logger.LogWarning(
+                "Recomputing PostgreSQL pools for {TargetCount} running realms (compact={Compact}); restarting {Name} (was started for {PreviousCount}).",
+                targetProgramCount,
+                targetCompact,
+                sec.Name,
+                sec.LaunchedProgramCount);
+            sec.Restarting = true;
+            var stopRes = await this.StopSecondaryLockedAsync(sec, cancellationToken).ConfigureAwait(false);
+            if (stopRes != StopProcessOutcome.StillRunning)
+            {
+                var port = sec.ConnectPort();
+                var adminPort = Uri.TryCreate(sec.AdminUrl(), UriKind.Absolute, out var aUri) ? aUri.Port : 0;
+                _ = await this.WaitForPortsClosedAfterStopAsync(port, adminPort, cancellationToken).ConfigureAwait(false);
+                restartedSecondaries.Add(sec);
+            }
+        }
+
+        return (restartPrimary, restartedSecondaries);
+    }
+
+    private (Process Process, long Generation, CancellationToken OperationToken) StartServerProcessLocked(int? programCount = null)
     {
         var serverDirectory = this.Full(options.ServerPath);
         var (gameAddress, refreshSeconds) = this.CurrentGameAddress();
@@ -2255,7 +2471,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             start.Environment[DatabaseConnectionLimits.MaxConnectionsVariableName] = maxConnections.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
-        start.Environment[DatabaseConnectionLimits.ProgramCountVariableName] = Math.Max(1, this.ActiveProgramCount()).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var effectiveProgramCount = Math.Max(1, programCount ?? this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: true));
+        this._primaryLaunchedProgramCount = effectiveProgramCount;
+        start.Environment[DatabaseConnectionLimits.ProgramCountVariableName] = effectiveProgramCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        logger.LogInformation(
+            "Starting Season 6.3 with {Var}={ProgramCount} (poolProfile={Profile}).",
+            DatabaseConnectionLimits.ProgramCountVariableName,
+            effectiveProgramCount,
+            DatabaseConnectionLimits.IsCompactForProgramCount(effectiveProgramCount) ? "compact" : "standard");
         start.Environment["DB_ADMIN_PW"] = options.DatabasePassword;
         start.Environment["HNMO_S9_DATA_AVAILABLE"] = options.SeasonNineDataAvailable ? "1" : "0";
         var shutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
@@ -2332,7 +2555,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     // A program next to Season 6.3's: Season 9 (HostSettings.SeasonNineEnabled; its own database hnmo_s9, ports 100
     // higher, admin panel on the next port) or the Arena (HostSettings.ArenaEnabled; hnmo_arena, ports 200 higher, admin
     // panel two ports up). Logins and coins come from Season 6.3's database. Started after Season 6.3's is up.
-    private async Task<bool> TryStartSecondaryInSyncLockedAsync(SecondaryProgram secondary, CancellationToken cancellationToken)
+    private async Task<bool> TryStartSecondaryInSyncLockedAsync(SecondaryProgram secondary, CancellationToken cancellationToken, int? poolProgramCount = null)
     {
         if (!secondary.Enabled() || secondary.Process is { HasExited: false })
         {
@@ -2367,7 +2590,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             secondary.IntentionalStop = false;
             secondary.ZeroExitCount = 0;
             secondary.DownReason = null;
-            this.StartSecondaryProcessLocked(secondary);
+            this.StartSecondaryProcessLocked(secondary, poolProgramCount);
             return true;
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
@@ -2377,7 +2600,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
     }
 
-    private (Process Process, long Generation, CancellationToken OperationToken) StartSecondaryProcessLocked(SecondaryProgram secondary)
+    private (Process Process, long Generation, CancellationToken OperationToken) StartSecondaryProcessLocked(SecondaryProgram secondary, int? programCount = null)
     {
         var port = secondary.ConnectPort();
         var adminUrl = secondary.AdminUrl();
@@ -2399,7 +2622,16 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             start.Environment[DatabaseConnectionLimits.MaxConnectionsVariableName] = maxConnections.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
-        start.Environment[DatabaseConnectionLimits.ProgramCountVariableName] = Math.Max(1, this.ActiveProgramCount()).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var effectiveProgramCount = Math.Max(1, programCount ?? this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: false, [secondary]));
+        secondary.LaunchedProgramCount = effectiveProgramCount;
+        start.Environment[DatabaseConnectionLimits.ProgramCountVariableName] = effectiveProgramCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        logger.LogInformation(
+            "Starting {Name} ({Season}) with {Var}={ProgramCount} (poolProfile={Profile}).",
+            secondary.Name,
+            secondary.Season,
+            DatabaseConnectionLimits.ProgramCountVariableName,
+            effectiveProgramCount,
+            DatabaseConnectionLimits.IsCompactForProgramCount(effectiveProgramCount) ? "compact" : "standard");
         start.Environment["DB_ADMIN_PW"] = options.DatabasePassword;
         start.Environment[HnmoSeasonInstance.EnvironmentVariableName] = secondary.Season;
         ServerStartArguments.ApplyEnvironment(start.Environment, gameAddress, refreshSeconds);
@@ -3532,6 +3764,8 @@ internal sealed class SecondaryProgram(string season, string name, string logFil
     public long StartedAtTicks;
 
     public int ZeroExitCount;
+
+    public int LaunchedProgramCount;
 
     public volatile string? DownReason;
 

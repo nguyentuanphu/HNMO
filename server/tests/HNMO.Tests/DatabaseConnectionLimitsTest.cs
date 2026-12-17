@@ -326,4 +326,64 @@ public class DatabaseConnectionLimitsTest
             Environment.SetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName, previousMax);
         }
     }
+
+    /// <summary>
+    /// Verifies <see cref="ConnectionConfigurator.LogPoolConfiguration"/> logs chosen pool profile and exact pool sizes
+    /// (30/20/5/10/5 standard vs 20/12/4/7/4 compact) cleanly at server startup.
+    /// </summary>
+    [Test]
+    [NonParallelizable]
+    public void StartupPoolConfiguration_LogsStandardAndCompactPoolSizes()
+    {
+        var previousCount = Environment.GetEnvironmentVariable(DatabaseConnectionLimits.ProgramCountVariableName);
+        var previousMax = Environment.GetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName);
+        try
+        {
+            Environment.SetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName, "300");
+
+            var standardLogs = new List<string>();
+            Environment.SetEnvironmentVariable(DatabaseConnectionLimits.ProgramCountVariableName, "1");
+            ConnectionConfigurator.LogPoolConfiguration(new CapturingPoolLogger(standardLogs), secondaryProgramOverride: false);
+            var standardLine = standardLogs.Single();
+            Assert.That(standardLine, Does.Contain("profile=standard"));
+            Assert.That(standardLine, Does.Contain("runningPrograms=1"));
+            Assert.That(standardLine, Does.Contain("Main=30"));
+            Assert.That(standardLine, Does.Contain("Account=20"));
+            Assert.That(standardLine, Does.Contain("Small=5"));
+            Assert.That(standardLine, Does.Contain("Shared=10"));
+            Assert.That(standardLine, Does.Contain("AdminCross=5"));
+
+            var compactLogs = new List<string>();
+            Environment.SetEnvironmentVariable(DatabaseConnectionLimits.ProgramCountVariableName, "4");
+            ConnectionConfigurator.LogPoolConfiguration(new CapturingPoolLogger(compactLogs), secondaryProgramOverride: true);
+            var compactLine = compactLogs.Single();
+            Assert.That(compactLine, Does.Contain("profile=compact"));
+            Assert.That(compactLine, Does.Contain("runningPrograms=4"));
+            Assert.That(compactLine, Does.Contain("Main=20"));
+            Assert.That(compactLine, Does.Contain("Account=12"));
+            Assert.That(compactLine, Does.Contain("Small=4"));
+            Assert.That(compactLine, Does.Contain("Shared=7"));
+            Assert.That(compactLine, Does.Contain("AdminCross=4"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(DatabaseConnectionLimits.ProgramCountVariableName, previousCount);
+            Environment.SetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName, previousMax);
+        }
+    }
+
+    private sealed class CapturingPoolLogger(List<string> sink) : Microsoft.Extensions.Logging.ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            Microsoft.Extensions.Logging.LogLevel logLevel,
+            Microsoft.Extensions.Logging.EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+            => sink.Add(formatter(state, exception));
+    }
 }

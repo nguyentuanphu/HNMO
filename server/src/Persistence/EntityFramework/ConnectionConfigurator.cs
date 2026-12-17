@@ -288,6 +288,38 @@ public static class ConnectionConfigurator
         }
     }
 
+    /// <summary>
+    /// Logs the chosen PostgreSQL connection pool profile and per-role pool sizes for the current server startup.
+    /// </summary>
+    /// <param name="logger">The destination logger.</param>
+    /// <param name="secondaryProgramOverride">Optional override specifying whether this process acts as a secondary realm.</param>
+    public static void LogPoolConfiguration(ILogger logger, bool? secondaryProgramOverride = null)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        var programCount = DatabaseConnectionLimits.ActiveProgramCount;
+        var serverConnections = DatabaseConnectionLimits.ServerConnections;
+        var isSecondary = secondaryProgramOverride ?? HnmoSeasonInstance.IsSecondary;
+        var isCompact = DatabaseConnectionLimits.IsCompactForProgramCount(programCount);
+        var mainPool = DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.MainPoolSizeFor(programCount));
+        var accountPool = DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.AccountPoolSizeFor(programCount));
+        var smallPool = DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.SmallPoolSizeFor(programCount));
+        var sharedPool = DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.SharedDatabasePoolSizeFor(programCount));
+        var adminCrossPool = DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.AdminCrossDatabasePoolSizeFor(programCount));
+
+        logger.LogInformation(
+            "PostgreSQL connection pools ({Season}, {Role}): profile={Profile} runningPrograms={ProgramCount} serverMaxConnections={MaxConnections} sizes=[Main={MainPool}, Account={AccountPool}, Small={SmallPool}, Shared={SharedPool}, AdminCross={AdminCrossPool}].",
+            HnmoSeasonInstance.Current,
+            isSecondary ? "secondary" : "primary",
+            isCompact ? "compact" : "standard",
+            programCount,
+            serverConnections,
+            mainPool,
+            accountPool,
+            smallPool,
+            sharedPool,
+            adminCrossPool);
+    }
+
     /// <summary>The default wait for a row lock of every connection, in ms (0: none).</summary>
     public const int DefaultLockTimeoutMs = 10_000;
 

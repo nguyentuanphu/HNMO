@@ -689,7 +689,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             // Without the launcher's value (a host's own PostgreSQL), read the connection limit before anything connects,
             // so that the pools fit it (DatabaseConnectionLimits).
             using var detectionLoggerFactory = new Serilog.Extensions.Logging.SerilogLoggerFactory(this._logger);
-            await ConnectionConfigurator.DetectServerConnectionsAsync(detectionLoggerFactory.CreateLogger(typeof(ConnectionConfigurator).FullName!)).ConfigureAwait(false);
+            var poolLogger = detectionLoggerFactory.CreateLogger(typeof(ConnectionConfigurator).FullName!);
+            await ConnectionConfigurator.DetectServerConnectionsAsync(poolLogger).ConfigureAwait(false);
+            ConnectionConfigurator.LogPoolConfiguration(poolLogger);
         }
 
         var builder = WebApplication.CreateBuilder(args);
