@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { enterWorld, moveAndLand } from './helpers.js';
-import type { MovementSummary } from '../../src/game/movementRecorder.js';
+import { selectMonsterSnapJumps, type MovementSummary } from '../../src/game/movementRecorder.js';
 
 interface DebugWin {
   __game: {
@@ -38,9 +38,6 @@ interface DebugWin {
     };
   };
 }
-
-// Monsters walk 3 cells (300 units) per second; a turn is a reversal at that speed.
-const MONSTER_TURN_MAX_SPEED = 450;
 
 test('measure movement in Lorencia and Devias', async ({ page }) => {
   test.setTimeout(5 * 60_000);
@@ -113,12 +110,12 @@ test('measure movement in Lorencia and Devias', async ({ page }) => {
   // when the machine is busy), or the hero was warped to another map, that is a placement by the server, counted below and
   // not a client snap.
   const heroReversals = summary.events.positionJumps.filter((j) => j.reversal && j.kind === 'player' && !j.serverCorrection);
-  const monsterJumps = summary.events.positionJumps.filter((j) => j.kind === 'monster' && !j.serverCorrection && j.speed > MONSTER_TURN_MAX_SPEED);
+  const monsterJumps = selectMonsterSnapJumps(summary.events.positionJumps);
   console.log('HERO_SERVER_CORRECTIONS', JSON.stringify(summary.events.positionJumps.filter((j) => j.reversal && j.kind === 'player' && j.serverCorrection)));
   console.log('HERO_REVERSALS', heroReversals.length, 'MONSTER_JUMPS', monsterJumps.length);
   expect(heroReversals).toEqual([]);
-  // A monster the server walks may turn round at any time (a new path), at its walking speed (300 units per second:
-  // every monster turn seen in CI and in 10 local runs). Any non-placement monster jump faster than 1.5x that is a snap.
+  // A monster the server walks may turn round at any time (a new path) or step briefly in < 1/60 s frames, which can
+  // exceed 450 units/s without crossing the step limit; jumpKind flags only real 'snap' / 'snap+reversal' jumps.
   expect(monsterJumps).toEqual([]);
 
   // Return to Lorencia for clean state.
