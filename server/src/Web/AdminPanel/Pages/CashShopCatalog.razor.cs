@@ -819,9 +819,15 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
 
     private string? ValidatePricesForSave()
     {
-        IEnumerable<CashShopPackage> packages = this._selectedPackage is { } selected
-            ? [selected]
-            : this._configuration?.Packages.OrderBy(p => p.PackageSequence).ToList() ?? [];
+        var packages = this._configuration?.Packages
+            .Where(p => !ReferenceEquals(p, this._selectedPackage))
+            .OrderBy(p => p.PackageSequence)
+            .ToList() ?? [];
+
+        if (this._selectedPackage is { } selected)
+        {
+            packages.Insert(0, selected);
+        }
 
         foreach (var package in packages)
         {
