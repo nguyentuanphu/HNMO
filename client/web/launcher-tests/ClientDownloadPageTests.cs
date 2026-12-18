@@ -213,7 +213,8 @@ public class ClientDownloadPageTests
         Assert.That(pausedHtml, Does.Contain("/account.html?play=1"));
         Assert.That(pausedHtml, Does.Contain("/download/hnmo-server.json"));
         Assert.That(pausedHtml, Does.Not.Contain("href=\"" + dlHostUrl));
-        Assert.That(pausedHtml, Does.Not.Contain("Download HNMO-client.zip"));
+        Assert.That(pausedHtml, Does.Not.Contain("id=\"clientDownloadLink\""));
+        Assert.That(pausedHtml, Does.Not.Contain(">Download HNMO-client.zip</a>"));
         Assert.That(pausedHtml, Does.Contain("macOS version coming soon"));
         Assert.That(pausedHtml, Does.Contain("Phiên bản macOS sắp ra mắt"));
 

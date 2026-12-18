@@ -2883,40 +2883,54 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     {
         if (!File.Exists(Path.Combine(this.DatabaseDirectory, "PG_VERSION")))
         {
+            if (IsNonEmptyDirectory(this.DatabaseDirectory))
+            {
+                throw new InvalidOperationException(BuildNonEmptyDatabaseWithoutVersionError(this.DatabaseDirectory));
+            }
+
+            var databaseParent = Path.GetDirectoryName(this.DatabaseDirectory)
+                ?? throw new InvalidOperationException($"Invalid database directory '{this.DatabaseDirectory}'.");
+            Directory.CreateDirectory(databaseParent);
+            var stagingDir = Path.Combine(databaseParent, $"database.init-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(stagingDir);
+
             this._progress?.SetPhase(LaunchPhase.CreatingDatabase, "Creating the save game database");
-            logger.LogInformation("Creating the save game database in {Directory}...", this.DatabaseDirectory);
-            Directory.CreateDirectory(this.DatabaseDirectory);
-            var passwordFile = Path.Combine(this.Full(options.SavePath), "db-password.tmp");
+            logger.LogInformation("Creating the save game database in {Directory} (staging: {StagingDirectory})...", this.DatabaseDirectory, stagingDir);
+            var passwordFile = Path.Combine(this.Full(options.SavePath), $"db-password-{Guid.NewGuid():N}.tmp");
             await File.WriteAllTextAsync(passwordFile, options.DatabasePassword, cancellationToken).ConfigureAwait(false);
             try
             {
-                await WithProgressAsync(logger, "Still creating the save game database (the first time can take a few minutes on Windows)", () => RunAsync(this.PostgresTool("initdb"), ["-D", this.DatabaseDirectory, "-U", "postgres", "--pwfile", passwordFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C"], cancellationToken)).ConfigureAwait(false);
-                logger.LogInformation("The save game database is created.");
-            }
-            catch
-            {
-                // An aborted/failed initdb before PG_VERSION is written leaves a non-empty folder that blocks future initdb calls.
-                if (!File.Exists(Path.Combine(this.DatabaseDirectory, "PG_VERSION"))
-                    && !File.Exists(Path.Combine(this.DatabaseDirectory, "postmaster.pid")))
+                await WithProgressAsync(
+                    logger,
+                    "Still creating the save game database (the first time can take a few minutes on Windows)",
+                    () => RunAsync(this.PostgresTool("initdb"), ["-D", stagingDir, "-U", "postgres", "--pwfile", passwordFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C"], cancellationToken)).ConfigureAwait(false);
+
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (!File.Exists(Path.Combine(stagingDir, "PG_VERSION")))
                 {
-                    try
-                    {
-                        if (Directory.Exists(this.DatabaseDirectory))
-                        {
-                            Directory.Delete(this.DatabaseDirectory, recursive: true);
-                        }
-                    }
-                    catch (Exception cleanupEx) when (cleanupEx is IOException or UnauthorizedAccessException)
-                    {
-                        logger.LogWarning(cleanupEx, "Could not clean incomplete database directory after interrupted initdb.");
-                    }
+                    throw new InvalidOperationException(
+                        $"PostgreSQL initdb did not produce PG_VERSION in '{stagingDir}'; existing directory '{this.DatabaseDirectory}' was preserved untouched. / "
+                        + $"PostgreSQL initdb không tạo được PG_VERSION trong '{stagingDir}'; thư mục '{this.DatabaseDirectory}' đã được giữ nguyên.");
                 }
 
-                throw;
+                await this.MoveInitializedDatabaseFromStagingAsync(stagingDir, cancellationToken).ConfigureAwait(false);
+                logger.LogInformation("The save game database is created.");
             }
             finally
             {
-                File.Delete(passwordFile);
+                await DeleteStagingDirectoryBestEffortAsync(stagingDir, logger).ConfigureAwait(false);
+                try
+                {
+                    if (File.Exists(passwordFile))
+                    {
+                        File.Delete(passwordFile);
+                    }
+                }
+                catch (Exception cleanupEx) when (cleanupEx is IOException or UnauthorizedAccessException)
+                {
+                    logger.LogWarning(cleanupEx, "Could not clean temporary database password file.");
+                }
             }
         }
 
@@ -2958,6 +2972,74 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         this._databaseStarted = true;
         logger.LogInformation("The database is running.");
         await this.EnsureDatabaseExistsAsync(MainDatabaseName, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static bool IsNonEmptyDirectory(string path) =>
+        Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any();
+
+    private static string BuildNonEmptyDatabaseWithoutVersionError(string databaseDirectory) =>
+        $"Database directory '{databaseDirectory}' already contains files without PG_VERSION, so HNMO refused to delete or overwrite it. "
+        + "Existing database files were preserved untouched. Move or back up that directory before retrying. / "
+        + $"Thư mục cơ sở dữ liệu '{databaseDirectory}' đã có tệp nhưng thiếu PG_VERSION, nên HNMO không xóa hay ghi đè. "
+        + "Các tệp cơ sở dữ liệu hiện có đã được giữ nguyên. Hãy di chuyển hoặc sao lưu thư mục này trước khi thử lại.";
+
+    private async Task MoveInitializedDatabaseFromStagingAsync(string stagingDir, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (Directory.Exists(this.DatabaseDirectory))
+            {
+                if (IsNonEmptyDirectory(this.DatabaseDirectory))
+                {
+                    throw new InvalidOperationException(BuildNonEmptyDatabaseWithoutVersionError(this.DatabaseDirectory));
+                }
+
+                Directory.Delete(this.DatabaseDirectory, recursive: false);
+            }
+
+            try
+            {
+                Directory.Move(stagingDir, this.DatabaseDirectory);
+                return;
+            }
+            catch (Exception ex) when (attempt < 5 && (ex is IOException or UnauthorizedAccessException) && !cancellationToken.IsCancellationRequested)
+            {
+                if (IsNonEmptyDirectory(this.DatabaseDirectory))
+                {
+                    throw new InvalidOperationException(BuildNonEmptyDatabaseWithoutVersionError(this.DatabaseDirectory), ex);
+                }
+
+                await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static async Task DeleteStagingDirectoryBestEffortAsync(string stagingDir, ILogger log)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            if (!Directory.Exists(stagingDir))
+            {
+                return;
+            }
+
+            try
+            {
+                Directory.Delete(stagingDir, recursive: true);
+                return;
+            }
+            catch (Exception cleanupEx) when (cleanupEx is IOException or UnauthorizedAccessException)
+            {
+                if (attempt >= 10)
+                {
+                    log.LogWarning(cleanupEx, "Could not remove temporary database staging directory {StagingDirectory} after interrupted initdb.", stagingDir);
+                    return;
+                }
+
+                await Task.Delay(50, CancellationToken.None).ConfigureAwait(false);
+            }
+        }
     }
 
     /// <summary>

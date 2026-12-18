@@ -61,6 +61,8 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
 
             firstPostmasterPid = ReadPostmasterPid(dbDir);
             Assert.That(firstPostmasterPid, Is.GreaterThan(0));
+            Assert.That(File.Exists(Path.Combine(dbDir, "PG_VERSION")), Is.True, "PG_VERSION must exist in target database directory after initdb move");
+            Assert.That(Directory.GetDirectories(saveDir, "database.init-*"), Is.Empty, "No per-attempt initdb staging directory may remain after successful boot");
             Assert.That(await RunPgIsReadyAsync(bin, port).ConfigureAwait(false), Is.Zero, "pg_isready must report ready after EnsureDatabaseRunningAsync");
             Assert.That(await RunPgCtlStatusAsync(bin, dbDir).ConfigureAwait(false), Is.Zero, "pg_ctl status must report running");
 
@@ -525,10 +527,14 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         {
             var launcher = env.CreateLauncher(CreateReadiness());
 
-            // Phase A: Cancel mid-initdb before PG_VERSION is written; incomplete cluster folder must be cleaned for restart.
+            // Phase A: Cancel mid-initdb before PG_VERSION is written; staging cluster folder must be cleaned and target left absent.
             var initBootTask = launcher.StartGameDetailedAsync(CancellationToken.None);
-            var initStarted = await WaitUntilAsync(() => launcher.IsLaunching && File.Exists(Path.Combine(env.SaveDir, "database", "initdb-started.flag")), TimeSpan.FromSeconds(10)).ConfigureAwait(false);
-            Assert.That(initStarted, Is.True, "initdb must start booting before stop triggers");
+            var initStarted = await WaitUntilAsync(
+                () => launcher.IsLaunching
+                    && Directory.GetDirectories(env.SaveDir, "database.init-*")
+                        .Any(dir => File.Exists(Path.Combine(dir, "initdb-started.flag"))),
+                TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+            Assert.That(initStarted, Is.True, "initdb must start booting in its per-attempt staging folder before stop triggers");
 
             var initStop = await launcher.RequestShutdownStopAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false);
             var (initBootOk, initBootErr) = await initBootTask.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false);
@@ -536,7 +542,8 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
             Assert.That(initStop.DatabaseStopped, Is.True, initStop.SummaryEn);
             Assert.That(initStop.AllRealmsExited, Is.True, initStop.SummaryEn);
             Assert.That(File.Exists(Path.Combine(env.SaveDir, "database", "PG_VERSION")), Is.False);
-            Assert.That(Directory.Exists(Path.Combine(env.SaveDir, "database")), Is.False, "Incomplete database directory left by interrupted initdb must be cleaned up");
+            Assert.That(Directory.Exists(Path.Combine(env.SaveDir, "database")), Is.False, "Incomplete database directory must not exist after interrupted initdb");
+            Assert.That(Directory.GetDirectories(env.SaveDir, "database.init-*"), Is.Empty, "Per-attempt initdb staging directories must be cleaned up after abort");
 
             // Phase B: Re-boot cleanly, then cancel mid-server-boot while S6 & S9 processes are actively starting.
             File.WriteAllText(env.BehaviorPath, "s6:delay:5000\ns9:delay:5000");
@@ -688,6 +695,156 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
             StopPostgresBestEffort(bin, dbDir, firstPgPid, secondPgPid);
             DeleteTempFolder(folder);
         }
+    }
+
+    [Test]
+    public async Task RealPostgres_PreExistingNonEmptyDatabaseWithoutPgVersion_PreservesFilesUntouchedAndFailsWithBilingualErrorAsync()
+    {
+        var bin = PostgresBin();
+        var folder = NewTempFolder("pg-keep");
+        var (connectPort, _, dbPort, webPort) = ReservePortGroup();
+        var saveDir = Path.Combine(folder, "save");
+        var dbDir = Path.Combine(saveDir, "database");
+        var nestedDir = Path.Combine(dbDir, "nested");
+        var serverDir = Path.Combine(folder, "server");
+        var webDir = Path.Combine(folder, "web");
+        Directory.CreateDirectory(nestedDir);
+        Directory.CreateDirectory(serverDir);
+        Directory.CreateDirectory(webDir);
+
+        var fileBytes = new byte[] { 0x48, 0x4E, 0x4D, 0x4F, 0x00, 0x10, 0x80, 0xFF };
+        var markerFile = Path.Combine(dbDir, "preexisting.dat");
+        var nestedFile = Path.Combine(nestedDir, "keep.txt");
+        const string nestedText = "pre-existing user or damaged cluster file";
+        await File.WriteAllBytesAsync(markerFile, fileBytes).ConfigureAwait(false);
+        await File.WriteAllTextAsync(nestedFile, nestedText).ConfigureAwait(false);
+
+        var options = new LauncherOptions
+        {
+            Enabled = true,
+            PostgresPath = bin,
+            ServerPath = serverDir,
+            SavePath = saveDir,
+            DatabasePort = dbPort,
+            DatabasePassword = TestPassword,
+            WebPort = webPort,
+            ConnectServerPort = connectPort,
+        };
+
+        try
+        {
+            var launcher = new GameLauncher(options, webDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+            var (ok, error) = await launcher.StartGameDetailedAsync(CancellationToken.None).ConfigureAwait(false);
+            Assert.That(ok, Is.False);
+            Assert.That(error, Is.Not.Null.And.Not.Empty);
+            Assert.That(error, Does.Contain(dbDir));
+            Assert.That(error, Does.Contain("PG_VERSION"));
+            Assert.That(error, Does.Contain("preserved untouched").IgnoreCase);
+            Assert.That(error, Does.Contain("giữ nguyên").IgnoreCase);
+
+            var ensureEx = Assert.ThrowsAsync<InvalidOperationException>(
+                () => launcher.EnsureDatabaseRunningAsync(CancellationToken.None));
+            Assert.That(ensureEx!.Message, Does.Contain(dbDir));
+            Assert.That(ensureEx.Message, Does.Contain("preserved untouched").IgnoreCase);
+            Assert.That(ensureEx.Message, Does.Contain("giữ nguyên").IgnoreCase);
+
+            Assert.That(Directory.Exists(dbDir), Is.True);
+            Assert.That(File.Exists(Path.Combine(dbDir, "PG_VERSION")), Is.False);
+            Assert.That(await File.ReadAllBytesAsync(markerFile).ConfigureAwait(false), Is.EqualTo(fileBytes));
+            Assert.That(await File.ReadAllTextAsync(nestedFile).ConfigureAwait(false), Is.EqualTo(nestedText));
+            Assert.That(Directory.GetDirectories(saveDir, "database.init-*"), Is.Empty);
+        }
+        finally
+        {
+            StopPostgresBestEffort(bin, dbDir);
+            DeleteTempFolder(folder);
+        }
+    }
+
+    [Test]
+    public async Task RealPostgres_CancelledInitdb_MissingAndEmptyTarget_LeavesTargetCleanZeroStagingAndRecoversAsync()
+    {
+        var bin = PostgresBin();
+        var folder = NewTempFolder("pg-abrt");
+        var port = FreeEphemeralPort();
+        var saveDir = Path.Combine(folder, "save");
+        var dbDir = Path.Combine(saveDir, "database");
+        Directory.CreateDirectory(saveDir);
+        Directory.CreateDirectory(Path.Combine(folder, "server"));
+
+        try
+        {
+            // Phase 1: Cancel mid-real-initdb when <save>/database does not exist -> target stays absent, zero staging folders remain.
+            var launcher = NewRealPostgresLauncher(folder, bin, port);
+            using (var ctsMissing = new CancellationTokenSource())
+            {
+                var initTask = launcher.EnsureDatabaseRunningAsync(ctsMissing.Token);
+                var stagingDetected = await WaitForActiveStagingWriteAsync(saveDir, initTask, TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+                Assert.That(stagingDetected, Is.True, "Real initdb did not start writing to staging folder in time");
+                ctsMissing.Cancel();
+
+                Assert.CatchAsync<OperationCanceledException>(async () => await initTask.ConfigureAwait(false));
+            }
+
+            Assert.That(Directory.Exists(dbDir), Is.False, "Target database directory must remain absent when missing before cancelled initdb");
+            Assert.That(Directory.GetDirectories(saveDir, "database.init-*"), Is.Empty, "Per-attempt staging folder must be cleaned up after cancellation");
+
+            // Phase 2: Pre-existing empty <save>/database -> cancel mid-real-initdb -> target remains empty, zero staging folders remain.
+            Directory.CreateDirectory(dbDir);
+            using (var ctsEmpty = new CancellationTokenSource())
+            {
+                var initTask = launcher.EnsureDatabaseRunningAsync(ctsEmpty.Token);
+                var stagingDetected = await WaitForActiveStagingWriteAsync(saveDir, initTask, TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+                Assert.That(stagingDetected, Is.True, "Real initdb did not start writing to staging folder for empty target test");
+                ctsEmpty.Cancel();
+
+                Assert.CatchAsync<OperationCanceledException>(async () => await initTask.ConfigureAwait(false));
+            }
+
+            Assert.That(Directory.Exists(dbDir), Is.True, "Pre-existing empty database directory should remain present when initdb aborts");
+            Assert.That(Directory.EnumerateFileSystemEntries(dbDir), Is.Empty, "Pre-existing empty database directory must remain empty after cancelled initdb");
+            Assert.That(Directory.GetDirectories(saveDir, "database.init-*"), Is.Empty, "Per-attempt staging folder must be cleaned up after second cancellation");
+
+            // Phase 3: Subsequent boot on the same folder completes staging -> atomic move -> normal PostgreSQL start cleanly.
+            await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+            var pgPid = ReadPostmasterPid(dbDir);
+            Assert.That(File.Exists(Path.Combine(dbDir, "PG_VERSION")), Is.True);
+            Assert.That(Directory.GetDirectories(saveDir, "database.init-*"), Is.Empty);
+            Assert.That(await RunPgIsReadyAsync(bin, port).ConfigureAwait(false), Is.Zero);
+            Assert.That(await QueryScalarAsync(bin, port, "hnmo", "SELECT 1;").ConfigureAwait(false), Is.EqualTo("1"));
+
+            var stop = await launcher.RequestShutdownStopAsync(CancellationToken.None).ConfigureAwait(false);
+            Assert.That(stop.Ok, Is.True, stop.Error);
+            Assert.That(stop.DatabaseStopped, Is.True);
+            Assert.That(File.Exists(Path.Combine(dbDir, "postmaster.pid")), Is.False);
+            Assert.That(WaitForProcessExit(pgPid, TimeSpan.FromSeconds(20)), Is.True);
+        }
+        finally
+        {
+            StopPostgresBestEffort(bin, dbDir);
+            DeleteTempFolder(folder);
+        }
+    }
+
+    private static async Task<bool> WaitForActiveStagingWriteAsync(string saveDir, Task pendingTask, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            if (Directory.GetDirectories(saveDir, "database.init-*").Any(dir => Directory.EnumerateFileSystemEntries(dir).Any()))
+            {
+                return true;
+            }
+
+            if (pendingTask.IsCompleted)
+            {
+                return false;
+            }
+
+            await Task.Delay(5).ConfigureAwait(false);
+        }
+
+        return false;
     }
 
     private static string PostgresBin()
@@ -1341,8 +1498,9 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
 
     private static string CompileStubExe(string folder, string exeName, string csharpSource)
     {
-        var srcPath = Path.Combine(folder, Path.GetFileNameWithoutExtension(exeName) + ".cs");
-        var outPath = Path.Combine(folder, exeName);
+        var baseName = Path.GetFileNameWithoutExtension(exeName);
+        var srcPath = Path.Combine(folder, baseName + ".cs");
+        var outPath = Path.Combine(folder, OperatingSystem.IsWindows() ? exeName : baseName);
         File.WriteAllText(srcPath, csharpSource);
         var csc = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.Windows),
@@ -1374,7 +1532,56 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
             return outPath;
         }
 
-        throw new PlatformNotSupportedException("Stub exe compilation helper expects Windows csc.exe.");
+        var buildRoot = NewTempFolder("hnmo-stub");
+        try
+        {
+            var csprojPath = Path.Combine(buildRoot, baseName + ".csproj");
+            File.WriteAllText(Path.Combine(buildRoot, "Program.cs"), csharpSource);
+            File.WriteAllText(
+                csprojPath,
+                $"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <OutputType>Exe</OutputType>
+                    <TargetFramework>net10.0</TargetFramework>
+                    <AssemblyName>{baseName}</AssemblyName>
+                    <ImplicitUsings>disable</ImplicitUsings>
+                    <Nullable>disable</Nullable>
+                    <UseSharedCompilation>false</UseSharedCompilation>
+                  </PropertyGroup>
+                </Project>
+                """);
+            var psi = new ProcessStartInfo("dotnet")
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            };
+            psi.ArgumentList.Add("build");
+            psi.ArgumentList.Add(csprojPath);
+            psi.ArgumentList.Add("-c");
+            psi.ArgumentList.Add("Release");
+            psi.ArgumentList.Add("--nologo");
+            psi.ArgumentList.Add("-v");
+            psi.ArgumentList.Add("quiet");
+            psi.ArgumentList.Add("-o");
+            psi.ArgumentList.Add(folder);
+            using var p = Process.Start(psi)!;
+            var stdout = p.StandardOutput.ReadToEnd();
+            var stderr = p.StandardError.ReadToEnd();
+            p.WaitForExit(120_000);
+            if (p.ExitCode != 0)
+            {
+                throw new InvalidOperationException($"dotnet stub build failed: {stdout}\n{stderr}");
+            }
+
+            return outPath;
+        }
+        finally
+        {
+            DeleteTempFolder(buildRoot);
+        }
     }
 
     private sealed class ControlHostHandle(WebApplication app, HttpClient client, HttpClient innerHttp) : IAsyncDisposable
