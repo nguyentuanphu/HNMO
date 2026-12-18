@@ -820,6 +820,10 @@ class WorkflowContractTests(unittest.TestCase):
             arm64_deb = [e for e in matrix_entries if e.get("arch") == "arm64" and e.get("mode") == "deb"]
             self.assertEqual(len(arm64_deb), 1, matrix_entries)
             self.assertEqual(arm64_deb[0]["runner"], "ubuntu-22.04-arm")
+            no_tzdata = [e for e in matrix_entries if e.get("expect_tzdata") == "false"]
+            self.assertEqual(len(no_tzdata), 1, matrix_entries)
+            self.assertEqual(no_tzdata[0]["image"], "ubuntu:22.04")
+            self.assertEqual(no_tzdata[0]["mode"], "targz")
 
         # Extract linux-container-start and linux-start job sections directly.
         container_match = re.search(r"(?ms)^  linux-container-start:\n(.*?)(?=^  [\w-]+:\n|\Z)", text)
@@ -832,11 +836,17 @@ class WorkflowContractTests(unittest.TestCase):
             r"smoke-unix-package\.sh\s+/workspace(?:\s|['\"]|$)",
             "linux-container-start must pass the exact installed HNMO-linux-${TARGET_ARCH}.deb, not bare /workspace",
         )
-        # Must pass --deb with the exact TARGET_ARCH deb file and check Architecture metadata.
+        # Must pass --deb with the exact TARGET_ARCH deb file and check Architecture + tzdata metadata.
         self.assertIn("HNMO-linux-${TARGET_ARCH}.deb", container_body)
         self.assertIn("dpkg-deb -f", container_body)
+        self.assertIn("dpkg-query -W -f='${Status}\\n' tzdata", container_body)
+        self.assertIn("expect_tzdata: 'false'", container_body)
+        self.assertIn("EXPECT_TZDATA", container_body)
         self.assertIn("apt-get install -y", container_body)
         self.assertRegex(container_body, r"smoke-unix-package\.sh\s+--deb\b")
+
+        package_deb_text = (TOOLS_DIR / "package-deb.sh").read_text(encoding="utf-8")
+        self.assertRegex(package_deb_text, r"(?m)^Depends:.*\btzdata\b", "package-deb.sh must depend on tzdata")
 
         linux_start_match = re.search(r"(?ms)^  linux-start:\n(.*?)(?=^  [\w-]+:\n|\Z)", text)
         self.assertIsNotNone(linux_start_match, "Missing linux-start job")

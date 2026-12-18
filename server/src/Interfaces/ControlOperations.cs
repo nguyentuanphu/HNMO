@@ -484,24 +484,7 @@ public static class ControlOperations
         return sum;
     }
 
-    private static TimeZoneInfo GetSydneyTimeZone()
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            try
-            {
-                return TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
-            }
-            catch (TimeZoneNotFoundException)
-            {
-                return TimeZoneInfo.Utc;
-            }
-        }
-    }
+    private static TimeZoneInfo GetSydneyTimeZone() => HnmoTime.ResolveZone(null);
 
     private static string BackupPath(string saveDirectory, string backupFileName)
     {

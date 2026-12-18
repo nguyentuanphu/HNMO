@@ -8,42 +8,17 @@ using System.Globalization;
 using HNMO.GameLogic.PlugIns.InvasionEvents;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.WorldBosses;
+using HNMO.Interfaces;
 
 /// <summary>
 /// Pure rule engine that computes next occurrences, active windows, and readable schedules in Sydney/wall-clock time.
 /// </summary>
 public static class TimetableEngine
 {
-    /// <summary>Resolves a time zone identifier across Linux/macOS IANA and Windows IDs, falling back to Sydney then UTC.</summary>
+    /// <summary>Resolves a time zone identifier across Linux/macOS IANA and Windows IDs, falling back to Sydney.</summary>
     /// <param name="timeZoneId">The requested time zone ID.</param>
     /// <returns>The resolved <see cref="TimeZoneInfo"/>.</returns>
-    public static TimeZoneInfo ResolveTimeZone(string? timeZoneId)
-    {
-        var candidates = new List<string>();
-        if (!string.IsNullOrWhiteSpace(timeZoneId))
-        {
-            candidates.Add(timeZoneId.Trim());
-        }
-
-        candidates.Add("Australia/Sydney");
-        candidates.Add("AUS Eastern Standard Time");
-
-        foreach (var candidate in candidates)
-        {
-            try
-            {
-                return TimeZoneInfo.FindSystemTimeZoneById(candidate);
-            }
-            catch (TimeZoneNotFoundException)
-            {
-            }
-            catch (InvalidTimeZoneException)
-            {
-            }
-        }
-
-        return TimeZoneInfo.Utc;
-    }
+    public static TimeZoneInfo ResolveTimeZone(string? timeZoneId) => HnmoTime.ResolveZone(timeZoneId);
 
     /// <summary>Parses a comma/semicolon-separated list of HH:mm wall-clock times.</summary>
     /// <param name="text">The raw times text.</param>
