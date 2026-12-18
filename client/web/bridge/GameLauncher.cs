@@ -428,6 +428,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             return $"Restore the backup {pendingRestore} (from before the update) on the control page first: this version's game server never runs on the newer version's database.";
         }
 
+        var inProgressSnapshot = this.PruneAndListPendingSnapshots().FirstOrDefault(static s => s.CanRollback);
+        if (inProgressSnapshot is not null)
+        {
+            return $"Previous restore ({inProgressSnapshot.Id}) was interrupted mid-restore; realms cannot start until you Roll back to the snapshot or Discard it on the Control page or Admin Panel. / Lần khôi phục trước ({inProgressSnapshot.Id}) đã bị gián đoạn giữa chừng; không thể khởi động máy chủ cho đến khi bạn Hoàn tác về bản chụp hoặc Bỏ bản chụp trên trang Control hoặc Admin Panel.";
+        }
+
         return null;
     }
 
@@ -1254,6 +1260,17 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 return new RestoreExecutionOutcome(false, false, StatusCodes.Status404NotFound, "snapshotNotFound", "Snapshot not found. / Không tìm thấy bản chụp khôi phục.");
             }
 
+            var manifest = ControlOperations.TryReadRestoreSnapshotManifest(runDir);
+            if (!ControlOperations.IsRollbackEligibleManifest(manifest))
+            {
+                return new RestoreExecutionOutcome(
+                    false,
+                    false,
+                    StatusCodes.Status409Conflict,
+                    "incompleteSnapshotCannotRollback",
+                    "This incomplete snapshot has no in-progress manifest (no live data was changed). Roll back is refused; discard this snapshot instead. / Bản chụp này chưa hoàn tất trước khi dữ liệu gốc thay đổi (dữ liệu hiện tại vẫn nguyên vẹn). Không thể hoàn tác; hãy bỏ bản chụp này.");
+            }
+
             var stopReport = await this.StopNowWithReportUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
             if (!stopReport.AllRealmsExited || this.AnyRealmProcessRunning())
             {
@@ -1276,7 +1293,6 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
 
             Volatile.Write(ref this._activeRestoreRunId, snapshotId);
-            var manifest = ControlOperations.TryReadRestoreSnapshotManifest(runDir);
             var dbFiles = new List<(string Db, string File)>();
             foreach (var sub in new[] { Path.Combine(runDir, "db"), runDir })
             {
@@ -1367,13 +1383,17 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
         Interlocked.Increment(ref _globalRestoreInProgressCount);
         Interlocked.Increment(ref this._restoreInProgressCount);
+        var lifecycleHeld = false;
         var restoreHeld = false;
         try
         {
+            // Acquire _lifecycleLock before DatabaseRestoreLock to match ExecuteBackupRestoreAsync / RollbackPendingSnapshotAsync lock order.
+            await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            lifecycleHeld = true;
             await DatabaseRestoreLock.WaitAsync(cancellationToken).ConfigureAwait(false);
             restoreHeld = true;
 
-            await this.EnsureDatabaseRunningAsync(cancellationToken).ConfigureAwait(false);
+            await this.EnsureDatabaseRunningUnlockedAsync(cancellationToken).ConfigureAwait(false);
             var psql = this.PostgresTool("psql");
             var pgDump = this.PostgresTool("pg_dump");
 
@@ -1384,10 +1404,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 this.Full(options.SavePath),
                 out var runId,
                 p => OwnerOnlyPermissions.RestrictDirectory(p, logger));
+            Volatile.Write(ref this._activeRestoreRunId, runId);
             var snapshotPaths = new Dictionary<string, string>(StringComparer.Ordinal);
 
             var mutatedExisting = new List<string>();
             var createdNew = new List<string>();
+            var liveMutationStarted = false;
             var restoreSucceeded = false;
             var rollbackSucceeded = false;
             try
@@ -1404,22 +1426,23 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                         await DatabaseRestoreCoordinator.RunPgDumpCompressedToFileAsync(pgDump, options.DatabasePort, options.DatabasePassword, db, snapPath, cancellationToken, logger, p => OwnerOnlyPermissions.RestrictFile(p, logger)).ConfigureAwait(false);
                         snapshotPaths[db] = snapPath;
                     }
-
-                    ControlOperations.WriteRestoreSnapshotManifest(
-                        runDir,
-                        new RestoreSnapshotManifest
-                        {
-                            RunId = runId,
-                            State = "in-progress",
-                            CreatedUtc = DateTimeOffset.UtcNow,
-                            HasSaveFiles = false,
-                            Databases = toSnapshot,
-                            PreExistingDatabases = existingDbs,
-                            TargetDatabases = targets,
-                        },
-                        p => OwnerOnlyPermissions.RestrictFile(p, logger));
                 }
 
+                ControlOperations.WriteRestoreSnapshotManifest(
+                    runDir,
+                    new RestoreSnapshotManifest
+                    {
+                        RunId = runId,
+                        State = "in-progress",
+                        CreatedUtc = DateTimeOffset.UtcNow,
+                        HasSaveFiles = false,
+                        Databases = toSnapshot,
+                        PreExistingDatabases = existingDbs,
+                        TargetDatabases = targets,
+                    },
+                    p => OwnerOnlyPermissions.RestrictFile(p, logger));
+
+                liveMutationStarted = true;
                 await DatabaseRestoreCoordinator.ExecuteDatabaseStreamRestoreUnlockedAsync(
                     openSqlStream,
                     isMultiSection,
@@ -1432,6 +1455,19 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     cancellationToken).ConfigureAwait(false);
 
                 restoreSucceeded = true;
+                ControlOperations.WriteRestoreSnapshotManifest(
+                    runDir,
+                    new RestoreSnapshotManifest
+                    {
+                        RunId = runId,
+                        State = "completed",
+                        CreatedUtc = DateTimeOffset.UtcNow,
+                        HasSaveFiles = false,
+                        Databases = toSnapshot,
+                        PreExistingDatabases = existingDbs,
+                        TargetDatabases = targets,
+                    },
+                    p => OwnerOnlyPermissions.RestrictFile(p, logger));
             }
             catch (Exception restoreEx)
             {
@@ -1476,7 +1512,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
             finally
             {
-                if (restoreSucceeded || rollbackSucceeded)
+                Volatile.Write(ref this._activeRestoreRunId, null);
+                if (!liveMutationStarted || restoreSucceeded || rollbackSucceeded)
                 {
                     try
                     {
@@ -1490,9 +1527,15 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
         finally
         {
+            Volatile.Write(ref this._activeRestoreRunId, null);
             if (restoreHeld)
             {
                 DatabaseRestoreLock.Release();
+            }
+
+            if (lifecycleHeld)
+            {
+                this._lifecycleLock.Release();
             }
 
             Interlocked.Decrement(ref this._restoreInProgressCount);
@@ -1635,11 +1678,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 Path.Combine(this.SaveFullPath, ControlOperations.RestoreSnapshotDirectoryName));
         }
 
-        if (UpdateApplier.IsSaveRestorePending(Path.GetFullPath(Path.Combine(contentRoot, ".."))) is { } pendingRestore)
+        if (this.CheckPendingRestoreError() is { } pendingRestoreMsg)
         {
-            // M1: the files of an update are back but its save game from before isn't: this version's game server never runs
-            // on the newer database. The installer (or the host, on the control page) restores it, then starts the server.
-            logger.LogWarning("The game server waits until the save game from before the update ({Backup}) is restored.", pendingRestore);
+            // M1 / crash-restore block: never run realms on stale update files or an interrupted mid-restore state until rolled back or discarded.
+            this.LastError = pendingRestoreMsg;
+            this._downReason = "pending-restore";
+            logger.LogWarning("{Message}", pendingRestoreMsg);
         }
         else
         {
@@ -1942,10 +1986,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     {
         var epoch = Interlocked.Read(ref this._lifecycleEpoch);
         this.BeginAllStopWait();
+        var restoreActiveAtEntry = this.IsRestoreInProgress || IsAnyRestoreInProgress;
         var acquired = false;
         try
         {
-            acquired = this._lifecycleLock.Wait(GracefulStopTimeout + TimeSpan.FromSeconds(2));
+            acquired = this._lifecycleLock.Wait(restoreActiveAtEntry ? TimeSpan.FromMilliseconds(50) : GracefulStopTimeout + TimeSpan.FromSeconds(2));
         }
         catch (ObjectDisposedException)
         {
@@ -2052,7 +2097,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             {
                 var alivePrimary = this._server is { HasExited: false };
                 var aliveSecondary = this._secondary.FirstOrDefault(s => s.Process is { HasExited: false });
-                if (alivePrimary || aliveSecondary is not null)
+                if (this.IsRestoreInProgress || IsAnyRestoreInProgress)
+                {
+                    databaseStoppedOk = false;
+                    logger.LogWarning("Keeping PostgreSQL running during emergency stop because a backup or snapshot restore is in progress.");
+                    failures.Add("Kept PostgreSQL running because a restore is in progress. / Vẫn giữ PostgreSQL chạy vì quá trình khôi phục đang diễn ra.");
+                }
+                else if (alivePrimary || aliveSecondary is not null)
                 {
                     allRealmsExited = false;
                     databaseStoppedOk = false;

@@ -157,8 +157,51 @@ public sealed class ServerControlUnreachableTests
         }
     }
 
+    /// <summary>Verifies EN/VI unfinished pre-change snapshots (canRollback=false) refuse rollback UI and show discard only.</summary>
+    [TestCase("en", "Discard snapshot", "no live data was changed")]
+    [TestCase("vi", "Bỏ bản chụp này", "chưa thay đổi")]
+    public void RendersDiscardOnlySnapshotBannerWhenCanRollbackIsFalseInEnAndVi(string cultureName, string discardText, string expectedNotice)
+    {
+        var prevCulture = CultureInfo.CurrentUICulture;
+        var prevUrl = ServerControl.LauncherUrlForTests;
+        try
+        {
+            var culture = CultureInfo.GetCultureInfo(cultureName);
+            CultureInfo.CurrentUICulture = culture;
+            CultureInfo.CurrentCulture = culture;
+            ServerControl.LauncherUrlForTests = () => "http://127.0.0.1:59998";
+
+            var handler = new SnapshotMockHandler { CanRollback = false };
+            using var http = new System.Net.Http.HttpClient(handler);
+            using var ctx = new BunitContext();
+            ctx.Services.AddSingleton(Mock.Of<IToastService>());
+            ctx.Services.AddSingleton<ILogger<ServerControl>>(new ListLogger());
+            ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            ctx.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+
+            var page = ctx.Render<ServerControl>(ps => ps.Add(p => p.Client, http));
+            var banner = page.Find("#server-control-snapshot-banner");
+            Assert.That(banner.TextContent, Does.Contain("snap-20261217"));
+            Assert.That(banner.TextContent, Does.Contain(expectedNotice).IgnoreCase);
+            Assert.That(page.FindAll("#btn-rollback-snapshot"), Is.Empty);
+            var discardBtn = page.Find("#btn-discard-snapshot");
+            Assert.That(discardBtn.TextContent, Does.Contain(discardText));
+
+            discardBtn.Click();
+            Assert.That(handler.Posts, Does.Contain("/api/control/restore-snapshots/discard"));
+            Assert.That(handler.Posts, Does.Not.Contain("/api/control/restore-snapshots/rollback"));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = prevCulture;
+            CultureInfo.CurrentCulture = prevCulture;
+            ServerControl.LauncherUrlForTests = prevUrl;
+        }
+    }
+
     private sealed class SnapshotMockHandler : System.Net.Http.HttpMessageHandler
     {
+        public bool CanRollback { get; init; } = true;
         public List<string> Posts { get; } = [];
 
         protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken cancellationToken)
@@ -173,7 +216,8 @@ public sealed class ServerControlUnreachableTests
                 });
             }
 
-            const string statusJson = """
+            var canRollbackJson = this.CanRollback ? "true" : "false";
+            var statusJson = $$"""
                 {
                   "webGame": true,
                   "database": true,
@@ -189,7 +233,8 @@ public sealed class ServerControlUnreachableTests
                       "id": "snap-20261217",
                       "createdSydney": "2026-12-17 20:00:00",
                       "hasSaveFiles": true,
-                      "databases": ["hnmo"]
+                      "databases": ["hnmo"],
+                      "canRollback": {{canRollbackJson}}
                     }
                   ]
                 }

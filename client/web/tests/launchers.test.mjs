@@ -595,6 +595,20 @@ test('stop-hnmo.sh preserves unverified live PID files and exits non-zero in bot
     assert.doesNotMatch(verifiedForeign.calls, /kill -(TERM|KILL) 41002/);
     assert.equal(verifiedForeign.pidState['server-s9.pid'], false, 'Verified foreign PID file should still be cleared');
   }
+
+  // Container zombie (<defunct>) HNMO PID after HTTP 200 shutdown must be treated as exited and its stale save/hnmo.pid removed!
+  const zombieAfterShutdown = runStopHnmoScenario({
+    curlMode: '200',
+    extraArgs: [],
+    realmPidFiles: [],
+    deadPids: [],
+    pidCommands: { 41001: '[HNMO] <defunct>' },
+  });
+  if (zombieAfterShutdown) {
+    assert.equal(zombieAfterShutdown.status, 0, zombieAfterShutdown.output);
+    assert.doesNotMatch(zombieAfterShutdown.output, /could not be verified/i);
+    assert.equal(zombieAfterShutdown.hnmoPidExists, false, 'Exited zombie save/hnmo.pid must be cleaned up');
+  }
 });
 
 test('stop-hnmo.sh enforces path-prefix boundary so <root>-old never matches <root>, and ignores stale postmaster.pid', () => {
@@ -891,11 +905,24 @@ try {
 } finally {
   if (-not $bgProc.HasExited) { Stop-Process -Id $bgProc.Id -Force -ErrorAction SilentlyContinue }
 }
+
+# Scenario H: Explicit -Force Stop-HnmoTree verifies launcher process ownership before taskkill/.Kill so a reused PID never kills an unrelated process tree!
+$foreignLauncher = Start-Process powershell.exe -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 30 # unrelated-reused-launcher-pid' -WindowStyle Hidden -PassThru
+try {
+  $tcpDead2 = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+  $tcpDead2.Start(); $deadPort2 = $tcpDead2.LocalEndpoint.Port; $tcpDead2.Stop()
+  $resReused = Stop-HnmoTree $foreignLauncher $deadPort2 -Force
+  $foreignLauncher.Refresh()
+  if ($foreignLauncher.HasExited) { throw 'Review Item 5: Explicit -Force Stop-HnmoTree must NEVER kill an unverified/unrelated launcher PID' }
+  if ($resReused.Message -notmatch 'preserv|verified|unrelated') { throw "Expected warning mentioning preserved unverified launcher PID; got $($resReused.Message)" }
+} finally {
+  if (-not $foreignLauncher.HasExited) { Stop-Process -Id $foreignLauncher.Id -Force -ErrorAction SilentlyContinue }
+}
 `;
     fs.writeFileSync(scriptFile, psScript, 'utf8');
     await execFileAsync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', scriptFile], {
       encoding: 'utf8',
-      timeout: 35000,
+      timeout: 75000,
     });
   } finally {
     server.close();

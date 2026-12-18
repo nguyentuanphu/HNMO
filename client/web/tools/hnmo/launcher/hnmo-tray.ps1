@@ -316,17 +316,22 @@ function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp, [switch]$For
     }
   }
 
-  if ($null -ne $proc -and -not $proc.HasExited) {
-    try { & taskkill.exe /F /T /PID $proc.Id 2>$null | Out-Null } catch { }
-    try { if (-not $proc.HasExited) { $proc.Kill() } } catch { }
-  }
-
   $errors = New-Object System.Collections.Generic.List[string]
   if ($timedOut) {
     $errors.Add('Shutdown request timed out; explicit force cleanup ran.')
   }
 
-  # Clean up any child game server (Season 6.3, Season 9, Arena, Classic) or PostgreSQL instance left behind if explicitly force-stopped.
+  if ($null -ne $proc -and -not $proc.HasExited) {
+    if (Test-HnmoOwnedProcess $proc.Id $resolvedRoot) {
+      try { & taskkill.exe /F /T /PID $proc.Id 2>$null | Out-Null } catch { }
+      try { if (-not $proc.HasExited) { $proc.Kill() } } catch { }
+    } else {
+      $errors.Add("Live launcher PID $($proc.Id) could not be verified under $resolvedRoot (unrelated or unreadable/elevated process); preserved without stopping it.")
+    }
+  }
+
+  # Clean up any child game server (Season 6.3, Season 9, Arena) or PostgreSQL instance left behind if explicitly force-stopped.
+  # Defensive server-classic.pid cleanup only until Classic (0.97d) PID/restore lifecycle wiring lands in Step 2 (i249).
   foreach ($serverPidFile in $pidFiles) {
     if (Test-Path $serverPidFile) {
       try {

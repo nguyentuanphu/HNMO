@@ -1524,6 +1524,7 @@ public sealed class BridgeAuditFixesTests
         public required string SaveDir { get; init; }
         public required string PsqlLogPath { get; init; }
         public required string PgDumpLogPath { get; init; }
+        public required string PgCtlLogPath { get; init; }
         public required LauncherOptions Options { get; init; }
         public required GameLauncher Launcher { get; init; }
         public required TcpListener Listener { get; init; }
@@ -1531,11 +1532,36 @@ public sealed class BridgeAuditFixesTests
         public void Dispose()
         {
             try { this.Listener.Stop(); } catch { }
-            try { Directory.Delete(this.TempWorkDir, recursive: true); } catch (IOException) { }
+            for (var attempt = 0; attempt < 5; attempt++)
+            {
+                try
+                {
+                    if (Directory.Exists(this.TempWorkDir))
+                    {
+                        Directory.Delete(this.TempWorkDir, recursive: true);
+                    }
+
+                    return;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    if (attempt < 4)
+                    {
+                        Thread.Sleep(150);
+                    }
+                }
+            }
         }
     }
 
-    private static async Task<StubPostgresEnv> CreateStubPostgresEnvAsync(string? failDb, int failAfterCalls = 0, int psqlDelayMsOnRestore = 0)
+    private static async Task<StubPostgresEnv> CreateStubPostgresEnvAsync(
+        string? failDb,
+        int failAfterCalls = 0,
+        int psqlDelayMsOnRestore = 0,
+        bool createDbVersion = true,
+        string? failDumpFlagPath = null,
+        string? initdbStartedFlagPath = null,
+        string? initdbReleaseFlagPath = null)
     {
         var work = Path.Combine(Path.GetTempPath(), "hnmo-pgstub-" + Guid.NewGuid().ToString("N"));
         var root = Path.Combine(work, "hnmo");
@@ -1544,14 +1570,21 @@ public sealed class BridgeAuditFixesTests
         var dbDir = Path.Combine(save, "database");
         var pgBin = Path.Combine(root, "postgres", "bin");
         Directory.CreateDirectory(web);
-        Directory.CreateDirectory(dbDir);
         Directory.CreateDirectory(pgBin);
-
-        File.WriteAllText(Path.Combine(dbDir, "PG_VERSION"), "16\n");
-        File.WriteAllText(Path.Combine(dbDir, "postmaster.pid"), "12345\n");
+        if (createDbVersion)
+        {
+            Directory.CreateDirectory(dbDir);
+            File.WriteAllText(Path.Combine(dbDir, "PG_VERSION"), "16\n");
+            File.WriteAllText(Path.Combine(dbDir, "postmaster.pid"), "12345\n");
+        }
+        else
+        {
+            Directory.CreateDirectory(save);
+        }
 
         var psqlLog = Path.Combine(work, "psql.log");
         var pgDumpLog = Path.Combine(work, "pgdump.log");
+        var pgCtlLog = Path.Combine(work, "pgctl.log");
         var failCounterFile = Path.Combine(work, "fail-counter.txt");
 
         var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -1573,6 +1606,7 @@ public sealed class BridgeAuditFixesTests
         });
 
         var failStopFlagEsc = Path.Combine(work, "pg-fail-stop.flag").Replace("\\", "\\\\");
+        var pgCtlLogEsc = pgCtlLog.Replace("\\", "\\\\");
         CompileStubExe(
             pgBin,
             "pg_ctl.exe",
@@ -1582,6 +1616,7 @@ public sealed class BridgeAuditFixesTests
             class Program {
                 static int Main(string[] args) {
                     string cmd = args.Length > 0 ? args[0] : "";
+                    File.AppendAllText(@"{{pgCtlLogEsc}}", string.Join(" ", args) + "\n");
                     if (cmd == "stop" && File.Exists(@"{{failStopFlagEsc}}")) {
                         Console.Error.WriteLine("simulated pg_ctl stop failure");
                         return 1;
@@ -1591,6 +1626,42 @@ public sealed class BridgeAuditFixesTests
             }
             """);
 
+        if (!string.IsNullOrEmpty(initdbStartedFlagPath) && !string.IsNullOrEmpty(initdbReleaseFlagPath))
+        {
+            var startedEsc = initdbStartedFlagPath.Replace("\\", "\\\\");
+            var releaseEsc = initdbReleaseFlagPath.Replace("\\", "\\\\");
+            CompileStubExe(
+                pgBin,
+                "initdb.exe",
+                $$"""
+                using System;
+                using System.IO;
+                using System.Threading;
+                class Program {
+                    static int Main(string[] args) {
+                        string dir = "";
+                        for (int i = 0; i < args.Length - 1; i++) {
+                            if (args[i] == "-D") dir = args[i + 1];
+                        }
+                        if (!string.IsNullOrEmpty(dir)) {
+                            Directory.CreateDirectory(dir);
+                        }
+                        File.WriteAllText(@"{{startedEsc}}", "started");
+                        DateTime deadline = DateTime.UtcNow.AddSeconds(15);
+                        while (DateTime.UtcNow < deadline && !File.Exists(@"{{releaseEsc}}")) {
+                            Thread.Sleep(25);
+                        }
+                        if (!string.IsNullOrEmpty(dir)) {
+                            File.WriteAllText(Path.Combine(dir, "PG_VERSION"), "16\n");
+                        }
+                        return 0;
+                    }
+                }
+                """);
+        }
+
+        var failDumpFlagEsc = (failDumpFlagPath ?? string.Empty).Replace("\\", "\\\\");
+        var pgDumpLogEsc = pgDumpLog.Replace("\\", "\\\\");
         CompileStubExe(
             pgBin,
             "pg_dump.exe",
@@ -1604,7 +1675,14 @@ public sealed class BridgeAuditFixesTests
                     for (int i = 0; i < args.Length - 1; i++) {
                         if (args[i] == "-f") outFile = args[i + 1];
                     }
-                    File.AppendAllText(@"{{pgDumpLog}}", "DUMP:" + db + " ARGS:" + string.Join(" ", args) + "\n");
+                    File.AppendAllText(@"{{pgDumpLogEsc}}", "DUMP:" + db + " ARGS:" + string.Join(" ", args) + "\n");
+                    string failFlag = @"{{failDumpFlagEsc}}";
+                    if (failFlag.Length > 0 && File.Exists(failFlag)) {
+                        if (outFile != null) File.WriteAllText(outFile, "-- PARTIAL_FAILED_DUMP");
+                        else { Console.Write("-- PARTIAL_FAILED_DUMP\n"); Console.Out.Flush(); }
+                        Console.Error.WriteLine("simulated pg_dump abort");
+                        return 1;
+                    }
                     string sql = "-- LIVE_BACKUP_SQL_" + db + "\nSELECT 1;\n";
                     if (outFile != null) File.WriteAllText(outFile, sql);
                     else Console.Write(sql);
@@ -1692,6 +1770,7 @@ public sealed class BridgeAuditFixesTests
             SaveDir = save,
             PsqlLogPath = psqlLog,
             PgDumpLogPath = pgDumpLog,
+            PgCtlLogPath = pgCtlLog,
             Options = options,
             Launcher = launcher,
             Listener = listener,
@@ -1759,6 +1838,269 @@ public sealed class BridgeAuditFixesTests
         {
             await bridge.StopAsync();
             try { Directory.Delete(root, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    [Test]
+    public async Task ReviewItem1_UnfinishedSnapshotWithoutManifest_RefusesRollbackAndPgDumpFailureLeavesZeroSqlGzAsync()
+    {
+        var workFail = Path.Combine(Path.GetTempPath(), "hnmo-pgdump-abort-" + Guid.NewGuid().ToString("N"));
+        var failDumpFlag = Path.Combine(workFail, "fail-dump.flag");
+        Directory.CreateDirectory(workFail);
+        await File.WriteAllTextAsync(failDumpFlag, "1");
+        var env = await CreateStubPostgresEnvAsync(failDb: null, failDumpFlagPath: failDumpFlag);
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(env.SaveDir, "hnmo-state.json"), "{\"state\":\"live-intact\"}");
+            await File.WriteAllTextAsync(Path.Combine(env.SaveDir, "live-keep.txt"), "keep-me");
+
+            // 1. Pre-existing unfinished snapshot WITHOUT snapshot-manifest.json (save files + half .sql.gz) -> Rollback MUST refuse (409), live data untouched.
+            var snapshotsRoot = Path.Combine(env.SaveDir, "restore-snapshots");
+            var runId = "20261217T120000000Z-nomf1";
+            var runDir = Path.Combine(snapshotsRoot, runId);
+            Directory.CreateDirectory(Path.Combine(runDir, "save"));
+            Directory.CreateDirectory(Path.Combine(runDir, "db"));
+            await File.WriteAllTextAsync(Path.Combine(runDir, "save", "hnmo-state.json"), "{\"state\":\"stale-snapshot\"}");
+            await File.WriteAllBytesAsync(Path.Combine(runDir, "db", "hnmo.sql.gz"), [0x1F, 0x8B, 0x08, 0x00, 0x00]); // truncated gzip, no manifest
+
+            env.Options.HostSetupToken = TestHostSecret();
+            var b1 = WebApplication.CreateBuilder();
+            b1.Logging.ClearProviders();
+            b1.WebHost.UseUrls("http://127.0.0.1:0");
+            b1.Services.AddHttpClient();
+            await using var app = b1.Build();
+            using var http = new HttpClient();
+            ControlEndpoints.Map(app, env.Launcher, null, env.Options, env.RootDir, env.RootDir, http, NullLogger.Instance);
+            await app.StartAsync();
+
+            var bNoLauncher = WebApplication.CreateBuilder();
+            bNoLauncher.Logging.ClearProviders();
+            bNoLauncher.WebHost.UseUrls("http://127.0.0.1:0");
+            bNoLauncher.Services.AddHttpClient();
+            await using var appNoLauncher = bNoLauncher.Build();
+            using var httpNoLauncher = new HttpClient();
+            ControlEndpoints.Map(appNoLauncher, null, null, env.Options, env.RootDir, env.RootDir, httpNoLauncher, NullLogger.Instance);
+            await appNoLauncher.StartAsync();
+
+            try
+            {
+                var addr = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+                using var client = new HttpClient { BaseAddress = new Uri(addr) };
+                client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, env.Options.HostSetupToken);
+
+                var status = await client.GetFromJsonAsync<JsonElement>("/api/control/status");
+                var snaps = status.GetProperty("restoreSnapshots");
+                Assert.That(snaps.GetArrayLength(), Is.EqualTo(1));
+                Assert.That(snaps[0].GetProperty("id").GetString(), Is.EqualTo(runId));
+                Assert.That(snaps[0].TryGetProperty("canRollback", out var canRbProp) && !canRbProp.GetBoolean(), Is.True, "Manifestless snapshot must advertise canRollback:false");
+
+                using var rollbackResp = await client.PostAsJsonAsync("/api/control/restore-snapshots/rollback", new { snapshotId = runId });
+                Assert.That((int)rollbackResp.StatusCode, Is.EqualTo(409), await rollbackResp.Content.ReadAsStringAsync());
+
+                var addrNoL = appNoLauncher.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+                using var clientNoL = new HttpClient { BaseAddress = new Uri(addrNoL) };
+                clientNoL.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, env.Options.HostSetupToken);
+                using var rollbackNoLauncherResp = await clientNoL.PostAsJsonAsync("/api/control/restore-snapshots/rollback", new { snapshotId = runId });
+                Assert.That((int)rollbackNoLauncherResp.StatusCode, Is.EqualTo(409), await rollbackNoLauncherResp.Content.ReadAsStringAsync());
+
+                Assert.That(await File.ReadAllTextAsync(Path.Combine(env.SaveDir, "hnmo-state.json")), Is.EqualTo("{\"state\":\"live-intact\"}"));
+                Assert.That(await File.ReadAllTextAsync(Path.Combine(env.SaveDir, "live-keep.txt")), Is.EqualTo("keep-me"));
+                Assert.That(TryReadSharedText(env.PsqlLogPath), Is.Empty, "Refused rollback must never invoke psql");
+
+                using var discardResp = await client.PostAsJsonAsync("/api/control/restore-snapshots/discard", new { snapshotId = runId });
+                Assert.That((int)discardResp.StatusCode, Is.EqualTo(200));
+                Assert.That(Directory.Exists(runDir), Is.False);
+
+                // 2. Backup restore aborted inside pg_dump -> never writes final db/*.sql.gz, *.tmp, or in-progress manifest.
+                Directory.CreateDirectory(Path.Combine(env.SaveDir, "backups"));
+                var backupName = "pre-dump-fail.zip";
+                using (var zip = ZipFile.Open(Path.Combine(env.SaveDir, "backups", backupName), ZipArchiveMode.Create))
+                {
+                    var stateEntry = zip.CreateEntry("save/hnmo-state.json");
+                    await using (var w = new StreamWriter(stateEntry.Open(), Encoding.UTF8))
+                    {
+                        await w.WriteAsync("{\"state\":\"from-backup\"}");
+                    }
+
+                    var sqlEntry = zip.CreateEntry("database.sql");
+                    await using (var w = new StreamWriter(sqlEntry.Open(), Encoding.UTF8))
+                    {
+                        await w.WriteAsync("-- HNMO_DB_BEGIN hnmo\nSELECT 1;\n-- HNMO_DB_END hnmo\n");
+                    }
+                }
+
+                Assert.ThrowsAsync<InvalidOperationException>(
+                    () => env.Launcher.ExecuteBackupRestoreAsync(env.SaveDir, backupName, InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true));
+
+                Assert.That(await File.ReadAllTextAsync(Path.Combine(env.SaveDir, "hnmo-state.json")), Is.EqualTo("{\"state\":\"live-intact\"}"));
+                Assert.That(Directory.GetFiles(snapshotsRoot, "*.sql.gz", SearchOption.AllDirectories), Is.Empty, "Failed pg_dump must never leave final .sql.gz files behind");
+                Assert.That(Directory.GetFiles(snapshotsRoot, "*.tmp", SearchOption.AllDirectories), Is.Empty, "Failed pg_dump must clean up any .tmp file");
+                Assert.That(Directory.GetFiles(snapshotsRoot, "snapshot-manifest.json", SearchOption.AllDirectories), Is.Empty, "Failed pg_dump before all snapshot files complete must never write manifest");
+                var leftRunIds = ControlOperations.PruneAndListPendingRestoreSnapshots(env.SaveDir, activeRunId: null, pruneTempStreams: false);
+                foreach (var left in leftRunIds)
+                {
+                    var manifest = ControlOperations.TryReadRestoreSnapshotManifest(Path.Combine(snapshotsRoot, left.Id));
+                    Assert.That(manifest, Is.Null, "Pre-manifest failure must not produce an in-progress manifest");
+                }
+            }
+            finally
+            {
+                await app.StopAsync();
+                await appNoLauncher.StopAsync();
+            }
+        }
+        finally
+        {
+            env.Dispose();
+            try { Directory.Delete(workFail, recursive: true); } catch { }
+        }
+    }
+
+    [Test]
+    public async Task ReviewItem3_StopNowSyncDuringActiveRestore_KeepsPostgresRunningWithoutCallingPgCtlStopAsync()
+    {
+        var env = await CreateStubPostgresEnvAsync(failDb: null, psqlDelayMsOnRestore: 3500);
+        var prevGraceful = GameLauncher.GracefulStopTimeout;
+        GameLauncher.GracefulStopTimeout = TimeSpan.FromMilliseconds(150);
+        Task<RestoreExecutionOutcome>? restoreTask = null;
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(env.SaveDir, "backups-dummy.txt"), "ok");
+            Directory.CreateDirectory(Path.Combine(env.SaveDir, "backups"));
+            using (var zip = ZipFile.Open(Path.Combine(env.SaveDir, "backups", "slow-restore.zip"), ZipArchiveMode.Create))
+            {
+                var sqlEntry = zip.CreateEntry("database.sql");
+                await using var w = new StreamWriter(sqlEntry.Open(), Encoding.UTF8);
+                await w.WriteAsync("-- HNMO_DB_BEGIN hnmo\n-- SLOW_SQL\n-- HNMO_DB_END hnmo\n");
+            }
+
+            restoreTask = env.Launcher.ExecuteBackupRestoreAsync(env.SaveDir, "slow-restore.zip", InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true);
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (DateTime.UtcNow < deadline && !restoreTask.IsCompleted)
+            {
+                if (TryReadSharedText(env.PsqlLogPath).Contains("SLOW_SQL", StringComparison.Ordinal))
+                {
+                    break;
+                }
+
+                await Task.Delay(25);
+            }
+
+            Assert.That(restoreTask.IsCompleted, Is.False, () => $"Restore ended prematurely: {(restoreTask.IsFaulted ? restoreTask.Exception?.ToString() : restoreTask.Result.Error)}");
+
+            Assert.That(env.Launcher.IsRestoreInProgress, Is.True, "Test must hit RequestShutdownStop while restore is actively running");
+            var stopCallsBeforeEmergencyStop = TryReadSharedText(env.PgCtlLogPath)
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Count(line => line.StartsWith("stop ", StringComparison.OrdinalIgnoreCase) || string.Equals(line.Trim(), "stop", StringComparison.OrdinalIgnoreCase));
+
+            var sw = Stopwatch.StartNew();
+            env.Launcher.RequestShutdownStop();
+            sw.Stop();
+
+            Assert.That(sw.Elapsed, Is.LessThan(TimeSpan.FromSeconds(1)), "StopNowSync must not stall waiting on _lifecycleLock while restore is running");
+            Assert.That(File.Exists(Path.Combine(env.SaveDir, "database", "postmaster.pid")), Is.True, "PostgreSQL pid file must stay untouched during active restore");
+            var stopCallsAfterEmergencyStop = TryReadSharedText(env.PgCtlLogPath)
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Count(line => line.StartsWith("stop ", StringComparison.OrdinalIgnoreCase) || string.Equals(line.Trim(), "stop", StringComparison.OrdinalIgnoreCase));
+            Assert.That(stopCallsAfterEmergencyStop, Is.EqualTo(stopCallsBeforeEmergencyStop), "StopNowSync must never call pg_ctl stop while a restore is in progress");
+
+            var outcome = await restoreTask;
+            Assert.That(outcome.Ok, Is.True, outcome.Error);
+        }
+        finally
+        {
+            GameLauncher.GracefulStopTimeout = prevGraceful;
+            if (restoreTask is not null)
+            {
+                try { await restoreTask.WaitAsync(TimeSpan.FromSeconds(10)); } catch { }
+            }
+
+            env.Dispose();
+        }
+    }
+
+    [Test]
+    public async Task ReviewItem4_RestoreDatabaseSql_AcquiresLifecycleLockBeforeDatabaseRestoreLockAsync()
+    {
+        var barrierDir = Path.Combine(Path.GetTempPath(), "hnmo-lockorder-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(barrierDir);
+        var initStarted = Path.Combine(barrierDir, "init-started.flag");
+        var initRelease = Path.Combine(barrierDir, "init-release.flag");
+
+        var env1 = await CreateStubPostgresEnvAsync(failDb: null, createDbVersion: false, initdbStartedFlagPath: initStarted, initdbReleaseFlagPath: initRelease);
+        var env2 = await CreateStubPostgresEnvAsync(failDb: null, createDbVersion: true);
+        try
+        {
+            var holdLifecycleTask = env1.Launcher.EnsureDatabaseRunningAsync(CancellationToken.None);
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (DateTime.UtcNow < deadline && !File.Exists(initStarted))
+            {
+                await Task.Delay(25);
+            }
+
+            Assert.That(File.Exists(initStarted), Is.True, "env1 initdb did not start to hold _lifecycleLock");
+
+            var restore1Task = env1.Launcher.RestoreDatabaseSqlAsync(
+                () => new MemoryStream(Encoding.UTF8.GetBytes("SELECT 1;\n")),
+                CancellationToken.None);
+            await Task.Delay(250);
+
+            using var cts2 = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            await env2.Launcher.RestoreDatabaseSqlAsync(
+                () => new MemoryStream(Encoding.UTF8.GetBytes("SELECT 2;\n")),
+                cts2.Token);
+
+            await File.WriteAllTextAsync(initRelease, "go");
+            await holdLifecycleTask.WaitAsync(TimeSpan.FromSeconds(10));
+            await restore1Task.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            try { await File.WriteAllTextAsync(initRelease, "go"); } catch { }
+            env1.Dispose();
+            env2.Dispose();
+            try { Directory.Delete(barrierDir, recursive: true); } catch { }
+        }
+    }
+
+    [Test]
+    public async Task Pg17DumpCompatFilter_StripsTransactionTimeoutAndRestrictPreambleWhilePreservingCopyDataAsync()
+    {
+        var env = await CreateStubPostgresEnvAsync(failDb: null);
+        try
+        {
+            var dumpText =
+                "\uFEFF-- HNMO_DB_BEGIN hnmo\n" +
+                "SET statement_timeout = 0;\n" +
+                "SET transaction_timeout = 0;\n" +
+                "\\restrict token123\n" +
+                "CREATE TABLE chat(msg text);\n" +
+                "COPY public.chat (msg) FROM stdin;\n" +
+                "SET transaction_timeout = 0;\n" +
+                "\\.\n" +
+                "\\unrestrict token123\n" +
+                "-- HNMO_DB_END hnmo\n";
+            await env.Launcher.RestoreDatabaseSqlAsync(
+                () => new MemoryStream(Encoding.UTF8.GetBytes(dumpText)),
+                CancellationToken.None);
+
+            var singleDump =
+                "\uFEFFSET statement_timeout = 0;\n" +
+                "SET transaction_timeout = 0;\n" +
+                "CREATE TABLE single_ok(id int);\n";
+            await env.Launcher.RestoreDatabaseSqlAsync(
+                () => new MemoryStream(Encoding.UTF8.GetBytes(singleDump)),
+                CancellationToken.None);
+
+            var psqlLog = TryReadSharedText(env.PsqlLogPath);
+            Assert.That(psqlLog, Does.Contain("CREATE TABLE single_ok(id int);"));
+            Assert.That(psqlLog, Does.Contain("-- skipped unsupported SET transaction_timeout"));
+            Assert.That(psqlLog, Does.Not.Contain("token123"));
+            Assert.That(psqlLog, Does.Contain("COPY public.chat (msg) FROM stdin;\nSET transaction_timeout = 0;\n\\."));
+        }
+        finally
+        {
+            env.Dispose();
         }
     }
 

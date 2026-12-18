@@ -5,8 +5,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
-    <!-- Stub-exe helpers (csc.exe) and NTFS hardlink checks target Windows; tested on Windows in hnmo-package.yml. -->
-    <IsTestProject Condition="!$([MSBuild]::IsOSPlatform('Windows'))">false</IsTestProject>
+    <!-- Stub-exe helpers (csc.exe) and NTFS hardlink checks target Windows; tested on Windows in hnmo-package.yml. EnableLinuxLauncherTests allows Linux CI real-PG runs. -->
+    <IsTestProject Condition="!$([MSBuild]::IsOSPlatform('Windows')) and '$(EnableLinuxLauncherTests)' != 'true'">false</IsTestProject>
     <!-- Keep Release configuration when HNMO.Launcher.Tests builds via server/src/HNMO.sln (HNMO.Web is outside HNMO.sln). -->
     <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
   </PropertyGroup>

@@ -4,6 +4,7 @@
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
@@ -818,6 +819,144 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
             Assert.That(stop.DatabaseStopped, Is.True);
             Assert.That(File.Exists(Path.Combine(dbDir, "postmaster.pid")), Is.False);
             Assert.That(WaitForProcessExit(pgPid, TimeSpan.FromSeconds(20)), Is.True);
+        }
+        finally
+        {
+            StopPostgresBestEffort(bin, dbDir);
+            DeleteTempFolder(folder);
+        }
+    }
+
+    [Test]
+    public async Task InProgressRestoreManifest_BlocksAutoLaunchStartAndRestartAcrossAllRealmsAsync()
+    {
+        using var env = CreateStubMultiRealmEnv(s9DataAvailable: true);
+        var prevWebReady = GameLauncher.WebReadyTimeout;
+        var prevGraceful = GameLauncher.GracefulStopTimeout;
+        var prevWaitWindow = GameLauncher.EndpointWaitWindow;
+        GameLauncher.WebReadyTimeout = TimeSpan.FromSeconds(5);
+        GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(3);
+        GameLauncher.EndpointWaitWindow = TimeSpan.FromMilliseconds(200);
+        try
+        {
+            var snapshotsRoot = Path.Combine(env.SaveDir, "restore-snapshots");
+            var runId = "20261217T121500000Z-crashblock";
+            var runDir = Path.Combine(snapshotsRoot, runId);
+            Directory.CreateDirectory(Path.Combine(runDir, "save"));
+            await File.WriteAllTextAsync(Path.Combine(runDir, "save", "hnmo-state.json"), "{\"before\":\"crash\"}").ConfigureAwait(false);
+            await File.WriteAllTextAsync(
+                Path.Combine(runDir, "snapshot-manifest.json"),
+                JsonSerializer.Serialize(new RestoreSnapshotManifest
+                {
+                    RunId = runId,
+                    State = "in-progress",
+                    CreatedUtc = DateTimeOffset.UtcNow,
+                    HasSaveFiles = true,
+                    Databases = [],
+                    PreExistingDatabases = [],
+                    TargetDatabases = [],
+                })).ConfigureAwait(false);
+
+            var launcher = env.CreateLauncher(CreateReadiness());
+            await using var host = await StartControlHostAsync(launcher, env).ConfigureAwait(false);
+
+            // Auto-launch at StartAsync must block cleanly without spawning any realm process.
+            await launcher.StartAsync(CancellationToken.None).ConfigureAwait(false);
+            Assert.That(launcher.AnyRealmProcessRunning(), Is.False, "In-progress restore manifest must block StartAsync auto-launch");
+            Assert.That(launcher.DownReason, Is.EqualTo("pending-restore"));
+            Assert.That(launcher.LastError, Does.Contain(runId));
+            Assert.That(File.Exists(Path.Combine(env.SaveDir, "server.pid")), Is.False);
+            Assert.That(File.Exists(Path.Combine(env.SaveDir, "server-s9.pid")), Is.False);
+            Assert.That(File.Exists(Path.Combine(env.SaveDir, "server-arena.pid")), Is.False);
+
+            // Status must expose the pending snapshot for Control UI / Admin Panel Rollback or Discard recovery.
+            var status = await host.Client.GetFromJsonAsync<JsonElement>("/api/control/status").ConfigureAwait(false);
+            var snaps = status.GetProperty("restoreSnapshots");
+            Assert.That(snaps.GetArrayLength(), Is.EqualTo(1));
+            Assert.That(snaps[0].GetProperty("id").GetString(), Is.EqualTo(runId));
+
+            // All start/restart endpoints across s6, s9, and arena must refuse with 409.
+            string[] blockedRoutes =
+            [
+                "/api/control/start",
+                "/api/control/restart",
+                "/api/control/realms/s6/start",
+                "/api/control/realms/s9/start",
+                "/api/control/realms/arena/start",
+                "/api/control/realms/s6/restart",
+                "/api/control/realms/s9/restart",
+                "/api/control/realms/arena/restart",
+            ];
+            foreach (var route in blockedRoutes)
+            {
+                using var resp = await host.Client.PostAsync(route, null).ConfigureAwait(false);
+                var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                Assert.That((int)resp.StatusCode, Is.EqualTo(409), $"Expected 409 on {route} while in-progress restore exists; got {(int)resp.StatusCode}: {body}");
+                Assert.That(launcher.AnyRealmProcessRunning(), Is.False, $"No realm may start via {route}");
+            }
+
+            var (startedSecondary, _) = await launcher.SyncSecondaryProgramsAsync(CancellationToken.None).ConfigureAwait(false);
+            Assert.That(startedSecondary, Is.Zero, "SyncSecondaryProgramsAsync must not launch s9/arena while restore is interrupted");
+            Assert.That(launcher.AnyRealmProcessRunning(), Is.False);
+
+            // Once discarded, all realms start normally.
+            using var discardResp = await host.Client.PostAsJsonAsync("/api/control/restore-snapshots/discard", new { snapshotId = runId }).ConfigureAwait(false);
+            Assert.That((int)discardResp.StatusCode, Is.EqualTo(200), await discardResp.Content.ReadAsStringAsync().ConfigureAwait(false));
+
+            var (startOk, startErr) = await launcher.StartGameDetailedAsync(CancellationToken.None).ConfigureAwait(false);
+            Assert.That(startOk, Is.True, startErr);
+            Assert.That(File.Exists(Path.Combine(env.SaveDir, "server.pid")), Is.True);
+            Assert.That(File.Exists(Path.Combine(env.SaveDir, "server-s9.pid")), Is.True);
+            Assert.That(File.Exists(Path.Combine(env.SaveDir, "server-arena.pid")), Is.True);
+        }
+        finally
+        {
+            GameLauncher.WebReadyTimeout = prevWebReady;
+            GameLauncher.GracefulStopTimeout = prevGraceful;
+            GameLauncher.EndpointWaitWindow = prevWaitWindow;
+        }
+    }
+
+    [Test]
+    public async Task RealPostgres_UnfinishedSnapshotWithoutManifestAndInProgressBlockingAsync()
+    {
+        var bin = PostgresBin();
+        var folder = NewTempFolder("hnmo-pg-snap-guard");
+        var port = FreeEphemeralPort();
+        var saveDir = Path.Combine(folder, "save");
+        var dbDir = Path.Combine(saveDir, "database");
+        Directory.CreateDirectory(saveDir);
+        Directory.CreateDirectory(Path.Combine(folder, "server"));
+
+        try
+        {
+            var launcher = NewRealPostgresLauncher(folder, bin, port);
+            await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+            await ExecSqlAsync(bin, port, "hnmo", "CREATE TABLE IF NOT EXISTS snap_guard(val text); INSERT INTO snap_guard(val) VALUES ('live-row');").ConfigureAwait(false);
+
+            await File.WriteAllTextAsync(Path.Combine(saveDir, "hnmo-state.json"), "{\"marker\":\"real-live\"}").ConfigureAwait(false);
+
+            var snapshotsRoot = Path.Combine(saveDir, "restore-snapshots");
+            var incompleteId = "20261217T130000000Z-nomfpg";
+            var incompleteDir = Path.Combine(snapshotsRoot, incompleteId);
+            Directory.CreateDirectory(Path.Combine(incompleteDir, "save"));
+            Directory.CreateDirectory(Path.Combine(incompleteDir, "db"));
+            await File.WriteAllTextAsync(Path.Combine(incompleteDir, "save", "hnmo-state.json"), "{\"marker\":\"stale\"}").ConfigureAwait(false);
+            await using (var gz = new GZipStream(File.Create(Path.Combine(incompleteDir, "db", "hnmo.sql.gz")), CompressionLevel.Fastest))
+            await using (var sw = new StreamWriter(gz, Encoding.UTF8))
+            {
+                await sw.WriteAsync("DROP TABLE IF EXISTS snap_guard;\n").ConfigureAwait(false);
+            }
+
+            var rbIncomplete = await launcher.RollbackPendingSnapshotAsync(saveDir, incompleteId, allowDatabaseRestore: true).ConfigureAwait(false);
+            Assert.That(rbIncomplete.Ok, Is.False);
+            Assert.That(rbIncomplete.StatusCode, Is.EqualTo(409));
+            Assert.That(await File.ReadAllTextAsync(Path.Combine(saveDir, "hnmo-state.json")).ConfigureAwait(false), Is.EqualTo("{\"marker\":\"real-live\"}"));
+            Assert.That(await QueryScalarAsync(bin, port, "hnmo", "SELECT val FROM snap_guard;").ConfigureAwait(false), Is.EqualTo("live-row"));
+            Assert.That(ControlOperations.DiscardRestoreSnapshot(saveDir, incompleteId), Is.True);
+
+            var stop = await launcher.RequestShutdownStopAsync(CancellationToken.None).ConfigureAwait(false);
+            Assert.That(stop.Ok, Is.True, stop.Error);
         }
         finally
         {

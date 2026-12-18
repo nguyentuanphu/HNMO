@@ -397,7 +397,9 @@ public partial class ServerControl : ComponentBase, IDisposable
         string CreatedSydney,
         string? BackupFileName,
         bool HasSaveFiles,
-        List<string>? Databases);
+        List<string>? Databases,
+        bool? CanRollback = null,
+        string? State = null);
 
     private sealed record RealmStatusDto(
         string Season,

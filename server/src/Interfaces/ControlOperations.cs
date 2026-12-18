@@ -609,7 +609,8 @@ public static class ControlOperations
             var saveSubdir = Path.Combine(dir, "save");
             var hasSaveDir = Directory.Exists(saveSubdir) && Directory.EnumerateFiles(saveSubdir, "*", SearchOption.AllDirectories).Any();
             var dbFiles = FindSnapshotDatabaseFiles(dir);
-            if (manifest is null && !hasSaveDir && dbFiles.Count == 0)
+            var hasAnyFile = hasSaveDir || dbFiles.Count > 0 || Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Any();
+            if (manifest is null && !hasAnyFile)
             {
                 if (pruneTempStreams)
                 {
@@ -627,6 +628,7 @@ public static class ControlOperations
 
             var createdUtc = manifest?.CreatedUtc ?? Directory.GetCreationTimeUtc(dir);
             var dbs = manifest?.Databases is { Count: > 0 } ? manifest.Databases : dbFiles;
+            var canRollback = IsRollbackEligibleManifest(manifest);
             pending.Add(new RestoreSnapshotInfo(
                 id,
                 FormatSydneyTime(createdUtc),
@@ -635,11 +637,19 @@ public static class ControlOperations
                 manifest?.HasSaveFiles ?? hasSaveDir,
                 dbs,
                 manifest?.PreExistingDatabases ?? dbs,
-                manifest?.TargetDatabases ?? dbs));
+                manifest?.TargetDatabases ?? dbs,
+                canRollback,
+                manifest?.State));
         }
 
         return pending.OrderByDescending(static p => p.CreatedUtc).ToList();
     }
+
+    /// <summary>Returns whether a snapshot manifest represents an interrupted restore eligible for rollback.</summary>
+    /// <param name="manifest">Parsed snapshot manifest, or <c>null</c> when missing or corrupt.</param>
+    /// <returns><c>true</c> only when <paramref name="manifest"/> exists with <c>State == "in-progress"</c>.</returns>
+    public static bool IsRollbackEligibleManifest(RestoreSnapshotManifest? manifest) =>
+        manifest is not null && string.Equals(manifest.State, "in-progress", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Safely removes a leftover snapshot directory.</summary>
     /// <param name="saveDirectory">The <c>save/</c> directory.</param>

@@ -126,15 +126,73 @@ cmd_matches_install_root() {
 
 read_pid_cmdline() {
   local pid="$1" cmd=""
-  if command -v ps >/dev/null 2>&1; then
-    cmd="$(ps -p "$pid" -o command= 2>/dev/null || ps -p "$pid" -o args= 2>/dev/null || true)"
-  fi
-  if [ -z "$cmd" ] && [ -r "/proc/$pid/cmdline" ]; then
+  if [ -r "/proc/$pid/cmdline" ]; then
     cmd="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)"
+  elif command -v ps >/dev/null 2>&1; then
+    cmd="$(ps -p "$pid" -o args= 2>/dev/null || true)"
   fi
   cmd="${cmd#"${cmd%%[![:space:]]*}"}"
   cmd="${cmd%"${cmd##*[![:space:]]}"}"
   printf '%s' "$cmd"
+}
+
+pid_is_zombie() {
+  local pid="$1" stat_line="" state_after_comm=""
+  case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+  if [ -d "/proc/$pid" ]; then
+    if [ -r "/proc/$pid/status" ] && grep -qE '^State:[[:space:]]*Z' "/proc/$pid/status" 2>/dev/null; then
+      return 0
+    fi
+    if [ -r "/proc/$pid/stat" ]; then
+      IFS= read -r stat_line < "/proc/$pid/stat" 2>/dev/null || true
+      if [ -n "$stat_line" ]; then
+        state_after_comm="${stat_line##*) }"
+        case "$state_after_comm" in
+          Z*) return 0 ;;
+        esac
+      fi
+    fi
+    return 1
+  fi
+  if [ "$(uname -s 2>/dev/null || true)" = Darwin ] && command -v ps >/dev/null 2>&1; then
+    local ps_state=""
+    ps_state="$(ps -p "$pid" -o state= 2>/dev/null || true)"
+    case "${ps_state#"${ps_state%%[![:space:]]*}"}" in
+      Z*) return 0 ;;
+    esac
+  fi
+  return 1
+}
+
+pid_live_check() {
+  local pid="$1"
+  [ -n "$pid" ] || return 1
+  case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+  kill -0 "$pid" 2>/dev/null || return 1
+  if pid_is_zombie "$pid"; then
+    return 1
+  fi
+  return 0
+}
+
+path_matches_install_root() {
+  local candidate="$1" root="$2"
+  [ -n "$candidate" ] && [ -n "$root" ] || return 1
+  case "$candidate" in
+    "$root"|"$root"/*) return 0 ;;
+  esac
+  return 1
+}
+
+path_belongs_to_hnmo() {
+  local p="${1//\\//}"
+  p="${p% (deleted)}"
+  path_matches_install_root "$p" "$ROOT_PHYSICAL" && return 0
+  path_matches_install_root "$p" "$ROOT_LOGICAL" && return 0
+  path_matches_install_root "$p" "$ROOT_READLINK" && return 0
+  path_matches_install_root "$p" "$ROOT_WIN" && return 0
+  path_matches_install_root "$p" "$DB_PHYSICAL" && return 0
+  return 1
 }
 
 cmd_belongs_to_hnmo() {
@@ -148,17 +206,38 @@ cmd_belongs_to_hnmo() {
 }
 
 pid_ownership_state() {
-  local pid="$1" cmd=""
+  local pid="$1" cmd="" exe_path=""
   [ -n "$pid" ] || { printf 'foreign\n'; return 0; }
   case "$pid" in ''|*[!0-9]*) printf 'foreign\n'; return 0 ;; esac
-  cmd="$(read_pid_cmdline "$pid")"
-  # Never treat unreadable/empty cmdline as verified foreign (or owned): callers must preserve live PID files.
-  if [ -z "$cmd" ]; then
-    printf 'unverified\n'
+  if pid_is_zombie "$pid"; then
+    printf 'dead\n'
     return 0
   fi
-  if cmd_belongs_to_hnmo "$cmd"; then
+  cmd="$(read_pid_cmdline "$pid")"
+  case "$cmd" in
+    *'<defunct>'*|*'<defunct>'*)
+      printf 'dead\n'
+      return 0 ;;
+  esac
+  if [ -n "$cmd" ] && cmd_belongs_to_hnmo "$cmd"; then
     printf 'owned\n'
+    return 0
+  fi
+  if [ -e "/proc/$pid/exe" ]; then
+    exe_path="$(readlink -f "/proc/$pid/exe" 2>/dev/null || true)"
+    if [ -n "$exe_path" ] && path_belongs_to_hnmo "$exe_path"; then
+      printf 'owned\n'
+      return 0
+    fi
+  fi
+  if [ -z "$cmd" ]; then
+    # Re-check whether the process exited (or turned zombie) while inspecting it before reporting unverified.
+    if ! pid_live_check "$pid"; then
+      printf 'dead\n'
+      return 0
+    fi
+    # Never treat unreadable/empty cmdline as verified foreign (or owned): callers must preserve live PID files.
+    printf 'unverified\n'
     return 0
   fi
   printf 'foreign\n'
@@ -169,26 +248,32 @@ pid_belongs_to_hnmo() {
 }
 
 postmaster_alive() {
-  local db_dir="$1" pg_pid="" cmd="" cmd_norm=""
+  local db_dir="$1" pg_pid="" cmd="" cmd_norm="" exe_path=""
   [ -f "$db_dir/postmaster.pid" ] || return 1
   pg_pid="$(pid_from_file "$db_dir/postmaster.pid" || true)"
-  [ -n "$pg_pid" ] || return 1
-  case "$pg_pid" in ''|*[!0-9]*) return 1 ;; esac
-  kill -0 "$pg_pid" 2>/dev/null || return 1
+  pid_live_check "$pg_pid" || return 1
   cmd="$(read_pid_cmdline "$pg_pid")"
-  [ -n "$cmd" ] || return 1
-  cmd_norm="${cmd//\\//}"
-  case "$cmd_norm" in
-    *postgres*|*postmaster*) ;;
-    *) return 1 ;;
-  esac
-  cmd_belongs_to_hnmo "$cmd_norm"
+  if [ -n "$cmd" ]; then
+    cmd_norm="${cmd//\\//}"
+    case "$cmd_norm" in
+      *postgres*|*postmaster*) ;;
+      *) return 1 ;;
+    esac
+    cmd_belongs_to_hnmo "$cmd_norm" && return 0
+  fi
+  if [ -e "/proc/$pg_pid/exe" ]; then
+    exe_path="$(readlink -f "/proc/$pg_pid/exe" 2>/dev/null || true)"
+    if [ -n "$exe_path" ] && path_belongs_to_hnmo "$exe_path"; then
+      return 0
+    fi
+  fi
+  return 1
 }
 
 pid_alive() {
   local f="$1" pid
   pid="$(pid_from_file "$f" || true)"
-  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && pid_belongs_to_hnmo "$pid"
+  pid_live_check "$pid" && pid_belongs_to_hnmo "$pid"
 }
 
 any_tracked_alive() {
@@ -359,8 +444,13 @@ for pidfile in ${pidfiles[@]+"${pidfiles[@]}"}; do
     continue
   fi
 
-  if kill -0 "$pid" 2>/dev/null; then
+  if pid_live_check "$pid"; then
     ownership="$(pid_ownership_state "$pid")"
+    if [ "$ownership" = "dead" ]; then
+      stale_pidfiles+=("$pidfile")
+      continue
+    fi
+
     if [ "$ownership" = "unverified" ]; then
       stop_failed=1
       echo "Warning: live PID $pid ($pidfile) could not be verified under $ROOT_PHYSICAL (process command line unavailable); left running and preserving $pidfile." >&2
@@ -409,7 +499,7 @@ if [ "$force" = 1 ]; then
     [ -f "$db_dir/postmaster.pid" ] || continue
     if ! postmaster_alive "$db_dir"; then
       pg_pid="$(pid_from_file "$db_dir/postmaster.pid" || true)"
-      if [ -n "$pg_pid" ] && kill -0 "$pg_pid" 2>/dev/null; then
+      if pid_live_check "$pg_pid"; then
         stop_failed=1
         echo "PostgreSQL PID $pg_pid in $db_dir/postmaster.pid is alive but not verified as HNMO in $ROOT_PHYSICAL; preserving $db_dir/postmaster.pid." >&2
       else
@@ -428,7 +518,7 @@ if [ "$force" = 1 ]; then
       fi
     else
       pg_pid="$(pid_from_file "$db_dir/postmaster.pid" || true)"
-      if [ -n "$pg_pid" ] && kill -0 "$pg_pid" 2>/dev/null; then
+      if pid_live_check "$pg_pid"; then
         stop_failed=1
         echo "PostgreSQL in $db_dir is still running (PID $pg_pid) and pg_ctl was not found." >&2
       fi
@@ -438,7 +528,7 @@ else
   for db_dir in save/database save/db; do
     [ -f "$db_dir/postmaster.pid" ] || continue
     pg_pid="$(pid_from_file "$db_dir/postmaster.pid" || true)"
-    if [ -n "$pg_pid" ] && kill -0 "$pg_pid" 2>/dev/null && [ "$(pid_ownership_state "$pg_pid")" = "unverified" ]; then
+    if pid_live_check "$pg_pid" && [ "$(pid_ownership_state "$pg_pid")" = "unverified" ]; then
       stop_failed=1
       echo "Warning: live PostgreSQL PID $pg_pid in $db_dir/postmaster.pid could not be verified under $ROOT_PHYSICAL; left running and preserving $db_dir/postmaster.pid." >&2
     fi

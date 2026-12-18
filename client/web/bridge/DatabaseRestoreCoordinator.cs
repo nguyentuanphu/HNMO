@@ -538,7 +538,7 @@ internal static class DatabaseRestoreCoordinator
             {
                 await using var source = new FileStream(compressedSnapPath, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 64 * 1024, useAsync: true);
                 await using var gzip = new GZipStream(source, CompressionMode.Decompress);
-                await gzip.CopyToAsync(stdin, 64 * 1024, ct).ConfigureAwait(false);
+                await CopyStreamStrippingBomAsync(gzip, stdin, ct).ConfigureAwait(false);
             },
             cancellationToken,
             host,
@@ -623,32 +623,49 @@ internal static class DatabaseRestoreCoordinator
         psi.ArgumentList.Add(database);
         psi.Environment["PGPASSWORD"] = password;
 
-        using (File.Create(snapshotFilePath))
+        var tmpPath = $"{snapshotFilePath}.{Guid.NewGuid():N}.tmp";
+        try
         {
-        }
+            using (File.Create(tmpPath))
+            {
+            }
 
-        restrictFile?.Invoke(snapshotFilePath);
-        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("pg_dump could not start.");
-        var errorTask = proc.StandardError.ReadToEndAsync(cancellationToken);
-        var copyTask = Task.Run(async () =>
-        {
-            await using var fileOut = new FileStream(snapshotFilePath, FileMode.Create, FileAccess.Write, FileShare.Read, bufferSize: 64 * 1024, useAsync: true);
-            await using var gzip = new GZipStream(fileOut, CompressionLevel.Fastest);
-            await proc.StandardOutput.BaseStream.CopyToAsync(gzip, 64 * 1024, cancellationToken).ConfigureAwait(false);
-        }, cancellationToken);
-        await Task.WhenAll(copyTask, errorTask, proc.WaitForExitAsync(cancellationToken)).ConfigureAwait(false);
-        if (proc.ExitCode != 0)
+            restrictFile?.Invoke(tmpPath);
+            using var proc = Process.Start(psi) ?? throw new InvalidOperationException("pg_dump could not start.");
+            var errorTask = proc.StandardError.ReadToEndAsync(cancellationToken);
+            var copyTask = Task.Run(async () =>
+            {
+                await using var fileOut = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 64 * 1024, useAsync: true);
+                await using (var gzip = new GZipStream(fileOut, CompressionLevel.Fastest, leaveOpen: true))
+                {
+                    await proc.StandardOutput.BaseStream.CopyToAsync(gzip, 64 * 1024, cancellationToken).ConfigureAwait(false);
+                }
+
+                await fileOut.FlushAsync(cancellationToken).ConfigureAwait(false);
+                fileOut.Flush(flushToDisk: true);
+            }, cancellationToken);
+            await Task.WhenAll(copyTask, errorTask, proc.WaitForExitAsync(cancellationToken)).ConfigureAwait(false);
+            if (proc.ExitCode != 0)
+            {
+                opLogger?.LogWarning("pg_dump snapshot failed for database {Database}.", database);
+                throw new InvalidOperationException($"pg_dump failed ({database}): {await errorTask.ConfigureAwait(false)}");
+            }
+
+            File.Move(tmpPath, snapshotFilePath, overwrite: true);
+            restrictFile?.Invoke(snapshotFilePath);
+        }
+        finally
         {
             try
             {
-                File.Delete(snapshotFilePath);
+                if (File.Exists(tmpPath))
+                {
+                    File.Delete(tmpPath);
+                }
             }
             catch
             {
             }
-
-            opLogger?.LogWarning("pg_dump snapshot failed for database {Database}.", database);
-            throw new InvalidOperationException($"pg_dump failed ({database}): {await errorTask.ConfigureAwait(false)}");
         }
     }
 
@@ -970,9 +987,7 @@ internal static class DatabaseRestoreCoordinator
     private static async Task CopyStreamStrippingBomAsync(Stream source, Stream destination, CancellationToken cancellationToken)
     {
         var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
-        var bom = new byte[3];
-        var bomCount = 0;
-        var bomChecked = false;
+        var filter = new SqlCompatPipeFilter();
         try
         {
             while (true)
@@ -980,37 +995,11 @@ internal static class DatabaseRestoreCoordinator
                 var read = await source.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false);
                 if (read == 0)
                 {
-                    if (!bomChecked && bomCount > 0)
-                    {
-                        await destination.WriteAsync(bom.AsMemory(0, bomCount), cancellationToken).ConfigureAwait(false);
-                    }
-
+                    await filter.FlushAsync(destination, cancellationToken).ConfigureAwait(false);
                     break;
                 }
 
-                var slice = buffer.AsMemory(0, read);
-                if (!bomChecked)
-                {
-                    var take = Math.Min(3 - bomCount, slice.Length);
-                    slice[..take].Span.CopyTo(bom.AsSpan(bomCount));
-                    bomCount += take;
-                    slice = slice[take..];
-                    if (bomCount < 3)
-                    {
-                        continue;
-                    }
-
-                    bomChecked = true;
-                    if (!(bom[0] == 0xEF && bom[1] == 0xBB && bom[2] == 0xBF))
-                    {
-                        await destination.WriteAsync(bom.AsMemory(0, bomCount), cancellationToken).ConfigureAwait(false);
-                    }
-                }
-
-                if (!slice.IsEmpty)
-                {
-                    await destination.WriteAsync(slice, cancellationToken).ConfigureAwait(false);
-                }
+                await filter.WriteAsync(buffer.AsMemory(0, read), destination, cancellationToken).ConfigureAwait(false);
             }
         }
         finally
@@ -1019,11 +1008,242 @@ internal static class DatabaseRestoreCoordinator
         }
     }
 
+    private sealed class SqlCompatPipeFilter
+    {
+        private static readonly byte[] TransactionTimeoutSkipBytes = "-- skipped unsupported SET transaction_timeout\n"u8.ToArray();
+        private static readonly byte[] RestrictSkipBytes = "-- skipped pg_dump restrict marker\n"u8.ToArray();
+        private readonly byte[] _bom = new byte[3];
+        private readonly byte[] _linePrefix = new byte[512];
+        private int _bomCount;
+        private bool _bomChecked;
+        private int _linePrefixLen;
+        private bool _linePassthrough;
+        private bool _inCopyData;
+
+        public async ValueTask WriteAsync(ReadOnlyMemory<byte> chunk, Stream destination, CancellationToken cancellationToken)
+        {
+            if (chunk.IsEmpty)
+            {
+                return;
+            }
+
+            if (!this._bomChecked)
+            {
+                var take = Math.Min(3 - this._bomCount, chunk.Length);
+                chunk[..take].Span.CopyTo(this._bom.AsSpan(this._bomCount));
+                this._bomCount += take;
+                chunk = chunk[take..];
+                if (this._bomCount < 3)
+                {
+                    return;
+                }
+
+                this._bomChecked = true;
+                if (!(this._bom[0] == 0xEF && this._bom[1] == 0xBB && this._bom[2] == 0xBF))
+                {
+                    await this.ProcessBytesAsync(this._bom.AsMemory(0, this._bomCount), destination, cancellationToken).ConfigureAwait(false);
+                }
+
+                if (chunk.IsEmpty)
+                {
+                    return;
+                }
+            }
+
+            await this.ProcessBytesAsync(chunk, destination, cancellationToken).ConfigureAwait(false);
+        }
+
+        public async ValueTask FlushAsync(Stream destination, CancellationToken cancellationToken)
+        {
+            if (!this._bomChecked && this._bomCount > 0)
+            {
+                this._bomChecked = true;
+                await this.ProcessBytesAsync(this._bom.AsMemory(0, this._bomCount), destination, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (this._linePrefixLen > 0)
+            {
+                var len = this._linePrefixLen;
+                this._linePrefixLen = 0;
+                if (!this.TryGetCompatReplacement(this._linePrefix.AsSpan(0, len), hasNewline: false, out var replacement))
+                {
+                    await destination.WriteAsync(this._linePrefix.AsMemory(0, len), cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    await destination.WriteAsync(replacement, cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+
+        private async ValueTask ProcessBytesAsync(ReadOnlyMemory<byte> chunk, Stream destination, CancellationToken cancellationToken)
+        {
+            var offset = 0;
+            while (offset < chunk.Length)
+            {
+                if (this._linePassthrough)
+                {
+                    var rest = chunk.Span[offset..];
+                    var nl = rest.IndexOf((byte)'\n');
+                    if (nl >= 0)
+                    {
+                        await destination.WriteAsync(chunk.Slice(offset, nl + 1), cancellationToken).ConfigureAwait(false);
+                        offset += nl + 1;
+                        this._linePassthrough = false;
+                    }
+                    else
+                    {
+                        await destination.WriteAsync(chunk[offset..], cancellationToken).ConfigureAwait(false);
+                        break;
+                    }
+                }
+                else if (this._linePrefixLen == 0)
+                {
+                    var first = chunk.Span[offset];
+                    var couldMatch = this._inCopyData
+                        ? first == (byte)'\\'
+                        : first is (byte)'S' or (byte)'s' or (byte)'C' or (byte)'c' or (byte)'\\';
+                    if (!couldMatch)
+                    {
+                        this._linePassthrough = true;
+                        continue;
+                    }
+
+                    this._linePrefix[this._linePrefixLen++] = first;
+                    offset++;
+                    if (first == (byte)'\n')
+                    {
+                        await destination.WriteAsync(this._linePrefix.AsMemory(0, 1), cancellationToken).ConfigureAwait(false);
+                        this._linePrefixLen = 0;
+                    }
+                }
+                else
+                {
+                    var rest = chunk.Span[offset..];
+                    var nl = rest.IndexOf((byte)'\n');
+                    var take = nl >= 0 ? nl + 1 : rest.Length;
+                    if (this._linePrefixLen + take > this._linePrefix.Length)
+                    {
+                        await destination.WriteAsync(this._linePrefix.AsMemory(0, this._linePrefixLen), cancellationToken).ConfigureAwait(false);
+                        this._linePrefixLen = 0;
+                        this._linePassthrough = true;
+                        continue;
+                    }
+
+                    rest[..take].CopyTo(this._linePrefix.AsSpan(this._linePrefixLen));
+                    this._linePrefixLen += take;
+                    offset += take;
+                    if (nl >= 0)
+                    {
+                        var len = this._linePrefixLen;
+                        this._linePrefixLen = 0;
+                        if (this.TryGetCompatReplacement(this._linePrefix.AsSpan(0, len), hasNewline: true, out var replacement))
+                        {
+                            await destination.WriteAsync(replacement, cancellationToken).ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            await destination.WriteAsync(this._linePrefix.AsMemory(0, len), cancellationToken).ConfigureAwait(false);
+                        }
+                    }
+                }
+            }
+        }
+
+        private bool TryGetCompatReplacement(ReadOnlySpan<byte> line, bool hasNewline, out ReadOnlyMemory<byte> replacement)
+        {
+            replacement = default;
+            var trimmed = line;
+            if (hasNewline && trimmed.Length > 0 && trimmed[^1] == (byte)'\n')
+            {
+                trimmed = trimmed[..^1];
+            }
+
+            if (trimmed.Length > 0 && trimmed[^1] == (byte)'\r')
+            {
+                trimmed = trimmed[..^1];
+            }
+
+            if (this._inCopyData)
+            {
+                if (trimmed.Length == 2 && trimmed[0] == (byte)'\\' && trimmed[1] == (byte)'.')
+                {
+                    this._inCopyData = false;
+                }
+
+                return false;
+            }
+
+            if (trimmed.Length >= 5 && EqualsAsciiIgnoreCase(trimmed[..5], "COPY "u8))
+            {
+                var text = Encoding.ASCII.GetString(trimmed);
+                if (text.Contains(" FROM stdin;", StringComparison.OrdinalIgnoreCase)
+                    || text.EndsWith(" FROM stdin", StringComparison.OrdinalIgnoreCase))
+                {
+                    this._inCopyData = true;
+                }
+
+                return false;
+            }
+
+            if (trimmed.Length > "SET transaction_timeout"u8.Length
+                && EqualsAsciiIgnoreCase(trimmed[.."SET transaction_timeout"u8.Length], "SET transaction_timeout"u8))
+            {
+                var next = trimmed["SET transaction_timeout"u8.Length];
+                if (next is (byte)' ' or (byte)'\t' or (byte)'=')
+                {
+                    replacement = TransactionTimeoutSkipBytes;
+                    return true;
+                }
+            }
+
+            if ((trimmed.Length > "\\restrict "u8.Length && trimmed[.. "\\restrict "u8.Length].SequenceEqual("\\restrict "u8))
+                || (trimmed.Length > "\\unrestrict "u8.Length && trimmed[.. "\\unrestrict "u8.Length].SequenceEqual("\\unrestrict "u8)))
+            {
+                replacement = RestrictSkipBytes;
+                return true;
+            }
+
+            return false;
+        }
+
+        private static bool EqualsAsciiIgnoreCase(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)
+        {
+            if (a.Length != b.Length)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < a.Length; i++)
+            {
+                var ca = a[i];
+                var cb = b[i];
+                if (ca is >= (byte)'a' and <= (byte)'z')
+                {
+                    ca = (byte)(ca - 32);
+                }
+
+                if (cb is >= (byte)'a' and <= (byte)'z')
+                {
+                    cb = (byte)(cb - 32);
+                }
+
+                if (ca != cb)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
     private sealed class ActivePsqlSession : IAsyncDisposable
     {
         private readonly Process _proc;
         private readonly Task<string> _outputTask;
         private readonly Task<string> _errorTask;
+        private readonly SqlCompatPipeFilter _filter = new();
         private bool _brokenPipe;
         private bool _completed;
 
@@ -1062,7 +1282,7 @@ internal static class DatabaseRestoreCoordinator
 
             try
             {
-                await this._proc.StandardInput.BaseStream.WriteAsync(slice, cancellationToken).ConfigureAwait(false);
+                await this._filter.WriteAsync(slice, this._proc.StandardInput.BaseStream, cancellationToken).ConfigureAwait(false);
             }
             catch (IOException)
             {
@@ -1077,6 +1297,7 @@ internal static class DatabaseRestoreCoordinator
             {
                 try
                 {
+                    await this._filter.FlushAsync(this._proc.StandardInput.BaseStream, cancellationToken).ConfigureAwait(false);
                     await this._proc.StandardInput.BaseStream.FlushAsync(cancellationToken).ConfigureAwait(false);
                 }
                 catch (IOException)

@@ -1406,6 +1406,19 @@ internal static class ControlEndpoints
                     return Results.NotFound(new { ok = false, message = "Snapshot not found. / Không tìm thấy bản chụp khôi phục." });
                 }
 
+                var manifest = ControlOperations.TryReadRestoreSnapshotManifest(snapDir);
+                if (!ControlOperations.IsRollbackEligibleManifest(manifest))
+                {
+                    return Results.Json(
+                        new
+                        {
+                            ok = false,
+                            messageKey = "incompleteSnapshotCannotRollback",
+                            message = "This incomplete snapshot has no in-progress manifest (no live data was changed). Roll back is refused; discard this snapshot instead. / Bản chụp này chưa hoàn tất trước khi dữ liệu gốc thay đổi (dữ liệu hiện tại vẫn nguyên vẹn). Không thể hoàn tác; hãy bỏ bản chụp này.",
+                        },
+                        statusCode: StatusCodes.Status409Conflict);
+                }
+
                 ControlOperations.RollbackLiveSaveFilesFromSnapshot(saveDir, snapDir);
                 Directory.Delete(snapDir, recursive: true);
                 SyncLiveOptionsFromSavedSettings(saveDir, options, portalOptions);

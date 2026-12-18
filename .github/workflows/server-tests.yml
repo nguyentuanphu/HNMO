@@ -138,18 +138,18 @@ jobs:
           echo "HNMO_TEST_POSTGRES_BIN=$pg_bin" >> "$GITHUB_ENV"
           echo "Runner user=$(id -un) (uid=$uid), PostgreSQL bin=$pg_bin ($("$pg_bin/initdb" --version))"
       - name: Build launcher tests
-        run: dotnet build client/web/launcher-tests/HNMO.Launcher.Tests.csproj -c Release -p:ci=true
+        run: dotnet build client/web/launcher-tests/HNMO.Launcher.Tests.csproj -c Release -p:ci=true -p:EnableLinuxLauncherTests=true
       - name: Run real-PostgreSQL launcher tests and fail on any skip
         shell: bash
         run: |
           set -euo pipefail
-          rm -rf TestResults
+          rm -rf "$PWD/TestResults"
           dotnet test client/web/launcher-tests/HNMO.Launcher.Tests.csproj \
-            -c Release --no-build -p:ci=true \
+            -c Release --no-build -p:ci=true -p:EnableLinuxLauncherTests=true \
             --filter "FullyQualifiedName~RealPostgres|FullyQualifiedName~DatabaseConnectionLimitTests|FullyQualifiedName~BackupRestoreMultiDbRealPostgresTests" \
             --logger "console;verbosity=normal" \
             --logger "trx;LogFileName=launcher-postgres.trx" \
-            --results-directory TestResults
+            --results-directory "$PWD/TestResults"
           python3 - <<'PY'
           import sys
           import xml.etree.ElementTree as ET
@@ -197,6 +197,7 @@ jobs:
               "RealPostgres_StopDuringActiveBoot_CleansPostgresAndRecoversCleanlyOnRestartAsync",
               "RealPostgres_PreExistingNonEmptyDatabaseWithoutPgVersion_PreservesFilesUntouchedAndFailsWithBilingualErrorAsync",
               "RealPostgres_CancelledInitdb_MissingAndEmptyTarget_LeavesTargetCleanZeroStagingAndRecoversAsync",
+              "RealPostgres_UnfinishedSnapshotWithoutManifestAndInProgressBlockingAsync",
           ]
           missing = [name for name in required if name not in passed_names]
           if missing:

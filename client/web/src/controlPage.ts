@@ -51,7 +51,7 @@ interface ControlStatus {
   };
   backups?: Array<{ fileName: string; createdSydney: string; sizeBytes: number }>;
   backupTotalBytes?: number;
-  restoreSnapshots?: Array<{ id: string; createdSydney: string; backupFileName?: string; hasSaveFiles?: boolean; databases?: string[] }>;
+  restoreSnapshots?: Array<{ id: string; createdSydney: string; backupFileName?: string; hasSaveFiles?: boolean; databases?: string[]; canRollback?: boolean; state?: string }>;
 }
 
 interface RealmStatusEntry {
@@ -377,6 +377,9 @@ const dynamicCopy: Record<string, [string, string]> = {
   restoreStopFailed: ['Cannot restore because stopping the server failed.', 'Không thể khôi phục vì tắt máy chủ thất bại.'],
   snapBannerTitle: ['Incomplete restore snapshot detected', 'Phát hiện bản chụp khôi phục chưa hoàn tất'],
   snapBannerDetail: ['An interrupted restore left a recovery snapshot ({id}, {time}). Roll back to it or discard it before restoring again.', 'Một lần khôi phục bị gián đoạn đã để lại bản chụp khôi phục ({id}, {time}). Hãy hoàn tác về bản chụp này hoặc xoá đi.'],
+  snapIncompleteTitle: ['Incomplete pre-restore snapshot', 'Bản chụp trước khi khôi phục chưa hoàn tất'],
+  snapIncompleteDetail: ['This snapshot ({id}, {time}) stopped before any live files changed (no live data was changed). Roll back is disabled — discard this snapshot.', 'Bản chụp ({id}, {time}) đã dừng trước khi dữ liệu gốc thay đổi (dữ liệu hiện tại chưa thay đổi). Không thể hoàn tác — hãy bỏ bản chụp này.'],
+  incompleteSnapshotCannotRollback: ['This incomplete snapshot has no in-progress manifest (no live data was changed). Roll back is refused; discard this snapshot instead.', 'Bản chụp này chưa hoàn tất trước khi dữ liệu gốc thay đổi (dữ liệu hiện tại vẫn nguyên vẹn). Không thể hoàn tác; hãy bỏ bản chụp này.'],
   snapRollbackBtn: ['Roll back to snapshot', 'Khôi phục về bản chụp trước sự cố'],
   snapDiscardBtn: ['Discard snapshot', 'Bỏ bản chụp này'],
   snapRolledBack: ['Rolled back to the pre-restore snapshot.', 'Đã khôi phục về bản chụp trước khi sự cố.'],
@@ -952,10 +955,23 @@ async function refresh(): Promise<void> {
       const snaps = s.restoreSnapshots || [];
       if (snaps.length > 0) {
         const latestSnap = snaps[0];
+        const canRollback = latestSnap.canRollback !== false;
         snapBanner.style.display = 'block';
         snapBanner.dataset.snapshotId = latestSnap.id;
+        const snapTitle = byId('restoreSnapshotTitle');
+        if (snapTitle) snapTitle.textContent = copy(canRollback ? 'snapBannerTitle' : 'snapIncompleteTitle');
         const snapDetail = byId('restoreSnapshotDetail');
-        if (snapDetail) snapDetail.textContent = copy('snapBannerDetail', { id: latestSnap.id, time: latestSnap.createdSydney });
+        if (snapDetail) {
+          snapDetail.textContent = copy(canRollback ? 'snapBannerDetail' : 'snapIncompleteDetail', {
+            id: latestSnap.id,
+            time: latestSnap.createdSydney,
+          });
+        }
+        const btnRollback = byId('btnRollbackSnapshot') as HTMLButtonElement | null;
+        if (btnRollback) {
+          btnRollback.hidden = !canRollback;
+          btnRollback.style.display = canRollback ? '' : 'none';
+        }
       } else {
         snapBanner.style.display = 'none';
         delete snapBanner.dataset.snapshotId;
