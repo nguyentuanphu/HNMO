@@ -18,11 +18,13 @@ using Bunit;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Vip;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.Initialization.Updates;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
+using HNMO.Web.AdminPanel;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Components.Dashboard;
@@ -38,6 +40,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -171,18 +174,18 @@ public sealed class FinishSetupWizardTests : IDisposable
     }
 
     /// <summary>
-    /// Verifies Step 1 brand validation, saving to <see cref="GameNamePlugIn"/>, linking to <c>brand</c>
+    /// Verifies Step 1 brand validation, saving to <see cref="GameNamePlugIn"/>, linking to <c>host-profile</c>
     /// (not broken <c>game-name</c>), advancing to Step 2, and updating checklist <c>GameName</c>.
     /// </summary>
     [Test]
-    public void Step1BrandValidatesSavesLinksToBrandAndSyncsChecklist()
+    public void Step1BrandValidatesSavesLinksToHostProfileAndSyncsChecklist()
     {
         var host = this.CreateHarness();
         using var context = this.CreateWizardContext(host);
         var cut = context.Render<FinishSetup>();
 
         var brandLink = cut.Find("#wizard-brand-link");
-        Assert.That(brandLink.GetAttribute("href"), Is.EqualTo("brand"));
+        Assert.That(brandLink.GetAttribute("href"), Is.EqualTo("host-profile"));
 
         // Invalid '<' rejected and checklist stays false.
         cut.Find("#wizard-brand-name").Input("Bad<Name>");
@@ -323,7 +326,7 @@ public sealed class FinishSetupWizardTests : IDisposable
         cut.Find("#wizard-season-classic").Change(true);
         cut.Find("#wizard-save-step-3").Click();
         cut.WaitForElement("#wizard-errors");
-        Assert.That(cut.Find("#wizard-errors").TextContent, Does.Contain("1 active season"));
+        Assert.That(cut.Find("#wizard-errors").TextContent, Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredMessageEn));
         Assert.That(host.WizardService.LoadChecklist().Seasons, Is.False);
 
         // Start PKCE Hub link, verify sign-in link appears, poll completes link & unlocks all 4 seasons.
@@ -367,6 +370,178 @@ public sealed class FinishSetupWizardTests : IDisposable
         var remoteCut = remoteContext.Render<FinishSetup>();
         Assert.That(remoteCut.FindAll("#wizard-hub-link-start"), Is.Empty);
         Assert.That(remoteCut.Find("#wizard-hub-host-only").TextContent, Does.Contain("host computer"));
+    }
+
+    /// <summary>
+    /// Verifies paid plans never bypass Hub linking for multi-season admission and that
+    /// Arena strictly requires both Season 6.3 and Season 9 even when Hub-linked.
+    /// </summary>
+    [Test]
+    public void Step3PaidPlanNeverBypassesHubLinkAndEnforcesArenaRequiresBoth()
+    {
+        Assert.That(typeof(SetupWizardSeasonsDraft).GetProperty("HasPaidPlan"), Is.Null);
+
+        // Even with a valid paid license, unlinked hosts remain limited to 1 season and still see the warning.
+        var unlinkedPaidHost = this.CreateHarness(paidLicense: true);
+        using (var context = this.CreateWizardContext(unlinkedPaidHost))
+        {
+            context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=3");
+            var cut = context.Render<FinishSetup>();
+
+            Assert.That(cut.Find("#wizard-seasons-limit-warning"), Is.Not.Null);
+            Assert.That(cut.Find("#wizard-seasons-count").TextContent, Does.Contain("1 / 1"));
+
+            cut.Find("#wizard-season-classic").Change(true);
+            cut.Find("#wizard-save-step-3").Click();
+            cut.WaitForElement("#wizard-errors");
+            Assert.That(unlinkedPaidHost.WizardService.LoadChecklist().Seasons, Is.False);
+        }
+
+        // Hub-linked host cannot enable Arena without both Season 6.3 and Season 9.
+        var linkedHost = this.CreateHarness(hubLinked: true);
+        using (var context = this.CreateWizardContext(linkedHost))
+        {
+            context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=3");
+            var cut = context.Render<FinishSetup>();
+
+            Assert.That(cut.Find("#wizard-arena-requires-both").TextContent, Does.Contain("Season 6.3"));
+            cut.Find("#wizard-season-arena").Change(true);
+            cut.Find("#wizard-save-step-3").Click();
+            cut.WaitForElement("#wizard-errors");
+            Assert.That(cut.Find("#wizard-errors").TextContent, Does.Contain("Season 6.3").And.Contain("Season 9"));
+            Assert.That(linkedHost.WizardService.LoadChecklist().Seasons, Is.False);
+        }
+    }
+
+    /// <summary>
+    /// Verifies concrete <see cref="SetupWizardBrandAdapter"/>, <see cref="SetupWizardHubLinkAdapter"/>,
+    /// and <see cref="SetupWizardSeasonsAdapter"/> integration with <see cref="ISeasonAdmissionService"/>,
+    /// <see cref="IHostHubLinkService"/>, and <see cref="AdminHostBranding"/>, plus DI container registration.
+    /// </summary>
+    [Test]
+    public async Task ConcreteAdaptersWireSeasonAdmissionHubLinkBrandAndDiRegistrationsAsync()
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        GameConfiguration ownerConfig;
+        using (var init = persistence.CreateNewContext())
+        {
+            ownerConfig = init.CreateNew<GameConfiguration>();
+            await init.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var dataSource = new Mock<IDataSource<GameConfiguration>>();
+        dataSource.Setup(c => c.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(ownerConfig);
+        dataSource.Setup(c => c.InvalidateAsync()).Returns(ValueTask.CompletedTask);
+
+        var currentLink = new HostHubLinkStatus(false, null, null, [], null, "unlinked");
+        var hubMock = new Mock<IHostHubLinkService>();
+        hubMock.Setup(h => h.GetOfflineStatus()).Returns(() => currentLink);
+        hubMock.Setup(h => h.GetStatusAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => currentLink);
+        hubMock.Setup(h => h.StartLinkAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new HostHubLinkStartResult(true, "s1", $"{Uri.UriSchemeHttps}://hub.example.invalid/s1", 5, null));
+        hubMock.Setup(h => h.PollLinkAsync("s1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                currentLink = new HostHubLinkStatus(true, "host@example.invalid", "acc-1", ["google"], DateTimeOffset.UtcNow, "linked");
+                return new HostHubLinkPollResult("linked", 5, currentLink, null);
+            });
+        hubMock.Setup(h => h.UnlinkAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                currentLink = new HostHubLinkStatus(false, null, null, [], null, "unlinked");
+                return new HostHubLinkUnlinkResult(true, null);
+            });
+
+        var settingsService = new FakeHostSettingsService();
+        var admissionService = new SeasonAdmissionService(this._tempDir.FullName, linkStatusReader: () => currentLink);
+        var brandAdapter = new SetupWizardBrandAdapter(persistence, dataSource.Object);
+        var hubAdapter = new SetupWizardHubLinkAdapter(hubMock.Object);
+        var seasonsAdapter = new SetupWizardSeasonsAdapter(settingsService, admissionService);
+
+        var sp = new ServiceCollection()
+            .AddSingleton<ISetupWizardBrandAdapter>(brandAdapter)
+            .AddSingleton<ISetupWizardHubLinkAdapter>(hubAdapter)
+            .AddSingleton<ISetupWizardSeasonsAdapter>(seasonsAdapter)
+            .BuildServiceProvider();
+        var wizard = new SetupWizardService(sp, NullLogger<SetupWizardService>.Instance, new InMemoryHnmoPlayerStateRowBackend());
+
+        // Brand adapter saves cleanly.
+        var brandErrors = await wizard.SaveStep1BrandAsync(new SetupWizardBrandDraft { Name = "AdapterMU", ShortDescription = "Test" }, isVi: false).ConfigureAwait(false);
+        Assert.That(brandErrors, Is.Empty);
+
+        // Unlinked Classic-only (with S6.3 background disabled) succeeds via SeasonAdmissionService.
+        var snapshot = await wizard.LoadAsync(isHostComputer: true).ConfigureAwait(false);
+        snapshot.Seasons.SeasonSixEnabled = false;
+        snapshot.Seasons.ClassicEnabled = true;
+        var classicOnlyErrors = await wizard.SaveStep3SeasonsAsync(snapshot.Seasons, snapshot.HubLink, true, false).ConfigureAwait(false);
+        Assert.That(classicOnlyErrors, Is.Empty);
+        Assert.That(settingsService.Load().SeasonSixEnabled, Is.False);
+        Assert.That(settingsService.Load().ClassicEnabled, Is.True);
+
+        // Unlinked 2-season request rejected by real SeasonAdmissionService.
+        snapshot.Seasons.SeasonSixEnabled = true;
+        var blockedErrors = await wizard.SaveStep3SeasonsAsync(snapshot.Seasons, snapshot.HubLink, true, false).ConfigureAwait(false);
+        Assert.That(blockedErrors, Is.Not.Empty);
+
+        // Link via HubLinkAdapter -> all 4 seasons admitted & saved.
+        var start = await wizard.StartHubLinkAsync().ConfigureAwait(false);
+        Assert.That(start.Started, Is.True);
+        var poll = await wizard.PollHubLinkAsync("s1").ConfigureAwait(false);
+        Assert.That(poll.Status, Is.EqualTo("linked"));
+
+        snapshot.Seasons.SeasonSixEnabled = true;
+        snapshot.Seasons.SeasonNineEnabled = true;
+        snapshot.Seasons.ArenaEnabled = true;
+        snapshot.Seasons.ClassicEnabled = true;
+        var fourErrors = await wizard.SaveStep3SeasonsAsync(snapshot.Seasons, poll.LinkStatus!, true, false).ConfigureAwait(false);
+        Assert.That(fourErrors, Is.Empty);
+        Assert.That(settingsService.Load().ArenaEnabled, Is.True);
+        Assert.That(settingsService.Load().ClassicEnabled, Is.True);
+
+        // Grandfathered multi-season host stays allowed and re-saveable even while unlinked.
+        currentLink = new HostHubLinkStatus(false, null, null, [], null, "unlinked");
+        settingsService.Load().GrandfatheredMultiSeason = true;
+        settingsService.Load().SeasonSixEnabled = true;
+        settingsService.Load().SeasonNineEnabled = true;
+        settingsService.Load().ArenaEnabled = false;
+        settingsService.Load().ClassicEnabled = false;
+        var grandfatheredSnap = await wizard.LoadAsync(isHostComputer: true).ConfigureAwait(false);
+        var grandfatheredErrors = await wizard.SaveStep3SeasonsAsync(grandfatheredSnap.Seasons, grandfatheredSnap.HubLink, true, false).ConfigureAwait(false);
+        Assert.That(grandfatheredErrors, Is.Empty);
+
+        // Verify DI registrations on Startup register all 3 adapters + ISetupWizardService.
+        var startupServices = new ServiceCollection();
+        new Startup(new ConfigurationBuilder().Build()).ConfigureServices(startupServices);
+        Assert.That(startupServices.Any(d => d.ServiceType == typeof(ISetupWizardService) && d.ImplementationType == typeof(SetupWizardService)), Is.True);
+        Assert.That(startupServices.Any(d => d.ServiceType == typeof(ISetupWizardBrandAdapter) && d.ImplementationType == typeof(SetupWizardBrandAdapter)), Is.True);
+        Assert.That(startupServices.Any(d => d.ServiceType == typeof(ISetupWizardHubLinkAdapter) && d.ImplementationType == typeof(SetupWizardHubLinkAdapter)), Is.True);
+        Assert.That(startupServices.Any(d => d.ServiceType == typeof(ISetupWizardSeasonsAdapter) && d.ImplementationType == typeof(SetupWizardSeasonsAdapter)), Is.True);
+    }
+
+    /// <summary>
+    /// Verifies automatic first-run routing into <c>/finish-setup</c> right after host account creation
+    /// until the wizard is dismissed or finished, and verifies Dashboard <c>Index</c> links to <c>host-profile</c>.
+    /// </summary>
+    [Test]
+    public void AutoSignInRedirectsToFinishSetupWhenPendingAndDashboardLinksToHostProfile()
+    {
+        var host = this.CreateHarness();
+        Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(host.WizardService), Is.EqualTo("/finish-setup"));
+
+        host.WizardService.DismissWizard();
+        Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(host.WizardService), Is.EqualTo("/"));
+
+        host.WizardService.ResumeWizard();
+        Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(host.WizardService), Is.EqualTo("/finish-setup"));
+
+        host.WizardService.CompleteWizard();
+        Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(host.WizardService), Is.EqualTo("/"));
+        Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(null), Is.EqualTo("/"));
+
+        using var dashCtx = this.CreateDashboardContext(host);
+        var dash = dashCtx.Render<Index>();
+        Assert.That(dash.Markup, Does.Not.Contain("href=\"game-name\""));
+        Assert.That(dash.Find("#finish-setup-checklist").InnerHtml, Does.Contain("href=\"host-profile\""));
     }
 
     /// <summary>
@@ -648,6 +823,7 @@ public sealed class FinishSetupWizardTests : IDisposable
     private TestHarness CreateHarness(
         bool isHostComputer = true,
         bool hubLinked = false,
+        bool paidLicense = false,
         ISetupWizardBrandAdapter? brandAdapter = null,
         ISetupWizardHubLinkAdapter? hubAdapter = null,
         ISetupWizardSeasonsAdapter? seasonsAdapter = null,
@@ -677,7 +853,7 @@ public sealed class FinishSetupWizardTests : IDisposable
         var mailState = new HnmoStateStore(Path.Combine(this._tempDir.FullName, $"state-{Guid.NewGuid():N}.json"));
         var mailStore = new WebsiteMailSettingsStore(mailState, DataProtectionProvider.Create(this._tempDir));
         var mailSender = new FakeConfirmationMail();
-        var hostSettings = new FakeHostSettingsService();
+        var hostSettings = new FakeHostSettingsService(paidLicense);
         var checklistBackend = new InMemoryHnmoPlayerStateRowBackend();
 
         var resolvedHubAdapter = hubAdapter ?? (hubLinked ? new FakeHubLinkAdapter(linkedInitially: true) : null);
@@ -834,6 +1010,7 @@ public sealed class FinishSetupWizardTests : IDisposable
 
     private sealed class FakeHostSettingsService : IHostSettingsService
     {
+        private readonly bool _paidLicense;
         private HostSettings _current = new()
         {
             PublicAddress = "localhost",
@@ -842,6 +1019,11 @@ public sealed class FinishSetupWizardTests : IDisposable
             ConnectServerPort = 44405,
             DatabasePort = 5432,
         };
+
+        public FakeHostSettingsService(bool paidLicense = false)
+        {
+            this._paidLicense = paidLicense;
+        }
 
         public int SaveCount { get; private set; }
 
@@ -861,11 +1043,13 @@ public sealed class FinishSetupWizardTests : IDisposable
             return Task.CompletedTask;
         }
 
-        public LicenseStatusInfo GetLicenseStatus(string? path = null) => new(10, "Free", "TEST-MACHINE", "server-plan.hnmo", false);
+        public LicenseStatusInfo GetLicenseStatus(string? path = null) => this._paidLicense
+            ? new(500, "Paid plan", "TEST-MACHINE", "server-plan.hnmo", true, IsValid: true, Licensee: "PaidHost")
+            : new(10, "Free", "TEST-MACHINE", "server-plan.hnmo", false);
 
-        public LicenseStatusInfo CheckLicense(byte[] bytes) => new(10, "Free", "TEST-MACHINE", "server-plan.hnmo", false);
+        public LicenseStatusInfo CheckLicense(byte[] bytes) => this.GetLicenseStatus();
 
-        public LicenseStatusInfo ApplyLicense(string? path) => new(10, "Free", "TEST-MACHINE", "server-plan.hnmo", false);
+        public LicenseStatusInfo ApplyLicense(string? path) => this.GetLicenseStatus(path);
 
         public Task<string> SaveLicenseFileAsync(string? configuredPath, byte[] content, CancellationToken cancellationToken = default)
             => Task.FromResult(configuredPath ?? "server-plan.dat");

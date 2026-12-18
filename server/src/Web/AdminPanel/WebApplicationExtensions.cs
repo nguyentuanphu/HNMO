@@ -126,6 +126,9 @@ public static class WebApplicationExtensions
         services.AddScoped<ChatCommandController>();
         services.AddScoped<IDataService<ChatCommandViewItem>>(serviceProvider => serviceProvider.GetService<ChatCommandController>()!);
         services.AddScoped<AdminUserManagementService>();
+        services.TryAddScoped<ISetupWizardBrandAdapter, SetupWizardBrandAdapter>();
+        services.TryAddScoped<ISetupWizardHubLinkAdapter, SetupWizardHubLinkAdapter>();
+        services.TryAddScoped<ISetupWizardSeasonsAdapter, SetupWizardSeasonsAdapter>();
         services.TryAddScoped<ISetupWizardService, SetupWizardService>();
         services.AddScoped<CastleSiegeManagementService>();
         services.AddSingleton<OnlinePlayerHistory>();

@@ -10,6 +10,7 @@ using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
+using HNMO.Interfaces;
 
 /// <summary>
 /// Orchestrates loading, step validation/saving, Hub account link actions, skip/resume,
@@ -443,8 +444,8 @@ public sealed class SetupWizardSeasonsDraft
     /// <summary>Gets or sets a value indicating whether the Season 9 data pack is present.</summary>
     public bool SeasonNineDataAvailable { get; set; } = true;
 
-    /// <summary>Gets or sets a value indicating whether the host has an active paid plan.</summary>
-    public bool HasPaidPlan { get; set; }
+    /// <summary>Gets or sets a value indicating whether pre-1.0.8 multi-season configuration is grandfathered.</summary>
+    public bool GrandfatheredMultiSeason { get; set; }
 
     /// <summary>Gets or sets a value indicating whether the host is linked to an HNMO Hub account.</summary>
     public bool HubLinked { get; set; }
@@ -453,14 +454,14 @@ public sealed class SetupWizardSeasonsDraft
     public bool IsHostComputer { get; set; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether the standalone Classic/Season-6 toggle adapter is wired.
-    /// When <see langword="false"/>, Season 6.3 stays enabled as the primary realm on this build.
+    /// Gets or sets a value indicating whether Season 6.3 can be toggled off independently while
+    /// keeping background AdminPanel and shared services available.
     /// </summary>
-    public bool SupportsSeasonSixToggle { get; set; }
+    public bool SupportsSeasonSixToggle { get; set; } = true;
 
-    /// <summary>Gets the maximum simultaneous active seasons allowed by the current link or plan state.</summary>
+    /// <summary>Gets the maximum simultaneous playable seasons allowed by the current HNMO Hub link state.</summary>
     [JsonIgnore]
-    public int MaxAllowedActiveSeasons => (this.HubLinked || this.HasPaidPlan) ? 4 : 1;
+    public int MaxAllowedActiveSeasons => SeasonAdmissionRules.MaxPlayableSeasons(this.HubLinked);
 
     /// <summary>Gets the count of currently enabled seasons across all 4 realms.</summary>
     [JsonIgnore]

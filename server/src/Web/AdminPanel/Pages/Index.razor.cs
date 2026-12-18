@@ -104,6 +104,9 @@ public partial class Index : IDisposable
         await this.LoadStatisticsAsync().ConfigureAwait(true);
     }
 
+    private static string L(string en, string vi)
+        => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
     /// <summary>
     /// K4: the weekly admin gift summary, from every gift row of the audit in the last 7 days. Only an Administrator
     /// loads it (the card is inside the Administrator view too).
@@ -444,7 +447,4 @@ public partial class Index : IDisposable
             server.PropertyChanged -= this.OnServerPropertyChanged;
         }
     }
-
-    private static string L(string en, string vi)
-        => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 }

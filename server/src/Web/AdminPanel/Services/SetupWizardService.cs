@@ -458,20 +458,19 @@ public sealed class SetupWizardService : ISetupWizardService
             [
                 L(
                     isVi,
-                    "Keep at least 1 active season enabled.",
-                    "Cần giữ bật ít nhất 1 mùa giải."),
+                    "Enable at least one playable season (Season 6.3, Season 9, or Classic).",
+                    "Hãy bật ít nhất một season (Season 6.3, Season 9 hoặc Classic)."),
             ];
         }
 
-        var maxAllowed = (hubLink.IsLinked || draft.HasPaidPlan) ? 4 : 1;
-        if (draft.ActiveSeasonCount > maxAllowed)
+        if (draft.ArenaEnabled && (!draft.SeasonSixEnabled || !draft.SeasonNineEnabled))
         {
             return
             [
                 L(
                     isVi,
-                    "Free hosts without a linked Google / HNMO Hub account can run 1 active season at a time. Link your Hub account above for free to unlock all 4 seasons (Season 6.3, Season 9, Arena, and Classic 0.97d).",
-                    "Máy chủ miễn phí chưa liên kết tài khoản Google / HNMO Hub chỉ chạy tối đa 1 mùa giải cùng lúc. Hãy liên kết tài khoản Hub miễn phí ở trên để mở khóa cả 4 mùa giải (Season 6.3, Season 9, Đấu trường và Classic 0.97d)."),
+                    "Arena requires both Season 6.3 and Season 9 to be enabled.",
+                    "Đấu trường (Arena) yêu cầu phải bật đồng thời cả Season 6.3 và Season 9."),
             ];
         }
 
@@ -483,6 +482,17 @@ public sealed class SetupWizardService : ISetupWizardService
         }
         else
         {
+            if (!hubLink.IsLinked && !draft.GrandfatheredMultiSeason && draft.ActiveSeasonCount > SeasonAdmissionRules.UnlinkedMaxSeasons)
+            {
+                return
+                [
+                    L(
+                        isVi,
+                        SeasonAdmissionRules.HubLinkRequiredMessageEn,
+                        SeasonAdmissionRules.HubLinkRequiredMessageVi),
+                ];
+            }
+
             validationErrors = await this.SaveDefaultSeasonsAsync(draft, checklist, isVi, cancellationToken).ConfigureAwait(false);
         }
 
@@ -971,7 +981,11 @@ public sealed class SetupWizardService : ISetupWizardService
                 rowExists: exists,
                 setActiveIfChanged: true,
                 cancellationToken).ConfigureAwait(false);
-            if (!savedOk)
+            if (savedOk)
+            {
+                AdminHostBranding.Invalidate();
+            }
+            else
             {
                 validationErrors.Add(L(
                     isVi,
@@ -1046,7 +1060,7 @@ public sealed class SetupWizardService : ISetupWizardService
             IsHostComputer = isHostComputer,
             HubLinked = hubLink.IsLinked,
             SeasonNineDataAvailable = Environment.GetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE") != "0",
-            SupportsSeasonSixToggle = false,
+            SupportsSeasonSixToggle = true,
             SeasonSixEnabled = true,
             ClassicEnabled = checklist.ClassicSelected,
         };
@@ -1056,9 +1070,11 @@ public sealed class SetupWizardService : ISetupWizardService
             try
             {
                 var host = settingsService.Load();
+                draft.SeasonSixEnabled = host.SeasonSixEnabled;
                 draft.SeasonNineEnabled = host.SeasonNineEnabled;
                 draft.ArenaEnabled = host.ArenaEnabled;
-                draft.HasPaidPlan = settingsService.GetLicenseStatus(host.LicenseFilePath).IsValid;
+                draft.ClassicEnabled = host.ClassicEnabled;
+                draft.GrandfatheredMultiSeason = host.GrandfatheredMultiSeason;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
@@ -1096,8 +1112,10 @@ public sealed class SetupWizardService : ISetupWizardService
                 settings.ConnectServerPort,
                 settings.DatabasePort,
             };
+            settings.SeasonSixEnabled = draft.SeasonSixEnabled;
             settings.SeasonNineEnabled = draft.SeasonNineEnabled;
             settings.ArenaEnabled = draft.ArenaEnabled;
+            settings.ClassicEnabled = draft.ClassicEnabled;
             var hostErrors = settingsService.Validate(settings, bound);
             if (hostErrors.Count > 0)
             {
