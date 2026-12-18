@@ -706,6 +706,20 @@ MAC_SHA_OLD="1111111111111111111111111111111111111111"
 MAC_SHA_NEW="2222222222222222222222222222222222222222"
 MAC_SHA_DIV="3333333333333333333333333333333333333333"
 
+make_macos_zip() { # <out_zip> <manifest_text> <sig_text>
+  python3 - "$1" "$2" "$3" <<'PY'
+import io, sys, zipfile
+out_zip, manifest_text, sig_text = sys.argv[1:4]
+inner_buf = io.BytesIO()
+with zipfile.ZipFile(inner_buf, 'w', compression=zipfile.ZIP_DEFLATED) as inner:
+    inner.writestr('HNMO/manifest.json', manifest_text.encode('utf-8'))
+    if sig_text != '__OMIT__':
+        inner.writestr('HNMO/manifest.json.sig', sig_text.encode('utf-8'))
+with zipfile.ZipFile(out_zip, 'w', compression=zipfile.ZIP_DEFLATED) as outer:
+    outer.writestr('Start HNMO.app/Contents/Resources/HNMO.zip', inner_buf.getvalue())
+PY
+}
+
 # Usage: run_macos_hub_mirror <name> <hub_scenario> <build_tag> <build_sha> <manifest_text_or_path> <hub_env_pairs...> -- <gh_env_pairs...>
 # Placeholders __DIGEST__ and __COMMIT_SHA__ inside <hub_scenario> are replaced with the manifest SHA-256 and lowercased build SHA.
 run_macos_hub_mirror() {
@@ -717,16 +731,17 @@ run_macos_hub_mirror() {
     shift
   done
   local dir="$tmp/mac-gate-$name"; mkdir -p "$dir"
-  printf 'fake-macos-zip' > "$dir/HNMO-macos.zip"
-  local manifest_arg=""
+  local manifest_arg="" manifest_body="$MAN_V1"
   if [[ "$manifest_spec" == @path:* ]]; then
     manifest_arg="${manifest_spec#@path:}"
     LOCAL_DIGEST=""
   else
     manifest_arg="$dir/manifest-macos.json"
+    manifest_body="$manifest_spec"
     printf '%s' "$manifest_spec" > "$manifest_arg"
     LOCAL_DIGEST="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest().lower())' "$manifest_arg" | tr -d '\r\n')"
   fi
+  make_macos_zip "$dir/HNMO-macos.zip" "$manifest_body" "fake-sig-for-$name"
   local commit_sha_lower
   commit_sha_lower="$(printf '%s' "$build_sha" | tr '[:upper:]' '[:lower:]')"
   scenario="${scenario//__DIGEST__/$LOCAL_DIGEST}"
@@ -753,7 +768,7 @@ PY
   HUB_REQ_LINE="$(cat "$dir/requests.log" 2>/dev/null | tr -d '\r' || true)"
   # Mirror step only triggers in workflow when hub_accepted=true; we also invoke mirror-macos-release.sh unconditionally
   # with HUB_ACCEPTED=$GH_OUT_ACCEPTED to prove script-level defense-in-depth blocks uploads too.
-  MIRROR_OUT="$(env PATH="$tmp/gh-bin:$PATH" GITHUB_REPOSITORY="owner/hnmo" HUB_ACCEPTED="$GH_OUT_ACCEPTED" FAKE_GH_CALLS_LOG="$dir/gh-calls.log" FAKE_GH_UPLOADS_LOG="$dir/gh-uploads.log" "${gh_envs[@]}" "$tools/hnmo/mirror-macos-release.sh" "${GH_OUT_TAG:-$build_tag}" "${GH_OUT_SHA:-$build_sha}" "$dir/HNMO-macos.zip" hnmo-latest 2>&1)"; MIRROR_RC=$?
+  MIRROR_OUT="$(env PATH="$tmp/gh-bin:$PATH" GITHUB_REPOSITORY="owner/hnmo" HUB_ACCEPTED="$GH_OUT_ACCEPTED" ACCEPTED_MANIFEST_SHA256="$GH_OUT_DIGEST" FAKE_GH_CALLS_LOG="$dir/gh-calls.log" FAKE_GH_UPLOADS_LOG="$dir/gh-uploads.log" "${gh_envs[@]}" "$tools/hnmo/mirror-macos-release.sh" "${GH_OUT_TAG:-$build_tag}" "${GH_OUT_SHA:-$build_sha}" "$dir/HNMO-macos.zip" hnmo-latest "$GH_OUT_DIGEST" 2>&1)"; MIRROR_RC=$?
   GH_UPLOADS="$(wc -l < "$dir/gh-uploads.log" 2>/dev/null | tr -d '[:space:]' || echo 0)"
   GH_UPLOAD_LINE="$(cat "$dir/gh-uploads.log" 2>/dev/null || true)"
 }
@@ -869,6 +884,49 @@ check "macos mirror inspection error: fails closed (1) without upload" "$MIRROR_
 # 18. Hub accepted 1.0.8, hnmo-latest does not exist yet (404) -> warning exit 0 without upload
 run_macos_hub_mirror mirror_missing '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true,"macosManifestSha256":"__DIGEST__","commitSha":"__COMMIT_SHA__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" -- "FAKE_GH_VIEW_RC=1" "FAKE_GH_VIEW_ERR=release not found"
 check "macos mirror missing release (404): skips cleanly without upload" "$MIRROR_RC:$GH_UPLOADS" "0:0"
+
+# 19. mirror-macos-release.sh asserts accepted_manifest_sha256: missing/malformed/mismatched-zip must fail closed without upload
+zdir="$tmp/mac-zip-assert"; mkdir -p "$zdir/folder"
+printf '%s' "$MAN_V1" > "$zdir/folder/manifest.json"
+printf 'sig-bytes-v1' > "$zdir/folder/manifest.json.sig"
+GOOD_DIGEST="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest().lower())' "$zdir/folder/manifest.json" | tr -d '\r\n')"
+make_macos_zip "$zdir/good.zip" "$MAN_V1" "sig-bytes-v1"
+make_macos_zip "$zdir/bad-man.zip" "$MAN_V2" "sig-bytes-v1"
+make_macos_zip "$zdir/bad-sig.zip" "$MAN_V1" "tampered-sig"
+make_macos_zip "$zdir/no-sig.zip" "$MAN_V1" "__OMIT__"
+python3 -c 'import sys,zipfile; zf=zipfile.ZipFile(sys.argv[1],"w"); zf.writestr("unrelated.txt",b"x"); zf.close()' "$zdir/not-macos.zip"
+
+run_mirror_direct() { # <name> <zip_path> <manifest_sha_arg> <manifest_sha_env>
+  local name="$1" zp="$2" m_arg="$3" m_env="$4"
+  local d="$tmp/mirror-dir-$name"; mkdir -p "$d"
+  : > "$d/gh-calls.log"; : > "$d/gh-uploads.log"
+  OUT="$(env PATH="$tmp/gh-bin:$PATH" GITHUB_REPOSITORY="owner/hnmo" HUB_ACCEPTED=true ACCEPTED_MANIFEST_SHA256="$m_env" FAKE_GH_CALLS_LOG="$d/gh-calls.log" FAKE_GH_UPLOADS_LOG="$d/gh-uploads.log" FAKE_GH_REF_SHA="$MAC_SHA_OLD" \
+    "$tools/hnmo/mirror-macos-release.sh" 1.0.8 "$MAC_SHA_OLD" "$zp" hnmo-latest "$m_arg" 2>&1)"; RC=$?
+  UPLOADS="$(wc -l < "$d/gh-uploads.log" 2>/dev/null | tr -d '[:space:]' || echo 0)"
+}
+run_mirror_direct missing_sha "$zdir/good.zip" "" ""
+check "mirror missing accepted_manifest_sha256: fails closed (2) without upload" "$RC:$UPLOADS" "2:0"
+run_mirror_direct bad_sha "$zdir/good.zip" "not-a-hex-digest" ""
+check "mirror malformed accepted_manifest_sha256: fails closed (2) without upload" "$RC:$UPLOADS" "2:0"
+run_mirror_direct swapped_zip "$zdir/bad-man.zip" "$GOOD_DIGEST" "$GOOD_DIGEST"
+check "mirror swapped zip manifest digest != accepted_manifest_sha256: fails closed without upload" "$((RC != 0)):$UPLOADS" "1:0"
+
+# 20. verify-macos-zip.py (hnmo-package.yml unpack step byte check + digest assertion)
+echo "== verify-macos-zip.py"
+OUT="$(python3 "$tools/hnmo/verify-macos-zip.py" --zip "$zdir/good.zip" --folder "$zdir/folder" 2>&1)"; RC=$?
+check "verify-macos-zip byte check matches folder manifest and sig: exit 0" "$RC" 0
+OUT="$(python3 "$tools/hnmo/verify-macos-zip.py" --zip "$zdir/bad-man.zip" --folder "$zdir/folder" 2>&1)"; RC=$?
+check "verify-macos-zip changed manifest bytes: fails non-zero" "$((RC != 0))" 1
+OUT="$(python3 "$tools/hnmo/verify-macos-zip.py" --zip "$zdir/bad-sig.zip" --folder "$zdir/folder" 2>&1)"; RC=$?
+check "verify-macos-zip changed signature bytes: fails non-zero" "$((RC != 0))" 1
+OUT="$(python3 "$tools/hnmo/verify-macos-zip.py" --zip "$zdir/no-sig.zip" --folder "$zdir/folder" 2>&1)"; RC=$?
+check "verify-macos-zip missing manifest.json.sig: fails non-zero" "$((RC != 0))" 1
+OUT="$(python3 "$tools/hnmo/verify-macos-zip.py" --zip "$zdir/not-macos.zip" --folder "$zdir/folder" 2>&1)"; RC=$?
+check "verify-macos-zip missing inner HNMO.zip: fails non-zero" "$((RC != 0))" 1
+OUT="$(python3 "$tools/hnmo/verify-macos-zip.py" --zip "$zdir/good.zip" --manifest-sha256 "$GOOD_DIGEST" 2>&1)"; RC=$?
+check "verify-macos-zip digest match: exit 0" "$RC" 0
+OUT="$(python3 "$tools/hnmo/verify-macos-zip.py" --zip "$zdir/bad-man.zip" --manifest-sha256 "$GOOD_DIGEST" 2>&1)"; RC=$?
+check "verify-macos-zip digest mismatch: fails non-zero" "$((RC != 0))" 1
 
 echo "== publish-latest.sh OIDC"
 python3 "$tmp/fake-oidc.py" "$tmp/oidc.port" & oidc_pid=$!

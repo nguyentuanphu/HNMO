@@ -3,8 +3,8 @@
 # exact tag, manifest digest, and build SHA, and ONLY when the mirror release's tag ref matches that exact SHA
 # (skipping upload when the ref is behind, ahead, or diverged, or when the release version is newer).
 #
-#   HUB_ACCEPTED=true GH_TOKEN=... GITHUB_REPOSITORY=owner/repo \
-#     mirror-macos-release.sh <accepted tag> <accepted sha> <asset path> [release tag]
+#   HUB_ACCEPTED=true ACCEPTED_MANIFEST_SHA256=<hex64> GH_TOKEN=... GITHUB_REPOSITORY=owner/repo \
+#     mirror-macos-release.sh <accepted tag> <accepted sha> <asset path> [release tag] [accepted manifest sha256]
 set -euo pipefail
 
 hub_accepted="${HUB_ACCEPTED:-false}"
@@ -12,6 +12,7 @@ accepted_tag="${1:-}"
 accepted_sha="${2:-}"
 asset_path="${3:-}"
 release_tag="${4:-hnmo-latest}"
+accepted_manifest_sha256="${5:-${ACCEPTED_MANIFEST_SHA256:-}}"
 gh_bin="${GH_BIN:-gh}"
 repo="${GITHUB_REPOSITORY:-}"
 
@@ -21,9 +22,18 @@ if [ "$hub_accepted" != "true" ]; then
 fi
 
 if ! [[ "$accepted_tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || ! [[ "$accepted_sha" =~ ^[0-9a-fA-F]{7,64}$ ]] || [ ! -s "$asset_path" ]; then
-  echo "Usage: mirror-macos-release.sh <accepted tag like 1.0.8> <accepted sha> <non-empty asset path> [release tag]" >&2
+  echo "Usage: mirror-macos-release.sh <accepted tag like 1.0.8> <accepted sha> <non-empty asset path> [release tag] [accepted manifest sha256]" >&2
   exit 2
 fi
+
+if ! [[ "$accepted_manifest_sha256" =~ ^[0-9a-fA-F]{64}$ ]]; then
+  echo "::error::Missing or invalid accepted_manifest_sha256 (expected 64 hex chars)." >&2
+  exit 2
+fi
+accepted_manifest_sha256="$(printf '%s' "$accepted_manifest_sha256" | tr '[:upper:]' '[:lower:]')"
+
+here="$(cd "$(dirname "$0")" && pwd)"
+python3 "$here/verify-macos-zip.py" --zip "$asset_path" --manifest-sha256 "$accepted_manifest_sha256"
 
 version_gt() {
   python3 - "$1" "$2" <<'PY'
