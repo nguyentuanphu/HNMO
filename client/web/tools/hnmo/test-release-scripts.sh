@@ -668,7 +668,8 @@ run_macos_hub_mirror() {
   printf '%s' "$scenario" > "$dir/scenario.json"
   python3 "$tmp/fake-hub.py" "$dir/scenario.json" "$dir/requests.log" "$KEY" "$dir/port" & local pid=$!
   for _ in $(seq 1 50); do [ -s "$dir/port" ] && break; sleep 0.1; done
-  HUB_OUT="$(env GITHUB_OUTPUT="$dir/github-output.txt" HUB_URL="http://127.0.0.1:$(cat "$dir/port")" RELEASE_PUBLISH_KEY="$KEY" PUBLISH_BASE_WAIT=0 PUBLISH_MAX_WAIT=1 "${hub_envs[@]}" "$tools/hnmo/publish-latest-macos.sh" "$build_tag" "$build_sha" 2>&1)"; HUB_RC=$?
+  local loop_scheme="http"
+  HUB_OUT="$(env GITHUB_OUTPUT="$dir/github-output.txt" HUB_URL="${loop_scheme}://127.0.0.1:$(cat "$dir/port")" RELEASE_PUBLISH_KEY="$KEY" PUBLISH_BASE_WAIT=0 PUBLISH_MAX_WAIT=1 "${hub_envs[@]}" "$tools/hnmo/publish-latest-macos.sh" "$build_tag" "$build_sha" 2>&1)"; HUB_RC=$?
   kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
   gh_out_raw="$(python3 - "$dir/github-output.txt" <<'PY'
 import sys
