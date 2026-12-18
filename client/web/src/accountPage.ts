@@ -51,6 +51,18 @@ let credentials: Credentials | null = null;
 installSessionTransport();
 let snapshot: AccountSnapshot | null = null;
 let active = 'overview';
+let vipRealm = ((): string => {
+  try {
+    const q = new URLSearchParams(location.search).get('season')?.toLowerCase();
+    if (q === 's9' || q === 'classic') return q;
+  } catch { /* ignore */ }
+  return 's6';
+})();
+const VIP_REALMS = [
+  { id: 's6', labelEn: 'Season 6.3', labelVi: 'Season 6.3' },
+  { id: 's9', labelEn: 'Season 9', labelVi: 'Season 9' },
+  { id: 'classic', labelEn: 'Classic 0.97d', labelVi: 'Classic 0.97d' },
+] as const;
 let generation = 0;
 let loading = false;
 let authEpoch = 0;
@@ -59,7 +71,16 @@ const loadedLegacy = new Set<string>();
 const integrations = new AccountIntegrations({ getCredentials: () => credentials, getLanguage: () => language }, logOut);
 const missions = new AccountMissions({ language: () => language, request, error: showError });
 const email = new AccountEmail({ text: t, language: () => language, request, message: showMessage, error: showError });
-const vip = new AccountVip({ language: () => language, accountKey: () => snapshot?.loginName ?? '', request, changed: () => { void refresh(snapshot?.page ?? 0); }, error: showError });
+const vip = new AccountVip({
+  language: () => language,
+  accountKey: () => snapshot?.loginName ?? '',
+  request,
+  changed: () => { void refresh(snapshot?.page ?? 0); },
+  error: showError,
+  realms: VIP_REALMS,
+  selectedRealm: () => vipRealm,
+  onSelectRealm: (realm) => { vipRealm = realm; void vip.open(); },
+});
 const giftBox = new AccountGiftBox({ language: () => language, request, changed: () => { void refresh(snapshot?.page ?? 0); }, error: () => showMessage('serverError') });
 const trackerPrivacy = new AccountTrackerPrivacy(request, () => language);
 const mobileNavigation = new AccountMobileNavigation(() => language, id => { void openSection(id); });
@@ -375,18 +396,21 @@ function renderNavigation(): void {
   const nav = element('accountNav');
   nav.hidden = !snapshot; nav.replaceChildren();
   const sections = accountSections();
-  if (!sections.some(s => s.id === active)) active = sections[0]?.id ?? 'overview';
+  const vipHidden = snapshot?.vipEnabled === false;
+  const visibleSections = vipHidden ? sections.filter(s => s.id !== 'vip') : sections;
+  if (!visibleSections.some(s => s.id === active)) active = visibleSections[0]?.id ?? 'overview';
   for (const section of sections) {
     if (section.element.parentElement !== element('accountPanels')) element('accountPanels').append(section.element);
     section.element.dataset.accountPanel = section.id;
     const item = node('button', section.label[language]); item.type = 'button'; item.title = t('sectionHint');
     item.dataset.accountSection = section.id;
+    item.hidden = section.id === 'vip' && vipHidden;
     item.setAttribute('aria-controls', section.element.id);
     item.setAttribute('aria-current', String(section.id === active));
     item.addEventListener('click', () => { void openSection(section.id); }); nav.append(item);
-    section.element.hidden = !snapshot || section.id !== active;
+    section.element.hidden = !snapshot || section.id !== active || (section.id === 'vip' && vipHidden);
   }
-  mobileNavigation.update(sections, active, snapshot !== null);
+  mobileNavigation.update(visibleSections, active, snapshot !== null);
 }
 
 function loadLegacy(id: string): void {
@@ -428,8 +452,11 @@ async function refresh(page = 0): Promise<boolean> {
     const data = await request<AccountSnapshot>('/portal/account/overview', { page });
     if (current !== generation) return false;
     snapshot = data; signInNotice = null; element('accountMessage').textContent = ''; delete element('accountMessage').dataset.at;
-    const vipTab = document.querySelector<HTMLElement>('[data-account-tab="vip"], button[data-section="vip"]');
-    if (vipTab) vipTab.hidden = data.vipEnabled === false;
+    const vipDisabled = data.vipEnabled === false;
+    for (const vipTab of document.querySelectorAll<HTMLElement>('[data-account-section="vip"], [data-mobile-section="vip"]')) {
+      vipTab.hidden = vipDisabled;
+    }
+    if (vipDisabled && active === 'vip') active = 'overview';
     translate(); return true;
   } catch (error) { if (current === generation) showError(error); return false; }
   finally { if (current === generation) { loading = false; renderCoins(); } }
@@ -445,7 +472,8 @@ async function showSignedIn(): Promise<void> {
   if (new URLSearchParams(location.search).get('play') === '1') { await enterGame().catch(() => showMessage('serverError')); return; }
   const hash = location.hash.slice(1);
   const requested = ({ gift: 'rewards', safety: 'security', play: 'overview' } as Readonly<Record<string, string>>)[hash] ?? hash;
-  await openSection(accountSections().some(s => s.id === requested) ? requested : 'overview');
+  const allowSection = accountSections().some(s => s.id === requested && (s.id !== 'vip' || snapshot?.vipEnabled !== false));
+  await openSection(allowSection ? requested : 'overview');
 }
 
 async function restoreSession(): Promise<void> {

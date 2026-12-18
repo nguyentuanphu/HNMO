@@ -61,7 +61,7 @@ export function defaultAutoPlayConfig(): AutoPlayConfig {
     useHealPotion: false, potionThreshold: 0, useDrainLife: false, useDarkRaven: false, darkRavenMode: 0,
     repairItem: false, obtainingRange: 0, pickAllItems: false, pickSelectItems: false, pickJewel: false,
     pickZen: false, pickAncient: false, pickExcellent: false, pickExtraItems: false, extraItems: [],
-    useSelfDefense: false, autoAcceptFriend: false, autoAcceptGuild: false, fallbackBasicAttack: true,
+    useSelfDefense: false, autoAcceptFriend: false, autoAcceptGuild: false, fallbackBasicAttack: false,
   };
 }
 
@@ -70,9 +70,7 @@ export function defaultAutoPlayConfig(): AutoPlayConfig {
 export function initialAutoPlayConfig(): AutoPlayConfig {
   return {
     ...defaultAutoPlayConfig(),
-    huntingRange: 6, maxSecondsAway: 10, returnToOriginalPosition: true,
-    buffDuration: true, buffDurationParty: true, healThreshold: 60, potionThreshold: 40, healPartyThreshold: 60,
-    darkRavenMode: PetAttackMode.CEASE, obtainingRange: 8,
+    darkRavenMode: PetAttackMode.CEASE,
   };
 }
 

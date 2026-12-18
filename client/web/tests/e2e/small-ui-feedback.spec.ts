@@ -57,7 +57,7 @@ test('vault and trade zen in-game dialogs, Alt ground-names toggle, and Ultimate
   await page.keyboard.press('Alt+z');
   const helperCfg = page.locator('.rml-mu_helper_config');
   await expect(helperCfg.locator('#panel')).toBeVisible({ timeout: 90_000 });
-  await helperCfg.locator('#hnmo_page_ultimate input[data-uap-key="showUltimateHud"]').click();
+  await helperCfg.locator('#hnmo_autoplay_onepage input[data-uap-key="showUltimateHud"]').click();
   await helperCfg.locator('#btn_save').click();
   await expect(helperCfg).toHaveCount(0);
   await expect(hud).toBeVisible({ timeout: 60_000 });
