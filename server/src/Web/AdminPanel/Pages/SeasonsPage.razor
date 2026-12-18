@@ -65,7 +65,7 @@
             <section class="card h-100 border-primary" id="season-card-s6">
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <strong>@Resources.SeasonSixButton</strong>
-                    <span class="badge @this.RealmBadgeClass(HnmoSeasonInstance.SeasonSix, settings.SeasonSixEnabled ? "text-bg-success" : "text-bg-secondary")" id="season-s6-status">@this.FormatRealmState(HnmoSeasonInstance.SeasonSix, settings.SeasonSixEnabled ? Resources.SeasonsPrimaryBadge : Resources.SeasonsStatusOff)</span>
+                    <span class="badge @this.RealmBadgeClass(HnmoSeasonInstance.SeasonSix, settings.SeasonSixEnabled ? "text-bg-success" : "text-bg-secondary")" id="season-s6-status">@this.FormatRealmState(HnmoSeasonInstance.SeasonSix, !settings.SeasonSixEnabled ? Resources.SeasonsStatusOff : this.IsPrimaryRealm(HnmoSeasonInstance.SeasonSix) ? Resources.SeasonsPrimaryBadge : Resources.SeasonsStatusOn)</span>
                 </div>
                 <div class="card-body d-flex flex-column gap-2">
                     <p class="mb-1">@Resources.SeasonSixButtonHint</p>
@@ -101,7 +101,7 @@
             <section class="card h-100" id="season-card-s9">
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <strong>@Resources.SeasonNineButton</strong>
-                    <span class="badge @this.RealmBadgeClass(HnmoSeasonInstance.SeasonNine, settings.SeasonNineEnabled ? "text-bg-success" : "text-bg-secondary")" id="season-s9-status">@this.FormatRealmState(HnmoSeasonInstance.SeasonNine, settings.SeasonNineEnabled ? Resources.SeasonsStatusOn : Resources.SeasonsStatusOff)</span>
+                    <span class="badge @this.RealmBadgeClass(HnmoSeasonInstance.SeasonNine, settings.SeasonNineEnabled ? "text-bg-success" : "text-bg-secondary")" id="season-s9-status">@this.FormatRealmState(HnmoSeasonInstance.SeasonNine, !settings.SeasonNineEnabled ? Resources.SeasonsStatusOff : this.IsPrimaryRealm(HnmoSeasonInstance.SeasonNine) ? Resources.SeasonsPrimaryBadge : Resources.SeasonsStatusOn)</span>
                 </div>
                 <div class="card-body d-flex flex-column gap-2">
                     <p class="mb-1">@Resources.SeasonNineButtonHint</p>
@@ -188,7 +188,7 @@
             <section class="card h-100" id="season-card-classic">
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <strong>@Resources.ClassicButton</strong>
-                    <span class="badge @this.RealmBadgeClass(HnmoSeasonInstance.Classic, settings.ClassicEnabled ? "text-bg-success" : "text-bg-secondary")" id="season-classic-status">@this.FormatRealmState(HnmoSeasonInstance.Classic, settings.ClassicEnabled ? Resources.SeasonsStatusOn : Resources.SeasonsStatusOff)</span>
+                    <span class="badge @this.RealmBadgeClass(HnmoSeasonInstance.Classic, settings.ClassicEnabled ? "text-bg-success" : "text-bg-secondary")" id="season-classic-status">@this.FormatRealmState(HnmoSeasonInstance.Classic, !settings.ClassicEnabled ? Resources.SeasonsStatusOff : this.IsPrimaryRealm(HnmoSeasonInstance.Classic) ? Resources.SeasonsPrimaryBadge : Resources.SeasonsStatusOn)</span>
                 </div>
                 <div class="card-body d-flex flex-column gap-2">
                     <p class="mb-1">@Resources.ClassicButtonHint</p>
@@ -246,4 +246,8 @@
             }
         </div>
     }
+}
+else
+{
+    <div class="alert alert-secondary" id="seasons-empty" role="status">@L("Host season settings are not loaded yet. Save or initialize host settings on the host computer.", "Chưa tải được cài đặt các mùa của máy chủ. Hãy khởi tạo hoặc lưu cài đặt trên máy chủ.")</div>
 }

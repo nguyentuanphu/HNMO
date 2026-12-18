@@ -60,6 +60,11 @@ public partial class SeasonsPage : IDisposable
         this.IsHostComputer = HostComputerRequest.IsFromHostComputer(this.HttpContextAccessor.HttpContext);
         this.SeasonNineDataAvailable = Environment.GetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE") != "0";
         this._settings = this.SettingsService.Load();
+        if (this._settings is null)
+        {
+            return;
+        }
+
         this._initialSeasonSix = this._settings.SeasonSixEnabled;
         this._initialSeasonNine = this._settings.SeasonNineEnabled;
         this._initialArena = this._settings.ArenaEnabled;
@@ -523,6 +528,13 @@ public partial class SeasonsPage : IDisposable
             }
         });
     }
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private bool IsPrimaryRealm(string season) =>
+        this._settings is not null
+        && string.Equals(this._settings.GetPrimarySeason(), season, StringComparison.OrdinalIgnoreCase);
 
     private string FormatRealmState(string season, string fallback)
     {
