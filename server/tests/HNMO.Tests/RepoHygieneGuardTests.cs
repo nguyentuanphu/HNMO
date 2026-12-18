@@ -108,6 +108,7 @@ public partial class RepoHygieneGuardTests
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly string GfxEmbeddedVersion = string.Concat("1.1.", "0.52");
+    private static readonly string QaLogClientBuildVersion = Ip4(1, 3, 34, 0);
 
     private static string Ip4(object a, int b, int c, int d) => string.Concat(a, ".", b, ".", c, ".", d);
 
@@ -128,7 +129,7 @@ public partial class RepoHygieneGuardTests
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly Regex IgnoredSecretIdentifierSuffixRegex = new(
-        @"(?:sha256|hash|digest|path|url|uri|route|prefix|pattern|regex|message|title|label|placeholder|description|header|claim|field|section|name|env|config|option|file|dir|type|kind|mode|code|error|exception|status|count|limit|size|length|max|min|timeout|ttl|ms|seconds|minutes|hours|days)$",
+        @"(?:sha256|hash|digest|path|url|uri|route|prefix|pattern|regex|message|title|label|placeholder|description|error|exception|status|count|limit|size|length|max|min|timeout|ttl|ms|seconds|minutes|hours|days)$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly Regex GuidLiteralRegex = new(
@@ -140,7 +141,15 @@ public partial class RepoHygieneGuardTests
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly Regex VersionOrOidPrefixRegex = new(
-        @"(?:Version=|version\s*=\s*""|""version""\s*:\s*""|""assemblyVersion""\s*:\s*""|""fileVersion""\s*:\s*""|GeneratedCodeAttribute\([^)]*""|Chrome/|Linux\s+|\bOID(?:\.Value)?\b)",
+        @"(?:Version=|version\s*=\s*""|""(?:version|assemblyVersion|fileVersion)""\s*:\s*""|GeneratedCodeAttribute\(""[^""]*"",\s*""|Chrome/|Linux\s+|\bOID\s+|\bOID\.Value\s*(?:-eq|==|=)\s*['""])$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex ParenthesizedVersionOrOidPrefixRegex = new(
+        @"(?:\b(?:Assembly(?:File)?Version|Version|OID)\s*\()$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex UbuntuRevisionSuffixRegex = new(
+        @"^-1ubuntu\d+(?:\.\d+)*(?![A-Za-z0-9.])",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly Regex GitHubRepoUrlRegex = new(
@@ -1556,12 +1565,14 @@ public partial class RepoHygieneGuardTests
             var ghTok = string.Concat("gh", "p_0123456789abcdef0123456789abcdef");
             var awsTok = string.Concat("AK", "IA", "IOSFODNN7EXAMPLE");
             var kvSecret = string.Concat("api_", "secret = \"AbCdEf0123456789", "GhIjKlMnOpQr\"");
+            var kvConfigSecret = string.Concat("api_key_", "config = \"ZyXwVu9876543210", "TsRqPoNmLkJi\"");
+            var kvCodeSecret = string.Concat("secret_", "code = \"QpWoEi1234567890", "RuTyAlSkDjFh\"");
             var aliasLine = string.Concat("author=", AltHandleName, " email=", "nguyen.", SecondNameHandle, "@example.invalid");
             var vendorLine = string.Concat("// secret surrounding text ", seq, "_ConfidentialToken");
             var localLine = string.Concat("path_comment=", "C:", "\\Users\\alice\\hidden_secret_dir");
 
-            WriteTestFile(tmpDir, "src/secrets.txt", string.Join('\n', pemHeader, ghTok, awsTok, kvSecret) + "\n");
-            WriteTestFile(tmpDir, "src/secrets_crlf.txt", string.Join("\r\n", pemHeader, ghTok, awsTok, kvSecret) + "\r\n");
+            WriteTestFile(tmpDir, "src/secrets.txt", string.Join('\n', pemHeader, ghTok, awsTok, kvSecret, kvConfigSecret, kvCodeSecret) + "\n");
+            WriteTestFile(tmpDir, "src/secrets_crlf.txt", string.Join("\r\n", pemHeader, ghTok, awsTok, kvSecret, kvConfigSecret, kvCodeSecret) + "\r\n");
             var sha = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(tmpDir, "src/secrets.txt"))));
             var lfScanned = ReadScannedRepoFile("src/secrets.txt", Path.Combine(tmpDir, "src/secrets.txt"), computeTextSha: true);
             var crlfScanned = ReadScannedRepoFile("src/secrets_crlf.txt", Path.Combine(tmpDir, "src/secrets_crlf.txt"), computeTextSha: true);
@@ -1592,12 +1603,20 @@ public partial class RepoHygieneGuardTests
             var badPublicIp = Ip4(8, 8, 8, 8);
             var badCgnatEdgeIp = Ip4(100, 128, 0, 1);
             var badRfc1918EdgeIp = Ip4(172, 32, 0, 1);
+            var badVpsIp = Ip4(45, 77, 12, 34);
+            var verOk1 = Ip4(4, 0, 0, 0);
+            var verOk2 = Ip4(6, 6, 87, 2);
+            var verOk3 = Ip4(2, 5, 29, 17);
+            var verOk4 = Ip4(1, 2, 15, 3);
             var ipLines = new[]
             {
-                "ok=10.0.0.1 172.16.0.5 192.168.1.9 127.0.0.1 0.0.0.0 169.254.1.2 100.64.0.1 192.0.2.1 198.51.100.2 203.0.113.3",
+                $"ok=10.0.0.1 172.16.0.5 192.168.1.9 127.0.0.1 0.0.0.0 169.254.1.2 100.64.0.1 192.0.2.1 198.51.100.2 203.0.113.3 Version={verOk1} (Linux {verOk2}) OID ({verOk3}) {verOk4}-1ubuntu1.3",
                 $"bad={badPublicIp}",
                 $"bad_cgnat_edge={badCgnatEdgeIp}",
                 $"bad_rfc1918_edge={badRfc1918EdgeIp}",
+                $"VPS ({badVpsIp})",
+                $"Linux server connected to {badVpsIp}",
+                $"version = \"1.0\" connecting to {badVpsIp}",
             };
             var ipHits = ScanLinesForPublicIpv4("src/net.cs", ipLines, [], [], isBinaryPayload: false);
 
@@ -1610,16 +1629,19 @@ public partial class RepoHygieneGuardTests
 
             Assert.Multiple(() =>
             {
-                Assert.That(unallowedSecretHits, Has.Count.EqualTo(4));
+                Assert.That(unallowedSecretHits, Has.Count.EqualTo(6));
                 Assert.That(lfScanned.FileSha256Hex, Is.EqualTo(sha));
                 Assert.That(crlfScanned.FileSha256Hex, Is.EqualTo(sha));
                 Assert.That(crlfAllowedHits, Is.Empty);
-                Assert.That(crlfAllowedCounts[0], Is.EqualTo(4));
+                Assert.That(crlfAllowedCounts[0], Is.EqualTo(6));
                 Assert.That(pinnedAllowedHits, Is.Empty);
-                Assert.That(pinnedAllowedCounts[0], Is.EqualTo(4));
-                Assert.That(mutatedShaHits, Has.Count.EqualTo(4));
+                Assert.That(pinnedAllowedCounts[0], Is.EqualTo(6));
+                Assert.That(mutatedShaHits, Has.Count.EqualTo(6));
 
-                Assert.That(ipHits, Has.Count.EqualTo(3));
+                Assert.That(ipHits, Has.Count.EqualTo(6));
+                Assert.That(ipHits.Any(v => v.StartsWith("src/net.cs:5:", StringComparison.Ordinal)), Is.True);
+                Assert.That(ipHits.Any(v => v.StartsWith("src/net.cs:6:", StringComparison.Ordinal)), Is.True);
+                Assert.That(ipHits.Any(v => v.StartsWith("src/net.cs:7:", StringComparison.Ordinal)), Is.True);
                 Assert.That(vendorHits, Has.Count.EqualTo(1));
                 Assert.That(localHits, Has.Count.EqualTo(2));
 
@@ -1630,7 +1652,7 @@ public partial class RepoHygieneGuardTests
 
                 // Strictly redacted: never echo full matches or surrounding lines.
                 Assert.That(unallowedSecretHits.Any(v => v.Contains(ghTok, StringComparison.Ordinal) || v.Contains(string.Concat("AbCdEf0123456789", "GhIjKlMnOpQr"), StringComparison.Ordinal) || v.Contains(pemHeader, StringComparison.Ordinal)), Is.False);
-                Assert.That(ipHits.Any(v => v.Contains(badCgnatEdgeIp, StringComparison.Ordinal) || v.Contains(badRfc1918EdgeIp, StringComparison.Ordinal)), Is.False);
+                Assert.That(ipHits.Any(v => v.Contains(badCgnatEdgeIp, StringComparison.Ordinal) || v.Contains(badRfc1918EdgeIp, StringComparison.Ordinal) || v.Contains(badVpsIp, StringComparison.Ordinal)), Is.False);
                 Assert.That(vendorHits[0], Does.Not.Contain("secret surrounding text"));
                 Assert.That(vendorHits[0], Does.Not.Contain(seq));
                 Assert.That(localHits.Any(v => v.Contains("hidden_secret_dir", StringComparison.Ordinal) || v.Contains("path_comment=", StringComparison.Ordinal)), Is.False);
@@ -2200,7 +2222,7 @@ public partial class RepoHygieneGuardTests
                     continue;
                 }
 
-                if (IsVersionOrOidContext(line, m.Index, ip, isBinaryPayload))
+                if (IsVersionOrOidContext(relPath, line, m.Index, ip, isBinaryPayload))
                 {
                     continue;
                 }
@@ -2276,7 +2298,7 @@ public partial class RepoHygieneGuardTests
         return a == 255 && b >= 240;
     }
 
-    private static bool IsVersionOrOidContext(string line, int index, string ip, bool isBinaryPayload)
+    private static bool IsVersionOrOidContext(string relPath, string line, int index, string ip, bool isBinaryPayload)
     {
         if (isBinaryPayload && string.Equals(ip, GfxEmbeddedVersion, StringComparison.Ordinal) && line.StartsWith("__gfx_ver__:", StringComparison.Ordinal))
         {
@@ -2293,14 +2315,25 @@ public partial class RepoHygieneGuardTests
             return true;
         }
 
-        if (suffix.StartsWith("-1ubuntu", StringComparison.OrdinalIgnoreCase))
+        if (UbuntuRevisionSuffixRegex.IsMatch(suffix))
         {
             return true;
         }
 
-        if (prefix.EndsWith("(", StringComparison.Ordinal) && suffix.StartsWith(")", StringComparison.Ordinal))
+        if (suffix.StartsWith(")", StringComparison.Ordinal))
         {
-            return true;
+            if (ParenthesizedVersionOrOidPrefixRegex.IsMatch(prefix))
+            {
+                return true;
+            }
+
+            if (relPath.StartsWith(FrozenArchivePrefix, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(ip, QaLogClientBuildVersion, StringComparison.Ordinal)
+                && prefix.Contains("Mu online ", StringComparison.Ordinal)
+                && prefix.EndsWith("executed. (", StringComparison.Ordinal))
+            {
+                return true;
+            }
         }
 
         return false;

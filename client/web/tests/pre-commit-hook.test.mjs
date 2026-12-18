@@ -83,6 +83,9 @@ test('pre-commit hook rejects staged banned vendor tokens, filenames, binary-nam
   const altHandle = ['H', 'Nguyen'].join('');
 
   const pubIp = ['8.8.', '8.8'].join('');
+  const vpsIp = ['45.77.', '12.34'].join('');
+  const kvCfg = ['api_key_', 'config = "ZyXwVu9876543210', 'TsRqPoNmLkJi"'].join('');
+  const kvCode = ['secret_', 'code = "QpWoEi1234567890', 'RuTyAlSkDjFh"'].join('');
 
   const result = runHookInTempRepo({
     'server/src/Bad.cs': `/// <summary>See ${seq}_SkillList.xml</summary>\nconst x = new New${mixedSeq}Helper();\n`,
@@ -100,7 +103,7 @@ test('pre-commit hook rejects staged banned vendor tokens, filenames, binary-nam
     'client/src/bad.rc': utf16Buf,
     'docs/reference/qa-logs/historical.log': ['D:', '\\', WORKSPACE_WORD, '\\qa_leak.log\n'].join(''),
     'server/docs-website/docs/guide.mdx': `See https://${ghDomain}/example/k5-shipped\n`,
-    'server/src/secrets.ts': `${pemHdr}\nconst t = "${ghTok}";\nconst ip = "${pubIp}";\n`,
+    'server/src/secrets.ts': `${pemHdr}\nconst t = "${ghTok}";\nconst ip = "${pubIp}";\nVPS (${vpsIp})\nLinux server connected to ${vpsIp}\nversion = "1.0" connecting to ${vpsIp}\nconst ${kvCfg};\nconst ${kvCode};\n`,
     'client/web/src/nul-bypass.ts': Buffer.concat([Buffer.from('const a = 1;\0\n'), Buffer.from(['// D:', '\\', WORKSPACE_WORD, '\\nul\n'].join(''))]),
     'client/web/public/app.js.map': `{"version":3,"sources":["https://${ghDomain}/example/map-leak"]}\n`,
     'client/web/public/leak_payload.png': leakPng,
@@ -123,6 +126,11 @@ test('pre-commit hook rejects staged banned vendor tokens, filenames, binary-nam
   assert.match(result.output, /server\/src\/secrets\.ts:1: \[secret\]/);
   assert.match(result.output, /server\/src\/secrets\.ts:2: \[secret\]/);
   assert.match(result.output, /server\/src\/secrets\.ts:3: \[public-ipv4\]/);
+  assert.match(result.output, /server\/src\/secrets\.ts:4: \[public-ipv4\]/);
+  assert.match(result.output, /server\/src\/secrets\.ts:5: \[public-ipv4\]/);
+  assert.match(result.output, /server\/src\/secrets\.ts:6: \[public-ipv4\]/);
+  assert.match(result.output, /server\/src\/secrets\.ts:7: \[secret\]/);
+  assert.match(result.output, /server\/src\/secrets\.ts:8: \[secret\]/);
   assert.match(result.output, /client\/web\/src\/nul-bypass\.ts:2: \[local-path-or-handle\]/);
   assert.match(result.output, /client\/web\/public\/app\.js\.map:1: \[github-link\]/);
   assert.match(result.output, /client\/web\/public\/leak_payload\.png:1: \[banned-vendor\]/);
@@ -149,7 +157,7 @@ test('pre-commit hook allows allowlisted coincidental tokens, PII regexes, non-s
     ].join('\n') + '\n',
     'client/web/src/App.axaml': `<Application xmlns="https://${ghDomain}/avaloniaui" />\n`,
     'docs/audit/dev-note.md': `Internal reference: https://${ghDomain}/example/dev-only\n`,
-    'client/web/src/net.ts': 'const ips = ["10.0.0.1", "172.16.0.1", "192.168.1.1", "127.0.0.1", "100.64.0.1", "192.0.2.1"];\n',
+    'client/web/src/net.ts': `const ips = ["10.0.0.1", "172.16.0.1", "192.168.1.1", "127.0.0.1", "100.64.0.1", "192.0.2.1"]; // Version=${['4.0.', '0.0'].join('')} OID (${['2.5.', '29.17'].join('')})\n`,
     'client/web/public/icon.png': binaryPng,
   });
 

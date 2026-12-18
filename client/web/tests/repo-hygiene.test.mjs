@@ -78,10 +78,12 @@ const BIN_WIN_DRIVE_RE = new RegExp(
 const PEM_SECRET_RE = /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY(?:\s+BLOCK)?-----/g;
 const TOKEN_PREFIX_SECRET_RE = /\b(?:gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|xox[bpas]-[A-Za-z0-9-]{10,}|[rs]k_live_[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35})\b/g;
 const KV_SECRET_RE = /(?<![A-Za-z0-9_.-])["']?([A-Za-z0-9_.-]{0,64}(?:secret|token|password|passwd|pwd|api_?key|private_?key|access_?key|signing_?key|client_?secret|auth_?key)[A-Za-z0-9_.-]{0,64})["']?\s*[:=]\s*["']?([A-Za-z0-9+/=_-]{24,})["']?/gi;
-const IGNORED_SECRET_ID_SUFFIX_RE = /(?:sha256|hash|digest|path|url|uri|route|prefix|pattern|regex|message|title|label|placeholder|description|header|claim|field|section|name|env|config|option|file|dir|type|kind|mode|code|error|exception|status|count|limit|size|length|max|min|timeout|ttl|ms|seconds|minutes|hours|days)$/i;
+const IGNORED_SECRET_ID_SUFFIX_RE = /(?:sha256|hash|digest|path|url|uri|route|prefix|pattern|regex|message|title|label|placeholder|description|error|exception|status|count|limit|size|length|max|min|timeout|ttl|ms|seconds|minutes|hours|days)$/i;
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const IPV4_QUAD_RE = /(?<![0-9.])(?:25[0-5]|2[0-4]\d|1\d\d|[01]?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[01]?\d?\d)){3}(?![0-9.])/g;
-const VERSION_OR_OID_PREFIX_RE = /(?:Version=|version\s*=\s*"|"version"\s*:\s*"|"assemblyVersion"\s*:\s*"|"fileVersion"\s*:\s*"|GeneratedCodeAttribute\([^)]*"|Chrome\/|Linux\s+|\bOID(?:\.Value)?\b)/i;
+const VERSION_OR_OID_PREFIX_RE = /(?:Version=|version\s*=\s*"|"(?:version|assemblyVersion|fileVersion)"\s*:\s*"|GeneratedCodeAttribute\("[^"]*",\s*"|Chrome\/|Linux\s+|\bOID\s+|\bOID\.Value\s*(?:-eq|==|=)\s*['"])$/i;
+const PARENTHESIZED_VERSION_OR_OID_PREFIX_RE = /(?:\b(?:Assembly(?:File)?Version|Version|OID)\s*\()$/i;
+const UBUNTU_REVISION_SUFFIX_RE = /^-1ubuntu\d+(?:\.\d+)*(?![A-Za-z0-9.])/i;
 const GITHUB_URL_RE = /https?:\/\/(?:[\w.-]+\.)?github\.(?:com|io|usercontent\.com)\/[^\s)>\]"']+/gi;
 
 const MEDIA_BINARY_NOISE_CHARS = ['^', '~', '{', '}', '[', ']', '`', '|', '<', '>'];
@@ -90,6 +92,8 @@ const GFX_EMBEDDED_VERSION = ['1.1.', '0.52'].join('');
 function ip4(a, b, c, d) {
   return `${a}.${b}.${c}.${d}`;
 }
+
+const QA_LOG_CLIENT_BUILD_VERSION = ip4(1, 3, 34, 0);
 
 const EXCLUDED_DIRS = new Set([
   '.git',
@@ -762,13 +766,23 @@ function isAllowlistedIpv4(ip) {
   return a === 255 && b >= 240;
 }
 
-function isVersionOrOidContext(line, idx, ip, isBinaryPayload) {
+function isVersionOrOidContext(relPath, line, idx, ip, isBinaryPayload) {
   if (isBinaryPayload && ip === GFX_EMBEDDED_VERSION && line.startsWith('__gfx_ver__:')) return true;
   const prefix = line.slice(Math.max(0, idx - 80), idx);
   const suffix = line.slice(idx + ip.length, idx + ip.length + 30);
   if (VERSION_OR_OID_PREFIX_RE.test(prefix)) return true;
-  if (/^-1ubuntu/i.test(suffix)) return true;
-  if (prefix.endsWith('(') && suffix.startsWith(')')) return true;
+  if (UBUNTU_REVISION_SUFFIX_RE.test(suffix)) return true;
+  if (suffix.startsWith(')')) {
+    if (PARENTHESIZED_VERSION_OR_OID_PREFIX_RE.test(prefix)) return true;
+    if (
+      relPath.startsWith('docs/reference/qa-logs/')
+      && ip === QA_LOG_CLIENT_BUILD_VERSION
+      && prefix.includes('Mu online ')
+      && prefix.endsWith('executed. (')
+    ) {
+      return true;
+    }
+  }
   return false;
 }
 
@@ -784,7 +798,7 @@ function scanFileForPublicIpv4(file, requiredAllow = REQUIRED_PUBLIC_IP_ALLOWLIS
     let m;
     while ((m = IPV4_QUAD_RE.exec(line)) !== null) {
       const ip = m[0];
-      if (isAllowlistedIpv4(ip) || isVersionOrOidContext(line, m.index, ip, isBinaryPayload)) continue;
+      if (isAllowlistedIpv4(ip) || isVersionOrOidContext(file.relPath, line, m.index, ip, isBinaryPayload)) continue;
       let allowed = false;
       for (let j = 0; j < requiredAllow.length; j++) {
         const entry = requiredAllow[j];
@@ -1172,7 +1186,9 @@ test('Part B hygiene control: binary files, NUL-byte text files, .map source map
     const ghTok = ['gh', 'p_0123456789abcdef0123456789abcdef'].join('');
     const awsTok = ['AK', 'IA', 'IOSFODNN7EXAMPLE'].join('');
     const kvLine = ['const api_', 'secret = "', 'AbCdEf0123456789', 'GhIjKlMnOpQr";'].join('');
-    const secretLines = [pem, ghTok, awsTok, kvLine];
+    const kvConfigLine = ['const api_key_', 'config = "', 'ZyXwVu9876543210', 'TsRqPoNmLkJi";'].join('');
+    const kvCodeLine = ['const secret_', 'code = "', 'QpWoEi1234567890', 'RuTyAlSkDjFh";'].join('');
+    const secretLines = [pem, ghTok, awsTok, kvLine, kvConfigLine, kvCodeLine];
     writeFile('client/web/src/sec-lf.ts', secretLines.join('\n') + '\n');
     writeFile('client/web/src/sec-crlf.ts', secretLines.join('\r\n') + '\r\n');
     const lfFile = readScannedRepoFile('client/web/src/sec-lf.ts', path.join(tmpDir, 'client/web/src/sec-lf.ts'), true);
@@ -1183,29 +1199,39 @@ test('Part B hygiene control: binary files, NUL-byte text files, .map source map
       scanFileForSecrets(crlfFile, [{ relPath: 'client/web/src/sec-lf.ts', sha256: lfFile.fileSha256Hex }], crlfAllowedCounts),
       [],
     );
-    assert.equal(crlfAllowedCounts[0], 4);
+    assert.equal(crlfAllowedCounts[0], 6);
 
     const secretHits = scanFileForSecrets({
       relPath: 'client/web/src/sec.ts',
       hasTextContent: true,
       lines: secretLines,
     });
-    assert.equal(secretHits.length, 4);
+    assert.equal(secretHits.length, 6);
     assert.ok(secretHits.every((h) => h.includes('[secret]') && !h.includes(ghTok) && !h.includes('AbCdEf0123456789')));
 
     const badPublicIp = ip4(8, 8, 8, 8);
     const badCgnatIp = ip4(100, 128, 0, 1);
+    const badVpsIp = ip4(45, 77, 12, 34);
+    const verOk1 = ip4(4, 0, 0, 0);
+    const verOk2 = ip4(6, 6, 87, 2);
+    const verOk3 = ip4(2, 5, 29, 17);
     const ipHits = scanFileForPublicIpv4({
       relPath: 'client/web/src/net.ts',
       hasTextContent: true,
       lines: [
-        'ok 10.0.0.1 172.16.0.1 192.168.1.1 127.0.0.1 100.64.0.1 192.0.2.1 198.51.100.1 203.0.113.1 0.0.0.0 169.254.1.1',
+        `ok 10.0.0.1 172.16.0.1 192.168.1.1 127.0.0.1 100.64.0.1 192.0.2.1 198.51.100.1 203.0.113.1 0.0.0.0 169.254.1.1 Version=${verOk1} (Linux ${verOk2}) OID (${verOk3})`,
         `bad ${badPublicIp}`,
         `bad_cgnat ${badCgnatIp}`,
+        `VPS (${badVpsIp})`,
+        `Linux server connected to ${badVpsIp}`,
+        `version = "1.0" connecting to ${badVpsIp}`,
       ],
     });
-    assert.equal(ipHits.length, 2);
-    assert.ok(ipHits.every((h) => h.includes('[public-ipv4]') && !h.includes(badCgnatIp)));
+    assert.equal(ipHits.length, 5);
+    assert.equal(ipHits.some((h) => h.startsWith('client/web/src/net.ts:4:')), true);
+    assert.equal(ipHits.some((h) => h.startsWith('client/web/src/net.ts:5:')), true);
+    assert.equal(ipHits.some((h) => h.startsWith('client/web/src/net.ts:6:')), true);
+    assert.ok(ipHits.every((h) => h.includes('[public-ipv4]') && !h.includes(badCgnatIp) && !h.includes(badVpsIp)));
 
     const aliasHits = scanFileForLocalPaths(
       { relPath: 'client/web/src/alias.ts', hasTextContent: true, lines: [`// author ${ALT_HANDLE} (${['nguyen.', SECOND_HANDLE, '@example.invalid'].join('')})`] },
