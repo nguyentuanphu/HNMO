@@ -127,6 +127,15 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// <param name="args">The command line args.</param>
     public static async Task Main(string[] args)
     {
+        try
+        {
+            Console.OutputEncoding = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        }
+        catch (IOException)
+        {
+            // Keep default encoding if the host does not permit changing console output encoding.
+        }
+
         // The build this process runs (the folder's version.json now), kept apart from what is installed later.
         _ = PackageBuildInfo.CaptureRunning(PackageBuildInfo.DefaultFolder());
         using var exitCts = new CancellationTokenSource();

@@ -117,8 +117,9 @@ HNMO_PACKAGED_PROPS=(-p:HnmoPackagedBuild=true)
 if [ "${HNMO_OFFICIAL_RELEASE:-0}" = 1 ]; then
   HNMO_PACKAGED_PROPS+=(-p:HnmoOfficialRelease=true)
 fi
-if [ -n "${HNMO_TEST_INTEGRITY_PUBLIC_KEY_PATH:-}" ]; then
-  HNMO_PACKAGED_PROPS+=("-p:HnmoTestIntegrityPublicKeyPath=$HNMO_TEST_INTEGRITY_PUBLIC_KEY_PATH")
+_HNMO_TEST_KEY="${HNMO_TEST_INTEGRITY_PUBLIC_KEY_PATH:-${HNMO_TEST_KEY:-}}"
+if [ -n "$_HNMO_TEST_KEY" ]; then
+  HNMO_PACKAGED_PROPS+=("-p:HnmoTestIntegrityPublicKeyPath=$_HNMO_TEST_KEY")
 fi
 
 if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
