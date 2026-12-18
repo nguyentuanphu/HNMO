@@ -973,8 +973,8 @@ internal static class ControlEndpoints
                 return Results.Ok(new
                 {
                     reachable = false,
-                    en = "No public address is set. Players on your home Wi-Fi or Tailscale can join, or set your public IP/domain in Host Settings and forward TCP ports " + options.WebPort + " and " + options.ConnectServerPort + " on your router.",
-                    vi = "Chưa đặt địa chỉ công khai. Người chơi trong Wi-Fi nhà hoặc Tailscale có thể vào ngay, hoặc hãy đặt IP/tên miền công khai trong Cài đặt và mở cổng TCP " + options.WebPort + ", " + options.ConnectServerPort + " trên router.",
+                    en = "No public address is set. Home PC: friends on Wi-Fi or Tailscale can join (in Tailscale, use \"Share\" on this single game computer only — never invite friends to your whole tailnet). VPS with a public IP/domain: set it in Host Settings and open TCP ports " + options.WebPort + " and " + options.ConnectServerPort + " — friends connect directly with no Tailscale needed.",
+                    vi = "Chưa đặt địa chỉ công khai. Máy nhà: bạn bè cùng Wi-Fi hoặc qua Tailscale vào được (trên Tailscale chỉ dùng \"Share\" cho riêng máy game này — không mời vào toàn bộ tailnet). VPS có IP/tên miền công khai: nhập trong Cài đặt máy chủ và mở cổng TCP " + options.WebPort + ", " + options.ConnectServerPort + " — bạn bè vào thẳng, không cần Tailscale.",
                 });
             }
 
@@ -985,11 +985,11 @@ internal static class ControlEndpoints
             {
                 reachable,
                 en = reachable
-                    ? $"Outside players can join at {addr}:{options.WebPort} (game port {options.ConnectServerPort} is open)."
-                    : $"Outside players cannot reach {addr} yet (web {options.WebPort}: {(webOk ? "open" : "closed")}, game {options.ConnectServerPort}: {(csOk ? "open" : "closed")}). Forward those TCP ports on your router and allow them in Windows Firewall.",
+                    ? $"Outside players can join directly at {addr}:{options.WebPort} (game port {options.ConnectServerPort} is open; no Tailscale needed)."
+                    : $"Outside players cannot reach {addr} yet (web {options.WebPort}: {(webOk ? "open" : "closed")}, game {options.ConnectServerPort}: {(csOk ? "open" : "closed")}). Forward those TCP ports on your router/VPS firewall and allow them in Windows Firewall.",
                 vi = reachable
-                    ? $"Người chơi bên ngoài có thể vào qua {addr}:{options.WebPort} (cổng game {options.ConnectServerPort} đang mở)."
-                    : $"Người chơi bên ngoài chưa kết nối được tới {addr} (web {options.WebPort}: {(webOk ? "mở" : "đóng")}, game {options.ConnectServerPort}: {(csOk ? "mở" : "đóng")}). Hãy mở chuyển tiếp các cổng TCP này trên router và cho phép qua Windows Firewall.",
+                    ? $"Người chơi bên ngoài có thể vào thẳng qua {addr}:{options.WebPort} (cổng game {options.ConnectServerPort} đang mở; không cần Tailscale)."
+                    : $"Người chơi bên ngoài chưa kết nối được tới {addr} (web {options.WebPort}: {(webOk ? "mở" : "đóng")}, game {options.ConnectServerPort}: {(csOk ? "mở" : "đóng")}). Hãy mở các cổng TCP này trên router/tường lửa VPS và cho phép qua Windows Firewall.",
             });
         });
         app.MapPost("/api/control/stop", async (HttpContext ctx) =>

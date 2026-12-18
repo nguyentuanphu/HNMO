@@ -1587,7 +1587,7 @@ internal sealed class HostWindowForm : Form
             inetUrl = addr.TryGetProperty("internetUrl", out var i) ? i.GetString() : null;
         }
 
-        using var dlg = CreateModalDialog(this.T("Invite friends", "Mời bạn bè"), 480, 260);
+        using var dlg = CreateModalDialog(this.T("Invite friends", "Mời bạn bè"), 480, 300);
         var kindLabel = new Label { Location = new Point(20, 56), AutoSize = true, ForeColor = TextMuted, Text = this.T("Connection network", "Loại kết nối"), UseMnemonic = false };
         var combo = new ComboBox { Location = new Point(20, 80), Width = 440, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = BgCardInner, ForeColor = TextLight };
         var choices = new List<(string Label, string Value)>
@@ -1643,7 +1643,7 @@ internal sealed class HostWindowForm : Form
 
         var testBtn = CreateActionButton(this.T("Test from outside", "Kiểm tra từ bên ngoài"), BgButton, TextLight, BorderLine, 162, 34);
         testBtn.Location = new Point(158, 162);
-        var resultLabel = new Label { Location = new Point(20, 206), Size = new Size(440, 40), ForeColor = AmberAccent, UseMnemonic = false };
+        var resultLabel = new Label { Location = new Point(20, 206), Size = new Size(440, 78), ForeColor = AmberAccent, UseMnemonic = false };
         testBtn.Click += async (_, _) =>
         {
             var res = await this._tray.PostJsonForResultAsync("/api/control/host-window/test-outside", new { }).ConfigureAwait(true);
