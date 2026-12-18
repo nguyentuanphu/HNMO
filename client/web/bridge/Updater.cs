@@ -2187,15 +2187,7 @@ internal static class UpdateApplier
             return null;
         }
 
-        TimeZoneInfo zone;
-        try
-        {
-            zone = TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            zone = TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
-        }
+        var zone = HnmoTime.ResolveZone(null);
 
         if (zone.IsInvalidTime(local))
         {

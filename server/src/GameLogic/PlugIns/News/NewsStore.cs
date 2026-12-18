@@ -8,6 +8,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 
 /// <summary>
@@ -56,17 +57,7 @@ public sealed class NewsStore
 
     /// <summary>Resolves the Australia/Sydney time zone cross-platform.</summary>
     /// <returns>Sydney <see cref="TimeZoneInfo"/>.</returns>
-    public static TimeZoneInfo ResolveSydneyZone()
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
-        }
-    }
+    public static TimeZoneInfo ResolveSydneyZone() => HnmoTime.ResolveZone(null);
 
     /// <summary>Formats a UTC timestamp in Sydney wall-clock time.</summary>
     /// <param name="utc">UTC timestamp.</param>

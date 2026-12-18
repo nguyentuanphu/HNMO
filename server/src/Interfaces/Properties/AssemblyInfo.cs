@@ -9,4 +9,6 @@ using System.Runtime.CompilerServices;
 // set of attributes. Change these attribute values to modify the information
 // associated with an assembly.
 [assembly: AssemblyTitle("HNMO.Interfaces")]
+[assembly: InternalsVisibleTo("HNMO")]
 [assembly: InternalsVisibleTo("HNMO.Tests")]
+[assembly: InternalsVisibleTo("HNMO.Launcher.Tests")]

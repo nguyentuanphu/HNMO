@@ -559,6 +559,8 @@ jobs:
           set -euo pipefail
           python3 client/web/tools/hnmo/test_check_per_os_archives.py -v
           python3 client/web/tools/hnmo/test_hnmo_package_workflow.py -v
+          python3 client/web/tools/hnmo/test-smoke-unix-package.py -v
+          python3 client/web/tools/hnmo/test_linux_container_smoke.py -v
           python3 client/web/tools/hnmo/check-per-os-archives.py --target win-x64 HNMO-windows-x64.zip HNMO.zip
           python3 client/web/tools/hnmo/check-per-os-archives.py --target linux-x64 HNMO-linux-x64.tar.gz HNMO-linux-x64.deb HNMO-linux.deb
           python3 client/web/tools/hnmo/check-per-os-archives.py --target linux-arm64 HNMO-linux-arm64.tar.gz HNMO-linux-arm64.deb
@@ -889,11 +891,11 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${{ matrix.runner }}" = "ubuntu-22.04-arm" ]; then
-            cp HNMO-linux-arm64.deb HNMO-linux.deb
+            deb_file="$PWD/HNMO-linux-arm64.deb"
           else
-            cp HNMO-linux-x64.deb HNMO-linux.deb
+            deb_file="$PWD/HNMO-linux-x64.deb"
           fi
-          client/web/tools/hnmo/smoke-unix-package.sh "$PWD"
+          client/web/tools/hnmo/smoke-unix-package.sh --deb "$deb_file"
           echo "[smoke] per-os-linux-deb-ok ${{ matrix.runner }}"
 
   linux-container-start:
@@ -906,13 +908,45 @@ jobs:
           - name: ubuntu-26.04-deb
             image: ubuntu:26.04
             mode: deb
+            arch: x64
+            runner: ubuntu-22.04
           - name: ubuntu-26.04-targz
             image: ubuntu:26.04
             mode: targz
+            arch: x64
+            runner: ubuntu-22.04
+          - name: ubuntu-22.04-deb
+            image: ubuntu:22.04
+            mode: deb
+            arch: x64
+            runner: ubuntu-22.04
+          - name: ubuntu-22.04-targz
+            image: ubuntu:22.04
+            mode: targz
+            arch: x64
+            runner: ubuntu-22.04
+            expect_tzdata: 'false'
+          - name: debian-12-deb
+            image: debian:12
+            mode: deb
+            arch: x64
+            runner: ubuntu-22.04
           - name: oraclelinux-9-targz
             image: oraclelinux:9
             mode: targz
-    runs-on: ubuntu-22.04
+            arch: x64
+            runner: ubuntu-22.04
+          - name: ubuntu-24.04-arm64-deb
+            image: ubuntu:24.04
+            mode: deb
+            arch: arm64
+            runner: ubuntu-22.04-arm
+          - name: debian-12-arm64-targz
+            image: debian:12
+            mode: targz
+            arch: arm64
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -923,6 +957,8 @@ jobs:
         env:
           CONTAINER_IMAGE: ${{ matrix.image }}
           PACKAGE_MODE: ${{ matrix.mode }}
+          TARGET_ARCH: ${{ matrix.arch }}
+          EXPECT_TZDATA: ${{ matrix.expect_tzdata }}
         run: |
           set -euo pipefail
           docker run --rm -i \
@@ -930,16 +966,52 @@ jobs:
             -w /workspace \
             -e CONTAINER_IMAGE \
             -e PACKAGE_MODE \
+            -e TARGET_ARCH \
+            -e EXPECT_TZDATA \
             -e HNMO_DEVELOPER_HUB=off \
             "$CONTAINER_IMAGE" \
             bash -s <<'CONTAINER_EOF' | tee container-start.log
           set -euo pipefail
+          host_machine="$(uname -m)"
+          case "$TARGET_ARCH-$host_machine" in
+            x64-x86_64) expected_deb_arch=amd64 ;;
+            arm64-aarch64|arm64-arm64) expected_deb_arch=arm64 ;;
+            *)
+              echo "ERROR: Container architecture '$host_machine' does not match TARGET_ARCH='$TARGET_ARCH'" >&2
+              exit 1
+              ;;
+          esac
+          deb_file="/workspace/HNMO-linux-${TARGET_ARCH}.deb"
+
           if command -v apt-get >/dev/null 2>&1; then
             export DEBIAN_FRONTEND=noninteractive
             apt-get update -q
             apt-get install -y -q curl procps python3 ca-certificates
             if [ "$PACKAGE_MODE" = "deb" ]; then
-              apt-get install -y -q desktop-file-utils libglib2.0-bin ./HNMO-linux-x64.deb
+              actual_deb_arch="$(dpkg-deb -f "$deb_file" Architecture | tr -d '[:space:]')"
+              if [ "$actual_deb_arch" != "$expected_deb_arch" ]; then
+                echo "ERROR: $deb_file has Architecture='$actual_deb_arch', expected '$expected_deb_arch'" >&2
+                exit 1
+              fi
+              deb_depends="$(dpkg-deb -f "$deb_file" Depends)"
+              case ", $deb_depends," in
+                *", tzdata,"*|*", tzdata ("*) ;;
+                *)
+                  echo "ERROR: $deb_file Depends='$deb_depends' is missing 'tzdata'" >&2
+                  exit 1
+                  ;;
+              esac
+              apt-get install -y -q desktop-file-utils libglib2.0-bin "$deb_file"
+              installed_deb_arch="$(dpkg-query -W -f='${Architecture}\n' hnmo | tr -d '[:space:]')"
+              if [ "$installed_deb_arch" != "$expected_deb_arch" ]; then
+                echo "ERROR: Installed hnmo package Architecture='$installed_deb_arch', expected '$expected_deb_arch'" >&2
+                exit 1
+              fi
+              tzdata_status="$(dpkg-query -W -f='${Status}\n' tzdata 2>/dev/null || true)"
+              if [ "$tzdata_status" != "install ok installed" ]; then
+                echo "ERROR: Expected tzdata installed via $deb_file Depends, got '${tzdata_status:-<missing>}'" >&2
+                exit 1
+              fi
             else
               icu_pkg="$(apt-cache search --names-only '^libicu[0-9]+$' | awk '{print $1}' | head -n1)"
               if [ -z "$icu_pkg" ]; then
@@ -956,25 +1028,47 @@ jobs:
             exit 1
           fi
 
+          if [ "${EXPECT_TZDATA:-}" = "false" ]; then
+            if dpkg-query -W -f='${Status}\n' tzdata 2>/dev/null | grep -Fq "install ok installed"; then
+              echo "ERROR: Minimal no-tzdata container unexpectedly has tzdata installed" >&2
+              exit 1
+            fi
+            if [ -e /usr/share/zoneinfo/Australia/Sydney ]; then
+              echo "ERROR: Minimal no-tzdata container unexpectedly has /usr/share/zoneinfo/Australia/Sydney" >&2
+              exit 1
+            fi
+          fi
+
           useradd -m -s /bin/bash hnmo
 
           if [ "$PACKAGE_MODE" = "deb" ]; then
-            su -s /bin/bash hnmo -c 'cd /workspace && HNMO_DEVELOPER_HUB=off XDG_DATA_HOME=/home/hnmo/.local/share client/web/tools/hnmo/smoke-unix-package.sh /workspace'
+            su -s /bin/bash hnmo -c "cd /workspace && HNMO_DEVELOPER_HUB=off XDG_DATA_HOME=/home/hnmo/.local/share client/web/tools/hnmo/smoke-unix-package.sh --deb '$deb_file'"
           else
             mkdir -p /home/hnmo/pkg
-            tar -xzf HNMO-linux-x64.tar.gz -C /home/hnmo/pkg
+            tar -xzf "HNMO-linux-${TARGET_ARCH}.tar.gz" -C /home/hnmo/pkg
             chown -R hnmo:hnmo /home/hnmo/pkg
             su -s /bin/bash hnmo -c 'cd /workspace && HNMO_DEVELOPER_HUB=off client/web/tools/hnmo/smoke-unix-package.sh --folder /home/hnmo/pkg/HNMO'
+            if [ "${EXPECT_TZDATA:-}" = "false" ]; then
+              expected_tz_warn="System timezone data (tzdata) is unavailable; using built-in Australia/Sydney (AEST/AEDT) DST fallback rule."
+              launcher_warn_count="$(grep -Fc "$expected_tz_warn" /home/hnmo/pkg/HNMO/save/logs/launcher.log 2>/dev/null || echo 0)"
+              console_warn_count="$(grep -Fc "$expected_tz_warn" /home/hnmo/pkg/HNMO/save/logs/console.log 2>/dev/null || echo 0)"
+              if [ "$launcher_warn_count" -ne 1 ] || [ "$console_warn_count" -ne 1 ]; then
+                echo "ERROR: Expected 1 tzdata fallback warning in launcher.log ($launcher_warn_count) and console.log ($console_warn_count)" >&2
+                exit 1
+              fi
+              echo "[smoke] no-tzdata-fallback-warning-ok"
+            fi
           fi
 
-          printf '[smoke] container-start-ok %s %s\n' "$CONTAINER_IMAGE" "$PACKAGE_MODE"
+          printf '[smoke] container-start-ok %s %s %s\n' "$CONTAINER_IMAGE" "$PACKAGE_MODE" "$TARGET_ARCH"
           CONTAINER_EOF
       - name: Verify ${{ matrix.name }} container sentinel
         env:
           CONTAINER_IMAGE: ${{ matrix.image }}
           PACKAGE_MODE: ${{ matrix.mode }}
+          TARGET_ARCH: ${{ matrix.arch }}
         run: |
-          expected="[smoke] container-start-ok ${CONTAINER_IMAGE} ${PACKAGE_MODE}"
+          expected="[smoke] container-start-ok ${CONTAINER_IMAGE} ${PACKAGE_MODE} ${TARGET_ARCH}"
           grep -Fqx "$expected" container-start.log || {
             echo "ERROR: Missing sentinel '$expected' in container-start.log" >&2
             exit 1

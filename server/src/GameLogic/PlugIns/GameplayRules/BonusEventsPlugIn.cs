@@ -295,15 +295,5 @@ public sealed class BonusEventsPlugIn :
         return happyHour?.GetMultiplierElement(gameContext).Value ?? 1.0;
     }
 
-    private static TimeZoneInfo ResolveSydneyZone()
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
-        }
-    }
+    private static TimeZoneInfo ResolveSydneyZone() => HnmoTime.ResolveZone(null);
 }
