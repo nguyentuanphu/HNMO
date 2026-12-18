@@ -61,22 +61,22 @@ public sealed class ChatLog
     /// <returns>The added line.</returns>
     public ChatLogEntry Add(DateTime timeUtc, int serverId, string mapName, string sender, Guid accountId, ChatMessageType kind, string? receiver, string text)
     {
+        ChatLogEntry entry;
+        Action<ChatLogEntry>? sink;
         lock (this._lock)
         {
-            var entry = new ChatLogEntry(++this._lastId, timeUtc, serverId, mapName, sender, accountId, kind, receiver, text);
+            entry = new ChatLogEntry(++this._lastId, timeUtc, serverId, mapName, sender, accountId, kind, receiver, text);
             this._entries.Enqueue(entry);
             while (this._entries.Count > Math.Max(1, this.Capacity))
             {
                 this._entries.Dequeue();
             }
 
-            if (ReferenceEquals(this, Shared))
-            {
-                PersistentSink?.Invoke(entry);
-            }
-
-            return entry;
+            sink = ReferenceEquals(this, Shared) ? PersistentSink : null;
         }
+
+        sink?.Invoke(entry);
+        return entry;
     }
 
     /// <summary>
