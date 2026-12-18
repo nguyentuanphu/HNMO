@@ -83,6 +83,35 @@ public class HostUpdateActionsTests
     }
 
     [Test]
+    public async Task PausedAutoUpdatesFromHubReturnsPausedOutcomeWithoutErrorAsync()
+    {
+        var starts = 0;
+        var actions = this.Actions(
+            request => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    request.RequestUri!.AbsolutePath == "/api/update-check"
+                        ? """{"available":false,"limits":{"enforce":false},"featurePolicy":null}"""
+                        : """{"players":0,"saved":0}""",
+                    Encoding.UTF8,
+                    "application/json"),
+            },
+            () =>
+            {
+                starts++;
+                return (true, "started");
+            });
+
+        var prepareOutcome = await actions.PrepareAsync(CancellationToken.None);
+        Assert.That(prepareOutcome.Kind, Is.EqualTo(HostUpdateOutcome.PausedKind));
+        Assert.That(starts, Is.EqualTo(0));
+
+        var installOutcome = await actions.InstallAsync(CancellationToken.None);
+        Assert.That(installOutcome.Kind, Is.EqualTo(HostUpdateOutcome.PausedKind));
+        Assert.That(starts, Is.EqualTo(0));
+    }
+
+    [Test]
     public async Task AnUnreachableHubIsNotARefusalAsync()
     {
         var actions = this.Actions(

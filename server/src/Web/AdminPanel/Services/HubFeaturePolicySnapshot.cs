@@ -1,0 +1,138 @@
+// <copyright file="HubFeaturePolicySnapshot.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.AdminPanel.Services;
+
+using HNMO.GameLogic;
+
+/// <summary>Snapshot of Hub-owned feature policy combined with optional host-side local pauses.</summary>
+internal sealed class HubFeaturePolicySnapshot
+{
+    /// <summary>Gets a value indicating whether Hub feature gates are enforced.</summary>
+    public bool EnforceFeatureGates { get; init; }
+
+    /// <summary>Gets features globally killed by the Hub.</summary>
+    public IReadOnlyList<string> HubGlobalDisable { get; init; } = [];
+
+    /// <summary>Gets features disabled for this host by Hub policy.</summary>
+    public IReadOnlyList<string> HubHostDisabledFeatures { get; init; } = [];
+
+    /// <summary>Gets features enabled by Hub policy.</summary>
+    public IReadOnlyList<string> HubEnabledFeatures { get; init; } = [];
+
+    /// <summary>Gets features paused locally by the host admin (disable-only).</summary>
+    public IReadOnlyList<string> HostPausedFeatures { get; init; } = [];
+
+    /// <summary>Gets package IDs linked to a gated feature.</summary>
+    public IReadOnlySet<string> FeatureLinkedAddOnIds { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Gets the feature key associated with each feature-linked add-on package ID.</summary>
+    public IReadOnlyDictionary<string, string> AddOnFeatureKeys { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Gets all feature keys associated with each feature-linked add-on package ID.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> AddOnFeatureKeyLists { get; init; } =
+        new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Checks whether a feature ID (or its parent feature prefix before <c>:</c>) is in a disabled list.</summary>
+    /// <param name="featureId">The feature or sub-feature identifier.</param>
+    /// <param name="disabled">The list of disabled feature IDs.</param>
+    /// <returns><see langword="true"/> if disabled; otherwise <see langword="false"/>.</returns>
+    internal static bool IsDisabledInSet(string featureId, IReadOnlyList<string> disabled)
+    {
+        if (disabled.Count == 0)
+        {
+            return false;
+        }
+
+        if (disabled.Contains(featureId, StringComparer.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var sep = featureId.IndexOf(':');
+        return sep > 0 && disabled.Contains(featureId[..sep], StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Determines whether a package is linked to one or more gated Hub features.</summary>
+    /// <param name="package">The catalogue package.</param>
+    /// <returns><see langword="true"/> when feature-linked; otherwise <see langword="false"/>.</returns>
+    internal bool IsFeatureLinkedAddon(HubLicencePackage package)
+    {
+        if (this.FeatureLinkedAddOnIds.Contains(package.Id))
+        {
+            return true;
+        }
+
+        return string.Equals(package.Addon, "feature", StringComparison.OrdinalIgnoreCase)
+            || package.Addon.StartsWith("feature:", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Determines whether a shop add-on package should be visible under the current Hub feature policy.</summary>
+    /// <param name="package">The catalogue package.</param>
+    /// <returns><see langword="true"/> if allowed by policy; otherwise <see langword="false"/>.</returns>
+    internal bool ShouldShowAddon(HubLicencePackage package)
+    {
+        if (!this.IsFeatureLinkedAddon(package))
+        {
+            return true;
+        }
+
+        if (!this.EnforceFeatureGates)
+        {
+            return false;
+        }
+
+        var keys = this.GetFeatureKeys(package);
+        if (keys.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var key in keys)
+        {
+            if (IsDisabledInSet(key, this.HubGlobalDisable)
+                || IsDisabledInSet(key, this.HubHostDisabledFeatures))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private IReadOnlyList<string> GetFeatureKeys(HubLicencePackage package)
+    {
+        var keys = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void AddKey(string? raw)
+        {
+            var trimmed = raw?.Trim();
+            if (!string.IsNullOrEmpty(trimmed) && seen.Add(trimmed))
+            {
+                keys.Add(trimmed);
+            }
+        }
+
+        if (this.AddOnFeatureKeyLists.TryGetValue(package.Id, out var list))
+        {
+            foreach (var entry in list)
+            {
+                AddKey(entry);
+            }
+        }
+
+        if (this.AddOnFeatureKeys.TryGetValue(package.Id, out var single))
+        {
+            AddKey(single);
+        }
+
+        if (package.Addon.StartsWith("feature:", StringComparison.OrdinalIgnoreCase))
+        {
+            AddKey(package.Addon["feature:".Length..]);
+        }
+
+        return keys;
+    }
+}

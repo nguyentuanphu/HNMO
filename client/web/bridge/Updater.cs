@@ -373,6 +373,18 @@ internal sealed class HnmoUpdater
         }
     }
 
+    private void ResetTransientFailedState()
+    {
+        lock (this._gate)
+        {
+            if (this._state == "failed")
+            {
+                this._state = "idle";
+                this._message = null;
+            }
+        }
+    }
+
     /// <summary>Refuses an offer: nothing of it is kept, and the host sees why.</summary>
     /// <param name="problem">Why.</param>
     private void RefuseOffer(string problem)
@@ -725,6 +737,21 @@ internal sealed class HnmoUpdater
             response.EnsureSuccessStatusCode();
             using var document = JsonDocument.Parse(answer);
             var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                this.ClearAuthorizedOffer();
+                this.LastCheck = ("none", "the hub offers no update");
+                return;
+            }
+
+            if (root.TryGetProperty("available", out var availableProp) && availableProp.ValueKind == JsonValueKind.False)
+            {
+                this.ClearAuthorizedOffer();
+                this.ResetTransientFailedState();
+                this.LastCheck = ("paused", "auto-updates are paused by the hub");
+                return;
+            }
+
             string? Text(string name) => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
             var manifestVersion = Text("manifestVersion");
             var downloadBase = Text("downloadBase");
@@ -2160,15 +2187,7 @@ internal static class UpdateApplier
             return null;
         }
 
-        TimeZoneInfo zone;
-        try
-        {
-            zone = TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            zone = TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
-        }
+        var zone = HnmoTime.ResolveZone(null);
 
         if (zone.IsInvalidTime(local))
         {

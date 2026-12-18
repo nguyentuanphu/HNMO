@@ -43,27 +43,23 @@
         }
 
         var trimmed = value.Trim();
-        try
+        if (HNMO.Interfaces.HostSettings.IsValidTimeZoneId(trimmed))
         {
-            // Accepts IANA ids on every platform and Windows ids as well, because .NET maps them via ICU.
-            _ = TimeZoneInfo.FindSystemTimeZoneById(trimmed);
             result = trimmed;
             validationErrorMessage = null;
             return true;
         }
-        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
-        {
-            result = value;
-            validationErrorMessage = string.Format(Resources.UnknownTimeZone, trimmed);
-            return false;
-        }
+
+        result = value;
+        validationErrorMessage = string.Format(Resources.UnknownTimeZone, trimmed);
+        return false;
     }
 
     private static IReadOnlyList<string> GetSuggestibleTimeZoneIds()
     {
         try
         {
-            return TimeZoneInfo.GetSystemTimeZones()
+            return HNMO.Interfaces.HnmoTime.GetSystemTimeZones()
                 .Select(tz => tz.HasIanaId
                     ? tz.Id
                     : TimeZoneInfo.TryConvertWindowsIdToIanaId(tz.Id, out var ianaId) ? ianaId! : tz.Id)
@@ -73,7 +69,7 @@
         }
         catch
         {
-            // Without time zone data the field simply degrades to a plain text input; resolution still falls back to UTC.
+            // Without time zone data the field simply degrades to a plain text input; resolution still falls back cleanly.
             return Array.Empty<string>();
         }
     }

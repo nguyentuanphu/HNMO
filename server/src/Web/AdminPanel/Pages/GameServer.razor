@@ -11,7 +11,7 @@
 
 @if (this._gameServer is not null)
 {
-    <PageTitle>HNMO: @Resources.GameServer @this._gameServer.Id</PageTitle>
+    <AdminPageTitle>@Resources.GameServer @this._gameServer.Id</AdminPageTitle>
 <PageHelp Text="@HelpResources.PageHelpTextGameServer" />
 
     <Breadcrumb Caption=@($"{Resources.GameServer} {this._gameServer.Id}") />

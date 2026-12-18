@@ -164,11 +164,8 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
         this._navigationLockDisposable?.Dispose();
         this._navigationLockDisposable = null;
 
-        await (this._disposeCts?.CancelAsync() ?? Task.CompletedTask).ConfigureAwait(false);
-        this._disposeCts?.Dispose();
-        this._disposeCts = null;
+        await this.CancelPreviousLoadAsync().ConfigureAwait(false);
 
-        await (this._loadTask ?? Task.CompletedTask).ConfigureAwait(false);
         if (await this.HasCurrentContextAsync().ConfigureAwait(false))
         {
             await this.EditDataSource.DiscardChangesAsync().ConfigureAwait(false);
@@ -186,9 +183,7 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
     public override async Task SetParametersAsync(ParameterView parameters)
     {
         this._model = null;
-        await (this._disposeCts?.CancelAsync() ?? Task.CompletedTask).ConfigureAwait(false);
-        this._disposeCts?.Dispose();
-        await (this._loadTask ?? Task.CompletedTask).ConfigureAwait(true);
+        await this.CancelPreviousLoadAsync().ConfigureAwait(true);
         await base.SetParametersAsync(parameters).ConfigureAwait(true);
     }
 
@@ -304,6 +299,7 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
             await this.EditDataSource.ForceDiscardChangesAsync().ConfigureAwait(true);
         }
 
+        await this.CancelPreviousLoadAsync().ConfigureAwait(true);
         this._loadingState = DataLoadingState.LoadingStarted;
         var cts = new CancellationTokenSource();
         this._disposeCts = cts;
@@ -327,6 +323,21 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
     protected virtual async ValueTask LoadOwnerAsync(CancellationToken cancellationToken)
     {
         await this.EditDataSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(true);
+    }
+
+    private async Task CancelPreviousLoadAsync()
+    {
+        var previousCts = Interlocked.Exchange(ref this._disposeCts, null);
+        if (previousCts is not null)
+        {
+            await previousCts.CancelAsync().ConfigureAwait(false);
+            previousCts.Dispose();
+        }
+
+        if (Interlocked.Exchange(ref this._loadTask, null) is { } previousLoadTask)
+        {
+            await previousLoadTask.ConfigureAwait(false);
+        }
     }
 
     private async ValueTask<bool> HasCurrentContextAsync()

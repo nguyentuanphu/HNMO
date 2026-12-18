@@ -148,6 +148,21 @@ public static class HostSettingsValidator
             errors.Add(T($"HostUpdateQuietTime '{settings.HostUpdateQuietTime?.Trim()}' must be a time of day like 04:00 (24 hours).", $"{Vi(nameof(HostSettings.HostUpdateQuietTime))} '{settings.HostUpdateQuietTime?.Trim()}' phải là giờ trong ngày, ví dụ 04:00 (24 giờ)."));
         }
 
+        if (!IsValidAdminGoogleMode(settings.AdminGoogleSignInMode))
+        {
+            errors.Add(T("AdminGoogleSignInMode must be empty, direct, or off.", $"{Vi(nameof(HostSettings.AdminGoogleSignInMode))} phải để trống, direct hoặc off."));
+        }
+
+        if (!IsValidAdminGoogleAllowedOriginList(settings.AdminGoogleAllowedOrigin))
+        {
+            errors.Add(T("AdminGoogleAllowedOrigin must be valid HTTPS origins (or loopback HTTP) without paths, queries, or userinfo.", $"{Vi(nameof(HostSettings.AdminGoogleAllowedOrigin))} phải là các origin HTTPS hợp lệ (hoặc HTTP loopback) không kèm đường dẫn, tham số hay userinfo."));
+        }
+
+        if (!IsValidAdminGoogleClientId(settings.AdminGoogleClientId))
+        {
+            errors.Add(T("AdminGoogleClientId must be at most 256 characters with no spaces or control characters.", $"{Vi(nameof(HostSettings.AdminGoogleClientId))} tối đa 256 ký tự, không có khoảng trắng hoặc ký tự điều khiển."));
+        }
+
         return errors;
     }
 
@@ -216,6 +231,73 @@ public static class HostSettingsValidator
         };
     }
 
+    /// <summary>Validates <see cref="HostSettings.AdminGoogleSignInMode"/>.</summary>
+    /// <param name="value">The mode string.</param>
+    /// <returns><c>true</c> if valid.</returns>
+    public static bool IsValidAdminGoogleMode(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        var trimmed = value.Trim();
+        return trimmed.Equals("direct", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("off", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Validates <see cref="HostSettings.AdminGoogleAllowedOrigin"/> (comma-separated origins).</summary>
+    /// <param name="value">The origin list.</param>
+    /// <returns><c>true</c> if empty or every entry is a valid origin.</returns>
+    public static bool IsValidAdminGoogleAllowedOriginList(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        foreach (var raw in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!Uri.TryCreate(raw, UriKind.Absolute, out var uri)
+                || !string.IsNullOrEmpty(uri.UserInfo)
+                || !string.IsNullOrEmpty(uri.Query)
+                || !string.IsNullOrEmpty(uri.Fragment)
+                || (uri.AbsolutePath != "/" && uri.AbsolutePath.Length > 0))
+            {
+                return false;
+            }
+
+            if (uri.Scheme == Uri.UriSchemeHttps)
+            {
+                continue;
+            }
+
+            var isLoopbackHttp = uri.Scheme == Uri.UriSchemeHttp
+                && (string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase)
+                    || (System.Net.IPAddress.TryParse(uri.Host.Trim('[', ']'), out var ip) && System.Net.IPAddress.IsLoopback(ip)));
+            if (!isLoopbackHttp)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Validates <see cref="HostSettings.AdminGoogleClientId"/>.</summary>
+    /// <param name="value">The client ID.</param>
+    /// <returns><c>true</c> if valid.</returns>
+    public static bool IsValidAdminGoogleClientId(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        var trimmed = value.Trim();
+        return trimmed.Length <= 256 && !trimmed.Any(c => char.IsWhiteSpace(c) || char.IsControl(c));
+    }
+
     /// <summary>Vietnamese labels of the settings, as the host settings page shows them; the key stays in brackets.</summary>
     private static readonly Dictionary<string, string> VietnameseLabels = new(StringComparer.Ordinal)
     {
@@ -242,6 +324,9 @@ public static class HostSettingsValidator
         [nameof(HostSettings.ServerProgram)] = "Chương trình máy chủ",
         [nameof(HostSettings.TimeZoneId)] = "Múi giờ máy chủ",
         [nameof(HostSettings.HostUpdateQuietTime)] = "Giờ yên tĩnh để cập nhật",
+        [nameof(HostSettings.AdminGoogleSignInMode)] = "Chế độ đăng nhập Google quản trị",
+        [nameof(HostSettings.AdminGoogleAllowedOrigin)] = "Origin công khai được phép cho Google",
+        [nameof(HostSettings.AdminGoogleClientId)] = "Google Client ID quản trị",
     };
 
     /// <summary>The Vietnamese label of a setting followed by its key, for example "Cổng web (WebPort)".</summary>

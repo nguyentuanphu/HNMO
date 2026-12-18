@@ -45,6 +45,9 @@ public class AdminPanelContext : DbContext
     /// <summary>Gets or sets the RBAC API key role assignments.</summary>
     public DbSet<AdminKeyRole> KeyRoles { get; set; } = null!;
 
+    /// <summary>Gets or sets the explicit external login bindings and pending admin invitations.</summary>
+    public DbSet<AdminUserExternalLogin> AdminUserExternalLogins { get; set; } = null!;
+
     /// <summary>
     /// Opens a PostgreSQL transaction serialized behind the admin-panel advisory lock.
     /// Uses <c>ReadCommitted</c> rather than <c>Serializable</c> because PostgreSQL takes a
@@ -182,6 +185,7 @@ public class AdminPanelContext : DbContext
             entity.Property(u => u.PasswordHash).IsRequired();
             entity.Property(u => u.SecurityStamp).IsRequired();
             entity.Property(u => u.Roles).IsRequired().HasMaxLength(200);
+            entity.Property(u => u.ExternalLoginNotice).HasMaxLength(512);
         });
 
         modelBuilder.Entity<ApiKey>(entity =>
@@ -243,6 +247,30 @@ public class AdminPanelContext : DbContext
         {
             entity.ToTable("KeyRole", SchemaNames.AdminPanel);
             entity.HasKey(kr => new { kr.KeyId, kr.RoleId });
+        });
+
+        modelBuilder.Entity<AdminUserExternalLogin>(entity =>
+        {
+            entity.ToTable(nameof(AdminUserExternalLogin), SchemaNames.AdminPanel);
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Provider).IsRequired().HasMaxLength(32);
+            entity.Property(e => e.ProviderSubject).HasMaxLength(255);
+            entity.Property(e => e.NormalizedEmail).IsRequired().HasMaxLength(254);
+            entity.Property(e => e.VerifiedEmail).HasMaxLength(254);
+            entity.Property(e => e.InvitePending).HasDefaultValue(false);
+            entity.Property(e => e.ExpiresUtc);
+            entity.Property(e => e.ConsumedAtUtc);
+            entity.HasOne<AdminUser>()
+                .WithMany()
+                .HasForeignKey(e => e.AdminUserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(e => new { e.Provider, e.ProviderSubject })
+                .IsUnique()
+                .HasFilter("\"ProviderSubject\" IS NOT NULL");
+            entity.HasIndex(e => new { e.AdminUserId, e.Provider })
+                .IsUnique();
+            entity.HasIndex(e => new { e.Provider, e.NormalizedEmail })
+                .IsUnique();
         });
     }
 

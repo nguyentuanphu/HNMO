@@ -1884,6 +1884,8 @@ public class SignedUpdateTests
 
         public bool Withdrawn { get; set; }
 
+        public bool AutoUpdatesPaused { get; set; }
+
         public bool FailDownloads { get; init; }
 
         public string? Redirect { get; init; }
@@ -1910,6 +1912,17 @@ public class SignedUpdateTests
             this.Hosts.Add(request.RequestUri!.Host);
             if (request.RequestUri.AbsolutePath == "/api/update-check")
             {
+                if (this.AutoUpdatesPaused)
+                {
+                    var paused = new JsonObject
+                    {
+                        ["available"] = false,
+                        ["limits"] = new JsonObject { ["enforce"] = false },
+                        ["featurePolicy"] = null,
+                    };
+                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(paused.ToJsonString()) };
+                }
+
                 if (this.Withdrawn)
                 {
                     return new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("""{"error":"none"}""") };
@@ -1999,6 +2012,61 @@ public class SignedUpdateTests
 
         Assert.That(HnmoUpdater.IsHubOrigin("https://hub.example/api/update-file?path=x"), Is.True);
         Assert.That(HnmoUpdater.IsHubOrigin("https://download.hnmo.au/files/abc"), Is.False);
+    }
+
+    [Test]
+    public async Task AutoUpdatesPausedReturnsAvailableFalseClearsStaleOfferAndResumesWhenToggledBackOnAsync()
+    {
+        var key = TestKey.Create();
+        var baseFiles = BaseFiles();
+        this.Install("1.0.2", baseFiles, key);
+        var nextRelease = Release.Make("1.0.3", Changed(baseFiles, "server/app.dll", "dll v2"), key);
+        var hub = new Hub(nextRelease);
+        var updater = this.Updater(hub, key);
+
+        // 1) Initial check offers 1.0.3.
+        var initial = await updater.StatusAsync(true, CancellationToken.None);
+        Assert.That(initial.Available, Is.True);
+        Assert.That(initial.Latest, Is.EqualTo("1.0.3"));
+        Assert.That(updater.HasOffer, Is.True);
+        Assert.That(updater.LastCheck.Kind, Is.EqualTo("offered"));
+
+        // 2) Hub turns autoUpdates OFF: HTTP 200 { available: false, limits, featurePolicy }.
+        hub.AutoUpdatesPaused = true;
+        var paused = await updater.StatusAsync(true, CancellationToken.None);
+        Assert.That(paused.Available, Is.False);
+        Assert.That(paused.Latest, Is.Null);
+        Assert.That(paused.Notes, Is.Null);
+        Assert.That(paused.OfferProblem, Is.Null);
+        Assert.That(paused.OfferSigned, Is.False);
+        Assert.That(paused.AvailableBuild, Is.Null);
+        Assert.That(paused.State, Is.EqualTo("idle"));
+        Assert.That(updater.HasOffer, Is.False);
+        Assert.That(updater.IsBusy, Is.False);
+        Assert.That(updater.LastCheck.Kind, Is.EqualTo("paused"));
+        Assert.That(updater.Start(() => Task.CompletedTask).Ok, Is.False);
+
+        // 3) Stale offer problem (e.g. refused offer) is also cleared cleanly when hub pauses auto-updates.
+        var forgedKey = TestKey.Create();
+        var badHub = new Hub(Release.Make("1.0.3", Changed(baseFiles, "server/app.dll", "forged"), forgedKey));
+        var badUpdater = this.Updater(badHub, key);
+        var refused = await badUpdater.StatusAsync(true, CancellationToken.None);
+        Assert.That(refused.OfferProblem, Is.Not.Null);
+        badHub.AutoUpdatesPaused = true;
+        var cleared = await badUpdater.StatusAsync(true, CancellationToken.None);
+        Assert.That(cleared.Available, Is.False);
+        Assert.That(cleared.OfferProblem, Is.Null);
+        Assert.That(badUpdater.LastCheck.Kind, Is.EqualTo("paused"));
+
+        // 4) Hub toggles autoUpdates back ON (available omitted with manifestVersion + files): resumes cleanly.
+        hub.AutoUpdatesPaused = false;
+        var resumed = await updater.StatusAsync(true, CancellationToken.None);
+        Assert.That(resumed.Available, Is.True, resumed.OfferProblem);
+        Assert.That(resumed.Latest, Is.EqualTo("1.0.3"));
+        Assert.That(resumed.OfferSigned, Is.True);
+        Assert.That(resumed.OfferProblem, Is.Null);
+        Assert.That(updater.HasOffer, Is.True);
+        Assert.That(updater.LastCheck.Kind, Is.EqualTo("offered"));
     }
 
     private sealed class CrossOriginStorageFactory(Hub hub, List<HttpRequestMessage> storageRequests, Release release) : IHttpClientFactory

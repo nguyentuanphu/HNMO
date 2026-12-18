@@ -1,11 +1,11 @@
 # Account Safety lifecycle audit: report (PR #508)
 
 - Date: 04/12/2026 (Sydney)
-- Worktree: `D:\WorkSpace\HNMO-acctsafety`, branch `claude/acctsafety`
+- Worktree: isolated local QA worktree, branch `claude/acctsafety`
 - Base SHA: `a20b52301` (= PR head `86d4350c7` + web/test-only commits `e59e5f6bf`, `a20b52301`). Server source under audit is identical to `86d4350c7`.
 - Fix commit: **`b5e67634c`** (local only, not pushed, merged or deployed)
-- Build/tests: Debug only (`dotnet test ... -c Debug`). The demo server from `D:\WorkSpace\HNMO-c508` and its ports were not touched.
-- TRX results: `D:\WorkSpace\qa-i135\acct-results\` (`before.trx` = new tests on unfixed source, `after.trx`, `pg-and-explicit.trx`, `lost-update-explicit.trx`, `full-hnmo-tests.trx`, `full-network-tests.trx`)
+- Build/tests: Debug only (`dotnet test ... -c Debug`). The local demo server and its ports were not touched.
+- TRX results: local QA results archive (`before.trx` = new tests on unfixed source, `after.trx`, `pg-and-explicit.trx`, `lost-update-explicit.trx`, `full-hnmo-tests.trx`, `full-network-tests.trx`)
 
 ## Summary
 
@@ -102,7 +102,7 @@ Owner policy questions (behaviour not changed):
 | Two stores on one backend (in-memory), opened before either writes; history then item lock / item lock then history | `TwoStoresOnOneBackendKeepEachOthersChanges(True/False)` `[Explicit]` | both changes kept | **FAIL** (True: history A lost → `["192.0.2.1"]`; False: item lock lost) |
 | Same on **PostgreSQL** | `TwoStoresOnOnePostgresDatabaseKeepEachOthersChanges(True/False)` `[Explicit]` | both kept | **FAIL** (same as in-memory) |
 
-PostgreSQL evidence: `D:\WorkSpace\qa-i129-pkg\postgres` (16.9), **new** data dir `D:\WorkSpace\qa-acct-pg\data`, port 15432 (127.0.0.1 only), DB `acctsafety_qa`. Started → tests → stopped (`pg_ctl stop`, port free again). Rows after the run (`hnmo.player_feature_state`, feature `accountSafety.account`): the history-first case has `logins=1, locks=1` (A's login lost); the lock-first case has `logins=2, locks=0` (lock lost). The test env var is `HNMO_TEST_ACCOUNT_SAFETY_PG` (new, separate from `HNMO_TEST_POSTGRES` so it cannot hit another DB).
+PostgreSQL evidence: bundled PostgreSQL 16.9 (`<qa-package>/postgres`), **new** isolated local data directory, port 15432 (127.0.0.1 only), DB `acctsafety_qa`. Started → tests → stopped (`pg_ctl stop`, port free again). Rows after the run (`hnmo.player_feature_state`, feature `accountSafety.account`): the history-first case has `logins=1, locks=1` (A's login lost); the lock-first case has `logins=2, locks=0` (lock lost). The test env var is `HNMO_TEST_ACCOUNT_SAFETY_PG` (new, separate from `HNMO_TEST_POSTGRES` so it cannot hit another DB).
 
 Code findings:
 - `AccountSafetyStore` caches per path within a process (`AccountSafetyStore.cs:53-57`). `store.Lock` only protects one process. `HnmoFeatureRowSync` loads a snapshot once (`LoadOrMigrate`). `PostgresHnmoPlayerStateRowBackend.UpsertBatch` (l.136-177) upserts the **whole** payload by `(feature, scope_id)` with no version → last writer wins (F6). This happens even sequentially, A then B, if B opened its store before A wrote (proven above).
@@ -116,7 +116,7 @@ Proposal for F6 (not implemented; it requires changing the backend contract shar
 
 ## Section 4: Real web/desktop E2E, video, restart, dual Realm
 
-**NOT RUN.** Reason: the only running server is the demo from `D:\WorkSpace\HNMO-c508` on the live ports, which the brief forbids stopping or running Playwright against. No isolated server/DB was set up for a full game process in this session. Needed to run it:
+**NOT RUN.** Reason: the only running server is the local demo on the live ports, which the brief forbids stopping or running Playwright against. No isolated server/DB was set up for a full game process in this session. Needed to run it:
 - A separate server built from the fix SHA, running on free ports (not 44405/44406/45901-45906/55901-55906/54405/54406/8081/8095), on its own PostgreSQL DB (e.g. the 15432 instance above with a new DB + migrations + Season 6 data), and Account Safety enabled with `NotifyNewAddress=true`.
 - A QA account + an existing character; two valid source addresses A/B (for the web bridge: two PROXY lines or two machines/NICs; for desktop: two LAN IPs).
 - Web: Playwright with `video: 'on'` against that server: normal login + ticket/reconnect; count warnings in the chat UI with timestamps. Desktop: a real build, direct login and reconnect after deliberately cutting TCP; screen capture.

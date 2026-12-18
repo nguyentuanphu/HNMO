@@ -85,10 +85,15 @@ public class PageHelpTests
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
             using var context = new BunitContext();
-            context.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("server-control");
+            context.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("logged-in");
             var cut = context.Render<PageHelp>(parameters => parameters.Add(component => component.Text, "Text."));
             Assert.That(cut.Find(".page-help__intro").TextContent, Is.EqualTo(AdminNavGroupIntros.For("dashboard")));
             Assert.That(cut.Find(".page-help__intro").TextContent, Does.StartWith(language == "vi" ? "Tổng quan:" : "Dashboard:"));
+
+            context.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("server-control");
+            cut = context.Render<PageHelp>(parameters => parameters.Add(component => component.Text, "Text."));
+            Assert.That(cut.Find(".page-help__intro").TextContent, Is.EqualTo(AdminNavGroupIntros.For("profile")));
+            Assert.That(cut.Find(".page-help__intro").TextContent, Does.StartWith(language == "vi" ? "Hồ sơ Host" : "Host Profile:"));
         }
         finally
         {

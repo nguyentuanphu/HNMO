@@ -9,7 +9,7 @@ using System.Collections.Generic;
 using HNMO.AttributeSystem;
 using HNMO.GameLogic.Attributes;
 
-/// <summary>Christmas Santa Village buff types (<c>IGC_XMasEvent.ini</c>).</summary>
+/// <summary>Christmas Santa Village buff types (Santa Village seasonal buffs).</summary>
 public enum XMasBuffKind
 {
     /// <summary>Buff 91: Blessing of Christmas (+Damage and +Defense).</summary>
@@ -30,7 +30,7 @@ public static class XMasSantaEngine
 {
     /// <summary>Computes Blessing of Christmas bonus Attack Damage and Defense by player level.</summary>
     /// <param name="playerLevel">Character level.</param>
-    /// <returns>Bonus damage and bonus defense matching <c>IGC_XMasEvent.ini</c>.</returns>
+    /// <returns>Bonus damage and bonus defense matching the Santa Village seasonal buff curve.</returns>
     public static (float DamageBonus, float DefenseBonus) ComputeBlessingBonuses(int playerLevel)
     {
         if (playerLevel > 180)

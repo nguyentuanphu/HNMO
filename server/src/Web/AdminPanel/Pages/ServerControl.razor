@@ -1,8 +1,9 @@
 @page "/server-control"
+@using HNMO.Interfaces
 @using HNMO.Web.AdminPanel.Services
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
-<PageTitle>@ServerControlText.Title</PageTitle>
+<AdminPageTitle>@ServerControlText.Title</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@ServerControlText.Title" />
 <h1>@ServerControlText.Title</h1>
 <PageHelp Text="@ServerControlText.Help" />
@@ -15,6 +16,22 @@
 @if (!string.IsNullOrEmpty(this._message))
 {
     <div class="alert alert-info" role="status" id="server-control-message">@this._message</div>
+}
+
+@if (this._status is null && this._launcherUnreachable)
+{
+    <section class="card mb-3" id="server-control-launcher-unavailable">
+        <div class="card-header">
+            <h2 class="h5 mb-0">@L("Launcher controls unavailable", "Không thể kết nối trình khởi chạy")</h2>
+        </div>
+        <div class="card-body">
+            <p class="mb-2">@L("Real-time realm controls, backups, ports, and services require the HNMO desktop launcher on this host.", "Các nút điều khiển cụm máy chủ, sao lưu, cổng mạng và dịch vụ cần trình khởi chạy HNMO trên máy chủ này.")</p>
+            <p class="small text-muted mb-0">
+                @L("Start the server through the HNMO launcher and ensure the control port environment variable is set:", "Hãy mở máy chủ qua trình khởi chạy HNMO và bảo đảm biến môi trường cổng điều khiển đã được đặt:")
+                <code>@HostSettingsStore.LauncherWebPortVariableName</code>
+            </p>
+        </div>
+    </section>
 }
 
 @if (this._status is not null)
@@ -187,27 +204,12 @@
         <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
             <h2 class="h5 mb-0">@L("Logs", "Nhật ký")</h2>
             <div class="d-flex gap-2 align-items-center">
-                <select class="form-select form-select-sm" aria-label="@L("Log file", "Tệp nhật ký")" @bind="this._selectedLogFile" @bind:after="this.LoadLogsAsync">
-                    <option value="launcher.log">@L("launcher.log", "Nhật ký trình chạy")</option>
-                    <option value="server.log">@L("server.log", "Nhật ký máy chủ")</option>
-                    <option value="database.log">@L("database.log", "Nhật ký CSDL")</option>
-                    <option value="admin.log">@L("admin.log", "Nhật ký quản trị")</option>
-                    <option value="update.log">@L("update.log", "Nhật ký cập nhật")</option>
-                </select>
-                <button type="button" class="btn btn-sm btn-outline-secondary" id="server-control-logs-refresh" @onclick="this.LoadLogsAsync">
-                    @L("Refresh", "Làm mới")
-                </button>
+                <a class="btn btn-sm btn-outline-primary" id="server-control-logs-live" href="server-logs?tab=live">@L("Open live log", "Mở log trực tiếp")</a>
+                <a class="btn btn-sm btn-outline-secondary" id="server-control-logs-files" href="server-logs?tab=files">@L("Browse log files", "Xem tệp nhật ký")</a>
             </div>
         </div>
         <div class="card-body">
-            @if (this._logLines.Count == 0)
-            {
-                <p class="text-muted small mb-0">@L("Click Refresh to view recent log lines.", "Bấm Làm mới để xem các dòng nhật ký gần đây.")</p>
-            }
-            else
-            {
-                <pre class="bg-dark text-light p-2 rounded small mb-0" style="max-height: 18rem; overflow: auto;">@string.Join("\n", this._logLines)</pre>
-            }
+            <p class="text-muted small mb-0">@L("Live launcher, game server, and database logs as well as downloadable save/logs files are consolidated on the Logs page.", "Log trực tiếp của trình khởi chạy, máy chủ game, CSDL và các tệp nhật ký tải về đã được gộp về trang Nhật ký.")</p>
         </div>
     </section>
 

@@ -8,7 +8,6 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.Persistence;
 using HNMO.Web.Shared.Properties;
-using Nito.AsyncEx.Synchronous;
 
 /// <summary>
 /// A view model for a socket of an item.
@@ -70,7 +69,7 @@ public class SocketViewModel
     public string Caption => string.Format(Resources.SocketNumber, this.SocketIndex + 1) + ":";
 
     /// <summary>
-    /// Gets or sets the option.
+    /// Gets the option.
     /// </summary>
     public SocketOptionViewModel? Option
     {
@@ -78,36 +77,42 @@ public class SocketViewModel
         {
             return this._possibleOptions.FirstOrDefault(v => v.Option == this.OptionLink?.ItemOption);
         }
-        set
+    }
+
+    /// <summary>
+    /// Sets the socket option asynchronously without blocking the UI thread on persistence deletion.
+    /// </summary>
+    /// <param name="value">The new socket option, or <c>null</c> to clear the socket.</param>
+    /// <returns>A task representing the asynchronous update.</returns>
+    public async Task SetOptionAsync(SocketOptionViewModel? value)
+    {
+        if (this.Option?.Option == value?.Option)
         {
-            if (this.Option?.Option == value?.Option)
-            {
-                return;
-            }
-
-            if (value is null)
-            {
-                if (this.OptionLink is { } optionLink)
-                {
-                    this._item.ItemOptions.Remove(optionLink);
-                    this._persistenceContext.DeleteAsync(optionLink).AsTask().WaitAndUnwrapException();
-                }
-            }
-            else
-            {
-                var optionLink = this.OptionLink;
-                if (optionLink is null)
-                {
-                    optionLink = this._persistenceContext.CreateNew<ItemOptionLink>();
-                    this._item.ItemOptions.Add(optionLink);
-                    optionLink.Level = 1;
-                }
-
-                optionLink.ItemOption = value?.Option;
-                optionLink.Index = this.SocketIndex;
-            }
-
-            this.OptionChanged?.Invoke(this, EventArgs.Empty);
+            return;
         }
+
+        if (value is null)
+        {
+            if (this.OptionLink is { } optionLink)
+            {
+                this._item.ItemOptions.Remove(optionLink);
+                await this._persistenceContext.DeleteAsync(optionLink).ConfigureAwait(true);
+            }
+        }
+        else
+        {
+            var optionLink = this.OptionLink;
+            if (optionLink is null)
+            {
+                optionLink = this._persistenceContext.CreateNew<ItemOptionLink>();
+                this._item.ItemOptions.Add(optionLink);
+                optionLink.Level = 1;
+            }
+
+            optionLink.ItemOption = value.Option;
+            optionLink.Index = this.SocketIndex;
+        }
+
+        this.OptionChanged?.Invoke(this, EventArgs.Empty);
     }
 }

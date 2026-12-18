@@ -288,6 +288,29 @@ public sealed class HostSettings
     public List<string> TestAccountReviewAccounts { get; set; } = [];
 
     /// <summary>
+    /// Gets or sets the AdminPanel Google sign-in mode (<c>""</c>/<c>"off"</c> or <c>"direct"</c>).
+    /// Defaults to empty (disabled).
+    /// </summary>
+    public string AdminGoogleSignInMode { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the AdminPanel's own Google OAuth Web Client ID for optional direct OIDC (<c>Model B</c>).
+    /// Never shared with or fallen back to the player website's Google Client ID.
+    /// </summary>
+    public string AdminGoogleClientId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the DataProtection-encrypted Google OAuth Client Secret for optional direct OIDC (<c>Model B</c>).
+    /// </summary>
+    public string AdminGoogleProtectedClientSecret { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets optional explicit public HTTPS origin(s) allowed for AdminPanel Google OAuth callbacks behind a reverse proxy
+    /// (for example <c>https://mu.example.com</c>, comma-separated).
+    /// </summary>
+    public string AdminGoogleAllowedOrigin { get; set; } = string.Empty;
+
+    /// <summary>
     /// IANA ids of common host timezones and their Windows ids, for a program without ICU on Windows
     /// (InvariantGlobalization, as the launcher), where <see cref="TimeZoneInfo.TryConvertIanaIdToWindowsId(string, out string?)"/>
     /// finds nothing.
@@ -335,56 +358,7 @@ public sealed class HostSettings
     /// <param name="timeZoneId">The configured timezone ID.</param>
     /// <returns>The resolved <see cref="TimeZoneInfo"/>.</returns>
     public static TimeZoneInfo ResolveTimeZone(string? timeZoneId)
-    {
-        if (!string.IsNullOrWhiteSpace(timeZoneId))
-        {
-            var id = timeZoneId.Trim();
-            if (TryFind(id) is { } zone)
-            {
-                return zone;
-            }
-
-            if (TimeZoneInfo.TryConvertIanaIdToWindowsId(id, out var windowsId) && TryFind(windowsId) is { } fromIana)
-            {
-                return fromIana;
-            }
-
-            if (TimeZoneInfo.TryConvertWindowsIdToIanaId(id, out var ianaId) && TryFind(ianaId) is { } fromWindows)
-            {
-                return fromWindows;
-            }
-
-            if (CommonIanaToWindows.TryGetValue(id, out var listed) && TryFind(listed) is { } fromList)
-            {
-                return fromList;
-            }
-        }
-
-        foreach (var fallbackId in new[] { "Australia/Sydney", "AUS Eastern Standard Time" })
-        {
-            try
-            {
-                return TimeZoneInfo.FindSystemTimeZoneById(fallbackId);
-            }
-            catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
-            {
-            }
-        }
-
-        return TimeZoneInfo.Utc;
-    }
-
-    private static TimeZoneInfo? TryFind(string id)
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById(id);
-        }
-        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
-        {
-            return null;
-        }
-    }
+        => HnmoTime.ResolveZone(timeZoneId);
 
     /// <summary>
     /// Returns whether <paramref name="timeZoneId"/> is empty (uses the Sydney default) or names a valid system timezone.
@@ -398,15 +372,14 @@ public sealed class HostSettings
             return true;
         }
 
-        try
+        var trimmed = timeZoneId.Trim();
+        if (HnmoTime.TryFindConfiguredZone(trimmed, TimeZoneInfo.FindSystemTimeZoneById) is not null)
         {
-            _ = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId.Trim());
             return true;
         }
-        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
-        {
-            return false;
-        }
+
+        return string.Equals(trimmed, "Australia/Sydney", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "AUS Eastern Standard Time", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Whether a quiet time is empty (04:00) or a time of day like 04:00 or 4:30 (24 hours).</summary>

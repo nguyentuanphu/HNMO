@@ -1,11 +1,29 @@
 """Exercise the real smoke script against a fake Finder package and HTTP endpoints."""
+import ast
 import os
 from pathlib import Path
+import re
+import shutil
 import subprocess
 import tempfile
 import unittest
 
 SMOKE = Path(__file__).with_name("smoke-unix-package.sh")
+
+
+def find_bash():
+    if os.name != "nt":
+        return shutil.which("bash")
+    git = shutil.which("git")
+    if git:
+        for parent in Path(git).resolve().parents[:3]:
+            for candidate in (parent / "usr" / "bin" / "bash.exe", parent / "bin" / "bash.exe"):
+                if candidate.is_file():
+                    return str(candidate)
+    return None
+
+
+BASH = find_bash()
 
 FAKE_TOOL = r"""#!/usr/bin/env bash
 set -eu
@@ -91,6 +109,7 @@ esac
 """
 
 
+@unittest.skipUnless(BASH, "bash is required")
 class SmokeScriptTest(unittest.TestCase):
     def run_smoke(self, failure="", machine="x86_64", major="16", stop_rc=0):
         with tempfile.TemporaryDirectory(prefix="hnmo smoke ") as directory:
@@ -99,14 +118,18 @@ class SmokeScriptTest(unittest.TestCase):
             fake_bin.mkdir()
             fixture_home = root / "fixture home"
             fixture_home.mkdir()
-            for tool in ("uname", "ditto", "lipo", "codesign", "launchctl", "ps", "open", "curl"):
+            for tool in ("uname", "ditto", "lipo", "codesign", "launchctl", "ps", "open", "curl", "sleep"):
                 path = fake_bin / tool
                 path.write_text(FAKE_TOOL)
                 path.chmod(0o755)
+            path_parts = [str(fake_bin)]
+            if os.name == "nt" and BASH:
+                path_parts.append(str(Path(BASH).resolve().parent))
+            path_parts.append(os.environ.get("PATH", os.defpath))
             env = dict(os.environ)
             env.update(
                 {
-                    "PATH": f"{fake_bin}{os.pathsep}{os.environ.get('PATH', os.defpath)}",
+                    "PATH": os.pathsep.join(path_parts),
                     "HOME": str(fixture_home),
                     "RUNNER_TEMP": str(root),
                     "HNMO_DEVELOPER_HUB": "off",
@@ -118,12 +141,12 @@ class SmokeScriptTest(unittest.TestCase):
                 }
             )
             return subprocess.run(
-                ["bash", str(SMOKE), str(root)],
+                [BASH, str(SMOKE), str(root)],
                 env=env,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
-                timeout=10,
+                timeout=120,
             )
 
     def test_both_native_architectures_accept_admin_redirect(self):
@@ -180,6 +203,49 @@ class SmokeScriptTest(unittest.TestCase):
         result = self.run_smoke(stop_rc=9)
         self.assertEqual(result.returncode, 9, result.stdout)
         self.assertIn("cleanup stop rc=9", result.stdout)
+
+    def test_python_snippets_and_tools_are_python_39_compatible(self):
+        def check_source(label: str, src: str) -> None:
+            tree = ast.parse(src, filename=label, feature_version=(3, 9))
+            has_future = any(
+                isinstance(n, ast.ImportFrom)
+                and n.module == "__future__"
+                and any(a.name == "annotations" for a in n.names)
+                for n in tree.body
+            )
+            if has_future:
+                return
+            for node in ast.walk(tree):
+                anns = []
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    if node.returns:
+                        anns.append(node.returns)
+                    args = list(node.args.posonlyargs) + list(node.args.args) + list(node.args.kwonlyargs)
+                    if node.args.vararg:
+                        args.append(node.args.vararg)
+                    if node.args.kwarg:
+                        args.append(node.args.kwarg)
+                    anns.extend(a.annotation for a in args if a.annotation)
+                elif isinstance(node, ast.AnnAssign):
+                    anns.append(node.annotation)
+                for ann in anns:
+                    for sub in ast.walk(ann):
+                        if isinstance(sub, ast.BinOp) and isinstance(sub.op, ast.BitOr):
+                            self.fail(
+                                f"{label}:{ann.lineno} uses PEP 604 '|' union type without "
+                                "'from __future__ import annotations' (breaks Python 3.9)"
+                            )
+
+        smoke_text = SMOKE.read_text(encoding="utf-8")
+        heredocs = re.findall(r"<<'PY'\r?\n(.*?)\r?\nPY", smoke_text, flags=re.DOTALL)
+        self.assertTrue(heredocs, "Expected inline Python block in smoke-unix-package.sh")
+        for idx, snippet in enumerate(heredocs):
+            with self.subTest(snippet=idx):
+                check_source(f"{SMOKE.name}#PY{idx}", snippet)
+
+        for py_file in sorted(SMOKE.parent.glob("*.py")):
+            with self.subTest(file=py_file.name):
+                check_source(py_file.name, py_file.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

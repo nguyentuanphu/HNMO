@@ -116,6 +116,10 @@ namespace HNMO.Persistence.EntityFramework.Migrations.AdminPanel
                         .HasMaxLength(254)
                         .HasColumnType("character varying(254)");
 
+                    b.Property<string>("ExternalLoginNotice")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
                     b.Property<bool>("IsDisabled")
                         .HasColumnType("boolean");
 
@@ -168,6 +172,71 @@ namespace HNMO.Persistence.EntityFramework.Migrations.AdminPanel
                     b.ToTable("AdminUser", "admin");
                 });
 
+            modelBuilder.Entity("HNMO.Persistence.AdminAuth.AdminUserExternalLogin", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AdminUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ConsumedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("ExpiresUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("InvitePending")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTime?>("LastLoginAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("LinkedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("LinkedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("NormalizedEmail")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("ProviderSubject")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("VerifiedEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AdminUserId", "Provider")
+                        .IsUnique();
+
+                    b.HasIndex("Provider", "NormalizedEmail")
+                        .IsUnique();
+
+                    b.HasIndex("Provider", "ProviderSubject")
+                        .IsUnique()
+                        .HasFilter("\"ProviderSubject\" IS NOT NULL");
+
+                    b.ToTable("AdminUserExternalLogin", "admin");
+                });
+
             modelBuilder.Entity("HNMO.Persistence.AdminAuth.ApiKey", b =>
                 {
                     b.Property<Guid>("Id")
@@ -213,6 +282,15 @@ namespace HNMO.Persistence.EntityFramework.Migrations.AdminPanel
                         .IsUnique();
 
                     b.ToTable("ApiKey", "admin");
+                });
+
+            modelBuilder.Entity("HNMO.Persistence.AdminAuth.AdminUserExternalLogin", b =>
+                {
+                    b.HasOne("HNMO.Persistence.AdminAuth.AdminUser", null)
+                        .WithMany()
+                        .HasForeignKey("AdminUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

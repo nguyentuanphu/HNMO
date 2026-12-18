@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 # Writes one HNMO release to the update storage (Cloudflare R2), in an order that makes "manifest.json is there" mean
-# "the release is complete": first the three archives and every files/<sha256> object, manifest.json last. Run by the
+# "the release is complete": first the archives and every files/<sha256> object, manifest.json last. Run by the
 # release job of the package workflow, from the downloaded artifacts that the smoke tests started (never from a rebuild).
 #
 #   upload-release.sh <version> <unzipped HNMO folder> <folder holding HNMO.zip HNMO-macos.zip HNMO-linux.deb> [run number]
+#
+# Modes for decoupled release pipelines:
+#   HNMO_SKIP_MACOS=1 : publish portable, Windows, Linux, and desktop client without HNMO-macos.zip or per-os/macos.
+#   HNMO_MACOS_ONLY=1 : publish only HNMO-macos.zip, macOS files/<sha256>, and manifest-macos.json(.sig) to the same
+#                       version without touching portable manifest.json or Windows/Linux archives.
 #
 # The desktop game client (HNMO-client.zip, Windows) is stored with the archives when the downloads folder has it, under
 # the same write-once rule; HNMO_REQUIRE_CLIENT=1 (the release job) makes a missing one fail before anything is written.
@@ -45,42 +50,72 @@ if [ "${#absent[@]}" -gt 0 ]; then
 fi
 endpoint="${R2_ENDPOINT:-https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com}"
 bucket="$R2_BUCKET"
-archives=(HNMO.zip HNMO-macos.zip HNMO-linux.deb)
-client_present=0
-if [ -s "$downloads/HNMO-client.zip" ] || [ -s "$downloads/HNMO-client.manifest.json" ] || [ -s "$downloads/HNMO-client.manifest.json.sig" ]; then
-  client_present=1
-fi
-if [ "${HNMO_REQUIRE_CLIENT:-}" = 1 ] || [ "$client_present" = 1 ]; then
-  if [ ! -s "$downloads/HNMO-client.zip" ]; then
-    echo "::error::HNMO-client.zip is missing or empty. Nothing was written."; exit 2
-  fi
-  if [ ! -s "$downloads/HNMO-client.manifest.json" ] || [ ! -s "$downloads/HNMO-client.manifest.json.sig" ]; then
-    echo "::error::HNMO-client.manifest.json or HNMO-client.manifest.json.sig is missing or empty. Nothing was written."; exit 5
-  fi
-  archives+=(HNMO-client.zip HNMO-client.manifest.json HNMO-client.manifest.json.sig)
+skip_macos=0
+case "$(printf '%s' "${HNMO_SKIP_MACOS:-0}" | tr '[:upper:]' '[:lower:]')" in
+  1|true|yes) skip_macos=1 ;;
+esac
+macos_only=0
+case "$(printf '%s' "${HNMO_MACOS_ONLY:-0}" | tr '[:upper:]' '[:lower:]')" in
+  1|true|yes) macos_only=1 ;;
+esac
+if [ "$skip_macos" = 1 ] && [ "$macos_only" = 1 ]; then
+  echo "::error::HNMO_SKIP_MACOS=1 and HNMO_MACOS_ONLY=1 cannot be used together." >&2
+  exit 2
 fi
 case "$(printf '%s' "${HNMO_REQUIRE_PER_OS:-0}" | tr '[:upper:]' '[:lower:]')" in
   1|true|yes) HNMO_REQUIRE_PER_OS=1 ;;
   *) HNMO_REQUIRE_PER_OS=0 ;;
 esac
-per_os_archives=(HNMO-windows-x64.zip HNMO-linux-x64.deb HNMO-linux-x64.tar.gz HNMO-linux-arm64.deb HNMO-linux-arm64.tar.gz)
-for pa in "${per_os_archives[@]}"; do
-  if [ -s "$downloads/$pa" ]; then
-    archives+=("$pa")
-  elif [ "${HNMO_REQUIRE_PER_OS:-}" = 1 ]; then
-    echo "::error::HNMO_REQUIRE_PER_OS=1 and per-OS archive $pa is missing or empty. Nothing was written."; exit 2
-  fi
-done
+
+client_present=0
 per_os=()  # the per-OS packages of this release (I7), by target
-for os_target in win-x64 macos linux-x64 linux-arm64; do
-  if [ -f "$downloads/per-os/$os_target/HNMO/manifest.json" ]; then
-    per_os+=("$os_target")
-  elif [ "${HNMO_REQUIRE_PER_OS:-}" = 1 ]; then
-    echo "::error::HNMO_REQUIRE_PER_OS=1 and the $os_target package ($downloads/per-os/$os_target/HNMO) is missing. Nothing was written."; exit 2
+if [ "$macos_only" = 1 ]; then
+  archives=(HNMO-macos.zip)
+  expected_per_os=(macos)
+  if [ -f "$downloads/per-os/macos/HNMO/manifest.json" ]; then
+    per_os=(macos)
+  else
+    echo "::error::HNMO_MACOS_ONLY=1 and the macos package ($downloads/per-os/macos/HNMO) is missing. Nothing was written."
+    exit 2
   fi
-done
-if [ "${#per_os[@]}" -lt 4 ]; then
-  echo "::warning::Per-OS packages in this release: ${per_os[*]:-none} (of win-x64 macos linux-x64 linux-arm64); a host whose system has none keeps updating its folder as it is."
+else
+  if [ "$skip_macos" = 1 ]; then
+    archives=(HNMO.zip HNMO-linux.deb)
+    expected_per_os=(win-x64 linux-x64 linux-arm64)
+  else
+    archives=(HNMO.zip HNMO-macos.zip HNMO-linux.deb)
+    expected_per_os=(win-x64 macos linux-x64 linux-arm64)
+  fi
+  if [ -s "$downloads/HNMO-client.zip" ] || [ -s "$downloads/HNMO-client.manifest.json" ] || [ -s "$downloads/HNMO-client.manifest.json.sig" ]; then
+    client_present=1
+  fi
+  if [ "${HNMO_REQUIRE_CLIENT:-}" = 1 ] || [ "$client_present" = 1 ]; then
+    if [ ! -s "$downloads/HNMO-client.zip" ]; then
+      echo "::error::HNMO-client.zip is missing or empty. Nothing was written."; exit 2
+    fi
+    if [ ! -s "$downloads/HNMO-client.manifest.json" ] || [ ! -s "$downloads/HNMO-client.manifest.json.sig" ]; then
+      echo "::error::HNMO-client.manifest.json or HNMO-client.manifest.json.sig is missing or empty. Nothing was written."; exit 5
+    fi
+    archives+=(HNMO-client.zip HNMO-client.manifest.json HNMO-client.manifest.json.sig)
+  fi
+  per_os_archives=(HNMO-windows-x64.zip HNMO-linux-x64.deb HNMO-linux-x64.tar.gz HNMO-linux-arm64.deb HNMO-linux-arm64.tar.gz)
+  for pa in "${per_os_archives[@]}"; do
+    if [ -s "$downloads/$pa" ]; then
+      archives+=("$pa")
+    elif [ "${HNMO_REQUIRE_PER_OS:-}" = 1 ]; then
+      echo "::error::HNMO_REQUIRE_PER_OS=1 and per-OS archive $pa is missing or empty. Nothing was written."; exit 2
+    fi
+  done
+  for os_target in "${expected_per_os[@]}"; do
+    if [ -f "$downloads/per-os/$os_target/HNMO/manifest.json" ]; then
+      per_os+=("$os_target")
+    elif [ "${HNMO_REQUIRE_PER_OS:-}" = 1 ]; then
+      echo "::error::HNMO_REQUIRE_PER_OS=1 and the $os_target package ($downloads/per-os/$os_target/HNMO) is missing. Nothing was written."; exit 2
+    fi
+  done
+  if [ "${#per_os[@]}" -lt "${#expected_per_os[@]}" ]; then
+    echo "::warning::Per-OS packages in this release: ${per_os[*]:-none} (of ${expected_per_os[*]}); a host whose system has none keeps updating its folder as it is."
+  fi
 fi
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 
@@ -98,7 +133,9 @@ head_object() {
 
 # 1. Each build must be what its manifest says: same version, every listed file present with the listed hash (and a per-OS
 #    package names its own target). files.tsv: hash, size, the file to upload (one line per distinct hash).
-[ -f "$folder/manifest.json" ] || fail "$folder/manifest.json is missing."
+if [ "$macos_only" != 1 ]; then
+  [ -f "$folder/manifest.json" ] || fail "$folder/manifest.json is missing."
+fi
 check_build() { # <folder> <target or empty>
 python3 - "$version" "$1" "$work/files.tsv" "$2" <<'PY'
 import hashlib, json, os, sys
@@ -135,38 +172,52 @@ with open(out, 'a', newline='\n', encoding='utf-8') as fh:  # LF on every system
 print(f"manifest ok ({target or 'main'}): {len(m['files'])} files, {len(seen)} distinct")
 PY
 }
-check_build "$folder" "" || exit 4
+if [ "$macos_only" != 1 ]; then
+  check_build "$folder" "" || exit 4
+fi
 for os_target in "${per_os[@]}"; do check_build "$downloads/per-os/$os_target/HNMO" "$os_target" || exit 4; done
 for name in "${archives[@]}"; do [ -s "$downloads/$name" ] || fail "$downloads/$name is missing or empty."; done
 
 # 1b. The signature: verified when present, required when HNMO_REQUIRE_SIGNED_RELEASE=1.
 signed=0
-if [ -f "$folder/manifest.json.sig" ]; then
-  target="$(python3 -c 'import json,sys; m=json.load(open(sys.argv[1],encoding="utf-8")); print((m.get("buildMetadata") or {}).get("packageTarget") or "")' "$folder/manifest.json")"
-  if [ -z "$target" ]; then echo "::error::The signed manifest names no packageTarget: the signature cannot be checked."; exit 5; fi
-  python3 "$(dirname "$0")/../package-signing.py" verify --folder "$folder" --target "$target" || { echo "::error::The release signature does not verify. Nothing was written."; exit 5; }
-  signed=1
-elif [ "${HNMO_REQUIRE_SIGNED_RELEASE:-}" = 1 ]; then
-  echo "::error::HNMO_REQUIRE_SIGNED_RELEASE=1 and the folder has no manifest.json.sig: an unsigned build is not released. Nothing was written."; exit 5
-else
-  echo "::warning::This release is UNSIGNED (no manifest.json.sig). Signed launchers refuse it."
-fi
-
-for os_target in "${per_os[@]}"; do
-  os_folder="$downloads/per-os/$os_target/HNMO"
+if [ "$macos_only" = 1 ]; then
+  os_folder="$downloads/per-os/macos/HNMO"
   if [ -f "$os_folder/manifest.json.sig" ]; then
-    python3 "$(dirname "$0")/../package-signing.py" verify --folder "$os_folder" --target "$os_target" || { echo "::error::The signature of the $os_target package does not verify. Nothing was written."; exit 5; }
-  elif [ "$signed" = 1 ] || [ "${HNMO_REQUIRE_SIGNED_RELEASE:-}" = 1 ]; then
-    echo "::error::The $os_target package has no manifest.json.sig while the release is signed: signed launchers would refuse it. Nothing was written."; exit 5
+    python3 "$(dirname "$0")/../package-signing.py" verify --folder "$os_folder" --target macos || { echo "::error::The signature of the macos package does not verify. Nothing was written."; exit 5; }
+    signed=1
+  elif [ "${HNMO_REQUIRE_SIGNED_RELEASE:-}" = 1 ]; then
+    echo "::error::The macos package has no manifest.json.sig while HNMO_REQUIRE_SIGNED_RELEASE=1: an unsigned build is not released. Nothing was written."; exit 5
+  else
+    echo "::warning::This macOS release is UNSIGNED (no manifest.json.sig). Signed launchers refuse it."
   fi
-done
+else
+  if [ -f "$folder/manifest.json.sig" ]; then
+    target="$(python3 -c 'import json,sys; m=json.load(open(sys.argv[1],encoding="utf-8")); print((m.get("buildMetadata") or {}).get("packageTarget") or "")' "$folder/manifest.json")"
+    if [ -z "$target" ]; then echo "::error::The signed manifest names no packageTarget: the signature cannot be checked."; exit 5; fi
+    python3 "$(dirname "$0")/../package-signing.py" verify --folder "$folder" --target "$target" || { echo "::error::The release signature does not verify. Nothing was written."; exit 5; }
+    signed=1
+  elif [ "${HNMO_REQUIRE_SIGNED_RELEASE:-}" = 1 ]; then
+    echo "::error::HNMO_REQUIRE_SIGNED_RELEASE=1 and the folder has no manifest.json.sig: an unsigned build is not released. Nothing was written."; exit 5
+  else
+    echo "::warning::This release is UNSIGNED (no manifest.json.sig). Signed launchers refuse it."
+  fi
 
-if [ "${HNMO_REQUIRE_CLIENT:-}" = 1 ] || [ "$client_present" = 1 ]; then
-  verify_args=(verify-client --zip "$downloads/HNMO-client.zip" --manifest "$downloads/HNMO-client.manifest.json" --sig "$downloads/HNMO-client.manifest.json.sig" --version "$version")
-  if [ -n "${HNMO_CLIENT_PUBLIC_KEY:-}" ]; then
-    verify_args+=(--public-key "$HNMO_CLIENT_PUBLIC_KEY")
+  for os_target in "${per_os[@]}"; do
+    os_folder="$downloads/per-os/$os_target/HNMO"
+    if [ -f "$os_folder/manifest.json.sig" ]; then
+      python3 "$(dirname "$0")/../package-signing.py" verify --folder "$os_folder" --target "$os_target" || { echo "::error::The signature of the $os_target package does not verify. Nothing was written."; exit 5; }
+    elif [ "$signed" = 1 ] || [ "${HNMO_REQUIRE_SIGNED_RELEASE:-}" = 1 ]; then
+      echo "::error::The $os_target package has no manifest.json.sig while the release is signed: signed launchers would refuse it. Nothing was written."; exit 5
+    fi
+  done
+
+  if [ "${HNMO_REQUIRE_CLIENT:-}" = 1 ] || [ "$client_present" = 1 ]; then
+    verify_args=(verify-client --zip "$downloads/HNMO-client.zip" --manifest "$downloads/HNMO-client.manifest.json" --sig "$downloads/HNMO-client.manifest.json.sig" --version "$version")
+    if [ -n "${HNMO_CLIENT_PUBLIC_KEY:-}" ]; then
+      verify_args+=(--public-key "$HNMO_CLIENT_PUBLIC_KEY")
+    fi
+    python3 "$(dirname "$0")/../package-signing.py" "${verify_args[@]}" || { echo "::error::The desktop client signature does not verify. Nothing was written."; exit 5; }
   fi
-  python3 "$(dirname "$0")/../package-signing.py" "${verify_args[@]}" || { echo "::error::The desktop client signature does not verify. Nothing was written."; exit 5; }
 fi
 
 # 2. Compare what is already stored for this version with this build, before anything is written.
@@ -193,23 +244,25 @@ for name in "${archives[@]}"; do
       fi ;;
   esac
 done
-rc=0; head_object "releases/$version/manifest.json" || rc=$?
-case "$rc" in
-  1) state[manifest.json]=write ;;
-  2) fail "The storage did not answer for releases/$version/manifest.json (not treated as missing)." ;;
-  0)
-    r2 s3 cp "s3://$bucket/releases/$version/manifest.json" "$work/remote-manifest.json" --only-show-errors || fail "Could not read the stored manifest."
-    if cmp -s "$work/remote-manifest.json" "$folder/manifest.json"; then state[manifest.json]=same; else conflicts+=("manifest.json (differs)"); fi ;;
-esac
-if [ "$signed" = 1 ]; then
-  rc=0; head_object "releases/$version/manifest.json.sig" || rc=$?
+if [ "$macos_only" != 1 ]; then
+  rc=0; head_object "releases/$version/manifest.json" || rc=$?
   case "$rc" in
-    1) state[manifest.json.sig]=write ;;
-    2) fail "The storage did not answer for releases/$version/manifest.json.sig (not treated as missing)." ;;
+    1) state[manifest.json]=write ;;
+    2) fail "The storage did not answer for releases/$version/manifest.json (not treated as missing)." ;;
     0)
-      r2 s3 cp "s3://$bucket/releases/$version/manifest.json.sig" "$work/remote-manifest.json.sig" --only-show-errors || fail "Could not read the stored signature."
-      if cmp -s "$work/remote-manifest.json.sig" "$folder/manifest.json.sig"; then state[manifest.json.sig]=same; else conflicts+=("manifest.json.sig (differs)"); fi ;;
+      r2 s3 cp "s3://$bucket/releases/$version/manifest.json" "$work/remote-manifest.json" --only-show-errors || fail "Could not read the stored manifest."
+      if cmp -s "$work/remote-manifest.json" "$folder/manifest.json"; then state[manifest.json]=same; else conflicts+=("manifest.json (differs)"); fi ;;
   esac
+  if [ "$signed" = 1 ]; then
+    rc=0; head_object "releases/$version/manifest.json.sig" || rc=$?
+    case "$rc" in
+      1) state[manifest.json.sig]=write ;;
+      2) fail "The storage did not answer for releases/$version/manifest.json.sig (not treated as missing)." ;;
+      0)
+        r2 s3 cp "s3://$bucket/releases/$version/manifest.json.sig" "$work/remote-manifest.json.sig" --only-show-errors || fail "Could not read the stored signature."
+        if cmp -s "$work/remote-manifest.json.sig" "$folder/manifest.json.sig"; then state[manifest.json.sig]=same; else conflicts+=("manifest.json.sig (differs)"); fi ;;
+    esac
+  fi
 fi
 # The per-OS manifests (and signatures), stored under releases/<version>/manifest-<target>.json(.sig).
 per_os_objects=()  # "<stored name>\t<local file>"
@@ -293,25 +346,27 @@ for os_target in "${per_os[@]}"; do
 done
 
 # The signature goes up before the manifest: a stored manifest of a signed release always has its signature next to it.
-if [ "$signed" = 1 ]; then
+if [ "$macos_only" != 1 ]; then
+  if [ "$signed" = 1 ]; then
+    if [ -n "$run" ]; then
+      r2 s3 cp "$folder/manifest.json.sig" "s3://$bucket/builds/$run/manifest.json.sig" --content-type application/json --only-show-errors || fail "Upload of builds/$run/manifest.json.sig failed."
+    fi
+    if [ "${state[manifest.json.sig]}" = write ]; then
+      r2 s3 cp "$folder/manifest.json.sig" "s3://$bucket/releases/$version/manifest.json.sig" --content-type application/json --only-show-errors || fail "Upload of the signature failed."
+      echo "Uploaded releases/$version/manifest.json.sig"
+    else
+      echo "releases/$version/manifest.json.sig is already there with the same bytes."
+    fi
+  fi
   if [ -n "$run" ]; then
-    r2 s3 cp "$folder/manifest.json.sig" "s3://$bucket/builds/$run/manifest.json.sig" --content-type application/json --only-show-errors || fail "Upload of builds/$run/manifest.json.sig failed."
+    r2 s3 cp "$folder/manifest.json" "s3://$bucket/builds/$run/manifest.json" --content-type application/json --only-show-errors || fail "Upload of builds/$run/manifest.json failed."
   fi
-  if [ "${state[manifest.json.sig]}" = write ]; then
-    r2 s3 cp "$folder/manifest.json.sig" "s3://$bucket/releases/$version/manifest.json.sig" --content-type application/json --only-show-errors || fail "Upload of the signature failed."
-    echo "Uploaded releases/$version/manifest.json.sig"
+  if [ "${state[manifest.json]}" = write ]; then
+    r2 s3 cp "$folder/manifest.json" "s3://$bucket/releases/$version/manifest.json" --content-type application/json --only-show-errors || fail "Upload of the manifest failed."
+    echo "Uploaded releases/$version/manifest.json (last)"
   else
-    echo "releases/$version/manifest.json.sig is already there with the same bytes."
+    echo "releases/$version/manifest.json is already there with the same bytes."
   fi
-fi
-if [ -n "$run" ]; then
-  r2 s3 cp "$folder/manifest.json" "s3://$bucket/builds/$run/manifest.json" --content-type application/json --only-show-errors || fail "Upload of builds/$run/manifest.json failed."
-fi
-if [ "${state[manifest.json]}" = write ]; then
-  r2 s3 cp "$folder/manifest.json" "s3://$bucket/releases/$version/manifest.json" --content-type application/json --only-show-errors || fail "Upload of the manifest failed."
-  echo "Uploaded releases/$version/manifest.json (last)"
-else
-  echo "releases/$version/manifest.json is already there with the same bytes."
 fi
 
 # 4. Everything of the release is there, with the sizes of this build.
@@ -319,15 +374,21 @@ for name in "${archives[@]}"; do
   rc=0; head_object "releases/$version/$name" || rc=$?
   [ "$rc" = 0 ] && [ "$(printf '%s' "$HEAD_JSON" | jget ContentLength)" = "$(stat -c %s "$downloads/$name")" ] || fail "releases/$version/$name is not on the storage as expected after the upload."
 done
-rc=0; head_object "releases/$version/manifest.json" || rc=$?
-[ "$rc" = 0 ] || fail "releases/$version/manifest.json is not on the storage after the upload."
-if [ "$signed" = 1 ]; then
-  rc=0; head_object "releases/$version/manifest.json.sig" || rc=$?
-  [ "$rc" = 0 ] || fail "releases/$version/manifest.json.sig is not on the storage after the upload."
+if [ "$macos_only" != 1 ]; then
+  rc=0; head_object "releases/$version/manifest.json" || rc=$?
+  [ "$rc" = 0 ] || fail "releases/$version/manifest.json is not on the storage after the upload."
+  if [ "$signed" = 1 ]; then
+    rc=0; head_object "releases/$version/manifest.json.sig" || rc=$?
+    [ "$rc" = 0 ] || fail "releases/$version/manifest.json.sig is not on the storage after the upload."
+  fi
 fi
 for entry in "${per_os_objects[@]}"; do
   name="${entry%%$'\t'*}"
   rc=0; head_object "releases/$version/$name" || rc=$?
   [ "$rc" = 0 ] || fail "releases/$version/$name is not on the storage after the upload."
 done
-echo "HNMO $version is complete on the update storage${per_os[*]:+ (per-OS packages: ${per_os[*]})}."
+if [ "$macos_only" = 1 ]; then
+  echo "HNMO $version macOS release is complete on the update storage (per-OS package: macos)."
+else
+  echo "HNMO $version is complete on the update storage${per_os[*]:+ (per-OS packages: ${per_os[*]})}."
+fi

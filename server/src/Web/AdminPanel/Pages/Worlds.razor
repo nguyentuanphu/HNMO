@@ -5,7 +5,7 @@
 @using HNMO.Web.AdminPanel.Auth
 @using Microsoft.AspNetCore.Authorization
 
-<PageTitle>@this.T("Worlds", "Thế giới (Worlds)")</PageTitle>
+<AdminPageTitle>@this.T("Worlds", "Thế giới (Worlds)")</AdminPageTitle>
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <div class="d-flex align-items-center gap-2">
@@ -75,7 +75,7 @@
                         <td>
                             <div>
                                 <strong>@(this._isVi ? world.NameVi : world.NameEn)</strong>
-                                <span class="badge @(world.Season == WorldSeason.Season9 ? "bg-info text-dark" : "bg-secondary") world-season-badge"
+                                <span class="badge @(world.Season switch { WorldSeason.Season9 => "bg-info text-dark", WorldSeason.Arena => "bg-warning text-dark", WorldSeason.Classic => "bg-primary", _ => "bg-secondary" }) world-season-badge"
                                       title="@this.T("The season this world plays", "Phiên bản mà thế giới này chơi")">@world.Season.ToBadge()</span>
                             </div>
                             <small class="text-muted">@(this._isVi ? world.NameEn : world.NameVi)</small>
@@ -161,6 +161,8 @@
                     <select class="form-select" id="editSeason" @bind="this._editingWorld.Season">
                         <option value="@WorldSeason.Season6">Season 6.3</option>
                         <option value="@WorldSeason.Season9">Season 9</option>
+                        <option value="@WorldSeason.Arena">@this.T("Arena", "Đấu trường")</option>
+                        <option value="@WorldSeason.Classic">@this.T("Classic 0.97d", "Cổ điển 0.97d")</option>
                     </select>
                 </div>
                 <div class="col-md-3">
@@ -266,6 +268,8 @@
                         <select class="form-select" id="tplSeason" @bind="this._templateSeason">
                             <option value="@WorldSeason.Season6">Season 6.3</option>
                             <option value="@WorldSeason.Season9">Season 9</option>
+                            <option value="@WorldSeason.Arena">@this.T("Arena", "Đấu trường")</option>
+                            <option value="@WorldSeason.Classic">@this.T("Classic 0.97d", "Cổ điển 0.97d")</option>
                         </select>
                     </div>
                     <div class="col-md-6">

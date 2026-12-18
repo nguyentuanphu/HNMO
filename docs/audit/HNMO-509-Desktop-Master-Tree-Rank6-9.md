@@ -7,11 +7,11 @@ Branch `claude/desktop-skills`, based on #509 `7f060f58b`. Written 5 Dec 2026.
 - **IMPLEMENTED**: the code is on the branch. Nothing more is claimed.
 - **AUTOMATED TEST PASS**: a unit test (CTest/doctest) or server test (NUnit) covers it and passed on this branch.
 - **LIVE VERIFIED**: cast from the desktop client (`windows-x64-in-game-tests` Release build of this branch) against the
-  local QA package `qa-i129-pkg` (server built from #509 `7f060f58b`). The server accepted it, and the effect was seen in a
+  local QA package (server built from #509 `7f060f58b`). The server accepted it, and the effect was seen in a
   screenshot.
   - The cast is proven by a `skill` → `Cast` result plus a server-side change: mana/AG spent, a buff, a kill, a heal or
     the summon.
-  - Screenshots are in `D:\WorkSpace\qa-i135\desktop-skills\` and are not in the repo.
+  - Screenshots are stored in a local QA screenshot archive (not in the repository).
   - The QA package's server does not contain this branch's server patch (below).
 
 ## What the desktop did before

@@ -1,0 +1,16 @@
+@using HNMO.Web.AdminPanel.Properties
+
+@if (!string.IsNullOrEmpty(this._message))
+{
+    <div id="google-security-notice-banner" class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3" role="alert">
+        <div>
+            <span>@this._message</span>
+            <a class="alert-link ms-2" href="account/security">@Resources.GoogleNoticeAccountLink</a>
+        </div>
+        <button id="dismiss-google-security-notice-btn" type="button" class="btn btn-sm btn-outline-dark"
+                title="@Resources.GoogleNoticeDismissHint"
+                @onclick="this.DismissAsync">
+            @Resources.GoogleNoticeDismissButton
+        </button>
+    </div>
+}

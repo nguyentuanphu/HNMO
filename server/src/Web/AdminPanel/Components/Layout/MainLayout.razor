@@ -151,6 +151,7 @@
 
         <article class="content px-4 py-3">
             <HostUpdateBanner />
+            <GoogleNoticeBanner />
             @if (this._isAdministrator && this.ServiceProvider.GetService<DataProtectionKeyStorageStatus>() is { MigrationIncomplete: true } dpStatus)
             {
                 var missingKeys = dpStatus.MissingLegacyKeys.Count > 0 ? string.Join(", ", dpStatus.MissingLegacyKeys) : "data-protection-keys/*.xml";

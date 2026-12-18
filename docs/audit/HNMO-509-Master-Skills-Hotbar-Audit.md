@@ -9,9 +9,9 @@
 - This document and its patch are the commit after `7b672ba88`.
 - The code was read on that head.
 - Live evidence comes from the `windows-x64-in-game-tests` Release build of `eb9c4c9e5`. Its `client/` tree is the
-  same as `7b672ba88`'s, apart from this audit's patch. That build ran against the QA package `qa-i129-pkg`, whose
+  same as `7b672ba88`'s, apart from this audit's patch. That build ran against the local QA package, whose
   server was built from `7f060f58b`.
-- Screenshots are in `D:\WorkSpace\qa-i135\small-fixes-a\` and are not in the repo.
+- Screenshots are stored in a local QA screenshot archive (not in the repository).
 
 ## 2. Status words
 
@@ -211,8 +211,8 @@ for 10 skills in i165.
 ## 9. Live matrix
 
 **Run:** 5 Dec 2026, about 18:55-19:45 AEDT, on Windows 11 x64. The build is in section 10, `4b541df16`. It ran against
-the QA package `qa-i129-pkg`: Season 6.3 on 44416, Season 9 on 44516. The window was 1024x768 with the legacy theme in
-both Realms. Screenshots are in `D:\WorkSpace\qa-i135\hotbar-live\` and are not in the repo.
+the local QA package: Season 6.3 on 44416, Season 9 on 44516. The window was 1024x768 with the legacy theme in
+both Realms. Screenshots are stored in a local QA screenshot archive (not in the repository).
 
 **Characters** (QA DB): the test400 account has DK, DW, Elf, DL and MG; testgm2 has Sum and RF. No DB value was changed
 in this pass; a backup was taken first.
@@ -311,7 +311,7 @@ There is no "before" screenshot of the numbers in this pass. The QA report in #5
 - Live (section 9): `Main.exe` from the `windows-x64-in-game-tests` Release build of `4b541df16`. It was built in its
   own worktree on 5 Dec 2026 at 18:51:57 AEDT. It is 37,210,624 bytes, SHA-256
   `50c48245ede3b4e11ac7709e4528133edeea976da8b5134bab93efe6aa1cff30`.
-- Server: the QA package `qa-i129-pkg`, built from `7f060f58b`. It does not have this audit's Cure change.
+- Server: the local QA package, built from `7f060f58b`. It does not have this audit's Cure change.
 - The earlier group A evidence (section 5, the first 463 tooltip) came from the build of `eb9c4c9e5`, built
   5 Dec 14:03 AEDT, SHA-256 `12F76834…1912`.
 - Unit tests: `windows-x64` Release build of this audit's commit.

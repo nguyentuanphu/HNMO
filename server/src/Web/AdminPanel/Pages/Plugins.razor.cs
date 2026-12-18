@@ -4,6 +4,9 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Models;
 using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Components;
@@ -14,6 +17,7 @@ using Microsoft.AspNetCore.Components;
 public partial class Plugins
 {
     private PlugInConfigurationViewItem? _pendingModalPlugin;
+    private HubFeaturePolicySnapshot _featurePolicy = new();
 
     /// <summary>
     /// Gets or sets the plug-in identifier.
@@ -32,6 +36,7 @@ public partial class Plugins
     protected override async Task OnParametersSetAsync()
     {
         await base.OnParametersSetAsync().ConfigureAwait(true);
+        this.LoadFeatureGateBanner();
 
         if (Guid.TryParse(this.PlugInId, out var id))
         {
@@ -61,6 +66,13 @@ public partial class Plugins
         }
 
         return base.OnAfterRenderAsync(firstRender);
+    }
+
+    private void LoadFeatureGateBanner()
+    {
+        this._featurePolicy = HubFeaturePolicyAdapter.Read(
+            DeveloperHub.ReadState().PackagesJson,
+            Licence.FeatureGateStatePathForTests?.Invoke());
     }
 
     private static string L(string en, string vi) =>

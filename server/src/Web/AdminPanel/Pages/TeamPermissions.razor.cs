@@ -10,6 +10,7 @@ using System.Text.Json;
 using HNMO.Interfaces;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
@@ -27,6 +28,9 @@ public partial class TeamPermissions : ComponentBase
     private bool _statusError;
     private string? _newSecretKey;
     private IList<AdminUser> _users = [];
+    private IReadOnlyDictionary<Guid, AdminUserExternalLogin> _externalLogins = new Dictionary<Guid, AdminUserExternalLogin>();
+    private string? _invitingGoogleUser;
+    private string _inviteGoogleEmail = string.Empty;
     private IReadOnlyList<AdminRbacRoleSummary> _roles = [];
     private IList<AdminUserRole> _userRoles = [];
     private IList<ApiKey> _keys = [];
@@ -77,6 +81,7 @@ public partial class TeamPermissions : ComponentBase
     private async Task ReloadAsync()
     {
         this._users = await this.UserManagementService.GetUsersAsync().ConfigureAwait(true);
+        this._externalLogins = await this.UserManagementService.GetExternalLoginsAsync().ConfigureAwait(true);
         this._roles = await this.RbacService.GetRolesAsync().ConfigureAwait(true);
         this._userRoles = (await this.RbacService.GetUserRolesAsync().ConfigureAwait(true)).ToList();
         this._keys = await this.ApiKeyManagementService.GetKeysAsync().ConfigureAwait(true);
@@ -183,6 +188,44 @@ public partial class TeamPermissions : ComponentBase
     {
         if (await this.UserManagementService.DeleteAsync(user).ConfigureAwait(true))
         {
+            await this.ReloadAsync().ConfigureAwait(true);
+        }
+    }
+
+    private async Task InviteGoogleAsync(AdminUser user)
+    {
+        if (!await this.UserManagementService.EnsureMayChangeHostAsync(user).ConfigureAwait(true))
+        {
+            this._statusError = true;
+            this._statusMessage = Resources.AdminUsersHostOnly;
+            return;
+        }
+
+        if (await this.UserManagementService.InviteGoogleAsync(user, this._inviteGoogleEmail, this._reauthSecret).ConfigureAwait(true))
+        {
+            this._invitingGoogleUser = null;
+            this._inviteGoogleEmail = string.Empty;
+            this._reauthSecret = string.Empty;
+            this._statusError = false;
+            this._statusMessage = Resources.GoogleInviteCreated;
+            await this.ReloadAsync().ConfigureAwait(true);
+        }
+    }
+
+    private async Task UnlinkGoogleAsync(AdminUser user)
+    {
+        if (!await this.UserManagementService.EnsureMayChangeHostAsync(user).ConfigureAwait(true))
+        {
+            this._statusError = true;
+            this._statusMessage = Resources.AdminUsersHostOnly;
+            return;
+        }
+
+        if (await this.UserManagementService.UnlinkGoogleAsync(user, this._reauthSecret).ConfigureAwait(true))
+        {
+            this._reauthSecret = string.Empty;
+            this._statusError = false;
+            this._statusMessage = Resources.GoogleUnlinkedSuccess;
             await this.ReloadAsync().ConfigureAwait(true);
         }
     }

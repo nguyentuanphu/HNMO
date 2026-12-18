@@ -10,7 +10,7 @@
 
 @implements IAsyncDisposable
 
-<PageTitle>HNMO: @L("3D World Editor", "Trình chỉnh sửa thế giới 3D")</PageTitle>
+<AdminPageTitle>@L("3D World Editor", "Trình chỉnh sửa thế giới 3D")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("3D World Editor", "Trình chỉnh sửa thế giới 3D")" />
 
 <div class="d-flex align-items-center gap-2 mb-2">
@@ -42,7 +42,7 @@ else
                     <select id="we-map-select" class="form-select form-select-sm" value="@this._selectedMap.GetId()" @onchange="this.OnMapChangedAsync">
                         @foreach (var map in this._maps)
                         {
-                            <option value="@map.GetId()">@($"{map.Number}: {map.Name}")</option>
+                            <option value="@map.GetId()">@($"{map.Number}: {map.Name.ToString()}")</option>
                         }
                     </select>
                 </div>
@@ -123,7 +123,7 @@ else
             <div class="card">
                 <div class="card-header py-2 d-flex justify-content-between align-items-center small">
                     <span>
-                        <strong>@this._selectedMap.Name</strong> (@L("Folder", "Thư mục") <code>World@(WorldEditorDataService.GetWorldFolderNumber(this._selectedMap.Number))</code>)
+                        <strong>@this._selectedMap.Name.ToString()</strong> (@L("Folder", "Thư mục") <code>World@(WorldEditorDataService.GetWorldFolderNumber(this._selectedMap.Number))</code>)
                         · <span class="badge bg-secondary" id="world-editor-render-mode">@this._renderModeLabel</span>
                     </span>
                     <span id="world-editor-cursor" class="font-monospace">
@@ -205,7 +205,7 @@ else
                             <select id="we-default-monster" class="form-select form-select-sm" @bind="this._defaultMonsterNumber">
                                 @foreach (var m in this._monsters)
                                 {
-                                    <option value="@m.Number">@($"{m.Number} - {m.Designation}")</option>
+                                    <option value="@m.Number">@($"{m.Number} - {m.Designation.ToString()}")</option>
                                 }
                             </select>
                         </div>
@@ -256,7 +256,7 @@ else
                         {
                             <div class="border rounded p-2 mb-2 small">
                                 <div class="d-flex justify-content-between align-items-center mb-1">
-                                    <strong>@(spawn.MonsterDefinition?.Designation ?? L("Unknown", "Chưa rõ"))</strong>
+                                    <strong>@(spawn.MonsterDefinition?.Designation.ToString() is { Length: > 0 } monsterName ? monsterName : L("Unknown", "Chưa rõ"))</strong>
                                     <div class="d-flex gap-1">
                                         <button type="button" class="btn btn-xs btn-outline-primary py-0 px-1" title="@L("Focus camera on spawn", "Đưa camera tới bãi quái")" @onclick="() => this.FocusTileAsync(spawn.X1, spawn.Y1)">@L("View", "Xem")</button>
                                         @if (object.ReferenceEquals(this._confirmRemoveTarget, spawn))
@@ -318,7 +318,7 @@ else
                                         <select class="form-select form-select-sm" value="@(gate.TargetGate?.GetId() ?? Guid.Empty)" @onchange="e => this.UpdateEnterGateTarget(gate, e)">
                                             @foreach (var target in this._allExitGates)
                                             {
-                                                <option value="@target.GetId()">@($"{target.Map?.Name}: ({target.X1},{target.Y1})")</option>
+                                                <option value="@target.GetId()">@($"{target.Map?.Name.ToString()}: ({target.X1},{target.Y1})")</option>
                                             }
                                         </select>
                                     </div>

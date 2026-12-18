@@ -147,16 +147,12 @@ void CSceneUICoordinator::RepositionLoginWindows()
 {
     constexpr int messageWidth = 352;
     constexpr int messageHeight = 113;
-    constexpr int barMargin = 30;
-    constexpr int barGap = 11;
-    constexpr float barBaseline = 567.0f / 600.0f;
     constexpr int loginVerticalDivisor = 3;
     const int width = static_cast<int>(WindowWidth);
     const int height = static_cast<int>(WindowHeight);
     g_MsgWin.SetPosition((width - messageWidth) / 2, (height - messageHeight) / 2);
     g_LoginMainWin.RefreshLayout();
-    g_LoginMainWin.SetPosition(barMargin,
-        static_cast<int>(barBaseline * height) - g_LoginMainWin.GetHeight() - barGap);
+    g_LoginMainWin.SetPosition(g_LoginMainWin.GetLeftMargin(), g_LoginMainWin.GetTop());
     g_LoginWin.RefreshLayout();
     g_LoginWin.SetPosition((width - g_LoginWin.GetWidth()) / 2,
                           (height - g_LoginWin.GetHeight()) * 2 / loginVerticalDivisor);

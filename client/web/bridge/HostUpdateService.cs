@@ -209,6 +209,14 @@ internal sealed class HostUpdateService
         await this.MutateAsync((state, now, quiet, zone, actions) => HostUpdatePlanner.Retry(state, now, quiet, zone, actions), cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Clears any pending update offer/banner when the hub pauses auto-updates (<c>available: false</c>).</summary>
+    /// <param name="cancellationToken">The cancellation.</param>
+    /// <returns>A task.</returns>
+    public async Task ClearPausedOfferAsync(CancellationToken cancellationToken)
+    {
+        await this.MutateAsync((state, now, _, _, actions) => HostUpdatePlanner.ClearIfPaused(state, now, actions), cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Starts the loop in the background (once).</summary>
     /// <param name="interval">The time between two steps.</param>
     /// <param name="stopping">Ends the loop.</param>
@@ -506,6 +514,7 @@ internal sealed class LauncherHostUpdateActions : IHostUpdateActions
             "unreachable" => HostUpdateOutcome.Failed($"the update check can't be reached ({detail})"),
             "invalid" => HostUpdateOutcome.Refused(status.OfferProblem ?? detail ?? "the offered update was refused"),
             "refused" => HostUpdateOutcome.Refused(detail ?? "refused"),
+            "paused" => HostUpdateOutcome.Paused(detail ?? "auto-updates are paused by the hub"),
             _ => HostUpdateOutcome.NotYet("the update check offers no newer version for this server yet"),
         };
     }

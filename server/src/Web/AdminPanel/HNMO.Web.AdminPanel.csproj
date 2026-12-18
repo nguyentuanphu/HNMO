@@ -36,6 +36,7 @@
     <ProjectReference Include="..\..\DataModel\HNMO.DataModel.csproj" />
     <ProjectReference Include="..\..\Discord\HNMO.Discord.csproj" />
     <ProjectReference Include="..\..\GameLogic\HNMO.GameLogic.csproj" />
+    <ProjectReference Include="..\..\Integrity\HNMO.Integrity.csproj" />
     <ProjectReference Include="..\..\Network\Analyzer\HNMO.Network.Analyzer.csproj" />
     <ProjectReference Include="..\..\Persistence\Initialization\HNMO.Persistence.Initialization.csproj" />
     <ProjectReference Include="..\..\Persistence\HNMO.Persistence.csproj" />

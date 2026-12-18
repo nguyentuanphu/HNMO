@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.Missions;
 
 using System.Globalization;
+using HNMO.Interfaces;
 
 /// <summary>
 /// The game days of the missions: a day starts at the reset hour in the configured time zone
@@ -12,8 +13,6 @@ using System.Globalization;
 /// </summary>
 public sealed class MissionClock
 {
-    private static readonly TimeZoneInfo Fallback = TimeZoneInfo.CreateCustomTimeZone("HNMO+10", TimeSpan.FromHours(10), "UTC+10", "UTC+10");
-
     /// <summary>
     /// Initializes a new instance of the <see cref="MissionClock"/> class.
     /// </summary>
@@ -123,25 +122,5 @@ public sealed class MissionClock
         return TimeZoneInfo.ConvertTimeToUtc(local, this.TimeZone);
     }
 
-    private static TimeZoneInfo Find(string? id)
-    {
-        foreach (var candidate in new[] { id, "Australia/Sydney", "AUS Eastern Standard Time" })
-        {
-            if (string.IsNullOrWhiteSpace(candidate))
-            {
-                continue;
-            }
-
-            try
-            {
-                return TimeZoneInfo.FindSystemTimeZoneById(candidate.Trim());
-            }
-            catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
-            {
-                // try the next one
-            }
-        }
-
-        return Fallback;
-    }
+    private static TimeZoneInfo Find(string? id) => HnmoTime.ResolveZone(id);
 }

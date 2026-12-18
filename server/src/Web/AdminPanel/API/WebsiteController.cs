@@ -203,6 +203,8 @@ public sealed class WebsiteController(
             this.Response.Headers.CacheControl = "no-store";
         }
 
+        var defaultSeason = WorldSeasonExtensions.ParseSeasonKey(HnmoSeasonInstance.Current);
+
         return this.Ok(new
         {
             updatedAt = nowUtc,
@@ -222,8 +224,8 @@ public sealed class WebsiteController(
                     worldId = ownerWorld?.WorldId ?? "main",
                     worldNameEn = ownerWorld?.NameEn ?? "World 1",
                     worldNameVi = ownerWorld?.NameVi ?? "Thế giới 1",
-                    season = ownerWorld?.Season ?? "s6",
-                    seasonBadge = ownerWorld?.SeasonBadge ?? "S6.3",
+                    season = ownerWorld?.Season ?? defaultSeason.ToKey(),
+                    seasonBadge = ownerWorld?.SeasonBadge ?? defaultSeason.ToBadge(),
                     isOpen = ownerWorld?.IsOpen ?? true,
                     openingDateUtc = ownerWorld?.OpeningDateUtc,
                     openingDateSydney = ownerWorld?.OpeningDateSydney ?? string.Empty,
@@ -238,16 +240,16 @@ public sealed class WebsiteController(
                     config.MaximumPartySize,
                     config.MaximumCharactersPerAccount,
                     classes = config.CharacterClasses.Where(item => item.IsActive && item.CanGetCreated)
-                        .Select(item => new { id = item.Number, name = item.Name.Value, requiredLevel = item.LevelRequirementByCreation }),
+                        .Select(item => new { id = item.Number, name = item.Name.ToString(), requiredLevel = item.LevelRequirementByCreation }),
                     maps = context.ServerConfiguration.Maps.Where(item => item.IsActive)
-                        .Select(item => new { id = item.Number, name = item.Name.Value, item.ExpMultiplier }),
+                        .Select(item => new { id = item.Number, name = item.Name.ToString(), item.ExpMultiplier }),
                     events = config.MiniGameDefinitions.Where(item => item.IsActive)
                         .Select(item => new
                         {
                             type = item.Type.ToString(),
                             typeName = new { en = EventTypeName(item.Type.ToString(), "en"), vi = EventTypeName(item.Type.ToString(), "vi") },
-                            name = item.Name.Value,
-                            description = item.Description.Value,
+                            name = item.Name.ToString(),
+                            description = item.Description.ToString(),
                             level = item.GameLevel,
                             minimumLevel = item.MinimumCharacterLevel,
                             maximumLevel = item.MaximumCharacterLevel,

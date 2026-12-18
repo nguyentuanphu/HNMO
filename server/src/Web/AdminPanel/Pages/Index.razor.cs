@@ -277,7 +277,7 @@ public partial class Index : IDisposable
     {
         try
         {
-            this._timeZones = TimeZoneInfo.GetSystemTimeZones();
+            this._timeZones = HnmoTime.GetSystemTimeZones();
             var settings = (this.ServiceProvider.GetService(typeof(HNMO.Web.AdminPanel.Services.IHostSettingsService)) as HNMO.Web.AdminPanel.Services.IHostSettingsService)?.Load()
                 ?? HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
             this._selectedTimeZoneId = settings?.TimeZoneId ?? string.Empty;

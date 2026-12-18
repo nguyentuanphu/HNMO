@@ -1,0 +1,179 @@
+@page "/autoplay"
+@page "/ultimate-autoplay"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+@using HNMO.GameLogic.MuHelper
+@using HNMO.GameLogic.PlugIns.UltimateAutoPlay
+@using HNMO.Web.AdminPanel.Properties
+
+<AdminPageTitle>@L("Autoplay & MU Helper", "Autoplay & Tự đánh")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Autoplay & MU Helper", "Autoplay & Tự đánh")" />
+
+<h1>@L("Autoplay & MU Helper", "Autoplay & Tự đánh")</h1>
+<PageHelp Text="@L("One place for all player autoplay controls: Ultimate Autoplay (Alt+Z Free/VIP/Higher VIP policy), Classic MU Helper (Z level caps and Zen cost tiers), /offlevel offline leveling, and quick links to delegated auto-reset, online coin weighting, and Goblin Points during offline leveling.", "Một nơi tập trung mọi cài đặt tự đánh: Autoplay Toàn Diện (Alt+Z phân quyền Miễn phí/VIP/VIP Cao cấp), MU Helper cổ điển (Z giới hạn cấp và chi phí Zen), treo máy /offlevel và liên kết nhanh tới ủy thác reset, tỉ lệ coin online và Goblin Point khi treo máy.")" />
+
+<div class="alert alert-info py-2 mb-3" id="autoplay-default-off-note" role="status">
+    @L("Unified 1-page Autoplay control: player helpers (Classic MU Helper Z and /offlevel) start OFF by default per character. Use the presets below (or Turn All Off) to set who may unlock Ultimate Autoplay (Alt+Z).", "Điều khiển Autoplay tập trung 1 trang: công cụ tự đánh của nhân vật (MU Helper phím Z và /offlevel) mặc định TẮT cho tới khi người chơi bật. Dùng các mẫu nhanh bên dưới (hoặc Tắt tất cả) để phân quyền Autoplay Toàn Diện (Alt+Z).")
+</div>
+
+@if (this._isLoading || this._configuration is not { } cfg)
+{
+    <p>@L("Loading...", "Đang tải...")</p>
+}
+else
+{
+    <section class="card mb-3" id="uap-admin-settings">
+        <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <h2 class="h5 mb-0">@L("1. Ultimate Autoplay (Alt+Z)", "1. Autoplay Toàn Diện (Alt+Z)")</h2>
+                <small class="text-muted">@L("Switch each feature to Off, Free, VIP Only (Lv 1+ / Bronze+), or Higher VIP (Lv 2+ / Silver+).", "Đặt từng tính năng về Tắt, Miễn phí, Chỉ VIP (cấp 1+ / Đồng+), hoặc VIP Cao cấp (cấp 2+ / Bạc+).")</small>
+            </div>
+            <div class="d-flex flex-wrap gap-1" role="group">
+                <button type="button" class="btn btn-sm btn-outline-primary" id="uap-preset-split" title="@L("Standard/sparkles free, Extras for VIP 1+, Ultimate for Higher VIP 2+", "Cơ bản/vệt sáng miễn phí, Extras cho VIP 1+, Ultimate cho VIP 2+")" @onclick="this.ApplyRecommendedSplit">@L("Recommended 3-Tier Split", "Phân quyền 3 cấp đề xuất")</button>
+                <button type="button" class="btn btn-sm btn-outline-success" id="uap-preset-free" title="@L("Every function free for every player", "Mọi tính năng miễn phí cho mọi người chơi")" @onclick="this.ApplyAllFree">@L("All Free", "Tất cả Miễn phí")</button>
+                <button type="button" class="btn btn-sm btn-outline-warning" id="uap-preset-vip" title="@L("Every function for Higher VIP players only", "Mọi tính năng chỉ cho VIP Cao cấp")" @onclick="this.ApplyAllHigherVip">@L("All Higher VIP", "Tất cả VIP Cao cấp")</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="uap-preset-off" title="@L("Disable Ultimate Autoplay and switch every feature Off (safe default)", "Tắt Autoplay Toàn Diện và tắt toàn bộ các mục (mặc định an toàn)")" @onclick="this.ApplyAllOff">@L("Turn All Off", "Tắt Tất Cả")</button>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="d-flex flex-wrap gap-3 mb-3">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="uap-plugin-active" @bind="this._isActive" />
+                    <label class="form-check-label" for="uap-plugin-active">@L("Plug-in Active", "Kích hoạt Plug-in")</label>
+                </div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="uap-enabled" @bind="cfg.Enabled" />
+                    <label class="form-check-label" for="uap-enabled">@L("Enable Ultimate Autoplay", "Bật Autoplay Toàn Diện")</label>
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                    <thead>
+                        <tr>
+                            <th>@L("Function", "Tính năng")</th>
+                            <th>@L("Description", "Mô tả")</th>
+                            <th style="width: 180px;">@L("Access", "Quyền truy cập")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><strong>@L("3D Ground Sparkle Trail & Ring", "Vệt sáng dẫn đường 3D & Vòng phạm vi")</strong></td>
+                            <td class="text-muted small">@L("Color-coded sparkles on the terrain to targets, quests, and World Bosses.", "Vệt sáng lấp lánh trên mặt đất dẫn tới quái, nhiệm vụ và Boss thế giới.")</td>
+                            <td>@this.RenderModeSelect("uap-mode-sparkle", cfg.SparkleGuide, v => cfg.SparkleGuide = v)</td>
+                        </tr>
+                        <tr>
+                            <td><strong>@L("Extras: Town Restock & Sell Junk", "Tuỳ chọn thêm: Về thành mua máu & bán đồ rác")</strong></td>
+                            <td class="text-muted small">@L("Auto return to Lorencia when bag is full or out of healing potions, sell junk, and restock.", "Tự về Lorencia khi đầy túi hoặc hết bình máu, bán đồ rác và mua thêm bình máu.")</td>
+                            <td>@this.RenderModeSelect("uap-mode-extras", cfg.ExtrasTown, v => cfg.ExtrasTown = v)</td>
+                        </tr>
+                        <tr>
+                            <td><strong>@L("Auto Mana & SD Potions", "Tự uống bình Mana & SD")</strong></td>
+                            <td class="text-muted small">@L("Auto-drink Mana/SD potions by % threshold and restock Mana in Lorencia.", "Tự uống bình Mana/SD theo ngưỡng % và mua thêm Mana khi về thành.")</td>
+                            <td>@this.RenderModeSelect("uap-mode-potions", cfg.ManaSdPotions, v => cfg.ManaSdPotions = v)</td>
+                        </tr>
+                        <tr>
+                            <td><strong>@L("Auto-Deposit Jewels (F7)", "Tự gửi Ngọc vào Ngân hàng (F7)")</strong></td>
+                            <td class="text-muted small">@L("Deposits bag jewels to Jewel Bank before a full-bag town trip.", "Tự gửi ngọc vào Ngân hàng ngọc khi đầy túi để đỡ phải về thành.")</td>
+                            <td>@this.RenderModeSelect("uap-mode-jewel", cfg.JewelDeposit, v => cfg.JewelDeposit = v)</td>
+                        </tr>
+                        <tr>
+                            <td><strong>@L("Target & Rare-Drop Priority", "Ưu tiên mục tiêu & Đồ hiếm")</strong></td>
+                            <td class="text-muted small">@L("Aggro-first / Lowest-HP targeting and pick up Jewels/Exc/Ancient first.", "Ưu tiên quái đang đánh mình / ít máu và nhặt Ngọc/Hoàn hảo/Thần trước.")</td>
+                            <td>@this.RenderModeSelect("uap-mode-target", cfg.TargetPriority, v => cfg.TargetPriority = v)</td>
+                        </tr>
+                        <tr>
+                            <td><strong>@L("Multi-Spot Patrol", "Tuần tra nhiều bãi")</strong></td>
+                            <td class="text-muted small">@L("Save 2–8 spots on a map and rotate automatically when a spawn is empty.", "Lưu 2–8 tọa độ trên bản đồ và tự chuyển bãi khi hết quái.")</td>
+                            <td>@this.RenderModeSelect("uap-mode-patrol", cfg.Patrol, v => cfg.Patrol = v)</td>
+                        </tr>
+                        <tr>
+                            <td><strong>@L("Emergency Retreat & Auto-Return", "Chạy khẩn cấp & Tự quay lại")</strong></td>
+                            <td class="text-muted small">@L("Emergency /move lorencia on critical HP and optional auto-resume after death.", "Tự về Lorencia khi máu nguy kịch hết bình và tùy chọn tự chạy lại bãi sau khi chết.")</td>
+                            <td>@this.RenderModeSelect("uap-mode-survival", cfg.Survival, v => cfg.Survival = v)</td>
+                        </tr>
+                        <tr>
+                            <td><strong>@L("World Boss & Quest Focus", "Tập trung Boss & Nhiệm vụ")</strong></td>
+                            <td class="text-muted small">@L("Alerts and crimson 3D sparkle trail when a World Boss spawns on your map.", "Cảnh báo và vệt sáng đỏ dẫn tới Boss thế giới trên bản đồ.")</td>
+                            <td>@this.RenderModeSelect("uap-mode-boss", cfg.BossFocus, v => cfg.BossFocus = v)</td>
+                        </tr>
+                        <tr>
+                            <td><strong>@L("Presets, Skill Auto-Pick & Live HUD", "Preset, Tự chọn skill & Thống kê HUD")</strong></td>
+                            <td class="text-muted small">@L("1-click presets, class best-skill auto-fill, anti-stuck watchdog, and Kills/EXP HUD.", "Preset nhanh, tự chọn skill theo hệ, chống kẹt và bảng đếm Quái/EXP.")</td>
+                            <td>@this.RenderModeSelect("uap-mode-presets", cfg.PresetsAndStats, v => cfg.PresetsAndStats = v)</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <button type="button" class="btn btn-primary" id="uap-admin-save" title="@L("Save; players in the game get it at once", "Lưu; người đang chơi nhận ngay")" disabled="@this._isSaving" @onclick="this.SaveAsync">
+                @(this._isSaving ? L("Saving...", "Đang lưu...") : Resources.Save)
+            </button>
+        </div>
+    </section>
+
+    <PlugInSettingsEditor PlugInType="typeof(MuHelperFeaturePlugIn)"
+                          Id="autoplay-mu-helper"
+                          TitleEn="2. Classic MU Helper (Z)"
+                          TitleVi="2. MU Helper cổ điển (phím Z)"
+                          DescriptionEn="Level limits (normal vs VIP), stage Zen cost tiers, pay interval and stage duration."
+                          DescriptionVi="Giới hạn cấp (thường và VIP), bảng chi phí Zen theo giai đoạn, chu kỳ trả phí và thời gian mỗi giai đoạn." />
+
+    <section class="card mb-3" id="autoplay-offlevel">
+        <div class="card-header">
+            <h2 class="h5 mb-0">@L("3. Offline Leveling (/offlevel) & Companion Rules", "3. Treo máy offline (/offlevel) & Quy tắc liên quan")</h2>
+        </div>
+        <div class="card-body">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" id="autoplay-offlevel-active"
+                           disabled="@(this._isSaving || !this._offlevelExists)"
+                           @bind="this._offlevelActive" />
+                    <label class="form-check-label" for="autoplay-offlevel-active">
+                        @L("Allow /offlevel command (offline MU Helper leveling)", "Cho phép lệnh /offlevel (treo máy MU Helper offline)")
+                    </label>
+                    <span class="badge ms-2 @(this._offlevelSavedActive ? "text-bg-success" : "text-bg-secondary")" id="autoplay-offlevel-state">
+                        @(this._offlevelExists ? (this._offlevelSavedActive ? L("On now", "Đang bật") : L("Off now", "Đang tắt")) : L("Not registered yet", "Chưa đăng ký"))
+                    </span>
+                </div>
+                <button type="button" class="btn btn-sm btn-primary" id="autoplay-offlevel-save"
+                        disabled="@(this._isSaving || !this._offlevelExists)"
+                        title="@L("Save the /offlevel plug-in switch", "Lưu công tắc lệnh /offlevel")"
+                        @onclick="this.SaveOfflevelAsync">
+                    @L("Save /offlevel switch", "Lưu công tắc /offlevel")
+                </button>
+            </div>
+
+            <div class="row g-2">
+                <div class="col-md-6">
+                    <div class="border rounded p-2 h-100">
+                        <div class="fw-semibold">@L("Live /offlevel sessions", "Các phiên /offlevel đang chạy")</div>
+                        <div class="small text-muted mb-1">@L("Inspect characters currently leveling offline and stop individual sessions.", "Xem nhân vật đang treo máy offline và tắt từng phiên.")</div>
+                        <a href="logged-in" class="small" id="autoplay-link-offlevel-sessions">@L("Open Online Accounts (Offlevel tab)", "Mở Tài khoản online (thẻ Offlevel)")</a>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="border rounded p-2 h-100">
+                        <div class="fw-semibold">@L("Delegated auto-reset (/autoreset, /uythac)", "Ủy thác tự reset (/autoreset, /uythac)")</div>
+                        <div class="small text-muted mb-1">@L("Extra Zen/coin fee, daily limit, check interval, and keep-build rule during /offlevel.", "Phí Zen/coin thêm, giới hạn ngày, chu kỳ kiểm tra và giữ cách cộng điểm khi /offlevel.")</div>
+                        <a href="resets-relife#resets-delegated" class="small" id="autoplay-link-delegated-reset">@L("Open Resets & Relife (Delegated reset)", "Mở Reset & Relife (Ủy thác reset)")</a>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="border rounded p-2 h-100">
+                        <div class="fw-semibold">@L("Online-time coins during autoplay (AutoPlayCountsHalf)", "Coin giờ chơi khi tự đánh (AutoPlayCountsHalf)")</div>
+                        <div class="small text-muted mb-1">@L("Choose whether MU Helper play time counts as 50% towards online-time coin rewards.", "Chọn xem thời gian dùng MU Helper có tính 50% khi nhận coin theo giờ online không.")</div>
+                        <a href="missions-rewards#online-half" class="small" id="autoplay-link-missions-half">@L("Open Missions & Coins (Online time)", "Mở Nhiệm vụ & Xu (Thời gian online)")</a>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="border rounded p-2 h-100">
+                        <div class="fw-semibold">@L("Goblin Points during /offlevel (IncludeOfflineLeveling)", "Goblin Point khi /offlevel (IncludeOfflineLeveling)")</div>
+                        <div class="small text-muted mb-1">@L("Decide whether offline leveling characters earn periodic Goblin Points for play time.", "Quyết định nhân vật treo máy offline có được nhận Goblin Point theo thời gian chơi không.")</div>
+                        <a href="coins-currencies#coins-goblin-points" class="small" id="autoplay-link-goblin-points">@L("Open Coins & Currencies (Goblin Points)", "Mở Xu & Tiền tệ (Goblin Points)")</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+}

@@ -5,11 +5,16 @@
 @using HNMO.GameLogic.PlugIns.Vip
 @using Resources = HNMO.Web.AdminPanel.Properties.Resources
 
-<PageTitle>@Resources.VipManagerTitle</PageTitle>
+<AdminPageTitle>@Resources.VipManagerTitle</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.VipManagerTitle" />
 <div class="vip-manager">
 <h1>@Resources.VipManagerTitle</h1>
 <PageHelp Text="@Resources.VipManagerHelp" />
+<div class="alert alert-info py-2 mb-3" id="vip-scope-clarity" role="status">
+    @this.Name(
+        "Packages saved here apply to this season's realm database. Players buy VIP with coins (W Coin C, W Coin P, or Goblin Points) on the website Account page (VIP tab, offline) or in-game (Alt+U on Web). Buying the same level extends expiry; changing levels requires expiry or admin removal first.",
+        "Các gói lưu ở đây áp dụng cho cơ sở dữ liệu của mùa (season) hiện tại. Người chơi mua VIP bằng coin (W Coin C, W Coin P hoặc Goblin Points) tại trang Tài khoản trên website (mục VIP, khi offline) hoặc trong game (Alt+U bản Web). Mua cùng hạng sẽ cộng dồn hạn sử dụng; đổi hạng cần hết hạn hoặc Admin gỡ trước.")
+</div>
 @if (this._message is { } message) { <p class="alert alert-info" role="status">@message</p> }
 @if (this._loading && this._snapshot is null)
 {
@@ -36,15 +41,15 @@ else if (this._snapshot is { } snapshot)
     {
         <div class="card card-body mb-3">
             <div class="row g-2">
-                <div class="col"><label>@Resources.VipManagerLevelId<input class="form-control" type="number" min="1" max="1000" title="@Resources.VipManagerLevelIdHint" @bind="level.Id" /></label></div>
-                <div class="col"><label>@Resources.VipManagerNameEn<input class="form-control" maxlength="60" title="@Resources.VipManagerNameHint" @bind="level.NameEn" /></label></div>
-                <div class="col"><label>@Resources.VipManagerNameVi<input class="form-control" maxlength="60" title="@Resources.VipManagerNameHint" @bind="level.NameVi" /></label></div>
+                <div class="col-12 col-sm-6 col-md"><label>@Resources.VipManagerLevelId<input class="form-control" type="number" min="1" max="1000" title="@Resources.VipManagerLevelIdHint" @bind="level.Id" /></label></div>
+                <div class="col-12 col-sm-6 col-md"><label>@Resources.VipManagerNameEn<input class="form-control" maxlength="60" title="@Resources.VipManagerNameHint" @bind="level.NameEn" /></label></div>
+                <div class="col-12 col-sm-6 col-md"><label>@Resources.VipManagerNameVi<input class="form-control" maxlength="60" title="@Resources.VipManagerNameHint" @bind="level.NameVi" /></label></div>
             </div>
             <div class="row g-2 mt-1">
-                <div class="col"><label>@Resources.VipManagerExperience<input class="form-control" type="number" min="0" max="10000" title="@Resources.VipManagerExperienceHint" @bind="level.ExperiencePercent" /></label></div>
-                <div class="col"><label>@Resources.VipManagerZen<input class="form-control" type="number" min="0" max="10000" title="@Resources.VipManagerZenHint" @bind="level.ZenPercent" /></label></div>
-                <div class="col"><label>@Resources.VipManagerDaily<input class="form-control" type="number" min="0" max="2147483647" title="@Resources.VipManagerDailyHint" @bind="level.DailyCoins" /></label></div>
-                <div class="col"><label>@Resources.VipManagerCurrency<select class="form-select" title="@Resources.VipManagerCurrencyHint" @bind="level.DailyCoinType">@foreach (var coin in Enum.GetValues<CashShopCoinType>()) { <option value="@coin">@this.Coin(coin)</option> }</select></label></div>
+                <div class="col-12 col-sm-6 col-md"><label>@Resources.VipManagerExperience<input class="form-control" type="number" min="0" max="10000" title="@Resources.VipManagerExperienceHint" @bind="level.ExperiencePercent" /></label></div>
+                <div class="col-12 col-sm-6 col-md"><label>@Resources.VipManagerZen<input class="form-control" type="number" min="0" max="10000" title="@Resources.VipManagerZenHint" @bind="level.ZenPercent" /></label></div>
+                <div class="col-12 col-sm-6 col-md"><label>@Resources.VipManagerDaily<input class="form-control" type="number" min="0" max="2147483647" title="@Resources.VipManagerDailyHint" @bind="level.DailyCoins" /></label></div>
+                <div class="col-12 col-sm-6 col-md"><label>@Resources.VipManagerCurrency<select class="form-select" title="@Resources.VipManagerCurrencyHint" @bind="level.DailyCoinType">@foreach (var coin in Enum.GetValues<CashShopCoinType>()) { <option value="@coin">@this.Coin(coin)</option> }</select></label></div>
             </div>
             <h3 class="h6 mt-3">@Resources.VipManagerOffers</h3>
             @for (var index = 0; index < level.Offers.Count; index++)
@@ -52,10 +57,10 @@ else if (this._snapshot is { } snapshot)
                 var offerIndex = index;
                 var offer = level.Offers[offerIndex];
                 <div class="row g-2 mb-2">
-                    <div class="col"><label>@Resources.VipManagerDays<input class="form-control" type="number" min="1" max="3650" title="@Resources.VipManagerDaysHint" value="@offer.Days" @onchange="e => this.OfferDays(level, offerIndex, e)" /></label></div>
-                    <div class="col"><label>@Resources.VipManagerPrice<input class="form-control" type="number" min="0" max="2147483647" title="@Resources.VipManagerPriceHint" value="@offer.Price" @onchange="e => this.OfferPrice(level, offerIndex, e)" /></label></div>
-                    <div class="col"><label>@Resources.VipManagerCurrency<select class="form-select" title="@Resources.VipManagerCurrencyHint" value="@offer.CoinType" @onchange="e => this.OfferCoin(level, offerIndex, e)">@foreach (var coin in Enum.GetValues<CashShopCoinType>()) { <option value="@coin">@this.Coin(coin)</option> }</select></label></div>
-                    <div class="col-auto align-self-end"><button class="btn btn-outline-danger" title="@Resources.VipManagerRemoveOfferHint" @onclick="() => level.Offers.RemoveAt(offerIndex)">@Resources.VipManagerRemoveOffer</button></div>
+                    <div class="col-12 col-sm-6 col-md"><label>@Resources.VipManagerDays<input class="form-control" type="number" min="1" max="3650" title="@Resources.VipManagerDaysHint" value="@offer.Days" @onchange="e => this.OfferDays(level, offerIndex, e)" /></label></div>
+                    <div class="col-12 col-sm-6 col-md"><label>@Resources.VipManagerPrice<input class="form-control" type="number" min="0" max="2147483647" title="@Resources.VipManagerPriceHint" value="@offer.Price" @onchange="e => this.OfferPrice(level, offerIndex, e)" /></label></div>
+                    <div class="col-12 col-sm-6 col-md"><label>@Resources.VipManagerCurrency<select class="form-select" title="@Resources.VipManagerCurrencyHint" value="@offer.CoinType" @onchange="e => this.OfferCoin(level, offerIndex, e)">@foreach (var coin in Enum.GetValues<CashShopCoinType>()) { <option value="@coin">@this.Coin(coin)</option> }</select></label></div>
+                    <div class="col-12 col-sm-auto align-self-end"><button class="btn btn-outline-danger" title="@Resources.VipManagerRemoveOfferHint" @onclick="() => level.Offers.RemoveAt(offerIndex)">@Resources.VipManagerRemoveOffer</button></div>
                 </div>
             }
             <div><button class="btn btn-outline-primary me-2" title="@Resources.VipManagerAddOfferHint" disabled="@(level.Offers.Count >= 4)" @onclick="() => this.AddOffer(level)">@Resources.VipManagerAddOffer</button><button class="btn btn-outline-danger" title="@Resources.VipManagerRemoveLevelHint" @onclick="() => this._configuration.Levels.Remove(level)">@Resources.VipManagerRemoveLevel</button></div>
@@ -87,9 +92,9 @@ else if (this._snapshot is { } snapshot)
     @if (!snapshot.IsActive) { <p>@Resources.VipManagerSaveFirst</p> }
     <fieldset disabled="@(this._busy || this._change is not null || !snapshot.IsActive)">
         <div class="row g-2 mb-2">
-            <div class="col"><label for="vip-account">@Resources.VipManagerAccount</label><input id="vip-account" class="form-control" maxlength="10" title="@Resources.VipManagerAccountHint" @bind="this._account" /></div>
-            <div class="col"><label for="vip-level">@Resources.VipManagerLevel</label><select id="vip-level" class="form-select" title="@Resources.VipManagerReviewGrantHint" @bind="this._levelId">@foreach (var level in snapshot.Configuration.Levels) { <option value="@level.Id">@this.Name(level.NameEn, level.NameVi)</option> }</select></div>
-            <div class="col"><label for="vip-days">@Resources.VipManagerDays</label><input id="vip-days" class="form-control" type="number" min="1" max="3650" title="@Resources.VipManagerDaysHint" @bind="this._days" /></div>
+            <div class="col-12 col-sm-6 col-md"><label for="vip-account">@Resources.VipManagerAccount</label><input id="vip-account" class="form-control" maxlength="10" title="@Resources.VipManagerAccountHint" @bind="this._account" /></div>
+            <div class="col-12 col-sm-6 col-md"><label for="vip-level">@Resources.VipManagerLevel</label><select id="vip-level" class="form-select" title="@Resources.VipManagerReviewGrantHint" @bind="this._levelId">@foreach (var level in snapshot.Configuration.Levels) { <option value="@level.Id">@this.Name(level.NameEn, level.NameVi)</option> }</select></div>
+            <div class="col-12 col-sm-6 col-md"><label for="vip-days">@Resources.VipManagerDays</label><input id="vip-days" class="form-control" type="number" min="1" max="3650" title="@Resources.VipManagerDaysHint" @bind="this._days" /></div>
         </div>
         <label for="vip-reason">@Resources.VipManagerReason</label><textarea id="vip-reason" class="form-control mb-2" maxlength="500" title="@Resources.VipManagerReasonHint" @bind="this._reason"></textarea>
         <button id="vip-review-grant" class="btn btn-primary me-2" title="@Resources.VipManagerReviewGrantHint" @onclick="() => this.PreviewAsync(false)">@Resources.VipManagerReviewGrant</button>
@@ -111,5 +116,50 @@ else if (this._snapshot is { } snapshot)
             }
         </div>
     }
+
+    <hr />
+    <section class="mt-3" id="vip-audit-section">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <h2 class="h5 mb-0">@this.Name("VIP Purchase & Change Audit", "Nhật ký Mua & Thay đổi VIP") @this.Name($"({this.FilteredAudit.Count} / {MaxAuditEntriesShown} max)", $"({this.FilteredAudit.Count} / tối đa {MaxAuditEntriesShown})")</h2>
+            <input id="vip-audit-filter" class="form-control form-control-sm w-auto" maxlength="40" title="@this.Name("Filter VIP audit history by account, action, actor, or reason", "Lọc nhật ký VIP theo tài khoản, thao tác, người thực hiện hoặc lý do")" placeholder="@this.Name("Filter audit...", "Lọc nhật ký...")" @bind="this._auditFilter" @bind:event="oninput" @bind:after="() => this._auditPage = 0" />
+        </div>
+        @if (this.PagedAudit.Count == 0)
+        {
+            <p class="text-muted small mb-0" id="vip-audit-empty">@this.Name("No VIP audit entries recorded yet.", "Chưa có nhật ký VIP nào.")</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-2" id="vip-audit-table">
+                    <thead>
+                        <tr>
+                            <th>@Resources.VipManagerUntil</th>
+                            <th>@Resources.VipManagerAccount</th>
+                            <th>@this.Name("Action", "Thao tác")</th>
+                            <th>@this.Name("Actor", "Người thực hiện")</th>
+                            <th>@Resources.VipManagerReason</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var entry in this.PagedAudit)
+                        {
+                            <tr>
+                                <td class="small text-nowrap">@this.Sydney(entry.AtUtc)</td>
+                                <td>@entry.LoginName</td>
+                                <td><span class="badge bg-secondary">@entry.Action</span></td>
+                                <td class="small">@entry.Actor</td>
+                                <td class="small">@entry.Reason</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <button type="button" id="vip-audit-prev" class="btn btn-sm btn-secondary" title="@Resources.VipManagerPagerHint" disabled="@(this._auditPage == 0)" @onclick="() => this.ChangeAuditPage(-1)">@Resources.VipManagerPrevious</button>
+                <button type="button" id="vip-audit-next" class="btn btn-sm btn-secondary" title="@Resources.VipManagerPagerHint" disabled="@((this._auditPage + 1) * AuditPageSize >= this.FilteredAudit.Count)" @onclick="() => this.ChangeAuditPage(1)">@Resources.VipManagerNext</button>
+                <span class="small text-muted">@this.Name($"Page {this._auditPage + 1}", $"Trang {this._auditPage + 1}")</span>
+            </div>
+        }
+    </section>
 }
 </div>

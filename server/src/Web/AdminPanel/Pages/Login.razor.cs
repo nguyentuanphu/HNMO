@@ -8,6 +8,7 @@ using System.ComponentModel.DataAnnotations;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Properties;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 
@@ -22,14 +23,27 @@ using Microsoft.JSInterop;
 /// </remarks>
 public partial class Login : IAsyncDisposable
 {
+    /// <summary>Persistent component state key carrying external 2FA context from SSR into interactive SignalR circuits.</summary>
+    public const string ExternalTwoFactorStateKey = "hnmo:ext-2fa";
+
+    /// <summary>Persistent component state key preserving non-secret Google Sign-In UI availability across interactive rerenders.</summary>
+    public const string GoogleAvailableStateKey = "hnmo:google-avail";
+
     private readonly PasswordInput _passwordInput = new();
     private readonly TwoFactorInput _twoFactorInput = new();
 
     private LoginStep _step = LoginStep.Password;
     private string? _errorMessage;
+    private string? _googleErrorMessage;
     private bool _isBusy;
+    private bool _isExternalTwoFactor;
+    private string? _externalTwoFactorCookie;
+    private bool _isFromAfar;
+    private string? _trustedBrowserCookie;
+    private bool _canUseGoogle;
     private bool _needsHostAccount;
     private string _controlUrl = "http://127.0.0.1:8080/control";
+    private PersistingComponentStateSubscription? _persistingSubscription;
     private IJSObjectReference? _authModule;
 
     /// <summary>
@@ -62,17 +76,40 @@ public partial class Login : IAsyncDisposable
     [SupplyParameterFromQuery(Name = "user")]
     public string? UserName { get; set; }
 
+    /// <summary>
+    /// Gets or sets the optional requested login step query parameter (<c>2fa</c> for external Google step-up).
+    /// </summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "step")]
+    public string? StepQuery { get; set; }
+
+    /// <summary>
+    /// Gets or sets an error code mapped from Google OAuth redirects.
+    /// </summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? ErrorQuery { get; set; }
+
     [Inject]
     private AdminLoginService LoginService { get; set; } = null!;
 
     [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = null!;
+
+    private AdminGoogleAuthService? GoogleAuth => this.ServiceProvider.GetService<AdminGoogleAuthService>();
+
+    private AdminGoogleAuthStateStore? GoogleStateStore => this.ServiceProvider.GetService<AdminGoogleAuthStateStore>();
+
+    [Inject]
     private Microsoft.AspNetCore.Http.IHttpContextAccessor HttpContextAccessor { get; set; } = null!;
 
+    private PersistentComponentState? ApplicationState => this.ServiceProvider.GetService<PersistentComponentState>();
+
     /// <summary>Gets a value indicating whether the page was opened from afar (through the website), not on the host computer.</summary>
-    private bool IsFromAfar => !Services.HostComputerRequest.IsFromHostComputer(this.HttpContextAccessor.HttpContext);
+    private bool IsFromAfar => this._isFromAfar;
 
     /// <summary>Gets this browser's trusted-browser cookie, if it has one (owner, 2026-11-21).</summary>
-    private string? TrustedBrowserCookie => this.HttpContextAccessor.HttpContext?.Request.Cookies[TrustedBrowserService.CookieName];
+    private string? TrustedBrowserCookie => this._trustedBrowserCookie;
 
     [Inject]
     private AdminAuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
@@ -89,13 +126,63 @@ public partial class Login : IAsyncDisposable
     [Inject]
     private AdminUserAvailabilityService UserAvailability { get; set; } = null!;
 
-    [Inject]
-    private Operations.AdminAuditSettings? AuditSettings { get; set; }
+    private Operations.AdminAuditSettings? AuditSettings => this.ServiceProvider.GetService<Operations.AdminAuditSettings>();
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
         await base.OnInitializedAsync().ConfigureAwait(true);
+
+        var currentHttp = this.HttpContextAccessor.HttpContext;
+        var appState = this.ApplicationState;
+        var persistedCanUseGoogle = false;
+        var hasPersistedGoogleAvail = appState is not null
+            && appState.TryTakeFromJson<bool>(GoogleAvailableStateKey, out persistedCanUseGoogle);
+        if (appState is not null
+            && appState.TryTakeFromJson<string>(ExternalTwoFactorStateKey, out var handoffId)
+            && !string.IsNullOrEmpty(handoffId)
+            && this.GoogleStateStore?.TryTakeLoginCircuitHandoff(handoffId, out var restored) == true
+            && restored is not null)
+        {
+            this._isFromAfar = restored.IsFromAfar;
+            this._trustedBrowserCookie = restored.TrustedBrowserCookie;
+            this._canUseGoogle = restored.CanUseGoogleOnThisRequest;
+            this._externalTwoFactorCookie = restored.ExternalTwoFactorCookie;
+        }
+        else
+        {
+            this._isFromAfar = !Services.HostComputerRequest.IsFromHostComputer(currentHttp);
+            this._trustedBrowserCookie = currentHttp?.Request.Cookies[TrustedBrowserService.CookieName];
+            this._externalTwoFactorCookie = currentHttp?.Request.Cookies[AdminAuthenticationDefaults.PendingExternalTwoFactorCookieName];
+            this._canUseGoogle = currentHttp is null && hasPersistedGoogleAvail
+                ? persistedCanUseGoogle
+                : this.GoogleAuth?.IsAvailableForRequest(currentHttp) == true;
+        }
+
+        if (appState is not null && currentHttp is not null)
+        {
+            var stateStore = this.GoogleStateStore;
+            this._persistingSubscription = appState.RegisterOnPersisting(() =>
+            {
+                // Only allocate a server-side handoff when sensitive cookies exist; never persist cookie secrets client-side.
+                var id = stateStore?.TryCreateLoginCircuitHandoff(
+                    this._externalTwoFactorCookie,
+                    this._isFromAfar,
+                    this._trustedBrowserCookie,
+                    this._canUseGoogle);
+                if (!string.IsNullOrEmpty(id))
+                {
+                    appState.PersistAsJson(ExternalTwoFactorStateKey, id);
+                }
+                else
+                {
+                    appState.PersistAsJson(GoogleAvailableStateKey, this._canUseGoogle);
+                }
+
+                return Task.CompletedTask;
+            });
+        }
+
         if (this.AuditSettings?.IsDemo is not true
             && !await this.UserAvailability.AnyUserExistsAsync().ConfigureAwait(true))
         {
@@ -103,12 +190,32 @@ public partial class Login : IAsyncDisposable
             var port = HNMO.Interfaces.HostSettingsStore.TryLoad(
                 HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.WebPort ?? 8080;
             this._controlUrl = $"http://127.0.0.1:{port}/control";
+            return;
+        }
+
+        this._googleErrorMessage = MapGoogleError(this.ErrorQuery);
+        if (string.Equals(this.StepQuery, "2fa", StringComparison.OrdinalIgnoreCase))
+        {
+            var (valid, _, extReturnUrl) = await this.LoginService
+                .TryLoadPendingExternalTwoFactorAsync(this._externalTwoFactorCookie)
+                .ConfigureAwait(true);
+            if (valid)
+            {
+                this._isExternalTwoFactor = true;
+                this._step = LoginStep.TwoFactor;
+                if (string.IsNullOrEmpty(this.ReturnUrl) && !string.IsNullOrEmpty(extReturnUrl))
+                {
+                    this.ReturnUrl = extReturnUrl;
+                }
+            }
         }
     }
 
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
+        this._persistingSubscription?.Dispose();
+        this._persistingSubscription = null;
         if (this._authModule is { } module)
         {
             this._authModule = null;
@@ -200,17 +307,25 @@ public partial class Login : IAsyncDisposable
         this._errorMessage = null;
         try
         {
-            var result = await this.LoginService
-                .CheckTwoFactorAsync(this._twoFactorInput.Code, this._twoFactorInput.UseRecoveryCode, this._twoFactorInput.TrustBrowser)
-                .ConfigureAwait(true);
+            var result = this._isExternalTwoFactor
+                ? await this.LoginService
+                    .CheckExternalTwoFactorAsync(this._externalTwoFactorCookie, this._twoFactorInput.Code, this._twoFactorInput.UseRecoveryCode, this._twoFactorInput.TrustBrowser)
+                    .ConfigureAwait(true)
+                : await this.LoginService
+                    .CheckTwoFactorAsync(this._twoFactorInput.Code, this._twoFactorInput.UseRecoveryCode, this._twoFactorInput.TrustBrowser)
+                    .ConfigureAwait(true);
             this._twoFactorInput.Code = string.Empty;
 
             switch (result.Status)
             {
                 case AdminLoginStatus.Succeeded:
+                    this._isExternalTwoFactor = false;
+                    this._externalTwoFactorCookie = null;
                     await this.CompleteLoginAsync(result).ConfigureAwait(true);
                     break;
                 case AdminLoginStatus.LockedOut:
+                    this._isExternalTwoFactor = false;
+                    this._externalTwoFactorCookie = null;
                     this._step = LoginStep.Password;
                     this._errorMessage = Resources.AccountLockedOut;
                     break;
@@ -268,8 +383,37 @@ public partial class Login : IAsyncDisposable
         this._errorMessage = null;
     }
 
+    private static string? MapGoogleError(string? errorCode)
+        => errorCode switch
+        {
+            "google-not-linked" => Resources.GoogleSignInErrorNotLinked,
+            "google-unavailable" => Resources.GoogleSignInErrorUnavailable,
+            "google-requires-https" => Resources.GoogleSignInErrorRequiresHttps,
+            "google-2fa-setup-required" => Resources.GoogleSignInErrorTwoFactorSetup,
+            "google-account-disabled" => Resources.GoogleSignInErrorAccountDisabled,
+            "google-locked-out" => Resources.GoogleSignInErrorLockedOut,
+            "google-cancelled" => Resources.GoogleSignInErrorCancelled,
+            _ => null,
+        };
+
+    private string GetGoogleSignInHref()
+    {
+        var startPath = AdminAuthenticationDefaults.GoogleStartEndpointPath.TrimStart('/');
+        var returnUrl = ReturnUrlValidator.GetSafeReturnUrl(this.ReturnUrl, this.NavigationManager.BaseUri);
+        return string.IsNullOrEmpty(returnUrl)
+            ? startPath
+            : $"{startPath}?returnUrl={Uri.EscapeDataString(returnUrl)}";
+    }
+
     private void BackToPasswordStep()
     {
+        if (this._isExternalTwoFactor)
+        {
+            this.LoginService.CancelPendingExternalTwoFactor(this._externalTwoFactorCookie);
+            this._isExternalTwoFactor = false;
+            this._externalTwoFactorCookie = null;
+        }
+
         this._step = LoginStep.Password;
         this._twoFactorInput.Code = string.Empty;
         this._twoFactorInput.UseRecoveryCode = false;

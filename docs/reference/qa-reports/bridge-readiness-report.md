@@ -1,7 +1,7 @@
 # Bridge readiness — fix and verification report (PR #508 follow-up)
 
-- Worktree: `D:\WorkSpace\HNMO-readiness`, branch `claude/readiness`, base `a20b52301` (PR #508 head `86d4350c7` + 2 commits). Commit `68642d928` (local only; not pushed, merged or deployed).
-- Live run: 2026-12-03 14:01–14:04 UTC (2026-12-04 01:01 Sydney), Windows 11, Debug builds, demo (in-memory) server with `HNMO_PORT_OFFSET=2000`, bridge on `127.0.0.1:18081`, admin on `127.0.0.1:18095`. Ports checked free before start; only processes I started were stopped. The c508 demo (8081/44406 …) and `qa-i129-pkg` were not touched (8081 and 44406 still listening afterwards, PIDs 26120/4056).
+- Worktree: isolated local QA worktree, branch `claude/readiness`, base `a20b52301` (PR #508 head `86d4350c7` + 2 commits). Commit `68642d928` (local only; not pushed, merged or deployed).
+- Live run: 2026-12-03 14:01–14:04 UTC (2026-12-04 01:01 Sydney), Windows 11, Debug builds, demo (in-memory) server with `HNMO_PORT_OFFSET=2000`, bridge on `127.0.0.1:18081`, admin on `127.0.0.1:18095`. Ports checked free before start; only processes I started were stopped. The c508 demo (8081/44406 …) and local QA package were not touched (8081 and 44406 still listening afterwards, PIDs 26120/4056).
 - `.github/workflows` not edited: snippets are in section 7.
 
 ## 1. Case table
@@ -68,7 +68,7 @@ dotnet run --no-build --project client\web\bridge\HNMO.Web.csproj -- --urls http
 curl http://127.0.0.1:18081/api/readiness?probe=1 ; curl /health ; curl /data/seasons.json ; TCP hello 46405/46406
 Get-NetTCPConnection -State Listen | ? OwningProcess -in <server>,<bridge>,<holder>
 ```
-Scripts and raw evidence: `C:\Users\nguye\AppData\Local\Temp\claude\5533083a9bf48040\b1315bef-9c1d-4014-b4e2-523969908afa\scratchpad\qa\` (`evidence.jsonl`, `sockets-A.txt`, `sockets-D.txt`, `endpoints-snapshot.json`, `relay-cases.txt`, `server.log`, `web.log`).
+Scripts and raw evidence: local QA scratchpad (`scratchpad/qa/`, containing `evidence.jsonl`, `sockets-A.txt`, `sockets-D.txt`, `endpoints-snapshot.json`, `relay-cases.txt`, `server.log`, `web.log`).
 
 ### Phases (PIDs: server 52456, bridge 29504, holder 49368)
 

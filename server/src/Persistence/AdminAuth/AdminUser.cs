@@ -111,6 +111,11 @@ public class AdminUser : IIdentifiable
     /// </summary>
     public DateTime? LastLoginAt { get; set; }
 
+    /// <summary>
+    /// Gets or sets a pending external sign-in security notice shown to the user on their next login.
+    /// </summary>
+    public string? ExternalLoginNotice { get; set; }
+
     /// <inheritdoc />
     public override string ToString() => this.LoginName;
 }

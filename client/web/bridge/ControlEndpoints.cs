@@ -903,7 +903,7 @@ internal static class ControlEndpoints
 
         // The host update flow (owner, 12 Dec 2026; HostUpdateService.cs): a weekly look at the latest file, the banners and
         // the popup, and the install by itself at the host's quiet time through this updater.
-        HostUpdateWiring.Map(app, updater, options, saveDir, HasHostToken, logger);
+        var hostUpdate = HostUpdateWiring.Map(app, updater, options, saveDir, HasHostToken, logger);
         app.MapGet("/api/control/update", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
@@ -912,7 +912,13 @@ internal static class ControlEndpoints
             }
 
             var check = ctx.Request.Query.ContainsKey("check");
-            return Results.Ok(await updater.StatusAsync(check, ctx.RequestAborted).ConfigureAwait(false));
+            var status = await updater.StatusAsync(check, ctx.RequestAborted).ConfigureAwait(false);
+            if (check && string.Equals(updater.LastCheck.Kind, "paused", StringComparison.Ordinal))
+            {
+                await hostUpdate.ClearPausedOfferAsync(ctx.RequestAborted).ConfigureAwait(false);
+            }
+
+            return Results.Ok(status);
         });
 
         app.MapPost("/api/control/update", (HttpContext ctx) =>

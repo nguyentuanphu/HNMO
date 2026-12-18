@@ -61,24 +61,29 @@ function resources(file: string, locale: string): Map<string, string> {
   return new Map(root.data.map(record => [record['@_name'], record.value]));
 }
 
-for (const [locale, width] of [['en', 1440], ['vi', 390], ['de', 1440], ['zh-CN', 390]] as const) {
+async function openPlugInDialog(page: import('@playwright/test').Page, pluginId: string, locale: string) {
+  const query = new URLSearchParams({ id: pluginId, culture: locale, 'ui-culture': locale });
+  await page.goto(`/plugins?${query}`);
+  await expect(page.locator('[data-circuit="1"]')).toBeVisible();
+  const dialog = page.getByRole('dialog');
+  const row = page.locator('tr').filter({ has: page.locator(`td[title="${pluginId}" i]`) });
+  await expect(row).toBeVisible();
+  try {
+    await expect(dialog).toBeVisible({ timeout: 3_000 });
+  } catch {
+    if (!await dialog.isVisible()) await row.locator('button.btn-secondary').click();
+  }
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+for (const [locale, width] of [['en', 1440], ['vi', 390]] as const) {
   test.describe(locale, () => {
     test.use({ locale });
     test(`admin website and branding controls show localized help (${locale}, ${width}px)`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       for (const panel of panels) {
-        const query = new URLSearchParams({ id: panel.id, culture: locale, 'ui-culture': locale });
-        await page.goto(`/plugins?${query}`);
-        await expect(page.locator('[data-circuit="1"]')).toBeVisible();
-        const dialog = page.getByRole('dialog');
-        const row = page.locator('tr').filter({ has: page.locator(`td[title="${panel.id}" i]`) });
-        await expect(row).toBeVisible();
-        try {
-          await expect(dialog).toBeVisible({ timeout: 3_000 });
-        } catch {
-          if (!await dialog.isVisible()) await row.locator('button.btn-secondary').click();
-        }
-        await expect(dialog).toBeVisible();
+        const dialog = await openPlugInDialog(page, panel.id, locale);
         const form = dialog.locator('form');
         for (const [file, fields] of Object.entries(panel.fields)) {
           const labels = resources(file, locale);
@@ -101,5 +106,18 @@ for (const [locale, width] of [['en', 1440], ['vi', 390], ['de', 1440], ['zh-CN'
         }
       }
     });
+  });
+}
+
+for (const unsupportedLocale of ['de', 'zh-CN'] as const) {
+  test(`unsupported admin locale (${unsupportedLocale}) falls back cleanly to English labels`, async ({ page }) => {
+    const dialog = await openPlugInDialog(page, panels[0].id, unsupportedLocale);
+    const enLabels = resources('WebsiteTheme', 'en');
+    const caption = enLabels.get('Caption')!;
+    const help = enLabels.get('GlobalDescription')!;
+    const escapedCaption = caption.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const field = dialog.locator('form').locator('label').filter({ hasText: new RegExp(`^${escapedCaption}(?:\\s|$)`) });
+    await expect(field).toBeVisible();
+    await expect(field).toContainText(help);
   });
 }

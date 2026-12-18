@@ -6,6 +6,7 @@
 #include "UI/RmlBridge/RmlElementBox.h"
 #include "UI/RmlBridge/RmlPanelGeometry.h"
 #include "UI/Scaling/UITransform.h"
+#include "UI/Windows/LoginMainWin.h"
 #include "../../src/ThirdParty/RmlUi/Source/Core/DecoratorTiled.h"
 #include <RmlUi/Core/FontEngineInterface.h>
 #include <RmlUi/Core/Mesh.h>
@@ -887,4 +888,153 @@ TEST_CASE("a style that reads a custom property follows a later change of that p
     }
     document->Close();
     fixture.Refresh();
+}
+
+TEST_CASE("login main bar keeps its credit frame and captions inside the window across sizes and scales [ui][styling]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    const std::string root = std::filesystem::path(MU_RMLUI_DIR).generic_string();
+
+    struct ViewportCase
+    {
+        const char* label;
+        int width;
+        int height;
+        int uiScalePercent;
+        float contentScale;
+    };
+
+    const ViewportCase cases[] = {
+        {"800x600", 800, 600, 100, 1.0f},
+        {"1024x768", 1024, 768, 100, 1.0f},
+        {"1280x720", 1280, 720, 100, 1.0f},
+        {"1600x900", 1600, 900, 100, 1.0f},
+        {"1920x1080", 1920, 1080, 100, 1.0f},
+        {"2560x1440", 2560, 1440, 100, 1.0f},
+        {"3840x2160 (4K)", 3840, 2160, 100, 1.0f},
+        {"2560x1440 @150% UI", 2560, 1440, 150, 1.0f},
+        {"1920x1080 @150% DPI (4K windowed)", 1920, 1080, 100, 1.5f},
+        {"2560x1440 @200% DPI + 200% UI (4K windowed)", 2560, 1440, 200, 2.0f},
+    };
+
+    for (const char* theme : {"legacy", "modern", "classic"})
+    {
+        const bool isLegacy = std::string(theme) == "legacy";
+        const bool isClassic = std::string(theme) == "classic";
+        const bool usesNativeText = isLegacy || isClassic;
+
+        for (const ViewportCase& vc : cases)
+        {
+            CAPTURE(std::string(theme));
+            CAPTURE(std::string(vc.label));
+            fixture.Configure({vc.width, vc.height}, vc.uiScalePercent, vc.contentScale);
+
+            std::string markup = UI::Tests::AssetMarkup(theme, "login_main");
+            if (isClassic)
+            {
+                const std::string shared = "href=\"" + root + "/base.rcss\"";
+                const size_t link = markup.find(shared);
+                REQUIRE(link != std::string::npos);
+                markup.replace(link, shared.size(), "href=\"" + root + "/themes/legacy/base.rcss\"");
+            }
+            Rml::ElementDocument* document = fixture.LoadMarkup(markup);
+            REQUIRE(document != nullptr);
+
+            const float sceneScale = UI::Scaling::SceneWindowScale(vc.width, vc.height);
+            const float dpRatio = UI::Scaling::TypographyScale(vc.width, vc.height);
+            if (usesNativeText)
+                document->SetProperty(Rml::PropertyId::FontSize, Rml::Property(sceneScale, Rml::Unit::PX));
+
+            const CLoginMainWin::BarLayout layout =
+                CLoginMainWin::CalculateLayout(vc.width, vc.height, usesNativeText,
+                                               usesNativeText ? sceneScale : 1.0f, dpRatio);
+
+            Rml::Element& panel = Required(*document, "#panel");
+            CLoginMainWin::ApplyPanelLayout(panel, layout);
+            fixture.Refresh();
+
+            if (isClassic)
+            {
+                CHECK(panel.GetComputedValues().display() == Rml::Style::Display::None);
+                const LayoutRect panelRect = LaidOut(panel, Rml::BoxArea::Border);
+                CHECK(panelRect.Width() == doctest::Approx(0.f));
+                CHECK(panelRect.right - panelRect.left == doctest::Approx(0.f));
+                CHECK(panelRect.bottom - panelRect.top == doctest::Approx(0.f));
+                document->Close();
+                fixture.Refresh();
+                continue;
+            }
+
+            const LayoutRect panelRect = LaidOut(panel, Rml::BoxArea::Border);
+            const LayoutRect menuBtn = LaidOut(Required(*document, "#btn_menu"), Rml::BoxArea::Border);
+            const LayoutRect creditBtn = LaidOut(Required(*document, "#btn_credit"), Rml::BoxArea::Border);
+
+            CHECK(panelRect.left >= 0.f);
+            CHECK(panelRect.top >= 0.f);
+            CHECK(panelRect.right <= static_cast<float>(vc.width));
+            CHECK(panelRect.bottom <= static_cast<float>(vc.height));
+            CHECK(menuBtn.left >= 0.f);
+            CHECK(menuBtn.top >= 0.f);
+            CHECK(creditBtn.right <= static_cast<float>(vc.width));
+            CHECK(creditBtn.bottom <= static_cast<float>(vc.height));
+
+            if (isLegacy)
+            {
+                const LayoutRect deco = LaidOut(Required(*document, ".btn-credit-deco"), Rml::BoxArea::Border);
+                const float expectedDecoBottom = static_cast<float>(vc.height - std::lround(30.0f * sceneScale));
+                MESSAGE("legacy ", std::string(vc.label), " scale=", sceneScale,
+                        " panel=[", panelRect.left, ",", panelRect.top, " .. ", panelRect.right, ",", panelRect.bottom, "]",
+                        " menu=[", menuBtn.left, ",", menuBtn.top, " .. ", menuBtn.right, ",", menuBtn.bottom, "]",
+                        " btn_credit=[", creditBtn.left, ",", creditBtn.top, " .. ", creditBtn.right, ",", creditBtn.bottom, "]",
+                        " deco=[", deco.left, ",", deco.top, " .. ", deco.right, ",", deco.bottom, "]");
+                CHECK(deco.left >= 0.f);
+                CHECK(deco.top >= 0.f);
+                CHECK(deco.right <= static_cast<float>(vc.width));
+                CHECK(deco.right == doctest::Approx(static_cast<float>(vc.width)).epsilon(1.0f));
+                CHECK(deco.bottom <= static_cast<float>(vc.height));
+                CHECK(deco.bottom == doctest::Approx(expectedDecoBottom).epsilon(1.0f));
+                CHECK(menuBtn.left == doctest::Approx(30.0f * sceneScale).epsilon(1.0f));
+                CHECK(menuBtn.bottom == doctest::Approx(creditBtn.bottom).epsilon(1.0f));
+                CHECK(deco.Width() == doctest::Approx(189.f * sceneScale).epsilon(1.5f));
+                CHECK((deco.bottom - deco.top) == doctest::Approx(103.f * sceneScale).epsilon(1.5f));
+            }
+            else
+            {
+                const LayoutRect menuCap =
+                    LaidOut(Required(*document, "#btn_menu_item .btn-icon-caption"), Rml::BoxArea::Border);
+                const LayoutRect creditCap =
+                    LaidOut(Required(*document, "#btn_credit_item .btn-icon-caption"), Rml::BoxArea::Border);
+                const float expectedCapBottom = static_cast<float>(vc.height - std::lround(30.0f * dpRatio));
+                MESSAGE("modern ", std::string(vc.label), " dpRatio=", dpRatio,
+                        " panel=[", panelRect.left, ",", panelRect.top, " .. ", panelRect.right, ",", panelRect.bottom, "]",
+                        " menu=[", menuBtn.left, ",", menuBtn.top, " .. ", menuBtn.right, ",", menuBtn.bottom, "]",
+                        " credit_cap=[", creditCap.left, ",", creditCap.top, " .. ", creditCap.right, ",", creditCap.bottom, "]");
+                CHECK(menuBtn.left == doctest::Approx(30.0f * dpRatio).epsilon(1.0f));
+                CHECK(creditBtn.right == doctest::Approx(static_cast<float>(vc.width) - 30.0f * dpRatio).epsilon(1.0f));
+                CHECK(menuCap.left >= 0.f);
+                CHECK(menuCap.top >= 0.f);
+                CHECK(menuCap.bottom <= static_cast<float>(vc.height));
+                CHECK(creditCap.right <= static_cast<float>(vc.width));
+                CHECK(creditCap.bottom <= static_cast<float>(vc.height));
+                CHECK(creditCap.bottom == doctest::Approx(expectedCapBottom).epsilon(1.0f));
+            }
+
+            document->Close();
+            fixture.Refresh();
+        }
+    }
+
+    SUBCASE("extreme scale clamps bar Y inside small viewport height")
+    {
+        // Even if a high scale pushes requested Y near the bottom, clamping keeps the deco/caption inside [0, H].
+        const CLoginMainWin::BarLayout legacyExtreme = CLoginMainWin::CalculateLayout(800, 600, true, 2.5f, 2.5f);
+        CHECK(legacyExtreme.leftMargin == 75);
+        CHECK(legacyExtreme.top - static_cast<int>(std::lround(59.0f * 2.5f)) >= 0);
+        CHECK(legacyExtreme.top + static_cast<int>(std::lround(44.0f * 2.5f)) <= 600);
+
+        const CLoginMainWin::BarLayout modernExtreme = CLoginMainWin::CalculateLayout(800, 600, false, 1.0f, 4.0f);
+        CHECK(modernExtreme.leftMargin == 120);
+        CHECK(modernExtreme.top >= 0);
+        CHECK(modernExtreme.top + static_cast<int>(std::lround(46.0f * 4.0f)) <= 600);
+    }
 }
