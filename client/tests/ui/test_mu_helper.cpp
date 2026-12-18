@@ -6,6 +6,7 @@
 #include "MUHelper/MuHelperData.h"
 #include "MUHelper/MuHelperHnmoState.h"
 #include "RmlLayoutFixture.h"
+#include "UI/MuHelper/MuHelperDetailWindow.h"
 #include "UI/MuHelper/MuHelperShared.h"
 #include <RmlUi/Core/Element.h>
 #include <array>
@@ -225,4 +226,37 @@ TEST_CASE("HnmoAutoPlayState parses C2 F5 57 policy packet and applies presets [
     CHECK(state.Settings().manaThreshold == 30);
     CHECK(state.Settings().autoDepositJewels);
     state.ResetSettingsToDefaults();
+}
+
+TEST_CASE("CMuHelperDetailWindow Reset clears party support fields to zero and false [ui][muhelper]")
+{
+    MUHelper::ConfigData& cfg = UI::MuHelper::StagedConfig();
+    const MUHelper::ConfigData original = cfg;
+
+    for (int partyPage : { SUB_PAGE_PARTY_CONFIG, SUB_PAGE_PARTY_CONFIG_ELF })
+    {
+        cfg.bAutoHealParty = true;
+        cfg.bBuffDurationParty = true;
+        cfg.iHealPartyThreshold = 60;
+        cfg.iBuffCastInterval = 15;
+
+        mu::ui::window::CMuHelperDetailWindow detail;
+        detail.Show(false);
+        detail.Toggle(partyPage);
+        REQUIRE(detail.IsVisible());
+
+        detail.Reset();
+        CHECK_FALSE(cfg.bAutoHealParty);
+        CHECK_FALSE(cfg.bBuffDurationParty);
+        CHECK(cfg.iHealPartyThreshold == 0);
+        CHECK(cfg.iBuffCastInterval == 0);
+
+        // Save() reads buffInterval from the RML model; ensure Reset() cleared the model field too.
+        cfg.iBuffCastInterval = 99;
+        detail.Save();
+        CHECK(cfg.iBuffCastInterval == 0);
+        detail.Show(false);
+    }
+
+    cfg = original;
 }

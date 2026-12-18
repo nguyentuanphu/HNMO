@@ -284,6 +284,16 @@ void CMuHelperDetailWindow::Reset()
         m_iCurrentPotionThreshold = 0;
         m_iCurrentHealThreshold = 0;
     }
+    else if (IsPartyPage(m_iCurrentPage))
+    {
+        config.bAutoHealParty = false;
+        config.bBuffDurationParty = false;
+        config.iHealPartyThreshold = 0;
+        config.iBuffCastInterval = 0;
+        m_iCurrentPartyHealThreshold = 0;
+        m_RmlView.GetModel().buffInterval = "0";
+        m_RmlView.MarkDirty("buff_interval");
+    }
 }
 
 void CMuHelperDetailWindow::SetPreCondition(int index)

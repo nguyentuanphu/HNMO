@@ -325,13 +325,16 @@ add_custom_target(GitCommitHeader
 add_dependencies(MuClient GitCommitHeader)
 target_include_directories(MuClient PRIVATE "${CMAKE_BINARY_DIR}/Generated")
 target_compile_features(MuClient PUBLIC cxx_std_20)
+option(MU_RELEASE_DEBUG_SYMBOLS
+  "Emit debug info and linker maps in Release builds (use RelWithDebInfo for symbolized crash builds)" OFF)
+
 if(MSVC)
   target_compile_options(MuClient PRIVATE /utf-8 /we4828)
-  # Release normally ships with no debug info at all, so a WER/minidump crash
-  # from a Release build can't be symbolized. /Z7 embeds debug info directly
-  # in each .obj (unlike /Zi, it needs no shared .pdb write-lock, so it's safe
-  # under Ninja's parallel compilation) without touching optimization.
-  target_compile_options(MuClient PRIVATE $<$<CONFIG:Release>:/Z7>)
+  if(MU_RELEASE_DEBUG_SYMBOLS)
+    # /Z7 embeds debug info directly in each .obj (unlike /Zi, it needs no shared
+    # .pdb write-lock, so it's safe under Ninja's parallel compilation).
+    target_compile_options(MuClient PRIVATE $<$<CONFIG:Release>:/Z7>)
+  endif()
 endif()
 target_compile_definitions(MuClient PUBLIC GLM_FORCE_DEPTH_ZERO_TO_ONE)
 target_link_libraries(MuClient PUBLIC SDL3::SDL3 glm::glm spdlog::spdlog)
@@ -512,14 +515,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND MU_LINK_SDL_PLATFORM_BACKENDS)
 endif()
 
 if (MSVC)
-  # Pairs with MuClient's /Z7 above: link the embedded debug info into
-  # Main.pdb so a Release crash dump can be symbolized (see there for why).
-  # /MAP also emits a plain-text RVA-to-function listing, much faster to grep
-  # for a WER crash offset than pulling symbols out of the PDB.
-  target_link_options(Main PRIVATE
-    $<$<CONFIG:Release>:/DEBUG>
-    $<$<CONFIG:Release>:/MAP:$<TARGET_FILE_DIR:Main>/Main.map>
-  )
+  if (MU_RELEASE_DEBUG_SYMBOLS)
+    # Pairs with MuClient's /Z7 above when Release symbols are explicitly requested;
+    # /PDBALTPATH:%_PDB% keeps local build directory paths out of the PDB debug directory.
+    target_link_options(Main PRIVATE
+      $<$<CONFIG:Release>:/DEBUG>
+      $<$<CONFIG:Release>:/PDBALTPATH:%_PDB%>
+      $<$<CONFIG:Release>:/MAP:$<TARGET_FILE_DIR:Main>/Main.map>
+    )
+  endif()
 endif()
 
 # Dead-code evidence from the real build: /OPT:REF discards every COMDAT nothing
@@ -548,9 +552,21 @@ endif()
 if (NOT MSVC)
   set(MU_MAIN_MAP_FILE "${CMAKE_CURRENT_BINARY_DIR}/Main.map")
   if (APPLE)
-    target_link_options(Main PRIVATE "-Wl,-map,${MU_MAIN_MAP_FILE}")
+    if (MU_RELEASE_DEBUG_SYMBOLS)
+      target_link_options(Main PRIVATE "-Wl,-map,${MU_MAIN_MAP_FILE}")
+    else()
+      target_link_options(Main PRIVATE "$<$<NOT:$<CONFIG:Release>>:-Wl,-map,${MU_MAIN_MAP_FILE}>")
+      # Strip debug entries (-S) and local/non-global symbols (-x) in Release builds.
+      target_link_options(Main PRIVATE "$<$<CONFIG:Release>:-Wl,-S>" "$<$<CONFIG:Release>:-Wl,-x>")
+    endif()
   else()
-    target_link_options(Main PRIVATE "-Wl,-Map,${MU_MAIN_MAP_FILE}")
+    if (MU_RELEASE_DEBUG_SYMBOLS)
+      target_link_options(Main PRIVATE "-Wl,-Map,${MU_MAIN_MAP_FILE}")
+    else()
+      target_link_options(Main PRIVATE "$<$<NOT:$<CONFIG:Release>>:-Wl,-Map,${MU_MAIN_MAP_FILE}>")
+      # Strip static symbol/string tables and debug sections in Release (keeps dynamic imports/exports).
+      target_link_options(Main PRIVATE "$<$<CONFIG:Release>:-Wl,-s>")
+    endif()
   endif()
 endif()
 
@@ -1055,7 +1071,7 @@ if (DOTNET_EXECUTABLE)
             COMMAND ${CMAKE_COMMAND} -E echo "--- C# Changes Detected: Rebuilding Client Library ---"
             COMMAND ${CMAKE_COMMAND} -E env
                     ${DOTNET_PUBLISH_ENV}
-                    "${DOTNET_EXECUTABLE}" publish "${DOTNET_PROJ_NATIVE}" -c $<CONFIG> -r ${DOTNET_RID} -p:PlatformTarget=${DOTNET_PLATFORM} ${DOTNET_EXTRA_ARGS} -o "${DOTNET_TEMP_OUTPUT_NATIVE}" --nologo
+                    "${DOTNET_EXECUTABLE}" publish "${DOTNET_PROJ_NATIVE}" -c $<CONFIG> -r ${DOTNET_RID} -p:PlatformTarget=${DOTNET_PLATFORM} -p:DebugType=$<IF:$<AND:$<CONFIG:Release>,$<NOT:$<BOOL:${MU_RELEASE_DEBUG_SYMBOLS}>>>,none,portable> -p:DebugSymbols=$<IF:$<AND:$<CONFIG:Release>,$<NOT:$<BOOL:${MU_RELEASE_DEBUG_SYMBOLS}>>>,false,true> ${DOTNET_EXTRA_ARGS} -o "${DOTNET_TEMP_OUTPUT_NATIVE}" --nologo
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${DOTNET_TEMP_OUTPUT}/${DOTNET_LIB_NAME}" "${DOTNET_DLL_PATH}"
             DEPENDS "${DOTNET_PROJ}" ${DOTNET_SOURCES}
             COMMENT "Checking for .NET Client Library updates..."
