@@ -91,6 +91,7 @@ public class Startup
         services.TryAddSingleton<WorldEditorDataService>();
         services.TryAddSingleton<HostOverviewService>();
         services.TryAddSingleton<HostBrandState>();
+        services.TryAddScoped<ISetupWizardBrandAdapter, BrandSetupWizardAdapter>();
         services.TryAddSingleton(_ => WebsiteThemePictures.Resolve());
     }
 

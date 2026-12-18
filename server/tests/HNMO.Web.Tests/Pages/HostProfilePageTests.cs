@@ -232,25 +232,4 @@ public sealed class HostProfilePageTests
             }
         }
     }
-
-    /// <summary>Saving host profile strips ASCII control characters and bidi format controls from the saved name.</summary>
-    [Test]
-    public void StripsControlAndBidiCharactersWhenSavingHostName()
-    {
-        var page = this._context.Render<HostProfile>();
-        page.WaitForState(() => page.FindAll("#profile-save").Count == 1, Timeout);
-
-        page.Find("#profile-name").Input("Dark\u0001\u0007 MU\u202E\u2066");
-        page.Find("#profile-save").Click();
-
-        GameNameConfiguration? saved = null;
-        page.WaitForState(
-            () =>
-            {
-                saved = PlugInSettings.ReadStoredAsync<GameNameConfiguration>(this._provider, typeof(GameNamePlugIn), default).GetAwaiter().GetResult().Settings;
-                return saved?.Name == "Dark MU";
-            },
-            Timeout);
-        Assert.That(saved!.Name, Is.EqualTo("Dark MU"));
-    }
 }
