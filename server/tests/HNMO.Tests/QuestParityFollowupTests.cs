@@ -5,6 +5,7 @@
 namespace HNMO.Tests;
 
 using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.Design;
 using System.Globalization;
 using System.IO;
 using System.IO.Pipelines;
@@ -23,6 +24,7 @@ using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Quest;
 using HNMO.GameServer;
+using HNMO.GameServer.MessageHandler.Quests;
 using HNMO.GameServer.RemoteView;
 using HNMO.Interfaces;
 using HNMO.Network;
@@ -35,7 +37,10 @@ using HNMO.Persistence.InMemory;
 using HNMO.Persistence.Initialization;
 using HNMO.Persistence.Initialization.CharacterClasses;
 using HNMO.Persistence.Initialization.Skills;
+using HNMO.Persistence.Initialization.Updates;
+using HNMO.Persistence.Initialization.Updates.SeasonNine;
 using HNMO.PlugIns;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Nito.AsyncEx;
@@ -260,9 +265,9 @@ public class QuestParityFollowupTests
     }
 
     /// <summary>
-    /// Verifies that all built-in Season 6 quests respect the 5-condition and 5-wire-reward caps,
-    /// and that load (<see cref="GameConfigurationDataSource"/>), import (<see cref="BackupService.RestoreBackupAsync"/>),
-    /// and model validation reject quest definitions with more than 5 conditions or more than 5 wire rewards.
+    /// Verifies that <see cref="BackupService.RestoreBackupAsync"/> and model validation reject quest definitions
+    /// over 5 conditions or 5 wire rewards in both English and Vietnamese, while loading via
+    /// <see cref="GameConfigurationDataSource"/> logs a warning without crashing.
     /// </summary>
     [Test]
     public async Task LoadImportAndModelValidation_RejectQuestsOverFiveConditionsOrFiveWireRewardsAsync()
@@ -272,10 +277,12 @@ public class QuestParityFollowupTests
             .CreateInitialDataAsync(1, createTestAccounts: false)
             .ConfigureAwait(false);
 
-        // Built-in Season 6 data loads cleanly under validation.
-        var validDataSource = new GameConfigurationDataSource(NullLogger<GameConfigurationDataSource>.Instance, baseProvider);
+        // Built-in Season 6 data loads cleanly under validation with zero warnings.
+        var validLogger = new CapturingLogger<GameConfigurationDataSource>();
+        var validDataSource = new GameConfigurationDataSource(validLogger, baseProvider);
         var loadedValid = await validDataSource.GetOwnerAsync().ConfigureAwait(false);
         Assert.That(loadedValid, Is.Not.Null);
+        Assert.That(validLogger.Warnings, Is.Empty);
 
         // Adding 5 conditions (2 items + 3 kills) and 5 wire rewards + 2 non-wire rewards is allowed across load, import, and DataAnnotations.
         var boundaryOkProvider = await CreateInitializedProviderWithCustomQuestAsync(
@@ -283,8 +290,10 @@ public class QuestParityFollowupTests
             killRequirements: 3,
             wireRewards: 5,
             nonWireRewards: 2).ConfigureAwait(false);
-        var okDataSource = new GameConfigurationDataSource(NullLogger<GameConfigurationDataSource>.Instance, boundaryOkProvider);
+        var okLogger = new CapturingLogger<GameConfigurationDataSource>();
+        var okDataSource = new GameConfigurationDataSource(okLogger, boundaryOkProvider);
         Assert.That(await okDataSource.GetOwnerAsync().ConfigureAwait(false), Is.Not.Null);
+        Assert.That(okLogger.Warnings, Is.Empty);
 
         using var okBackup = new MemoryStream();
         await new BackupService(boundaryOkProvider, CreateAdminUserRepositoryMock()).CreateBackupAsync(okBackup).ConfigureAwait(false);
@@ -309,14 +318,238 @@ public class QuestParityFollowupTests
             }
         });
 
-        // Over-limit conditions (3 items + 3 kills = 6 > 5) must fail load, backup import, and model validation.
+        // Over-limit conditions (3 items + 3 kills = 6 > 5) must warn on load and fail backup import and model validation in EN and VI.
         await AssertRejectedOnAllPathsAsync(itemRequirements: 3, killRequirements: 3, wireRewards: 1, nonWireRewards: 0).ConfigureAwait(false);
 
-        // Over-limit items alone (6 > 5) must fail load, backup import, and model validation.
+        // Over-limit items alone (6 > 5) must warn on load and fail backup import and model validation in EN and VI.
         await AssertRejectedOnAllPathsAsync(itemRequirements: 6, killRequirements: 0, wireRewards: 1, nonWireRewards: 0).ConfigureAwait(false);
 
-        // Over-limit wire rewards (6 > 5) must fail load, backup import, and model validation.
+        // Over-limit wire rewards (6 > 5) must warn on load and fail backup import and model validation in EN and VI.
         await AssertRejectedOnAllPathsAsync(itemRequirements: 1, killRequirements: 0, wireRewards: 6, nonWireRewards: 0).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Verifies that an already-stored <see cref="GameConfiguration"/> with an oversized quest (more than 5 conditions
+    /// and/or more than 5 wire rewards) still loads cleanly on startup/upgrade, logs an English warning per bad quest
+    /// naming the quest and its actual counts, keeps all other quests working, and truncates wire packets to 5 entries.
+    /// </summary>
+    [Test]
+    public async Task Load_StoredConfigWithOversizedQuest_LogsWarningAndKeepsQuestsWorkingAsync()
+    {
+        var provider = await CreateInitializedProviderWithCustomQuestAsync(
+            itemRequirements: 3,
+            killRequirements: 3,
+            wireRewards: 6,
+            nonWireRewards: 1,
+            questName: "Host Oversized Quest").ConfigureAwait(false);
+
+        using (var setupCtx = provider.CreateNewContext())
+        {
+            var cfg = (await setupCtx.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+            var marlon = cfg.Monsters.First(m => m.Number == 229);
+            var spider = cfg.Monsters.First(m => m.Number == 3);
+            var oversizedLegacy = setupCtx.CreateNew<QuestDefinition>();
+            oversizedLegacy.Group = QuestConstants.LegacyQuestGroup;
+            oversizedLegacy.Number = 77;
+            oversizedLegacy.Name = "Oversized Legacy Quest";
+            oversizedLegacy.QuestGiver = marlon;
+            for (var i = 0; i < 6; i++)
+            {
+                var kill = setupCtx.CreateNew<QuestMonsterKillRequirement>();
+                kill.Monster = spider;
+                kill.MinimumNumber = i + 1;
+                oversizedLegacy.RequiredMonsterKills.Add(kill);
+            }
+
+            marlon.Quests.Add(oversizedLegacy);
+            await setupCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var logger = new CapturingLogger<GameConfigurationDataSource>();
+        var dataSource = new GameConfigurationDataSource(logger, provider);
+        var loaded = (GameConfiguration)await dataSource.GetOwnerAsync().ConfigureAwait(false);
+
+        Assert.That(loaded, Is.Not.Null);
+        Assert.That(logger.Warnings, Has.Count.EqualTo(2));
+
+        var customWarning = logger.Warnings.Single(w => w.Contains("Host Oversized Quest", StringComparison.Ordinal));
+        var legacyWarning = logger.Warnings.Single(w => w.Contains("Oversized Legacy Quest", StringComparison.Ordinal));
+        Assert.Multiple(() =>
+        {
+            Assert.That(customWarning, Does.Contain("6"));
+            Assert.That(customWarning, Does.Contain("(99, 1)"));
+            Assert.That(legacyWarning, Does.Contain("6"));
+            Assert.That(legacyWarning, Does.Contain("(0, 77)"));
+        });
+
+        // Other quests and truncated wire packets for the oversized quest still work without throwing.
+        var elfSoldier = loaded.Monsters.Single(m => m.Number == HnmoTrialQuestsInitializer.ElfSoldierNumber);
+        var oversizedQuest = elfSoldier.Quests.Single(q => q.Group == 99 && q.Number == 1);
+        var validTrialQuest = elfSoldier.Quests.First(q => q.Group == HnmoTrialQuestsInitializer.TrialQuestGroup);
+        var knightClass = loaded.CharacterClasses.First(c => c.Number == (byte)CharacterClassNumber.BladeKnight);
+
+        foreach (var version in new[] { ExtendedClientVersion, ClassicClientVersion })
+        {
+            var (player, output, character) = await this.CreateRemotePlayerAsync(knightClass, version, loaded).ConfigureAwait(false);
+            try
+            {
+                var customState = new BasicModel.CharacterQuestState { Group = oversizedQuest.Group, ActiveQuest = oversizedQuest };
+                character.QuestStates.Add(customState);
+
+                var progressData = await CaptureSingleQuestPacketAsync(
+                    player,
+                    output,
+                    version.Season > 100 ? QuestProgressExtended.SubCode : QuestProgress.SubCode,
+                    () => player.ViewPlugIns.GetPlugIn<IQuestProgressPlugIn>()!.ShowQuestProgressAsync(oversizedQuest, true)).ConfigureAwait(false);
+
+                if (version.Season > 100)
+                {
+                    QuestProgressExtended progress = progressData.AsMemory();
+                    Assert.That(progress.ConditionCount, Is.EqualTo(QuestDefinitionValidation.MaximumWireConditions));
+                    Assert.That(progress.RewardCount, Is.EqualTo(QuestDefinitionValidation.MaximumWireRewards));
+                }
+                else
+                {
+                    QuestProgress progress = progressData.AsMemory();
+                    Assert.That(progress.ConditionCount, Is.EqualTo(QuestDefinitionValidation.MaximumWireConditions));
+                    Assert.That(progress.RewardCount, Is.EqualTo(QuestDefinitionValidation.MaximumWireRewards));
+                }
+
+                // Legacy 6-kill quest dialog truncates cleanly to 5 monster slots instead of overflowing.
+                var marlonQuest = loaded.Monsters.First(m => m.Number == 229).Quests.Single(q => q.Group == QuestConstants.LegacyQuestGroup && q.Number == 77);
+                character.QuestStates.Add(new BasicModel.CharacterQuestState { Group = QuestConstants.LegacyQuestGroup, ActiveQuest = marlonQuest });
+                Assert.DoesNotThrowAsync(async () =>
+                    await player.ViewPlugIns.GetPlugIn<ILegacyQuestStateDialogPlugIn>()!.ShowAsync().ConfigureAwait(false));
+
+                // Other valid quests continue working cleanly.
+                var trialState = new BasicModel.CharacterQuestState { Group = validTrialQuest.Group, ActiveQuest = validTrialQuest };
+                character.QuestStates.Add(trialState);
+                await CaptureSingleQuestPacketAsync(
+                    player,
+                    output,
+                    version.Season > 100 ? QuestProgressExtended.SubCode : QuestProgress.SubCode,
+                    () => player.ViewPlugIns.GetPlugIn<IQuestProgressPlugIn>()!.ShowQuestProgressAsync(validTrialQuest, true)).ConfigureAwait(false);
+            }
+            finally
+            {
+                await player.DisconnectAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Verifies that applying an unrelated configuration update during an upgrade does not crash when an existing
+    /// database already contains a pre-existing over-limit quest.
+    /// </summary>
+    [Test]
+    public async Task ApplyUpdates_ExistingConfigWithOversizedQuest_DoesNotCrashUpgradeAsync()
+    {
+        var provider = await CreateInitializedProviderWithCustomQuestAsync(
+            itemRequirements: 6,
+            killRequirements: 0,
+            wireRewards: 1,
+            nonWireRewards: 0,
+            questName: "Pre-108 Oversized Quest").ConfigureAwait(false);
+
+        var plugInManager = new PlugInManager([], NullLoggerFactory.Instance, null, null);
+        var updateService = new DataUpdateService(provider, plugInManager);
+        var update = new NoOpTestConfigurationUpdatePlugIn();
+
+        Assert.DoesNotThrowAsync(async () =>
+            await updateService.ApplyUpdatesAsync([update], new Progress<(Guid, bool)>()).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// Verifies that all shipped realm initial data sets present in the repository (Season 6.3, Season 9, Arena,
+    /// and Classic 0.95d / 0.75) load without validation errors or warnings.
+    /// </summary>
+    [Test]
+    public async Task ShippedRealmSeeds_AllAvailableRealms_LoadWithoutValidationErrorsOrWarningsAsync()
+    {
+        // Season 6.3
+        var s6Provider = new InMemoryPersistenceContextProvider();
+        await new DataInitialization(s6Provider, NullLoggerFactory.Instance)
+            .CreateInitialDataAsync(1, createTestAccounts: false)
+            .ConfigureAwait(false);
+        await AssertRealmLoadsWithoutWarningsAsync("Season 6.3", s6Provider).ConfigureAwait(false);
+
+        // Season 9 (Season 6.3 base + all SeasonNine updates active)
+        var s9Provider = new InMemoryPersistenceContextProvider();
+        await new DataInitialization(s9Provider, NullLoggerFactory.Instance)
+            .CreateInitialDataAsync(1, createTestAccounts: false)
+            .ConfigureAwait(false);
+        using (var s9Ctx = s9Provider.CreateNewContext())
+        {
+            var s9Config = (await s9Ctx.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+            var seasonNineUpdates = typeof(SeasonNineUpdatePlugInBase).Assembly.GetTypes()
+                .Where(t => !t.IsAbstract && typeof(SeasonNineUpdatePlugInBase).IsAssignableFrom(t))
+                .Select(t => (IConfigurationUpdatePlugIn)Activator.CreateInstance(
+                    t,
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public,
+                    binder: null,
+                    args: [(Func<bool>)(() => true)],
+                    culture: null)!)
+                .OrderBy(u => u.UpdatedAt)
+                .ToList();
+            Assert.That(seasonNineUpdates, Is.Not.Empty);
+            foreach (var update in seasonNineUpdates)
+            {
+                await update.ApplyUpdateAsync(s9Ctx, s9Config).ConfigureAwait(false);
+            }
+
+            await s9Ctx.SaveChangesAsync().ConfigureAwait(false);
+            Assert.That(s9Config.MaximumMasterLevel, Is.EqualTo(330));
+        }
+
+        await AssertRealmLoadsWithoutWarningsAsync("Season 9", s9Provider).ConfigureAwait(false);
+
+        // Arena (Season 6.3 base + Arena Herald / Arena Guard Shop / Arena Titles / Duel Arena fixes)
+        var arenaProvider = new InMemoryPersistenceContextProvider();
+        await new DataInitialization(arenaProvider, NullLoggerFactory.Instance)
+            .CreateInitialDataAsync(1, createTestAccounts: false)
+            .ConfigureAwait(false);
+        using (var arenaCtx = arenaProvider.CreateNewContext())
+        {
+            var arenaConfig = (await arenaCtx.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+            IConfigurationUpdatePlugIn[] arenaUpdates =
+            [
+                new AddArenaHeraldUpdatePlugIn(),
+                new ArenaGuardShopUpdatePlugIn(),
+                new ArenaTitlesUpdatePlugIn(),
+                new FixDuelArenaSafezoneMapUpdate(),
+            ];
+            foreach (var update in arenaUpdates)
+            {
+                await update.ApplyUpdateAsync(arenaCtx, arenaConfig).ConfigureAwait(false);
+            }
+
+            await arenaCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        await AssertRealmLoadsWithoutWarningsAsync("Arena", arenaProvider).ConfigureAwait(false);
+
+        // Classic / earlier shipped IDataInitializationPlugIn realms (0.95d and 0.75 + verify every discovered plugin)
+        var serviceContainer = new ServiceContainer();
+        serviceContainer.AddService(typeof(ILoggerFactory), NullLoggerFactory.Instance);
+        serviceContainer.AddService(typeof(IPersistenceContextProvider), arenaProvider);
+        var plugInManager = new PlugInManager(null, NullLoggerFactory.Instance, serviceContainer, null);
+        plugInManager.DiscoverAndRegisterPlugInsOf<IDataInitializationPlugIn>();
+        var discoveredKeys = plugInManager.GetStrategyProvider<string, IDataInitializationPlugIn>()!.AvailableStrategies
+            .Select(s => s.Key)
+            .OrderBy(k => k, StringComparer.Ordinal)
+            .ToList();
+        Assert.That(discoveredKeys, Is.EquivalentTo(new[] { "0.75", "0.95d", "season6" }));
+
+        foreach (var (realmLabel, initializer) in new (string, Func<IPersistenceContextProvider, IDataInitializationPlugIn>)[]
+        {
+            ("0.95d", p => new HNMO.Persistence.Initialization.Version095d.DataInitialization(p, NullLoggerFactory.Instance)),
+            ("0.75", p => new HNMO.Persistence.Initialization.Version075.DataInitialization(p, NullLoggerFactory.Instance)),
+        })
+        {
+            var provider = new InMemoryPersistenceContextProvider();
+            await initializer(provider).CreateInitialDataAsync(1, createTestAccounts: false).ConfigureAwait(false);
+            await AssertRealmLoadsWithoutWarningsAsync(realmLabel, provider).ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -533,6 +766,40 @@ public class QuestParityFollowupTests
         }
     }
 
+    private static async ValueTask AssertRealmLoadsWithoutWarningsAsync(string realmLabel, IPersistenceContextProvider provider)
+    {
+        var logger = new CapturingLogger<GameConfigurationDataSource>();
+        var dataSource = new GameConfigurationDataSource(logger, provider);
+        var loaded = (GameConfiguration)await dataSource.GetOwnerAsync().ConfigureAwait(false);
+        Assert.That(loaded, Is.Not.Null, $"Expected {realmLabel} GameConfiguration to load.");
+        Assert.That(
+            logger.Warnings,
+            Is.Empty,
+            $"Unexpected quest validation warnings for {realmLabel}: {string.Join(" | ", logger.Warnings)}");
+
+        Assert.DoesNotThrow(() => QuestDefinitionValidation.Validate(loaded), $"Unexpected quest limit error in {realmLabel}.");
+
+        var previousCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            var quests = loaded.Monsters.SelectMany(m => m.Quests).Distinct().ToList();
+            foreach (var cultureCode in new[] { "en", "vi" })
+            {
+                CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureCode);
+                foreach (var quest in quests)
+                {
+                    var results = new List<ValidationResult>();
+                    var isValid = Validator.TryValidateObject(quest, new ValidationContext(quest), results, validateAllProperties: true);
+                    Assert.That(isValid, Is.True, $"Quest '{quest.Name.ValueInNeutralLanguage}' in {realmLabel} failed validation ({cultureCode}): {string.Join(" ", results.Select(r => r.ErrorMessage))}");
+                }
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousCulture;
+        }
+    }
+
     private static async ValueTask AssertRejectedOnAllPathsAsync(
         int itemRequirements,
         int killRequirements,
@@ -545,36 +812,90 @@ public class QuestParityFollowupTests
             wireRewards,
             nonWireRewards).ConfigureAwait(false);
 
-        // 1. Load validation (GameConfigurationDataSource.GetOwnerAsync).
-        var dataSource = new GameConfigurationDataSource(NullLogger<GameConfigurationDataSource>.Instance, invalidProvider);
-        Assert.ThrowsAsync<InvalidOperationException>(async () => await dataSource.GetOwnerAsync().ConfigureAwait(false));
+        // 1. Load path (GameConfigurationDataSource.GetOwnerAsync) must warn in EN with quest name & counts, NOT throw.
+        var logger = new CapturingLogger<GameConfigurationDataSource>();
+        var dataSource = new GameConfigurationDataSource(logger, invalidProvider);
+        var loaded = await dataSource.GetOwnerAsync().ConfigureAwait(false);
+        Assert.That(loaded, Is.Not.Null);
+        Assert.That(logger.Warnings, Has.Count.EqualTo(1));
+        Assert.That(logger.Warnings[0], Does.Contain("Limit Check Quest"));
+        Assert.That(logger.Warnings[0], Does.Contain(Math.Max(itemRequirements + killRequirements, wireRewards).ToString(CultureInfo.InvariantCulture)));
 
-        // 2. Import validation (BackupService.RestoreBackupAsync) must fail before persisting GameConfiguration.
         using var invalidBackup = new MemoryStream();
         await new BackupService(invalidProvider, CreateAdminUserRepositoryMock()).CreateBackupAsync(invalidBackup).ConfigureAwait(false);
-        invalidBackup.Position = 0;
-        var restoreTarget = new InMemoryPersistenceContextProvider();
-        Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await new BackupService(restoreTarget, CreateAdminUserRepositoryMock()).RestoreBackupAsync(invalidBackup).ConfigureAwait(false));
-        using (var targetCtx = restoreTarget.CreateNewContext())
-        {
-            Assert.That(await targetCtx.GetAsync<GameConfiguration>().ConfigureAwait(false), Is.Empty, "Failed import must not leave GameConfiguration persisted.");
-        }
 
-        // 3. Model/Admin validation (Validator.TryValidateObject).
-        using var inspectCtx = invalidProvider.CreateNewContext();
-        var config = (await inspectCtx.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
-        var offendingQuest = config.Monsters.SelectMany(m => m.Quests).First(q => q.Group == 99);
-        var validationResults = new List<ValidationResult>();
-        var isValid = Validator.TryValidateObject(offendingQuest, new ValidationContext(offendingQuest), validationResults, validateAllProperties: true);
-        Assert.That(isValid, Is.False, "Validator.TryValidateObject must reject over-limit quest definitions.");
+        var previousUiCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            foreach (var cultureCode in new[] { "en", "vi" })
+            {
+                CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureCode);
+
+                // 2. Import validation (BackupService.RestoreBackupAsync) must fail before persisting GameConfiguration in both EN & VI.
+                invalidBackup.Position = 0;
+                var restoreTarget = new InMemoryPersistenceContextProvider();
+                var backupEx = Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                    await new BackupService(restoreTarget, CreateAdminUserRepositoryMock()).RestoreBackupAsync(invalidBackup).ConfigureAwait(false));
+                AssertLocalizedLimitMessage(backupEx!.Message, cultureCode, itemRequirements + killRequirements, wireRewards);
+                using (var targetCtx = restoreTarget.CreateNewContext())
+                {
+                    Assert.That(await targetCtx.GetAsync<GameConfiguration>().ConfigureAwait(false), Is.Empty, "Failed import must not leave GameConfiguration persisted.");
+                }
+
+                // 3. Model/Admin validation (Validator.TryValidateObject) must reject in both EN & VI.
+                using var inspectCtx = invalidProvider.CreateNewContext();
+                var config = (await inspectCtx.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+                var offendingQuest = config.Monsters.SelectMany(m => m.Quests).First(q => q.Group == 99);
+                var validationResults = new List<ValidationResult>();
+                var isValid = Validator.TryValidateObject(offendingQuest, new ValidationContext(offendingQuest), validationResults, validateAllProperties: true);
+                Assert.That(isValid, Is.False, "Validator.TryValidateObject must reject over-limit quest definitions.");
+                var combinedErrors = string.Join(" ", validationResults.Select(r => r.ErrorMessage));
+                AssertLocalizedLimitMessage(combinedErrors, cultureCode, itemRequirements + killRequirements, wireRewards);
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousUiCulture;
+        }
+    }
+
+    private static void AssertLocalizedLimitMessage(string message, string cultureCode, int conditionCount, int wireRewardCount)
+    {
+        Assert.That(message, Does.Contain("Limit Check Quest"));
+        if (cultureCode == "vi")
+        {
+            Assert.That(message, Does.Contain("Nhiệm vụ"));
+            if (conditionCount > QuestDefinitionValidation.MaximumWireConditions)
+            {
+                Assert.That(message, Does.Contain($"{conditionCount} điều kiện"));
+            }
+
+            if (wireRewardCount > QuestDefinitionValidation.MaximumWireRewards)
+            {
+                Assert.That(message, Does.Contain($"{wireRewardCount} phần thưởng hiển thị"));
+            }
+        }
+        else
+        {
+            Assert.That(message, Does.Contain("Quest "));
+            if (conditionCount > QuestDefinitionValidation.MaximumWireConditions)
+            {
+                Assert.That(message, Does.Contain($"{conditionCount} conditions"));
+            }
+
+            if (wireRewardCount > QuestDefinitionValidation.MaximumWireRewards)
+            {
+                Assert.That(message, Does.Contain($"{wireRewardCount} wire rewards"));
+            }
+        }
     }
 
     private static async ValueTask<InMemoryPersistenceContextProvider> CreateInitializedProviderWithCustomQuestAsync(
         int itemRequirements,
         int killRequirements,
         int wireRewards,
-        int nonWireRewards)
+        int nonWireRewards,
+        string questName = "Limit Check Quest")
     {
         var provider = new InMemoryPersistenceContextProvider();
         await new DataInitialization(provider, NullLoggerFactory.Instance)
@@ -591,7 +912,7 @@ public class QuestParityFollowupTests
         var quest = ctx.CreateNew<QuestDefinition>();
         quest.Group = 99;
         quest.Number = 1;
-        quest.Name = "Limit Check Quest";
+        quest.Name = questName;
         quest.QuestGiver = npc;
 
         for (var i = 0; i < itemRequirements; i++)
@@ -787,5 +1108,45 @@ public class QuestParityFollowupTests
         mapInitializer.PlugInManager = gameContext.PlugInManager;
         mapInitializer.PathFinderPool = gameContext.PathFinderPool;
         return gameContext;
+    }
+
+    private sealed class CapturingLogger<T> : ILogger<T>
+    {
+        public List<string> Warnings { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull
+            => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel >= LogLevel.Warning)
+            {
+                this.Warnings.Add(formatter(state, exception));
+            }
+        }
+    }
+
+    private sealed class NoOpTestConfigurationUpdatePlugIn : UpdatePlugInBase
+    {
+        public override string DataInitializationKey => DataInitialization.Id;
+
+        public override string Name => "No-op test update";
+
+        public override string Description => "Verifies host upgrades succeed even if an existing quest exceeds packet caps.";
+
+        public override bool IsMandatory => false;
+
+        public override DateTime CreatedAt => new(2026, 12, 18, 0, 0, 0, DateTimeKind.Utc);
+
+        protected override ValueTask ApplyAsync(IContext context, GameConfiguration gameConfiguration)
+            => ValueTask.CompletedTask;
     }
 }
