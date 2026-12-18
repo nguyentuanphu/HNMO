@@ -54,10 +54,13 @@ if ! [[ "$local_digest" =~ ^[0-9a-f]{64}$ ]]; then
 fi
 
 [ -z "${RELEASE_PUBLISH_KEY:-}" ] || echo "::add-mask::$RELEASE_PUBLISH_KEY"
+[ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ] || echo "::add-mask::$ACTIONS_ID_TOKEN_REQUEST_TOKEN"
 [ -z "${HUB_URL:-}" ] || echo "::add-mask::$HUB_URL"
 
 here="$(cd "$(dirname "$0")" && pwd)"
-if [ -z "${RELEASE_PUBLISH_KEY:-}" ] || [ -z "${HUB_URL:-}" ]; then
+has_oidc=0
+if [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then has_oidc=1; fi
+if [ -z "${HUB_URL:-}" ] || { [ "$has_oidc" != 1 ] && [ -z "${RELEASE_PUBLISH_KEY:-}" ]; }; then
   "$here/publish-latest.sh" "$version"
   exit $?
 fi

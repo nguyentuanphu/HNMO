@@ -7,9 +7,11 @@
 #include "Data/GameData/ServerListData/ServerListIds.h"
 #include "UI/RmlBridge/ThemeInheritance.h"
 
+#include "json.hpp"
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -298,26 +300,51 @@ TEST_CASE("ChannelNameBuilder: shared server/channel formatting matches web fixt
         std::filesystem::path(__FILE__).parent_path().parent_path() / "shared-server-names-cases.json";
     std::ifstream in(casesPath);
     REQUIRE(in.is_open());
-    std::ostringstream buf;
-    buf << in.rdbuf();
-    const std::string json = buf.str();
+    const nlohmann::json cases = nlohmann::json::parse(in);
+    REQUIRE(cases.is_array());
+    REQUIRE(cases.size() >= 14);
 
-    struct Case
+    std::set<std::string> realms;
+    std::set<std::string> langs;
+    bool hasHostOverride = false;
+    bool hasUnsetFallback = false;
+
+    for (const auto& entry : cases)
     {
-        Data::ServerList::SharedChannelMetadata meta;
-        const char* expected;
-    };
-    const Case cases[] = {
-        {{"Atlas", 1, "", true, false, 25}, "Atlas-1 (VIP Non-PvP) 25%"},
-        {{"Aurora", 2, "Event Channel", false, true, 0}, "Event Channel (PvP) 0%"},
-        {{"", 1, "", false, std::nullopt, 40}, "World 1-1 40%"},
-        {{"", 3, "", false, true, 100}, "World 1-3 (PvP) (Full)"},
-        {{"Titan", 5, "", true, true, 128}, "Titan-5 (VIP PvP) Overloaded"},
-    };
-    for (const Case& c : cases)
-    {
-        const std::string actual = Data::ServerList::FormatSharedChannelLabel(c.meta);
-        CHECK(actual == c.expected);
-        CHECK(json.find(std::string("\"expected\": \"") + c.expected + "\"") != std::string::npos);
+        const std::string groupName = entry.at("groupName").get<std::string>();
+        const std::string description = entry.at("description").get<std::string>();
+        std::optional<bool> pvp = std::nullopt;
+        if (entry.contains("pvp") && !entry.at("pvp").is_null())
+        {
+            pvp = entry.at("pvp").get<bool>();
+        }
+
+        const Data::ServerList::SharedChannelMetadata meta{
+            groupName,
+            entry.at("channel").get<int>(),
+            description,
+            entry.at("vip").get<bool>(),
+            pvp,
+            entry.at("load").get<int>(),
+        };
+        const std::string actual = Data::ServerList::FormatSharedChannelLabel(meta);
+        const std::string expected = entry.at("expected").get<std::string>();
+        CAPTURE(entry.value("id", std::string{}));
+        CHECK(actual == expected);
+        CHECK(actual.find("Valhalla") == std::string::npos);
+
+        if (entry.contains("realm"))
+            realms.insert(entry.at("realm").get<std::string>());
+        if (entry.contains("lang"))
+            langs.insert(entry.at("lang").get<std::string>());
+        if (!groupName.empty())
+            hasHostOverride = true;
+        else if (expected.rfind("World 1", 0) == 0)
+            hasUnsetFallback = true;
     }
+
+    CHECK(realms == std::set<std::string>{"s6", "s9", "arena", "classic"});
+    CHECK(langs == std::set<std::string>{"en", "vi"});
+    CHECK(hasHostOverride);
+    CHECK(hasUnsetFallback);
 }

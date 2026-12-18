@@ -106,7 +106,7 @@ For Season 9 and Arena, each one moves into an `s9/` or `arena/` subfolder.
 - The C++ item loader is fatal on weaponKind claw, sceptre and stick, on slot pentagram, and on defense above 255.
 - 289 S9 items point to `Data/s9/Item/*.bmd`, which are only in the pack.
 
-## Desktop C++ client tests (Windows build tree `D:\WorkSpace\HNMO-win`, preset windows-x64)
+## Desktop C++ client tests (Windows `<build-dir>`, preset `windows-x64`)
 
 - `ctest -R "\[data\]"` runs about 734 data tests.
 - `MU_TOOLTIP_SNAPSHOT_UPDATE=1` re-records `item_tooltip_snapshot.txt`.
@@ -120,12 +120,12 @@ For Season 9 and Arena, each one moves into an `s9/` or `arena/` subfolder.
 
 **Item sizes:** `tables/item-sizes-hnmo.csv` (S6.3 realm, 856 items) and `tables/item-sizes-hnmo_s9.csv` (S9 realm, 1119 items).
 - Columns: group, number, width, height, storable, tradable, durability, English name.
-- Exported read-only from the QA package databases (`D:\WorkSpace\qa-i129-pkg`, PostgreSQL 55442; that package is an older server build). Re-export after big item changes.
+- Exported read-only from the local QA package databases (`<qa-package>`, PostgreSQL 55442; that package is an older server build). Re-export after big item changes.
 - Example: Devil's Invitation (14,19) is 1x1. Its model is drawn taller than a cell in every theme; the s9 theme now fits models into their cells (`5d878662e`).
 
 **Season 9 data in the repo:**
 - `client/src/bin/Data_S9` holds 8,563 delta files (455 MB). `Data_S9.same-as-Data.txt` lists the 10,384 files identical to Data.
-- The source is `D:\MuOnline\HNMO\HNMO x9 Full Client\Season 9\Data`.
+- The source is the local Season 9 client `Data/` pack.
 - In the shared asset folders, only these differ from S6.3: `Player/player.bmd`, `Player/skin_warrior_01`, `Item/strengscroll.bmd`, 28 sounds and 6 music files. Everything else there is identical or new S9-only.
 
 **S9 maps:**
@@ -141,7 +141,7 @@ For Season 9 and Arena, each one moves into an `s9/` or `arena/` subfolder.
 
 **S9 effect markers:** plain 50×50×50 cubes. Per-map type lists are in `client/web/src/world.ts` `HIDDEN_OBJECTS` and `client/web/src/game/markerEffects.ts`.
 
-**QA package (`qa-i129-pkg`):**
+**Local QA package (`<qa-package>`):**
 - Ports: S6.3 connect 44416, game 47901–47906; S9 connect 44516, game 48001–48006; web 18081, admin 18095, database 55442.
 - Accounts: testgm/testgm with S9 characters testgmDk/Dw/Elf/Dl/Mg (level 400; the DK is on a mount). test5/test5 has S6 characters.
 - Its old web client stays on "Checking…" for the S9 column. Use a newer bridge with `HNMO_SETTINGS_FILE=<copy of its hnmo-settings.json>`, `HNMO_BRIDGE_PORT_OFFSET=0`, and the args `--Launcher:Enabled false --urls http://127.0.0.1:<port> --HNMO:WebRoot ../public --HNMO:DataPath ../../src/bin/Data --HNMO:VendorPath ../node_modules`.
@@ -154,11 +154,11 @@ For Season 9 and Arena, each one moves into an `s9/` or `arena/` subfolder.
 - Master tree:
   - The suites' GrM "Nova Cast Strengthener" (495) is Earth Prison.
   - Spirit Lord (539) is a passive.
-  - The full difference list is `D:\WorkSpace\qa-i135\master-tree-diff.md`.
+  - The full difference list is `docs/reference/qa-reports/master-tree-diff.md`.
 
 **Desktop build on this PC:**
-- If the vcpkg registry cache `C:\Users\nguye\AppData\Local\vcpkg\registries\git\.git\config` gets zeroed, rename the folder; it was renamed to `git.corrupt-20261204` and re-cloned.
-- The build needs `C:\Program Files (x86)\Microsoft Visual Studio\Installer` on PATH (for vswhere).
+- If the local vcpkg registry cache (`%LOCALAPPDATA%/vcpkg/registries/git/.git/config`) gets zeroed, rename the folder; it was renamed to `git.corrupt-20261204` and re-cloned.
+- The build needs `<VS_INSTALL_DIR>/Microsoft Visual Studio/Installer` on `PATH` (for `vswhere`).
 - Script: scratchpad `build-509e2e.cmd`.
 - `deferred_tcp_pipe` and `login_wire` fail sometimes under `ctest -j`; rerun them alone.
 
@@ -904,3 +904,57 @@ Fixes on `feat/bound-lifecycle-hardening` after the round-3 re-review; each has 
   `releases/<v>/manifest.json` on R2, refuses to move back: exit 10, sig first then file, max-age=300). Notes:
   `docs/release/latest-notes.json` (its "version" must match, "TODO" is refused). Workflow step not applied:
   `docs/release/latest-file-workflow.patch` (`git apply --check` passes on main cb16d8320).
+
+## Facts checked 5–8 Dec 2026 (CI flakes, Master Tree, S9 scenes/skills, Admin/VIP/Launcher, PRs #510–#515 & #519)
+
+**Web E2E & Desktop C++ test notes:**
+- One browser context left unclosed inside a Playwright worker keeps WebGL rendering active for the remainder of the worker (2–6 fps). Always close spawned `browser.newContext()` contexts.
+- Software SwiftShader WebGL in `src/ui/rml.ts` stalled on 2D `toBlob`/`toDataURL` GPU readbacks; `{ willReadFrequently: true }` (`canvasContext2d`) cuts main-thread stalls (~90% -> idle, longest frame ~467 ms).
+- `/move <map>` on the same map is a teleport (`OnlineWorld.mapChanged` resets walk goals and clears scoped characters). Use `moveAndLand(page, map)` to await the packet before interacting with NPCs, and `walkIntoView(stander, walker)` before 2-player checks (since gate 17 landing `133..150 x 118..134` exceeds `InfoRange = 12` on ~9.5% of random spawns; Lorencia `(135,121)`, `(140,128)`, `(136,133)` are NOMOVE safe cells).
+- `online.walkTo(cell)` returns `false` when the hero already stands on `cell`. `page.screenshot()` hangs during `/portal/login-ticket` reloads if the route answers before the screenshot finishes.
+- Automatic error report daily caps (`AutomaticDailyLimitPerAccount = 20`) persist in `save/hnmo-state.json` under `sections.bugReports.AutoAccountCounts` / `AutoServerCount`.
+- macOS C++ builds require `<cstdlib>` `strtol` instead of MSVC-only `sscanf_s` (`MasterLevel.cpp`) and `'\r'` escapes rather than raw `0x0D` bytes. Client unit tests use **doctest** (`mu_add_test`), not Catch2; `.NET` runtime archive downloads validate `<url>.sha512`.
+
+**Master Tree Rank 6–9 skills, cooldowns & server/client combat:**
+- Skills `344/346, 495/497, 521/524, 425, 426/429, 430/433, 427/434, 432, 461/463, 565/567`: Web uses `skillCast` (with `PARTY_MEMBER_SKILLS` selecting targets before self fallback), Desktop C++ implements `MasterActiveSkills.h` + `MasterActiveSkillCast.cpp` (`ExecuteSkill`, `MOVEMENT_SKILL`, `ReceiveMagic`), and Server validates `SkillDelays` + `ManaUsageReduction` (`SkillManaCost.h` matches `MasterSkillInfo 357+604`).
+- `skill_eng.bmd` layouts: S6 (`Data/Local`) uses `108`-byte records; S9 (`Data_S9/Local`) uses `112`-byte records (client loads `Data/Local`'s at startup). Delays: Cure/Bless `3000`, Iron Defense `60000`, Blood Howling `120000`, Satyros `0`, others `10000`; Energy floors: Earth Prison `127`, Satyros `280`, Party Healing/Bless `100`, Blind `201`. Earth Prison applies effect `0x39` `IsFrozen` (5 s, -1 s per hit); Poison Arrow applies `0x37` (10 s, 3% current HP every 3 s).
+- Cooldown persistence (`CooldownSkillPlugInBase`, `Player.SkillLastUses`, Desktop `CooldownMemory()`) scopes to `IGameContext` / realm generation + `SelectedCharacter.Id`: survives same-realm relog/logout, resets on new realm connection (`i176`).
+- `Summon` entities clear cleanly on logout (`Player.RemoveFromGameAsync` calls `_summon.RemoveAsync()`), `MoveByClientRequestAsync` rejects client moves while frozen/stunned/asleep, and `GM /item` drops expire via `GameConfiguration.ItemDropDuration` (20 s items / 15 s Zen).
+- Per-realm Master Tree gating on S6 removes and refunds S9-only nodes `314/321/374/409`; Noria `[219,132]` -> `[172,111]` shift occurs only on dead respawn before 3 s timer (`RespawnAtAsync`) or blocked-spawn recovery (`Gates.cs:174`, `Terrain4.att`), not normal idle reconnects (`i145`).
+
+**Desktop S9 assets, scenes, markers & HTTPS metadata:**
+- S9 login is `World95`/`Object95` (`Angle Z -45, FOV 35`); S9 char select is `World94`/`Object94` (`EncTerrain94.obj` plain map cipher, 5 pedestal objects types `13–17` + marker types `60–61`, `Angle X -84.5, Angle Z -80`). Scene loader checks `Effect/` for `Object94` textures (`star01_R.jpg`).
+- S9 `Data/s9/Item/*.bmd` maps to `Data_S9/Item/*` via `SeasonItemModelFiles` and clears on return to S6 (`SeasonSharedAssets::Reload`); 24 S9 glow items use `seasonNineGlowPlanes` in `RenderStyles.json` (`glowMeshes`/`solidMeshes`); 84 S9-only group `0–11` items use common group anchor/scale blocks (Ambition Armor `8,58` uses `scale 0.0027`, `anchor [0.5, 0.95]`).
+- Desktop C++ extended `MAX_SKILLS` to `750` (keeping `MAX_BMD_SKILLS = 650`) with `HnmoSkills.h/.cpp` (`700–727`), `HnmoSkillCast`, `SkillIconAtlas`, and `SkillTooltipModel`; S6 master atlas icon cells for `463/524/567` map to `master-icon-s9-*` (`IsSeasonNineOnlyIconCell`).
+- S9 `skill` / `effect` assets, Scaleform `DefineSubImage` atlases (`GensFrame_I3` 49 parts, `HelpWindow`, `Caution` `generic_confirm_dialog`, `canvasdp = 480 / 768 dp`), and map markers (Debenter `67` heat haze, Illusion Temple `78` / `AlphaTileGround03.Tga` transparency hole, Chaos Castle `6–12` clouds) are mapped in RmlUi/Web.
+- Desktop HTTPS metadata fetch (`i173`, `GameLogic/SeasonNine/MetadataEndpoint.{h,cpp}`): defaults to `https` (`443`), allows plain loopback `http` only for `localhost`/`127.0.0.0/8`/`::1`, sets TLS `>=1.2`, zero redirects, `1 MiB` body cap, Schannel best-effort CRL check when `WebCaFile` is provided.
+- VPS / Gateway IP exposure (`i157`): `hnmo-settings.json` adds `GameAddress` & `GameAddressRefreshSeconds` (`300` default); `ConfigurableIpResolver` uses `LookupTimeout = 15s` and `AdvertisedAddressPolicy` serves loopback/LAN echo to local/private clients and public IP externally. S9 `+100` / Arena `+200` shift connect, game, and chat ports.
+
+**AdminPanel, Second Load (`i175`), Escrow, Security & Release Signer (`#510–#515`, `#519`):**
+- Admin catalog uses `12` groups (`AdminNavCatalog.cs` — no Advanced group; EN/VI `AdminNavHints <= 30 chars`; `IAuthorizationService` permission filtering in `AdminNavAccess`; `ScopeOverrides`; `/host` folded into Dashboard `#host-overview`; `PageHelp` `<details class="page-help">`; `/website-appearance` serves `/images/portal-themes/*.webp`; `"Licence"` renamed `"Server plan"` / `"Gói máy chủ"` in UI with `/server-plan` route).
+- `HostSettings.CurrentTimeZone()` / `ResolveTimeZone` (`i178`) unifies timezone formatting across Admin, Launcher, Offline Trade, Season Plan, CashShop history, and State Retention.
+- Second-load protection (`i175`): `OfflinePlayerManager` preserves `ILoginServer` registration until `OfflinePlayer.InternalDisconnectAsync` saves; same-server and cross-server re-logins (`IEventPublisher.StopOfflineSessionAsync`) stop offline sessions cleanly while refusing double real-player logins.
+- Escrow & Personal Store safety: Personal Store Zen sales and Escrow claims (`escrow:claim-goods:{deliveryId}` w/ attempt nonce + `AssetOperationCommitter`) execute atomically with PostgreSQL persistence; `Persistence/BasicModel/*.Generated.cs` `Equals` uses Entity `Id` (compare unsaved entities by reference).
+- Remote release signing (`#519`, `HNMO_REMOTE_SIGNER=1`): verifies Ed25519 manifest/latest responses against embedded trust (`integrity-pub.pem`, key ID `2a5f31c533c2509e` + `IntegrityVerifier.LoadEmbeddedLicenceKeyPem` fallback for licences).
+- `buildMetadata` (`client/web/tools/build-metadata.py` + `write-update-manifest.py`) records verified `commitSha` & `revisionState` in `version.json` / `manifest.json` (`format 2` signed manifest + `.sig` required strictly together by `Updater.cs`).
+
+## Facts checked 16 Dec 2026 (`1.0.7 -> 1.0.8` multi-domain audits & Q1 / `#569 B1–B4` verification)
+
+Comprehensive curated audit docs added into the repository so modules do not need full re-reads (sensitive exploit reproducers, raw binary cracking offsets, and private hub internals remain in the private engineering archive):
+- **Summary & Master Index:** `docs/reference/108-audits-and-qa-summary.md` (consolidates `1.0.7` caveats `(a)–(e)`, `i261` S6.3 vs S9 source counts [`83` map entries / `620` mobs / `1,114` items], core reliability targets, desktop C++ `18` findings, Web/Bridge `19` multi-season findings, updater parity, 6-theme `parchment` contrast & data-point fixes, VIP per-season isolation & desktop `CHnmoVipWindow` stub, 1-page AutoPlay `55`-setting merge + `16` ON->OFF character defaults, Classic `0.97d` 4-surface parity, mobile 5-viewport touch QA + Capacitor `mobile/` shell).
+- **Legacy S6.3 & S9 Client Architecture & Diff:** `docs/reference/s6-client-dissection-and-parity.md`, `docs/reference/s9-client-dissection-and-parity.md`, and `docs/reference/s6-s9-legacy-binary-and-data-diff.md` (S6 `main.exe` + extension DLL vs C++ client; S9 Scaleform GFx `96` `.ozg` / `981` `.ozd` / `44` `.OZP` + `1,555` RTTI classes updating stale `client-s6-s9-ui-parity.md`; 1:1 client pack SHA-256 verification).
+- **Gameplay & Events QA Gaps:** `docs/reference/gameplay-events-qa-gaps.md` (identifies synthetic-packet E2E blind spots, S9 `SeasonNineEventsPlugIn` Acheron/Arca/CCS/Tormented Square win-flow gaps, missing `Medusa (561)` spawn in `SwampOfCalmness.cs`, skills `618–621` learn path, `npcWindows.ts` / `Event Inventory` stubs, `ChaosCastle`/`IllusionTemple` `MinimumPlayerCount = 2` solo trap, and isolated `TestActors` + Playwright playtest plan).
+- **Infrastructure, `JS -> TS` & Slimming Plan:** `docs/plans/s6-s9-infra-and-slimming-plan.md` (`Discord` `HnmoSeasonInstance` isolation & locking, `Pathfinding` `PreCalculatedPathFinder` `start != end` & `Monster.WalkToAsync`, `PlugIns` lock/fault isolation, `Dapr`/`Tools` `.sln` split, `S1–S5` `-99.05 MB` / `-8,468` files server+web slimming while keeping `HNMO.Web` process isolated, `HPK2` Zstd-9 + CAS `-41.2%` data optimization, `12` JS + `6` HTML inline script -> TS roadmap).
+- **P0 Desktop Startup CWD + `B1–B4` Clean-Unzip Split (`#569`):** `package-client.ps1` places `HNMO-game.exe` in `client/game/` and `hnmo.pak` in `client/Data/`; `Winmain.cpp` `SetWorkingDirectoryToBasePath()` vs `ResolveWorkingDirectory()` requires `requirePak = true` shipped detection (`is_regular_file`), propagated `TryApplyWorkingDirectory` errors + explicit log dir fallback (`MuLogger.cpp`), unconditional `disk + PAK` merge in `ItemJsonStorage.cpp` & `RmlTheme.cpp`, and `m_layer1` (`Data_S9`) directory enumeration parity (`HnmoPak.cpp`).
+- **Q1 S9 Combat Fixture Root Cause:** Seeded `test400Dk` (`hnmo_s9`) starts at `110 / 1110` HP (`ClassDarkKnight.cs:44` + `AccountInitializerBase.cs:241`) and has `>= 140` `DefenseRatePvm` vs Lorencia Lich `AttackRatePvm = 62` (`3%` MU hit floor in `AttackableExtensions.cs:819-823`) while receiving `0` XP at Lv 400 (`MaxLevelReached`) — fixed cleanly by warping `test400` to `Vulcanus`/`Tarkan`/`KanturuRelics` or testing combat on `test0`.
+- **Q3 AntiCheat & Seeded Level Check:** `MuHelperConfiguration.MinLevel = 80` leaves `test6Dk` (Lv `61`) and `test7Dk` (Lv `71`) blocked (`test8Dk`/`test9Dk` pass); disconnecting a 5th concurrent session in `AntiCheatPlugIn` (`IpLimit`) at `LoginScreen -> Authenticated` could leave the account orphaned online until cleanup/kick.
+- **Website One-Click `playNowButton` & `HEAD /website/settings`:** `accountPage.ts:429` hid `#playLogin` on cookie login leaving `sessionCreds = null` (blocking one-click Play + omitting desktop ticket `user`/`ticket`); live `main.ts` ping polled `HEAD /website/settings` returning `405` (replace with `GET /health`).
+
+## Facts checked 17–18 Dec 2026 (`1.0.8` Owner Decisions `A1–A5`, Fail-Closed Auth & Post-Review Invariants)
+
+- **Owner Scope Decisions `A1–A5` (`18 Dec 2026`):** `A1` AutoPlay server toggle + `/offlevel` stay enabled while all `16` player character defaults stay `OFF`; `A2` **macOS Player Launcher (`HNMO.app` / `HNMO-client-macos.zip`) moves into `1.0.8`** while Capacitor store APK/IPA signing defers to `1.0.9`; `A3` Developer Hub `featurePolicy` runtime enforcement (`Bots`, `UltimateAutoPlay`, `Vip`, `WorldEditor`, `AntiCheat`, `Classic`) keeps `<= 10` free-tier baseline when `enforceFeatureGates=false`, kills features cleanly across `GlobalDisable`/`DisabledFeatures`, and resets clock high-water marks against trusted Hub/issued timestamps on newer signed revisions without unsigned grace fallbacks; `A4` remove merged worktrees only at `dirty=0`, keep repo visibility unchanged until explicit Owner instruction; `A5` keep `HNMO_BUILD_NATIVE_SECURITY` toggleable (`0` -> `1`) across 3-OS packaging bring-up.
+- **Fail-Closed Secondary Shared-Account `LoginAction`:** Secondary realms (`S9`, `Arena`, `Classic`) NEVER fall back to realm-local copies when the shared DB or mirror fails (`LoginResult.ConnectionError` `"server busy, try again later"` EN/VI for password & ticket login incl. GMs + AdminPanel outage surfacing), while `AccountMissing` returns `LoginResult.InvalidPassword` (`"account or password is incorrect"` / `"Sai tài khoản hoặc mật khẩu"` in Web + Desktop). Real-PG startup tests must also verify secondary `EnsureSharedSchemaMigratedAsync` lock ordering and detect empty-data pre-migrated S6 DBs (`InitializeDataAsync`).
+- **Mobile LAN Cleartext `HTTP` Policy (`mobile/`):** Only private/LAN ranges (`10/8`, `172.16/12`, `192.168/16`, `100.64/10` Tailscale, `.local`) allow plain-HTTP with EN/VI notice; public `HTTP` fails both JS (`GuardedWS` separate prototype preventing `WebSocket`/`EventSource` bypasses, strict IPv4 octet regex `^(0|[1-9][0-9]{0,2})$`) and native gates (iOS `NSAllowsLocalNetworking=true`, `NSAllowsArbitraryLoads=false`, origin-gated `WKUIDelegate`; Android `usesCleartextTraffic="false"`, private-range allowlist, `ServiceWorkerClientCompat` `403`, `addDocumentStartJavaScript`).
+- **Bot Load Switch (`IncludeBotsInLoadIndicators`):** Per-realm switch (`S6`, `S9`, `Arena`, `Classic`, default `true`) toggles bot inclusion in server load, Admin totals, and public `/status` `playersList`; bots never block real players or count toward website/hub/plan limits.
+- **`U1–U6` + Classic `0.97d` Content/Shop Rules:** `U1` `/api/control/updates` passes `X-HNMO-Host-Token`; `U2` EN & VI only in UI (`de`/`zh` hidden, fallbacks retained); `U3` eliminate implicit `LocalizedString` serialization (`"||"` / `src=`); `U4` single host brand/logo across realms (no SVG/animated uploads, `nosniff`, strip bidi/zero-width chars) + tamper-checked credit (`"Powered by HNMO, developed by HenryN"` / `"Vận hành bởi HNMO, phát triển bởi HenryN"`) refusing startup if stripped; `U5` card-grid CashShop editor checking negative prices across all packages; `U6` EN/VI unreachable-launcher notice + full `12`-group / `108+`-route Admin parity. Classic `0.97d` hides `IntroducedIn == Unknown` across drops, Chaos Machine, quests/events, gift codes, starter kits, admin create, and CashShop (toggleable in `"Classic content"`), with CashShop OFF by default (`WCoin` buys per-realm VIP via `SharedCoinCoordinator` two-phase commit).
+- **`#653` `Sdk.Razor` Scoped CSS, Restore/Stop Atomicity & Hygiene Map:** `Microsoft.NET.Sdk.Razor` packages (`AdminPanel`, `HNMO.Web.Map`, `ItemEditor`) serve scoped styles via `_content/<Package>/<Package>.bundle.scp.css` (not `*.styles.css`). `DatabaseRestoreCoordinator` snapshots save files alongside multi-DB restores under lifecycle/restore mutual exclusion (`409` on overlapping `HnmoUpdater` runs), while `stop-hnmo.sh` (`save/database`, `server-*.pid` ownership checks) and `hnmo-tray.ps1` wait cleanly without silent mid-save force-kill. `RepoHygieneGuardTests` + `repo-hygiene.test.mjs` scan tracked trees via `git ls-files -z` (`PinnedQaLogLocalPathFiles`). `docs/audit/` comprises `coverage.{md,json}`, `audit-method.md`, `findings/` (`363`), `references/` (`21`), `inventory/` (`4`), and `data/` (`158`).

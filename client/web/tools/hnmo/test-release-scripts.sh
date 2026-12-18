@@ -19,27 +19,48 @@ SECRET_WORD="LEAKED-BODY-TEXT-0001"
 
 # ---------------------------------------------------------------- a fake hub
 cat > "$tmp/fake-hub.py" <<'PY'
-import hashlib, hmac, json, sys, time
+import base64, hashlib, hmac, json, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 scenario = json.load(open(sys.argv[1]))      # list of {status, body, headers}; the last one repeats
 log_path, key, port_path = sys.argv[2], sys.argv[3], sys.argv[4]
-used, count = set(), [0]
+used, used_jti, count = set(), set(), [0]
+def decode_fake_jwt(token):
+    parts = token.split('.')
+    if len(parts) != 3:
+        return None
+    pad = '=' * (-len(parts[1]) % 4)
+    return json.loads(base64.urlsafe_b64decode(parts[1] + pad).decode('utf-8'))
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_POST(self):
         raw = self.rfile.read(int(self.headers.get('Content-Length', 0)))
         req = json.loads(raw)
-        has_bound = ('macosManifestSha256' in req) or ('commitSha' in req)
-        if has_bound:
-            msg = f"publish-release\n{req['tag']}\n{req['timestamp']}\n{req.get('macosManifestSha256', '')}\n{req.get('commitSha', '')}"
+        auth_hdr = self.headers.get('Authorization', '')
+        auth_mode = 'hmac'
+        aud = ''
+        jti = ''
+        if auth_hdr.startswith('Bearer '):
+            auth_mode = 'oidc'
+            claims = decode_fake_jwt(auth_hdr[len('Bearer '):].strip())
+            no_legacy = ('timestamp' not in req) and ('signature' not in req)
+            jti = str((claims or {}).get('jti') or '')
+            aud = str((claims or {}).get('aud') or '')
+            replay = bool(jti and jti in used_jti)
+            if jti:
+                used_jti.add(jti)
+            good = bool(claims and no_legacy and jti and aud)
         else:
-            msg = f"publish-release\n{req['tag']}\n{req['timestamp']}"
-        want = hmac.new(key.encode(), msg.encode(), hashlib.sha256).hexdigest()
-        good = hmac.compare_digest(want, req['signature']) and abs(time.time() - int(req['timestamp'])) < 300
-        replay = req['signature'] in used
-        used.add(req['signature'])
+            has_bound = ('macosManifestSha256' in req) or ('commitSha' in req)
+            if has_bound:
+                msg = f"publish-release\n{req['tag']}\n{req['timestamp']}\n{req.get('macosManifestSha256', '')}\n{req.get('commitSha', '')}"
+            else:
+                msg = f"publish-release\n{req['tag']}\n{req['timestamp']}"
+            want = hmac.new(key.encode(), msg.encode(), hashlib.sha256).hexdigest()
+            good = hmac.compare_digest(want, req['signature']) and abs(time.time() - int(req['timestamp'])) < 300
+            replay = req['signature'] in used
+            used.add(req['signature'])
         with open(log_path, 'a') as fh:
-            fh.write(json.dumps({'path': self.path, 'tag': req['tag'], 'timestamp': req['timestamp'], 'macosManifestSha256': req.get('macosManifestSha256'), 'commitSha': req.get('commitSha'), 'good': good, 'replay': replay}) + "\n")
+            fh.write(json.dumps({'path': self.path, 'authMode': auth_mode, 'aud': aud, 'jti': jti, 'hasTimestamp': 'timestamp' in req, 'hasSignature': 'signature' in req, 'tag': req['tag'], 'timestamp': req.get('timestamp'), 'macosManifestSha256': req.get('macosManifestSha256'), 'commitSha': req.get('commitSha'), 'good': good, 'replay': replay}) + "\n")
         step = scenario[min(count[0], len(scenario) - 1)]
         count[0] += 1
         status, body = step['status'], step.get('body', {})
@@ -51,6 +72,33 @@ class H(BaseHTTPRequestHandler):
         self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', str(len(data)))
         self.end_headers(); self.wfile.write(data)
 srv = ThreadingHTTPServer(('127.0.0.1', 0), H)
+open(port_path, 'w').write(str(srv.server_address[1]))
+srv.serve_forever()
+PY
+
+cat > "$tmp/fake-oidc.py" <<'PY'
+import base64, json, sys, urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+port_path = sys.argv[1]
+counter = [0]
+def b64u(obj):
+    raw = json.dumps(obj, separators=(',', ':')).encode('utf-8')
+    return base64.urlsafe_b64encode(raw).decode('ascii').rstrip('=')
+class O(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        parsed = urllib.parse.urlsplit(self.path)
+        qs = urllib.parse.parse_qs(parsed.query)
+        aud = (qs.get('audience') or [''])[0]
+        counter[0] += 1
+        jwt = f"{b64u({'alg':'RS256','typ':'JWT'})}.{b64u({'aud':aud,'jti':f'jti-{counter[0]}'})}.fakesig"
+        data = json.dumps({'value': jwt}).encode('utf-8')
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+srv = ThreadingHTTPServer(('127.0.0.1', 0), O)
 open(port_path, 'w').write(str(srv.server_address[1]))
 srv.serve_forever()
 PY
@@ -821,6 +869,50 @@ check "macos mirror inspection error: fails closed (1) without upload" "$MIRROR_
 # 18. Hub accepted 1.0.8, hnmo-latest does not exist yet (404) -> warning exit 0 without upload
 run_macos_hub_mirror mirror_missing '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true,"macosManifestSha256":"__DIGEST__","commitSha":"__COMMIT_SHA__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" -- "FAKE_GH_VIEW_RC=1" "FAKE_GH_VIEW_ERR=release not found"
 check "macos mirror missing release (404): skips cleanly without upload" "$MIRROR_RC:$GH_UPLOADS" "0:0"
+
+echo "== publish-latest.sh OIDC"
+python3 "$tmp/fake-oidc.py" "$tmp/oidc.port" & oidc_pid=$!
+for _ in $(seq 1 50); do [ -s "$tmp/oidc.port" ] && break; sleep 0.1; done
+OIDC_URL="http://127.0.0.1:$(cat "$tmp/oidc.port")/token"
+
+run_publish oidc_ok '[{"status":200,"body":{"ok":true,"tag":"1.0.2","changed":true}}]' RELEASE_PUBLISH_KEY="" ACTIONS_ID_TOKEN_REQUEST_URL="$OIDC_URL" ACTIONS_ID_TOKEN_REQUEST_TOKEN="req-tok-1" OIDC_AUDIENCE="https://hnmo.au"
+check "oidc without key: exit 0" "$RC" 0; check "oidc without key: one request" "$REQUESTS" 1
+check "oidc without key: Bearer JWT sent, no timestamp/signature, aud=https://hnmo.au" "$(python3 -c 'import json,sys; r=json.loads(open(sys.argv[1]).readline()); print(r["authMode"], r["good"], not r["hasTimestamp"], not r["hasSignature"], r["aud"])' "$LOG")" "oidc True True True https://hnmo.au"
+lacks "oidc without key: request token never printed" "$OUT" "req-tok-1"
+lacks "oidc without key: jwt signature never printed" "$OUT" "fakesig"
+
+run_publish oidc_retry '[{"status":503,"body":{"error":"busy"},"headers":{"Retry-After":"0"}},{"status":200,"body":{"ok":true,"tag":"1.0.2","changed":true}}]' RELEASE_PUBLISH_KEY="" ACTIONS_ID_TOKEN_REQUEST_URL="$OIDC_URL" ACTIONS_ID_TOKEN_REQUEST_TOKEN="req-tok-2"
+check "oidc retry: exit 0" "$RC" 0; check "oidc retry: two requests" "$REQUESTS" 2
+check "oidc retry: fresh single-use jti per attempt (no replay)" "$(python3 -c 'import json,sys; rows=[json.loads(l) for l in open(sys.argv[1])]; print(len({r["jti"] for r in rows})==2 and not any(r["replay"] for r in rows) and all(r["good"] and r["authMode"]=="oidc" for r in rows))' "$LOG")" True
+
+run_publish oidc_fallback '[{"status":200,"body":{"ok":true,"tag":"1.0.2","changed":true}}]' ACTIONS_ID_TOKEN_REQUEST_URL="http://127.0.0.1:9/token" ACTIONS_ID_TOKEN_REQUEST_TOKEN="req-tok-3"
+check "oidc issuer unavailable with RELEASE_PUBLISH_KEY fallback: exit 0" "$RC" 0
+check "oidc issuer unavailable falls back to hmac" "$(python3 -c 'import json,sys; r=json.loads(open(sys.argv[1]).readline()); print(r["authMode"], r["good"])' "$LOG")" "hmac True"
+
+run_publish oidc_nofallback '[{"status":200,"body":{"ok":true,"tag":"1.0.2","changed":true}}]' RELEASE_PUBLISH_KEY="" ACTIONS_ID_TOKEN_REQUEST_URL="http://127.0.0.1:9/token" ACTIONS_ID_TOKEN_REQUEST_TOKEN="req-tok-4" PUBLISH_ATTEMPTS=1
+check "oidc issuer unavailable without fallback key: exit 13" "$RC" 13
+
+run_macos_hub_mirror oidc_macos '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true,"macosManifestSha256":"__DIGEST__","commitSha":"__COMMIT_SHA__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" "RELEASE_PUBLISH_KEY=" "ACTIONS_ID_TOKEN_REQUEST_URL=$OIDC_URL" "ACTIONS_ID_TOKEN_REQUEST_TOKEN=req-tok-mac" "OIDC_AUDIENCE=https://hnmo.au" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
+check "macos oidc without key: hub_accepted=true and uploads once" "$HUB_RC:$GH_OUT_ACCEPTED:$MIRROR_RC:$GH_UPLOADS" "0:true:0:1"
+check "macos oidc without key: Bearer JWT sent without timestamp/signature" "$(python3 -c 'import json,sys; r=json.loads(sys.argv[1]); print(r["authMode"], r["good"], not r["hasTimestamp"], not r["hasSignature"], r["aud"], r["macosManifestSha256"]==sys.argv[2], r["commitSha"]==sys.argv[3])' "$HUB_REQ_LINE" "$LOCAL_DIGEST" "$MAC_SHA_OLD")" "oidc True True True https://hnmo.au True True"
+
+run_publish oidc_403_fallback '[{"status":403,"body":{"error":"forbidden"}},{"status":200,"body":{"ok":true,"tag":"1.0.2","changed":true}}]' ACTIONS_ID_TOKEN_REQUEST_URL="$OIDC_URL" ACTIONS_ID_TOKEN_REQUEST_TOKEN="req-tok-403" PUBLISH_ATTEMPTS=1
+check "oidc 403 with key: falls back to hmac and exits 0" "$RC:$REQUESTS" "0:2"
+contains "oidc 403 fallback logs warning" "$OUT" "::warning::The hub refused GitHub OIDC"
+check "oidc 403 fallback: first oidc then hmac" "$(python3 -c 'import json,sys; rows=[json.loads(l) for l in open(sys.argv[1])]; print([(r["authMode"], r["good"]) for r in rows])' "$LOG")" "[('oidc', True), ('hmac', True)]"
+
+run_publish oidc_401_fallback '[{"status":401,"body":{"error":"unauthorized"}},{"status":200,"body":{"ok":true,"tag":"1.0.2","changed":true}}]' ACTIONS_ID_TOKEN_REQUEST_URL="$OIDC_URL" ACTIONS_ID_TOKEN_REQUEST_TOKEN="req-tok-401" PUBLISH_ATTEMPTS=1
+check "oidc 401 with key: falls back to hmac and exits 0" "$RC:$REQUESTS" "0:2"
+check "oidc 401 fallback: first oidc then hmac" "$(python3 -c 'import json,sys; rows=[json.loads(l) for l in open(sys.argv[1])]; print([(r["authMode"], r["good"]) for r in rows])' "$LOG")" "[('oidc', True), ('hmac', True)]"
+
+run_publish oidc_403_nokey '[{"status":403,"body":{"error":"forbidden"}}]' RELEASE_PUBLISH_KEY="" ACTIONS_ID_TOKEN_REQUEST_URL="$OIDC_URL" ACTIONS_ID_TOKEN_REQUEST_TOKEN="req-tok-403-nk"
+check "oidc 403 without key (negative control): exits 13 without retry" "$RC:$REQUESTS" "13:1"
+
+run_macos_hub_mirror oidc_macos_403_fallback '[{"status":403,"body":{"error":"forbidden"}},{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true,"macosManifestSha256":"__DIGEST__","commitSha":"__COMMIT_SHA__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" "ACTIONS_ID_TOKEN_REQUEST_URL=$OIDC_URL" "ACTIONS_ID_TOKEN_REQUEST_TOKEN=req-tok-mac-403" "PUBLISH_ATTEMPTS=1" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
+check "macos oidc 403 fallback (workflow_dispatch): hub_accepted=true and uploads once" "$HUB_RC:$GH_OUT_ACCEPTED:$MIRROR_RC:$GH_UPLOADS" "0:true:0:1"
+check "macos oidc 403 fallback: first oidc then hmac" "$(python3 -c 'import json,sys; rows=[json.loads(l) for l in sys.argv[1].splitlines() if l.strip()]; print([(r["authMode"], r["good"], r["macosManifestSha256"]==sys.argv[2], r["commitSha"]==sys.argv[3]) for r in rows])' "$HUB_REQ_LINE" "$LOCAL_DIGEST" "$MAC_SHA_OLD")" "[('oidc', True, True, True), ('hmac', True, True, True)]"
+
+kill "$oidc_pid" 2>/dev/null; wait "$oidc_pid" 2>/dev/null || true
 
 echo
 echo "$pass passed, $failed failed"

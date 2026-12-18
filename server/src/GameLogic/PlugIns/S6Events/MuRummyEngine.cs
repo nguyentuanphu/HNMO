@@ -31,7 +31,7 @@ public sealed class MuRummyGameState
 
 /// <summary>
 /// Pure helper logic for Mu Rummy deck shuffling, 3-card meld scoring, and tier 1/2 reward resolution
-/// matching the Season 6 server suite (<c>IGC_MuRummy.ini</c> &amp; reward bags).
+/// matching the Season 6 Mu Rummy rules and reward bags.
 /// </summary>
 public static class MuRummyEngine
 {

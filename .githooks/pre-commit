@@ -1,0 +1,1035 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+run_check() {
+  if ! command -v node >/dev/null 2>&1; then
+    echo "pre-commit hygiene check requires Node.js on PATH" >&2
+    return 1
+  fi
+
+  node --input-type=commonjs - <<'__HNMO_PRECOMMIT_NODE__'
+const { execFileSync } = require("node:child_process");
+const crypto = require("node:crypto");
+const path = require("node:path");
+
+const BANNED_SEQ_SHA256 = "b7b147d5ee37576596219f9b3ae33bb92cff7062881e594ba69accac68def322";
+const BANNED_TRIGRAM_CACHE = new Uint8Array(26 * 26 * 26);
+
+const HANDLE_NAME = ["nguyen", "tuan", "phu"].join("");
+const SECOND_HANDLE = ["tuan", "phu"].join("");
+const ALT_HANDLE = ["H", "Nguyen"].join("");
+const LOCAL_USER_ALIAS = ["ng", "uye"].join("");
+const WORKSPACE_WORD = ["Work", "Space"].join("");
+const QA_I135 = ["qa-", "i135"].join("");
+const QA_I129 = ["qa-", "i129"].join("");
+const DEMO_WT = ["HNMO-", "c508"].join("");
+const WIN_WT = ["HNMO-", "win"].join("");
+const DESKTOP_WT = ["HNMO-", "desktop"].join("");
+const FRESH_WT = ["HNMO-", "fresh"].join("");
+const S9ART_WT = ["HNMO-", "s9art"].join("");
+const S9SCREENS_WT = ["HNMO-", "s9screens"].join("");
+const S9ITEMS_WT = ["HNMO-", "s9-items"].join("");
+const BENCHA_WT = ["HNMO-", "benchA"].join("");
+const BALLOON_WT = ["HNMO-", "509balloon"].join("");
+const BUILD_WT = ["HNMO-", "build"].join("");
+const CLAUDE_DESKTOP_WT = ["HNMO-", "claude-desktop"].join("");
+const CLIP_WT = ["HNMO-", "clip"].join("");
+const DATA_WT = ["HNMO-", "data"].join("");
+const FIX3B_WT = ["HNMO-", "fix3b"].join("");
+const SWEEP_WT = ["HNMO-", "sweep"].join("");
+const JOB9_WT = ["HNMO-", "job9"].join("");
+const AG_WT = ["HNMO-", "ag"].join("");
+const REF_WT = ["hnmo-", "reference"].join("");
+const RELEASE_WT_RE = ["HNMO-", "10[0-9]-[A-Za-z][A-Za-z0-9_-]*(?![A-Za-z0-9_.-]*\\.patch)"].join("");
+const HNMO_PREFIX = ["HN", "MO"].join("");
+
+const IDENT_TOKEN_RE = /[A-Za-z0-9_]+/g;
+const WIN_DRIVE_RE = /(?<![\p{L}\p{N}_:\\.%])[A-Za-z]:(?:\\\\|\\|\/)/gu;
+const MSYS_DRIVE_RE = new RegExp(`/(?:c|d)/(?:Users|${WORKSPACE_WORD}|MuOnline|hnmo)/`, "gi");
+const UNIX_HOME_RE = /\/(?:Users|home)\/[A-Za-z0-9._-]+/g;
+const WORKSPACE_RE = new RegExp(
+  `(?<![A-Za-z0-9])(?:${WORKSPACE_WORD}|${QA_I135}|${QA_I129}|${DEMO_WT}|${WIN_WT}(?!-(?:x64|arm64))|${DESKTOP_WT}|${FRESH_WT}|${S9ART_WT}|${S9SCREENS_WT}|${S9ITEMS_WT}|${BENCHA_WT}|${BALLOON_WT}|${BUILD_WT}|${CLAUDE_DESKTOP_WT}|${CLIP_WT}|${DATA_WT}|${FIX3B_WT}|${SWEEP_WT}|${JOB9_WT}|${AG_WT}|${REF_WT}|${RELEASE_WT_RE})(?![A-Za-z0-9])`,
+  "g"
+);
+const WORKTREE_MENTION_RE = new RegExp(
+  `(?:\\bworktree\\s+[\`\\x27"]?(?:${HNMO_PREFIX}|hnmo)-[A-Za-z0-9_.-]+|\\b(?:${HNMO_PREFIX}|hnmo)-[A-Za-z0-9_.-]+[\`\\x27"]?\\s+worktree\\b)`,
+  "g"
+);
+const WORKTREE_TRAVERSAL_RE = new RegExp(
+  `(?:(?:\\.\\.[\\\\/])+(?:${HNMO_PREFIX}|hnmo)-[A-Za-z0-9_.-]+[\\\\/]|(?<![A-Za-z0-9._-])(?:${HNMO_PREFIX}|hnmo)-[A-Za-z0-9_.-]+[\\\\/](?:client|server|docs|mobile|tools|web|save)\\b)`,
+  "g"
+);
+const AT_HANDLE_RE = new RegExp(`@${HANDLE_NAME}(?![A-Za-z0-9])`, "gi");
+const BARE_HANDLE_RE = new RegExp(
+  `(?<![A-Za-z0-9])(?:${HANDLE_NAME}|nguyen[._-]${SECOND_HANDLE}(?:@[A-Za-z0-9.-]+)?|${SECOND_HANDLE}|${ALT_HANDLE})(?![A-Za-z0-9])`,
+  "gi"
+);
+const BIN_WIN_DRIVE_RE = new RegExp(
+  "(?<![A-Za-z0-9_:\\\\.%~$?^`|{}<>])[A-Za-z]:(?:\\\\\\\\|\\\\|/)(?:[A-Za-z0-9_ .@-]{1,}(?:\\\\\\\\|\\\\|/)[A-Za-z0-9_ .@-]+|(?:Users|" + WORKSPACE_WORD + "|MuOnline|hnmo|Games|repos|home|tmp|build|Program Files|Windows|Documents and Settings)(?![A-Za-z0-9]))",
+  "gi"
+);
+const MEDIA_BINARY_NOISE_CHARS = ["^", "~", "{", "}", "[", "]", "`", "|", "<", ">"];
+const GFX_EMBEDDED_VERSION = ["1.1.", "0.52"].join("");
+function ip4(a, b, c, d) { return `${a}.${b}.${c}.${d}`; }
+const QA_LOG_CLIENT_BUILD_VERSION = ip4(1, 3, 34, 0);
+const PEM_SECRET_RE = /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY(?:\s+BLOCK)?-----/g;
+const TOKEN_PREFIX_SECRET_RE = /\b(?:gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|xox[bpas]-[A-Za-z0-9-]{10,}|[rs]k_live_[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35})\b/g;
+const KV_SECRET_RE = /(?<![A-Za-z0-9_.-])["\x27]?([A-Za-z0-9_.-]{0,64}(?:secret|token|password|passwd|pwd|api_?key|private_?key|access_?key|signing_?key|client_?secret|auth_?key)[A-Za-z0-9_.-]{0,64})["\x27]?\s*[:=]\s*["\x27]?([A-Za-z0-9+/=_-]{24,})["\x27]?/gi;
+const IGNORED_SECRET_ID_SUFFIX_RE = /(?:sha256|hash|digest|path|url|uri|route|prefix|pattern|regex|message|title|label|placeholder|description|error|exception|status|count|limit|size|length|max|min|timeout|ttl|ms|seconds|minutes|hours|days)$/i;
+const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const IPV4_QUAD_RE = /(?<![0-9.])(?:25[0-5]|2[0-4]\d|1\d\d|[01]?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[01]?\d?\d)){3}(?![0-9.])/g;
+const VERSION_OR_OID_PREFIX_RE = /(?:Version=|version\s*=\s*"|"(?:version|assemblyVersion|fileVersion)"\s*:\s*"|GeneratedCodeAttribute\("[^"]*",\s*"|Chrome\/|Linux\s+|\bOID\s+|\bOID\.Value\s*(?:-eq|==|=)\s*[\x27"])$/i;
+const PARENTHESIZED_VERSION_OR_OID_PREFIX_RE = /(?:\b(?:Assembly(?:File)?Version|Version|OID)\s*\()$/i;
+const UBUNTU_REVISION_SUFFIX_RE = /^-1ubuntu\d+(?:\.\d+)*(?![A-Za-z0-9.])/i;
+
+const GH_COM = ["git", "hub", ".com"].join("");
+const GH_IO = ["git", "hub", ".io"].join("");
+const GH_UC = ["git", "hubusercontent", ".com"].join("");
+const GH_SLUG = `${HANDLE_NAME}/HNMO`;
+const GH_PATTERN = new RegExp(`(?:${GH_COM.replace(".", "\\.")}|${GH_IO.replace(".", "\\.")}|${GH_UC.replace(".", "\\.")})`, "i");
+const CANDIDATE_GH_URL_RE = new RegExp(
+  `https?://(?:<user>\\.${GH_IO.replace(".", "\\.")}(?:/HNMO/)?|(?:[\\w.-]+\\.)?(?:${GH_COM.replace(".", "\\.")}|${GH_IO.replace(".", "\\.")}|${GH_UC.replace(".", "\\.")})(?:/[^\\s<>\\)\\]"\\x27\`]*)?)|(?:[\\w.-]+\\.)?(?:${GH_COM.replace(".", "\\.")}|${GH_IO.replace(".", "\\.")}|${GH_UC.replace(".", "\\.")})(?:/[^\\s<>\\)\\]"\\x27\`]*)?`,
+  "gi"
+);
+const AVALONIA_XMLNS_RE = new RegExp(`xmlns(?::[A-Za-z0-9_-]+)?\\s*=\\s*"https://${GH_COM.replace(".", "\\.")}/avaloniaui[^"]*"`, "gi");
+const CONN_SETTINGS_XMLNS_RE = new RegExp(`xmlns\\s*=\\s*"https://${GH_COM.replace(".", "\\.")}/${GH_SLUG}/ConnectionSettings"`, "gi");
+const JSON_SCHEMA_URI_RE = new RegExp(`"\\$schema"\\s*:\\s*"https://raw\\.${GH_UC.replace(".", "\\.")}/[^"]+"`, "gi");
+const GITHUB_URL_RE = new RegExp(`https?://(?:[\\w.-]+\\.)?(?:${GH_COM.replace(".", "\\.")}|${GH_IO.replace(".", "\\.")}|${GH_UC.replace(".", "\\.")})/[^\\s)>\\]"\\x27]+`, "gi");
+
+const BINARY_EXTS = new Set([
+  ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".bmp", ".tga",
+  ".ozj", ".ozt", ".ozb", ".ozg", ".ozd", ".bmd", ".att",
+  ".obj", ".mp3", ".wav", ".ogg", ".opus", ".otf", ".ttf", ".swf",
+  ".psd", ".lib", ".dll", ".exe", ".pdb", ".pak", ".hpk", ".zip",
+  ".tar", ".gz", ".pdf", ".woff", ".woff2", ".ktx2", ".csr", ".tsbuildinfo",
+  ".wasm", ".node", ".so", ".dylib", ".a", ".o", ".class", ".jar",
+  ".dex", ".apk", ".aab"
+]);
+
+const MEDIA_ASSET_EXTS = new Set([
+  ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".bmp", ".tga",
+  ".ozj", ".ozt", ".ozb", ".ozg", ".ozd", ".bmd", ".att", ".map",
+  ".obj", ".mp3", ".wav", ".ogg", ".opus", ".otf", ".ttf", ".swf",
+  ".psd", ".gfx", ".woff", ".woff2"
+]);
+
+const TEXT_LIKE_EXTS = new Set([
+  ".cs", ".csproj", ".sln", ".slnx", ".props", ".targets", ".config", ".json", ".jsonc",
+  ".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".jsx", ".tsx", ".css", ".scss", ".html", ".htm",
+  ".xml", ".xaml", ".axaml", ".resx", ".razor", ".md", ".mdx", ".txt", ".log", ".yml", ".yaml",
+  ".ps1", ".psm1", ".sh", ".bash", ".cmd", ".bat", ".py", ".cpp", ".c", ".cc", ".h", ".hpp",
+  ".kt", ".kts", ".java", ".gradle", ".gitignore", ".gitattributes", ".editorconfig", ".manifest",
+  ".svg", ".csv", ".ini", ".toml", ".rml", ".rcss", ".cmake", ".sql", ".env"
+]);
+
+const ALLOWED_VENDOR_PATHS = new Set([
+  ["client/src/source/Data/GameConfig/GameConfi", "gConstants.h"].join("")
+]);
+
+const OPAQUE_ALLOWLIST = [
+  {
+    relPath: "client/web/public/vendor/three/examples/jsm/libs/zstddec.module.js",
+    substring: "let A,I,B;const g={env:{emscripten_notify_memory_growth:"
+  },
+  { relPath: "server/docs-website/package-lock.json", substring: "\"sha512-" },
+  {
+    relPath: "server/tests/HNMO.Network.Tests/PipelinedEncryptorTests.cs",
+    substring: "var expected = Convert.FromBase64String(\"xBAgKYU7zdtM9gQ+FiM1xT9gyNZEAkY"
+  }
+];
+
+const ALLOWED_TOKENS = new Set([
+  ["fi", "gcaption"].join(""),
+  ["GameConfi", "gConstants"].join(""),
+  ["m_bRmlConfi", "gClicked"].join(""),
+  ["Confi", "gChecks"].join(""),
+  ["confi", "gContext"].join(""),
+  ["reloadedConfi", "gContext"].join(""),
+  ["confi", "gCtx"].join(""),
+  ["publishConfi", "gChanges"].join(""),
+  ["RegisterForConfi", "gChanges"].join(""),
+  ["_confi", "gChangeHandlerRegistration"].join(""),
+  ["Confi", "gCreateAsync"].join(""),
+  ["ori", "gCreate"].join(""),
+  ["__ori", "gCreate"].join(""),
+  ["MuHelperConfi", "gChecks"].join(""),
+  ["ori", "gCreateUrl"].join(""),
+  ["confi", "gClassic"].join("")
+]);
+
+const SCOPED_TOKEN_HASHES = [
+  {
+    relPath: "mobile/android/app/src/main/AndroidManifest.xml",
+    tokenSha256: "2588f788f5e11078f4b8566cf1a79d44b27479fd06467c7944df9dcd62f14b45"
+  }
+];
+
+const LOCAL_ALLOWLIST = [
+  { relPath: ".github/workflows/desktop-client.yml", substring: ["C:", "\\Program Files\\Microsoft Visual Studio\\"].join("") },
+  { relPath: ".github/workflows/hnmo-package.yml", substring: ["on C:", "\\"].join("") },
+  { relPath: ".github/workflows/hnmo-package.yml", substring: ["C:", "\\Program Files\\Microsoft Visual Studio\\"].join("") },
+  { relPath: ".github/workflows/hnmo-package.yml", substring: ["C:", "\\hnmo test (1)"].join("") },
+  { relPath: ".github/workflows/hnmo-package.yml", substring: ["C:", "/hnmo per-os (1)"].join("") },
+  { relPath: ".github/workflows/hnmo-package.yml", substring: ["C:", "\\hnmo per-os (1)"].join("") },
+  { relPath: ".github/workflows/hnmo-package.yml", substring: ["/home/", "hnmo/"].join("") },
+  { relPath: "client/.github/workflows/ci.yml", substring: ["C:", "/vcpkg"].join("") },
+  { relPath: "client/.github/workflows/fork-ci.yml", substring: ["C:", "/vcpkg"].join("") },
+  { relPath: "server/.github/workflows/claude.yml", substring: ["github.actor == \x27", HANDLE_NAME, "\x27"].join("") },
+  { relPath: "docs/reference/NOTES.md", substring: ["C:", "\\hnmo per-os (1)"].join("") },
+  { relPath: ".claude/skills/hnmo/SKILL.md", substring: ["/home/", "hnmo"].join("") },
+  { relPath: "client/docs/build/windows/clion.md", substring: ["D:", "\\repos\\MuMain"].join("") },
+  { relPath: "client/docs/build/windows/clion.md", substring: ["D:", "/repos/MuMain"].join("") },
+  { relPath: "client/docs/build/windows/clion.md", substring: ["Z:", "\\home\\"].join("") },
+  { relPath: "client/docs/build/windows/clion.md", substring: ["Z:", "/home/"].join("") },
+  { relPath: "client/docs/build/windows/clion.md", substring: ["Z:", "/..."].join("") },
+  { relPath: "client/docs/build/windows/clion.md", substring: ["C:", "\\build\\MuMain"].join("") },
+  { relPath: "client/docs/build/windows/clion.md", substring: ["C:", "/.mu-nuget"].join("") },
+  { relPath: "client/docs/build/windows/console.md", substring: ["C:", "\\vcpkg"].join("") },
+  { relPath: "client/scripts/build-and-run.ps1", substring: ["C:", "\\tmp\\vcpkg"].join("") },
+  { relPath: "client/scripts/build-and-run.ps1", substring: ["C:", "\\vcpkg"].join("") },
+  { relPath: "client/scripts/ci_vcpkg_cache_key.ps1", substring: ["C:", "/vcpkg"].join("") },
+  { relPath: "tools/local-checks/README.md", substring: ["C:", "/hnmo-work"].join("") },
+  { relPath: "tools/local-checks/fxprobe.mjs", substring: ["C:", "/hnmo-work"].join("") },
+  { relPath: "tools/local-checks/s9world.mjs", substring: ["C:", "/hnmo-work"].join("") },
+  { relPath: "tools/local-checks/skillsweep.mjs", substring: ["C:", "/hnmo-work"].join("") },
+  { relPath: "client/web/tests/reconnect-real/.env.example", substring: ["/home/", "hnmo/rc"].join("") },
+  { relPath: "client/web/tests/reconnect-real/README.md", substring: ["/home/", "hnmo/rc-publish"].join("") },
+  { relPath: "client/web/tests/reconnect-real/reconnect-real-ticket.spec.ts", substring: ["/home/", "hnmo/rc"].join("") },
+  { relPath: "client/web/tests/reconnect-real/run-audit.sh", substring: ["/home/", "hnmo/rc"].join("") },
+  { relPath: "client/web/tests/reconnect-real/stack.sh", substring: ["/home/", "hnmo/rc"].join("") },
+  { relPath: "client/web/tests/reconnect-real/support.ts", substring: ["/home/", "hnmo/rc"].join("") },
+  { relPath: "client/tests/data/test_item_model_json.cpp", substring: ["C:", "/Mu/Data/Item/"].join("") },
+  { relPath: "client/tests/data/test_map_object_sounds.cpp", substring: ["C:", "/a.wav"].join("") },
+  { relPath: "client/tests/data/test_metadata_endpoint.cpp", substring: ["C:", "/nowhere/dev-ca.pem"].join("") },
+  { relPath: "client/tests/data/test_model_files.cpp", substring: ["C:", "/x.glb"].join("") },
+  { relPath: "client/tests/test_ci_warning_scripts.py", substring: ["D:", "\\\\a\\\\MuMain"].join("") },
+  { relPath: "client/tests/test_ci_warning_scripts.py", substring: ["C:", "\\\\x\\\\ClientLibrary.csproj"].join("") },
+  { relPath: "client/tests/test_ci_warning_scripts.py", substring: ["D:", "/a/MuMain"].join("") },
+  { relPath: "client/tests/test_ci_warning_scripts.py", substring: ["D:", "\\\\a:"].join("") },
+  { relPath: "client/tests/test_windows_workflow_contract.py", substring: ["C:", "/vcpkg/installed"].join("") },
+  { relPath: "client/web/launcher-tests/SignedUpdateTests.cs", substring: ["C:", "/Windows/win.ini"].join("") },
+  { relPath: "client/web/launcher-tests/StartingPageTests.cs", substring: ["C:", "\\secret\\initdb.exe"].join("") },
+  { relPath: "client/web/launcher-tests/TrayStateTests.cs", substring: ["C:", "\\Games\\HNMO\\"].join("") },
+  { relPath: "client/web/launcher-tests/TrayStateTests.cs", substring: ["c:", "\\games\\hnmo"].join("") },
+  { relPath: "client/web/tests/auto-errors.test.mjs", substring: ["/home/", "private-name.js"].join("") },
+  { relPath: "client/web/tests/e2e/crash-watch.spec.ts", substring: ["\x27C:", "\\\\\x27"].join("") },
+  { relPath: "client/web/tests/launchers.test.mjs", substring: ["C:", "\\\\Program Files\\\\Git\\\\bin\\\\bash.exe"].join("") },
+  { relPath: "client/web/tests/r2-upload.test.mjs", substring: ["C:", "\\\\Program Files\\\\Git\\\\bin\\\\bash.exe"].join("") },
+  { relPath: "client/web/tools/test_update_manifest.py", substring: ["C:", "\\\\Users\\\\x"].join("") },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", substring: ["C:", "\\Games\\HNMO\\game\\HNMO-game.exe"].join("") },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", substring: ["C:", "\\Users\\player\\"].join("") },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", substring: ["C:", "\\\\Users\\\\player\\\\"].join("") },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", substring: ["C:", "\\Users\\<redacted>\\AppData\\Local\\HNMO\\client.exe"].join("") },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", substring: ["file:///C:", "/secret.png"].join("") },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", substring: ["C:", "\\\\Users\\\\alice\\\\"].join("") },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", substring: ["/Users/", "bob/"].join("") },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", substring: ["/home/", "charlie/"].join("") },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/LaunchArgumentsTest.cs", substring: ["C:", "\\games\\Main.exe"].join("") },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/LaunchArgumentsTest.cs", substring: ["C:", "/games/user/Main.exe"].join("") },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/ServerLogoLoaderTests.cs", substring: ["file:///C:", "/secret.png"].join("") },
+  { relPath: "server/tests/HNMO.Tests/AutoErrorHardeningTest.cs", substring: ["/home/", "PrivateName"].join("") },
+  { relPath: "server/tests/HNMO.Tests/AutoErrorReportsTest.cs", substring: ["/home/", "PrivateName"].join("") },
+  { relPath: "server/tests/HNMO.Tests/HostSettingsTests.cs", substring: ["C:", "\\\\Windows"].join("") },
+  { relPath: "server/tests/HNMO.Web.Tests/Localization/HardcodedUiTextScanner.cs", substring: ["C:", "\\\\MuServer"].join("") },
+  { relPath: "client/src/source/Render/Text/SdlTtfFontSet.cpp", substring: ["C:", "\\\\Windows\\\\Fonts\\\\"].join("") },
+  { relPath: "server/src/Web/Map/wwwroot/js/system-production.js", substring: ["/g:", "/file:"].join("") },
+  { relPath: "server/src/Web/AdminPanel/Pages/ImportServer.razor", substring: ["placeholder=\"C:", "\\MuServer\""].join("") },
+  { relPath: "server/src/ClientErrorLogDecryptor/Readme.md", substring: ["C:", "\\MU-Season 6E3\\MuError.log"].join("") },
+  { relPath: "server/src/Interfaces/HostSettingsValidator.cs", substring: ["\"C:", "\\x\""].join("") },
+  { relPath: "client/src/source/Core/Utilities/PlatformInfo.h", substring: ["\"D:", "/MuMain/Main.exe\""].join("") },
+  { relPath: "server/src/ClientLauncher/ProblemReporter.cs", substring: ["(/Us", "ers/)"].join("") },
+  { relPath: "server/src/ClientLauncher/ProblemReporter.cs", substring: ["(/ho", "me/)"].join("") },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/ClientLauncherFixHardeningTests.cs", substring: ["C:", "\\Games\\HNMO"].join("") },
+  { relPath: "client/web/launcher-tests/BridgeAuditFixesTests.cs", substring: ["C:", "\\Windows\\Microsoft.NET\\"].join("") },
+  { relPath: "client/web/launcher-tests/RestartRealmAuditTests.cs", substring: ["C:", "\\Windows\\Microsoft.NET\\"].join("") },
+  { relPath: "client/web/launcher-tests/PerOsUpgradeCompatibilityTests.cs", substring: ["C:", "\\Games\\HNMO\\web"].join("") },
+  { relPath: "client/web/launcher-tests/PerOsUpgradeCompatibilityTests.cs", substring: ["C:", "\\Games\\HNMO\\runtime\\win-x64\\dotnet.exe"].join("") },
+  { relPath: "client/web/launcher-tests/ObfuscatedSignedSmokeTests.cs", substring: ["C:", "\\Program Files\\Git\\"].join("") },
+  { relPath: "client/web/tools/hnmo/smoke-security-obfuscated.py", substring: ["C:", "\\Program Files\\Git\\"].join("") },
+  { relPath: "client/web/tools/hnmo/smoke-security-obfuscated.py", substring: ["C:", "\\Program Files\\nodejs\\node.exe"].join("") },
+  { relPath: "client/web/tools/hnmo/verify-linux-container.sh", substring: ["/home/", "hnmo"].join("") },
+  { relPath: "client/tests/core/test_winmain_hardening.cpp", substring: ["C:", "\\\\Program Files\\\\HNMO\\\\Main.exe"].join("") }
+];
+
+const SECRET_FIXTURE_ALLOWLIST = [
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", sha256: "61840016f66095c15d05f91be2e09762665512002f8a84e6628978bb8cd7803d" },
+  { relPath: "client/web/launcher-tests/BackupRestoreEndpointTests.cs", sha256: "290ca9c770203fb0c76177777481deaea22ccbfa947ba8913efda626829cc35e" },
+  { relPath: "client/web/launcher-tests/ControlEndpointsTests.cs", sha256: "29f0a55eaec9731c0f280cc533469fbca58d2de8a88598f78b7e5e9dec353ff6" },
+  { relPath: "client/web/launcher-tests/HostAccountSetupMarkerTests.cs", sha256: "5cb141f248c33eecd3b62d50c561e06977594b4471c81bfa8f1444594bf7e121" },
+  { relPath: "client/web/launcher-tests/WebsiteKeyFileTests.cs", sha256: "d0d1a7451270fef780028fd411c6d8019d0b5e7a683ef54268dc3a66bd000ca4" },
+  { relPath: "client/web/launcher-tests/HostTokenProxyTests.cs", sha256: "79e8e6b687556e8b3dcf46d40dbc8846a4173fa6dae6df8418abba04664a499e" }
+];
+
+const LEGACY_BINARY_ALLOWLIST = [
+  { relPath: "client/src/bin/Data/Item/Bow19.bmd", sha256: "695a3f5634806fdda5b7c85d5c9b3abe6f5db5beed6fc8924c7286e0c0f36791" },
+  { relPath: "client/src/bin/Data/Item/CrossBow20.bmd", sha256: "96f7f6b62a7a4f3d781566f364db8a1a9fa7be56c60f06f8c32bba9f1da37dbc" },
+  { relPath: "client/src/bin/Data/Item/Mace08.bmd", sha256: "53785384d5a415c83799bc0ebcce2002bbac371c53950af0ac8085af6ac8d920" },
+  { relPath: "client/src/bin/Data/Item/QuestItem3rd01.bmd", sha256: "bacd891100cff9f3d4142d17d6e3c27b42cb4994c8267866dbd0033494a81adc" },
+  { relPath: "client/src/bin/Data/Item/Staff09.bmd", sha256: "7c27bbf4f61f7c636c6ff02122674f656000ded43cb9e819d62b1f6e68d174a5" },
+  { relPath: "client/src/bin/Data/Item/Staff10.bmd", sha256: "f32504e43100f4658084311845f5542ec0a9be7f4303eacf22bbe3dd101582c7" },
+  { relPath: "client/src/bin/Data/Item/Staff11.bmd", sha256: "87ac4fd522fca99c5a2cf1259f42c5f2c74c9ee180581b80da49ac21ab1ce49a" },
+  { relPath: "client/src/bin/Data/Item/Sword32.bmd", sha256: "a0e577755931d967db483a4994dc018de6207e4545f1c53ad8128f03403d20bb" },
+  { relPath: "client/src/bin/Data/Item/Wing06.bmd", sha256: "8b9766eda50ff3786050eaa0770f341bbb258f7ba692d3d075b4d96b9d562c50" },
+  { relPath: "client/src/bin/Data/Item/shield16.bmd", sha256: "3677eb0632143da15085d6b1b5302cdf006ae5e75811d2517f0140ef4324834d" },
+  { relPath: "client/src/bin/Data/Item/shield17.bmd", sha256: "a654eae7286469b8bcf37799e094a8afa64264404246373bbd82b010aab6b365" },
+  { relPath: "client/src/bin/Data/Item/spear11.bmd", sha256: "91f37fbd2d2188804bda750886fa7f32fc994faad8f7cf8667f0e977eb296078" },
+  { relPath: "client/src/bin/Data/Player/ArmorMaleTest20.bmd", sha256: "165510689c4ee8f810e08116697403876b8033220488fa9a41971b65682e8532" },
+  { relPath: "client/src/bin/Data/Player/BootMaleTest20.bmd", sha256: "17641db4742752318f2df4b444bb2037693d02566be3edf23ebc82102204210f" },
+  { relPath: "client/src/bin/Data/Player/GloveMaleTest20.bmd", sha256: "d8074cf16c7cc239faa8dbfc932a46455ad16c4e58fd806b5272c2200dda98bc" },
+  { relPath: "client/src/bin/Data/Player/HelmMaleTest20.bmd", sha256: "a08c450b0705d171bae67fb589f0204cb3f816b2313229ae101345ec13f4b438" },
+  { relPath: "client/src/bin/Data/Skill/Carow.bmd", sha256: "845c5f63cdcc617c29d49a3d3eeb7e20c832c96aec2f701f85ef89c3cc8dc5ac" },
+  { relPath: "client/src/bin/Data/Skill/WaveForce.bmd", sha256: "fa4cad131f09a28ddcd204f63727b8ab26cd44e7ed4bc73536c799d96ec9c9b7" },
+  { relPath: "client/src/bin/Data/Skill/blizzard.bmd", sha256: "fbc276fff00784c8b310b0284d32ffb43192dcbc541e0a7343e58a73c64719f9" },
+  { relPath: "client/src/bin/Data/Skill/combo.bmd", sha256: "b805437c2ba3d0d59f94c895b28aba49bba80b955453eda76b127db165ff04cf" },
+  { relPath: "client/src/bin/Data/Skill/kcross.bmd", sha256: "6c30bae260728d6f8af52e4b9f748cfef146f9109824014cf8669b9c62207d70" },
+  { relPath: "client/src/bin/Data/World34/world34\u72fc \u5b98\u80ba \u554a\u6241.lnk", sha256: "dd8ead3c11cfe3b9feaee8da772123ed9b18a32ef9a8fedcaabaaec4e1a939ea" },
+  { relPath: "client/src/bin/Data_S9/Item/ArmorMaleTest20.bmd", sha256: "165510689c4ee8f810e08116697403876b8033220488fa9a41971b65682e8532" },
+  { relPath: "client/src/bin/Data_S9/Item/BootMaleTest20.bmd", sha256: "17641db4742752318f2df4b444bb2037693d02566be3edf23ebc82102204210f" },
+  { relPath: "client/src/bin/Data_S9/Item/GloveMaleTest20.bmd", sha256: "d8074cf16c7cc239faa8dbfc932a46455ad16c4e58fd806b5272c2200dda98bc" },
+  { relPath: "client/src/bin/Data_S9/Item/HelmMaleTest20.bmd", sha256: "a08c450b0705d171bae67fb589f0204cb3f816b2313229ae101345ec13f4b438" },
+  { relPath: "client/src/bin/glew32.dll", sha256: "a0822f6b1272689be78221a1b19054007c3f500dc584648a314301e8095d4284" },
+  { relPath: "client/src/dependencies/lib/turbojpeg-static.lib", sha256: "c3512d24ef47af537e1a52dbb786770d984848af9ba244746f4de3aa5d86d1db" },
+  { relPath: "client/src/dependencies/lib/x64/turbojpeg-static.lib", sha256: "ab4f8dce152598c08fadbbcd36d24179edc562bc8a631a4636d7d7dc1ff67f3b" },
+  { relPath: "client/src/dependencies/lib/x86/turbojpeg-static.lib", sha256: "c3512d24ef47af537e1a52dbb786770d984848af9ba244746f4de3aa5d86d1db" },
+  { relPath: "client/src/source/App/Platform/Windows/resource.aps", sha256: "8592c35f7e5d0c7f42688f64e2b23bf5e22571fc03ded92b347f6878c17525f8" }
+];
+
+const PUBLIC_IP_ALLOWLIST = [
+  { relPath: "client/tests/data/test_metadata_endpoint.cpp", ip: ip4(1, 2, 3, 4) },
+  { relPath: "client/tests/data/test_metadata_endpoint.cpp", ip: ip4("01", 2, 3, 4) },
+  { relPath: "client/tests/data/test_metadata_endpoint.cpp", ip: ip4(126, 255, 255, 255) },
+  { relPath: "client/tests/data/test_metadata_endpoint.cpp", ip: ip4(128, 0, 0, 1) },
+  { relPath: "client/tests/network/test_endpoint_for_log.cpp", ip: ip4(172, 32, 0, 1) },
+  { relPath: "client/tests/network/test_endpoint_for_log.cpp", ip: ip4(100, 128, 0, 1) },
+  { relPath: "client/web/launcher-tests/RelayRoutingTests.cs", ip: ip4(93, 184, 216, 34) },
+  { relPath: "client/web/launcher-tests/TailscaleTests.cs", ip: ip4(100, 63, 255, 254) },
+  { relPath: "client/web/launcher-tests/TailscaleTests.cs", ip: ip4(100, 128, 0, 1) },
+  { relPath: "client/web/launcher-tests/TailscaleTests.cs", ip: ip4(93, 184, 216, 34) },
+  { relPath: "client/web/tests/mobile-bridge.test.mjs", ip: ip4(172, 15, 255, 255) },
+  { relPath: "client/web/tests/mobile-bridge.test.mjs", ip: ip4(172, 32, 0, 1) },
+  { relPath: "client/web/tests/mobile-bridge.test.mjs", ip: ip4(100, 63, 255, 255) },
+  { relPath: "client/web/tests/mobile-bridge.test.mjs", ip: ip4(100, 63, 0, 1) },
+  { relPath: "client/web/tests/mobile-bridge.test.mjs", ip: ip4(100, 128, 0, 1) },
+  { relPath: "client/web/tests/mobile-bridge.test.mjs", ip: ip4("012", 0, 0, 1) },
+  { relPath: "client/web/tests/mobile-bridge.test.mjs", ip: ip4(8, 8, 8, 8) },
+  { relPath: "client/web/tests/mobile-bridge.test.mjs", ip: ip4(11, 0, 0, 1) },
+  { relPath: "client/web/tests/mobile-bridge.test.mjs", ip: ip4(192, 169, 1, 1) },
+  { relPath: "docs/audit/findings/unit-server-src-GameLogic-PlugIns-Moderation.md", ip: ip4(1, 2, 3, 0) },
+  { relPath: "docs/audit/findings/unit-server-src-GameLogic-PlugIns-Moderation.md", ip: ip4(1, 2, 3, 4) },
+  { relPath: "mobile/android/app/src/test/java/au/hnmo/mobile/LanOriginPolicyTest.kt", ip: ip4(8, 8, 8, 8) },
+  { relPath: "mobile/android/app/src/test/java/au/hnmo/mobile/LanOriginPolicyTest.kt", ip: ip4(172, 15, 255, 255) },
+  { relPath: "mobile/android/app/src/test/java/au/hnmo/mobile/LanOriginPolicyTest.kt", ip: ip4(172, 32, 0, 1) },
+  { relPath: "mobile/android/app/src/test/java/au/hnmo/mobile/LanOriginPolicyTest.kt", ip: ip4(100, 63, 255, 255) },
+  { relPath: "mobile/android/app/src/test/java/au/hnmo/mobile/LanOriginPolicyTest.kt", ip: ip4(100, 128, 0, 1) },
+  { relPath: "mobile/android/app/src/test/java/au/hnmo/mobile/LanOriginPolicyTest.kt", ip: ip4(11, 0, 0, 1) },
+  { relPath: "mobile/android/app/src/test/java/au/hnmo/mobile/LanOriginPolicyTest.kt", ip: ip4(192, 169, 1, 1) },
+  { relPath: "mobile/android/app/src/test/java/au/hnmo/mobile/LanOriginPolicyTest.kt", ip: ip4("012", 0, 0, 1) },
+  { relPath: "mobile/tests/mobile-launcher.test.mjs", ip: ip4("012", 0, 0, 1) },
+  { relPath: "mobile/tests/mobile-launcher.test.mjs", ip: ip4(172, 15, 255, 255) },
+  { relPath: "mobile/tests/mobile-launcher.test.mjs", ip: ip4(172, 15, 0, 1) },
+  { relPath: "mobile/tests/mobile-launcher.test.mjs", ip: ip4(172, 32, 0, 1) },
+  { relPath: "mobile/tests/mobile-launcher.test.mjs", ip: ip4(100, 63, 0, 1) },
+  { relPath: "mobile/tests/mobile-launcher.test.mjs", ip: ip4(100, 63, 255, 255) },
+  { relPath: "mobile/tests/mobile-launcher.test.mjs", ip: ip4(100, 128, 0, 1) },
+  { relPath: "mobile/tests/mobile-launcher.test.mjs", ip: ip4(8, 8, 8, 8) },
+  { relPath: "mobile/tests/mobile-launcher.test.mjs", ip: ip4(11, 0, 0, 1) },
+  { relPath: "mobile/tests/mobile-launcher.test.mjs", ip: ip4(192, 167, 1, 1) },
+  { relPath: "mobile/tests/mobile-launcher.test.mjs", ip: ip4(192, 169, 1, 1) },
+  { relPath: "server/docs-website/docs/deployment/startup-parameters.md", ip: ip4(140, 82, 118, 4) },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/HostProfileTest.cs", ip: ip4(1, 2, 3, 4) },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/LaunchArgumentsTest.cs", ip: ip4(1, 2, 3, 4) },
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/LaunchArgumentsTest.cs", ip: ip4(5, 6, 7, 8) },
+  { relPath: "server/tests/HNMO.Network.Tests/AdvertisedAddressPolicyTests.cs", ip: ip4(172, 32, 0, 1) },
+  { relPath: "server/tests/HNMO.Network.Tests/AdvertisedAddressPolicyTests.cs", ip: ip4(172, 15, 0, 1) },
+  { relPath: "server/tests/HNMO.Network.Tests/AdvertisedAddressPolicyTests.cs", ip: ip4(192, 169, 0, 1) },
+  { relPath: "server/tests/HNMO.Network.Tests/AdvertisedAddressPolicyTests.cs", ip: ip4(8, 8, 8, 8) },
+  { relPath: "server/tests/HNMO.Network.Tests/BridgeListenerTest.cs", ip: ip4(98, 51, 100, 9) },
+  { relPath: "server/tests/HNMO.Network.Tests/BridgeListenerTest.cs", ip: ip4(7, 0, 0, 1) },
+  { relPath: "server/tests/HNMO.Network.Tests/BridgeListenerTest.cs", ip: ip4(123, 123, 123, 123) },
+  { relPath: "server/tests/HNMO.Network.Tests/IpAddressResolverFactoryTests.cs", ip: ip4(1, 2, 3, 4) },
+  { relPath: "server/tests/HNMO.Tests/AccountSafetyTest.cs", ip: ip4(1, 2, 3, 4) },
+  { relPath: "server/tests/HNMO.Web.Tests/TailscaleHelperTests.cs", ip: ip4(100, 63, 255, 255) },
+  { relPath: "server/tests/HNMO.Web.Tests/TailscaleHelperTests.cs", ip: ip4(100, 128, 0, 0) }
+];
+
+const K5_STRUCTURAL_NAMES = new Set([".gitignore", ".gitmodules", "package-lock.json"]);
+const K5_NON_SHIPPED_PREFIXES = [
+  ".agents/", ".github/", "client/.github/", "client/docs/", "client/scripts/",
+  "client/tests/", "docs/audit/", "docs/reference/qa-logs/", "docs/reference/qa-reports/",
+  "server/docs/", "server/deploy/", "server/tests/HNMO.Measurements/"
+];
+const K5_NON_SHIPPED_EXACT = new Set([
+  "client/CMakeLists.txt", "client/src/CMakeLists.txt", "client/CHANGELOG.md",
+  "client/README.md", "docs/feature-audit-2026-11-20.md", "docs/feature-audit-shops-events-2026-11-20.md"
+]);
+const K5_NARROW_ALLOWLIST = [
+  { relPath: "client/web/public/fonts/DejaVuSans-LICENSE", url: `https://dejavu-fonts.${GH_IO}/` },
+  { relPath: "client/web/public/vendor/three/examples/jsm/loaders/KTX2Loader.js", url: `https://${GH_COM}/mrdoob/three.js/pull/22928` },
+  { relPath: "client/web/public/vendor/three/examples/jsm/utils/WorkerPool.js", url: `https://${GH_COM}/deepkolos` },
+  { relPath: "client/src/bin/fonts/DejaVuSans-LICENSE", url: `https://dejavu-fonts.${GH_IO}/` },
+  { relPath: "client/src/bin/fonts/LiberationSans-LICENSE", url: `https://${GH_COM}/liberationfonts` },
+  { relPath: "client/src/bin/fonts/NotoSansJP-NOTICE", url: `https://${GH_COM}/notofonts/noto-cjk/blob/523d033d6cb47f4a80c58a35753646f5c3608a78/Sans/SubsetOTF/JP/NotoSansJP-Regular.otf` },
+  { relPath: "client/src/source/Core/Color/OklchMix.cpp", url: `https://bottosson.${GH_IO}/posts/oklab/` },
+  { relPath: "client/src/ThirdParty/cgltf/README.md", url: `https://${GH_COM}/jkuhlmann/cgltf` },
+  { relPath: "client/src/ThirdParty/cgltf/cgltf.h", url: `https://${GH_COM}/jkuhlmann/cgltf` },
+  { relPath: "client/src/ThirdParty/cgltf/cgltf.h", url: `https://${GH_COM}/KhronosGroup/glTF/tree/master/specification/2.0` },
+  { relPath: "client/src/ThirdParty/cgltf/cgltf.h", url: `https://${GH_COM}/zserge/jsmn` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://cplusplus.${GH_IO}/LWG/lwg-defects.html#2367` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://nemequ.${GH_IO}/hedley` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/NeuroJSON/jdata` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/abseil/abseil-cpp` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/abseil/abseil-cpp/blob/10cb35e459f5ecca5b2ff107635da0bfa41011b4/absl/utility/utility.h` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/nlohmann` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/nlohmann/json` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/nlohmann/json#supported-compilers` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/nlohmann/json/issues/593` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/nlohmann/json/issues/958` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/nlohmann/json/issues/971#issuecomment-413678360` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/nlohmann/json/issues/1286` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/nlohmann/json/issues/1341` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/nlohmann/json/issues/1401` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/nlohmann/json/issues/1530` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/nlohmann/json/issues/1608` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/nlohmann/json/issues/2175` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/nlohmann/json/issues/2838` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/nlohmann/json/issues/2865` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/nlohmann/json/issues/2893#issuecomment-889152324` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/nlohmann/json/issues/2962` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/nlohmann/json/issues/3081` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/nlohmann/json/issues/4087` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/nlohmann/json/pull/105` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/nlohmann/json/pull/679` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/nlohmann/json/pull/1134` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/nlohmann/json/pull/1257` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/nlohmann/json/pull/1391` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/nlohmann/json/pull/2203` },
+  { relPath: "client/src/ThirdParty/json.hpp", url: `https://${GH_COM}/nlohmann/json/pull/3073` },
+  { relPath: "client/ConstantsReplacer/FileEncoding.cs", url: `https://${GH_COM}/khalidsalomao/SimpleHelpers.Net` },
+  { relPath: "server/src/Web/Map/wwwroot/js/Stats.js", url: `http://${GH_COM}/mrdoob/stats.js` },
+  { relPath: "server/src/Web/Shared/wwwroot/css/bootstrap.min.css", url: `https://${GH_COM}/twbs/bootstrap/blob/main/LICENSE` },
+  { relPath: "server/src/DataModel/Configuration/GameVersion.cs", url: `https://${GH_COM}/Khdoop/mu-online-history` },
+  { relPath: "server/src/Persistence/Initialization/IntroducedGameVersions.cs", url: `https://${GH_COM}/Khdoop/mu-online-history` },
+  { relPath: "server/src/Persistence/EntityFramework/ConnectionConfigurator.cs", url: `https://${GH_COM}/dotnet/efcore/issues/34431` },
+  { relPath: "server/docs-website/README.md", url: `https://<user>.${GH_IO}` },
+  { relPath: "server/docs-website/README.md", url: `https://<user>.${GH_IO}/HNMO/` },
+  { relPath: "server/docs-website/README.md", url: `https://${GH_COM}/advisories/GHSA-5c6j-r48x-rmvq` },
+  { relPath: "server/docs-website/README.md", url: `https://${GH_COM}/advisories/GHSA-qj8w-gfj5-8c6v` },
+  { relPath: "server/docs-website/README.md", url: `https://${GH_COM}/advisories/GHSA-w5hq-g745-h8pq` },
+  { relPath: "server/docs-website/README.md", url: `https://${GH_COM}/advisories/GHSA-w3rx-r6r6-pgpr` },
+  { relPath: "server/docs-website/README.md", url: `https://${GH_COM}/advisories/GHSA-5p2g-fcmc-qvqq` }
+];
+
+function toLowerAsciiCode(code) {
+  if (code >= 65 && code <= 90) return code + 32;
+  if (code >= 97 && code <= 122) return code;
+  return -1;
+}
+
+function hasBannedSequence(text) {
+  if (text.length < 3) return false;
+  const windowBuf = Buffer.allocUnsafe(3);
+  for (let i = 0; i <= text.length - 3; i++) {
+    const c0 = toLowerAsciiCode(text.charCodeAt(i));
+    if (c0 < 0) continue;
+    const c1 = toLowerAsciiCode(text.charCodeAt(i + 1));
+    if (c1 < 0) {
+      i += 1;
+      continue;
+    }
+    const c2 = toLowerAsciiCode(text.charCodeAt(i + 2));
+    if (c2 < 0) {
+      i += 2;
+      continue;
+    }
+    const cacheIdx = ((c0 - 97) * 26 + (c1 - 97)) * 26 + (c2 - 97);
+    let state = BANNED_TRIGRAM_CACHE[cacheIdx];
+    if (state === 0) {
+      windowBuf[0] = c0;
+      windowBuf[1] = c1;
+      windowBuf[2] = c2;
+      const digest = crypto.createHash("sha256").update(windowBuf).digest("hex");
+      state = digest === BANNED_SEQ_SHA256 ? 2 : 1;
+      BANNED_TRIGRAM_CACHE[cacheIdx] = state;
+    }
+    if (state === 2) return true;
+  }
+  return false;
+}
+
+function redactToken(token) {
+  const hex = crypto.createHash("sha256").update(`hnmo-hygiene-v1:${String(token ?? "")}`, "utf8").digest("hex").slice(0, 12);
+  return `sha256:${hex}`;
+}
+
+function redactVendorToken(token) {
+  return redactToken(token);
+}
+
+function isTextLikeMap(relPath, buf) {
+  const lower = relPath.toLowerCase();
+  if (lower.endsWith(".js.map") || lower.endsWith(".mjs.map") || lower.endsWith(".cjs.map") || lower.endsWith(".css.map")) {
+    return true;
+  }
+  if (!lower.endsWith(".map")) return false;
+  for (let i = 0; i < Math.min(buf.length, 256); i++) {
+    const b = buf[i];
+    if (b === 0x20 || b === 0x09 || b === 0x0d || b === 0x0a || b === 0x00) continue;
+    return b === 0x7b;
+  }
+  return false;
+}
+
+function isBinaryTerrainMap(relPath, buf) {
+  const lower = relPath.toLowerCase();
+  if (!lower.endsWith(".map")) return false;
+  if (lower.endsWith(".js.map") || lower.endsWith(".mjs.map") || lower.endsWith(".cjs.map") || lower.endsWith(".css.map")) {
+    return false;
+  }
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(buf);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+function hasMediaBinaryNoise(text) {
+  return MEDIA_BINARY_NOISE_CHARS.some((ch) => text.includes(ch));
+}
+
+function isLikelyMediaIdentifierToken(tok) {
+  if (tok.length < 6 || !hasBannedSequence(tok)) return false;
+  const us = tok.indexOf("_");
+  return us >= 3 && tok.length - us - 1 >= 3 && /[a-z]/.test(tok.slice(0, us)) && /[a-z]/.test(tok.slice(us + 1));
+}
+
+function isLikelyMediaBinaryIdentifierLeak(buf, start, end) {
+  const sub = buf.subarray(start, end);
+  for (const ch of MEDIA_BINARY_NOISE_CHARS) {
+    if (sub.includes(ch.charCodeAt(0))) return false;
+  }
+  const s = sub.toString("ascii");
+  IDENT_TOKEN_RE.lastIndex = 0;
+  let m;
+  while ((m = IDENT_TOKEN_RE.exec(s)) !== null) {
+    if (isLikelyMediaIdentifierToken(m[0])) return true;
+  }
+  return false;
+}
+
+function hasBufferBannedTrigger(buf, start, end, isMediaAsset) {
+  if (end - start < 3) return false;
+  const winBuf = Buffer.allocUnsafe(3);
+  for (let i = start; i <= end - 3; i++) {
+    const c0 = toLowerAsciiCode(buf[i]);
+    if (c0 < 0) continue;
+    const c1 = toLowerAsciiCode(buf[i + 1]);
+    if (c1 < 0) {
+      i += 1;
+      continue;
+    }
+    const c2 = toLowerAsciiCode(buf[i + 2]);
+    if (c2 < 0) {
+      i += 2;
+      continue;
+    }
+    const cacheIdx = ((c0 - 97) * 26 + (c1 - 97)) * 26 + (c2 - 97);
+    let state = BANNED_TRIGRAM_CACHE[cacheIdx];
+    if (state === 0) {
+      winBuf[0] = c0;
+      winBuf[1] = c1;
+      winBuf[2] = c2;
+      state = crypto.createHash("sha256").update(winBuf).digest("hex") === BANNED_SEQ_SHA256 ? 2 : 1;
+      BANNED_TRIGRAM_CACHE[cacheIdx] = state;
+    }
+    if (state === 2) {
+      if (!isMediaAsset || isLikelyMediaBinaryIdentifierLeak(buf, start, end)) return true;
+    }
+  }
+  return false;
+}
+
+function shouldDecodeBinaryRun(buf, start, end, isMediaAsset) {
+  if (hasBufferBannedTrigger(buf, start, end, isMediaAsset)) return true;
+  const sub = buf.subarray(start, end);
+  if (sub.includes(0x3a) && (sub.includes(0x5c) || sub.includes(0x2f))) return true;
+  if (sub.includes(0x2f) && (sub.includes("Users") || sub.includes("home") || sub.includes("/c/") || sub.includes("/d/"))) return true;
+  if (sub.includes(0x40) || sub.includes("Work") || sub.includes("HNMO-") || sub.includes("hnmo-") || sub.includes("qa-")
+    || sub.includes("nguyen") || sub.includes("Nguyen") || sub.includes("NGUYEN")
+    || sub.includes("PRIVATE KEY") || sub.includes("github_pat_") || sub.includes("glpat-")
+    || sub.includes("sk_live_") || sub.includes("rk_live_") || sub.includes("AKIA") || sub.includes("AIza")
+    || sub.includes("ghp_") || sub.includes("gho_") || sub.includes("ghu_") || sub.includes("ghs_") || sub.includes("ghr_")
+    || sub.includes("xox")) {
+    return true;
+  }
+  const s = sub.toString("ascii");
+  if (GH_PATTERN.test(s)) return true;
+  if (sub.length >= 24 && (sub.includes(0x3d) || sub.includes(0x3a))) return true;
+  if (sub.length >= 7 && sub.includes(0x2e) && /[0-9]/.test(s)) return true;
+  return false;
+}
+
+function extractRelevantBinaryRuns(buf, isMediaAsset) {
+  const runs = [];
+  let start = -1;
+  let prevWasVersion = false;
+  for (let i = 0; i <= buf.length; i++) {
+    const b = i < buf.length ? buf[i] : 0;
+    if ((b >= 0x20 && b <= 0x7e) || b === 0x09) {
+      if (start < 0) start = i;
+    } else if (start >= 0) {
+      const len = i - start;
+      if (len >= 4) {
+        const sub = buf.subarray(start, i);
+        const isVer = len === 7 && sub.toString("ascii").toLowerCase() === "version";
+        if (shouldDecodeBinaryRun(buf, start, i, isMediaAsset)) {
+          const decoded = sub.toString("ascii");
+          runs.push(prevWasVersion && decoded === GFX_EMBEDDED_VERSION ? `__gfx_ver__:${decoded}` : decoded);
+        }
+        prevWasVersion = isVer;
+      } else {
+        prevWasVersion = false;
+      }
+      start = -1;
+    }
+  }
+  return runs;
+}
+
+function computeNormalizedTextSha256Hex(buf) {
+  const out = Buffer.allocUnsafe(buf.length);
+  let outIdx = 0;
+  for (let i = 0; i < buf.length; i++) {
+    if (buf[i] === 0x0d && i + 1 < buf.length && buf[i + 1] === 0x0a) continue;
+    out[outIdx++] = buf[i];
+  }
+  return crypto.createHash("sha256").update(out.subarray(0, outIdx)).digest("hex");
+}
+
+function collectSourceMapJsonStrings(node, out) {
+  if (!node || typeof node !== "object") return;
+  for (const key of ["file", "sourceRoot"]) {
+    if (typeof node[key] === "string") out.push(...node[key].split(/\r?\n/));
+  }
+  for (const arrKey of ["sources", "names", "sourcesContent"]) {
+    if (Array.isArray(node[arrKey])) {
+      for (const item of node[arrKey]) {
+        if (typeof item === "string") out.push(...item.split(/\r?\n/));
+      }
+    }
+  }
+  if (Array.isArray(node.sections)) {
+    for (const sec of node.sections) {
+      if (sec && typeof sec === "object" && sec.map) collectSourceMapJsonStrings(sec.map, out);
+    }
+  }
+}
+
+function decodeTextAndSourceMapLines(relPath, rawText) {
+  const rawLines = rawText.split(/\r?\n/);
+  const lower = relPath.toLowerCase();
+  if (!lower.endsWith(".map")) return { lines: rawLines, hasMalformedSourceMap: false };
+  const trimmed = rawText.replace(/^\uFEFF/, "");
+  const isExplicit = lower.endsWith(".js.map") || lower.endsWith(".mjs.map") || lower.endsWith(".cjs.map") || lower.endsWith(".css.map");
+  if (!isExplicit && !trimmed.trimStart().startsWith("{")) return { lines: rawLines, hasMalformedSourceMap: false };
+  try {
+    const parsed = JSON.parse(trimmed);
+    const combined = [...rawLines];
+    collectSourceMapJsonStrings(parsed, combined);
+    return { lines: combined, hasMalformedSourceMap: false };
+  } catch {
+    return { lines: rawLines, hasMalformedSourceMap: true };
+  }
+}
+
+function readBlobLines(relPath, buf) {
+  const ext = path.extname(relPath).toLowerCase();
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) {
+    const text = buf.subarray(2).toString("utf16le").replace(/\0/g, " ");
+    return { isText: true, lines: text.split(/\r?\n/), textSha256: computeNormalizedTextSha256Hex(Buffer.from(text, "utf8")), hasMalformedSourceMap: false };
+  }
+  if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
+    const swapped = Buffer.allocUnsafe(buf.length - 2);
+    for (let i = 2; i + 1 < buf.length; i += 2) {
+      swapped[i - 2] = buf[i + 1];
+      swapped[i - 1] = buf[i];
+    }
+    const text = swapped.toString("utf16le").replace(/\0/g, " ");
+    return { isText: true, lines: text.split(/\r?\n/), textSha256: computeNormalizedTextSha256Hex(Buffer.from(text, "utf8")), hasMalformedSourceMap: false };
+  }
+  if (!BINARY_EXTS.has(ext) && !isBinaryTerrainMap(relPath, buf) && (!buf.includes(0) || TEXT_LIKE_EXTS.has(ext) || isTextLikeMap(relPath, buf))) {
+    const decoded = decodeTextAndSourceMapLines(relPath, buf.toString("utf8"));
+    return { isText: true, lines: decoded.lines, textSha256: computeNormalizedTextSha256Hex(buf), hasMalformedSourceMap: decoded.hasMalformedSourceMap };
+  }
+  return { isText: false, lines: extractRelevantBinaryRuns(buf, MEDIA_ASSET_EXTS.has(ext)), textSha256: null, hasMalformedSourceMap: false };
+}
+
+function collectLocalSpans(line, isBinaryPayload = false, isMediaAsset = false) {
+  const spans = [];
+  const res = isBinaryPayload && isMediaAsset && hasMediaBinaryNoise(line)
+    ? [MSYS_DRIVE_RE, UNIX_HOME_RE, WORKSPACE_RE, WORKTREE_MENTION_RE, WORKTREE_TRAVERSAL_RE, AT_HANDLE_RE]
+    : [isBinaryPayload ? BIN_WIN_DRIVE_RE : WIN_DRIVE_RE, MSYS_DRIVE_RE, UNIX_HOME_RE, WORKSPACE_RE, WORKTREE_MENTION_RE, WORKTREE_TRAVERSAL_RE, AT_HANDLE_RE];
+  for (const re of res) {
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(line)) !== null) {
+      spans.push({ start: m.index, end: m.index + m[0].length });
+    }
+  }
+  const stripped = line.replace(GITHUB_URL_RE, (m) => " ".repeat(m.length));
+  BARE_HANDLE_RE.lastIndex = 0;
+  let hm;
+  while ((hm = BARE_HANDLE_RE.exec(stripped)) !== null) {
+    spans.push({ start: hm.index, end: hm.index + hm[0].length });
+  }
+  return spans;
+}
+
+function shouldSkipNonShippedK5Path(relPath) {
+  if (relPath.endsWith(".d.ts")) return true;
+  if (K5_STRUCTURAL_NAMES.has(path.posix.basename(relPath))) return true;
+  if (K5_NON_SHIPPED_EXACT.has(relPath)) return true;
+  return K5_NON_SHIPPED_PREFIXES.some((p) => relPath.toLowerCase().startsWith(p.toLowerCase()));
+}
+
+function stripStructuralUris(line) {
+  return line
+    .replace(AVALONIA_XMLNS_RE, "")
+    .replace(CONN_SETTINGS_XMLNS_RE, "")
+    .replace(JSON_SCHEMA_URI_RE, "");
+}
+
+function extractCandidateGhUrls(line) {
+  const out = [];
+  CANDIDATE_GH_URL_RE.lastIndex = 0;
+  let m;
+  while ((m = CANDIDATE_GH_URL_RE.exec(line)) !== null) {
+    const clean = m[0].replace(/[.,;:!?)\x27"`]+$/, "");
+    if (clean && GH_PATTERN.test(clean)) out.push(clean);
+  }
+  return out;
+}
+
+function isAllowlistedIpv4(ip) {
+  const parts = ip.split(".").map(Number);
+  if (parts.length !== 4 || parts.some((x) => Number.isNaN(x) || x < 0 || x > 255)) return true;
+  const [a, b, c] = parts;
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  if ((a === 192 && b === 0 && c === 2) || (a === 198 && b === 51 && c === 100) || (a === 203 && b === 0 && c === 113)) {
+    return true;
+  }
+  return a === 255 && b >= 240;
+}
+
+function isVersionOrOidContext(relPath, line, idx, ip, isBinaryPayload) {
+  if (isBinaryPayload && ip === GFX_EMBEDDED_VERSION && line.startsWith("__gfx_ver__:")) return true;
+  const prefix = line.slice(Math.max(0, idx - 80), idx);
+  const suffix = line.slice(idx + ip.length, idx + ip.length + 30);
+  if (VERSION_OR_OID_PREFIX_RE.test(prefix)) return true;
+  if (UBUNTU_REVISION_SUFFIX_RE.test(suffix)) return true;
+  if (suffix.startsWith(")")) {
+    if (PARENTHESIZED_VERSION_OR_OID_PREFIX_RE.test(prefix)) return true;
+    if (
+      relPath.startsWith("docs/reference/qa-logs/")
+      && ip === QA_LOG_CLIENT_BUILD_VERSION
+      && prefix.includes("Mu online ")
+      && prefix.endsWith("executed. (")
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const rawList = execFileSync("git", ["diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"], {
+  maxBuffer: 20 * 1024 * 1024
+});
+const stagedPaths = rawList.toString("utf8").split("\0").filter(Boolean);
+const failures = [];
+
+for (const relPathRaw of stagedPaths) {
+  const relPath = relPathRaw.replace(/\\/g, "/");
+
+  if (hasBannedSequence(relPath) && !ALLOWED_VENDOR_PATHS.has(relPath)) {
+    failures.push(`${relPath}:1: [banned-vendor-path] ${redactVendorToken(path.posix.basename(relPath))}`);
+  }
+  const pathSpans = collectLocalSpans(relPath);
+  if (pathSpans.length > 0) {
+    const first = pathSpans[0];
+    failures.push(`${relPath}:1: [local-path-or-handle-path] ${redactToken(relPath.slice(first.start, first.end))}`);
+  }
+
+  let buf;
+  try {
+    buf = execFileSync("git", ["show", `:${relPath}`], { maxBuffer: 50 * 1024 * 1024 });
+  } catch {
+    continue;
+  }
+
+  const blobSha = crypto.createHash("sha256").update(buf).digest("hex");
+  const { isText, lines, textSha256, hasMalformedSourceMap } = readBlobLines(relPath, buf);
+  if (hasMalformedSourceMap) {
+    failures.push(`${relPath}:1: [malformed-source-map] ${redactToken(relPath)}`);
+  }
+  const secretSha = isText ? textSha256 : blobSha;
+  const isMediaAsset = !isText && MEDIA_ASSET_EXTS.has(path.extname(relPath).toLowerCase());
+  const isLegacyBinaryAllowed = !isText && LEGACY_BINARY_ALLOWLIST.some((e) => e.relPath === relPath && e.sha256 === blobSha);
+  const isSecretFixtureAllowed = SECRET_FIXTURE_ALLOWLIST.some((e) => e.relPath === relPath && e.sha256 === secretSha);
+  const checkK5 = !shouldSkipNonShippedK5Path(relPath);
+
+  for (let i = 0; i < lines.length; i++) {
+    const rawLine = lines[i];
+    const line = rawLine.replace(/\0/g, " ");
+    const variants = rawLine.includes("\0") ? [line, rawLine.replace(/\0/g, "")] : [line];
+
+    if (!isLegacyBinaryAllowed) {
+      let badVendorTok = null;
+      if (!(isMediaAsset && hasMediaBinaryNoise(line))) {
+        for (const variant of variants) {
+          if (!hasBannedSequence(variant)) continue;
+          if (OPAQUE_ALLOWLIST.some((e) => e.relPath === relPath && variant.includes(e.substring))) {
+            badVendorTok = null;
+            break;
+          }
+          IDENT_TOKEN_RE.lastIndex = 0;
+          let m;
+          while ((m = IDENT_TOKEN_RE.exec(variant)) !== null) {
+            const tok = m[0];
+            if (!hasBannedSequence(tok)) continue;
+            if (isMediaAsset && !isLikelyMediaIdentifierToken(tok)) continue;
+            if (ALLOWED_TOKENS.has(tok)) continue;
+            const tokHash = crypto.createHash("sha256").update(tok, "utf8").digest("hex");
+            if (SCOPED_TOKEN_HASHES.some((e) => e.relPath === relPath && e.tokenSha256 === tokHash)) continue;
+            badVendorTok = tok;
+            break;
+          }
+          if (badVendorTok !== null) break;
+        }
+      }
+      if (badVendorTok !== null) {
+        failures.push(`${relPath}:${i + 1}: [banned-vendor] ${redactVendorToken(badVendorTok)}`);
+      }
+
+      const spans = collectLocalSpans(line, !isText, isMediaAsset);
+      if (spans.length > 0) {
+        const allowedSpans = [];
+        for (const e of LOCAL_ALLOWLIST) {
+          if (e.relPath !== relPath) continue;
+          let start = 0;
+          while (true) {
+            const idx = line.indexOf(e.substring, start);
+            if (idx < 0) break;
+            allowedSpans.push({ start: idx, end: idx + e.substring.length });
+            start = idx + e.substring.length;
+          }
+        }
+        const uncovered = spans.find((s) => !allowedSpans.some((a) => s.start >= a.start && s.start < a.end));
+        if (uncovered) {
+          failures.push(`${relPath}:${i + 1}: [local-path-or-handle] ${redactToken(line.slice(uncovered.start, uncovered.end))}`);
+        }
+      }
+    }
+
+    if (!isSecretFixtureAllowed && line.length >= 16) {
+      const hasPem = line.includes("PRIVATE");
+      const hasKv = line.length >= 30 && (line.includes("=") || line.includes(":"));
+      const hasPrefix = line.includes("_") || line.includes("-") || line.includes("AKIA") || line.includes("AIza");
+      if (hasPem || hasKv || hasPrefix) {
+        const seenSecrets = new Set();
+        for (const variant of variants) {
+          if (hasPem) {
+            PEM_SECRET_RE.lastIndex = 0;
+            let m;
+            while ((m = PEM_SECRET_RE.exec(variant)) !== null) {
+              if (seenSecrets.has(m[0])) continue;
+              seenSecrets.add(m[0]);
+              failures.push(`${relPath}:${i + 1}: [secret] ${redactToken(m[0])}`);
+            }
+          }
+          if (hasPrefix) {
+            TOKEN_PREFIX_SECRET_RE.lastIndex = 0;
+            let m;
+            while ((m = TOKEN_PREFIX_SECRET_RE.exec(variant)) !== null) {
+              if (seenSecrets.has(m[0])) continue;
+              seenSecrets.add(m[0]);
+              failures.push(`${relPath}:${i + 1}: [secret] ${redactToken(m[0])}`);
+            }
+          }
+          if (hasKv && /(?:secret|token|pass|pwd|key)/i.test(variant)) {
+            KV_SECRET_RE.lastIndex = 0;
+            let kv;
+            while ((kv = KV_SECRET_RE.exec(variant)) !== null) {
+              const [, id, val] = kv;
+              if (IGNORED_SECRET_ID_SUFFIX_RE.test(id) || GUID_RE.test(val)) continue;
+              if (!(/[A-Za-z]/.test(val) && /[0-9]/.test(val))) continue;
+              if (seenSecrets.has(val)) continue;
+              seenSecrets.add(val);
+              failures.push(`${relPath}:${i + 1}: [secret] ${redactToken(val)}`);
+            }
+          }
+        }
+      }
+    }
+
+    if (!relPath.endsWith(".deps.json") && line.length >= 7 && line.includes(".")) {
+      IPV4_QUAD_RE.lastIndex = 0;
+      let ipm;
+      while ((ipm = IPV4_QUAD_RE.exec(line)) !== null) {
+        const ip = ipm[0];
+        if (isAllowlistedIpv4(ip) || isVersionOrOidContext(relPath, line, ipm.index, ip, !isText)) continue;
+        if (!PUBLIC_IP_ALLOWLIST.some((e) => e.relPath === relPath && e.ip === ip)) {
+          failures.push(`${relPath}:${i + 1}: [public-ipv4] ${redactToken(ip)}`);
+        }
+      }
+    }
+
+    if (checkK5 && GH_PATTERN.test(line)) {
+      const stripped = stripStructuralUris(line);
+      if (GH_PATTERN.test(stripped)) {
+        const candidates = extractCandidateGhUrls(stripped);
+        if (candidates.length === 0) {
+          failures.push(`${relPath}:${i + 1}: [github-link] ${redactToken(GH_COM)}`);
+        } else {
+          for (const candidate of candidates) {
+            const lc = candidate.toLowerCase();
+            if (!K5_NARROW_ALLOWLIST.some((e) => e.relPath === relPath && lc === e.url.toLowerCase())) {
+              failures.push(`${relPath}:${i + 1}: [github-link] ${redactToken(candidate)}`);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+if (failures.length > 0) {
+  console.error("Repository hygiene pre-commit check failed:\n" + failures.join("\n"));
+  process.exit(1);
+}
+__HNMO_PRECOMMIT_NODE__
+}
+
+run_self_test() {
+  local hook_path tmp_dir
+  hook_path="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
+  tmp_dir="$(mktemp -d)"
+  trap 'rm -rf "$tmp_dir"' RETURN
+
+  (
+    cd "$tmp_dir"
+    git init -q
+    git config user.name "Hygiene Test"
+    git config user.email "hygiene@example.invalid"
+
+    mkdir -p docs/audit client/src/source/Data/GameConfig mobile/android/app/src/main client/web/src client/web/public server/src/ClientLauncher server/docs-website/docs docs/reference/qa-logs
+
+    local seq android_attr ws fresh_wt u_home l_home dev alias_h pem_hdr gh_tok pub_ip vps_ip kv_cfg kv_code ver_ok
+    seq="$(node -e 'process.stdout.write(Buffer.from([0x33, 0x3d, 0x39].map((b) => b ^ 0x5a)).toString("ascii"))')"
+    android_attr="$(node -e 'process.stdout.write(Buffer.from([0x39, 0x35, 0x34, 0x3c, 0x33, 0x3d, 0x19, 0x32, 0x3b, 0x34, 0x3d, 0x3f, 0x29].map((b) => b ^ 0x5a)).toString("ascii"))')"
+    ws='Work''Space'
+    fresh_wt='HNMO-''fresh'
+    u_home='/Us''ers/'
+    l_home='/ho''me/'
+    dev='nguyen''tuan''phu'
+    alias_h='H''Nguyen'
+    pem_hdr='-----BEGIN ''REDACTHEAD KEY REDACTTAIL PRIVATE KEY-----'
+    gh_tok='gh''p_REDACTHEAD0123456789abcdefREDACTTAIL'
+    pub_ip='8.8.''8.8'
+    vps_ip='45.77.''12.34'
+    kv_cfg='api_key_''config = "REDACTHEAD9876543210''TsRqPoNmLkREDACTTAIL"'
+    kv_code='secret_''code = "REDACTHEAD1234567890''RuTyAlSkDjREDACTTAIL"'
+    ver_ok='4.0.''0.0'
+
+    printf '/// (<c>%s_REDACTHEAD_Vendor_REDACTTAIL.xml</c>)\n' "$seq" > bad_vendor.cs
+    printf 'const x = 1;\n' > "docs/example_${seq}.md"
+    printf 'Path: D:''\\%s\\REDACTHEAD\\REDACTTAIL\nHome: %sbob/dev\nHandle: @%s\n// ../../../%s/client/web/node_modules/three/build/three.module.js\nAuthor: %s\n' "$ws" "$u_home" "$dev" "$fresh_wt" "$alias_h" > bad_paths.md
+    printf '\x89PNG\r\n\x1a\n\x00' > "docs/bad_${seq}_icon.png"
+    printf '\x89PNG\r\n\x1a\n\x00' > "docs/${ws}_shot.png"
+    printf '// %s_SkillList.xml\n' "$seq" > docs/reference/qa-logs/bad_vendor.log
+    printf 'D:''\\%s\\qa-leak.log\n' "$ws" > docs/reference/qa-logs/historical.log
+    printf '%s\ntoken = "%s"\nip = "%s"\nVPS (%s)\nLinux server connected to %s\nversion = "1.0" connecting to %s\n%s\n%s\n' "$pem_hdr" "$gh_tok" "$pub_ip" "$vps_ip" "$vps_ip" "$vps_ip" "$kv_cfg" "$kv_code" > bad_secrets.ts
+    printf 'See https://%s.com/example/k5-shipped\n' 'git''hub' > server/docs-website/docs/leak.mdx
+    printf 'const a = 1;\x00\n// D:''\\%s\\nul-leak\n' "$ws" > client/web/src/nul_bypass.ts
+    printf '{"version":3,"sources":["https://%s.com/example/map-leak"],"sourcesContent":["const api_secre\\u0074\\u003d\\u0022ESCAPEDSECRET\\u005fHEAD99body88\\u005fTAIL\\u0022;\\n// D\\u003A\\\\\\u0057orkSpace\\\\ESCAPEDPATH_HEAD\\\\leak\\\\ESCAPEDPATH_TAIL\\nconst ep\\u003d\\u002245\\u002e77\\u002e88\\u002e99\\u0022;"]}\n' 'git''hub' > client/web/public/bundle.js.map
+    printf '{"version":3,"sourcesContent":["BROKENMAP_HEAD_NOT_ECHOED_TAIL"' > client/web/public/malformed.js.map
+    printf '\x89PNG\r\n\x1a\n\x00// %s_payload D:''\\%s\\bin_leak\n' "$seq" "$ws" > client/web/public/leak_payload.png
+    git add bad_vendor.cs "docs/example_${seq}.md" bad_paths.md "docs/bad_${seq}_icon.png" "docs/${ws}_shot.png" docs/reference/qa-logs/bad_vendor.log docs/reference/qa-logs/historical.log bad_secrets.ts server/docs-website/docs/leak.mdx client/web/src/nul_bypass.ts client/web/public/bundle.js.map client/web/public/malformed.js.map client/web/public/leak_payload.png
+
+    local out=""
+    if out="$(bash "$hook_path" 2>&1)"; then
+      echo "self-test FAIL: expected pre-commit hook to fail on staged violations" >&2
+      return 1
+    fi
+    for expected in \
+      "bad_vendor.cs:1: [banned-vendor] sha256:" \
+      "docs/example_${seq}.md:1: [banned-vendor-path] sha256:" \
+      "bad_paths.md:1: [local-path-or-handle] sha256:" \
+      "bad_paths.md:4: [local-path-or-handle] sha256:" \
+      "bad_paths.md:5: [local-path-or-handle] sha256:" \
+      "docs/bad_${seq}_icon.png:1: [banned-vendor-path] sha256:" \
+      "docs/${ws}_shot.png:1: [local-path-or-handle-path] sha256:" \
+      "docs/reference/qa-logs/bad_vendor.log:1: [banned-vendor] sha256:" \
+      "docs/reference/qa-logs/historical.log:1: [local-path-or-handle] sha256:" \
+      "bad_secrets.ts:1: [secret] sha256:" \
+      "bad_secrets.ts:2: [secret] sha256:" \
+      "bad_secrets.ts:3: [public-ipv4] sha256:" \
+      "bad_secrets.ts:4: [public-ipv4] sha256:" \
+      "bad_secrets.ts:5: [public-ipv4] sha256:" \
+      "bad_secrets.ts:6: [public-ipv4] sha256:" \
+      "bad_secrets.ts:7: [secret] sha256:" \
+      "bad_secrets.ts:8: [secret] sha256:" \
+      "server/docs-website/docs/leak.mdx:1: [github-link] sha256:" \
+      "client/web/src/nul_bypass.ts:2: [local-path-or-handle] sha256:" \
+      "client/web/public/bundle.js.map:1: [github-link] sha256:" \
+      "client/web/public/bundle.js.map:4: [secret] sha256:" \
+      "client/web/public/bundle.js.map:5: [local-path-or-handle] sha256:" \
+      "client/web/public/bundle.js.map:6: [public-ipv4] sha256:" \
+      "client/web/public/malformed.js.map:1: [malformed-source-map] sha256:" \
+      "client/web/public/leak_payload.png:1: [banned-vendor] sha256:"
+    do
+      if [[ "$out" != *"$expected"* ]]; then
+        echo "self-test FAIL: missing '$expected' in hook output: $out" >&2
+        return 1
+      fi
+    done
+    if [[ "$out" == *"$gh_tok"* ]] || [[ "$out" == *"$pem_hdr"* ]] || [[ "$out" == *"example/k5-shipped"* ]] \
+      || [[ "$out" == *"REDACTHEAD"* ]] || [[ "$out" == *"REDACTTAIL"* ]] \
+      || [[ "$out" == *"ESCAPEDSECRET"* ]] || [[ "$out" == *"99body88"* ]] \
+      || [[ "$out" == *"ESCAPEDPATH"* ]] || [[ "$out" == *"BROKENMAP"* ]] \
+      || [[ "$out" == *"45.77"* ]] || [[ "$out" == *"12.34"* ]] || [[ "$out" == *"88.99"* ]]; then
+      echo "self-test FAIL: hook output was not zero-char redacted: $out" >&2
+      return 1
+    fi
+
+    git reset -q
+    rm -f bad_vendor.cs "docs/example_${seq}.md" bad_paths.md "docs/bad_${seq}_icon.png" "docs/${ws}_shot.png" docs/reference/qa-logs/bad_vendor.log docs/reference/qa-logs/historical.log bad_secrets.ts server/docs-website/docs/leak.mdx client/web/src/nul_bypass.ts client/web/public/bundle.js.map client/web/public/malformed.js.map client/web/public/leak_payload.png
+
+    printf '#pragma once\n' > "client/src/source/Data/GameConfig/GameConfi""gConstants.h"
+    printf '<manifest android:%s="orientation" />\n' "$android_attr" > mobile/android/app/src/main/AndroidManifest.xml
+    printf 'const a = confi''gContext; const b = ori''gCreateUrl;\n' > client/web/src/ok.ts
+    printf 'var r1 = @"%s"; var r2 = @"%s";\n' "($u_home)" "($l_home)" > server/src/ClientLauncher/ProblemReporter.cs
+    printf '<Application xmlns="https://%s.com/avaloniaui" />\n' 'git''hub' > client/web/src/app.axaml
+    printf 'Internal note: https://%s.com/example/dev-doc-ok\n' 'git''hub' > docs/audit/dev_note.md
+    printf 'const privateIps = ["10.0.0.1", "172.16.0.5", "192.168.1.2", "127.0.0.1", "100.64.0.1", "192.0.2.1"]; // Version=%s\n' "$ver_ok" > client/web/src/net_ok.ts
+    printf '\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR_clean\n' > client/web/src/icon.png
+
+    git add -A
+    if ! bash "$hook_path"; then
+      echo "self-test FAIL: expected pre-commit hook to pass on allowlisted and clean content" >&2
+      return 1
+    fi
+  )
+
+  echo "pre-commit --self-test PASS"
+}
+
+if [[ "${1:-}" == "--self-test" ]]; then
+  run_self_test
+  exit $?
+fi
+
+run_check

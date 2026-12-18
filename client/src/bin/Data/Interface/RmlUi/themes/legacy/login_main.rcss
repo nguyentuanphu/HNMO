@@ -20,7 +20,8 @@
 
 #panel {
 	position: absolute;
-	/* Width/height pushed from C++ -- the bar spans (screen width - 60px), screen-size dependent. */
+	/* Position and size pushed from C++ (CLoginMainWin): 30rem side/bottom corner margins so
+	   .btn-credit-deco's right edge touches W and its bottom sits 30rem above H without clipping. */
 }
 
 .btn-icon {

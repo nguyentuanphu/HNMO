@@ -1,6 +1,6 @@
 # Skill-effect flakes (shard 9): Dragon Slasher groundWind, Lightning Shock lightningMega
 
-Tree: D:\WorkSpace\HNMO-c508 @ e59e5f6bf (tracked files untouched). Probes: client/web/tests-local/skill-flakes-dragon.spec.ts, skill-flakes-lshock.spec.ts. Logs: D:\WorkSpace\qa-i135\probe-*.log, CI logs in D:\WorkSpace\qa-i135\logs\. Fix: D:\WorkSpace\qa-i135\skill-flakes.diff (test-only, `git apply --check` passes).
+Tree: local #508 checkout @ e59e5f6bf (tracked files untouched). Probes: client/web/tests-local/skill-flakes-dragon.spec.ts, skill-flakes-lshock.spec.ts. Logs: local QA probe/CI logs (`probe-*.log`, `logs/`). Fix: local `skill-flakes.diff` (test-only, `git apply --check` passes).
 
 ## 1. skill-effects.spec.ts dragon-slasher: no joint:groundWind (proven)
 

@@ -2,8 +2,8 @@
 
 How: `(local probe)` (new; fxprobe's per-call effect count plus the server's hits per target from
 ObjectHitExtended, hero/target cells before and after, monsters within 3 cells of the target). Web client built from
-`origin/claude/hnmo-main-handover-54co2m` in `HNMO-sweep`, served by my own bridge on 8085, against the demo server on
-8095 (that process was started from the `HNMO-job9` worktree, branch `s9-stardust`, not from main). Lorencia fields,
+`origin/claude/hnmo-main-handover-54co2m` in an isolated worktree, served by my own bridge on 8085, against the demo server on
+8095 (that process was started from a separate local worktree, branch `s9-stardust`, not from main). Lorencia fields,
 headless Chromium. Raw rows: `(local probe)`, logs `(local probe)`,
 summary script `(local probe)`.
 
@@ -334,7 +334,7 @@ damage 0) -> **Fixed #213** for both seasons.
 - Soul Drain (723) wasn't cast live (testgm2's Summoner doesn't know it).
 - Damage size: no reference numbers per skill in HNMO; only "hits / doesn't hit" and the same range as the class's other
   skills were checked.
-- The demo server on 8095 is another session's build (HNMO-job9, branch s9-stardust), not main; #205 was not checked in
+- The demo server on 8095 is another session's build (separate local worktree, branch s9-stardust), not main; #205 was not checked in
   game after the change (unit tests only).
 - Positions: no skill moved the hero or the target except the walk into range; Charge/Dark Side dashes were not
   measured beyond that.

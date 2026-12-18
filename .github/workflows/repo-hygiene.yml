@@ -1,0 +1,38 @@
+name: Repo hygiene
+
+# Always-run read-only guard on every PR to main (banned vendor sequence, local paths, GitHub links).
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  HNMO_DEVELOPER_HUB: "off"
+
+jobs:
+  hygiene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run .NET repository hygiene and no-GitHub-links guards
+        run: dotnet test server/tests/HNMO.RepoHygiene.Tests/HNMO.RepoHygiene.Tests.csproj -c Release -p:ci=true
+      - name: Run Node repository hygiene, no-GitHub-links, and pre-commit hook tests
+        run: node --test client/web/tests/repo-hygiene.test.mjs client/web/tests/no-github-links.test.mjs client/web/tests/pre-commit-hook.test.mjs
+      - name: Run pre-commit hook self-test
+        run: bash .githooks/pre-commit --self-test

@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlugIns.EventAlerts;
 
 using System.Globalization;
 using HNMO.GameLogic.PlugIns.Timetable;
+using HNMO.Interfaces;
 
 /// <summary>
 /// Pure rule evaluation engine for <see cref="EventAlertsPlugIn"/>: determines upcoming/start alerts,
@@ -142,21 +143,7 @@ public static class EventAlertsEngine
     private static long ToEpochMinute(DateTime utc) =>
         new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).ToUnixTimeSeconds() / 60;
 
-    private static TimeZoneInfo ResolveSydneyZone()
-    {
-        foreach (var id in new[] { "Australia/Sydney", "AUS Eastern Standard Time" })
-        {
-            try
-            {
-                return TimeZoneInfo.FindSystemTimeZoneById(id);
-            }
-            catch (TimeZoneNotFoundException)
-            {
-            }
-        }
-
-        return TimeZoneInfo.Utc;
-    }
+    private static TimeZoneInfo ResolveSydneyZone() => HnmoTime.ResolveZone(null);
 
     private static string FormatSydneyTime(DateTime utc, TimeZoneInfo tz)
     {
