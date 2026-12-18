@@ -426,7 +426,8 @@ public sealed class RealmLifecycleControlTests
         }
 
         await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false, realPostgresBinDir: pgBin).ConfigureAwait(false);
-        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        var startAllOutcome = await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false);
+        Assert.That(startAllOutcome.State, Is.EqualTo(RealmOperationState.Done), startAllOutcome.MessageEn);
 
         var postmasterBefore = await File.ReadAllTextAsync(Path.Combine(env.SaveDir, "database", "postmaster.pid")).ConfigureAwait(false);
         var pgPidBefore = postmasterBefore.Split('\n')[0].Trim();
@@ -435,8 +436,10 @@ public sealed class RealmLifecycleControlTests
         await env.RunRealPsqlAsync("hnmo", "CREATE TABLE IF NOT EXISTS i264_probe (id INT PRIMARY KEY, note TEXT); INSERT INTO i264_probe VALUES (1, 'survives') ON CONFLICT DO NOTHING;").ConfigureAwait(false);
 
         // Restart S6 then S9 cleanly while real PostgreSQL stays up continuously.
-        Assert.That((await env.Launcher.RestartRealmOutcomeAsync("s6").ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
-        Assert.That((await env.Launcher.RestartRealmOutcomeAsync("s9").ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        var restartS6Outcome = await env.Launcher.RestartRealmOutcomeAsync("s6").ConfigureAwait(false);
+        Assert.That(restartS6Outcome.State, Is.EqualTo(RealmOperationState.Done), restartS6Outcome.MessageEn);
+        var restartS9Outcome = await env.Launcher.RestartRealmOutcomeAsync("s9").ConfigureAwait(false);
+        Assert.That(restartS9Outcome.State, Is.EqualTo(RealmOperationState.Done), restartS9Outcome.MessageEn);
 
         var postmasterAfter = await File.ReadAllTextAsync(Path.Combine(env.SaveDir, "database", "postmaster.pid")).ConfigureAwait(false);
         Assert.That(postmasterAfter.Split('\n')[0].Trim(), Is.EqualTo(pgPidBefore), "Real PostgreSQL postmaster PID must stay unchanged across realm restarts");
@@ -445,11 +448,13 @@ public sealed class RealmLifecycleControlTests
         Assert.That(note, Is.EqualTo("survives"));
 
         // Stopping S6 alone keeps real PostgreSQL alive.
-        Assert.That((await env.Launcher.StopRealmOutcomeAsync("s6").ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        var stopS6Outcome = await env.Launcher.StopRealmOutcomeAsync("s6").ConfigureAwait(false);
+        Assert.That(stopS6Outcome.State, Is.EqualTo(RealmOperationState.Done), stopS6Outcome.MessageEn);
         Assert.That((await env.RunRealPsqlAsync("hnmo", "SELECT note FROM i264_probe WHERE id = 1;").ConfigureAwait(false)).Trim(), Is.EqualTo("survives"));
 
         // Stopping whole host exits pg_ctl cleanly (code 0).
-        Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        var stopAllOutcome = await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false);
+        Assert.That(stopAllOutcome.State, Is.EqualTo(RealmOperationState.Done), stopAllOutcome.MessageEn);
         Assert.That(File.Exists(Path.Combine(env.SaveDir, "database", "postmaster.pid")), Is.False, "Real PostgreSQL stopped cleanly on host stop");
     }
 

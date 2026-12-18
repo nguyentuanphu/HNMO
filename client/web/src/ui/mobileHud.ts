@@ -315,6 +315,21 @@ const MENU_GROUPS: { id: keyof Labels['groups']; entries: MenuEntry[] }[] = [
     { icon: 'CH', en: 'Character list', vi: 'Danh sách nhân vật', run: (hud) => hud.switchCharacter() },
   ] },
 ];
+const CLASSIC_EXCLUDED_MENU_EVENTS = new Set([
+  'hnmo-jewel-bank-open',
+  'hnmo-market-open',
+  'hnmo-escrow-open',
+  'hnmo-marriage-open',
+  'hnmo-season-plan-open',
+  'hnmo-leftovers-open',
+  'hnmo-mount-chain-open',
+]);
+
+/** Whether a mobile HUD menu event is disabled in Classic 0.97d mode (matches touchControls.ts). */
+export function isClassicExcludedMenuEvent(eventName: string | undefined): boolean {
+  return !!eventName && CLASSIC_EXCLUDED_MENU_EVENTS.has(eventName);
+}
+
 const MENU_GROUP_KEY = 'hnmo.mobileMenuGroup';
 function localStorageGroup(): keyof Labels['groups'] {
   try { return (localStorage.getItem(MENU_GROUP_KEY) ?? 'character') as keyof Labels['groups']; } catch { return 'character'; }
@@ -1750,12 +1765,7 @@ export class MobileHud {
         if (entry.event === 'hnmo-arena-open' && cls.contains('hnmo-no-arena')) continue;
         if (entry.event === 'hnmo-market-open' && cls.contains('hnmo-no-market')) continue;
         if (entry.event === 'hnmo-escrow-open' && cls.contains('hnmo-no-escrow')) continue;
-        if (cls.contains('hnmo-classic-realm') && (
-          entry.event === 'hnmo-mount-chain-open' ||
-          entry.event === 'hnmo-marriage-open' ||
-          entry.event === 'hnmo-jewel-bank-open' ||
-          entry.event === 'hnmo-leftovers-open' ||
-          entry.event === 'hnmo-season-plan-open')) continue;
+        if (cls.contains('hnmo-classic-realm') && isClassicExcludedMenuEvent(entry.event)) continue;
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'mh-menu-item';

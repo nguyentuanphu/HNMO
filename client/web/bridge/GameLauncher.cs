@@ -1763,15 +1763,18 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         this._closeWindow?.Dispose();
     }
 
+    internal static int DatabaseStopTimeoutSeconds { get; set; } = 45;
+
     private bool StopDatabase(string mode)
     {
         try
         {
-            using var process = Process.Start(new ProcessStartInfo(this.PostgresTool("pg_ctl"), ["stop", "-D", this.DatabaseDirectory, "-m", mode, "-w", "-t", "15"])
+            var timeoutSeconds = Math.Max(5, DatabaseStopTimeoutSeconds);
+            using var process = Process.Start(new ProcessStartInfo(this.PostgresTool("pg_ctl"), ["stop", "-D", this.DatabaseDirectory, "-m", mode, "-w", "-t", timeoutSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)])
             {
                 UseShellExecute = false,
-                RedirectStandardOutput = false,
-                RedirectStandardError = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
                 CreateNoWindow = true,
             });
             if (process is null)
@@ -1780,15 +1783,27 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 return false;
             }
 
-            if (!process.WaitForExit(15_000))
+            var outputTask = process.StandardOutput.ReadToEndAsync();
+            var errorTask = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit((timeoutSeconds + 10) * 1000))
             {
-                logger.LogError("PostgreSQL stop (pg_ctl stop) timed out after 15s.");
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch
+                {
+                }
+
+                logger.LogError("PostgreSQL stop (pg_ctl stop) timed out after {Timeout}s.", timeoutSeconds + 10);
                 return false;
             }
 
             if (process.ExitCode != 0)
             {
-                logger.LogError("PostgreSQL stop (pg_ctl stop) exited with code {ExitCode}.", process.ExitCode);
+                var err = errorTask.Wait(1000) ? errorTask.Result.Trim() : string.Empty;
+                var outText = outputTask.Wait(1000) ? outputTask.Result.Trim() : string.Empty;
+                logger.LogError("PostgreSQL stop (pg_ctl stop) exited with code {ExitCode}: {Detail}", process.ExitCode, string.IsNullOrEmpty(err) ? outText : err);
                 return false;
             }
 

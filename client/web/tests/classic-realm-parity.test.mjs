@@ -356,3 +356,44 @@ test('C5-web: per-season portal paths, sub-page ?season= forwarding, Hero Play h
     globalThis.fetch = prevFetch;
   }
 });
+
+test('C5-mobile: mobileHud and touchControls hide identical Classic-excluded entries (incl. escrow & market)', async () => {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+  const touchSrc = fs.readFileSync(path.join(repoRoot, 'client/web/src/ui/touchControls.ts'), 'utf8');
+  const hudSrc = fs.readFileSync(path.join(repoRoot, 'client/web/src/ui/mobileHud.ts'), 'utf8');
+
+  const touchMatches = [...touchSrc.matchAll(/body\.hnmo-classic-realm\s+#touchMore\s+button\[data-event="([^"]+)"\]/g)]
+    .map((m) => m[1])
+    .sort();
+  assert.deepEqual(touchMatches, [
+    'hnmo-escrow-open',
+    'hnmo-jewel-bank-open',
+    'hnmo-leftovers-open',
+    'hnmo-market-open',
+    'hnmo-marriage-open',
+    'hnmo-mount-chain-open',
+    'hnmo-season-plan-open',
+  ]);
+
+  const classicBlockMatch = /if\s*\(cls\.contains\('hnmo-classic-realm'\)\s*&&\s*(?:\(([^)]+)\)|isClassicExcludedMenuEvent\(([^)]+)\))\s*\)\s*continue;/.exec(hudSrc);
+  assert.ok(classicBlockMatch, 'Expected cls.contains("hnmo-classic-realm") menu filter in mobileHud.ts');
+
+  for (const ev of touchMatches) {
+    assert.equal(hudSrc.includes(ev) && /isClassicExcludedMenuEvent|cls\.contains\('hnmo-classic-realm'\)/.test(hudSrc), true);
+  }
+
+  const blockStart = hudSrc.indexOf("cls.contains('hnmo-classic-realm')");
+  const classicSetMatch = /CLASSIC_EXCLUDED_MENU_EVENTS\s*=\s*new\s+Set\(\[([^\]]+)\]\)/.exec(hudSrc);
+  const gatedText = classicSetMatch ? classicSetMatch[1] : hudSrc.slice(blockStart, hudSrc.indexOf('continue;', blockStart) + 9);
+  const hudEvents = [...gatedText.matchAll(/'(hnmo-[^']+)'/g)].map((m) => m[1]).sort();
+  assert.deepEqual(hudEvents, touchMatches, 'mobileHud Classic-realm filter must hide the exact same events as touchControls.ts');
+
+  const mobileHudMod = await load('ui/mobileHud.js');
+  if (typeof mobileHudMod.isClassicExcludedMenuEvent === 'function') {
+    for (const ev of touchMatches) {
+      assert.equal(mobileHudMod.isClassicExcludedMenuEvent(ev), true, `Expected isClassicExcludedMenuEvent(${ev}) === true`);
+    }
+    assert.equal(mobileHudMod.isClassicExcludedMenuEvent('hnmo-vip-open'), false);
+    assert.equal(mobileHudMod.isClassicExcludedMenuEvent('hnmo-giftbox-open'), false);
+  }
+});
