@@ -2339,4 +2339,10 @@
   <data name="SpellOfPursuitSkillPlugIn_Description" xml:space="preserve">
     <value>Warps the caster next to the target when Season 9 systems and skills are active.</value>
   </data>
+  <data name="MuHelperConfiguration_Enabled_Name" xml:space="preserve">
+    <value>Enabled</value>
+  </data>
+  <data name="MuHelperConfiguration_Enabled_Description" xml:space="preserve">
+    <value>Allow players to start MU Helper.</value>
+  </data>
 </root>
