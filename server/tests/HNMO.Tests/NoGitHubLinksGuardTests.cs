@@ -9,7 +9,9 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -318,11 +320,12 @@ public partial class NoGitHubLinksGuardTests
         Assert.Multiple(() =>
         {
             Assert.That(violations, Has.Count.EqualTo(4));
-            Assert.That(violations[0], Does.Contain("[github-link]"));
+            Assert.That(violations[0], Does.Contain("[github-link] sha256:"));
             Assert.That(violations[0], Does.StartWith("docs/sample.md:2:"));
             Assert.That(violations.Any(v => v.Contains("example-org", StringComparison.Ordinal)), Is.False);
             Assert.That(violations.Any(v => v.Contains("surrounding secret comment", StringComparison.Ordinal)), Is.False);
             Assert.That(violations.Any(v => v.Contains("second-leak", StringComparison.Ordinal)), Is.False);
+            Assert.That(violations.Any(v => v.Contains(GitHubHostCom, StringComparison.OrdinalIgnoreCase)), Is.False);
         });
     }
 
@@ -352,7 +355,7 @@ public partial class NoGitHubLinksGuardTests
             WriteTestFile(
                 tmpDir,
                 "client/web/public/bundle.js.map",
-                $"{{\"version\":3,\"sources\":[\"https://{GitHubHostCom}/example/sourcemap-js\"]}}\n");
+                $"{{\"version\":3,\"sources\":[\"https://{GitHubHostCom}/example/sourcemap-js\"],\"sourcesContent\":[\"const u = \\\"https:\\\\u002f\\\\u002fgit\\\\u0068ub.com\\\\u002fK5ESCAPED_HEAD\\\\u002fK5ESCAPED_TAIL\\\";\"]}}\n");
             WriteTestFile(
                 tmpDir,
                 "client/web/public/bundle.map",
@@ -376,8 +379,10 @@ public partial class NoGitHubLinksGuardTests
             {
                 Assert.That(violations.Any(v => v.StartsWith("client/web/src/nul-bypass.ts:2:", StringComparison.Ordinal)), Is.True);
                 Assert.That(violations.Any(v => v.StartsWith("client/web/public/bundle.js.map:1:", StringComparison.Ordinal)), Is.True);
+                Assert.That(violations.Any(v => v.StartsWith("client/web/public/bundle.js.map:3:", StringComparison.Ordinal) || v.StartsWith("client/web/public/bundle.js.map:4:", StringComparison.Ordinal)), Is.True);
                 Assert.That(violations.Any(v => v.StartsWith("client/web/public/bundle.map:1:", StringComparison.Ordinal)), Is.True);
                 Assert.That(violations.Any(v => v.StartsWith("client/web/public/asset.bin:", StringComparison.Ordinal)), Is.True);
+                Assert.That(violations.Any(v => v.Contains("K5ESCAPED_HEAD", StringComparison.Ordinal) || v.Contains("K5ESCAPED_TAIL", StringComparison.Ordinal) || v.Contains(GitHubHostCom, StringComparison.OrdinalIgnoreCase)), Is.False);
             });
         }
         finally
@@ -468,24 +473,10 @@ public partial class NoGitHubLinksGuardTests
         return results;
     }
 
-    private static string RedactToken(string token)
+    private static string RedactToken(string? token)
     {
-        if (string.IsNullOrEmpty(token) || token.Length <= 4)
-        {
-            return "***";
-        }
-
-        if (token.Length <= 8)
-        {
-            return string.Concat(token.AsSpan(0, 2), "...");
-        }
-
-        if (token.Length <= 12)
-        {
-            return string.Concat(token.AsSpan(0, 3), "...", token.AsSpan(token.Length - 1));
-        }
-
-        return string.Concat(token.AsSpan(0, 4), "...", token.AsSpan(token.Length - 2));
+        var digest = SHA256.HashData(Encoding.UTF8.GetBytes(string.Concat("hnmo-hygiene-v1:", token ?? string.Empty)));
+        return $"sha256:{Convert.ToHexStringLower(digest).AsSpan(0, 12)}";
     }
 
     private static string StripStructuralUris(string line)
@@ -661,19 +652,82 @@ public partial class NoGitHubLinksGuardTests
         if (Array.IndexOf(bytes, (byte)0) < 0 && !IsBinaryTerrainMap(fullPath, bytes))
         {
             text = Encoding.UTF8.GetString(bytes);
-            lines = text.Split(["\r\n", "\n"], StringSplitOptions.None);
+            lines = AppendDecodedSourceMapLines(fullPath, text);
             return true;
         }
 
         if (IsTextLikePath(fullPath, bytes))
         {
             text = Encoding.UTF8.GetString(bytes).Replace('\0', ' ');
-            lines = text.Split(["\r\n", "\n"], StringSplitOptions.None);
+            lines = AppendDecodedSourceMapLines(fullPath, text);
             return true;
         }
 
         lines = ExtractGitHubRelevantBinaryRuns(bytes);
         return lines.Length > 0;
+    }
+
+    private static string[] AppendDecodedSourceMapLines(string fullPath, string text)
+    {
+        var rawLines = text.Split(["\r\n", "\n"], StringSplitOptions.None);
+        if (!fullPath.EndsWith(".map", StringComparison.OrdinalIgnoreCase))
+        {
+            return rawLines;
+        }
+
+        try
+        {
+            var json = text.TrimStart('\uFEFF');
+            using var doc = JsonDocument.Parse(json);
+            var combined = new List<string>(rawLines);
+            CollectSourceMapJsonStrings(doc.RootElement, combined);
+            return combined.ToArray();
+        }
+        catch (JsonException)
+        {
+            return rawLines;
+        }
+    }
+
+    private static void CollectSourceMapJsonStrings(JsonElement elem, List<string> target)
+    {
+        if (elem.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        foreach (var propName in new[] { "file", "sourceRoot" })
+        {
+            if (elem.TryGetProperty(propName, out var prop) && prop.ValueKind == JsonValueKind.String)
+            {
+                target.AddRange((prop.GetString() ?? string.Empty).Split(["\r\n", "\n"], StringSplitOptions.None));
+            }
+        }
+
+        foreach (var arrName in new[] { "sources", "names", "sourcesContent" })
+        {
+            if (elem.TryGetProperty(arrName, out var arr) && arr.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in arr.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.String)
+                    {
+                        target.AddRange((item.GetString() ?? string.Empty).Split(["\r\n", "\n"], StringSplitOptions.None));
+                    }
+                }
+            }
+        }
+
+        if (elem.TryGetProperty("sections", out var sections) && sections.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var sec in sections.EnumerateArray())
+            {
+                if (sec.ValueKind == JsonValueKind.Object && sec.TryGetProperty("map", out var nested))
+                {
+                    CollectSourceMapJsonStrings(nested, target);
+                }
+            }
+        }
     }
 
     private static bool IsTextLikePath(string fullPath, byte[] bytes)

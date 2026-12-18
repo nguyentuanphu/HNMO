@@ -238,15 +238,16 @@ const REQUIRED_PUBLIC_IP_ALLOWLIST = [
 ];
 
 function redactToken(token) {
-  if (!token || token.length <= 4) return '***';
-  if (token.length <= 8) return `${token.slice(0, 2)}...`;
-  if (token.length <= 12) return `${token.slice(0, 3)}...${token.slice(-1)}`;
-  return `${token.slice(0, 4)}...${token.slice(-2)}`;
+  const hex = crypto
+    .createHash('sha256')
+    .update(`hnmo-hygiene-v1:${String(token ?? '')}`, 'utf8')
+    .digest('hex')
+    .slice(0, 12);
+  return `sha256:${hex}`;
 }
 
 function redactVendorToken(token) {
-  if (!token || token.length <= 5) return '***';
-  return `${token.slice(0, 2)}***${token.slice(-1)}`;
+  return redactToken(token);
 }
 
 function isTextLikeMap(relPath, buf) {
@@ -395,6 +396,42 @@ function computeNormalizedTextSha256Hex(buf) {
   return crypto.createHash('sha256').update(out.subarray(0, outIdx)).digest('hex');
 }
 
+function collectSourceMapJsonStrings(node, out) {
+  if (!node || typeof node !== 'object') return;
+  for (const key of ['file', 'sourceRoot']) {
+    if (typeof node[key] === 'string') out.push(...node[key].split(/\r?\n/));
+  }
+  for (const arrKey of ['sources', 'names', 'sourcesContent']) {
+    if (Array.isArray(node[arrKey])) {
+      for (const item of node[arrKey]) {
+        if (typeof item === 'string') out.push(...item.split(/\r?\n/));
+      }
+    }
+  }
+  if (Array.isArray(node.sections)) {
+    for (const sec of node.sections) {
+      if (sec && typeof sec === 'object' && sec.map) collectSourceMapJsonStrings(sec.map, out);
+    }
+  }
+}
+
+function decodeTextAndSourceMapLines(relPath, rawText) {
+  const rawLines = rawText.split(/\r?\n/);
+  const lower = relPath.toLowerCase();
+  if (!lower.endsWith('.map')) return { lines: rawLines, hasMalformedSourceMap: false };
+  const trimmed = rawText.replace(/^\uFEFF/, '');
+  const isExplicit = lower.endsWith('.js.map') || lower.endsWith('.mjs.map') || lower.endsWith('.cjs.map') || lower.endsWith('.css.map');
+  if (!isExplicit && !trimmed.trimStart().startsWith('{')) return { lines: rawLines, hasMalformedSourceMap: false };
+  try {
+    const parsed = JSON.parse(trimmed);
+    const combined = [...rawLines];
+    collectSourceMapJsonStrings(parsed, combined);
+    return { lines: combined, hasMalformedSourceMap: false };
+  } catch {
+    return { lines: rawLines, hasMalformedSourceMap: true };
+  }
+}
+
 function readScannedRepoFile(relPath, fullPath, computeTextSha = false) {
   const buf = fs.readFileSync(fullPath);
   const ext = path.extname(relPath).toLowerCase();
@@ -409,6 +446,7 @@ function readScannedRepoFile(relPath, fullPath, computeTextSha = false) {
       hasTextContent: true,
       binaryRuns: [],
       fileSha256Hex: needsTextSha ? computeNormalizedTextSha256Hex(Buffer.from(text, 'utf8')) : null,
+      hasMalformedSourceMap: false,
     };
   }
   if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
@@ -424,16 +462,19 @@ function readScannedRepoFile(relPath, fullPath, computeTextSha = false) {
       hasTextContent: true,
       binaryRuns: [],
       fileSha256Hex: needsTextSha ? computeNormalizedTextSha256Hex(Buffer.from(text, 'utf8')) : null,
+      hasMalformedSourceMap: false,
     };
   }
 
   if (!knownBinary && !isBinaryTerrainMap(relPath, buf) && (!buf.includes(0) || TEXT_LIKE_EXTS.has(ext) || isTextLikeMap(relPath, buf))) {
+    const decoded = decodeTextAndSourceMapLines(relPath, buf.toString('utf8'));
     return {
       relPath,
-      lines: buf.toString('utf8').split(/\r?\n/),
+      lines: decoded.lines,
       hasTextContent: true,
       binaryRuns: [],
       fileSha256Hex: needsTextSha ? computeNormalizedTextSha256Hex(buf) : null,
+      hasMalformedSourceMap: decoded.hasMalformedSourceMap,
     };
   }
 
@@ -444,6 +485,7 @@ function readScannedRepoFile(relPath, fullPath, computeTextSha = false) {
     hasTextContent: false,
     binaryRuns,
     fileSha256Hex: binaryRuns.length > 0 ? crypto.createHash('sha256').update(buf).digest('hex') : null,
+    hasMalformedSourceMap: false,
   };
 }
 
@@ -871,10 +913,13 @@ test('Part B hygiene: no developer-local paths or handles in web, mobile, or Adm
   assert.deepEqual(unusedRequired, [], `Unused local-path allowlist entries:\n${unusedRequired.join('\n')}`);
 });
 
-test('Part B hygiene: no secrets or public IPv4 addresses in web, mobile, or AdminPanel surfaces', () => {
+test('Part B hygiene: no secrets, malformed source maps, or public IPv4 addresses in web, mobile, or AdminPanel surfaces', () => {
   const files = collectTextFiles(repoRoot, REQUIRED_SCAN_ROOTS, OPTIONAL_SCAN_ROOTS);
   assert.ok(files.length > 50, 'expected web/mobile/AdminPanel files to be scanned');
 
+  const malformedMapHits = files
+    .filter((f) => f.hasMalformedSourceMap)
+    .map((f) => `${f.relPath}:1: [malformed-source-map] ${redactToken(f.relPath)}`);
   const secretHits = files.flatMap((f) => scanFileForSecrets(f));
   const ipCounts = new Array(REQUIRED_PUBLIC_IP_ALLOWLIST.length).fill(0);
   const ipHits = files.flatMap((f) => scanFileForPublicIpv4(f, REQUIRED_PUBLIC_IP_ALLOWLIST, ipCounts));
@@ -884,6 +929,7 @@ test('Part B hygiene: no secrets or public IPv4 addresses in web, mobile, or Adm
     .filter((e, idx) => ipCounts[idx] === 0 && (mobilePresent || !e.relPath.startsWith('mobile/')))
     .map((e) => `${e.relPath} (${e.ip})`);
 
+  assert.deepEqual(malformedMapHits, [], `Malformed source map files found:\n${malformedMapHits.join('\n')}`);
   assert.deepEqual(secretHits, [], `Unexpected secrets found:\n${secretHits.join('\n')}`);
   assert.deepEqual(ipHits, [], `Unexpected public IPv4 addresses found:\n${ipHits.join('\n')}`);
   assert.deepEqual(unusedIps, [], `Unused public-IP allowlist entries:\n${unusedIps.join('\n')}`);
@@ -940,10 +986,7 @@ test('Part B hygiene negative control: detects banned vendor tokens, filenames, 
   }
 });
 
-test('Part B hygiene: bundled world-editor.js and build-world-editor.mjs strip ancestor traversals and worktree paths', async () => {
-  const bundlePath = path.join(repoRoot, 'server/src/Web/AdminPanel/wwwroot/js/world-editor.js');
-  assert.equal(fs.existsSync(bundlePath), true, 'expected world-editor.js bundle');
-  const bundleLines = fs.readFileSync(bundlePath, 'utf8').split(/\r?\n/);
+function scanWorldEditorBannerLines(bundleLines) {
   const bannerHits = [];
   for (let i = 0; i < bundleLines.length; i++) {
     const line = bundleLines[i];
@@ -952,16 +995,39 @@ test('Part B hygiene: bundled world-editor.js and build-world-editor.mjs strip a
       bannerHits.push(`world-editor.js:${i + 1}: [world-editor-banner] ${redactToken(line.trim())}`);
     }
   }
+  return bannerHits;
+}
+
+function scanWorldEditorSourceMap(mapText) {
+  const mapHits = [];
+  let parsedMap;
+  try {
+    parsedMap = JSON.parse(mapText);
+  } catch {
+    return [`world-editor.js.map:1: [malformed-source-map] ${redactToken('world-editor.js.map')}`];
+  }
+  if (typeof parsedMap.sourceRoot === 'string' && parsedMap.sourceRoot.length > 0) {
+    mapHits.push(`world-editor.js.map:1: [world-editor-map] ${redactToken(parsedMap.sourceRoot)}`);
+  }
+  for (const src of parsedMap.sources ?? []) {
+    if (src.includes('../') || src.includes('..\\') || collectLocalPathSpans(src).length > 0) {
+      mapHits.push(`world-editor.js.map:1: [world-editor-map] ${redactToken(src)}`);
+    }
+  }
+  return mapHits;
+}
+
+test('Part B hygiene: bundled world-editor.js and build-world-editor.mjs strip ancestor traversals and worktree paths', async () => {
+  const bundlePath = path.join(repoRoot, 'server/src/Web/AdminPanel/wwwroot/js/world-editor.js');
+  assert.equal(fs.existsSync(bundlePath), true, 'expected world-editor.js bundle');
+  const bundleLines = fs.readFileSync(bundlePath, 'utf8').split(/\r?\n/);
+  const bannerHits = scanWorldEditorBannerLines(bundleLines);
   assert.deepEqual(bannerHits, [], `Unexpected traversal or local path in world-editor.js:\n${bannerHits.join('\n')}`);
 
   const mapPath = `${bundlePath}.map`;
   if (fs.existsSync(mapPath)) {
-    const parsedMap = JSON.parse(fs.readFileSync(mapPath, 'utf8'));
-    assert.equal(Boolean(parsedMap.sourceRoot), false, 'world-editor.js.map must not emit sourceRoot');
-    for (const src of parsedMap.sources ?? []) {
-      assert.equal(src.includes('../') || src.includes('..\\'), false, `source map entry leaks traversal: ${src}`);
-      assert.deepEqual(collectLocalPathSpans(src), [], `source map entry leaks local path/worktree: ${src}`);
-    }
+    const mapHits = scanWorldEditorSourceMap(fs.readFileSync(mapPath, 'utf8'));
+    assert.deepEqual(mapHits, [], `Unexpected sourceRoot, traversal, or local path in world-editor.js.map:\n${mapHits.join('\n')}`);
   }
 
   assert.equal(
@@ -1159,6 +1225,17 @@ test('Part B hygiene control: binary files, NUL-byte text files, .map source map
     );
     writeFile('client/web/public/app.js.map', JSON.stringify({ version: 3, sources: [['D:', '\\', WORKSPACE_WORD, '\\secret.ts'].join('')] }) + '\n');
     writeFile('client/web/public/app.map', JSON.stringify({ version: 3, sources: [`https://${['git', 'hub.com'].join('')}/x`] }) + '\n');
+    writeFile(
+      'client/web/public/escaped-content.js.map',
+      [
+        '{"version":3,"sources":["src/app.ts"],"sourcesContent":[',
+        '"const api_secre\\u0074\\u003d\\u0022ESCAPEDSECRET\\u005fHEAD99body88\\u005fTAIL\\u0022;\\n',
+        '// D\\u003A\\\\\\u0057orkSpace\\\\ESCAPEDPATH_HEAD\\\\leak\\\\ESCAPEDPATH_TAIL\\n',
+        'const ep\\u003d\\u002245\\u002e77\\u002e88\\u002e99\\u0022;"',
+        ']}\n',
+      ].join(''),
+    );
+    writeFile('client/web/public/malformed.js.map', '{"version":3,"sourcesContent":["BROKENMAP_HEAD_NOT_ECHOED_TAIL"');
     execFileSync('git', ['add', '.'], { cwd: tmpDir });
 
     const files = collectTextFiles(tmpDir, ['client/web/public']);
@@ -1167,6 +1244,8 @@ test('Part B hygiene control: binary files, NUL-byte text files, .map source map
     assert.equal(byPath.get('client/web/public/nul-bypass.ts')?.hasTextContent, true);
     assert.equal(byPath.get('client/web/public/app.js.map')?.hasTextContent, true);
     assert.equal(byPath.get('client/web/public/app.map')?.hasTextContent, true);
+    assert.equal(byPath.get('client/web/public/escaped-content.js.map')?.hasMalformedSourceMap, false);
+    assert.equal(byPath.get('client/web/public/malformed.js.map')?.hasMalformedSourceMap, true);
 
     const opaqueCounts = new Array(REQUIRED_OPAQUE_ALLOWLIST.length).fill(0);
     const tokenCounts = new Map(REQUIRED_ALLOWED_TOKENS.map((t) => [t, 0]));
@@ -1174,6 +1253,11 @@ test('Part B hygiene control: binary files, NUL-byte text files, .map source map
 
     const vendorHits = files.flatMap((f) => scanFileForBannedSequence(f, opaqueCounts, tokenCounts));
     const localHits = files.flatMap((f) => scanFileForLocalPaths(f, REQUIRED_LOCAL_PATH_ALLOWLIST, localCounts, TRANSITIONAL_LOCAL_PATH_ALLOWLIST));
+    const secretMapHits = files.flatMap((f) => scanFileForSecrets(f, [], []));
+    const ipMapHits = files.flatMap((f) => scanFileForPublicIpv4(f, [], []));
+    const malformedMapHits = files
+      .filter((f) => f.hasMalformedSourceMap)
+      .map((f) => `${f.relPath}:1: [malformed-source-map] ${redactToken(f.relPath)}`);
     assert.equal(vendorHits.some((v) => v.startsWith('client/web/public/icon.png:')), false);
     assert.equal(vendorHits.some((v) => v.startsWith('client/web/public/leak_payload.png:')), true);
     assert.equal(vendorHits.some((v) => v.startsWith(`client/web/public/nul_${seq}.dat:`)), true);
@@ -1181,13 +1265,17 @@ test('Part B hygiene control: binary files, NUL-byte text files, .map source map
     assert.equal(localHits.some((v) => v.startsWith('client/web/public/leak_payload.png:')), true);
     assert.equal(localHits.some((v) => v.startsWith('client/web/public/nul-bypass.ts:2:')), true);
     assert.equal(localHits.some((v) => v.startsWith('client/web/public/app.js.map:1:')), true);
+    assert.equal(secretMapHits.some((v) => v.startsWith('client/web/public/escaped-content.js.map:') && v.includes('[secret] sha256:')), true);
+    assert.equal(localHits.some((v) => v.startsWith('client/web/public/escaped-content.js.map:') && v.includes('[local-path-or-handle] sha256:')), true);
+    assert.equal(ipMapHits.some((v) => v.startsWith('client/web/public/escaped-content.js.map:') && v.includes('[public-ipv4] sha256:')), true);
+    assert.equal(malformedMapHits.some((v) => v.startsWith('client/web/public/malformed.js.map:1: [malformed-source-map] sha256:')), true);
 
-    const pem = ['-----BEGIN ', 'RSA ', 'PRIVATE KEY-----'].join('');
-    const ghTok = ['gh', 'p_0123456789abcdef0123456789abcdef'].join('');
+    const pem = ['-----BEGIN ', 'REDACTHEAD KEY REDACTTAIL PRIVATE KEY-----'].join('');
+    const ghTok = ['gh', 'p_REDACTHEAD0123456789abcdefREDACTTAIL'].join('');
     const awsTok = ['AK', 'IA', 'IOSFODNN7EXAMPLE'].join('');
-    const kvLine = ['const api_', 'secret = "', 'AbCdEf0123456789', 'GhIjKlMnOpQr";'].join('');
-    const kvConfigLine = ['const api_key_', 'config = "', 'ZyXwVu9876543210', 'TsRqPoNmLkJi";'].join('');
-    const kvCodeLine = ['const secret_', 'code = "', 'QpWoEi1234567890', 'RuTyAlSkDjFh";'].join('');
+    const kvLine = ['const api_', 'secret = "', 'REDACTHEAD0123456789', 'REDACTTAIL";'].join('');
+    const kvConfigLine = ['const api_key_', 'config = "', 'REDACTHEAD9876543210', 'TsRqPoNmLkREDACTTAIL";'].join('');
+    const kvCodeLine = ['const secret_', 'code = "', 'REDACTHEAD1234567890', 'RuTyAlSkDjREDACTTAIL";'].join('');
     const secretLines = [pem, ghTok, awsTok, kvLine, kvConfigLine, kvCodeLine];
     writeFile('client/web/src/sec-lf.ts', secretLines.join('\n') + '\n');
     writeFile('client/web/src/sec-crlf.ts', secretLines.join('\r\n') + '\r\n');
@@ -1207,7 +1295,6 @@ test('Part B hygiene control: binary files, NUL-byte text files, .map source map
       lines: secretLines,
     });
     assert.equal(secretHits.length, 6);
-    assert.ok(secretHits.every((h) => h.includes('[secret]') && !h.includes(ghTok) && !h.includes('AbCdEf0123456789')));
 
     const badPublicIp = ip4(8, 8, 8, 8);
     const badCgnatIp = ip4(100, 128, 0, 1);
@@ -1231,7 +1318,6 @@ test('Part B hygiene control: binary files, NUL-byte text files, .map source map
     assert.equal(ipHits.some((h) => h.startsWith('client/web/src/net.ts:4:')), true);
     assert.equal(ipHits.some((h) => h.startsWith('client/web/src/net.ts:5:')), true);
     assert.equal(ipHits.some((h) => h.startsWith('client/web/src/net.ts:6:')), true);
-    assert.ok(ipHits.every((h) => h.includes('[public-ipv4]') && !h.includes(badCgnatIp) && !h.includes(badVpsIp)));
 
     const aliasHits = scanFileForLocalPaths(
       { relPath: 'client/web/src/alias.ts', hasTextContent: true, lines: [`// author ${ALT_HANDLE} (${['nguyen.', SECOND_HANDLE, '@example.invalid'].join('')})`] },
@@ -1240,7 +1326,57 @@ test('Part B hygiene control: binary files, NUL-byte text files, .map source map
       TRANSITIONAL_LOCAL_PATH_ALLOWLIST,
     );
     assert.equal(aliasHits.length, 1);
-    assert.ok(!aliasHits[0].includes(ALT_HANDLE) && !aliasHits[0].includes(SECOND_HANDLE));
+
+    const markedMapHits = scanWorldEditorSourceMap(JSON.stringify({
+      version: 3,
+      sourceRoot: `/${WORKSPACE_WORD}/REDACTHEAD_ROOT_REDACTTAIL`,
+      sources: ['../../../REDACTHEAD-wt/REDACTTAIL/leak.ts'],
+    }));
+    const markedBannerHits = scanWorldEditorBannerLines([`// ../../../${FRESH_WT}/REDACTHEAD/leak_REDACTTAIL.ts`]);
+    assert.equal(markedMapHits.length, 2);
+    assert.equal(markedBannerHits.length, 1);
+
+    let cleanOutputsErrMsg = '';
+    try {
+      assertCleanWorldEditorOutputs(
+        `// ../../../${FRESH_WT}/REDACTHEAD/banner_REDACTTAIL.ts\n`,
+        JSON.stringify({ version: 3, sources: ['src/ok.ts'] }),
+      );
+    } catch (e) {
+      cleanOutputsErrMsg += `${e.message}\n`;
+    }
+    try {
+      assertCleanWorldEditorOutputs(
+        '// src/ok.ts\n',
+        JSON.stringify({ version: 3, sources: ['../../../REDACTHEAD-wt/REDACTTAIL/leak.ts'] }),
+      );
+    } catch (e) {
+      cleanOutputsErrMsg += `${e.message}\n`;
+    }
+
+    const allDiagnostics = [
+      ...vendorHits,
+      ...localHits,
+      ...secretMapHits,
+      ...ipMapHits,
+      ...malformedMapHits,
+      ...secretHits,
+      ...ipHits,
+      ...aliasHits,
+      ...markedMapHits,
+      ...markedBannerHits,
+      cleanOutputsErrMsg,
+    ].join('\n');
+    for (const leaked of [
+      'REDACTHEAD', 'REDACTTAIL', 'ESCAPEDSECRET', '99body88', 'ESCAPEDPATH',
+      'BROKENMAP', 'NOT_ECHOED', '45.77', '12.34', '88.99', 'leak.ts',
+      ghTok, pem, '100.1', ALT_HANDLE, SECOND_HANDLE,
+    ]) {
+      assert.equal(allDiagnostics.includes(leaked), false, `diagnostic leaked substring: ${leaked}`);
+    }
+    assert.ok(secretHits.every((h) => h.includes('[secret] sha256:')));
+    assert.ok(ipHits.every((h) => h.includes('[public-ipv4] sha256:')));
+    assert.ok(markedMapHits.every((h) => h.includes('[world-editor-map] sha256:')));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

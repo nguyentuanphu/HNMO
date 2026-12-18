@@ -889,6 +889,11 @@ public partial class RepoHygieneGuardTests
 
         foreach (var file in files)
         {
+            if (file.HasMalformedSourceMap)
+            {
+                violations.Add($"{file.RelativePath}:1: [malformed-source-map] {RedactToken(file.RelativePath)}");
+            }
+
             var linesToScan = file.HasTextContent ? file.Lines : file.BinaryRuns;
             if (linesToScan.Length == 0)
             {
@@ -965,8 +970,31 @@ public partial class RepoHygieneGuardTests
         Assert.That(File.Exists(bundlePath), Is.True, $"Expected world-editor bundle at {bundlePath}");
 
         var bundleLines = File.ReadAllLines(bundlePath);
+        var bannerViolations = ScanWorldEditorBannerLines(bundleLines);
+
+        var mapPath = bundlePath + ".map";
+        var mapViolations = File.Exists(mapPath)
+            ? ScanWorldEditorSourceMap(File.ReadAllText(mapPath))
+            : [];
+
+        var buildScriptPath = Path.Combine(repoRoot, "client", "web", "tools", "build-world-editor.mjs");
+        Assert.That(File.Exists(buildScriptPath), Is.True, $"Expected build script at {buildScriptPath}");
+        var buildScript = File.ReadAllText(buildScriptPath);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(bannerViolations, Is.Empty, "Unexpected traversal or local path in world-editor.js banners:\n" + string.Join('\n', bannerViolations));
+            Assert.That(mapViolations, Is.Empty, "Unexpected traversal or local path in world-editor.js.map:\n" + string.Join('\n', mapViolations));
+            Assert.That(buildScript, Does.Contain("absWorkingDir"));
+            Assert.That(buildScript, Does.Contain("preserveSymlinks"));
+            Assert.That(buildScript, Does.Contain("normalizeBundleSourcePath"));
+        });
+    }
+
+    private static List<string> ScanWorldEditorBannerLines(IReadOnlyList<string> bundleLines)
+    {
         var bannerViolations = new List<string>();
-        for (var i = 0; i < bundleLines.Length; i++)
+        for (var i = 0; i < bundleLines.Count; i++)
         {
             var line = bundleLines[i];
             if (!line.StartsWith("// ", StringComparison.Ordinal) || line.StartsWith("//# ", StringComparison.Ordinal))
@@ -980,11 +1008,15 @@ public partial class RepoHygieneGuardTests
             }
         }
 
-        var mapPath = bundlePath + ".map";
+        return bannerViolations;
+    }
+
+    private static List<string> ScanWorldEditorSourceMap(string mapJson)
+    {
         var mapViolations = new List<string>();
-        if (File.Exists(mapPath))
+        try
         {
-            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(mapPath));
+            using var doc = System.Text.Json.JsonDocument.Parse(mapJson);
             if (doc.RootElement.TryGetProperty("sourceRoot", out var sourceRoot)
                 && sourceRoot.ValueKind == System.Text.Json.JsonValueKind.String
                 && !string.IsNullOrEmpty(sourceRoot.GetString()))
@@ -1007,19 +1039,12 @@ public partial class RepoHygieneGuardTests
                 }
             }
         }
-
-        var buildScriptPath = Path.Combine(repoRoot, "client", "web", "tools", "build-world-editor.mjs");
-        Assert.That(File.Exists(buildScriptPath), Is.True, $"Expected build script at {buildScriptPath}");
-        var buildScript = File.ReadAllText(buildScriptPath);
-
-        Assert.Multiple(() =>
+        catch (System.Text.Json.JsonException)
         {
-            Assert.That(bannerViolations, Is.Empty, "Unexpected traversal or local path in world-editor.js banners:\n" + string.Join('\n', bannerViolations));
-            Assert.That(mapViolations, Is.Empty, "Unexpected traversal or local path in world-editor.js.map:\n" + string.Join('\n', mapViolations));
-            Assert.That(buildScript, Does.Contain("absWorkingDir"));
-            Assert.That(buildScript, Does.Contain("preserveSymlinks"));
-            Assert.That(buildScript, Does.Contain("normalizeBundleSourcePath"));
-        });
+            mapViolations.Add($"world-editor.js.map:1: [malformed-source-map] {RedactToken("world-editor.js.map")}");
+        }
+
+        return mapViolations;
     }
 
     /// <summary>Negative control: standalone and prefixed/suffixed vendor sequence must fail.</summary>
@@ -1489,6 +1514,15 @@ public partial class RepoHygieneGuardTests
                 "client/web/public/bundle.js.map",
                 string.Concat("{\"version\":3,\"sources\":[\"D:", "\\\\", WorkspaceWord, "\\\\leak.ts\"]}\n"));
 
+            var escapedMapJson = string.Concat(
+                "{\"version\":3,\"sources\":[\"src/app.ts\"],\"sourcesContent\":[\"",
+                "const api_secre\\u0074\\u003d\\u0022ESCAPEDSECRET\\u005fHEAD99body88\\u005fTAIL\\u0022;\\n",
+                "// D\\u003A\\\\\\u0057orkSpace\\\\ESCAPEDPATH_HEAD\\\\leak\\\\ESCAPEDPATH_TAIL\\n",
+                "const endpoint\\u003d\\u002245\\u002e77\\u002e88\\u002e99\\u0022;",
+                "\"]}\n");
+            WriteTestFile(tmpDir, "client/web/public/escaped-content.js.map", escapedMapJson);
+            WriteTestFile(tmpDir, "client/web/public/malformed.js.map", "{\"version\":3,\"sourcesContent\":[\"BROKENMAP_HEAD_NOT_ECHOED_TAIL\"");
+
             RunGit(tmpDir, ["add", "."]);
 
             var collected = CollectTextFiles(tmpDir);
@@ -1522,12 +1556,24 @@ public partial class RepoHygieneGuardTests
                     ? ScanFileForLocalPaths(f.RelativePath, f.Lines, RequiredLocalPathAllowEntries, requiredCounts, TransitionalLocalPathAllowEntries, new HashSet<string>(), pinnedCounts)
                     : ScanBinaryRunsForLocalPaths(f.RelativePath, f.BinaryRuns, isMediaAsset: MediaAssetExtensions.Contains(Path.GetExtension(f.RelativePath))))
                 .ToList();
+            var secretContentHits = collected
+                .SelectMany(f => ScanLinesForSecrets(f.RelativePath, f.HasTextContent ? f.Lines : f.BinaryRuns, f.FileSha256Hex, [], []))
+                .ToList();
+            var ipContentHits = collected
+                .SelectMany(f => ScanLinesForPublicIpv4(f.RelativePath, f.HasTextContent ? f.Lines : f.BinaryRuns, [], [], isBinaryPayload: !f.HasTextContent))
+                .ToList();
+            var malformedMapHits = collected
+                .Where(f => f.HasMalformedSourceMap)
+                .Select(f => $"{f.RelativePath}:1: [malformed-source-map] {RedactToken(f.RelativePath)}")
+                .ToList();
 
             Assert.Multiple(() =>
             {
                 Assert.That(byPath["client/web/public/icon.png"].HasTextContent, Is.False);
                 Assert.That(byPath["server/src/NulBypass.cs"].HasTextContent, Is.True);
                 Assert.That(byPath["client/web/public/bundle.js.map"].HasTextContent, Is.True);
+                Assert.That(byPath["client/web/public/escaped-content.js.map"].HasMalformedSourceMap, Is.False);
+                Assert.That(byPath["client/web/public/malformed.js.map"].HasMalformedSourceMap, Is.True);
                 Assert.That(vendorPathHits, Is.EquivalentTo(new[]
                 {
                     $"client/web/public/bad_{seq}_icon.png",
@@ -1544,6 +1590,20 @@ public partial class RepoHygieneGuardTests
                 Assert.That(localContentHits.Any(v => v.StartsWith("client/web/public/leak_payload.png:", StringComparison.Ordinal)), Is.True);
                 Assert.That(localContentHits.Any(v => v.StartsWith("server/src/NulBypass.cs:2:", StringComparison.Ordinal)), Is.True);
                 Assert.That(localContentHits.Any(v => v.StartsWith("client/web/public/bundle.js.map:1:", StringComparison.Ordinal)), Is.True);
+                Assert.That(secretContentHits.Any(v => v.StartsWith("client/web/public/escaped-content.js.map:", StringComparison.Ordinal) && v.Contains("[secret] sha256:", StringComparison.Ordinal)), Is.True);
+                Assert.That(localContentHits.Any(v => v.StartsWith("client/web/public/escaped-content.js.map:", StringComparison.Ordinal) && v.Contains("[local-path-or-handle] sha256:", StringComparison.Ordinal)), Is.True);
+                Assert.That(ipContentHits.Any(v => v.StartsWith("client/web/public/escaped-content.js.map:", StringComparison.Ordinal) && v.Contains("[public-ipv4] sha256:", StringComparison.Ordinal)), Is.True);
+                Assert.That(malformedMapHits.Any(v => v.StartsWith("client/web/public/malformed.js.map:1: [malformed-source-map] sha256:", StringComparison.Ordinal)), Is.True);
+
+                var allEscapedHits = string.Join('\n', secretContentHits.Concat(localContentHits).Concat(ipContentHits).Concat(malformedMapHits));
+                Assert.That(allEscapedHits, Does.Not.Contain("ESCAPEDSECRET_HEAD"));
+                Assert.That(allEscapedHits, Does.Not.Contain("99body88_TAIL"));
+                Assert.That(allEscapedHits, Does.Not.Contain("ESCAPEDPATH_HEAD"));
+                Assert.That(allEscapedHits, Does.Not.Contain("ESCAPEDPATH_TAIL"));
+                Assert.That(allEscapedHits, Does.Not.Contain("45.77"));
+                Assert.That(allEscapedHits, Does.Not.Contain("88.99"));
+                Assert.That(allEscapedHits, Does.Not.Contain("BROKENMAP_HEAD"));
+                Assert.That(allEscapedHits, Does.Not.Contain("NOT_ECHOED_TAIL"));
             });
         }
         finally
@@ -1561,15 +1621,25 @@ public partial class RepoHygieneGuardTests
         try
         {
             var seq = CreateSyntheticBannedTestSequence();
-            var pemHeader = string.Concat("-----BEGIN ", "RSA ", "PRIVATE KEY-----");
-            var ghTok = string.Concat("gh", "p_0123456789abcdef0123456789abcdef");
+            var pemHeader = string.Concat("-----BEGIN ", "REDACTHEAD KEY REDACTTAIL PRIVATE KEY-----");
+            var ghTok = string.Concat("gh", "p_REDACTHEAD0123456789abcdefREDACTTAIL");
             var awsTok = string.Concat("AK", "IA", "IOSFODNN7EXAMPLE");
-            var kvSecret = string.Concat("api_", "secret = \"AbCdEf0123456789", "GhIjKlMnOpQr\"");
-            var kvConfigSecret = string.Concat("api_key_", "config = \"ZyXwVu9876543210", "TsRqPoNmLkJi\"");
-            var kvCodeSecret = string.Concat("secret_", "code = \"QpWoEi1234567890", "RuTyAlSkDjFh\"");
+            var kvSecret = string.Concat("api_", "secret = \"REDACTHEAD0123456789", "REDACTTAIL\"");
+            var kvConfigSecret = string.Concat("api_key_", "config = \"REDACTHEAD9876543210", "TsRqPoNmLkREDACTTAIL\"");
+            var kvCodeSecret = string.Concat("secret_", "code = \"REDACTHEAD1234567890", "RuTyAlSkDjREDACTTAIL\"");
             var aliasLine = string.Concat("author=", AltHandleName, " email=", "nguyen.", SecondNameHandle, "@example.invalid");
-            var vendorLine = string.Concat("// secret surrounding text ", seq, "_ConfidentialToken");
-            var localLine = string.Concat("path_comment=", "C:", "\\Users\\alice\\hidden_secret_dir");
+            var vendorLine = string.Concat("// secret surrounding text ", seq, "_REDACTHEAD_VendorToken_REDACTTAIL");
+            var localLine = string.Concat("path_comment=", "C:", "\\Users\\REDACTHEAD_alice\\hidden_secret_REDACTTAIL");
+            var badPublicIp = Ip4(8, 8, 8, 8);
+            var badCgnatEdgeIp = Ip4(100, 128, 0, 1);
+            var badRfc1918EdgeIp = Ip4(172, 32, 0, 1);
+            var badVpsIp = Ip4(45, 77, 12, 34);
+            var markedWorldEditorMap = string.Concat(
+                "{\"version\":3,\"sourceRoot\":\"/",
+                WorkspaceWord,
+                "/REDACTHEAD_ROOT_REDACTTAIL\",\"sources\":[\"../../../REDACTHEAD-wt/REDACTTAIL/leak.ts\"]}");
+            var worldEditorMapHits = ScanWorldEditorSourceMap(markedWorldEditorMap);
+            var worldEditorBannerHits = ScanWorldEditorBannerLines([string.Concat("// ../../../", FreshWorktreeMarker, "/REDACTHEAD/leak_REDACTTAIL.ts")]);
 
             WriteTestFile(tmpDir, "src/secrets.txt", string.Join('\n', pemHeader, ghTok, awsTok, kvSecret, kvConfigSecret, kvCodeSecret) + "\n");
             WriteTestFile(tmpDir, "src/secrets_crlf.txt", string.Join("\r\n", pemHeader, ghTok, awsTok, kvSecret, kvConfigSecret, kvCodeSecret) + "\r\n");
@@ -1600,10 +1670,8 @@ public partial class RepoHygieneGuardTests
                 [new FileSha256Entry("src/secrets.txt", sha)],
                 new int[1]);
 
-            var badPublicIp = Ip4(8, 8, 8, 8);
-            var badCgnatEdgeIp = Ip4(100, 128, 0, 1);
-            var badRfc1918EdgeIp = Ip4(172, 32, 0, 1);
-            var badVpsIp = Ip4(45, 77, 12, 34);
+            var badPublicIp2 = Ip4(45, 77, 12, 34);
+            Assert.That(badPublicIp2, Is.EqualTo(badVpsIp));
             var verOk1 = Ip4(4, 0, 0, 0);
             var verOk2 = Ip4(6, 6, 87, 2);
             var verOk3 = Ip4(2, 5, 29, 17);
@@ -1645,17 +1713,31 @@ public partial class RepoHygieneGuardTests
                 Assert.That(vendorHits, Has.Count.EqualTo(1));
                 Assert.That(localHits, Has.Count.EqualTo(2));
 
-                Assert.That(unallowedSecretHits[0], Does.Contain("[secret]"));
-                Assert.That(ipHits[0], Does.Contain("[public-ipv4]"));
-                Assert.That(vendorHits[0], Does.Contain("[banned-vendor]"));
-                Assert.That(localHits[0], Does.Contain("[local-path-or-handle]"));
+                Assert.That(unallowedSecretHits[0], Does.Contain("[secret] sha256:"));
+                Assert.That(ipHits[0], Does.Contain("[public-ipv4] sha256:"));
+                Assert.That(vendorHits[0], Does.Contain("[banned-vendor] sha256:"));
+                Assert.That(localHits[0], Does.Contain("[local-path-or-handle] sha256:"));
+                Assert.That(worldEditorMapHits, Has.Count.EqualTo(2));
+                Assert.That(worldEditorBannerHits, Has.Count.EqualTo(1));
 
-                // Strictly redacted: never echo full matches or surrounding lines.
-                Assert.That(unallowedSecretHits.Any(v => v.Contains(ghTok, StringComparison.Ordinal) || v.Contains(string.Concat("AbCdEf0123456789", "GhIjKlMnOpQr"), StringComparison.Ordinal) || v.Contains(pemHeader, StringComparison.Ordinal)), Is.False);
-                Assert.That(ipHits.Any(v => v.Contains(badCgnatEdgeIp, StringComparison.Ordinal) || v.Contains(badRfc1918EdgeIp, StringComparison.Ordinal) || v.Contains(badVpsIp, StringComparison.Ordinal)), Is.False);
-                Assert.That(vendorHits[0], Does.Not.Contain("secret surrounding text"));
-                Assert.That(vendorHits[0], Does.Not.Contain(seq));
-                Assert.That(localHits.Any(v => v.Contains("hidden_secret_dir", StringComparison.Ordinal) || v.Contains("path_comment=", StringComparison.Ordinal)), Is.False);
+                // Absolute zero-character redaction: neither distinctive head/tail markers nor offending entry substrings may appear.
+                var allDiagnostics = string.Join('\n', unallowedSecretHits.Concat(ipHits).Concat(vendorHits).Concat(localHits).Concat(worldEditorMapHits).Concat(worldEditorBannerHits));
+                Assert.That(allDiagnostics, Does.Not.Contain("REDACTHEAD"));
+                Assert.That(allDiagnostics, Does.Not.Contain("REDACTTAIL"));
+                Assert.That(allDiagnostics, Does.Not.Contain("leak.ts"));
+                Assert.That(allDiagnostics, Does.Not.Contain("45.77"));
+                Assert.That(allDiagnostics, Does.Not.Contain("12.34"));
+                Assert.That(allDiagnostics, Does.Not.Contain("gh" + "p_"));
+                Assert.That(allDiagnostics, Does.Not.Contain("AK" + "IA"));
+                Assert.That(allDiagnostics, Does.Not.Contain("BEGIN"));
+                Assert.That(allDiagnostics, Does.Not.Contain("PRIVATE KEY"));
+                Assert.That(allDiagnostics, Does.Not.Contain("100.1"));
+                Assert.That(allDiagnostics, Does.Not.Contain("172.3"));
+                Assert.That(allDiagnostics, Does.Not.Contain("secret surrounding text"));
+                Assert.That(allDiagnostics, Does.Not.Contain(seq));
+                Assert.That(allDiagnostics, Does.Not.Contain("path_comment="));
+                Assert.That(allDiagnostics, Does.Not.Contain(AltHandleName));
+                Assert.That(allDiagnostics, Does.Not.Contain(SecondNameHandle));
             });
         }
         finally
@@ -2363,30 +2445,15 @@ public partial class RepoHygieneGuardTests
         return false;
     }
 
-    private static string RedactToken(string token)
+    private const string FingerprintSalt = "hnmo-hygiene-v1:";
+
+    private static string RedactToken(string? token)
     {
-        if (string.IsNullOrEmpty(token) || token.Length <= 4)
-        {
-            return "***";
-        }
-
-        if (token.Length <= 8)
-        {
-            return string.Concat(token.AsSpan(0, 2), "...");
-        }
-
-        if (token.Length <= 12)
-        {
-            return string.Concat(token.AsSpan(0, 3), "...", token.AsSpan(token.Length - 1));
-        }
-
-        return string.Concat(token.AsSpan(0, 4), "...", token.AsSpan(token.Length - 2));
+        var digest = SHA256.HashData(Encoding.UTF8.GetBytes(string.Concat(FingerprintSalt, token ?? string.Empty)));
+        return $"sha256:{Convert.ToHexStringLower(digest).AsSpan(0, 12)}";
     }
 
-    private static string RedactVendorToken(string token) =>
-        string.IsNullOrEmpty(token) || token.Length <= 5
-            ? "***"
-            : string.Concat(token.AsSpan(0, 2), "***", token.AsSpan(token.Length - 1));
+    private static string RedactVendorToken(string? token) => RedactToken(token);
 
     private static List<(int Start, int End)> CollectLocalPathMatchSpans(string line)
     {
@@ -2618,9 +2685,9 @@ public partial class RepoHygieneGuardTests
         if (!knownBinary && !isBinaryMap && (Array.IndexOf(bytes, (byte)0) < 0 || IsTextLikePath(relPath, bytes)))
         {
             var text = Encoding.UTF8.GetString(bytes);
-            var lines = text.Split(["\r\n", "\n"], StringSplitOptions.None);
+            var (lines, hasMalformedMap) = DecodeTextAndSourceMapLines(relPath, text);
             var sha = needsSha ? ComputeNormalizedTextSha256Hex(bytes) : null;
-            return new ScannedRepoFile(relPath, lines, HasTextContent: true, [], sha);
+            return new ScannedRepoFile(relPath, lines, HasTextContent: true, [], sha, hasMalformedMap);
         }
 
         var isMediaAsset = MediaAssetExtensions.Contains(ext);
@@ -2632,6 +2699,79 @@ public partial class RepoHygieneGuardTests
         }
 
         return new ScannedRepoFile(relPath, [], HasTextContent: false, binaryRuns, binSha);
+    }
+
+    private static (string[] Lines, bool HasMalformedSourceMap) DecodeTextAndSourceMapLines(string relPath, string text)
+    {
+        var rawLines = text.Split(["\r\n", "\n"], StringSplitOptions.None);
+        if (!relPath.EndsWith(".map", StringComparison.OrdinalIgnoreCase))
+        {
+            return (rawLines, false);
+        }
+
+        var trimmed = text.TrimStart('\uFEFF');
+        var isExplicitBundleMap = relPath.EndsWith(".js.map", StringComparison.OrdinalIgnoreCase)
+            || relPath.EndsWith(".mjs.map", StringComparison.OrdinalIgnoreCase)
+            || relPath.EndsWith(".cjs.map", StringComparison.OrdinalIgnoreCase)
+            || relPath.EndsWith(".css.map", StringComparison.OrdinalIgnoreCase);
+        var looksLikeJsonMap = trimmed.TrimStart().StartsWith('{');
+        if (!isExplicitBundleMap && !looksLikeJsonMap)
+        {
+            return (rawLines, false);
+        }
+
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(trimmed);
+            var combined = new List<string>(rawLines);
+            CollectSourceMapJsonStrings(doc.RootElement, combined);
+            return (combined.ToArray(), false);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return (rawLines, true);
+        }
+    }
+
+    private static void CollectSourceMapJsonStrings(System.Text.Json.JsonElement elem, List<string> target)
+    {
+        if (elem.ValueKind != System.Text.Json.JsonValueKind.Object)
+        {
+            return;
+        }
+
+        foreach (var propName in new[] { "file", "sourceRoot" })
+        {
+            if (elem.TryGetProperty(propName, out var prop) && prop.ValueKind == System.Text.Json.JsonValueKind.String)
+            {
+                target.AddRange((prop.GetString() ?? string.Empty).Split(["\r\n", "\n"], StringSplitOptions.None));
+            }
+        }
+
+        foreach (var arrName in new[] { "sources", "names", "sourcesContent" })
+        {
+            if (elem.TryGetProperty(arrName, out var arr) && arr.ValueKind == System.Text.Json.JsonValueKind.Array)
+            {
+                foreach (var item in arr.EnumerateArray())
+                {
+                    if (item.ValueKind == System.Text.Json.JsonValueKind.String)
+                    {
+                        target.AddRange((item.GetString() ?? string.Empty).Split(["\r\n", "\n"], StringSplitOptions.None));
+                    }
+                }
+            }
+        }
+
+        if (elem.TryGetProperty("sections", out var sections) && sections.ValueKind == System.Text.Json.JsonValueKind.Array)
+        {
+            foreach (var sec in sections.EnumerateArray())
+            {
+                if (sec.ValueKind == System.Text.Json.JsonValueKind.Object && sec.TryGetProperty("map", out var nested))
+                {
+                    CollectSourceMapJsonStrings(nested, target);
+                }
+            }
+        }
     }
 
     private static string ComputeNormalizedTextSha256Hex(byte[] bytes)
@@ -3070,5 +3210,6 @@ public partial class RepoHygieneGuardTests
         string[] Lines,
         bool HasTextContent,
         string[] BinaryRuns,
-        string? FileSha256Hex = null);
+        string? FileSha256Hex = null,
+        bool HasMalformedSourceMap = false);
 }

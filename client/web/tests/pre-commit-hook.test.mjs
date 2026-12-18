@@ -77,23 +77,23 @@ test('pre-commit hook rejects staged banned vendor tokens, filenames, binary-nam
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]),
     Buffer.from([`// ${seq}_payload `, 'D:', '\\', WORKSPACE_WORD, '\\bin_leak'].join('')),
   ]);
-  const pemHdr = ['-----BEGIN ', 'RSA ', 'PRIVATE KEY-----'].join('');
-  const ghTok = ['gh', 'p_0123456789abcdef0123456789abcdef'].join('');
+  const pemHdr = ['-----BEGIN ', 'REDACTHEAD KEY REDACTTAIL PRIVATE KEY-----'].join('');
+  const ghTok = ['gh', 'p_REDACTHEAD0123456789abcdefREDACTTAIL'].join('');
   const ghDomain = ['git', 'hub.com'].join('');
   const altHandle = ['H', 'Nguyen'].join('');
 
   const pubIp = ['8.8.', '8.8'].join('');
   const vpsIp = ['45.77.', '12.34'].join('');
-  const kvCfg = ['api_key_', 'config = "ZyXwVu9876543210', 'TsRqPoNmLkJi"'].join('');
-  const kvCode = ['secret_', 'code = "QpWoEi1234567890', 'RuTyAlSkDjFh"'].join('');
+  const kvCfg = ['api_key_', 'config = "REDACTHEAD9876543210', 'TsRqPoNmLkREDACTTAIL"'].join('');
+  const kvCode = ['secret_', 'code = "REDACTHEAD1234567890', 'RuTyAlSkDjREDACTTAIL"'].join('');
 
   const result = runHookInTempRepo({
-    'server/src/Bad.cs': `/// <summary>See ${seq}_SkillList.xml</summary>\nconst x = new New${mixedSeq}Helper();\n`,
+    'server/src/Bad.cs': `/// <summary>See ${seq}_REDACTHEAD_Vendor_REDACTTAIL.xml</summary>\nconst x = new New${mixedSeq}Helper();\n`,
     [`docs/bad_${seq}.md`]: '# test\n',
     [`client/web/public/bad_${seq}_icon.png`]: binaryPng,
     [`docs/${WORKSPACE_WORD}_shot.png`]: binaryPng,
     'docs/local.md': [
-      ['D:', '\\', WORKSPACE_WORD, '\\proj'].join(''),
+      ['D:', '\\', WORKSPACE_WORD, '\\REDACTHEAD\\REDACTTAIL'].join(''),
       ['/c/', 'Users/alice/dev'].join(''),
       ['ping @', HANDLE_NAME].join(''),
       ['// ../../../', 'HNMO-', 'fresh/client/web/node_modules/three/build/three.module.js'].join(''),
@@ -105,38 +105,43 @@ test('pre-commit hook rejects staged banned vendor tokens, filenames, binary-nam
     'server/docs-website/docs/guide.mdx': `See https://${ghDomain}/example/k5-shipped\n`,
     'server/src/secrets.ts': `${pemHdr}\nconst t = "${ghTok}";\nconst ip = "${pubIp}";\nVPS (${vpsIp})\nLinux server connected to ${vpsIp}\nversion = "1.0" connecting to ${vpsIp}\nconst ${kvCfg};\nconst ${kvCode};\n`,
     'client/web/src/nul-bypass.ts': Buffer.concat([Buffer.from('const a = 1;\0\n'), Buffer.from(['// D:', '\\', WORKSPACE_WORD, '\\nul\n'].join(''))]),
-    'client/web/public/app.js.map': `{"version":3,"sources":["https://${ghDomain}/example/map-leak"]}\n`,
+    'client/web/public/app.js.map': `{"version":3,"sources":["https://${ghDomain}/example/map-leak"],"sourcesContent":["const api_secre\\u0074\\u003d\\u0022ESCAPEDSECRET\\u005fHEAD99body88\\u005fTAIL\\u0022;\\n// D\\u003A\\\\\\u0057orkSpace\\\\ESCAPEDPATH_HEAD\\\\leak\\\\ESCAPEDPATH_TAIL\\nconst ep\\u003d\\u002245\\u002e77\\u002e88\\u002e99\\u0022;"]}\n`,
+    'client/web/public/malformed.js.map': '{"version":3,"sourcesContent":["BROKENMAP_HEAD_NOT_ECHOED_TAIL"',
     'client/web/public/leak_payload.png': leakPng,
   });
 
   assert.notEqual(result.exitCode, 0);
-  assert.match(result.output, /server\/src\/Bad\.cs:1: \[banned-vendor\]/);
-  assert.match(result.output, new RegExp(`docs/bad_${seq}\\.md:1: \\[banned-vendor-path\\]`));
-  assert.match(result.output, new RegExp(`client/web/public/bad_${seq}_icon\\.png:1: \\[banned-vendor-path\\]`));
-  assert.match(result.output, new RegExp(`docs/${WORKSPACE_WORD}_shot\\.png:1: \\[local-path-or-handle-path\\]`));
-  assert.match(result.output, /docs\/local\.md:1: \[local-path-or-handle\]/);
-  assert.match(result.output, /docs\/local\.md:2: \[local-path-or-handle\]/);
-  assert.match(result.output, /docs\/local\.md:3: \[local-path-or-handle\]/);
-  assert.match(result.output, /docs\/local\.md:4: \[local-path-or-handle\]/);
-  assert.match(result.output, /docs\/local\.md:5: \[local-path-or-handle\]/);
-  assert.match(result.output, /docs\/local\.md:6: \[local-path-or-handle\]/);
-  assert.match(result.output, /client\/src\/bad\.rc:1: \[banned-vendor\]/);
-  assert.match(result.output, /docs\/reference\/qa-logs\/historical\.log:1: \[local-path-or-handle\]/);
-  assert.match(result.output, /server\/docs-website\/docs\/guide\.mdx:1: \[github-link\]/);
-  assert.match(result.output, /server\/src\/secrets\.ts:1: \[secret\]/);
-  assert.match(result.output, /server\/src\/secrets\.ts:2: \[secret\]/);
-  assert.match(result.output, /server\/src\/secrets\.ts:3: \[public-ipv4\]/);
-  assert.match(result.output, /server\/src\/secrets\.ts:4: \[public-ipv4\]/);
-  assert.match(result.output, /server\/src\/secrets\.ts:5: \[public-ipv4\]/);
-  assert.match(result.output, /server\/src\/secrets\.ts:6: \[public-ipv4\]/);
-  assert.match(result.output, /server\/src\/secrets\.ts:7: \[secret\]/);
-  assert.match(result.output, /server\/src\/secrets\.ts:8: \[secret\]/);
-  assert.match(result.output, /client\/web\/src\/nul-bypass\.ts:2: \[local-path-or-handle\]/);
-  assert.match(result.output, /client\/web\/public\/app\.js\.map:1: \[github-link\]/);
-  assert.match(result.output, /client\/web\/public\/leak_payload\.png:1: \[banned-vendor\]/);
-  assert.equal(result.output.includes(ghTok), false);
-  assert.equal(result.output.includes(pemHdr), false);
-  assert.equal(result.output.includes('example/k5-shipped'), false);
+  assert.match(result.output, /server\/src\/Bad\.cs:1: \[banned-vendor\] sha256:/);
+  assert.match(result.output, new RegExp(`docs/bad_${seq}\\.md:1: \\[banned-vendor-path\\] sha256:`));
+  assert.match(result.output, new RegExp(`client/web/public/bad_${seq}_icon\\.png:1: \\[banned-vendor-path\\] sha256:`));
+  assert.match(result.output, new RegExp(`docs/${WORKSPACE_WORD}_shot\\.png:1: \\[local-path-or-handle-path\\] sha256:`));
+  assert.match(result.output, /docs\/local\.md:1: \[local-path-or-handle\] sha256:/);
+  assert.match(result.output, /docs\/local\.md:2: \[local-path-or-handle\] sha256:/);
+  assert.match(result.output, /docs\/local\.md:3: \[local-path-or-handle\] sha256:/);
+  assert.match(result.output, /docs\/local\.md:4: \[local-path-or-handle\] sha256:/);
+  assert.match(result.output, /docs\/local\.md:5: \[local-path-or-handle\] sha256:/);
+  assert.match(result.output, /docs\/local\.md:6: \[local-path-or-handle\] sha256:/);
+  assert.match(result.output, /client\/src\/bad\.rc:1: \[banned-vendor\] sha256:/);
+  assert.match(result.output, /docs\/reference\/qa-logs\/historical\.log:1: \[local-path-or-handle\] sha256:/);
+  assert.match(result.output, /server\/docs-website\/docs\/guide\.mdx:1: \[github-link\] sha256:/);
+  assert.match(result.output, /server\/src\/secrets\.ts:1: \[secret\] sha256:/);
+  assert.match(result.output, /server\/src\/secrets\.ts:2: \[secret\] sha256:/);
+  assert.match(result.output, /server\/src\/secrets\.ts:3: \[public-ipv4\] sha256:/);
+  assert.match(result.output, /server\/src\/secrets\.ts:4: \[public-ipv4\] sha256:/);
+  assert.match(result.output, /server\/src\/secrets\.ts:5: \[public-ipv4\] sha256:/);
+  assert.match(result.output, /server\/src\/secrets\.ts:6: \[public-ipv4\] sha256:/);
+  assert.match(result.output, /server\/src\/secrets\.ts:7: \[secret\] sha256:/);
+  assert.match(result.output, /server\/src\/secrets\.ts:8: \[secret\] sha256:/);
+  assert.match(result.output, /client\/web\/src\/nul-bypass\.ts:2: \[local-path-or-handle\] sha256:/);
+  assert.match(result.output, /client\/web\/public\/app\.js\.map:1: \[github-link\] sha256:/);
+  assert.match(result.output, /client\/web\/public\/app\.js\.map:4: \[secret\] sha256:/);
+  assert.match(result.output, /client\/web\/public\/app\.js\.map:5: \[local-path-or-handle\] sha256:/);
+  assert.match(result.output, /client\/web\/public\/app\.js\.map:6: \[public-ipv4\] sha256:/);
+  assert.match(result.output, /client\/web\/public\/malformed\.js\.map:1: \[malformed-source-map\] sha256:/);
+  assert.match(result.output, /client\/web\/public\/leak_payload\.png:1: \[banned-vendor\] sha256:/);
+  for (const leak of ['REDACTHEAD', 'REDACTTAIL', 'ESCAPEDSECRET', '99body88', 'ESCAPEDPATH', 'BROKENMAP', 'example/k5-shipped', '45.77', '12.34', '88.99', ghTok, pemHdr]) {
+    assert.equal(result.output.includes(leak), false, `hook leaked unredacted marker: ${leak}`);
+  }
 });
 
 test('pre-commit hook allows allowlisted coincidental tokens, PII regexes, non-shipped docs links, private IPs, and clean binaries', () => {

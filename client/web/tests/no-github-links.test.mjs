@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -113,6 +114,25 @@ function extractPrintableBinaryRuns(buf) {
   return runs;
 }
 
+function collectSourceMapStrings(node, out) {
+  if (!node || typeof node !== 'object') return;
+  for (const key of ['file', 'sourceRoot']) {
+    if (typeof node[key] === 'string') out.push(...node[key].split(/\r?\n/));
+  }
+  for (const arrKey of ['sources', 'names', 'sourcesContent']) {
+    if (Array.isArray(node[arrKey])) {
+      for (const item of node[arrKey]) {
+        if (typeof item === 'string') out.push(...item.split(/\r?\n/));
+      }
+    }
+  }
+  if (Array.isArray(node.sections)) {
+    for (const sec of node.sections) {
+      if (sec && typeof sec === 'object' && sec.map) collectSourceMapStrings(sec.map, out);
+    }
+  }
+}
+
 function readSurfaceLines(relPath, fullPath) {
   const buf = fs.readFileSync(fullPath);
   const ext = path.extname(relPath).toLowerCase();
@@ -131,16 +151,24 @@ function readSurfaceLines(relPath, fullPath) {
     return swapped.toString('utf16le').replace(/\0/g, ' ').split(/\r?\n/);
   }
   if (!buf.includes(0) || TEXT_LIKE_EXTS.has(ext) || isTextLikeMap(relPath, buf)) {
-    return buf.toString('utf8').replace(/\0/g, ' ').split(/\r?\n/);
+    const rawText = buf.toString('utf8');
+    const lines = rawText.replace(/\0/g, ' ').split(/\r?\n/);
+    if (relPath.toLowerCase().endsWith('.map')) {
+      try {
+        const parsed = JSON.parse(rawText.replace(/^\uFEFF/, ''));
+        collectSourceMapStrings(parsed, lines);
+      } catch {
+        // Fallback raw text lines are already included above; RepoHygiene reports malformed source maps.
+      }
+    }
+    return lines;
   }
   return extractPrintableBinaryRuns(buf);
 }
 
 function redactToken(token) {
-  if (!token || token.length <= 4) return '***';
-  if (token.length <= 8) return `${token.slice(0, 2)}...`;
-  if (token.length <= 12) return `${token.slice(0, 3)}...${token.slice(-1)}`;
-  return `${token.slice(0, 4)}...${token.slice(-2)}`;
+  const hex = crypto.createHash('sha256').update(`hnmo-hygiene-v1:${String(token ?? '')}`, 'utf8').digest('hex').slice(0, 12);
+  return `sha256:${hex}`;
 }
 
 function collectSurfaceFiles(rootDir) {
@@ -255,7 +283,7 @@ test('K5: control detects docs-website, ClientLauncher, .mjs, .mdx, .svg, .yml, 
     writeRel('server/src/ClientLauncher/View.cs', `const string U = "https://${GH_COM}/example/launcher";\n`);
     writeRel('client/web/src/clean.axaml', `<Application xmlns="https://${GH_COM}/avaloniaui" />\n`);
     writeRel('client/web/src/nul-bypass.ts', Buffer.concat([Buffer.from('const a = 1;\0\n// '), Buffer.from(`https://${GH_COM}/example/nul-bypass\n`)]));
-    writeRel('client/web/public/app.js.map', `{"version":3,"sources":["https://${GH_COM}/example/map-js"]}\n`);
+    writeRel('client/web/public/app.js.map', `{"version":3,"sources":["https://${GH_COM}/example/map-js"],"sourcesContent":["const u = \\"https:\\u002f\\u002fgit\\u0068ub.com\\u002fK5ESCAPED_HEAD\\u002fK5ESCAPED_TAIL\\";"]}\n`);
     writeRel('client/web/public/app.map', `{"version":3,"sources":["https://${GH_COM}/example/map-json"]}\n`);
     writeRel('client/web/public/blob.bin', Buffer.concat([Buffer.from([0x89, 0x50, 0x00, 0x01]), Buffer.from(`https://${GH_COM}/example/bin-leak\x00`)]));
     execFileSync('git', ['add', '.'], { cwd: tmpDir });
@@ -265,8 +293,9 @@ test('K5: control detects docs-website, ClientLauncher, .mjs, .mdx, .svg, .yml, 
     const files = collectSurfaceFiles(tmpDir);
     assert.equal(files.some((f) => f.relPath === 'server/docs-website/untracked.mdx'), false);
     const hits = findGitHubLinks(files);
-    assert.equal(hits.length, 10);
-    assert.ok(hits.every((h) => h.includes('[github-link]') && !h.includes('example/') && !h.includes('const u =')));
+    assert.equal(hits.length, 13);
+    assert.equal(hits.some((h) => h.startsWith('client/web/public/app.js.map:4:')), true);
+    assert.ok(hits.every((h) => h.includes('[github-link] sha256:') && !h.includes('example/') && !h.includes('const u =') && !h.includes('K5ESCAPED_HEAD') && !h.includes('K5ESCAPED_TAIL') && !h.includes(GH_COM)));
 
     const exactUrl = `https://${GH_COM}/example-org/exact`;
     writeRel('client/web/src/exact.ts', [
@@ -280,7 +309,7 @@ test('K5: control detects docs-website, ClientLauncher, .mjs, .mdx, .svg, .yml, 
       [{ relPath: 'client/web/src/exact.ts', url: exactUrl }],
     );
     assert.equal(exactHits.length, 3);
-    assert.ok(exactHits.every((h) => !h.includes('example-org')));
+    assert.ok(exactHits.every((h) => h.includes('sha256:') && !h.includes('example-org') && !h.includes(GH_COM)));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

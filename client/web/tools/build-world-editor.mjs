@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, posix, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -90,6 +91,14 @@ export function sanitizeWorldEditorSourceMap(mapText) {
   return `${JSON.stringify(parsed)}\n`;
 }
 
+function fingerprintValue(value) {
+  const hex = createHash('sha256')
+    .update(`hnmo-hygiene-v1:${String(value ?? '')}`, 'utf8')
+    .digest('hex')
+    .slice(0, 12);
+  return `sha256:${hex}`;
+}
+
 /**
  * Verifies that sanitized JS banner comments and source map entries contain no
  * ancestor traversal, local filesystem paths, or worktree folder names.
@@ -103,17 +112,17 @@ export function assertCleanWorldEditorOutputs(jsText, mapText) {
     }
     const commentBody = line.slice(3);
     if (LEAKY_PATH_CHECKS.some((re) => re.test(commentBody))) {
-      throw new Error(`Sanitized world-editor.js banner at line ${i + 1} still leaks path info: ${line}`);
+      throw new Error(`Sanitized world-editor.js banner at line ${i + 1} still leaks path info (${fingerprintValue(line)})`);
     }
   }
 
   const parsedMap = JSON.parse(mapText);
   if (parsedMap.sourceRoot) {
-    throw new Error(`Sanitized world-editor.js.map must not set sourceRoot: ${parsedMap.sourceRoot}`);
+    throw new Error(`Sanitized world-editor.js.map must not set sourceRoot (${fingerprintValue(parsedMap.sourceRoot)})`);
   }
-  for (const src of parsedMap.sources ?? []) {
+  for (const [idx, src] of (parsedMap.sources ?? []).entries()) {
     if (LEAKY_PATH_CHECKS.some((re) => re.test(src))) {
-      throw new Error(`Sanitized world-editor.js.map source entry still leaks path info: ${src}`);
+      throw new Error(`Sanitized world-editor.js.map source entry ${idx} still leaks path info (${fingerprintValue(src)})`);
     }
   }
 }

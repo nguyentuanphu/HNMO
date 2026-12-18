@@ -457,15 +457,12 @@ function hasBannedSequence(text) {
 }
 
 function redactToken(token) {
-  if (!token || token.length <= 4) return "***";
-  if (token.length <= 8) return `${token.slice(0, 2)}...`;
-  if (token.length <= 12) return `${token.slice(0, 3)}...${token.slice(-1)}`;
-  return `${token.slice(0, 4)}...${token.slice(-2)}`;
+  const hex = crypto.createHash("sha256").update(`hnmo-hygiene-v1:${String(token ?? "")}`, "utf8").digest("hex").slice(0, 12);
+  return `sha256:${hex}`;
 }
 
 function redactVendorToken(token) {
-  if (!token || token.length <= 5) return "***";
-  return `${token.slice(0, 2)}***${token.slice(-1)}`;
+  return redactToken(token);
 }
 
 function isTextLikeMap(relPath, buf) {
@@ -609,11 +606,47 @@ function computeNormalizedTextSha256Hex(buf) {
   return crypto.createHash("sha256").update(out.subarray(0, outIdx)).digest("hex");
 }
 
+function collectSourceMapJsonStrings(node, out) {
+  if (!node || typeof node !== "object") return;
+  for (const key of ["file", "sourceRoot"]) {
+    if (typeof node[key] === "string") out.push(...node[key].split(/\r?\n/));
+  }
+  for (const arrKey of ["sources", "names", "sourcesContent"]) {
+    if (Array.isArray(node[arrKey])) {
+      for (const item of node[arrKey]) {
+        if (typeof item === "string") out.push(...item.split(/\r?\n/));
+      }
+    }
+  }
+  if (Array.isArray(node.sections)) {
+    for (const sec of node.sections) {
+      if (sec && typeof sec === "object" && sec.map) collectSourceMapJsonStrings(sec.map, out);
+    }
+  }
+}
+
+function decodeTextAndSourceMapLines(relPath, rawText) {
+  const rawLines = rawText.split(/\r?\n/);
+  const lower = relPath.toLowerCase();
+  if (!lower.endsWith(".map")) return { lines: rawLines, hasMalformedSourceMap: false };
+  const trimmed = rawText.replace(/^\uFEFF/, "");
+  const isExplicit = lower.endsWith(".js.map") || lower.endsWith(".mjs.map") || lower.endsWith(".cjs.map") || lower.endsWith(".css.map");
+  if (!isExplicit && !trimmed.trimStart().startsWith("{")) return { lines: rawLines, hasMalformedSourceMap: false };
+  try {
+    const parsed = JSON.parse(trimmed);
+    const combined = [...rawLines];
+    collectSourceMapJsonStrings(parsed, combined);
+    return { lines: combined, hasMalformedSourceMap: false };
+  } catch {
+    return { lines: rawLines, hasMalformedSourceMap: true };
+  }
+}
+
 function readBlobLines(relPath, buf) {
   const ext = path.extname(relPath).toLowerCase();
   if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) {
     const text = buf.subarray(2).toString("utf16le").replace(/\0/g, " ");
-    return { isText: true, lines: text.split(/\r?\n/), textSha256: computeNormalizedTextSha256Hex(Buffer.from(text, "utf8")) };
+    return { isText: true, lines: text.split(/\r?\n/), textSha256: computeNormalizedTextSha256Hex(Buffer.from(text, "utf8")), hasMalformedSourceMap: false };
   }
   if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
     const swapped = Buffer.allocUnsafe(buf.length - 2);
@@ -622,12 +655,13 @@ function readBlobLines(relPath, buf) {
       swapped[i - 1] = buf[i];
     }
     const text = swapped.toString("utf16le").replace(/\0/g, " ");
-    return { isText: true, lines: text.split(/\r?\n/), textSha256: computeNormalizedTextSha256Hex(Buffer.from(text, "utf8")) };
+    return { isText: true, lines: text.split(/\r?\n/), textSha256: computeNormalizedTextSha256Hex(Buffer.from(text, "utf8")), hasMalformedSourceMap: false };
   }
   if (!BINARY_EXTS.has(ext) && !isBinaryTerrainMap(relPath, buf) && (!buf.includes(0) || TEXT_LIKE_EXTS.has(ext) || isTextLikeMap(relPath, buf))) {
-    return { isText: true, lines: buf.toString("utf8").split(/\r?\n/), textSha256: computeNormalizedTextSha256Hex(buf) };
+    const decoded = decodeTextAndSourceMapLines(relPath, buf.toString("utf8"));
+    return { isText: true, lines: decoded.lines, textSha256: computeNormalizedTextSha256Hex(buf), hasMalformedSourceMap: decoded.hasMalformedSourceMap };
   }
-  return { isText: false, lines: extractRelevantBinaryRuns(buf, MEDIA_ASSET_EXTS.has(ext)), textSha256: null };
+  return { isText: false, lines: extractRelevantBinaryRuns(buf, MEDIA_ASSET_EXTS.has(ext)), textSha256: null, hasMalformedSourceMap: false };
 }
 
 function collectLocalSpans(line, isBinaryPayload = false, isMediaAsset = false) {
@@ -737,7 +771,10 @@ for (const relPathRaw of stagedPaths) {
   }
 
   const blobSha = crypto.createHash("sha256").update(buf).digest("hex");
-  const { isText, lines, textSha256 } = readBlobLines(relPath, buf);
+  const { isText, lines, textSha256, hasMalformedSourceMap } = readBlobLines(relPath, buf);
+  if (hasMalformedSourceMap) {
+    failures.push(`${relPath}:1: [malformed-source-map] ${redactToken(relPath)}`);
+  }
   const secretSha = isText ? textSha256 : blobSha;
   const isMediaAsset = !isText && MEDIA_ASSET_EXTS.has(path.extname(relPath).toLowerCase());
   const isLegacyBinaryAllowed = !isText && LEGACY_BINARY_ALLOWLIST.some((e) => e.relPath === relPath && e.sha256 === blobSha);
@@ -899,17 +936,17 @@ run_self_test() {
     l_home='/ho''me/'
     dev='nguyen''tuan''phu'
     alias_h='H''Nguyen'
-    pem_hdr='-----BEGIN ''RSA ''PRIVATE KEY-----'
-    gh_tok='gh''p_0123456789abcdef0123456789abcdef'
+    pem_hdr='-----BEGIN ''REDACTHEAD KEY REDACTTAIL PRIVATE KEY-----'
+    gh_tok='gh''p_REDACTHEAD0123456789abcdefREDACTTAIL'
     pub_ip='8.8.''8.8'
     vps_ip='45.77.''12.34'
-    kv_cfg='api_key_''config = "ZyXwVu9876543210''TsRqPoNmLkJi"'
-    kv_code='secret_''code = "QpWoEi1234567890''RuTyAlSkDjFh"'
+    kv_cfg='api_key_''config = "REDACTHEAD9876543210''TsRqPoNmLkREDACTTAIL"'
+    kv_code='secret_''code = "REDACTHEAD1234567890''RuTyAlSkDjREDACTTAIL"'
     ver_ok='4.0.''0.0'
 
-    printf '/// (<c>%s_SkillList.xml</c>)\n' "$seq" > bad_vendor.cs
+    printf '/// (<c>%s_REDACTHEAD_Vendor_REDACTTAIL.xml</c>)\n' "$seq" > bad_vendor.cs
     printf 'const x = 1;\n' > "docs/example_${seq}.md"
-    printf 'Path: D:''\\%s\\proj\nHome: %sbob/dev\nHandle: @%s\n// ../../../%s/client/web/node_modules/three/build/three.module.js\nAuthor: %s\n' "$ws" "$u_home" "$dev" "$fresh_wt" "$alias_h" > bad_paths.md
+    printf 'Path: D:''\\%s\\REDACTHEAD\\REDACTTAIL\nHome: %sbob/dev\nHandle: @%s\n// ../../../%s/client/web/node_modules/three/build/three.module.js\nAuthor: %s\n' "$ws" "$u_home" "$dev" "$fresh_wt" "$alias_h" > bad_paths.md
     printf '\x89PNG\r\n\x1a\n\x00' > "docs/bad_${seq}_icon.png"
     printf '\x89PNG\r\n\x1a\n\x00' > "docs/${ws}_shot.png"
     printf '// %s_SkillList.xml\n' "$seq" > docs/reference/qa-logs/bad_vendor.log
@@ -917,9 +954,10 @@ run_self_test() {
     printf '%s\ntoken = "%s"\nip = "%s"\nVPS (%s)\nLinux server connected to %s\nversion = "1.0" connecting to %s\n%s\n%s\n' "$pem_hdr" "$gh_tok" "$pub_ip" "$vps_ip" "$vps_ip" "$vps_ip" "$kv_cfg" "$kv_code" > bad_secrets.ts
     printf 'See https://%s.com/example/k5-shipped\n' 'git''hub' > server/docs-website/docs/leak.mdx
     printf 'const a = 1;\x00\n// D:''\\%s\\nul-leak\n' "$ws" > client/web/src/nul_bypass.ts
-    printf '{"version":3,"sources":["https://%s.com/example/map-leak"]}\n' 'git''hub' > client/web/public/bundle.js.map
+    printf '{"version":3,"sources":["https://%s.com/example/map-leak"],"sourcesContent":["const api_secre\\u0074\\u003d\\u0022ESCAPEDSECRET\\u005fHEAD99body88\\u005fTAIL\\u0022;\\n// D\\u003A\\\\\\u0057orkSpace\\\\ESCAPEDPATH_HEAD\\\\leak\\\\ESCAPEDPATH_TAIL\\nconst ep\\u003d\\u002245\\u002e77\\u002e88\\u002e99\\u0022;"]}\n' 'git''hub' > client/web/public/bundle.js.map
+    printf '{"version":3,"sourcesContent":["BROKENMAP_HEAD_NOT_ECHOED_TAIL"' > client/web/public/malformed.js.map
     printf '\x89PNG\r\n\x1a\n\x00// %s_payload D:''\\%s\\bin_leak\n' "$seq" "$ws" > client/web/public/leak_payload.png
-    git add bad_vendor.cs "docs/example_${seq}.md" bad_paths.md "docs/bad_${seq}_icon.png" "docs/${ws}_shot.png" docs/reference/qa-logs/bad_vendor.log docs/reference/qa-logs/historical.log bad_secrets.ts server/docs-website/docs/leak.mdx client/web/src/nul_bypass.ts client/web/public/bundle.js.map client/web/public/leak_payload.png
+    git add bad_vendor.cs "docs/example_${seq}.md" bad_paths.md "docs/bad_${seq}_icon.png" "docs/${ws}_shot.png" docs/reference/qa-logs/bad_vendor.log docs/reference/qa-logs/historical.log bad_secrets.ts server/docs-website/docs/leak.mdx client/web/src/nul_bypass.ts client/web/public/bundle.js.map client/web/public/malformed.js.map client/web/public/leak_payload.png
 
     local out=""
     if out="$(bash "$hook_path" 2>&1)"; then
@@ -927,40 +965,48 @@ run_self_test() {
       return 1
     fi
     for expected in \
-      "bad_vendor.cs:1: [banned-vendor]" \
-      "docs/example_${seq}.md:1: [banned-vendor-path]" \
-      "bad_paths.md:1: [local-path-or-handle]" \
-      "bad_paths.md:4: [local-path-or-handle]" \
-      "bad_paths.md:5: [local-path-or-handle]" \
-      "docs/bad_${seq}_icon.png:1: [banned-vendor-path]" \
-      "docs/${ws}_shot.png:1: [local-path-or-handle-path]" \
-      "docs/reference/qa-logs/bad_vendor.log:1: [banned-vendor]" \
-      "docs/reference/qa-logs/historical.log:1: [local-path-or-handle]" \
-      "bad_secrets.ts:1: [secret]" \
-      "bad_secrets.ts:2: [secret]" \
-      "bad_secrets.ts:3: [public-ipv4]" \
-      "bad_secrets.ts:4: [public-ipv4]" \
-      "bad_secrets.ts:5: [public-ipv4]" \
-      "bad_secrets.ts:6: [public-ipv4]" \
-      "bad_secrets.ts:7: [secret]" \
-      "bad_secrets.ts:8: [secret]" \
-      "server/docs-website/docs/leak.mdx:1: [github-link]" \
-      "client/web/src/nul_bypass.ts:2: [local-path-or-handle]" \
-      "client/web/public/bundle.js.map:1: [github-link]" \
-      "client/web/public/leak_payload.png:1: [banned-vendor]"
+      "bad_vendor.cs:1: [banned-vendor] sha256:" \
+      "docs/example_${seq}.md:1: [banned-vendor-path] sha256:" \
+      "bad_paths.md:1: [local-path-or-handle] sha256:" \
+      "bad_paths.md:4: [local-path-or-handle] sha256:" \
+      "bad_paths.md:5: [local-path-or-handle] sha256:" \
+      "docs/bad_${seq}_icon.png:1: [banned-vendor-path] sha256:" \
+      "docs/${ws}_shot.png:1: [local-path-or-handle-path] sha256:" \
+      "docs/reference/qa-logs/bad_vendor.log:1: [banned-vendor] sha256:" \
+      "docs/reference/qa-logs/historical.log:1: [local-path-or-handle] sha256:" \
+      "bad_secrets.ts:1: [secret] sha256:" \
+      "bad_secrets.ts:2: [secret] sha256:" \
+      "bad_secrets.ts:3: [public-ipv4] sha256:" \
+      "bad_secrets.ts:4: [public-ipv4] sha256:" \
+      "bad_secrets.ts:5: [public-ipv4] sha256:" \
+      "bad_secrets.ts:6: [public-ipv4] sha256:" \
+      "bad_secrets.ts:7: [secret] sha256:" \
+      "bad_secrets.ts:8: [secret] sha256:" \
+      "server/docs-website/docs/leak.mdx:1: [github-link] sha256:" \
+      "client/web/src/nul_bypass.ts:2: [local-path-or-handle] sha256:" \
+      "client/web/public/bundle.js.map:1: [github-link] sha256:" \
+      "client/web/public/bundle.js.map:4: [secret] sha256:" \
+      "client/web/public/bundle.js.map:5: [local-path-or-handle] sha256:" \
+      "client/web/public/bundle.js.map:6: [public-ipv4] sha256:" \
+      "client/web/public/malformed.js.map:1: [malformed-source-map] sha256:" \
+      "client/web/public/leak_payload.png:1: [banned-vendor] sha256:"
     do
       if [[ "$out" != *"$expected"* ]]; then
         echo "self-test FAIL: missing '$expected' in hook output: $out" >&2
         return 1
       fi
     done
-    if [[ "$out" == *"$gh_tok"* ]] || [[ "$out" == *"$pem_hdr"* ]] || [[ "$out" == *"example/k5-shipped"* ]]; then
-      echo "self-test FAIL: hook output was not properly redacted: $out" >&2
+    if [[ "$out" == *"$gh_tok"* ]] || [[ "$out" == *"$pem_hdr"* ]] || [[ "$out" == *"example/k5-shipped"* ]] \
+      || [[ "$out" == *"REDACTHEAD"* ]] || [[ "$out" == *"REDACTTAIL"* ]] \
+      || [[ "$out" == *"ESCAPEDSECRET"* ]] || [[ "$out" == *"99body88"* ]] \
+      || [[ "$out" == *"ESCAPEDPATH"* ]] || [[ "$out" == *"BROKENMAP"* ]] \
+      || [[ "$out" == *"45.77"* ]] || [[ "$out" == *"12.34"* ]] || [[ "$out" == *"88.99"* ]]; then
+      echo "self-test FAIL: hook output was not zero-char redacted: $out" >&2
       return 1
     fi
 
     git reset -q
-    rm -f bad_vendor.cs "docs/example_${seq}.md" bad_paths.md "docs/bad_${seq}_icon.png" "docs/${ws}_shot.png" docs/reference/qa-logs/bad_vendor.log docs/reference/qa-logs/historical.log bad_secrets.ts server/docs-website/docs/leak.mdx client/web/src/nul_bypass.ts client/web/public/bundle.js.map client/web/public/leak_payload.png
+    rm -f bad_vendor.cs "docs/example_${seq}.md" bad_paths.md "docs/bad_${seq}_icon.png" "docs/${ws}_shot.png" docs/reference/qa-logs/bad_vendor.log docs/reference/qa-logs/historical.log bad_secrets.ts server/docs-website/docs/leak.mdx client/web/src/nul_bypass.ts client/web/public/bundle.js.map client/web/public/malformed.js.map client/web/public/leak_payload.png
 
     printf '#pragma once\n' > "client/src/source/Data/GameConfig/GameConfi""gConstants.h"
     printf '<manifest android:%s="orientation" />\n' "$android_attr" > mobile/android/app/src/main/AndroidManifest.xml
