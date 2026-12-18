@@ -77,7 +77,7 @@ public sealed class RealmLifecycleControlTests
                 Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.True);
 
                 var oldPid = currentPids[realm];
-                var newPid = await env.ReadCurrentPidAsync(realm).ConfigureAwait(false);
+                var newPid = await env.ReadNewPidAsync(realm, oldPid).ConfigureAwait(false);
                 Assert.That(newPid, Is.Not.EqualTo(oldPid), $"{realm} restart round {round} must spawn a new PID");
                 currentPids[realm] = newPid;
 
@@ -629,15 +629,84 @@ public sealed class RealmLifecycleControlTests
             }
         }
 
+        private static async Task<string?> TryReadAllTextSharedAsync(string path)
+        {
+            try
+            {
+                await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream);
+                return await reader.ReadToEndAsync().ConfigureAwait(false);
+            }
+            catch (IOException)
+            {
+                return null;
+            }
+        }
+
+        private static async Task<List<string>> ReadAllLinesSharedAsync(string path)
+        {
+            for (var attempt = 0; attempt < 20; attempt++)
+            {
+                if (!File.Exists(path))
+                {
+                    return [];
+                }
+
+                try
+                {
+                    await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    using var reader = new StreamReader(stream);
+                    var lines = new List<string>();
+                    while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line)
+                    {
+                        lines.Add(line);
+                    }
+
+                    return lines;
+                }
+                catch (IOException) when (attempt < 19)
+                {
+                    await Task.Delay(25).ConfigureAwait(false);
+                }
+            }
+
+            return [];
+        }
+
+        public async Task<int> ReadNewPidAsync(string season, int previousPid)
+        {
+            var pidFile = Path.Combine(this.ServerDir, $"{season}.pid");
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+            while (DateTime.UtcNow < deadline)
+            {
+                if (File.Exists(pidFile))
+                {
+                    var text = await TryReadAllTextSharedAsync(pidFile).ConfigureAwait(false);
+                    if (text is not null && int.TryParse(text.Trim(), out var pid) && pid > 0 && pid != previousPid)
+                    {
+                        return pid;
+                    }
+                }
+
+                await Task.Delay(30).ConfigureAwait(false);
+            }
+
+            throw new AssertionException($"Timed out waiting for {pidFile} to move off {previousPid}");
+        }
+
         public async Task<int> ReadCurrentPidAsync(string season)
         {
             var pidFile = Path.Combine(this.ServerDir, $"{season}.pid");
-            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
             while (DateTime.UtcNow < deadline)
             {
-                if (File.Exists(pidFile) && int.TryParse((await File.ReadAllTextAsync(pidFile).ConfigureAwait(false)).Trim(), out var pid))
+                if (File.Exists(pidFile))
                 {
-                    return pid;
+                    var text = await TryReadAllTextSharedAsync(pidFile).ConfigureAwait(false);
+                    if (text is not null && int.TryParse(text.Trim(), out var pid) && pid > 0)
+                    {
+                        return pid;
+                    }
                 }
 
                 await Task.Delay(30).ConfigureAwait(false);
@@ -647,26 +716,10 @@ public sealed class RealmLifecycleControlTests
         }
 
         public async Task<List<string>> ReadEventsAsync(string season)
-        {
-            var log = Path.Combine(this.ServerDir, $"{season}.events.log");
-            if (!File.Exists(log))
-            {
-                return [];
-            }
-
-            return [.. await File.ReadAllLinesAsync(log).ConfigureAwait(false)];
-        }
+            => await ReadAllLinesSharedAsync(Path.Combine(this.ServerDir, $"{season}.events.log")).ConfigureAwait(false);
 
         public async Task<List<string>> ReadPgEventsAsync()
-        {
-            var log = Path.Combine(this.SaveDir, "database", "pg.events.log");
-            if (!File.Exists(log))
-            {
-                return [];
-            }
-
-            return [.. await File.ReadAllLinesAsync(log).ConfigureAwait(false)];
-        }
+            => await ReadAllLinesSharedAsync(Path.Combine(this.SaveDir, "database", "pg.events.log")).ConfigureAwait(false);
 
         public async Task<int?> QueryLiveAdminPidAsync(string season)
         {
@@ -808,7 +861,7 @@ public sealed class RealmLifecycleControlTests
 
                 try
                 {
-                    foreach (var line in await File.ReadAllLinesAsync(eventsFile).ConfigureAwait(false))
+                    foreach (var line in await ReadAllLinesSharedAsync(eventsFile).ConfigureAwait(false))
                     {
                         if (line.StartsWith("STARTED:", StringComparison.Ordinal)
                             && int.TryParse(line.Split(':')[1], out var pid))

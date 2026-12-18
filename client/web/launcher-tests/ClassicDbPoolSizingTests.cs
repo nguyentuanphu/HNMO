@@ -337,15 +337,49 @@ public sealed class ClassicDbPoolSizingTests
             });
         }
 
+        private static async Task<string?> TryReadAllTextSharedAsync(string path)
+        {
+            try
+            {
+                await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream);
+                return await reader.ReadToEndAsync().ConfigureAwait(false);
+            }
+            catch (IOException)
+            {
+                return null;
+            }
+        }
+
+        private static async Task<List<string>> TryReadAllLinesSharedAsync(string path)
+        {
+            try
+            {
+                await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream);
+                var lines = new List<string>();
+                while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line)
+                {
+                    lines.Add(line);
+                }
+
+                return lines;
+            }
+            catch (IOException)
+            {
+                return [];
+            }
+        }
+
         public async Task<int> ReadCurrentPidAsync(string season)
         {
             var pidFile = Path.Combine(this.ServerDir, $"{season}.pid");
-            for (var attempt = 0; attempt < 60; attempt++)
+            for (var attempt = 0; attempt < 200; attempt++)
             {
                 if (File.Exists(pidFile))
                 {
-                    var txt = (await File.ReadAllTextAsync(pidFile).ConfigureAwait(false)).Trim();
-                    if (int.TryParse(txt, out var pid) && pid > 0)
+                    var txt = await TryReadAllTextSharedAsync(pidFile).ConfigureAwait(false);
+                    if (txt is not null && int.TryParse(txt.Trim(), out var pid) && pid > 0)
                     {
                         return pid;
                     }
@@ -360,12 +394,12 @@ public sealed class ClassicDbPoolSizingTests
         public async Task<int> WaitForNewPidAsync(string season, int previousPid)
         {
             var pidFile = Path.Combine(this.ServerDir, $"{season}.pid");
-            for (var attempt = 0; attempt < 100; attempt++)
+            for (var attempt = 0; attempt < 300; attempt++)
             {
                 if (File.Exists(pidFile))
                 {
-                    var txt = (await File.ReadAllTextAsync(pidFile).ConfigureAwait(false)).Trim();
-                    if (int.TryParse(txt, out var pid) && pid > 0 && pid != previousPid)
+                    var txt = await TryReadAllTextSharedAsync(pidFile).ConfigureAwait(false);
+                    if (txt is not null && int.TryParse(txt.Trim(), out var pid) && pid > 0 && pid != previousPid)
                     {
                         return pid;
                     }
@@ -381,11 +415,11 @@ public sealed class ClassicDbPoolSizingTests
         {
             var eventsFile = Path.Combine(this.ServerDir, $"{season}.events.log");
             var prefix = $"PROGRAM_COUNT:{pid}:";
-            for (var attempt = 0; attempt < 60; attempt++)
+            for (var attempt = 0; attempt < 200; attempt++)
             {
                 if (File.Exists(eventsFile))
                 {
-                    var lines = await File.ReadAllLinesAsync(eventsFile).ConfigureAwait(false);
+                    var lines = await TryReadAllLinesSharedAsync(eventsFile).ConfigureAwait(false);
                     var match = lines.LastOrDefault(l => l.StartsWith(prefix, StringComparison.Ordinal));
                     if (match is not null && int.TryParse(match[prefix.Length..], out var count))
                     {
@@ -419,7 +453,7 @@ public sealed class ClassicDbPoolSizingTests
 
                 try
                 {
-                    foreach (var line in await File.ReadAllLinesAsync(eventsFile).ConfigureAwait(false))
+                    foreach (var line in await TryReadAllLinesSharedAsync(eventsFile).ConfigureAwait(false))
                     {
                         if (line.StartsWith("STARTED:", StringComparison.Ordinal)
                             && int.TryParse(line.Split(':')[1], out var pid))

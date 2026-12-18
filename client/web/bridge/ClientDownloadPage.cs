@@ -782,7 +782,7 @@ internal static class ClientDownloadPage
   </main>
   <footer></footer>
   <script type="module" src="/js/websiteThemeEntry.js"></script>
-  <script>{{DownloadClientScript}}</script>
+  <script>{{BuildDownloadClientScript(clientEnabled)}}</script>
 </body>
 </html>
 """;
@@ -899,7 +899,18 @@ internal static class ClientDownloadPage
         }
     }
 
-    private const string DownloadClientScript = """
+    private static string BuildDownloadClientScript(bool clientEnabled)
+        => DownloadClientScriptTemplate
+            .Replace(
+                "      /*__BTN_DOWNLOAD_CLIENT_EN__*/",
+                clientEnabled ? "      btnDownloadClient: 'Download HNMO-client.zip'," : string.Empty,
+                StringComparison.Ordinal)
+            .Replace(
+                "      /*__BTN_DOWNLOAD_CLIENT_VI__*/",
+                clientEnabled ? "      btnDownloadClient: 'Tải HNMO-client.zip'," : string.Empty,
+                StringComparison.Ordinal);
+
+    private const string DownloadClientScriptTemplate = """
 (() => {
   const card = document.getElementById('downloadCard');
   if (!card) return;
@@ -908,7 +919,7 @@ internal static class ClientDownloadPage
       docTitleSuffix: 'Desktop client',
       pageSubtitle: 'Desktop client (Windows x64)',
       serverLabel: 'Server',
-      btnDownloadClient: 'Download HNMO-client.zip',
+      /*__BTN_DOWNLOAD_CLIENT_EN__*/
       btnDownloadProfile: 'Download hnmo-server.json',
       guideTitle: 'How to play',
       step1: 'Download and extract HNMO-client.zip to a writable folder (e.g. Documents\\HNMO-client).',
@@ -921,7 +932,7 @@ internal static class ClientDownloadPage
       docTitleSuffix: 'Bản tải PC',
       pageSubtitle: 'Phiên bản máy tính (Windows x64)',
       serverLabel: 'Máy chủ',
-      btnDownloadClient: 'Tải HNMO-client.zip',
+      /*__BTN_DOWNLOAD_CLIENT_VI__*/
       btnDownloadProfile: 'Tải hnmo-server.json',
       guideTitle: 'Hướng dẫn cài đặt',
       step1: 'Tải và giải nén HNMO-client.zip vào thư mục có quyền ghi (ví dụ Documents\\HNMO-client).',
