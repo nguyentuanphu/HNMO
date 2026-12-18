@@ -217,13 +217,37 @@ const languageReady = initLanguage().catch(() => undefined);
 // The map the hero is on: its data and the terrain mesh the pointer is cast against.
 export type GameWorld = WorldData & { terrain: TerrainMesh };
 
+/** Public metadata keys served uniformly at /website/data/{s6,s9,arena,classic}. */
+export type RealmMetadataKey = 's6' | 's9' | 'arena' | 'classic';
+
+export function parseWorldSeason(value: unknown): RealmMetadataKey {
+  if (typeof value !== 'string') return 's6';
+  const normalized = value.trim().toLowerCase();
+  if (normalized === 's9' || normalized === 'arena' || normalized === 'classic') return normalized;
+  return 's6';
+}
+
+export function worldSeasonBadge(key: RealmMetadataKey): string {
+  if (key === 's9') return 'S9';
+  if (key === 'arena') return 'Arena';
+  if (key === 'classic') return 'Classic 0.97d';
+  return 'S6.3';
+}
+
+/** Website data path for a realm's host-configured worlds and servers (S6.3 keeps /website/data alias). */
+export function websiteDataUrlForRealm(key: RealmMetadataKey): string {
+  return key === 's6' ? '/website/data' : `/website/data/${key}`;
+}
+
 // The app's state, also exposed as window.__game for automated tests and debugging.
 interface WebsiteServerMeta {
   /** The world's id and its place in the worlds list: servers of one world stand together. */
   worldId?: string;
   worldOrder?: number;
-  /** The season the world plays ('s6' unless the website says otherwise). */
+  /** The asset season the world plays ('s6' or 's9'). */
   season?: SeasonKey;
+  /** The display realm/season of the world ('s6', 's9', 'arena', 'classic'). */
+  worldSeason?: RealmMetadataKey;
   worldLabel?: string;
   /** The host's text for the server choice under the worlds (admin panel, Worlds: "Server choice text"). */
   worldText?: string;
@@ -1629,8 +1653,7 @@ function askNewCharacter(): Promise<{ name: string; classIndex: number } | null>
 }
 
 
-/** The worlds and servers of a server program's website data: Season 6.3's at /website/data, Season 9's own program
- * at /website/data/s9 (its server ids start at 0 again). */
+/** The worlds and servers of a server program's website data: /website/data (S6.3), /website/data/s9, /website/data/arena, or /website/data/classic. */
 async function fetchServerMetadata(url = '/website/data'): Promise<Map<number, WebsiteServerMeta>> {
   const meta = new Map<number, WebsiteServerMeta>();
   try {
@@ -1671,6 +1694,7 @@ async function fetchServerMetadata(url = '/website/data'): Promise<Map<number, W
             if (typeof entry.worldId === 'string') existing.worldId = entry.worldId;
             existing.worldOrder = worldOrder;
             existing.season = parseSeason(entry.season);
+            existing.worldSeason = parseWorldSeason(entry.season);
             meta.set(id, existing);
           }
         }
@@ -1750,17 +1774,21 @@ const arenaRealm: ArenaRealm = {
 /** The connect server this page logs in with (Season 6.3's): the Arena's route must differ from it. */
 let seasonSixConnect: { host: string; port: number } | null = null;
 
-/** The servers of an optional realm: its connect server's list (Season 9's with its own world data). */
+/** The servers of an optional realm: its connect server's list paired with its own /website/data/<realm> snapshot. */
 async function loadRealmServers(settings: LoginSettings, key: RealmKey, route: { host: string; port: number }, seasonSixMeta: Map<number, WebsiteServerMeta>): Promise<SeasonServer[]> {
   const [list, meta] = await Promise.all([
     fetchServerList(settings.relay, route),
-    key === 's9' ? fetchServerMetadata('/website/data/s9') : Promise.resolve(new Map<number, WebsiteServerMeta>()),
+    fetchServerMetadata(websiteDataUrlForRealm(key)),
   ]);
-  // A Season 9 program's server ids start at 0 again: its own program's world data names them; a web server without it
-  // falls back to Season 9 worlds of Season 6.3's data. The Arena plays on the base game data, in a column of its own.
-  return list.map((s): SeasonServer => (key === 's9'
-    ? { ...s, connect: route, season: 's9', meta: seasonNineServerMeta(s.id, meta, seasonSixMeta) }
-    : { ...s, connect: route, season: 's6', column: 'arena', meta: undefined }));
+  // Secondary realm server ids start at 0 again: each realm's own /website/data/{s9,arena,classic} snapshot names them,
+  // falling back to matching-season worlds of Season 6.3's data only when its own snapshot has none.
+  return list.map((s): SeasonServer => ({
+    ...s,
+    connect: route,
+    season: key === 's9' ? 's9' : 's6',
+    ...(key === 'arena' ? { column: 'arena' as const } : {}),
+    meta: realmServerMeta(s.id, key, meta, seasonSixMeta),
+  }));
 }
 
 /** The start screen's column of a server. */
@@ -1974,11 +2002,12 @@ function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): Se
       continue;
     }
     for (const server of columns[key]) {
-      const world = key === 'arena' ? '' : server.meta?.worldLabel ?? '';
+      const world = server.meta?.worldLabel ?? '';
       const groupName = world || DEFAULT_SERVER_GROUP_NAME;
       let group = byWorld.get(world);
       if (!group) {
-        const label = !world ? DEFAULT_SERVER_GROUP_NAME : manySeasons ? `${world} (${seasonBadge(server.season)})` : world;
+        const displaySeason = server.meta?.worldSeason ?? (key === 'arena' ? 'arena' : server.season);
+        const label = !world ? DEFAULT_SERVER_GROUP_NAME : manySeasons ? `${world} (${worldSeasonBadge(displaySeason)})` : world;
         const rates: string[] = [];
         if (typeof server.meta?.experienceRate === 'number') rates.push(`EXP ${server.meta.experienceRate}×`);
         if (typeof server.meta?.dropRate === 'number' && server.meta.dropRate !== 1) rates.push(`Drop ${server.meta.dropRate}×`);
@@ -4560,11 +4589,17 @@ if (hudTools && hudToolsToggle) {
 requestAnimationFrame(frame);
 }
 
+/** The start screen's data of a secondary realm server: its own /website/data/<realm>, else matching-season world in Season 6.3's data. */
+export function realmServerMeta(id: number, realm: RealmMetadataKey, own: Map<number, WebsiteServerMeta>, seasonSix: Map<number, WebsiteServerMeta>): WebsiteServerMeta | undefined {
+  const mine = own.get(id);
+  if (mine) return { ...mine, season: realm === 's9' ? 's9' : 's6', worldSeason: realm };
+  const fromBase = seasonSix.get(id);
+  return (fromBase?.worldSeason ?? fromBase?.season) === realm ? fromBase : undefined;
+}
+
 /** The start screen's data of a Season 9 server: its own program's, else a Season 9 world of Season 6.3's data. */
 export function seasonNineServerMeta(id: number, own: Map<number, WebsiteServerMeta>, seasonSix: Map<number, WebsiteServerMeta>): WebsiteServerMeta | undefined {
-  const mine = own.get(id);
-  if (mine) return { ...mine, season: 's9' };
-  return seasonSix.get(id)?.season === 's9' ? seasonSix.get(id) : undefined;
+  return realmServerMeta(id, 's9', own, seasonSix);
 }
 
 export function describeServerChoice(id: number, load: number, meta?: WebsiteServerMeta, vi = currentLanguage() === 'vi', inSeasonColumn = false): string {
@@ -4580,8 +4615,9 @@ export function describeServerChoice(id: number, load: number, meta?: WebsiteSer
   });
   // The season badge comes with a world's name: without the website's data there is one world, Season 6.3.
   // In a season's column of the start screen the column says the season.
+  const displaySeason = meta?.worldSeason ?? meta?.season ?? 's6';
   const badge = meta?.worldLabel && !inSeasonColumn
-    ? ` <span class="season-badge season-${meta.season ?? 's6'}" title="${vi ? 'Phiên bản của thế giới này' : "This world's season"}">${seasonBadge(meta.season ?? 's6')}</span>`
+    ? ` <span class="season-badge season-${displaySeason}" title="${vi ? 'Phiên bản của thế giới này' : "This world's season"}">${worldSeasonBadge(displaySeason)}</span>`
     : '';
   const title = meta?.worldLabel ? `${escapeHtml(meta.worldLabel)}${badge} — ${escapeHtml(sharedLabel)}` : escapeHtml(sharedLabel);
   const vipBadge = meta?.vipOnly

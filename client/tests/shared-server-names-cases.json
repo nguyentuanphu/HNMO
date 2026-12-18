@@ -1,6 +1,8 @@
 [
   {
     "id": "named-world-vip-nonpvp",
+    "realm": "s6",
+    "lang": "en",
     "groupName": "Atlas",
     "channel": 1,
     "description": "",
@@ -11,6 +13,8 @@
   },
   {
     "id": "named-channel-pvp",
+    "realm": "s9",
+    "lang": "en",
     "groupName": "Aurora",
     "channel": 2,
     "description": "Event Channel",
@@ -21,6 +25,8 @@
   },
   {
     "id": "unset-host-default",
+    "realm": "s6",
+    "lang": "en",
     "groupName": "",
     "channel": 1,
     "description": "",
@@ -31,6 +37,8 @@
   },
   {
     "id": "full-server",
+    "realm": "s6",
+    "lang": "en",
     "groupName": "",
     "channel": 3,
     "description": "",
@@ -41,6 +49,8 @@
   },
   {
     "id": "overloaded-vip-pvp",
+    "realm": "s9",
+    "lang": "en",
     "groupName": "Titan",
     "channel": 5,
     "description": "",
@@ -48,5 +58,113 @@
     "pvp": true,
     "load": 128,
     "expected": "Titan-5 (VIP PvP) Overloaded"
+  },
+  {
+    "id": "s6-en-host-override",
+    "realm": "s6",
+    "lang": "en",
+    "groupName": "Origin",
+    "channel": 1,
+    "description": "",
+    "vip": true,
+    "pvp": false,
+    "load": 15,
+    "expected": "Origin-1 (VIP Non-PvP) 15%"
+  },
+  {
+    "id": "s6-vi-long-host-label",
+    "realm": "s6",
+    "lang": "vi",
+    "groupName": "Thế giới 1 — Khởi Nguyên (S6.3)",
+    "channel": 1,
+    "description": "",
+    "vip": false,
+    "pvp": false,
+    "load": 20,
+    "expected": "Thế giới 1 — Khởi Nguyên (S6.3)-1 (Non-PvP) 20%"
+  },
+  {
+    "id": "s9-vi-world",
+    "realm": "s9",
+    "lang": "vi",
+    "groupName": "Thế giới 2 — Phượng Hoàng (S9)",
+    "channel": 2,
+    "description": "",
+    "vip": false,
+    "pvp": true,
+    "load": 35,
+    "expected": "Thế giới 2 — Phượng Hoàng (S9)-2 (PvP) 35%"
+  },
+  {
+    "id": "arena-en-host-override",
+    "realm": "arena",
+    "lang": "en",
+    "groupName": "Champions Arena",
+    "channel": 1,
+    "description": "",
+    "vip": false,
+    "pvp": true,
+    "load": 10,
+    "expected": "Champions Arena-1 (PvP) 10%"
+  },
+  {
+    "id": "arena-vi-host-override",
+    "realm": "arena",
+    "lang": "vi",
+    "groupName": "Đấu trường Quán quân",
+    "channel": 1,
+    "description": "Đấu trường 1",
+    "vip": false,
+    "pvp": true,
+    "load": 5,
+    "expected": "Đấu trường 1 (PvP) 5%"
+  },
+  {
+    "id": "arena-unset-fallback",
+    "realm": "arena",
+    "lang": "en",
+    "groupName": "",
+    "channel": 1,
+    "description": "",
+    "vip": false,
+    "pvp": true,
+    "load": 0,
+    "expected": "World 1-1 (PvP) 0%"
+  },
+  {
+    "id": "classic-en-host-override",
+    "realm": "classic",
+    "lang": "en",
+    "groupName": "Classic 0.97d",
+    "channel": 1,
+    "description": "",
+    "vip": true,
+    "pvp": false,
+    "load": 50,
+    "expected": "Classic 0.97d-1 (VIP Non-PvP) 50%"
+  },
+  {
+    "id": "classic-vi-host-override",
+    "realm": "classic",
+    "lang": "vi",
+    "groupName": "Cổ điển 0.97d",
+    "channel": 1,
+    "description": "",
+    "vip": false,
+    "pvp": true,
+    "load": 30,
+    "expected": "Cổ điển 0.97d-1 (PvP) 30%"
+  },
+  {
+    "id": "classic-unset-fallback",
+    "realm": "classic",
+    "lang": "vi",
+    "groupName": "",
+    "channel": 1,
+    "description": "",
+    "vip": false,
+    "pvp": null,
+    "load": 0,
+    "expected": "World 1-1 0%"
   }
 ]

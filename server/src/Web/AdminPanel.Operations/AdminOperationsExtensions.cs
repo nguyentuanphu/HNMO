@@ -57,7 +57,7 @@ public static class AdminOperationsExtensions
         services.AddScoped<CastleSiegeOperations>();
         services.AddScoped<LogOperations>();
         services.AddScoped<AuditReadOperations>();
-        services.TryAddSingleton(_ => new WorldRegistryService(ResolveWorldsFile(), HnmoSeasonInstance.IsSeasonNine ? WorldSeason.Season9 : WorldSeason.Season6));
+        services.TryAddSingleton(_ => new WorldRegistryService(ResolveWorldsFile(), WorldSeasonExtensions.ParseSeasonKey(HnmoSeasonInstance.Current)));
         services.AddScoped<WorldsOperations>();
         services.AddScoped<CashShopCoinService>();
         services.AddScoped<CashShopCoinDelivery>();
