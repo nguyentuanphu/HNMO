@@ -12,6 +12,11 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Windows.Forms;
 using NUnit.Framework;
+using Org.BouncyCastle.Crypto.Generators;
+using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Crypto.Signers;
+using Org.BouncyCastle.OpenSsl;
+using Org.BouncyCastle.Security;
 
 /// <summary>
 /// Unit tests for C4 launcher features (hnmo://join, DPAPI Remember me, LAN discovery, pak repair, problem report).
@@ -129,6 +134,127 @@ public class C4LauncherTests
             Assert.That(PakRepairAndUpdater.NeedsUpdateForServer("1.0.7", "1.0.8"), Is.True);
             Assert.That(PakRepairAndUpdater.FormatUpdatePrompt("1.0.8", "en"), Is.EqualTo("This server runs 1.0.8. Update and play"));
             Assert.That(PakRepairAndUpdater.FormatUpdatePrompt("1.0.8", "vi"), Does.Contain("1.0.8"));
+        }
+        finally
+        {
+            Directory.Delete(tmpDir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Failing-first test ensuring PakRepairAndUpdater enforces real Ed25519 signature verification
+    /// instead of accepting arbitrary non-empty signature strings.
+    /// </summary>
+    [Test]
+    public void PakRepairAndUpdater_RefusesInvalidPakSignature()
+    {
+        var tmpDir = Path.Combine(Path.GetTempPath(), $"hnmo_pak_ed25519_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Combine(tmpDir, "game"));
+        Directory.CreateDirectory(Path.Combine(tmpDir, "Data"));
+        try
+        {
+            File.WriteAllText(Path.Combine(tmpDir, "game", "HNMO-game.exe"), "exe");
+            var pakPath = Path.Combine(tmpDir, "Data", "hnmo.pak");
+            var payload = Encoding.UTF8.GetBytes("s6-payload");
+            var indexBytes = Encoding.UTF8.GetBytes("INDEX-RECORD-BYTES");
+            const long indexOffset = 24 + 10;
+            var pakBytes = new byte[indexOffset + indexBytes.Length];
+            Encoding.ASCII.GetBytes("HNMOPAK1").CopyTo(pakBytes, 0);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(pakBytes.AsSpan(8, 4), 1);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(pakBytes.AsSpan(12, 4), 1);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(pakBytes.AsSpan(16, 8), (ulong)indexOffset);
+            payload.CopyTo(pakBytes, 24);
+            indexBytes.CopyTo(pakBytes, (int)indexOffset);
+            File.WriteAllBytes(pakPath, pakBytes);
+
+            var indexSha = Convert.ToHexString(SHA256.HashData(indexBytes)).ToLowerInvariant();
+            File.WriteAllText(
+                Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json"),
+                $"{{\"schemaVersion\":1,\"format\":\"HNMOPAK1\",\"entryCount\":1,\"indexOffset\":{indexOffset},\"indexSha256\":\"{indexSha}\",\"pakSize\":{pakBytes.Length}}}");
+
+            var fakeSig = Convert.ToBase64String(new byte[64]);
+            File.WriteAllText(
+                Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json.sig"),
+                $"{{\"schemaVersion\":1,\"algorithm\":\"Ed25519\",\"keyId\":\"0000000000000000\",\"signature\":\"{fakeSig}\"}}");
+
+            var invalidSigResult = PakRepairAndUpdater.VerifyLocalFiles(tmpDir);
+            Assert.That(invalidSigResult.IsValid, Is.False, "Fake non-empty Ed25519 signature must be refused.");
+
+            // Generate real Ed25519 keypair, sign pak manifest + detached Data/hnmo.client.integrity.json.
+            var gen = new Ed25519KeyPairGenerator();
+            gen.Init(new Ed25519KeyGenerationParameters(new SecureRandom()));
+            var kp = gen.GenerateKeyPair();
+            var priv = (Ed25519PrivateKeyParameters)kp.Private;
+            string pubPem;
+            using (var sw = new StringWriter())
+            {
+                new PemWriter(sw).WriteObject(kp.Public);
+                pubPem = sw.ToString();
+            }
+
+            var pubBytes = Encoding.UTF8.GetBytes(pubPem);
+            var keyId = Convert.ToHexString(SHA256.HashData(Org.BouncyCastle.X509.SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(kp.Public).GetEncoded())).ToLowerInvariant()[..16];
+
+            string SignJson(string domain, byte[] content)
+            {
+                var domainBytes = Encoding.UTF8.GetBytes(domain);
+                var payload = new byte[domainBytes.Length + content.Length];
+                domainBytes.CopyTo(payload, 0);
+                content.CopyTo(payload, domainBytes.Length);
+                var signer = new Ed25519Signer();
+                signer.Init(true, priv);
+                signer.BlockUpdate(payload, 0, payload.Length);
+                var sigB64 = Convert.ToBase64String(signer.GenerateSignature());
+                return $"{{\"schemaVersion\":1,\"algorithm\":\"Ed25519\",\"keyId\":\"{keyId}\",\"signature\":\"{sigB64}\"}}";
+            }
+
+            File.WriteAllText(Path.Combine(tmpDir, "HNMO.exe"), "launcher-exe-bytes");
+            File.WriteAllText(Path.Combine(tmpDir, "README.txt"), "readme-bytes");
+            var pakManifestBytes = File.ReadAllBytes(Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json"));
+            File.WriteAllText(Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json.sig"), SignJson("HNMO-PAK-MANIFEST-V1\n", pakManifestBytes));
+
+            string ShaHex(string relPath)
+                => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(tmpDir, relPath)))).ToLowerInvariant();
+
+            var clientIntegrityJson =
+                $"{{\"schemaVersion\":1,\"artifactType\":\"hnmo-desktop-client-integrity\",\"version\":\"1.0.8\",\"commit\":\"abc1234\",\"algorithm\":\"SHA-256\",\"files\":[" +
+                $"{{\"path\":\"HNMO.exe\",\"sha256\":\"{ShaHex("HNMO.exe")}\",\"role\":\"credit\"}}," +
+                $"{{\"path\":\"game/HNMO-game.exe\",\"sha256\":\"{ShaHex(Path.Combine("game", "HNMO-game.exe"))}\",\"role\":\"credit\"}}," +
+                $"{{\"path\":\"Data/hnmo.pak\",\"sha256\":\"{ShaHex(Path.Combine("Data", "hnmo.pak"))}\",\"role\":\"credit\"}}," +
+                $"{{\"path\":\"Data/hnmo.pak.manifest.json\",\"sha256\":\"{ShaHex(Path.Combine("Data", "hnmo.pak.manifest.json"))}\",\"role\":\"credit\"}}," +
+                $"{{\"path\":\"Data/hnmo.pak.manifest.json.sig\",\"sha256\":\"{ShaHex(Path.Combine("Data", "hnmo.pak.manifest.json.sig"))}\",\"role\":\"credit\"}}," +
+                $"{{\"path\":\"README.txt\",\"sha256\":\"{ShaHex("README.txt")}\"}}]}}";
+            var clientIntegrityBytes = Encoding.UTF8.GetBytes(clientIntegrityJson);
+            File.WriteAllBytes(Path.Combine(tmpDir, "Data", "hnmo.client.integrity.json"), clientIntegrityBytes);
+            File.WriteAllText(Path.Combine(tmpDir, "Data", "hnmo.client.integrity.json.sig"), SignJson("HNMO-CLIENT-INTEGRITY-V1\n", clientIntegrityBytes));
+
+            var signedOk = PakRepairAndUpdater.VerifyLocalFiles(tmpDir, pubBytes, requireSignatures: true);
+            Assert.That(signedOk.IsValid, Is.True, signedOk.Message);
+
+            // Tamper HNMO-game.exe -> must fail detached client integrity
+            File.WriteAllText(Path.Combine(tmpDir, "game", "HNMO-game.exe"), "tampered-game");
+            var tamperedGame = PakRepairAndUpdater.VerifyLocalFiles(tmpDir, pubBytes, requireSignatures: true);
+            Assert.That(tamperedGame.IsValid, Is.False);
+            Assert.That(tamperedGame.MissingOrCorruptFiles, Does.Contain("game/HNMO-game.exe"));
+
+            // Restore HNMO-game.exe, delete detached client integrity -> refused when requireSignatures is true
+            File.WriteAllText(Path.Combine(tmpDir, "game", "HNMO-game.exe"), "exe");
+            File.Delete(Path.Combine(tmpDir, "Data", "hnmo.client.integrity.json"));
+            var missingIntegrity = PakRepairAndUpdater.VerifyLocalFiles(tmpDir, pubBytes, requireSignatures: true);
+            Assert.That(missingIntegrity.IsValid, Is.False);
+
+            // Embedded key matches shipped production integrity-pub.pem
+            var embedded = PakRepairAndUpdater.LoadEmbeddedPublicKeyPem();
+            Assert.That(embedded, Is.Not.Null);
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "VERSION")))
+            {
+                dir = dir.Parent;
+            }
+
+            Assert.That(dir, Is.Not.Null);
+            var shippedPub = File.ReadAllBytes(Path.Combine(dir!.FullName, "client", "web", "tools", "hnmo", "integrity-pub.pem"));
+            Assert.That(embedded, Is.EqualTo(shippedPub));
         }
         finally
         {

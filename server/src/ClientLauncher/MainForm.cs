@@ -939,6 +939,19 @@ public partial class MainForm : Form
 
     private void LaunchGameForServer(SavedServerEntry s, string? ticketUser, string? ticket)
     {
+        if (PakRepairAndUpdater.IsPackagedBuild || PakRepairAndUpdater.HasSignatureArtifacts(HostProfileLoader.LauncherDirectory))
+        {
+            var verify = PakRepairAndUpdater.VerifyLocalFiles(HostProfileLoader.LauncherDirectory);
+            if (!verify.IsValid)
+            {
+                var msg = string.Equals(this._language, "vi", StringComparison.OrdinalIgnoreCase)
+                    ? $"Không thể xác minh tính toàn vẹn client ({verify.Message}). Vui lòng chạy Repair files hoặc tải lại client chính thức."
+                    : $"Client integrity verification failed ({verify.Message}). Run Repair files or re-download the official client.";
+                MessageBox.Show(this, msg, "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+        }
+
         var exePath = GameExeLocator.Resolve(null, HostProfileLoader.LauncherDirectory);
         if (exePath is null)
         {
