@@ -395,12 +395,12 @@ public sealed class ClassicU1ToU6AndNavTests
         ClassicRules.ActiveOverride = true;
 
         var persistence = new InMemoryPersistenceContextProvider();
-        var plugInManager = new PlugInManager(null, NullLoggerFactory.Instance, null, null);
         var initializer = new HNMO.Persistence.Initialization.Version097d.DataInitialization(persistence, NullLoggerFactory.Instance);
         await initializer.CreateInitialDataAsync(1, true).ConfigureAwait(false);
 
         using var configContext = persistence.CreateNewConfigurationContext();
         var config = (await configContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+        var plugInManager = new PlugInManager(config.PlugInConfigurations, NullLoggerFactory.Instance, null, null);
 
         using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -425,10 +425,14 @@ public sealed class ClassicU1ToU6AndNavTests
         Assert.That(switchCut.Find("#cash-shop-note").TextContent, Does.Contain("Classic 0.97d").Or.Contain("Cổ điển 0.97d"));
 
         var catalogCut = ctx.Render<CashShopCatalog>();
-        catalogCut.WaitForState(() => catalogCut.FindAll("#cash-shop-classic-notice").Count == 1, TimeSpan.FromSeconds(5));
+        catalogCut.WaitForState(() => catalogCut.FindAll("#cash-shop-classic-notice").Count == 1 && catalogCut.FindAll("#cash-shop-off-notice").Count == 1, TimeSpan.FromSeconds(5));
         Assert.That(catalogCut.FindAll("#cash-shop-classic-notice"), Has.Count.EqualTo(1));
+        Assert.That(catalogCut.FindAll("#cash-shop-off-notice"), Has.Count.EqualTo(1));
 
-        // Filter to "for sale only" when Classic defaults all packages off -> clear empty state message.
+        // Switch the shop ON in Classic, then filter to "for sale only" when Classic defaults all packages off -> clear empty state message.
+        catalogCut.WaitForState(() => catalogCut.Find("#cash-shop-enabled").GetAttribute("disabled") is null, TimeSpan.FromSeconds(5));
+        catalogCut.Find("#cash-shop-enabled").Change(true);
+        catalogCut.WaitForState(() => catalogCut.FindAll("#onlyForSale").Count == 1, TimeSpan.FromSeconds(5));
         catalogCut.Find("#onlyForSale").Change(true);
         catalogCut.WaitForState(() => catalogCut.FindAll("#cash-shop-empty").Count == 1, TimeSpan.FromSeconds(5));
         Assert.That(catalogCut.Find("#cash-shop-empty").TextContent, Is.Not.Empty);
@@ -560,8 +564,8 @@ public sealed class ClassicU1ToU6AndNavTests
         {
             [HnmoSeasonInstance.SeasonSix] = ["arena", "s9-systems"],
             [HnmoSeasonInstance.SeasonNine] = ["arena"],
-            [HnmoSeasonInstance.Arena] = ["s9-systems", "mounts", "cash-shop-catalog", "gremory-case", "castle-siege", "season-plan", "leftovers", "talismans", "content-activation", "ultimate-autoplay", "jewel-bank", "market", "escrow-contracts"],
-            [HnmoSeasonInstance.Classic] = ["arena", "s9-systems", "mounts", "gremory-case", "season-plan", "leftovers", "talismans", "ultimate-autoplay", "jewel-bank", "market", "escrow-contracts"],
+            [HnmoSeasonInstance.Arena] = ["s9-systems", "mounts", "cash-shop-catalog", "gremory-case", "castle-siege", "season-plan", "leftovers", "talismans", "content-activation", "jewel-bank", "market", "escrow-contracts"],
+            [HnmoSeasonInstance.Classic] = ["arena", "s9-systems", "mounts", "gremory-case", "season-plan", "leftovers", "talismans", "jewel-bank", "market", "escrow-contracts"],
         };
 
         var classicMustKeepVisible = new[]
