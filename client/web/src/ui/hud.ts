@@ -148,19 +148,20 @@ export class Hud {
     const sdBar = this.doc.$('#bar_sd');
     if (sdBar) sdBar.style.display = this.sdShieldShown ? '' : 'none';
     const cshopBtn = this.doc.$('#btn_cshop');
-    if (cshopBtn) cshopBtn.style.display = this.cashShopShown || !document.body.classList.contains('hnmo-classic-realm') ? '' : 'none';
+    if (cshopBtn) cshopBtn.style.display = this.cashShopShown ? '' : 'none';
     const cshopTop = this.doc.$('#btn_cshop_top');
-    if (cshopTop) cshopTop.style.display = this.cashShopShown || !document.body.classList.contains('hnmo-classic-realm') ? '' : 'none';
+    if (cshopTop) cshopTop.style.display = this.cashShopShown ? '' : 'none';
   }
 
   /**
-   * Whether this season has a cash shop. Without one the button stays in the frame (owner 2026-11-28: a gap there looks
-   * wrong) but opens nothing (the shop's toggle does nothing without the server's script); its hint says why.
+   * Whether this season has a cash shop. When Cash Shop is OFF, the shop buttons are completely hidden and neither
+   * clicking nor pressing X opens anything.
    */
   setCashShopShown(shown: boolean): void {
     this.cashShopShown = shown;
     this.model.cshop_tooltip = shown ? 'Cash shop (X)' : 'No cash shop on this server';
     this.doc?.update();
+    this.syncClassicGating();
   }
 
   private closed = false;

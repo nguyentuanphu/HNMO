@@ -384,7 +384,7 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
                 if (store.Data.Memberships.TryGetValue(name, out var legacyMembership) && legacyMembership.UntilUtc > nowUtc)
                 {
                     var verifiedLegacy = account.AttributeGrants
-                        .Where(grant => grant.IsValidAt(nowUtc) && !owned.Contains(grant.GetId()) && grant.Attribute?.Id == Stats.IsVip.Id && grant.ValidUntil == legacyMembership.UntilUtc && (int)grant.Value == legacyMembership.LevelId)
+                        .Where(grant => grant.IsValidAt(nowUtc) && !owned.Contains(grant.GetId()) && grant.Attribute?.Id == Stats.IsVip.Id && MatchesUtcInstant(grant.ValidUntil, legacyMembership.UntilUtc) && (int)grant.Value == legacyMembership.LevelId)
                         .Select(grant => grant.GetId())
                         .ToList();
                     if (verifiedLegacy.Count > 0)
@@ -397,7 +397,7 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
                 if (account.AttributeGrants.Any(grant => grant.Attribute?.Id == Stats.IsVip.Id && grant.IsValidAt(nowUtc) && !owned.Contains(grant.GetId()))
                     || account.Attributes.Any(attribute => attribute.Definition?.Id == Stats.IsVip.Id && attribute.Value > 0)
                     || account.AttributeGrants.Any(grant => owned.Contains(grant.GetId()) && grant.Attribute?.Id == Stats.IsVip.Id && grant.IsValidAt(nowUtc)
-                        && (!store.Data.Memberships.TryGetValue(name, out var current) || grant.ValidUntil != current.UntilUtc || grant.Value != current.LevelId))
+                        && (!store.Data.Memberships.TryGetValue(name, out var current) || !MatchesUtcInstant(grant.ValidUntil, current.UntilUtc) || grant.Value != current.LevelId))
                     || (store.Data.Memberships.TryGetValue(name, out var known) && known.UntilUtc > nowUtc && !account.AttributeGrants.Any(grant => owned.Contains(grant.GetId()) && grant.Attribute?.Id == Stats.IsVip.Id && grant.IsValidAt(nowUtc))))
                 {
                     return new("Conflict");

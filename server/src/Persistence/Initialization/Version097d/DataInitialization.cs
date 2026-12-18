@@ -219,5 +219,22 @@ public class DataInitialization : DataInitializationBase
                 item.IsActive = false;
             }
         }
+
+        // Classic maintains its own 0.97d-only Cash Shop catalog, disabled and off sale by default.
+        if (configuration.CashShopConfiguration is { } cashShop)
+        {
+            var unsupportedPackages = cashShop.Packages
+                .Where(pkg => pkg.Products.Count == 0 || pkg.Products.Any(p => p.ItemDefinition is not { IsActive: true }))
+                .ToList();
+            foreach (var package in unsupportedPackages)
+            {
+                cashShop.Packages.Remove(package);
+            }
+
+            foreach (var package in cashShop.Packages)
+            {
+                package.IsForSale = false;
+            }
+        }
     }
 }

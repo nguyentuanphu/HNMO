@@ -174,3 +174,91 @@ test('Classic 4-surface checks: #season=classic without ticket, touchControls je
   assert.match(calcTs, /var\(--gold\)/);
   assert.doesNotMatch(calcTs, /#f1cf7a/);
 });
+
+test('C4: Hud hides #btn_cshop and #btn_cshop_top completely whenever Cash Shop is OFF (Classic and non-Classic)', async () => {
+  const hudSrc = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/ui/hud.ts'), 'utf8');
+  assert.doesNotMatch(hudSrc, /!document\.body\.classList\.contains\('hnmo-classic-realm'\)/,
+    'Cash shop button hiding must apply whenever Cash Shop is OFF, not only when hnmo-classic-realm is set.');
+
+  const classes = new Set();
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevEl = globalThis.Element;
+  const prevLs = globalThis.localStorage;
+  const prevRaf = globalThis.requestAnimationFrame;
+
+  class FakeEl {
+    constructor(tag = 'div') {
+      this.tagName = tag.toUpperCase();
+      this.style = { display: '', setProperty() {} };
+      this.dataset = {};
+      this.attrs = new Map();
+      this.children = [];
+      this.title = '';
+      this.innerHTML = '';
+      this.classList = {
+        add: (c) => classes.add(c),
+        remove: (c) => classes.delete(c),
+        contains: (c) => classes.has(c),
+        toggle: (c, f) => (f ? classes.add(c) : classes.delete(c)),
+      };
+    }
+    setAttribute(k, v) { this.attrs.set(k, String(v)); }
+    getAttribute(k) { return this.attrs.get(k) ?? null; }
+    addEventListener() {}
+    append(...nodes) { this.children.push(...nodes); }
+    replaceWith() {}
+    closest() { return null; }
+  }
+
+  globalThis.Element = FakeEl;
+  globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+  globalThis.window = { innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1, addEventListener() {} };
+  globalThis.document = {
+    documentElement: { style: { setProperty() {} } },
+    body: new FakeEl('body'),
+    createElement: (tag) => new FakeEl(tag),
+  };
+  globalThis.requestAnimationFrame = () => 1;
+
+  try {
+    const { Hud } = await load('ui/hud.js');
+    const { CharacterStats } = await load('game/stats.js');
+    const stats = new CharacterStats({ onPacket: () => () => {} }, 400, {
+      CurrentExperience: 0, ExperienceForNextLevel: 1000, LevelUpPoints: 0,
+      Strength: 20, Agility: 20, Vitality: 20, Energy: 20, Leadership: 0,
+      CurrentHealth: 100, MaximumHealth: 100, CurrentMana: 50, MaximumMana: 50,
+      CurrentShield: 0, MaximumShield: 0, CurrentAbility: 10, MaximumAbility: 10,
+      Money: 0, AttackSpeed: 10, MagicSpeed: 10, MaximumAttackSpeed: 100, Resets: 0,
+      UsedFruitPoints: 0, MaxFruitPoints: 0, UsedNegativeFruitPoints: 0, MaxNegativeFruitPoints: 0, InventoryExtensions: 0,
+    });
+    const hud = new Hud(stats, { inventory: () => {} });
+    const btnCshop = new FakeEl('button');
+    const btnCshopTop = new FakeEl('button');
+    const barSd = new FakeEl('div');
+    hud.doc = {
+      $: (sel) => ({ '#btn_cshop': btnCshop, '#btn_cshop_top': btnCshopTop, '#bar_sd': barSd }[sel] ?? null),
+      update() {},
+    };
+
+    // Even WITHOUT hnmo-classic-realm on document.body, cashShop=false MUST hide the shop buttons completely.
+    classes.clear();
+    hud.setClassicGating({ cashShop: false, sdShield: true });
+    assert.equal(btnCshop.style.display, 'none');
+    assert.equal(btnCshopTop.style.display, 'none');
+
+    // Toggling on/off via setCashShopShown must also sync live button display immediately.
+    hud.setCashShopShown(true);
+    assert.equal(btnCshop.style.display, '');
+    assert.equal(btnCshopTop.style.display, '');
+    hud.setCashShopShown(false);
+    assert.equal(btnCshop.style.display, 'none');
+    assert.equal(btnCshopTop.style.display, 'none');
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.Element = prevEl;
+    globalThis.localStorage = prevLs;
+    globalThis.requestAnimationFrame = prevRaf;
+  }
+});
