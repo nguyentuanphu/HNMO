@@ -93,7 +93,7 @@ public class ShieldAndBridgeHardeningTests
     {
         var spoofed = RelayRouting.PickAddress(
             "my-host.tail99.ts.net",
-            [IPAddress.Parse("192.168.1.50"), IPAddress.Parse("8.8.8.8")],
+            [IPAddress.Parse("192.168.1.50"), IPAddress.Parse("203.0.113.8")],
             [],
             allowLoopback: false);
         Assert.That(spoofed, Is.Null);

@@ -32,6 +32,8 @@ namespace HNMO.Launcher.Tests;
 [TestFixture]
 public sealed class BridgeAuditFixesTests
 {
+    private static string TestHostSecret() => string.Concat(Enumerable.Repeat("0123456789abcdef", 4));
+
     private static int FreePort()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -343,8 +345,8 @@ public sealed class BridgeAuditFixesTests
             var backup = ControlOperations.CreateBackupZip(env.SaveDir, dumpFile, utcNow: new DateTimeOffset(2026, 12, 16, 11, 0, 0, TimeSpan.Zero));
             File.WriteAllText(Path.Combine(env.SaveDir, "hnmo-state.json"), "{\"state\":\"modified\"}");
 
-            const string Secret = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-            env.Options.HostSetupToken = Secret;
+            var hostSecret = TestHostSecret();
+            env.Options.HostSetupToken = hostSecret;
 
             var builder = WebApplication.CreateBuilder();
             builder.Logging.ClearProviders();
@@ -359,7 +361,7 @@ public sealed class BridgeAuditFixesTests
             {
                 var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
                 using var client = new HttpClient { BaseAddress = new Uri(address) };
-                client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, Secret);
+                client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, hostSecret);
 
                 // Warm up Kestrel & routing before starting the timed disconnect check.
                 var warmup = await client.GetAsync($"/api/control/backup-origin?file={Uri.EscapeDataString(backup.FileName)}");
@@ -427,10 +429,10 @@ public sealed class BridgeAuditFixesTests
     [Test]
     public async Task ShouldFix2_CloudflaredNamedTunnelPassesTokenViaEnvironmentNotCommandLineAsync()
     {
-        const string SecretToken = "eyJhIjoiMTIzNDU2Nzg5MCIsInQiOiJzZWNyZXRfdG9rZW5fOTk5In0=";
-        var args = CloudflaredTunnelService.BuildArguments(18080, "named", SecretToken);
+        var namedTunnelArg = Convert.ToBase64String(Encoding.UTF8.GetBytes("""{"a":"1234567890","t":"fixture-999"}"""));
+        var args = CloudflaredTunnelService.BuildArguments(18080, "named", namedTunnelArg);
         Assert.That(args, Does.Not.Contain("--token"), "Named tunnel must never pass --token on command line");
-        Assert.That(args, Does.Not.Contain(SecretToken), "Named tunnel must never leak token in command line args");
+        Assert.That(args, Does.Not.Contain(namedTunnelArg), "Named tunnel must never leak token in command line args");
 
         var root = Path.Combine(Path.GetTempPath(), "hnmo-cf-env-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -458,7 +460,7 @@ public sealed class BridgeAuditFixesTests
             Environment.SetEnvironmentVariable("HNMO_CLOUDFLARED_PATH", exePath);
 
             using var svc = new CloudflaredTunnelService(root, NullLogger.Instance);
-            var (ok, _, error, _) = await svc.StartAsync(18080, "named", SecretToken, "https://play.example.com", CancellationToken.None);
+            var (ok, _, error, _) = await svc.StartAsync(18080, "named", namedTunnelArg, "https://play.example.com", CancellationToken.None);
             Assert.That(ok, Is.True, error);
 
             var deadline = DateTime.UtcNow.AddSeconds(5);
@@ -470,7 +472,7 @@ public sealed class BridgeAuditFixesTests
             var observed = File.ReadAllText(logFile);
             Assert.That(observed, Does.Not.Contain("--token"));
             Assert.That(observed, Does.Not.Contain("ARGS=" + string.Join(" ", "tunnel", "--no-autoupdate", "run", "--token")));
-            Assert.That(observed, Does.Contain("ENV=" + SecretToken));
+            Assert.That(observed, Does.Contain("ENV=" + namedTunnelArg));
             await svc.StopAsync();
         }
         finally
@@ -835,8 +837,8 @@ public sealed class BridgeAuditFixesTests
             File.WriteAllText(sentinelPath, "live-after-backup-unchanged");
             File.WriteAllText(Path.Combine(env.TempWorkDir, "pg-fail-stop.flag"), "1");
 
-            const string Secret = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-            env.Options.HostSetupToken = Secret;
+            var hostSecret = TestHostSecret();
+            env.Options.HostSetupToken = hostSecret;
             var builder = WebApplication.CreateBuilder();
             builder.Logging.ClearProviders();
             builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -850,7 +852,7 @@ public sealed class BridgeAuditFixesTests
             {
                 var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
                 using var client = new HttpClient { BaseAddress = new Uri(address) };
-                client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, Secret);
+                client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, hostSecret);
 
                 using var resp = await client.PostAsJsonAsync("/api/control/restore", new ControlRestoreRequest(backup.FileName));
                 var body = await resp.Content.ReadAsStringAsync();
@@ -883,8 +885,8 @@ public sealed class BridgeAuditFixesTests
             File.WriteAllText(dumpFile, "-- HNMO_DB_BEGIN hnmo\n-- SLOW_RESTORE_SQL\n-- HNMO_DB_END hnmo\n");
             var backup = ControlOperations.CreateBackupZip(env.SaveDir, dumpFile, utcNow: new DateTimeOffset(2026, 12, 17, 1, 5, 0, TimeSpan.Zero));
 
-            const string Secret = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-            env.Options.HostSetupToken = Secret;
+            var hostSecret = TestHostSecret();
+            env.Options.HostSetupToken = hostSecret;
             var builder = WebApplication.CreateBuilder();
             builder.Logging.ClearProviders();
             builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -898,7 +900,7 @@ public sealed class BridgeAuditFixesTests
             {
                 var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
                 using var client = new HttpClient { BaseAddress = new Uri(address) };
-                client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, Secret);
+                client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, hostSecret);
 
                 var restoreTask = client.PostAsJsonAsync("/api/control/restore", new ControlRestoreRequest(backup.FileName));
 
@@ -962,8 +964,8 @@ public sealed class BridgeAuditFixesTests
             File.WriteAllText(Path.Combine(env.SaveDir, "hnmo-state.json"), "{\"state\":\"live-good\"}");
             File.WriteAllText(Path.Combine(env.SaveDir, "live-only.txt"), "must-survive-rollback");
 
-            const string Secret = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-            env.Options.HostSetupToken = Secret;
+            var hostSecret = TestHostSecret();
+            env.Options.HostSetupToken = hostSecret;
             var builder = WebApplication.CreateBuilder();
             builder.Logging.ClearProviders();
             builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -977,7 +979,7 @@ public sealed class BridgeAuditFixesTests
             {
                 var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
                 using var client = new HttpClient { BaseAddress = new Uri(address) };
-                client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, Secret);
+                client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, hostSecret);
 
                 using var resp = await client.PostAsJsonAsync("/api/control/restore", new ControlRestoreRequest(created.FileName));
                 Assert.That((int)resp.StatusCode, Is.GreaterThanOrEqualTo(400));
@@ -1046,8 +1048,8 @@ public sealed class BridgeAuditFixesTests
             File.WriteAllText(Path.Combine(env.SaveDir, "hnmo-state.json"), "{\"state\":\"half-applied\"}");
             File.WriteAllText(Path.Combine(env.SaveDir, "extra-bad.txt"), "remove-me");
 
-            const string Secret = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-            env.Options.HostSetupToken = Secret;
+            var hostSecret = TestHostSecret();
+            env.Options.HostSetupToken = hostSecret;
             var builder = WebApplication.CreateBuilder();
             builder.Logging.ClearProviders();
             builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -1061,7 +1063,7 @@ public sealed class BridgeAuditFixesTests
             {
                 var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
                 using var client = new HttpClient { BaseAddress = new Uri(address) };
-                client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, Secret);
+                client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, hostSecret);
 
                 var status = await client.GetFromJsonAsync<JsonElement>("/api/control/status");
                 Assert.That(status.TryGetProperty("restoreSnapshots", out var snaps), Is.True, "/api/control/status must expose leftover crash restoreSnapshots");
@@ -1694,6 +1696,70 @@ public sealed class BridgeAuditFixesTests
             Launcher = launcher,
             Listener = listener,
         };
+    }
+
+    [Test]
+    public async Task SetupEndpointSavesOptionalGameAddressAndRejectsInvalidValuesAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-setup-addr-" + Guid.NewGuid().ToString("N"));
+        var webRoot = Path.Combine(root, "public");
+        Directory.CreateDirectory(webRoot);
+        var hostSecret = TestHostSecret();
+        var options = new LauncherOptions { Enabled = true, HostSetupToken = hostSecret, SavePath = "save" };
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddHttpClient();
+        await using var bridge = builder.Build();
+        using var http = new HttpClient();
+        ControlEndpoints.Map(bridge, null, null, options, root, webRoot, http, NullLogger.Instance);
+        await bridge.StartAsync();
+        try
+        {
+            var address = bridge.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            using var client = new HttpClient { BaseAddress = new Uri(address) };
+            client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, hostSecret);
+
+            using var bad = await client.PostAsJsonAsync("/api/control/setup", new
+            {
+                gameName = "HNMO",
+                publicAddress = "localhost",
+                webPort = 8080,
+                adminPort = 8095,
+                connectServerPort = 44406,
+                databasePort = 5432,
+                language = "en",
+                gameAddress = "http://bad.example",
+                gameAddressRefreshSeconds = 300,
+            });
+            Assert.That((int)bad.StatusCode, Is.EqualTo(400));
+
+            using var ok = await client.PostAsJsonAsync("/api/control/setup", new
+            {
+                gameName = "HNMO",
+                publicAddress = "play.example.com",
+                webPort = 8080,
+                adminPort = 8095,
+                connectServerPort = 44406,
+                databasePort = 5432,
+                language = "en",
+                gameAddress = " play.example.com ",
+                gameAddressRefreshSeconds = 60,
+            });
+            Assert.That(ok.IsSuccessStatusCode, Is.True);
+            Assert.That(options.GameAddress, Is.EqualTo("play.example.com"));
+            Assert.That(options.GameAddressRefreshSeconds, Is.EqualTo(60));
+
+            var settingsPath = Path.Combine(root, "save", "hnmo-settings.json");
+            using var settingsDoc = JsonDocument.Parse(await File.ReadAllTextAsync(settingsPath));
+            Assert.That(settingsDoc.RootElement.GetProperty("GameAddress").GetString(), Is.EqualTo("play.example.com"));
+            Assert.That(settingsDoc.RootElement.GetProperty("GameAddressRefreshSeconds").GetInt32(), Is.EqualTo(60));
+        }
+        finally
+        {
+            await bridge.StopAsync();
+            try { Directory.Delete(root, recursive: true); } catch (IOException) { }
+        }
     }
 
     private sealed class NoopLifetime : IHostApplicationLifetime

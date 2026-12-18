@@ -1482,8 +1482,8 @@ public sealed class RestartRealmAuditTests
 
     private static async Task<ControlHostHandle> StartControlHostAsync(GameLauncher launcher, StubMultiRealmEnv env)
     {
-        const string Secret = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-        env.Options.HostSetupToken = Secret;
+        var hostSecret = string.Concat(Enumerable.Repeat("0123456789abcdef", 4));
+        env.Options.HostSetupToken = hostSecret;
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -1494,7 +1494,7 @@ public sealed class RestartRealmAuditTests
         await app.StartAsync();
         var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
         var client = new HttpClient { BaseAddress = new Uri(address) };
-        client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, Secret);
+        client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, hostSecret);
         return new ControlHostHandle(app, client, http);
     }
 

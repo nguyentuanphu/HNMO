@@ -282,8 +282,9 @@ exit ${pgCtlExitCode}
     fs.writeFileSync(pgCtlPath, pgCtlScript, 'utf8');
     fs.chmodSync(pgCtlPath, 0o755);
 
+    const rootPosix = root.replace(/\\/g, '/');
     const pidCases = Object.entries(pidCommands)
-      .map(([pid, cmd]) => `    ${pid}) printf '%s\\n' '${cmd.replace(/'/g, "'\\''")}' ;;`)
+      .map(([pid, cmd]) => `    ${pid}) printf '%s\\n' '${cmd.replaceAll('__ROOT__', rootPosix).replace(/'/g, "'\\''")}' ;;`)
       .join('\n');
     const psScript = `#!/usr/bin/env bash
 if [ ${psExitCode} -ne 0 ]; then
@@ -535,7 +536,7 @@ test('stop-hnmo.sh --force stops owned realms + save/database, and pid_belongs_t
     extraArgs: ['--force'],
     realmPidFiles: ['server.pid', 'server-s6.pid', 'server-s9.pid', 'server-arena.pid'],
     pidCommands: {
-      41003: '/tmp/hnmo-stop-cli-something-old/postgres/bin/postgres -D /tmp/hnmo-stop-cli-something-old/save/database',
+      41003: '__ROOT__-old/postgres/bin/postgres -D __ROOT__-old/save/database',
       41004: '/usr/sbin/nginx -g daemon off;',
       41005: '/usr/bin/postgres -D /var/lib/other/pgdata',
     },

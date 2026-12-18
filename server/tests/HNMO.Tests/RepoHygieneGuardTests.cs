@@ -508,6 +508,22 @@ public partial class RepoHygieneGuardTests
         new("server/tests/HNMO.Tests/AccountSafetyTest.cs", Ip4(1, 2, 3, 4)),
         new("server/tests/HNMO.Web.Tests/TailscaleHelperTests.cs", Ip4(100, 63, 255, 255)),
         new("server/tests/HNMO.Web.Tests/TailscaleHelperTests.cs", Ip4(100, 128, 0, 0)),
+        // Cloudflare published IPv4 proxy ranges for HNMO_TRUST_CLOUDFLARE forwarded headers
+        new("client/web/bridge/Program.cs", Ip4(173, 245, 48, 0)),
+        new("client/web/bridge/Program.cs", Ip4(103, 21, 244, 0)),
+        new("client/web/bridge/Program.cs", Ip4(103, 22, 200, 0)),
+        new("client/web/bridge/Program.cs", Ip4(103, 31, 4, 0)),
+        new("client/web/bridge/Program.cs", Ip4(141, 101, 64, 0)),
+        new("client/web/bridge/Program.cs", Ip4(108, 162, 192, 0)),
+        new("client/web/bridge/Program.cs", Ip4(190, 93, 240, 0)),
+        new("client/web/bridge/Program.cs", Ip4(188, 114, 96, 0)),
+        new("client/web/bridge/Program.cs", Ip4(197, 234, 240, 0)),
+        new("client/web/bridge/Program.cs", Ip4(198, 41, 128, 0)),
+        new("client/web/bridge/Program.cs", Ip4(162, 158, 0, 0)),
+        new("client/web/bridge/Program.cs", Ip4(104, 16, 0, 0)),
+        new("client/web/bridge/Program.cs", Ip4(104, 24, 0, 0)),
+        new("client/web/bridge/Program.cs", Ip4(172, 64, 0, 0)),
+        new("client/web/bridge/Program.cs", Ip4(131, 0, 72, 0)),
     ];
 
     private static readonly string[] RequiredAllowedVendorPaths =
