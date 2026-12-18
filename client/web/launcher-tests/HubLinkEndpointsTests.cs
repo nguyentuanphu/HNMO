@@ -470,6 +470,139 @@ public sealed class HubLinkEndpointsTests
         Assert.That(replayed, Is.False);
     }
 
+    /// <summary>
+    /// Console-keygen runtime flow fetches /api/hub-link/key over HTTPS, pins it offline across reloads,
+    /// handles key rotation seamlessly on refresh, and rejects HTTP or colliding/wrong-purpose keys.
+    /// </summary>
+    [Test]
+    public async Task ConsoleKeygenFetchesPinsAndRotatesHubLinkKeySafelyAsync()
+    {
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 12, 18, 3, 0, 0, TimeSpan.Zero));
+        var activeKeyPair = this._keyPair;
+        var activePem = Encoding.UTF8.GetString(this._publicKeyPem);
+        var activeKeyId = HNMO.Security.Core.Ed25519Verifier.ComputeKeyId(this._publicKeyPem)!;
+        var activePurpose = "hnmo-host-link";
+        var keyFetchCount = 0;
+
+        (string Payload, string Sig) SignWithActive(JsonObject claims)
+        {
+            var payloadBytes = Encoding.UTF8.GetBytes(claims.ToJsonString());
+            var prefixBytes = Encoding.UTF8.GetBytes("HNMO-HOST-LINK-V1\n");
+            var msg = new byte[prefixBytes.Length + payloadBytes.Length];
+            prefixBytes.CopyTo(msg, 0);
+            payloadBytes.CopyTo(msg, prefixBytes.Length);
+            var signer = new Ed25519Signer();
+            signer.Init(true, (Ed25519PrivateKeyParameters)activeKeyPair.Private);
+            signer.BlockUpdate(msg, 0, msg.Length);
+            return (Convert.ToBase64String(payloadBytes), Convert.ToBase64String(signer.GenerateSignature()));
+        }
+
+        var handler = new StubHttpMessageHandler(async (req, ct) =>
+        {
+            var path = req.RequestUri!.AbsolutePath;
+            if (req.Method == HttpMethod.Get && path == "/api/hub-link/key")
+            {
+                keyFetchCount++;
+                return JsonResp(HttpStatusCode.OK, new JsonObject
+                {
+                    ["publicPem"] = activePem,
+                    ["keyId"] = activeKeyId,
+                    ["purpose"] = activePurpose,
+                    ["algorithm"] = "Ed25519",
+                });
+            }
+
+            if (path == "/api/auth/client/start")
+            {
+                return JsonResp(HttpStatusCode.OK, new JsonObject { ["pollId"] = "p_k", ["pollSecret"] = "s_k", ["startUrl"] = "/auth/client?pollId=p_k" });
+            }
+
+            if (path == "/api/auth/client/poll")
+            {
+                return JsonResp(HttpStatusCode.OK, new JsonObject { ["status"] = "ready", ["authCode"] = "c_k" });
+            }
+
+            if (path == "/api/auth/client/exchange")
+            {
+                _ = await req.Content!.ReadAsStringAsync(ct);
+                var (p, s) = SignWithActive(new JsonObject
+                {
+                    ["v"] = 1,
+                    ["iss"] = "hnmo-hub",
+                    ["accountId"] = "acc_rot",
+                    ["maskedEmail"] = "rot***@gmail.com",
+                    ["authMethods"] = new JsonArray("google"),
+                    ["machine"] = TestMachine,
+                    ["folder"] = TestFolder,
+                    ["rev"] = 1,
+                    ["issuedAtUtc"] = clock.GetUtcNow().ToString("O"),
+                    ["unlimitedSeasons"] = true,
+                });
+                return JsonResp(HttpStatusCode.OK, new JsonObject
+                {
+                    ["accountToken"] = "tok_rot",
+                    ["hostLink"] = new JsonObject { ["payload"] = p, ["signature"] = s, ["keyId"] = activeKeyId },
+                });
+            }
+
+            if (path == "/api/account/host-link/refresh")
+            {
+                var (p, s) = SignWithActive(new JsonObject
+                {
+                    ["v"] = 1,
+                    ["iss"] = "hnmo-hub",
+                    ["accountId"] = "acc_rot",
+                    ["maskedEmail"] = "rot***@gmail.com",
+                    ["authMethods"] = new JsonArray("google"),
+                    ["machine"] = TestMachine,
+                    ["folder"] = TestFolder,
+                    ["rev"] = 2,
+                    ["issuedAtUtc"] = clock.GetUtcNow().AddMinutes(10).ToString("O"),
+                    ["unlimitedSeasons"] = true,
+                });
+                return JsonResp(HttpStatusCode.OK, new JsonObject
+                {
+                    ["hostLink"] = new JsonObject { ["payload"] = p, ["signature"] = s, ["keyId"] = activeKeyId },
+                });
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        await using var host = await this.StartTestHostAsync(handler, clock, useOverridePublicKey: false);
+        var start = await PostJsonAsync(host.Client, "/api/control/hub-link/start");
+        var linked = await PostJsonAsync(host.Client, $"/api/control/hub-link/poll?sessionId={Uri.EscapeDataString(start["sessionId"]!.GetValue<string>())}");
+        Assert.That(linked["isLinked"]?.GetValue<bool>(), Is.True);
+        Assert.That(keyFetchCount, Is.EqualTo(1));
+
+        // Works completely offline with no override key!
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "off");
+        var offline = await GetJsonAsync(host.Client, "/api/control/hub-link/status");
+        Assert.That(offline["isLinked"]?.GetValue<bool>(), Is.True);
+
+        // Rotate signing key in Hub Console -> refresh fetches new /api/hub-link/key and updates pinned proof!
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example");
+        var rotatedGen = new Ed25519KeyPairGenerator();
+        rotatedGen.Init(new Ed25519KeyGenerationParameters(new SecureRandom()));
+        activeKeyPair = rotatedGen.GenerateKeyPair();
+        using var w = new StringWriter();
+        new PemWriter(w).WriteObject(activeKeyPair.Public);
+        activePem = w.ToString();
+        activeKeyId = HNMO.Security.Core.Ed25519Verifier.ComputeKeyId(Encoding.UTF8.GetBytes(activePem))!;
+
+        var refreshed = await PostJsonAsync(host.Client, "/api/control/hub-link/refresh");
+        Assert.That(refreshed["isLinked"]?.GetValue<bool>(), Is.True);
+        Assert.That(keyFetchCount, Is.EqualTo(2));
+
+        // Rejects HTTP (non-HTTPS) Hub when fetching /api/hub-link/key.
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "http://127.0.0.1:8788");
+        var httpStart = await PostJsonAsync(host.Client, "/api/control/hub-link/start");
+        using var httpPollReq = new HttpRequestMessage(HttpMethod.Post, $"/api/control/hub-link/poll?sessionId={Uri.EscapeDataString(httpStart["sessionId"]!.GetValue<string>())}");
+        httpPollReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
+        using var httpPollResp = await host.Client.SendAsync(httpPollReq);
+        Assert.That(httpPollResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
     private static async Task<JsonObject> GetJsonAsync(HttpClient client, string path)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, path);
@@ -510,7 +643,10 @@ public sealed class HubLinkEndpointsTests
         return (Convert.ToBase64String(payloadBytes), Convert.ToBase64String(signer.GenerateSignature()));
     }
 
-    private async Task<TestHost> StartTestHostAsync(HttpMessageHandler hubHandler, TimeProvider timeProvider)
+    private Task<TestHost> StartTestHostAsync(HttpMessageHandler hubHandler, TimeProvider timeProvider)
+        => this.StartTestHostAsync(hubHandler, timeProvider, useOverridePublicKey: true);
+
+    private async Task<TestHost> StartTestHostAsync(HttpMessageHandler hubHandler, TimeProvider timeProvider, bool useOverridePublicKey)
     {
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
@@ -528,7 +664,7 @@ public sealed class HubLinkEndpointsTests
             () => TestLegacyMachine,
             () => TestFolder,
             () => DeveloperHubAddress.Url,
-            this._publicKeyPem);
+            useOverridePublicKey ? this._publicKeyPem : null);
         ControlEndpoints.Map(app, null, null, options, this._root, this._root, hubClient, NullLogger.Instance, hubLinkService: service);
         await app.StartAsync();
         var baseUrl = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();

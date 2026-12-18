@@ -291,6 +291,18 @@ internal sealed class HubLinkService
             var signature = hostLinkObj?["signature"]?.GetValue<string>();
             var keyId = hostLinkObj?["keyId"]?.GetValue<string>();
 
+            var keyResolution = await this.ResolveVerificationKeyAsync(
+                client,
+                session.HubOrigin,
+                keyId,
+                cachedPinnedPem: null,
+                forceRefetch: true,
+                ct).ConfigureAwait(false);
+            if (keyResolution.ErrorResponse is { } keyError)
+            {
+                return keyError;
+            }
+
             var saved = HostAccountLinkStore.TrySaveVerifiedLink(
                 this._stateFile,
                 payload,
@@ -301,8 +313,9 @@ internal sealed class HubLinkService
                 legacyMachine,
                 folder,
                 this._timeProvider.GetUtcNow(),
-                this._overridePublicKeyPem,
-                out var verification);
+                keyResolution.KeyPemBytes,
+                out var verification,
+                keyResolution.PinnedPublicKeyPem);
 
             if (!saved)
             {
@@ -392,18 +405,65 @@ internal sealed class HubLinkService
                 var hostLinkObj = okJson?["hostLink"] as JsonObject;
                 if (hostLinkObj is not null)
                 {
-                    HostAccountLinkStore.TrySaveVerifiedLink(
-                        this._stateFile,
-                        hostLinkObj["payload"]?.GetValue<string>(),
-                        hostLinkObj["signature"]?.GetValue<string>(),
-                        hostLinkObj["keyId"]?.GetValue<string>(),
-                        accountToken,
-                        machine,
-                        legacyMachine,
-                        folder,
-                        this._timeProvider.GetUtcNow(),
-                        this._overridePublicKeyPem,
-                        out _);
+                    var payload = hostLinkObj["payload"]?.GetValue<string>();
+                    var signature = hostLinkObj["signature"]?.GetValue<string>();
+                    var keyId = hostLinkObj["keyId"]?.GetValue<string>();
+                    var existingLink = HostAccountLinkStore.TryReadCurrentLink(this._stateFile);
+                    var keyRotated = !string.IsNullOrWhiteSpace(keyId)
+                        && !string.Equals(keyId.Trim(), existingLink?.KeyId, StringComparison.OrdinalIgnoreCase);
+
+                    var keyResolution = await this.ResolveVerificationKeyAsync(
+                        client,
+                        hubOrigin!,
+                        keyId,
+                        existingLink?.PinnedPublicKeyPem,
+                        forceRefetch: keyRotated,
+                        ct).ConfigureAwait(false);
+
+                    if (keyResolution.ErrorResponse is null)
+                    {
+                        var saved = HostAccountLinkStore.TrySaveVerifiedLink(
+                            this._stateFile,
+                            payload,
+                            signature,
+                            keyId,
+                            accountToken,
+                            machine,
+                            legacyMachine,
+                            folder,
+                            this._timeProvider.GetUtcNow(),
+                            keyResolution.KeyPemBytes,
+                            out _,
+                            keyResolution.PinnedPublicKeyPem);
+
+                        // If embedded key is absent and cached pinned key failed (e.g., Hub rotated key without changing/matching keyId), refetch /api/hub-link/key once.
+                        if (!saved && !keyRotated && this._overridePublicKeyPem is null && IntegrityVerifier.LoadEmbeddedHubLinkKeyPem() is null)
+                        {
+                            var refreshedKey = await this.ResolveVerificationKeyAsync(
+                                client,
+                                hubOrigin!,
+                                keyId,
+                                existingLink?.PinnedPublicKeyPem,
+                                forceRefetch: true,
+                                ct).ConfigureAwait(false);
+                            if (refreshedKey.ErrorResponse is null)
+                            {
+                                HostAccountLinkStore.TrySaveVerifiedLink(
+                                    this._stateFile,
+                                    payload,
+                                    signature,
+                                    keyId,
+                                    accountToken,
+                                    machine,
+                                    legacyMachine,
+                                    folder,
+                                    this._timeProvider.GetUtcNow(),
+                                    refreshedKey.KeyPemBytes,
+                                    out _,
+                                    refreshedKey.PinnedPublicKeyPem);
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -583,6 +643,120 @@ internal sealed class HubLinkService
 
     private static string ToBase64Url(byte[] bytes)
         => Convert.ToBase64String(bytes).Replace('+', '-').Replace('/', '_').TrimEnd('=');
+
+    private async Task<(byte[]? KeyPemBytes, string? PinnedPublicKeyPem, HubLinkResponse? ErrorResponse)> ResolveVerificationKeyAsync(
+        HttpClient client,
+        Uri hubOrigin,
+        string? receiptKeyId,
+        string? cachedPinnedPem,
+        bool forceRefetch,
+        CancellationToken ct)
+    {
+        if (this._overridePublicKeyPem is { Length: > 0 })
+        {
+            return (this._overridePublicKeyPem, null, null);
+        }
+
+        if (IntegrityVerifier.LoadEmbeddedHubLinkKeyPem() is { Length: > 0 } embedded)
+        {
+            return (embedded, null, null);
+        }
+
+        if (!forceRefetch && HostLinkVerifier.TryValidatePinnedPublicKey(cachedPinnedPem, receiptKeyId, out var cachedBytes))
+        {
+            return (cachedBytes, cachedPinnedPem!.Trim(), null);
+        }
+
+        if (hubOrigin.Scheme != Uri.UriSchemeHttps)
+        {
+            return (
+                null,
+                null,
+                new HubLinkResponse(StatusCodes.Status400BadRequest, new
+                {
+                    ok = false,
+                    status = "invalid",
+                    isLinked = false,
+                    error = "Hub link public key endpoint requires HTTPS when no embedded key is present.",
+                }));
+        }
+
+        using var keyReq = new HttpRequestMessage(HttpMethod.Get, new Uri(hubOrigin, "/api/hub-link/key"));
+        keyReq.Headers.CacheControl = new CacheControlHeaderValue { NoStore = true };
+        using var keyResp = await client.SendAsync(keyReq, ct).ConfigureAwait(false);
+        if (keyResp.StatusCode == HttpStatusCode.NotFound)
+        {
+            return (
+                null,
+                null,
+                new HubLinkResponse(StatusCodes.Status503ServiceUnavailable, new
+                {
+                    ok = false,
+                    status = "unavailable",
+                    isLinked = false,
+                    error = "Hub link signing key is not configured on Hub.",
+                }));
+        }
+
+        if (!keyResp.IsSuccessStatusCode)
+        {
+            return (
+                null,
+                null,
+                new HubLinkResponse(StatusCodes.Status502BadGateway, new
+                {
+                    ok = false,
+                    status = "error",
+                    isLinked = false,
+                    error = "Unable to retrieve Hub link signing public key.",
+                }));
+        }
+
+        var keyJson = JsonNode.Parse(await keyResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false)) as JsonObject;
+        var publicPem = keyJson?["publicPem"]?.GetValue<string>();
+        var fetchedKeyId = keyJson?["keyId"]?.GetValue<string>();
+        var purpose = keyJson?["purpose"]?.GetValue<string>();
+        var algorithm = keyJson?["algorithm"]?.GetValue<string>();
+
+        if (!HostLinkVerifier.TryValidateFetchedPublicKey(
+                publicPem,
+                fetchedKeyId,
+                purpose ?? string.Empty,
+                algorithm,
+                out var validatedBytes,
+                out var computedKeyId,
+                out var reason))
+        {
+            this._logger.LogWarning("Rejected Hub link public key from /api/hub-link/key: {Reason}", reason);
+            return (
+                null,
+                null,
+                new HubLinkResponse(StatusCodes.Status400BadRequest, new
+                {
+                    ok = false,
+                    status = "invalid",
+                    isLinked = false,
+                    error = reason,
+                }));
+        }
+
+        if (!string.IsNullOrWhiteSpace(receiptKeyId)
+            && !string.Equals(receiptKeyId.Trim(), computedKeyId, StringComparison.OrdinalIgnoreCase))
+        {
+            return (
+                null,
+                null,
+                new HubLinkResponse(StatusCodes.Status400BadRequest, new
+                {
+                    ok = false,
+                    status = "invalid",
+                    isLinked = false,
+                    error = "Receipt keyId does not match /api/hub-link/key.",
+                }));
+        }
+
+        return (validatedBytes, publicPem!.Trim(), null);
+    }
 
     private void PruneExpiredSessions()
     {

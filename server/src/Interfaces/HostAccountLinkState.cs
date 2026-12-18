@@ -20,6 +20,13 @@ public sealed class HostAccountLinkState
     /// <summary>Gets or sets the optional 16-char lowercase hex SPKI SHA-256 key identifier.</summary>
     public string? KeyId { get; set; }
 
+    /// <summary>
+    /// Gets or sets the Hub link public key PEM fetched over TLS from <c>/api/hub-link/key</c> when no
+    /// build-time <c>hub-link-pub.pem</c> is embedded (runtime Hub console-keygen mode). Ignored whenever
+    /// <c>hub-link-pub.pem</c> is embedded at build time.
+    /// </summary>
+    public string? PinnedPublicKeyPem { get; set; }
+
     /// <summary>Gets or sets the Hub account identifier bound by this receipt.</summary>
     public string AccountId { get; set; } = string.Empty;
 

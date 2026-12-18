@@ -409,6 +409,34 @@ public sealed class HostLinkVerifierAndStateTests
         Assert.That(defaultResult.IsValid, Is.False);
         Assert.That(defaultResult.Status, Is.EqualTo(HostLinkValidationStatus.InvalidSignature));
         Assert.That(IntegrityVerifier.LoadEmbeddedHubLinkKeyPem() is null || !IntegrityVerifier.LoadEmbeddedHubLinkKeyPem()!.AsSpan().SequenceEqual(IntegrityVerifier.LoadEmbeddedLicenceKeyPem() ?? []), Is.True);
+
+        // Runtime pinned PEM from GET /api/hub-link/key works offline when no embedded key exists, and rejects colliding keys.
+        var pemText = Encoding.UTF8.GetString(this._publicKeyPem);
+        var keyId = HNMO.Security.Core.Ed25519Verifier.ComputeKeyId(this._publicKeyPem)!;
+        var saved = HostAccountLinkStore.TrySaveVerifiedLink(
+            Path.Combine(this._dir.FullName, HubFolderLimits.StateFileName),
+            payload,
+            sig,
+            keyId,
+            "tok_p",
+            "0123456789abcdef",
+            null,
+            null,
+            now,
+            overridePublicKeyPem: null,
+            out var saveRes,
+            pinnedPublicKeyPem: pemText);
+        Assert.That(saved, Is.True, saveRes.Reason);
+
+        var offlinePinned = DeveloperHub.IsHostLinkedToHub("0123456789abcdef", null, now.AddMinutes(10), overridePublicKeyPem: null);
+        Assert.That(offlinePinned.IsLinked, Is.True, offlinePinned.Reason);
+
+        if (IntegrityVerifier.LoadEmbeddedLicenceKeyPem() is { Length: > 0 } licKey)
+        {
+            Assert.That(
+                HostLinkVerifier.TryValidateFetchedPublicKey(Encoding.UTF8.GetString(licKey), null, "hnmo-host-link", "Ed25519", out _, out _, out _),
+                Is.False);
+        }
     }
 
     private static AsymmetricCipherKeyPair GenerateKeyPair()

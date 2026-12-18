@@ -87,9 +87,9 @@ public static class HostLinkVerifier
         }
 
         var publicKeyPem = overridePublicKeyPem ?? IntegrityVerifier.LoadEmbeddedHubLinkKeyPem();
-        if (publicKeyPem is not { Length: > 0 })
+        if (publicKeyPem is not { Length: > 0 } || IntegrityVerifier.IsHubLinkKeyColliding(publicKeyPem))
         {
-            return new HostLinkValidationResult(HostLinkValidationStatus.InvalidSignature, "Hub link verification public key is not embedded yet.");
+            return new HostLinkValidationResult(HostLinkValidationStatus.InvalidSignature, "Hub link verification public key is unavailable or collides with another key purpose.");
         }
 
         if (!Ed25519Verifier.VerifyDomainSeparatedPem(DomainPrefixBytes, payloadBytes, signatureBytes, publicKeyPem))
@@ -124,6 +124,118 @@ public static class HostLinkVerifier
         }
 
         return new HostLinkValidationResult(HostLinkValidationStatus.Valid, "Valid", claims);
+    }
+
+    /// <summary>
+    /// Validates a Hub-link Ed25519 public key returned by <c>GET /api/hub-link/key</c> or pinned from it,
+    /// enforcing SPKI validity, expected purpose/algorithm, matching key identifier, and non-collision with all
+    /// embedded build integrity, release, HVR, and licence keys.
+    /// </summary>
+    /// <param name="publicPem">PEM-encoded public key text.</param>
+    /// <param name="expectedKeyId">Optional 16-char lowercase hex SPKI SHA-256 key identifier to check.</param>
+    /// <param name="purpose">Expected key purpose (<c>"hnmo-host-link"</c>), or <see langword="null"/> when re-checking local pinned PEM.</param>
+    /// <param name="algorithm">Expected algorithm (<c>"Ed25519"</c>), or <see langword="null"/> when omitted.</param>
+    /// <param name="pemBytes">Outputs UTF-8 PEM bytes when valid.</param>
+    /// <param name="computedKeyId">Outputs the computed 16-char lowercase hex SPKI SHA-256 key id.</param>
+    /// <param name="reason">Outputs failure reason if invalid.</param>
+    /// <returns><see langword="true"/> if valid and isolated; otherwise <see langword="false"/>.</returns>
+    public static bool TryValidateFetchedPublicKey(
+        string? publicPem,
+        string? expectedKeyId,
+        string? purpose,
+        string? algorithm,
+        out byte[] pemBytes,
+        out string? computedKeyId,
+        out string reason)
+    {
+        pemBytes = [];
+        computedKeyId = null;
+
+        if (purpose is not null && !string.Equals(purpose.Trim(), "hnmo-host-link", StringComparison.Ordinal))
+        {
+            reason = "Hub link key purpose mismatch.";
+            return false;
+        }
+
+        if (algorithm is not null && !string.Equals(algorithm.Trim(), "Ed25519", StringComparison.OrdinalIgnoreCase))
+        {
+            reason = "Hub link key algorithm must be Ed25519.";
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(publicPem))
+        {
+            reason = "Hub link public key PEM is missing.";
+            return false;
+        }
+
+        var candidateBytes = Encoding.UTF8.GetBytes(publicPem.Trim() + "\n");
+        Span<byte> rawKey = stackalloc byte[Ed25519Verifier.PublicKeySize];
+        if (!Ed25519Verifier.TryParsePemPublicKey(candidateBytes, rawKey, out computedKeyId)
+            || string.IsNullOrEmpty(computedKeyId))
+        {
+            reason = "Hub link public key is not valid Ed25519 SPKI PEM.";
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(expectedKeyId)
+            && !string.Equals(expectedKeyId.Trim(), computedKeyId, StringComparison.OrdinalIgnoreCase))
+        {
+            reason = "Hub link public key identifier mismatch.";
+            return false;
+        }
+
+        if (IntegrityVerifier.IsHubLinkKeyColliding(candidateBytes))
+        {
+            reason = "Hub link public key collides with another embedded key purpose.";
+            return false;
+        }
+
+        pemBytes = candidateBytes;
+        reason = "Valid";
+        return true;
+    }
+
+    /// <summary>
+    /// Validates a locally pinned PEM public key previously fetched from <c>GET https://.../api/hub-link/key</c>
+    /// (used strictly when no build-time <c>hub-link-pub.pem</c> is embedded).
+    /// </summary>
+    /// <param name="pinnedPem">Persisted PEM string.</param>
+    /// <param name="expectedKeyId">Optional expected key id.</param>
+    /// <param name="pemBytes">Outputs UTF-8 PEM bytes when valid.</param>
+    /// <returns><see langword="true"/> if valid and non-colliding; otherwise <see langword="false"/>.</returns>
+    public static bool TryValidatePinnedPublicKey(
+        string? pinnedPem,
+        string? expectedKeyId,
+        out byte[]? pemBytes)
+    {
+        pemBytes = null;
+        if (string.IsNullOrWhiteSpace(pinnedPem))
+        {
+            return false;
+        }
+
+        var candidateBytes = Encoding.UTF8.GetBytes(pinnedPem.Trim() + "\n");
+        Span<byte> rawKey = stackalloc byte[Ed25519Verifier.PublicKeySize];
+        if (!Ed25519Verifier.TryParsePemPublicKey(candidateBytes, rawKey, out var computedKeyId)
+            || string.IsNullOrEmpty(computedKeyId))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(expectedKeyId)
+            && !string.Equals(expectedKeyId.Trim(), computedKeyId, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (IntegrityVerifier.IsHubLinkKeyColliding(candidateBytes))
+        {
+            return false;
+        }
+
+        pemBytes = candidateBytes;
+        return true;
     }
 
     private static bool TryParseClaims(

@@ -58,6 +58,13 @@ public static class HostAccountLinkStore
         }
 
         var effectiveHighWater = MaxTimestamp(clockHighWaterUtc, link.ClockHighWaterUtc);
+        var effectiveKeyPem = overridePublicKeyPem ?? IntegrityVerifier.LoadEmbeddedHubLinkKeyPem();
+        if (effectiveKeyPem is not { Length: > 0 }
+            && HostLinkVerifier.TryValidatePinnedPublicKey(link.PinnedPublicKeyPem, link.KeyId, out var pinnedBytes))
+        {
+            effectiveKeyPem = pinnedBytes;
+        }
+
         var verification = HostLinkVerifier.Verify(
             link.Payload,
             link.Signature,
@@ -68,7 +75,7 @@ public static class HostAccountLinkStore
             nowUtc,
             persistedMinRevision: minRevision,
             persistedClockHighWaterUtc: effectiveHighWater,
-            overridePublicKeyPem: overridePublicKeyPem);
+            overridePublicKeyPem: effectiveKeyPem);
 
         if (!verification.IsValid || verification.Claims is null)
         {
@@ -114,11 +121,26 @@ public static class HostAccountLinkStore
         byte[]? overridePublicKeyPem,
         out HostAccountLinkState? linkState,
         out long nextMinRevision,
-        out DateTimeOffset nextClockHighWaterUtc)
+        out DateTimeOffset nextClockHighWaterUtc,
+        string? pinnedPublicKeyPem = null)
     {
         linkState = null;
         nextMinRevision = existingMinRevision;
         nextClockHighWaterUtc = existingClockHighWaterUtc is { } prev && prev > nowUtc ? prev : nowUtc;
+
+        var embeddedKey = IntegrityVerifier.LoadEmbeddedHubLinkKeyPem();
+        byte[]? effectiveKeyPem = embeddedKey is { Length: > 0 } ? embeddedKey : overridePublicKeyPem;
+        string? safePinnedPem = null;
+        if (embeddedKey is not { Length: > 0 } && !string.IsNullOrWhiteSpace(pinnedPublicKeyPem))
+        {
+            if (!HostLinkVerifier.TryValidatePinnedPublicKey(pinnedPublicKeyPem, keyId, out var validatedPinned))
+            {
+                return new HostLinkValidationResult(HostLinkValidationStatus.InvalidSignature, "Hub link pinned public key is invalid or collides with another key purpose.");
+            }
+
+            safePinnedPem = pinnedPublicKeyPem.Trim();
+            effectiveKeyPem ??= validatedPinned;
+        }
 
         var verification = HostLinkVerifier.Verify(
             payloadBase64,
@@ -130,7 +152,7 @@ public static class HostAccountLinkStore
             nowUtc,
             persistedMinRevision: existingMinRevision,
             persistedClockHighWaterUtc: existingClockHighWaterUtc,
-            overridePublicKeyPem: overridePublicKeyPem);
+            overridePublicKeyPem: effectiveKeyPem);
 
         if (!verification.IsValid || verification.Claims is null)
         {
@@ -144,6 +166,7 @@ public static class HostAccountLinkStore
             Payload = payloadBase64!.Trim(),
             Signature = signatureBase64!.Trim(),
             KeyId = string.IsNullOrWhiteSpace(keyId) ? null : keyId.Trim(),
+            PinnedPublicKeyPem = safePinnedPem,
             AccountId = claims.AccountId,
             MaskedEmail = claims.MaskedEmail,
             AuthMethods = [.. claims.AuthMethods],
@@ -228,6 +251,28 @@ public static class HostAccountLinkStore
     }
 
     /// <summary>
+    /// Reads the persisted <see cref="HostAccountLinkState"/> from <paramref name="stateFile"/>, if present.
+    /// </summary>
+    /// <param name="stateFile">Path to <c>save/developer-hub.json</c>.</param>
+    /// <returns>The stored state, or <see langword="null"/> if absent or unreadable.</returns>
+    public static HostAccountLinkState? TryReadCurrentLink(string? stateFile)
+    {
+        if (string.IsNullOrWhiteSpace(stateFile) || !File.Exists(stateFile))
+        {
+            return null;
+        }
+
+        try
+        {
+            return DeserializeLink(ReadRoot(stateFile!));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Verifies a signed receipt and atomically persists it alongside optional <paramref name="accountToken"/> into <paramref name="stateFile"/>.
     /// </summary>
     /// <param name="stateFile">Path to <c>save/developer-hub.json</c>.</param>
@@ -241,6 +286,7 @@ public static class HostAccountLinkStore
     /// <param name="nowUtc">Current UTC timestamp.</param>
     /// <param name="overridePublicKeyPem">Optional PEM public key override for tests.</param>
     /// <param name="result">Outputs the verification result.</param>
+    /// <param name="pinnedPublicKeyPem">Optional TLS-fetched PEM to pin when no embedded Hub link key exists.</param>
     /// <returns><see langword="true"/> if verified and saved; otherwise <see langword="false"/>.</returns>
     public static bool TrySaveVerifiedLink(
         string stateFile,
@@ -253,7 +299,8 @@ public static class HostAccountLinkStore
         string? folderCode,
         DateTimeOffset nowUtc,
         byte[]? overridePublicKeyPem,
-        out HostLinkValidationResult result)
+        out HostLinkValidationResult result,
+        string? pinnedPublicKeyPem = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(stateFile);
 
@@ -278,7 +325,8 @@ public static class HostAccountLinkStore
                 overridePublicKeyPem,
                 out var linkState,
                 out var nextMinRevision,
-                out var nextClockHighWaterUtc);
+                out var nextClockHighWaterUtc,
+                pinnedPublicKeyPem);
 
             if (!result.IsValid || linkState is null)
             {
