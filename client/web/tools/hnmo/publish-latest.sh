@@ -2,15 +2,13 @@
 # Tells the HNMO hub that a release is on the update storage, so its download link and the servers' update check
 # follow it (POST <hub>/api/publish-release). Used by the release job of the package workflow, after the upload.
 #
-#   RELEASE_PUBLISH_KEY=<secret> HUB_URL=<hub address> publish-latest.sh [--macos-manifest-sha256 <hex64>] [--commit-sha <sha>] <version>
-#
-# When macOS manifest digest and commit SHA are omitted, the request is {tag, timestamp, signature} with signature =
-# HMAC-SHA256 (hex) of "publish-release\n<tag>\n<unix seconds>". When either is passed, the canonical string is
-# "publish-release\n<tag>\n<unix seconds>\n<macosManifestSha256>\n<commitSha>" and the JSON includes the non-empty
-# fields; HTTP 200 then requires the hub to echo the same macosManifestSha256 and commitSha (whenever sent). The key is
-# read from the environment only (never an argument) and every attempt is signed again with a new second, because the hub
-# accepts a signature once. Only a filtered status line is ever printed (the HTTP status, the hub's short error and
-# reason codes, never the response body, the key or the address).
+# Uses GitHub Actions OIDC when ACTIONS_ID_TOKEN_REQUEST_URL (+ ACTIONS_ID_TOKEN_REQUEST_TOKEN) is present,
+# sending Authorization: Bearer <jwt> (audience = Hub origin, e.g. https://hnmo.au) and JSON {tag[, macosManifestSha256,
+# commitSha]} without timestamp or signature; fetches a fresh token per attempt because Hub enforces single-use jti.
+# Falls back to RELEASE_PUBLISH_KEY HMAC when OIDC is unavailable: {tag, timestamp, signature[, macosManifestSha256,
+# commitSha]} with signature = HMAC-SHA256 hex of "publish-release\n<tag>\n<unix seconds>[\n<macosManifestSha256>\n<commitSha>]".
+# HTTP 200 requires the hub to echo the same macosManifestSha256 and commitSha (whenever sent). Keys and tokens are read
+# from the environment only (never arguments or logs); only a filtered status line is ever printed.
 #
 # Exit codes (the workflow turns the ones it can live with into notices):
 #   0  published, or the hub already offers this version
@@ -58,15 +56,45 @@ fi
 if [ -n "$commit_sha" ] && ! [[ "$commit_sha" =~ ^[0-9a-f]{7,64}$ ]]; then
   echo "Invalid --commit-sha (expected 7-64 hex chars)." >&2; exit 2
 fi
-if [ -z "${RELEASE_PUBLISH_KEY:-}" ] || [ -z "${HUB_URL:-}" ]; then
-  echo "::notice::RELEASE_PUBLISH_KEY or HUB_URL is not set: the latest release is not set automatically. Set $tag as the latest release in the hub console."
+has_oidc=0
+if [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
+  has_oidc=1
+  echo "::add-mask::$ACTIONS_ID_TOKEN_REQUEST_TOKEN"
+fi
+has_hmac=0
+if [ -n "${RELEASE_PUBLISH_KEY:-}" ]; then
+  has_hmac=1
+  echo "::add-mask::$RELEASE_PUBLISH_KEY"
+fi
+if [ -z "${HUB_URL:-}" ] || { [ "$has_oidc" != 1 ] && [ "$has_hmac" != 1 ]; }; then
+  echo "::notice::HUB_URL or OIDC/RELEASE_PUBLISH_KEY is not set: the latest release is not set automatically. Set $tag as the latest release in the hub console."
   exit 0
 fi
 hub="${HUB_URL%/}"
 # https only; plain http is accepted for this computer's own loopback address (the test's fake hub).
 case "$hub" in https://*|http://127.0.0.1:*|http://localhost:*) ;; *) echo "::error::HUB_URL must start with https://"; exit 2 ;; esac
+oidc_origin="$(python3 -c 'import sys,urllib.parse; u=urllib.parse.urlsplit(sys.argv[1]); print(f"{u.scheme}://{u.netloc}")' "$hub")"
+oidc_audience="${OIDC_AUDIENCE:-$oidc_origin}"
 attempts="${PUBLISH_ATTEMPTS:-6}"; base="${PUBLISH_BASE_WAIT:-5}"; cap="${PUBLISH_MAX_WAIT:-120}"
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
+
+fetch_oidc_token() {
+  python3 - "$oidc_audience" "$work/oidc.json" <<'PY'
+import json, os, sys, urllib.parse, urllib.request
+audience, out_path = sys.argv[1], sys.argv[2]
+base_url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
+req_token = os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]
+sep = "&" if "?" in base_url else "?"
+url = f"{base_url}{sep}audience={urllib.parse.quote(audience, safe='')}"
+req = urllib.request.Request(url, headers={"Authorization": f"bearer {req_token}", "Accept": "application/json"})
+with urllib.request.urlopen(req, timeout=15) as resp:
+    data = json.load(resp)
+val = data.get("value") if isinstance(data, dict) else None
+if not isinstance(val, str) or not val.strip():
+    raise RuntimeError("missing OIDC token value")
+open(out_path, "w", encoding="utf-8").write(val.strip())
+PY
+}
 
 # The signature is made by python3 from the environment, so the key is not on any command line.
 sign() {
@@ -117,24 +145,55 @@ wait_before_retry() { # attempt, Retry-After header value
 
 last_stamp=""
 for attempt in $(seq 1 "$attempts"); do
-  stamp="$(date -u +%s)"
-  # a signature is accepted once: never reuse a second
-  if [ "$stamp" = "$last_stamp" ]; then sleep 1; stamp="$(date -u +%s)"; fi
-  last_stamp="$stamp"
-  signature="$(sign "$stamp")" || { echo "::error::Could not sign the request."; exit 13; }
-  payload="{\"tag\":\"$tag\",\"timestamp\":$stamp,\"signature\":\"$signature\""
-  [ -z "$macos_manifest_sha256" ] || payload="$payload,\"macosManifestSha256\":\"$macos_manifest_sha256\""
-  [ -z "$commit_sha" ] || payload="$payload,\"commitSha\":\"$commit_sha\""
-  payload="$payload}"
-  code="$(curl -sS --max-time 30 -o "$work/body" -D "$work/headers" -w '%{http_code}' -X POST "$hub/api/publish-release" \
-    -H 'Content-Type: application/json' \
-    --data "$payload" 2>/dev/null)"
-  curl_status=$?
+  auth_mode=""
+  oidc_jwt=""
+  if [ "$has_oidc" = 1 ]; then
+    if fetch_oidc_token 2>/dev/null && [ -s "$work/oidc.json" ]; then
+      oidc_jwt="$(cat "$work/oidc.json")"
+      rm -f "$work/oidc.json"
+      echo "::add-mask::$oidc_jwt"
+      auth_mode="oidc"
+    elif [ "$has_hmac" = 1 ]; then
+      echo "::warning::Could not obtain GitHub OIDC token; falling back to RELEASE_PUBLISH_KEY HMAC."
+      auth_mode="hmac"
+    else
+      echo "::error::Could not obtain GitHub OIDC token and RELEASE_PUBLISH_KEY fallback is not set."; exit 13
+    fi
+  else
+    auth_mode="hmac"
+  fi
+
+  if [ "$auth_mode" = "oidc" ]; then
+    payload="{\"tag\":\"$tag\""
+    [ -z "$macos_manifest_sha256" ] || payload="$payload,\"macosManifestSha256\":\"$macos_manifest_sha256\""
+    [ -z "$commit_sha" ] || payload="$payload,\"commitSha\":\"$commit_sha\""
+    payload="$payload}"
+    code="$(curl -sS --max-time 30 -o "$work/body" -D "$work/headers" -w '%{http_code}' -X POST "$hub/api/publish-release" \
+      -H 'Content-Type: application/json' \
+      -H "Authorization: Bearer $oidc_jwt" \
+      --data "$payload" 2>/dev/null)"
+    curl_status=$?
+    oidc_jwt=""
+  else
+    stamp="$(date -u +%s)"
+    # a signature is accepted once: never reuse a second
+    if [ "$stamp" = "$last_stamp" ]; then sleep 1; stamp="$(date -u +%s)"; fi
+    last_stamp="$stamp"
+    signature="$(sign "$stamp")" || { echo "::error::Could not sign the request."; exit 13; }
+    payload="{\"tag\":\"$tag\",\"timestamp\":$stamp,\"signature\":\"$signature\""
+    [ -z "$macos_manifest_sha256" ] || payload="$payload,\"macosManifestSha256\":\"$macos_manifest_sha256\""
+    [ -z "$commit_sha" ] || payload="$payload,\"commitSha\":\"$commit_sha\""
+    payload="$payload}"
+    code="$(curl -sS --max-time 30 -o "$work/body" -D "$work/headers" -w '%{http_code}' -X POST "$hub/api/publish-release" \
+      -H 'Content-Type: application/json' \
+      --data "$payload" 2>/dev/null)"
+    curl_status=$?
+  fi
   if [ "$curl_status" -ne 0 ]; then code="000"; : > "$work/body"; : > "$work/headers"; fi
   summarise_raw="$(summarise "$work/body")"
   IFS='|' read -r err reason changed warnings ok_flag resp_tag resp_macos_sha resp_commit_sha <<< "${summarise_raw//$'\r'/}"
   retry_after="$(awk 'tolower($1) == "retry-after:" {gsub("\r", "", $2); print $2; exit}' "$work/headers" 2>/dev/null)"
-  echo "publish-latest: HNMO $tag attempt $attempt/$attempts: HTTP $code${err:+ error=$err}${reason:+ reason=$reason}${changed:+ $changed}${warnings:+ warnings=$warnings}"
+  echo "publish-latest: HNMO $tag ($auth_mode) attempt $attempt/$attempts: HTTP $code${err:+ error=$err}${reason:+ reason=$reason}${changed:+ $changed}${warnings:+ warnings=$warnings}"
   case "$code" in
     200)
       if [ "$ok_flag" != "true" ] || { [ -n "$resp_tag" ] && [ "$resp_tag" != "$tag" ]; }; then
@@ -159,7 +218,7 @@ for attempt in $(seq 1 "$attempts"); do
         not-uploaded) echo "::error::The hub does not find all of HNMO $tag's files on the update storage (${reason:-no reason given}): the upload is partial or wrong."; exit 12 ;;
         *) echo "::error::The hub answered 409 for $tag."; exit 15 ;;
       esac ;;
-    403|401) echo "::error::The hub refused the request: the key (RELEASE_PUBLISH_KEY), the signature or the clock is wrong. Not retried."; exit 13 ;;
+    403|401) echo "::error::The hub refused the request (OIDC token, RELEASE_PUBLISH_KEY, signature or clock). Not retried."; exit 13 ;;
     4??)
       if [ "$code" != 429 ]; then echo "::error::The hub does not accept the request (HTTP $code). Not retried."; exit 13; fi ;;
     000|5??) ;;
