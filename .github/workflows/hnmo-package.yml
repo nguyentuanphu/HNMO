@@ -59,23 +59,22 @@ jobs:
           bash client/web/tools/ci/macos-gate.sh
 
   postgres:
-    needs: changes
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ github.event_name != 'pull_request' && fromJSON('[{"runner":"ubuntu-22.04","rid":"linux-x64"},{"runner":"ubuntu-22.04-arm","rid":"linux-arm64"},{"runner":"macos-15-intel","rid":"osx-x64"},{"runner":"macos-15","rid":"osx-arm64"}]') || (needs.changes.outputs.needs_macos == 'true' && fromJSON('[{"runner":"ubuntu-22.04","rid":"linux-x64"},{"runner":"ubuntu-22.04-arm","rid":"linux-arm64"},{"runner":"macos-15","rid":"osx-arm64"}]') || fromJSON('[{"runner":"ubuntu-22.04","rid":"linux-x64"},{"runner":"ubuntu-22.04-arm","rid":"linux-arm64"}]')) }}
+        include:
+          - { runner: ubuntu-22.04, rid: linux-x64 }
+          - { runner: ubuntu-22.04-arm, rid: linux-arm64 }
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - name: Install Linux build tools
-        if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -y -q patchelf zlib1g-dev
       - name: Build portable PostgreSQL
         run: |
           client/web/tools/hnmo/build-postgres.sh "$RUNNER_TEMP/postgres"
           tar -czf "postgres-${{ matrix.rid }}.tar.gz" -C "$RUNNER_TEMP/postgres" .
       - name: Verify portable PostgreSQL glibc <= 2.34
-        if: runner.os == 'Linux'
         run: |
           if [ "${{ matrix.rid }}" = "linux-x64" ]; then
             arch="x86-64"
@@ -93,23 +92,8 @@ jobs:
           path: postgres-${{ matrix.rid }}.tar.gz
           retention-days: 1
 
-      - name: Build the universal macOS Finder launcher
-        if: matrix.rid == 'osx-arm64'
-        run: |
-          clang -Wall -Wextra -Werror -Os -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 \
-            client/web/tools/hnmo/start-macos.c -o hnmo-macos-start
-          lipo hnmo-macos-start -verify_arch arm64 x86_64
-          codesign --force --sign - hnmo-macos-start
-          codesign --verify hnmo-macos-start
-      - uses: actions/upload-artifact@v4
-        if: matrix.rid == 'osx-arm64'
-        with:
-          name: macos-launcher
-          path: hnmo-macos-start
-          retention-days: 1
-
   package:
-    needs: [changes, postgres]
+    needs: postgres
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -133,16 +117,12 @@ jobs:
           rm -rf pg/pgsql/pgAdmin* pg/pgsql/StackBuilder pg/pgsql/stackbuilder pg/pgsql/doc pg/pgsql/include pg/pgsql/symbols
       - uses: actions/download-artifact@v4
         with:
-          pattern: postgres-*
+          pattern: postgres-linux-*
           path: pg-artifacts
           merge-multiple: true
-      - name: Build the HNMO folder (Windows, Linux, macOS)
+      - name: Build the HNMO folder (Windows and Linux)
         run: |
-          for rid in linux-x64 linux-arm64 osx-x64 osx-arm64; do
-            if [ "${{ github.event_name }}" = "pull_request" ]; then
-              if [ "$rid" = "osx-x64" ]; then continue; fi
-              if [ "$rid" = "osx-arm64" ] && [ "${{ needs.changes.outputs.needs_macos }}" != "true" ]; then continue; fi
-            fi
+          for rid in linux-x64 linux-arm64; do
             mkdir -p "pg/$rid"
             tar -xzf "pg-artifacts/postgres-$rid.tar.gz" -C "pg/$rid"
           done
@@ -169,11 +149,11 @@ jobs:
   # the artifact leaves it out (Data, Data_S9: the sign and release jobs put the portable copy back before they read it).
   # Built from the same commit on every run; only the release job, on a push to main, uploads them.
   package-per-os:
-    needs: [changes, postgres, package]
+    needs: [postgres, package]
     strategy:
       fail-fast: false
       matrix:
-        target: ${{ (github.event_name != 'pull_request' || needs.changes.outputs.needs_macos == 'true') && fromJSON('["win-x64","macos","linux-x64","linux-arm64"]') || fromJSON('["win-x64","linux-x64","linux-arm64"]') }}
+        target: [win-x64, linux-x64, linux-arm64]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -196,7 +176,7 @@ jobs:
       - uses: actions/download-artifact@v4
         if: matrix.target != 'win-x64'
         with:
-          pattern: postgres-*
+          pattern: postgres-linux-*
           path: pg-artifacts
           merge-multiple: true
       - uses: actions/download-artifact@v4
@@ -210,11 +190,7 @@ jobs:
           if [ "$TARGET" = win-x64 ]; then
             export POSTGRES_DIR="$GITHUB_WORKSPACE/pg/pgsql"
           else
-            for rid in linux-x64 linux-arm64 osx-x64 osx-arm64; do
-              if [ "${{ github.event_name }}" = "pull_request" ]; then
-                if [ "$rid" = "osx-x64" ]; then continue; fi
-                if [ "$rid" = "osx-arm64" ] && [ "${{ needs.changes.outputs.needs_macos }}" != "true" ]; then continue; fi
-              fi
+            for rid in linux-x64 linux-arm64; do
               mkdir -p "pg/$rid"
               tar -xzf "pg-artifacts/postgres-$rid.tar.gz" -C "pg/$rid"
             done
@@ -494,7 +470,7 @@ jobs:
           HNMO_OFFICIAL_RELEASE: "1"
         run: |
           version="$(tr -d '[:space:]' < VERSION)"
-          for target in win-x64 macos linux-x64 linux-arm64; do
+          for target in win-x64 linux-x64 linux-arm64; do
             mkdir -p "per-os/$target"
             tar -xf "per-os-unsigned/HNMO-$target.tar" -C "per-os/$target" && rm -f "per-os-unsigned/HNMO-$target.tar"
             for dir in Data Data_S9; do
@@ -511,7 +487,6 @@ jobs:
           name: HNMO-per-os
           path: |
             HNMO-win-x64.tar
-            HNMO-macos.tar
             HNMO-linux-x64.tar
             HNMO-linux-arm64.tar
           retention-days: 14
@@ -535,7 +510,7 @@ jobs:
           retention-days: 14
 
   pack-per-os-archives:
-    needs: [changes, sign, unsigned, sign-per-os, package-per-os]
+    needs: [sign, unsigned, sign-per-os, package-per-os]
     if: ${{ !cancelled() && (needs.sign.result == 'success' || needs.unsigned.result == 'success') && (needs.sign-per-os.result == 'success' || needs.package-per-os.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -561,16 +536,8 @@ jobs:
         run: |
           set -euo pipefail
           version="$(tr -d '[:space:]' < VERSION)"
-          include_macos=1
-          if [ "${{ github.event_name }}" = "pull_request" ] && [ "${{ needs.changes.outputs.needs_macos }}" != "true" ]; then
-            include_macos=0
-          fi
-          targets=(win-x64 linux-x64 linux-arm64)
-          if [ "$include_macos" = 1 ]; then
-            targets=(win-x64 macos linux-x64 linux-arm64)
-          fi
           unzip -q HNMO.zip -d portable && rm -f HNMO.zip HNMO-linux.deb
-          for target in "${targets[@]}"; do
+          for target in win-x64 linux-x64 linux-arm64; do
             mkdir -p "per-os/$target"
             tar -xf "per-os-tars/HNMO-$target.tar" -C "per-os/$target" && rm -f "per-os-tars/HNMO-$target.tar"
             for dir in Data Data_S9; do
@@ -579,9 +546,6 @@ jobs:
           done
           (cd per-os/win-x64 && zip -qr ../../HNMO-windows-x64.zip HNMO)
           cp HNMO-windows-x64.zip HNMO.zip
-          if [ "$include_macos" = 1 ]; then
-            (cd per-os/macos && zip -qr ../../HNMO-macos-folder.zip HNMO)
-          fi
           tar -czf HNMO-linux-x64.tar.gz -C per-os/linux-x64 HNMO
           (cd per-os/linux-x64 && zip -qr ../../HNMO-linux-x64.zip HNMO)
           client/web/tools/hnmo/package-deb.sh HNMO-linux-x64.zip "$version" HNMO-linux-x64.deb amd64
@@ -594,28 +558,11 @@ jobs:
         run: |
           set -euo pipefail
           python3 client/web/tools/hnmo/test_check_per_os_archives.py -v
+          python3 client/web/tools/hnmo/test_hnmo_package_workflow.py -v
           python3 client/web/tools/hnmo/check-per-os-archives.py --target win-x64 HNMO-windows-x64.zip HNMO.zip
-          if [ "${{ github.event_name }}" != "pull_request" ] || [ "${{ needs.changes.outputs.needs_macos }}" = "true" ]; then
-            python3 client/web/tools/hnmo/check-per-os-archives.py --target macos HNMO-macos-folder.zip
-          fi
           python3 client/web/tools/hnmo/check-per-os-archives.py --target linux-x64 HNMO-linux-x64.tar.gz HNMO-linux-x64.deb HNMO-linux.deb
           python3 client/web/tools/hnmo/check-per-os-archives.py --target linux-arm64 HNMO-linux-arm64.tar.gz HNMO-linux-arm64.deb
       - uses: actions/upload-artifact@v4
-        if: github.event_name != 'pull_request' || needs.changes.outputs.needs_macos == 'true'
-        with:
-          name: HNMO-first-download
-          path: |
-            HNMO.zip
-            HNMO-windows-x64.zip
-            HNMO-macos-folder.zip
-            HNMO-linux.deb
-            HNMO-linux-x64.deb
-            HNMO-linux-x64.tar.gz
-            HNMO-linux-arm64.deb
-            HNMO-linux-arm64.tar.gz
-          retention-days: 14
-      - uses: actions/upload-artifact@v4
-        if: github.event_name == 'pull_request' && needs.changes.outputs.needs_macos != 'true'
         with:
           name: HNMO-first-download
           path: |
@@ -655,12 +602,18 @@ jobs:
   # (win-x64), Linux (linux-x64, linux-arm64) and macOS (macos), from the signed packages on a push to main and the unsigned ones otherwise, with the
   # portable package's game data (the per-OS artifacts leave it out). Not a condition of the portable release (SF4).
   per-os-start:
-    needs: [changes, package, package-per-os, sign-per-os]
+    needs: [package, package-per-os, sign-per-os]
     if: ${{ !cancelled() && needs.package-per-os.result == 'success' && (needs.sign-per-os.result == 'success' || needs.sign-per-os.result == 'skipped') }}
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ (github.event_name != 'pull_request' || needs.changes.outputs.needs_macos == 'true') && fromJSON('[{"target":"win-x64","runner":"windows-latest"},{"target":"linux-x64","runner":"ubuntu-22.04"},{"target":"linux-arm64","runner":"ubuntu-22.04-arm"},{"target":"macos","runner":"macos-15"}]') || fromJSON('[{"target":"win-x64","runner":"windows-latest"},{"target":"linux-x64","runner":"ubuntu-22.04"},{"target":"linux-arm64","runner":"ubuntu-22.04-arm"}]') }}
+        include:
+          - target: win-x64
+            runner: windows-latest
+          - target: linux-x64
+            runner: ubuntu-22.04
+          - target: linux-arm64
+            runner: ubuntu-22.04-arm
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
@@ -720,16 +673,188 @@ jobs:
         if: runner.os != 'Windows'
         run: client/web/tools/hnmo/smoke-unix-package.sh --folder "$RUNNER_TEMP/hnmo per-os (1)/HNMO"
 
+  postgres-macos:
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.needs_macos == 'true') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ github.event_name == 'pull_request' && fromJSON('[{"runner":"macos-15","rid":"osx-arm64"}]') || fromJSON('[{"runner":"macos-15-intel","rid":"osx-x64"},{"runner":"macos-15","rid":"osx-arm64"}]') }}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build portable PostgreSQL
+        run: |
+          client/web/tools/hnmo/build-postgres.sh "$RUNNER_TEMP/postgres"
+          tar -czf "postgres-${{ matrix.rid }}.tar.gz" -C "$RUNNER_TEMP/postgres" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: postgres-${{ matrix.rid }}
+          path: postgres-${{ matrix.rid }}.tar.gz
+          retention-days: 7
+      - name: Build the universal macOS Finder launcher
+        if: matrix.rid == 'osx-arm64'
+        run: |
+          clang -Wall -Wextra -Werror -Os -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 \
+            client/web/tools/hnmo/start-macos.c -o hnmo-macos-start
+          lipo hnmo-macos-start -verify_arch arm64 x86_64
+          codesign --force --sign - hnmo-macos-start
+          codesign --verify hnmo-macos-start
+      - uses: actions/upload-artifact@v4
+        if: matrix.rid == 'osx-arm64'
+        with:
+          name: macos-launcher
+          path: hnmo-macos-start
+          retention-days: 7
+
+  package-macos-folder:
+    needs: [changes, postgres-macos, package]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.needs_macos == 'true') && needs.postgres-macos.result == 'success' && needs.package.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install the web client's library
+        run: npm ci --prefix client/web
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: postgres-osx-*
+          path: pg-artifacts
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: HNMO-unsigned
+      - name: Build the macos package (the game data of the portable package)
+        run: |
+          unzip -q HNMO.zip -d portable && rm -f HNMO.zip HNMO-linux.deb
+          for rid in osx-x64 osx-arm64; do
+            if [ "$rid" = "osx-x64" ] && [ "${{ github.event_name }}" = "pull_request" ]; then continue; fi
+            mkdir -p "pg/$rid"
+            tar -xzf "pg-artifacts/postgres-$rid.tar.gz" -C "pg/$rid"
+          done
+          export POSTGRES_UNIX_DIR="$GITHUB_WORKSPACE/pg"
+          HNMO_DATA_FROM="$GITHUB_WORKSPACE/portable/HNMO" \
+            client/web/tools/package-hnmo.sh "$GITHUB_WORKSPACE/server" macos "$GITHUB_WORKSPACE/HNMO"
+      - name: Check that the game data is the portable package's, then pack the program part
+        run: |
+          python3 - portable/HNMO/manifest.json HNMO/manifest.json <<'PY'
+          import json, sys
+          def data(path):
+              return {f['path']: (f['sha256'], f['size']) for f in json.load(open(path, encoding='utf-8'))['files']
+                      if f['path'].startswith(('Data/', 'Data_S9/'))}
+          portable, per_os = data(sys.argv[1]), data(sys.argv[2])
+          if not per_os or portable != per_os:
+              print(f"::error::The game data of this package differs from the portable one ({len(per_os)} / {len(portable)} files).")
+              sys.exit(1)
+          print(f"Game data: {len(per_os)} files, the same as the portable package")
+          PY
+          python3 -c 'import json,sys; m=json.load(open(sys.argv[1],encoding="utf-8")); t=m["buildMetadata"]["packageTarget"]; assert t == "macos", t; print("target", t, "files", len(m["files"]))' HNMO/manifest.json
+          tar -cf "HNMO-macos.tar" --exclude=HNMO/Data --exclude=HNMO/Data_S9 HNMO
+          ls -la "HNMO-macos.tar"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HNMO-per-os-unsigned-macos
+          path: HNMO-macos.tar
+          retention-days: 7
+
+  sign-macos:
+    needs: [package, package-macos-folder]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.package.result == 'success' && needs.package-macos-folder.result == 'success' }}
+    runs-on: ubuntu-latest
+    environment: release-signing
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: HNMO-unsigned
+      - name: Unpack the portable folder (its game data)
+        run: unzip -q HNMO.zip -d unsigned && rm -f HNMO.zip HNMO-linux.deb
+      - uses: actions/download-artifact@v4
+        with:
+          name: HNMO-per-os-unsigned-macos
+          path: per-os-unsigned
+      - name: Sign the macOS package through the hub (embedded public key must match)
+        env:
+          HNMO_REMOTE_SIGNER: "1"
+          RELEASE_PUBLISH_KEY: ${{ secrets.RELEASE_PUBLISH_KEY }}
+          HUB_URL: ${{ vars.HUB_URL || secrets.HUB_URL }}
+          HNMO_OFFICIAL_RELEASE: "1"
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          mkdir -p "per-os/macos"
+          tar -xf "per-os-unsigned/HNMO-macos.tar" -C "per-os/macos" && rm -f "per-os-unsigned/HNMO-macos.tar"
+          for dir in Data Data_S9; do
+            if [ -d "unsigned/HNMO/$dir" ]; then cp -al "unsigned/HNMO/$dir" "per-os/macos/HNMO/$dir"; fi
+          done
+          python3 client/web/tools/package-signing.py sign --official --remote-signer --tag "$version" --folder "per-os/macos/HNMO" --target macos
+          python3 client/web/tools/package-signing.py verify --folder "per-os/macos/HNMO" --target macos
+          tar -cf "HNMO-macos.tar" -C "per-os/macos" --exclude=HNMO/Data --exclude=HNMO/Data_S9 HNMO
+          rm -rf "per-os/macos"
+          ls -la HNMO-macos.tar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HNMO-macos-signed
+          path: HNMO-macos.tar
+          retention-days: 14
+
+  pack-macos-folder:
+    needs: [changes, package, package-macos-folder, sign-macos]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.needs_macos == 'true') && needs.package.result == 'success' && needs.package-macos-folder.result == 'success' && (needs.sign-macos.result == 'success' || needs.sign-macos.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: HNMO-unsigned
+      - uses: actions/download-artifact@v4
+        if: needs.sign-macos.result == 'success'
+        with:
+          name: HNMO-macos-signed
+          path: macos-tar
+      - uses: actions/download-artifact@v4
+        if: needs.sign-macos.result != 'success'
+        with:
+          name: HNMO-per-os-unsigned-macos
+          path: macos-tar
+      - name: Assemble and verify HNMO-macos-folder.zip
+        run: |
+          set -euo pipefail
+          unzip -q HNMO.zip -d portable && rm -f HNMO.zip HNMO-linux.deb
+          mkdir -p "per-os/macos"
+          tar -xf "macos-tar/HNMO-macos.tar" -C "per-os/macos" && rm -f "macos-tar/HNMO-macos.tar"
+          for dir in Data Data_S9; do
+            if [ -d "portable/HNMO/$dir" ]; then cp -al "portable/HNMO/$dir" "per-os/macos/HNMO/$dir"; fi
+          done
+          (cd per-os/macos && zip -qr ../../HNMO-macos-folder.zip HNMO)
+          rm -rf portable per-os macos-tar
+          python3 client/web/tools/hnmo/check-per-os-archives.py --target macos HNMO-macos-folder.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HNMO-macos-folder
+          path: HNMO-macos-folder.zip
+          retention-days: 14
+
   macos-package:
-    needs: [changes, pack-per-os-archives]
-    if: ${{ !cancelled() && needs.pack-per-os-archives.result == 'success' && (github.event_name != 'pull_request' || needs.changes.outputs.needs_macos == 'true') }}
+    needs: [changes, postgres-macos, pack-macos-folder]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.needs_macos == 'true') && needs.postgres-macos.result == 'success' && needs.pack-macos-folder.result == 'success' }}
     runs-on: macos-15
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: HNMO-first-download
+          name: HNMO-macos-folder
       - uses: actions/download-artifact@v4
         with:
           name: macos-launcher
@@ -881,8 +1006,8 @@ jobs:
   # manifest.json last; client/web/tools/hnmo/upload-release.sh), 2. tell the hub (publish-latest.sh), 3. mirror the
   # GitHub release page. A failed mirror is reported on its own and never undoes or hides 1 and 2.
   release:
-    needs: [sign, macos-package, windows-start, linux-start, linux-container-start, macos-start, client, sign-client, sign-per-os, per-os-start, pack-per-os-archives]
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.client.result == 'success' && needs.sign-client.result == 'success' && needs.sign.result == 'success' && needs.macos-package.result == 'success' && needs.windows-start.result == 'success' && needs.linux-start.result == 'success' && needs.linux-container-start.result == 'success' && needs.macos-start.result == 'success' && needs.pack-per-os-archives.result == 'success' }}
+    needs: [sign, windows-start, linux-start, linux-container-start, client, sign-client, sign-per-os, per-os-start, pack-per-os-archives]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.client.result == 'success' && needs.sign-client.result == 'success' && needs.sign.result == 'success' && needs.windows-start.result == 'success' && needs.linux-start.result == 'success' && needs.linux-container-start.result == 'success' && needs.pack-per-os-archives.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -893,13 +1018,11 @@ jobs:
           name: HNMO
       - uses: actions/download-artifact@v4
         with:
-          name: HNMO-macos
-      - uses: actions/download-artifact@v4
-        with:
           name: HNMO-client-signed
-      # I7 (SF4): the per-OS packages go with this release only when all four were signed and the started ones passed;
+      # I7 (SF4): the per-OS packages go with this release only when Windows and Linux targets were signed and started;
       # otherwise the portable release goes on without them (a warning) unless HNMO_REQUIRE_PER_OS (a repository
-      # variable, "1" from 1.0.7 on) asks for them: upload-release.sh then stops before any write.
+      # variable, "1" from 1.0.7 on) asks for them: upload-release.sh then stops before any write. macOS ships in
+      # its own decoupled release-macos job so macOS runner queues never block Windows/Linux signing or release.
       - name: Decide on the per-OS packages
         id: per-os
         env:
@@ -928,7 +1051,7 @@ jobs:
       - name: Unpack the tested HNMO.zip (the files and the manifest come from it)
         run: |
           unzip -q HNMO.zip -d tested
-          ls -la HNMO.zip HNMO-macos.zip HNMO-linux.deb HNMO-client.zip
+          ls -la HNMO.zip HNMO-linux.deb HNMO-client.zip
           sha256sum -c HNMO-client.zip.sha256
           test -f tested/HNMO/manifest.json
           test -f tested/HNMO/manifest.json.sig
@@ -940,7 +1063,7 @@ jobs:
       - name: Unpack the signed per-OS packages
         if: steps.per-os.outputs.use == '1'
         run: |
-          for target in win-x64 macos linux-x64 linux-arm64; do
+          for target in win-x64 linux-x64 linux-arm64; do
             mkdir -p "per-os/$target"
             tar -xf "per-os-signed/HNMO-$target.tar" -C "per-os/$target" && rm -f "per-os-signed/HNMO-$target.tar"
             for dir in Data Data_S9; do
@@ -962,6 +1085,7 @@ jobs:
           HNMO_REQUIRE_SIGNED_RELEASE: "1"
           HNMO_REQUIRE_CLIENT: "1"
           HNMO_REQUIRE_PER_OS: ${{ steps.per-os.outputs.required }}
+          HNMO_SKIP_MACOS: "1"
         run: client/web/tools/hnmo/upload-release.sh "$(tr -d '[:space:]' < VERSION)" tested/HNMO "$PWD" "${{ github.run_number }}"
       # Only after every upload succeeded (a failed step stops the steps after it): tell the hub to offer this version as
       # the latest release. Signed with RELEASE_PUBLISH_KEY (Actions secret; the same value is in Netlify's settings);
@@ -1029,7 +1153,7 @@ jobs:
           # The same file also under the old name, so that earlier download links keep working.
           cp HNMO.zip HNMO-windows.zip
           notes="Windows: extract HNMO-windows-x64.zip and open Start HNMO.bat. Desktop game client for players (Windows): extract HNMO-client.zip and open HNMO Launcher.exe. macOS: extract HNMO-macos.zip and open Start HNMO.app. Ubuntu and Debian: install HNMO-linux-x64.deb (or HNMO-linux-arm64.deb) and open HNMO from the applications menu. Other Linux distros: extract HNMO-linux-x64.tar.gz (or HNMO-linux-arm64.tar.gz) and run start-hnmo.sh. See the packaged README for first-launch and save instructions."
-          files=(HNMO.zip HNMO-windows.zip HNMO-windows-x64.zip HNMO-linux.deb HNMO-linux-x64.deb HNMO-linux-x64.tar.gz HNMO-linux-arm64.deb HNMO-linux-arm64.tar.gz HNMO-macos.zip HNMO-client.zip)
+          files=(HNMO.zip HNMO-windows.zip HNMO-windows-x64.zip HNMO-linux.deb HNMO-linux-x64.deb HNMO-linux-x64.tar.gz HNMO-linux-arm64.deb HNMO-linux-arm64.tar.gz HNMO-client.zip)
           if gh release view hnmo-latest >/dev/null 2>&1; then
             gh release upload hnmo-latest "${files[@]}" --clobber
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/hnmo-latest" -f sha="$GITHUB_SHA" -F force=true >/dev/null
@@ -1057,4 +1181,89 @@ jobs:
           if [ "${{ steps.mirror.outcome }}" = failure ]; then
             echo "::error::Only the GitHub release page (the mirror) failed to update. The R2 upload is ${{ steps.upload.outcome }} and the hub step is ${{ steps.hub.outcome }}."
             exit 1
+          fi
+
+  release-macos:
+    needs: [release, package, package-macos-folder, sign-macos, macos-package, macos-start]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (needs.release.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.release.result == 'skipped')) && needs.sign-macos.result == 'success' && needs.macos-package.result == 'success' && needs.macos-start.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: HNMO-unsigned
+      - uses: actions/download-artifact@v4
+        with:
+          name: HNMO-macos-signed
+          path: per-os-signed
+      - uses: actions/download-artifact@v4
+        with:
+          name: HNMO-macos
+      - name: Unpack signed macOS package and verify it matches HNMO-macos.zip
+        run: |
+          set -euo pipefail
+          unzip -q HNMO.zip -d unsigned && rm -f HNMO.zip HNMO-linux.deb
+          mkdir -p "per-os/macos"
+          tar -xf "per-os-signed/HNMO-macos.tar" -C "per-os/macos" && rm -f "per-os-signed/HNMO-macos.tar"
+          for dir in Data Data_S9; do
+            if [ -d "unsigned/HNMO/$dir" ]; then cp -al "unsigned/HNMO/$dir" "per-os/macos/HNMO/$dir"; fi
+          done
+          test -f "per-os/macos/HNMO/manifest.json"
+          test -f "per-os/macos/HNMO/manifest.json.sig"
+          python3 - HNMO-macos.zip per-os/macos/HNMO <<'PY'
+          import io, os, sys, zipfile
+          macos_zip, folder = sys.argv[1:3]
+          with zipfile.ZipFile(macos_zip) as outer:
+              inner_bytes = outer.read('Start HNMO.app/Contents/Resources/HNMO.zip')
+          with zipfile.ZipFile(io.BytesIO(inner_bytes)) as inner:
+              for rel in ('manifest.json', 'manifest.json.sig'):
+                  expected = open(os.path.join(folder, rel), 'rb').read()
+                  actual = inner.read(f'HNMO/{rel}')
+                  if actual != expected:
+                      raise SystemExit(f'HNMO-macos.zip inner HNMO/{rel} does not match signed macOS package')
+          print('Verified HNMO-macos.zip matches signed macOS package manifest and signature.')
+          PY
+      - name: Upload macOS release to R2
+        id: upload
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          AWS_DEFAULT_REGION: auto
+          HNMO_REQUIRE_SIGNED_RELEASE: "1"
+          HNMO_MACOS_ONLY: "1"
+        run: client/web/tools/hnmo/upload-release.sh "$(tr -d '[:space:]' < VERSION)" "$PWD/per-os/macos/HNMO" "$PWD" "${{ github.run_number }}"
+      - name: Notify the hub that macOS release is uploaded
+        id: hub
+        env:
+          RELEASE_PUBLISH_KEY: ${{ secrets.RELEASE_PUBLISH_KEY }}
+          HUB_URL: ${{ vars.HUB_URL || secrets.HUB_URL }}
+        run: client/web/tools/hnmo/publish-latest-macos.sh "$(tr -d '[:space:]' < VERSION)" "$GITHUB_SHA" "$PWD/per-os/macos/HNMO/manifest.json"
+      - name: Mirror HNMO-macos.zip to the GitHub release page
+        id: mirror
+        if: ${{ !cancelled() && steps.upload.outcome == 'success' && steps.hub.outcome == 'success' && steps.hub.outputs.hub_accepted == 'true' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HUB_ACCEPTED: ${{ steps.hub.outputs.hub_accepted }}
+        run: client/web/tools/hnmo/mirror-macos-release.sh "${{ steps.hub.outputs.accepted_tag }}" "${{ steps.hub.outputs.accepted_sha }}" HNMO-macos.zip hnmo-latest
+      - name: Report macOS release outcome
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            echo "### HNMO $(tr -d '[:space:]' < VERSION) (macOS)"
+            echo "- Upload to R2: ${{ steps.upload.outcome }}"
+            echo "- Hub publish-latest: ${{ steps.hub.outcome }} (accepted=${{ steps.hub.outputs.hub_accepted }})"
+            echo "- GitHub release mirror: ${{ steps.mirror.outcome }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ steps.hub.outputs.hub_accepted }}" != 'true' ]; then
+            echo "::notice::The hnmo-latest macOS mirror was left unchanged: the hub did not accept macOS for this tag and build."
+          fi
+          if [ "${{ steps.mirror.outcome }}" = failure ]; then
+            echo "::warning::Only the GitHub release mirror for HNMO-macos.zip failed (R2 upload=${{ steps.upload.outcome }}, hub=${{ steps.hub.outcome }})."
           fi
