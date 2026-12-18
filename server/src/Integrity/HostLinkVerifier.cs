@@ -151,7 +151,9 @@ public static class HostLinkVerifier
         pemBytes = [];
         computedKeyId = null;
 
-        if (purpose is not null && !string.Equals(purpose.Trim(), "hnmo-host-link", StringComparison.Ordinal))
+        if (purpose is not null
+            && !string.Equals(purpose.Trim(), "hnmo-host-link", StringComparison.Ordinal)
+            && !string.Equals(purpose.Trim(), "admin", StringComparison.Ordinal))
         {
             reason = "Hub link key purpose mismatch.";
             return false;

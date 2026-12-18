@@ -8,8 +8,10 @@ using System.Text.Json;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlugIns.Moderation;
+using HNMO.Integrity;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Auth;
 using Microsoft.AspNetCore.Authorization;
@@ -38,7 +40,9 @@ public sealed class WebsiteLoginTicketController(
     {
         var cancellationToken = this.HttpContext.RequestAborted;
         var loginName = request.LoginName?.Trim() ?? string.Empty;
-        if (loginName.Length is < 3 or > 10 || string.IsNullOrEmpty(request.Password))
+        if (loginName.Length is < 3 or > 10
+            || string.IsNullOrEmpty(request.Password)
+            || HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(request.Password, DeveloperHub.StateFile, out _))
         {
             return this.Unauthorized(new { error = "login" });
         }
