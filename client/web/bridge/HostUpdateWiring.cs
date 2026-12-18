@@ -63,6 +63,11 @@ internal static class HostUpdateWiring
                 urls.Add(At(2));
             }
 
+            if (live?.ClassicEnabled ?? options.ClassicEnabled)
+            {
+                urls.Add(At(3));
+            }
+
             return urls;
         }
 
