@@ -5,18 +5,24 @@
 namespace HNMO.Tests;
 
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using Npgsql;
+using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Quests;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions.Quests;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Views;
+using HNMO.GameServer.MessageHandler.Quests;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.EntityFramework;
 using HNMO.Persistence.EntityFramework.Json;
+using HNMO.Persistence.Initialization.CharacterClasses;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -108,8 +114,14 @@ internal class QuestProgressPostgreSqlTests
         Assert.That(account, Is.Not.Null);
 
         var character = account!.Characters.OrderBy(c => c.CharacterSlot).First();
-        var quest = config.Monsters.SelectMany(m => m.Quests).First(q => q.RequiredMonsterKills.Count > 0);
+        var quest = config.Monsters
+            .SelectMany(m => m.Quests)
+            .First(q => q.RequiredMonsterKills.Count == 1
+                        && q.RequiredItems.Count == 0
+                        && q.RequiredMonsterKills.First().MinimumNumber == 10
+                        && q.Rewards.Any(r => r.RewardType == QuestRewardType.Experience));
         var killReq = quest.RequiredMonsterKills.First();
+        var expectedExpReward = quest.Rewards.First(r => r.RewardType == QuestRewardType.Experience).Value;
 
         var state = playerContext.CreateNew<CharacterQuestState>();
         state.Group = quest.Group;
@@ -124,15 +136,281 @@ internal class QuestProgressPostgreSqlTests
 
         // Simulate server restart / reconnect with a brand-new PersistenceContextProvider.
         var restartedProvider = new PersistenceContextProvider(new NullLoggerFactory(), null);
-        using var reloadedConfigContext = restartedProvider.CreateNewContext();
-        var reloadedConfig = (await reloadedConfigContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
-        using var reloadedContext = restartedProvider.CreateNewPlayerContext(reloadedConfig);
-        var reloadedAccount = await reloadedContext.GetAccountByLoginNameAsync("test0", "test0").ConfigureAwait(false);
-        var reloadedChar = reloadedAccount!.Characters.OrderBy(c => c.CharacterSlot).First();
-        var reloadedState = reloadedChar.QuestStates.Single(s => s.Group == quest.Group);
+        using (var reloadedConfigContext = restartedProvider.CreateNewContext())
+        {
+            var reloadedConfig = (await reloadedConfigContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+            using var reloadedContext = restartedProvider.CreateNewPlayerContext(reloadedConfig);
+            var reloadedAccount = await reloadedContext.GetAccountByLoginNameAsync("test0", "test0").ConfigureAwait(false);
+            var reloadedChar = reloadedAccount!.Characters.OrderBy(c => c.CharacterSlot).First();
+            var reloadedState = reloadedChar.QuestStates.Single(s => s.Group == quest.Group);
 
-        Assert.That(reloadedState.ActiveQuest?.Number, Is.EqualTo(quest.Number));
-        Assert.That(reloadedState.RequirementStates.Single().KillCount, Is.EqualTo(3));
+            Assert.That(reloadedState.ActiveQuest?.Number, Is.EqualTo(quest.Number));
+            Assert.That(reloadedState.RequirementStates.Single().KillCount, Is.EqualTo(3));
+        }
+
+        // Log the character into a live Player backed by PostgreSQL, finish 10/10 kills + 1 extra kill (capped at 10), and hand in once.
+        long expBeforeHandIn;
+        await using (var handInContext = await CreateGameContextAsync(restartedProvider).ConfigureAwait(false))
+        {
+            var player = await LoginFirstCharacterAsync(handInContext, "test0").ConfigureAwait(false);
+            try
+            {
+                var handInQuest = handInContext.Configuration.Monsters
+                    .SelectMany(m => m.Quests)
+                    .First(q => q.GetId() == quest.GetId());
+                var handInKillReq = handInQuest.RequiredMonsterKills.Single();
+                var spider = new HNMO.GameLogic.NPC.Monster(
+                    new Persistence.BasicModel.MonsterSpawnArea(),
+                    handInKillReq.Monster!,
+                    player.CurrentMap!,
+                    NullDropGenerator.Instance,
+                    new HNMO.GameLogic.NPC.BasicMonsterIntelligence(),
+                    handInContext.PlugInManager,
+                    handInContext.PathFinderPool);
+                var killPlugIn = new QuestMonsterKillCountPlugIn();
+                for (var k = 0; k < 8; k++)
+                {
+                    await killPlugIn.AttackableGotKilledAsync(spider, player).ConfigureAwait(false);
+                }
+
+                var handInState = player.SelectedCharacter!.QuestStates.Single(s => s.Group == handInQuest.Group);
+                Assert.That(handInState.RequirementStates.Single().KillCount, Is.EqualTo(10));
+
+                expBeforeHandIn = player.SelectedCharacter.Experience;
+                player.OpenedNpc = new NonPlayerCharacter(new Persistence.BasicModel.MonsterSpawnArea(), handInQuest.QuestGiver!, player.CurrentMap!);
+                await new QuestCompletionAction().CompleteQuestAsync(player, handInQuest.Group, handInQuest.Number).ConfigureAwait(false);
+                await player.SaveProgressAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                await player.DisconnectAsync().ConfigureAwait(false);
+            }
+        }
+
+        // Verify persisted completion across another fresh PersistenceContextProvider reload.
+        var afterHandInProvider = new PersistenceContextProvider(new NullLoggerFactory(), null);
+        using (var verifyConfigContext = afterHandInProvider.CreateNewContext())
+        {
+            var verifyConfig = (await verifyConfigContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+            using var verifyContext = afterHandInProvider.CreateNewPlayerContext(verifyConfig);
+            var verifyAccount = await verifyContext.GetAccountByLoginNameAsync("test0").ConfigureAwait(false);
+            var verifyChar = verifyAccount!.Characters.OrderBy(c => c.CharacterSlot).First();
+            var verifyState = verifyChar.QuestStates.Single(s => s.Group == quest.Group);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(verifyState.ActiveQuest, Is.Null);
+                Assert.That(verifyState.LastFinishedQuest?.GetId(), Is.EqualTo(quest.GetId()));
+                Assert.That(verifyState.RequirementStates, Is.Empty);
+                Assert.That(verifyChar.Experience, Is.EqualTo(expBeforeHandIn + expectedExpReward));
+            });
+        }
+
+        // Duplicate hand-in attempt on a fresh context/provider must be rejected safely with zero extra rewards.
+        var duplicateAttemptProvider = new PersistenceContextProvider(new NullLoggerFactory(), null);
+        await using (var dupContext = await CreateGameContextAsync(duplicateAttemptProvider).ConfigureAwait(false))
+        {
+            var dupPlayer = await LoginFirstCharacterAsync(dupContext, "test0").ConfigureAwait(false);
+            try
+            {
+                var dupQuest = dupContext.Configuration.Monsters
+                    .SelectMany(m => m.Quests)
+                    .First(q => q.GetId() == quest.GetId());
+                dupPlayer.OpenedNpc = new NonPlayerCharacter(new Persistence.BasicModel.MonsterSpawnArea(), dupQuest.QuestGiver!, dupPlayer.CurrentMap!);
+                await new QuestCompletionAction().CompleteQuestAsync(dupPlayer, dupQuest.Group, dupQuest.Number).ConfigureAwait(false);
+                await dupPlayer.SaveProgressAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                await dupPlayer.DisconnectAsync().ConfigureAwait(false);
+            }
+        }
+
+        var postDuplicateProvider = new PersistenceContextProvider(new NullLoggerFactory(), null);
+        using var postDupConfigContext = postDuplicateProvider.CreateNewContext();
+        var postDupConfig = (await postDupConfigContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+        using var postDupContext = postDuplicateProvider.CreateNewPlayerContext(postDupConfig);
+        var postDupAccount = await postDupContext.GetAccountByLoginNameAsync("test0").ConfigureAwait(false);
+        var postDupChar = postDupAccount!.Characters.OrderBy(c => c.CharacterSlot).First();
+        var postDupState = postDupChar.QuestStates.Single(s => s.Group == quest.Group);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(postDupState.ActiveQuest, Is.Null);
+            Assert.That(postDupState.LastFinishedQuest?.GetId(), Is.EqualTo(quest.GetId()));
+            Assert.That(postDupState.RequirementStates, Is.Empty);
+            Assert.That(postDupChar.Experience, Is.EqualTo(expBeforeHandIn + expectedExpReward));
+        });
+    }
+
+    /// <summary>
+    /// Verifies leveled item-quest hand-in and duplicate hand-in idempotency against real PostgreSQL:
+    /// wrong-level items remain untouched, one matching item is consumed and rewarded once, and duplicate
+    /// hand-in rejects without extra reward or item consumption.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task QuestItemHandInAndDuplicateRejectionPersistsAcrossRestartAsync()
+    {
+        var loginName = $"qitem_{Guid.NewGuid():N}"[..16];
+        Guid questId;
+
+        using (var setupConfigContext = this._contextProvider.CreateNewContext())
+        {
+            var config = (await setupConfigContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+            var quest = config.Monsters
+                .SelectMany(m => m.Quests)
+                .First(q => q.Group == QuestConstants.LegacyQuestGroup
+                            && q.Number == 3
+                            && q.QualifiedCharacter?.Number == (byte)CharacterClassNumber.BladeKnight);
+            questId = quest.GetId();
+
+            using var setupContext = this._contextProvider.CreateNewPlayerContext(config);
+            var account = setupContext.CreateNew<Account>();
+            account.LoginName = loginName;
+
+            var character = setupContext.CreateNew<Character>();
+            character.Name = $"Pg_{Guid.NewGuid():N}"[..10];
+            character.CharacterClass = quest.QualifiedCharacter!;
+            var startMap = config.Maps.First(m => m.Number == 0);
+            character.CurrentMap = startMap;
+            var spawnGate = startMap.ExitGates.FirstOrDefault(g => g.IsSpawnGate);
+            character.PositionX = spawnGate?.X1 ?? 135;
+            character.PositionY = spawnGate?.Y1 ?? 130;
+            character.Inventory = setupContext.CreateNew<ItemStorage>();
+
+            foreach (var attrDef in character.CharacterClass.StatAttributes)
+            {
+                character.Attributes.Add(setupContext.CreateNew<StatAttribute>(attrDef.Attribute!, attrDef.BaseValue));
+            }
+
+            var questState = setupContext.CreateNew<CharacterQuestState>();
+            questState.Group = quest.Group;
+            questState.ActiveQuest = quest;
+            character.QuestStates.Add(questState);
+
+            var swordDef = config.Items.First(i => i.Group == 14 && i.Number == 24);
+            var wrongLevelSword = setupContext.CreateNew<Item>();
+            wrongLevelSword.Definition = swordDef;
+            wrongLevelSword.Level = 0;
+            wrongLevelSword.Durability = 1;
+            wrongLevelSword.ItemSlot = 12;
+
+            var matchingSword1 = setupContext.CreateNew<Item>();
+            matchingSword1.Definition = swordDef;
+            matchingSword1.Level = 1;
+            matchingSword1.Durability = 1;
+            matchingSword1.ItemSlot = 14;
+
+            var matchingSword2 = setupContext.CreateNew<Item>();
+            matchingSword2.Definition = swordDef;
+            matchingSword2.Level = 1;
+            matchingSword2.Durability = 1;
+            matchingSword2.ItemSlot = 16;
+
+            character.Inventory.Items.Add(wrongLevelSword);
+            character.Inventory.Items.Add(matchingSword1);
+            character.Inventory.Items.Add(matchingSword2);
+
+            account.Characters.Add(character);
+            await setupContext.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        // Hand in once on a fresh PersistenceContextProvider.
+        var handInProvider = new PersistenceContextProvider(new NullLoggerFactory(), null);
+        await using (var handInContext = await CreateGameContextAsync(handInProvider).ConfigureAwait(false))
+        {
+            var player = await LoginFirstCharacterAsync(handInContext, loginName).ConfigureAwait(false);
+            try
+            {
+                var quest = handInContext.Configuration.Monsters.SelectMany(m => m.Quests).First(q => q.GetId() == questId);
+                player.OpenedNpc = new NonPlayerCharacter(new Persistence.BasicModel.MonsterSpawnArea(), quest.QuestGiver!, player.CurrentMap!);
+                await new QuestCompletionAction().CompleteQuestAsync(player, quest.Group, quest.Number).ConfigureAwait(false);
+                await player.SaveProgressAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                await player.DisconnectAsync().ConfigureAwait(false);
+            }
+        }
+
+        // Duplicate hand-in attempt on another fresh PersistenceContextProvider.
+        var duplicateProvider = new PersistenceContextProvider(new NullLoggerFactory(), null);
+        await using (var dupContext = await CreateGameContextAsync(duplicateProvider).ConfigureAwait(false))
+        {
+            var dupPlayer = await LoginFirstCharacterAsync(dupContext, loginName).ConfigureAwait(false);
+            try
+            {
+                var quest = dupContext.Configuration.Monsters.SelectMany(m => m.Quests).First(q => q.GetId() == questId);
+                dupPlayer.OpenedNpc = new NonPlayerCharacter(new Persistence.BasicModel.MonsterSpawnArea(), quest.QuestGiver!, dupPlayer.CurrentMap!);
+                await new QuestCompletionAction().CompleteQuestAsync(dupPlayer, quest.Group, quest.Number).ConfigureAwait(false);
+                await dupPlayer.SaveProgressAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                await dupPlayer.DisconnectAsync().ConfigureAwait(false);
+            }
+        }
+
+        var verifyProvider = new PersistenceContextProvider(new NullLoggerFactory(), null);
+        using var verifyConfigContext = verifyProvider.CreateNewContext();
+        var verifyConfig = (await verifyConfigContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+        using var verifyContext = verifyProvider.CreateNewPlayerContext(verifyConfig);
+        var verifyAccount = await verifyContext.GetAccountByLoginNameAsync(loginName).ConfigureAwait(false);
+        var verifyChar = verifyAccount!.Characters.Single();
+        var verifyState = verifyChar.QuestStates.Single(s => s.Group == QuestConstants.LegacyQuestGroup);
+
+        Assert.Multiple(() =>
+        {
+            var brokenSwords = verifyChar.Inventory!.Items.Where(i => i.Definition?.Group == 14 && i.Definition.Number == 24).ToList();
+            Assert.That(verifyState.ActiveQuest, Is.Null);
+            Assert.That(verifyState.LastFinishedQuest?.GetId(), Is.EqualTo(questId));
+            Assert.That(brokenSwords, Has.Count.EqualTo(2));
+            Assert.That(brokenSwords.Count(i => i.Level == 0), Is.EqualTo(1));
+            Assert.That(brokenSwords.Count(i => i.Level == 1), Is.EqualTo(1));
+            var comboAttr = verifyChar.Attributes.Single(a => Equals(a.Definition, Stats.IsSkillComboAvailable));
+            Assert.That(comboAttr.Value, Is.EqualTo(1));
+        });
+    }
+
+    private static async ValueTask<GameContext> CreateGameContextAsync(PersistenceContextProvider provider)
+    {
+        using var configContext = provider.CreateNewContext();
+        var config = (await configContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+        config.RecoveryInterval = int.MaxValue;
+        var plugInManager = new PlugInManager([], NullLoggerFactory.Instance, null, null);
+        plugInManager.DiscoverAndRegisterPlugInsOf<IViewPlugIn>();
+        var mapInitializer = new MapInitializer(config, NullLogger<MapInitializer>.Instance, NullDropGenerator.Instance, null);
+        var gameContext = new GameContext(
+            config,
+            provider,
+            mapInitializer,
+            NullLoggerFactory.Instance,
+            plugInManager,
+            NullDropGenerator.Instance,
+            new ConfigurationChangeMediator());
+        mapInitializer.PlugInManager = gameContext.PlugInManager;
+        mapInitializer.PathFinderPool = gameContext.PathFinderPool;
+        return gameContext;
+    }
+
+    private static async ValueTask<Player> LoginFirstCharacterAsync(GameContext gameContext, string loginName)
+    {
+        var player = new PgTestPlayer(gameContext);
+        var account = await player.PersistenceContext.GetAccountByLoginNameAsync(loginName).ConfigureAwait(false);
+        Assert.That(account, Is.Not.Null);
+        player.Account = account;
+        var character = account!.Characters.OrderBy(c => c.CharacterSlot).First();
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+        await player.SetSelectedCharacterAsync(character).ConfigureAwait(false);
+        return player;
+    }
+
+    private sealed class PgTestPlayer(IGameContext gameContext) : Player(gameContext)
+    {
+        protected override ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer() => new MockViewPlugInContainer();
     }
 
     private sealed class OneDatabaseSettingProvider(string connectionString) : IDatabaseConnectionSettingProvider
