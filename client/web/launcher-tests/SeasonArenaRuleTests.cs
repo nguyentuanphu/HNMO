@@ -4,8 +4,10 @@
 
 namespace HNMO.Launcher.Tests;
 
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.Sockets;
 using System.Text.Json;
 using HNMO.Interfaces;
 using Microsoft.AspNetCore.Builder;
@@ -1129,6 +1131,374 @@ public sealed class SeasonArenaRuleTests
             {
                 Directory.Delete(tempDir, recursive: true);
             }
+        }
+    }
+
+    /// <summary>
+    /// Verifies <see cref="Program.BuildSecondaryApiBaseUrlResolver"/> routes <c>?season=classic</c> on both
+    /// <c>/website/settings</c> (exposing <c>vipEnabled</c>) and <c>/portal/account/vip/state</c> plus Website
+    /// routes (<c>/website/server-guide</c> with <c>classic</c> and <c>season6.3</c> aliases) when Classic is secondary,
+    /// and reacts to live host-settings toggles without caching stale routes.
+    /// </summary>
+    /// <returns>The async test task.</returns>
+    [Test]
+    public async Task ProgramResolveSecondaryApiBaseUrl_WhenClassicEnabledAsSecondary_ResolvesWebsiteSettingsVipAndPortalVipStateAsync()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-prog-sec-{Guid.NewGuid():N}");
+        var saveDir = Path.Combine(tempDir, "save");
+        Directory.CreateDirectory(saveDir);
+        File.WriteAllText(Path.Combine(saveDir, "api-key.txt"), "test-api-key-value");
+        try
+        {
+            var baseAdminPort = 19095;
+            var s6AdminUrl = $"http://127.0.0.1:{baseAdminPort}";
+            var classicAdminUrl = $"http://127.0.0.1:{baseAdminPort + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic)}";
+            var liveSettings = new HostSettings
+            {
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = false,
+                ArenaEnabled = false,
+                ClassicEnabled = true,
+                AdminPort = baseAdminPort,
+            };
+            var launcherOptions = new LauncherOptions
+            {
+                AdminUrl = s6AdminUrl,
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = false,
+                ArenaEnabled = false,
+                ClassicEnabled = true,
+            };
+            var portalOptions = new PortalOptions
+            {
+                ApiBaseUrl = s6AdminUrl,
+                ResolveApiBaseUrl = () => s6AdminUrl,
+                ResolveSecondaryApiBaseUrl = Program.BuildSecondaryApiBaseUrlResolver(
+                    () => liveSettings,
+                    launcherOptions,
+                    (offset, overridePort) => $"http://127.0.0.1:{(overridePort ?? baseAdminPort) + offset}"),
+                ApiKeyFile = Path.Combine(saveDir, "api-key.txt"),
+            };
+
+            var builder = WebApplication.CreateBuilder();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.AddHttpClient();
+            builder.Services.AddRateLimiter(r => r.AddFixedWindowLimiter("per-visitor", l => { l.PermitLimit = 100; l.Window = TimeSpan.FromMinutes(1); }));
+            await using var app = builder.Build();
+            app.UseRateLimiter();
+
+            using var handler = new SeasonRoutingHandler(s6AdminUrl, classicAdminUrl);
+            using var upstream = new HttpClient(handler);
+            var clientFactory = new FixedUpstreamClientFactory(upstream);
+            Website.Map(app, portalOptions, clientFactory);
+            Portal.Map(app, new Portal(portalOptions, tempDir, upstream, NullLogger<Portal>.Instance));
+            await app.StartAsync().ConfigureAwait(false);
+
+            using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+
+            using (var settingsResp = await client.GetAsync("/website/settings?season=classic").ConfigureAwait(false))
+            {
+                Assert.That(settingsResp.StatusCode, Is.EqualTo(HttpStatusCode.OK), "/website/settings?season=classic must resolve Classic secondary.");
+                using var doc = JsonDocument.Parse(await settingsResp.Content.ReadAsStringAsync().ConfigureAwait(false));
+                Assert.That(doc.RootElement.GetProperty("vipEnabled").GetBoolean(), Is.True);
+            }
+
+            using (var vipResp = await client.PostAsJsonAsync("/portal/account/vip/state?season=classic", new { }).ConfigureAwait(false))
+            {
+                Assert.That(vipResp.StatusCode, Is.EqualTo(HttpStatusCode.OK), "/portal/account/vip/state?season=classic must route to Classic secondary.");
+                using var doc = JsonDocument.Parse(await vipResp.Content.ReadAsStringAsync().ConfigureAwait(false));
+                Assert.That(doc.RootElement.GetProperty("realm").GetString(), Is.EqualTo("classic"));
+            }
+
+            using (var guideClassicResp = await client.GetAsync("/website/server-guide?season=classic").ConfigureAwait(false))
+            {
+                Assert.That(guideClassicResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                using var doc = JsonDocument.Parse(await guideClassicResp.Content.ReadAsStringAsync().ConfigureAwait(false));
+                Assert.That(doc.RootElement.GetProperty("realm").GetString(), Is.EqualTo("classic"));
+            }
+
+            using (var dataClassicResp = await client.GetAsync("/website/data/classic").ConfigureAwait(false))
+            {
+                Assert.That(dataClassicResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                using var doc = JsonDocument.Parse(await dataClassicResp.Content.ReadAsStringAsync().ConfigureAwait(false));
+                Assert.That(doc.RootElement.GetProperty("realm").GetString(), Is.EqualTo("classic"));
+            }
+
+            using (var guideS6AliasResp = await client.GetAsync("/website/server-guide?season=season6.3").ConfigureAwait(false))
+            {
+                Assert.That(guideS6AliasResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                using var doc = JsonDocument.Parse(await guideS6AliasResp.Content.ReadAsStringAsync().ConfigureAwait(false));
+                Assert.That(doc.RootElement.GetProperty("realm").GetString(), Is.EqualTo("s6"));
+            }
+
+            liveSettings = new HostSettings
+            {
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = false,
+                ArenaEnabled = false,
+                ClassicEnabled = false,
+                AdminPort = baseAdminPort,
+            };
+
+            using (var disabledResp = await client.PostAsJsonAsync("/portal/account/vip/state?season=classic", new { }).ConfigureAwait(false))
+            {
+                Assert.That(disabledResp.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+                using var doc = JsonDocument.Parse(await disabledResp.Content.ReadAsStringAsync().ConfigureAwait(false));
+                Assert.That(doc.RootElement.GetProperty("error").GetString(), Is.EqualTo("season-not-connected"));
+                Assert.That(doc.RootElement.GetProperty("season").GetString(), Is.EqualTo("classic"));
+            }
+
+            await app.StopAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// End-to-end unmocked <c>HNMO.dll</c> (<c>Program.cs</c>) bridge test: starts the compiled bridge binary
+    /// with <c>S6=true, Classic=true</c> and live S6/Classic stub HTTP admin servers on consecutive admin ports,
+    /// verifying <c>/website/settings?season=classic</c>, <c>/portal/account/vip/state?season=classic</c>,
+    /// and <c>/website/server-guide?season=season6.3</c> resolve to the expected backend realms.
+    /// </summary>
+    /// <returns>The async test task.</returns>
+    [Test]
+    public async Task RealBridgeProcess_WhenClassicEnabledAsSecondary_ServesWebsiteSettingsVipAndPortalVipStateAsync()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-real-bridge-{Guid.NewGuid():N}");
+        var webRoot = Path.Combine(tempDir, "webroot");
+        var dataDir = Path.Combine(tempDir, "data");
+        var saveDir = Path.Combine(tempDir, "save");
+        Directory.CreateDirectory(webRoot);
+        Directory.CreateDirectory(dataDir);
+        Directory.CreateDirectory(saveDir);
+        File.WriteAllText(Path.Combine(saveDir, "api-key.txt"), "bridge-e2e-api-key");
+
+        var s6Hits = 0;
+        var classicHits = 0;
+        WebApplication? s6Server = null;
+        WebApplication? classicServer = null;
+        var adminBasePort = 0;
+
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            var probe = ReserveFreeLoopbackPort();
+            var classicPort = probe + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic);
+            try
+            {
+                s6Server = BuildStubAdminServer(probe, "s6", vipEnabled: false, () => Interlocked.Increment(ref s6Hits));
+                classicServer = BuildStubAdminServer(classicPort, "classic", vipEnabled: true, () => Interlocked.Increment(ref classicHits));
+                await s6Server.StartAsync().ConfigureAwait(false);
+                await classicServer.StartAsync().ConfigureAwait(false);
+                adminBasePort = probe;
+                break;
+            }
+            catch
+            {
+                if (classicServer is not null) { await classicServer.DisposeAsync().ConfigureAwait(false); classicServer = null; }
+                if (s6Server is not null) { await s6Server.DisposeAsync().ConfigureAwait(false); s6Server = null; }
+            }
+        }
+
+        Assert.That(adminBasePort, Is.GreaterThan(0), "Could not bind paired S6 and Classic admin loopback ports.");
+
+        var webPort = ReserveFreeLoopbackPort();
+        var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
+        var hostSettings = new HostSettings
+        {
+            LauncherEnabled = false,
+            WebUrls = $"http://127.0.0.1:{webPort}",
+            AdminPort = adminBasePort,
+            ConnectServerPort = 44406,
+            SavePath = saveDir,
+            WebRoot = webRoot,
+            DataPath = dataDir,
+            SeasonSixEnabled = true,
+            SeasonNineEnabled = false,
+            ArenaEnabled = false,
+            ClassicEnabled = true,
+        };
+        HostSettingsStore.Save(settingsPath, hostSettings);
+
+        var bridgeDll = typeof(Portal).Assembly.Location;
+        Assert.That(File.Exists(bridgeDll), Is.True, $"Missing bridge assembly at {bridgeDll}");
+
+        var psi = new ProcessStartInfo("dotnet", $"\"{bridgeDll}\" --contentRoot \"{tempDir}\" --urls \"http://127.0.0.1:{webPort}\" --Launcher:Enabled=false --Launcher:WebPort={webPort} --Portal:ApiKeyFile=\"{Path.Combine(saveDir, "api-key.txt")}\" --HNMO:WebRoot=\"{webRoot}\" --HNMO:DataPath=\"{dataDir}\"")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+        psi.Environment[HostSettingsStore.EnvironmentVariableName] = settingsPath;
+
+        using var bridge = Process.Start(psi)!;
+        var stdoutTask = bridge.StandardOutput.ReadToEndAsync();
+        var stderrTask = bridge.StandardError.ReadToEndAsync();
+
+        try
+        {
+            using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{webPort}"), Timeout = TimeSpan.FromSeconds(5) };
+            var ready = false;
+            var deadline = DateTime.UtcNow.AddSeconds(30);
+            while (DateTime.UtcNow < deadline && !bridge.HasExited)
+            {
+                try
+                {
+                    using var health = await client.GetAsync("/health").ConfigureAwait(false);
+                    if (health.IsSuccessStatusCode)
+                    {
+                        ready = true;
+                        break;
+                    }
+                }
+                catch
+                {
+                }
+
+                await Task.Delay(150).ConfigureAwait(false);
+            }
+
+            if (!ready)
+            {
+                var err = bridge.HasExited ? await stderrTask.ConfigureAwait(false) : "(still running)";
+                var outLog = bridge.HasExited ? await stdoutTask.ConfigureAwait(false) : "(still running)";
+                Assert.Fail($"Real bridge process did not become healthy. exited={bridge.HasExited}, stdout={outLog}, stderr={err}");
+            }
+
+            using (var settingsResp = await client.GetAsync("/website/settings?season=classic").ConfigureAwait(false))
+            {
+                Assert.That(settingsResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                using var doc = JsonDocument.Parse(await settingsResp.Content.ReadAsStringAsync().ConfigureAwait(false));
+                Assert.That(doc.RootElement.GetProperty("vipEnabled").GetBoolean(), Is.True, "Real bridge /website/settings?season=classic must return Classic's vipEnabled=true.");
+            }
+
+            using (var vipResp = await client.PostAsJsonAsync("/portal/account/vip/state?season=classic", new { loginName = "alice", password = "pw" }).ConfigureAwait(false))
+            {
+                Assert.That(vipResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                using var doc = JsonDocument.Parse(await vipResp.Content.ReadAsStringAsync().ConfigureAwait(false));
+                Assert.That(doc.RootElement.GetProperty("realm").GetString(), Is.EqualTo("classic"));
+            }
+
+            using (var dataClassicResp = await client.GetAsync("/website/data/classic").ConfigureAwait(false))
+            {
+                Assert.That(dataClassicResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                using var doc = JsonDocument.Parse(await dataClassicResp.Content.ReadAsStringAsync().ConfigureAwait(false));
+                Assert.That(doc.RootElement.GetProperty("realm").GetString(), Is.EqualTo("classic"));
+            }
+
+            using (var guideResp = await client.GetAsync("/website/server-guide?season=season6.3").ConfigureAwait(false))
+            {
+                Assert.That(guideResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                using var doc = JsonDocument.Parse(await guideResp.Content.ReadAsStringAsync().ConfigureAwait(false));
+                Assert.That(doc.RootElement.GetProperty("realm").GetString(), Is.EqualTo("s6"));
+            }
+
+            Assert.That(classicHits, Is.GreaterThanOrEqualTo(2));
+            Assert.That(s6Hits, Is.GreaterThanOrEqualTo(1));
+        }
+        finally
+        {
+            if (!bridge.HasExited)
+            {
+                bridge.Kill(entireProcessTree: true);
+                await bridge.WaitForExitAsync().ConfigureAwait(false);
+            }
+
+            if (classicServer is not null) { await classicServer.DisposeAsync().ConfigureAwait(false); }
+            if (s6Server is not null) { await s6Server.DisposeAsync().ConfigureAwait(false); }
+            if (Directory.Exists(tempDir))
+            {
+                try { Directory.Delete(tempDir, recursive: true); } catch { }
+            }
+        }
+    }
+
+    private static int ReserveFreeLoopbackPort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    private static WebApplication BuildStubAdminServer(int port, string realm, bool vipEnabled, Action onHit)
+    {
+        var b = WebApplication.CreateBuilder();
+        b.WebHost.UseUrls($"http://127.0.0.1:{port}");
+        var srv = b.Build();
+        srv.MapGet("/api/website/settings/public", () =>
+        {
+            onHit();
+            return Results.Json(new
+            {
+                googleClientId = string.Empty,
+                requireWebsiteLogin = false,
+                theme = "classic",
+                brand = new Dictionary<string, string>(),
+                vipEnabled,
+                hostTimeZoneId = "Australia/Sydney",
+            });
+        });
+        srv.MapPost("/api/website/account/vip/state", () =>
+        {
+            onHit();
+            return Results.Json(new { realm, vipEnabled });
+        });
+        srv.MapGet("/api/website/server-guide", () =>
+        {
+            onHit();
+            return Results.Json(new { realm });
+        });
+        srv.MapGet("/api/website", () =>
+        {
+            onHit();
+            return Results.Json(new { realm });
+        });
+        return srv;
+    }
+
+    private sealed class FixedUpstreamClientFactory(HttpClient client) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => client;
+    }
+
+    private sealed class SeasonRoutingHandler(string s6Base, string classicBase) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var url = request.RequestUri?.ToString() ?? string.Empty;
+            var isClassic = url.StartsWith(classicBase, StringComparison.OrdinalIgnoreCase);
+            var isS6 = url.StartsWith(s6Base, StringComparison.OrdinalIgnoreCase);
+            if (!isClassic && !isS6)
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadGateway));
+            }
+
+            if (url.EndsWith("/api/website/settings/public", StringComparison.OrdinalIgnoreCase))
+            {
+                var payload = JsonSerializer.Serialize(new
+                {
+                    googleClientId = string.Empty,
+                    requireWebsiteLogin = false,
+                    theme = "classic",
+                    brand = new Dictionary<string, string>(),
+                    vipEnabled = isClassic,
+                    hostTimeZoneId = "Australia/Sydney",
+                });
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(payload, System.Text.Encoding.UTF8, "application/json"),
+                });
+            }
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(new { realm = isClassic ? "classic" : "s6" }), System.Text.Encoding.UTF8, "application/json"),
+            });
         }
     }
 }

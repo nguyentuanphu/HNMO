@@ -307,20 +307,7 @@ int ResolvePrimaryConnectPort()
 }
 
 portalOptions.ResolveApiBaseUrl = ResolvePrimaryAdminUrl;
-portalOptions.ResolveSecondaryApiBaseUrl = season =>
-{
-    var l = LoadLiveSettings();
-    var s6 = l?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-    var s9 = l?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
-    var arena = (l?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && s6 && s9;
-    return season switch
-    {
-        HnmoSeasonInstance.SeasonSix => s6 ? AdminAt(0, l?.AdminPort) : null,
-        HnmoSeasonInstance.SeasonNine => s9 ? AdminAt(1, l?.AdminPort) : null,
-        HnmoSeasonInstance.Arena => arena ? AdminAt(2, l?.AdminPort) : null,
-        _ => null,
-    };
-};
+portalOptions.ResolveSecondaryApiBaseUrl = BuildSecondaryApiBaseUrlResolver(LoadLiveSettings, launcherOptions, AdminAt);
 portalOptions.ResolveConnectServerPort = ResolvePrimaryConnectPort;
 
 // Started again while this HNMO (or another) already runs: its web port is taken. An HNMO there answers /health:
@@ -606,9 +593,9 @@ AdminGateway.Use(app, new AdminGateway(
     app.Services.GetRequiredService<Yarp.ReverseProxy.Forwarder.IHttpForwarder>(),
     app.Services.GetRequiredService<IHttpClientFactory>(),
     app.Services.GetRequiredService<ILogger<AdminGateway>>(),
-    () => { var l = LoadLiveSettings(); return (l?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled) ? AdminAt(1, l?.AdminPort) : null; },
-    () => { var l = LoadLiveSettings(); var s6 = l?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled; var s9 = l?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled; return (l?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && s6 && s9 ? AdminAt(2, l?.AdminPort) : null; },
-    () => { var l = LoadLiveSettings(); return (l?.ClassicEnabled ?? launcherOptions.ClassicEnabled) ? AdminAt(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic), l?.AdminPort) : null; },
+    () => portalOptions.ResolveSecondaryApiBaseUrl!(HnmoSeasonInstance.SeasonNine),
+    () => portalOptions.ResolveSecondaryApiBaseUrl!(HnmoSeasonInstance.Arena),
+    () => portalOptions.ResolveSecondaryApiBaseUrl!(HnmoSeasonInstance.Classic),
     ResolvePrimaryAdminUrl));
 
 app.MapGet("/health", () => "ok");
@@ -1069,32 +1056,17 @@ app.MapGet("/data/{**path}", async (HttpContext context, string path) =>
 
     await gameFiles.ServeAsync(context, path).ConfigureAwait(false);
 });
-string? ResolveSecondaryAdminUrl(string season)
-{
-    var live = LoadLiveSettings();
-    var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-    var s9 = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
-    return season switch
-    {
-        HnmoSeasonInstance.SeasonSix => s6 ? AdminAt(0, live?.AdminPort) : null,
-        HnmoSeasonInstance.SeasonNine => s9 ? AdminAt(1, live?.AdminPort) : null,
-        HnmoSeasonInstance.Arena => (live?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && s6 && s9 ? AdminAt(2, live?.AdminPort) : null,
-        HnmoSeasonInstance.Classic => (live?.ClassicEnabled ?? launcherOptions.ClassicEnabled) ? AdminAt(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic), live?.AdminPort) : null,
-        _ => null,
-    };
-}
-
 Website.Map(
     app,
     portalOptions,
     app.Services.GetRequiredService<IHttpClientFactory>(),
-    resolveSecondaryApiBaseUrl: ResolveSecondaryAdminUrl);
+    resolveSecondaryApiBaseUrl: portalOptions.ResolveSecondaryApiBaseUrl);
 Portal.Map(app, new Portal(
     portalOptions,
     contentRoot,
     app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(),
     app.Services.GetRequiredService<ILogger<Portal>>(),
-    resolveSecondaryApiBaseUrl: ResolveSecondaryAdminUrl));
+    resolveSecondaryApiBaseUrl: portalOptions.ResolveSecondaryApiBaseUrl));
 ControlEndpoints.Map(app, app.Services.GetRequiredService<GameLauncher>(), app.Services.GetRequiredService<ControlMaintenanceService>(), launcherOptions, contentRoot, webRoot, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), app.Logger, portalOptions, realmReadiness);
 HostAccountEndpoints.Map(app, launcherOptions, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), Path.GetFullPath(Path.Combine(contentRoot, portalOptions.ApiKeyFile)), Path.GetFullPath(Path.Combine(contentRoot, launcherOptions.SavePath)), ResolvePrimaryAdminUrl);
 app.Logger.LogInformation(
@@ -1365,4 +1337,28 @@ static async ValueTask CloseQuietlyAsync(WebSocket socket, WebSocketCloseStatus 
     {
         // The browser is already gone.
     }
+}
+
+internal partial class Program
+{
+    internal static Func<string, string?> BuildSecondaryApiBaseUrlResolver(
+        Func<HostSettings?> loadLiveSettings,
+        LauncherOptions launcherOptions,
+        Func<int, int?, string> adminAt)
+        => season =>
+        {
+            var l = loadLiveSettings();
+            var s6 = l?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
+            var s9 = l?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+            var arena = (l?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && s6 && s9;
+            var classic = l?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
+            return season switch
+            {
+                HnmoSeasonInstance.SeasonSix => s6 ? adminAt(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonSix), l?.AdminPort) : null,
+                HnmoSeasonInstance.SeasonNine => s9 ? adminAt(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonNine), l?.AdminPort) : null,
+                HnmoSeasonInstance.Arena => arena ? adminAt(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Arena), l?.AdminPort) : null,
+                HnmoSeasonInstance.Classic => classic ? adminAt(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic), l?.AdminPort) : null,
+                _ => null,
+            };
+        };
 }

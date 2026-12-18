@@ -14,7 +14,9 @@ internal static class Website
         Func<string?>? resolveArenaApiBaseUrl = null,
         Func<string, string?>? resolveSecondaryApiBaseUrl = null)
     {
-        string? SecondaryUrl(string season) => resolveSecondaryApiBaseUrl?.Invoke(season) ?? season switch
+        string? SecondaryUrl(string season) => options.ResolveSecondaryApiBaseUrl?.Invoke(season)
+            ?? resolveSecondaryApiBaseUrl?.Invoke(season)
+            ?? season switch
         {
             HnmoSeasonInstance.SeasonNine => resolveSeasonNineApiBaseUrl?.Invoke() ?? seasonNineApiBaseUrl,
             HnmoSeasonInstance.Arena => resolveArenaApiBaseUrl?.Invoke() ?? arenaApiBaseUrl,
@@ -135,13 +137,15 @@ internal static class Website
         }
 
         var key = raw[0]!.Trim().ToLowerInvariant();
-        if (key == HnmoSeasonInstance.SeasonSix)
+        if (key is "season6" or "season6.3")
         {
-            var url = secondaryUrl(key);
-            return string.IsNullOrWhiteSpace(url) ? (null, Results.NotFound()) : (url, null);
+            key = HnmoSeasonInstance.SeasonSix;
         }
 
-        if (key is HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Arena or HnmoSeasonInstance.Classic)
+        if (key is HnmoSeasonInstance.SeasonSix
+            or HnmoSeasonInstance.SeasonNine
+            or HnmoSeasonInstance.Arena
+            or HnmoSeasonInstance.Classic)
         {
             var url = secondaryUrl(key);
             return string.IsNullOrWhiteSpace(url) ? (null, Results.NotFound()) : (url, null);

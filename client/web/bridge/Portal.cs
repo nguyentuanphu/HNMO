@@ -690,7 +690,9 @@ internal sealed class Portal(
             HNMO.Interfaces.HnmoSeasonInstance.Arena,
         })
         {
-            var url = resolveSecondaryApiBaseUrl?.Invoke(key) ?? key switch
+            var url = options.ResolveSecondaryApiBaseUrl?.Invoke(key)
+                ?? resolveSecondaryApiBaseUrl?.Invoke(key)
+                ?? key switch
             {
                 HNMO.Interfaces.HnmoSeasonInstance.SeasonNine => seasonNineApiBaseUrl,
                 HNMO.Interfaces.HnmoSeasonInstance.Arena => arenaApiBaseUrl,
