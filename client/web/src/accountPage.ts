@@ -40,6 +40,7 @@ interface AccountSnapshot {
   storedItems?: { inventory: StoredItems; vault: StoredItems };
   characters: readonly { name: string; className: string; classNameVi?: string; level: number; resets: number; map: number | null; online?: boolean | null }[];
   history: readonly { id: string; coinType: string; amount: number; reason: string | null; purchase?: { nameEn: string; nameVi: string; giftRecipient: string | null } | null; balanceChange?: { action: string; otherCharacter: string | null } | null; vipPurchase?: { nameEn: string; nameVi: string; days: number } | null; vipDaily?: { nameEn: string; nameVi: string } | null; vipRemoved?: boolean; giftBox?: { titleEn: string; titleVi: string } | null; createdAt: string; pending: boolean }[];
+  bankRequests?: readonly { id: string; code: string; amountVnd: number; coins: number; status: string; createdUtc: string; expiresUtc: string; doneUtc: string | null }[];
   page: number;
   hasMore: boolean;
 }
@@ -90,6 +91,7 @@ const txHistory = new AccountTransactionHistory({
   loginName: () => snapshot?.loginName ?? '',
   request,
   accountHistory: () => (Array.isArray(snapshot?.history) ? snapshot.history : []),
+  accountBankRequests: () => (Array.isArray(snapshot?.bankRequests) ? snapshot.bankRequests : []),
 });
 
 function element<T extends HTMLElement>(id: string): T {
@@ -337,7 +339,7 @@ function historyReason(entry: AccountSnapshot['history'][number]): string {
   if (entry.vipPurchase) return t('vipPurchaseReason').replace('{0}', language === 'vi' ? entry.vipPurchase.nameVi : entry.vipPurchase.nameEn).replace('{1}', String(entry.vipPurchase.days));
   if (entry.vipDaily) return t('vipDailyReason').replace('{0}', language === 'vi' ? entry.vipDaily.nameVi : entry.vipDaily.nameEn);
   if (entry.balanceChange) {
-    const keys: Readonly<Record<string, AccountTextKey>> = { ExtraVault: 'coinExtraVault', MarketPurchase: 'coinMarketPurchase', MarketSale: 'coinMarketSale', PlayerStorePurchase: 'coinPlayerStorePurchase', PlayerStoreSale: 'coinPlayerStoreSale', Reset: 'coinReset', Relife: 'coinRelife', ClearStats: 'coinClearStats', ClearMaster: 'coinClearMaster', PlayTime: 'coinPlayTime', StackUnlock: 'coinStackUnlock', MarketAccess: 'coinMarketAccess' };
+    const keys: Readonly<Record<string, AccountTextKey>> = { ExtraVault: 'coinExtraVault', MarketPurchase: 'coinMarketPurchase', MarketSale: 'coinMarketSale', PlayerStorePurchase: 'coinPlayerStorePurchase', PlayerStoreSale: 'coinPlayerStoreSale', Reset: 'coinReset', Relife: 'coinRelife', ClearStats: 'coinClearStats', ClearMaster: 'coinClearMaster', PlayTime: 'coinPlayTime', StackUnlock: 'coinStackUnlock', MarketAccess: 'coinMarketAccess', Trade: 'coinTrade', Escrow: 'coinEscrow' };
     const key = keys[entry.balanceChange.action];
     if (key) return t(key).replace('{0}', entry.balanceChange.otherCharacter || t('unknown'));
   }

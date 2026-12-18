@@ -37,6 +37,35 @@ interface AccountEscrowResponse {
     frozenByAdmin: boolean;
   }>;
   owedDeliveries?: Array<{ deliveryId?: string; contractId: string; reasonEn: string; reasonVi: string; zen: number; itemCount: number; jewelCount: number }>;
+  tradeCreditEnabled?: boolean;
+  tradeCreditAccount?: {
+    spendableUnits: number;
+    eligibleCashOutUnits: number;
+    lockedCashOutUnits: number;
+    bankLocked: boolean;
+    verifiedBankName?: string;
+    verifiedBankAccountNumber?: string;
+  } | null;
+  tradeCreditLedger?: Array<{
+    entryId: string;
+    timestampUtc: string;
+    timestampSydney?: string;
+    kind: string;
+    units: number;
+    vndAmount?: number;
+    reference?: string;
+    note?: string;
+  }>;
+  tradeCreditCashOuts?: Array<{
+    requestId: string;
+    createdAtUtc: string;
+    createdAtSydney?: string;
+    grossUnits: number;
+    netUnits: number;
+    netVnd: number;
+    status: string;
+    payoutReference?: string;
+  }>;
   error?: string;
 }
 
@@ -219,6 +248,36 @@ export function mountEscrowContractsSection(container: HTMLElement, options: Esc
         if (item.jewelCount > 0) parts.push(`${item.jewelCount} ${t('jewel(s)', 'ngọc')}`);
         owedRow.textContent = `${item.contractId} — ${reason}${parts.length ? ` (${parts.join(', ')})` : ''}`;
         wrap.append(owedRow);
+      }
+    }
+
+    if (lastData.tradeCreditEnabled && (lastData.tradeCreditAccount || lastData.tradeCreditLedger?.length || lastData.tradeCreditCashOuts?.length)) {
+      const tcHead = document.createElement('h4');
+      tcHead.className = 'hnmo-escrow-tc-title';
+      tcHead.textContent = t('Trade Credit & Cash-Out History', 'Ví Tín Dụng & Lịch sử rút tiền');
+      wrap.append(tcHead);
+
+      if (lastData.tradeCreditAccount) {
+        const tc = lastData.tradeCreditAccount;
+        const summary = document.createElement('div');
+        summary.className = 'hnmo-escrow-tc-summary';
+        summary.textContent = `${t('Spendable', 'Khả dụng')}: ${fmt(tc.spendableUnits)} · ${t('Eligible cash-out', 'Đủ điều kiện rút')}: ${fmt(tc.eligibleCashOutUnits)} · ${t('Pending', 'Chờ chi')}: ${fmt(tc.lockedCashOutUnits)}`;
+        wrap.append(summary);
+      }
+
+      for (const req of lastData.tradeCreditCashOuts ?? []) {
+        const row = document.createElement('div');
+        row.className = 'hnmo-escrow-tc-row';
+        row.textContent = `${req.requestId} [${req.status}] — ${fmt(req.netUnits)} u (${fmt(req.netVnd)} VND) · ${req.createdAtSydney || req.createdAtUtc}${req.payoutReference ? ` (${req.payoutReference})` : ''}`;
+        wrap.append(row);
+      }
+
+      for (const entry of lastData.tradeCreditLedger ?? []) {
+        const row = document.createElement('div');
+        row.className = 'hnmo-escrow-tc-row';
+        const sign = entry.units > 0 ? `+${fmt(entry.units)}` : fmt(entry.units);
+        row.textContent = `${entry.kind} (${sign} u) — ${entry.note || entry.reference || entry.entryId} · ${entry.timestampSydney || entry.timestampUtc}`;
+        wrap.append(row);
       }
     }
 

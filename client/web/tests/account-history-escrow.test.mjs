@@ -188,7 +188,7 @@ test('Transaction History renders only server-backed Market & Jewel Bank tabs, d
 
     await widget.open('market');
     const tabButtons = widget.root.findAll((n) => n.tagName === 'BUTTON' && typeof n.dataset.historyTab === 'string');
-    assert.deepEqual(tabButtons.map((b) => b.dataset.historyTab), ['market', 'jewels']);
+    assert.deepEqual(tabButtons.map((b) => b.dataset.historyTab), ['market', 'jewels', 'ledger']);
 
     const marketTxt = widget.root.collectText();
     assert.match(marketTxt, /Dragon Helm \+11/);
@@ -276,6 +276,91 @@ test('Transaction History renders MarketStateWriter PascalCase item titles and l
     const viTxt = widget.root.collectText();
     assert.match(viTxt, /Kiếm Thiên Sứ \+13/);
     assert.doesNotMatch(viTxt, /MKT-PASCAL-1/);
+  } finally {
+    env.restore();
+  }
+});
+
+test('Transaction History ledger tab renders VIP, shop purchases, gifts, Coin trades, and reasons in EN/VI', async () => {
+  const env = setupEnv();
+  try {
+    const { AccountTransactionHistory } = await import('../public/js/accountHistory.js');
+    let lang = 'en';
+    const entries = [
+      { id: '1', coinType: 'WCoinC', amount: -500, reason: null, createdAt: '2026-12-17T08:00:00Z', pending: false, vipPurchase: { nameEn: 'Gold VIP', nameVi: 'VIP Vàng', days: 30 } },
+      { id: '2', coinType: 'WCoinP', amount: 15, reason: null, createdAt: '2026-12-17T08:10:00Z', pending: false, vipDaily: { nameEn: 'Gold VIP', nameVi: 'VIP Vàng' } },
+      { id: '3', coinType: 'WCoinC', amount: 0, reason: null, createdAt: '2026-12-17T08:20:00Z', pending: false, vipRemoved: true },
+      { id: '4', coinType: 'GoblinPoints', amount: -120, reason: null, createdAt: '2026-12-17T08:30:00Z', pending: true, purchase: { nameEn: 'Panda Pet', nameVi: 'Thú Gấu Trúc', giftRecipient: 'ElfMate' } },
+      { id: '5', coinType: 'WCoinC', amount: 200, reason: null, createdAt: '2026-12-17T08:40:00Z', pending: false, giftBox: { titleEn: 'Launch Reward', titleVi: 'Quà Khai Trương' } },
+      { id: '6', coinType: 'WCoinC', amount: 750, reason: null, createdAt: '2026-12-17T08:50:00Z', pending: false, balanceChange: { action: 'Trade', otherCharacter: 'DKBoss' } },
+      { id: '7', coinType: 'WCoinC', amount: -90, reason: null, createdAt: '2026-12-17T08:55:00Z', pending: false, balanceChange: { action: 'Escrow', otherCharacter: 'ElfSeller' } },
+      { id: '8', coinType: 'WCoinC', amount: 100, reason: 'Manual host adjustment', createdAt: '2026-12-17T09:00:00Z', pending: false },
+    ];
+    const widget = new AccountTransactionHistory({
+      language: () => lang,
+      loginName: () => 'TestAcc',
+      request: async () => ({}),
+      accountHistory: () => entries,
+      accountBankRequests: () => [
+        { id: 'b1', code: 'HNMOABC12', amountVnd: 100000, coins: 1000, status: 'Pending', createdUtc: '2026-12-17T09:10:00Z', expiresUtc: '2026-12-17T10:10:00Z', doneUtc: null },
+      ],
+    });
+
+    await widget.open('ledger');
+    const enTxt = widget.root.collectText();
+    assert.match(enTxt, /VIP purchase: Gold VIP \(30d\)/);
+    assert.match(enTxt, /VIP daily claim: Gold VIP/);
+    assert.match(enTxt, /VIP membership ended/);
+    assert.match(enTxt, /Shop gift to ElfMate: Panda Pet/);
+    assert.match(enTxt, /Reward claim: Launch Reward/);
+    assert.match(enTxt, /Player Coin trade \(DKBoss\)/);
+    assert.match(enTxt, /Escrow contract \(ElfSeller\)/);
+    assert.match(enTxt, /Manual host adjustment/);
+    assert.match(enTxt, /HNMOABC12/);
+
+    lang = 'vi';
+    widget.refreshLanguage();
+    const viTxt = widget.root.collectText();
+    assert.match(viTxt, /Mua VIP: VIP Vàng \(30 ngày\)/);
+    assert.match(viTxt, /Nhận quà VIP hằng ngày: VIP Vàng/);
+    assert.match(viTxt, /Kết thúc gói VIP/);
+    assert.match(viTxt, /Tặng ElfMate: Thú Gấu Trúc/);
+    assert.match(viTxt, /Nhận hộp quà: Quà Khai Trương/);
+    assert.match(viTxt, /Giao dịch Coin người chơi \(DKBoss\)/);
+    assert.match(viTxt, /Hợp đồng ký gửi \(ElfSeller\)/);
+    assert.match(viTxt, /Yêu cầu chuyển khoản ngân hàng/);
+  } finally {
+    env.restore();
+  }
+});
+
+test('escrowAccount renders Trade Credit summary, cash-out requests, and ledger entries', async () => {
+  const env = setupEnv();
+  try {
+    const host = new FakeDomNode('div');
+    const { mountEscrowContractsSection } = await import('../public/js/escrowAccount.js');
+    const handle = mountEscrowContractsSection(host, {
+      loginName: '',
+      password: 'session',
+      request: async () => ({
+        v: 1,
+        enabled: true,
+        contracts: [],
+        owedDeliveries: [],
+        tradeCreditEnabled: true,
+        tradeCreditAccount: { spendableUnits: 320, eligibleCashOutUnits: 120, lockedCashOutUnits: 40, bankLocked: true },
+        tradeCreditCashOuts: [{ requestId: 'TC-REQ1', createdAtUtc: '2026-12-17T01:00:00Z', createdAtSydney: '2026-12-17 12:00', grossUnits: 42, netUnits: 40, netVnd: 40000, status: 'Queued' }],
+        tradeCreditLedger: [{ entryId: 'E1', timestampUtc: '2026-12-17T00:30:00Z', timestampSydney: '2026-12-17 11:30', kind: 'CashSaleProceeds', units: 120, note: 'Escrow ESC-9' }],
+      }),
+    });
+
+    await handle.refresh();
+    const txt = host.collectText();
+    assert.match(txt, /Trade Credit & Cash-Out History/);
+    assert.match(txt, /320/);
+    assert.match(txt, /TC-REQ1 \[Queued\]/);
+    assert.match(txt, /CashSaleProceeds \(\+120 u\)/);
+    handle.destroy();
   } finally {
     env.restore();
   }

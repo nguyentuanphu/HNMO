@@ -3093,12 +3093,20 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.escrow = escrow;
   connection.onPacket((bytes) => { escrow.handlePacket(bytes); });
   for (const bytes of earlyPackets) escrow.handlePacket(bytes);
+  let escrowEnabled = true;
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
     // Shift+F6, next to the item market (F6): F9 is the top races window's (owner, 2026-11-16).
-    if (event.key === 'F6' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); escrow.toggle(); }
+    if (event.key === 'F6' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      if (!escrowEnabled) return;
+      event.preventDefault();
+      escrow.toggle();
+    }
   });
-  window.addEventListener('hnmo-escrow-open', () => { escrow.open(); });
+  window.addEventListener('hnmo-escrow-open', () => {
+    if (!escrowEnabled) return;
+    escrow.open();
+  });
   // HNMO Arena (Alt+A, 🏟 in the phone menu): travel to the Arena and back with a one-time ticket (ui/arenaWindow.ts).
   const arena = new ArenaWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
@@ -3138,8 +3146,15 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.vip = vip;
   connection.onPacket((bytes) => { vip.handle(bytes); });
   let vipEnabled = true;
-  void fetch('/website/settings').then((r) => (r.ok ? r.json() : null)).then((d: { vipEnabled?: boolean; hostTimeZoneId?: string } | null) => {
-    if (d && typeof d.vipEnabled === 'boolean') vipEnabled = d.vipEnabled;
+  void fetch('/website/settings').then((r) => (r.ok ? r.json() : null)).then((d: { vipEnabled?: boolean; escrowEnabled?: boolean; hostTimeZoneId?: string } | null) => {
+    if (d && typeof d.vipEnabled === 'boolean') {
+      vipEnabled = d.vipEnabled;
+      document.body.classList.toggle('hnmo-no-vip', !vipEnabled);
+    }
+    if (d && typeof d.escrowEnabled === 'boolean') {
+      escrowEnabled = d.escrowEnabled;
+      document.body.classList.toggle('hnmo-no-escrow', !escrowEnabled);
+    }
     if (d && typeof d.hostTimeZoneId === 'string') setHostTimeZone(d.hostTimeZoneId);
   }).catch(() => {});
   window.addEventListener('keydown', (event) => {
@@ -3150,7 +3165,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       vip.toggle();
     }
   });
-  window.addEventListener('hnmo-vip-open', () => { vip.open(); });
+  window.addEventListener('hnmo-vip-open', () => {
+    if (!vipEnabled) return;
+    vip.open();
+  });
   // Account & event mailbox (Alt+M): works even while in-world via F5 27 / F5 28 under persistence lock.
   const giftBox = new GiftBoxWindow({ send: (name, fields) => connection.send('ClientToServer', name, fields), message: (text) => chat.add(text, 'system') });
   state.giftBox = giftBox;

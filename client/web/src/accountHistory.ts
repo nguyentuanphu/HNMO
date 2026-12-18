@@ -1,6 +1,6 @@
 import { getHostTimeZone } from './hostTimeZone.js';
 
-export type HistoryCategory = 'market' | 'jewels';
+export type HistoryCategory = 'market' | 'jewels' | 'ledger';
 
 export interface MarketItemView {
   nameEn?: string;
@@ -63,9 +63,26 @@ export interface AccountLedgerEntry {
   id: string;
   coinType: string;
   amount: number;
+  reason?: string | null;
   createdAt: string;
   pending: boolean;
+  purchase?: { nameEn?: string; nameVi?: string; giftRecipient?: string | null } | null;
   balanceChange?: { action: string; otherCharacter: string | null } | null;
+  vipPurchase?: { nameEn?: string; nameVi?: string; days: number } | null;
+  vipDaily?: { nameEn?: string; nameVi?: string } | null;
+  vipRemoved?: boolean;
+  giftBox?: { titleEn?: string; titleVi?: string } | null;
+}
+
+export interface AccountBankRequestEntry {
+  id: string;
+  code: string;
+  amountVnd: number;
+  coins: number;
+  status: string;
+  createdUtc: string;
+  expiresUtc: string;
+  doneUtc: string | null;
 }
 
 export interface TransactionHistoryOptions {
@@ -74,6 +91,8 @@ export interface TransactionHistoryOptions {
   request: <T>(path: string, body?: Readonly<Record<string, unknown>>) => Promise<T>;
   /** Returns the authenticated overview snapshot's Coin ledger entries (`/api/website/account/overview`). */
   accountHistory: () => readonly AccountLedgerEntry[];
+  /** Optional authenticated bank transfer request rows from overview snapshot. */
+  accountBankRequests?: () => readonly AccountBankRequestEntry[];
 }
 
 function asList<T>(value: readonly T[] | null | undefined): readonly T[] {
@@ -162,7 +181,7 @@ export class AccountTransactionHistory {
         } catch {
           this.marketError = true;
         }
-      } else {
+      } else if (this.category === 'jewels') {
         try {
           this.jewels = await this.options.request<JewelBankAccountPayload>('/portal/jewel-bank/account', {});
           this.jewelsError = false;
@@ -232,6 +251,7 @@ export class AccountTransactionHistory {
     const defs: readonly { id: HistoryCategory; en: string; vi: string }[] = [
       { id: 'market', en: 'Item Market (Listings & Coins)', vi: 'Chợ Vật Phẩm (Đang treo & Coin)' },
       { id: 'jewels', en: 'Jewel Bank', vi: 'Ngân Hàng Ngọc' },
+      { id: 'ledger', en: 'Coins, VIP & Purchases', vi: 'Coin, VIP & Mua sắm' },
     ];
 
     for (const def of defs) {
@@ -274,7 +294,8 @@ export class AccountTransactionHistory {
     }
 
     if (this.category === 'market') this.renderMarket(panel);
-    else this.renderJewels(panel);
+    else if (this.category === 'jewels') this.renderJewels(panel);
+    else this.renderLedger(panel);
 
     this.root.append(panel);
   }
@@ -393,6 +414,86 @@ export class AccountTransactionHistory {
         this.t('Amount', 'Số lượng'),
         this.t('Status', 'Trạng thái'),
       ], clearMasterCoinRows));
+    }
+  }
+
+  private describeLedgerEntry(entry: AccountLedgerEntry): string {
+    if (entry.vipPurchase) {
+      const name = (this.vi ? entry.vipPurchase.nameVi || entry.vipPurchase.nameEn : entry.vipPurchase.nameEn || entry.vipPurchase.nameVi) || 'VIP';
+      return this.t(`VIP purchase: ${name} (${entry.vipPurchase.days}d)`, `Mua VIP: ${name} (${entry.vipPurchase.days} ngày)`);
+    }
+    if (entry.vipDaily) {
+      const name = (this.vi ? entry.vipDaily.nameVi || entry.vipDaily.nameEn : entry.vipDaily.nameEn || entry.vipDaily.nameVi) || 'VIP';
+      return this.t(`VIP daily claim: ${name}`, `Nhận quà VIP hằng ngày: ${name}`);
+    }
+    if (entry.vipRemoved) {
+      return this.t('VIP membership ended', 'Kết thúc gói VIP');
+    }
+    if (entry.purchase) {
+      const item = (this.vi ? entry.purchase.nameVi || entry.purchase.nameEn : entry.purchase.nameEn || entry.purchase.nameVi) || this.t('Shop item', 'Vật phẩm cửa hàng');
+      return entry.purchase.giftRecipient
+        ? this.t(`Shop gift to ${entry.purchase.giftRecipient}: ${item}`, `Tặng ${entry.purchase.giftRecipient}: ${item}`)
+        : this.t(`Shop purchase: ${item}`, `Mua cửa hàng: ${item}`);
+    }
+    if (entry.giftBox) {
+      const title = (this.vi ? entry.giftBox.titleVi || entry.giftBox.titleEn : entry.giftBox.titleEn || entry.giftBox.titleVi) || this.t('Mailbox reward', 'Quà hộp thư');
+      return this.t(`Reward claim: ${title}`, `Nhận hộp quà: ${title}`);
+    }
+    if (entry.balanceChange?.action) {
+      const action = entry.balanceChange.action;
+      const other = entry.balanceChange.otherCharacter;
+      const map: Readonly<Record<string, readonly [string, string]>> = {
+        MarketPurchase: ['Market purchase', 'Mua từ Chợ'],
+        MarketSale: ['Market sale', 'Bán trên Chợ'],
+        MarketAccess: ['Market access fee', 'Phí mở quyền Chợ'],
+        ClearMaster: ['Clear master skill points', 'Tẩy điểm Master'],
+        Trade: ['Player Coin trade', 'Giao dịch Coin người chơi'],
+        Escrow: ['Escrow contract', 'Hợp đồng ký gửi'],
+      };
+      const pair = map[action];
+      const base = pair ? this.t(pair[0], pair[1]) : action;
+      return other ? `${base} (${other})` : base;
+    }
+    return entry.reason?.trim() || this.t('Coin balance activity', 'Biến động số dư Coin');
+  }
+
+  private renderLedger(panel: HTMLElement): void {
+    const ledger = asList(this.options.accountHistory());
+    const bankRequests = asList(this.options.accountBankRequests?.());
+    panel.append(this.node('h3', this.t('Account Coin, VIP & Shop History', 'Lịch sử Coin, VIP & Mua sắm')));
+    if (!ledger.length) {
+      panel.append(this.node('p', this.t('No Coin, VIP, or shop transactions recorded on this page yet.', 'Chưa có giao dịch Coin, VIP hay mua sắm nào trên trang này.')));
+    } else {
+      const rows = ledger.map((entry) => [
+        this.fmtTime(entry.createdAt),
+        this.describeLedgerEntry(entry),
+        `${entry.amount > 0 ? '+' : ''}${this.fmtNumber(entry.amount)} ${entry.coinType}`,
+        entry.pending ? this.t('Pending', 'Đang chờ') : this.t('Recorded', 'Đã ghi nhận'),
+      ]);
+      panel.append(this.renderTable([
+        this.dateHeader(),
+        this.t('Activity', 'Hoạt động'),
+        this.t('Amount', 'Số lượng'),
+        this.t('Status', 'Trạng thái'),
+      ], rows));
+    }
+
+    if (bankRequests.length > 0) {
+      panel.append(this.node('h3', this.t('Bank Transfer Requests', 'Yêu cầu chuyển khoản ngân hàng')));
+      const bankRows = bankRequests.map((r) => [
+        this.fmtTime(r.createdUtc),
+        r.code,
+        `${this.fmtNumber(r.amountVnd)} VND -> ${this.fmtNumber(r.coins)} WCoin`,
+        r.status === 'Credited' ? this.t('Credited', 'Đã cộng')
+          : r.status === 'Rejected' ? this.t('Rejected', 'Từ chối')
+            : this.t('Pending', 'Đang chờ'),
+      ]);
+      panel.append(this.renderTable([
+        this.dateHeader(),
+        this.t('Code', 'Mã chuyển khoản'),
+        this.t('Amount', 'Số tiền / Coin'),
+        this.t('Status', 'Trạng thái'),
+      ], bankRows));
     }
   }
 }

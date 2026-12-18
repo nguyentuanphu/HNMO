@@ -160,11 +160,14 @@ test('touch: fight, more windows, home screen manifest, turn hint', async ({ pag
   await expect(page.locator('#touchFight .fight')).toBeVisible();
   await expect(page.locator('#touchFight button')).toHaveCount(10);
   await page.screenshot({ path: 'test-results/touch-phone.png' });
-  // Upright: the hint shows, and can be passed.
+  // Upright: the landscape blocker shows and cannot be dismissed until rotated to landscape.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => window.dispatchEvent(new Event('resize')));
   await expect(page.locator('#touchRotate')).toBeVisible();
   await page.locator('#touchRotate button').tap();
+  await expect(page.locator('#touchRotate')).toBeVisible();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.evaluate(() => window.dispatchEvent(new Event('resize')));
   await expect(page.locator('#touchRotate')).toBeHidden();
   await expectNoPageErrors(errors);
 });

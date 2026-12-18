@@ -450,8 +450,40 @@ test('touchControls runtime DOM & data-panel-open CSS + right-fight AABB geometr
     assert.ok(bar && more && rotate, 'expected #touchBar, #touchMore, and #touchRotate mounted');
     assert.doesNotMatch(rotate.textContent, /Continue in portrait/i);
 
+    // Portrait phones keep #touchRotate non-dismissible (even on button tap or classic HUD mode) until landscape.
+    let fakeMediaWidth = 390;
+    let fakeMediaHeight = 844;
+    const prevMatchMedia = globalThis.window.matchMedia;
+    globalThis.window.matchMedia = (query) => {
+      const coarse = query.includes('pointer: coarse');
+      const upright = query.includes('orientation: portrait') && fakeMediaHeight > fakeMediaWidth;
+      const max600 = query.includes('max-width: 600px') && fakeMediaWidth <= 600;
+      const matches = (query.includes('orientation: portrait') ? upright : true)
+        && (query.includes('max-width: 600px') ? max600 : true)
+        && (query.includes('pointer: coarse') ? coarse : true);
+      return { matches, addEventListener() {}, removeEventListener() {} };
+    };
+    try {
+      globalThis.window.dispatchEvent({ type: 'pointerdown', pointerType: 'touch' });
+      globalThis.window.dispatchEvent(new Event('resize'));
+      assert.ok(rotate.classList.contains('shown'), 'portrait touch view must show #touchRotate');
+      for (const fn of rotate.querySelector('button').listeners.get('click') ?? []) {
+        fn({ stopPropagation() {} });
+      }
+      assert.ok(rotate.classList.contains('shown'), 'tapping full screen must NOT dismiss #touchRotate while still portrait');
+      globalThis.window.dispatchEvent(new CustomEvent('hnmo-hud-mode', { detail: { mode: 'classic' } }));
+      assert.ok(rotate.classList.contains('shown'), 'classic HUD mode must still block portrait phones');
+      fakeMediaWidth = 844;
+      fakeMediaHeight = 390;
+      globalThis.window.dispatchEvent(new Event('resize'));
+      assert.equal(rotate.classList.contains('shown'), false, 'rotating to landscape hides #touchRotate');
+    } finally {
+      globalThis.window.matchMedia = prevMatchMedia;
+    }
+
     const styleEl = env.head.findAll((el) => el.tagName === 'STYLE').map((s) => s.textContent).join('\n');
-    assert.match(styleEl, /body\[data-panel-open="true"\]\s+#touchBar/);
+    assert.doesNotMatch(styleEl, /body\[data-panel-open="true"\]\s+#touchBar\b/);
+    assert.match(styleEl, /body\[data-panel-open="true"\]\s+#touchMore/);
     assert.match(styleEl, /body\[data-panel-open="true"\]\s+#touchFight/);
   } finally {
     env.restore();

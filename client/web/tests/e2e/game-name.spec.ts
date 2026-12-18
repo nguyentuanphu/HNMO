@@ -126,7 +126,7 @@ test('U4: developer credit and disclaimer stay on website, web game login, and /
     await page.goto(urlPath);
     const credit = page.locator('.website-powered-by');
     await expect(credit).toBeVisible();
-    await expect(credit).toContainText(/Powered by HNMO, made by HenryN|Vận hành bởi HNMO, phát triển bởi HenryN/);
+    await expect(credit).toContainText(/Powered by HNMO, developed by HenryN|Vận hành bởi HNMO, phát triển bởi HenryN/);
   }
 
   await page.route('**/api/control/**', (route) => route.fulfill({ json: {} }));
@@ -134,7 +134,7 @@ test('U4: developer credit and disclaimer stay on website, web game login, and /
     json: { adminReachable: true, needsFirstAccount: true, databaseReady: true },
   }));
   await page.goto('/control');
-  await expect(page.locator('footer')).toHaveText('Powered by HNMO, made by HenryN');
+  await expect(page.locator('#hnmo-dev-credit, footer').first()).toContainText('Powered by HNMO, developed by HenryN');
   await expect(page.locator('#haDisclaimerBox')).toBeVisible();
   await expect(page.locator('#haDisclaimerBox')).toContainText(/HNMO Developments only develops the HNMO software|HNMO Developments chỉ phát triển phần mềm HNMO/);
 });
