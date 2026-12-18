@@ -37,8 +37,8 @@
 
 <p class="text-muted">
     @this.L(
-        "Filter English and Vietnamese profanity or restricted words in game chat (/post, /world, whisper, party, guild) and character or guild names. Disabled until turned on.",
-        "Lọc từ ngữ thô tục hoặc bị cấm bằng tiếng Anh và tiếng Việt trong trò chuyện (/post, /world, mật, nhóm, hội) và tên nhân vật/hội. Mặc định TẮT cho tới khi bật.")
+        "Filter English and Vietnamese profanity and reserved staff/admin words in game chat (/post, /world, whisper, party, guild) and account, character, or guild names. Active by default with per-entry WholeOrPrefix or Substring match modes.",
+        "Lọc từ ngữ thô tục và từ khóa dành riêng cho quản trị bằng tiếng Anh và tiếng Việt trong trò chuyện (/post, /world, mật, nhóm, hội) và tên tài khoản, nhân vật, hội. Mặc định BẬT với chế độ so khớp riêng cho từng từ (WholeOrPrefix hoặc Substring).")
 </p>
 
 @if (this._isLoading)
@@ -51,6 +51,20 @@ else if (this._configuration is not { } c)
 }
 else
 {
+    @if (c.Migrated && !c.MigrationNoticeDismissed)
+    {
+        <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" role="status" id="bw-migration-notice">
+            <div>
+                <strong>@this.L("Name rules updated (1.0.8):", "Cập nhật quy tắc đặt tên (1.0.8):")</strong>
+                @this.L(
+                    "The Banned Words Filter is now enabled with reserved staff/admin words separated into WholeOrPrefix and Substring match modes. Review or customize the rules below anytime.",
+                    "Bộ lọc từ bị cấm đã được bật cùng danh sách từ khóa quản trị chia theo chế độ WholeOrPrefix và Substring. Bạn có thể xem hoặc tùy chỉnh danh sách bên dưới bất cứ lúc nào.")
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="bw-dismiss-notice" @onclick="this.DismissMigrationNoticeAsync">
+                @this.L("Dismiss", "Đã hiểu")
+            </button>
+        </div>
+    }
     <div class="card mb-3">
         <div class="card-body">
             <div class="form-check form-switch mb-3" title="@this.L("Master toggle for server-side chat and name filtering (OFF by default).", "Công tắc chính bật/tắt lọc trò chuyện và tên trên máy chủ (mặc định TẮT).")">
@@ -115,7 +129,7 @@ else
                             @this.L("Restore defaults", "Khôi phục mặc định")
                         </button>
                     </div>
-                    <textarea class="form-control font-monospace" id="bw-en" rows="8" @bind="this._englishWordsText"></textarea>
+                    <textarea class="form-control font-monospace" id="bw-en" rows="8" @bind="this._englishWordsText" @bind:after="this.SyncEntryModes"></textarea>
                 </div>
                 <div class="col-md-6">
                     <div class="d-flex justify-content-between align-items-center mb-1">
@@ -126,7 +140,31 @@ else
                             @this.L("Restore defaults", "Khôi phục mặc định")
                         </button>
                     </div>
-                    <textarea class="form-control font-monospace" id="bw-vi" rows="8" @bind="this._vietnameseWordsText"></textarea>
+                    <textarea class="form-control font-monospace" id="bw-vi" rows="8" @bind="this._vietnameseWordsText" @bind:after="this.SyncEntryModes"></textarea>
+                </div>
+            </div>
+
+            <div class="mb-3" id="bw-entry-modes">
+                <h2 class="h6 mb-1">@this.L("Per-entry name match mode", "Chế độ so khớp tên cho từng từ")</h2>
+                <p class="small text-muted mb-2">
+                    @this.L(
+                        "WholeOrPrefix matches exact words or typed boundaries (digit, _, CamelCase after lowercase) while allowing Hostel/Model/Moody. Substring matches anywhere with repeated-letter collapse.",
+                        "WholeOrPrefix chỉ khớp từ nguyên vẹn hoặc tiền tố có ranh giới (chữ số, _, chữ hoa sau chữ thường) giúp tên như Hostel/Model/Moody hợp lệ. Substring khớp mọi vị trí và gộp ký tự lặp.")
+                </p>
+                <div class="border rounded p-2" style="max-height: 15rem; overflow-y: auto;">
+                    @foreach (var entry in this.GetEditableWordModes())
+                    {
+                        <div class="d-flex align-items-center justify-content-between gap-2 py-1 border-bottom">
+                            <code class="text-truncate">@entry.Word</code>
+                            <select class="form-select form-select-sm w-auto bw-entry-mode"
+                                    data-word="@entry.Word"
+                                    value="@entry.Mode"
+                                    @onchange="e => this.OnEntryModeChanged(entry.Word, e.Value?.ToString())">
+                                <option value="@nameof(BannedWordMatchMode.WholeOrPrefix)">@this.L("Whole word or prefix (WholeOrPrefix)", "Nguyên từ hoặc tiền tố (WholeOrPrefix)")</option>
+                                <option value="@nameof(BannedWordMatchMode.Substring)">@this.L("Substring (anywhere)", "Chuỗi con (mọi vị trí)")</option>
+                            </select>
+                        </div>
+                    }
                 </div>
             </div>
 
@@ -175,7 +213,11 @@ else
                         @if (preview.IsMatched)
                         {
                             <span>
-                                <strong>@this.L("Matched:", "Khớp từ:")</strong> <code>@preview.MatchedTerm</code>
+                                <strong>@this.L("Matched:", "Khớp quy tắc:")</strong> <code>@preview.MatchedTerm</code>
+                                @if (preview.MatchMode is { } matchMode)
+                                {
+                                    <span class="badge text-bg-secondary ms-1">@matchMode</span>
+                                }
                                 — <strong>@this.L("Output:", "Kết quả:")</strong> <code>@preview.FilteredText</code>
                             </span>
                         }

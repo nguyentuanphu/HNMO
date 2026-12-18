@@ -9,6 +9,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.PlugIns.BannedWords;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
@@ -39,7 +40,7 @@ public sealed class AccountWriteOperations(IPersistenceContextProvider persisten
                 var validation = new List<ValidationResult>();
                 if (!Validator.TryValidateObject(registration, new ValidationContext(registration), validation, true))
                 {
-                    throw new AdminOperationException($"Use a printable ASCII login of 3-10 characters, a printable ASCII {nameof(password)} of 3-20 characters and a valid optional email address.", AdminOperationErrorKind.InvalidInput);
+                    throw new AdminOperationException($"Use a login name of 3-10 ASCII letters or digits, a printable ASCII {nameof(password)} of 3-20 characters and a valid optional email address.", AdminOperationErrorKind.InvalidInput);
                 }
 
                 if (AccountDeletionStore.IsPurgedTombstone(loginName))
@@ -48,6 +49,11 @@ public sealed class AccountWriteOperations(IPersistenceContextProvider persisten
                 }
 
                 var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+                var bannedMatch = BannedWordsPlugIn.EvaluateForAdminOrRegistration(loginName, config);
+                if (bannedMatch.IsMatched)
+                {
+                    throw new AdminOperationException($"That account name is reserved or restricted ({bannedMatch.MatchedTerm}, {bannedMatch.MatchMode}).", AdminOperationErrorKind.InvalidInput);
+                }
                 using var context = persistence.CreateNewPlayerContext(config);
                 if (await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not null)
                 {

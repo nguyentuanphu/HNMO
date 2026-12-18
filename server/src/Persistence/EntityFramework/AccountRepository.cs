@@ -117,11 +117,13 @@ internal class AccountRepository : CachingGenericRepository<Account>
         using var context = this.GetContext();
         cancellationToken.ThrowIfCancellationRequested();
 
-        var accountInfo = await context.Context.Set<Account>()
-            .Where(a => a.LoginName == loginName)
-            .Select(a => new { a.PasswordHash, a.State })
+        var lowered = loginName.ToLowerInvariant();
+        var matches = await context.Context.Set<Account>()
+            .Where(a => a.LoginName.ToLower() == lowered)
+            .Select(a => new { a.LoginName, a.PasswordHash, a.State })
             .AsNoTracking()
-            .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        var accountInfo = matches.FirstOrDefault(a => a.LoginName == loginName) ?? (matches.Count == 1 ? matches[0] : null);
 
         if (accountInfo is not null && BCrypt.Verify(password, accountInfo.PasswordHash))
         {
@@ -143,10 +145,13 @@ internal class AccountRepository : CachingGenericRepository<Account>
     {
         using var context = this.GetContext();
 
-        var accountInfo = await context.Context.Set<Account>()
+        var lowered = loginName.ToLowerInvariant();
+        var matches = await context.Context.Set<Account>()
+           .Where(a => a.LoginName.ToLower() == lowered)
            .Select(a => new { a.Id, a.LoginName })
            .AsNoTracking()
-           .FirstOrDefaultAsync(a => a.LoginName == loginName, cancellationToken).ConfigureAwait(false);
+           .ToListAsync(cancellationToken).ConfigureAwait(false);
+        var accountInfo = matches.FirstOrDefault(a => a.LoginName == loginName) ?? matches.FirstOrDefault();
 
         if (accountInfo != null)
         {
@@ -160,10 +165,13 @@ internal class AccountRepository : CachingGenericRepository<Account>
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var accountInfo = await context.Context.Set<Account>()
+        var lowered = loginName.ToLowerInvariant();
+        var matches = await context.Context.Set<Account>()
+            .Where(a => a.LoginName.ToLower() == lowered)
             .Select(a => new { a.Id, a.LoginName, a.PasswordHash })
             .AsNoTracking()
-            .FirstOrDefaultAsync(a => a.LoginName == loginName, cancellationToken).ConfigureAwait(false);
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        var accountInfo = matches.FirstOrDefault(a => a.LoginName == loginName) ?? (matches.Count == 1 ? matches[0] : null);
 
         if (accountInfo != null && BCrypt.Verify(password, accountInfo.PasswordHash))
         {

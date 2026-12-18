@@ -38,7 +38,7 @@ public class AccountRegistration
     [Required]
     [MinLength(MinimumLength)]
     [MaxLength(LoginNameMaximumLength)]
-    [RegularExpression(@"^[\x21-\x7E]+$")]
+    [RegularExpression(@"^[A-Za-z0-9]{3,10}$")]
     public string LoginName { get; set; } = string.Empty;
 
     /// <summary>

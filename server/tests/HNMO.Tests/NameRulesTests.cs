@@ -20,6 +20,7 @@ using HNMO.GameServer;
 using HNMO.GuildServer;
 using HNMO.Interfaces;
 using HNMO.Persistence.InMemory;
+using HNMO.Persistence.Initialization.Updates;
 using HNMO.PlugIns;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -413,6 +414,47 @@ public class NameRulesTests
         await ctx.SaveChangesAsync().ConfigureAwait(false);
 
         Assert.That(await ctx.GetAccountByLoginNameAsync("playerone").ConfigureAwait(false), Is.Not.Null);
+    }
+
+    /// <summary>One-time 1.0.8 migration enables BannedWords once per DB (across S6/095d/075), preserves custom words, and respects subsequent disables.</summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task OneTimeMigration_EnablesOnceAndNeverReEnablesAfterOptOutAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        using (var setup = provider.CreateNewContext())
+        {
+            var cfg = setup.CreateNew<HNMO.DataModel.Configuration.GameConfiguration>();
+            var row = setup.CreateNew<PlugInConfiguration>();
+            row.TypeId = typeof(BannedWordsPlugIn).GUID;
+            row.IsActive = false;
+            row.CustomConfiguration = """{"EnglishWords":["customword"],"VietnameseWords":["tudocquyen"],"FilterCharacterNames":true}""";
+            cfg.PlugInConfigurations.Add(row);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using (var ctx = provider.CreateNewContext())
+        {
+            var gameConfig = (await ctx.GetAsync<HNMO.DataModel.Configuration.GameConfiguration>().ConfigureAwait(false)).First();
+            var update = new EnableBannedWordsNameRulesUpdatePlugInSeason6();
+            await update.ApplyUpdateAsync(ctx, gameConfig).ConfigureAwait(false);
+            await ctx.SaveChangesAsync().ConfigureAwait(false);
+
+            var updatedRow = gameConfig.PlugInConfigurations.Single(p => p.TypeId == typeof(BannedWordsPlugIn).GUID);
+            Assert.That(updatedRow.IsActive, Is.True);
+            var parsed = BannedWordsPlugIn.DeserializeConfiguration(updatedRow.CustomConfiguration);
+            Assert.That(parsed.Migrated, Is.True);
+            Assert.That(parsed.MigrationNoticeDismissed, Is.False);
+            Assert.That(parsed.EnglishWords, Does.Contain("customword").And.Contain("hnmo").And.Contain("admin"));
+            Assert.That(parsed.VietnameseWords, Does.Contain("tudocquyen").And.Contain("hotro").And.Contain("quantrivien"));
+
+            // Host later disables BannedWords explicitly; re-running migration must NOT re-enable it.
+            updatedRow.IsActive = false;
+            await ctx.SaveChangesAsync().ConfigureAwait(false);
+
+            await update.ApplyUpdateAsync(ctx, gameConfig).ConfigureAwait(false);
+            Assert.That(updatedRow.IsActive, Is.False);
+        }
     }
 
     private static IGameContext CreateGameContext(GameConfiguration gameConfig, InMemoryPersistenceContextProvider provider, PlugInManager plugInManager)

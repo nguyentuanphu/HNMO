@@ -47,6 +47,12 @@ public sealed class AccountDataSource : DataSourceBase<Account>
         this._gameConfigurationSource = gameConfigurationSource;
     }
 
+    /// <summary>Gets the game configuration source used by this account data source.</summary>
+    public IDataSource<GameConfiguration> GameConfigurationSource => this._gameConfigurationSource;
+
+    /// <summary>Gets the persistence context provider used by this account data source.</summary>
+    public IPersistenceContextProvider PersistenceContextProvider => this.ContextProvider;
+
     /// <inheritdoc />
     protected override IReadOnlyDictionary<Type, Func<Account, IEnumerable>> TypeToEnumerables => Enumerables;
 
