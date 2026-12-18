@@ -201,4 +201,57 @@ else
             </div></div>
         </section>
     </div>
+
+    <section class="card mt-3" id="host-hub-link" aria-labelledby="host-hub-link-title">
+        <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <h2 class="h5 mb-0" id="host-hub-link-title">@L("HNMO Hub account (Google)", "Tài khoản HNMO Hub (Google)")</h2>
+                <span class="badge @(this._hubLinkStatus.IsLinked ? "text-bg-success" : "text-bg-secondary")" id="hub-link-status">
+                    @(this._hubLinkStatus.IsLinked ? L("Linked", "Đã liên kết") : L("Not linked", "Chưa liên kết"))
+                </span>
+            </div>
+            <p class="small text-muted mb-2">
+                @(this._hubLinkStatus.IsLinked
+                    ? L("This server folder is linked offline and all seasons are unlocked.", "Thư mục máy chủ này đã được liên kết ngoại tuyến và mở khóa tất cả mùa giải.")
+                    : L("Signing in to the admin panel with Google (HNMO Hub) automatically creates and refreshes this computer's offline Hub link so all seasons stay unlocked.", "Đăng nhập bảng quản trị bằng Google (HNMO Hub) sẽ tự động tạo và làm mới liên kết ngoại tuyến trên máy này để mở khóa tất cả mùa giải."))
+            </p>
+
+            @if (this._hubLinkStatus.IsLinked)
+            {
+                <p class="mb-2">
+                    @L("Linked Google account", "Tài khoản Google đã liên kết"):
+                    <strong id="hub-link-email">@(this._hubLinkStatus.MaskedEmail ?? this._hubLinkStatus.AccountId)</strong>
+                </p>
+            }
+
+            @if (!this._isHostComputer)
+            {
+                <div class="alert alert-warning mb-0" id="hub-link-host-only" role="alert">
+                    @L("Managing or unlinking an HNMO Hub account is only available directly on this host computer.", "Việc quản lý hoặc hủy liên kết tài khoản HNMO Hub chỉ khả dụng trực tiếp trên máy chủ này.")
+                </div>
+            }
+            else
+            {
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    @if (!this._hubLinkStatus.IsLinked)
+                    {
+                        <a class="btn btn-sm btn-primary" id="hub-link-signin" href="login">
+                            @L("Sign in with Google (HNMO Hub)", "Đăng nhập Google (HNMO Hub)")
+                        </a>
+                    }
+                    else
+                    {
+                        <button type="button"
+                                class="btn btn-sm btn-outline-danger"
+                                id="hub-link-unlink"
+                                title="@L("Unlinks this folder locally without stopping running realms", "Hủy liên kết thư mục này mà không dừng các realm đang chạy")"
+                                disabled="@this._hubLinkBusy"
+                                @onclick="this.UnlinkHubAsync">
+                            @L("Unlink HNMO Hub", "Hủy liên kết HNMO Hub")
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+    </section>
 }

@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic;
 
+using HNMO.Interfaces;
+
 /// <summary>What a server keeps of its exchanges with the HNMO developer's hub (<c>save/developer-hub.json</c>).</summary>
 public sealed class DeveloperHubState
 {
@@ -96,6 +98,18 @@ public sealed class DeveloperHubState
 
     /// <summary>Gets or sets the earliest time (UTC) the hub asked us to retry <c>/api/weekly</c> after a 429.</summary>
     public DateTime? WeeklyNextUtc { get; set; }
+
+    /// <summary>Gets or sets the signed HNMO Hub host-account link receipt persisted for offline verification.</summary>
+    public HostAccountLinkState? HostAccountLink { get; set; }
+
+    /// <summary>Gets or sets the Hub account bearer token used only for host-side Hub link refresh/unlink requests.</summary>
+    public string? HostAccountToken { get; set; }
+
+    /// <summary>Gets or sets the monotonic minimum accepted Hub link revision for anti-rollback protection.</summary>
+    public long HostAccountLinkMinRevision { get; set; }
+
+    /// <summary>Gets or sets the monotonic UTC high-water timestamp for offline Hub link anti-rollback.</summary>
+    public DateTimeOffset? HostAccountLinkClockHighWaterUtc { get; set; }
 }
 
 /// <summary>Reporting cadence and cap settings returned by the developer hub in <c>reports</c>.</summary>

@@ -10,12 +10,24 @@ namespace HNMO.Web.AdminPanel.Auth;
 public enum AdminGoogleSignInMode
 {
     /// <summary>
-    /// Default mode: disables Google Sign-In on the AdminPanel (Password + TOTP only).
+    /// Default mode: uses <see cref="HubRelay"/> when HNMO Hub is configured, falls back to <see cref="Direct"/>
+    /// when Direct credentials are configured and Hub is disabled, or disables Google Sign-In otherwise.
     /// </summary>
-    Disabled = 0,
+    Auto = 0,
 
     /// <summary>
-    /// Model B: Per-host self-configured Google OAuth 2.0 OIDC with JWKS validation (explicit opt-in).
+    /// Model A: OIDC relay through the configured HNMO Hub (<c>/api/admin-auth/*</c>), issuing signed admin
+    /// assertions and Hub host-link receipts without requiring per-host Google Cloud credentials.
     /// </summary>
-    Direct = 1,
+    HubRelay = 1,
+
+    /// <summary>
+    /// Model B: Per-host self-configured Google OAuth 2.0 OIDC with JWKS validation (explicit opt-in / advanced).
+    /// </summary>
+    Direct = 2,
+
+    /// <summary>
+    /// Disables Google Sign-In completely on the AdminPanel (Password + TOTP only).
+    /// </summary>
+    Disabled = 3,
 }

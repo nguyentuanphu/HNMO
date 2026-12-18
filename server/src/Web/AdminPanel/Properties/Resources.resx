@@ -5679,6 +5679,15 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="ContinueWithGoogleHint" xml:space="preserve">
     <value>Sign in using a Google account that was explicitly linked or invited by an administrator</value>
   </data>
+  <data name="SignInWithGoogleHub" xml:space="preserve">
+    <value>Sign in with Google (HNMO Hub)</value>
+  </data>
+  <data name="SignInWithGoogleHubHint" xml:space="preserve">
+    <value>Sign in with your Google account through HNMO Hub without setting up a Google Cloud client</value>
+  </data>
+  <data name="GoogleSignInOfflineFallbackNote" xml:space="preserve">
+    <value>If HNMO Hub is unreachable or you are offline, sign in below with your admin username and password.</value>
+  </data>
   <data name="OrSignInWithPassword" xml:space="preserve">
     <value>or sign in with username and password</value>
   </data>
@@ -5733,8 +5742,14 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="HostSettingsGoogleModeOff" xml:space="preserve">
     <value>Disabled (Password + 2FA only)</value>
   </data>
+  <data name="HostSettingsGoogleModeAuto" xml:space="preserve">
+    <value>Auto — HNMO Hub relay (default)</value>
+  </data>
+  <data name="HostSettingsGoogleModeHubRelay" xml:space="preserve">
+    <value>HNMO Hub relay only</value>
+  </data>
   <data name="HostSettingsGoogleModeDirect" xml:space="preserve">
-    <value>Direct Google OIDC (own Client ID &amp; Secret)</value>
+    <value>Direct Google OIDC (advanced — own Client ID &amp; Secret)</value>
   </data>
   <data name="HostSettingsGoogleAllowedOriginLabel" xml:space="preserve">
     <value>Allowed public origin(s)</value>

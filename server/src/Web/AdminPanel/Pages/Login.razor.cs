@@ -29,6 +29,9 @@ public partial class Login : IAsyncDisposable
     /// <summary>Persistent component state key preserving non-secret Google Sign-In UI availability across interactive rerenders.</summary>
     public const string GoogleAvailableStateKey = "hnmo:google-avail";
 
+    /// <summary>Persistent component state key preserving non-secret Hub relay mode indicator across interactive rerenders.</summary>
+    public const string GoogleHubRelayStateKey = "hnmo:google-hub";
+
     private readonly PasswordInput _passwordInput = new();
     private readonly TwoFactorInput _twoFactorInput = new();
 
@@ -41,6 +44,7 @@ public partial class Login : IAsyncDisposable
     private bool _isFromAfar;
     private string? _trustedBrowserCookie;
     private bool _canUseGoogle;
+    private bool _isHubRelayGoogle;
     private bool _needsHostAccount;
     private string _controlUrl = "http://127.0.0.1:8080/control";
     private PersistingComponentStateSubscription? _persistingSubscription;
@@ -138,6 +142,9 @@ public partial class Login : IAsyncDisposable
         var persistedCanUseGoogle = false;
         var hasPersistedGoogleAvail = appState is not null
             && appState.TryTakeFromJson<bool>(GoogleAvailableStateKey, out persistedCanUseGoogle);
+        var persistedHubRelay = false;
+        var hasPersistedHubRelay = appState is not null
+            && appState.TryTakeFromJson<bool>(GoogleHubRelayStateKey, out persistedHubRelay);
         if (appState is not null
             && appState.TryTakeFromJson<string>(ExternalTwoFactorStateKey, out var handoffId)
             && !string.IsNullOrEmpty(handoffId)
@@ -147,6 +154,7 @@ public partial class Login : IAsyncDisposable
             this._isFromAfar = restored.IsFromAfar;
             this._trustedBrowserCookie = restored.TrustedBrowserCookie;
             this._canUseGoogle = restored.CanUseGoogleOnThisRequest;
+            this._isHubRelayGoogle = this.GoogleAuth?.GetActiveMode() == AdminGoogleSignInMode.HubRelay;
             this._externalTwoFactorCookie = restored.ExternalTwoFactorCookie;
         }
         else
@@ -157,6 +165,9 @@ public partial class Login : IAsyncDisposable
             this._canUseGoogle = currentHttp is null && hasPersistedGoogleAvail
                 ? persistedCanUseGoogle
                 : this.GoogleAuth?.IsAvailableForRequest(currentHttp) == true;
+            this._isHubRelayGoogle = currentHttp is null && hasPersistedHubRelay
+                ? persistedHubRelay
+                : this.GoogleAuth?.GetActiveMode() == AdminGoogleSignInMode.HubRelay;
         }
 
         if (appState is not null && currentHttp is not null)
@@ -177,6 +188,7 @@ public partial class Login : IAsyncDisposable
                 else
                 {
                     appState.PersistAsJson(GoogleAvailableStateKey, this._canUseGoogle);
+                    appState.PersistAsJson(GoogleHubRelayStateKey, this._isHubRelayGoogle);
                 }
 
                 return Task.CompletedTask;
