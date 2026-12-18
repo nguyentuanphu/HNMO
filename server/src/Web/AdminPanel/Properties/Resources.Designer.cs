@@ -17031,5 +17031,20 @@ namespace HNMO.Web.AdminPanel.Properties {
 
         /// <summary>Looks up a localized string.</summary>
         public static string GoogleNoticeAccountLink => ResourceManager.GetString("GoogleNoticeAccountLink", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CashShopIssueInactiveItem => ResourceManager.GetString("CashShopIssueInactiveItem", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ContentActivationClassicTitle => ResourceManager.GetString("ContentActivationClassicTitle", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ContentActivationClassicDescription => ResourceManager.GetString("ContentActivationClassicDescription", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GiftCodesErrorInactiveItem => ResourceManager.GetString("GiftCodesErrorInactiveItem", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string OnboardingErrorInactiveItem => ResourceManager.GetString("OnboardingErrorInactiveItem", resourceCulture)!;
     }
 }

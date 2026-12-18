@@ -5941,4 +5941,19 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="GoogleNoticeAccountLink" xml:space="preserve">
     <value>Bảo mật tài khoản</value>
   </data>
+  <data name="CashShopIssueInactiveItem" xml:space="preserve">
+    <value>Gói giá {0}: vật phẩm đang bị tắt ở máy chủ này.</value>
+  </data>
+  <data name="ContentActivationClassicTitle" xml:space="preserve">
+    <value>Nội dung Classic</value>
+  </data>
+  <data name="ContentActivationClassicDescription" xml:space="preserve">
+    <value>Nội dung chưa rõ phiên bản hoặc sau 0.97d được ẩn mặc định ở Classic 0.97d. Bật lại từng mục bên dưới khi cần.</value>
+  </data>
+  <data name="GiftCodesErrorInactiveItem" xml:space="preserve">
+    <value>Vật phẩm {0}:{1} đang bị tắt ở máy chủ này.</value>
+  </data>
+  <data name="OnboardingErrorInactiveItem" xml:space="preserve">
+    <value>Vật phẩm quà tặng {0}:{1} đang bị tắt ở máy chủ này.</value>
+  </data>
 </root>
