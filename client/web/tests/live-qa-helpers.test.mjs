@@ -21,6 +21,7 @@ const LIVE_SPEC_FILES = [
   'live-events-end-to-end.spec.ts',
   'mobile-hud-interactive.spec.ts',
 ];
+const WEBSITE_THEME_SPEC_FILES = ['website-all-themes-datapoints.spec.ts'];
 const LIVE_HELPER_FILES = ['liveHelpers.ts', 'mobileHudHelpers.ts'];
 const RELEASE_LIVE_FILES = ['bot-30m-soak.spec.ts'];
 
@@ -177,8 +178,14 @@ test('live E2E and soak files use genuine server play (zero packet feed(), zero 
   assert.ok(mobileHelpersSrc.includes('export function findOverlappingRects'));
   assert.ok(mobileHelpersSrc.includes('export async function inspectRmlArtwork'));
 
+  const themeSpecSrc = fs.readFileSync(path.join(e2eDir, 'website-all-themes-datapoints.spec.ts'), 'utf8');
+  for (const theme of ['classic', 'azure', 'ember', 'jade', 'violet', 'parchment']) {
+    assert.ok(themeSpecSrc.includes(`'${theme}'`), `website-all-themes-datapoints.spec.ts missing theme ${theme}`);
+  }
+
   const filesToScan = [
     ...LIVE_SPEC_FILES.map((name) => ({ label: name, fullPath: path.join(e2eDir, name), requireDemo: true })),
+    ...WEBSITE_THEME_SPEC_FILES.map((name) => ({ label: name, fullPath: path.join(e2eDir, name), requireDemo: false })),
     ...LIVE_HELPER_FILES.map((name) => ({ label: name, fullPath: path.join(e2eDir, name), requireDemo: false })),
     ...RELEASE_LIVE_FILES.map((name) => ({ label: name, fullPath: path.join(releaseDir, name), requireDemo: true })),
     { label: 'tools/soak/run-4realm-soak.mjs', fullPath: path.join(repoRoot, 'tools/soak/run-4realm-soak.mjs'), requireDemo: false },
