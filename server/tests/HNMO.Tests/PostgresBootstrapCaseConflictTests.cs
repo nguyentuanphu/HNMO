@@ -376,10 +376,12 @@ public class PostgresBootstrapCaseConflictTests
     private static void RunTool(string binDir, string toolName, params string[] args)
     {
         var exe = Path.Combine(binDir, OperatingSystem.IsWindows() ? $"{toolName}.exe" : toolName);
+        // pg_ctl spawns long-lived postgres child processes that inherit redirected pipes on Windows.
+        var redirect = !string.Equals(toolName, "pg_ctl", StringComparison.OrdinalIgnoreCase);
         var psi = new ProcessStartInfo(exe)
         {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
+            RedirectStandardOutput = redirect,
+            RedirectStandardError = redirect,
             UseShellExecute = false,
             CreateNoWindow = true,
         };
@@ -389,12 +391,24 @@ public class PostgresBootstrapCaseConflictTests
         }
 
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start {exe}.");
-        var stdout = proc.StandardOutput.ReadToEnd();
-        var stderr = proc.StandardError.ReadToEnd();
-        proc.WaitForExit(60_000);
+        var stdout = redirect ? proc.StandardOutput.ReadToEndAsync() : Task.FromResult(string.Empty);
+        var stderr = redirect ? proc.StandardError.ReadToEndAsync() : Task.FromResult(string.Empty);
+        if (!proc.WaitForExit(180_000))
+        {
+            try
+            {
+                proc.Kill(entireProcessTree: true);
+            }
+            catch
+            {
+            }
+
+            throw new TimeoutException($"{toolName} timed out after 180s.");
+        }
+
         if (proc.ExitCode != 0)
         {
-            throw new InvalidOperationException($"{toolName} exited {proc.ExitCode}: {stdout}\n{stderr}");
+            throw new InvalidOperationException($"{toolName} exited {proc.ExitCode}: {stdout.Result}\n{stderr.Result}");
         }
     }
 

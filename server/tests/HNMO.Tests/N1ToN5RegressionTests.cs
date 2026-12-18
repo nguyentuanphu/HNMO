@@ -20,10 +20,11 @@ public class N1ToN5RegressionTests
     [Test]
     public void N1_PostgresBootstrap_HasUnlockedSharedSchemaHelperAvoidingNestedProcessGate()
     {
-        var method = typeof(PostgresBootstrap).GetMethod(
-            "EnsureSharedSchemaUnlockedAsync",
-            BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
-        Assert.That(method, Is.Not.Null, "PostgresBootstrap.EnsureSharedSchemaUnlockedAsync must exist so EnsureSharedSchemaMigratedAsync does not nest WithDatabaseBootstrapLockAsync");
+        var methods = typeof(PostgresBootstrap)
+            .GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)
+            .Where(m => string.Equals(m.Name, "EnsureSharedSchemaUnlockedAsync", StringComparison.Ordinal))
+            .ToArray();
+        Assert.That(methods, Is.Not.Empty, "PostgresBootstrap.EnsureSharedSchemaUnlockedAsync must exist so EnsureSharedSchemaMigratedAsync does not nest WithDatabaseBootstrapLockAsync");
     }
 
     /// <summary>N2: <see cref="PersistenceContextProvider"/> must expose game configuration row check so empty migrated shared DB initializes when S6 enables.</summary>
