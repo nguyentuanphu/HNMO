@@ -360,6 +360,7 @@ public sealed class HostOverviewServiceTests
             var settings = HostSettingsStore.LoadOrMigrate(settingsPath, Path.Combine(dir, "missing.json"), Path.Combine(dir, "missing.xml"));
 
             HNMO.Persistence.SharedAccountHealth.RecordOutage(new TimeoutException("pg down"));
+            HNMO.Persistence.SharedAccountHealth.RecordLoginCaseConflicts("localhost:5432/hnmo", ["Test1", "test1"], 1);
             var service = new HostOverviewService(new StubHostSettingsService(settingsPath, settings), new StubHttpClientFactory());
             var overview = await service.LoadAsync([], string.Empty).ConfigureAwait(false);
 
@@ -368,21 +369,27 @@ public sealed class HostOverviewServiceTests
                 Assert.That(overview.ArenaDisabledByRuleNotice, Is.True);
                 Assert.That(overview.SharedAccountOutage, Is.Not.Null);
                 Assert.That(overview.SharedAccountOutage!.Detail, Is.EqualTo(nameof(TimeoutException)));
+                Assert.That(overview.AccountLoginCaseConflicts, Is.Not.Null);
+                Assert.That(overview.AccountLoginCaseConflicts!.ClashingLogins, Is.EquivalentTo(new[] { "Test1", "test1" }));
+                Assert.That(overview.Problems.Any(p => p.Link == "accounts" && p.TextEn.Contains("2 accounts", StringComparison.Ordinal)), Is.True);
                 Assert.That(File.ReadAllText(settingsPath), Is.EqualTo(legacyJson));
             });
 
             HostSettingsStore.Save(settingsPath, settings);
             HNMO.Persistence.SharedAccountHealth.RecordSuccess();
+            HNMO.Persistence.SharedAccountHealth.ClearAllLoginCaseConflicts();
             var cleared = await service.LoadAsync([], string.Empty).ConfigureAwait(false);
             Assert.Multiple(() =>
             {
                 Assert.That(cleared.ArenaDisabledByRuleNotice, Is.False);
                 Assert.That(cleared.SharedAccountOutage, Is.Null);
+                Assert.That(cleared.AccountLoginCaseConflicts, Is.Null);
             });
         }
         finally
         {
             HNMO.Persistence.SharedAccountHealth.RecordSuccess();
+            HNMO.Persistence.SharedAccountHealth.ClearAllLoginCaseConflicts();
             Directory.Delete(dir, true);
         }
     }

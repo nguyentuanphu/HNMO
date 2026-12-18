@@ -1421,7 +1421,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             await this.InitializeDataAsync(version, loggerFactory, contextProvider, createTestAccounts).ConfigureAwait(false);
             if (PersistenceContextProvider.ResolveConnectionString() is { } initConnString)
             {
-                await PostgresBootstrap.EnsureSharedSchemaAsync(initConnString).ConfigureAwait(false);
+                await PostgresBootstrap.EnsureSharedSchemaAsync(initConnString, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
                 await HNMO.Interfaces.ItemTraceRegistry.LoadAdminMadeFlagsAsync().ConfigureAwait(false);
             }
 
@@ -1458,7 +1458,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         await this.ApplyMandatoryConfigurationUpdatesAsync(contextProvider, loggerFactory).ConfigureAwait(false);
         if (PersistenceContextProvider.ResolveConnectionString() is { } connString)
         {
-            await PostgresBootstrap.EnsureSharedSchemaAsync(connString).ConfigureAwait(false);
+            await PostgresBootstrap.EnsureSharedSchemaAsync(connString, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
             await HNMO.Interfaces.ItemTraceRegistry.LoadAdminMadeFlagsAsync().ConfigureAwait(false); // the trace tables exist now
         }
 

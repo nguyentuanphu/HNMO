@@ -55,7 +55,7 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
                     await migrationContext.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
                 }
 
-                await PostgresBootstrap.EnsureSharedSchemaUnlockedAsync(conn, connectionString, cancellationToken).ConfigureAwait(false);
+                await PostgresBootstrap.EnsureSharedSchemaUnlockedAsync(conn, connectionString, this._loggerFactory.CreateLogger(typeof(PostgresBootstrap)), cancellationToken).ConfigureAwait(false);
             },
             cancellationToken).ConfigureAwait(false);
     }

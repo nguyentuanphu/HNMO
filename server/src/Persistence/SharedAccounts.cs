@@ -4,6 +4,7 @@
 
 namespace HNMO.Persistence;
 
+using System.Linq;
 using System.Threading;
 using HNMO.DataModel.Entities;
 
@@ -129,10 +130,19 @@ public readonly record struct SharedCoinGrantApplyResult(CoinBalances Balances, 
 /// <param name="Detail">Concise diagnostic message safe to display on the host overview.</param>
 public sealed record SharedAccountOutage(DateTime OccurredAtUtc, string Detail);
 
+/// <summary>
+/// Safe summary of pre-existing accounts whose login names differ only by character case,
+/// delaying enforcement of the database-level case-insensitive unique index until renamed manually.
+/// </summary>
+/// <param name="ClashingLogins">Exact account login names involved in case-insensitive clashes.</param>
+/// <param name="GroupCount">Number of distinct lowercase login groups having more than one account.</param>
+public sealed record LoginCaseConflictReport(IReadOnlyList<string> ClashingLogins, int GroupCount);
+
 /// <summary>Tracks shared-account database availability for fail-closed logins and AdminPanel alerting.</summary>
 public static class SharedAccountHealth
 {
     private static readonly object Sync = new();
+    private static readonly Dictionary<string, LoginCaseConflictReport> CaseConflictsByDatabase = new(StringComparer.Ordinal);
     private static SharedAccountOutage? _currentOutage;
 
     /// <summary>Gets the active shared-account DB outage, if any.</summary>
@@ -143,6 +153,35 @@ public static class SharedAccountHealth
             lock (Sync)
             {
                 return _currentOutage;
+            }
+        }
+    }
+
+    /// <summary>Gets the active case-duplicate account conflict report across initialized databases, if any.</summary>
+    public static LoginCaseConflictReport? CurrentCaseConflicts
+    {
+        get
+        {
+            lock (Sync)
+            {
+                if (CaseConflictsByDatabase.Count == 0)
+                {
+                    return null;
+                }
+
+                var logins = CaseConflictsByDatabase.Values
+                    .SelectMany(r => r.ClashingLogins)
+                    .Distinct(StringComparer.Ordinal)
+                    .OrderBy(static n => n, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(static n => n, StringComparer.Ordinal)
+                    .ToArray();
+                if (logins.Length == 0)
+                {
+                    return null;
+                }
+
+                var groups = CaseConflictsByDatabase.Values.Sum(static r => r.GroupCount);
+                return new LoginCaseConflictReport(logins, groups);
             }
         }
     }
@@ -166,6 +205,48 @@ public static class SharedAccountHealth
         lock (Sync)
         {
             _currentOutage = null;
+        }
+    }
+
+    /// <summary>Records pre-existing case-duplicate accounts for a database so Admin Panel can alert the host.</summary>
+    /// <param name="databaseKey">Normalized database identifier (<c>host:port/database</c>).</param>
+    /// <param name="clashingLogins">The clashing login names to surface in Admin Panel.</param>
+    /// <param name="groupCount">Number of distinct lowercase login groups with clashes.</param>
+    public static void RecordLoginCaseConflicts(string databaseKey, IReadOnlyList<string> clashingLogins, int groupCount)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseKey);
+        ArgumentNullException.ThrowIfNull(clashingLogins);
+
+        if (clashingLogins.Count == 0 || groupCount <= 0)
+        {
+            ClearLoginCaseConflicts(databaseKey);
+            return;
+        }
+
+        var copy = clashingLogins.ToArray();
+        lock (Sync)
+        {
+            CaseConflictsByDatabase[databaseKey] = new LoginCaseConflictReport(copy, groupCount);
+        }
+    }
+
+    /// <summary>Clears recorded case-duplicate account conflicts for the specified database.</summary>
+    /// <param name="databaseKey">Normalized database identifier (<c>host:port/database</c>).</param>
+    public static void ClearLoginCaseConflicts(string databaseKey)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseKey);
+        lock (Sync)
+        {
+            CaseConflictsByDatabase.Remove(databaseKey);
+        }
+    }
+
+    /// <summary>Clears all recorded case-duplicate account conflicts (for tests).</summary>
+    public static void ClearAllLoginCaseConflicts()
+    {
+        lock (Sync)
+        {
+            CaseConflictsByDatabase.Clear();
         }
     }
 }

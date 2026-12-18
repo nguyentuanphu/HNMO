@@ -16272,6 +16272,20 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>Looks up a localized string.</summary>
+        public static string AccountCaseConflictNotice {
+            get {
+                return ResourceManager.GetString("AccountCaseConflictNotice", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string AccountCaseConflictAccountsLabel {
+            get {
+                return ResourceManager.GetString("AccountCaseConflictAccountsLabel", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
         public static string SeasonsPageTitle {
             get {
                 return ResourceManager.GetString("SeasonsPageTitle", resourceCulture);

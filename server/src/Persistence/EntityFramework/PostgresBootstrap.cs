@@ -6,10 +6,12 @@ namespace HNMO.Persistence.EntityFramework;
 
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 /// <summary>
@@ -18,9 +20,8 @@ using Npgsql;
 /// </summary>
 public static class PostgresBootstrap
 {
-    private const string MaintenanceDatabase = "postgres";
-
-    private const string SharedSchemaSql = """
+    /// <summary>Core shared <c>hnmo</c> schema, feature state tables, and role grants.</summary>
+    internal const string SharedSchemaSql = """
         CREATE SCHEMA IF NOT EXISTS hnmo;
         CREATE TABLE IF NOT EXISTS hnmo.player_feature_state (
             feature TEXT NOT NULL,
@@ -81,15 +82,31 @@ public static class PostgresBootstrap
                 GRANT USAGE ON SCHEMA hnmo TO account;
                 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE hnmo.player_feature_state TO account;
             END IF;
+        END
+        $$;
+        """;
+
+    /// <summary>
+    /// Isolated sub-block that attempts to create <c>ix_account_login_name_lower</c> while catching
+    /// <c>unique_violation</c> (<c>23505</c>) inside its own PL/pgSQL subtransaction so earlier DDL/GRANTs never roll back.
+    /// </summary>
+    internal const string AccountLoginIndexSubBlockSql = """
+        DO $$
+        BEGIN
             IF to_regclass('data."Account"') IS NOT NULL THEN
-                CREATE UNIQUE INDEX IF NOT EXISTS ix_account_login_name_lower
-                    ON data."Account" (lower("LoginName"))
-                    WHERE NOT "IsTemplate" AND NOT "IsBot";
+                BEGIN
+                    CREATE UNIQUE INDEX IF NOT EXISTS ix_account_login_name_lower
+                        ON data."Account" (lower("LoginName"))
+                        WHERE NOT "IsTemplate" AND NOT "IsBot";
+                EXCEPTION WHEN unique_violation THEN
+                    NULL;
+                END;
             END IF;
         END
         $$;
         """;
 
+    private const string MaintenanceDatabase = "postgres";
     private static readonly ConcurrentDictionary<string, byte> EnsuredSharedSchema = new(StringComparer.Ordinal);
     private static readonly SemaphoreSlim ProcessGate = new(1, 1);
 
@@ -169,6 +186,12 @@ public static class PostgresBootstrap
     /// <summary>Ensures the shared <c>hnmo</c> schema, feature tables, indexes, and role grants exist.</summary>
     /// <param name="connectionString">The Npgsql connection string.</param>
     public static void EnsureSharedSchema(string connectionString)
+        => EnsureSharedSchema(connectionString, null);
+
+    /// <summary>Ensures the shared <c>hnmo</c> schema, feature tables, indexes, and role grants exist.</summary>
+    /// <param name="connectionString">The Npgsql connection string.</param>
+    /// <param name="logger">Optional logger used to record count-only warnings if pre-existing case-duplicate logins defer index creation.</param>
+    public static void EnsureSharedSchema(string connectionString, ILogger? logger)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
         var cacheKey = NormalizeCacheKey(connectionString);
@@ -177,14 +200,22 @@ public static class PostgresBootstrap
             return;
         }
 
-        EnsureSharedSchemaAsync(connectionString, CancellationToken.None).GetAwaiter().GetResult();
+        EnsureSharedSchemaAsync(connectionString, logger, CancellationToken.None).GetAwaiter().GetResult();
     }
 
     /// <summary>Asynchronously ensures the shared <c>hnmo</c> schema, feature tables, indexes, and role grants exist.</summary>
     /// <param name="connectionString">The Npgsql connection string.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>A task representing the asynchronous operation.</returns>
-    public static async Task EnsureSharedSchemaAsync(string connectionString, CancellationToken cancellationToken = default)
+    public static Task EnsureSharedSchemaAsync(string connectionString, CancellationToken cancellationToken = default)
+        => EnsureSharedSchemaAsync(connectionString, null, cancellationToken);
+
+    /// <summary>Asynchronously ensures the shared <c>hnmo</c> schema, feature tables, indexes, and role grants exist.</summary>
+    /// <param name="connectionString">The Npgsql connection string.</param>
+    /// <param name="logger">Optional logger used to record count-only warnings if pre-existing case-duplicate logins defer index creation.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    public static async Task EnsureSharedSchemaAsync(string connectionString, ILogger? logger, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
         var cacheKey = NormalizeCacheKey(connectionString);
@@ -195,7 +226,7 @@ public static class PostgresBootstrap
 
         await WithDatabaseBootstrapLockAsync(
             connectionString,
-            conn => EnsureSharedSchemaUnlockedAsync(conn, connectionString, cancellationToken),
+            conn => EnsureSharedSchemaUnlockedAsync(conn, connectionString, logger, cancellationToken),
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -207,9 +238,25 @@ public static class PostgresBootstrap
     /// <param name="connectionString">The connection string used to compute the process schema cache key.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>A task representing the asynchronous operation.</returns>
+    internal static Task EnsureSharedSchemaUnlockedAsync(
+        NpgsqlConnection conn,
+        string connectionString,
+        CancellationToken cancellationToken = default)
+        => EnsureSharedSchemaUnlockedAsync(conn, connectionString, null, cancellationToken);
+
+    /// <summary>
+    /// Ensures the shared <c>hnmo</c> schema, feature tables, indexes, and role grants exist while the caller
+    /// already holds <see cref="WithDatabaseBootstrapLockAsync"/> on <paramref name="conn"/>.
+    /// </summary>
+    /// <param name="conn">Open connection holding the bootstrap advisory lock.</param>
+    /// <param name="connectionString">The connection string used to compute the process schema cache key.</param>
+    /// <param name="logger">Optional logger used to record count-only warnings if pre-existing case-duplicate logins defer index creation.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task representing the asynchronous operation.</returns>
     internal static async Task EnsureSharedSchemaUnlockedAsync(
         NpgsqlConnection conn,
         string connectionString,
+        ILogger? logger,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(conn);
@@ -221,12 +268,19 @@ public static class PostgresBootstrap
         }
 
         await using var tx = await conn.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        await using var cmd = conn.CreateCommand();
-        cmd.Transaction = tx;
-        cmd.CommandText = SharedSchemaSql + PostgresItemTraceStore.SchemaSql;
-        await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        await using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = SharedSchemaSql + PostgresItemTraceStore.SchemaSql;
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        var indexEnsured = await EnsureAccountLoginIndexSafelyAsync(conn, tx, cacheKey, logger, cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-        EnsuredSharedSchema.TryAdd(cacheKey, 0);
+        if (indexEnsured)
+        {
+            EnsuredSharedSchema.TryAdd(cacheKey, 0);
+        }
     }
 
     /// <summary>
@@ -328,12 +382,143 @@ public static class PostgresBootstrap
     internal static bool IsDatabaseCreatedElsewhere(string? sqlState)
         => sqlState is PostgresErrorCodes.DuplicateDatabase or PostgresErrorCodes.UniqueViolation;
 
-    /// <summary>Clears the in-process schema cache (used by tests after recreating a database).</summary>
-    internal static void ResetCacheForTests() => EnsuredSharedSchema.Clear();
+    /// <summary>Clears the in-process schema cache and test conflict state (used by tests after recreating a database).</summary>
+    internal static void ResetCacheForTests()
+    {
+        EnsuredSharedSchema.Clear();
+        SharedAccountHealth.ClearAllLoginCaseConflicts();
+    }
 
     private static string NormalizeCacheKey(string connectionString)
     {
         var builder = new NpgsqlConnectionStringBuilder(connectionString);
         return $"{(builder.Host ?? "localhost").Trim().ToLowerInvariant()}:{builder.Port}/{(builder.Database ?? string.Empty).Trim().ToLowerInvariant()}";
+    }
+
+    private static async Task<bool> EnsureAccountLoginIndexSafelyAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        string cacheKey,
+        ILogger? logger,
+        CancellationToken cancellationToken)
+    {
+        await using (var tableCheck = conn.CreateCommand())
+        {
+            tableCheck.Transaction = tx;
+            tableCheck.CommandText = """SELECT to_regclass('data."Account"') IS NOT NULL;""";
+            if (await tableCheck.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not true)
+            {
+                return false;
+            }
+        }
+
+        var (clashingLogins, groupCount) = await FindCaseDuplicateLoginsAsync(conn, tx, cancellationToken).ConfigureAwait(false);
+        if (groupCount > 0)
+        {
+            RecordCaseConflictWarning(cacheKey, clashingLogins, groupCount, logger);
+            return false;
+        }
+
+        await using (var idxCmd = conn.CreateCommand())
+        {
+            idxCmd.Transaction = tx;
+            idxCmd.CommandText = AccountLoginIndexSubBlockSql;
+            await idxCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        bool indexExists;
+        await using (var idxCheck = conn.CreateCommand())
+        {
+            idxCheck.Transaction = tx;
+            idxCheck.CommandText = """SELECT to_regclass('data.ix_account_login_name_lower') IS NOT NULL;""";
+            indexExists = await idxCheck.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
+        }
+
+        if (indexExists)
+        {
+            SharedAccountHealth.ClearLoginCaseConflicts(cacheKey);
+            return true;
+        }
+
+        var (raceLogins, raceGroups) = await FindCaseDuplicateLoginsAsync(conn, tx, cancellationToken).ConfigureAwait(false);
+        if (raceGroups > 0)
+        {
+            RecordCaseConflictWarning(cacheKey, raceLogins, raceGroups, logger);
+        }
+
+        return false;
+    }
+
+    private static async Task<(List<string> ClashingLogins, int GroupCount)> FindCaseDuplicateLoginsAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        CancellationToken cancellationToken)
+    {
+        var duplicateLowerGroups = new List<string>();
+        await using (var groupCmd = conn.CreateCommand())
+        {
+            groupCmd.Transaction = tx;
+            groupCmd.CommandText = """
+                SELECT lower("LoginName")
+                FROM data."Account"
+                WHERE NOT "IsTemplate" AND NOT "IsBot"
+                GROUP BY 1
+                HAVING count(*) > 1;
+                """;
+            await using var reader = await groupCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                if (!await reader.IsDBNullAsync(0, cancellationToken).ConfigureAwait(false))
+                {
+                    duplicateLowerGroups.Add(reader.GetString(0));
+                }
+            }
+        }
+
+        if (duplicateLowerGroups.Count == 0)
+        {
+            return ([], 0);
+        }
+
+        var clashingLogins = new List<string>();
+        await using (var namesCmd = conn.CreateCommand())
+        {
+            namesCmd.Transaction = tx;
+            namesCmd.CommandText = """
+                SELECT "LoginName"
+                FROM data."Account"
+                WHERE NOT "IsTemplate" AND NOT "IsBot"
+                  AND lower("LoginName") = ANY(@groups)
+                ORDER BY lower("LoginName"), "LoginName";
+                """;
+            namesCmd.Parameters.AddWithValue("groups", duplicateLowerGroups.ToArray());
+            await using var reader = await namesCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                if (!await reader.IsDBNullAsync(0, cancellationToken).ConfigureAwait(false))
+                {
+                    clashingLogins.Add(reader.GetString(0));
+                }
+            }
+        }
+
+        return (clashingLogins, duplicateLowerGroups.Count);
+    }
+
+    private static void RecordCaseConflictWarning(
+        string cacheKey,
+        IReadOnlyList<string> clashingLogins,
+        int groupCount,
+        ILogger? logger)
+    {
+        SharedAccountHealth.RecordLoginCaseConflicts(cacheKey, clashingLogins, groupCount);
+
+        // Log counts only; never emit player login names into server log files.
+        logger?.LogWarning(
+            "Case-insensitive login uniqueness check found {ClashingAccountCount} clashing account(s) across {ClashingGroupCount} group(s); skipped creating unique index ix_account_login_name_lower so startup continues. Rename duplicate accounts manually in Admin Panel. (Kiểm tra trùng tên đăng nhập không phân biệt hoa/thường phát hiện {ClashingAccountCountVi} tài khoản thuộc {ClashingGroupCountVi} nhóm bị trùng; tạm bỏ qua chỉ mục ix_account_login_name_lower để máy chủ tiếp tục khởi động, vui lòng đổi tên thủ công trong Trang Quản Trị.)",
+            clashingLogins.Count,
+            groupCount,
+            clashingLogins.Count,
+            groupCount);
     }
 }

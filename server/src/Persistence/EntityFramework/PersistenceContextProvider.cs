@@ -94,7 +94,7 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
                     await installationContext.Database.MigrateAsync().ConfigureAwait(false);
                     await using var adminContext = new AdminAuth.AdminPanelContext();
                     await adminContext.Database.MigrateAsync().ConfigureAwait(false);
-                    await PostgresBootstrap.EnsureSharedSchemaUnlockedAsync(conn, connString).ConfigureAwait(false);
+                    await PostgresBootstrap.EnsureSharedSchemaUnlockedAsync(conn, connString, this._loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
                 }).ConfigureAwait(false);
         }
         else

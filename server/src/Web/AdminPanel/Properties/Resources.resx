@@ -5196,6 +5196,12 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="ArenaAutoDisabledNotice" xml:space="preserve">
     <value>Legacy 1.0.7 settings had Arena enabled while Season 6.3 or Season 9 was off. Per the 1.0.8 rule (&quot;Arena requires both Season 6.3 and Season 9 to be enabled.&quot;), Arena is held off until you enable both seasons or save these settings.</value>
   </data>
+  <data name="AccountCaseConflictNotice" xml:space="preserve">
+    <value>Found {0} account(s) across {1} case-duplicate login group(s). Case-insensitive database uniqueness cannot be enforced until you rename duplicates manually. New registrations remain case-insensitive.</value>
+  </data>
+  <data name="AccountCaseConflictAccountsLabel" xml:space="preserve">
+    <value>Clashing accounts to review manually:</value>
+  </data>
   <data name="PageHelpTextBugReports" xml:space="preserve">
     <value>The bug reports players send from the game (🐞). Confirm, mark fixed, not a bug or a duplicate, and answer: the player sees it in the game. A confirmed bug gives the reward you set in Plugins (HNMO bug reports). "Send to the HNMO developer" sends the report (no login, e-mail or IP) to the HNMO developer, with the name of this server's plan.</value>
   </data>

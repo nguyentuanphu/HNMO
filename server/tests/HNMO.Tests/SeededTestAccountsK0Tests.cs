@@ -312,6 +312,12 @@ public class SeededTestAccountsK0Tests
                 // Seeded account test0 acts as host login.
                 TestAccountsCleanup.HostLoginNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "test0" };
 
+                // Rename seeded "test1" first and flush before inserting exact-case "Test1" so the PostgreSQL
+                // case-insensitive unique index ix_account_login_name_lower does not reject the rename/insert pair.
+                var renamed = accounts.Single(a => a.LoginName == "test1");
+                renamed.LoginName = "renamed1";
+                await setupCtx.SaveChangesAsync().ConfigureAwait(false);
+
                 // Normal player & exact-case "Test1" (password "Test1") with character + vault.
                 var realPlayer = setupCtx.CreateNew<Account>();
                 realPlayer.LoginName = "realplayer";
@@ -331,7 +337,7 @@ public class SeededTestAccountsK0Tests
                 casePlayer.Characters.Add(caseChar);
 
                 // Collect IDs of accounts/characters/storages/items that must be cascade-deleted.
-                foreach (var acc in accounts.Where(a => a.LoginName is not "test0" and not "testgm"))
+                foreach (var acc in accounts.Where(a => a.LoginName is not "test0" and not "renamed1" and not "testgm"))
                 {
                     deletedAccountIds.Add(acc.GetId());
                     if (acc.Vault is not null)
@@ -372,7 +378,7 @@ public class SeededTestAccountsK0Tests
                 }
             }
 
-            Assert.That(deletedAccountIds, Has.Count.EqualTo(18));
+            Assert.That(deletedAccountIds, Has.Count.EqualTo(17));
             Assert.That(deletedCharacterIds, Is.Not.Empty);
             Assert.That(deletedStorageIds, Is.Not.Empty);
             Assert.That(deletedItemIds, Is.Not.Empty);
@@ -398,7 +404,7 @@ public class SeededTestAccountsK0Tests
             {
                 var remainingAccounts = (await verifyCtx.GetAsync<Account>().ConfigureAwait(false)).ToList();
                 var logins = remainingAccounts.Select(a => a.LoginName).ToHashSet(StringComparer.Ordinal);
-                Assert.That(logins, Is.EquivalentTo(new[] { "test0", "testgm", "realplayer", "Test1" }));
+                Assert.That(logins, Is.EquivalentTo(new[] { "test0", "testgm", "realplayer", "renamed1", "Test1" }));
                 Assert.That(remainingAccounts.Single(a => a.LoginName == "testgm").State, Is.EqualTo(AccountState.Normal));
                 Assert.That(remainingAccounts.Single(a => a.LoginName == "Test1").Characters, Has.Count.EqualTo(1));
 
@@ -417,7 +423,7 @@ public class SeededTestAccountsK0Tests
                     .Where(e => e.Operation == "TestAccountCleanup")
                     .ToListAsync()
                     .ConfigureAwait(false);
-                Assert.That(auditRows, Has.Count.EqualTo(18));
+                Assert.That(auditRows, Has.Count.EqualTo(17));
             }
         }
         finally

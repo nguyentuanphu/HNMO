@@ -95,6 +95,7 @@ public sealed record HostLatestVersion(bool Known, UpdateCheckResult? Latest);
 /// <param name="Problems">The problems.</param>
 /// <param name="ArenaDisabledByRuleNotice">Whether a legacy settings file had Arena enabled without both S6 and S9.</param>
 /// <param name="SharedAccountOutage">Active shared-account DB outage observed on fail-closed logins/writes, if any.</param>
+/// <param name="AccountLoginCaseConflicts">Pre-existing case-duplicate accounts delaying the lowercase unique index, if any.</param>
 public sealed record HostOverview(
     bool DatabaseUp,
     bool ConnectServerUp,
@@ -108,7 +109,8 @@ public sealed record HostOverview(
     BackupInfo? LastBackup,
     IReadOnlyList<HostProblem> Problems,
     bool ArenaDisabledByRuleNotice = false,
-    SharedAccountOutage? SharedAccountOutage = null);
+    SharedAccountOutage? SharedAccountOutage = null,
+    LoginCaseConflictReport? AccountLoginCaseConflicts = null);
 
 /// <summary>
 /// Gathers what the Host page shows from this computer: ports, files and the licence. The only call outside is the
@@ -185,6 +187,7 @@ public sealed class HostOverviewService
             .FirstOrDefault(h => !string.IsNullOrWhiteSpace(h));
         var arenaNotice = HostSettingsStore.HasPendingArenaAutoDisableNotice(this._settings.SettingsFilePath);
         var sharedOutage = SharedAccountHealth.CurrentOutage;
+        var caseConflicts = SharedAccountHealth.CurrentCaseConflicts;
         var result = new HostOverview(
             await database.ConfigureAwait(false),
             await connect.ConfigureAwait(false),
@@ -202,7 +205,8 @@ public sealed class HostOverviewService
             backup,
             [],
             arenaNotice,
-            sharedOutage);
+            sharedOutage,
+            caseConflicts);
         return result with { Problems = Problems(result, incidents) };
     }
 
@@ -248,6 +252,14 @@ public sealed class HostOverviewService
                 "Modified or missing signed program files were detected (for example, quarantined by antivirus). The server is still running, capped at 10 players.",
                 "Phát hiện tệp chương trình đã ký bị sửa đổi hoặc thiếu (ví dụ do phần mềm diệt virus cách ly). Máy chủ vẫn đang chạy nhưng giới hạn tối đa 10 người chơi.",
                 ServerPlanText.Route));
+        }
+
+        if (overview.AccountLoginCaseConflicts is { ClashingLogins.Count: > 0 } conflicts)
+        {
+            problems.Add(new HostProblem(
+                $"{conflicts.ClashingLogins.Count} accounts have duplicate login names ignoring case ({conflicts.GroupCount} group(s)); rename them manually.",
+                $"{conflicts.ClashingLogins.Count} tài khoản trùng tên đăng nhập khi bỏ phân biệt hoa/thường ({conflicts.GroupCount} nhóm); cần đổi tên thủ công.",
+                "accounts"));
         }
 
         if (overview.Licence is { IsValid: false, Exists: true, Message.Length: > 0 } bad)
