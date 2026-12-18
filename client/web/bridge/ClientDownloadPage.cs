@@ -835,9 +835,9 @@ internal static class ClientDownloadPage
 
     internal static int FallbackSeasonPort(string seasonId, int basePort) => seasonId switch
     {
-        "s9" => basePort + 100 <= 65535 ? basePort + 100 : 44506,
-        "arena" => basePort + 200 <= 65535 ? basePort + 200 : 44606,
-        "classic" => basePort + 300 <= 65535 ? basePort + 300 : 44706,
+        "s9" => basePort + HnmoSeasonInstance.SeasonNinePortOffset <= 65535 ? basePort + HnmoSeasonInstance.SeasonNinePortOffset : 44506,
+        "arena" => basePort + HnmoSeasonInstance.ArenaPortOffset <= 65535 ? basePort + HnmoSeasonInstance.ArenaPortOffset : 44606,
+        "classic" => basePort + HnmoSeasonInstance.ClassicPortOffset <= 65535 ? basePort + HnmoSeasonInstance.ClassicPortOffset : 44706,
         _ => basePort,
     };
 
