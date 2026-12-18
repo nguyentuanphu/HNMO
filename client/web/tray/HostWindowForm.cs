@@ -805,7 +805,7 @@ internal sealed class HostWindowForm : Form
             }
         }));
 
-        this._outsideTestLabel = new Label { Dock = DockStyle.Top, Height = 54, ForeColor = Color.FromArgb(56, 189, 248), Text = string.Empty, UseMnemonic = false };
+        this._outsideTestLabel = new Label { Dock = DockStyle.Top, Height = 76, ForeColor = Color.FromArgb(56, 189, 248), Text = string.Empty, UseMnemonic = false };
         this._healthLabel = new Label { Dock = DockStyle.Top, Height = 44, Text = "—", UseMnemonic = false };
         panel.Controls.AddRange([this._healthLabel, this._outsideTestLabel, btnRow, this._tailscaleUrlLabel, this._internetUrlLabel, this._lanUrlLabel]);
         return panel;

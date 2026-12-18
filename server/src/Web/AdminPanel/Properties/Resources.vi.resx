@@ -4785,7 +4785,7 @@
     <value>Cách sử dụng trang này</value>
   </data>
   <data name="HostSettingsHelpBody" xml:space="preserve">
-    <value>Mọi cài đặt máy chủ được lưu trong một tệp (save/hnmo-settings.json). Các thay đổi được kiểm tra hợp lệ trước khi lưu. Thay đổi về cổng, URL, đường dẫn và kết nối cơ sở dữ liệu sẽ có hiệu lực sau khi bấm Khởi động lại HNMO.</value>
+    <value>Mọi cài đặt máy chủ được lưu trong một tệp (save/hnmo-settings.json). Các thay đổi được kiểm tra hợp lệ trước khi lưu. Thay đổi về cổng, URL, đường dẫn và kết nối cơ sở dữ liệu sẽ có hiệu lực sau khi bấm Khởi động lại HNMO. Máy nhà + Tailscale: chỉ dùng Share cho riêng máy game này (không mời vào toàn bộ tailnet). VPS có IP/tên miền công khai: bạn bè vào thẳng, không cần Tailscale.</value>
   </data>
   <data name="HostSettingsRestartNote" xml:space="preserve">
     <value>Thay đổi về cổng, URL, đường dẫn hoặc kết nối cơ sở dữ liệu cần khởi động lại để có hiệu lực.</value>

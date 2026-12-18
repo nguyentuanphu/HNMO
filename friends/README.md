@@ -7,13 +7,14 @@ There are two ways to play. Pick one.
 All you need is a web browser and Tailscale (free).
 
 1. Install Tailscale: <https://tailscale.com/download>, and sign in.
-2. Ask the host to invite you to their Tailscale network (they send you an invite
-   link from the Tailscale admin page, "Share" or "Invite users"). Accept it.
+2. Ask the host to **Share** only that single game computer from their Tailscale admin page (**Machines -> their game computer -> Share**) and send you the invite link — accept it. *(Hosts should never use "Invite users" to add friends to their whole tailnet, where other personal or management devices live.)*
 3. The host starts HNMO and sends you their Tailscale address (it looks like
    `100.x.y.z`, shown in the Tailscale app on their computer).
 4. Open `http://100.x.y.z:8080/` in your browser (with the host's address).
 5. Click **Create one** to make an account (you get free coins), then log in and
    create your character.
+
+> **Playing on a VPS or public server?** If the host gave you a public website address or domain (not a `100.x.y.z` Tailscale address), open that address directly in your browser — you do **not** need Tailscale at all.
 
 Your character lives on the host's computer, so you can only play while the host
 has HNMO running.
@@ -35,8 +36,10 @@ has HNMO running.
 Nothing else needs to be installed. Your progress is saved in the `save` folder
 inside `HNMO`; to back it up, stop the game and copy that folder.
 
-To let others join *your* game, do the same as the host in part 1: invite them to
-your Tailscale network and send them your Tailscale address.
+To let others join *your* game:
+
+- **Home PC (Tailscale):** open the Tailscale admin page -> **Machines**, pick **only this game computer** -> **Share** (never use "Invite users" to add friends to your whole tailnet, where your other management devices live), and send them the invite link plus your `100.x.y.z` Tailscale address.
+- **VPS / public server:** give friends your public website address directly — they connect directly and need **no Tailscale at all**.
 
 The `README.txt` inside the `HNMO` folder explains more: accounts and coins, the
 admin panel, and the first-time setup of the account page.

@@ -4745,7 +4745,7 @@
     <value>How to use this page</value>
   </data>
   <data name="HostSettingsHelpBody" xml:space="preserve">
-    <value>All host configuration is stored in one file (save/hnmo-settings.json). Changes are validated before saving. Port, URL, path, and database connection changes take effect after clicking Restart HNMO.</value>
+    <value>All host configuration is stored in one file (save/hnmo-settings.json). Changes are validated before saving. Port, URL, path, and database connection changes take effect after clicking Restart HNMO. Home PC + Tailscale: use Share on only this game computer (never invite friends to your whole tailnet). VPS with a public IP/domain: friends connect directly and need no Tailscale.</value>
   </data>
   <data name="HostSettingsRestartNote" xml:space="preserve">
     <value>Changes to ports, URLs, paths, or database connection require a restart to take effect.</value>
