@@ -4,6 +4,11 @@
 
 namespace HNMO.Tests;
 
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Threading;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Npgsql;
@@ -34,23 +39,38 @@ using HNMO.PlugIns;
 [NonParallelizable]
 internal class QuestProgressPostgreSqlTests
 {
+    private const string PostgresBinEnv = "HNMO_TEST_POSTGRES_BIN";
+    private const string PostgresConnEnv = "HNMO_TEST_POSTGRES";
+
     private readonly string _databaseName = "hnmo_quest_progress_" + Guid.NewGuid().ToString("N");
+    private string? _ephemeralDataDir;
+    private string? _pgCtlPath;
     private IDisposable? _connectionSettings;
     private PersistenceContextProvider _contextProvider = null!;
 
-    /// <summary>Creates a disposable PostgreSQL database with version 0.75 initial data.</summary>
+    /// <summary>Creates a disposable PostgreSQL database with Season 6 initial data, using <c>HNMO_TEST_POSTGRES</c> or an ephemeral cluster via <c>HNMO_TEST_POSTGRES_BIN</c>.</summary>
     /// <returns>A task.</returns>
     [OneTimeSetUp]
     public async Task CreateDatabaseAsync()
     {
-        var connectionString = Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES");
-        if (string.IsNullOrEmpty(connectionString))
+        var connectionString = Environment.GetEnvironmentVariable(PostgresConnEnv);
+        if (string.IsNullOrWhiteSpace(connectionString) || string.Equals(connectionString.Trim(), "1", StringComparison.Ordinal))
         {
-            Assert.Ignore("Set HNMO_TEST_POSTGRES to run the PostgreSQL tests of quest progress.");
+            var binDir = Environment.GetEnvironmentVariable(PostgresBinEnv);
+            if (string.IsNullOrWhiteSpace(binDir))
+            {
+                Assert.Ignore($"Set {PostgresConnEnv} or {PostgresBinEnv} to run the PostgreSQL tests of quest progress.");
+            }
+
+            connectionString = await this.StartEphemeralPostgresAsync(binDir).ConfigureAwait(false);
         }
 
         var server = new NpgsqlConnectionStringBuilder(connectionString);
-        var databaseConnection = $"Server={server.Host};Port={server.Port};User Id={server.Username};Password={server.Password};Database={this._databaseName};Command Timeout=120;";
+        var databaseConnection = new NpgsqlConnectionStringBuilder(connectionString)
+        {
+            Database = this._databaseName,
+            CommandTimeout = 120,
+        }.ConnectionString;
         this._connectionSettings = ConnectionConfigurator.UseTemporarily(new OneDatabaseSettingProvider(databaseConnection));
 
         if (!JsonConverterRegistry.Converters.OfType<LocalizedStringJsonConverter>().Any())
@@ -63,7 +83,10 @@ internal class QuestProgressPostgreSqlTests
             JsonConverterRegistry.RegisterConverter(new BinaryAsHexJsonConverter());
         }
 
-        var maintenance = new NpgsqlConnectionStringBuilder(connectionString) { Database = "postgres" };
+        var maintenance = new NpgsqlConnectionStringBuilder(connectionString)
+        {
+            Database = string.IsNullOrEmpty(server.Database) ? "postgres" : server.Database,
+        };
         await using (var connection = new NpgsqlConnection(maintenance.ConnectionString))
         {
             await connection.OpenAsync().ConfigureAwait(false);
@@ -77,25 +100,54 @@ internal class QuestProgressPostgreSqlTests
         await new Persistence.Initialization.VersionSeasonSix.DataInitialization(this._contextProvider, new NullLoggerFactory()).CreateInitialDataAsync(1, true).ConfigureAwait(false);
     }
 
-    /// <summary>Drops the disposable PostgreSQL database.</summary>
+    /// <summary>Drops the disposable PostgreSQL database and stops any ephemeral cluster.</summary>
     /// <returns>A task.</returns>
     [OneTimeTearDown]
     public async Task DropDatabaseAsync()
     {
-        if (this._connectionSettings is null)
-        {
-            return;
-        }
-
         try
         {
-            NpgsqlConnection.ClearAllPools();
-            await using var context = new EntityDataContext();
-            await context.Database.EnsureDeletedAsync().ConfigureAwait(false);
+            if (this._connectionSettings is not null)
+            {
+                try
+                {
+                    NpgsqlConnection.ClearAllPools();
+                    await using var context = new EntityDataContext();
+                    await context.Database.EnsureDeletedAsync().ConfigureAwait(false);
+                }
+                finally
+                {
+                    this._connectionSettings.Dispose();
+                    this._connectionSettings = null;
+                }
+            }
         }
         finally
         {
-            this._connectionSettings.Dispose();
+            NpgsqlConnection.ClearAllPools();
+            if (!string.IsNullOrEmpty(this._pgCtlPath) && !string.IsNullOrEmpty(this._ephemeralDataDir))
+            {
+                try
+                {
+                    await RunProcessAsync(this._pgCtlPath, $"-D \"{this._ephemeralDataDir}\" -m immediate -w stop", redirectOutput: false, timeoutSeconds: 30).ConfigureAwait(false);
+                }
+                catch
+                {
+                    // Best-effort process stop.
+                }
+            }
+
+            if (!string.IsNullOrEmpty(this._ephemeralDataDir) && Directory.Exists(this._ephemeralDataDir))
+            {
+                try
+                {
+                    Directory.Delete(this._ephemeralDataDir, recursive: true);
+                }
+                catch
+                {
+                    // Best-effort temp dir removal.
+                }
+            }
         }
     }
 
@@ -252,7 +304,7 @@ internal class QuestProgressPostgreSqlTests
     [Test]
     public async Task QuestItemHandInAndDuplicateRejectionPersistsAcrossRestartAsync()
     {
-        var loginName = $"qitem_{Guid.NewGuid():N}"[..16];
+        var loginName = $"qi{Guid.NewGuid():N}"[..10];
         Guid questId;
 
         using (var setupConfigContext = this._contextProvider.CreateNewContext())
@@ -378,7 +430,7 @@ internal class QuestProgressPostgreSqlTests
         using var configContext = provider.CreateNewContext();
         var config = (await configContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
         config.RecoveryInterval = int.MaxValue;
-        var plugInManager = new PlugInManager([], NullLoggerFactory.Instance, null, null);
+        var plugInManager = new PlugInManager(null, NullLoggerFactory.Instance, null, null);
         plugInManager.DiscoverAndRegisterPlugInsOf<IViewPlugIn>();
         var mapInitializer = new MapInitializer(config, NullLogger<MapInitializer>.Instance, NullDropGenerator.Instance, null);
         var gameContext = new GameContext(
@@ -411,6 +463,106 @@ internal class QuestProgressPostgreSqlTests
     private sealed class PgTestPlayer(IGameContext gameContext) : Player(gameContext)
     {
         protected override ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer() => new MockViewPlugInContainer();
+    }
+
+    private static int FindFreeLoopbackPort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    private static async Task RunProcessAsync(string fileName, string arguments, bool redirectOutput = true, int timeoutSeconds = 180)
+    {
+        using var process = new Process
+        {
+            StartInfo = new ProcessStartInfo
+            {
+                FileName = fileName,
+                Arguments = arguments,
+                RedirectStandardOutput = redirectOutput,
+                RedirectStandardError = redirectOutput,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            },
+        };
+        process.Start();
+        var stdOutTask = redirectOutput ? process.StandardOutput.ReadToEndAsync() : Task.FromResult(string.Empty);
+        var stdErrTask = redirectOutput ? process.StandardError.ReadToEndAsync() : Task.FromResult(string.Empty);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds));
+        try
+        {
+            await process.WaitForExitAsync(cts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+            }
+            catch
+            {
+                // Best-effort kill on timeout.
+            }
+
+            throw;
+        }
+
+        var stdOut = await stdOutTask.ConfigureAwait(false);
+        var stdErr = await stdErrTask.ConfigureAwait(false);
+        if (process.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"{Path.GetFileName(fileName)} exited {process.ExitCode}: {stdOut}\n{stdErr}");
+        }
+    }
+
+    private async Task<string> StartEphemeralPostgresAsync(string binDir)
+    {
+        var initDb = Path.Combine(binDir, OperatingSystem.IsWindows() ? "initdb.exe" : "initdb");
+        var pgCtl = Path.Combine(binDir, OperatingSystem.IsWindows() ? "pg_ctl.exe" : "pg_ctl");
+        if (!File.Exists(initDb) || !File.Exists(pgCtl))
+        {
+            Assert.Ignore($"{PostgresBinEnv} does not contain initdb/pg_ctl: {binDir}");
+        }
+
+        var port = FindFreeLoopbackPort();
+        var dataDir = Path.Combine(Path.GetTempPath(), $"hnmo-pg-quest-{Guid.NewGuid():N}");
+        var logFile = Path.Combine(dataDir, "postgres.log");
+        Directory.CreateDirectory(dataDir);
+        this._ephemeralDataDir = dataDir;
+        this._pgCtlPath = pgCtl;
+
+        await RunProcessAsync(initDb, $"-D \"{dataDir}\" -U postgres -A trust -E UTF8 --no-locale", redirectOutput: true, timeoutSeconds: 180).ConfigureAwait(false);
+        try
+        {
+            await RunProcessAsync(pgCtl, $"-D \"{dataDir}\" -l \"{logFile}\" -w -t 120 -o \"-p {port} -h 127.0.0.1\" start", redirectOutput: false, timeoutSeconds: 180).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            try
+            {
+                await RunProcessAsync(pgCtl, $"-D \"{dataDir}\" -m immediate -w stop", redirectOutput: false, timeoutSeconds: 30).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Best-effort cleanup if postmaster started before timeout.
+            }
+
+            if (File.Exists(logFile))
+            {
+                await using var stream = new FileStream(logFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                using var reader = new StreamReader(stream);
+                var pgLog = await reader.ReadToEndAsync().ConfigureAwait(false);
+                throw new InvalidOperationException($"{ex.Message}\nPostgreSQL log:\n{pgLog}", ex);
+            }
+
+            throw;
+        }
+
+        return $"Host=127.0.0.1;Port={port};Username=postgres;Password=postgres;Database=postgres";
     }
 
     private sealed class OneDatabaseSettingProvider(string connectionString) : IDatabaseConnectionSettingProvider

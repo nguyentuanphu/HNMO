@@ -142,13 +142,16 @@ public class QuestParityFollowupTests
             Assert.That(player.Inventory.Items, Contains.Item(wrongLevelSword));
 
             // Adding the matching +1 item makes the wire count 1 (not 2) and consumes only the +1 item on hand-in.
+            // Broken Sword has StorageLimitPerCharacter = 1, so verify ground pickup acceptance cleanly without another Broken Sword in bag, then keep wrongLevelSword alongside it.
+            await player.Inventory.RemoveItemAsync(wrongLevelSword).ConfigureAwait(false);
             var groundMatchingSword = new TemporaryItem { Definition = brokenSwordDef, Level = 1, Durability = 1 };
             var matchingDrop = new DroppedItem(groundMatchingSword, player.Position, player.CurrentMap!, dropper: null, owners: [player]);
             await player.CurrentMap.AddAsync(matchingDrop).ConfigureAwait(false);
             await new PickupItemAction().PickupItemAsync(player, matchingDrop.Id).ConfigureAwait(false);
-            Assert.That(player.Inventory.Items.Count(i => i.Level == 1), Is.EqualTo(1), "Quest item pickup must accept matching-level quest item.");
-            var matchingSword = player.Inventory.Items.Single(i => i.Level == 1);
+            Assert.That(player.Inventory.Items.Count(i => Equals(i.Definition, brokenSwordDef) && i.Level == 1), Is.EqualTo(1), "Quest item pickup must accept matching-level quest item.");
+            var matchingSword = player.Inventory.Items.Single(i => Equals(i.Definition, brokenSwordDef) && i.Level == 1);
 
+            Assert.That(await player.Inventory.AddItemAsync(wrongLevelSword).ConfigureAwait(false), Is.True);
             await AssertItemConditionPacketAsync(player, output, season, quest, expectedCurrentCount: 1, expectedLevel: 1, this._seasonSixConfiguration).ConfigureAwait(false);
 
             await new QuestCompletionAction().CompleteQuestAsync(player, quest.Group, quest.Number).ConfigureAwait(false);
@@ -293,6 +296,19 @@ public class QuestParityFollowupTests
             Assert.That((await targetCtx.GetAsync<GameConfiguration>().ConfigureAwait(false)).Count(), Is.EqualTo(1));
         }
 
+        // EnumExtensions.Convert and QuestDefinitionValidation.IsWireReward must agree on every reward type.
+        Assert.Multiple(() =>
+        {
+            foreach (var rewardType in Enum.GetValues<QuestRewardType>())
+            {
+                var wireType = HNMO.GameServer.RemoteView.Quest.EnumExtensions.Convert(rewardType);
+                Assert.That(
+                    QuestDefinitionValidation.IsWireReward(rewardType),
+                    Is.EqualTo(wireType != RewardType.None),
+                    $"Mismatch between IsWireReward and EnumExtensions.Convert for {rewardType}.");
+            }
+        });
+
         // Over-limit conditions (3 items + 3 kills = 6 > 5) must fail load, backup import, and model validation.
         await AssertRejectedOnAllPathsAsync(itemRequirements: 3, killRequirements: 3, wireRewards: 1, nonWireRewards: 0).ConfigureAwait(false);
 
@@ -370,13 +386,13 @@ public class QuestParityFollowupTests
             var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
             player.Culture = CultureInfo.GetCultureInfo(cultureCode);
 
-            var skill = new BasicModel.Skill
-            {
-                Number = (short)SkillNumber.KnightCharge,
-                Name = new LocalizedString("Charge||vi=Xung Kích"),
-                SkillType = SkillType.DirectHit,
-            };
-            skill.QualifiedCharacters.Add(player.SelectedCharacter!.CharacterClass!);
+            var skillMock = new Mock<Skill>();
+            skillMock.SetupAllProperties();
+            skillMock.Setup(s => s.QualifiedCharacters).Returns([player.SelectedCharacter!.CharacterClass!]);
+            var skill = skillMock.Object;
+            skill.Number = (short)SkillNumber.KnightCharge;
+            skill.Name = new LocalizedString("Charge||vi=Xung Kích");
+            skill.SkillType = SkillType.DirectHit;
             player.GameContext.Configuration.Skills.Add(skill);
 
             var npcDef = new BasicModel.MonsterDefinition { Number = 257, Designation = "Elf Soldier" };
@@ -742,7 +758,7 @@ public class QuestParityFollowupTests
     private static GameServerContext CreateServerContext(GameConfiguration configuration)
     {
         configuration.RecoveryInterval = int.MaxValue;
-        var plugInManager = new PlugInManager([], NullLoggerFactory.Instance, null, null);
+        var plugInManager = new PlugInManager(null, NullLoggerFactory.Instance, null, null);
         plugInManager.DiscoverAndRegisterPlugInsOf<IViewPlugIn>();
         var mapInitializer = new MapInitializer(configuration, NullLogger<MapInitializer>.Instance, NullDropGenerator.Instance, null);
         var serverConfig = new BasicModel.GameServerConfiguration();

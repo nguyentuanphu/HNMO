@@ -7,6 +7,7 @@ namespace HNMO.Persistence;
 using System.Collections;
 using HNMO.DataModel;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Quests;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -27,4 +28,10 @@ public sealed class GameConfigurationDataSource : DataSourceBase<GameConfigurati
 
     /// <inheritdoc />
     protected override IReadOnlyDictionary<Type, Func<GameConfiguration, IEnumerable>> TypeToEnumerables => GameConfigurationHelper.Enumerables;
+
+    /// <inheritdoc />
+    protected override void ValidateOwner(GameConfiguration owner)
+    {
+        QuestDefinitionValidation.Validate(owner);
+    }
 }
