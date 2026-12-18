@@ -307,7 +307,9 @@ public class PrimaryListenerBindRetryTests
         second.Start();
         try
         {
-            return (((IPEndPoint)first.LocalEndpoint).Port, ((IPEndPoint)second.LocalEndpoint).Port);
+            var p1 = ((IPEndPoint)first.LocalEndpoint).Port;
+            var p2 = ((IPEndPoint)second.LocalEndpoint).Port;
+            return p1 < p2 ? (p1, p2) : (p2, p1);
         }
         finally
         {
