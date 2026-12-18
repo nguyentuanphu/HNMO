@@ -252,7 +252,6 @@ public static class AdminNavCatalog
         ["leftovers"] = ([HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine], true),
         ["talismans"] = ([HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine], true),
         ["content-activation"] = ([HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Classic], true),
-        ["ultimate-autoplay"] = ([HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine], true),
         ["jewel-bank"] = ([HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine], true),
         ["market"] = ([HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine], true),
         ["escrow-contracts"] = ([HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine], true),

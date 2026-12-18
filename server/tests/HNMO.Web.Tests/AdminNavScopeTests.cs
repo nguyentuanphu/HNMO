@@ -152,7 +152,6 @@ public class AdminNavScopeTests
                 "leftovers",
                 "talismans",
                 "content-activation",
-                "ultimate-autoplay",
                 "jewel-bank",
                 "market",
                 "escrow-contracts",
@@ -237,16 +236,18 @@ public class AdminNavScopeTests
         throw new FileNotFoundException(relativePath);
     }
 
-    /// <summary>Classic 0.97d hides post-0.97d pages (auto-play, jewel bank, market, escrow contracts).</summary>
+    /// <summary>Classic 0.97d hides post-0.97d pages (gremory case, jewel bank, market, escrow contracts) while keeping consolidated Autoplay (MU Helper).</summary>
     [Test]
     public void AdminNavCatalog_HidesPost097dPagesOnClassic()
     {
-        foreach (var route in new[] { "ultimate-autoplay", "jewel-bank", "market", "escrow-contracts" })
+        foreach (var route in new[] { "gremory-case", "jewel-bank", "market", "escrow-contracts" })
         {
             var entry = AdminNavCatalog.FindByRoute(route)!;
             Assert.That(entry.IsShownIn(HnmoSeasonInstance.Classic), Is.False, $"{route} should be hidden on Classic 0.97d");
             Assert.That(entry.IsShownIn(HnmoSeasonInstance.SeasonSix), Is.True, route);
             Assert.That(entry.IsShownIn(HnmoSeasonInstance.SeasonNine), Is.True, route);
         }
+
+        Assert.That(AdminNavCatalog.FindByRoute("autoplay")!.IsShownIn(HnmoSeasonInstance.Classic), Is.True);
     }
 }
