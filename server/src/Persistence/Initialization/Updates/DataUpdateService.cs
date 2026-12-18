@@ -5,7 +5,6 @@
 namespace HNMO.Persistence.Initialization.Updates;
 
 using HNMO.DataModel.Configuration;
-using HNMO.DataModel.Configuration.Quests;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -136,7 +135,6 @@ public class DataUpdateService
                 continue;
             }
 
-            QuestDefinitionValidation.Validate(gameConfiguration);
             updateState.InitializationKey = update.DataInitializationKey;
             await context.SaveChangesAsync().ConfigureAwait(false);
             progress.Report((update.Key, true));

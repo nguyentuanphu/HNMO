@@ -445,5 +445,11 @@ namespace HNMO.DataModel.Properties {
         /// <summary>Gets the localized ItemRequirementFormulaLevelBasisSummary text.</summary>
         public static string ItemRequirementFormulaLevelBasisSummary => ResourceManager.GetString("ItemRequirementFormulaLevelBasisSummary", resourceCulture)!;
 
+        /// <summary>Gets the localized QuestConditionLimitExceeded text.</summary>
+        public static string QuestConditionLimitExceeded => ResourceManager.GetString("QuestConditionLimitExceeded", resourceCulture)!;
+
+        /// <summary>Gets the localized QuestWireRewardLimitExceeded text.</summary>
+        public static string QuestWireRewardLimitExceeded => ResourceManager.GetString("QuestWireRewardLimitExceeded", resourceCulture)!;
+
     }
 }

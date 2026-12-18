@@ -4,12 +4,27 @@
 
 namespace HNMO.DataModel.Configuration.Quests;
 
+using System.Globalization;
+
 /// <summary>
 /// Shared validation limits for <see cref="QuestDefinition"/> instances so runtime configuration
 /// never silently truncates quest conditions or wire rewards past MU protocol limits.
 /// </summary>
 public static class QuestDefinitionValidation
 {
+    /// <summary>
+    /// Describes a quest definition whose condition or wire-reward count exceeds protocol limits.
+    /// </summary>
+    /// <param name="Quest">The violating quest definition.</param>
+    /// <param name="QuestLabel">The invariant/English quest label for diagnostics.</param>
+    /// <param name="ConditionCount">The configured condition count.</param>
+    /// <param name="WireRewardCount">The configured wire-reward count.</param>
+    public sealed record QuestLimitViolation(
+        QuestDefinition Quest,
+        string QuestLabel,
+        int ConditionCount,
+        int WireRewardCount);
+
     /// <summary>
     /// The maximum total number of conditions (<see cref="QuestDefinition.RequiredItems"/> plus
     /// <see cref="QuestDefinition.RequiredMonsterKills"/>) supported by quest state and progress packets.
@@ -57,23 +72,63 @@ public static class QuestDefinitionValidation
         => quest.Rewards?.Count(reward => reward.RewardType.IsWireReward()) ?? 0;
 
     /// <summary>
-    /// Returns validation errors if <paramref name="quest"/> exceeds the wire condition or reward limit.
+    /// Inspects every quest definition in <paramref name="configuration"/> and returns any quests
+    /// exceeding <see cref="MaximumWireConditions"/> conditions or <see cref="MaximumWireRewards"/> wire rewards
+    /// without throwing.
+    /// </summary>
+    /// <param name="configuration">The game configuration.</param>
+    /// <returns>All quest limit violations found in <paramref name="configuration"/>.</returns>
+    public static IReadOnlyList<QuestLimitViolation> GetLimitViolations(GameConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var violations = new List<QuestLimitViolation>();
+        var quests = (configuration.Monsters ?? [])
+            .SelectMany(monster => monster.Quests ?? Enumerable.Empty<QuestDefinition>())
+            .Distinct();
+
+        foreach (var quest in quests)
+        {
+            var conditionCount = GetConditionCount(quest);
+            var wireRewardCount = GetWireRewardCount(quest);
+            if (conditionCount > MaximumWireConditions || wireRewardCount > MaximumWireRewards)
+            {
+                violations.Add(new QuestLimitViolation(quest, DescribeQuest(quest), conditionCount, wireRewardCount));
+            }
+        }
+
+        return violations;
+    }
+
+    /// <summary>
+    /// Returns localized validation errors if <paramref name="quest"/> exceeds the wire condition or reward limit.
     /// </summary>
     /// <param name="quest">The quest definition.</param>
-    /// <returns>Zero or more human-readable validation error messages.</returns>
+    /// <returns>Zero or more localized validation error messages.</returns>
     public static IEnumerable<string> GetLimitErrors(QuestDefinition quest)
     {
+        var culture = HNMO.DataModel.Properties.Resources.Culture ?? CultureInfo.CurrentUICulture;
         var label = DescribeQuest(quest);
         var conditionCount = GetConditionCount(quest);
         if (conditionCount > MaximumWireConditions)
         {
-            yield return $"Quest {label} defines {conditionCount} conditions (maximum is {MaximumWireConditions}).";
+            yield return string.Format(
+                culture,
+                HNMO.DataModel.Properties.Resources.QuestConditionLimitExceeded,
+                label,
+                conditionCount,
+                MaximumWireConditions);
         }
 
         var wireRewardCount = GetWireRewardCount(quest);
         if (wireRewardCount > MaximumWireRewards)
         {
-            yield return $"Quest {label} defines {wireRewardCount} wire rewards (maximum is {MaximumWireRewards}).";
+            yield return string.Format(
+                culture,
+                HNMO.DataModel.Properties.Resources.QuestWireRewardLimitExceeded,
+                label,
+                wireRewardCount,
+                MaximumWireRewards);
         }
     }
 
@@ -118,7 +173,7 @@ public static class QuestDefinitionValidation
     {
         var name = quest.Name.ValueInNeutralLanguage;
         return string.IsNullOrWhiteSpace(name)
-            ? $"({quest.Group}, {quest.Number})"
-            : $"'{name}' ({quest.Group}, {quest.Number})";
+            ? FormattableString.Invariant($"({quest.Group}, {quest.Number})")
+            : FormattableString.Invariant($"'{name}' ({quest.Group}, {quest.Number})");
     }
 }

@@ -20,6 +20,7 @@ using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.Shared.Components;
+using HNMO.Web.Shared.Components.Form;
 using HNMO.Web.Shared.Components.Form.Modal;
 using HNMO.Web.Shared.Components.Modal;
 using HNMO.Web.Shared.Components.Toast;
@@ -125,9 +126,9 @@ public sealed class QuestAdminValidationTests
             .Add(e => e.Id, quest.GetId()));
         editor.WaitForState(() => editor.FindAll("form").Count == 1);
 
-        var createButtons = editor.FindAll("tfoot button");
-        Assert.That(createButtons, Is.Not.Empty);
-        await createButtons[0].ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()).ConfigureAwait(false);
+        var itemsTable = editor.FindComponent<ItemTable<QuestItemRequirement>>();
+        var createButton = itemsTable.Find("tfoot button");
+        await createButton.ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()).ConfigureAwait(false);
 
         Assert.Multiple(() =>
         {

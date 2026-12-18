@@ -182,9 +182,16 @@ internal static class ConfigurationPatch
     /// <param name="candidate">The detached candidate object.</param>
     internal static void Validate(object candidate)
     {
-        if (!Validator.TryValidateObject(candidate, new ValidationContext(candidate), new List<ValidationResult>(), true))
+        var results = new List<ValidationResult>();
+        if (!Validator.TryValidateObject(candidate, new ValidationContext(candidate), results, true))
         {
-            throw new AdminOperationException($"The {nameof(candidate)} violates model validation rules. Check required references and field ranges.", AdminOperationErrorKind.InvalidInput);
+            var details = string.Join(
+                " ",
+                results.Select(r => r.ErrorMessage).Where(m => !string.IsNullOrWhiteSpace(m)));
+            var message = string.IsNullOrWhiteSpace(details)
+                ? $"The {nameof(candidate)} violates model validation rules. Check required references and field ranges."
+                : details;
+            throw new AdminOperationException(message, AdminOperationErrorKind.InvalidInput);
         }
 
         if ((candidate is GameConfiguration game && (game.ExperienceRate < 0 || game.MasterExperienceRate < 0))
