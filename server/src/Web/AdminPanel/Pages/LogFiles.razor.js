@@ -4,7 +4,6 @@ export function scrollToBottom(elementId) {
         el.scrollTop = el.scrollHeight;
     }
 }
-
 export function isScrolledToBottom(elementId) {
     const el = document.getElementById(elementId);
     if (el) {
