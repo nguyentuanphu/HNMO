@@ -5,9 +5,9 @@
 namespace HNMO.GameLogic;
 
 using System.Net.Http;
-using System.Threading;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading;
 
 /// <summary>
 /// The licence shop (owner, 2026-11-28): the host buys or starts a trial on the License page; the hub signs the licence
@@ -590,6 +590,8 @@ public static partial class DeveloperHub
 
         var seasons = (p["seasons"] as JsonArray ?? []).Select(Text).Where(s => s is "s6" or "s9" or "arena").Distinct().ToList();
         var durationDays = p["durationDays"] is JsonValue d && d.TryGetValue<int>(out var days) && days > 0 ? days : (int?)null;
+        var addon = Text(p["addon"]);
+        var features = ReadPackageFeatures(p, addon);
         return new HubLicencePackage(
             id,
             kind,
@@ -605,7 +607,66 @@ public static partial class DeveloperHub
             prices,
             Flag(p["highlight"]),
             Number(p["order"]),
-            Text(p["addon"]),
-            Number(p["addFolders"]) is var folders && folders is > 0 and <= 50 ? folders : 0);
+            addon,
+            Number(p["addFolders"]) is var folders && folders is > 0 and <= 50 ? folders : 0,
+            features);
+    }
+
+    private static List<string> ReadPackageFeatures(JsonObject p, string addon)
+    {
+        var result = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        void AddNormalized(string? raw)
+        {
+            if (result.Count >= HNMO.Security.Core.SecurityLicenseParser.MaxFeatureCount)
+            {
+                return;
+            }
+
+            var normalized = HNMO.Security.Core.SecurityLicenseParser.NormalizeFeatureId(raw);
+            if (normalized is not null && seen.Add(normalized))
+            {
+                result.Add(normalized);
+            }
+        }
+
+        if (p["features"] is JsonArray featureArray)
+        {
+            foreach (var item in featureArray)
+            {
+                if (item is JsonValue v && v.TryGetValue<string>(out var raw))
+                {
+                    AddNormalized(raw);
+                }
+            }
+        }
+
+        if (p["featureKey"] is JsonValue fk && fk.TryGetValue<string>(out var keyText))
+        {
+            AddNormalized(keyText);
+        }
+
+        if (p["featureGate"] is JsonValue fg && fg.TryGetValue<string>(out var gateText))
+        {
+            AddNormalized(gateText);
+        }
+
+        if (addon.StartsWith("feature:", StringComparison.OrdinalIgnoreCase))
+        {
+            AddNormalized(addon["feature:".Length..]);
+        }
+
+        return result;
+    }
+
+    internal static void ResetPackagesCache()
+    {
+        lock (PackageLock)
+        {
+            _packages = null;
+            _packagesFetchedUtc = default;
+            _packagesForcedUtc = default;
+        }
     }
 }
