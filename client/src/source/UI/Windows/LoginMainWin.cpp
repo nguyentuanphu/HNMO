@@ -14,10 +14,12 @@
 #include "Render/RmlUi/RmlUiRuntime.h"
 #include "UI/RmlBridge/RmlNativeText.h"
 #include "UI/RmlBridge/RmlTheme.h"
+#include "UI/Scaling/UITransform.h"
 #include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/Event.h>
 #include <RmlUi/Core/EventListener.h>
+#include <algorithm>
 #include <cmath>
 #include <functional>
 
@@ -25,16 +27,21 @@ extern unsigned int WindowWidth, WindowHeight;
 
 namespace
 {
-    // This bar's own bounding-box height, used only for the click-gate rect below.
-    constexpr int kBtnHeight = 30;
+    constexpr int kBaseSideMarginPx = 30;
+    constexpr int kRoundingGuardPx = 2;
 
-    // The buttons' height in login_main.rcss's units (px, or the legacy theme's scene-window rem).
-    int ButtonBarHeight()
-    {
-        return static_cast<int>(
-            std::lround(kBtnHeight * UI::RmlBridge::SceneWindowPixelRatio(static_cast<int>(WindowWidth),
-                                                                          static_cast<int>(WindowHeight))));
-    }
+    // Legacy theme units (1rem = SceneWindowScale px): 54x30rem buttons, plus .btn-credit-deco
+    // (left: -105rem, top: -59rem, 189x103rem) extending 30rem right and 14rem below #panel.
+    constexpr float kLegacyBtnHeightRem = 30.0f;
+    constexpr float kLegacyDecoRightOverhangRem = 30.0f;
+    constexpr float kLegacyDecoTopOverhangRem = 59.0f;
+    constexpr float kLegacyDecoBottomExtentRem = 44.0f;
+
+    // Modern theme units (1dp = TypographyScale px): 54x30dp buttons with 1dp border (32dp box),
+    // plus 72x12dp captions at left/right -9dp and top 34dp (9dp side overhang, 46dp bottom extent).
+    constexpr float kModernBtnBoxHeightDp = 32.0f;
+    constexpr float kModernCaptionSideOverhangDp = 9.0f;
+    constexpr float kModernCaptionBottomExtentDp = 46.0f;
 
     // Self-owning click->callback listener; simpler than an RmlModelBinder for two click slots.
     class ClickCallbackListener : public Rml::EventListener
@@ -73,6 +80,37 @@ void CLoginMainWin::Create()
     Show(false);
 }
 
+CLoginMainWin::BarLayout CLoginMainWin::CalculateLayout(int windowWidth, int windowHeight, bool legacyTheme,
+                                                 float scenePixelRatio, float dpRatio)
+{
+    BarLayout layout;
+    if (legacyTheme)
+    {
+        const float scale = std::max(scenePixelRatio, 1.0f);
+        const int sideMargin = static_cast<int>(std::ceil(kLegacyDecoRightOverhangRem * scale)) + kRoundingGuardPx;
+        layout.leftMargin = sideMargin;
+        layout.rightMargin = sideMargin;
+        layout.width = std::max(0, windowWidth - layout.leftMargin - layout.rightMargin);
+        layout.height = static_cast<int>(std::lround(kLegacyBtnHeightRem * scale));
+        layout.minTop = static_cast<int>(std::ceil(kLegacyDecoTopOverhangRem * scale));
+        layout.maxTop = std::max(
+            layout.minTop, windowHeight - static_cast<int>(std::ceil(kLegacyDecoBottomExtentRem * scale)) - kRoundingGuardPx);
+        return layout;
+    }
+
+    const float scale = std::max(dpRatio, 1.0f);
+    const int sideMargin =
+        std::max(kBaseSideMarginPx, static_cast<int>(std::ceil(kModernCaptionSideOverhangDp * scale)) + kRoundingGuardPx);
+    layout.leftMargin = sideMargin;
+    layout.rightMargin = sideMargin;
+    layout.width = std::max(0, windowWidth - layout.leftMargin - layout.rightMargin);
+    layout.height = static_cast<int>(std::lround(kModernBtnBoxHeightDp * scale));
+    layout.minTop = 0;
+    layout.maxTop = std::max(
+        0, windowHeight - static_cast<int>(std::ceil(kModernCaptionBottomExtentDp * scale)) - kRoundingGuardPx);
+    return layout;
+}
+
 void CLoginMainWin::OnRmlBuilt()
 {
     Rml::ElementDocument* document = m_RmlView.Document();
@@ -80,21 +118,27 @@ void CLoginMainWin::OnRmlBuilt()
         e->AddEventListener(Rml::EventId::Click, new ClickCallbackListener([this] { RmlClickMenu(); }));
     if (Rml::Element* e = document->GetElementById("btn_credit"))
         e->AddEventListener(Rml::EventId::Click, new ClickCallbackListener([this] { RmlClickCredit(); }));
+    SetPosition(m_ptPos.x, m_ptPos.y);
 }
 
 void CLoginMainWin::OnRmlReloaded()
 {
-    // Bottom-anchored (CSceneUICoordinator::CreateLoginScene()): the bar's height follows the theme.
+    // Bottom-anchored (CSceneUICoordinator::CreateLoginScene()): keep the bar's bottom edge aligned
+    // when switching between themes whose button heights or margins differ.
     const int previousHeight = m_Size.cy;
-    m_Size.cy = ButtonBarHeight();
+    RefreshLayout();
     SetPosition(m_ptPos.x, m_ptPos.y + previousHeight - m_Size.cy);
 }
 
 void CLoginMainWin::RefreshLayout()
 {
-    constexpr int sideMargin = 30;
-    m_Size.cx = static_cast<int>(WindowWidth) - sideMargin * 2;
-    m_Size.cy = ButtonBarHeight();
+    const int windowWidth = static_cast<int>(WindowWidth);
+    const int windowHeight = static_cast<int>(WindowHeight);
+    m_Layout = CalculateLayout(windowWidth, windowHeight, UI::RmlBridge::ThemeUsesNativeTextSize(),
+                               UI::RmlBridge::SceneWindowPixelRatio(windowWidth, windowHeight),
+                               UI::Scaling::TypographyScale(windowWidth, windowHeight));
+    m_Size.cx = m_Layout.width;
+    m_Size.cy = m_Layout.height;
 }
 
 void CLoginMainWin::Release()
@@ -106,8 +150,10 @@ void CLoginMainWin::Release()
 
 void CLoginMainWin::SetPosition(int nXCoord, int nYCoord)
 {
-    m_ptPos.x = nXCoord;
-    m_ptPos.y = nYCoord;
+    const int maxX =
+        std::max(m_Layout.leftMargin, static_cast<int>(WindowWidth) - m_Layout.rightMargin - static_cast<int>(m_Size.cx));
+    m_ptPos.x = std::clamp(nXCoord, m_Layout.leftMargin, maxX);
+    m_ptPos.y = std::clamp(nYCoord, m_Layout.minTop, m_Layout.maxTop);
 
     // #panel's bounding box is a genuinely computed value (tied to screen size), so it stays
     // C++-pushed; its children position themselves via login_main.rcss's anchor rules instead.

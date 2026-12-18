@@ -24,6 +24,19 @@ protected:
     SIZE m_Size;
 
 public:
+    struct BarLayout
+    {
+        int leftMargin = 0;
+        int rightMargin = 0;
+        int width = 0;
+        int height = 0;
+        int minTop = 0;
+        int maxTop = 0;
+    };
+
+    static BarLayout CalculateLayout(int windowWidth, int windowHeight, bool legacyTheme,
+                                     float scenePixelRatio, float dpRatio);
+
     CLoginMainWin();
     ~CLoginMainWin() override;
 
@@ -72,6 +85,7 @@ private:
     void OnRmlBuilt();
     void OnRmlReloaded();
 
+    BarLayout m_Layout;
     UI::RmlBridge::ThemedView<> m_RmlView{{{"Data/Interface/RmlUi/login_main.rml"}},
         {.afterBuild = [this] { OnRmlBuilt(); }, .afterReload = [this] { OnRmlReloaded(); }}};
 };
