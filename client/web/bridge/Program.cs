@@ -290,7 +290,9 @@ string ResolvePrimaryAdminUrl()
     var live = LoadLiveSettings();
     var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
     var s9 = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
-    return AdminAt(!s6 && s9 ? 1 : 0, live?.AdminPort);
+    var classic = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
+    var primary = HnmoSeasonInstance.GetPrimarySeason(s6, s9, classic);
+    return AdminAt(HnmoSeasonInstance.AdminPortOffsetFor(primary), live?.AdminPort);
 }
 
 int ResolvePrimaryConnectPort()
@@ -298,8 +300,10 @@ int ResolvePrimaryConnectPort()
     var live = LoadLiveSettings();
     var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
     var s9 = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+    var classic = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
     var connectPort = live?.ConnectServerPort ?? launcherOptions.ConnectServerPort;
-    return !s6 && s9 ? connectPort + HnmoSeasonInstance.SeasonNinePortOffset : connectPort;
+    var primary = HnmoSeasonInstance.GetPrimarySeason(s6, s9, classic);
+    return connectPort + HnmoSeasonInstance.PortOffsetFor(primary);
 }
 
 portalOptions.ResolveApiBaseUrl = ResolvePrimaryAdminUrl;
@@ -604,7 +608,7 @@ AdminGateway.Use(app, new AdminGateway(
     app.Services.GetRequiredService<ILogger<AdminGateway>>(),
     () => { var l = LoadLiveSettings(); return (l?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled) ? AdminAt(1, l?.AdminPort) : null; },
     () => { var l = LoadLiveSettings(); var s6 = l?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled; var s9 = l?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled; return (l?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && s6 && s9 ? AdminAt(2, l?.AdminPort) : null; },
-    () => launcherOptions.ClassicEnabled ? launcherOptions.ClassicAdminUrl : null,
+    () => { var l = LoadLiveSettings(); return (l?.ClassicEnabled ?? launcherOptions.ClassicEnabled) ? AdminAt(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic), l?.AdminPort) : null; },
     ResolvePrimaryAdminUrl));
 
 app.MapGet("/health", () => "ok");
@@ -730,25 +734,72 @@ app.MapGet("/game-name.json", async (HttpContext context) =>
     context.Response.Headers.CacheControl = "no-cache";
     return Results.Json(new { name = gameInfo.Item1, links = gameInfo.Item2 });
 });
-app.MapGet("/download/hnmo-server.json", async (HttpContext ctx) =>
+IReadOnlyList<ClientDownloadSeason> BuildDownloadSeasons(ClientDownloadMetadata metadata, int basePort)
+{
+    var liveDownloadSettings = LoadLiveSettings();
+    var s6On = liveDownloadSettings?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
+    var s9On = liveDownloadSettings?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+    var arenaOn = (liveDownloadSettings?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && s6On && s9On;
+    var classicOn = liveDownloadSettings?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
+    return ClientDownloadPage.BuildDownloadSeasons(
+        metadata,
+        basePort,
+        s6Enabled: s6On,
+        s6Online: realmReadiness.Get(HnmoSeasonInstance.SeasonSix).WebReady,
+        s9Enabled: s9On,
+        s9Port: launcherOptions.SeasonNineConnectServerPort,
+        s9Online: realmReadiness.Get(HnmoSeasonInstance.SeasonNine).WebReady,
+        arenaEnabled: arenaOn,
+        arenaPort: launcherOptions.ArenaConnectServerPort,
+        arenaOnline: realmReadiness.Get(HnmoSeasonInstance.Arena).WebReady,
+        classicEnabled: classicOn,
+        classicPort: launcherOptions.ClassicConnectServerPort,
+        classicOnline: realmReadiness.Get(HnmoSeasonInstance.Classic).WebReady);
+}
+
+app.MapGet("/download/hnmo-server.json", async (HttpContext ctx, IHttpClientFactory clients) =>
 {
     await RefreshGameInfoAsync(ctx).ConfigureAwait(false);
+    var http = clients.CreateClient();
+    var metadata = await ClientDownloadPage.FetchMetadataAsync(http, ResolvePrimaryAdminUrl(), ctx.RequestAborted).ConfigureAwait(false);
+    var basePort = metadata.ConnectPort ?? launcherOptions.ConnectServerPort;
+    var seasons = BuildDownloadSeasons(metadata, basePort);
+    var displayName = !string.IsNullOrWhiteSpace(metadata.GameName) ? metadata.GameName : gameInfo.Item1;
     var safeHost = ClientDownloadPage.SanitizeHost(ctx.Request.Host.Host);
-    var json = ClientDownloadPage.BuildServerProfileJson(gameInfo.Item1, safeHost, ResolvePrimaryConnectPort());
+    var season = ctx.Request.Query["season"].ToString();
+    var json = ClientDownloadPage.BuildServerProfileJson(displayName, safeHost, basePort, season, seasons);
     ctx.Response.Headers.CacheControl = "no-store";
     ctx.Response.Headers.ContentDisposition = "attachment; filename=\"hnmo-server.json\"";
     return Results.Text(json, "application/json; charset=utf-8");
-});
+}).RequireRateLimiting("per-visitor");
 app.MapGet("/download/client", async (HttpContext ctx, IHttpClientFactory clients) =>
 {
     await RefreshGameInfoAsync(ctx).ConfigureAwait(false);
-    var status = await GetHubDownloadStatusAsync(clients).ConfigureAwait(false);
+    var http = clients.CreateClient();
+    var statusTask = GetHubDownloadStatusAsync(clients);
+    var metadataTask = ClientDownloadPage.FetchMetadataAsync(http, ResolvePrimaryAdminUrl(), ctx.RequestAborted);
+    await Task.WhenAll(statusTask, metadataTask).ConfigureAwait(false);
+    var status = await statusTask.ConfigureAwait(false);
+    var metadata = await metadataTask.ConfigureAwait(false);
     var clientUrl = status.ClientUrl ?? ClientDownloadPage.FallbackClientUrl(HNMO.Interfaces.DeveloperHubAddress.Url);
+    var basePort = metadata.ConnectPort ?? launcherOptions.ConnectServerPort;
+    var seasons = BuildDownloadSeasons(metadata, basePort);
+    var displayName = !string.IsNullOrWhiteSpace(metadata.GameName) ? metadata.GameName : gameInfo.Item1;
+    var season = ctx.Request.Query["season"].ToString();
     ctx.Response.Headers.CacheControl = "no-store";
     return Results.Content(
-        ClientDownloadPage.RenderHtml(gameInfo.Item1, ClientDownloadPage.SanitizeHost(ctx.Request.Host.Host), ResolvePrimaryConnectPort(), clientUrl, status),
+        ClientDownloadPage.RenderHtml(
+            displayName,
+            ClientDownloadPage.SanitizeHost(ctx.Request.Host.Host),
+            basePort,
+            clientUrl,
+            season,
+            seasons,
+            metadata.LogoUrl,
+            metadata.Theme,
+            status),
         "text/html; charset=utf-8");
-});
+}).RequireRateLimiting("per-visitor");
 
 // The web app manifest: the game can be put on a phone's home screen and opens full screen, landscape,
 // with the game's name.
@@ -1025,6 +1076,7 @@ string? ResolveSecondaryAdminUrl(string season)
     var s9 = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
     return season switch
     {
+        HnmoSeasonInstance.SeasonSix => s6 ? AdminAt(0, live?.AdminPort) : null,
         HnmoSeasonInstance.SeasonNine => s9 ? AdminAt(1, live?.AdminPort) : null,
         HnmoSeasonInstance.Arena => (live?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && s6 && s9 ? AdminAt(2, live?.AdminPort) : null,
         HnmoSeasonInstance.Classic => (live?.ClassicEnabled ?? launcherOptions.ClassicEnabled) ? AdminAt(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic), live?.AdminPort) : null,

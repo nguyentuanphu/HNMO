@@ -81,11 +81,23 @@ internal sealed class LauncherOptions
     /// <summary>Gets the Classic 0.97d program's admin panel: three ports after Season 6.3's.</summary>
     public string ClassicAdminUrl => new UriBuilder(this.AdminUrl) { Port = new Uri(this.AdminUrl).Port + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic) }.Uri.ToString().TrimEnd('/');
 
-    /// <summary>Gets the active primary AdminPanel URL (Season 6.3 when enabled, otherwise Season 9).</summary>
-    public string PrimaryAdminUrl => !this.SeasonSixEnabled && this.SeasonNineEnabled ? this.SeasonNineAdminUrl : this.AdminUrl;
+    /// <summary>Gets the active primary AdminPanel URL (Season 6.3 when enabled, otherwise Season 9, otherwise Classic 0.97d).</summary>
+    public string PrimaryAdminUrl => this.SeasonSixEnabled
+        ? this.AdminUrl
+        : this.SeasonNineEnabled
+            ? this.SeasonNineAdminUrl
+            : this.ClassicEnabled
+                ? this.ClassicAdminUrl
+                : this.AdminUrl;
 
-    /// <summary>Gets the active primary ConnectServer port (Season 6.3 when enabled, otherwise Season 9).</summary>
-    public int PrimaryConnectServerPort => !this.SeasonSixEnabled && this.SeasonNineEnabled ? this.SeasonNineConnectServerPort : this.ConnectServerPort;
+    /// <summary>Gets the active primary ConnectServer port (Season 6.3 when enabled, otherwise Season 9, otherwise Classic 0.97d).</summary>
+    public int PrimaryConnectServerPort => this.SeasonSixEnabled
+        ? this.ConnectServerPort
+        : this.SeasonNineEnabled
+            ? this.SeasonNineConnectServerPort
+            : this.ClassicEnabled
+                ? this.ClassicConnectServerPort
+                : this.ConnectServerPort;
 }
 
 internal enum RealmOperationState
@@ -126,9 +138,28 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         && this.IsSeasonSixEnabled()
         && this.IsSeasonNineEnabled();
 
-    internal string PrimaryAdminUrl => !this.IsSeasonSixEnabled() && this.IsSeasonNineEnabled()
-        ? SecondaryAdminUrl(options, 1)
-        : (LoadLiveHostSettings(options)?.AdminPort is { } ap ? new UriBuilder(options.AdminUrl) { Port = ap }.Uri.ToString().TrimEnd('/') : options.AdminUrl);
+    internal bool IsClassicEnabled() => LoadLiveHostSettings(options)?.ClassicEnabled ?? options.ClassicEnabled;
+
+    internal int ActiveProgramCount() =>
+        (this.IsSeasonSixEnabled() ? 1 : 0)
+        + (this.IsSeasonNineEnabled() ? 1 : 0)
+        + (this.IsArenaEnabled() ? 1 : 0)
+        + (this.IsClassicEnabled() ? 1 : 0);
+
+    internal string PrimaryAdminUrl
+    {
+        get
+        {
+            var primary = HnmoSeasonInstance.GetPrimarySeason(
+                this.IsSeasonSixEnabled(),
+                this.IsSeasonNineEnabled(),
+                this.IsClassicEnabled());
+            var offset = HnmoSeasonInstance.AdminPortOffsetFor(primary);
+            return offset > 0
+                ? SecondaryAdminUrl(options, offset)
+                : (LoadLiveHostSettings(options)?.AdminPort is { } ap ? new UriBuilder(options.AdminUrl) { Port = ap }.Uri.ToString().TrimEnd('/') : options.AdminUrl);
+        }
+    }
 
     internal int PrimaryConnectServerPort
     {
@@ -136,9 +167,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         {
             var live = LoadLiveHostSettings(options);
             var connectPort = live?.ConnectServerPort ?? options.ConnectServerPort;
-            var s6 = live?.SeasonSixEnabled ?? options.SeasonSixEnabled;
-            var s9 = live?.SeasonNineEnabled ?? options.SeasonNineEnabled;
-            return !s6 && s9 ? connectPort + HnmoSeasonInstance.SeasonNinePortOffset : connectPort;
+            var primary = HnmoSeasonInstance.GetPrimarySeason(
+                live?.SeasonSixEnabled ?? options.SeasonSixEnabled,
+                live?.SeasonNineEnabled ?? options.SeasonNineEnabled,
+                live?.ClassicEnabled ?? options.ClassicEnabled);
+            return connectPort + HnmoSeasonInstance.PortOffsetFor(primary);
         }
     }
 
@@ -405,6 +438,15 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 "Đấu trường (Arena) đang tắt trong cài đặt máy chủ. Hãy bật trên trang Các Season trong Admin Panel trước.");
         }
 
+        if (normalized == HnmoSeasonInstance.Classic && !this.IsClassicEnabled())
+        {
+            return (
+                false,
+                "seasonDisabled",
+                "Classic 0.97d is turned off in host settings. Enable it on the Seasons page in the Admin Panel first.",
+                "Cổ điển 0.97d đang tắt trong cài đặt máy chủ. Hãy bật trên trang Các Season trong Admin Panel trước.");
+        }
+
         if (this.PendingSaveRestore() is { } pendingRestore)
         {
             return (
@@ -427,15 +469,17 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         var s6Active = this.IsSeasonSixEnabled() || this._server is { HasExited: false };
         var s9Active = this.IsSeasonNineEnabled() || (this._secondary.FirstOrDefault(s => s.Season == HnmoSeasonInstance.SeasonNine)?.Process is { HasExited: false });
         var arenaActive = this.IsArenaEnabled() || (this._secondary.FirstOrDefault(s => s.Season == HnmoSeasonInstance.Arena)?.Process is { HasExited: false });
+        var classicActive = this.IsClassicEnabled() || (this._secondary.FirstOrDefault(s => s.Season == HnmoSeasonInstance.Classic)?.Process is { HasExited: false });
         var live = LoadLiveHostSettings(options);
 
-        if (normalized is HnmoSeasonInstance.SeasonSix or HnmoSeasonInstance.SeasonNine)
+        if (normalized is HnmoSeasonInstance.SeasonSix or HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Classic)
         {
             var postStop = new HostSettings
             {
                 SeasonSixEnabled = normalized == HnmoSeasonInstance.SeasonSix ? false : s6Active,
                 SeasonNineEnabled = normalized == HnmoSeasonInstance.SeasonNine ? false : s9Active,
                 ArenaEnabled = arenaActive,
+                ClassicEnabled = normalized == HnmoSeasonInstance.Classic ? false : classicActive,
             };
             if (HostSettingsValidator.ValidateRealmCombination(postStop).FirstOrDefault() is { } realmError)
             {
@@ -841,9 +885,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             var s6Enabled = this.IsSeasonSixEnabled();
             var s9Enabled = this.IsSeasonNineEnabled();
             var arenaEnabled = this.IsArenaEnabled();
+            var classicEnabled = this.IsClassicEnabled();
             options.SeasonSixEnabled = s6Enabled;
             options.SeasonNineEnabled = s9Enabled;
             options.ArenaEnabled = arenaEnabled;
+            options.ClassicEnabled = classicEnabled;
 
             if (!s6Enabled && this._server is { HasExited: false })
             {
@@ -1753,13 +1799,22 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 {
                     await this.TryStartSecondaryInSyncLockedAsync(sec, cancellationToken).ConfigureAwait(false);
                 }
-                if (!s6Enabled && s9Enabled)
+                if (!s6Enabled)
                 {
-                    var s9ConnectPort = connectPort + HnmoSeasonInstance.SeasonNinePortOffset;
-                    await WithProgressAsync(logger, "Still starting Season 9 (the first start takes a few minutes)", () => WaitForPortAsync(s9ConnectPort, ServerStartTimeout, cancellationToken)).ConfigureAwait(false);
-                    if (Uri.TryCreate(SecondaryAdminUrl(options, 1), UriKind.Absolute, out var s9AdminUri) && s9AdminUri.Port > 0)
+                    var fallbackPrimary = s9Enabled
+                        ? HnmoSeasonInstance.SeasonNine
+                        : this.IsClassicEnabled()
+                            ? HnmoSeasonInstance.Classic
+                            : null;
+                    if (fallbackPrimary is not null)
                     {
-                        await WaitForPortAsync(s9AdminUri.Port, ServerStartTimeout, cancellationToken).ConfigureAwait(false);
+                        var desc = HnmoSeasonInstance.Describe(fallbackPrimary);
+                        var fallbackConnectPort = connectPort + desc.PortOffset;
+                        await WithProgressAsync(logger, $"Still starting {desc.EnglishName} (the first start takes a few minutes)", () => WaitForPortAsync(fallbackConnectPort, ServerStartTimeout, cancellationToken)).ConfigureAwait(false);
+                        if (Uri.TryCreate(SecondaryAdminUrl(options, desc.AdminPortOffset), UriKind.Absolute, out var fallbackAdminUri) && fallbackAdminUri.Port > 0)
+                        {
+                            await WaitForPortAsync(fallbackAdminUri.Port, ServerStartTimeout, cancellationToken).ConfigureAwait(false);
+                        }
                     }
                 }
             }
@@ -2189,6 +2244,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             start.Environment[DatabaseConnectionLimits.MaxConnectionsVariableName] = maxConnections.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
+        start.Environment[DatabaseConnectionLimits.ProgramCountVariableName] = Math.Max(1, this.ActiveProgramCount()).ToString(System.Globalization.CultureInfo.InvariantCulture);
         start.Environment["DB_ADMIN_PW"] = options.DatabasePassword;
         start.Environment["HNMO_S9_DATA_AVAILABLE"] = options.SeasonNineDataAvailable ? "1" : "0";
         var shutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
@@ -2332,6 +2388,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             start.Environment[DatabaseConnectionLimits.MaxConnectionsVariableName] = maxConnections.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
+        start.Environment[DatabaseConnectionLimits.ProgramCountVariableName] = Math.Max(1, this.ActiveProgramCount()).ToString(System.Globalization.CultureInfo.InvariantCulture);
         start.Environment["DB_ADMIN_PW"] = options.DatabasePassword;
         start.Environment[HnmoSeasonInstance.EnvironmentVariableName] = secondary.Season;
         ServerStartArguments.ApplyEnvironment(start.Environment, gameAddress, refreshSeconds);

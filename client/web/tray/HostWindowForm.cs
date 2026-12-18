@@ -884,6 +884,7 @@ internal sealed class HostWindowForm : Form
     {
         "s9" => Color.FromArgb(56, 189, 248),
         "arena" => Color.FromArgb(248, 113, 113),
+        "classic" => Color.FromArgb(240, 184, 120),
         _ => Color.FromArgb(212, 166, 74),
     };
 
