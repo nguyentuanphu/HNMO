@@ -443,4 +443,43 @@ public static class TrayState
         return expectedStartUtcTicks.HasValue
             && string.Equals(processName, "dotnet", StringComparison.OrdinalIgnoreCase);
     }
+
+    public static string? ExtractControlErrorMessage(JsonElement? body, string? language = null)
+    {
+        if (body is not { ValueKind: JsonValueKind.Object } obj)
+        {
+            return null;
+        }
+
+        if (string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase)
+            && obj.TryGetProperty("vi", out var viEl)
+            && viEl.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(viEl.GetString()))
+        {
+            return viEl.GetString();
+        }
+
+        if (obj.TryGetProperty("en", out var enEl)
+            && enEl.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(enEl.GetString()))
+        {
+            return enEl.GetString();
+        }
+
+        if (obj.TryGetProperty("message", out var msgEl)
+            && msgEl.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(msgEl.GetString()))
+        {
+            return msgEl.GetString();
+        }
+
+        if (obj.TryGetProperty("error", out var errEl)
+            && errEl.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(errEl.GetString()))
+        {
+            return errEl.GetString();
+        }
+
+        return null;
+    }
 }

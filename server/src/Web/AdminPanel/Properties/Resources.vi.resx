@@ -5221,6 +5221,9 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="AccountCoinHistoryMarketAccess" xml:space="preserve">
     <value>Phí vào chợ</value>
   </data>
+  <data name="AccountCoinHistoryEscrow" xml:space="preserve">
+    <value>Hợp đồng ký gửi ({0})</value>
+  </data>
   <data name="ArenaButton" xml:space="preserve">
     <value>Đấu trường</value>
   </data>

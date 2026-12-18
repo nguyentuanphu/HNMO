@@ -347,8 +347,8 @@ internal sealed class HostWindowForm : Form
 
         (var kpi2, this._kpiRealmsTitle, this._kpiRealms, this._kpiRealmsSub) = BuildKpiCard(
             this.T("Realms running", "Realm đang chạy"),
-            "0/3",
-            "Season 6.3 · Season 9 · Arena");
+            "0/4",
+            "Season 6.3 · Season 9 · Arena · Classic 0.97d");
         kpi2.Margin = new Padding(4, 0, 4, 0);
 
         (var kpi3, this._kpiBackupTitle, this._kpiBackup, this._kpiBackupSub) = BuildKpiCard(
@@ -946,7 +946,7 @@ internal sealed class HostWindowForm : Form
     private string FormatMetaText() =>
         $"{this._gameName} Host  ·  v{TrayState.FormatOrDash(this._lastVersion)}  ·  {this.T("Uptime", "Hoạt động")}: {TrayState.FormatDuration(this._lastUptime)}  ·  {TrayState.FormatOrDash(this._lastServerTime)} ({TrayState.FormatOrDash(this._lastTimeZone)})  ·  ◷ {DateTime.Now:HH:mm:ss}";
 
-    private void PushRecent(string message)
+    public void PushRecent(string message)
     {
         this._recentLog.Insert(0, $"{DateTime.Now:HH:mm}   {TrayState.TruncateNotice(message, 120)}");
         if (this._recentLog.Count > 6)
@@ -1515,9 +1515,15 @@ internal sealed class HostWindowForm : Form
             ? (object)new { fileName = backup.FileName }
             : new { fileName = backup.FileName, installId = selectedChoice };
 
-        var res = await this._tray.PostJsonForResultAsync("/api/control/restore", body).ConfigureAwait(true);
+        var (ok, statusCode, doc) = await this._tray.PostJsonDetailedAsync("/api/control/restore", body).ConfigureAwait(true);
         await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
-        if (res is { } doc && doc.TryGetProperty("message", out var msg))
+        if (!ok)
+        {
+            var err = TrayState.ExtractControlErrorMessage(doc, this.CurrentLanguage)
+                ?? this.T($"Restore failed (HTTP {statusCode}).", $"Khôi phục thất bại (HTTP {statusCode}).");
+            MessageBox.Show(this, err, "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        else if (doc is { } okDoc && okDoc.TryGetProperty("message", out var msg))
         {
             MessageBox.Show(this, msg.GetString(), "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }

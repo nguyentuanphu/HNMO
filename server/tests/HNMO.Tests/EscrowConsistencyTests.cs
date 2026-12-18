@@ -1232,4 +1232,72 @@ public sealed class EscrowConsistencyTests
         };
         return (plugIn, player);
     }
+
+    /// <summary>
+    /// Verifies coin debits across DirectVND creation and Coin-contract acceptance write negative
+    /// <see cref="HNMO.GameLogic.CashShop.CashShopBalanceReason.Escrow"/> grants, and save rollback removes phantom receipts.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task CoinDebitsRecordEscrowReceipts_AndRollbackRemovesPhantomReceiptAsync()
+    {
+        var (plugIn, seller, buyer) = await this.CreatePairAsync().ConfigureAwait(false);
+        seller.Account!.WCoinC = 500;
+        buyer.Account!.WCoinC = 500;
+        seller.Money = 10_000;
+
+        // 1. Coin contract: seller creates (Zen), buyer accepts (100 WCoinC).
+        await plugIn.HandlePacketAsync(seller, 1, JsonSerializer.Serialize(new
+        {
+            escrowedZen = 1_000,
+            priceCurrency = "WCoinC",
+            priceAmount = 100,
+            deadlineHours = 24,
+        })).ConfigureAwait(false);
+        var contractId = plugIn.GetEngine().Store.Read(d => d.Contracts.Single(c => c.SellerLogin == "escrow-held-seller").ContractId);
+
+        await plugIn.HandlePacketAsync(buyer, 2, JsonSerializer.Serialize(new { contractId, confirmHighValue = true })).ConfigureAwait(false);
+        var buyerGrants = await buyer.PersistenceContext.GetCashShopCoinHistoryAsync(buyer.Account.GetId(), 0, 20).ConfigureAwait(false);
+        Assert.That(buyerGrants.Any(g => g.Amount == -100 && HNMO.GameLogic.CashShop.CashShopBalanceReceipt.Read(g.Reason)?.Action == nameof(HNMO.GameLogic.CashShop.CashShopBalanceReason.Escrow)), Is.True);
+
+        // 2. Direct VND creation with seller bond: save failure rolls back both coins and phantom receipt.
+        plugIn.Configuration!.DirectVndEnabled = true;
+        plugIn.Configuration.DirectVndComplianceAcknowledged = true;
+        plugIn.Configuration.DirectVndMaxSellerBondCoins = 200;
+        plugIn.Configuration.DirectVndServiceFeeCoins = 0;
+
+        var saveFails = true;
+        CashShopActionsTest.SaveFailingContext.Install(seller, () => saveFails);
+        await plugIn.HandlePacketAsync(seller, 5, JsonSerializer.Serialize(new
+        {
+            escrowedZen = 1_000,
+            priceAmount = 100_000,
+            bankBin = "970436",
+            bankName = "Vietcombank",
+            bankAccountNumber = "0123456789",
+            bankAccountName = "SELLER",
+            sellerBondCoins = 50,
+            deadlineHours = 24,
+        })).ConfigureAwait(false);
+        saveFails = false;
+        Assert.That(seller.Account.WCoinC, Is.EqualTo(500), "rolled back bond debit");
+        var sellerGrants = await seller.PersistenceContext.GetCashShopCoinHistoryAsync(seller.Account.GetId(), 0, 20).ConfigureAwait(false);
+        Assert.That(sellerGrants.Any(g => g.Amount == -50), Is.False, "rolled-back escrow debit must not leave a phantom negative grant");
+
+        // 3. Direct VND creation succeeds cleanly and persists -50 Escrow receipt.
+        await plugIn.HandlePacketAsync(seller, 5, JsonSerializer.Serialize(new
+        {
+            escrowedZen = 1_000,
+            priceAmount = 100_000,
+            bankBin = "970436",
+            bankName = "Vietcombank",
+            bankAccountNumber = "0123456789",
+            bankAccountName = "SELLER",
+            sellerBondCoins = 50,
+            deadlineHours = 24,
+        })).ConfigureAwait(false);
+        Assert.That(seller.Account.WCoinC, Is.EqualTo(450));
+        sellerGrants = await seller.PersistenceContext.GetCashShopCoinHistoryAsync(seller.Account.GetId(), 0, 20).ConfigureAwait(false);
+        Assert.That(sellerGrants.Any(g => g.Amount == -50 && HNMO.GameLogic.CashShop.CashShopBalanceReceipt.Read(g.Reason)?.Action == nameof(HNMO.GameLogic.CashShop.CashShopBalanceReason.Escrow)), Is.True);
+    }
 }

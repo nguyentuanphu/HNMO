@@ -100,7 +100,7 @@ public sealed class WebsiteAccountController(
         var vipLevel = (int)account.GetAccountAttributeValue(Stats.IsVip, DateTime.UtcNow);
         var vipConfig = await PlugInSettings.ReadActiveAsync<VipConfiguration>(persistence, typeof(VipPlugIn), cancellationToken).ConfigureAwait(false);
         var vipTier = vipConfig?.Levels.FirstOrDefault(l => l.Id == vipLevel);
-        var (marketHistory, jewelBankHistory, giftCodeHistory) = await this.ReadEconomyHistoriesAsync(account.LoginName, cancellationToken).ConfigureAwait(false);
+        var (marketHistory, jewelBankHistory, giftCodeHistory, bankRequests) = await this.ReadEconomyHistoriesAsync(account.LoginName, cancellationToken).ConfigureAwait(false);
         return this.Ok(new
         {
             account.LoginName,
@@ -148,6 +148,7 @@ public sealed class WebsiteAccountController(
             marketHistory,
             jewelBankHistory,
             giftCodeHistory,
+            bankRequests,
         });
     }
 
@@ -271,7 +272,7 @@ public sealed class WebsiteAccountController(
         return resolved is not null && System.IO.File.Exists(resolved) ? resolved : null;
     }
 
-    private async Task<(IReadOnlyList<object> Market, IReadOnlyList<object> JewelBank, IReadOnlyList<object> GiftCodes)> ReadEconomyHistoriesAsync(
+    private async Task<(IReadOnlyList<object> Market, IReadOnlyList<object> JewelBank, IReadOnlyList<object> GiftCodes, IReadOnlyList<object> BankRequests)> ReadEconomyHistoriesAsync(
         string loginName,
         CancellationToken cancellationToken)
     {
@@ -317,6 +318,34 @@ public sealed class WebsiteAccountController(
             logger.LogDebug(ex, "Could not project Gift Code history for account overview.");
         }
 
-        return (marketHistory, jewelBankHistory, giftCodeHistory);
+        IReadOnlyList<object> bankRequests = [];
+        try
+        {
+            if (ResolveExistingStorePath(HnmoStateStore.StateFileName) is { } bankPath)
+            {
+                bankRequests = BankTopUpPendingStore.Open(bankPath)
+                    .All()
+                    .Where(p => string.Equals(p.Login, loginName, StringComparison.OrdinalIgnoreCase))
+                    .Take(25)
+                    .Select(p => (object)new
+                    {
+                        p.Id,
+                        p.Code,
+                        p.AmountVnd,
+                        p.Coins,
+                        status = p.Status.ToString(),
+                        createdUtc = DateTime.SpecifyKind(p.CreatedUtc, DateTimeKind.Utc),
+                        expiresUtc = DateTime.SpecifyKind(p.ExpiresUtc, DateTimeKind.Utc),
+                        doneUtc = p.DoneUtc.HasValue ? DateTime.SpecifyKind(p.DoneUtc.Value, DateTimeKind.Utc) : (DateTime?)null,
+                    })
+                    .ToList();
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Could not project BankTopUpPending history for account overview.");
+        }
+
+        return (marketHistory, jewelBankHistory, giftCodeHistory, bankRequests);
     }
 }

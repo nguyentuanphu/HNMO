@@ -16237,6 +16237,13 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>Looks up a localized string.</summary>
+        public static string AccountCoinHistoryEscrow {
+            get {
+                return ResourceManager.GetString("AccountCoinHistoryEscrow", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
         public static string ArenaButton {
             get {
                 return ResourceManager.GetString("ArenaButton", resourceCulture);

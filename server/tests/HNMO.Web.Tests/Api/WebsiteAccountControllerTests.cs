@@ -304,6 +304,8 @@ public class WebsiteAccountControllerTests
         {
             System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(language);
             Assert.That(HNMO.Web.AdminPanel.Services.CashShopHistoryText.Format(grant.Reason), Is.EqualTo(language == "vi" ? "Đã nhận quà: Quà sự kiện" : "Gift collected: Event gift"));
+            var escrowReason = CashShopBalanceReceipt.Describe(CashShopBalanceReason.Escrow, "KnightA");
+            Assert.That(HNMO.Web.AdminPanel.Services.CashShopHistoryText.Format(escrowReason), Is.EqualTo(language == "vi" ? "Hợp đồng ký gửi (KnightA)" : "Escrow contract (KnightA)"));
         }
         finally
         {

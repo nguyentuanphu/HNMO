@@ -141,7 +141,19 @@ internal sealed class TrayAppContext : ApplicationContext
 
     public async Task PostJsonAsync(string path, object body)
     {
-        _ = await this.PostJsonForResultAsync(path, body).ConfigureAwait(true);
+        var (ok, statusCode, doc) = await this.PostJsonDetailedAsync(path, body).ConfigureAwait(true);
+        if (!ok)
+        {
+            var err = TrayState.ExtractControlErrorMessage(doc, this.Settings.Language);
+            if (!string.IsNullOrWhiteSpace(err))
+            {
+                this._controlForm?.PushRecent(err);
+            }
+            else if (statusCode > 0)
+            {
+                this._controlForm?.PushRecent(TrayState.L($"Action failed (HTTP {statusCode}).", $"Thao tác thất bại (HTTP {statusCode}).", this.Settings.Language));
+            }
+        }
     }
 
     public async Task<JsonElement?> GetJsonAsync(string path)
@@ -215,9 +227,15 @@ internal sealed class TrayAppContext : ApplicationContext
 
     public async Task<JsonElement?> PostJsonForResultAsync(string path, object body)
     {
+        var (ok, statusCode, doc) = await this.PostJsonDetailedAsync(path, body).ConfigureAwait(true);
+        return ok || statusCode == 409 ? doc : null;
+    }
+
+    public async Task<(bool IsSuccess, int StatusCode, JsonElement? Body)> PostJsonDetailedAsync(string path, object body)
+    {
         if (this._http is null)
         {
-            return null;
+            return (false, 0, null);
         }
 
         var (webPort, _) = TrayState.ReadPorts(this._rootDir);
@@ -233,23 +251,26 @@ internal sealed class TrayAppContext : ApplicationContext
             }
 
             using var res = await this._http.SendAsync(req).ConfigureAwait(true);
-            if (!res.IsSuccessStatusCode)
-            {
-                return null;
-            }
-
+            var statusCode = (int)res.StatusCode;
             var text = await res.Content.ReadAsStringAsync().ConfigureAwait(true);
-            if (string.IsNullOrWhiteSpace(text))
+            JsonElement? parsed = null;
+            if (!string.IsNullOrWhiteSpace(text))
             {
-                return null;
+                try
+                {
+                    using var doc = JsonDocument.Parse(text);
+                    parsed = doc.RootElement.Clone();
+                }
+                catch
+                {
+                }
             }
 
-            using var doc = JsonDocument.Parse(text);
-            return doc.RootElement.Clone();
+            return (res.IsSuccessStatusCode, statusCode, parsed);
         }
         catch
         {
-            return null;
+            return (false, 0, null);
         }
     }
 

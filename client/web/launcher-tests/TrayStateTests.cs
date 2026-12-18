@@ -160,5 +160,12 @@ public class TrayStateTests
         Assert.That(TrayState.IsOwnedServerProcess("dotnet", @"C:\Program Files\dotnet\dotnet.exe", root, expectedStartUtcTicks: nowTicks, actualStartUtcTicks: nowTicks + TimeSpan.TicksPerSecond * 20), Is.False);
         Assert.That(TrayState.IsOwnedServerProcess("dotnet", @"C:\Program Files\dotnet\dotnet.exe", root, expectedStartUtcTicks: nowTicks, actualStartUtcTicks: nowTicks + TimeSpan.TicksPerSecond), Is.True);
         Assert.That(TrayState.IsOwnedServerProcess("HNMO.Startup", ownedExe, root, expectedStartUtcTicks: nowTicks, actualStartUtcTicks: nowTicks), Is.True);
+
+        using var conflictDoc = JsonDocument.Parse("""{"message":"Choose target install before restore","error":"conflict"}""");
+        Assert.That(TrayState.ExtractControlErrorMessage(conflictDoc.RootElement.Clone(), "en"), Is.EqualTo("Choose target install before restore"));
+
+        using var viDoc = JsonDocument.Parse("""{"en":"Failed","vi":"Thất bại"}""");
+        Assert.That(TrayState.ExtractControlErrorMessage(viDoc.RootElement.Clone(), "vi"), Is.EqualTo("Thất bại"));
+        Assert.That(TrayState.ExtractControlErrorMessage(null, "en"), Is.Null);
     }
 }
