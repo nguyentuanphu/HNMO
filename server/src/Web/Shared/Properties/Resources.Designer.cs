@@ -1682,5 +1682,14 @@ namespace HNMO.Web.Shared.Properties {
                 return ResourceManager.GetString("LookupFieldNoStringParsing", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Validation error.
+        /// </summary>
+        public static string ValidationError {
+            get {
+                return ResourceManager.GetString("ValidationError", resourceCulture);
+            }
+        }
     }
 }

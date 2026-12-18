@@ -182,7 +182,98 @@ public class PrimaryListenerBindRetryTests
         }
     }
 
-    private static IConnectServerSettings CreateSettings(int port)
+    /// <summary>
+    /// Verifies ConnectServer enforces an idle timeout (including safe positive fallback when configured as
+    /// <see cref="TimeSpan.Zero"/>) that disconnects half-open sockets on both primary and bridge listeners while
+    /// keeping active clients connected.
+    /// </summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task HalfOpenSockets_PrimaryAndBridge_DropAfterIdleTimeout_AndActiveClientStaysAliveAsync()
+    {
+        var (zeroPort, zeroBridgePort) = GetFreePortPair();
+        ProxyHeader.BridgePortOffset = zeroBridgePort - zeroPort;
+        var loggerFactory = new RecordingLoggerFactory();
+
+        // Zero Timeout must fall back to a positive idle timeout instead of 50ms immediate disconnect or null listener timeout.
+        var zeroServer = new ConnectServer(CreateSettings(zeroPort, TimeSpan.Zero), loggerFactory);
+        try
+        {
+            await zeroServer.StartAsync(CancellationToken.None).ConfigureAwait(false);
+            using var zeroClient = new TcpClient();
+            await zeroClient.ConnectAsync(IPAddress.Loopback, zeroPort).WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+            var zeroStream = zeroClient.GetStream();
+            var zHello = new byte[16];
+            var zLen = await zeroStream.ReadAsync(zHello).AsTask().WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+            Assert.That(zLen, Is.GreaterThanOrEqualTo(4));
+            var snapshot = zeroServer.ClientListener.SnapshotClients();
+            Assert.That(snapshot, Has.Count.EqualTo(1));
+            Assert.That(snapshot[0].Timeout, Is.GreaterThan(TimeSpan.FromSeconds(5)));
+        }
+        finally
+        {
+            await zeroServer.ShutdownAsync().ConfigureAwait(false);
+        }
+
+        var (port, bridgePort) = GetFreePortPair();
+        ProxyHeader.BridgePortOffset = bridgePort - port;
+        var settings = CreateSettings(port, TimeSpan.FromMilliseconds(350));
+        var server = new ConnectServer(settings, loggerFactory);
+        try
+        {
+            await server.StartAsync(CancellationToken.None).ConfigureAwait(false);
+            Assert.That(server.ServerState, Is.EqualTo(ServerState.Started));
+
+            // 1. Half-open raw socket on primary listener sends no bytes -> dropped by idle timeout.
+            using var halfOpenPrimary = new TcpClient();
+            await halfOpenPrimary.ConnectAsync(IPAddress.Loopback, port).WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+            var primaryStream = halfOpenPrimary.GetStream();
+            var helloBuf = new byte[16];
+            var helloLen = await primaryStream.ReadAsync(helloBuf).AsTask().WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+            Assert.That(helloLen, Is.GreaterThanOrEqualTo(4));
+
+            var drainBuf = new byte[16];
+            var primaryClosed = await primaryStream.ReadAsync(drainBuf).AsTask().WaitAsync(TimeSpan.FromSeconds(4)).ConfigureAwait(false);
+            Assert.That(primaryClosed, Is.Zero, "Half-open primary ConnectServer socket must close after idle timeout.");
+
+            // 2. Half-open bridge socket sends PROXY line then stalls -> dropped by idle timeout.
+            using var halfOpenBridge = new TcpClient();
+            await halfOpenBridge.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+            var bridgeStream = halfOpenBridge.GetStream();
+            var proxyBytes = System.Text.Encoding.ASCII.GetBytes($"PROXY TCP4 198.51.100.10 127.0.0.1 55000 {port}\r\n");
+            await bridgeStream.WriteAsync(proxyBytes).AsTask().WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            var bridgeHello = await bridgeStream.ReadAsync(helloBuf).AsTask().WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+            Assert.That(bridgeHello, Is.GreaterThanOrEqualTo(4));
+
+            var bridgeClosed = await bridgeStream.ReadAsync(drainBuf).AsTask().WaitAsync(TimeSpan.FromSeconds(4)).ConfigureAwait(false);
+            Assert.That(bridgeClosed, Is.Zero, "Half-open bridge ConnectServer socket must close after idle timeout.");
+
+            // 3. Negative control: active client sending valid ConnectServer F4 06 keepalive packets stays alive past timeout.
+            using var activeClient = new TcpClient();
+            await activeClient.ConnectAsync(IPAddress.Loopback, port).WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+            var activeStream = activeClient.GetStream();
+            var activeHello = await activeStream.ReadAsync(helloBuf).AsTask().WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+            Assert.That(activeHello, Is.GreaterThanOrEqualTo(4));
+
+            byte[] serverListReq = [0xC1, 0x04, 0xF4, 0x06];
+            for (var i = 0; i < 4; i++)
+            {
+                await Task.Delay(150).ConfigureAwait(false);
+                await activeStream.WriteAsync(serverListReq).AsTask().WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+                var resp = new byte[64];
+                var read = await activeStream.ReadAsync(resp).AsTask().WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+                Assert.That(read, Is.GreaterThan(0), $"Active client dropped early at iteration {i + 1}");
+            }
+        }
+        finally
+        {
+            await server.ShutdownAsync().ConfigureAwait(false);
+        }
+    }
+
+    private static IConnectServerSettings CreateSettings(int port) => CreateSettings(port, TimeSpan.FromMinutes(5));
+
+    private static IConnectServerSettings CreateSettings(int port, TimeSpan timeout)
     {
         var client = new Mock<IGameClientVersion>();
         client.SetupGet(c => c.Season).Returns((byte)6);
@@ -193,8 +284,16 @@ public class PrimaryListenerBindRetryTests
         settings.SetupGet(s => s.ClientListenerPort).Returns(port);
         settings.SetupGet(s => s.ServerId).Returns(1);
         settings.SetupGet(s => s.ListenerBacklog).Returns(10);
-        settings.SetupGet(s => s.Timeout).Returns(TimeSpan.FromMinutes(5));
+        settings.SetupGet(s => s.Timeout).Returns(timeout);
         settings.SetupGet(s => s.MaximumReceiveSize).Returns(255);
+        settings.SetupGet(s => s.MaxConnectionsPerAddress).Returns(30);
+        settings.SetupGet(s => s.CheckMaxConnectionsPerAddress).Returns(false);
+        settings.SetupGet(s => s.MaxConnections).Returns(100);
+        settings.SetupGet(s => s.MaxFtpRequests).Returns(10);
+        settings.SetupGet(s => s.MaxIpRequests).Returns(10);
+        settings.SetupGet(s => s.MaxServerListRequests).Returns(20);
+        settings.SetupGet(s => s.CurrentPatchVersion).Returns([1, 3, 0x2B]);
+        settings.SetupGet(s => s.PatchAddress).Returns("127.0.0.1");
         settings.SetupGet(s => s.Client).Returns(client.Object);
         settings.SetupGet(s => s.ConfigurationId).Returns(Guid.NewGuid());
         return settings.Object;
@@ -208,7 +307,9 @@ public class PrimaryListenerBindRetryTests
         second.Start();
         try
         {
-            return (((IPEndPoint)first.LocalEndpoint).Port, ((IPEndPoint)second.LocalEndpoint).Port);
+            var p1 = ((IPEndPoint)first.LocalEndpoint).Port;
+            var p2 = ((IPEndPoint)second.LocalEndpoint).Port;
+            return p1 < p2 ? (p1, p2) : (p2, p1);
         }
         finally
         {

@@ -13,6 +13,7 @@ using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Persistence.InMemory;
+using HNMO.Persistence.Worlds;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
@@ -50,6 +51,7 @@ public sealed class AdminPagePrerenderTests
     [TestCase(typeof(BanManager))]
     [TestCase(typeof(ContentActivation))]
     [TestCase(typeof(Servers))]
+    [TestCase(typeof(Worlds))]
     public async Task StaticRenderingDoesNotRequestAnAdminActorAsync(Type pageType)
     {
         var caller = new Mock<IAdminOperationContext>();
@@ -73,6 +75,7 @@ public sealed class AdminPagePrerenderTests
     [TestCase(typeof(BanManager), "ban-retry")]
     [TestCase(typeof(ContentActivation), "ca-retry")]
     [TestCase(typeof(Servers), "servers-plain-retry")]
+    [TestCase(typeof(Worlds), "worlds-retry")]
     public void InteractiveFirstRenderLoadsOnceAndRetriesOnError(Type pageType, string retryButtonId)
     {
         var fail = true;
@@ -148,6 +151,7 @@ public sealed class AdminPagePrerenderTests
         context.Services.AddSingleton(new BanAdminOperations(persistence, configurations, login, executor, TimeProvider.System));
         context.Services.AddSingleton(new ContentActivationOperations(persistence, configurations, executor, confirmations, settings));
         context.Services.AddSingleton(new ServerSettingsOperations(persistence, serverProvider, executor, settings));
+        context.Services.AddSingleton(new WorldsOperations(new WorldRegistryService(), serverProvider, persistence, executor, login));
 
         var authState = Task.FromResult(new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "admin"), new Claim(ClaimTypes.Role, AdminRoles.Administrator)], "test"))));
         var authProvider = new Mock<AuthenticationStateProvider>();

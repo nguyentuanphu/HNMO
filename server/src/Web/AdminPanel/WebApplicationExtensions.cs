@@ -100,6 +100,7 @@ public static class WebApplicationExtensions
         services.AddSingleton<SetupService>();
         services.TryAddSingleton<ISharedPersistenceContextProvider>(s => SharedPersistenceResolver.Resolve(s.GetRequiredService<IPersistenceContextProvider>()));
         services.TryAddSingleton<IHostSettingsService, HostSettingsService>();
+        services.TryAddSingleton<IHostHubLinkService, HostHubLinkService>();
         services.TryAddSingleton<IServerRestartService, NoOpServerRestartService>();
         services.TryAddSingleton<WorldEditorDataService>();
         services.TryAddSingleton<HostOverviewService>();

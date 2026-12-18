@@ -267,7 +267,10 @@ def build_isolated_integrity_dll(work_dir: Path, ref_dir: Path,
     proj_dir.mkdir(parents=True, exist_ok=True)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    cs_files = sorted(INTEGRITY_SRC_DIR.glob("*.cs"))
+    cs_files = sorted(
+        p for p in INTEGRITY_SRC_DIR.rglob("*.cs")
+        if "obj" not in p.parts and "bin" not in p.parts
+    )
     if not cs_files:
         raise RuntimeError(f"No .cs files in {INTEGRITY_SRC_DIR}")
 
@@ -310,6 +313,8 @@ def build_isolated_integrity_dll(work_dir: Path, ref_dir: Path,
     <EmbeddedResource Include="{integrity_pub}" LogicalName="HNMO.Integrity.integrity-pub.pem" />
     <EmbeddedResource Include="{licence_pub}" LogicalName="HNMO.Integrity.licence-pub.pem" />
     <EmbeddedResource Include="{legacy_pub}" LogicalName="HNMO.Integrity.legacy-build-pub.pem" />
+    <EmbeddedResource Include="{HNMO_TOOLS_DIR / 'hub-link-pub.pem'}" LogicalName="HNMO.Integrity.hub-link-pub.pem" />
+    <EmbeddedResource Include="{HNMO_TOOLS_DIR / 'admin-auth-pub.pem'}" LogicalName="HNMO.Integrity.admin-auth-pub.pem" />
   </ItemGroup>
 </Project>
 """
@@ -1044,7 +1049,9 @@ def run_smoke(args: argparse.Namespace) -> None:
                 assert "HNMO integrity: verified" in txt, f"[{season}] missing integrity OK:\n{txt[-1500:]}"
                 assert "120" in txt and "HNMO license:" in txt, f"[{season}] expected 120-player license:\n{txt}"
                 st = http_status(f"http://127.0.0.1:{a_port}/")
-                assert st is not None and st < 500, f"[{season}] AdminPanel HTTP status unexpected: {st}"
+                if st is None or st >= 500:
+                    tail = r_log.read_text(encoding="utf-8", errors="replace")[-3000:] if r_log.exists() else "<missing log>"
+                    raise AssertionError(f"[{season}] AdminPanel HTTP status unexpected: {st}\n--- {season} log tail ---\n{tail}")
                 assert wait_for_tcp(cs_port, time.monotonic() + 10), f"[{season}] ConnectServer port {cs_port} not listening"
                 log(f"  Realm {season.upper()} healthy (Admin={a_port} HTTP {st}, Connect={cs_port}, Licensed=120).")
 

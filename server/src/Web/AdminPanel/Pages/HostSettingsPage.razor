@@ -221,8 +221,10 @@
             <div class="col-md-6">
                 <label class="form-label" for="admin-google-mode" title="@Resources.HostSettingsGoogleModeHint">@Resources.HostSettingsGoogleModeLabel</label>
                 <select id="admin-google-mode" class="form-select" @bind="this._settings.AdminGoogleSignInMode">
-                    <option value="off">@Resources.HostSettingsGoogleModeOff</option>
+                    <option value="">@Resources.HostSettingsGoogleModeAuto</option>
+                    <option value="hub_relay">@Resources.HostSettingsGoogleModeHubRelay</option>
                     <option value="direct">@Resources.HostSettingsGoogleModeDirect</option>
+                    <option value="off">@Resources.HostSettingsGoogleModeOff</option>
                 </select>
             </div>
             <div class="col-md-6">

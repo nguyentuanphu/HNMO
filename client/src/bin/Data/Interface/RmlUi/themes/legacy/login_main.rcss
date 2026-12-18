@@ -20,8 +20,9 @@
 
 #panel {
 	position: absolute;
-	/* Position and size pushed from C++ (CLoginMainWin): 30rem side/bottom corner margins so
-	   .btn-credit-deco's right edge touches W and its bottom sits 30rem above H without clipping. */
+	pointer-events: none;
+	/* Position and size pushed from C++ (CLoginMainWin): [0 .. W-30rem, H-44rem .. H] so
+	   .btn-credit-deco touches W and H (0px gaps) and #btn_menu touches left=0 and bottom=H. */
 }
 
 .btn-icon {
@@ -33,7 +34,7 @@
 }
 .btn-icon-menu {
 	left: 0;
-	top: 0;
+	bottom: 0rem;
 	decorator: image(login-main-menu-icon);
 }
 /* right:0rem replaces a C++-pushed `left` -- anchors to #panel's own right edge so it tracks

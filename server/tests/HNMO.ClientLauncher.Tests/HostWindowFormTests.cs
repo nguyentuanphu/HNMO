@@ -161,6 +161,35 @@ public class HostWindowFormTests
         Assert.That(enRecent.Text, Does.Contain("HNMO is starting..."));
     }
 
+    /// <summary>
+    /// Settings tab includes the HNMO Hub (Google) link status and action controls in EN and VI without licence wording.
+    /// </summary>
+    /// <param name="language">The UI language (<c>en</c> or <c>vi</c>).</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void SettingsTab_ShowsHubLinkStatusAndUpdatesCleanly(string language)
+    {
+        using var form = CreateForm(language, out _);
+        form.SelectSection(5);
+        form.PerformLayout();
+
+        var hubStatus = GetPrivateField<Label>(form, "_hubLinkStatusLabel");
+        var hubLinkBtn = GetPrivateField<Button>(form, "_hubLinkBtn");
+        var hubUnlinkBtn = GetPrivateField<Button>(form, "_hubUnlinkBtn");
+
+        Assert.That(hubStatus.UseMnemonic, Is.False);
+        Assert.That(hubStatus.Text, Does.Contain("HNMO Hub (Google)"));
+        Assert.That(hubStatus.Text, Does.Not.Contain("licence").IgnoreCase.And.Not.Contain("license").IgnoreCase);
+        Assert.That(hubLinkBtn.Text, Does.Contain(language == "vi" ? "Đăng nhập Google (HNMO Hub)" : "Sign in with Google (HNMO Hub)"));
+        Assert.That(hubLinkBtn.Visible, Is.True);
+        Assert.That(hubUnlinkBtn.Visible, Is.False);
+
+        form.ApplyHubLinkStatus(isLinked: true, maskedEmail: "tr***@gmail.com");
+        Assert.That(hubStatus.Text, Does.Contain("tr***@gmail.com"));
+        Assert.That(hubLinkBtn.Visible, Is.False);
+        Assert.That(hubUnlinkBtn.Visible, Is.True);
+    }
+
     private static HostWindowForm CreateForm(string language, out string tempDir)
     {
         tempDir = Path.Combine(Path.GetTempPath(), "hnmo-host-form-test-" + Guid.NewGuid().ToString("N"));

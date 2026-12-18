@@ -3112,4 +3112,7 @@
   <data name="HostSettingsConnectionIdleTimeoutHint" xml:space="preserve">
     <value>在未收到客户端数据包多少秒后，GameServer 和 ConnectServer 关闭静默连接（5-600，默认 120）。需要重启 HNMO。</value>
   </data>
+  <data name="GoogleSignInOfflineFallbackNote" xml:space="preserve">
+    <value>如果无法连接 HNMO Hub 或处于离线状态，请在下方使用管理员用户名和密码登录。</value>
+  </data>
 </root>

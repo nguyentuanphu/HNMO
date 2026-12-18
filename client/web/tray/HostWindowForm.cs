@@ -80,6 +80,9 @@ internal sealed class HostWindowForm : Form
     private CheckBox _alertDiskCheck = null!;
     private CheckBox _alertUpdateCheck = null!;
     private ComboBox _langCombo = null!;
+    private Label _hubLinkStatusLabel = null!;
+    private Button _hubLinkBtn = null!;
+    private Button _hubUnlinkBtn = null!;
 
     public HostWindowForm(TrayAppContext tray)
     {
@@ -280,6 +283,34 @@ internal sealed class HostWindowForm : Form
             this._sections[i].Visible = i == index;
             this._navButtons[i].BackColor = i == index ? Color.FromArgb(37, 99, 235) : Color.Transparent;
             this._navButtons[i].ForeColor = i == index ? Color.White : Color.FromArgb(203, 213, 225);
+        }
+    }
+
+    public void ApplyHubLinkStatus(bool isLinked, string? maskedEmail)
+    {
+        if (this.IsDisposed)
+        {
+            return;
+        }
+
+        if (this.InvokeRequired)
+        {
+            this.BeginInvoke(() => this.ApplyHubLinkStatus(isLinked, maskedEmail));
+            return;
+        }
+
+        if (isLinked)
+        {
+            var identity = string.IsNullOrWhiteSpace(maskedEmail) ? this.T("Linked", "Đã liên kết") : maskedEmail;
+            this._hubLinkStatusLabel.Text = this.T($"HNMO Hub (Google): Linked ({identity})", $"HNMO Hub (Google): Đã liên kết ({identity})");
+            this._hubLinkBtn.Visible = false;
+            this._hubUnlinkBtn.Visible = true;
+        }
+        else
+        {
+            this._hubLinkStatusLabel.Text = this.T("HNMO Hub (Google): Not linked", "HNMO Hub (Google): Chưa liên kết");
+            this._hubLinkBtn.Visible = true;
+            this._hubUnlinkBtn.Visible = false;
         }
     }
 
@@ -842,6 +873,24 @@ internal sealed class HostWindowForm : Form
             this._tray.SaveSettings();
         };
 
+        var hubRow = new FlowLayoutPanel { Width = 640, AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = true, Margin = new Padding(0, 8, 0, 4) };
+        this._hubLinkStatusLabel = new Label
+        {
+            Text = this.T("HNMO Hub (Google): Not linked", "HNMO Hub (Google): Chưa liên kết"),
+            AutoSize = true,
+            UseMnemonic = false,
+            ForeColor = Color.FromArgb(203, 213, 225),
+            Margin = new Padding(0, 6, 8, 4),
+        };
+        this._hubLinkBtn = this.MakeBtn(
+            this.T("Sign in with Google (HNMO Hub)", "Đăng nhập Google (HNMO Hub)"),
+            () => this._tray.OpenAdminLoginPage());
+        this._hubUnlinkBtn = this.MakeBtn(
+            this.T("Unlink HNMO Hub", "Hủy liên kết HNMO Hub"),
+            async () => await this.UnlinkHubAsync().ConfigureAwait(true));
+        this._hubUnlinkBtn.Visible = false;
+        hubRow.Controls.AddRange([this._hubLinkStatusLabel, this._hubLinkBtn, this._hubUnlinkBtn]);
+
         var actions = new FlowLayoutPanel { Width = 640, Height = 44, FlowDirection = FlowDirection.LeftToRight };
         actions.Controls.Add(this.MakeBtn(this.T("Back up now", "Sao lưu ngay"), async () => await this._tray.PostJsonAsync("/api/control/backup", new { }).ConfigureAwait(true)));
         actions.Controls.Add(this.MakeBtn(this.T("Save folder", "Thư mục lưu"), () =>
@@ -857,9 +906,26 @@ internal sealed class HostWindowForm : Form
         stopBtn.BackColor = Color.FromArgb(220, 38, 38);
         actions.Controls.Add(stopBtn);
 
-        flow.Controls.AddRange([this._startWithWindowsCheck, this._openGameOnStartCheck, this._keepRunningCheck, this._alertRealmCheck, this._alertBackupCheck, this._alertDiskCheck, this._alertUpdateCheck, this._langCombo, actions]);
+        flow.Controls.AddRange([this._startWithWindowsCheck, this._openGameOnStartCheck, this._keepRunningCheck, this._alertRealmCheck, this._alertBackupCheck, this._alertDiskCheck, this._alertUpdateCheck, this._langCombo, hubRow, actions]);
         panel.Controls.Add(flow);
         return panel;
+    }
+
+    private async Task UnlinkHubAsync()
+    {
+        this._hubUnlinkBtn.Enabled = false;
+        try
+        {
+            _ = await this._tray.PostJsonForResultAsync("/api/control/hub-link/unlink", new { }).ConfigureAwait(true);
+            this.ApplyHubLinkStatus(false, null);
+        }
+        finally
+        {
+            if (!this.IsDisposed)
+            {
+                this._hubUnlinkBtn.Enabled = true;
+            }
+        }
     }
 
     private Button MakeBtn(string text, Action onClick)

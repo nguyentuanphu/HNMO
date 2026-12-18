@@ -7,6 +7,8 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using HNMO.Integrity;
+using HNMO.Interfaces;
 
 internal sealed class PortalOptions
 {
@@ -47,6 +49,17 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
     private readonly WebsiteSessions _sessions = new(TimeProvider.System);
 
     private string KeyFile => Path.GetFullPath(Path.Combine(contentRoot, options.ApiKeyFile));
+
+    private string DeveloperHubStateFile
+    {
+        get
+        {
+            var saveDir = Path.GetDirectoryName(this.KeyFile);
+            return string.IsNullOrEmpty(saveDir)
+                ? Path.Combine(contentRoot, "save", HubFolderLimits.StateFileName)
+                : Path.Combine(saveDir, HubFolderLimits.StateFileName);
+        }
+    }
 
     private string? ApiKey => ReadValidKey(this.KeyFile);
 
@@ -198,6 +211,7 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
     {
         context.Response.Headers.CacheControl = "no-store";
         if (!WebsiteSessions.IsSameOrigin(context)) return Results.StatusCode(403);
+        if (this.HasRejectedAdminAuthHeader(context)) return Results.StatusCode(401);
         if (context.Request.Cookies[WebsiteSessions.CookieName] is { } previous)
         {
             this._sessions.Remove(previous);
@@ -206,6 +220,7 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         RegisterRequest? request;
         try { request = await context.Request.ReadFromJsonAsync<RegisterRequest>(context.RequestAborted).ConfigureAwait(false); }
         catch (Exception error) when (error is JsonException or InvalidOperationException) { return Results.StatusCode(400); }
+        if (request is not null && HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(request.Password, this.DeveloperHubStateFile, out _)) return Results.StatusCode(401);
         if (request is null || request.LoginName is not { Length: > 0 and <= 10 } || request.Password is not { Length: > 0 and <= 20 }) return Results.StatusCode(400);
         try
         {
@@ -533,6 +548,11 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
             return Results.Json(new { error = "setup" }, statusCode: 503);
         }
 
+        if (this.HasRejectedAdminAuthHeader(context))
+        {
+            return Results.Json(new { error = "login" }, statusCode: 401);
+        }
+
         Dictionary<string, JsonElement>? body;
         try
         {
@@ -545,6 +565,12 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
 
         string Field(string name, int maximum) =>
             body?.GetValueOrDefault(name) is { ValueKind: JsonValueKind.String } element && element.GetString() is { } value && value.Length <= maximum ? value : string.Empty;
+
+        var rawPassword = Field("password", 4096);
+        if (HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(rawPassword, this.DeveloperHubStateFile, out _))
+        {
+            return Results.Json(new { error = "login" }, statusCode: 401);
+        }
 
         var request = new { loginName = Field("loginName", 10), password = Field("password", 20) };
         try
@@ -593,6 +619,11 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
             return Results.Json(new { error = "setup" }, statusCode: 503);
         }
 
+        if (this.HasRejectedAdminAuthHeader(context))
+        {
+            return Results.Json(new { error = "login" }, statusCode: 401);
+        }
+
         GoogleSignInRequest? body;
         try
         {
@@ -601,6 +632,11 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         catch (Exception error) when (error is JsonException or InvalidOperationException)
         {
             return Results.Json(new { error = "request" }, statusCode: 400);
+        }
+
+        if (body is not null && HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(body.Credential, this.DeveloperHubStateFile, out _))
+        {
+            return Results.Json(new { error = "login" }, statusCode: 401);
         }
 
         var clientId = await this.GoogleClientIdAsync(context.RequestAborted).ConfigureAwait(false);
@@ -673,6 +709,11 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
             return Results.Json(new { error = "temporary" }, statusCode: 503);
         }
 
+        if (this.HasRejectedAdminAuthHeader(context))
+        {
+            return Results.Json(new { error = "login" }, statusCode: 401);
+        }
+
         Dictionary<string, JsonElement>? body;
         try
         {
@@ -685,6 +726,11 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
 
         string Field(string name, int maximum) =>
             body?.GetValueOrDefault(name) is { ValueKind: JsonValueKind.String } element && element.GetString() is { } value && value.Length <= maximum ? value.Trim() : string.Empty;
+
+        if (HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(Field("password", 4096), this.DeveloperHubStateFile, out _))
+        {
+            return Results.Json(new { error = "login" }, statusCode: 401);
+        }
 
         var loginName = Field("loginName", 10);
         var password = Field("password", 20);
@@ -732,6 +778,11 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
             return Results.Json(new { error = "temporary" }, statusCode: 503);
         }
 
+        if (this.HasRejectedAdminAuthHeader(context))
+        {
+            return Results.Json(new { error = "login" }, statusCode: 401);
+        }
+
         Dictionary<string, JsonElement>? body;
         try
         {
@@ -744,6 +795,11 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
 
         string Field(string name, int maximum) =>
             body?.GetValueOrDefault(name) is { ValueKind: JsonValueKind.String } element && element.GetString() is { } value && value.Length <= maximum ? value.Trim() : string.Empty;
+
+        if (HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(Field("ticket", 4096), this.DeveloperHubStateFile, out _))
+        {
+            return Results.Json(new { error = "login" }, statusCode: 401);
+        }
 
         var payload = new
         {
@@ -778,6 +834,12 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         if (string.IsNullOrEmpty(this.ApiKey))
         {
             return Results.Json(new { error = "Accounts aren't set up yet. Ask the host to open /control, open the admin panel, go to API keys, create an Operator + CashShop key and paste it in the Website connection card on /control." }, statusCode: 503);
+        }
+
+        if (this.HasRejectedAdminAuthHeader(context)
+            || HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(request.Credential, this.DeveloperHubStateFile, out _))
+        {
+            return Results.Json(new { error = "Google didn't confirm the sign-in. Try again." }, statusCode: 401);
         }
 
         var clientId = await this.GoogleClientIdAsync(context.RequestAborted).ConfigureAwait(false);
@@ -833,10 +895,21 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
     }
 
     // Asks Google whether the ID token is genuine, for this site, unexpired and for a verified address.
+    // Never accepts HNMO Hub admin relay assertions or host-link tokens.
+    private bool HasRejectedAdminAuthHeader(HttpContext context)
+        => context.Request.Headers.TryGetValue("Authorization", out var values)
+           && values.Any(v => HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(v, this.DeveloperHubStateFile, out _));
+
     private async Task<string?> VerifyGoogleTokenAsync(string credential, string clientId, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(credential) || credential.Length > 4096)
         {
+            return null;
+        }
+
+        if (HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(credential, this.DeveloperHubStateFile, out var rejectReason))
+        {
+            logger.LogWarning("Rejected host/admin Hub credential in player Google sign-in: {Reason}", rejectReason);
             return null;
         }
 
@@ -850,6 +923,11 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
 
             using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
             var root = document.RootElement;
+            if (HostVsPlayerAuthGuard.IsAdminJsonClaims(root, out var claimReason))
+            {
+                logger.LogWarning("Rejected upstream token carrying host/admin claims in player Google sign-in: {Reason}", claimReason);
+                return null;
+            }
             string Text(string name) => root.TryGetProperty(name, out var value) ? value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : value.GetRawText() : string.Empty;
             var issuer = Text("iss");
             var expires = long.TryParse(Text("exp"), out var seconds) ? DateTimeOffset.FromUnixTimeSeconds(seconds) : DateTimeOffset.MinValue;

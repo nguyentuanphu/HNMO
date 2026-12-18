@@ -157,6 +157,11 @@ public class BackupService : IBackupService
                     continue;
                 }
 
+                if (basicModelObj is BasicModel.GameConfiguration importedGameConfiguration)
+                {
+                    HNMO.DataModel.Configuration.Quests.QuestDefinitionValidation.Validate(importedGameConfiguration);
+                }
+
                 // The root object is created and saved before it's filled with its data.
                 // Otherwise, a persistence layer with foreign keys (entity framework) would run into a
                 // circular dependency, because objects below the root reference the root object again
