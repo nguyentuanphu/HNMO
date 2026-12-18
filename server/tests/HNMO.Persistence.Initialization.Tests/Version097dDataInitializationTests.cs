@@ -60,4 +60,37 @@ internal class Version097dDataInitializationTests
             Assert.That(activeMaps, Does.Not.Contain((short)91), "Acheron inactive");
         });
     }
+
+    /// <summary>
+    /// Unknown-version (<see cref="GameVersion.Unknown"/>) and post-0.97d items and monsters
+    /// must start inactive by default in <see cref="Version097d.DataInitialization"/> (C3).
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Version097dInitializerHidesUnknownAndPost097dItemsAndMonstersByDefaultAsync()
+    {
+        var contextProvider = new InMemoryPersistenceContextProvider();
+        var initializer = new Version097d.DataInitialization(contextProvider, new NullLoggerFactory());
+        await initializer.CreateInitialDataAsync(1, true).ConfigureAwait(false);
+
+        using var context = contextProvider.CreateNewContext();
+        var config = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+
+        var activeUnknownItems = config.Items
+            .Where(i => i.IsActive && (i.IntroducedIn == GameVersion.Unknown || i.IntroducedIn > GameVersion.Version097d))
+            .Select(i => $"{i.Group}:{i.Number} {i.Name} ({i.IntroducedIn})")
+            .ToList();
+        var activeUnknownMonsters = config.Monsters
+            .Where(m => m.IsActive && (m.IntroducedIn == GameVersion.Unknown || m.IntroducedIn > GameVersion.Version097d))
+            .Select(m => $"{m.Number} {m.Designation} ({m.IntroducedIn})")
+            .ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(activeUnknownItems, Is.Empty, "Unknown or post-0.97d items must start inactive: " + string.Join(", ", activeUnknownItems.Take(20)));
+            Assert.That(activeUnknownMonsters, Is.Empty, "Unknown or post-0.97d monsters must start inactive: " + string.Join(", ", activeUnknownMonsters.Take(20)));
+            Assert.That(config.Items.Any(i => i.IsActive && i.IntroducedIn > GameVersion.Unknown && i.IntroducedIn <= GameVersion.Version097d), Is.True, "Core 0.97d items must stay active.");
+            Assert.That(config.Monsters.Any(m => m.IsActive && m.IntroducedIn > GameVersion.Unknown && m.IntroducedIn <= GameVersion.Version097d), Is.True, "Core 0.97d monsters must stay active.");
+        });
+    }
 }

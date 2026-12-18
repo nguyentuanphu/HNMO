@@ -431,9 +431,9 @@ public class GuildsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, IMi
         foreach (var entry in reward.Items.Where(i => i.Count > 0))
         {
             var definition = player.GameContext.Configuration.Items.FirstOrDefault(d => d.Group == entry.Group && d.Number == entry.Number);
-            if (definition is null)
+            if (definition is null || !definition.IsActive)
             {
-                player.Logger.LogWarning("Guilds: the reward item {Group} {Number} doesn't exist; it's left out.", entry.Group, entry.Number);
+                player.Logger.LogWarning("Guilds: the reward item {Group} {Number} is unavailable in this realm; it's left out.", entry.Group, entry.Number);
                 continue;
             }
 

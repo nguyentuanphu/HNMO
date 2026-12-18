@@ -117,12 +117,21 @@ public class AdminNavScopeTests
         Assert.That(mounts.IsShownIn(HnmoSeasonInstance.SeasonSix), Is.True);
         Assert.That(AdminNavScopeBadge.For(mounts).Kind, Is.EqualTo("season"), "two seasons: 'this season only'");
 
-        foreach (var route in new[] { "cash-shop-catalog", "gremory-case", "castle-siege", "season-plan", "leftovers", "talismans", "content-activation" })
+        foreach (var route in new[] { "gremory-case", "season-plan", "leftovers", "talismans" })
         {
             var hiddenOnClassic = AdminNavCatalog.FindByRoute(route)!;
             Assert.That(hiddenOnClassic.IsShownIn(HnmoSeasonInstance.Classic), Is.False, route);
             Assert.That(hiddenOnClassic.IsShownIn(HnmoSeasonInstance.SeasonSix), Is.True, route);
             Assert.That(hiddenOnClassic.IsShownIn(HnmoSeasonInstance.SeasonNine), Is.True, route);
+        }
+
+        foreach (var route in new[] { "cash-shop-catalog", "castle-siege", "content-activation" })
+        {
+            var shownOnClassic = AdminNavCatalog.FindByRoute(route)!;
+            Assert.That(shownOnClassic.IsShownIn(HnmoSeasonInstance.Classic), Is.True, route);
+            Assert.That(shownOnClassic.IsShownIn(HnmoSeasonInstance.SeasonSix), Is.True, route);
+            Assert.That(shownOnClassic.IsShownIn(HnmoSeasonInstance.SeasonNine), Is.True, route);
+            Assert.That(shownOnClassic.IsShownIn(HnmoSeasonInstance.Arena), Is.False, route);
         }
 
         var events = AdminNavCatalog.FindByRoute("s9-events")!;
