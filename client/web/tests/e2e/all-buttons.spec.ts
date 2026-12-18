@@ -195,15 +195,15 @@ test('all HUD, menu, and window buttons open, act, or close as on the desktop cl
   await page.locator('.rml-chat_command #btn_exit').click();
   await expect(page.locator('.rml-chat_command')).toHaveCount(0);
 
-  // 5. AutoPlay bar + Config + Ultimate HUD bar.
+  // 5. AutoPlay bar + 1-Page 6-Section Config + Ultimate HUD bar.
   await page.locator('.rml-mu_helper_bar #btn_config').click();
   const helperCfg = page.locator('.rml-mu_helper_config');
   await expect(helperCfg.locator('#panel')).toBeVisible(OPEN);
-  await helperCfg.locator('#tab_1').click();
-  await expect(helperCfg.locator('#tab_1')).toHaveClass(/\bactive\b/);
-  await helperCfg.locator('#tab_2').click();
-  await expect(helperCfg.locator('#tab_2')).toHaveClass(/\bactive\b/);
-  await helperCfg.locator('#tab_0').click();
+  await expect(helperCfg.locator('#hnmo_autoplay_onepage')).toBeVisible();
+  await helperCfg.locator('[data-ap-toggle-sec="loot"]').click();
+  await expect(helperCfg.locator('[data-ap-section="loot"]')).not.toHaveClass(/\bcollapsed\b/);
+  await helperCfg.locator('[data-ap-toggle-sec="patrol"]').click();
+  await expect(helperCfg.locator('[data-ap-section="patrol"]')).not.toHaveClass(/\bcollapsed\b/);
   await helperCfg.locator('#btn_exit').click();
   await expect(helperCfg).toHaveCount(0);
   await page.locator('.rml-mu_helper_bar #btn_config').click();
@@ -230,13 +230,12 @@ test('all HUD, menu, and window buttons open, act, or close as on the desktop cl
   await page.locator('.rml-mu_helper_bar #btn_stop').click();
   await expect(page.locator('.rml-mu_helper_bar #btn_start')).toBeVisible(OPEN);
 
-  // Floating Ultimate HUD bar is hidden by default because all Ultimate Autoplay controls live in Window 1 Tab 4.
+  // Floating Ultimate HUD bar is hidden by default because all Autoplay controls live in Window 1 1-page panel.
   await expect(page.locator('#hnmo-ultimate-hud')).toBeHidden();
   await page.keyboard.press('Alt+z');
   await expect(helperCfg.locator('#panel')).toBeVisible(OPEN);
-  await expect(helperCfg.locator('#tab_4')).toHaveClass(/\bactive\b/);
-  await helperCfg.locator('#hnmo_page_ultimate [data-uap-tab="combat"]').click();
-  await expect(helperCfg.locator('#hnmo_page_ultimate #uap-add-spot')).toBeVisible(OPEN);
+  await helperCfg.locator('[data-ap-toggle-sec="patrol"]').click();
+  await expect(helperCfg.locator('#hnmo_autoplay_onepage #uap-add-spot')).toBeVisible(OPEN);
   await helperCfg.locator('#btn_exit').click();
   await expect(helperCfg).toHaveCount(0);
 

@@ -67,7 +67,7 @@ export class UltimateAutoPlayWindow {
       exp_hr: '0',
       toggle_label: 'Start',
       town_label: 'Town',
-      open_label: 'Ultimate (Alt+Z)',
+      open_label: 'Settings (Z)',
       minimize_label: '−',
       uap_toggle: () => this.opts.toggleActive(),
       uap_town: () => {
