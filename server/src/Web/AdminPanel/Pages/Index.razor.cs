@@ -420,4 +420,7 @@ public partial class Index : IDisposable
             server.PropertyChanged -= this.OnServerPropertyChanged;
         }
     }
+
+    private static string L(string en, string vi)
+        => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 }

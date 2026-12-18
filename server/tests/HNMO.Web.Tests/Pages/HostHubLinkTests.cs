@@ -39,7 +39,7 @@ using NUnit.Framework;
 
 /// <summary>
 /// Failing-first bUnit tests for AdminPanel HNMO Hub account (Google) linking UI across
-/// <see cref="HostProfile"/>, <see cref="SeasonsPage"/>, and <see cref="Index"/> (<c>#finish-setup-checklist</c>).
+/// <see cref="HostProfile"/>, <see cref="SeasonsPage"/>, and <see cref="HNMO.Web.AdminPanel.Pages.Index"/> (<c>#finish-setup-checklist</c>).
 /// </summary>
 [TestFixture]
 [NonParallelizable]

@@ -431,6 +431,18 @@ public sealed class HostLinkVerifierAndStateTests
         var offlinePinned = DeveloperHub.IsHostLinkedToHub("0123456789abcdef", null, now.AddMinutes(10), overridePublicKeyPem: null);
         Assert.That(offlinePinned.IsLinked, Is.True, offlinePinned.Reason);
 
+        Assert.That(
+            HostLinkVerifier.TryValidateFetchedPublicKey(pemText, keyId, "hnmo-host-link", "Ed25519", out _, out _, out _),
+            Is.True);
+
+        // Enforce strict "one key, one purpose": HostLink MUST refuse admin-auth, empty, or other purpose keys.
+        Assert.Multiple(() =>
+        {
+            Assert.That(HostLinkVerifier.TryValidateFetchedPublicKey(pemText, keyId, "admin", "Ed25519", out _, out _, out _), Is.False);
+            Assert.That(HostLinkVerifier.TryValidateFetchedPublicKey(pemText, keyId, null, "Ed25519", out _, out _, out _), Is.False);
+            Assert.That(HostLinkVerifier.TryValidateFetchedPublicKey(pemText, keyId, "licence", "Ed25519", out _, out _, out _), Is.False);
+        });
+
         if (IntegrityVerifier.LoadEmbeddedLicenceKeyPem() is { Length: > 0 } licKey)
         {
             Assert.That(

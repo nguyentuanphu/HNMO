@@ -601,6 +601,15 @@ public sealed class HubLinkEndpointsTests
         httpPollReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
         using var httpPollResp = await host.Client.SendAsync(httpPollReq);
         Assert.That(httpPollResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+
+        // Rejects an "admin" purpose key on /api/hub-link/key even over HTTPS (strict one key, one purpose).
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example");
+        activePurpose = "admin";
+        var wrongPurposeStart = await PostJsonAsync(host.Client, "/api/control/hub-link/start");
+        using var wrongPurposePollReq = new HttpRequestMessage(HttpMethod.Post, $"/api/control/hub-link/poll?sessionId={Uri.EscapeDataString(wrongPurposeStart["sessionId"]!.GetValue<string>())}");
+        wrongPurposePollReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
+        using var wrongPurposePollResp = await host.Client.SendAsync(wrongPurposePollReq);
+        Assert.That(wrongPurposePollResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
     }
 
     private static async Task<JsonObject> GetJsonAsync(HttpClient client, string path)

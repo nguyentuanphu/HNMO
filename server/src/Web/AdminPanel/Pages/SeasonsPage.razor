@@ -14,28 +14,25 @@
 
 <p class="text-muted">@Resources.SeasonsPageIntro</p>
 
-@{
-    var isViHubLink = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
-}
 <div id="seasons-hub-link" class="alert alert-light border d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 py-2 small">
     <span>
-        <strong>HNMO Hub (Google):</strong>
+        <strong>@L("HNMO Hub (Google):", "Tài khoản HNMO Hub (Google):")</strong>
         @if (this._hubLinkStatus.IsLinked)
         {
-            <span class="text-success">@(isViHubLink ? "Đã liên kết" : "Linked") (@(this._hubLinkStatus.MaskedEmail ?? this._hubLinkStatus.AccountId)) — @(isViHubLink ? "Mở khóa tất cả mùa giải" : "All seasons unlocked")</span>
+            <span class="text-success">@L("Linked", "Đã liên kết") (@(this._hubLinkStatus.MaskedEmail ?? this._hubLinkStatus.AccountId)) — @L("All seasons unlocked", "Mở khóa tất cả mùa giải")</span>
         }
         else
         {
-            <span class="text-muted">@(isViHubLink ? "Chưa liên kết (ngoại tuyến chạy 1 mùa giải)" : "Not linked (offline runs 1 season at a time)")</span>
+            <span class="text-muted">@L("Not linked (offline runs 1 season at a time)", "Chưa liên kết (ngoại tuyến chạy 1 mùa giải)")</span>
         }
     </span>
     @if (this._hubLinkStatus.IsLinked)
     {
-        <a href="host-profile">@(isViHubLink ? "Quản lý" : "Manage")</a>
+        <a href="host-profile">@L("Manage", "Quản lý")</a>
     }
     else
     {
-        <a href="login">@(isViHubLink ? "Đăng nhập Google (HNMO Hub)" : "Sign in with Google (HNMO Hub)")</a>
+        <a href="login">@L("Sign in with Google (HNMO Hub)", "Đăng nhập Google (HNMO Hub)")</a>
     }
 </div>
 

@@ -345,4 +345,7 @@ public partial class SeasonsPage : IDisposable
         this._statusMessage = Resources.SeasonsRestartSent;
         await this.RestartService.RequestRestartAsync().ConfigureAwait(false);
     }
+
+    private static string L(string en, string vi)
+        => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 }
