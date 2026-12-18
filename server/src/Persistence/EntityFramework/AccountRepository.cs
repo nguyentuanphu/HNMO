@@ -17,14 +17,28 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 internal class AccountRepository : CachingGenericRepository<Account>
 {
+    private readonly Func<string, string, bool> _passwordVerifier;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="AccountRepository" /> class.
     /// </summary>
     /// <param name="repositoryProvider">The repository provider.</param>
     /// <param name="loggerFactory">The logger factory.</param>
     public AccountRepository(IContextAwareRepositoryProvider repositoryProvider, ILoggerFactory loggerFactory)
+        : this(repositoryProvider, loggerFactory, null)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="AccountRepository" /> class with an optional password verifier seam.
+    /// </summary>
+    /// <param name="repositoryProvider">The repository provider.</param>
+    /// <param name="loggerFactory">The logger factory.</param>
+    /// <param name="passwordVerifier">Optional BCrypt verifier delegate for testing.</param>
+    internal AccountRepository(IContextAwareRepositoryProvider repositoryProvider, ILoggerFactory loggerFactory, Func<string, string, bool>? passwordVerifier)
         : base(repositoryProvider, loggerFactory)
     {
+        this._passwordVerifier = passwordVerifier ?? DefaultPasswordVerifier;
     }
 
     /// <inheritdoc />
@@ -124,12 +138,12 @@ internal class AccountRepository : CachingGenericRepository<Account>
             .AsNoTracking()
             .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
 
-        if (accountInfo is not null && BCrypt.Verify(password, accountInfo.PasswordHash))
+        if (!this.VerifyCredentials(password, accountInfo?.PasswordHash) || accountInfo is null)
         {
-            return accountInfo.State;
+            return null;
         }
 
-        return null;
+        return accountInfo.State;
     }
 
     /// <summary>
@@ -158,6 +172,9 @@ internal class AccountRepository : CachingGenericRepository<Account>
         return null;
     }
 
+    private static bool DefaultPasswordVerifier(string password, string hash) =>
+        BCrypt.Verify(password, hash);
+
     private async ValueTask<Account?> LoadAccountByLoginNameByJsonQueryAsync(string loginName, string password, EntityFrameworkContextBase context, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -168,11 +185,23 @@ internal class AccountRepository : CachingGenericRepository<Account>
             .AsNoTracking()
             .FirstOrDefaultAsync(a => a.LoginName.ToLower() == normalizedLogin, cancellationToken).ConfigureAwait(false);
 
-        if (accountInfo != null && BCrypt.Verify(password, accountInfo.PasswordHash))
+        if (!this.VerifyCredentials(password, accountInfo?.PasswordHash) || accountInfo is null)
         {
-            return await this.GetByIdAsync(accountInfo.Id, cancellationToken).ConfigureAwait(false);
+            return null;
         }
 
-        return null;
+        return await this.GetByIdAsync(accountInfo.Id, cancellationToken).ConfigureAwait(false);
+    }
+
+    private bool VerifyCredentials(string password, string? storedPasswordHash)
+    {
+        if (string.IsNullOrWhiteSpace(storedPasswordHash))
+        {
+            // Run BCrypt at default cost against a static dummy hash so missing/empty-hash accounts do not leak via timing.
+            _ = this._passwordVerifier(password ?? string.Empty, PasswordVerificationDefaults.DummyBCryptHash);
+            return false;
+        }
+
+        return this._passwordVerifier(password ?? string.Empty, storedPasswordHash);
     }
 }

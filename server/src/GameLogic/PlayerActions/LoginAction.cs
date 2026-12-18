@@ -23,16 +23,28 @@ public class LoginAction
 
     private readonly BanManagerService? _banService;
 
+    private readonly Func<string, string, bool> _passwordVerifier;
+
     /// <summary>Initializes a new instance of the <see cref="LoginAction"/> class.</summary>
     public LoginAction()
+        : this(null, null)
     {
     }
 
     /// <summary>Initializes a new instance of the <see cref="LoginAction"/> class with an explicit moderation store.</summary>
     /// <param name="banService">Isolated moderation service for testing.</param>
     internal LoginAction(BanManagerService banService)
+        : this(banService, null)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="LoginAction"/> class with optional test seams.</summary>
+    /// <param name="banService">Optional isolated moderation service for testing.</param>
+    /// <param name="passwordVerifier">Optional BCrypt verifier delegate for testing.</param>
+    internal LoginAction(BanManagerService? banService, Func<string, string, bool>? passwordVerifier)
     {
         this._banService = banService;
+        this._passwordVerifier = passwordVerifier ?? DefaultPasswordVerifier;
     }
 
     /// <summary>
@@ -68,7 +80,18 @@ public class LoginAction
             return;
         }
 
-        if (!await EnsureSharedAccountMirroredAsync(player, username).ConfigureAwait(false))
+        var mirrorStatus = await EnsureSharedAccountMirroredAsync(player, username).ConfigureAwait(false);
+        if (mirrorStatus == Seasons.SharedAccountMirrorStatus.AccountMissing)
+        {
+            // Run dummy BCrypt verify at real work factor and track failure identically to a wrong password
+            // so missing accounts cannot be enumerated via timing or bypassed lockouts.
+            _ = this._passwordVerifier(password ?? string.Empty, HNMO.Persistence.PasswordVerificationDefaults.DummyBCryptHash);
+            RecordFailedPasswordAttempt(player, username, address);
+            await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.InvalidPassword)).ConfigureAwait(false);
+            return;
+        }
+
+        if (mirrorStatus is not Seasons.SharedAccountMirrorStatus.NotApplicable and not Seasons.SharedAccountMirrorStatus.Mirrored)
         {
             return;
         }
@@ -82,12 +105,7 @@ public class LoginAction
 
         if (state is null)
         {
-            PlugIns.AccountSafety.AccountSafetyPlugIn.RecordFailedLogin(player, username);
-            if (LoginAttemptGuard.RecordFailure(username, address))
-            {
-                player.Logger.LogWarning("Logins of [{Username}] (address {Address}) locked for {Minutes} minutes after too many wrong passwords.", username, address, LoginAttemptGuard.LockTime.TotalMinutes);
-            }
-
+            RecordFailedPasswordAttempt(player, username, address);
             return;
         }
 
@@ -173,7 +191,14 @@ public class LoginAction
 
         LoginAttemptGuard.RecordSuccess(username);
 
-        if (!await EnsureSharedAccountMirroredAsync(player, username).ConfigureAwait(false))
+        var mirrorStatus = await EnsureSharedAccountMirroredAsync(player, username).ConfigureAwait(false);
+        if (mirrorStatus == Seasons.SharedAccountMirrorStatus.AccountMissing)
+        {
+            await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.InvalidPassword)).ConfigureAwait(false);
+            return;
+        }
+
+        if (mirrorStatus is not Seasons.SharedAccountMirrorStatus.NotApplicable and not Seasons.SharedAccountMirrorStatus.Mirrored)
         {
             return;
         }
@@ -182,24 +207,36 @@ public class LoginAction
         await this.CompleteLoginAsync(player, username, success, account).ConfigureAwait(false);
     }
 
+    private static bool DefaultPasswordVerifier(string password, string hash) =>
+        BCrypt.Net.BCrypt.Verify(password, hash);
+
+    private static void RecordFailedPasswordAttempt(Player player, string username, string? address)
+    {
+        PlugIns.AccountSafety.AccountSafetyPlugIn.RecordFailedLogin(player, username);
+        if (LoginAttemptGuard.RecordFailure(username, address))
+        {
+            player.Logger.LogWarning("Logins of [{Username}] (address {Address}) locked for {Minutes} minutes after too many wrong passwords.", username, address, LoginAttemptGuard.LockTime.TotalMinutes);
+        }
+    }
+
     /// <summary>
     /// On a secondary realm (Season 9 / Arena / Classic), verifies and mirrors the shared account before login checks it.
     /// Change #506 (7815347054 item 3, fail closed):
     /// <list type="bullet">
     /// <item>When the shared database responds cleanly that the account does not exist (<see cref="Seasons.SharedAccountMirrorStatus.AccountMissing"/>),
-    /// refuses with <see cref="LoginResult.InvalidPassword"/> ("account or password is incorrect"), never falling back to a stale realm row.</item>
+    /// returns that status so the caller fails closed (password login runs dummy BCrypt, records a failure attempt, and reports <see cref="LoginResult.InvalidPassword"/>).</item>
     /// <item>When shared verification cannot reach or read the shared database (<see cref="Seasons.SharedAccountMirrorStatus.Unavailable"/>)
     /// or fails to save the local realm mirror (<see cref="Seasons.SharedAccountMirrorStatus.SaveFailed"/>),
     /// refuses with <see cref="LoginResult.ConnectionError"/> ("server busy").</item>
     /// </list>
     /// Applies identically to regular and Game Master accounts; nothing happens on Season 6.3 primary.
     /// </summary>
-    private static async ValueTask<bool> EnsureSharedAccountMirroredAsync(Player player, string username)
+    private static async ValueTask<Seasons.SharedAccountMirrorStatus> EnsureSharedAccountMirroredAsync(Player player, string username)
     {
         var store = HNMO.Persistence.SharedAccountStore.Current;
         if (store is null && !HNMO.Interfaces.HnmoSeasonInstance.IsSecondary)
         {
-            return true;
+            return Seasons.SharedAccountMirrorStatus.NotApplicable;
         }
 
         var status = await Seasons.SeasonSharedAccounts.MirrorDetailedAsync(
@@ -210,15 +247,14 @@ public class LoginAction
         {
             case Seasons.SharedAccountMirrorStatus.NotApplicable:
             case Seasons.SharedAccountMirrorStatus.Mirrored:
-                return true;
+                return status;
             case Seasons.SharedAccountMirrorStatus.AccountMissing:
                 player.Logger.LogWarning("Secondary realm login of [{Username}] refused (fail closed): account does not exist in shared database.", username);
-                await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.InvalidPassword)).ConfigureAwait(false);
-                return false;
+                return status;
             default:
                 player.Logger.LogError("Secondary realm login of [{Username}] refused (fail closed): shared account verification status {Status}.", username, status);
                 await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.ConnectionError)).ConfigureAwait(false);
-                return false;
+                return status;
         }
     }
 
