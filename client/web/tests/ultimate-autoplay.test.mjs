@@ -92,7 +92,9 @@ test('A2: all 16 Autoplay character toggles/values default OFF (false / 0 / cust
   }
   assert.equal((onePageSrc.match(/id="uap-go-town"/g) ?? []).length, 1);
   assert.match(onePageSrc, /#panel\.hnmo-onepage-panel #tab_0/);
+  assert.match(onePageSrc, /#panel\.hnmo-onepage-panel #mhc_sticky_top/);
   assert.match(onePageSrc, /#panel\.hnmo-onepage-panel #mhc_body/);
+  assert.match(onePageSrc, /#panel\.hnmo-onepage-panel \.hnmo-sec\.collapsed\s*\{\s*display:\s*block !important;/);
 
   const winSrc = fs.readFileSync(path.resolve(__dirname, '../src/ui/autoPlayWindows.ts'), 'utf8');
   assert.match(winSrc, /detailDoc\.host\.style\.display = !this\.hnmoTabs && this\.detailVisible \? '' : 'none'/);
