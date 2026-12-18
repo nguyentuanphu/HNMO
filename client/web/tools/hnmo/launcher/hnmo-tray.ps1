@@ -145,7 +145,7 @@ function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp, [switch]$For
     $httpTimeoutMs = [int]$env:HNMO_TRAY_HTTP_TIMEOUT_MS
   }
   if ($WaitSeconds -le 0) {
-    $WaitSeconds = if (($env:HNMO_TRAY_WAIT_SECONDS -as [int]) -and [int]$env:HNMO_TRAY_WAIT_SECONDS -gt 0) { [int]$env:HNMO_TRAY_WAIT_SECONDS } else { 120 }
+    $WaitSeconds = if (($env:HNMO_TRAY_WAIT_SECONDS -as [int]) -and [int]$env:HNMO_TRAY_WAIT_SECONDS -gt 0) { [int]$env:HNMO_TRAY_WAIT_SECONDS } else { 600 }
   }
   $pollMs = 500
   if (($env:HNMO_TRAY_POLL_INTERVAL_MS -as [int]) -and [int]$env:HNMO_TRAY_POLL_INTERVAL_MS -gt 0) {
@@ -387,7 +387,7 @@ function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp, [switch]$For
     }
     if ($pgCtl) {
       try {
-        $pgOut = (& $pgCtl stop -D $dbDir -m fast -w -t 30 2>&1) -join "`n"
+        $pgOut = (& $pgCtl stop -D $dbDir -m fast -w -t 300 2>&1) -join "`n"
         $pgRc = $LASTEXITCODE
         if ($pgRc -ne 0 -or (Test-Path $pmPidFile)) {
           $errors.Add("pg_ctl stop failed (exit $pgRc) for $dbRel`: $pgOut")

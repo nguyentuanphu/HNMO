@@ -80,7 +80,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     private const string MainDatabaseName = "hnmo";
     internal const string LastShutdownFileName = "last-shutdown.json";
 
-    private static readonly TimeSpan DatabaseStartTimeout = TimeSpan.FromSeconds(60);
+    // Allow up to 10 minutes for cold/crash-recovery PG startup under 3- or 4-realm host CPU contention.
+    internal static TimeSpan DatabaseStartTimeout { get; set; } = TimeSpan.FromMinutes(10);
+    internal static TimeSpan DatabaseStopTimeout { get; set; } = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan ServerStartTimeout = TimeSpan.FromMinutes(10);
     private static readonly HttpClient CrashWebhookClient = new() { Timeout = TimeSpan.FromSeconds(10) };
     private static readonly HttpClient GracefulShutdownClient = new() { Timeout = TimeSpan.FromSeconds(4) };
@@ -177,7 +179,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     public bool IsLaunching { get; private set; }
 
     /// <summary>How long a start waits for Season 6.3's web readiness before it says the web game can't connect.</summary>
-    internal static TimeSpan WebReadyTimeout { get; set; } = TimeSpan.FromSeconds(90);
+    internal static TimeSpan WebReadyTimeout { get; set; } = TimeSpan.FromMinutes(10);
 
     /// <summary>Gets or sets the web readiness of the Realms (set by Program.cs; none in tests).</summary>
     internal RealmReadiness? WebReadiness { get; set; }
@@ -2586,7 +2588,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     {
         try
         {
-            using var process = Process.Start(new ProcessStartInfo(this.PostgresTool("pg_ctl"), ["stop", "-D", this.DatabaseDirectory, "-m", mode, "-w", "-t", "30"])
+            var pgStopSeconds = Math.Max(30, (int)DatabaseStopTimeout.TotalSeconds);
+            var waitMs = (int)Math.Clamp(DatabaseStopTimeout.TotalMilliseconds + 5_000, 35_000, int.MaxValue);
+            using var process = Process.Start(new ProcessStartInfo(this.PostgresTool("pg_ctl"), ["stop", "-D", this.DatabaseDirectory, "-m", mode, "-w", "-t", pgStopSeconds.ToString()])
             {
                 UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
             });
@@ -2600,7 +2604,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
             var stdoutTask = process.StandardOutput.ReadToEndAsync();
             var stderrTask = process.StandardError.ReadToEndAsync();
-            if (!process.WaitForExit(35_000))
+            if (!process.WaitForExit(waitMs))
             {
                 try
                 {
@@ -2610,7 +2614,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 {
                 }
 
-                var msg = "pg_ctl stop timed out after 35s while stopping PostgreSQL.";
+                var msg = $"pg_ctl stop timed out after {waitMs / 1000}s while stopping PostgreSQL.";
                 this.LastError = msg;
                 logger.LogWarning("{Message}", msg);
                 return (false, msg);
@@ -2762,7 +2766,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     return (false, "Cancelled because a stop was requested.");
                 }
 
-                await Task.WhenAll(enabledSecondaries.Select(s => this.StartSecondaryUnlockedAsync(s, cancellationToken))).ConfigureAwait(false);
+                await WithProgressAsync(logger, "Still starting additional realms (this can take a few minutes)", () => Task.WhenAll(enabledSecondaries.Select(s => this.StartSecondaryUnlockedAsync(s, cancellationToken)))).ConfigureAwait(false);
             }
 
             // "Ready" means a web player gets in: Season 6.3's server list and game servers' greetings through /relay
@@ -2772,7 +2776,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             if (this.WebReadiness is { } readiness)
             {
                 progress.SetPhase(LaunchPhase.WaitingPorts, "Checking that the web game can connect");
-                var web = await readiness.WaitReadyAsync(HnmoSeasonInstance.SeasonSix, WebReadyTimeout, cancellationToken).ConfigureAwait(false);
+                var web = await WithProgressAsync(
+                    logger,
+                    "Still checking that the web game can connect",
+                    () => readiness.WaitReadyAsync(HnmoSeasonInstance.SeasonSix, WebReadyTimeout, cancellationToken)).ConfigureAwait(false);
                 this.WebIssue = web.WebReady ? null : web.Reason;
                 if (!web.WebReady)
                 {
@@ -2886,6 +2893,27 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 await WithProgressAsync(logger, "Still creating the save game database (the first time can take a few minutes on Windows)", () => RunAsync(this.PostgresTool("initdb"), ["-D", this.DatabaseDirectory, "-U", "postgres", "--pwfile", passwordFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C"], cancellationToken)).ConfigureAwait(false);
                 logger.LogInformation("The save game database is created.");
             }
+            catch
+            {
+                // An aborted/failed initdb before PG_VERSION is written leaves a non-empty folder that blocks future initdb calls.
+                if (!File.Exists(Path.Combine(this.DatabaseDirectory, "PG_VERSION"))
+                    && !File.Exists(Path.Combine(this.DatabaseDirectory, "postmaster.pid")))
+                {
+                    try
+                    {
+                        if (Directory.Exists(this.DatabaseDirectory))
+                        {
+                            Directory.Delete(this.DatabaseDirectory, recursive: true);
+                        }
+                    }
+                    catch (Exception cleanupEx) when (cleanupEx is IOException or UnauthorizedAccessException)
+                    {
+                        logger.LogWarning(cleanupEx, "Could not clean incomplete database directory after interrupted initdb.");
+                    }
+                }
+
+                throw;
+            }
             finally
             {
                 File.Delete(passwordFile);
@@ -2915,7 +2943,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         Task StartAsync(int? maxConnections)
         {
             var settings = DatabaseStartSettings(options.DatabasePort, this.DatabaseDirectory, maxConnections);
-            return WithProgressAsync(logger, "Still starting the database", () => RunAsync(this.PostgresTool("pg_ctl"), ["start", "-D", this.DatabaseDirectory, "-l", logFile, "-o", settings, "-w", "-t", ((int)DatabaseStartTimeout.TotalSeconds).ToString()], cancellationToken));
+            // Only kill pg_ctl waiter (not child postgres) on cancel so StopDatabase("fast") can shut postgres down cleanly.
+            return WithProgressAsync(logger, "Still starting the database", () => RunAsync(this.PostgresTool("pg_ctl"), ["start", "-D", this.DatabaseDirectory, "-l", logFile, "-o", settings, "-w", "-t", ((int)DatabaseStartTimeout.TotalSeconds).ToString()], cancellationToken, killProcessTreeOnCancel: false));
         }
 
         this._databaseMaxConnections = await StartWithConnectionLimitAsync(
@@ -3125,7 +3154,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     }
 
     // Runs a long step and says every 15 seconds that it is still going, so the window never looks stuck.
-    private static async Task WithProgressAsync(ILogger log, string message, Func<Task> work)
+    private static Task WithProgressAsync(ILogger log, string message, Func<Task> work) =>
+        WithProgressAsync<object?>(log, message, async () =>
+        {
+            await work().ConfigureAwait(false);
+            return null;
+        });
+
+    private static async Task<T> WithProgressAsync<T>(ILogger log, string message, Func<Task<T>> work)
     {
         var started = DateTime.UtcNow;
         using var done = new CancellationTokenSource();
@@ -3145,7 +3181,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         });
         try
         {
-            await work().ConfigureAwait(false);
+            return await work().ConfigureAwait(false);
         }
         finally
         {
@@ -4059,13 +4095,33 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     private static Task<string> RunPsqlAsync(string psqlPath, int port, string password, string database, string[] args, CancellationToken cancellationToken) =>
         DatabaseRestoreCoordinator.RunPsqlAsync(psqlPath, port, password, database, args, cancellationToken);
 
-    private static async Task RunAsync(string program, string[] arguments, CancellationToken cancellationToken)
+    private static async Task RunAsync(string program, string[] arguments, CancellationToken cancellationToken, bool killProcessTreeOnCancel = true)
     {
         var start = new ProcessStartInfo(program, arguments) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
         using var process = Process.Start(start) ?? throw new InvalidOperationException($"{program} didn't start.");
         var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
         var error = process.StandardError.ReadToEndAsync(cancellationToken);
-        await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: killProcessTreeOnCancel);
+                    await process.WaitForExitAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+                }
+            }
+            catch (Exception)
+            {
+            }
+
+            throw;
+        }
+
         if (process.ExitCode != 0)
         {
             throw new InvalidOperationException($"{Path.GetFileName(program)} failed: {await error.ConfigureAwait(false)}{await output.ConfigureAwait(false)}");

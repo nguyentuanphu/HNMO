@@ -504,8 +504,14 @@ public class ShieldAndBridgeHardeningTests
                 Assert.That(handler.LastRequestUri, Is.EqualTo("http://s9.local:55091/api/website/test-topup/stripe/webhook"));
             }
 
-            // Disable S9 and verify fail-closed 503 across all S9 POST endpoints.
+            // Disable S9 and verify fail-closed 503 across all S9 POST endpoints and 404 across GET read endpoints.
             s9Url = null;
+            foreach (var getRoute in new[] { "/website/data?season=s9", "/website/server-guide?season=s9", "/website/market/s9" })
+            {
+                using var getResp = await client.GetAsync(getRoute);
+                Assert.That((int)getResp.StatusCode, Is.EqualTo(404), $"Disabled S9 must return 404 for GET {getRoute}");
+            }
+
             foreach (var route in new[]
             {
                 "/portal/resets/account?season=s9",

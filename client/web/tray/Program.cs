@@ -518,9 +518,10 @@ internal sealed class TrayAppContext : ApplicationContext
         var (webPort, _) = TrayState.ReadPorts(this._rootDir);
         var token = TrayState.ReadHostToken(this._rootDir);
         TrayState.TrayLastShutdown? httpOutcome = null;
+        var reachedControl = false;
         try
         {
-            using var stopClient = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
+            using var stopClient = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
             using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{webPort}/api/control/shutdown");
             if (!string.IsNullOrWhiteSpace(token))
             {
@@ -528,16 +529,28 @@ internal sealed class TrayAppContext : ApplicationContext
             }
 
             using var res = await stopClient.SendAsync(req).ConfigureAwait(true);
+            reachedControl = true;
             var body = await res.Content.ReadAsStringAsync().ConfigureAwait(true);
             httpOutcome = TrayState.TryParseLastShutdownJson(body);
+            if (httpOutcome is { Ok: false })
+            {
+                // Preserve live launcher/DB processes when graceful shutdown reported a refusal/failure instead of force-killing.
+                return httpOutcome;
+            }
+
             if (this._process is not null)
             {
-                await Task.Run(() => this._process.WaitForExit(8000)).ConfigureAwait(true);
+                await Task.Run(() => this._process.WaitForExit(60_000)).ConfigureAwait(true);
             }
         }
         catch
         {
-            // Fallback to tree kill below.
+            // Fallback to tree kill below when the launcher control endpoint is unreachable or timed out.
+        }
+
+        if (reachedControl && httpOutcome is { Ok: true } && this._process is { HasExited: true })
+        {
+            return httpOutcome ?? TrayState.ReadLastShutdown(this._rootDir, this._processStartedUtc);
         }
 
         if (this._process is { HasExited: false } proc)
@@ -552,7 +565,7 @@ internal sealed class TrayAppContext : ApplicationContext
             }
         }
 
-        foreach (var pidRel in new[] { "server.pid", "server-s9.pid", "server-arena.pid" })
+        foreach (var pidRel in new[] { "server.pid", "server-s9.pid", "server-arena.pid", "server-classic.pid" })
         {
             var pidPath = Path.Combine(this._rootDir, "save", pidRel);
             if (!File.Exists(pidPath))

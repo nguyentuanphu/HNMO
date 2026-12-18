@@ -309,6 +309,12 @@ internal static class Website
             var resolved = resolveBaseUrl is not null ? resolveBaseUrl(context) : (apiBaseUrl ?? options.ApiBaseUrl);
             if (string.IsNullOrWhiteSpace(resolved))
             {
+                var requestedSeason = context.Request.Query["season"].ToString().Trim().ToLowerInvariant();
+                if (requestedSeason is HNMO.Interfaces.HnmoSeasonInstance.SeasonNine or HNMO.Interfaces.HnmoSeasonInstance.Arena)
+                {
+                    return Results.NotFound();
+                }
+
                 return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
             }
 

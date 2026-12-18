@@ -42,7 +42,7 @@ ROOT_WIN_RE="$(regex_escape "$ROOT_WIN")"
 DB_PHYSICAL_RE="$(regex_escape "$DB_PHYSICAL")"
 
 force=0
-wait_seconds="${HNMO_STOP_WAIT_SECONDS:-120}"
+wait_seconds="${HNMO_STOP_WAIT_SECONDS:-600}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --force|-f) force=1; shift ;;
@@ -225,7 +225,7 @@ find_pg_ctl() {
 poll_interval="${HNMO_STOP_POLL_INTERVAL:-0.5}"
 term_attempts="${HNMO_STOP_TERM_ATTEMPTS:-10}"
 http_timeout="${HNMO_STOP_HTTP_TIMEOUT:-25}"
-pg_timeout="${HNMO_STOP_PG_TIMEOUT:-30}"
+pg_timeout="${HNMO_STOP_PG_TIMEOUT:-300}"
 
 if [ -n "${HNMO_STOP_WAIT_ATTEMPTS:-}" ]; then
   wait_attempts="$HNMO_STOP_WAIT_ATTEMPTS"

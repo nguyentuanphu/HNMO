@@ -410,7 +410,7 @@ test('stop-hnmo.sh uses LF line endings and documents default wait-seconds + --f
   assert.match(raw, /--wait-seconds/);
   assert.match(raw, /--force/);
   assert.match(raw, /-t\s+"?\$pg_timeout"?/);
-  assert.match(raw, /HNMO_STOP_PG_TIMEOUT:-30\}/);
+  assert.match(raw, /HNMO_STOP_PG_TIMEOUT:-300\}/);
 });
 
 test('stop-hnmo.sh surfaces HTTP 409 failure, skips force kill and pg_ctl, preserves PID files, exits non-zero', () => {
@@ -491,7 +491,7 @@ test('stop-hnmo.sh treats curl timeout (28) that finishes during wait as clean s
   assert.doesNotMatch(result.calls, /kill -(TERM|KILL)/);
 });
 
-test('stop-hnmo.sh --force fails non-zero and preserves PID files when fallback pg_ctl -t 30 fails (rc != 0)', () => {
+test('stop-hnmo.sh --force fails non-zero and preserves PID files when fallback pg_ctl -t 300 fails (rc != 0)', () => {
   const result = runStopHnmoScenario({
     curlMode: 'down',
     extraArgs: ['--force'],
@@ -504,7 +504,7 @@ test('stop-hnmo.sh --force fails non-zero and preserves PID files when fallback 
   assert.notEqual(result.status, 0, `Expected non-zero exit when pg_ctl stop fails. Output:\n${result.output}`);
   assert.doesNotMatch(result.output, /HNMO has stopped/i);
   assert.match(result.output, /pg_ctl/i);
-  assert.match(result.calls, /pg_ctl stop -D save\/database -m fast -w -t 30/);
+  assert.match(result.calls, /pg_ctl stop -D save\/database -m fast -w -t 300/);
   assert.equal(result.hnmoPidExists, true, 'save/hnmo.pid must be preserved when pg_ctl stop fails');
   assert.equal(result.postmasterPidExists, true, 'postmaster.pid must remain preserved when pg_ctl stop fails');
 });
@@ -521,7 +521,7 @@ test('stop-hnmo.sh --force stops owned realms + save/database, and pid_belongs_t
   });
   if (realmsResult) {
     assert.equal(realmsResult.status, 0, `Expected --force cleanup to stop owned realms & database. Output:\n${realmsResult.output}`);
-    assert.match(realmsResult.calls, /pg_ctl stop -D save\/database -m fast -w -t 30/);
+    assert.match(realmsResult.calls, /pg_ctl stop -D save\/database -m fast -w -t 300/);
     for (const killedPid of ['41001', '41002', '41003', '41004', '41005', '41006']) {
       assert.match(realmsResult.calls, new RegExp(`kill -TERM ${killedPid}`), `Expected owned PID ${killedPid} to be stopped`);
     }
@@ -692,7 +692,7 @@ test('Windows stop scripts (smoke-windows-package.ps1 and hnmo-tray.ps1) enforce
   assert.doesNotMatch(trayPs1, /-TimeoutSec\s+6\b/, 'hnmo-tray.ps1 must wait long enough for graceful shutdown instead of 6s timeout');
   assert.match(trayPs1, /server-classic\.pid/, 'hnmo-tray.ps1 must include Classic realm PID');
   assert.match(trayPs1, /LASTEXITCODE/, 'hnmo-tray.ps1 must check pg_ctl exit code instead of ignoring failures');
-  assert.match(trayPs1, /-t\s+30\b/, 'hnmo-tray.ps1 pg_ctl stop timeout must match bridge (-t 30)');
+  assert.match(trayPs1, /-t\s+300\b/, 'hnmo-tray.ps1 pg_ctl stop timeout must match bridge (-t 300)');
   assert.match(trayPs1, /Start-StopHnmoAsync/, 'hnmo-tray.ps1 Stop menu handler must dispatch stop asynchronously instead of blocking UI thread');
   assert.doesNotMatch(trayPs1, /Stop HNMO'[\s\S]*Stop-HnmoTree\s+\$process\s+\$p/, 'Stop HNMO click handler must not call Stop-HnmoTree synchronously on the UI thread');
 });
@@ -823,7 +823,7 @@ try {
   if (-not $classicProc.HasExited) { Stop-Process -Id $classicProc.Id -Force -ErrorAction SilentlyContinue }
 }
 
-# Scenario E: explicit -Force verifies ownership + prefix boundaries, preserves live unverified PID file, rejects <root>-old, and propagates pg_ctl exit code 3 (-t 30)
+# Scenario E: explicit -Force verifies ownership + prefix boundaries, preserves live unverified PID file, rejects <root>-old, and propagates pg_ctl exit code 3 (-t 300)
 $classic2 = Start-Process powershell.exe -ArgumentList '-NoProfile','-Command',"Start-Sleep -Seconds 30 # $rootDir" -WindowStyle Hidden -PassThru
 $externalUnowned = Start-Process powershell.exe -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 30 # unrelated-external-process' -WindowStyle Hidden -PassThru
 $siblingOldProc = Start-Process powershell.exe -ArgumentList '-NoProfile','-Command',"Start-Sleep -Seconds 30 # $rootDir-old/server.exe" -WindowStyle Hidden -PassThru
