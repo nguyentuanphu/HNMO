@@ -276,7 +276,10 @@ export function classOfAppearance(appearance: ArrayLike<number> | undefined): nu
  * Dark Lord 2, Magic Gladiator 4, Rage Fighter 8), as the desktop's CharMakeWin reads its card bits: Dark Wizard,
  * Dark Knight, Fairy Elf and Rage Fighter always, Magic Gladiator, Dark Lord and Summoner only with their flag.
  */
-export function creatableClasses(unlockFlags: number): boolean[] {
+export function creatableClasses(unlockFlags: number, season?: string): boolean[] {
+  if (season === 'classic') {
+    return [true, true, true, (unlockFlags & 4) !== 0, false, false, false];
+  }
   return [true, true, true, (unlockFlags & 4) !== 0, (unlockFlags & 2) !== 0, (unlockFlags & 1) !== 0, true];
 }
 

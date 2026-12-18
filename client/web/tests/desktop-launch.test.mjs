@@ -13,12 +13,15 @@ const sampleInfo = {
   seasons: [
     { id: 's6', name: 'Season 6.3', port: 44406, online: true },
     { id: 's9', name: 'Season 9', port: 44506, online: true },
+    { id: 'classic', name: 'Classic 0.97d', port: 44706, online: true },
   ],
 };
 
 test('resolveDesktopLaunchTarget selects requested valid season and its port', () => {
   assert.deepEqual(resolveDesktopLaunchTarget('?season=s9', sampleInfo), { season: 's9', port: 44506 });
   assert.deepEqual(resolveDesktopLaunchTarget('?from=launcher&season=S9', sampleInfo), { season: 's9', port: 44506 });
+  assert.deepEqual(resolveDesktopLaunchTarget('?season=classic', sampleInfo), { season: 'classic', port: 44706 });
+  assert.deepEqual(resolveDesktopLaunchTarget('?season=classic', null), { season: 'classic', port: 44406 });
   assert.deepEqual(resolveDesktopLaunchTarget('?season=s6', sampleInfo), { season: 's6', port: 44406 });
   assert.deepEqual(resolveDesktopLaunchTarget('', sampleInfo), { season: 's6', port: 44406 });
   assert.deepEqual(resolveDesktopLaunchTarget('?season=s9', null), { season: 's9', port: 44406 });

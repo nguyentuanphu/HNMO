@@ -151,6 +151,10 @@
                     <input id="arena-enabled" type="checkbox" class="form-check-input" @bind="this._settings.ArenaEnabled" />
                     <label class="form-check-label" for="arena-enabled" title="@Resources.ArenaEnabledHint">@Resources.ArenaButton</label>
                 </div>
+                <div class="form-check">
+                    <input id="classic-enabled" type="checkbox" class="form-check-input" @bind="this._settings.ClassicEnabled" />
+                    <label class="form-check-label" for="classic-enabled" title="@Resources.ClassicEnabledHint">@Resources.ClassicButton</label>
+                </div>
                 <a class="btn btn-sm btn-outline-secondary mt-1" id="host-seasons-link" href="seasons">@Resources.SeasonsManageLink</a>
             </div>
             <div class="col-md-3">

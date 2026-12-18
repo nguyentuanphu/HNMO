@@ -5,17 +5,19 @@
 namespace HNMO.Interfaces;
 
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 /// <summary>
 /// Which season this server program plays. Each season runs as its own game server program with its own database,
 /// ports and save files, started by the HNMO folder's launcher. Season 6.3 is the default and keeps today's
-/// database, ports and files exactly; a Season 9 program is started with <c>HNMO_SEASON=s9</c>, and the HNMO Arena
-/// (battles across servers and seasons) with <c>HNMO_SEASON=arena</c>.
+/// database, ports and files exactly; Season 9 uses <c>HNMO_SEASON=s9</c> (+100), Arena uses <c>HNMO_SEASON=arena</c>
+/// (+200), and Classic 0.97d uses <c>HNMO_SEASON=classic</c> (+300).
 /// </summary>
 public static class HnmoSeasonInstance
 {
-    /// <summary>The environment variable which names the season (<c>s6</c> or <c>s9</c>).</summary>
+    /// <summary>The environment variable which names the season (<c>s6</c>, <c>s9</c>, <c>arena</c>, or <c>classic</c>).</summary>
     public const string EnvironmentVariableName = "HNMO_SEASON";
 
     /// <summary>The key of Season 6.3, the default.</summary>
@@ -27,17 +29,39 @@ public static class HnmoSeasonInstance
     /// <summary>The key of the HNMO Arena program.</summary>
     public const string Arena = "arena";
 
+    /// <summary>The key of the Classic 0.97d independent realm.</summary>
+    public const string Classic = "classic";
+
     /// <summary>How far Season 9's ports are from Season 6.3's: connect server 44406 becomes 44506, and so on.</summary>
     public const int SeasonNinePortOffset = 100;
 
     /// <summary>How far the Arena's ports are from Season 6.3's: connect server 44406 becomes 44606, and so on.</summary>
     public const int ArenaPortOffset = 200;
 
+    /// <summary>How far Classic 0.97d's ports are from Season 6.3's: connect server 44406 becomes 44706, and so on.</summary>
+    public const int ClassicPortOffset = 300;
+
     /// <summary>
     /// Gets a value indicating whether this build ships the standalone Classic realm runtime and permits
-    /// running Classic with both Season 6.3 and Season 9 disabled (capability seam for <c>classic-097d</c>).
+    /// running Classic with both Season 6.3 and Season 9 disabled.
     /// </summary>
-    public static bool SupportsClassicStandalone => false;
+    public static bool SupportsClassicStandalone => true;
+
+    /// <summary>Ordered metadata table for every supported realm.</summary>
+    public static IReadOnlyList<SeasonDescriptor> AllSeasons { get; } =
+    [
+        new(SeasonSix, "Season 6.3", "Season 6.3", "S6.3", 0, 0, false),
+        new(SeasonNine, "Season 9", "Season 9", "S9", SeasonNinePortOffset, 1, true),
+        new(Arena, "Arena", "Đấu trường", "Arena", ArenaPortOffset, 2, true),
+        new(Classic, "Classic 0.97d", "Cổ điển 0.97d", "0.97d", ClassicPortOffset, 3, true),
+    ];
+
+    /// <summary>All secondary realms (which use <c>&lt;db&gt;_&lt;key&gt;</c> databases and share <c>&lt;db&gt;</c> accounts/coins).</summary>
+    public static IReadOnlyList<SeasonDescriptor> SecondarySeasons { get; } =
+        AllSeasons.Where(s => s.IsSecondary).ToArray();
+
+    private static readonly Dictionary<string, SeasonDescriptor> ByKey =
+        AllSeasons.ToDictionary(s => s.Key, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Gets the season of this program, read once from <see cref="EnvironmentVariableName"/>.</summary>
     public static string Current { get; } = Parse(Environment.GetEnvironmentVariable(EnvironmentVariableName));
@@ -48,46 +72,103 @@ public static class HnmoSeasonInstance
     /// <summary>Gets a value indicating whether this program is the HNMO Arena.</summary>
     public static bool IsArena => Current == Arena;
 
+    /// <summary>Gets a value indicating whether this program plays Classic 0.97d.</summary>
+    public static bool IsClassic => Current == Classic;
+
     /// <summary>
-    /// Gets a value indicating whether this program runs next to Season 6.3's (Season 9 or the Arena): its own database,
-    /// ports and save files, with the accounts and coins of Season 6.3's database.
+    /// Gets a value indicating whether this program runs next to Season 6.3's (Season 9, Arena, or Classic 0.97d):
+    /// its own database, ports and save files, with the accounts and coins of Season 6.3's database.
     /// </summary>
     public static bool IsSecondary => Current != SeasonSix;
 
-    /// <summary>Reads a season key; anything but <c>s9</c> or <c>arena</c> is Season 6.3.</summary>
-    /// <param name="value">The value, for example of <see cref="EnvironmentVariableName"/>.</param>
-    /// <returns><see cref="SeasonNine"/>, <see cref="Arena"/> or <see cref="SeasonSix"/>.</returns>
-    public static string Parse(string? value) => value?.Trim().ToLowerInvariant() switch
+    /// <summary>Gets the metadata descriptor for <paramref name="season"/>, falling back to Season 6.3.</summary>
+    /// <param name="season">The season key.</param>
+    /// <returns>The matching <see cref="SeasonDescriptor"/>.</returns>
+    public static SeasonDescriptor Describe(string? season)
     {
-        SeasonNine => SeasonNine,
-        Arena => Arena,
-        _ => SeasonSix,
+        var key = season?.Trim();
+        if (!string.IsNullOrEmpty(key) && ByKey.TryGetValue(key, out var descriptor))
+        {
+            return descriptor;
+        }
+
+        return ByKey[SeasonSix];
+    }
+
+    /// <summary>Returns whether <paramref name="value"/> names a supported realm key.</summary>
+    /// <param name="value">The season key candidate.</param>
+    /// <returns><c>true</c> for <c>s6</c>, <c>s9</c>, <c>arena</c>, or <c>classic</c> (case-insensitive).</returns>
+    public static bool IsKnown(string? value)
+    {
+        var key = value?.Trim();
+        return !string.IsNullOrEmpty(key) && ByKey.ContainsKey(key);
+    }
+
+    /// <summary>Reads a season key; unknown or empty values fall back to <see cref="SeasonSix"/>.</summary>
+    /// <param name="value">The value, for example of <see cref="EnvironmentVariableName"/>.</param>
+    /// <returns>The normalized realm key (<c>s6</c>, <c>s9</c>, <c>arena</c>, or <c>classic</c>).</returns>
+    public static string Parse(string? value) => Describe(value).Key;
+
+    /// <summary>Returns whether <paramref name="season"/> is enabled in <paramref name="settings"/>.</summary>
+    /// <param name="settings">The host settings.</param>
+    /// <param name="season">The season key.</param>
+    /// <returns><c>true</c> if enabled (Season 6.3 is always enabled).</returns>
+    public static bool IsEnabled(HostSettings? settings, string season) => Parse(season) switch
+    {
+        SeasonNine => settings?.SeasonNineEnabled == true,
+        Arena => settings?.ArenaEnabled == true,
+        Classic => settings?.ClassicEnabled == true,
+        _ => true,
     };
 
-    /// <summary>The database of a season: Season 6.3 keeps the configured name, Season 9 adds <c>_s9</c>, the Arena <c>_arena</c>.</summary>
+    /// <summary>Sets whether secondary realm <paramref name="season"/> is enabled in <paramref name="settings"/>.</summary>
+    /// <param name="settings">The host settings.</param>
+    /// <param name="season">The secondary season key.</param>
+    /// <param name="enabled">Whether the realm is enabled.</param>
+    public static void SetEnabled(HostSettings settings, string season, bool enabled)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        switch (Parse(season))
+        {
+            case SeasonNine:
+                settings.SeasonNineEnabled = enabled;
+                break;
+            case Arena:
+                settings.ArenaEnabled = enabled;
+                break;
+            case Classic:
+                settings.ClassicEnabled = enabled;
+                break;
+        }
+    }
+
+    /// <summary>The database of a season: Season 6.3 keeps the configured name; secondary realms add <c>_&lt;key&gt;</c>.</summary>
     /// <param name="season">The season key.</param>
     /// <param name="databaseName">The configured database name (Season 6.3's).</param>
     /// <returns>The season's database name.</returns>
     public static string DatabaseNameFor(string season, string databaseName)
     {
-        if (season is not (SeasonNine or Arena) || string.IsNullOrWhiteSpace(databaseName))
+        var descriptor = Describe(season);
+        if (!descriptor.IsSecondary || string.IsNullOrWhiteSpace(databaseName))
         {
             return databaseName;
         }
 
-        return databaseName.EndsWith("_" + season, StringComparison.OrdinalIgnoreCase) ? databaseName : databaseName + "_" + season;
+        var suffix = "_" + descriptor.Key;
+        return databaseName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) ? databaseName : databaseName + suffix;
     }
 
-    /// <summary>The shared (Season 6.3) database of a season's database: <c>hnmo_s9</c> and <c>hnmo_arena</c> give <c>hnmo</c>.</summary>
+    /// <summary>The shared (Season 6.3) database of a season's database: e.g. <c>hnmo_s9</c>, <c>hnmo_arena</c>, and <c>hnmo_classic</c> give <c>hnmo</c>.</summary>
     /// <param name="databaseName">A season's database name.</param>
     /// <returns>The shared database name.</returns>
     public static string SharedDatabaseName(string databaseName)
     {
-        foreach (var season in new[] { SeasonNine, Arena })
+        foreach (var secondary in SecondarySeasons)
         {
-            if (databaseName.EndsWith("_" + season, StringComparison.OrdinalIgnoreCase))
+            var suffix = "_" + secondary.Key;
+            if (databaseName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
             {
-                return databaseName[..^(season.Length + 1)];
+                return databaseName[..^suffix.Length];
             }
         }
 
@@ -96,35 +177,38 @@ public static class HnmoSeasonInstance
 
     /// <summary>How far a season's ports are from the configured (Season 6.3) ports.</summary>
     /// <param name="season">The season key.</param>
-    /// <returns>0 for Season 6.3, <see cref="SeasonNinePortOffset"/> for Season 9, <see cref="ArenaPortOffset"/> for the Arena.</returns>
-    public static int PortOffsetFor(string season) => season switch
-    {
-        SeasonNine => SeasonNinePortOffset,
-        Arena => ArenaPortOffset,
-        _ => 0,
-    };
+    /// <returns>Port offset (0, 100, 200, or 300).</returns>
+    public static int PortOffsetFor(string season) => Describe(season).PortOffset;
+
+    /// <summary>How far a season's admin panel port is from <see cref="HostSettings.AdminPort"/>.</summary>
+    /// <param name="season">The season key.</param>
+    /// <returns>Admin port offset (0, 1, 2, or 3).</returns>
+    public static int AdminPortOffsetFor(string season) => Describe(season).AdminPortOffset;
 
     /// <summary>
-    /// Where a season keeps a save file: Season 6.3 at the given path, Season 9 in the <c>s9</c> folder next to it and the
-    /// Arena in the <c>arena</c> folder, so two programs never write the same file. Paths already in that folder stay.
+    /// The file where a season saves its own state: Season 6.3 keeps the given path, while secondary realms put
+    /// the file in a subfolder named for the realm (<c>s9</c>, <c>arena</c>, <c>classic</c>).
     /// </summary>
     /// <param name="season">The season key.</param>
-    /// <param name="filePath">The file's path for Season 6.3.</param>
-    /// <returns>The season's path.</returns>
-    public static string SaveFileFor(string season, string filePath)
+    /// <param name="path">The file path (of Season 6.3).</param>
+    /// <returns>The file path of this season.</returns>
+    public static string SaveFileFor(string season, string path)
     {
-        if (season is not (SeasonNine or Arena) || string.IsNullOrWhiteSpace(filePath))
+        var descriptor = Describe(season);
+        if (!descriptor.IsSecondary || string.IsNullOrWhiteSpace(path))
         {
-            return filePath;
+            return path;
         }
 
-        var directory = Path.GetDirectoryName(filePath);
-        if (string.Equals(Path.GetFileName(directory), season, StringComparison.OrdinalIgnoreCase))
+        var directory = Path.GetDirectoryName(path);
+        var file = Path.GetFileName(path);
+        var leaf = string.IsNullOrEmpty(directory) ? string.Empty : Path.GetFileName(directory);
+        if (string.Equals(leaf, descriptor.Key, StringComparison.OrdinalIgnoreCase))
         {
-            return filePath;
+            return path;
         }
 
-        return Path.Combine(directory ?? string.Empty, season, Path.GetFileName(filePath));
+        return string.IsNullOrEmpty(directory) ? Path.Combine(descriptor.Key, file) : Path.Combine(directory, descriptor.Key, file);
     }
 
     /// <summary>
@@ -147,4 +231,23 @@ public static class HnmoSeasonInstance
         var primary = settings?.GetPrimarySeason() ?? SeasonSix;
         return string.Equals(currentSeason, primary, StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// Metadata describing a realm instance hosted by this HNMO installation.
+    /// </summary>
+    /// <param name="Key">The season instance key (e.g. <c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>).</param>
+    /// <param name="DisplayName">The English display name.</param>
+    /// <param name="DisplayNameVi">The Vietnamese display name.</param>
+    /// <param name="ShortBadge">Short realm badge label (e.g. <c>S6.3</c>, <c>S9</c>, <c>Arena</c>, <c>0.97d</c>).</param>
+    /// <param name="PortOffset">TCP port offset relative to Season 6.3.</param>
+    /// <param name="AdminPortOffset">Admin panel HTTP port offset relative to <see cref="HostSettings.AdminPort"/>.</param>
+    /// <param name="IsSecondary">Whether the realm runs in a secondary database with shared central accounts.</param>
+    public sealed record SeasonDescriptor(
+        string Key,
+        string DisplayName,
+        string DisplayNameVi,
+        string ShortBadge,
+        int PortOffset,
+        int AdminPortOffset,
+        bool IsSecondary);
 }

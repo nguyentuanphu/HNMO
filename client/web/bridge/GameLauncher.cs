@@ -72,6 +72,15 @@ internal sealed class LauncherOptions
     /// <summary>Gets the Arena program's admin panel: two ports after Season 6.3's.</summary>
     public string ArenaAdminUrl => new UriBuilder(this.AdminUrl) { Port = new Uri(this.AdminUrl).Port + 2 }.Uri.ToString().TrimEnd('/');
 
+    /// <summary>Gets or sets a value indicating whether the Classic 0.97d independent realm runs too (HostSettings.ClassicEnabled).</summary>
+    public bool ClassicEnabled { get; set; }
+
+    /// <summary>Gets the Classic 0.97d program's connect server port: Season 6.3's plus 300 (HnmoSeasonInstance).</summary>
+    public int ClassicConnectServerPort => this.ConnectServerPort + HnmoSeasonInstance.ClassicPortOffset;
+
+    /// <summary>Gets the Classic 0.97d program's admin panel: three ports after Season 6.3's.</summary>
+    public string ClassicAdminUrl => new UriBuilder(this.AdminUrl) { Port = new Uri(this.AdminUrl).Port + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic) }.Uri.ToString().TrimEnd('/');
+
     /// <summary>Gets the active primary AdminPanel URL (Season 6.3 when enabled, otherwise Season 9).</summary>
     public string PrimaryAdminUrl => !this.SeasonSixEnabled && this.SeasonNineEnabled ? this.SeasonNineAdminUrl : this.AdminUrl;
 
@@ -139,7 +148,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return new UriBuilder(options.AdminUrl) { Port = adminPort + offset }.Uri.ToString().TrimEnd('/');
     }
 
-    // The programs next to Season 6.3's: Season 9 and the Arena.
+    // The programs next to Season 6.3's: Season 9, the Arena, and Classic 0.97d.
     private readonly SecondaryProgram[] _secondary =
     [
         new(
@@ -162,6 +171,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             },
             () => (LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort) + HnmoSeasonInstance.ArenaPortOffset,
             () => SecondaryAdminUrl(options, 2)),
+        new(
+            HnmoSeasonInstance.Classic,
+            "Classic 0.97d",
+            "server-classic.log",
+            () => LoadLiveHostSettings(options)?.ClassicEnabled ?? options.ClassicEnabled,
+            () => (LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort) + HnmoSeasonInstance.ClassicPortOffset,
+            () => SecondaryAdminUrl(options, HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic))),
     ];
     private bool _wasSeasonSixEnabled = options.SeasonSixEnabled;
     private RollingLogWriter? _serverLogWriter;
@@ -328,7 +344,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 webReady,
                 state,
                 elapsedSeconds = elapsed,
-                firstStartNote = s.Season == HnmoSeasonInstance.SeasonNine && state is "starting" or "restarting",
+                firstStartNote = s.Season is HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Classic && state is "starting" or "restarting",
                 downReason = running ? null : s.DownReason,
                 webReason = readiness?.Reason,
                 connectServerPort = s.ConnectPort(),
@@ -420,7 +436,6 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 SeasonSixEnabled = normalized == HnmoSeasonInstance.SeasonSix ? false : s6Active,
                 SeasonNineEnabled = normalized == HnmoSeasonInstance.SeasonNine ? false : s9Active,
                 ArenaEnabled = arenaActive,
-                ExtensionData = live?.ExtensionData,
             };
             if (HostSettingsValidator.ValidateRealmCombination(postStop).FirstOrDefault() is { } realmError)
             {

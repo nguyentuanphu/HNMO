@@ -103,6 +103,15 @@ const CSS = `
   padding: 6px 8px 6px 12px; border-radius: 999px; background: rgba(12,14,22,.94); border: 1px solid rgba(255,220,150,.5); color: #f3e2bd; font: 600 12px system-ui, sans-serif; }
 #touchInstall[hidden] { display: none; }
 #touchInstall button { all: unset; cursor: pointer; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(255,220,150,.45); }
+body.hnmo-no-mu-helper #touchBar button[data-key="z"],
+body.hnmo-no-mu-helper #touchBar button[data-key="Home"] { display: none; }
+body.hnmo-no-cash-shop #touchMore button[data-key="x"],
+body.hnmo-no-gens #touchMore button[data-key="b"],
+body.hnmo-no-vip #touchMore button[data-event="hnmo-vip-open"],
+body.hnmo-classic-realm #touchMore button[data-event="hnmo-marriage-open"],
+body.hnmo-classic-realm #touchMore button[data-event="hnmo-season-plan-open"],
+body.hnmo-classic-realm #touchMore button[data-event="hnmo-leftovers-open"],
+body.hnmo-classic-realm #touchMore button[data-event="hnmo-mount-chain-open"] { display: none; }
 `;
 
 const key = (name: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key: name, code: /^[0-9]$/.test(name) ? `Digit${name}` : name.length === 1 ? `Key${name.toUpperCase()}` : name, bubbles: true }));
@@ -172,6 +181,7 @@ export function installTouchControls(actions: TouchActions): HTMLElement {
   for (const entry of MORE) {
     const element = button(entry.label, entry.title, () => { more.classList.remove('open'); if (entry.event) window.dispatchEvent(new Event(entry.event)); else key(entry.key); });
     if (entry.key) element.dataset.key = entry.key;
+    if (entry.event) element.dataset.event = entry.event;
     more.append(element);
   }
   // Item names on the ground (the desktop's held Alt): a toggle on a touch screen.

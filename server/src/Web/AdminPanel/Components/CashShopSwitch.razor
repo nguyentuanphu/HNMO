@@ -51,12 +51,7 @@
     [Parameter]
     public EventCallback<bool> Switched { get; set; }
 
-    private string SeasonName => HnmoSeasonInstance.Current switch
-    {
-        HnmoSeasonInstance.SeasonNine => "Season 9",
-        HnmoSeasonInstance.Arena => "Arena",
-        _ => "Season 6.3",
-    };
+    private string SeasonName => HnmoSeasonInstance.Describe(HnmoSeasonInstance.Current).DisplayName;
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()

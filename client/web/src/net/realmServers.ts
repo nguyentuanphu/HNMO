@@ -45,7 +45,10 @@ export interface RealmServersOptions<S extends RealmServerBase> {
 /** The realm a server belongs to by its own program (not by its world's season), or null for Season 6.3's program. */
 export function realmOfServer(server: RealmServerBase, seasonSixPort: number): RealmKey | null {
   if (server.connect.port === seasonSixPort) return null;
-  return server.column === 'arena' ? 'arena' : server.season === 's9' ? 's9' : null;
+  if (server.column === 'arena') return 'arena';
+  if (server.season === 's9') return 's9';
+  if (server.season === 'classic') return 'classic';
+  return null;
 }
 
 export class RealmServers<S extends RealmServerBase> {
@@ -124,6 +127,25 @@ export class RealmServers<S extends RealmServerBase> {
   /** A choice has been made or is being confirmed (a click, or the single-server rule). */
   get decided(): boolean {
     return this.picking;
+  }
+
+  /** Waits until a secondary realm finishes initial discovery and server-list loading (or timeoutMs elapses). */
+  waitForRealm(key: RealmKey, timeoutMs = 4_000): Promise<void> {
+    if (this.disposed || this.realm(key).state !== 'loading') return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const done = () => {
+        if (timer !== undefined) clearTimeout(timer);
+        stop();
+        resolve();
+      };
+      const stop = this.subscribe(() => {
+        if (this.disposed || this.realm(key).state !== 'loading') done();
+      });
+      void this.choice.then(done);
+      if (this.disposed || this.realm(key).state !== 'loading') { done(); return; }
+      timer = setTimeout(done, timeoutMs);
+    });
   }
 
   /** Season 6.3's server (or a realm's, once confirmed) chosen without the player's click (quick play, the single server). */

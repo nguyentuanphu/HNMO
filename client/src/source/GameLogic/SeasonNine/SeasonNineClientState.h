@@ -113,8 +113,14 @@ public:
     bool HandlePacket(const BYTE* data, int32_t size);
 
     bool MinimapMarkersEnabled() const { return m_minimapMarkers; }
-    bool CashShopEnabled() const { return m_cashShopEnabled; }
+    bool CashShopEnabled() const;
+    bool MuHelperEnabled() const;
+    bool MasterLevelEnabled() const;
+    bool SdShieldEnabled() const;
+    bool GensEnabled() const;
+    bool SocketsEnabled() const;
     bool IsSeasonNineRealm() const { return m_isSeasonNineRealm; }
+    bool IsClassicRealm() const;
     const MuunStateData& Muun() const { return m_muun; }
     const PentagramStateData& Pentagram() const { return m_pentagram; }
 
@@ -131,9 +137,16 @@ private:
     void HandleElementalHit(const BYTE* data, int32_t size);
 
     bool m_requested = false;
+    bool m_hasServerFeatures = false;
     bool m_isSeasonNineRealm = false;
+    bool m_isClassicRealm = false;
     bool m_minimapMarkers = true;
     bool m_cashShopEnabled = true;
+    bool m_muHelperEnabled = true;
+    bool m_masterLevelEnabled = true;
+    bool m_sdShieldEnabled = true;
+    bool m_gensEnabled = true;
+    bool m_socketsEnabled = true;
     MuunStateData m_muun;
     PentagramStateData m_pentagram;
 };

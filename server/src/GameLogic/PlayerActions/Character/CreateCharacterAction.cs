@@ -91,7 +91,11 @@ public class CreateCharacterAction
         }
 
         // The character starts on the home map, so it must be available in the game.
-        if (!characterClass.CanGetCreated || !characterClass.IsActive || characterClass.HomeMap is not { IsActive: true })
+        if (!characterClass.CanGetCreated
+            || !characterClass.IsActive
+            || !PlugIns.ClassicRules.IsClassAllowed(characterClass.Number)
+            || characterClass.HomeMap is not { IsActive: true }
+            || !PlugIns.ClassicRules.IsMapAllowed(characterClass.HomeMap.Number, characterClass.HomeMap.Discriminator))
         {
             return null;
         }

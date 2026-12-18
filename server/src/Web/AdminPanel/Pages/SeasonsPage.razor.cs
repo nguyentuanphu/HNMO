@@ -32,6 +32,7 @@ public partial class SeasonsPage : IDisposable
     private bool _initialSeasonSix;
     private bool _initialSeasonNine;
     private bool _initialArena;
+    private bool _initialClassic;
     private bool _needsRestart;
     private bool _confirmRestart;
     private bool _arenaAutoDisabledNotice;
@@ -64,6 +65,7 @@ public partial class SeasonsPage : IDisposable
         this._initialArena = this._settings.ArenaEnabled;
         this._arenaAutoDisabledNotice = this._settings.ArenaAutoDisabledOnLoad
             || HostSettingsStore.HasPendingArenaAutoDisableNotice(this.SettingsService.SettingsFilePath);
+        this._initialClassic = this._settings.ClassicEnabled;
         this.RefreshPanels();
         if (this.IsHostComputer)
         {
@@ -176,7 +178,8 @@ public partial class SeasonsPage : IDisposable
         await this.SettingsService.SaveAsync(this._settings, newDatabasePassword: null).ConfigureAwait(false);
         var seasonsChanged = this._settings.SeasonSixEnabled != this._initialSeasonSix
             || this._settings.SeasonNineEnabled != this._initialSeasonNine
-            || this._settings.ArenaEnabled != this._initialArena;
+            || this._settings.ArenaEnabled != this._initialArena
+            || this._settings.ClassicEnabled != this._initialClassic;
         var syncedWithLauncher = false;
         if (seasonsChanged
             && int.TryParse(Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName), out var launcherPort)
@@ -213,6 +216,7 @@ public partial class SeasonsPage : IDisposable
             this._initialSeasonSix = this._settings.SeasonSixEnabled;
             this._initialSeasonNine = this._settings.SeasonNineEnabled;
             this._initialArena = this._settings.ArenaEnabled;
+            this._initialClassic = this._settings.ClassicEnabled;
         }
 
         this._needsRestart = seasonsChanged && !syncedWithLauncher;

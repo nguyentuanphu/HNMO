@@ -44,23 +44,28 @@ public class SeasonsPageTests
             Assert.That(cut.FindAll("#season-card-s6"), Has.Count.EqualTo(1));
             Assert.That(cut.FindAll("#season-card-s9"), Has.Count.EqualTo(1));
             Assert.That(cut.FindAll("#season-card-arena"), Has.Count.EqualTo(1));
+            Assert.That(cut.FindAll("#season-card-classic"), Has.Count.EqualTo(1));
             Assert.That(cut.Find("#season-s6-status").TextContent, Does.Contain("Primary"));
             Assert.That(cut.Find("#season-s9-status").TextContent, Does.Contain("Disabled"));
             Assert.That(cut.Find("#season-arena-status").TextContent, Does.Contain("Disabled"));
+            Assert.That(cut.Find("#season-classic-status").TextContent, Does.Contain("Disabled"));
         });
 
         cut.Find("#season-nine-enabled").Change(true);
         cut.Find("#arena-enabled").Change(true);
+        cut.Find("#classic-enabled").Change(true);
         cut.Find("#save-seasons-btn").Click();
 
         Assert.Multiple(() =>
         {
             Assert.That(fakeService.SavedSettings?.SeasonNineEnabled, Is.True);
             Assert.That(fakeService.SavedSettings?.ArenaEnabled, Is.True);
+            Assert.That(fakeService.SavedSettings?.ClassicEnabled, Is.True);
             Assert.That(cut.FindAll("#seasons-status"), Has.Count.EqualTo(1));
             Assert.That(cut.FindAll("#seasons-restart-banner"), Has.Count.EqualTo(1));
             Assert.That(cut.FindAll("#season-s9-open"), Has.Count.EqualTo(1));
             Assert.That(cut.FindAll("#season-arena-open"), Has.Count.EqualTo(1));
+            Assert.That(cut.FindAll("#season-classic-open"), Has.Count.EqualTo(1));
         });
 
         cut.Find("#restart-seasons-btn").Click();
@@ -83,6 +88,7 @@ public class SeasonsPageTests
             Assert.That(roCut.FindAll("#restart-seasons-btn"), Is.Empty);
             Assert.That(roCut.Find("#season-nine-enabled").HasAttribute("disabled"), Is.True);
             Assert.That(roCut.Find("#arena-enabled").HasAttribute("disabled"), Is.True);
+            Assert.That(roCut.Find("#classic-enabled").HasAttribute("disabled"), Is.True);
         });
     }
 

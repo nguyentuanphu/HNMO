@@ -113,14 +113,38 @@ public class AdminNavScopeTests
 
         var mounts = AdminNavCatalog.FindByRoute("mounts")!;
         Assert.That(mounts.IsShownIn(HnmoSeasonInstance.Arena), Is.False);
+        Assert.That(mounts.IsShownIn(HnmoSeasonInstance.Classic), Is.False);
         Assert.That(mounts.IsShownIn(HnmoSeasonInstance.SeasonSix), Is.True);
         Assert.That(AdminNavScopeBadge.For(mounts).Kind, Is.EqualTo("season"), "two seasons: 'this season only'");
+
+        foreach (var route in new[] { "cash-shop-catalog", "gremory-case", "castle-siege", "season-plan", "leftovers", "talismans", "content-activation" })
+        {
+            var hiddenOnClassic = AdminNavCatalog.FindByRoute(route)!;
+            Assert.That(hiddenOnClassic.IsShownIn(HnmoSeasonInstance.Classic), Is.False, route);
+            Assert.That(hiddenOnClassic.IsShownIn(HnmoSeasonInstance.SeasonSix), Is.True, route);
+            Assert.That(hiddenOnClassic.IsShownIn(HnmoSeasonInstance.SeasonNine), Is.True, route);
+        }
 
         var events = AdminNavCatalog.FindByRoute("s9-events")!;
         Assert.That(events.IsShownIn(HnmoSeasonInstance.SeasonSix), Is.True, "a switch can let it run elsewhere: marked, not hidden");
         Assert.That(AdminNavScopeBadge.For(events).Kind, Is.EqualTo("s9"));
 
-        Assert.That(AdminNavCatalog.Entries.Where(e => e.OnlySeasons is not null).Select(e => e.Route), Is.EquivalentTo(new[] { "arena", "s9-systems", "mounts", "s9-events" }));
+        Assert.That(
+            AdminNavCatalog.Entries.Where(e => e.OnlySeasons is not null).Select(e => e.Route),
+            Is.EquivalentTo(new[]
+            {
+                "arena",
+                "s9-systems",
+                "mounts",
+                "cash-shop-catalog",
+                "gremory-case",
+                "castle-siege",
+                "season-plan",
+                "leftovers",
+                "talismans",
+                "content-activation",
+                "s9-events",
+            }));
     }
 
     /// <summary>The badges in both languages.</summary>

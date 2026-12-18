@@ -34,14 +34,14 @@ public class DatabaseConnectionLimitsTest
     /// <summary>Each context's connection string carries the pool size of its kind, and keeps the lock timeout.</summary>
     /// <param name="index">The index in <see cref="Shipped"/>.</param>
     /// <param name="expected">The expected pool size.</param>
-    [TestCase(0, 30)]
-    [TestCase(1, 30)]
-    [TestCase(2, 30)]
-    [TestCase(3, 5)]
-    [TestCase(4, 20)]
-    [TestCase(5, 20)]
-    [TestCase(6, 5)]
-    [TestCase(7, 5)]
+    [TestCase(0, 20)]
+    [TestCase(1, 20)]
+    [TestCase(2, 20)]
+    [TestCase(3, 4)]
+    [TestCase(4, 12)]
+    [TestCase(5, 12)]
+    [TestCase(6, 4)]
+    [TestCase(7, 4)]
     public void TheConnectionStringCarriesThePoolSize(int index, int expected)
     {
         var (context, connectionString) = Shipped[index];
@@ -59,10 +59,10 @@ public class DatabaseConnectionLimitsTest
         using var _ = ConnectionConfigurator.UseTemporarily(new ShippedSettingProvider());
         Assert.Multiple(() =>
         {
-            Assert.That(new NpgsqlConnectionStringBuilder(ConnectionConfigurator.GetConnectionString<EntityDataContext>()).MaxPoolSize, Is.EqualTo(30));
-            Assert.That(new NpgsqlConnectionStringBuilder(PersistenceContextProvider.ResolveConnectionString()!).MaxPoolSize, Is.EqualTo(30));
-            Assert.That(new NpgsqlConnectionStringBuilder(ConnectionConfigurator.GetConnectionString<AccountContext>()).MaxPoolSize, Is.EqualTo(20));
-            Assert.That(new NpgsqlConnectionStringBuilder(ConnectionConfigurator.GetConnectionString<GuildContext>()).MaxPoolSize, Is.EqualTo(5));
+            Assert.That(new NpgsqlConnectionStringBuilder(ConnectionConfigurator.GetConnectionString<EntityDataContext>()).MaxPoolSize, Is.EqualTo(20));
+            Assert.That(new NpgsqlConnectionStringBuilder(PersistenceContextProvider.ResolveConnectionString()!).MaxPoolSize, Is.EqualTo(20));
+            Assert.That(new NpgsqlConnectionStringBuilder(ConnectionConfigurator.GetConnectionString<AccountContext>()).MaxPoolSize, Is.EqualTo(12));
+            Assert.That(new NpgsqlConnectionStringBuilder(ConnectionConfigurator.GetConnectionString<GuildContext>()).MaxPoolSize, Is.EqualTo(4));
             Assert.That(ConnectionConfigurator.HostSetsPoolSize<EntityDataContext>(), Is.False);
         });
     }
@@ -92,29 +92,32 @@ public class DatabaseConnectionLimitsTest
         var seasonSix = ProgramPools(HnmoSeasonInstance.SeasonSix);
         var seasonNine = ProgramPools(HnmoSeasonInstance.SeasonNine);
         var arena = ProgramPools(HnmoSeasonInstance.Arena);
+        var classic = ProgramPools(HnmoSeasonInstance.Classic);
         Assert.That(seasonSix, Has.Count.EqualTo(5), "postgres, config, account, friend, guild");
         Assert.That(seasonNine, Has.Count.EqualTo(6), "the same in hnmo_s9, plus the admin panel's in hnmo");
         Assert.That(seasonNine.Count(p => new NpgsqlConnectionStringBuilder(p).Database == "hnmo"), Is.EqualTo(1));
         Assert.That(arena, Has.Count.EqualTo(6));
+        Assert.That(classic, Has.Count.EqualTo(6));
 
         int Total(IReadOnlyList<string> pools) => pools.Sum(p => new NpgsqlConnectionStringBuilder(p).MaxPoolSize) + DatabaseConnectionLimits.SharedDatabasePoolSize;
-        Assert.That(Total(seasonSix), Is.EqualTo(DatabaseConnectionLimits.PrimaryProgramConnections).And.EqualTo(75));
-        Assert.That(Total(seasonNine), Is.EqualTo(DatabaseConnectionLimits.SecondaryProgramConnections).And.EqualTo(80));
+        Assert.That(Total(seasonSix), Is.EqualTo(DatabaseConnectionLimits.PrimaryProgramConnections).And.EqualTo(51));
+        Assert.That(Total(seasonNine), Is.EqualTo(DatabaseConnectionLimits.SecondaryProgramConnections).And.EqualTo(55));
         Assert.That(Total(arena), Is.EqualTo(DatabaseConnectionLimits.SecondaryProgramConnections));
-        var all = Total(seasonSix) + Total(seasonNine) + Total(arena);
-        Assert.That(all, Is.EqualTo(DatabaseConnectionLimits.AllProgramsConnections).And.EqualTo(235));
+        Assert.That(Total(classic), Is.EqualTo(DatabaseConnectionLimits.SecondaryProgramConnections));
+        var all = Total(seasonSix) + Total(seasonNine) + Total(arena) + Total(classic);
+        Assert.That(all, Is.EqualTo(DatabaseConnectionLimits.AllProgramsConnections).And.EqualTo(216));
         Assert.That(
             all,
             Is.LessThanOrEqualTo(DatabaseConnectionLimits.ServerMaxConnections - DatabaseConnectionLimits.ReservedConnections - DatabaseConnectionLimits.MinimumHeadroom));
     }
 
-    /// <summary>The admin panel's pool is the main pool in Season 6.3, and a small one of its own in Season 9 and the Arena.</summary>
+    /// <summary>The admin panel's pool is the main pool in Season 6.3, and a small one of its own in secondary realms.</summary>
     [Test]
     public void TheAdminPanelsCrossDatabasePoolIsSmall()
     {
-        Assert.That(ConnectionConfigurator.ShippedPoolSizeFor(typeof(AdminPanelContext), secondaryProgram: false), Is.EqualTo(30));
-        Assert.That(ConnectionConfigurator.ShippedPoolSizeFor(typeof(AdminPanelContext), secondaryProgram: true), Is.EqualTo(5));
-        Assert.That(ConnectionConfigurator.ShippedPoolSizeFor(typeof(EntityDataContext), secondaryProgram: true), Is.EqualTo(30));
+        Assert.That(ConnectionConfigurator.ShippedPoolSizeFor(typeof(AdminPanelContext), secondaryProgram: false), Is.EqualTo(20));
+        Assert.That(ConnectionConfigurator.ShippedPoolSizeFor(typeof(AdminPanelContext), secondaryProgram: true), Is.EqualTo(4));
+        Assert.That(ConnectionConfigurator.ShippedPoolSizeFor(typeof(EntityDataContext), secondaryProgram: true), Is.EqualTo(20));
     }
 
     /// <summary>
@@ -146,18 +149,18 @@ public class DatabaseConnectionLimitsTest
         try
         {
             Environment.SetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName, "150");
-            Assert.That(PoolSizeOf(typeof(EntityDataContext)), Is.EqualTo(14));
-            Assert.That(PoolSizeOf(typeof(AccountContext)), Is.EqualTo(9));
+            Assert.That(PoolSizeOf(typeof(EntityDataContext)), Is.EqualTo(9));
+            Assert.That(PoolSizeOf(typeof(AccountContext)), Is.EqualTo(5));
             Assert.That(PoolSizeOf(typeof(GuildContext)), Is.EqualTo(2));
-            Assert.That(DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.SharedDatabasePoolSize), Is.EqualTo(4));
+            Assert.That(DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.SharedDatabasePoolSize), Is.EqualTo(3));
 
             Environment.SetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName, "100");
-            Assert.That(PoolSizeOf(typeof(EntityDataContext)), Is.EqualTo(9));
+            Assert.That(PoolSizeOf(typeof(EntityDataContext)), Is.EqualTo(6));
             Assert.That(PoolSizeOf(typeof(ConfigurationContext)), Is.EqualTo(2), "config, friend and guild keep 2");
             Assert.That(DatabaseConnectionLimits.AllProgramsConnectionsFor(100), Is.LessThan(100 - DatabaseConnectionLimits.ReservedConnections));
 
             Environment.SetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName, "300");
-            Assert.That(PoolSizeOf(typeof(EntityDataContext)), Is.EqualTo(30));
+            Assert.That(PoolSizeOf(typeof(EntityDataContext)), Is.EqualTo(20));
         }
         finally
         {
@@ -185,7 +188,7 @@ public class DatabaseConnectionLimitsTest
 
             DatabaseConnectionLimits.DetectedServerConnections = 100;
             Assert.That(DatabaseConnectionLimits.ServerConnections, Is.EqualTo(100));
-            Assert.That(DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.MainPoolSize), Is.EqualTo(9));
+            Assert.That(DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.MainPoolSize), Is.EqualTo(6));
             Assert.That(DatabaseConnectionLimits.LauncherPassedServerConnections, Is.False);
 
             Environment.SetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName, "200");

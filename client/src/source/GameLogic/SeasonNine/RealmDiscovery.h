@@ -17,6 +17,7 @@ enum class RealmKey
 {
     SeasonSix,
     SeasonNine,
+    Classic,
     Arena,
 };
 
@@ -66,6 +67,7 @@ struct SeasonsDiscoveryResult
     std::string errorPath;
     RealmObservation s6;
     RealmObservation s9;
+    RealmObservation classic;
     RealmObservation arena;
 
     const RealmObservation& For(RealmKey key) const;

@@ -289,7 +289,8 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
     else if (mu::ui::window::IsPress('A'))
     {
         // The Fist Master (CLASS_TEMPLENIGHT) has its master tree too (the window and its data cover it).
-        if (gCharacterManager.IsMasterLevel(Hero->Class) == true)
+        if (GameLogic::SeasonNine::ClientState().MasterLevelEnabled()
+            && gCharacterManager.IsMasterLevel(Hero->Class) == true)
         {
             g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_MASTER_LEVEL);
         }
@@ -353,6 +354,9 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
 #ifdef PBG_ADD_INGAMESHOP_UI_MAINFRAME
     else if (mu::ui::window::IsPress('X') == true)
     {
+        if (!GameLogic::SeasonNine::ClientState().CashShopEnabled())
+            return false;
+
         g_ConsoleDebug->Write(MCD_NORMAL, L"InGameShopStatue.Txt CallStack - CHotKey.UpdateKeyEvent()");
         if (g_pInGameShop->IsInGameShopOpen() == false)
             return false;
@@ -395,6 +399,9 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
 #endif // PBG_ADD_INGAMESHOP_UI_MAINFRAME
     else if (mu::ui::window::IsPress('B'))
     {
+        if (!GameLogic::SeasonNine::ClientState().GensEnabled())
+            return false;
+
         if (!g_pNewUIGensRanking->SetGensInfo())
             return false;
 
@@ -404,12 +411,18 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
     }
     else if (mu::ui::window::IsPress(VK_HOME) && !g_pChatInputBox->HaveFocus())
     {
+        if (!GameLogic::SeasonNine::ClientState().MuHelperEnabled())
+            return false;
+
         MUHelper::g_MuHelper.Toggle();
         PlayBuffer(SOUND_CLICK01);
         return false;
     }
     else if (mu::ui::window::IsPress('Z'))
     {
+        if (!GameLogic::SeasonNine::ClientState().MuHelperEnabled())
+            return false;
+
         g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_MUHELPER);
         PlayBuffer(SOUND_CLICK01);
         return false;

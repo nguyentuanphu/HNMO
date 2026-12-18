@@ -74,6 +74,51 @@ public sealed class SeasonNineSystemsPlugIn :
             ? System.Text.Json.JsonSerializer.Serialize(new { v = 1, minimap = cfg.SeasonNineMinimapEnabled })
             : null;
 
+    /// <summary>
+    /// Builds the live client realm feature flags (<c>F5 59</c>) for Classic, Season 6.3, or Season 9.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns>Plain-ASCII JSON payload.</returns>
+    public static string BuildRealmClientStateJson(IGameContext gameContext)
+    {
+        if (Get(gameContext) is { } s9 && s9.IsActive() && s9.Configuration is { } cfg)
+        {
+            return System.Text.Json.JsonSerializer.Serialize(new
+            {
+                v = 2,
+                season = HnmoSeasonInstance.SeasonNine,
+                isClassic = false,
+                minimap = cfg.SeasonNineMinimapEnabled,
+                cashShop = CashShop.CashShopFeaturePlugIn.GetSettings(gameContext) is not null,
+                muHelper = gameContext.FeaturePlugIns.GetPlugIn<MuHelper.MuHelperFeaturePlugIn>()?.Configuration?.Enabled ?? true,
+                masterLevel = gameContext.Configuration.MaximumMasterLevel > 0,
+                sdShield = true,
+                gens = gameContext.FeaturePlugIns.GetPlugIn<Gens.GensFeaturePlugIn>() is not null,
+                sockets = true,
+            });
+        }
+
+        var isClassic = ClassicRules.Active;
+        var cashShop = CashShop.CashShopFeaturePlugIn.GetSettings(gameContext) is not null;
+        var muHelperPlugin = gameContext.FeaturePlugIns.GetPlugIn<MuHelper.MuHelperFeaturePlugIn>();
+        var muHelper = muHelperPlugin?.Configuration?.Enabled ?? !isClassic;
+        var masterLevel = !isClassic && gameContext.Configuration.MaximumMasterLevel > 0;
+        var gens = !isClassic && gameContext.FeaturePlugIns.GetPlugIn<Gens.GensFeaturePlugIn>() is not null;
+        return System.Text.Json.JsonSerializer.Serialize(new
+        {
+            v = 2,
+            season = isClassic ? HnmoSeasonInstance.Classic : HnmoSeasonInstance.SeasonSix,
+            isClassic,
+            minimap = false,
+            cashShop,
+            muHelper,
+            masterLevel,
+            sdShield = !isClassic,
+            gens,
+            sockets = !isClassic,
+        });
+    }
+
     /// <summary>Sends the realm's Season 9 client settings to the player (the answer to the web client's request).</summary>
     /// <param name="player">The player.</param>
     /// <returns>A task.</returns>

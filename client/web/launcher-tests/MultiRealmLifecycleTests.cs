@@ -166,7 +166,7 @@ public class MultiRealmLifecycleTests
     }
 
     [Test]
-    public void RealmStatusSnapshotsReportAllThreeRealms()
+    public void RealmStatusSnapshotsReportAllRealms()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-r1-status-{Guid.NewGuid():N}");
         Directory.CreateDirectory(Path.Combine(tempDir, "save"));
@@ -180,6 +180,7 @@ public class MultiRealmLifecycleTests
                 AdminPort = 8095,
                 SeasonNineEnabled = true,
                 ArenaEnabled = false,
+                ClassicEnabled = false,
             });
             var options = new LauncherOptions
             {
@@ -192,10 +193,47 @@ public class MultiRealmLifecycleTests
                 AdminUrl = "http://127.0.0.1:8095",
                 SeasonNineEnabled = true,
                 ArenaEnabled = false,
+                ClassicEnabled = false,
             };
             var launcher = new GameLauncher(options, tempDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
-            var snapshots = launcher.RealmStatusSnapshots();
-            Assert.That(snapshots, Has.Count.EqualTo(3));
+            var snapshots = launcher.RealmStatusSnapshots()
+                .Select(item => System.Text.Json.JsonSerializer.SerializeToElement(item))
+                .ToDictionary(el => el.GetProperty("season").GetString()!, StringComparer.OrdinalIgnoreCase);
+            Assert.That(snapshots.Keys, Is.EquivalentTo(new[]
+            {
+                HnmoSeasonInstance.SeasonSix,
+                HnmoSeasonInstance.SeasonNine,
+                HnmoSeasonInstance.Arena,
+                HnmoSeasonInstance.Classic,
+            }));
+            Assert.Multiple(() =>
+            {
+                Assert.That(snapshots[HnmoSeasonInstance.SeasonSix].GetProperty("enabled").GetBoolean(), Is.True);
+                Assert.That(snapshots[HnmoSeasonInstance.SeasonSix].GetProperty("connectServerPort").GetInt32(), Is.EqualTo(44406));
+                Assert.That(snapshots[HnmoSeasonInstance.SeasonNine].GetProperty("enabled").GetBoolean(), Is.True);
+                Assert.That(snapshots[HnmoSeasonInstance.SeasonNine].GetProperty("connectServerPort").GetInt32(), Is.EqualTo(44506));
+                Assert.That(snapshots[HnmoSeasonInstance.Arena].GetProperty("enabled").GetBoolean(), Is.False);
+                Assert.That(snapshots[HnmoSeasonInstance.Arena].GetProperty("state").GetString(), Is.EqualTo("off"));
+                Assert.That(snapshots[HnmoSeasonInstance.Classic].GetProperty("enabled").GetBoolean(), Is.False);
+                Assert.That(snapshots[HnmoSeasonInstance.Classic].GetProperty("state").GetString(), Is.EqualTo("off"));
+                Assert.That(snapshots[HnmoSeasonInstance.Classic].GetProperty("connectServerPort").GetInt32(), Is.EqualTo(44706));
+            });
+
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                LauncherEnabled = true,
+                ConnectServerPort = 44406,
+                AdminPort = 8095,
+                SeasonNineEnabled = true,
+                ArenaEnabled = false,
+                ClassicEnabled = true,
+            });
+            var updated = launcher.RealmStatusSnapshots()
+                .Select(item => System.Text.Json.JsonSerializer.SerializeToElement(item))
+                .ToDictionary(el => el.GetProperty("season").GetString()!, StringComparer.OrdinalIgnoreCase);
+            Assert.That(updated[HnmoSeasonInstance.Classic].GetProperty("enabled").GetBoolean(), Is.True);
+            Assert.That(updated[HnmoSeasonInstance.Classic].GetProperty("state").GetString(), Is.EqualTo("stopped"));
+            Assert.That(updated[HnmoSeasonInstance.Classic].GetProperty("connectServerPort").GetInt32(), Is.EqualTo(44706));
         }
         finally
         {

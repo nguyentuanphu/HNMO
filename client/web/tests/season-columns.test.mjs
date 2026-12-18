@@ -9,24 +9,24 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const { groupBySeason, mountSeasonChooser, seasonColumnTexts } = await import(pathToFileURL(path.resolve(__dirname, '../public/js/ui/seasonColumns.js')).href);
 
 test('servers go to their world\'s season, in the order they came', () => {
-  const seasons = new Map([[0, 's6'], [1, 's9'], [2, 's6'], [3, 's9']]);
-  const columns = groupBySeason([3, 0, 1, 2], (id) => seasons.get(id));
-  assert.deepEqual(columns, { s6: [0, 2], s9: [3, 1], arena: [] });
+  const seasons = new Map([[0, 's6'], [1, 's9'], [2, 's6'], [3, 's9'], [4, 'classic']]);
+  const columns = groupBySeason([3, 0, 1, 4, 2], (id) => seasons.get(id));
+  assert.deepEqual(columns, { s6: [0, 2], s9: [3, 1], classic: [4], arena: [] });
 });
 
 test('a server without a known season is Season 6.3\'s', () => {
-  assert.deepEqual(groupBySeason([7, 8], () => undefined), { s6: [7, 8], s9: [], arena: [] });
+  assert.deepEqual(groupBySeason([7, 8], () => undefined), { s6: [7, 8], s9: [], classic: [], arena: [] });
 });
 
 test('the Arena\'s servers have a column of their own', () => {
   const columns = groupBySeason([0, 1, 2], (id) => (id === 1 ? 'arena' : 's6'));
-  assert.deepEqual(columns, { s6: [0, 2], s9: [], arena: [1] });
+  assert.deepEqual(columns, { s6: [0, 2], s9: [], classic: [], arena: [1] });
 });
 
 test('the texts exist in English and Vietnamese', () => {
   for (const vi of [false, true]) {
     const texts = seasonColumnTexts(vi);
-    for (const value of [texts.title, texts.empty, texts.heading.s6, texts.heading.s9, texts.heading.arena, texts.hint.s6, texts.hint.s9, texts.hint.arena]) {
+    for (const value of [texts.title, texts.empty, texts.heading.s6, texts.heading.s9, texts.heading.classic, texts.heading.arena, texts.hint.s6, texts.hint.s9, texts.hint.classic, texts.hint.arena]) {
       assert.ok(typeof value === 'string' && value.length > 0);
     }
   }

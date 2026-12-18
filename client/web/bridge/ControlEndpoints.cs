@@ -578,7 +578,7 @@ internal static class ControlEndpoints
             }
 
             var normalized = season.Trim().ToLowerInvariant();
-            if (normalized is not ("s6" or "s9" or "arena"))
+            if (!HnmoSeasonInstance.IsKnown(normalized))
             {
                 return Results.BadRequest(new { status = "failed", ok = false, message = "Unknown realm.", messageKey = "unknownRealm" });
             }
@@ -599,7 +599,7 @@ internal static class ControlEndpoints
             }
 
             var normalized = season.Trim().ToLowerInvariant();
-            if (normalized is not ("s6" or "s9" or "arena"))
+            if (!HnmoSeasonInstance.IsKnown(normalized))
             {
                 return Results.BadRequest(new { status = "failed", ok = false, message = "Unknown realm.", messageKey = "unknownRealm" });
             }
@@ -620,7 +620,7 @@ internal static class ControlEndpoints
             }
 
             var normalized = season.Trim().ToLowerInvariant();
-            if (normalized is not ("s6" or "s9" or "arena"))
+            if (!HnmoSeasonInstance.IsKnown(normalized))
             {
                 return Results.BadRequest(new { status = "failed", ok = false, message = "Unknown realm.", messageKey = "unknownRealm" });
             }
@@ -653,6 +653,7 @@ internal static class ControlEndpoints
             var s6On = hostSettings?.SeasonSixEnabled ?? launcher?.IsSeasonSixEnabled() ?? options.SeasonSixEnabled;
             var s9On = hostSettings?.SeasonNineEnabled ?? launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled;
             var arenaOn = (hostSettings?.ArenaEnabled ?? launcher?.IsArenaEnabled() ?? options.ArenaEnabled) && s6On && s9On;
+            var classicOn = hostSettings?.ClassicEnabled ?? options.ClassicEnabled;
             var snapshots = new List<JsonElement>();
             var adminUrls = new List<(string Season, string Url)>();
             if (s6On)
@@ -668,6 +669,11 @@ internal static class ControlEndpoints
             if (arenaOn)
             {
                 adminUrls.Add((HnmoSeasonInstance.Arena, options.ArenaAdminUrl));
+            }
+
+            if (classicOn)
+            {
+                adminUrls.Add((HnmoSeasonInstance.Classic, options.ClassicAdminUrl));
             }
             foreach (var (sName, baseUrl) in adminUrls)
             {
@@ -741,11 +747,19 @@ internal static class ControlEndpoints
                 }
             }
 
-            if (string.IsNullOrWhiteSpace(body.Season) || body.Season.Equals("arena", StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(body.Season) || body.Season.Equals(HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase))
             {
                 if (launcher?.IsArenaEnabled() ?? (options.ArenaEnabled && options.SeasonSixEnabled && options.SeasonNineEnabled))
                 {
                     targets.Add(options.ArenaAdminUrl);
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(body.Season) || body.Season.Equals(HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase))
+            {
+                if (options.ClassicEnabled)
+                {
+                    targets.Add(options.ClassicAdminUrl);
                 }
             }
 
@@ -784,10 +798,11 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
-            var target = (body.Season ?? "s6").ToLowerInvariant() switch
+            var target = HnmoSeasonInstance.Parse(body.Season) switch
             {
-                "s9" => options.SeasonNineAdminUrl,
-                "arena" => options.ArenaAdminUrl,
+                HnmoSeasonInstance.SeasonNine => options.SeasonNineAdminUrl,
+                HnmoSeasonInstance.Arena => options.ArenaAdminUrl,
+                HnmoSeasonInstance.Classic => options.ClassicAdminUrl,
                 _ => options.AdminUrl,
             };
             using var req = new HttpRequestMessage(HttpMethod.Post, $"{target.TrimEnd('/')}/api/internal/host-window/kick")
@@ -815,6 +830,7 @@ internal static class ControlEndpoints
             if (launcher?.IsSeasonSixEnabled() ?? options.SeasonSixEnabled) { maintTargets.Add(options.AdminUrl); }
             if (launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled) { maintTargets.Add(options.SeasonNineAdminUrl); }
             if (launcher?.IsArenaEnabled() ?? (options.ArenaEnabled && options.SeasonSixEnabled && options.SeasonNineEnabled)) { maintTargets.Add(options.ArenaAdminUrl); }
+            if (options.ClassicEnabled) { maintTargets.Add(options.ClassicAdminUrl); }
             foreach (var target in maintTargets)
             {
                 try
@@ -849,6 +865,7 @@ internal static class ControlEndpoints
             if (launcher?.IsSeasonSixEnabled() ?? options.SeasonSixEnabled) { boostTargets.Add(options.AdminUrl); }
             if (launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled) { boostTargets.Add(options.SeasonNineAdminUrl); }
             if (launcher?.IsArenaEnabled() ?? (options.ArenaEnabled && options.SeasonSixEnabled && options.SeasonNineEnabled)) { boostTargets.Add(options.ArenaAdminUrl); }
+            if (options.ClassicEnabled) { boostTargets.Add(options.ClassicAdminUrl); }
             foreach (var target in boostTargets)
             {
                 try
@@ -896,6 +913,7 @@ internal static class ControlEndpoints
                     if (launcher?.IsSeasonSixEnabled() ?? options.SeasonSixEnabled) { countdownTargets.Add(options.AdminUrl); }
                     if (launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled) { countdownTargets.Add(options.SeasonNineAdminUrl); }
                     if (launcher?.IsArenaEnabled() ?? (options.ArenaEnabled && options.SeasonSixEnabled && options.SeasonNineEnabled)) { countdownTargets.Add(options.ArenaAdminUrl); }
+                    if (options.ClassicEnabled) { countdownTargets.Add(options.ClassicAdminUrl); }
                     foreach (var target in countdownTargets)
                     {
                         try

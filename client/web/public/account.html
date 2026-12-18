@@ -62,6 +62,16 @@
     .safety-table button { padding: 3px 8px; font-size: 12px; }
     .safety-scroll { overflow-x: auto; }
     .safety-facts { font-size: 13px; color: var(--muted); margin: 0; padding-left: 18px; }
+    .play-realms { display: grid; gap: 8px; }
+    .play-realm-label { font-size: 13px; color: var(--muted); }
+    .play-realm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+    .play-realm-card { display: grid; gap: 4px; text-align: left; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font-weight: 400; }
+    .play-realm-card[aria-pressed="true"] { border-color: var(--gold); background: rgba(201, 162, 74, .12); }
+    .play-realm-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-weight: 700; color: var(--gold); }
+    .play-realm-badge { font-size: 11px; padding: 1px 6px; border-radius: 4px; border: 1px solid #6b5a36; background: #3a3324; color: #e3c07a; }
+    .play-realm-badge.badge-classic { border-color: #8c5a2b; background: #3b281c; color: #f0b878; }
+    .play-realm-badge.badge-s9 { border-color: #3b6d85; background: #1f3340; color: #8fd3f0; }
+    .play-realm-desc { font-size: 12px; color: var(--muted); line-height: 1.35; }
   </style>
   <link rel="stylesheet" href="/website-themes.css">
   <script type="module" src="/js/websiteThemeEntry.js"></script>
@@ -137,6 +147,10 @@
         <button type="button" id="playNowButton" data-pt="playNow">Play now</button>
         <button type="button" id="backToLauncherButton" data-pt="backToLauncher" hidden style="background:var(--gold);color:#14100a">Back to the launcher</button>
         <button type="button" id="playSignOutButton" data-pt="signOut" style="background:transparent;color:var(--gold)">Sign out</button>
+      </div>
+      <div id="playRealmBox" class="play-realms" hidden>
+        <span class="play-realm-label" data-pt="realmLabel">Realm</span>
+        <div id="playRealmCards" class="play-realm-grid" role="group" aria-label="Realm"></div>
       </div>
       <div class="safety-row" style="margin-top:.65rem;align-items:center">
         <select id="desktopSeasonSelect" hidden aria-label="Season" title="Season"></select>
@@ -810,6 +824,7 @@
         backToLauncher: 'Back to the launcher',
         playDesktop: 'Play on desktop', downloadDesktop: 'Get the desktop client',
         seasonLabel: 'Season',
+        realmLabel: 'Choose realm',
         pressDesktopAgain: 'then press Play on desktop again.',
         signedInMsg: 'Signed in. Click Play now to enter the game.',
         loginWrong: 'Wrong account name or password.',
@@ -826,6 +841,7 @@
         backToLauncher: 'Quay lại trình khởi chạy',
         playDesktop: 'Chơi trên máy tính', downloadDesktop: 'Tải game máy tính',
         seasonLabel: 'Phiên bản',
+        realmLabel: 'Chọn máy chủ (Realm)',
         pressDesktopAgain: 'sau đó bấm Chơi trên máy tính lại.',
         signedInMsg: 'Đã đăng nhập. Bấm Chơi ngay để vào game.',
         loginWrong: 'Sai tên tài khoản hoặc mật khẩu.',
@@ -840,11 +856,77 @@
     const pt = (k) => (PLAY_TEXT[playLang] ?? PLAY_TEXT.en)[k] ?? k;
     let sessionCreds = null;
     let lastPlayStatus = null;
+    let launcherInfo = null;
+    const requestedSeason = new URLSearchParams(location.search).get('season')?.trim().toLowerCase() || 's6';
+    let selectedRealm = requestedSeason;
 
     function sayPlay(text, ok) {
       const el = $('playMessage');
       el.textContent = text;
       el.className = text ? `message ${ok ? 'ok' : 'error'}` : 'message';
+    }
+
+    function renderRealmCards() {
+      const box = $('playRealmBox');
+      const container = $('playRealmCards');
+      const seasons = Array.isArray(launcherInfo?.seasons) ? launcherInfo.seasons : [];
+      const hasClassic = Boolean(launcherInfo?.classicEnabled) || seasons.some((s) => String(s?.id || '').toLowerCase() === 'classic');
+      if (!hasClassic || !seasons.length) {
+        box.hidden = true;
+        return;
+      }
+
+      if (!seasons.some((s) => String(s?.id || '').toLowerCase() === selectedRealm)) {
+        selectedRealm = String(seasons[0].id || 's6').toLowerCase();
+      }
+
+      container.replaceChildren();
+      container.dataset.selectedRealm = selectedRealm;
+      for (const s of seasons) {
+        const id = String(s?.id || 's6').toLowerCase();
+        const badge = String(s?.badge || (id === 'classic' ? '0.97d' : id === 's9' ? 'S9' : 'S6.3'));
+        const desc = playLang === 'vi'
+          ? (s?.descriptionVi || s?.descriptionEn || '')
+          : (s?.descriptionEn || '');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'play-realm-card';
+        btn.id = `play-realm-${id}`;
+        btn.setAttribute('aria-pressed', String(id === selectedRealm));
+        const head = document.createElement('span');
+        head.className = 'play-realm-head';
+        const title = document.createElement('span');
+        title.textContent = String(s?.name || id);
+        const tag = document.createElement('span');
+        tag.className = `play-realm-badge badge-${id}`;
+        tag.textContent = badge;
+        head.append(title, tag);
+        btn.append(head);
+        if (desc) {
+          const detail = document.createElement('span');
+          detail.className = 'play-realm-desc';
+          detail.textContent = String(desc);
+          btn.append(detail);
+        }
+        btn.addEventListener('click', () => {
+          selectedRealm = id;
+          renderRealmCards();
+        });
+        container.append(btn);
+      }
+      box.hidden = false;
+    }
+
+    async function loadLauncherInfoOnce() {
+      try {
+        const res = await fetch('/api/website/launcher-info', { cache: 'no-store' });
+        if (res.ok) {
+          launcherInfo = await res.json();
+          renderRealmCards();
+          syncDesktopSeasonOptions(launcherInfo);
+        }
+      } catch {}
+      return launcherInfo;
     }
 
     function applyPlayLanguage() {
@@ -856,6 +938,7 @@
       }
       for (const b of document.querySelectorAll('[data-play-lang]')) b.setAttribute('aria-pressed', String(b.dataset.playLang === playLang));
       if (lastPlayStatus) sayPlay(pt(lastPlayStatus.key), lastPlayStatus.ok);
+      renderRealmCards();
     }
 
     for (const b of document.querySelectorAll('[data-play-lang]')) {
@@ -911,6 +994,8 @@
         const res = await fetch('/api/website/launcher-info', { cache: 'no-store' });
         if (res.ok) {
           const info = await res.json();
+          launcherInfo = info;
+          renderRealmCards();
           syncDesktopSeasonOptions(info);
           return info;
         }
@@ -918,15 +1003,14 @@
       return null;
     }
 
-    void loadDesktopLauncherInfoAsync();
-
     async function launchDesktopAsync() {
       $('desktopFallbackNotice').hidden = true;
-      const info = await loadDesktopLauncherInfoAsync();
+      const info = await loadDesktopLauncherInfoAsync() ?? launcherInfo;
       const host = location.hostname || 'localhost';
       const select = $('desktopSeasonSelect');
-      const selected = select && !select.hidden && select.value ? select.value : '';
-      const effectiveSearch = selected ? `?season=${encodeURIComponent(selected)}` : location.search;
+      const baseSelected = select && !select.hidden && select.value ? select.value : '';
+      const effectiveSelection = selectedRealm && !$('playRealmBox')?.hidden ? selectedRealm : baseSelected;
+      const effectiveSearch = effectiveSelection ? `?season=${encodeURIComponent(effectiveSelection)}` : location.search;
       const { season, port } = resolveDesktopLaunchTarget(effectiveSearch, info);
       const name = info?.name || document.title || 'HNMO Server';
       const serverId = info?.serverId || '';
@@ -1028,9 +1112,11 @@
         const data = await requestTicket(sessionCreds);
         const ticket = encodeURIComponent(data.ticket);
         const account = encodeURIComponent(data.loginName || sessionCreds.loginName);
-        const season = new URLSearchParams(location.search).get('season');
-        const seasonSuffix = season ? `&season=${encodeURIComponent(season)}` : '';
-        location.href = `/index.html#ticket=${ticket}&account=${account}${seasonSuffix}`;
+        const info = launcherInfo ?? await loadLauncherInfoOnce();
+        const resolved = selectedRealm && !$('playRealmBox')?.hidden
+          ? resolveDesktopLaunchTarget(`?season=${encodeURIComponent(selectedRealm)}`, info)
+          : resolveDesktopLaunchTarget(location.search, info);
+        location.href = `/index.html#ticket=${ticket}&account=${account}&season=${encodeURIComponent(resolved.season)}`;
       } catch (err) {
         $('playNowButton').disabled = false;
         const key = err instanceof Error && PLAY_TEXT.en[err.message] ? err.message : 'server';
@@ -1048,6 +1134,7 @@
     });
 
     applyPlayLanguage();
+    void loadLauncherInfoOnce();
   </script>
   <script type="module" src="/js/accountPage.js"></script>
 </body>

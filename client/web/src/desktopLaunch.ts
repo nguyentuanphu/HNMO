@@ -20,7 +20,7 @@ export interface DesktopLaunchTarget {
 const DEFAULT_SEASON = 's6';
 const DEFAULT_CONNECT_PORT = 44406;
 const SAFE_SEASON_ID = /^[a-z0-9_-]{1,16}$/;
-const FALLBACK_SEASONS = new Set(['s6', 's9']);
+const FALLBACK_SEASONS = new Set(['s6', 's9', 'classic']);
 
 function readValidPort(value: unknown): number | null {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 65535

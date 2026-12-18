@@ -2793,6 +2793,18 @@
   <data name="ArenaEnabledHint" xml:space="preserve">
     <value>Der Launcher startet zusätzlich die HNMO-Arena (eigene Datenbank, Connect-Port +200, Admin-Panel zwei Ports höher; Konten geteilt). Nach Änderung HNMO neu starten.</value>
   </data>
+  <data name="ClassicButton" xml:space="preserve">
+    <value>Classic 0.97d</value>
+  </data>
+  <data name="ClassicButtonHint" xml:space="preserve">
+    <value>Eigenständiges Classic-0.97d-Realm: 4 klassische Klassen (DW, DK, Elf, MG), Blood Castle 1-6 und Devil Square 1-4.</value>
+  </data>
+  <data name="ClassicOff" xml:space="preserve">
+    <value>Aus: Aktiviere „Classic 0.97d“ in den Season-Einstellungen und starte HNMO neu.</value>
+  </data>
+  <data name="ClassicEnabledHint" xml:space="preserve">
+    <value>Der Launcher startet zusätzlich Classic 0.97d (eigene Datenbank, Connect-Port +300, Admin-Panel drei Ports höher; Konten, Coins und VIP werden geteilt). Nach Änderung HNMO neu starten.</value>
+  </data>
   <data name="SeasonsPageTitle" xml:space="preserve">
     <value>Seasons &amp; Welten</value>
   </data>

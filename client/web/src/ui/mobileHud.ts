@@ -725,6 +725,8 @@ body.hnmo-modern-hud #touchFight button.fight {
   color: #fff2c4;
 }
 
+body.hnmo-no-mu-helper #mobileAutoToggle { display: none !important; }
+body.hnmo-no-sd-shield .mh-bar.sd { display: none !important; }
 /* The menu sheet (QoL row, grouped menu, the key list) and the macro / player sheets */
 #mobileHudSheet {
   position: fixed;
@@ -1702,16 +1704,20 @@ export class MobileHud {
       return b;
     };
 
-    addAction(l.autoPlay, () => { this.closeSheet(); this.actions.openAutoSettings(); }, 'mobileQolAuto');
+    if (!document.body.classList.contains('hnmo-no-mu-helper')) {
+      addAction(l.autoPlay, () => { this.closeSheet(); this.actions.openAutoSettings(); }, 'mobileQolAuto');
+    }
     addAction(l.repairAll, () => { this.actions.repairAll(); this.closeSheet(); }, 'mobileQolRepairAll');
     addAction(l.sellJunk, () => { this.actions.sellJunk(); this.closeSheet(); }, 'mobileQolSellJunk');
-    const lootBtn = addAction(`${l.lootFilter}: ${l.lootNames[this.lootFilter]}`, () => {
-      const next = LOOT_FILTERS[(LOOT_FILTERS.indexOf(this.lootFilter) + 1) % LOOT_FILTERS.length];
-      this.lootFilter = next;
-      saveAutoLootFilter(next);
-      this.actions.setLootFilter?.(next);
-      lootBtn.textContent = `${l.lootFilter}: ${l.lootNames[next]}`;
-    }, 'mobileQolLootFilter');
+    if (!document.body.classList.contains('hnmo-no-mu-helper')) {
+      const lootBtn = addAction(`${l.lootFilter}: ${l.lootNames[this.lootFilter]}`, () => {
+        const next = LOOT_FILTERS[(LOOT_FILTERS.indexOf(this.lootFilter) + 1) % LOOT_FILTERS.length];
+        this.lootFilter = next;
+        saveAutoLootFilter(next);
+        this.actions.setLootFilter?.(next);
+        lootBtn.textContent = `${l.lootFilter}: ${l.lootNames[next]}`;
+      }, 'mobileQolLootFilter');
+    }
     addAction(l.groups.settings, () => { this.closeSheet(); pressKey('o'); }, 'mobileQolSettings');
 
     this.sheet.append(head, grid, this.buildGroupedMenu());
@@ -1737,10 +1743,19 @@ export class MobileHud {
       const cls = document.body.classList;
       for (const entry of group.entries) {
         if (entry.key === 'x' && cls.contains('hnmo-no-cash-shop')) continue;
+        if (entry.key === 'b' && cls.contains('hnmo-no-gens')) continue;
+        if (entry.key === 'z' && cls.contains('hnmo-no-mu-helper')) continue;
+        if (entry.en === 'Auto buff' && cls.contains('hnmo-no-mu-helper')) continue;
         if (entry.event === 'hnmo-vip-open' && cls.contains('hnmo-no-vip')) continue;
         if (entry.event === 'hnmo-arena-open' && cls.contains('hnmo-no-arena')) continue;
         if (entry.event === 'hnmo-market-open' && cls.contains('hnmo-no-market')) continue;
         if (entry.event === 'hnmo-escrow-open' && cls.contains('hnmo-no-escrow')) continue;
+        if (cls.contains('hnmo-classic-realm') && (
+          entry.event === 'hnmo-mount-chain-open' ||
+          entry.event === 'hnmo-marriage-open' ||
+          entry.event === 'hnmo-jewel-bank-open' ||
+          entry.event === 'hnmo-leftovers-open' ||
+          entry.event === 'hnmo-season-plan-open')) continue;
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'mh-menu-item';

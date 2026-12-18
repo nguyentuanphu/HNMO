@@ -306,9 +306,10 @@ void CServerSelWin::UpdateDisplay()
     if (cache.Discovery().ok)
     {
         struct RealmMeta { GameLogic::SeasonNine::RealmKey realm; const char* key; const char* label; };
-        constexpr std::array<RealmMeta, 3> kRealms{{
+        constexpr std::array<RealmMeta, 4> kRealms{{
             {GameLogic::SeasonNine::RealmKey::SeasonSix, "s6", "Season 6.3"},
             {GameLogic::SeasonNine::RealmKey::SeasonNine, "s9", "Season 9"},
+            {GameLogic::SeasonNine::RealmKey::Classic, "classic", "Classic 0.97d"},
             {GameLogic::SeasonNine::RealmKey::Arena, "arena", "Arena"},
         }};
         // Only the realms this client can enter: no Arena tab in this release, also when the server runs one.
@@ -623,6 +624,11 @@ bool CServerSelWin::SwitchRealmByKey(std::string_view realmKey)
     {
         targetRealm = RealmKey::SeasonNine;
         fallbackPort = 44506;
+    }
+    else if (realmKey == "classic")
+    {
+        targetRealm = RealmKey::Classic;
+        fallbackPort = 44706;
     }
     else if (realmKey == "arena")
     {
