@@ -197,6 +197,11 @@ def build_signed_feature_policy(openssl_bin: str, priv_pem: Path, machine_id: st
     }
 
 
+def license_grants_cap(log_txt: str, cap: int) -> bool:
+    """Return True only when an ``HNMO license:`` log line grants ``cap`` players (ignoring timestamps)."""
+    return bool(re.search(rf"HNMO license:[^\r\n]*\b{cap}\b", log_txt))
+
+
 def alloc_free_port(exclude: set[int]) -> int:
     for _ in range(50):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -1042,7 +1047,7 @@ def run_smoke(args: argparse.Namespace) -> None:
             for season, a_port, cs_port, p, r_log in realm_procs:
                 txt = wait_log_match(r_log, r"Admin Panel bound to urls:", p, 120)
                 assert "HNMO integrity: verified" in txt, f"[{season}] missing integrity OK:\n{txt[-1500:]}"
-                assert "120" in txt and "HNMO license:" in txt, f"[{season}] expected 120-player license:\n{txt}"
+                assert license_grants_cap(txt, 120), f"[{season}] expected 120-player license:\n{txt}"
                 st = http_status(f"http://127.0.0.1:{a_port}/")
                 assert st is not None and st < 500, f"[{season}] AdminPanel HTTP status unexpected: {st}"
                 assert wait_for_tcp(cs_port, time.monotonic() + 10), f"[{season}] ConnectServer port {cs_port} not listening"
@@ -1181,7 +1186,7 @@ def run_smoke(args: argparse.Namespace) -> None:
             tamp_txt = wait_log_match(tamp_lic_log, r"Creating host\.\.\.", tamp_lic_proc, 60)
             assert re.search(r"HNMO license:.*10 players", tamp_txt), f"Tampered license did not clamp to 10:\n{tamp_txt[:2000]}"
             classic_txt = wait_log_match(classic_log, r"Creating host\.\.\.", classic_proc, 60)
-            assert re.search(r"HNMO license:.*(10 players|season|S6)", classic_txt, re.IGNORECASE) and "120" not in classic_txt, f"Classic license wrongly granted 120 players on S6:\n{classic_txt[:2000]}"
+            assert re.search(r"HNMO license:.*(10 players|season|S6)", classic_txt, re.IGNORECASE) and not license_grants_cap(classic_txt, 120), f"Classic license wrongly granted 120 players on S6:\n{classic_txt[:2000]}"
             tracker.stop(tamp_lic_proc)
             tracker.stop(classic_proc)
 
