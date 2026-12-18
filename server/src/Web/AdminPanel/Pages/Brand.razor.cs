@@ -45,8 +45,6 @@ public partial class Brand : ComponentBase
 
     private bool IsVi => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
 
-    private string PageTitleText => $"{this.PreviewDisplayName} — {L("Brand & Identity", "Thương hiệu & Nhận diện")}";
-
     private string PreviewDisplayName => string.IsNullOrWhiteSpace(this._brand.Name) ? HostBrandSettings.DefaultName : this._brand.Name.Trim();
 
     private string PreviewDescription => string.IsNullOrWhiteSpace(this._brand.ShortDescription)

@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.Services;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using HNMO.GameLogic.PlugIns;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
@@ -73,13 +74,27 @@ internal static class AdminHostBranding
         return cleaned.Length > 0 ? cleaned : GameNameConfiguration.DefaultName;
     }
 
-    /// <summary>Reads and caches the active host brand name per <see cref="IPersistenceContextProvider"/>.</summary>
+    /// <summary>Reads and caches the active host brand name from unified host settings or legacy <see cref="GameNamePlugIn"/>.</summary>
     /// <param name="services">The DI service provider.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The sanitized non-empty display name of the host server.</returns>
     public static async Task<string> ResolveHostNameAsync(IServiceProvider? services, CancellationToken cancellationToken = default)
     {
-        if (services?.GetService(typeof(IPersistenceContextProvider)) is not IPersistenceContextProvider persistence)
+        var persistence = services?.GetService(typeof(IPersistenceContextProvider)) as IPersistenceContextProvider;
+        var brandState = services?.GetService(typeof(HostBrandState)) as HostBrandState;
+        if (services?.GetService(typeof(IHostSettingsService)) is IHostSettingsService hostSettings
+            && HasConfiguredHostSettings(hostSettings))
+        {
+            var snapshot = await HostBrandResolver.LoadAsync(hostSettings, persistence, brandState, cancellationToken).ConfigureAwait(false);
+            return SanitizeHostName(snapshot.EffectiveName);
+        }
+
+        if (brandState?.Current is { } cachedSnapshot)
+        {
+            return SanitizeHostName(cachedSnapshot.EffectiveName);
+        }
+
+        if (persistence is null)
         {
             return GameNameConfiguration.DefaultName;
         }
@@ -128,6 +143,23 @@ internal static class AdminHostBranding
         return effectivePage.Length == 0
             ? $"{effectiveHost} — {Resources.NavAdmin}"
             : $"{effectiveHost}: {effectivePage}";
+    }
+
+    private static bool HasConfiguredHostSettings(IHostSettingsService service)
+    {
+        if (!string.IsNullOrWhiteSpace(service.SettingsFilePath))
+        {
+            return true;
+        }
+
+        try
+        {
+            return service.Load() is not null;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return false;
+        }
     }
 
     private static bool IsUnsafeControlOrBidi(char c) =>

@@ -342,6 +342,7 @@ public static class HostBrandResolver
             await TrySyncPluginAsync(persistence, pluginOperations, target, cancellationToken).ConfigureAwait(false);
         }
 
+        AdminHostBranding.Invalidate();
         notifier?.Invalidate();
         var fresh = await LoadAsync(hostSettingsService, persistence, notifier, cancellationToken).ConfigureAwait(false);
         notifier?.NotifyChanged();

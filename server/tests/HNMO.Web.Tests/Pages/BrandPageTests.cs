@@ -429,4 +429,90 @@ public sealed class BrandPageTests
         Assert.That(reloaded.EffectiveName, Is.EqualTo("Bridge External MU"));
         Assert.That(brandState.Current?.EffectiveName, Is.EqualTo("Bridge External MU"));
     }
+
+    /// <summary><c>/brand</c> rejects control/bidi characters on UI save, while <see cref="HostBrandResolver.SaveAsync"/> strips them.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task RejectsControlAndBidiCharactersOnBrandPageAndStripsOnDirectSaveAsync()
+    {
+        var page = this._context.Render<Brand>();
+        page.WaitForState(() => page.FindAll("#brand-save").Count == 1, Timeout);
+
+        page.Find("#brand-name").Input("Dark\u0001\u0007 MU\u202E\u2066");
+        page.Find("#brand-save").Click();
+
+        Assert.That(page.Find("#brand-errors").TextContent, Is.Not.Empty);
+        Assert.That(HostSettingsStore.TryLoad(this._settingsPath)!.Brand.Name, Is.EqualTo("Titan MU"));
+
+        var updated = this._storedSettings.Brand.Clone();
+        updated.Name = "Dark\u0001\u0007 MU\u202E\u2066";
+        var saved = await HostBrandResolver.SaveAsync(
+            new HostSettingsService(this._tempDir),
+            this._provider,
+            null,
+            updated,
+            null,
+            false).ConfigureAwait(false);
+        Assert.That(saved.EffectiveName, Is.EqualTo("Dark MU"));
+        Assert.That(HostSettingsStore.TryLoad(this._settingsPath)!.Brand.Name, Is.EqualTo("Dark MU"));
+    }
+
+    /// <summary>
+    /// <see cref="BrandSetupWizardAdapter"/> implements <see cref="ISetupWizardBrandAdapter"/> compatibly with the
+    /// Finish Setup wizard, preserves existing logo/palette/links on Step 1 save, and is registered in DI.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task SetupWizardBrandAdapter_LoadsValidatesSavesPreservingPaletteLinksAndLogoAsync()
+    {
+        var png = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00 };
+        var savedName = HostBrandLogoProcessor.SaveProcessedLogo(this._settingsPath, "host-logo.png", png);
+        this._storedSettings.Brand.LogoFileName = savedName;
+        this._storedSettings.Brand.LogoVersion = "v42";
+        HostSettingsStore.Save(this._settingsPath, this._storedSettings);
+
+        var startupServices = new ServiceCollection();
+        new HNMO.Web.AdminPanel.Startup(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()).ConfigureServices(startupServices);
+        Assert.That(
+            startupServices.Any(d => d.ServiceType == typeof(ISetupWizardBrandAdapter) && d.ImplementationType == typeof(BrandSetupWizardAdapter)),
+            Is.True);
+
+        var brandState = new HostBrandState();
+        this._context.Services.AddSingleton(brandState);
+        ISetupWizardBrandAdapter adapter = new BrandSetupWizardAdapter(this._context.Services);
+
+        var loaded = await adapter.LoadAsync().ConfigureAwait(false);
+        Assert.That(loaded.Name, Is.EqualTo("Titan MU"));
+        Assert.That(loaded.ShortDescription, Is.EqualTo("One shared identity across all four realms."));
+        Assert.That(loaded.HasUnifiedBrandAdapter, Is.True);
+        Assert.That(loaded.HasLogo, Is.True);
+        Assert.That(loaded.AdminLogoUrl, Is.EqualTo("/api/website/brand-logo?v=v42"));
+
+        var invalidErrors = await adapter.SaveAsync(new SetupWizardBrandDraft { Name = "<script>" }, isVi: true).ConfigureAwait(false);
+        Assert.That(invalidErrors, Is.Not.Empty);
+        Assert.That(HostSettingsStore.TryLoad(this._settingsPath)!.Brand.Name, Is.EqualTo("Titan MU"));
+
+        var draft = new SetupWizardBrandDraft
+        {
+            Name = "Aether MU",
+            ShortDescription = "Shared across all 4 seasons.",
+        };
+        var saveErrors = await adapter.SaveAsync(draft, isVi: false).ConfigureAwait(false);
+        Assert.That(saveErrors, Is.Empty);
+        Assert.That(draft.HasUnifiedBrandAdapter, Is.True);
+        Assert.That(draft.HasLogo, Is.True);
+        Assert.That(draft.AdminLogoUrl, Is.EqualTo("/api/website/brand-logo?v=v42"));
+
+        var persisted = HostSettingsStore.TryLoad(this._settingsPath)!;
+        Assert.That(persisted.Brand.Name, Is.EqualTo("Aether MU"));
+        Assert.That(persisted.Brand.ShortDescription, Is.EqualTo("Shared across all 4 seasons."));
+        Assert.That(persisted.Brand.LogoFileName, Is.EqualTo(savedName));
+        Assert.That(persisted.Brand.AccentColor, Is.EqualTo("#c98b32"));
+        Assert.That(persisted.Brand.DiscordLink, Is.EqualTo("https://discord.gg/titanmu"));
+        Assert.That(brandState.Current?.EffectiveName, Is.EqualTo("Aether MU"));
+
+        var synced = (await PlugInSettings.ReadStoredAsync<GameNameConfiguration>(this._provider, typeof(GameNamePlugIn), default).ConfigureAwait(false)).Settings;
+        Assert.That(synced?.Name, Is.EqualTo("Aether MU"));
+        Assert.That(await AdminHostBranding.ResolveHostNameAsync(this._context.Services).ConfigureAwait(false), Is.EqualTo("Aether MU"));
+    }
 }
