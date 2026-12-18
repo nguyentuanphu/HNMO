@@ -37,15 +37,6 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
     private const int CardsPerPage = 18;
     private const int MaxDurationHours = 876_000;
 
-    private enum CashShopCategory
-    {
-        All,
-        Bundles,
-        SealsBoosts,
-        EquipmentJewels,
-        PetsUtility,
-    }
-
     private CancellationTokenSource? _disposeCts;
     private IDisposable? _navigationLockDisposable;
     private IContext? _persistenceContext;
@@ -71,6 +62,15 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
     private IJSObjectReference? _jsModule;
     private IJSObjectReference? _dragDropHandle;
     private bool _dragDropAttached;
+
+    private enum CashShopCategory
+    {
+        All,
+        Bundles,
+        SealsBoosts,
+        EquipmentJewels,
+        PetsUtility,
+    }
 
     [Inject]
     private IDataSource<GameConfiguration> DataSource { get; set; } = null!;
@@ -216,6 +216,8 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
     /// <inheritdoc />
     protected override async Task OnParametersSetAsync()
     {
+        await (this._disposeCts?.CancelAsync() ?? Task.CompletedTask).ConfigureAwait(true);
+        this._disposeCts?.Dispose();
         this._disposeCts = new CancellationTokenSource();
         await this.LoadDataAsync(this._disposeCts.Token).ConfigureAwait(true);
         await base.OnParametersSetAsync().ConfigureAwait(true);
@@ -232,6 +234,11 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
         await base.OnAfterRenderAsync(firstRender).ConfigureAwait(true);
     }
 
+    private static CultureInfo EffectiveUiCulture() =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+            ? CultureInfo.GetCultureInfo("vi")
+            : CultureInfo.GetCultureInfo("en");
+
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
@@ -246,7 +253,7 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
             : FormattableString.Invariant($"obj:{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(product)}");
 
     private static string GetPackageName(CashShopPackage package) =>
-        package.Name.GetTranslation(CultureInfo.CurrentUICulture) ?? string.Empty;
+        package.Name.GetTranslation(EffectiveUiCulture()) ?? string.Empty;
 
     private static string GetSecondaryPackageName(CashShopPackage package)
     {
@@ -269,7 +276,7 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
             return string.Empty;
         }
 
-        var localized = item.Name.GetTranslation(CultureInfo.CurrentUICulture);
+        var localized = item.Name.GetTranslation(EffectiveUiCulture());
         return FormattableString.Invariant($"{localized} ({item.Group}, {item.Number})");
     }
 
