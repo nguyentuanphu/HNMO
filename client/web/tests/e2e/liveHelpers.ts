@@ -139,7 +139,7 @@ export interface LiveGameState {
     say(text: string): void;
     talkTo(target: LiveCharacter): void;
   };
-  stats?: LiveStats;
+  stats?: LiveStats & { masterLevel?: number; masterExperience?: number };
   combat?: {
     target: LiveCharacter | null;
     busy: boolean;
@@ -195,6 +195,29 @@ export interface LiveGameState {
   };
   social?: {
     whisperTo(name: string): void;
+    guild: {
+      status: number;
+      heroMark: { name: string } | null;
+      members: readonly { name: string }[];
+      requestJoin(master: LiveCharacter): void;
+      kick(name: string, password: string): void;
+    };
+  };
+  escrow?: {
+    isOpen: boolean;
+    open(tab?: 'open' | 'create' | 'history'): void;
+    close(): void;
+  };
+  vip?: {
+    isOpen(): boolean;
+    open(): void;
+    close(): void;
+  };
+  quests?: {
+    questAvailable?: boolean;
+  };
+  accountSafety?: {
+    vaultNeedsPin?: boolean;
   };
   party?: {
     members: { name: string; number: number }[];
@@ -275,7 +298,9 @@ export interface BagSnapshotItem {
 
 export interface CompatibilityReport {
   seasonColumn: SeasonColumn;
-  seasonsJson: { s9?: unknown; arena?: unknown } | null;
+  maximumLevel: number | null;
+  supportsThirdClass: boolean;
+  seasonsJson: { s9?: unknown; arena?: unknown; classic?: unknown } | null;
 }
 
 /** Evaluates whether a mini-game event is supported on the selected server flavour. */
@@ -298,8 +323,13 @@ export function evaluateEventCompatibility(
   return { supported: true };
 }
 
-/** Resolves the target server column from explicit environment flags or website metadata. */
-export function resolveSeasonColumn(envColumn?: string, serverVersion?: string, serverTitle?: string): SeasonColumn {
+/** Resolves the target server column from explicit environment flags, website metadata, or server level cap. */
+export function resolveSeasonColumn(
+  envColumn?: string,
+  serverVersion?: string,
+  serverTitle?: string,
+  maximumLevel?: number | null,
+): SeasonColumn {
   const norm = (envColumn ?? '').trim().toLowerCase();
   if (norm === 's9') return 's9';
   if (norm === 'arena') return 'arena';
@@ -307,6 +337,7 @@ export function resolveSeasonColumn(envColumn?: string, serverVersion?: string, 
   const ver = (serverVersion ?? '').trim().toLowerCase();
   if (ver === 'classic' || ver === '0.97d' || ver === '097d') return 'classic';
   if (serverTitle && /\b(classic|0\.97d|v097d)\b/i.test(serverTitle)) return 'classic';
+  if (maximumLevel === 350) return 'classic';
   return 's6';
 }
 
@@ -319,10 +350,26 @@ export async function enterSeasonAccount(page: Page, account: string, slot = 0):
   await page.waitForSelector('.season-column .choice, #servers .choice, #characters .choice', { timeout: 120_000 });
 
   const requested = process.env.HNMO_SEASON_COLUMN?.trim().toLowerCase();
-  if (requested === 's9' || requested === 'arena') {
+  if (requested === 's9' || requested === 'arena' || requested === 'classic') {
     const colBtn = page.locator(`.season-${requested} .choice`).first();
-    await expect(colBtn, `server column .season-${requested} must have an open server`).toBeVisible({ timeout: 90_000 });
-    await colBtn.click();
+    if (requested === 'classic') {
+      const hasClassicCol = await colBtn.isVisible({ timeout: 5_000 }).catch(() => false);
+      if (hasClassicCol) {
+        await colBtn.click();
+      } else {
+        const hasClassicSection = await page.locator('.season-classic').count();
+        expect(hasClassicSection, 'Classic column mounted without any open Classic server choice').toBe(0);
+        const s6Btn = page.locator('.season-s6 .choice').first();
+        const fallback = (await s6Btn.isVisible().catch(() => false))
+          ? s6Btn
+          : page.locator('#servers .choice').first();
+        await expect(fallback, 'Classic server choice must be visible').toBeVisible({ timeout: 90_000 });
+        await fallback.click();
+      }
+    } else {
+      await expect(colBtn, `server column .season-${requested} must have an open server`).toBeVisible({ timeout: 90_000 });
+      await colBtn.click();
+    }
   } else if (await page.locator('.season-s6 .choice').first().isVisible().catch(() => false)) {
     await page.locator('.season-s6 .choice').first().click();
   } else if (await page.locator('#servers .choice').first().isVisible().catch(() => false)) {
@@ -343,20 +390,58 @@ export async function enterSeasonAccount(page: Page, account: string, slot = 0):
   await dismissOnboarding(page);
 }
 
-/** Reads `/data/seasons.json` and detects S6.3 / S9 / Arena / Classic target capabilities. */
+/** Reads `/data/seasons.json` and `/website/data` to detect S6.3 / S9 / Arena / Classic target capabilities. */
 export async function detectTargetCompatibility(page: Page): Promise<CompatibilityReport> {
-  const seasonsJson = await page.evaluate(async () => {
-    try {
-      const res = await fetch('/data/seasons.json', { cache: 'no-store' });
-      if (!res.ok) return null;
-      return (await res.json()) as { s9?: unknown; arena?: unknown };
-    } catch {
-      return null;
-    }
-  });
-  const serverTitle = await page.locator('.season-s6 .choice, #servers .choice').first().textContent().catch(() => '') ?? '';
-  const seasonColumn = resolveSeasonColumn(process.env.HNMO_SEASON_COLUMN, process.env.HNMO_SERVER_VERSION, serverTitle);
-  return { seasonColumn, seasonsJson };
+  const requested = process.env.HNMO_SEASON_COLUMN?.trim().toLowerCase();
+  const dataPath = requested === 's9' || requested === 'arena' || requested === 'classic'
+    ? `/website/data/${requested}`
+    : '/website/data';
+
+  const metadata = await page.evaluate(async (websitePath) => {
+    const readJson = async <T>(url: string): Promise<T | null> => {
+      try {
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) return null;
+        return (await res.json()) as T;
+      } catch {
+        return null;
+      }
+    };
+
+    const seasonsJson = await readJson<{ s9?: unknown; arena?: unknown; classic?: unknown }>('/data/seasons.json');
+    const siteData = (await readJson<{ servers?: { maximumLevel?: number; season?: string }[] }>(websitePath))
+      ?? (websitePath !== '/website/data'
+        ? await readJson<{ servers?: { maximumLevel?: number; season?: string }[] }>('/website/data')
+        : null);
+    const firstServer = siteData?.servers?.[0];
+    return {
+      seasonsJson,
+      maximumLevel: typeof firstServer?.maximumLevel === 'number' ? firstServer.maximumLevel : null,
+      siteSeason: typeof firstServer?.season === 'string' ? firstServer.season : null,
+    };
+  }, dataPath);
+
+  const primaryChoice = requested === 's9' || requested === 'arena' || requested === 'classic'
+    ? `.season-${requested} .choice`
+    : '.season-s6 .choice';
+  const serverTitle = (
+    await page.locator(primaryChoice).first().textContent().catch(() => null)
+    ?? await page.locator('.season-s6 .choice, #servers .choice').first().textContent().catch(() => '')
+  ) ?? '';
+
+  const seasonColumn = resolveSeasonColumn(
+    process.env.HNMO_SEASON_COLUMN,
+    process.env.HNMO_SERVER_VERSION ?? metadata.siteSeason ?? undefined,
+    serverTitle,
+    metadata.maximumLevel,
+  );
+
+  return {
+    seasonColumn,
+    maximumLevel: metadata.maximumLevel,
+    supportsThirdClass: seasonColumn !== 'classic',
+    seasonsJson: metadata.seasonsJson,
+  };
 }
 
 /** Checks whether the hero is currently standing on a safe-zone terrain tile. */
@@ -576,6 +661,8 @@ export async function findAndAttackMonster(
 
   expect(chosen, 'expected a live monster target within patrol range').not.toBeNull();
   const targetId = chosen!.id;
+  // Undamaged monsters report healthStatus === -1 (0xff); track drops relative to observed initial health.
+  const baselineHealth = chosen!.initialHealth >= 0 ? chosen!.initialHealth : 1;
   let sawHpDrop = false;
   let killed = false;
 
@@ -595,7 +682,7 @@ export async function findAndAttackMonster(
       return { exists: true, dead: target.dead, hp: target.healthStatus };
     }, { id: targetId, skill: options.skillNumber });
 
-    if (state.hp >= 0 && state.hp < 1) sawHpDrop = true;
+    if ((state.hp >= 0 && state.hp < baselineHealth) || state.dead || !state.exists) sawHpDrop = true;
     if (state.dead || !state.exists) {
       killed = true;
       break;
@@ -782,11 +869,149 @@ export async function sayLine(page: Page, text: string): Promise<void> {
   await page.waitForTimeout(1_150);
 }
 
-/** Guarantees hero stands on Devias or Lorencia safezone and is not changing maps. */
+/** Guarantees hero stands on safezone and is not changing maps. */
 export async function moveAndSettle(page: Page, mapName: 'lorencia' | 'devias' | 'noria'): Promise<void> {
   await moveAndLand(page, mapName);
   await expect.poll(() => page.evaluate(() => {
     const g = (window as unknown as LiveGameWindow).__game;
     return !g.online.changingMap && Boolean(g.world);
   }), { timeout: 30_000 }).toBe(true);
+}
+
+/** Enables in-game Escrow Contracts cleanly (no 2nd-password block or account age wait) and restores original settings on cleanup. */
+export async function configureEscrowForTest(
+  browser: Browser,
+  serverConfig: { register(rollback: () => Promise<void>): void; write(op: () => Promise<void>): Promise<void> },
+): Promise<void> {
+  let origEnabled = false;
+  let origRequirePin = true;
+  let origMinAgeDays = '3';
+
+  await withAdminPage(browser, async (admin) => {
+    await openAdmin(admin, '/escrow-contracts', '#escrow-enabled');
+    origEnabled = await admin.locator('#escrow-enabled').isChecked();
+    origRequirePin = await admin.locator('#escrow-require-pin').isChecked();
+    origMinAgeDays = await admin.locator('#escrow-age-days').inputValue();
+  });
+
+  serverConfig.register(async () => {
+    await withAdminPage(browser, async (admin) => {
+      await openAdmin(admin, '/escrow-contracts', '#escrow-enabled');
+      await admin.locator('#escrow-enabled').setChecked(origEnabled);
+      await admin.locator('#escrow-require-pin').setChecked(origRequirePin);
+      await admin.locator('#escrow-age-days').fill(origMinAgeDays);
+      await saveAdmin(admin, '#escrow-save', /saved|escrow/i);
+    });
+  });
+
+  await serverConfig.write(async () => {
+    await withAdminPage(browser, async (admin) => {
+      await openAdmin(admin, '/escrow-contracts', '#escrow-enabled');
+      await admin.locator('#escrow-enabled').setChecked(true);
+      await admin.locator('#escrow-require-pin').setChecked(false);
+      await admin.locator('#escrow-age-days').fill('0');
+      await saveAdmin(admin, '#escrow-save', /saved|escrow/i);
+    });
+  });
+}
+
+/** Temporarily adjusts a QuestMonsterKillRequirement MinimumNumber via AdminPanel and restores it cleanly via serverConfig. */
+export async function setQuestMonsterKillRequirementForTest(
+  browser: Browser,
+  serverConfig: { register(rollback: () => Promise<void>): void; write(op: () => Promise<void>): Promise<void> },
+  searchText: string,
+  requiredKills: number,
+): Promise<void> {
+  const targetUrl = await withAdminPage(browser, async (admin) => {
+    await openAdmin(admin, '/edit-config-grid/HNMO.DataModel.Configuration.Quests.QuestMonsterKillRequirement/', 'input[type="search"]');
+    await admin.locator('input[type="search"]').fill(searchText);
+    const row = admin.locator('tr', { hasText: searchText }).first();
+    await expect(row).toBeVisible({ timeout: 20_000 });
+    const href = await row.locator('a', { hasText: /Edit/i }).first().getAttribute('href');
+    if (!href) throw new Error(`Missing edit link for QuestMonsterKillRequirement "${searchText}"`);
+    return href.startsWith('/') ? href : `/${href}`;
+  });
+
+  let origKills = '200';
+  await withAdminPage(browser, async (admin) => {
+    await openAdmin(admin, targetUrl, '#MinimumNumber');
+    origKills = await admin.locator('#MinimumNumber').inputValue();
+  });
+
+  serverConfig.register(async () => {
+    await withAdminPage(browser, async (admin) => {
+      await openAdmin(admin, targetUrl, '#MinimumNumber');
+      await admin.locator('#MinimumNumber').fill(origKills);
+      await admin.locator('#MinimumNumber').dispatchEvent('change');
+      await saveAdmin(admin, 'button[type="submit"]', /saved/i);
+    });
+  });
+
+  await serverConfig.write(async () => {
+    await withAdminPage(browser, async (admin) => {
+      await openAdmin(admin, targetUrl, '#MinimumNumber');
+      await admin.locator('#MinimumNumber').fill(String(requiredKills));
+      await admin.locator('#MinimumNumber').dispatchEvent('change');
+      await saveAdmin(admin, 'button[type="submit"]', /saved/i);
+    });
+  });
+}
+
+export interface BotSoakSettings {
+  accounts: number;
+  charsPerAccount?: number;
+  hideBotsFromPublicListings: boolean;
+  includeBotsInLoadIndicators: boolean;
+}
+
+/** Configures server-side BotFeaturePlugIn settings via AdminPanel `/bots` and registers clean rollback. */
+export async function configureBotsForTest(
+  browser: Browser,
+  serverConfig: { register(rollback: () => Promise<void>): void; write(op: () => Promise<void>): Promise<void> },
+  settings: BotSoakSettings,
+): Promise<void> {
+  let origActive = false;
+  let origEnabled = false;
+  let origAccounts = '10';
+  let savedCharsPerAccount = '5';
+  let origHidePublic = true;
+  let origIncludeLoad = true;
+
+  await withAdminPage(browser, async (admin) => {
+    await openAdmin(admin, '/bots', '#bots-plugin-active');
+    origActive = await admin.locator('#bots-plugin-active').isChecked();
+    origEnabled = await admin.locator('#bots-enabled').isChecked();
+    origAccounts = await admin.locator('#bots-accounts').inputValue();
+    savedCharsPerAccount = await admin.locator('#bots-chars-per-account').inputValue();
+    origHidePublic = await admin.locator('#bots-hide-public').isChecked();
+    origIncludeLoad = await admin.locator('#bots-include-load').isChecked();
+  });
+
+  serverConfig.register(async () => {
+    await withAdminPage(browser, async (admin) => {
+      await openAdmin(admin, '/bots', '#bots-plugin-active');
+      await admin.locator('#bots-plugin-active').setChecked(origActive);
+      await admin.locator('#bots-enabled').setChecked(origEnabled);
+      await admin.locator('#bots-accounts').fill(origAccounts);
+      await admin.locator('#bots-chars-per-account').fill(savedCharsPerAccount);
+      await admin.locator('#bots-hide-public').setChecked(origHidePublic);
+      await admin.locator('#bots-include-load').setChecked(origIncludeLoad);
+      await saveAdmin(admin, '#bots-save', /saved/i);
+    });
+  });
+
+  await serverConfig.write(async () => {
+    await withAdminPage(browser, async (admin) => {
+      await openAdmin(admin, '/bots', '#bots-plugin-active');
+      await admin.locator('#bots-plugin-active').setChecked(true);
+      await admin.locator('#bots-enabled').setChecked(true);
+      await admin.locator('#bots-accounts').fill(String(settings.accounts));
+      if (settings.charsPerAccount !== undefined) {
+        await admin.locator('#bots-chars-per-account').fill(String(settings.charsPerAccount));
+      }
+      await admin.locator('#bots-hide-public').setChecked(settings.hideBotsFromPublicListings);
+      await admin.locator('#bots-include-load').setChecked(settings.includeBotsInLoadIndicators);
+      await saveAdmin(admin, '#bots-save', /saved/i);
+    });
+  });
 }

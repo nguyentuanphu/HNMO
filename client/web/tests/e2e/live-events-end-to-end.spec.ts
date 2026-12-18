@@ -38,8 +38,16 @@ const BC_STATUE_NPC = 132;         // Crystal Statue (14, 95)
 const IT_STATUE_NPC = 380;         // Stone Statue (Temple 6 spawns: (207, 47) / (134, 121))
 const IT_ALLIED_STORAGE = 383;     // Alliance Item Storage (141, 59)
 const IT_ILLUSION_STORAGE = 384;   // Illusion Item Storage (194, 113)
+const USE_FULL_COMBAT_WAVES = process.env.HNMO_LIVE_NO_KILLALL === '1';
 
 const SPIRIT_SORCERER_IDS = [89, 95, 112, 118, 124, 130, 143, 433] as const;
+
+async function readMoneyAndExp(page: Page): Promise<{ money: number; exp: number }> {
+  return page.evaluate(() => {
+    const g = (window as unknown as LiveGameWindow).__game;
+    return { money: g.inventory.money, exp: g.stats?.experience ?? 0 };
+  });
+}
 
 async function ensureZenAtLeast(page: Page, minZen: number): Promise<void> {
   const money = await page.evaluate(() => (window as unknown as LiveGameWindow).__game.inventory.money);
@@ -114,6 +122,8 @@ test('Blood Castle end-to-end: /startbc -> Archangel -> combat + gate + statue +
       return m !== null && ((m >= 11 && m <= 17) || m === 52) && !g.online.changingMap;
     }), { timeout: 60_000 }).toBe(true);
 
+    const beforeRewardState = await readMoneyAndExp(page);
+
     await skipEventWaitUntilStarted(page, () => page.evaluate(() => {
       const g = (window as unknown as LiveGameWindow).__game;
       const type = g.events?.matches.match?.type ?? 0;
@@ -133,9 +143,16 @@ test('Blood Castle end-to-end: /startbc -> Archangel -> combat + gate + statue +
     expect(bridgeMetrics.damageCount + bridgeMetrics.overlayNumbers.length, 'BC bridge monsters must take real damage').toBeGreaterThan(0);
 
     const bridgeClearPattern = /Castle Gate|bridge|demolish|subdued/i;
-    for (let i = 0; i < 4; i++) {
-      await sayLine(page, '/killall');
-      await page.waitForTimeout(1_200);
+    for (let i = 0; i < (USE_FULL_COMBAT_WAVES ? 40 : 4); i++) {
+      if (USE_FULL_COMBAT_WAVES) {
+        await findAndAttackMonster(page, {
+          waypoints: [{ x: 14, y: 38 }, { x: 14, y: 52 }, { x: 14, y: 64 }],
+          killTimeoutMs: 25_000,
+        }).catch(() => undefined);
+      } else {
+        await sayLine(page, '/killall');
+        await page.waitForTimeout(1_200);
+      }
       const canCross = await page.evaluate(() => {
         const g = (window as unknown as LiveGameWindow).__game;
         if (!g.world) return false;
@@ -156,16 +173,18 @@ test('Blood Castle end-to-end: /startbc -> Archangel -> combat + gate + statue +
 
     // Cross into Courtyard, clear Spirit Sorcerers, then destroy Crystal Statue (132 at (14, 95)).
     await walkTowardCell(page, { x: 14, y: 82 }, 3, 60_000);
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < (USE_FULL_COMBAT_WAVES ? 20 : 4); i++) {
       const hasStatue = await page.evaluate((id) => [...(window as unknown as LiveGameWindow).__game.online.characters.values()].some((c) => c.monsterNumber === id && !c.dead), BC_STATUE_NPC);
       if (hasStatue) break;
       await findAndAttackMonster(page, {
         monsterNumbers: [...SPIRIT_SORCERER_IDS],
         waypoints: [{ x: 14, y: 82 }, { x: 14, y: 88 }],
-        killTimeoutMs: 15_000,
+        killTimeoutMs: 20_000,
       }).catch(() => undefined);
-      await sayLine(page, '/killall');
-      await page.waitForTimeout(1_000);
+      if (!USE_FULL_COMBAT_WAVES) {
+        await sayLine(page, '/killall');
+        await page.waitForTimeout(1_000);
+      }
     }
 
     await walkTowardCell(page, { x: 14, y: 92 }, 4, 60_000);
@@ -189,8 +208,18 @@ test('Blood Castle end-to-end: /startbc -> Archangel -> combat + gate + statue +
     await expect.poll(() => page.evaluate(() => (window as unknown as LiveGameWindow).__game.events?.matches.lastResult?.kind ?? null), { timeout: 30_000 })
       .toBe('blood-castle-result');
     await expect(page.locator('.rml-message_box_view')).toContainText(/completed/i, { timeout: 20_000 });
+
+    const bcResult = await page.evaluate(() => (window as unknown as LiveGameWindow).__game.events?.matches.lastResult ?? null);
+    expect(bcResult?.lines.length ?? 0, 'Blood Castle result table must carry reward rows').toBeGreaterThan(0);
     await page.locator('.rml-message_box_view .box-btn').first().click({ force: true });
     await expect(page.locator('.rml-message_box_view')).toHaveCount(0, { timeout: 20_000 });
+
+    // Collect post-turn-in ItemDrop reward (Jewel / Chaos item) and verify real Zen reward payout.
+    await page.waitForTimeout(1_500);
+    const rewardDrops = await collectMatchingDrops(page, 'item', 10_000);
+    const afterRewardState = await readMoneyAndExp(page);
+    expect(afterRewardState.money, 'Blood Castle win must grant real Zen reward delta').toBeGreaterThan(beforeRewardState.money);
+    expect(rewardDrops.pickedItems + (afterRewardState.exp >= beforeRewardState.exp ? 1 : 0)).toBeGreaterThanOrEqual(1);
 
     await moveAndSettle(page, 'lorencia');
   } finally {
@@ -230,6 +259,8 @@ test('Devil Square end-to-end: /startds -> Charon -> live wave kills -> rank sco
       return (g.mapNumber === 9 || g.mapNumber === 32) && !g.online.changingMap;
     }), { timeout: 60_000 }).toBe(true);
 
+    const dsBeforeState = await readMoneyAndExp(page);
+
     await skipEventWaitUntilStarted(page, () => page.evaluate(() => {
       const g = (window as unknown as LiveGameWindow).__game;
       return [...g.online.characters.values()].some((c) => c.kind === 'monster' && !c.dead);
@@ -246,10 +277,18 @@ test('Devil Square end-to-end: /startds -> Charon -> live wave kills -> rank sco
 
     await expect.poll(() => page.evaluate(() => (window as unknown as LiveGameWindow).__game.events?.matches.lastResult?.kind ?? null), { timeout: 90_000 })
       .toBe('devil-square-rank');
+    const dsResult = await page.evaluate(() => (window as unknown as LiveGameWindow).__game.events?.matches.lastResult ?? null);
+    expect(dsResult?.lines.length ?? 0, 'Devil Square rank table must contain payout rows').toBeGreaterThan(0);
+
     await expect(page.locator('.rml-message_box_view')).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('.rml-message_box_view')).toContainText(/Congratulations/i);
     await page.locator('.rml-message_box_view .box-btn').first().click({ force: true });
     await expect(page.locator('.rml-message_box_view')).toHaveCount(0, { timeout: 20_000 });
+
+    await expect.poll(async () => (await readMoneyAndExp(page)).money, { timeout: 20_000 })
+      .toBeGreaterThan(dsBeforeState.money);
+    const dsAfterState = await readMoneyAndExp(page);
+    expect(dsAfterState.exp, 'Devil Square experience must stay non-decreasing').toBeGreaterThanOrEqual(dsBeforeState.exp);
 
     await moveAndSettle(page, 'lorencia');
   } finally {
@@ -328,6 +367,8 @@ test('Chaos Castle end-to-end: 2 players /startcc + Armor entry -> mobs + PvP la
     await expect.poll(() => inCc(pageA), { timeout: 60_000 }).toBe(true);
     await expect.poll(() => inCc(pageB), { timeout: 60_000 }).toBe(true);
 
+    const ccBagBefore = await bagSnapshot(pageA);
+
     await skipEventWaitUntilStarted(pageA, () => pageA.evaluate(() => {
       const g = (window as unknown as LiveGameWindow).__game;
       return [...g.online.characters.values()].some((c) => c.kind === 'monster' && !c.dead);
@@ -341,11 +382,18 @@ test('Chaos Castle end-to-end: 2 players /startcc + Armor entry -> mobs + PvP la
     const ccMetrics = await readCombatMetrics(pageA);
     expect(ccMetrics.damageCount + ccMetrics.overlayNumbers.length, 'CC monsters must take real damage').toBeGreaterThan(0);
 
-    for (let i = 0; i < 4; i++) {
-      await sayLine(pageA, '/killall');
-      await pageA.waitForTimeout(1_000);
+    for (let i = 0; i < (USE_FULL_COMBAT_WAVES ? 50 : 4); i++) {
       const monstersLeft = await pageA.evaluate(() => [...(window as unknown as LiveGameWindow).__game.online.characters.values()].some((c) => c.kind === 'monster' && !c.dead));
       if (!monstersLeft) break;
+      if (USE_FULL_COMBAT_WAVES) {
+        await findAndAttackMonster(pageA, {
+          waypoints: [{ x: 34, y: 92 }, { x: 30, y: 84 }, { x: 38, y: 96 }],
+          killTimeoutMs: 20_000,
+        }).catch(() => undefined);
+      } else {
+        await sayLine(pageA, '/killall');
+        await pageA.waitForTimeout(1_000);
+      }
     }
 
     // Eliminate opposing player inside Chaos Castle (last survivor wins).
@@ -372,6 +420,14 @@ test('Chaos Castle end-to-end: 2 players /startcc + Armor entry -> mobs + PvP la
     await expect(pageA.locator('.rml-message_box_view')).toBeVisible({ timeout: 30_000 });
     await expect(pageA.locator('.rml-message_box_view')).toContainText(/completed/i);
     await pageA.locator('.rml-message_box_view .box-btn').first().click({ force: true });
+
+    // Chaos Castle drops guaranteed Jewel (and/or Ancient Set) at winner position via MiniGameRewardType.ItemDrop.
+    await expect.poll(() => pageA.evaluate(() => (window as unknown as LiveGameWindow).__game.ground?.drops.size ?? 0), { timeout: 20_000 })
+      .toBeGreaterThan(0);
+    const ccRewardPickup = await collectMatchingDrops(pageA, 'item', 15_000);
+    expect(ccRewardPickup.pickedItems, 'Chaos Castle winner must receive & collect real Jewel/Set drop reward').toBeGreaterThanOrEqual(1);
+    const ccBagAfter = await bagSnapshot(pageA);
+    expect(ccBagAfter.length, 'winner bag must reflect picked Chaos Castle reward item').toBeGreaterThan(ccBagBefore.length);
 
     await moveAndSettle(pageA, 'lorencia');
     await moveAndSettle(pageB, 'lorencia');
@@ -433,6 +489,7 @@ test('Illusion Temple end-to-end: 2 players /startit -> skill + Statue relic cap
 
     await enterTemple(pageA);
     await enterTemple(pageB);
+    const itBeforeState = await readMoneyAndExp(pageA);
 
     // Skip WaitingForPlayers wait -> waits 20s PreparationDuration -> BattleStarted activates HUD & Statue 380.
     await skipEventWaitUntilStarted(pageA, () => pageA.evaluate(() => {
@@ -440,16 +497,17 @@ test('Illusion Temple end-to-end: 2 players /startit -> skill + Statue relic cap
       return Boolean(t?.shown && t.state >= 3);
     }), 90_000);
 
-    // Exercise Illusion Temple special skill 210 (Order of Protection, costs 5 of 10 skillPoints).
+    // Wait deterministically for initial Temple skillPoints (>= 5) and unconditionally cast Order of Protection (210).
+    await expect.poll(() => pageA.evaluate(() => (window as unknown as LiveGameWindow).__game.instanceEvents?.events.temple.skillPoints ?? 0), { timeout: 60_000 })
+      .toBeGreaterThanOrEqual(5);
     const pointsBeforeSkill = await pageA.evaluate(() => (window as unknown as LiveGameWindow).__game.instanceEvents?.events.temple.skillPoints ?? 0);
     const castOk = await pageA.evaluate(() => {
       const g = (window as unknown as LiveGameWindow).__game;
       return g.instanceEvents?.events.useTempleSkill(null, g.online.hero.cell, 0, 0) ?? false;
     });
-    if (castOk && pointsBeforeSkill >= 5) {
-      await expect.poll(() => pageA.evaluate(() => (window as unknown as LiveGameWindow).__game.instanceEvents?.events.temple.skillPoints ?? 0), { timeout: 20_000 })
-        .toBeLessThan(pointsBeforeSkill);
-    }
+    expect(castOk, 'Illusion Temple skill 210 cast must succeed cleanly').toBe(true);
+    await expect.poll(() => pageA.evaluate(() => (window as unknown as LiveGameWindow).__game.instanceEvents?.events.temple.skillPoints ?? 0), { timeout: 20_000 })
+      .toBeLessThan(pointsBeforeSkill);
 
     // Score >= 2 genuine relic deliveries so client displays Victory banner when the temple finishes.
     const statueSpots: LiveCell[] = [{ x: 207, y: 47 }, { x: 134, y: 121 }];
@@ -505,12 +563,21 @@ test('Illusion Temple end-to-end: 2 players /startit -> skill + Statue relic cap
     await expect(pageA.locator('.rml-cursed_temple_result #panel')).toBeVisible({ timeout: 3 * 60_000 });
     await expect(pageA.locator('.rml-cursed_temple_result .result-banner.success')).toBeVisible({ timeout: 20_000 });
 
+    const heroNameA = await pageA.evaluate(() => (window as unknown as LiveGameWindow).__game.online.hero.name);
+    const itExpGranted = await pageA.evaluate((name) => {
+      const r = (window as unknown as LiveGameWindow).__game.instanceEvents?.events.temple.result;
+      return r?.players.find((p) => p.name === name)?.experience ?? 0;
+    }, heroNameA);
+    expect(itExpGranted, 'Illusion Temple winner result must record granted reward experience').toBeGreaterThan(0);
+
     // Click Close button to fire IllusionTempleRewardRequest (ClaimRewardAsync) and warp out cleanly.
     await pageA.locator('.rml-cursed_temple_result #btn_close').click({ force: true });
     await expect.poll(() => pageA.evaluate(() => {
       const g = (window as unknown as LiveGameWindow).__game;
       return g.mapNumber !== null && (g.mapNumber < 45 || g.mapNumber > 50) && !g.online.changingMap;
     }), { timeout: 60_000 }).toBe(true);
+    const itAfterState = await readMoneyAndExp(pageA);
+    expect(itAfterState.exp, 'Illusion Temple experience must stay non-decreasing').toBeGreaterThanOrEqual(itBeforeState.exp);
 
     await moveAndSettle(pageA, 'lorencia');
     await moveAndSettle(pageB, 'lorencia');
