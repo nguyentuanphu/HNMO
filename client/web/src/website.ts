@@ -4,6 +4,7 @@ import { loadWebsiteSettings } from "./websiteTheme.js";
 void loadWebsiteSettings();
 import { mountBonusText, mountTierName, mountTooltip } from "./mountChainText.js";
 import { loadGameName, showCommunityLinks } from "./gameName.js";
+import { appendSeasonToUrl, parseLaunchSeason } from "./launchSeason.js";
 
 type Language = "en" | "vi";
 const copy = {
@@ -1202,6 +1203,10 @@ function renderMaps(): void {
 function renderHeroSeason(world: WorldGroup | undefined): void {
   const badge = document.getElementById("server-guide-season");
   if (badge) { badge.textContent = world?.seasonBadge ?? ""; badge.hidden = !world?.seasonBadge; }
+  const targetSeason = parseLaunchSeason(world?.season) ?? activeSeason();
+  for (const link of document.querySelectorAll<HTMLAnchorElement>("a[data-enter-game]")) {
+    link.href = appendSeasonToUrl("/account.html?play=1", targetSeason);
+  }
 }
 
 function render(): void {
@@ -1337,7 +1342,7 @@ async function refreshItemHistoryLink(): Promise<void> {
   if (!link) return;
 
   try {
-    const response = await fetch("/website/tracker/status", {
+    const response = await fetch(seasonUrl("/website/tracker/status"), {
       cache: "no-store",
       signal: AbortSignal.timeout(8000),
     });
@@ -2034,7 +2039,7 @@ function renderCommunity(): void {
 
 async function refreshCommunity(): Promise<void> {
   try {
-    const response = await fetch("/website/community", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const response = await fetch(seasonUrl("/website/community"), { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error("Server unavailable");
     const data = (await response.json()) as PublicCommunity;
     if (typeof data !== "object" || data === null || typeof data.enabled !== "boolean") throw new Error("Invalid community");
@@ -2048,8 +2053,10 @@ async function refreshCommunity(): Promise<void> {
 for (const id of ["en", "vi"]) element(id).addEventListener("click", () => renderCommunity());
 element("refresh").addEventListener("click", () => void refreshCommunity());
 void refreshCommunity();
+seasonFeedRefreshers.push(() => { void refreshCommunity(); });
 setInterval(() => {
   if (!document.hidden) void refreshCommunity();
+seasonFeedRefreshers.push(() => { void refreshCommunity(); });
 }, 2 * 60000);
 
 // ---------- top races (read from the server, /website/top-races) ----------
@@ -3272,7 +3279,7 @@ function renderNews(): void {
 
 async function refreshNews(): Promise<void> {
   try {
-    const response = await fetch("/website/news", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const response = await fetch(seasonUrl("/website/news"), { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error("Server unavailable");
     const data = (await response.json()) as PublicNewsResponse;
     if (typeof data !== "object" || data === null || typeof data.enabled !== "boolean") throw new Error("Invalid news");
@@ -3286,6 +3293,8 @@ async function refreshNews(): Promise<void> {
 for (const id of ["en", "vi"]) element(id).addEventListener("click", () => renderNews());
 element("refresh").addEventListener("click", () => void refreshNews());
 void refreshNews();
+seasonFeedRefreshers.push(() => { void refreshNews(); });
 setInterval(() => {
   if (!document.hidden) void refreshNews();
+seasonFeedRefreshers.push(() => { void refreshNews(); });
 }, 120000);

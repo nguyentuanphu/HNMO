@@ -277,7 +277,7 @@ async function buildItemCatalog(season: SeasonKey): Promise<{ built: ItemCatalog
     }
   }
   // The admin panel's overrides are the same for every season (one game configuration for all worlds): last, on top.
-  const overridesResponse = await fetch('/website/items').catch(() => null);
+  const overridesResponse = await fetch(season === 'classic' ? '/website/items?season=classic' : '/website/items').catch(() => null);
   if (overridesResponse?.ok) {
     const payload = await overridesResponse.json().catch(() => null) as { items?: WebsiteItemOverride[] } | null;
     if (Array.isArray(payload?.items) && payload.items.length > 0) {

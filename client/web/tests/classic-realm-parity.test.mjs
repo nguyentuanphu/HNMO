@@ -289,3 +289,70 @@ test('C5: Web and Desktop C++ hide DL/SUM/RF/ML/SD/Gens/CashShop identically in 
   assert.match(charInfoCpp, /MasterLevelEnabled\(\)/);
   assert.match(windowMenuCpp, /GensEnabled\(\)/);
 });
+
+test('C5-web: per-season portal paths, sub-page ?season= forwarding, Hero Play href, and Classic item overrides', async () => {
+  const origin = 'https://play.example.com';
+  for (const route of [
+    '/portal/account/password',
+    '/portal/account/test-topup/orders',
+    '/portal/account/email/state',
+    '/portal/account/tracker/privacy',
+    '/portal/safety/account',
+  ]) {
+    assert.equal(sessionRequest.isPerSeasonPortalRequest(new URL(route, origin), origin), true, `Expected per-season portal route: ${route}`);
+  }
+
+  const { appendRequestedSeason } = await load('launchSeason.js');
+  assert.equal(appendRequestedSeason('/website/server-guide', '?season=classic'), '/website/server-guide?season=classic');
+  assert.equal(appendRequestedSeason('/website/tracker/item?serial=123', '?season=classic'), '/website/tracker/item?serial=123&season=classic');
+  assert.equal(appendRequestedSeason('/website/combat-guide', '?season=invalid'), '/website/combat-guide');
+
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+  const websiteTs = fs.readFileSync(path.join(repoRoot, 'client/web/src/website.ts'), 'utf8');
+  assert.match(websiteTs, /function renderHeroSeason[\s\S]*?a\[data-enter-game\][\s\S]*?appendSeasonToUrl\(["']\/account\.html\?play=1["'],\s*targetSeason\)/);
+  assert.match(websiteTs, /seasonUrl\(["']\/website\/community["']\)/);
+  assert.match(websiteTs, /seasonUrl\(["']\/website\/news["']\)/);
+
+  for (const relPath of [
+    'client/web/src/websiteServerGuide.ts',
+    'client/web/src/websiteClassGuide.ts',
+    'client/web/src/websiteEventGuide.ts',
+    'client/web/src/websiteItemGuide.ts',
+    'client/web/src/websiteCombatGuide.ts',
+    'client/web/src/websiteItemHistory.ts',
+    'client/web/src/websiteJewelHistory.ts',
+    'client/web/src/websitePvpHistory.ts',
+    'client/web/src/topupPage.ts',
+    'client/web/src/topupTestPackages.ts',
+  ]) {
+    const src = fs.readFileSync(path.join(repoRoot, relPath), 'utf8');
+    assert.match(src, /appendRequestedSeason|parseLaunchSeason/, `Expected ?season= forwarding helper in ${relPath}`);
+  }
+
+  const prevFetch = globalThis.fetch;
+  const seenUrls = [];
+  globalThis.fetch = async (url) => {
+    seenUrls.push(String(url));
+    if (String(url).endsWith('SharedModels.json')) return { ok: true, status: 200, json: async () => ({ models: [] }) };
+    if (String(url).endsWith('PartModels.json')) return { ok: true, status: 200, json: async () => ({ partModels: [] }) };
+    if (/\/data\/Items\/(Models\/)?Group\d\d_/.test(String(url))) {
+      const m = /Group(\d\d)_/.exec(String(url));
+      return { ok: true, status: 200, json: async () => (String(url).includes('/Models/') ? { group: Number(m[1]), models: [] } : { group: Number(m[1]), items: [] }) };
+    }
+    if (String(url) === '/website/items?season=classic') {
+      return { ok: true, status: 200, json: async () => ({ items: [{ group: 0, number: 0, name: { en: 'Classic Kris' } }] }) };
+    }
+    return { ok: false, status: 404, json: async () => null };
+  };
+  try {
+    const itemsMod = await load('game/items.js');
+    dataRoot.setSeason('s6');
+    dataRoot.setSeason('classic');
+    const classicCatalog = await itemsMod.loadItemCatalog();
+    assert.equal(seenUrls.includes('/website/items?season=classic'), true, 'Classic item catalog must fetch /website/items?season=classic');
+    assert.equal(classicCatalog.definitions.get('0:0')?.name?.en, 'Classic Kris');
+    dataRoot.setSeason('s6');
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});

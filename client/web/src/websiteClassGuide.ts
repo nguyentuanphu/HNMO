@@ -1,4 +1,5 @@
 import { currentLanguage, onLanguageChange } from './i18n.js';
+import { parseLaunchSeason } from './launchSeason.js';
 
 type Name = { en: string | null; vi: string | null };
 type ClassRow = { id: number; name: Name; canGetCreated: boolean; creationLevel: number | null; isMasterClass: boolean };
@@ -243,8 +244,8 @@ function mount(root: HTMLElement): void {
     pending = request; selection = { serverId, classId }; problem = false;
     render();
     const query = new URLSearchParams();
-    const requestedSeason = new URLSearchParams(location.search).get('season')?.trim().toLowerCase();
-    if (requestedSeason === 's9' || requestedSeason === 'classic' || requestedSeason === 'arena') {
+    const requestedSeason = parseLaunchSeason(new URLSearchParams(location.search).get('season'));
+    if (requestedSeason) {
       query.set('season', requestedSeason);
     }
     if (serverId !== undefined) query.set('serverId', String(serverId));

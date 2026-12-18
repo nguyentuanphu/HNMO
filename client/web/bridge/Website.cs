@@ -62,14 +62,14 @@ internal static class Website
         Forward(app, "/website/onboarding", "api/website/onboarding", options, clients, resolveApiBaseUrl: resolveBySeason);
         Forward(app, "/website/item-guide", "api/website/item-guide", options, clients, rateLimited: true, integerQueryKeys: ["serverId", "group", "page", "number", "mixPage", "mixIndex"], resolveApiBaseUrl: resolveBySeason);
         Forward(app, "/website/guilds", "api/website/guilds", options, clients, resolveApiBaseUrl: resolveBySeason);
-        Forward(app, "/website/community", "api/website/community", options, clients);
+        Forward(app, "/website/community", "api/website/community", options, clients, resolveApiBaseUrl: resolveBySeason);
         Forward(app, "/website/top-races", "api/website/top-races", options, clients, resolveApiBaseUrl: resolveBySeason);
         Forward(app, "/website/gift-codes", "api/website/gift-codes", options, clients, resolveApiBaseUrl: resolveBySeason);
         Forward(app, "/website/lucky-number", "api/website/lucky-number", options, clients, resolveApiBaseUrl: resolveBySeason);
         Forward(app, "/website/marriage", "api/website/marriage", options, clients, resolveApiBaseUrl: resolveBySeason);
         Forward(app, "/website/resets", "api/website/resets", options, clients, resolveApiBaseUrl: resolveBySeason);
         MapStripeTestWebhook(app, options, clients);
-        Forward(app, "/website/test-topup", "api/website/test-topup/catalogue", options, clients, rateLimited: true);
+        Forward(app, "/website/test-topup", "api/website/test-topup/catalogue", options, clients, rateLimited: true, resolveApiBaseUrl: resolveBySeason);
         Forward(app, "/website/topup-milestones", "api/website/topup-milestones", options, clients, resolveApiBaseUrl: resolveBySeason);
         Forward(app, "/website/market", "api/website/market", options, clients, resolveApiBaseUrl: resolveBySeason);
         Forward(app, "/website/escrow", "api/website/escrow", options, clients, resolveApiBaseUrl: resolveBySeason);
@@ -113,11 +113,11 @@ internal static class Website
         Forward(app, "/website/leftovers", "api/website/leftovers", options, clients, resolveApiBaseUrl: resolveBySeason);
         Forward(app, "/website/mounts", "api/website/mounts", options, clients, resolveApiBaseUrl: resolveBySeason);
         Forward(app, "/website/party-spots", "api/website/party-spots", options, clients, resolveApiBaseUrl: resolveBySeason);
-        Forward(app, "/website/event-alerts", "api/website/event-alerts", options, clients);
-        ForwardPost(app, "/website/event-alerts/subscribe", "api/website/event-alerts/subscribe", options, clients);
-        ForwardPost(app, "/website/event-alerts/unsubscribe", "api/website/event-alerts/unsubscribe", options, clients);
-        Forward(app, "/website/content", "api/website/content", options, clients, rateLimited: true);
-        Forward(app, "/website/news", "api/website/news", options, clients);
+        Forward(app, "/website/event-alerts", "api/website/event-alerts", options, clients, resolveApiBaseUrl: resolveBySeason);
+        ForwardPost(app, "/website/event-alerts/subscribe", "api/website/event-alerts/subscribe", options, clients, resolveApiBaseUrl: resolveBySeason);
+        ForwardPost(app, "/website/event-alerts/unsubscribe", "api/website/event-alerts/unsubscribe", options, clients, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/content", "api/website/content", options, clients, rateLimited: true, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/news", "api/website/news", options, clients, resolveApiBaseUrl: resolveBySeason);
         Forward(app, "/website/items", "api/website/items", options, clients, resolveApiBaseUrl: resolveBySeason);
     }
 

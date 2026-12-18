@@ -1,4 +1,5 @@
 import { buildVietQrPayload, renderVietQrSvgDataUrl } from './vietqr.js';
+import { appendRequestedSeason } from './launchSeason.js';
 
 interface BankInfo {
   code: string;
@@ -434,7 +435,7 @@ if (isStoreModeActive()) {
     })
     .catch(() => { byId('off').hidden = false; });
 
-  void fetch('/website/topup-milestones', { cache: 'no-store' })
+  void fetch(appendRequestedSeason('/website/topup-milestones'), { cache: 'no-store' })
     .then((r) => (r.ok ? r.json() as Promise<PublicMilestones> : null))
     .then((data) => {
       milestones = data;

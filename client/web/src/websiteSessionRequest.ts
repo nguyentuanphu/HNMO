@@ -1,5 +1,5 @@
 const privatePaths = ['/portal/account/', '/portal/gift-box/', '/portal/gift-codes/', '/portal/resets/', '/portal/safety/', '/portal/topup-milestones/', '/portal/market/', '/portal/jewel-bank/', '/portal/lucky-number/', '/portal/escrow/'];
-const perSeasonPaths = ['/portal/account/overview', '/portal/account/vip/', '/portal/account/missions/', '/portal/gift-box/', '/portal/gift-codes/', '/portal/resets/', '/portal/topup-milestones/', '/portal/market/', '/portal/jewel-bank/', '/portal/lucky-number/', '/portal/escrow/'];
+const perSeasonPaths = ['/portal/account/overview', '/portal/account/password', '/portal/account/test-topup/orders', '/portal/account/email/', '/portal/account/tracker/privacy', '/portal/account/vip/', '/portal/account/missions/', '/portal/gift-box/', '/portal/gift-codes/', '/portal/resets/', '/portal/safety/', '/portal/topup-milestones/', '/portal/market/', '/portal/jewel-bank/', '/portal/lucky-number/', '/portal/escrow/'];
 
 /** Only existing same-origin account operations may receive the website session marker. */
 export function isWebsiteSessionRequest(url: URL, origin: string): boolean {
