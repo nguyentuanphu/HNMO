@@ -135,9 +135,20 @@ public static class TrayState
 
             var s6On = !root.TryGetProperty("SeasonSixEnabled", out var s6El) || s6El.ValueKind != JsonValueKind.False;
             var s9On = root.TryGetProperty("SeasonNineEnabled", out var s9El) && s9El.ValueKind == JsonValueKind.True;
-            if (!s6On && s9On && adminPort + 1 <= 65535)
+            var classicOn = root.TryGetProperty("ClassicEnabled", out var classicEl) && classicEl.ValueKind == JsonValueKind.True;
+            var adminOffset = 0;
+            if (!s6On && s9On)
             {
-                adminPort++;
+                adminOffset = 1;
+            }
+            else if (!s6On && !s9On && classicOn)
+            {
+                adminOffset = 3;
+            }
+
+            if (adminPort + adminOffset <= 65535)
+            {
+                adminPort += adminOffset;
             }
         }
         catch

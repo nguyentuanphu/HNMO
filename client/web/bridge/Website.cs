@@ -137,7 +137,8 @@ internal static class Website
         var key = raw[0]!.Trim().ToLowerInvariant();
         if (key == HnmoSeasonInstance.SeasonSix)
         {
-            return (options.EffectiveApiBaseUrl, null);
+            var url = secondaryUrl(key);
+            return string.IsNullOrWhiteSpace(url) ? (null, Results.NotFound()) : (url, null);
         }
 
         if (key is HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Arena or HnmoSeasonInstance.Classic)

@@ -254,6 +254,17 @@ internal sealed class Portal(
         var key = raw[0]!.Trim().ToLowerInvariant();
         if (key == HNMO.Interfaces.HnmoSeasonInstance.SeasonSix)
         {
+            if (resolveSecondaryApiBaseUrl is not null)
+            {
+                var resolvedS6 = resolveSecondaryApiBaseUrl(key);
+                if (string.IsNullOrWhiteSpace(resolvedS6))
+                {
+                    return Results.NotFound();
+                }
+
+                apiBaseUrl = resolvedS6;
+            }
+
             return null;
         }
 
@@ -672,22 +683,97 @@ internal sealed class Portal(
 
     private async Task<IResult> LauncherInfoAsync(HttpContext context)
     {
-        try
+        var candidates = new List<string> { options.EffectiveApiBaseUrl };
+        foreach (var key in new[]
         {
-            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Get, "api/website/launcher-info"), context.RequestAborted).ConfigureAwait(false);
-            var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
-            if (response.StatusCode == HttpStatusCode.OK && text.StartsWith('{'))
+            HNMO.Interfaces.HnmoSeasonInstance.SeasonSix,
+            HNMO.Interfaces.HnmoSeasonInstance.SeasonNine,
+            HNMO.Interfaces.HnmoSeasonInstance.Classic,
+            HNMO.Interfaces.HnmoSeasonInstance.Arena,
+        })
+        {
+            var url = resolveSecondaryApiBaseUrl?.Invoke(key) ?? key switch
             {
-                context.Response.Headers.CacheControl = "no-store";
-                return Results.Content(text, "application/json", statusCode: 200);
+                HNMO.Interfaces.HnmoSeasonInstance.SeasonNine => seasonNineApiBaseUrl,
+                HNMO.Interfaces.HnmoSeasonInstance.Arena => arenaApiBaseUrl,
+                HNMO.Interfaces.HnmoSeasonInstance.Classic => classicApiBaseUrl,
+                _ => null,
+            };
+            if (!string.IsNullOrWhiteSpace(url) && !candidates.Contains(url, StringComparer.OrdinalIgnoreCase))
+            {
+                candidates.Add(url);
             }
-
-            return Results.Json(new { error = "server" }, statusCode: 502);
         }
-        catch (HttpRequestException)
+
+        string? text = null;
+        foreach (var baseUrl in candidates)
+        {
+            try
+            {
+                using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Get, "api/website/launcher-info", apiBaseUrl: baseUrl), context.RequestAborted).ConfigureAwait(false);
+                var body = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
+                if (response.StatusCode == HttpStatusCode.OK && body.StartsWith('{'))
+                {
+                    text = body;
+                    break;
+                }
+            }
+            catch (HttpRequestException)
+            {
+            }
+            catch (TaskCanceledException) when (!context.RequestAborted.IsCancellationRequested)
+            {
+            }
+        }
+
+        if (text is null)
         {
             return Results.Json(new { error = "server" }, statusCode: 502);
         }
+
+        var readiness = context.RequestServices.GetService(typeof(RealmReadiness)) as RealmReadiness;
+        if (readiness is not null)
+        {
+            try
+            {
+                var root = System.Text.Json.Nodes.JsonNode.Parse(text) as System.Text.Json.Nodes.JsonObject;
+                if (root is not null && root["seasons"] is System.Text.Json.Nodes.JsonArray seasons)
+                {
+                    var changed = false;
+                    foreach (var item in seasons.OfType<System.Text.Json.Nodes.JsonObject>())
+                    {
+                        var id = item["id"]?.GetValue<string>();
+                        if (string.IsNullOrWhiteSpace(id))
+                        {
+                            continue;
+                        }
+
+                        var realm = readiness.Get(id);
+                        if (realm.WebReady)
+                        {
+                            item["online"] = true;
+                            changed = true;
+                        }
+                        else if (!realm.Enabled && readiness.LastRoundUtc is not null)
+                        {
+                            item["online"] = false;
+                            changed = true;
+                        }
+                    }
+
+                    if (changed)
+                    {
+                        text = root.ToJsonString();
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+            }
+        }
+
+        context.Response.Headers.CacheControl = "no-store";
+        return Results.Content(text, "application/json", statusCode: 200);
     }
 
     private async Task<IResult> DesktopTicketAsync(HttpContext context)

@@ -452,4 +452,19 @@ public class DatabaseConnectionLimitTests
         {
         }
     }
+
+    [Test]
+    public void LauncherPassesProgramCountEnvVarBasedOnEnabledRealms()
+    {
+        var method = typeof(GameLauncher).GetMethod("ActiveProgramCount", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+        Assert.That(method, Is.Not.Null, "GameLauncher must compute active program count for HNMO_DB_PROGRAM_COUNT");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GameLauncher.ActiveProgramCount(new LauncherOptions { SeasonSixEnabled = false, SeasonNineEnabled = false, ArenaEnabled = false, ClassicEnabled = true }), Is.EqualTo(1));
+            Assert.That(GameLauncher.ActiveProgramCount(new LauncherOptions { SeasonSixEnabled = true, SeasonNineEnabled = true, ArenaEnabled = false, ClassicEnabled = false }), Is.EqualTo(2));
+            Assert.That(GameLauncher.ActiveProgramCount(new LauncherOptions { SeasonSixEnabled = true, SeasonNineEnabled = true, ArenaEnabled = true, ClassicEnabled = false }), Is.EqualTo(3));
+            Assert.That(GameLauncher.ActiveProgramCount(new LauncherOptions { SeasonSixEnabled = true, SeasonNineEnabled = true, ArenaEnabled = true, ClassicEnabled = true }), Is.EqualTo(4));
+        });
+    }
 }

@@ -553,7 +553,7 @@ internal sealed class TrayAppContext : ApplicationContext
             }
         }
 
-        foreach (var pidRel in new[] { "server.pid", "server-s9.pid", "server-arena.pid" })
+        foreach (var pidRel in new[] { "server.pid", "server-s9.pid", "server-arena.pid", "server-classic.pid" })
         {
             var pidPath = Path.Combine(this._rootDir, "save", pidRel);
             if (!File.Exists(pidPath))
