@@ -54,6 +54,7 @@ public sealed class AdminGoogleAuthStateStore
 
     private readonly ITimeLimitedDataProtector _oauthCookieProtector;
     private readonly ITimeLimitedDataProtector _extTwoFactorProtector;
+    private readonly ITimeLimitedDataProtector _trustedBrowserProtector;
     private readonly ConcurrentDictionary<string, OAuthTransaction> _transactions = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, PendingExternalTwoFactor> _pendingTwoFactor = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, StoredLoginCircuitHandoff> _loginCircuitHandoffs = new(StringComparer.Ordinal);
@@ -76,6 +77,9 @@ public sealed class AdminGoogleAuthStateStore
         this._extTwoFactorProtector = dataProtectionProvider
             .CreateProtector("HNMO.AdminPanel.PendingExternalTwoFactor")
             .ToTimeLimitedDataProtector();
+        this._trustedBrowserProtector = dataProtectionProvider
+            .CreateProtector(TrustedBrowserService.ProtectorPurpose)
+            .ToTimeLimitedDataProtector();
     }
 
     /// <summary>Generates a cryptographically random base64url token.</summary>
@@ -94,22 +98,28 @@ public sealed class AdminGoogleAuthStateStore
     public int LoginCircuitHandoffCount => this._loginCircuitHandoffs.Count;
 
     /// <summary>
-    /// Stores sensitive SSR request context (pending external 2FA or trusted-browser cookies) strictly server-side
+    /// Stores sensitive SSR request context (valid pending external 2FA or trusted-browser cookies) strictly server-side
     /// and returns an opaque single-use random handoff token safe for <c>PersistentComponentState</c>,
-    /// or <see langword="null"/> when neither cookie is present.
+    /// or <see langword="null"/> when neither cookie is present in valid format.
     /// </summary>
     /// <param name="externalTwoFactorCookie">Pending external 2FA cookie value, if present.</param>
     /// <param name="isFromAfar">Whether the SSR request originated remotely rather than on the host computer.</param>
     /// <param name="trustedBrowserCookie">Trusted browser cookie value, if present.</param>
     /// <param name="canUseGoogleOnThisRequest">Whether Google Sign-In is available for the SSR request transport.</param>
-    /// <returns>Opaque 256-bit base64url lookup token, or <see langword="null"/> when no sensitive cookies exist.</returns>
+    /// <returns>Opaque 256-bit base64url lookup token, or <see langword="null"/> when no valid sensitive cookies exist.</returns>
     public string? TryCreateLoginCircuitHandoff(
         string? externalTwoFactorCookie,
         bool isFromAfar,
         string? trustedBrowserCookie,
         bool canUseGoogleOnThisRequest)
     {
-        if (string.IsNullOrEmpty(externalTwoFactorCookie) && string.IsNullOrEmpty(trustedBrowserCookie))
+        var validExternalTwoFactor = this.TryPeekPendingExternalTwoFactor(externalTwoFactorCookie, out _)
+            ? externalTwoFactorCookie
+            : null;
+        var validTrustedBrowser = this.IsValidTrustedBrowserCookie(trustedBrowserCookie)
+            ? trustedBrowserCookie
+            : null;
+        if (validExternalTwoFactor is null && validTrustedBrowser is null)
         {
             return null;
         }
@@ -117,9 +127,9 @@ public sealed class AdminGoogleAuthStateStore
         var now = DateTimeOffset.UtcNow;
         var handoffId = GenerateRandomBase64Url(32);
         var entryState = new LoginCircuitState(
-            externalTwoFactorCookie,
+            validExternalTwoFactor,
             isFromAfar,
-            trustedBrowserCookie,
+            validTrustedBrowser,
             canUseGoogleOnThisRequest,
             now + LoginCircuitHandoffLifetime);
 
@@ -485,6 +495,25 @@ public sealed class AdminGoogleAuthStateStore
 
     private static string Base64UrlEncode(byte[] bytes)
         => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    private bool IsValidTrustedBrowserCookie(string? protectedCookieValue)
+    {
+        if (string.IsNullOrWhiteSpace(protectedCookieValue)
+            || protectedCookieValue.Length > TrustedBrowserService.MaxCookieValueLength)
+        {
+            return false;
+        }
+
+        try
+        {
+            var payload = this._trustedBrowserProtector.Unprotect(protectedCookieValue);
+            return TrustedBrowserService.TryParsePayload(payload, out _, out _);
+        }
+        catch (CryptographicException)
+        {
+            return false;
+        }
+    }
 
     private bool TryUnprotectPendingToken(string? protectedCookieValue, out string token)
     {

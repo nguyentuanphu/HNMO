@@ -315,15 +315,15 @@ public sealed class AdminGoogleUiTests
         await setupService.ConfirmSetupAsync(user, TestTotpGenerator.Generate(totpKey)).ConfigureAwait(false);
 
         var ext2faCookie = stateStore.CreatePendingExternalTwoFactor(user.Id, ExternalLoginProviders.Google, "sub-circuit", "servers");
-        const string rawTrustedCookieSecret = "trusted-secret-cookie-value";
+        var trustedCookieSecret = new TrustedBrowserService(dp).Issue(user);
         var ssrHttp = new DefaultHttpContext();
         ssrHttp.Connection.RemoteIpAddress = IPAddress.Loopback;
         ssrHttp.Request.Host = new HostString("127.0.0.1", 8095);
-        ssrHttp.Request.Headers.Cookie = $"{AdminAuthenticationDefaults.PendingExternalTwoFactorCookieName}={ext2faCookie}; {TrustedBrowserService.CookieName}={rawTrustedCookieSecret}";
+        ssrHttp.Request.Headers.Cookie = $"{AdminAuthenticationDefaults.PendingExternalTwoFactorCookieName}={ext2faCookie}; {TrustedBrowserService.CookieName}={trustedCookieSecret}";
 
         // Prerender captures ONLY an opaque short-lived handoff ID in PersistentComponentState (never raw cookies!)
         string persistedToken;
-        using (var ssrCtx = CreateLoginContext(users, AdminGoogleSignInMode.Direct, errorCode: null, httpContextOverride: ssrHttp, stateStoreOverride: stateStore, externalLoginsOverride: ext))
+        using (var ssrCtx = CreateLoginContext(users, AdminGoogleSignInMode.Direct, errorCode: null, httpContextOverride: ssrHttp, stateStoreOverride: stateStore, externalLoginsOverride: ext, dataProtectionProviderOverride: dp))
         {
             var persistence = ssrCtx.AddBunitPersistentComponentState();
             ssrCtx.Services.GetRequiredService<NavigationManager>().NavigateTo("http://127.0.0.1/login?step=2fa");
@@ -333,13 +333,13 @@ public sealed class AdminGoogleUiTests
             Assert.That(persistence.TryTake<string>(Login.ExternalTwoFactorStateKey, out var captured), Is.True);
             persistedToken = captured ?? string.Empty;
             Assert.That(persistedToken, Is.Not.Empty);
-            Assert.That(persistedToken, Does.Not.Contain(rawTrustedCookieSecret), "PersistentComponentState must never serialize raw trusted-browser cookie secret.");
+            Assert.That(persistedToken, Does.Not.Contain(trustedCookieSecret), "PersistentComponentState must never serialize raw trusted-browser cookie secret.");
             Assert.That(persistedToken, Does.Not.Contain(ext2faCookie), "PersistentComponentState must never serialize raw pending 2FA cookie secret.");
             Assert.That(persistedToken, Does.Not.Contain("TrustedBrowser"), "PersistentComponentState must contain only an opaque ID.");
         }
 
         // Interactive SignalR circuit: HttpContextAccessor.HttpContext is NULL, restored ONLY via server-side handoff lookup!
-        using (var circuitCtx = CreateLoginContext(users, AdminGoogleSignInMode.Direct, errorCode: null, httpContextOverride: null, stateStoreOverride: stateStore, allowNullHttpContext: true, externalLoginsOverride: ext))
+        using (var circuitCtx = CreateLoginContext(users, AdminGoogleSignInMode.Direct, errorCode: null, httpContextOverride: null, stateStoreOverride: stateStore, allowNullHttpContext: true, externalLoginsOverride: ext, dataProtectionProviderOverride: dp))
         {
             var persistence = circuitCtx.AddBunitPersistentComponentState();
             persistence.Persist(Login.ExternalTwoFactorStateKey, persistedToken);
@@ -422,6 +422,24 @@ public sealed class AdminGoogleUiTests
             var circuitCut = circuitCtx.Render<Login>();
             Assert.That(circuitCut.FindAll("#google-signin-btn"), Is.Empty, "Plain-HTTP LAN must keep Google button hidden across SSR -> SignalR rerender without server handoff state.");
         }
+
+        // 3) Malformed trusted-browser and external-2FA cookie headers must also allocate 0 server-side handoffs
+        var spoofedHttp = new DefaultHttpContext();
+        spoofedHttp.Connection.RemoteIpAddress = IPAddress.Parse("203.0.113.55");
+        spoofedHttp.Request.Scheme = Uri.UriSchemeHttps;
+        spoofedHttp.Request.Host = new HostString("play.example.test");
+        spoofedHttp.Request.Headers.Cookie = $"{TrustedBrowserService.CookieName}=malformed-trusted-value; {AdminAuthenticationDefaults.PendingExternalTwoFactorCookieName}=malformed-ext2fa-value";
+
+        using (var spoofCtx = CreateLoginContext(users, AdminGoogleSignInMode.Direct, errorCode: null, httpContextOverride: spoofedHttp, stateStoreOverride: stateStore, dataProtectionProviderOverride: dp))
+        {
+            var persistence = spoofCtx.AddBunitPersistentComponentState();
+            var cut = spoofCtx.Render<Login>();
+            Assert.That(cut.FindAll("#google-signin-btn"), Has.Count.EqualTo(1));
+            persistence.TriggerOnPersisting();
+            Assert.That(persistence.TryTake<string>(Login.ExternalTwoFactorStateKey, out _), Is.False, "Malformed cookies must not emit an external-2FA handoff key.");
+        }
+
+        Assert.That(stateStore.LoginCircuitHandoffCount, Is.EqualTo(0), "Malformed cookie headers must not allocate server-side _loginCircuitHandoffs entries.");
     }
 
     /// <summary>
@@ -587,12 +605,13 @@ public sealed class AdminGoogleUiTests
         HttpContext? httpContextOverride = null,
         AdminGoogleAuthStateStore? stateStoreOverride = null,
         bool allowNullHttpContext = false,
-        InMemoryAdminUserExternalLoginRepository? externalLoginsOverride = null)
+        InMemoryAdminUserExternalLoginRepository? externalLoginsOverride = null,
+        IDataProtectionProvider? dataProtectionProviderOverride = null)
     {
         var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.ComponentFactories.AddStub<PageHelp>();
-        var dp = new EphemeralDataProtectionProvider();
+        var dp = dataProtectionProviderOverride ?? new EphemeralDataProtectionProvider();
         var protector = new AdminUserSecretProtector(dp, NullLogger<AdminUserSecretProtector>.Instance);
         var hasher = new BCryptPasswordHasher();
         var options = Options.Create(new AdminPanelAuthOptions

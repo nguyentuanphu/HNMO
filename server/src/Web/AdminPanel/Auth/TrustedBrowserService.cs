@@ -23,13 +23,19 @@ public class TrustedBrowserService
     /// <summary>The days a browser stays trusted.</summary>
     public const int TrustDays = 30;
 
+    /// <summary>Maximum accepted protected cookie string length.</summary>
+    internal const int MaxCookieValueLength = 4096;
+
+    /// <summary>Data protection purpose shared with <see cref="AdminGoogleAuthStateStore"/> for format checks.</summary>
+    internal const string ProtectorPurpose = "HNMO.AdminPanel.TrustedBrowser";
+
     private readonly ITimeLimitedDataProtector _protector;
 
     /// <summary>Initializes a new instance of the <see cref="TrustedBrowserService"/> class.</summary>
     /// <param name="dataProtectionProvider">The data protection provider (its keys are shared by every HNMO program).</param>
     public TrustedBrowserService(IDataProtectionProvider dataProtectionProvider)
     {
-        this._protector = dataProtectionProvider.CreateProtector("HNMO.AdminPanel.TrustedBrowser").ToTimeLimitedDataProtector();
+        this._protector = dataProtectionProvider.CreateProtector(ProtectorPurpose).ToTimeLimitedDataProtector();
     }
 
     /// <summary>Sets the trust cookie on a response.</summary>
@@ -66,19 +72,57 @@ public class TrustedBrowserService
     public bool Trusts(string? value, AdminUser user)
     {
         ArgumentNullException.ThrowIfNull(user);
-        if (string.IsNullOrEmpty(value))
+        if (string.IsNullOrEmpty(value) || value.Length > MaxCookieValueLength)
         {
             return false;
         }
 
         try
         {
-            return this._protector.Unprotect(value) == $"{user.Id}|{user.SecurityStamp}";
+            return TryParsePayload(this._protector.Unprotect(value), out var userId, out var stamp)
+                && userId == user.Id
+                && string.Equals(stamp, user.SecurityStamp, StringComparison.Ordinal);
         }
         catch (CryptographicException)
         {
             // Changed, expired or made with keys this computer no longer has.
             return false;
         }
+    }
+
+    /// <summary>Parses a decrypted trusted-browser payload (<c>{Guid}|{SecurityStamp}</c>).</summary>
+    /// <param name="payload">The unprotected payload string.</param>
+    /// <param name="userId">Parsed non-empty user ID.</param>
+    /// <param name="securityStamp">Parsed non-blank security stamp.</param>
+    /// <returns><see langword="true"/> if the payload matches the expected format.</returns>
+    internal static bool TryParsePayload(string? payload, out Guid userId, out string securityStamp)
+    {
+        userId = Guid.Empty;
+        securityStamp = string.Empty;
+        if (string.IsNullOrEmpty(payload))
+        {
+            return false;
+        }
+
+        var separator = payload.IndexOf('|', StringComparison.Ordinal);
+        if (separator <= 0 || separator == payload.Length - 1)
+        {
+            return false;
+        }
+
+        var stamp = payload[(separator + 1)..];
+        if (string.IsNullOrWhiteSpace(stamp) || stamp.Contains('|', StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (!Guid.TryParse(payload.AsSpan(0, separator), out userId) || userId == Guid.Empty)
+        {
+            userId = Guid.Empty;
+            return false;
+        }
+
+        securityStamp = stamp;
+        return true;
     }
 }

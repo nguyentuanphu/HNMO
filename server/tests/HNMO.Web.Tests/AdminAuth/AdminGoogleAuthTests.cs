@@ -34,6 +34,7 @@ using HNMO.Web.Tests.Mcp;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -701,29 +702,38 @@ public sealed class AdminGoogleAuthTests
     }
 
     /// <summary>
-    /// Verifies <see cref="AdminGoogleAuthStateStore"/> skips creating circuit handoff entries when neither pending
-    /// external 2FA nor trusted-browser cookies exist, and enforces a bounded cap with oldest eviction under flood.
+    /// Verifies <see cref="AdminGoogleAuthStateStore"/> skips creating circuit handoff entries when neither valid
+    /// pending external 2FA nor valid trusted-browser cookies exist, rejects malformed tokens, and enforces a
+    /// bounded cap with oldest eviction under flood.
     /// </summary>
     [Test]
     public void LoginCircuitHandoffStoreSkipsEmptyAndEnforcesBoundedCapacity()
     {
         var dp = Microsoft.AspNetCore.DataProtection.DataProtectionProvider.Create("HNMO.Tests.CircuitCap");
         var stateStore = new AdminGoogleAuthStateStore(dp);
+        var trustedBrowsers = new TrustedBrowserService(dp);
+        var trustedUser = new AdminUser { Id = Guid.NewGuid(), LoginName = "cap-user", SecurityStamp = "stamp-cap" };
 
         // 1) Empty cookies (anonymous /login) must return null and allocate 0 server-side entries
         Assert.That(stateStore.TryCreateLoginCircuitHandoff(externalTwoFactorCookie: null, isFromAfar: true, trustedBrowserCookie: null, canUseGoogleOnThisRequest: true), Is.Null);
         Assert.That(stateStore.TryCreateLoginCircuitHandoff(externalTwoFactorCookie: string.Empty, isFromAfar: false, trustedBrowserCookie: string.Empty, canUseGoogleOnThisRequest: false), Is.Null);
         Assert.That(stateStore.LoginCircuitHandoffCount, Is.EqualTo(0));
 
-        // 2) Sustained flood of cookie-backed handoffs must stay capped cleanly and evict oldest entries
+        // 2) Sustained flood of valid cookie-backed handoffs must stay capped cleanly and evict oldest entries
         const int totalToInsert = AdminGoogleAuthStateStore.MaxLoginCircuitHandoffs + 30;
         var createdIds = new List<string>(totalToInsert);
         for (var i = 0; i < totalToInsert; i++)
         {
+            var extCookie = i % 2 == 0
+                ? stateStore.CreatePendingExternalTwoFactor(trustedUser.Id, ExternalLoginProviders.Google, $"sub-{i}", "servers")
+                : null;
+            var trustedCookie = i % 2 == 1
+                ? trustedBrowsers.Issue(trustedUser)
+                : null;
             var id = stateStore.TryCreateLoginCircuitHandoff(
-                externalTwoFactorCookie: i % 2 == 0 ? $"ext-{i}" : null,
+                externalTwoFactorCookie: extCookie,
                 isFromAfar: true,
-                trustedBrowserCookie: i % 2 == 1 ? $"trust-{i}" : null,
+                trustedBrowserCookie: trustedCookie,
                 canUseGoogleOnThisRequest: true);
             Assert.That(id, Is.Not.Null.And.Not.Empty);
             createdIds.Add(id!);
@@ -735,6 +745,79 @@ public sealed class AdminGoogleAuthTests
         Assert.That(stateStore.TryTakeLoginCircuitHandoff(createdIds[30], out _), Is.True, "Entry right inside bounded window must remain.");
         Assert.That(stateStore.TryTakeLoginCircuitHandoff(createdIds[^1], out var newest), Is.True, "Newest entry must remain retrievable.");
         Assert.That(newest, Is.Not.Null);
+    }
+
+    /// <summary>
+    /// Verifies <see cref="AdminGoogleAuthStateStore.TryCreateLoginCircuitHandoff"/> rejects malformed, oversized,
+    /// wrong-key, wrong-purpose, or bad-payload trusted-browser and pending-2FA cookies without allocating handoffs.
+    /// </summary>
+    [Test]
+    public void LoginCircuitHandoffRejectsMalformedTrustedBrowserAndPendingCookies()
+    {
+        var dp = new EphemeralDataProtectionProvider();
+        var otherDp = new EphemeralDataProtectionProvider();
+        var stateStore = new AdminGoogleAuthStateStore(dp);
+        var trustedBrowsers = new TrustedBrowserService(dp);
+        var otherTrustedBrowsers = new TrustedBrowserService(otherDp);
+
+        var wrongPurposeProtector = dp.CreateProtector("HNMO.AdminPanel.SomeOtherPurpose").ToTimeLimitedDataProtector();
+        var trustedPurposeProtector = dp.CreateProtector(TrustedBrowserService.ProtectorPurpose).ToTimeLimitedDataProtector();
+
+        var user = new AdminUser { Id = Guid.NewGuid(), LoginName = "trusted-admin", SecurityStamp = "stamp-1" };
+        var validTrustedCookie = trustedBrowsers.Issue(user);
+        var validExt2faCookie = stateStore.CreatePendingExternalTwoFactor(user.Id, ExternalLoginProviders.Google, "sub-valid", "servers");
+
+        var invalidTrustedCookies = new[]
+        {
+            " ",
+            "trust-garbage",
+            "CfDJ8not-actually-data-protection",
+            new string('A', TrustedBrowserService.MaxCookieValueLength + 1),
+            otherTrustedBrowsers.Issue(user),
+            wrongPurposeProtector.Protect($"{user.Id}|{user.SecurityStamp}", TimeSpan.FromMinutes(5)),
+            trustedPurposeProtector.Protect("not-a-guid|stamp-1", TimeSpan.FromMinutes(5)),
+            trustedPurposeProtector.Protect($"{Guid.Empty}|stamp-1", TimeSpan.FromMinutes(5)),
+            trustedPurposeProtector.Protect($"{user.Id}|", TimeSpan.FromMinutes(5)),
+            trustedPurposeProtector.Protect($"{user.Id}|   ", TimeSpan.FromMinutes(5)),
+            trustedPurposeProtector.Protect($"{user.Id}|stamp|extra", TimeSpan.FromMinutes(5)),
+            trustedPurposeProtector.Protect($"{user.Id}|{user.SecurityStamp}", TimeSpan.FromSeconds(-1)),
+        };
+
+        foreach (var badTrusted in invalidTrustedCookies)
+        {
+            Assert.That(
+                stateStore.TryCreateLoginCircuitHandoff(
+                    externalTwoFactorCookie: "ext-garbage",
+                    isFromAfar: true,
+                    trustedBrowserCookie: badTrusted,
+                    canUseGoogleOnThisRequest: true),
+                Is.Null,
+                $"Malformed trusted/pending cookies must not allocate a handoff (len={badTrusted.Length}).");
+        }
+
+        Assert.That(stateStore.LoginCircuitHandoffCount, Is.EqualTo(0));
+
+        // Valid trusted-browser cookie succeeds and strips any paired malformed pending-2FA cookie
+        var trustedOnlyId = stateStore.TryCreateLoginCircuitHandoff(
+            externalTwoFactorCookie: "ext-garbage",
+            isFromAfar: true,
+            trustedBrowserCookie: validTrustedCookie,
+            canUseGoogleOnThisRequest: true);
+        Assert.That(trustedOnlyId, Is.Not.Null.And.Not.Empty);
+        Assert.That(stateStore.TryTakeLoginCircuitHandoff(trustedOnlyId, out var restoredTrusted), Is.True);
+        Assert.That(restoredTrusted!.TrustedBrowserCookie, Is.EqualTo(validTrustedCookie));
+        Assert.That(restoredTrusted.ExternalTwoFactorCookie, Is.Null);
+
+        // Valid pending-2FA cookie succeeds and strips any paired malformed trusted-browser cookie
+        var extOnlyId = stateStore.TryCreateLoginCircuitHandoff(
+            externalTwoFactorCookie: validExt2faCookie,
+            isFromAfar: false,
+            trustedBrowserCookie: "trust-garbage",
+            canUseGoogleOnThisRequest: false);
+        Assert.That(extOnlyId, Is.Not.Null.And.Not.Empty);
+        Assert.That(stateStore.TryTakeLoginCircuitHandoff(extOnlyId, out var restoredExt), Is.True);
+        Assert.That(restoredExt!.ExternalTwoFactorCookie, Is.EqualTo(validExt2faCookie));
+        Assert.That(restoredExt.TrustedBrowserCookie, Is.Null);
     }
 
     private static bool IsExternalRbacTableOp(MigrationOperation op)
