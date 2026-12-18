@@ -1635,7 +1635,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
             """);
     }
 
-    private static string CompileStubExe(string folder, string exeName, string csharpSource)
+    internal static string CompileStubExe(string folder, string exeName, string csharpSource)
     {
         var baseName = Path.GetFileNameWithoutExtension(exeName);
         var srcPath = Path.Combine(folder, baseName + ".cs");

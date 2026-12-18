@@ -1783,43 +1783,8 @@ public sealed class RestartRealmAuditTests
         return new StubMultiRealmEnv(work, webDir, saveDir, eventsPath, pgLogPath, pgRunningFlag, pgFailStopFlag, behaviorPath, options, connectPort);
     }
 
-    private static string CompileStubExe(string folder, string exeName, string csharpSource)
-    {
-        var srcPath = Path.Combine(folder, Path.GetFileNameWithoutExtension(exeName) + ".cs");
-        var outPath = Path.Combine(folder, exeName);
-        File.WriteAllText(srcPath, csharpSource);
-        var csc = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.Windows),
-            "Microsoft.NET",
-            "Framework64",
-            "v4.0.30319",
-            "csc.exe");
-        if (OperatingSystem.IsWindows() && File.Exists(csc))
-        {
-            var psi = new ProcessStartInfo(csc)
-            {
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true,
-            };
-            psi.ArgumentList.Add("/nologo");
-            psi.ArgumentList.Add($"/out:{outPath}");
-            psi.ArgumentList.Add(srcPath);
-            using var p = Process.Start(psi)!;
-            var stdout = p.StandardOutput.ReadToEnd();
-            var stderr = p.StandardError.ReadToEnd();
-            p.WaitForExit(30_000);
-            if (p.ExitCode != 0)
-            {
-                throw new InvalidOperationException($"csc failed: {stdout}\n{stderr}");
-            }
-
-            return outPath;
-        }
-
-        throw new PlatformNotSupportedException("Stub exe compilation helper currently expects Windows csc.exe.");
-    }
+    private static string CompileStubExe(string folder, string exeName, string csharpSource) =>
+        MultiRealmRealPostgresAndConcurrencyTests.CompileStubExe(folder, exeName, csharpSource);
 
     private sealed class StubMultiRealmEnv(
         string workDir,
