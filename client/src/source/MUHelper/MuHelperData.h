@@ -104,7 +104,7 @@ namespace MUHelper
 		bool bUseSelfDefense = false;
 		bool bAutoAcceptFriend = false;
 		bool bAutoAcceptGuild = false;
-		bool bFallbackBasicAttack = true;
+		bool bFallbackBasicAttack = false;
 	} ConfigData;
 
 	class ConfigDataSerDe {

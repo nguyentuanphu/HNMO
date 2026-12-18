@@ -15,6 +15,8 @@
 #include "Core/Text/Utf8.h"
 #include "App/Platform/DiagnosticFrameCaptureSchedule.h"
 #include "App/Platform/DiagnosticFrameCaptureWriter.h"
+#include "Core/Platform/OneTimeLoginTicket.h"
+#include "Core/Utilities/VersionFiles.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -23,8 +25,10 @@
 #ifdef _WIN32
 #include <dpapi.h>
 #endif
+#include <atomic>
 #include <clocale>
 #include <cstring>
+#include <cwchar>
 #include <filesystem>
 #include <optional>
 #include <utility>
@@ -70,6 +74,7 @@
 #include "Core/Platform/Imm.h"
 #include "Core/Platform/ProcessLocale.h"
 #include "Core/Platform/ServerPort.h"
+#include "Core/Platform/WindowTitle.h"
 #include "Core/Platform/sdl3/SDLWindowFlags.h"
 #include "Core/Platform/BundledFonts.h"
 #include "Engine/Pathing/ZzzPath.h"
@@ -152,7 +157,7 @@ HFONT g_hFontBig = nullptr;
 HFONT g_hFixFont = nullptr;
 
 CTimer* g_pTimer = new CTimer(); // performance counter.
-bool Destroy = false;
+std::atomic<bool> Destroy{false};
 bool ActiveIME = false;
 
 BYTE* RendomMemoryDump;
@@ -184,7 +189,7 @@ extern bool LogOut;
 // menu exit has already saved before it logs out and closes the window.
 void SaveOptionsBeforeClose()
 {
-    if (!Destroy && !LogOut)
+    if (!Destroy.load(std::memory_order_relaxed) && !LogOut)
     {
         SaveOptionsIfInGame();
     }
@@ -192,12 +197,16 @@ void SaveOptionsBeforeClose()
 
 void CheckHack()
 {
-    if (!g_bGameServerConnected)
+    if (!g_bGameServerConnected || SocketClient == nullptr || SocketClient->ToGameServer() == nullptr ||
+        CharacterAttribute == nullptr)
     {
         return;
     }
 
-    g_ConsoleDebug->Write(MCD_SEND, L"SendCheck");
+    if (g_ConsoleDebug != nullptr)
+    {
+        g_ConsoleDebug->Write(MCD_SEND, L"SendCheck");
+    }
 
     auto attackSpeed = CharacterAttribute->AttackSpeed;
     auto magicSpeed = CharacterAttribute->MagicSpeed;
@@ -448,43 +457,39 @@ void MuReapplyVSyncPreference()
     g_hasPendingVSyncPreference = true;
 }
 
-BOOL GetFileNameOfFilePath(wchar_t* lpszFile, wchar_t* lpszPath)
+BOOL GetFileNameOfFilePath(wchar_t* lpszFile, const wchar_t* lpszPath, std::size_t cchFile)
 {
-    auto iFind = (int)'\\';
-    wchar_t* lpFound = lpszPath;
-    wchar_t* lpOld = lpFound;
-    while (lpFound)
+    if (lpszFile == nullptr || cchFile == 0)
     {
-        lpOld = lpFound;
-        lpFound = wcschr(lpFound + 1, iFind);
+        return FALSE;
+    }
+    lpszFile[0] = L'\0';
+    if (lpszPath == nullptr)
+    {
+        return FALSE;
     }
 
-    if (wcschr(lpszPath, iFind))
-    {
-        wcscpy(lpszFile, lpOld + 1);
-    }
-    else
-    {
-        wcscpy(lpszFile, lpOld);
-    }
+    const wchar_t* lastBackslash = std::wcsrchr(lpszPath, L'\\');
+    const wchar_t* tokenStart = (lastBackslash != nullptr) ? (lastBackslash + 1) : lpszPath;
 
-    BOOL bCheck = TRUE;
-    for (wchar_t* lpTemp = lpszFile; bCheck; ++lpTemp)
+    std::size_t outLen = 0;
+    while (tokenStart[outLen] != L'\0')
     {
-        switch (*lpTemp)
+        const wchar_t ch = tokenStart[outLen];
+        if (ch == L'\"' || ch == L'\\' || ch == L'/' || ch == L' ')
         {
-        case '\"':
-        case '\\':
-        case '/':
-        case ' ':
-            *lpTemp = '\0';
-        case '\0':
-            bCheck = FALSE;
             break;
         }
+        if (outLen + 1 >= cchFile)
+        {
+            lpszFile[0] = L'\0';
+            return FALSE;
+        }
+        lpszFile[outLen] = ch;
+        ++outLen;
     }
-
-    return (TRUE);
+    lpszFile[outLen] = L'\0';
+    return TRUE;
 }
 
 WORD DecryptCheckSumKey(WORD wSource)
@@ -493,11 +498,17 @@ WORD DecryptCheckSumKey(WORD wSource)
     return ((wAcc >> 10) << 4) | (wAcc & 0xF);
 }
 
-DWORD GenerateCheckSum(BYTE* pbyBuffer, DWORD dwSize, WORD wKey)
+DWORD GenerateCheckSum(const BYTE* pbyBuffer, DWORD dwSize, WORD wKey)
 {
     auto dwKey = (DWORD)wKey;
     DWORD dwResult = dwKey << 9;
-    for (DWORD dwChecked = 0; dwChecked <= dwSize - 4; dwChecked += 4)
+    if (pbyBuffer == nullptr || dwSize < sizeof(DWORD))
+    {
+        return dwResult;
+    }
+
+    for (std::size_t dwChecked = 0; dwChecked <= static_cast<std::size_t>(dwSize) - sizeof(DWORD);
+         dwChecked += sizeof(DWORD))
     {
         DWORD dwTemp;
         memcpy(&dwTemp, pbyBuffer + dwChecked, sizeof(DWORD));
@@ -529,27 +540,34 @@ DWORD GetCheckSum(WORD wKey)
 {
     wKey = DecryptCheckSumKey(wKey);
 
-    wchar_t lpszFile[MAX_PATH];
-
-    wcscpy(lpszFile, L"data\\local\\Gameguard.csr");
-
+    constexpr const wchar_t* kCheckSumFile = L"data\\local\\Gameguard.csr";
     HANDLE hFile =
-        CreateFile(lpszFile, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        CreateFile(kCheckSumFile, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
+                   nullptr);
     if (INVALID_HANDLE_VALUE == hFile)
     {
         return (0);
     }
 
-    DWORD dwSize = GetFileSize(hFile, nullptr);
-    auto* pbyBuffer = new BYTE[dwSize];
-    DWORD dwNumber;
-    ReadFile(hFile, pbyBuffer, dwSize, &dwNumber, nullptr);
+    DWORD dwSizeHigh = 0;
+    const DWORD dwSize = GetFileSize(hFile, &dwSizeHigh);
+    constexpr DWORD kMaxCheckSumFileBytes = 64u * 1024u * 1024u;
+    if (dwSize == INVALID_FILE_SIZE || dwSizeHigh != 0 || dwSize == 0 || dwSize > kMaxCheckSumFileBytes)
+    {
+        CloseHandle(hFile);
+        return (0);
+    }
+
+    std::vector<BYTE> buffer(dwSize);
+    DWORD dwNumber = 0;
+    const BOOL readOk = ReadFile(hFile, buffer.data(), dwSize, &dwNumber, nullptr);
     CloseHandle(hFile);
+    if (!readOk || dwNumber != dwSize)
+    {
+        return (0);
+    }
 
-    DWORD dwCheckSum = GenerateCheckSum(pbyBuffer, dwSize, wKey);
-    delete[] pbyBuffer;
-
-    return (dwCheckSum);
+    return GenerateCheckSum(buffer.data(), dwSize, wKey);
 }
 
 BOOL GetFileVersion(wchar_t* lpszFileName, WORD* pwVersion)
@@ -735,12 +753,18 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     break;
     // WM_ACTIVATE is handled via SDL window focus events (issue #442).
     case WM_NPROTECT_EXIT_TWO:
-        SocketClient->ToGameServer()->SendLogOutByCheatDetection(0);
+        if (SocketClient != nullptr && SocketClient->ToGameServer() != nullptr)
+        {
+            SocketClient->ToGameServer()->SendLogOutByCheatDetection(0);
+        }
         // Inform the user, then close. A frame-ticked timer cannot fire while
         // this modal dialog blocks the main loop, so close right after the
         // dialog is dismissed instead of via a timer.
         MessageBox(nullptr, I18N::Game::Error9AHackingToolHasBeen, L"Error", MB_OK);
-        PostMessage(g_hWnd, WM_CLOSE, 0, 0);
+        if (g_hWnd != nullptr)
+        {
+            PostMessage(g_hWnd, WM_CLOSE, 0, 0);
+        }
         break;
     case WM_ERASEBKGND:
         return TRUE;
@@ -760,7 +784,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         // (sound, GL, window) runs after it. SDL owns the window now, so the GL
         // context and window must not be torn down from inside a message.
         SaveOptionsBeforeClose();
-        Destroy = true;
+        Destroy.store(true, std::memory_order_relaxed);
         if (SocketClient != nullptr)
         {
             SocketClient->Close();
@@ -902,8 +926,13 @@ BOOL Util_CheckOption(std::wstring lpszCommandLine, wchar_t cOption, std::wstrin
 
 wchar_t g_lpszCmdURL[Core::Platform::MaxServerHostLength + 1];
 // lpszURL holds MaxServerHostLength + 1 characters (g_lpszCmdURL).
-BOOL GetConnectServerInfo(wchar_t* szCmdLine, wchar_t* lpszURL, WORD* pwPort)
+BOOL GetConnectServerInfo(const wchar_t* szCmdLine, wchar_t* lpszURL, WORD* pwPort)
 {
+    if (szCmdLine == nullptr || lpszURL == nullptr || pwPort == nullptr)
+    {
+        return FALSE;
+    }
+
     std::wstring lpszTemp = {
         0,
     };
@@ -946,7 +975,7 @@ bool ExceptionCallback(_EXCEPTION_POINTERS* pExceptionInfo)
     return true;
 }
 
-double CPU_AVG = 0.0;
+std::atomic<double> CPU_AVG{0.0};
 static void RenderProfiledFrame()
 {
     {
@@ -972,7 +1001,7 @@ void RecordCpuUsage()
     int numFilled = 0;
     auto lastUpdateTime = std::chrono::steady_clock::now();
 
-    while (!Destroy)
+    while (!Destroy.load(std::memory_order_relaxed))
     {
         double currentUsage = CpuUsage::Instance()->GetUsage() * 100.0;
 
@@ -1000,7 +1029,7 @@ void RecordCpuUsage()
         auto currentTime = std::chrono::steady_clock::now();
         if (std::chrono::duration_cast<std::chrono::milliseconds>(currentTime - lastUpdateTime).count() >= 250)
         {
-            CPU_AVG = currentAvg;
+            CPU_AVG.store(currentAvg, std::memory_order_relaxed);
             lastUpdateTime = currentTime;
         }
 
@@ -1519,19 +1548,19 @@ bool HandleClientEvent(SDL_Event& event)
     // What the editor takes (a click or a key on one of its windows) does
     // not reach RmlUi or the game under it.
     if (g_MuEditorCore.ClaimsEvent(event))
-        return !Destroy;
+        return !Destroy.load(std::memory_order_relaxed);
 #endif
     switch (event.type)
     {
     case SDL_EVENT_QUIT:
         SaveOptionsBeforeClose();
-        Destroy = true;
+        Destroy.store(true, std::memory_order_relaxed);
         break;
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
         // Titlebar X / Alt+F4: request shutdown directly on SDL's close
         // event, without relying on a subsequent SDL_EVENT_QUIT (#535).
         SaveOptionsBeforeClose();
-        Destroy = true;
+        Destroy.store(true, std::memory_order_relaxed);
         break;
     case SDL_EVENT_MOUSE_MOTION:
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -1587,7 +1616,7 @@ bool HandleClientEvent(SDL_Event& event)
         break;
     }
 
-    return !Destroy;
+    return !Destroy.load(std::memory_order_relaxed);
 }
 
 // One frame, as SDL_AppIterate calls it after handing over the frame's events; false once the client should quit.
@@ -1597,7 +1626,7 @@ bool IterateClient()
     if (FramesPaused())
     {
         SDL_Delay(10);
-        return !Destroy;
+        return !Destroy.load(std::memory_order_relaxed);
     }
 
     // Process server packets handed over from the network thread. Replaces
@@ -1682,7 +1711,7 @@ bool IterateClient()
     // Wait for the GPU before SDL reads the next frame's input, not after: with VSync the frame then uses input
     // as fresh as the CPU work allows, and the wait isn't counted as the renderer's CPU time.
     mu::GetRenderer().WaitForSwapchain();
-    return !Destroy;
+    return !Destroy.load(std::memory_order_relaxed);
 }
 
 namespace
@@ -1935,22 +1964,44 @@ static void WriteStartupDiagnostics(const wchar_t* executableVersion, const WORD
     g_ErrorReport.AddSeparator();
 }
 
-static void SetWorkingDirectoryToBasePath()
+WorkingDirectoryResult TryApplyWorkingDirectory(const std::filesystem::path& candidateDir)
+{
+    WorkingDirectoryResult result;
+    result.executableDir = candidateDir;
+    if (candidateDir.empty())
+    {
+        result.error = std::make_error_code(std::errc::invalid_argument);
+        return result;
+    }
+    result.resolvedDir = Data::SeasonData::ResolveWorkingDirectory(candidateDir);
+    if (result.resolvedDir.empty())
+    {
+        result.error = std::make_error_code(std::errc::invalid_argument);
+        return result;
+    }
+    std::filesystem::current_path(result.resolvedDir, result.error);
+    result.ok = !result.error;
+    return result;
+}
+
+static WorkingDirectoryResult SetWorkingDirectoryToBasePath()
 {
 #if defined(__APPLE__)
     // The working directory hasn't moved yet, so a relative start path still leads to the client here and is kept
     // absolute for every later caller (WinApiShims.h).
-    if (const std::filesystem::path executable = Core::Platform::GetExecutablePath(); !executable.empty())
+    const std::filesystem::path executable = Core::Platform::GetExecutablePath();
+    if (executable.empty())
     {
-        std::error_code error;
-        std::filesystem::current_path(Data::SeasonData::ResolveWorkingDirectory(executable.parent_path()), error);
+        return {false, {}, {}, std::make_error_code(std::errc::no_such_file_or_directory)};
     }
+    return TryApplyWorkingDirectory(executable.parent_path());
 #else
-    if (const char* basePath = SDL_GetBasePath(); basePath != nullptr)
+    const char* basePath = SDL_GetBasePath();
+    if (basePath == nullptr)
     {
-        std::error_code error;
-        std::filesystem::current_path(Data::SeasonData::ResolveWorkingDirectory(std::filesystem::path(basePath)), error);
+        return {false, {}, {}, std::make_error_code(std::errc::no_such_file_or_directory)};
     }
+    return TryApplyWorkingDirectory(std::filesystem::path(basePath));
 #endif
 }
 
@@ -1969,7 +2020,7 @@ static void LogUiLanguageChange(void* /*context*/) noexcept
 // The connect server: the command line's (a launcher passes one) or else config.ini's.
 static void SelectConnectServer(wchar_t* commandLine)
 {
-    WORD port;
+    WORD port = 0;
     const bool fromCommandLine = GetConnectServerInfo(commandLine, g_lpszCmdURL, &port) != FALSE;
     if (fromCommandLine)
     {
@@ -1990,22 +2041,42 @@ static void SelectConnectServer(wchar_t* commandLine)
                         fromCommandLine ? L"the command line" : L"config.ini");
 }
 
-static void InitializeWorkingDirectoryAndLog()
+static WorkingDirectoryResult InitializeWorkingDirectoryAndLog()
 {
-    SetWorkingDirectoryToBasePath();
-    mu::log::Init();
+    const WorkingDirectoryResult result = SetWorkingDirectoryToBasePath();
+    mu::log::Init(result.resolvedDir, mu::log::DefaultFallbackLogDirectory());
+    if (!result.ok)
+    {
+        if (const auto logger = mu::log::Get("core"))
+        {
+            MU_LOG_ERROR(logger, "Failed to switch working directory '{}': {} ({})",
+                         result.resolvedDir.string(), result.error.message(), result.error.value());
+        }
+    }
+    return result;
 }
 
 // Everything up to the first frame, as SDL_AppInit calls it; false when the client can't start. Each step that
 // succeeds pushes how to undo it, so ShutdownClient undoes a failed startup and a normal quit the same way.
 bool StartClient(char* szCmdLine)
 {
-    InitializeWorkingDirectoryAndLog();
+    const WorkingDirectoryResult cwdResult = InitializeWorkingDirectoryAndLog();
     g_teardown.Push([] { mu::log::Shutdown(); });
     // Installed before SDL starts so init failures are captured; SDL_Quit may still log, so it outlives SDL.
     static std::optional<Core::Log::Sdl::ScopedLogOutput> sdlLogOutput;
     sdlLogOutput.emplace();
     g_teardown.Push([] { sdlLogOutput.reset(); });
+
+    if (!cwdResult.ok)
+    {
+        const std::string detail =
+            "Could not open client folder" +
+            (cwdResult.resolvedDir.empty() ? std::string{} : " '" + cwdResult.resolvedDir.string() + "'") + ": " +
+            cwdResult.error.message() + " (" + std::to_string(cwdResult.error.value()) +
+            "). Please run Repair files or reinstall HNMO.";
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "HNMO", detail.c_str(), nullptr);
+        return false;
+    }
 
     wchar_t lpszExeVersion[256] = L"unknown";
 
@@ -2033,10 +2104,12 @@ bool StartClient(char* szCmdLine)
         }
     }
 
-    WriteStartupDiagnostics(lpszExeVersion, wVersion);
+    WriteStartupDiagnostics(Core::Build::ResolveDisplayVersion(lpszExeVersion), wVersion);
     {
         std::string pakError;
-        if (!Data::SeasonData::InitializePak(pakError))
+        const bool requirePak = Data::SeasonData::DetectPackagedClientLayout(
+            !cwdResult.executableDir.empty() ? cwdResult.executableDir : cwdResult.resolvedDir);
+        if (!Data::SeasonData::InitializePak(pakError, L"Data", requirePak))
         {
             g_ErrorReport.Write(L"> Data pak verification failed: %hs\r\n", pakError.c_str());
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "HNMO", pakError.c_str(), nullptr);
@@ -2051,7 +2124,9 @@ bool StartClient(char* szCmdLine)
     GameConfig::GetInstance().Load();
 
     // The animation task pool is off unless config.ini or the command line turns it on.
-    if (GameConfig::GetInstance().GetEnableAnimationTaskPool() || wcsstr(GetCommandLineW(), L"--enable-taskpool"))
+    const wchar_t* rawCommandLine = GetCommandLineW();
+    if (GameConfig::GetInstance().GetEnableAnimationTaskPool() ||
+        (rawCommandLine != nullptr && wcsstr(rawCommandLine, L"--enable-taskpool") != nullptr))
     {
         g_bDisableAnimationTaskPool = false;
     }
@@ -2153,15 +2228,23 @@ bool StartClient(char* szCmdLine)
 #endif
 
 #if defined(__APPLE__)
-    SetWorkingDirectoryToBasePath();
+    if (const WorkingDirectoryResult appleCwd = SetWorkingDirectoryToBasePath(); !appleCwd.ok)
+    {
+        if (const auto logger = mu::log::Get("core"))
+        {
+            MU_LOG_ERROR(logger, "Failed to restore working directory '{}': {} ({})",
+                         appleCwd.resolvedDir.string(), appleCwd.error.message(), appleCwd.error.value());
+        }
+    }
 #endif
 
     // Hidden until the first frame is about to draw (IterateClient), so the setup below shows no black window.
     const SDL_WindowFlags windowFlags =
         Core::Platform::BuildSDLWindowFlags(g_bUseWindowMode != TRUE, false) | SDL_WINDOW_HIDDEN;
 
-    g_sdlWindow =
-        SDL_CreateWindow("MU Online", static_cast<int>(WindowWidth), static_cast<int>(WindowHeight), windowFlags);
+    const std::string initialWindowTitle = Core::Platform::ResolveInitialWindowTitle();
+    g_sdlWindow = SDL_CreateWindow(initialWindowTitle.c_str(), static_cast<int>(WindowWidth),
+                                   static_cast<int>(WindowHeight), windowFlags);
     if (!g_sdlWindow)
     {
         g_ErrorReport.Write(L"> SDL_CreateWindow failed.\r\n");
@@ -2317,7 +2400,12 @@ bool StartClient(char* szCmdLine)
     // Initialize translations with the saved UI locale (defaults to "en").
     // The options window and the editor's language box switch it later.
     {
+#ifdef _EDITOR
         std::wstring uiLocaleW = GameConfig::GetInstance().GetUILocale();
+#else
+        std::wstring uiLocaleW =
+            GameConfigValidation::NormalizeDesktopUiLocale(GameConfig::GetInstance().GetUILocale());
+#endif
         std::string uiLocale(uiLocaleW.begin(), uiLocaleW.end());
         I18N::SetLocale(uiLocale.c_str());
     }
@@ -2499,7 +2587,8 @@ bool StartClient(char* szCmdLine)
         });
 
     // Opened only when the launcher set the path; silent otherwise.
-    App::Control::ControlServer::Instance().Start(Core::Text::ToUtf8(lpszExeVersion));
+    App::Control::ControlServer::Instance().Start(
+        Core::Text::ToUtf8(Core::Build::ResolveDisplayVersion(lpszExeVersion)));
     // Closes the control socket and removes its file, so a later client with
     // the same name does not find a live-looking socket.
     g_teardown.Push([] { App::Control::ControlServer::Instance().Stop(); });
@@ -2519,7 +2608,7 @@ bool StartClient(char* szCmdLine)
         []
         {
             // The recorder polls process state until Destroy is set.
-            Destroy = true;
+            Destroy.store(true, std::memory_order_relaxed);
             g_cpuUsageRecorder.join();
         });
     return true;
@@ -2528,5 +2617,6 @@ bool StartClient(char* szCmdLine)
 // After the last frame, or after StartClient failed, as SDL_AppQuit calls it.
 void ShutdownClient()
 {
+    Core::Platform::ClearOneTimeLoginTicket();
     g_teardown.Unwind();
 }

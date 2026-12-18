@@ -3,6 +3,7 @@
 #include <doctest.h>
 
 #include "Core/Globals/_enum.h"
+#include "MUHelper/MuHelperData.h"
 #include "MUHelper/MuHelperHnmoState.h"
 #include "RmlLayoutFixture.h"
 #include "UI/MuHelper/MuHelperShared.h"
@@ -91,32 +92,96 @@ TEST_CASE("numeric fields parse whole numbers only, anything else as zero [ui][m
     CHECK(UI::MuHelper::ParseIntInput(nullptr) == 0);
 }
 
-TEST_CASE("mu_helper_config opens with Extras/Ultimate tabs and non-truncated labels [ui][muhelper]")
+TEST_CASE("mu_helper_config opens as unified 1-page 6-section scrollable UI without tabs [ui][muhelper]")
 {
     UI::Tests::RmlLayoutFixture fixture;
     for (const char* theme : {"legacy", "modern"})
     {
         auto* doc = fixture.Load(theme, "mu_helper_config");
         REQUIRE(doc != nullptr);
-        CHECK(doc->GetElementById("tab_3") != nullptr);
-        CHECK(doc->GetElementById("tab_4") != nullptr);
-        CHECK(doc->GetElementById("hnmo_page_extras") != nullptr);
-        CHECK(doc->GetElementById("hnmo_page_ultimate") != nullptr);
+        CHECK(doc->GetElementById("tab_0") == nullptr);
+        CHECK(doc->GetElementById("tab_3") == nullptr);
+        CHECK(doc->GetElementById("tab_4") == nullptr);
+        CHECK(doc->GetElementById("box_extension") == nullptr);
+        CHECK(doc->GetElementById("mhc_body") != nullptr);
+        CHECK(doc->GetElementById("sec_combat") != nullptr);
+        CHECK(doc->GetElementById("sec_buffs_party") != nullptr);
+        CHECK(doc->GetElementById("sec_recovery") != nullptr);
+        CHECK(doc->GetElementById("sec_loot_town") != nullptr);
+        CHECK(doc->GetElementById("sec_patrol_social") != nullptr);
+        CHECK(doc->GetElementById("sec_hud_stats") != nullptr);
+        CHECK(doc->GetElementById("btn_reset_off") != nullptr);
+        CHECK(doc->GetElementById("potion_pct") != nullptr);
+        CHECK(doc->GetElementById("heal_pct") != nullptr);
+        CHECK(doc->GetElementById("party_heal_pct") != nullptr);
+        CHECK(doc->GetElementById("buff_interval") != nullptr);
 
-        if (std::string(theme) == "legacy")
-        {
-            for (const char* id : {"tab_2_label", "btn_save_label", "btn_init_label",
-                                   "basic_skill_label", "activation1_label", "activation2_label", "distance_label"})
-            {
-                Rml::Element* el = doc->GetElementById(id);
-                REQUIRE(el != nullptr);
-                CHECK(el->IsClassSet("native-fit"));
-                CHECK_FALSE(el->IsClassSet("marquee"));
-            }
-        }
         fixture.context->UnloadDocument(doc);
         fixture.Refresh();
     }
+}
+
+TEST_CASE("All 16+ MU Helper & Ultimate Autoplay character settings default OFF [ui][muhelper]")
+{
+    MUHelper::ConfigData cfg;
+    CHECK(cfg.iHuntingRange == 0);
+    CHECK(cfg.iMaxSecondsAway == 0);
+    CHECK_FALSE(cfg.bLongRangeCounterAttack);
+    CHECK_FALSE(cfg.bReturnToOriginalPosition);
+    CHECK_FALSE(cfg.bUseCombo);
+    CHECK_FALSE(cfg.bBuffDuration);
+    CHECK_FALSE(cfg.bBuffDurationParty);
+    CHECK(cfg.iBuffCastInterval == 0);
+    CHECK_FALSE(cfg.bAutoHeal);
+    CHECK(cfg.iHealThreshold == 0);
+    CHECK_FALSE(cfg.bSupportParty);
+    CHECK_FALSE(cfg.bAutoHealParty);
+    CHECK(cfg.iHealPartyThreshold == 0);
+    CHECK_FALSE(cfg.bUseHealPotion);
+    CHECK(cfg.iPotionThreshold == 0);
+    CHECK_FALSE(cfg.bUseDrainLife);
+    CHECK_FALSE(cfg.bUseDarkRaven);
+    CHECK_FALSE(cfg.bRepairItem);
+    CHECK(cfg.iObtainingRange == 0);
+    CHECK_FALSE(cfg.bPickAllItems);
+    CHECK_FALSE(cfg.bPickSelectItems);
+    CHECK_FALSE(cfg.bUseSelfDefense);
+    CHECK_FALSE(cfg.bAutoAcceptFriend);
+    CHECK_FALSE(cfg.bAutoAcceptGuild);
+    CHECK_FALSE(cfg.bFallbackBasicAttack);
+
+    MUHelper::HnmoAutoPlaySettings hnmo;
+    CHECK_FALSE(hnmo.returnWhenBagFull);
+    CHECK_FALSE(hnmo.returnWhenOutOfPotions);
+    CHECK(hnmo.potionsToBuy == 0);
+    CHECK_FALSE(hnmo.sellJunk);
+    CHECK(hnmo.stopAfterMinutes == 0);
+    CHECK_FALSE(hnmo.alertOnDeath);
+    CHECK_FALSE(hnmo.alertOnBagFull);
+    CHECK(hnmo.preset == MUHelper::UltimatePreset::Custom);
+    CHECK_FALSE(hnmo.useManaPotion);
+    CHECK(hnmo.manaThreshold == 0);
+    CHECK(hnmo.manaPotionsToBuy == 0);
+    CHECK_FALSE(hnmo.useSdPotion);
+    CHECK(hnmo.sdThreshold == 0);
+    CHECK_FALSE(hnmo.autoDepositJewels);
+    CHECK_FALSE(hnmo.prioritizeRareDrops);
+    CHECK_FALSE(hnmo.patrolEnabled);
+    CHECK(hnmo.patrolIdleSeconds == 0);
+    CHECK(hnmo.retreatHpPercent == 0);
+    CHECK_FALSE(hnmo.autoReturnAfterDeath);
+    CHECK_FALSE(hnmo.showUltimateHud);
+    CHECK_FALSE(hnmo.sparkleGuide);
+    CHECK_FALSE(hnmo.bossFocus);
+
+    auto& state = MUHelper::HnmoState();
+    state.ApplyPreset(MUHelper::UltimatePreset::AfkFarm);
+    CHECK(state.Settings().returnWhenBagFull);
+    CHECK(state.Settings().patrolEnabled);
+    state.ResetSettingsToDefaults();
+    CHECK_FALSE(state.Settings().returnWhenBagFull);
+    CHECK_FALSE(state.Settings().patrolEnabled);
+    CHECK(state.Settings().potionsToBuy == 0);
 }
 
 TEST_CASE("ultimate_autoplay_window opens on desktop themes [ui][muhelper]")
@@ -159,4 +224,5 @@ TEST_CASE("HnmoAutoPlayState parses C2 F5 57 policy packet and applies presets [
     CHECK(state.Settings().useManaPotion);
     CHECK(state.Settings().manaThreshold == 30);
     CHECK(state.Settings().autoDepositJewels);
+    state.ResetSettingsToDefaults();
 }

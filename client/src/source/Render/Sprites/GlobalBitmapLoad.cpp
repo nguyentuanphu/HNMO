@@ -676,9 +676,20 @@ GLuint CGlobalBitmap::FindAvailableTextureIndex(GLuint uiSeed)
 {
     if (m_uiAlternate > 0)
     {
-        auto li = std::find(m_listNonamedIndex.begin(), m_listNonamedIndex.end(), uiSeed + 1);
-        if (li != m_listNonamedIndex.end())
-            return FindAvailableTextureIndex(uiSeed + 1);
+        constexpr GLuint maxRange = BITMAP_NONAMED_TEXTURES_END - BITMAP_NONAMED_TEXTURES_BEGIN;
+        GLuint candidate = uiSeed + 1;
+        for (GLuint probe = 0; probe < maxRange; ++probe)
+        {
+            if (candidate >= BITMAP_NONAMED_TEXTURES_END)
+            {
+                candidate = BITMAP_NONAMED_TEXTURES_BEGIN + 1;
+            }
+            if (std::find(m_listNonamedIndex.begin(), m_listNonamedIndex.end(), candidate) == m_listNonamedIndex.end())
+            {
+                return candidate;
+            }
+            ++candidate;
+        }
     }
     return uiSeed + 1;
 }

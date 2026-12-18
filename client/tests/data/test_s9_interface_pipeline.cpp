@@ -1,5 +1,6 @@
 #include <doctest.h>
 
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "GameLogic/SeasonNine/S9DdsDecoder.h"
 #include "GameLogic/SeasonNine/S9GfxParser.h"
 #include "GameLogic/SeasonNine/S9InterfaceImporter.h"
@@ -12,6 +13,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <thread>
 #include <vector>
 
 namespace
@@ -651,6 +653,259 @@ TEST_CASE("S9InterfaceImporter decodes synthetic ozg+ozd, hits content cache, an
     const S9ImportResult escaped = ImportS9InterfaceAssets(opts);
     CHECK_FALSE(escaped.ok);
     CHECK(escaped.errorCode == "path_traversal_rejected");
+
+    fs::remove_all(tempRoot, ec);
+}
+
+TEST_CASE("EnsureS9BundleFromLocalOrHost isolates per host, updates digests, and serializes concurrent runs [data][season]")
+{
+    namespace fs = std::filesystem;
+    const fs::path tempRoot = fs::temp_directory_path() / "hnmo_s9_host_isolation_test";
+    std::error_code ec;
+    fs::remove_all(tempRoot, ec);
+    const fs::path cacheRoot = tempRoot / "cache";
+    const fs::path recipePath = tempRoot / "recipe.json";
+    fs::create_directories(tempRoot, ec);
+    {
+        std::ofstream rOut(recipePath, std::ios::binary | std::ios::trunc);
+        rOut << R"({"schemaVersion":1,"recipeVersion":1,"gfxSubdir":"Interface/GFx","frames":[{"id":"MainFrame","ozgFile":"MainFrame.ozg"}]})";
+    }
+
+    auto makeDds = [](std::uint8_t r, std::uint8_t g, std::uint8_t b) {
+        std::vector<std::uint8_t> dds(128 + 4 * 4 * 4, 0);
+        dds[0] = 'D'; dds[1] = 'D'; dds[2] = 'S'; dds[3] = ' ';
+        dds[4] = 124; dds[8] = 0x07; dds[9] = 0x10;
+        dds[12] = 4; dds[16] = 4;
+        dds[76] = 32; dds[80] = 0x41; dds[88] = 32;
+        dds[92] = 0x00; dds[93] = 0x00; dds[94] = 0xFF; dds[95] = 0x00;
+        dds[96] = 0x00; dds[97] = 0xFF; dds[98] = 0x00; dds[99] = 0x00;
+        dds[100] = 0xFF; dds[101] = 0x00; dds[102] = 0x00; dds[103] = 0x00;
+        dds[104] = 0x00; dds[105] = 0x00; dds[106] = 0x00; dds[107] = 0xFF;
+        for (std::size_t i = 0; i < 16; ++i)
+        {
+            const std::size_t off = 128 + i * 4;
+            dds[off + 0] = b;
+            dds[off + 1] = g;
+            dds[off + 2] = r;
+            dds[off + 3] = 255;
+        }
+        return dds;
+    };
+
+    auto makeGfx = [](const std::string& imageName) {
+        std::vector<std::uint8_t> extBody;
+        PushU16(extBody, 1);
+        PushU16(extBody, 0);
+        PushU16(extBody, 14);
+        PushU16(extBody, 3);
+        PushU16(extBody, 2);
+        extBody.push_back(4);
+        extBody.insert(extBody.end(), {'i', 'm', 'g', '1'});
+        extBody.push_back(static_cast<std::uint8_t>(imageName.size()));
+        extBody.insert(extBody.end(), imageName.begin(), imageName.end());
+        auto tExt = MakeTag(1009, extBody);
+        auto tEnd = MakeTag(0, {});
+        std::vector<std::uint8_t> gfx = {'G', 'F', 'X', 9, 0, 0, 0, 0, 0x00, 0x00, 0x1E, 0x01, 0x00};
+        gfx.insert(gfx.end(), tExt.begin(), tExt.end());
+        gfx.insert(gfx.end(), tEnd.begin(), tEnd.end());
+        const std::uint32_t totalLen = static_cast<std::uint32_t>(gfx.size());
+        gfx[4] = static_cast<std::uint8_t>(totalLen & 0xFFu);
+        gfx[5] = static_cast<std::uint8_t>((totalLen >> 8) & 0xFFu);
+        gfx[6] = static_cast<std::uint8_t>((totalLen >> 16) & 0xFFu);
+        gfx[7] = static_cast<std::uint8_t>((totalLen >> 24) & 0xFFu);
+        return gfx;
+    };
+
+    auto toStr = [](const std::vector<std::uint8_t>& v) {
+        return std::string(reinterpret_cast<const char*>(v.data()), v.size());
+    };
+
+    MetadataEndpoint hostA;
+    hostA.ok = true;
+    hostA.scheme = WebScheme::Https;
+    hostA.urlHost = "alpha.example";
+    hostA.port = 443;
+
+    MetadataEndpoint hostB;
+    hostB.ok = true;
+    hostB.scheme = WebScheme::Https;
+    hostB.urlHost = "beta.example";
+    hostB.port = 8443;
+
+    std::string ozgA = toStr(BmdModulusTest::Encrypt(0, 3, makeGfx("HostImg.dds")));
+    std::string ozdA1 = toStr(BmdModulusTest::Encrypt(0, 3, makeDds(10, 20, 30)));
+    std::string ozdA2 = toStr(BmdModulusTest::Encrypt(0, 3, makeDds(40, 50, 60)));
+    std::string ozdB = toStr(BmdModulusTest::Encrypt(0, 3, makeDds(200, 100, 10)));
+
+    std::string activeOzdA = ozdA1;
+    auto fetcher = [&](const std::string& url, long) -> HttpFetchResult {
+        HttpFetchResult r;
+        if (url.find("alpha.example:443") != std::string::npos)
+        {
+            if (url.ends_with("/MainFrame.ozg")) { r.ok = true; r.body = ozgA; }
+            else if (url.ends_with("/hostimg.ozd")) { r.ok = true; r.body = activeOzdA; }
+        }
+        else if (url.find("beta.example:8443") != std::string::npos)
+        {
+            if (url.ends_with("/MainFrame.ozg")) { r.ok = true; r.body = ozgA; }
+            else if (url.ends_with("/hostimg.ozd")) { r.ok = true; r.body = ozdB; }
+        }
+        return r;
+    };
+
+    const S9ImportResult resA1 = EnsureS9BundleFromLocalOrHostWithFetcher(&hostA, {}, cacheRoot, fetcher, recipePath);
+    REQUIRE(resA1.ok);
+    CHECK_FALSE(resA1.cacheHit);
+
+    // Switching to Host B must NOT collide with Host A's active "s9" pointer
+    const S9ImportResult resB = EnsureS9BundleFromLocalOrHostWithFetcher(&hostB, {}, cacheRoot, fetcher, recipePath);
+    REQUIRE(resB.ok);
+    CHECK(resB.cacheKey != resA1.cacheKey);
+    CHECK(FindActiveS9BundleDir(cacheRoot, "s9").value() == resB.bundleDir);
+
+    // Host A update produces a brand-new digest and updates active "s9"
+    activeOzdA = ozdA2;
+    const S9ImportResult resA2 = EnsureS9BundleFromLocalOrHostWithFetcher(&hostA, {}, cacheRoot, fetcher, recipePath);
+    REQUIRE(resA2.ok);
+    CHECK(resA2.cacheKey != resA1.cacheKey);
+    CHECK(resA2.cacheKey != resB.cacheKey);
+    CHECK(FindActiveS9BundleDir(cacheRoot, "s9").value() == resA2.bundleDir);
+
+    // Host-scoped offline fallback reuses Host B's bundle only for Host B, and never leaks Host A's to Host C
+    auto offlineFetcher = [](const std::string&, long) -> HttpFetchResult { return {}; };
+    const S9ImportResult offlineB = EnsureS9BundleFromLocalOrHostWithFetcher(&hostB, {}, cacheRoot, offlineFetcher, recipePath);
+    REQUIRE(offlineB.ok);
+    CHECK(offlineB.cacheHit);
+    CHECK(offlineB.cacheKey == resB.cacheKey);
+
+    MetadataEndpoint hostC = hostB;
+    hostC.urlHost = "gamma.example";
+    const S9ImportResult offlineC = EnsureS9BundleFromLocalOrHostWithFetcher(&hostC, {}, cacheRoot, offlineFetcher, recipePath);
+    CHECK_FALSE(offlineC.ok);
+
+    // Concurrent calls for the same host serialize cleanly under ScopedFileLock
+    S9ImportResult c1;
+    S9ImportResult c2;
+    std::thread t1([&]() { c1 = EnsureS9BundleFromLocalOrHostWithFetcher(&hostA, {}, cacheRoot, fetcher, recipePath); });
+    std::thread t2([&]() { c2 = EnsureS9BundleFromLocalOrHostWithFetcher(&hostA, {}, cacheRoot, fetcher, recipePath); });
+    t1.join();
+    t2.join();
+    REQUIRE(c1.ok);
+    REQUIRE(c2.ok);
+    CHECK(c1.cacheKey == resA2.cacheKey);
+    CHECK(c2.cacheKey == resA2.cacheKey);
+
+    fs::remove_all(tempRoot, ec);
+}
+
+TEST_CASE("EnsureS9BundleFromLocalOrHost rejects colons, Windows reserved device names, and staging escapes [data][season]")
+{
+    namespace fs = std::filesystem;
+    using namespace GameLogic::SeasonNine;
+
+    std::error_code ec;
+    const fs::path tempRoot = fs::temp_directory_path() / "hnmo_s9_unsafe_filename_tests";
+    fs::remove_all(tempRoot, ec);
+    fs::create_directories(tempRoot, ec);
+    const fs::path cacheRoot = tempRoot / "cache";
+
+    MetadataEndpoint host;
+    host.ok = true;
+    host.scheme = WebScheme::Https;
+    host.urlHost = "unsafe.example";
+    host.port = 8443;
+
+    auto makeExternalImgGfx = [](const std::string& imageName) {
+        std::vector<std::uint8_t> extBody;
+        PushU16(extBody, 1);
+        PushU16(extBody, 0);
+        PushU16(extBody, 14);
+        PushU16(extBody, 3);
+        PushU16(extBody, 2);
+        extBody.push_back(4);
+        extBody.insert(extBody.end(), {'i', 'm', 'g', '1'});
+        extBody.push_back(static_cast<std::uint8_t>(imageName.size()));
+        extBody.insert(extBody.end(), imageName.begin(), imageName.end());
+        auto tExt = MakeTag(1009, extBody);
+        auto tEnd = MakeTag(0, {});
+        std::vector<std::uint8_t> gfx = {'G', 'F', 'X', 9, 0, 0, 0, 0, 0x00, 0x00, 0x1E, 0x01, 0x00};
+        gfx.insert(gfx.end(), tExt.begin(), tExt.end());
+        gfx.insert(gfx.end(), tEnd.begin(), tEnd.end());
+        const std::uint32_t totalLen = static_cast<std::uint32_t>(gfx.size());
+        gfx[4] = static_cast<std::uint8_t>(totalLen & 0xFFu);
+        gfx[5] = static_cast<std::uint8_t>((totalLen >> 8) & 0xFFu);
+        gfx[6] = static_cast<std::uint8_t>((totalLen >> 16) & 0xFFu);
+        gfx[7] = static_cast<std::uint8_t>((totalLen >> 24) & 0xFFu);
+        return gfx;
+    };
+
+    auto writeRecipe = [&](const std::string& ozgName) {
+        const fs::path recipePath = tempRoot / "recipe.json";
+        std::ofstream out(recipePath, std::ios::binary | std::ios::trunc);
+        out << R"({"schemaVersion":1,"recipeVersion":2,"gfxSubdir":"Interface/GFx","frames":[{"id":"Evil","ozgFile":")"
+            << ozgName << R"("}]})";
+        return recipePath;
+    };
+
+    const std::vector<std::string> unsafeOzgNames = {
+        "C:evil.ozg",
+        "foo:bar.ozg",
+        "CON.ozg",
+        "nul.ozg",
+        "com1.ozg",
+        "LPT9.ozg",
+        "bad*.ozg",
+        "trail.",
+        " lead.ozg",
+    };
+
+    for (const std::string& unsafeName : unsafeOzgNames)
+    {
+        CAPTURE(unsafeName);
+        bool fetchedUnsafe = false;
+        auto fetcher = [&](const std::string& url, long) -> HttpFetchResult {
+            if (url.find(unsafeName) != std::string::npos)
+                fetchedUnsafe = true;
+            return {};
+        };
+        const fs::path recipePath = writeRecipe(unsafeName);
+        const S9ImportResult res = EnsureS9BundleFromLocalOrHostWithFetcher(&host, {}, cacheRoot, fetcher, recipePath);
+        CHECK_FALSE(res.ok);
+        CHECK(res.errorCode == "unsafe_ozg_name");
+        CHECK_FALSE(fetchedUnsafe);
+    }
+
+    // Valid .ozg whose embedded GFX externalImages references an unsafe .dds/.ozd filename.
+    const std::vector<std::string> unsafeExternalNames = {
+        "C:evil.dds",
+        "AUX.dds",
+        "prn.dds",
+        "bad:ads.dds",
+    };
+
+    for (const std::string& extName : unsafeExternalNames)
+    {
+        CAPTURE(extName);
+        const std::vector<std::uint8_t> encryptedOzg = BmdModulusTest::Encrypt(0, 3, makeExternalImgGfx(extName));
+        bool fetchedEvilOzd = false;
+        auto fetcher = [&](const std::string& url, long) -> HttpFetchResult {
+            if (url.ends_with("/MainFrame.ozg"))
+            {
+                HttpFetchResult okRes;
+                okRes.ok = true;
+                okRes.body.assign(reinterpret_cast<const char*>(encryptedOzg.data()), encryptedOzg.size());
+                return okRes;
+            }
+            fetchedEvilOzd = true;
+            return {};
+        };
+
+        const fs::path recipePath = writeRecipe("MainFrame.ozg");
+        const S9ImportResult res = EnsureS9BundleFromLocalOrHostWithFetcher(&host, {}, cacheRoot, fetcher, recipePath);
+        CHECK_FALSE(res.ok);
+        CHECK(res.errorCode == "unsafe_ozd_name");
+        CHECK_FALSE(fetchedEvilOzd);
+    }
 
     fs::remove_all(tempRoot, ec);
 }

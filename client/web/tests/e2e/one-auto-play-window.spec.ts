@@ -71,111 +71,81 @@ test('Window 1 unifies five tabs, shortcuts, Save, switcher, EN/VI texts, and HU
   await expect(toolsToggle).toHaveAttribute('aria-expanded', 'false');
   await expect(page.locator('#soundButton')).toBeHidden();
 
-  // 1. Z opens Window 1 on Tab 0 (Hunting); clicking across all 5 tabs stays inside Window 1 and captures screenshots.
+  // 1. Z opens Window 1 with unified 1-page 6-section layout (no legacy tabs, no separate detail window).
   await page.keyboard.press('z');
   await expect(panel).toBeVisible(OPEN);
-  await expect(win.locator('#tab_0')).toHaveClass(/\bactive\b/);
+  const onePage = win.locator('#hnmo_autoplay_onepage');
+  await expect(onePage).toBeVisible();
+  await expect(win.locator('#tab_0')).toBeHidden();
+  await expect(page.locator('.rml-mu_helper_detail')).toBeHidden();
   await expect(oldExtras).toHaveCount(0);
   await expect(oldUltimate).toHaveCount(0);
-  await page.screenshot({ path: 'test-results/one-autoplay-tab0.png' });
 
-  await win.locator('#tab_1').click();
-  await expect(win.locator('#tab_1')).toHaveClass(/\bactive\b/);
-  await page.screenshot({ path: 'test-results/one-autoplay-tab1.png' });
+  for (const sec of ['combat', 'buffs', 'recovery', 'loot', 'patrol', 'stats']) {
+    await expect(onePage.locator(`[data-ap-section="${sec}"]`)).toHaveCount(1);
+  }
+  await expect(onePage.locator('[data-uap-preset="balanced"]')).toBeDisabled();
+  await expect(onePage.locator('#uap-autopick-skills')).toBeEnabled();
+  await expect(onePage.locator('input[data-uap-key="sparkleGuide"]')).toBeEnabled();
 
-  await win.locator('#tab_2').click();
-  await expect(win.locator('#tab_2')).toHaveClass(/\bactive\b/);
-  await page.screenshot({ path: 'test-results/one-autoplay-tab2.png' });
+  await onePage.locator('[data-ap-toggle-sec="loot"]').click();
+  await expect(onePage.locator('[data-extras-toggle="returnWhenBagFull"]')).toHaveClass(/\bdisabled\b/);
+  await expect(onePage.locator('input[data-extras-num="stopAfterMinutes"]')).toBeEnabled();
 
-  await win.locator('#tab_3').click();
-  await expect(win.locator('#tab_3')).toHaveClass(/\bactive\b/);
-  await expect(win.locator('#hnmo_page_extras')).toBeVisible();
-  await expect(win.locator('#tab_3_label')).toHaveText('Extras');
-  // Free account sees Extras town automation gated to VIP ONLY while stop timer & alerts remain Free.
-  await expect(win.locator('#hnmo_page_extras')).toContainText(/VIP ONLY|CHỈ VIP/);
-  await expect(win.locator('#hnmo_page_extras [data-extras-toggle="returnWhenBagFull"]')).toHaveClass(/\bdisabled\b/);
-  await expect(win.locator('#hnmo_page_extras input[data-extras-num="stopAfterMinutes"]')).toBeEnabled();
-  await page.screenshot({ path: 'test-results/one-autoplay-tab3.png' });
+  await onePage.locator('[data-ap-toggle-sec="patrol"]').click();
+  await expect(onePage.locator('#uap-add-spot')).toBeDisabled();
 
-  await win.locator('#tab_4').click();
-  await expect(win.locator('#tab_4')).toHaveClass(/\bactive\b/);
-  await expect(win.locator('#hnmo_page_ultimate')).toBeVisible();
-  // Ultimate tab locks Higher VIP functions at VIP 2+ while Stats & Sparkle Trail stay Free.
-  await expect(win.locator('#hnmo_page_ultimate')).toContainText(/VIP 2\+|VIP CAO/);
-  await expect(win.locator('#hnmo_page_ultimate [data-uap-preset="balanced"]')).toBeDisabled();
-  await expect(win.locator('#hnmo_page_ultimate #uap-autopick-skills')).toBeEnabled();
+  await onePage.locator('[data-ap-toggle-sec="stats"]').click();
+  await expect(onePage.locator('#uap-reset-stats')).toBeVisible();
 
-  // Single-column layout of Tab 4 fits within the body without horizontal overflow.
   const ultOverflow = await page.evaluate(() => {
-    const pageEl = document.querySelector('.rml-mu_helper_config')?.shadowRoot?.querySelector<HTMLElement>('#hnmo_page_ultimate');
-    if (!pageEl) return -1;
-    return pageEl.scrollWidth - pageEl.clientWidth;
+    const scroll = document.querySelector('.rml-mu_helper_config')?.shadowRoot?.querySelector<HTMLElement>('.hnmo-ap-scroll');
+    if (!scroll) return -1;
+    return scroll.scrollWidth - scroll.clientWidth;
   });
   expect(ultOverflow).toBeLessThanOrEqual(2);
-  await page.screenshot({ path: 'test-results/one-autoplay-tab4.png' });
 
-  // Ultimate small switcher switches cleanly between Survival / Combat / Stats inside Tab 4.
-  await win.locator('#hnmo_page_ultimate [data-uap-tab="combat"]').click();
-  await expect(win.locator('#hnmo_page_ultimate #uap-add-spot')).toBeDisabled();
-  await expect(win.locator('#hnmo_page_ultimate input[data-uap-key="sparkleGuide"]')).toBeEnabled();
-  await win.locator('#hnmo_page_ultimate [data-uap-tab="stats"]').click();
-  await expect(win.locator('#hnmo_page_ultimate #uap-reset-stats')).toBeVisible();
-  await win.locator('#hnmo_page_ultimate [data-uap-tab="survival"]').click();
-  await expect(win.locator('#hnmo_page_ultimate [data-uap-preset="balanced"]')).toBeVisible();
-
-  // Z closes Window 1 from any active tab.
+  // Z closes Window 1 cleanly.
   await page.keyboard.press('z');
   await expect(win).toHaveCount(0);
 
-  // 2. Shift+Z opens directly on Extras; Alt+Z switches to Ultimate; Alt+Z again closes. Old windows never open.
+  // 2. Shift+Z opens with Loot/Town expanded; Alt+Z opens with Recovery/Stats expanded.
   await page.keyboard.press('Shift+Z');
   await expect(panel).toBeVisible(OPEN);
-  await expect(win.locator('#tab_3')).toHaveClass(/\bactive\b/);
-  await expect(win.locator('#hnmo_page_extras')).toBeVisible();
-  await expect(oldExtras).toHaveCount(0);
-
+  await expect(onePage.locator('[data-ap-section="loot"]')).not.toHaveClass(/\bcollapsed\b/);
   await page.keyboard.press('Alt+z');
-  await expect(win.locator('#tab_4')).toHaveClass(/\bactive\b/);
-  await expect(win.locator('#hnmo_page_ultimate')).toBeVisible();
-  await expect(oldUltimate).toHaveCount(0);
-
+  await expect(onePage.locator('[data-ap-section="stats"]')).not.toHaveClass(/\bcollapsed\b/);
   await page.keyboard.press('Alt+z');
   await expect(win).toHaveCount(0);
 
-  // 3. Re-opening with Alt+Z lands directly on Tab 4 (Ultimate) inside Window 1.
-  await page.keyboard.press('Alt+z');
+  // 4. EN / VI switch translates section titles & controls live.
+  await page.keyboard.press('z');
   await expect(panel).toBeVisible(OPEN);
-  await expect(win.locator('#tab_4')).toHaveClass(/\bactive\b/);
-  await expect(oldUltimate).toHaveCount(0);
-
-  // 4. EN / VI switch translates Extras & Ultimate tab labels and controls live.
   await page.evaluate(async () => {
     const i18n = await import('/js/i18n.js' as string) as { setLanguage(lang: string): Promise<void> };
     await i18n.setLanguage('vi');
   });
-  await expect(win.locator('#tab_3_label')).toHaveText('Tuỳ chọn thêm');
-  await expect(win.locator('#hnmo_page_ultimate [data-uap-tab="survival"]')).toHaveText('Sinh tồn');
+  await expect(onePage.locator('[data-ap-toggle-sec="combat"]')).toContainText('1. Chiến đấu & Kỹ năng');
   await page.evaluate(async () => {
     const i18n = await import('/js/i18n.js' as string) as { setLanguage(lang: string): Promise<void> };
     await i18n.setLanguage('en');
   });
-  await expect(win.locator('#tab_3_label')).toHaveText('Extras');
+  await expect(onePage.locator('[data-ap-toggle-sec="combat"]')).toContainText('1. Combat & Skills');
 
-  // 5. Save persists Desktop huntingRange + Extras stopAfterMinutes/alertOnBagFull + Ultimate Free flag together.
-  await win.locator('#tab_0').click();
+  // 5. Save persists huntingRange + stopAfterMinutes/alertOnBagFull + sparkleGuide together.
   const initialRange = await page.evaluate(() => (window as unknown as GameAutoView).__game.autoPlay.config.huntingRange);
-  await win.locator(initialRange > 1 ? '#btn_hunt_minus' : '#btn_hunt_add').click();
-  const expectedRange = initialRange > 1 ? initialRange - 1 : initialRange + 1;
+  await onePage.locator(initialRange > 0 ? '[data-cfg-step="hunting:-1"]' : '[data-cfg-step="hunting:1"]').click();
+  const expectedRange = initialRange > 0 ? initialRange - 1 : initialRange + 1;
 
-  await win.locator('#tab_3').click();
+  await onePage.locator('[data-ap-toggle-sec="recovery"]').click();
   const initialAlertBag = await page.evaluate(() => (window as unknown as GameAutoView).__game.autoPlayExtras.settings.alertOnBagFull);
-  await win.locator('#hnmo_page_extras [data-extras-toggle="alertOnBagFull"]').click();
-  await win.locator('#hnmo_page_extras input[data-extras-num="stopAfterMinutes"]').fill('45');
+  await onePage.locator('[data-extras-toggle="alertOnBagFull"]').click();
 
-  await win.locator('#tab_4').click();
-  await win.locator('#hnmo_page_ultimate [data-uap-tab="combat"]').click();
+  await onePage.locator('[data-ap-toggle-sec="loot"]').click();
+  await onePage.locator('input[data-extras-num="stopAfterMinutes"]').fill('45');
+
   const initialSparkle = await page.evaluate(() => (window as unknown as GameAutoView).__game.autoPlayExtras.settings.sparkleGuide);
-  await win.locator('#hnmo_page_ultimate input[data-uap-key="sparkleGuide"]').click();
+  await onePage.locator('input[data-uap-key="sparkleGuide"]').click();
 
   await win.locator('#btn_save').click();
   await expect(win).toHaveCount(0);

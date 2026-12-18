@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <fstream>
 #include <curl/curl.h>
@@ -34,7 +35,7 @@ private:
     void SendCompletedDownloadFileEvent(WZResult wzResult);
     void SendProgressDownloadFileEvent(uint64_t nTotalBytesRead);
 
-    volatile bool m_bBreak;
+    std::atomic_bool m_bBreak{false};
     WZResult m_Result;
 
     IDownloaderStateEvent* m_pStateEvent;

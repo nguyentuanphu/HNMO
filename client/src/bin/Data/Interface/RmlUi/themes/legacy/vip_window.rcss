@@ -1,1 +1,15 @@
 @import "lucky_number_window.rcss";
+#panel { width: 410dp; margin-left: -205dp; }
+.hnmo-hotkey { color: token(text-muted); font-size: 0.8rem; margin-left: auto; margin-right: 8dp; }
+.hnmo-scroll { max-height: 330dp; overflow-y: auto; }
+.hnmo-card { border-color: #d4af37; background-color: rgba(45, 34, 12, 0.55); }
+.hnmo-pending { border-color: #d97706; background-color: rgba(80, 42, 8, 0.55); display: flex; flex-direction: column; gap: 6dp; }
+.hnmo-inline-row { display: flex; justify-content: space-between; align-items: center; gap: 8dp; }
+.hnmo-offer { cursor: pointer; }
+.hnmo-offer.selected { border-color: #f4d06f; background-color: rgba(82, 61, 18, 0.65); }
+.hnmo-offer-top { display: flex; justify-content: space-between; align-items: center; gap: 6dp; }
+.hnmo-price { color: #fde68a; font-weight: bold; }
+.hnmo-status { margin-top: 4dp; padding: 5dp 8dp; background-color: rgba(20, 30, 48, 0.85); border: 1dp #64748b; color: #f8fafc; font-size: 0.9rem; }
+.hnmo-btn-primary { border-color: #d4af37; background-color: #3a2b12; color: #fde68a; font-weight: bold; }
+.hnmo-btn-inline { padding: 3dp 8dp; flex-shrink: 0; }
+.hnmo-btn.disabled { opacity: 0.5; cursor: not-allowed; pointer-events: none; }

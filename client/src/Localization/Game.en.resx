@@ -1538,7 +1538,7 @@
     <value>If you want to leave your guild,</value>
   </data>
   <data name="Please enter your WEBZEN.COM password." xml:space="preserve">
-    <value>Please enter your HNMO password.</value>
+    <value>Please enter your game account password.</value>
   </data>
   <data name="You have received an offer to join a guild." xml:space="preserve">
     <value>You have received an offer to join a guild.</value>
@@ -1565,7 +1565,7 @@
     <value>This account is item blocked.</value>
   </data>
   <data name="Please check on http://muonline.webzen.com site" xml:space="preserve">
-    <value>Please check the HNMO website</value>
+    <value>Please check the server website</value>
   </data>
   <data name="You cannot remove your character since the guild cannot be removed" xml:space="preserve">
     <value>You cannot remove your character since the guild cannot be removed</value>
@@ -2275,7 +2275,7 @@
     <value>Password Verification</value>
   </data>
   <data name="Enter your WEBZEN.COM password." xml:space="preserve">
-    <value>Enter your HNMO password.</value>
+    <value>Enter your game account password.</value>
   </data>
   <data name="Unlock Vault" xml:space="preserve">
     <value>Unlock Vault</value>
@@ -2293,7 +2293,7 @@
     <value>Enter password again</value>
   </data>
   <data name="EnterYourWEBZENCOMPassword697" xml:space="preserve">
-    <value>Enter your HNMO password</value>
+    <value>Enter your game account password</value>
   </data>
   <data name="Charisma Requirement: %d" xml:space="preserve">
     <value>Charisma Requirement: %d</value>
@@ -9824,5 +9824,8 @@
   </data>
   <data name="S9 Rummy Match" xml:space="preserve">
     <value>Match Selected 3 Cards</value>
+  </data>
+  <data name="DeveloperCredit" xml:space="preserve">
+    <value>Powered by HNMO, developed by HenryN</value>
   </data>
 </root>

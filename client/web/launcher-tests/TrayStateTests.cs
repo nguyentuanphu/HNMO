@@ -67,6 +67,8 @@ public class TrayStateTests
         Assert.That(TrayState.StatusText(TrayStatus.Error, "vi"), Is.EqualTo("HNMO dừng bất thường"));
         Assert.That(TrayState.StatusBadgeText(TrayStatus.Starting, "vi"), Is.EqualTo("Đang khởi động"));
         Assert.That(TrayState.RealmStateLabel("starting", 42, "vi"), Is.EqualTo("Đang khởi động (42s)"));
+        Assert.That(TrayState.DeveloperCreditText("en"), Is.EqualTo("Powered by HNMO, developed by HenryN"));
+        Assert.That(TrayState.DeveloperCreditText("vi"), Is.EqualTo("Vận hành bởi HNMO, phát triển bởi HenryN"));
     }
 
     [Test]

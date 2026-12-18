@@ -358,7 +358,7 @@ TEST_CASE("UI and Render contain no un-vetted disk-only file or directory reads 
 
 TEST_CASE("Scenes, World, Camera, Audio, Engine, and Data contain no un-vetted disk-only reads [ui][rml-theme]")
 {
-    static constexpr std::array<AllowedDiskIo, 40> kAllowlist{{
+    static constexpr std::array<AllowedDiskIo, 41> kAllowlist{{
         {"Camera/CameraMove.cpp", "Core::Utilities::FileHandle fileHandle(_wfopen(filename.c_str(), L\"wb\"));", "write-only camera walk save"},
         {"Engine/Object/ZzzObject.cpp", "_wfopen(FileName, L\"wb\")", "write-only object save"},
         {"Engine/Object/ZzzObject.cpp", "_wfopen(FileName, L\"rb\")", "dev encrypt-in-place helper"},
@@ -393,6 +393,7 @@ TEST_CASE("Scenes, World, Camera, Audio, Engine, and Data contain no un-vetted d
         {"Data/GameData/ModelData/ModelFiles.cpp", "!std::filesystem::is_directory(overlayData, error)", "dev overlay folder check"},
         {"Data/GameData/MonsterData/MonsterModelValidation.cpp", "std::filesystem::is_directory(resolved, ignored)", "pak-guarded above via PakDirectoryExists"},
         {"Data/GameData/MonsterData/MonsterModelValidation.cpp", "std::filesystem::is_regular_file(resolved, ignored)", "pak-guarded above via PakContains"},
+        {"Data/SeasonData/HnmoPak.cpp", "std::filesystem::is_regular_file", "pak regular-file verification"},
         {"Data/SeasonData/HnmoPak.cpp", "std::ifstream ", "pak implementation"},
         {"Data/SeasonData/SeasonDataRoot.cpp", "std::filesystem::", "SeasonData implementation"},
         {"Data/SeasonData/SeasonDataRoot.cpp", "top->is_directory(typeError)", "SeasonData season-folder enumeration"},

@@ -28,12 +28,45 @@
 #include "UI/Windows/ServerSelWin.h"
 #include "UI/Windows/SysMenuWin.h"
 
+#include "Dotnet/Connection.h"
+#include "Data/GameConfig/GameConfig.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "Network/IncomingPacketQueue.h"
+#include "Network/Reconnect/LoginSceneReconnect.h"
+#include "Network/Reconnect/ReconnectManager.h"
+
+#include <algorithm>
 #include <array>
+#include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <memory>
 #include <string>
+#include <thread>
 #include <vector>
+
+#ifdef _WIN32
+#include <winsock2.h>
+#else
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <stdlib.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
 
 extern BOOL g_bGameServerConnected;
 extern bool g_bWndActive;
+extern int LogIn;
+extern wchar_t LogInID[MAX_USERNAME_SIZE + 1];
+extern BYTE Version[SIZE_PROTOCOLVERSION];
+
+void ReceiveJoinServer(const BYTE* ReceiveBuffer);
 
 namespace
 {
@@ -50,6 +83,7 @@ public:
     ~LoginScreen()
     {
         HideWindows();
+        g_ServerSelWin.ShutdownLauncherInfoFetch();
         CurrentProtocolState = m_protocolState;
         g_bGameServerConnected = m_gameServerConnected;
     }
@@ -441,5 +475,879 @@ TEST_SUITE("Game login scene link")
 
         const std::vector<std::string> expected{MUSIC_MUTHEME, MUSIC_LOGIN_THEME};
         CHECK(music.log.starts == expected);
+    }
+
+    namespace
+    {
+    std::string GetEnvString(const char* name)
+    {
+        const char* val = std::getenv(name);
+        return val != nullptr ? std::string(val) : std::string();
+    }
+
+    void SetEnvString(const char* name, const char* value)
+    {
+#ifdef _WIN32
+        _putenv_s(name, value != nullptr ? value : "");
+#else
+        if (value == nullptr || value[0] == '\0')
+        {
+            ::unsetenv(name);
+        }
+        else
+        {
+            ::setenv(name, value, 1);
+        }
+#endif
+    }
+
+    class ScopedTicketEnv
+    {
+    public:
+        ScopedTicketEnv()
+            : m_prevUser(GetEnvString("HNMO_LOGIN_USER")),
+              m_prevTicket(GetEnvString("HNMO_LOGIN_TICKET"))
+        {
+        }
+
+        ~ScopedTicketEnv()
+        {
+            SetEnvString("HNMO_LOGIN_USER", m_prevUser.c_str());
+            SetEnvString("HNMO_LOGIN_TICKET", m_prevTicket.c_str());
+        }
+
+        ScopedTicketEnv(const ScopedTicketEnv&) = delete;
+        ScopedTicketEnv& operator=(const ScopedTicketEnv&) = delete;
+
+    private:
+        std::string m_prevUser;
+        std::string m_prevTicket;
+    };
+
+    class ScopedJoinState
+    {
+    public:
+        ScopedJoinState()
+            : m_socket(SocketClient),
+              m_logIn(LogIn),
+              m_heroKey(HeroKey),
+              m_protocol(CurrentProtocolState)
+        {
+            std::memcpy(m_logInId, LogInID, sizeof(m_logInId));
+            std::memcpy(m_version, Version, sizeof(m_version));
+        }
+
+        ~ScopedJoinState()
+        {
+            SocketClient = m_socket;
+            LogIn = m_logIn;
+            HeroKey = m_heroKey;
+            CurrentProtocolState = m_protocol;
+            std::memcpy(LogInID, m_logInId, sizeof(LogInID));
+            std::memcpy(Version, m_version, sizeof(Version));
+            ReconnectManager::Instance().ClearSession();
+            LoginSceneReconnect::Instance().Reset();
+        }
+
+        ScopedJoinState(const ScopedJoinState&) = delete;
+        ScopedJoinState& operator=(const ScopedJoinState&) = delete;
+
+    private:
+        Connection* m_socket = nullptr;
+        int m_logIn = 0;
+        int m_heroKey = 0;
+        int m_protocol = 0;
+        wchar_t m_logInId[MAX_USERNAME_SIZE + 1]{};
+        BYTE m_version[SIZE_PROTOCOLVERSION]{};
+    };
+
+    class LoopbackPeer
+    {
+    public:
+        LoopbackPeer() { Open(); }
+        ~LoopbackPeer() { Close(); }
+        LoopbackPeer(const LoopbackPeer&) = delete;
+        LoopbackPeer& operator=(const LoopbackPeer&) = delete;
+
+        int port = 0;
+
+        void Accept()
+        {
+            fd_set readable;
+            FD_ZERO(&readable);
+            FD_SET(m_listener, &readable);
+            timeval wait{2, 0};
+#ifdef _WIN32
+            REQUIRE(select(0, &readable, nullptr, nullptr, &wait) == 1);
+            m_peer = accept(m_listener, nullptr, nullptr);
+            REQUIRE(m_peer != INVALID_SOCKET);
+#else
+            REQUIRE(select(m_listener + 1, &readable, nullptr, nullptr, &wait) == 1);
+            m_peer = accept(m_listener, nullptr, nullptr);
+            REQUIRE(m_peer >= 0);
+#endif
+        }
+
+        std::vector<BYTE> Collect(int maxWaitMs = 500, bool stopAfterData = false)
+        {
+            std::vector<BYTE> bytes;
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(maxWaitMs);
+            auto drainUntil = deadline;
+            while (std::chrono::steady_clock::now() < (bytes.empty() ? deadline : drainUntil))
+            {
+                fd_set readable;
+                FD_ZERO(&readable);
+                FD_SET(m_peer, &readable);
+                timeval wait{0, 10000};
+#ifdef _WIN32
+                const int ready = select(0, &readable, nullptr, nullptr, &wait);
+#else
+                const int ready = select(m_peer + 1, &readable, nullptr, nullptr, &wait);
+#endif
+                if (ready <= 0)
+                    continue;
+                char buffer[2048];
+                const int count = static_cast<int>(recv(m_peer, buffer, sizeof(buffer), 0));
+                if (count <= 0)
+                    break;
+                bytes.insert(bytes.end(), reinterpret_cast<const BYTE*>(buffer),
+                             reinterpret_cast<const BYTE*>(buffer) + count);
+                if (stopAfterData)
+                {
+                    drainUntil = std::min(deadline, std::chrono::steady_clock::now() + std::chrono::milliseconds(30));
+                }
+            }
+            return bytes;
+        }
+
+    private:
+        void Open()
+        {
+#ifdef _WIN32
+            WSADATA data{};
+            REQUIRE(WSAStartup(MAKEWORD(2, 2), &data) == 0);
+            m_started = true;
+            m_listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+            REQUIRE(m_listener != INVALID_SOCKET);
+            sockaddr_in address{};
+            address.sin_family = AF_INET;
+            address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+            REQUIRE(bind(m_listener, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0);
+            REQUIRE(listen(m_listener, 1) == 0);
+            int size = sizeof(address);
+            REQUIRE(getsockname(m_listener, reinterpret_cast<sockaddr*>(&address), &size) == 0);
+            port = ntohs(address.sin_port);
+#else
+            m_listener = socket(AF_INET, SOCK_STREAM, 0);
+            REQUIRE(m_listener >= 0);
+            sockaddr_in address{};
+            address.sin_family = AF_INET;
+            address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+            REQUIRE(bind(m_listener, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0);
+            REQUIRE(listen(m_listener, 1) == 0);
+            socklen_t size = sizeof(address);
+            REQUIRE(getsockname(m_listener, reinterpret_cast<sockaddr*>(&address), &size) == 0);
+            port = ntohs(address.sin_port);
+#endif
+        }
+
+        void Close()
+        {
+#ifdef _WIN32
+            if (m_peer != INVALID_SOCKET) closesocket(m_peer);
+            if (m_listener != INVALID_SOCKET) closesocket(m_listener);
+            if (m_started) WSACleanup();
+#else
+            if (m_peer >= 0) close(m_peer);
+            if (m_listener >= 0) close(m_listener);
+#endif
+        }
+
+#ifdef _WIN32
+        SOCKET m_listener = INVALID_SOCKET;
+        SOCKET m_peer = INVALID_SOCKET;
+        bool m_started = false;
+#else
+        int m_listener = -1;
+        int m_peer = -1;
+#endif
+    };
+
+    PRECEIVE_JOIN_SERVER MakeJoinServerPacket(BYTE result, BYTE numH, BYTE numL, const BYTE* versionBytes)
+    {
+        PRECEIVE_JOIN_SERVER pkt{};
+        pkt.Header.Code = 0xC1;
+        pkt.Header.Size = sizeof(pkt);
+        pkt.Header.HeadCode = 0xF1;
+        pkt.SubCode = 0x00;
+        pkt.Result = result;
+        pkt.NumberH = numH;
+        pkt.NumberL = numL;
+        std::memcpy(pkt.Version, versionBytes, SIZE_PROTOCOLVERSION);
+        return pkt;
+    }
+    } // namespace
+
+    TEST_CASE("ReceiveJoinServer greeting sets protocol state and HeroKey before one-time ticket login [network][i265]")
+    {
+        LoginScreen screen;
+        ScopedTicketEnv ticketEnv;
+        ScopedJoinState joinState;
+
+        LoadManagedLibrary();
+        REQUIRE(hnmo_client_library_handle != nullptr);
+
+        LoopbackPeer peer;
+        auto conn = std::make_unique<Connection>(u"127.0.0.1", peer.port, false, nullptr);
+        SocketClient = conn.get();
+        peer.Accept();
+
+        Version[0] = '1';
+        Version[1] = '0';
+        Version[2] = '4';
+        Version[3] = '0';
+        Version[4] = '4';
+
+        // 1. Happy path: greeting MUST set HeroKey & RECEIVE_JOIN_SERVER_SUCCESS BEFORE ShowLoginWindow triggers ticket login.
+        SetEnvString("HNMO_LOGIN_USER", "alice");
+        SetEnvString("HNMO_LOGIN_TICKET", "one-time-secret-999");
+        CurrentProtocolState = REQUEST_JOIN_SERVER;
+        LogIn = 0;
+        HeroKey = 0;
+
+        const auto okJoin = MakeJoinServerPacket(0x01, 0x12, 0x34, Version);
+        ReceiveJoinServer(reinterpret_cast<const BYTE*>(&okJoin));
+
+        CHECK(HeroKey == 0x1234);
+        CHECK(LogIn == 1);
+        CHECK(CurrentProtocolState == REQUEST_LOG_IN);
+        CHECK_FALSE(g_LoginWin.IsVisible());
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+        CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+
+        const std::vector<BYTE> wire = peer.Collect(1000, true);
+        REQUIRE_FALSE(wire.empty());
+        const std::string wireText(reinterpret_cast<const char*>(wire.data()), wire.size());
+        CHECK(wireText.find("alice") != std::string::npos);
+        CHECK(wireText.find("one-time-secret-999") != std::string::npos);
+
+        // 2. Version mismatch MUST clear ticket, keep LogIn == 0, and never transmit the one-time ticket.
+        SetEnvString("HNMO_LOGIN_USER", "bob");
+        SetEnvString("HNMO_LOGIN_TICKET", "mismatch-ticket-888");
+        CurrentProtocolState = REQUEST_JOIN_SERVER;
+        LogIn = 0;
+        BYTE newerVersion[SIZE_PROTOCOLVERSION] = {'9', '0', '4', '0', '4'};
+        const auto badVerJoin = MakeJoinServerPacket(0x01, 0x00, 0x01, newerVersion);
+        ReceiveJoinServer(reinterpret_cast<const BYTE*>(&badVerJoin));
+
+        CHECK(LogIn == 0);
+        CHECK_FALSE(g_LoginWin.IsVisible());
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+        CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+        CHECK(peer.Collect(200, false).empty());
+    }
+
+    TEST_CASE("One-time ticket environment variables are cleared across every failure, cancel, fallback, and teardown path [network][i265]")
+    {
+        LoginScreen screen;
+        ScopedTicketEnv ticketEnv;
+        ScopedJoinState joinState;
+
+        // 1. Partial env vars (orphan ticket without user, or user without ticket) must both be wiped.
+        CurrentProtocolState = RECEIVE_JOIN_SERVER_SUCCESS;
+        SetEnvString("HNMO_LOGIN_TICKET", "orphan-ticket-1");
+        SetEnvString("HNMO_LOGIN_USER", "");
+        g_LoginWin.Show(true);
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+        CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+
+        SetEnvString("HNMO_LOGIN_USER", "orphan-user");
+        SetEnvString("HNMO_LOGIN_TICKET", "");
+        g_LoginWin.Show(true);
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+        CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+
+        // 2. ReceiveJoinServer non-success Result clears both env vars.
+        SetEnvString("HNMO_LOGIN_USER", "alice");
+        SetEnvString("HNMO_LOGIN_TICKET", "fail-join-ticket");
+        CurrentProtocolState = REQUEST_JOIN_SERVER;
+        const auto errJoin = MakeJoinServerPacket(0x00, 0x00, 0x00, Version);
+        ReceiveJoinServer(reinterpret_cast<const BYTE*>(&errJoin));
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+        CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+
+        // 3. GameServer login rejection (0xF1 0x01 non-success values) clears both env vars.
+        LoadManagedLibrary();
+        REQUIRE(hnmo_client_library_handle != nullptr);
+        LoopbackPeer peer;
+        auto conn = std::make_unique<Connection>(u"127.0.0.1", peer.port, false, nullptr);
+        SocketClient = conn.get();
+        peer.Accept();
+
+        for (const BYTE failCode : {BYTE{0x00}, BYTE{0x02}, BYTE{0x05}, BYTE{0x06}, BYTE{0x08}})
+        {
+            CAPTURE(failCode);
+            SetEnvString("HNMO_LOGIN_USER", "alice");
+            SetEnvString("HNMO_LOGIN_TICKET", "reject-ticket");
+
+            PacketInfo pkt{};
+            pkt.ConnectionHandle = conn->GetId();
+            pkt.Size = 5;
+            pkt.ReceiveBuffer = std::make_unique<std::uint8_t[]>(5);
+            pkt.ReceiveBuffer[0] = 0xC1;
+            pkt.ReceiveBuffer[1] = 0x05;
+            pkt.ReceiveBuffer[2] = 0xF1;
+            pkt.ReceiveBuffer[3] = 0x01;
+            pkt.ReceiveBuffer[4] = failCode;
+            ProcessPacketCallback(&pkt);
+
+            CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+            CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+        }
+
+        // 4. Manual login button attempt clears leftover ticket env vars.
+        SetEnvString("HNMO_LOGIN_USER", "alice");
+        SetEnvString("HNMO_LOGIN_TICKET", "manual-login-leftover");
+        CurrentProtocolState = RECEIVE_JOIN_SERVER_SUCCESS;
+        g_LoginWin.RmlClickOk();
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+        CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+
+        // 5. MsgWin OK dismissal of a login failure clears ticket env vars before re-showing login window.
+        SetEnvString("HNMO_LOGIN_USER", "alice");
+        SetEnvString("HNMO_LOGIN_TICKET", "msgwin-leftover");
+        CurrentProtocolState = REQUEST_LOG_IN;
+        g_MsgWin.PopUp(RECEIVE_LOG_IN_FAIL_PASSWORD);
+        CHECK(g_MsgWin.DismissMessage());
+        CHECK(CurrentProtocolState == RECEIVE_JOIN_SERVER_SUCCESS);
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+        CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+
+        // 6. Reconnect lifecycle transitions clear ticket env vars.
+        SetEnvString("HNMO_LOGIN_USER", "alice");
+        SetEnvString("HNMO_LOGIN_TICKET", "reconnect-begin-ticket");
+        ReconnectManager::Instance().RequestBegin();
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+        CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+
+        SetEnvString("HNMO_LOGIN_USER", "alice");
+        SetEnvString("HNMO_LOGIN_TICKET", "reconnect-clear-ticket");
+        ReconnectManager::Instance().ClearSession();
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+        CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+
+        // 7. Null SocketClient, manual SubmitCredentials, and CancelLogin must wipe tickets cleanly.
+        SocketClient = nullptr;
+        CurrentProtocolState = RECEIVE_JOIN_SERVER_SUCCESS;
+        LogIn = 0;
+        SetEnvString("HNMO_LOGIN_USER", "alice");
+        SetEnvString("HNMO_LOGIN_TICKET", "null-socket-ticket");
+        g_LoginWin.Show(true);
+        CHECK(LogIn == 0);
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+        CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+
+        SetEnvString("HNMO_LOGIN_USER", "alice");
+        SetEnvString("HNMO_LOGIN_TICKET", "submit-creds-ticket");
+        CurrentProtocolState = RECEIVE_JOIN_SERVER_SUCCESS;
+        g_LoginWin.SubmitCredentials(L"alice", L"secret");
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+        CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+
+        SetEnvString("HNMO_LOGIN_USER", "alice");
+        SetEnvString("HNMO_LOGIN_TICKET", "cancel-login-ticket");
+        g_LoginWin.RmlClickCancel();
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+        CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+    }
+
+    TEST_CASE("Server select Show offloads launcher-info fetch from UI thread [network][u4]")
+    {
+        LoginScreen screen;
+
+        class LocalHttpMetadataServer
+        {
+        public:
+            int port = 0;
+            std::atomic<bool> launcherInfoRequested{false};
+            std::atomic<bool> ready{false};
+
+            LocalHttpMetadataServer()
+            {
+#ifdef _WIN32
+                WSADATA data{};
+                if (WSAStartup(MAKEWORD(2, 2), &data) != 0)
+                    return;
+                m_wsaStarted = true;
+                m_listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+                if (m_listener == INVALID_SOCKET)
+                    return;
+                sockaddr_in addr{};
+                addr.sin_family = AF_INET;
+                addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+                if (bind(m_listener, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 ||
+                    listen(m_listener, 8) != 0)
+                    return;
+                int len = sizeof(addr);
+                if (getsockname(m_listener, reinterpret_cast<sockaddr*>(&addr), &len) != 0)
+                    return;
+#else
+                m_listener = socket(AF_INET, SOCK_STREAM, 0);
+                if (m_listener < 0)
+                    return;
+                sockaddr_in addr{};
+                addr.sin_family = AF_INET;
+                addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+                if (bind(m_listener, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 ||
+                    listen(m_listener, 8) != 0)
+                    return;
+                socklen_t len = sizeof(addr);
+                if (getsockname(m_listener, reinterpret_cast<sockaddr*>(&addr), &len) != 0)
+                    return;
+#endif
+                port = ntohs(addr.sin_port);
+                ready.store(true);
+                m_thread = std::thread([this] { Serve(); });
+            }
+
+            ~LocalHttpMetadataServer()
+            {
+                m_stop.store(true);
+#ifdef _WIN32
+                if (m_listener != INVALID_SOCKET)
+                {
+                    closesocket(m_listener);
+                    m_listener = INVALID_SOCKET;
+                }
+                if (m_thread.joinable())
+                    m_thread.join();
+                for (auto& clientThread : m_clientThreads)
+                {
+                    if (clientThread.joinable())
+                        clientThread.join();
+                }
+                if (m_wsaStarted)
+                    WSACleanup();
+#else
+                if (m_listener >= 0)
+                {
+                    close(m_listener);
+                    m_listener = -1;
+                }
+                if (m_thread.joinable())
+                    m_thread.join();
+                for (auto& clientThread : m_clientThreads)
+                {
+                    if (clientThread.joinable())
+                        clientThread.join();
+                }
+#endif
+            }
+
+        private:
+#ifdef _WIN32
+            void HandleClient(SOCKET client)
+#else
+            void HandleClient(int client)
+#endif
+            {
+                char buf[2048]{};
+                const int n = static_cast<int>(recv(client, buf, sizeof(buf) - 1, 0));
+                const std::string req = n > 0 ? std::string(buf, static_cast<std::size_t>(n)) : std::string();
+
+                std::string body = "{}";
+                if (req.find("/data/seasons.json") != std::string::npos)
+                {
+                    body = R"({"s6":true,"s9":false,"connect":{"s6":44406,"s9":null,"arena":null}})";
+                }
+                else if (req.find("/website/data") != std::string::npos)
+                {
+                    body = R"({"updatedAt":"2026-12-02T00:00:00Z","worlds":[{"worldId":"s6-1","season":"s6","seasonBadge":"S6","nameEn":"Lorencia","nameVi":"Lorencia","isRunning":true,"isOpen":true,"experienceMultiplier":10.0,"totalPlayers":5,"totalCapacity":100,"servers":[{"id":0,"isRunning":true}]}],"servers":[{"id":0,"players":5,"capacity":100,"isRunning":true,"experienceRate":10,"masterExperienceRate":5,"maximumLevel":400,"maximumMasterLevel":200,"maximumPartySize":5,"maximumCharactersPerAccount":5}]})";
+                }
+                else if (req.find("/api/website/launcher-info") != std::string::npos)
+                {
+                    launcherInfoRequested.store(true);
+                    for (int i = 0; i < 35 && !m_stop.load(); ++i)
+                        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                    body = R"({"name":"Async Realm","status":"online"})";
+                }
+
+                const std::string reply =
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: " +
+                    std::to_string(body.size()) + "\r\n\r\n" + body;
+                send(client, reply.data(), static_cast<int>(reply.size()), 0);
+#ifdef _WIN32
+                closesocket(client);
+#else
+                close(client);
+#endif
+            }
+
+            void Serve()
+            {
+                while (!m_stop.load())
+                {
+                    fd_set readable;
+                    FD_ZERO(&readable);
+                    FD_SET(m_listener, &readable);
+                    timeval wait{0, 20000};
+#ifdef _WIN32
+                    const int sel = select(0, &readable, nullptr, nullptr, &wait);
+                    if (sel <= 0)
+                        continue;
+                    SOCKET client = accept(m_listener, nullptr, nullptr);
+                    if (client == INVALID_SOCKET)
+                        continue;
+#else
+                    const int sel = select(m_listener + 1, &readable, nullptr, nullptr, &wait);
+                    if (sel <= 0)
+                        continue;
+                    int client = accept(m_listener, nullptr, nullptr);
+                    if (client < 0)
+                        continue;
+#endif
+                    m_clientThreads.emplace_back([this, client] { HandleClient(client); });
+                }
+            }
+
+            std::atomic<bool> m_stop{false};
+            std::thread m_thread;
+            std::vector<std::thread> m_clientThreads;
+#ifdef _WIN32
+            bool m_wsaStarted = false;
+            SOCKET m_listener = INVALID_SOCKET;
+#else
+            int m_listener = -1;
+#endif
+        } server;
+
+        REQUIRE(server.ready.load());
+
+        struct ScopedMetadataTestEnv
+        {
+            std::filesystem::path configPath = GameConfig::GetInstance().GetConfigPath();
+            bool hadConfig = false;
+            std::string prevConfig;
+            const wchar_t* prevIp = szServerIpAddress;
+
+            explicit ScopedMetadataTestEnv(int testPort)
+            {
+                if (std::filesystem::exists(configPath))
+                {
+                    hadConfig = true;
+                    std::ifstream in(configPath, std::ios::binary);
+                    prevConfig.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+                }
+                std::ofstream out(configPath, std::ios::binary | std::ios::trunc);
+                out << "[CONNECTION SETTINGS]\r\nWebScheme=http\r\nLocalWebHttp=1\r\nWebPort=" << testPort << "\r\n";
+                out.close();
+                GameConfig::GetInstance().Load();
+                szServerIpAddress = L"127.0.0.1";
+                GameLogic::SeasonNine::RealmSessionCache::Instance().ClearAll();
+            }
+
+            ~ScopedMetadataTestEnv()
+            {
+                g_ServerSelWin.Release();
+                g_ServerSelWin.ShutdownLauncherInfoFetch();
+                GameLogic::SeasonNine::RealmSessionCache::Instance().ClearAll();
+                szServerIpAddress = prevIp;
+                if (hadConfig)
+                {
+                    std::ofstream out(configPath, std::ios::binary | std::ios::trunc);
+                    out.write(prevConfig.data(), static_cast<std::streamsize>(prevConfig.size()));
+                }
+                else
+                {
+                    std::error_code ec;
+                    std::filesystem::remove(configPath, ec);
+                }
+                GameConfig::GetInstance().Load();
+            }
+        } env(server.port);
+
+        const auto t0 = std::chrono::steady_clock::now();
+        g_ServerSelWin.Show(true);
+        const auto elapsedMs =
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+
+        CHECK(elapsedMs < 150);
+        for (int i = 0; i < 40 && !server.launcherInfoRequested.load(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        CHECK(server.launcherInfoRequested.load());
+        g_ServerSelWin.Release();
+        g_ServerSelWin.ShutdownLauncherInfoFetch();
+    }
+
+    TEST_CASE("Server select async launcher-info applies resolved title and cancels cleanly on release or destroy [network][u4]")
+    {
+        LoginScreen screen;
+
+        class LocalSeasonsOnlyServer
+        {
+        public:
+            int port = 0;
+            std::atomic<bool> ready{false};
+
+            LocalSeasonsOnlyServer()
+            {
+#ifdef _WIN32
+                WSADATA data{};
+                if (WSAStartup(MAKEWORD(2, 2), &data) != 0)
+                    return;
+                m_wsaStarted = true;
+                m_listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+                if (m_listener == INVALID_SOCKET)
+                    return;
+                sockaddr_in addr{};
+                addr.sin_family = AF_INET;
+                addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+                if (bind(m_listener, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 ||
+                    listen(m_listener, 8) != 0)
+                    return;
+                int len = sizeof(addr);
+                if (getsockname(m_listener, reinterpret_cast<sockaddr*>(&addr), &len) != 0)
+                    return;
+#else
+                m_listener = socket(AF_INET, SOCK_STREAM, 0);
+                if (m_listener < 0)
+                    return;
+                sockaddr_in addr{};
+                addr.sin_family = AF_INET;
+                addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+                if (bind(m_listener, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 ||
+                    listen(m_listener, 8) != 0)
+                    return;
+                socklen_t len = sizeof(addr);
+                if (getsockname(m_listener, reinterpret_cast<sockaddr*>(&addr), &len) != 0)
+                    return;
+#endif
+                port = ntohs(addr.sin_port);
+                ready.store(true);
+                m_thread = std::thread([this] { Serve(); });
+            }
+
+            ~LocalSeasonsOnlyServer()
+            {
+                m_stop.store(true);
+#ifdef _WIN32
+                if (m_listener != INVALID_SOCKET)
+                {
+                    closesocket(m_listener);
+                    m_listener = INVALID_SOCKET;
+                }
+                if (m_thread.joinable())
+                    m_thread.join();
+                if (m_wsaStarted)
+                    WSACleanup();
+#else
+                if (m_listener >= 0)
+                {
+                    close(m_listener);
+                    m_listener = -1;
+                }
+                if (m_thread.joinable())
+                    m_thread.join();
+#endif
+            }
+
+        private:
+            void Serve()
+            {
+                while (!m_stop.load())
+                {
+                    fd_set readable;
+                    FD_ZERO(&readable);
+                    FD_SET(m_listener, &readable);
+                    timeval wait{0, 20000};
+#ifdef _WIN32
+                    if (select(0, &readable, nullptr, nullptr, &wait) <= 0)
+                        continue;
+                    SOCKET client = accept(m_listener, nullptr, nullptr);
+                    if (client == INVALID_SOCKET)
+                        continue;
+#else
+                    if (select(m_listener + 1, &readable, nullptr, nullptr, &wait) <= 0)
+                        continue;
+                    int client = accept(m_listener, nullptr, nullptr);
+                    if (client < 0)
+                        continue;
+#endif
+                    char buf[2048]{};
+                    const int n = static_cast<int>(recv(client, buf, sizeof(buf) - 1, 0));
+                    const std::string req = n > 0 ? std::string(buf, static_cast<std::size_t>(n)) : std::string();
+                    std::string body = "{}";
+                    if (req.find("/data/seasons.json") != std::string::npos)
+                        body = R"({"s6":true,"s9":false,"connect":{"s6":44406,"s9":null,"arena":null}})";
+                    else if (req.find("/website/data") != std::string::npos)
+                        body = R"({"updatedAt":"2026-12-02T00:00:00Z","worlds":[{"worldId":"s6-1","season":"s6","seasonBadge":"S6","nameEn":"Lorencia","nameVi":"Lorencia","isRunning":true,"isOpen":true,"experienceMultiplier":10.0,"totalPlayers":5,"totalCapacity":100,"servers":[{"id":0,"isRunning":true}]}],"servers":[{"id":0,"players":5,"capacity":100,"isRunning":true,"experienceRate":10,"masterExperienceRate":5,"maximumLevel":400,"maximumMasterLevel":200,"maximumPartySize":5,"maximumCharactersPerAccount":5}]})";
+                    const std::string reply =
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: " +
+                        std::to_string(body.size()) + "\r\n\r\n" + body;
+                    send(client, reply.data(), static_cast<int>(reply.size()), 0);
+#ifdef _WIN32
+                    closesocket(client);
+#else
+                    close(client);
+#endif
+                }
+            }
+
+            std::atomic<bool> m_stop{false};
+            std::thread m_thread;
+#ifdef _WIN32
+            bool m_wsaStarted = false;
+            SOCKET m_listener = INVALID_SOCKET;
+#else
+            int m_listener = -1;
+#endif
+        } server;
+
+        REQUIRE(server.ready.load());
+
+        struct ScopedMetadataTestEnv
+        {
+            std::filesystem::path configPath = GameConfig::GetInstance().GetConfigPath();
+            bool hadConfig = false;
+            std::string prevConfig;
+            const wchar_t* prevIp = szServerIpAddress;
+
+            explicit ScopedMetadataTestEnv(int testPort)
+            {
+                if (std::filesystem::exists(configPath))
+                {
+                    hadConfig = true;
+                    std::ifstream in(configPath, std::ios::binary);
+                    prevConfig.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+                }
+                std::ofstream out(configPath, std::ios::binary | std::ios::trunc);
+                out << "[CONNECTION SETTINGS]\r\nWebScheme=http\r\nLocalWebHttp=1\r\nWebPort=" << testPort << "\r\n";
+                out.close();
+                GameConfig::GetInstance().Load();
+                szServerIpAddress = L"127.0.0.1";
+                GameLogic::SeasonNine::RealmSessionCache::Instance().ClearAll();
+            }
+
+            ~ScopedMetadataTestEnv()
+            {
+                GameLogic::SeasonNine::RealmSessionCache::Instance().ClearAll();
+                szServerIpAddress = prevIp;
+                if (hadConfig)
+                {
+                    std::ofstream out(configPath, std::ios::binary | std::ios::trunc);
+                    out.write(prevConfig.data(), static_cast<std::streamsize>(prevConfig.size()));
+                }
+                else
+                {
+                    std::error_code ec;
+                    std::filesystem::remove(configPath, ec);
+                }
+                GameConfig::GetInstance().Load();
+            }
+        } env(server.port);
+
+        auto fetchStarted = std::make_shared<std::atomic<bool>>(false);
+        auto allowFinish = std::make_shared<std::atomic<bool>>(false);
+        auto fetchFinished = std::make_shared<std::atomic<bool>>(false);
+        std::vector<std::string> appliedTitles;
+
+        auto makeMockFetcher = [](std::shared_ptr<std::atomic<bool>> started,
+                                  std::shared_ptr<std::atomic<bool>> allow,
+                                  std::shared_ptr<std::atomic<bool>> done,
+                                  std::string jsonBody)
+        {
+            return [started, allow, done, jsonBody = std::move(jsonBody)](const std::string&, long) -> GameLogic::SeasonNine::HttpFetchResult
+            {
+                started->store(true);
+                for (int i = 0; i < 100 && !allow->load(); ++i)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                done->store(true);
+                return {true, 200, GameLogic::SeasonNine::RealmFailureKind::None, jsonBody};
+            };
+        };
+
+        auto win = std::make_unique<CServerSelWin>();
+        win->SetLauncherInfoHooksForTesting(
+            makeMockFetcher(fetchStarted, allowFinish, fetchFinished, R"({"name":"M\u00e1y ch\u1ee7 Vi\u1ec7t","status":"online"})"),
+            [&appliedTitles](std::string_view title) { appliedTitles.emplace_back(title); });
+
+        // 1. Happy async path: Show(true) returns immediately; polling Update() applies title once fetch completes.
+        const auto t0 = std::chrono::steady_clock::now();
+        win->Show(true);
+        CHECK(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count() < 150);
+        CHECK(appliedTitles.empty());
+        allowFinish->store(true);
+        for (int i = 0; i < 200 && appliedTitles.empty(); ++i)
+        {
+            win->Update();
+            if (appliedTitles.empty())
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        REQUIRE(fetchFinished->load());
+        REQUIRE(appliedTitles.size() == 1);
+        CHECK(appliedTitles[0] == "M\xC3\xA1y ch\xE1\xBB\xA7 Vi\xE1\xBB\x87t");
+
+        // 2. Release while fetch is blocked cancels without blocking UI thread and discards late result.
+        fetchStarted->store(false);
+        allowFinish->store(false);
+        fetchFinished->store(false);
+        appliedTitles.clear();
+        GameLogic::SeasonNine::RealmSessionCache::Instance().ClearAll();
+        win->SetLauncherInfoHooksForTesting(
+            makeMockFetcher(fetchStarted, allowFinish, fetchFinished, R"({"name":"Stale After Release","status":"online"})"),
+            [&appliedTitles](std::string_view title) { appliedTitles.emplace_back(title); });
+        win->Show(true);
+        for (int i = 0; i < 100 && !fetchStarted->load(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        REQUIRE(fetchStarted->load());
+        const auto tRelease = std::chrono::steady_clock::now();
+        win->Release();
+        CHECK(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - tRelease).count() < 100);
+        allowFinish->store(true);
+        for (int i = 0; i < 100 && !fetchFinished->load(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        for (int i = 0; i < 10; ++i)
+            win->Update();
+        CHECK(appliedTitles.empty());
+
+        // 3. Destroying CServerSelWin mid-fetch joins cleanly when worker unblocks within bounded wait.
+        fetchStarted->store(false);
+        allowFinish->store(false);
+        fetchFinished->store(false);
+        GameLogic::SeasonNine::RealmSessionCache::Instance().ClearAll();
+        win->Show(true);
+        for (int i = 0; i < 100 && !fetchStarted->load(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        REQUIRE(fetchStarted->load());
+        std::thread releaser([allowFinish]() {
+            std::this_thread::sleep_for(std::chrono::milliseconds(15));
+            allowFinish->store(true);
+        });
+        win.reset();
+        releaser.join();
+        CHECK(fetchFinished->load());
+        CHECK(appliedTitles.empty());
+
+        // 4. Destroying CServerSelWin while a worker stays blocked past bounded wait detaches safely without deadlock or UAF.
+        auto stuckWin = std::make_unique<CServerSelWin>();
+        fetchStarted->store(false);
+        allowFinish->store(false);
+        fetchFinished->store(false);
+        stuckWin->SetLauncherInfoHooksForTesting(
+            makeMockFetcher(fetchStarted, allowFinish, fetchFinished, R"({"name":"Detached Stale","status":"online"})"),
+            [&appliedTitles](std::string_view title) { appliedTitles.emplace_back(title); });
+        GameLogic::SeasonNine::RealmSessionCache::Instance().ClearAll();
+        stuckWin->Show(true);
+        for (int i = 0; i < 100 && !fetchStarted->load(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        REQUIRE(fetchStarted->load());
+        const auto tDestroy = std::chrono::steady_clock::now();
+        stuckWin.reset();
+        CHECK(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - tDestroy).count() < 500);
+        allowFinish->store(true);
+        for (int i = 0; i < 200 && !fetchFinished->load(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        CHECK(fetchFinished->load());
+        CHECK(appliedTitles.empty());
     }
 }

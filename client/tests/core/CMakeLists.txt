@@ -37,6 +37,11 @@ mu_add_test(
     LINK_LIBS
         MuClient
 )
+if(EXISTS "${CMAKE_SOURCE_DIR}/../VERSION")
+    target_compile_definitions(test_version_files PRIVATE
+        HNMO_TEST_ROOT_VERSION_FILE="${CMAKE_SOURCE_DIR}/../VERSION"
+    )
+endif()
 
 mu_add_test(
     NAME test_reading_language_log
@@ -74,6 +79,15 @@ mu_add_test(
     NAME test_audio_playback
     SOURCES
         test_audio_playback.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
+    LINK_LIBS
+        MuClient
+)
+
+mu_add_test(
+    NAME test_winmain_hardening
+    SOURCES
+        test_winmain_hardening.cpp
         ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
     LINK_LIBS
         MuClient

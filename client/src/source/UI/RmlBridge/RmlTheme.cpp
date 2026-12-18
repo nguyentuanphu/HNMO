@@ -25,6 +25,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <utility>
 #include <vector>
@@ -248,7 +249,7 @@ namespace UI::RmlBridge
 
     std::vector<std::string> DiscoverAvailableThemes()
     {
-        std::vector<std::string> themes;
+        std::set<std::string> themes;
         std::error_code ec;
         const std::filesystem::path themesDir("Data/Interface/RmlUi/themes");
         for (const auto& entry : std::filesystem::directory_iterator(themesDir, ec))
@@ -257,19 +258,18 @@ namespace UI::RmlBridge
                 continue;
             std::string name = ToLower(entry.path().filename().string());
             if (ThemeExists(name))
-                themes.push_back(std::move(name));
+                themes.insert(std::move(name));
         }
-        if (themes.empty() && Data::SeasonData::IsPakActive())
+        if (Data::SeasonData::IsPakActive())
         {
             for (const std::string& dir : Data::SeasonData::ListPakSubdirectories(themesDir))
             {
                 std::string name = ToLower(dir);
                 if (ThemeExists(name))
-                    themes.push_back(std::move(name));
+                    themes.insert(std::move(name));
             }
         }
-        std::sort(themes.begin(), themes.end());
-        return themes;
+        return {themes.begin(), themes.end()};
     }
 
     std::string GetThemeDisplayName(const std::string& themeName)
@@ -589,10 +589,16 @@ namespace UI::RmlBridge
         }
 
         // Copy first -- see this function's own header comment (RmlTheme.h) for why.
+        // Re-check owner liveness against the live registry before invoking each callback so a
+        // reload handler that closes/destroys another owner never triggers a use-after-free.
         for (const ThemeReloadEntry& entry : ReloadOrder())
         {
-            if (entry.callback)
-                entry.callback();
+            const auto live = FindThemeReloadEntry(entry.owner);
+            if (live != Registry().end() && live->callback)
+            {
+                const ThemeReloadRegistry::Callback callback = live->callback;
+                callback();
+            }
         }
     }
 

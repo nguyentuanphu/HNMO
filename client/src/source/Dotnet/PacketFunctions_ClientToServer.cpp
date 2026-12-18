@@ -2778,3 +2778,14 @@ void PacketFunctions_ClientToServer::SendHnmoStoreSearchRequest(const char16_t* 
 
     dotnet_SendHnmoStoreSearchRequest(this->GetHandle(), query);
 }
+
+void PacketFunctions_ClientToServer::SendHnmoMuRummyCommand(const char16_t* json)
+{
+    static const auto dotnet_SendHnmoMuRummyCommand = LoadManagedSymbol<::SendHnmoMuRummyCommand>("SendHnmoMuRummyCommand");
+    if (!dotnet_SendHnmoMuRummyCommand)
+    {
+        return;
+    }
+
+    dotnet_SendHnmoMuRummyCommand(this->GetHandle(), json);
+}

@@ -514,6 +514,10 @@ public:
     // Per-frame lifecycle. Called from the MuMain.cpp game loop.
     virtual void BeginFrame() {}
     virtual void EndFrame() {}
+    [[nodiscard]] virtual bool IsDeviceLost() const
+    {
+        return false;
+    }
     virtual void SetStatsEnabled(bool /*enabled*/) {}
     [[nodiscard]] virtual RendererStats GetFrameStats() const
     {
@@ -968,5 +972,6 @@ private:
                                       float bigPointSize, float fixedPointSize);
 void WaitForSDLGpuIdle();
 void ShutdownSDLGpuRenderer();
+[[nodiscard]] std::size_t PendingRenderTargetReleaseCount() noexcept;
 
 } // namespace mu

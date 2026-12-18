@@ -2,6 +2,7 @@
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "Core/Platform/WindowTitle.h"
 
 #include "json.hpp"
 #include <curl/curl.h>
@@ -220,6 +221,12 @@ size_t CurlWriteToString(void* ptr, size_t size, size_t nmemb, void* userdata) n
     {
         return 0;
     }
+}
+
+int CurlCancelProgress(void* clientp, curl_off_t, curl_off_t, curl_off_t, curl_off_t) noexcept
+{
+    const auto* cancelFlag = static_cast<const std::atomic<bool>*>(clientp);
+    return (cancelFlag != nullptr && cancelFlag->load(std::memory_order_relaxed)) ? 1 : 0;
 }
 
 bool UrlHasScheme(const std::string& url, std::string_view scheme)
@@ -815,7 +822,8 @@ bool RefreshRealmMetadataWithFetcher(const MetadataEndpoint& endpoint, RealmKey 
     return true;
 }
 
-HttpFetchResult FetchMetadataJson(const std::string& url, const MetadataTransportPolicy& policy)
+HttpFetchResult FetchMetadataJson(const std::string& url, const MetadataTransportPolicy& policy,
+                                  const std::atomic<bool>* cancelFlag)
 {
     HttpFetchResult res;
     if (policy.allowedProtocol.empty() || !UrlHasScheme(url, policy.allowedProtocol))
@@ -873,6 +881,12 @@ HttpFetchResult FetchMetadataJson(const std::string& url, const MetadataTranspor
     {
         // Loopback dev mode: the request never goes through a proxy, so plain HTTP never leaves this computer.
         optionsOk = curl_easy_setopt(h, CURLOPT_PROXY, "") == CURLE_OK;
+    }
+    if (optionsOk && cancelFlag != nullptr)
+    {
+        optionsOk = curl_easy_setopt(h, CURLOPT_NOPROGRESS, 0L) == CURLE_OK
+                    && curl_easy_setopt(h, CURLOPT_XFERINFOFUNCTION, &CurlCancelProgress) == CURLE_OK
+                    && curl_easy_setopt(h, CURLOPT_XFERINFODATA, cancelFlag) == CURLE_OK;
     }
     if (!optionsOk)
     {
@@ -934,6 +948,27 @@ HttpFetchResult FetchMetadataJson(const std::string& url, const MetadataTranspor
 HttpGetFn MakeMetadataFetcher(const MetadataEndpoint& endpoint)
 {
     return MakeAssetFetcher(endpoint, kMaxMetadataBodyBytes);
+}
+
+HttpGetFn MakeCancelableMetadataFetcher(const MetadataEndpoint& endpoint,
+                                        std::shared_ptr<const std::atomic<bool>> cancelFlag)
+{
+    return [endpoint, cancelFlag = std::move(cancelFlag)](const std::string& url, long timeoutMs) -> HttpFetchResult {
+        if (cancelFlag && cancelFlag->load(std::memory_order_relaxed))
+        {
+            HttpFetchResult cancelled;
+            cancelled.failureKind = RealmFailureKind::Network;
+            return cancelled;
+        }
+        if (!endpoint.ok)
+        {
+            HttpFetchResult refused;
+            refused.failureKind = RealmFailureKind::BadConfig;
+            return refused;
+        }
+        auto policy = BuildMetadataTransportPolicy(endpoint, timeoutMs);
+        return FetchMetadataJson(url, policy, cancelFlag.get());
+    };
 }
 
 HttpGetFn MakeAssetFetcher(const MetadataEndpoint& endpoint, std::size_t maxBodyBytes)
@@ -1277,6 +1312,21 @@ void RealmSessionCache::ClearAll()
         m_pendingGeneration = 0;
     }
     SeasonNineClientState::Instance().Reset();
+}
+
+std::optional<std::string> FetchHostNameFromLauncherInfoWithFetcher(const MetadataEndpoint& endpoint,
+                                                                    const HttpGetFn& fetcher)
+{
+    if (!endpoint.ok || !fetcher)
+    {
+        return std::nullopt;
+    }
+    const HttpFetchResult resp = fetcher(endpoint.BaseUrl() + "/api/website/launcher-info", 500);
+    if (!resp.ok)
+    {
+        return std::nullopt;
+    }
+    return Core::Platform::ParseLauncherInfoHostName(resp.body);
 }
 
 } // namespace GameLogic::SeasonNine

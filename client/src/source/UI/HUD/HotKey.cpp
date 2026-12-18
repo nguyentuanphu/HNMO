@@ -27,6 +27,7 @@
 
 #include "MUHelper/MuHelper.h"
 #include "Render/RmlUi/RmlUiRuntime.h"
+#include "UI/Hnmo/HnmoGroup6And7Windows.h"
 
 using namespace SEASON3B;
 using namespace mu::ui::window;
@@ -140,6 +141,12 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
 {
     if (mu::ui::window::IsPress(VK_ESCAPE) == true)
     {
+        if (mu::ui::hnmo::CHnmoVipWindow::Instance().IsOpen())
+        {
+            mu::ui::hnmo::CHnmoVipWindow::Instance().Close();
+            PlayBuffer(SOUND_CLICK01);
+            return false;
+        }
         // g_MessageBox->IsEmpty() only sees native CMessageBoxBase-family boxes -- the
         // RmlUi-based CGenericConfirmDialog/CGenericMenuDialog primitives live outside that
         // system entirely, so without these extra checks this would hijack Esc (to open the
@@ -296,6 +303,12 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
 
         PlayBuffer(SOUND_CLICK01);
 
+        return false;
+    }
+    else if (mu::ui::window::IsRepeat(VK_MENU) && !mu::ui::window::IsRepeat(VK_CONTROL) && mu::ui::window::IsPress('U'))
+    {
+        mu::ui::hnmo::CHnmoVipWindow::Instance().Toggle();
+        PlayBuffer(SOUND_CLICK01);
         return false;
     }
     else if (mu::ui::window::IsPress('U'))

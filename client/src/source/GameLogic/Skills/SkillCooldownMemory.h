@@ -148,6 +148,7 @@ public:
     // Explicit Realm/account overload: keeps cooldowns isolated per (realm, account, character, canonicalSkill).
     void Record(std::wstring_view realm, std::wstring_view account, std::wstring_view character, int skill, int delayMs, Clock::time_point now)
     {
+        PruneExpired(now);
         if (character.empty() || delayMs <= 0)
             return;
         m_readyAt[{std::wstring(realm), std::wstring(account), std::wstring(character), CanonicalCooldownSkill(skill)}] =
@@ -158,6 +159,7 @@ public:
     void ApplyServerSnapshot(std::wstring_view realm, std::wstring_view account, std::wstring_view character,
                              const std::vector<ServerCooldownEntry>& entries, Clock::time_point now)
     {
+        PruneExpired(now);
         if (character.empty())
             return;
 
@@ -192,6 +194,17 @@ public:
             return 0;
         const auto left = std::chrono::ceil<std::chrono::milliseconds>(it->second - now).count();
         return static_cast<int>(std::min<long long>(left, 0x7fffffff));
+    }
+
+    void PruneExpired(Clock::time_point now)
+    {
+        for (auto it = m_readyAt.begin(); it != m_readyAt.end();)
+        {
+            if (it->second <= now)
+                it = m_readyAt.erase(it);
+            else
+                ++it;
+        }
     }
 
     void Clear() { m_readyAt.clear(); }

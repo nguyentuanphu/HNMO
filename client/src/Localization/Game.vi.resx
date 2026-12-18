@@ -220,4 +220,19 @@
   <data name="S9 Rummy Match" xml:space="preserve">
     <value>Ghép 3 Lá Đã Chọn</value>
   </data>
+  <data name="Please enter your WEBZEN.COM password." xml:space="preserve">
+    <value>Vui lòng nhập mật khẩu tài khoản game.</value>
+  </data>
+  <data name="Please check on http://muonline.webzen.com site" xml:space="preserve">
+    <value>Vui lòng kiểm tra trên trang web máy chủ</value>
+  </data>
+  <data name="Enter your WEBZEN.COM password." xml:space="preserve">
+    <value>Nhập mật khẩu tài khoản game.</value>
+  </data>
+  <data name="EnterYourWEBZENCOMPassword697" xml:space="preserve">
+    <value>Nhập mật khẩu tài khoản game</value>
+  </data>
+  <data name="DeveloperCredit" xml:space="preserve">
+    <value>Vận hành bởi HNMO, phát triển bởi HenryN</value>
+  </data>
 </root>

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -90,12 +91,30 @@ std::optional<std::filesystem::path> ResolveS9BundleTexture(const std::filesyste
                                                             const std::string& relativePng);
 
 struct MetadataEndpoint;
+struct HttpFetchResult;
 
 // Ensures an up-to-date S9 bundle is available in cacheRoot:
-// 1. Reuses the active bundle if valid and containing all frames in DefaultS9Recipe().
-// 2. Otherwise imports from localDataS9Dir if it contains Interface/GFx.
-// 3. Otherwise fetches the recipe's .ozg/.ozd files from endpoint (/data/s9/Interface/GFx/...) and imports them.
+// 1. Imports from localDataS9Dir if it contains Interface/GFx (content-hashed cache hit if unchanged).
+// 2. Otherwise fetches the recipe's .ozg/.ozd files from endpoint (/data/s9/Interface/GFx/...) using per-host scope
+//    and content-SHA256 keys (falling back offline only to that same host's previously verified bundle).
 S9ImportResult EnsureS9BundleFromLocalOrHost(const MetadataEndpoint* endpoint,
                                              const std::filesystem::path& localDataS9Dir = {},
                                              const std::filesystem::path& cacheRoot = {});
+
+// Validates a single filename before staging or fetching: rejects directories, colons, Windows reserved
+// device names (with or without extensions), control chars, and trailing dots or spaces.
+bool IsSafeSingleFileName(std::string_view name);
+
+// Resolves fileName strictly inside stagingDir and confirms canonical containment.
+std::optional<std::filesystem::path> ResolveSafeStagingFilePath(const std::filesystem::path& stagingDir,
+                                                                std::string_view fileName);
+
+#ifndef HNMO_S9_IMPORT_CLI
+// Testable seam accepting an explicit asset fetcher and optional recipe override.
+S9ImportResult EnsureS9BundleFromLocalOrHostWithFetcher(
+    const MetadataEndpoint* endpoint, const std::filesystem::path& localDataS9Dir,
+    const std::filesystem::path& cacheRoot,
+    const std::function<HttpFetchResult(const std::string&, long)>& fetcher,
+    const std::filesystem::path& recipePath = {});
+#endif
 } // namespace GameLogic::SeasonNine
