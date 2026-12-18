@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -14,6 +15,8 @@ import {
   ALL_QA_PHASES,
   buildLiveQaPlan,
   parseLiveQaArgs,
+  sanitizeQaReportText,
+  writeQaSummaryReport,
 } from '../../../tools/soak/run-live-108-qa.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -172,16 +175,18 @@ test('mobile HUD landscape geometry guards detect collisions, clipping, and cent
   assert.equal(isInsideCenterPlayArea({ name: 'centerModal', left: 320, top: 150, right: 500, bottom: 250, width: 180, height: 100 }, { width: 844, height: 390 }), true);
 });
 
-test('master 1.0.8 QA orchestrator builds phase plans for quick, standard, and soak modes', () => {
-  const quick = parseLiveQaArgs(['--dry-run', '--mode=quick'], {});
+test('master 1.0.8 QA orchestrator builds phase plans for quick, standard, and soak modes and parses --summary-out', () => {
+  const quick = parseLiveQaArgs(['--dry-run', '--mode=quick', '--summary-out', 'docs/reference/qa-logs/quick.md'], {});
   const quickPlan = buildLiveQaPlan(quick);
   assert.deepEqual(quick.phases, ['unit']);
+  assert.equal(quick.summaryOut, 'docs/reference/qa-logs/quick.md');
   assert.equal(quickPlan.some((s) => s.id === 'unit:typecheck'), true);
   assert.equal(quickPlan.some((s) => s.phase === 'soak'), false);
 
-  const soak = parseLiveQaArgs(['--dry-run', '--mode=soak', '--realms=s6,arena,classic', '--duration-ms=1800000'], {});
+  const soak = parseLiveQaArgs(['--dry-run', '--mode=soak', '--realms=s6,arena,classic', '--duration-ms=1800000', '--summary-out=docs/reference/qa-logs/soak.json'], {});
   const soakPlan = buildLiveQaPlan(soak);
   assert.deepEqual(soak.phases, ALL_QA_PHASES);
+  assert.equal(soak.summaryOut, 'docs/reference/qa-logs/soak.json');
   assert.equal(soakPlan.some((s) => s.id === 'themes:website-all-6'), true);
   assert.equal(soakPlan.some((s) => s.id === 'gameplay:s6'), true);
   assert.equal(soakPlan.some((s) => s.id === 'events:s6'), true);
@@ -193,6 +198,60 @@ test('master 1.0.8 QA orchestrator builds phase plans for quick, standard, and s
   assert.equal(soakPlan.some((s) => s.id === 'parity:108-system'), true);
   const soakStep = soakPlan.find((s) => s.phase === 'soak');
   assert.ok(soakStep && soakStep.env.BOT_SOAK_DURATION_MS === '1800000');
+  assert.throws(() => parseLiveQaArgs(['--summary-out'], {}));
+});
+
+test('QA summary sanitizer redacts local paths, worktrees, handles, GitHub URLs, secrets, and external IPs for qa-logs', () => {
+  const ghHost = ['github', 'com'].join('.');
+  const wsWord = ['Work', 'Space'].join('');
+  const handle = ['nguyen', 'tuan', 'phu'].join('');
+  const wtName = ['HNMO', '108', 'live', 'qa', 'spec'].join('-');
+  const winPrefix = ['C', ':\\\\Users\\\\', 'ng', 'uye\\\\', wsWord, '\\\\', wtName, '\\\\client'].join('');
+  const msysPrefix = ['/d/', wsWord, '/', wtName, '/log.txt'].join('');
+  const unixHome = ['/Users/', handle, '/src'].join('');
+  const url = `https://${ghHost}/${handle}/HNMO/issues/1`;
+  const token = ['ghp', '_1234567890abcdef123456'].join('');
+
+  const dirty = [
+    `fail at ${winPrefix}`,
+    `msys ${msysPrefix}`,
+    `unix ${unixHome}`,
+    `actor @${handle} url ${url}`,
+    `secret token=${token} ext 8.8.8.8 local 127.0.0.1 private 192.168.1.50 ver Version=1.0.8.0`,
+  ].join('\n');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-qa-summary-'));
+  try {
+    const outPath = path.join(tmpDir, 'summary.md');
+    const written = writeQaSummaryReport(outPath, {
+      status: 'fail',
+      mode: 'standard',
+      realms: ['s6'],
+      phases: ['unit'],
+      startedAtIso: '2026-12-19T00:00:00.000Z',
+      finishedAtIso: '2026-12-19T00:00:05.000Z',
+      durationMs: 5000,
+      rssSamplesMb: [40, 42],
+      rssDeltaMb: 2,
+      steps: [{ id: 'unit:typecheck', phase: 'unit', realm: 'all', status: 'pass', durationMs: 5000, command: 'npm --prefix client/web run typecheck' }],
+      logFindings: [],
+      error: dirty,
+    });
+
+    assert.equal(fs.existsSync(outPath), true);
+    assert.equal(sanitizeQaReportText(dirty).includes(handle), false);
+    assert.equal(written.includes(ghHost), false);
+    assert.equal(written.includes(wsWord), false);
+    assert.equal(written.includes(wtName), false);
+    assert.equal(written.includes(token), false);
+    assert.equal(written.includes('8.8.8.8'), false);
+    assert.equal(/[A-Za-z]:[\\/]/.test(written), false);
+    assert.equal(written.includes('127.0.0.1'), true);
+    assert.equal(written.includes('192.168.1.50'), true);
+    assert.equal(written.includes('Version=1.0.8.0'), true);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });
 
 test('Classic VIP gating honors /website/settings?season= and hnmo-no-vip across E2E specs', () => {
