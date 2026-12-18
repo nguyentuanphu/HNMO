@@ -29,15 +29,17 @@ internal static class StartupIntegrityGate
 
     /// <summary>Evaluates whether server startup may proceed for the given integrity result and settings.</summary>
     /// <param name="result">Build integrity verification result.</param>
-    /// <param name="onMismatchConfig">Configured <c>Integrity:OnMismatch</c> value (<c>warn</c>; <see cref="IntegrityStatus.FileMismatch"/> keeps running capped at 10 players with admin warning).</param>
+    /// <param name="onMismatchConfig">Configured <c>Integrity:OnMismatch</c> value (<c>warn</c>; non-credit <see cref="IntegrityStatus.FileMismatch"/> keeps running capped at 10 players with admin warning).</param>
     /// <param name="requireSigned">Whether <see cref="IntegrityStatus.Unsigned"/> is also refused.</param>
     /// <param name="buildStampValid">Whether compiled-in <see cref="HnmoBuildStamp"/> validated cleanly.</param>
+    /// <param name="isPackagedBuild">Optional packaged-build override; defaults to <see cref="IntegrityVerifier.IsPackagedBuild"/>.</param>
     /// <returns>Gate decision containing refusal status, telemetry integrity string, and refusal reason.</returns>
     public static StartupIntegrityDecision Evaluate(
         IntegrityResult result,
         string? onMismatchConfig,
         bool requireSigned = false,
-        bool buildStampValid = true)
+        bool buildStampValid = true,
+        bool? isPackagedBuild = null)
     {
         ArgumentNullException.ThrowIfNull(result);
 
@@ -65,8 +67,22 @@ internal static class StartupIntegrityGate
                 RefusalReason: null);
         }
 
+        var packaged = isPackagedBuild ?? IntegrityVerifier.IsPackagedBuild;
         var allowOnMismatch = ParseAllowOnMismatch(onMismatchConfig);
-        var refuseStartup = result.Status != IntegrityStatus.FileMismatch && result.ShouldRefuseStartup(allowOnMismatch);
+        if (packaged && result.Status == IntegrityStatus.FileMismatch && result.HasCreditMismatch)
+        {
+            var creditFiles = result.MismatchedCreditFiles is { Count: > 0 }
+                ? string.Join(", ", result.MismatchedCreditFiles)
+                : string.Join(", ", result.MismatchedFiles);
+            return new StartupIntegrityDecision(
+                Allowed: false,
+                TelemetryStatus: "modified",
+                RefusalReason:
+                    $"HNMO integrity: required developer credit or fixed theme files were modified or removed; startup refused. Files: {creditFiles}. "
+                    + $"HNMO integrity: các tệp ghi công nhà phát triển hoặc giao diện cố định đã bị sửa hoặc xóa; từ chối khởi động. Tệp: {creditFiles}.");
+        }
+
+        var refuseStartup = result.Status != IntegrityStatus.FileMismatch && result.ShouldRefuseStartup(allowOnMismatch, packaged);
         if (refuseStartup)
         {
             var mismatchDetail = result.MismatchedFiles.Count > 0
@@ -85,6 +101,51 @@ internal static class StartupIntegrityGate
             RefusalReason: null);
     }
 
+    /// <summary>
+    /// Refreshes runtime build integrity in <see cref="Program"/> without synchronously killing active sessions.
+    /// Retries once when credit-tagged tampering is observed in a packaged build so transient disk locks are ignored;
+    /// confirmed tampering reports to <see cref="HNMO.GameLogic.DeveloperHub"/> and signals clean state-save shutdown.
+    /// </summary>
+    /// <param name="verifyFolder">Callback invoking <see cref="IntegrityVerifier.VerifyFolder"/>.</param>
+    /// <param name="isPackagedBuild">Whether the server runs as a packaged distribution.</param>
+    /// <returns>The runtime refresh outcome.</returns>
+    public static RuntimeIntegrityRefreshResult VerifyRuntimeRefresh(Func<IntegrityResult> verifyFolder, bool isPackagedBuild)
+    {
+        ArgumentNullException.ThrowIfNull(verifyFolder);
+
+        var current = verifyFolder();
+        if (isPackagedBuild && current.Status == IntegrityStatus.FileMismatch && current.HasCreditMismatch)
+        {
+            // Retry once to avoid transient file-replacement or antivirus-scan false positives.
+            current = verifyFolder();
+            if (current.Status == IntegrityStatus.FileMismatch && current.HasCreditMismatch)
+            {
+                var files = current.MismatchedCreditFiles is { Count: > 0 }
+                    ? string.Join(", ", current.MismatchedCreditFiles)
+                    : string.Join(", ", current.MismatchedFiles);
+                return new RuntimeIntegrityRefreshResult(
+                    Result: current,
+                    TelemetryStatus: "modified",
+                    CreditTamperConfirmed: true,
+                    ShouldScheduleCleanShutdown: true,
+                    CreditTamperFiles: files);
+            }
+        }
+
+        var telemetry = current.Status switch
+        {
+            IntegrityStatus.Ok => "ok",
+            IntegrityStatus.Unsigned => "unsigned",
+            _ => "modified",
+        };
+        return new RuntimeIntegrityRefreshResult(
+            Result: current,
+            TelemetryStatus: telemetry,
+            CreditTamperConfirmed: false,
+            ShouldScheduleCleanShutdown: false,
+            CreditTamperFiles: null);
+    }
+
     private static bool IsTruthy(string? value)
         => value?.Trim().ToLowerInvariant() is "1" or "true" or "yes";
 
@@ -93,4 +154,17 @@ internal static class StartupIntegrityGate
     /// <param name="TelemetryStatus">Status reported to <see cref="HNMO.GameLogic.DeveloperHub.Integrity"/>.</param>
     /// <param name="RefusalReason">Non-null refusal message when <paramref name="Allowed"/> is <c>false</c>.</param>
     internal sealed record StartupIntegrityDecision(bool Allowed, string TelemetryStatus, string? RefusalReason);
+
+    /// <summary>Outcome of a periodic runtime integrity refresh.</summary>
+    /// <param name="Result">Final integrity verification result (after retry, if triggered).</param>
+    /// <param name="TelemetryStatus">Status reported to <see cref="HNMO.GameLogic.DeveloperHub.Integrity"/>.</param>
+    /// <param name="CreditTamperConfirmed">Whether credit-tagged files remained tampered on retry.</param>
+    /// <param name="ShouldScheduleCleanShutdown">Whether clean server save and next-restart refusal should be scheduled.</param>
+    /// <param name="CreditTamperFiles">Comma-separated list of tampered credit files, if confirmed.</param>
+    internal sealed record RuntimeIntegrityRefreshResult(
+        IntegrityResult Result,
+        string TelemetryStatus,
+        bool CreditTamperConfirmed,
+        bool ShouldScheduleCleanShutdown,
+        string? CreditTamperFiles);
 }

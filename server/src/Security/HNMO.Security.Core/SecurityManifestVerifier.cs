@@ -86,13 +86,20 @@ public static class SecurityManifestVerifier
         }
 
         var mismatches = new List<string>();
+        var creditMismatches = new List<string>();
         Span<byte> sha = stackalloc byte[32];
         foreach (var entry in entries)
         {
             var bytes = readFile(entry.Path);
             if (bytes is null)
             {
-                mismatches.Add(entry.Path + " (missing)");
+                var detail = entry.Path + " (missing)";
+                mismatches.Add(detail);
+                if (entry.IsCredit)
+                {
+                    creditMismatches.Add(detail);
+                }
+
                 continue;
             }
 
@@ -100,7 +107,12 @@ public static class SecurityManifestVerifier
             var actual = Convert.ToHexString(sha).ToLowerInvariant();
             if (!string.Equals(actual, entry.Sha256, StringComparison.OrdinalIgnoreCase))
             {
-                mismatches.Add(entry.Path + " (changed)");
+                var detail = entry.Path + " (changed)";
+                mismatches.Add(detail);
+                if (entry.IsCredit)
+                {
+                    creditMismatches.Add(detail);
+                }
             }
         }
 
@@ -111,7 +123,8 @@ public static class SecurityManifestVerifier
                 $"HNMO integrity: {mismatches.Count} file(s) do not match the signed manifest ({buildStamp}).",
                 mismatches,
                 buildStamp,
-                entries.Count);
+                entries.Count,
+                creditMismatches);
         }
 
         return new SecurityIntegrityResult(
@@ -234,6 +247,7 @@ public static class SecurityManifestVerifier
 
             string? path = null;
             string? sha256 = null;
+            string? role = null;
             while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
             {
                 if (reader.TokenType != JsonTokenType.PropertyName)
@@ -259,6 +273,15 @@ public static class SecurityManifestVerifier
 
                     sha256 = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
                 }
+                else if (reader.ValueTextEquals("role"u8))
+                {
+                    if (!reader.Read())
+                    {
+                        return false;
+                    }
+
+                    role = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                }
                 else
                 {
                     if (!reader.Read())
@@ -275,7 +298,7 @@ public static class SecurityManifestVerifier
                 return false;
             }
 
-            output.Add(new SecurityManifestEntry(path, sha256));
+            output.Add(new SecurityManifestEntry(path, sha256, role));
         }
 
         return false;

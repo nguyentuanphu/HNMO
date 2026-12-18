@@ -6,6 +6,7 @@ namespace HNMO.Integrity;
 
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading;
@@ -34,6 +35,11 @@ public static class IntegrityVerifier
     private const string EmbeddedPublicKeyResourceSuffix = "integrity-pub.pem";
     private static readonly Lock BridgeSync = new();
     private static NativeSecurityBridge _securityBridge = CreateDefaultBridge();
+
+    /// <summary>
+    /// Gets a value indicating whether the assembly was compiled as a packaged distribution (<c>HnmoPackagedBuild=true</c>).
+    /// </summary>
+    public static bool IsPackagedBuild { get; } = ResolvePackagedBuildFlag();
 
     /// <summary>
     /// Gets a value indicating whether the NativeAOT <c>HNMO.Security.Native</c> binary is currently loaded
@@ -190,7 +196,8 @@ public static class IntegrityVerifier
         return new IntegrityResult(
             MapStatus(coreResult.Status),
             coreResult.Message,
-            coreResult.MismatchedFiles);
+            coreResult.MismatchedFiles,
+            coreResult.MismatchedCreditFiles);
     }
 
     /// <summary>Verifies an Ed25519 signature over a message with a public key (PEM).</summary>
@@ -254,6 +261,20 @@ public static class IntegrityVerifier
         }
 
         return NativeSecurityBridge.Create();
+    }
+
+    private static bool ResolvePackagedBuildFlag()
+    {
+        foreach (var attr in typeof(IntegrityVerifier).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>())
+        {
+            if (string.Equals(attr.Key, "HNMO.PackagedBuild", StringComparison.Ordinal))
+            {
+                return string.Equals(attr.Value, "true", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(attr.Value, "1", StringComparison.Ordinal);
+            }
+        }
+
+        return false;
     }
 
     private static IntegrityStatus MapStatus(SecurityIntegrityStatus status) => status switch
