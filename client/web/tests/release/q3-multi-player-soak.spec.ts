@@ -1,24 +1,132 @@
 // Q3: Full 600s multi-player soak on a disposable host (4+ browser sessions + server-side bots).
 // Fail-closed: never skips, never falls back to test process for CPU/RAM. Requires HNMO_HOST_PID and HNMO_LOG_DIR.
 import fs from 'node:fs';
-import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { chatText, enterWorld, expectNoPageErrors, moveAndLand, walkIntoView } from '../e2e/helpers.js';
-import { assertNoServerErrorsInLog, assertPartyExpGain, sampleHostProcessStats } from './q2-q3-helpers.mjs';
+import {
+  assertIdleMemberSafe,
+  assertNoNewServerErrorsInLogDir,
+  assertPartyExpGain,
+  captureLogWatermarks,
+  findBestSoakHuntingSpot,
+  isWalkableSafeZoneCell,
+  sampleHostProcessStats,
+  type GridCell,
+} from './q2-q3-helpers.mjs';
 
 interface SoakWin extends Window {
   __game: {
+    world?: { flags: Uint8Array | Uint16Array } | null;
     online: {
       say(text: string): void;
       characters: Map<number, { id: number; name: string; kind: string; dead?: boolean; cell?: { x: number; y: number } }>;
-      hero?: { cell?: { x: number; y: number }; isWalking?: boolean };
+      hero?: { cell?: { x: number; y: number }; isWalking?: boolean; dead?: boolean };
       walkTo?(cell: { x: number; y: number }): boolean;
     };
-    autoPlay?: { active: boolean; setConfig(config: unknown): void; requestStart?(): void };
+    autoPlay?: { active: boolean; setConfig(config: unknown): void; requestStart?(): void; requestStop?(): void };
     party: { members: { name: string }[]; invite(target: unknown): void; leave(index: number): void };
     trade: { isOpen?: boolean; requestTrade(targetId: number): void; acceptTrade?(): void; confirmTrade?(): void; cancelTrade(): void };
-    stats: { experience?: number };
+    stats: { experience?: number; life?: number; maxLife?: number };
   };
+}
+
+function buildSoakAutoPlayConfig({ huntingRange = 4, potionThreshold = 60 }: { huntingRange?: number; potionThreshold?: number } = {}) {
+  return {
+    huntingRange, longRangeCounterAttack: true, returnToOriginalPosition: true, maxSecondsAway: 5,
+    skills: [0, 0, 0], skillConditions: [0, 0, 0], skillIntervals: [0, 0, 0], useCombo: false,
+    buffs: [0, 0, 0], buffDuration: false, buffDurationParty: false, buffCastInterval: 0,
+    autoHeal: false, healThreshold: 0, supportParty: false, autoHealParty: false, healPartyThreshold: 0,
+    useHealPotion: true, potionThreshold, useDrainLife: false, useDarkRaven: false, darkRavenMode: 0,
+    repairItem: false, obtainingRange: 3, pickAllItems: true, pickSelectItems: false, pickJewel: false,
+    pickAncient: false, pickSetItem: false, pickExcellent: false, pickZen: true,
+    pickExtraItems: false, extraItems: [],
+    useSelfDefense: true, autoAcceptFriend: false, autoAcceptGuild: false, fallbackBasicAttack: true,
+    autoParty: false, autoAcceptParty: false, autoTrade: false,
+  };
+}
+
+async function walkToCellInShortHops(page: Page, dest: GridCell, maxHops = 24): Promise<void> {
+  for (let hop = 0; hop < maxHops; hop++) {
+    const stepResult = await page.evaluate((target) => {
+      const g = (window as unknown as SoakWin).__game;
+      const flags = g.world?.flags;
+      const curCell = g.online.hero?.cell;
+      if (!flags || !curCell) return 'stalled';
+      if (curCell.x === target.x && curCell.y === target.y) return 'arrived';
+
+      const SIZE = 256;
+      const BLOCKING = 0x04 | 0x08;
+      const startIdx = curCell.y * SIZE + curCell.x;
+      const destIdx = target.y * SIZE + target.x;
+      const visited = new Uint8Array(SIZE * SIZE);
+      const parent = new Int32Array(SIZE * SIZE);
+      parent.fill(-1);
+      const queue = new Int32Array(SIZE * SIZE);
+      let head = 0;
+      let tail = 0;
+      queue[tail++] = startIdx;
+      visited[startIdx] = 1;
+      const dirs: readonly [number, number][] = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
+      let found = false;
+      while (head < tail) {
+        const cur = queue[head++];
+        if (cur === destIdx) {
+          found = true;
+          break;
+        }
+        const cx = cur % SIZE;
+        const cy = (cur / SIZE) | 0;
+        for (const [dx, dy] of dirs) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (nx < 0 || ny < 0 || nx >= SIZE || ny >= SIZE) continue;
+          const next = ny * SIZE + nx;
+          if (visited[next] || (flags[next] & BLOCKING) !== 0) continue;
+          visited[next] = 1;
+          parent[next] = cur;
+          queue[tail++] = next;
+        }
+      }
+      if (!found) return 'stalled';
+      const pathCells: GridCell[] = [];
+      for (let p = destIdx; p !== -1 && p !== startIdx; p = parent[p]) {
+        pathCells.push({ x: p % SIZE, y: (p / SIZE) | 0 });
+      }
+      pathCells.reverse();
+      if (pathCells.length === 0) return 'arrived';
+      const stepGoal = pathCells[Math.min(10, pathCells.length - 1)];
+      return g.online.walkTo?.(stepGoal) ? 'moved' : 'stalled';
+    }, dest);
+
+    if (stepResult === 'arrived') return;
+    if (stepResult === 'moved') {
+      await expect.poll(
+        () => page.evaluate(() => Boolean((window as unknown as SoakWin).__game.online.hero?.isWalking)),
+        { timeout: 60_000 },
+      ).toBe(false);
+    } else {
+      break;
+    }
+  }
+}
+
+async function readMemberStatus(page: Page) {
+  return page.evaluate(() => {
+    const g = (window as unknown as SoakWin).__game;
+    const cell = g.online.hero?.cell ?? null;
+    const flags = g.world?.flags;
+    const flag = cell && flags ? (flags[cell.y * 256 + cell.x] ?? 0) : 0;
+    const inSafeZone = Boolean(cell && flags && (flag & 0x01) !== 0 && (flag & (0x04 | 0x08)) === 0);
+    return {
+      cell,
+      inSafeZone,
+      dead: Boolean(g.online.hero?.dead),
+      hp: g.stats?.life ?? 0,
+      maxHp: g.stats?.maxLife ?? 0,
+      autoPlayActive: Boolean(g.autoPlay?.active),
+      exp: g.stats?.experience ?? 0,
+    };
+  });
 }
 
 const SOAK_DURATION_MS = 600_000;
@@ -35,10 +143,7 @@ test('Q3: 600s soak with 4+ browser sessions, bots, party EXP share, trade, chat
     throw new Error('HNMO_LOG_DIR pointing to the disposable host log directory is required.');
   }
 
-  const logWatermarkByFile = new Map<string, number>();
-  for (const f of fs.readdirSync(logDir).filter((n) => n.endsWith('.log'))) {
-    logWatermarkByFile.set(f, fs.statSync(path.join(logDir, f)).size);
-  }
+  const logWatermarkByFile = captureLogWatermarks(logDir);
 
   const contexts = await Promise.all(accounts.slice(0, 4).map(() => browser.newContext()));
   const pages: Page[] = [];
@@ -116,57 +221,118 @@ test('Q3: 600s soak with 4+ browser sessions, bots, party EXP share, trade, chat
       await excessCtx.close();
     }
 
-    // 6. Move party members (pages[0] & pages[1]) out of Lorencia safe zone to a living monster and enable auto-play
-    //    so party EXP is earned during the 600s soak loop.
-    for (const p of [pages[0], pages[1]]) {
-      for (const goal of [{ x: 145, y: 125 }, { x: 160, y: 125 }, { x: 175, y: 125 }, { x: 185, y: 125 }]) {
-        await p.evaluate((cell) => (window as unknown as SoakWin).__game.online.walkTo?.(cell), goal);
-        await expect.poll(() => p.evaluate(() => Boolean((window as unknown as SoakWin).__game.online.hero?.isWalking)), { timeout: 60_000 }).toBe(false);
-      }
-    }
-    const nearMob = await pages[0].evaluate(() => {
-      const o = (window as unknown as SoakWin).__game.online;
-      const h = o.hero?.cell;
-      if (!h) return null;
-      const mobs = [...o.characters.values()].filter((c) => c.kind === 'monster' && !c.dead && c.cell);
-      mobs.sort((a, b) => Math.hypot(a.cell!.x - h.x, a.cell!.y - h.y) - Math.hypot(b.cell!.x - h.x, b.cell!.y - h.y));
-      const best = mobs[0];
-      return best?.cell ? { x: best.cell.x, y: best.cell.y } : null;
+    // 6. Keep party member 1 inside Lorencia's safe zone within server InfoRange of player 0's hunting spot
+    //    so party EXP is earned without exposing an idle party member to monster death & EXP loss.
+    await walkToCellInShortHops(pages[0], { x: 179, y: 127 });
+    const terrainAndMobs = await pages[0].evaluate(() => {
+      const g = (window as unknown as SoakWin).__game;
+      const flags = g.world?.flags ? Array.from(g.world.flags) : [];
+      const monsterCells = [...g.online.characters.values()]
+        .filter((c) => c.kind === 'monster' && !c.dead && c.cell)
+        .map((c) => ({ x: c.cell!.x, y: c.cell!.y }));
+      return { flags, monsterCells };
     });
-    if (nearMob) {
-      for (const p of [pages[0], pages[1]]) {
-        await p.evaluate((cell) => (window as unknown as SoakWin).__game.online.walkTo?.(cell), nearMob);
-        await expect.poll(() => p.evaluate(() => Boolean((window as unknown as SoakWin).__game.online.hero?.isWalking)), { timeout: 60_000 }).toBe(false);
-      }
+    const soakPlan = findBestSoakHuntingSpot(terrainAndMobs);
+    if (!isWalkableSafeZoneCell(terrainAndMobs.flags, soakPlan.memberSafeCell)) {
+      throw new Error(`Expected walkable safe-zone cell for party member 1, got (${soakPlan.memberSafeCell.x}, ${soakPlan.memberSafeCell.y})`);
     }
-    await pages[0].evaluate(() => {
-      (window as unknown as SoakWin).__game.autoPlay?.setConfig({
-        huntingRange: 6, longRangeCounterAttack: true, returnToOriginalPosition: true, maxSecondsAway: 10,
-        skills: [0, 0, 0], skillConditions: [0, 0, 0], skillIntervals: [0, 0, 0], useCombo: false,
-        buffs: [0, 0, 0], buffDuration: false, buffDurationParty: false, buffCastInterval: 0,
-        autoHeal: false, healThreshold: 0, supportParty: false, autoHealParty: false, healPartyThreshold: 0,
-        useHealPotion: true, potionThreshold: 40, useDrainLife: false, useDarkRaven: false, darkRavenMode: 0,
-        repairItem: false, obtainingRange: 3, pickAllItems: true, pickSelectItems: false, pickJewel: false,
-        pickAncient: false, pickSetItem: false, pickExcellent: false, pickZen: true,
-        pickExtraItems: false, extraItems: [],
-        useSelfDefense: true, autoAcceptFriend: false, autoAcceptGuild: false, fallbackBasicAttack: true,
-        autoParty: false, autoAcceptParty: false, autoTrade: false,
-      });
+
+    await walkToCellInShortHops(pages[1], soakPlan.memberSafeCell);
+    const p1AtAnchor = await readMemberStatus(pages[1]);
+    assertIdleMemberSafe({
+      inSafeZone: p1AtAnchor.inSafeZone,
+      dead: p1AtAnchor.dead,
+      hp: p1AtAnchor.hp,
+      maxHp: p1AtAnchor.maxHp,
+      autoPlayActive: p1AtAnchor.autoPlayActive,
     });
+
+    await walkToCellInShortHops(pages[0], soakPlan.hunterCell);
+    await pages[0].evaluate((cfg) => {
+      (window as unknown as SoakWin).__game.autoPlay?.setConfig(cfg);
+    }, buildSoakAutoPlayConfig({ huntingRange: 4, potionThreshold: 60 }));
     await pages[0].evaluate(() => (window as unknown as SoakWin).__game.autoPlay?.requestStart?.());
     await expect.poll(() => pages[0].evaluate(() => Boolean((window as unknown as SoakWin).__game.autoPlay?.active)), { timeout: 60_000 }).toBe(true);
-    await expect.poll(
-      () => pages[1].evaluate(() => (window as unknown as SoakWin).__game.stats?.experience ?? 0),
-      { timeout: 120_000 },
-    ).toBeGreaterThan(p1Before.exp);
 
-    // 7. Full 600s soak loop sampling host CPU/RAM and /api/readiness.
+    try {
+      await expect.poll(
+        () => pages[1].evaluate(() => (window as unknown as SoakWin).__game.stats?.experience ?? 0),
+        { timeout: 45_000 },
+      ).toBeGreaterThan(p1Before.exp);
+    } catch {
+      // Fallback if no monster wandered within safe-zone InfoRange in 45s: hunt at the nearest monster with
+      // active potion protection + HP top-up on party member 1, then immediately return to the safe zone.
+      const nearMob = await pages[0].evaluate(() => {
+        const o = (window as unknown as SoakWin).__game.online;
+        const h = o.hero?.cell;
+        if (!h) return null;
+        const mobs = [...o.characters.values()].filter((c) => c.kind === 'monster' && !c.dead && c.cell);
+        mobs.sort((a, b) => Math.hypot(a.cell!.x - h.x, a.cell!.y - h.y) - Math.hypot(b.cell!.x - h.x, b.cell!.y - h.y));
+        const best = mobs[0];
+        return best?.cell ? { x: best.cell.x, y: best.cell.y } : null;
+      });
+      if (nearMob) {
+        await walkToCellInShortHops(pages[0], nearMob);
+        await walkToCellInShortHops(pages[1], nearMob);
+      }
+      await pages[0].evaluate((cfg) => {
+        (window as unknown as SoakWin).__game.autoPlay?.setConfig(cfg);
+      }, buildSoakAutoPlayConfig({ huntingRange: 6, potionThreshold: 60 }));
+      await pages[1].evaluate((cfg) => {
+        (window as unknown as SoakWin).__game.autoPlay?.setConfig(cfg);
+      }, buildSoakAutoPlayConfig({ huntingRange: 2, potionThreshold: 75 }));
+      await pages[1].evaluate(() => (window as unknown as SoakWin).__game.autoPlay?.requestStart?.());
+
+      await expect.poll(async () => {
+        const st = await readMemberStatus(pages[1]);
+        if (!st.dead && st.maxHp > 0 && st.hp / st.maxHp < 0.85) {
+          await pages[1].keyboard.press('q');
+        }
+        return st.exp;
+      }, { timeout: 90_000 }).toBeGreaterThan(p1Before.exp);
+
+      await pages[1].evaluate(() => (window as unknown as SoakWin).__game.autoPlay?.requestStop?.());
+      await walkToCellInShortHops(pages[1], soakPlan.memberSafeCell);
+      const p1Returned = await readMemberStatus(pages[1]);
+      if (!p1Returned.inSafeZone) {
+        await moveAndLand(pages[1], 'lorencia');
+      }
+    }
+
+    // 7. Full 600s soak loop sampling host CPU/RAM, /api/readiness, and keeping party member 1 safe.
     let peakCpuSeconds = 0;
     let peakRamMb = 0;
     const deadline = Date.now() + SOAK_DURATION_MS;
     while (Date.now() < deadline) {
       const ready = await pages[0].request.get('/api/readiness');
       expect(ready.ok()).toBe(true);
+      const p1Status = await readMemberStatus(pages[1]);
+      if (!p1Status.inSafeZone && !p1Status.dead) {
+        await walkToCellInShortHops(pages[1], soakPlan.memberSafeCell);
+        const afterWalk = await readMemberStatus(pages[1]);
+        if (!afterWalk.inSafeZone) {
+          await moveAndLand(pages[1], 'lorencia');
+        }
+      }
+      if (!p1Status.dead && p1Status.maxHp > 0 && p1Status.hp / p1Status.maxHp < 0.85) {
+        await pages[1].keyboard.press('q');
+      }
+      const p1Verified = await readMemberStatus(pages[1]);
+      assertIdleMemberSafe({
+        inSafeZone: p1Verified.inSafeZone,
+        dead: p1Verified.dead,
+        hp: p1Verified.hp,
+        maxHp: p1Verified.maxHp,
+        autoPlayActive: p1Verified.autoPlayActive,
+        useHealPotion: p1Verified.autoPlayActive,
+        potionThreshold: p1Verified.autoPlayActive ? 75 : 0,
+      });
+
+      const p0Status = await readMemberStatus(pages[0]);
+      if (!p0Status.dead && p0Status.maxHp > 0 && p0Status.hp / p0Status.maxHp < 0.6) {
+        await pages[0].keyboard.press('q');
+      }
+
       const sample = sampleHostProcessStats(hostPid);
       peakCpuSeconds = Math.max(peakCpuSeconds, sample.cpuSeconds);
       peakRamMb = Math.max(peakRamMb, sample.ramMb);
@@ -174,18 +340,12 @@ test('Q3: 600s soak with 4+ browser sessions, bots, party EXP share, trade, chat
     }
     console.log(`Q3_HOST_PEAK_STATS pid=${hostPid} cpuSeconds=${peakCpuSeconds} ramMb=${peakRamMb}`);
 
-    // 7. Assert party EXP gain > 0 on party member 1.
+    // 8. Assert party EXP gain > 0 on party member 1.
     const p1AfterExp = await pages[1].evaluate(() => (window as unknown as SoakWin).__game.stats?.experience ?? 0);
     assertPartyExpGain(p1Before.exp, p1AfterExp);
 
-    // 8. Assert 0 [Error] lines written to host logs during the soak interval.
-    for (const f of fs.readdirSync(logDir).filter((n) => n.endsWith('.log'))) {
-      const fullPath = path.join(logDir, f);
-      const prevSize = logWatermarkByFile.get(f) ?? 0;
-      const content = fs.readFileSync(fullPath, 'utf8');
-      const slice = prevSize > 0 && prevSize < content.length ? content.slice(prevSize) : content;
-      assertNoServerErrorsInLog(slice);
-    }
+    // 9. Assert 0 [Error] lines written to host logs during the soak interval.
+    assertNoNewServerErrorsInLogDir(logDir, logWatermarkByFile);
 
     await expectNoPageErrors(errors);
   } finally {
