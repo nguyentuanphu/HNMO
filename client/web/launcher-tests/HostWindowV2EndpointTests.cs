@@ -28,7 +28,7 @@ using NUnit.Framework;
 [NonParallelizable]
 public class HostWindowV2EndpointTests
 {
-    private const string Secret = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+    private static readonly string Secret = Convert.ToHexString(Enumerable.Repeat((byte)0xAB, 32).ToArray()).ToLowerInvariant();
 
     [Test]
     public async Task BackupDumpFlagAndControlBackupsEndpoint_IdentifyDatabaseDumpCorrectlyAsync()
