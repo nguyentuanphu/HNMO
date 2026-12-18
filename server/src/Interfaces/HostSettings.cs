@@ -195,6 +195,13 @@ public sealed class HostSettings
     public string DatabasePassword { get; set; } = "admin";
 
     /// <summary>
+    /// Gets or sets a value indicating whether Season 6.3 game servers are enabled for players.
+    /// When <c>false</c> (S9-only or Classic-only host), the S6.3 host process keeps running in the
+    /// background for the admin panel and shared services only, with S6.3 game ports closed and hidden.
+    /// </summary>
+    public bool SeasonSixEnabled { get; set; } = true;
+
+    /// <summary>
     /// Gets or sets a value indicating whether the launcher also starts a Season 9 game server program next to Season
     /// 6.3's (its own database, ports 100 higher, admin panel on the next port; accounts and coins shared).
     /// </summary>
@@ -205,6 +212,18 @@ public sealed class HostSettings
     /// and seasons (its own database, ports 200 higher, admin panel two ports up; accounts shared).
     /// </summary>
     public bool ArenaEnabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the launcher also starts the Classic 0.97d game server program
+    /// (its own database, ports 300 higher, admin panel three ports up; accounts and coins shared).
+    /// </summary>
+    public bool ClassicEnabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether this install already configured multiple concurrent seasons before 1.0.8
+    /// and is grandfathered to continue running and re-saving without requiring an HNMO Hub link.
+    /// </summary>
+    public bool GrandfatheredMultiSeason { get; set; }
 
     /// <summary>
     /// Gets or sets the player license file path (relative to the package root or server directory).

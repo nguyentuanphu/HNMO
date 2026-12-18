@@ -184,4 +184,62 @@ public class HostSettingsTests
         Assert.That(loaded!.GameAddress, Is.Empty);
         Assert.That(loaded.GameAddressRefreshSeconds, Is.EqualTo(300));
     }
+
+    /// <summary>
+    /// Enforces structural Season/Arena rules and unlinked 1-season vs. Hub-linked 4-season validation in EN and VI.
+    /// </summary>
+    [TestCase(true, false, false, false, true, true, null)]
+    [TestCase(false, true, false, false, false, true, null)]
+    [TestCase(false, false, false, true, false, true, null)]
+    [TestCase(true, true, false, false, false, false, "HNMO Hub")]
+    [TestCase(true, true, false, false, true, true, null)]
+    [TestCase(true, true, true, true, true, true, null)]
+    [TestCase(false, false, false, false, true, false, "Enable at least one playable season")]
+    [TestCase(false, false, true, false, true, false, "Arena requires both")]
+    [TestCase(true, false, true, false, true, false, "Arena requires both")]
+    [TestCase(false, true, true, false, true, false, "Arena requires both")]
+    public void SeasonAndArenaCombinationsAreEnforcedInEnglishAndVietnamese(
+        bool s6,
+        bool s9,
+        bool arena,
+        bool classic,
+        bool isHubLinked,
+        bool expectedValid,
+        string? expectedEnglishFragment)
+    {
+        var prevCulture = System.Globalization.CultureInfo.CurrentUICulture;
+        try
+        {
+            var settings = new HostSettings
+            {
+                SeasonSixEnabled = s6,
+                SeasonNineEnabled = s9,
+                ArenaEnabled = arena,
+                ClassicEnabled = classic,
+            };
+
+            System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("en");
+            var enErrors = HostSettingsValidator.Validate(settings, isHubLinked: isHubLinked);
+            if (expectedValid)
+            {
+                Assert.That(enErrors, Is.Empty);
+            }
+            else
+            {
+                Assert.That(enErrors, Has.Some.Contains(expectedEnglishFragment!));
+            }
+
+            System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("vi");
+            var viErrors = HostSettingsValidator.Validate(settings, isHubLinked: isHubLinked);
+            Assert.That(viErrors.Count, Is.EqualTo(enErrors.Count));
+            if (!expectedValid)
+            {
+                Assert.That(viErrors.Any(e => e.Contains("Arena", StringComparison.Ordinal) || e.Contains("season", StringComparison.OrdinalIgnoreCase)), Is.True);
+            }
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = prevCulture;
+        }
+    }
 }

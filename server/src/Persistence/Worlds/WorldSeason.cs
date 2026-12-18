@@ -15,24 +15,41 @@ public enum WorldSeason
 
     /// <summary>Season 9.</summary>
     Season9 = 1,
+
+    /// <summary>Classic 0.97d.</summary>
+    Classic = 2,
 }
 
 /// <summary>Texts and keys of a <see cref="WorldSeason"/>.</summary>
 public static class WorldSeasonExtensions
 {
-    /// <summary>Gets the short key used in addresses and the website's data ("s6", "s9").</summary>
+    /// <summary>Gets the short key used in addresses and the website's data ("s6", "s9", "classic").</summary>
     /// <param name="season">The season.</param>
     /// <returns>The key.</returns>
-    public static string ToKey(this WorldSeason season) => season == WorldSeason.Season9 ? "s9" : "s6";
+    public static string ToKey(this WorldSeason season) => season switch
+    {
+        WorldSeason.Season9 => "s9",
+        WorldSeason.Classic => "classic",
+        _ => "s6",
+    };
 
-    /// <summary>Gets the badge players see next to a world ("S6.3", "S9").</summary>
+    /// <summary>Gets the badge players see next to a world ("S6.3", "S9", "0.97d").</summary>
     /// <param name="season">The season.</param>
     /// <returns>The badge text.</returns>
-    public static string ToBadge(this WorldSeason season) => season == WorldSeason.Season9 ? "S9" : "S6.3";
+    public static string ToBadge(this WorldSeason season) => season switch
+    {
+        WorldSeason.Season9 => "S9",
+        WorldSeason.Classic => "0.97d",
+        _ => "S6.3",
+    };
 
     /// <summary>Reads a key written by <see cref="ToKey"/>; anything else is Season 6.</summary>
     /// <param name="key">The key.</param>
     /// <returns>The season.</returns>
-    public static WorldSeason ParseSeasonKey(string? key) =>
-        string.Equals(key?.Trim(), "s9", StringComparison.OrdinalIgnoreCase) ? WorldSeason.Season9 : WorldSeason.Season6;
+    public static WorldSeason ParseSeasonKey(string? key) => key?.Trim().ToLowerInvariant() switch
+    {
+        "s9" => WorldSeason.Season9,
+        "classic" => WorldSeason.Classic,
+        _ => WorldSeason.Season6,
+    };
 }
