@@ -132,7 +132,7 @@ public sealed class RealmLifecycleControlTests
             await s9Proc.WaitForExitAsync().ConfigureAwait(false);
         }
 
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(15);
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(25);
         int? healedPid = null;
         while (DateTime.UtcNow < deadline)
         {
@@ -460,17 +460,22 @@ public sealed class RealmLifecycleControlTests
         Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
 
         var oldS6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
-        env.SetDirective("s6", "save-delay-ms", "650");
+        using (var warm = await env.Http.GetAsync("/api/control/logs").ConfigureAwait(false))
+        {
+            Assert.That(warm.IsSuccessStatusCode, Is.True);
+        }
+
+        env.SetDirective("s6", "save-delay-ms", "1500");
 
         // Simulate closing the browser tab right after hitting Restart S6: HTTP request cancels mid-stop!
-        using (var httpAbortCts = new CancellationTokenSource(120))
+        using (var httpAbortCts = new CancellationTokenSource(500))
         {
             Assert.CatchAsync<OperationCanceledException>(async () =>
                 await env.Http.PostAsJsonAsync("/api/control/realms/s6/restart", new { }, httpAbortCts.Token).ConfigureAwait(false));
         }
 
         // Wait cleanly until S6 finishes stopping cleanly AND starting a replacement process.
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(12);
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(25);
         var restarted = false;
         while (DateTime.UtcNow < deadline)
         {

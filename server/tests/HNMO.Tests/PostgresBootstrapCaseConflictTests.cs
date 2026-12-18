@@ -253,7 +253,7 @@ public class PostgresBootstrapCaseConflictTests
         using (ConnectionConfigurator.UseTemporarily(new SingleDatabaseProvider(sharedConn)))
         {
             var provider = new PersistenceContextProvider(NullLoggerFactory.Instance, null);
-            using var ctx = provider.CreateNewPlayerContext(new HNMO.DataModel.Configuration.GameConfiguration());
+            using var ctx = provider.CreateNewPlayerContext(new HNMO.Persistence.EntityFramework.Model.GameConfiguration());
             Assert.That(await ctx.GetAccountByLoginNameAsync("TEST1").ConfigureAwait(false), Is.Not.Null);
         }
 
