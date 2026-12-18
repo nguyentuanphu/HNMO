@@ -7,6 +7,8 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using HNMO.Interfaces;
 
 internal sealed class PortalOptions
 {
@@ -30,8 +32,21 @@ internal sealed record GoogleSignInRequest(string Credential, string? LoginName,
 
 internal sealed record RegisterRequest(string LoginName, string Password, string? EMail);
 
-internal sealed class Portal(PortalOptions options, string contentRoot, HttpClient http, ILogger<Portal> logger)
+internal sealed class Portal(
+    PortalOptions options,
+    string contentRoot,
+    HttpClient http,
+    ILogger<Portal> logger,
+    RealmReadiness? readiness = null)
 {
+    private static readonly (string Id, string DefaultName, int Offset)[] CanonicalRealms =
+    [
+        (HnmoSeasonInstance.SeasonSix, "Season 6.3", 0),
+        (HnmoSeasonInstance.SeasonNine, "Season 9", HnmoSeasonInstance.SeasonNinePortOffset),
+        (HnmoSeasonInstance.Arena, "Arena", HnmoSeasonInstance.ArenaPortOffset),
+        ("classic", "Classic 0.97d", 300),
+    ];
+
     private static readonly TimeSpan RateWindow = TimeSpan.FromHours(1);
     private readonly ConcurrentDictionary<IPAddress, List<DateTime>> _registrations = new();
     private readonly WebsiteSessions _sessions = new(TimeProvider.System);
@@ -606,16 +621,235 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
             if (response.StatusCode == HttpStatusCode.OK && text.StartsWith('{'))
             {
                 context.Response.Headers.CacheControl = "no-store";
-                return Results.Content(text, "application/json", statusCode: 200);
+                var merged = this.MergeLauncherInfoJson(text);
+                return Results.Content(merged ?? text, "application/json", statusCode: 200);
+            }
+
+            if (this.TryBuildFallbackLauncherInfoJson() is { } fallbackJson)
+            {
+                context.Response.Headers.CacheControl = "no-store";
+                return Results.Content(fallbackJson, "application/json", statusCode: 200);
             }
 
             return Results.Json(new { error = "server" }, statusCode: 502);
         }
         catch (HttpRequestException)
         {
+            if (this.TryBuildFallbackLauncherInfoJson() is { } fallbackJson)
+            {
+                context.Response.Headers.CacheControl = "no-store";
+                return Results.Content(fallbackJson, "application/json", statusCode: 200);
+            }
+
             return Results.Json(new { error = "server" }, statusCode: 502);
         }
     }
+
+    private string? TryBuildFallbackLauncherInfoJson()
+    {
+        if (readiness is null || !readiness.All().Any(r => IsRealmReadyOnline(r)))
+        {
+            return null;
+        }
+
+        const string defaultName = "HNMO Server";
+        var serverId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(defaultName))).ToLowerInvariant()[..16];
+        var connectPort = options.ConnectServerPort is >= 1 and <= 65535 ? options.ConnectServerPort : 44406;
+        var seed = new JsonObject
+        {
+            ["serverId"] = serverId,
+            ["name"] = defaultName,
+            ["description"] = "MU Online",
+            ["news"] = new JsonArray(),
+            ["logoUrl"] = string.Empty,
+            ["status"] = "offline",
+            ["maintenanceNote"] = string.Empty,
+            ["playersOnline"] = 0,
+            ["version"] = string.Empty,
+            ["connectPort"] = connectPort,
+            ["seasons"] = new JsonArray(),
+            ["webPlayUrl"] = "/account.html#play",
+        };
+        return this.MergeLauncherInfoObject(seed);
+    }
+
+    private string? MergeLauncherInfoJson(string upstreamText)
+    {
+        try
+        {
+            if (JsonNode.Parse(upstreamText) is not JsonObject payload)
+            {
+                return null;
+            }
+
+            return this.MergeLauncherInfoObject(payload);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private string MergeLauncherInfoObject(JsonObject payload)
+    {
+        var upstreamVersion = payload["version"] is JsonValue uv && uv.TryGetValue<string>(out var uvStr) ? uvStr : null;
+        payload["version"] = this.ResolveLauncherVersion(upstreamVersion);
+
+        var connectPort = ReadPort(payload["connectPort"]) ?? (options.ConnectServerPort is >= 1 and <= 65535 ? options.ConnectServerPort : 44406);
+        var upstreamById = new Dictionary<string, JsonObject>(StringComparer.OrdinalIgnoreCase);
+        var upstreamOrder = new List<string>();
+        if (payload["seasons"] is JsonArray upstreamSeasons)
+        {
+            foreach (var item in upstreamSeasons)
+            {
+                if (item is JsonObject obj && obj["id"] is JsonValue idVal && idVal.TryGetValue<string>(out var idStr) && !string.IsNullOrWhiteSpace(idStr))
+                {
+                    var key = idStr.Trim();
+                    upstreamById[key] = obj;
+                    upstreamOrder.Add(key);
+                }
+            }
+        }
+
+        var readinessStates = readiness?.All().ToDictionary(r => r.Realm, StringComparer.OrdinalIgnoreCase);
+        var merged = new JsonArray();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var anyOnline = false;
+
+        foreach (var (id, defaultName, offset) in CanonicalRealms)
+        {
+            seen.Add(id);
+            upstreamById.TryGetValue(id, out var existing);
+            var entry = existing?.DeepClone().AsObject() ?? new JsonObject();
+            entry["id"] = id;
+            if (entry["name"] is not JsonValue nameVal || !nameVal.TryGetValue<string>(out var existingName) || string.IsNullOrWhiteSpace(existingName))
+            {
+                entry["name"] = defaultName;
+            }
+
+            var defaultPort = connectPort + offset is >= 1 and <= 65535 ? connectPort + offset : 44406 + offset;
+            var resolvedPort = ReadPort(entry["port"]) ?? defaultPort;
+            var resolvedOnline = entry["online"] is JsonValue onlineVal && onlineVal.TryGetValue<bool>(out var on) && on;
+
+            if (readiness is not null)
+            {
+                var state = readinessStates is not null && readinessStates.TryGetValue(id, out var found)
+                    ? found
+                    : readiness.Get(id);
+                if (state.ConnectServerPort is >= 1 and <= 65535)
+                {
+                    resolvedPort = state.ConnectServerPort;
+                }
+
+                resolvedOnline = IsRealmReadyOnline(state);
+                entry["state"] = state.State;
+            }
+
+            entry["port"] = resolvedPort;
+            entry["online"] = resolvedOnline;
+            if (resolvedOnline)
+            {
+                anyOnline = true;
+            }
+
+            merged.Add(entry);
+        }
+
+        foreach (var key in upstreamOrder)
+        {
+            if (seen.Add(key) && upstreamById.TryGetValue(key, out var extra))
+            {
+                var clone = extra.DeepClone().AsObject();
+                if (clone["online"] is JsonValue extraOn && extraOn.TryGetValue<bool>(out var on) && on)
+                {
+                    anyOnline = true;
+                }
+
+                merged.Add(clone);
+            }
+        }
+
+        payload["seasons"] = merged;
+        if (readiness is not null)
+        {
+            payload["status"] = anyOnline ? "online" : "offline";
+        }
+
+        return payload.ToJsonString();
+    }
+
+    private string ResolveLauncherVersion(string? upstreamVersion)
+    {
+        if (TryReadLocalPackageVersion(contentRoot) is { } localVersion)
+        {
+            return localVersion;
+        }
+
+        if (PackageBuildInfo.Running.Version is { Length: > 0 } runningVersion)
+        {
+            return runningVersion;
+        }
+
+        if (!string.IsNullOrWhiteSpace(upstreamVersion))
+        {
+            return upstreamVersion.Trim();
+        }
+
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        for (var depth = 0; depth < 12 && dir is not null; depth++, dir = dir.Parent)
+        {
+            var versionFile = Path.Combine(dir.FullName, "VERSION");
+            if (File.Exists(versionFile))
+            {
+                var text = File.ReadAllText(versionFile).Trim();
+                if (!string.IsNullOrEmpty(text))
+                {
+                    return text;
+                }
+            }
+        }
+
+        return typeof(Portal).Assembly.GetName().Version?.ToString(3) ?? "1.0.7";
+    }
+
+    private static string? TryReadLocalPackageVersion(string root)
+    {
+        if (string.IsNullOrWhiteSpace(root))
+        {
+            return null;
+        }
+
+        var candidates = new[]
+        {
+            Path.GetFullPath(root),
+            Path.GetFullPath(Path.Combine(root, "..")),
+        };
+        foreach (var dir in candidates)
+        {
+            var versionFile = Path.Combine(dir, "VERSION");
+            if (File.Exists(versionFile))
+            {
+                var text = File.ReadAllText(versionFile).Trim();
+                if (!string.IsNullOrEmpty(text))
+                {
+                    return text;
+                }
+            }
+
+            if (PackageBuildInfo.Read(dir).Version is { Length: > 0 } packageVersion)
+            {
+                return packageVersion;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsRealmReadyOnline(RealmReadinessState state) =>
+        state.Enabled && (state.WebReady || string.Equals(state.State, ReadinessStates.Ready, StringComparison.OrdinalIgnoreCase));
+
+    private static int? ReadPort(JsonNode? node) =>
+        node is JsonValue v && v.TryGetValue<int>(out var port) && port is >= 1 and <= 65535 ? port : null;
 
     private async Task<IResult> DesktopTicketAsync(HttpContext context)
     {

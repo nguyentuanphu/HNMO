@@ -958,7 +958,7 @@ Website.Map(
     launcherOptions.SeasonNineEnabled ? launcherOptions.SeasonNineAdminUrl : null,
     launcherOptions.ArenaEnabled ? launcherOptions.ArenaAdminUrl : null,
     app.Configuration.GetValue<bool>("Launcher:ClassicEnabled") ? app.Configuration["Launcher:ClassicAdminUrl"] : null);
-Portal.Map(app, new Portal(portalOptions, contentRoot, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), app.Services.GetRequiredService<ILogger<Portal>>()));
+Portal.Map(app, new Portal(portalOptions, contentRoot, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), app.Services.GetRequiredService<ILogger<Portal>>(), realmReadiness));
 ControlEndpoints.Map(app, app.Services.GetRequiredService<GameLauncher>(), app.Services.GetRequiredService<ControlMaintenanceService>(), launcherOptions, contentRoot, webRoot, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), app.Logger, portalOptions, realmReadiness);
 HostAccountEndpoints.Map(app, launcherOptions, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), Path.GetFullPath(Path.Combine(contentRoot, portalOptions.ApiKeyFile)), Path.GetFullPath(Path.Combine(contentRoot, launcherOptions.SavePath)));
 app.Logger.LogInformation(
