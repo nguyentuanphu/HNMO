@@ -1,5 +1,6 @@
 @page "/worlds"
 @attribute [Authorize(Policy = AdminPolicies.Viewer)]
+@implements IDisposable
 
 @using HNMO.Persistence.Worlds
 @using HNMO.Web.AdminPanel.Auth
@@ -34,6 +35,23 @@
     </div>
 </div>
 
+@if (this._isLoading)
+{
+    <p><em>@HNMO.Web.AdminPanel.Properties.Resources.Loading</em></p>
+}
+else if (this._accessDenied)
+{
+    <div class="alert alert-warning mb-3" role="alert">@this.T("Access denied.", "Không có quyền truy cập.")</div>
+}
+else if (this._loadError)
+{
+    <div class="alert alert-danger mb-3" role="alert">
+        <span>@this._statusMessage</span>
+        <button id="worlds-retry" type="button" class="btn btn-sm btn-outline-danger ms-2" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintRefresh" @onclick="this.LoadDataAsync">@this.T("Retry", "Thử lại")</button>
+    </div>
+}
+else
+{
 @if (!string.IsNullOrEmpty(this._statusMessage))
 {
     <div class="alert @(this._statusIsError ? "alert-danger" : "alert-success") mb-3" role="status">
@@ -383,3 +401,4 @@
         </div>
     </div>
 </div>
+}
