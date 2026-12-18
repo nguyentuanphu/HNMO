@@ -397,3 +397,27 @@ test('C5-mobile: mobileHud and touchControls hide identical Classic-excluded ent
     assert.equal(mobileHudMod.isClassicExcludedMenuEvent('hnmo-giftbox-open'), false);
   }
 });
+
+test('C5-mobile-visibility: mobileHud sets data-menu-event and touchControls hides market/escrow/arena when disabled', () => {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+  const touchSrc = fs.readFileSync(path.join(repoRoot, 'client/web/src/ui/touchControls.ts'), 'utf8');
+  const hudSrc = fs.readFileSync(path.join(repoRoot, 'client/web/src/ui/mobileHud.ts'), 'utf8');
+
+  assert.match(
+    hudSrc,
+    /if\s*\(\s*entry\.event\s*\)\s*b\.dataset\.menuEvent\s*=\s*entry\.event\s*;/,
+    'Expected mobileHud.ts to set b.dataset.menuEvent = entry.event for store-mode hiding',
+  );
+
+  for (const [bodyClass, ev] of [
+    ['hnmo-no-market', 'hnmo-market-open'],
+    ['hnmo-no-escrow', 'hnmo-escrow-open'],
+    ['hnmo-no-arena', 'hnmo-arena-open'],
+  ]) {
+    assert.match(
+      touchSrc,
+      new RegExp(`body\\.${bodyClass}\\s+#touchMore\\s+button\\[data-event="${ev}"\\]`),
+      `Expected touchControls.ts CSS rule hiding ${ev} under body.${bodyClass}`,
+    );
+  }
+});

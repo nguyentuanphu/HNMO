@@ -228,6 +228,7 @@ void mu::ui::window::CWindowMenu::RunMenuEntry(int entry)
 void mu::ui::window::CWindowMenu::BindRmlModel(Rml::DataModelConstructor& c, WindowMenuRmlModel& model)
 {
     c.Bind("text_px", &model.textPx);
+    c.Bind("compact", &model.compact);
 
     auto row = c.RegisterStruct<WindowMenuRowEntry>();
     row.RegisterMember("label", &WindowMenuRowEntry::label);
@@ -244,6 +245,7 @@ void mu::ui::window::CWindowMenu::BindRmlModel(Rml::DataModelConstructor& c, Win
                         });
 
     model.rows = StandardMenuRows();
+    model.compact = model.rows.size() < CWindowMenu::MENU_MAX_INDEX;
 }
 
 void mu::ui::window::CWindowMenu::BuildRmlUi()
@@ -263,7 +265,10 @@ void mu::ui::window::CWindowMenu::SyncRmlModel()
         return;
 
     // The Realm (and so Gens/Season 9 rows) is known only after the character enters the world.
-    SyncField(m_RmlView.Binder(), &WindowMenuRmlModel::rows, "rows", StandardMenuRows());
+    const auto rows = StandardMenuRows();
+    SyncField(m_RmlView.Binder(), &WindowMenuRmlModel::rows, "rows", rows);
+    SyncField(m_RmlView.Binder(), &WindowMenuRmlModel::compact, "compact",
+              rows.size() < CWindowMenu::MENU_MAX_INDEX);
     SyncField(m_RmlView.Binder(), &WindowMenuRmlModel::s9Rows, "s9_rows", SeasonNineRows());
     SyncTransform();
 }

@@ -11,6 +11,7 @@ interface WindowMenuRow {
 
 interface WindowMenuModel extends RmlModel {
   text_px: number;
+  compact: boolean;
   rows: WindowMenuRow[];
   windowmenu_select: (index: number) => void;
 }
@@ -52,6 +53,7 @@ export class WindowMenu {
   constructor(private readonly options: WindowMenuOptions) {
     this.model = {
       text_px: nativeTextPx(),
+      compact: false,
       rows: MENU_LABELS.map((label, index) => ({ label, index })),
       windowmenu_select: (index) => this.select(index),
     };
@@ -66,6 +68,7 @@ export class WindowMenu {
     if (this.showGens === show) return;
     this.showGens = show;
     const labels = show ? MENU_LABELS : MENU_LABELS.slice(0, 5);
+    this.model.compact = !show;
     this.model.rows = labels.map((label, index) => ({ label, index }));
     this.doc?.update();
   }
@@ -192,6 +195,7 @@ export class SysMenu {
     if (this.showGens === show) return;
     this.showGens = show;
     const labels = show ? MENU_LABELS : MENU_LABELS.slice(0, 5);
+    this.model.compact = !show;
     this.model.rows = labels.map((label, index) => ({ label, index }));
     this.doc?.update();
   }

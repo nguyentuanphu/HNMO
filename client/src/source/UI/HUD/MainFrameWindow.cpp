@@ -309,6 +309,7 @@ void mu::ui::window::CMainFrameWindow::BindRmlModel(Rml::DataModelConstructor& c
 
 void mu::ui::window::CMainFrameWindow::OnRmlReloaded()
 {
+    m_iLastCashShopTopVisible = -1;
     UI::Placement::Invalidate();
 }
 
@@ -743,12 +744,19 @@ void mu::ui::window::CMainFrameWindow::SyncRmlModel()
     }
     if (Rml::ElementDocument* topDoc = m_RmlView.Document(1))
     {
+        const bool cashShopEnabled = clientState.CashShopEnabled();
         if (Rml::Element* cshopTopBtn = topDoc->GetElementById("btn_cshop_top"))
         {
-            if (clientState.CashShopEnabled())
+            if (cashShopEnabled)
                 cshopTopBtn->RemoveProperty("display");
             else
                 cshopTopBtn->SetProperty("display", "none");
+        }
+        const int visibleState = cashShopEnabled ? 1 : 0;
+        if (m_iLastCashShopTopVisible != visibleState)
+        {
+            m_iLastCashShopTopVisible = visibleState;
+            UI::Placement::Invalidate();
         }
     }
 

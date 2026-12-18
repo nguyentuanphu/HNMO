@@ -1770,6 +1770,7 @@ export class MobileHud {
         b.type = 'button';
         b.className = 'mh-menu-item';
         if (entry.key) b.dataset.key = entry.key;
+        if (entry.event) b.dataset.menuEvent = entry.event;
         const icon = document.createElement('span');
         icon.className = 'mh-menu-icon';
         if (entry.svg) icon.innerHTML = entry.svg;
