@@ -16,7 +16,12 @@ const repoRoot = path.resolve(__dirname, '../../..');
 const e2eDir = path.join(__dirname, 'e2e');
 const releaseDir = path.join(__dirname, 'release');
 
-const LIVE_SPEC_FILES = ['live-gameplay-full.spec.ts', 'live-events-end-to-end.spec.ts'];
+const LIVE_SPEC_FILES = [
+  'live-gameplay-full.spec.ts',
+  'live-events-end-to-end.spec.ts',
+  'mobile-hud-interactive.spec.ts',
+];
+const LIVE_HELPER_FILES = ['liveHelpers.ts', 'mobileHudHelpers.ts'];
 const RELEASE_LIVE_FILES = ['bot-30m-soak.spec.ts'];
 
 function evaluateCompatibility(seasonColumn, eventKey) {
@@ -95,15 +100,86 @@ test('4-realm soak orchestrator builds dry-run plans, checks memory growth, and 
   assert.equal(hits.length, 2);
 });
 
+function findOverlappingRects(rects, minOverlapPx = 1) {
+  const overlaps = [];
+  for (let i = 0; i < rects.length; i++) {
+    for (let j = i + 1; j < rects.length; j++) {
+      const a = rects[i];
+      const b = rects[j];
+      const overlapX = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const overlapY = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (overlapX > minOverlapPx && overlapY > minOverlapPx) {
+        overlaps.push({ a: a.name, b: b.name, overlapX, overlapY });
+      }
+    }
+  }
+  return overlaps;
+}
+
+function isWithinViewport(rect, viewport, tolerancePx = 2) {
+  return (
+    rect.left >= -tolerancePx
+    && rect.top >= -tolerancePx
+    && rect.right <= viewport.width + tolerancePx
+    && rect.bottom <= viewport.height + tolerancePx
+  );
+}
+
+function isInsideCenterPlayArea(rect, viewport) {
+  const center = {
+    left: viewport.width * 0.3,
+    right: viewport.width * 0.7,
+    top: viewport.height * 0.3,
+    bottom: viewport.height * 0.7,
+  };
+  return (
+    rect.left < center.right
+    && rect.right > center.left
+    && rect.top < center.bottom
+    && rect.bottom > center.top
+  );
+}
+
+test('mobile HUD landscape geometry guards detect collisions, clipping, and center obstruction', () => {
+  const cleanCornerHud = [
+    { name: 'hero', left: 8, top: 6, right: 182, bottom: 64, width: 174, height: 58 },
+    { name: 'menu', left: 750, top: 6, right: 790, bottom: 46, width: 40, height: 40 },
+    { name: 'stick', left: 12, top: 282, right: 108, bottom: 378, width: 96, height: 96 },
+    { name: 'fight', left: 770, top: 316, right: 834, bottom: 380, width: 64, height: 64 },
+  ];
+  assert.deepEqual(findOverlappingRects(cleanCornerHud, 1), []);
+  for (const r of cleanCornerHud) {
+    assert.equal(isWithinViewport(r, { width: 844, height: 390 }), true);
+    assert.equal(isInsideCenterPlayArea(r, { width: 844, height: 390 }), false);
+  }
+
+  const collidingSkillArc = [
+    { name: 's2', left: 696, top: 301, right: 736, bottom: 341, width: 40, height: 40 },
+    { name: 's3', left: 718, top: 264, right: 758, bottom: 304, width: 40, height: 40 },
+  ];
+  const detected = findOverlappingRects(collidingSkillArc, 1);
+  assert.equal(detected.length, 1);
+  assert.deepEqual({ overlapX: detected[0].overlapX, overlapY: detected[0].overlapY }, { overlapX: 18, overlapY: 3 });
+
+  assert.equal(isWithinViewport({ name: 'clipped', left: 0, top: 0, right: 200, bottom: 429, width: 200, height: 429 }, { width: 844, height: 390 }), false);
+  assert.equal(isInsideCenterPlayArea({ name: 'centerModal', left: 320, top: 150, right: 500, bottom: 250, width: 180, height: 100 }, { width: 844, height: 390 }), true);
+});
+
 test('live E2E and soak files use genuine server play (zero packet feed(), zero any, zero @ts-ignore)', () => {
   const helpersSrc = fs.readFileSync(path.join(e2eDir, 'liveHelpers.ts'), 'utf8');
   assert.ok(helpersSrc.includes('export function evaluateEventCompatibility'), 'compatibility export missing');
   assert.ok(helpersSrc.includes('export function resolveSeasonColumn'), 'column resolver missing');
   assert.ok(helpersSrc.includes('.season-${requested} .choice'), 'enterSeasonAccount & compatibility must support requested season column');
 
+  const mobileHelpersSrc = fs.readFileSync(path.join(e2eDir, 'mobileHudHelpers.ts'), 'utf8');
+  assert.ok(mobileHelpersSrc.includes('MOBILE_LANDSCAPE_VIEWPORTS'));
+  assert.ok(mobileHelpersSrc.includes('844') && mobileHelpersSrc.includes('932') && mobileHelpersSrc.includes('1024'));
+  assert.ok(mobileHelpersSrc.includes('export function findOverlappingRects'));
+  assert.ok(mobileHelpersSrc.includes('export async function inspectRmlArtwork'));
+
   const filesToScan = [
     ...LIVE_SPEC_FILES.map((name) => ({ label: name, fullPath: path.join(e2eDir, name), requireDemo: true })),
-    { label: 'liveHelpers.ts', fullPath: path.join(e2eDir, 'liveHelpers.ts'), requireDemo: false },
+    ...LIVE_HELPER_FILES.map((name) => ({ label: name, fullPath: path.join(e2eDir, name), requireDemo: false })),
     ...RELEASE_LIVE_FILES.map((name) => ({ label: name, fullPath: path.join(releaseDir, name), requireDemo: true })),
     { label: 'tools/soak/run-4realm-soak.mjs', fullPath: path.join(repoRoot, 'tools/soak/run-4realm-soak.mjs'), requireDemo: false },
   ];

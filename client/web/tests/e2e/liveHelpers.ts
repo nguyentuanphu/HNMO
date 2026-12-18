@@ -342,14 +342,19 @@ export function resolveSeasonColumn(
 }
 
 /** Logs in with devlogin, picks server column and character slot, waits for viewer ready, and closes onboarding. */
-export async function enterSeasonAccount(page: Page, account: string, slot = 0): Promise<void> {
+export async function enterSeasonAccount(
+  page: Page,
+  account: string,
+  slot = 0,
+  seasonOverride?: SeasonColumn,
+): Promise<void> {
   await page.goto('/index.html?devlogin=1');
   await page.fill('#username', account);
   await page.fill('#password', account);
   await page.click('button.primary');
   await page.waitForSelector('.season-column .choice, #servers .choice, #characters .choice', { timeout: 120_000 });
 
-  const requested = process.env.HNMO_SEASON_COLUMN?.trim().toLowerCase();
+  const requested = (seasonOverride ?? process.env.HNMO_SEASON_COLUMN)?.trim().toLowerCase();
   if (requested === 's9' || requested === 'arena' || requested === 'classic') {
     const colBtn = page.locator(`.season-${requested} .choice`).first();
     if (requested === 'classic') {
@@ -391,8 +396,8 @@ export async function enterSeasonAccount(page: Page, account: string, slot = 0):
 }
 
 /** Reads `/data/seasons.json` and `/website/data` to detect S6.3 / S9 / Arena / Classic target capabilities. */
-export async function detectTargetCompatibility(page: Page): Promise<CompatibilityReport> {
-  const requested = process.env.HNMO_SEASON_COLUMN?.trim().toLowerCase();
+export async function detectTargetCompatibility(page: Page, seasonOverride?: SeasonColumn): Promise<CompatibilityReport> {
+  const requested = (seasonOverride ?? process.env.HNMO_SEASON_COLUMN)?.trim().toLowerCase();
   const dataPath = requested === 's9' || requested === 'arena' || requested === 'classic'
     ? `/website/data/${requested}`
     : '/website/data';
@@ -430,7 +435,7 @@ export async function detectTargetCompatibility(page: Page): Promise<Compatibili
   ) ?? '';
 
   const seasonColumn = resolveSeasonColumn(
-    process.env.HNMO_SEASON_COLUMN,
+    seasonOverride ?? process.env.HNMO_SEASON_COLUMN,
     process.env.HNMO_SERVER_VERSION ?? metadata.siteSeason ?? undefined,
     serverTitle,
     metadata.maximumLevel,
