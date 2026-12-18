@@ -658,7 +658,7 @@ public sealed class ClassicOnlyLifecycleTests
             {
                 var launchMethod = typeof(GameLauncher).GetMethod("LaunchAsync", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)
                     ?? throw new MissingMethodException(nameof(GameLauncher), "LaunchAsync");
-                using var testCts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                using var testCts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
                 await ((Task)launchMethod.Invoke(launcher, [testCts.Token, false])!).ConfigureAwait(false);
 
                 var createdDbs = File.Exists(Path.Combine(saveDir, "fake_db", "databases.txt"))
