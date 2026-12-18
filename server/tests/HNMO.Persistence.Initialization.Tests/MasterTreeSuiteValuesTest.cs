@@ -14,8 +14,8 @@ using HNMO.Persistence.Initialization.Updates;
 using HNMO.Persistence.Initialization.VersionSeasonSix;
 
 /// <summary>
-/// Master tree values as in the Season 6 and Season 9 server suites (<c>IGC_SkillList.xml</c> STID and
-/// <c>MasterSkillPoint.lua</c>), for a new database and for the update of an existing one.
+/// Master tree values matching the Season 6 and Season 9 skill tables (STID and
+/// master skill point curves), for a new database and for the update of an existing one.
 /// </summary>
 [TestFixture]
 internal class MasterTreeSuiteValuesTest

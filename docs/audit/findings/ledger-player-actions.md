@@ -109,7 +109,7 @@ Read in full: WarpAction, WarpGateAction, WizardTeleportAction, CloseNpcDialogAc
 | Q5 Mini game entry refused while trading, in an NPC dialog (other than the game's entry NPC), dead or duelling; duel TODO done | #229 |
 | Q4 Talisman stat items: same state check as other items | #231 |
 | Q8a Personal store opens from level 6, not while trading, in a dialog, dead or duelling | #236 |
-| Q8b Buying from a personal store only within view range (buyer observes the seller) | not finished: local commit dab2f24b on branch `store-buy-view-range` in HNMO-fix3b, not pushed, no PR; red shown, green and full runs never got the build lock |
-| Q6 Repair-all without NPC stays allowed (2.5x price); only the wrong "cheater" log removed | not done (prepared: fix3b\prRepair.ps1) |
-| Q7 Quests complete only at that quest's NPC | not done (prepared: fix3b\prQuest\apply.ps1) |
-| Party kick index out of range refused quietly | not done (prepared: fix3b\prParty\) |
+| Q8b Buying from a personal store only within view range (buyer observes the seller) | not finished: local commit dab2f24b on branch `store-buy-view-range` in an isolated audit worktree, not pushed, no PR; red shown, green and full runs never got the build lock |
+| Q6 Repair-all without NPC stays allowed (2.5x price); only the wrong "cheater" log removed | not done (prepared locally) |
+| Q7 Quests complete only at that quest's NPC | not done (prepared locally) |
+| Party kick index out of range refused quietly | not done (prepared locally) |

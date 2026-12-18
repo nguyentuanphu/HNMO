@@ -14,8 +14,7 @@ using HNMO.Persistence.Initialization.VersionSeasonSix;
 
 /// <summary>
 /// The rank 6-9 class nodes of the suites' master trees which aren't active skills, with the suites' values, ranks, maximum
-/// levels and parents (<c>D:\WorkSpace\qa-i135\master-tree-diff.md</c>, sources <c>IGC_MasterSkillTree.xml</c> and
-/// <c>IGC_SkillList.xml</c>).
+/// levels and parents (verified against Season 6 and Season 9 master tree and skill definitions).
 /// </summary>
 [TestFixture]
 internal class RankSixToNineClassNodesTest

@@ -1,10 +1,10 @@
 # Account Safety cross-process lost update (F6): fix report
 
 - Date: 04/12/2026 (Sydney)
-- Worktree: `D:\WorkSpace\HNMO-lostupdate`, branch `claude/acct-lostupdate`, base `87f83641a` (PR #508 head)
+- Worktree: isolated local QA worktree, branch `claude/acct-lostupdate`, base `87f83641a` (PR #508 head)
 - Fix commit: **`f3801cbe6`** (local only; not pushed)
-- Build/tests: Debug only. The demo server (`D:\WorkSpace\HNMO-c508`) and the QA package were not touched (the package's PostgreSQL binaries were only used read-only).
-- Results (TRX): `D:\WorkSpace\qa-i135\lostupdate-results\` (`before.trx`, `after-memory.trx`, `after-postgres.trx`, `after-postgres-oldschema.trx`, `web-accountsafety.trx`, `full-hnmo-tests.trx`, `full-network-tests.trx`)
+- Build/tests: Debug only. The local demo server and the QA package were not touched (the package's PostgreSQL binaries were only used read-only).
+- Results (TRX): local QA results archive (`lostupdate-results/`, containing `before.trx`, `after-memory.trx`, `after-postgres.trx`, `after-postgres-oldschema.trx`, `web-accountsafety.trx`, `full-hnmo-tests.trx`, `full-network-tests.trx`)
 
 ## Problem
 
@@ -59,7 +59,7 @@ Every test runs both in memory and on PostgreSQL (`[Values] bool postgres`; the 
 
 "Before" = `before.trx`: the unfixed `87f83641a` source with a variant of the new tests (same assertions; the store reads go through `Data.Accounts`, and the hook sits in `UpsertBatch`). Result: **14 FAIL / 6 PASS**. After: `after-memory.trx` (all Account Safety, state store and migration tests: 56 passed, 9 PG-skipped), `after-postgres.trx` (20/20 on PG), `after-postgres-oldschema.trx` (20/20), `web-accountsafety.trx` (HNMO.Web.Tests Account Safety 11/11).
 
-PostgreSQL: bundled 16.x binaries from `D:\WorkSpace\qa-i129-pkg\postgres\bin` (read-only use), a **new** data dir `D:\WorkSpace\qa-acct-pg2\data`, port 15433 on 127.0.0.1, DBs `acctsafety_qa2`, `acctsafety_old` and `acctsafety_before`. Started → tests → stopped (`pg_ctl stop -m fast`, port free). After the concurrency run, the busiest account row had reached version 27 with 25 locks and 0 embedded logins, and every login was a separate row with version 1.
+PostgreSQL: bundled 16.x binaries from `<qa-package>/postgres/bin` (read-only use), a **new** isolated local data directory, port 15433 on 127.0.0.1, DBs `acctsafety_qa2`, `acctsafety_old` and `acctsafety_before`. Started → tests → stopped (`pg_ctl stop -m fast`, port free). After the concurrency run, the busiest account row had reached version 27 with 25 locks and 0 embedded logins, and every login was a separate row with version 1.
 
 ## Final runs (f3801cbe6, Debug, no PG env vars)
 
