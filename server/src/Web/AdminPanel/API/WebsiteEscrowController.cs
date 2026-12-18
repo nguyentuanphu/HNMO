@@ -128,6 +128,20 @@ public sealed class WebsiteEscrowController(
             var rep = data.Reputations.TryGetValue(login, out var r)
                 ? r
                 : new EscrowReputationEntry { LoginName = login };
+            var tcEnabled = EscrowTradeCreditEngine.IsCompliantAndEnabled(cfg);
+            var tcAcct = data.TradeCreditAccounts.TryGetValue(login, out var tca)
+                ? tca
+                : new TradeCreditAccountState { LoginName = login };
+            var tcLedger = data.TradeCreditLedger
+                .Where(e => string.Equals(e.AccountLogin, login, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(e => e.TimestampUtc)
+                .Take(100)
+                .ToList();
+            var tcCashOuts = data.TradeCreditCashOuts
+                .Where(c => string.Equals(c.AccountLogin, login, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(c => c.CreatedAtUtc)
+                .Take(50)
+                .ToList();
             return new
             {
                 v = 1,
@@ -137,6 +151,20 @@ public sealed class WebsiteEscrowController(
                 reputation = rep,
                 contracts = mine,
                 owedDeliveries = owed,
+                tradeCreditEnabled = tcEnabled,
+                tradeCreditAccount = new
+                {
+                    spendableUnits = tcAcct.SpendableUnits,
+                    generalUnits = tcAcct.GeneralUnits,
+                    eligibleCashOutUnits = tcAcct.EligibleCashOutUnits(now),
+                    lockedCashOutUnits = tcAcct.LockedCashOutUnits,
+                    bankLocked = tcAcct.BankLocked,
+                    verifiedBankName = tcAcct.VerifiedBankName,
+                    verifiedBankAccountNumber = tcAcct.VerifiedBankAccountNumber,
+                    verifiedBankAccountName = tcAcct.VerifiedBankAccountName,
+                },
+                tradeCreditLedger = tcLedger,
+                tradeCreditCashOuts = tcCashOuts,
             };
         });
 

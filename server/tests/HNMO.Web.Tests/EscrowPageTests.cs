@@ -20,11 +20,14 @@ using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
+using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Tests.AdminAuth;
 using HNMO.Web.Tests.Mcp;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -283,6 +286,110 @@ public class EscrowPageTests
         {
             CultureInfo.CurrentUICulture = prevCulture;
             foreach (var f in new[] { escrowFile, escrowFile + ".bak", marketFile, marketFile + ".bak" })
+            {
+                if (File.Exists(f))
+                {
+                    File.Delete(f);
+                }
+            }
+        }
+    }
+
+    /// <summary>Verifies EscrowContracts renders searchable Trade Credit ledger, updated Shift+F6 help, and player TradeCredit history exposure on /api/website/escrow/account.</summary>
+    /// <returns>Test task.</returns>
+    [Test]
+    public async Task TradeCreditLedgerTableFiltersBySearchAndKindAndAccountApiExposesPlayerHistoryAsync()
+    {
+        var prevCulture = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        var escrowFile = Path.Combine(Path.GetTempPath(), $"hnmo_tc_ledger_{Guid.NewGuid():N}.json");
+        try
+        {
+            var cfg = new EscrowConfiguration
+            {
+                Enabled = true,
+                TradeCreditComplianceAcknowledged = true,
+                TradeCreditEnabled = true,
+                TradeCreditVndPerUnit = 1000,
+                FileName = escrowFile,
+            };
+            var store = EscrowStore.Open(escrowFile);
+            var tc = new EscrowTradeCreditEngine(cfg, store);
+            var now = DateTime.UtcNow;
+            Assert.That(tc.TopUpCredit("alice", 50, "REF-ALICE-01", now).Error, Is.EqualTo("Ok"));
+            Assert.That(tc.TopUpCredit("bob", 25, "REF-BOB-99", now).Error, Is.EqualTo("Ok"));
+
+            var provider = new InMemoryPersistenceContextProvider();
+            GameConfiguration config;
+            using (var setup = provider.CreateNewContext())
+            {
+                config = setup.CreateNew<GameConfiguration>();
+                var escrowPlug = setup.CreateNew<PlugInConfiguration>();
+                escrowPlug.TypeId = typeof(EscrowContractsPlugIn).GUID;
+                escrowPlug.IsActive = true;
+                escrowPlug.CustomConfiguration = JsonSerializer.Serialize(cfg);
+                config.PlugInConfigurations.Add(escrowPlug);
+                await setup.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            using (var acctCtx = provider.CreateNewPlayerContext(config))
+            {
+                var acct = acctCtx.CreateNew<HNMO.DataModel.Entities.Account>();
+                acct.LoginName = "alice";
+                acct.PasswordHash = BCrypt.Net.BCrypt.HashPassword("pass123");
+                await acctCtx.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var source = new Mock<IDataSource<GameConfiguration>>();
+            source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+            source.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => provider.CreateNewContext());
+            var manager = new PlugInManager([], NullLoggerFactory.Instance, null, null);
+            manager.RegisterPlugIn<HNMO.GameLogic.PlugIns.IPeriodicTaskPlugIn, EscrowContractsPlugIn>();
+            var writes = new PluginWriteOperations(provider, source.Object, manager, AdminOperationTestServices.CreateExecutor(), new AdminChangeConfirmation(TimeProvider.System), new AdminWriteSettings { ReadOnly = false });
+            var serverProvider = new Mock<IServerProvider>();
+            serverProvider.SetupGet(s => s.Servers).Returns([]);
+
+            using var context = new BunitContext();
+            context.JSInterop.Mode = JSRuntimeMode.Loose;
+            context.Services.AddSingleton<IPersistenceContextProvider>(provider);
+            context.Services.AddSingleton(source.Object);
+            context.Services.AddSingleton(serverProvider.Object);
+            context.Services.AddSingleton(writes);
+            context.Services.AddSingleton(Mock.Of<IToastService>());
+            context.Services.AddSingleton<Microsoft.Extensions.Logging.ILogger<EscrowContracts>>(NullLogger<EscrowContracts>.Instance);
+            context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            context.AddAdministratorAuthorization();
+
+            var page = context.Render<EscrowContracts>();
+            page.WaitForAssertion(() => Assert.That(page.FindAll("#escrow-tc-ledger-table"), Has.Count.EqualTo(1)), TimeSpan.FromSeconds(10));
+            Assert.That(page.Markup, Does.Contain("Shift+F6 or /contract"));
+            Assert.That(page.Markup, Does.Not.Contain("D -&gt; Contract"));
+
+            var tableText = page.Find("#escrow-tc-ledger-table").TextContent;
+            Assert.That(tableText, Does.Contain("REF-ALICE-01"));
+            Assert.That(tableText, Does.Contain("REF-BOB-99"));
+
+            page.Find("#tc-ledger-search").Input("REF-ALICE");
+            var filteredText = page.Find("#escrow-tc-ledger-table").TextContent;
+            Assert.That(filteredText, Does.Contain("REF-ALICE-01"));
+            Assert.That(filteredText, Does.Not.Contain("REF-BOB-99"));
+
+            var controller = new WebsiteEscrowController(provider, source.Object, serverProvider.Object)
+            {
+                ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+            };
+            var accountRes = (ContentResult)await controller.AccountAsync(new WebsiteEscrowController.EscrowAccountRequest("alice", "pass123")).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(accountRes.Content!);
+            Assert.That(doc.RootElement.GetProperty("tradeCreditEnabled").GetBoolean(), Is.True);
+            Assert.That(doc.RootElement.GetProperty("tradeCreditAccount").GetProperty("spendableUnits").GetInt64(), Is.EqualTo(50));
+            var myLedger = doc.RootElement.GetProperty("tradeCreditLedger").EnumerateArray().Select(e => e.GetProperty("reference").GetString()).ToList();
+            Assert.That(myLedger, Does.Contain("REF-ALICE-01"));
+            Assert.That(myLedger, Does.Not.Contain("REF-BOB-99"));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = prevCulture;
+            foreach (var f in new[] { escrowFile, escrowFile + ".bak" })
             {
                 if (File.Exists(f))
                 {

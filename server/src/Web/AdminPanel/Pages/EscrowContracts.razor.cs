@@ -35,6 +35,9 @@ public partial class EscrowContracts : ComponentBase
     private List<EscrowFeeLedgerEntry> _feeLedger = [];
     private Dictionary<string, (long TotalFee, int Count)> _feeTotalsByCurrency = [];
     private List<TradeCreditCashOutRequest> _tcCashOuts = [];
+    private List<TradeCreditLedgerEntry> _tcLedger = [];
+    private string _tcLedgerSearch = string.Empty;
+    private string _tcLedgerKind = string.Empty;
     private List<EscrowOwedDelivery> _stuckBound = [];
     private List<EscrowContract> _boundAlerts = [];
     private List<EscrowOwedDelivery> _frozenBound = [];
@@ -75,6 +78,15 @@ public partial class EscrowContracts : ComponentBase
 
     [Inject]
     private IServiceProvider ServiceProvider { get; set; } = null!;
+
+    private IEnumerable<TradeCreditLedgerEntry> FilteredTradeCreditLedger =>
+        this._tcLedger.Where(e =>
+            (string.IsNullOrEmpty(this._tcLedgerKind) || string.Equals(e.Kind, this._tcLedgerKind, StringComparison.OrdinalIgnoreCase))
+            && (string.IsNullOrWhiteSpace(this._tcLedgerSearch)
+                || e.AccountLogin.Contains(this._tcLedgerSearch.Trim(), StringComparison.OrdinalIgnoreCase)
+                || e.Reference.Contains(this._tcLedgerSearch.Trim(), StringComparison.OrdinalIgnoreCase)
+                || e.Note.Contains(this._tcLedgerSearch.Trim(), StringComparison.OrdinalIgnoreCase)
+                || e.EntryId.Contains(this._tcLedgerSearch.Trim(), StringComparison.OrdinalIgnoreCase)));
 
     /// <inheritdoc />
     protected override Task OnInitializedAsync() => this.LoadAsync();
@@ -204,6 +216,7 @@ public partial class EscrowContracts : ComponentBase
             var tcEngine = new EscrowTradeCreditEngine(this._configuration, engine.Store);
             this._tcReconciliation = tcEngine.Reconcile(DateTime.UtcNow);
             this._tcCashOuts = engine.Store.Read(d => d.TradeCreditCashOuts.OrderByDescending(x => x.CreatedAtUtc).Take(100).ToList());
+            this._tcLedger = engine.Store.Read(d => d.TradeCreditLedger.OrderByDescending(x => x.TimestampUtc).Take(200).ToList());
         }
         catch (Exception ex)
         {
@@ -375,6 +388,11 @@ public partial class EscrowContracts : ComponentBase
         if (this.ResolveEngine().ReturnStuckBoundItems(stuck.DeliveryId, login))
         {
             var admin = await this.AdminNameAsync().ConfigureAwait(true);
+            foreach (var snap in stuck.Items)
+            {
+                EscrowContractsPlugIn.TraceEscrowSnapshotMove(snap, admin, null, login, null, $"Admin returned stuck bound escrow item of {stuck.DeliveryId} (contract {stuck.ContractId}) to holder");
+            }
+
             this.Logger.LogWarning("Escrow: admin {Admin} returned the bound held items of {DeliveryId} (contract {ContractId}) to {Login}.", admin, stuck.DeliveryId, stuck.ContractId, login);
             RecordBoundAction(admin, login, $"Returned the set-aside bound items of {stuck.DeliveryId} (contract {stuck.ContractId}) to {login}.");
             await BoundItemAdmin.RecordAdminAuditAsync(
@@ -382,7 +400,7 @@ public partial class EscrowContracts : ComponentBase
                 this.AuthenticationState,
                 "escrow.bound_return_stuck",
                 new { deliveryId = stuck.DeliveryId, contractId = stuck.ContractId, recipient = login }).ConfigureAwait(true);
-            this.ToastService.ShowSuccess(L($"Returned to {login}: it claims them in Contracts (F9).", $"Đã trả về {login}: tài khoản này nhận ở Hợp đồng (F9)."));
+            this.ToastService.ShowSuccess(L($"Returned to {login}: it claims them in Contracts (Shift+F6).", $"Đã trả về {login}: tài khoản này nhận ở Hợp đồng (Shift+F6)."));
             await this.LoadAsync().ConfigureAwait(true);
         }
     }
@@ -422,6 +440,11 @@ public partial class EscrowContracts : ComponentBase
         }
 
         var admin = await this.AdminNameAsync().ConfigureAwait(true);
+        foreach (var snap in frozen.Items)
+        {
+            EscrowContractsPlugIn.TraceEscrowSnapshotMove(snap, admin, null, login, null, $"Admin returned frozen bound escrow item of {frozen.DeliveryId} (contract {frozen.ContractId}) to holder");
+        }
+
         this.Logger.LogWarning("Escrow: admin {Admin} returned the frozen goods of {DeliveryId} (contract {ContractId}) to {Login}{AlsoPayout}.", admin, frozen.DeliveryId, frozen.ContractId, login, alsoHasPayout ? ", who also has the payout (confirmed)" : string.Empty);
         RecordBoundAction(admin, login, alsoHasPayout
             ? $"Returned the frozen goods of contract {frozen.ContractId} ({frozen.DeliveryId}) to {login}, who ALSO has the payout of this sale by their own claim; confirmed by the admin."
@@ -431,7 +454,7 @@ public partial class EscrowContracts : ComponentBase
             this.AuthenticationState,
             "escrow.bound_return_frozen",
             new { deliveryId = frozen.DeliveryId, contractId = frozen.ContractId, recipient = login, alsoHasPayout }).ConfigureAwait(true);
-        this.ToastService.ShowSuccess(L($"Returned to {login}: it claims them in Contracts (F9).", $"Đã trả về {login}: tài khoản này nhận ở Hợp đồng (F9)."));
+        this.ToastService.ShowSuccess(L($"Returned to {login}: it claims them in Contracts (Shift+F6).", $"Đã trả về {login}: tài khoản này nhận ở Hợp đồng (Shift+F6)."));
         await this.LoadAsync().ConfigureAwait(true);
     }
 

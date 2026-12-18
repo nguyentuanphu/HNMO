@@ -92,6 +92,82 @@ public sealed class EscrowContractsPlugIn :
         return true;
     }
 
+    /// <summary>Queues an <see cref="ItemMoveKinds.Escrow"/> trace event for a held, released, or seized escrow item.</summary>
+    /// <param name="item">The live item entity when available.</param>
+    /// <param name="snapshot">The persisted escrow snapshot fallback.</param>
+    /// <param name="actorAccount">Acting account login.</param>
+    /// <param name="actorCharacter">Acting character name.</param>
+    /// <param name="targetAccount">Target account login, if any.</param>
+    /// <param name="targetCharacter">Target character name, if any.</param>
+    /// <param name="details">Audit details.</param>
+    public static void TraceEscrowItemMove(
+        Item? item,
+        EscrowItemSnapshot? snapshot,
+        string? actorAccount,
+        string? actorCharacter,
+        string? targetAccount,
+        string? targetCharacter,
+        string details)
+    {
+        if (item is not null)
+        {
+            ItemTraceHelper.RecordMove(item, ItemMoveKinds.Escrow, actorAccount, actorCharacter, targetAccount, targetCharacter, details);
+            if (!ItemTraceHelper.IsValuable(item) && GiftItemRegistry.IsBound(item.Serial) && item.Serial is { } boundSerial && boundSerial != Guid.Empty)
+            {
+                ItemTraceRegistry.RecordMove(
+                    new ItemTraceEvent(Guid.NewGuid(), boundSerial, ItemMoveKinds.Escrow, actorAccount, actorCharacter, targetAccount, targetCharacter, details, DateTimeOffset.UtcNow),
+                    isValuable: true);
+            }
+
+            return;
+        }
+
+        if (snapshot is not null)
+        {
+            TraceEscrowSnapshotMove(snapshot, actorAccount, actorCharacter, targetAccount, targetCharacter, details);
+        }
+    }
+
+    /// <summary>Queues an <see cref="ItemMoveKinds.Escrow"/> trace event from a persisted <see cref="EscrowItemSnapshot"/>.</summary>
+    /// <param name="snapshot">The escrow item snapshot.</param>
+    /// <param name="actorAccount">Acting account login.</param>
+    /// <param name="actorCharacter">Acting character name.</param>
+    /// <param name="targetAccount">Target account login, if any.</param>
+    /// <param name="targetCharacter">Target character name, if any.</param>
+    /// <param name="details">Audit details.</param>
+    public static void TraceEscrowSnapshotMove(
+        EscrowItemSnapshot snapshot,
+        string? actorAccount,
+        string? actorCharacter,
+        string? targetAccount,
+        string? targetCharacter,
+        string details)
+    {
+        try
+        {
+            if (snapshot.Serial is not { } serial || serial == Guid.Empty)
+            {
+                return;
+            }
+
+            var isTraced = GiftItemRegistry.IsBound(serial)
+                || ItemTraceRegistry.IsAdminMade(serial)
+                || ItemTraceRegistry.IsValuable(snapshot.Group, snapshot.Number, snapshot.Level, snapshot.ExcellentOptions > 0, false, 0, false);
+            if (!isTraced)
+            {
+                return;
+            }
+
+            ItemTraceRegistry.RecordMove(
+                new ItemTraceEvent(Guid.NewGuid(), serial, ItemMoveKinds.Escrow, actorAccount, actorCharacter, targetAccount, targetCharacter, details, DateTimeOffset.UtcNow),
+                isValuable: true);
+        }
+        catch
+        {
+            // Tracing never blocks escrow execution.
+        }
+    }
+
     /// <summary>Builds a rich item snapshot plus Activity Log origin lookup.</summary>
     /// <param name="item">Inventory item.</param>
     /// <param name="ownerLogin">Current owner account login.</param>
@@ -532,6 +608,16 @@ public sealed class EscrowContractsPlugIn :
                 .ToList(),
             owedDeliveries = data.OwedDeliveries
                 .Where(o => string.Equals(o.RecipientLogin, login, StringComparison.OrdinalIgnoreCase))
+                .ToList(),
+            tradeCreditLedger = data.TradeCreditLedger
+                .Where(e => string.Equals(e.AccountLogin, login, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(e => e.TimestampUtc)
+                .Take(50)
+                .ToList(),
+            tradeCreditCashOuts = data.TradeCreditCashOuts
+                .Where(r => string.Equals(r.AccountLogin, login, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(r => r.CreatedAtUtc)
+                .Take(25)
                 .ToList(),
             noticeEn,
             noticeVi,
@@ -1234,6 +1320,12 @@ public sealed class EscrowContractsPlugIn :
                 : $"Created escrow {created.ContractId}: price {priceAmount} {priceCurrency}",
         });
 
+        var traceTarget = string.IsNullOrWhiteSpace(targetBuyer) ? null : targetBuyer;
+        foreach (var (entity, snap) in pickedItems)
+        {
+            TraceEscrowItemMove(entity, snap, login, charName, traceTarget, null, $"Held in escrow contract {created.ContractId}");
+        }
+
         await this.SendStateAsync(player, true, $"Created escrow contract {created.ContractId}.", $"Đã tạo hợp đồng ký gửi {created.ContractId}.").ConfigureAwait(false);
     }
 
@@ -1395,7 +1487,14 @@ public sealed class EscrowContractsPlugIn :
         var (err, completed) = this.GetDirectEngine().SellerConfirmMoneyReceived(login, ReadString(json, "contractId"), now);
         if (err == "ItemBound")
         {
-            player.Logger.LogError("Escrow: the seller's confirmation of Direct VND contract {ContractId} was refused: an item is bound; the contract is frozen for an admin.", ReadString(json, "contractId"));
+            var cid = ReadString(json, "contractId");
+            var boundItems = this.GetEngine().Store.Read(d => d.Contracts.FirstOrDefault(c => string.Equals(c.ContractId, cid, StringComparison.OrdinalIgnoreCase))?.Items.ToList() ?? []);
+            foreach (var snap in boundItems)
+            {
+                TraceEscrowSnapshotMove(snap, login, player.SelectedCharacter?.Name, null, null, $"Direct VND confirmation refused for {cid}: held item is bound and frozen for admin");
+            }
+
+            player.Logger.LogError("Escrow: the seller's confirmation of Direct VND contract {ContractId} was refused: an item is bound; the contract is frozen for an admin.", cid);
         }
 
         if (err != "Ok" || completed is null)
@@ -1699,6 +1798,11 @@ public sealed class EscrowContractsPlugIn :
                 // K3: an item bound since it was put in escrow is not sold: checked after the party, frozen and target
                 // buyer checks and before any payment. The contract is cancelled and the goods go back to the seller.
                 engine.CancelContract(targetContract.SellerLogin, contractId, isAdmin: true, "An item is bound", now);
+                foreach (var snap in targetContract.Items)
+                {
+                    TraceEscrowSnapshotMove(snap, login, charName, targetContract.SellerLogin, targetContract.SellerCharacter, $"Cancelled escrow {contractId}: held item became bound");
+                }
+
                 player.Logger.LogWarning("Escrow: contract {ContractId} holds an item bound since it was created; it is cancelled and returned to {Seller}.", contractId, targetContract.SellerLogin);
                 await this.SendStateAsync(player, true, "An item of this contract is bound now and can't be sold; the contract was cancelled.", "Vật phẩm trong hợp đồng này đã bị khóa nên không bán được; hợp đồng đã bị hủy.", true).ConfigureAwait(false);
                 return;
@@ -1815,7 +1919,16 @@ public sealed class EscrowContractsPlugIn :
         if (err == "ItemBound")
         {
             // K3: bound between the check and the accept: nothing was debited (or the jewel debit was rolled back).
-            engine.CancelContract(engine.Store.Read(d => d.Contracts.FirstOrDefault(c => string.Equals(c.ContractId, contractId, StringComparison.OrdinalIgnoreCase))?.SellerLogin) ?? string.Empty, contractId, isAdmin: true, "An item is bound", now);
+            var boundContract = engine.Store.Read(d => d.Contracts.FirstOrDefault(c => string.Equals(c.ContractId, contractId, StringComparison.OrdinalIgnoreCase)));
+            engine.CancelContract(boundContract?.SellerLogin ?? string.Empty, contractId, isAdmin: true, "An item is bound", now);
+            if (boundContract is not null)
+            {
+                foreach (var snap in boundContract.Items)
+                {
+                    TraceEscrowSnapshotMove(snap, login, charName, boundContract.SellerLogin, boundContract.SellerCharacter, $"Cancelled escrow {contractId}: held item became bound");
+                }
+            }
+
             player.Logger.LogWarning("Escrow: contract {ContractId} holds an item bound since it was created; it is cancelled.", contractId);
             await this.SendStateAsync(player, true, "An item of this contract is bound now and can't be sold; the contract was cancelled.", "Vật phẩm trong hợp đồng này đã bị khóa nên không bán được; hợp đồng đã bị hủy.", true).ConfigureAwait(false);
             return;
@@ -2033,6 +2146,11 @@ public sealed class EscrowContractsPlugIn :
 
                         if (engine.ResolveBoundSale(delivery.DeliveryId, stillHeld, allHeld, DateTime.UtcNow) is { } frozen)
                         {
+                            foreach (var snap in stillHeld)
+                            {
+                                TraceEscrowSnapshotMove(snap, login, player.SelectedCharacter?.Name, frozen.SellerLogin, null, $"Seized/frozen paid escrow {delivery.ContractId}: bound item held for admin ({frozen.ReasonCode})");
+                            }
+
                             player.Logger.LogError(
                                 "Escrow: contract {ContractId} was paid ({Amount} {Currency}) by {Buyer} to {Seller} but an item is bound ({Reason}); nothing is refunded, the goods and the seller's unclaimed payout are frozen for an admin.",
                                 frozen.ContractId,
@@ -2051,12 +2169,14 @@ public sealed class EscrowContractsPlugIn :
                     // Credit goods FIRST; only remove the owed delivery after all credits succeed.
                     var heldLeft = new List<EscrowItemSnapshot>();
                     var boundBack = new List<EscrowItemSnapshot>();
+                    var givenTraceItems = new List<(Item? Item, EscrowItemSnapshot Snap)>();
                     foreach (var snap in delivery.Items.Where(i => i.StorageId != Guid.Empty))
                     {
-                        var given = await HeldItems.GiveAsync(player, snap.StorageId, snap.HeldByAccountId).ConfigureAwait(false);
+                        var (given, resolvedItem) = await HeldItems.GiveWithItemAsync(player, snap.StorageId, snap.HeldByAccountId).ConfigureAwait(false);
                         if (given == HeldItems.GiveResult.Given)
                         {
                             anyGiven = true;
+                            givenTraceItems.Add((resolvedItem, snap));
                         }
                         else if (given == HeldItems.GiveResult.Gone)
                         {
@@ -2065,11 +2185,18 @@ public sealed class EscrowContractsPlugIn :
                         else if (given == HeldItems.GiveResult.Bound)
                         {
                             boundBack.Add(snap);
+                            TraceEscrowItemMove(resolvedItem, snap, player.Account?.LoginName, player.SelectedCharacter?.Name, string.IsNullOrEmpty(snap.HeldByLogin) ? null : snap.HeldByLogin, null, $"Seized/blocked bound item from escrow {delivery.ContractId}");
                         }
                         else
                         {
                             heldLeft.Add(snap);
                         }
+                    }
+
+                    foreach (var (givenItem, givenSnap) in givenTraceItems)
+                    {
+                        var fromLogin = string.IsNullOrEmpty(givenSnap.HeldByLogin) ? null : givenSnap.HeldByLogin;
+                        TraceEscrowItemMove(givenItem, givenSnap, fromLogin, null, player.Account?.LoginName, player.SelectedCharacter?.Name, $"Delivered from escrow contract {delivery.ContractId} ({delivery.ReasonEn})");
                     }
 
                     // K3: an item of a paid sale bound between the check above and its give: the sale is frozen for an admin with
@@ -2079,6 +2206,11 @@ public sealed class EscrowContractsPlugIn :
                         var given = delivery.Items.Where(i => i.StorageId != Guid.Empty && !heldLeft.Contains(i) && !boundBack.Contains(i)).Select(i => i.StorageId).ToHashSet();
                         if (engine.FreezeBoundSale(delivery.DeliveryId, delivery.Items.Where(i => !given.Contains(i.StorageId)).ToList(), "BoundDuringClaim", DateTime.UtcNow))
                         {
+                            foreach (var snap in boundBack)
+                            {
+                                TraceEscrowSnapshotMove(snap, player.Account?.LoginName, player.SelectedCharacter?.Name, string.IsNullOrEmpty(snap.HeldByLogin) ? null : snap.HeldByLogin, null, $"Frozen paid escrow {delivery.ContractId}: bound item encountered during claim");
+                            }
+
                             player.Logger.LogError("Escrow: an item of paid contract {ContractId} was bound while its goods were given; the rest of the goods and the seller's unclaimed payout are frozen for an admin, nothing is refunded.", delivery.ContractId);
                             frozenSales++;
                         }
@@ -2092,6 +2224,11 @@ public sealed class EscrowContractsPlugIn :
                     if (boundBack.Count > 0)
                     {
                         engine.SetAsideBoundItems(delivery.DeliveryId, boundBack, DateTime.UtcNow);
+                        foreach (var snap in boundBack)
+                        {
+                            TraceEscrowSnapshotMove(snap, player.Account?.LoginName, player.SelectedCharacter?.Name, string.IsNullOrEmpty(snap.HeldByLogin) ? null : snap.HeldByLogin, null, $"Set aside bound item from escrow {delivery.ContractId} for original holder/admin");
+                        }
+
                         player.Logger.LogError("Escrow: {Count} bound item(s) of delivery {DeliveryId} (contract {ContractId}) were set aside, back to the account which held them or to the admin page.", boundBack.Count, delivery.DeliveryId, delivery.ContractId);
                     }
 
