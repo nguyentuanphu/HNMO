@@ -743,7 +743,8 @@ public partial class MainForm : Form
             : new List<ServerSeasonOption>
             {
                 new() { Id = "s6", Name = "Season 6.3", Port = s?.Port ?? 44406, Online = true },
-                new() { Id = "s9", Name = "Season 9", Port = s?.Port ?? 44406, Online = true },
+                new() { Id = "s9", Name = "Season 9", Port = (s?.Port ?? 44406) + 100, Online = true },
+                new() { Id = "classic", Name = "Classic 0.97d", Badge = "0.97d", Port = (s?.Port ?? 44406) + 300, Online = true },
             };
 
         var selectedId = s is not null ? ServerCatalog.ResolvePreferredSeason(s).SeasonId : seasons[0].Id;
@@ -1072,7 +1073,8 @@ public partial class MainForm : Form
             return;
         }
 
-        var target = url.TrimEnd('/') + "/account.html#play";
+        var season = ServerCatalog.ResolvePreferredSeason(this.SelectedServer).SeasonId;
+        var target = $"{url.TrimEnd('/')}/account.html?season={Uri.EscapeDataString(season)}#play";
         try
         {
             Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });

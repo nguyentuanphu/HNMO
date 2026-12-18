@@ -34,14 +34,14 @@ public class DatabaseConnectionLimitsTest
     /// <summary>Each context's connection string carries the pool size of its kind, and keeps the lock timeout.</summary>
     /// <param name="index">The index in <see cref="Shipped"/>.</param>
     /// <param name="expected">The expected pool size.</param>
-    [TestCase(0, 20)]
-    [TestCase(1, 20)]
-    [TestCase(2, 20)]
-    [TestCase(3, 4)]
-    [TestCase(4, 12)]
-    [TestCase(5, 12)]
-    [TestCase(6, 4)]
-    [TestCase(7, 4)]
+    [TestCase(0, 30)]
+    [TestCase(1, 30)]
+    [TestCase(2, 30)]
+    [TestCase(3, 5)]
+    [TestCase(4, 20)]
+    [TestCase(5, 20)]
+    [TestCase(6, 5)]
+    [TestCase(7, 5)]
     public void TheConnectionStringCarriesThePoolSize(int index, int expected)
     {
         var (context, connectionString) = Shipped[index];
@@ -59,10 +59,10 @@ public class DatabaseConnectionLimitsTest
         using var _ = ConnectionConfigurator.UseTemporarily(new ShippedSettingProvider());
         Assert.Multiple(() =>
         {
-            Assert.That(new NpgsqlConnectionStringBuilder(ConnectionConfigurator.GetConnectionString<EntityDataContext>()).MaxPoolSize, Is.EqualTo(20));
-            Assert.That(new NpgsqlConnectionStringBuilder(PersistenceContextProvider.ResolveConnectionString()!).MaxPoolSize, Is.EqualTo(20));
-            Assert.That(new NpgsqlConnectionStringBuilder(ConnectionConfigurator.GetConnectionString<AccountContext>()).MaxPoolSize, Is.EqualTo(12));
-            Assert.That(new NpgsqlConnectionStringBuilder(ConnectionConfigurator.GetConnectionString<GuildContext>()).MaxPoolSize, Is.EqualTo(4));
+            Assert.That(new NpgsqlConnectionStringBuilder(ConnectionConfigurator.GetConnectionString<EntityDataContext>()).MaxPoolSize, Is.EqualTo(30));
+            Assert.That(new NpgsqlConnectionStringBuilder(PersistenceContextProvider.ResolveConnectionString()!).MaxPoolSize, Is.EqualTo(30));
+            Assert.That(new NpgsqlConnectionStringBuilder(ConnectionConfigurator.GetConnectionString<AccountContext>()).MaxPoolSize, Is.EqualTo(20));
+            Assert.That(new NpgsqlConnectionStringBuilder(ConnectionConfigurator.GetConnectionString<GuildContext>()).MaxPoolSize, Is.EqualTo(5));
             Assert.That(ConnectionConfigurator.HostSetsPoolSize<EntityDataContext>(), Is.False);
         });
     }
@@ -115,9 +115,11 @@ public class DatabaseConnectionLimitsTest
     [Test]
     public void TheAdminPanelsCrossDatabasePoolIsSmall()
     {
-        Assert.That(ConnectionConfigurator.ShippedPoolSizeFor(typeof(AdminPanelContext), secondaryProgram: false), Is.EqualTo(20));
-        Assert.That(ConnectionConfigurator.ShippedPoolSizeFor(typeof(AdminPanelContext), secondaryProgram: true), Is.EqualTo(4));
-        Assert.That(ConnectionConfigurator.ShippedPoolSizeFor(typeof(EntityDataContext), secondaryProgram: true), Is.EqualTo(20));
+        Assert.That(ConnectionConfigurator.ShippedPoolSizeFor(typeof(AdminPanelContext), secondaryProgram: false, programCount: 4), Is.EqualTo(20));
+        Assert.That(ConnectionConfigurator.ShippedPoolSizeFor(typeof(AdminPanelContext), secondaryProgram: true, programCount: 4), Is.EqualTo(4));
+        Assert.That(ConnectionConfigurator.ShippedPoolSizeFor(typeof(EntityDataContext), secondaryProgram: true, programCount: 4), Is.EqualTo(20));
+        Assert.That(ConnectionConfigurator.ShippedPoolSizeFor(typeof(AdminPanelContext), secondaryProgram: true, programCount: 3), Is.EqualTo(5));
+        Assert.That(ConnectionConfigurator.ShippedPoolSizeFor(typeof(EntityDataContext), secondaryProgram: true, programCount: 3), Is.EqualTo(30));
     }
 
     /// <summary>
@@ -146,8 +148,10 @@ public class DatabaseConnectionLimitsTest
     public void ThePoolsFitTheConnectionsTheLauncherStartedWith()
     {
         var before = Environment.GetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName);
+        var beforeCount = Environment.GetEnvironmentVariable(DatabaseConnectionLimits.ProgramCountVariableName);
         try
         {
+            Environment.SetEnvironmentVariable(DatabaseConnectionLimits.ProgramCountVariableName, "4");
             Environment.SetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName, "150");
             Assert.That(PoolSizeOf(typeof(EntityDataContext)), Is.EqualTo(9));
             Assert.That(PoolSizeOf(typeof(AccountContext)), Is.EqualTo(5));
@@ -164,6 +168,7 @@ public class DatabaseConnectionLimitsTest
         }
         finally
         {
+            Environment.SetEnvironmentVariable(DatabaseConnectionLimits.ProgramCountVariableName, beforeCount);
             Environment.SetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName, before);
         }
 
@@ -203,22 +208,36 @@ public class DatabaseConnectionLimitsTest
     }
 
     /// <summary>
-    /// The shared database's connection string: the shared database, its pool of 10 and the 60 s pool wait, each unless
+    /// The shared database's connection string: the shared database, its pool of 10 (or 7 when 4 programs run) and the 60 s pool wait, each unless
     /// the host set it.
     /// </summary>
     [Test]
+    [NonParallelizable]
     public void TheSharedDatabaseHasItsPoolAndThePoolWait()
     {
-        var owner = Shipped[0].ConnectionString;
-        var shared = new NpgsqlConnectionStringBuilder(ConnectionConfigurator.SharedDatabaseConnectionString(owner, hostSetsPoolSize: false));
-        Assert.That(shared.Database, Is.EqualTo(HnmoSeasonInstance.SharedDatabaseName("hnmo")));
-        Assert.That(shared.MaxPoolSize, Is.EqualTo(DatabaseConnectionLimits.SharedDatabasePoolSize));
-        Assert.That(shared.Timeout, Is.EqualTo(60));
-        Assert.That(shared.CommandTimeout, Is.EqualTo(120));
+        var beforeCount = Environment.GetEnvironmentVariable(DatabaseConnectionLimits.ProgramCountVariableName);
+        try
+        {
+            Environment.SetEnvironmentVariable(DatabaseConnectionLimits.ProgramCountVariableName, null);
+            var owner = Shipped[0].ConnectionString;
+            var standardShared = new NpgsqlConnectionStringBuilder(ConnectionConfigurator.SharedDatabaseConnectionString(owner, hostSetsPoolSize: false));
+            Assert.That(standardShared.Database, Is.EqualTo(HnmoSeasonInstance.SharedDatabaseName("hnmo")));
+            Assert.That(standardShared.MaxPoolSize, Is.EqualTo(DatabaseConnectionLimits.StandardSharedDatabasePoolSize));
+            Assert.That(standardShared.Timeout, Is.EqualTo(60));
+            Assert.That(standardShared.CommandTimeout, Is.EqualTo(120));
 
-        var hostSet = new NpgsqlConnectionStringBuilder(ConnectionConfigurator.SharedDatabaseConnectionString(owner + "Timeout=9;Maximum Pool Size=44;", hostSetsPoolSize: true));
-        Assert.That(hostSet.Timeout, Is.EqualTo(9));
-        Assert.That(hostSet.MaxPoolSize, Is.EqualTo(44));
+            Environment.SetEnvironmentVariable(DatabaseConnectionLimits.ProgramCountVariableName, "4");
+            var compactShared = new NpgsqlConnectionStringBuilder(ConnectionConfigurator.SharedDatabaseConnectionString(owner, hostSetsPoolSize: false));
+            Assert.That(compactShared.MaxPoolSize, Is.EqualTo(DatabaseConnectionLimits.SharedDatabasePoolSize));
+
+            var hostSet = new NpgsqlConnectionStringBuilder(ConnectionConfigurator.SharedDatabaseConnectionString(owner + "Timeout=9;Maximum Pool Size=44;", hostSetsPoolSize: true));
+            Assert.That(hostSet.Timeout, Is.EqualTo(9));
+            Assert.That(hostSet.MaxPoolSize, Is.EqualTo(44));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(DatabaseConnectionLimits.ProgramCountVariableName, beforeCount);
+        }
     }
 
     /// <summary>The launcher enables prepared transactions so Season 9 and Arena can coordinate shared-coin saves.</summary>
@@ -241,7 +260,7 @@ public class DatabaseConnectionLimitsTest
                 var connectionString = secondary && s.Context != typeof(AdminPanelContext)
                     ? ConfigFileDatabaseConnectionStringProvider.SeasonConnectionString(season, s.ConnectionString)
                     : s.ConnectionString;
-                return DatabaseConnectionLimits.WithPoolSize(connectionString, ConnectionConfigurator.ShippedPoolSizeFor(s.Context, secondary));
+                return DatabaseConnectionLimits.WithPoolSize(connectionString, ConnectionConfigurator.ShippedPoolSizeFor(s.Context, secondary, programCount: 4));
             })
             .Distinct()
             .ToList();
@@ -264,5 +283,47 @@ public class DatabaseConnectionLimitsTest
                 ConnectionString = Shipped.First(s => s.Context == contextType).ConnectionString,
                 DatabaseEngine = DatabaseEngine.Npgsql,
             };
+    }
+
+    /// <summary>
+    /// Verifies that connection pools keep standard 30/20/5/10/5 sizes when 1-3 server programs are enabled
+    /// and compact to 20/12/4/7/4 only when 4 server programs are enabled (<c>HNMO_DB_PROGRAM_COUNT=4</c>).
+    /// </summary>
+    [Test]
+    [NonParallelizable]
+    public void PoolSizesUseFull30_20_10_WhenThreeOrFewerProgramsEnabled_AndCompactWhenFourEnabled()
+    {
+        var previousCount = Environment.GetEnvironmentVariable("HNMO_DB_PROGRAM_COUNT");
+        var previousMax = Environment.GetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName);
+        try
+        {
+            Environment.SetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName, null);
+
+            foreach (var countValue in new[] { null, "1", "2", "3" })
+            {
+                Environment.SetEnvironmentVariable("HNMO_DB_PROGRAM_COUNT", countValue);
+                Assert.Multiple(() =>
+                {
+                    Assert.That(new NpgsqlConnectionStringBuilder(ConnectionConfigurator.Effective(typeof(EntityDataContext), Shipped[0].ConnectionString)).MaxPoolSize, Is.EqualTo(30), $"count={countValue}");
+                    Assert.That(new NpgsqlConnectionStringBuilder(ConnectionConfigurator.Effective(typeof(AccountContext), Shipped[4].ConnectionString)).MaxPoolSize, Is.EqualTo(20), $"count={countValue}");
+                    Assert.That(new NpgsqlConnectionStringBuilder(ConnectionConfigurator.Effective(typeof(GuildContext), Shipped[7].ConnectionString)).MaxPoolSize, Is.EqualTo(5), $"count={countValue}");
+                    Assert.That(new NpgsqlConnectionStringBuilder(ConnectionConfigurator.SharedDatabaseConnectionString(Shipped[0].ConnectionString, hostSetsPoolSize: false)).MaxPoolSize, Is.EqualTo(10), $"count={countValue}");
+                });
+            }
+
+            Environment.SetEnvironmentVariable("HNMO_DB_PROGRAM_COUNT", "4");
+            Assert.Multiple(() =>
+            {
+                Assert.That(new NpgsqlConnectionStringBuilder(ConnectionConfigurator.Effective(typeof(EntityDataContext), Shipped[0].ConnectionString)).MaxPoolSize, Is.EqualTo(20));
+                Assert.That(new NpgsqlConnectionStringBuilder(ConnectionConfigurator.Effective(typeof(AccountContext), Shipped[4].ConnectionString)).MaxPoolSize, Is.EqualTo(12));
+                Assert.That(new NpgsqlConnectionStringBuilder(ConnectionConfigurator.Effective(typeof(GuildContext), Shipped[7].ConnectionString)).MaxPoolSize, Is.EqualTo(4));
+                Assert.That(new NpgsqlConnectionStringBuilder(ConnectionConfigurator.SharedDatabaseConnectionString(Shipped[0].ConnectionString, hostSetsPoolSize: false)).MaxPoolSize, Is.EqualTo(7));
+            });
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_DB_PROGRAM_COUNT", previousCount);
+            Environment.SetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName, previousMax);
+        }
     }
 }

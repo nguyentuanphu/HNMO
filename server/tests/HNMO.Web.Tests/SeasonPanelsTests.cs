@@ -123,4 +123,35 @@ public class SeasonPanelsTests
         Assert.That(webPanels[0].Url, Is.Null);
         Assert.That(webPanels[1].Url, Is.EqualTo("https://site.vn/admin-x/s9/"));
     }
+
+    /// <summary>When Classic runs solo (Season 6.3 and Season 9 off), both S6 and S9 URLs are null and SharedSettingsUrl points to the active Classic panel.</summary>
+    [Test]
+    public void ClassicSoloHidesS6S9UrlsAndRoutesSharedSettingsToClassic()
+    {
+        var settings = new HostSettings
+        {
+            AdminPort = 8095,
+            SeasonSixEnabled = false,
+            SeasonNineEnabled = false,
+            ArenaEnabled = false,
+            ClassicEnabled = true,
+        };
+        var panels = SeasonPanels.For("classic", settings, "http", "localhost");
+        Assert.Multiple(() =>
+        {
+            Assert.That(panels[0], Is.EqualTo(new SeasonPanel("s6", null, false)));
+            Assert.That(panels[1], Is.EqualTo(new SeasonPanel("s9", null, false)));
+            Assert.That(panels[2], Is.EqualTo(new SeasonPanel("arena", null, false)));
+            Assert.That(panels[3], Is.EqualTo(new SeasonPanel("classic", "http://localhost:8098/", true)));
+            Assert.That(SeasonPanels.SharedSettingsUrl(panels), Is.EqualTo("accounts"));
+        });
+
+        var fromOther = SeasonPanels.For("s6", settings, "http", "localhost");
+        Assert.That(SeasonPanels.SharedSettingsUrl(fromOther), Is.EqualTo("http://localhost:8098/accounts"));
+
+        var webPanels = SeasonPanels.ForWebsite("classic", settings, "https://site.vn/admin-x/classic/");
+        Assert.That(webPanels[0].Url, Is.Null);
+        Assert.That(webPanels[1].Url, Is.Null);
+        Assert.That(webPanels[3].Url, Is.EqualTo("https://site.vn/admin-x/classic/"));
+    }
 }

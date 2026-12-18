@@ -38,6 +38,30 @@ public static class DatabaseConnectionLimits
     /// </summary>
     public const string MaxConnectionsVariableName = "HNMO_DB_MAX_CONNECTIONS";
 
+    /// <summary>
+    /// The environment variable through which the launcher passes the number of enabled server programs (1..4);
+    /// hosts running 1-3 programs keep standard pools (30/20/5/10/5), compacting to 20/12/4/7/4 only when 4 run.
+    /// </summary>
+    public const string ProgramCountVariableName = "HNMO_DB_PROGRAM_COUNT";
+
+    /// <summary>Standard pool size for the main database owner's role when 3 or fewer programs run.</summary>
+    public const int StandardMainPoolSize = 30;
+
+    /// <summary>Standard pool size for the account/trade roles when 3 or fewer programs run.</summary>
+    public const int StandardAccountPoolSize = 20;
+
+    /// <summary>Standard pool size for config/friend/guild roles when 3 or fewer programs run.</summary>
+    public const int StandardSmallPoolSize = 5;
+
+    /// <summary>Standard pool size for the shared database when 3 or fewer programs run.</summary>
+    public const int StandardSharedDatabasePoolSize = 10;
+
+    /// <summary>Standard cross-database admin panel pool size when 3 or fewer programs run.</summary>
+    public const int StandardAdminCrossDatabasePoolSize = 5;
+
+    /// <summary>The default program count assumed when <see cref="ProgramCountVariableName"/> is not set.</summary>
+    public const int DefaultProgramCount = 3;
+
     /// <summary>The connections PostgreSQL keeps for superusers (its default <c>superuser_reserved_connections</c>).</summary>
     public const int ReservedConnections = 3;
 
@@ -159,6 +183,31 @@ public static class DatabaseConnectionLimits
     /// <returns><c>true</c>, if it is a usable number.</returns>
     public static bool TryParseServerConnections(string? value, out int maxConnections)
         => int.TryParse(value?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out maxConnections) && maxConnections > ReservedConnections;
+
+    /// <summary>Gets the active enabled program count from <see cref="ProgramCountVariableName"/> (defaults to 3).</summary>
+    public static int ActiveProgramCount =>
+        int.TryParse(Environment.GetEnvironmentVariable(ProgramCountVariableName)?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var count)
+        && count > 0
+            ? count
+            : DefaultProgramCount;
+
+    /// <summary>Gets whether the host should use compact 4-program pools (<see cref="ActiveProgramCount"/> &gt;= <see cref="ProgramsPerServer"/>).</summary>
+    public static bool IsCompactPoolProfile => ActiveProgramCount >= ProgramsPerServer;
+
+    /// <summary>Main pool size for <paramref name="programCount"/> active server programs.</summary>
+    public static int MainPoolSizeFor(int programCount) => programCount >= ProgramsPerServer ? MainPoolSize : StandardMainPoolSize;
+
+    /// <summary>Account pool size for <paramref name="programCount"/> active server programs.</summary>
+    public static int AccountPoolSizeFor(int programCount) => programCount >= ProgramsPerServer ? AccountPoolSize : StandardAccountPoolSize;
+
+    /// <summary>Small pool size for <paramref name="programCount"/> active server programs.</summary>
+    public static int SmallPoolSizeFor(int programCount) => programCount >= ProgramsPerServer ? SmallPoolSize : StandardSmallPoolSize;
+
+    /// <summary>Shared database pool size for <paramref name="programCount"/> active server programs.</summary>
+    public static int SharedDatabasePoolSizeFor(int programCount) => programCount >= ProgramsPerServer ? SharedDatabasePoolSize : StandardSharedDatabasePoolSize;
+
+    /// <summary>Cross-database admin pool size for <paramref name="programCount"/> active server programs.</summary>
+    public static int AdminCrossDatabasePoolSizeFor(int programCount) => programCount >= ProgramsPerServer ? AdminCrossDatabasePoolSize : StandardAdminCrossDatabasePoolSize;
 
     /// <summary>
     /// The pool size for a PostgreSQL with the specified <c>max_connections</c>: the shipped size at

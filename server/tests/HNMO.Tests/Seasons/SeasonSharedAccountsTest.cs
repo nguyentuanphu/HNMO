@@ -6,7 +6,12 @@ namespace HNMO.Tests.Seasons;
 
 using System.Threading;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
+using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.Seasons;
+using HNMO.GameLogic.Views;
+using HNMO.GameLogic.Views.Login;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using Moq;
 
@@ -94,6 +99,81 @@ public class SeasonSharedAccountsTest
         var store = new FakeStore(new SharedAccount("bot", string.Empty, string.Empty, string.Empty, AccountState.Normal, null, null, default));
         Assert.That(await SeasonSharedAccounts.SyncCoinsAsync(store, new Account { LoginName = "bot", IsBot = true, WCoinC = 9 }).ConfigureAwait(false), Is.False);
         Assert.That(store.Calls, Is.Zero);
+    }
+
+    /// <summary>
+    /// Secondary realms (S9 / Arena / Classic) must FAIL CLOSED when shared account verification fails
+    /// (DB exception, missing shared account, or mirror save failure) — even for GM accounts — without
+    /// falling back to the realm-local shadow copy or counting a failed password attempt.
+    /// </summary>
+    [TestCase(true, false, false)]
+    [TestCase(false, true, false)]
+    [TestCase(false, false, true)]
+    public async Task SecondaryLoginFailsClosedWhenSharedAccountVerificationFailsAsync(
+        bool storeThrows,
+        bool missingSharedAccount,
+        bool mirrorSaveFails)
+    {
+        var previousStore = SharedAccountStore.Current;
+        SharedAccountStoreHealth.Reset();
+        LoginAttemptGuard.Reset();
+        try
+        {
+            var shared = new SharedAccount("gmuser", "hash", "code", "gm@example.com", AccountState.GameMaster, "vi", null, default);
+            var store = new FailingMirrorStore(shared, storeThrows, missingSharedAccount);
+            SharedAccountStore.Current = store;
+
+            var localGmAccount = new Persistence.BasicModel.Account
+            {
+                LoginName = "gmuser",
+                PasswordHash = "local-hash",
+                State = AccountState.GameMaster,
+            };
+            var playerContext = new Mock<IPlayerContext> { DefaultValue = DefaultValue.Mock };
+            playerContext.Setup(c => c.GetAccountByLoginNameAsync("gmuser", It.IsAny<CancellationToken>())).ReturnsAsync(localGmAccount);
+            playerContext.Setup(c => c.AuthenticateAsync("gmuser", "pw", It.IsAny<CancellationToken>())).ReturnsAsync(AccountState.GameMaster);
+            playerContext.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(!mirrorSaveFails);
+
+            var loginServer = new Mock<ILoginServer>();
+            loginServer.Setup(l => l.TryLoginAsync(It.IsAny<string>(), It.IsAny<byte>())).ReturnsAsync(true);
+            await using var gameServer = LoginTestSetup.CreateGameServerContext(LoginTestSetup.CreatePersistence(playerContext.Object), loginServer.Object);
+            var player = new LoginTestPlayer(gameServer);
+            await player.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+
+            await new LoginAction().LoginAsync(player, "gmuser", "pw").ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(player.Account, Is.Null, "Login must fail closed and never authenticate from realm-local shadow copy.");
+                playerContext.Verify(c => c.AuthenticateAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+                Mock.Get(player.ViewPlugIns.GetPlugIn<IShowLoginResultPlugIn>()!).Verify(p => p.ShowLoginResultAsync(LoginResult.ConnectionError), Times.Once);
+                Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!).Verify(
+                    p => p.ShowMessageAsync(It.Is<string>(m => !m.Contains("gmuser", StringComparison.OrdinalIgnoreCase) && !m.Contains("pw", StringComparison.OrdinalIgnoreCase)), MessageType.BlueNormal),
+                    Times.AtLeastOnce);
+            });
+        }
+        finally
+        {
+            SharedAccountStore.Current = previousStore;
+            SharedAccountStoreHealth.Reset();
+            LoginAttemptGuard.Reset();
+        }
+    }
+
+    private sealed class FailingMirrorStore(SharedAccount shared, bool throws, bool missing) : ISharedAccountStore
+    {
+        public ValueTask<SharedAccount?> FindAsync(string loginName, CancellationToken cancellationToken = default)
+        {
+            if (throws)
+            {
+                throw new InvalidOperationException("Shared database unavailable");
+            }
+
+            return ValueTask.FromResult<SharedAccount?>(missing ? null : shared);
+        }
+
+        public ValueTask<CoinBalances?> AddCoinsAsync(string loginName, CoinBalances change, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult<CoinBalances?>(shared.Coins);
     }
 
     private sealed class FakeStore(SharedAccount shared) : ISharedAccountStore

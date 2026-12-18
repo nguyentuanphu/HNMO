@@ -130,4 +130,29 @@ public class HnmoSeasonInstanceTest
                 Is.EqualTo("hnmo_classic"));
         });
     }
+
+    /// <summary>
+    /// Verifies <see cref="HnmoSeasonInstance.IsEnabled"/> reads <see cref="HostSettings.SeasonSixEnabled"/>,
+    /// exposes <c>HasClassicSupport = true</c>, and resolves Classic-only primary season cleanly.
+    /// </summary>
+    [Test]
+    public void SeasonSixIsEnabledReadsHostSettingsAndPrimarySeasonResolvesClassicOnly()
+    {
+        var classicOnly = new HostSettings
+        {
+            SeasonSixEnabled = false,
+            SeasonNineEnabled = false,
+            ArenaEnabled = false,
+            ClassicEnabled = true,
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(HnmoSeasonInstance.IsEnabled(classicOnly, HnmoSeasonInstance.SeasonSix), Is.False);
+            var hasClassicField = typeof(HnmoSeasonInstance).GetField("HasClassicSupport");
+            Assert.That(hasClassicField?.GetValue(null), Is.EqualTo(true));
+            var primaryMethod = typeof(HnmoSeasonInstance).GetMethod("GetPrimarySeason", [typeof(HostSettings)]);
+            Assert.That(primaryMethod?.Invoke(null, [classicOnly]), Is.EqualTo(HnmoSeasonInstance.Classic));
+        });
+    }
 }

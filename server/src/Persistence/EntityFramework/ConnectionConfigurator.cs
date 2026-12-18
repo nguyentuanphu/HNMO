@@ -153,25 +153,35 @@ public static class ConnectionConfigurator
     /// database: a pool of its own (<see cref="ConfigFileDatabaseConnectionStringProvider"/>).</param>
     /// <returns>The pool size.</returns>
     public static int ShippedPoolSizeFor(Type contextType, bool secondaryProgram)
+        => ShippedPoolSizeFor(contextType, secondaryProgram, DatabaseConnectionLimits.ActiveProgramCount);
+
+    /// <summary>
+    /// Gets the pool size of the specified context type for <paramref name="programCount"/> enabled server programs.
+    /// </summary>
+    /// <param name="contextType">The type of the context.</param>
+    /// <param name="secondaryProgram">Whether this is a secondary program (Season 9, Arena, or Classic 0.97d).</param>
+    /// <param name="programCount">Enabled server program count (1..4).</param>
+    /// <returns>The pool size.</returns>
+    public static int ShippedPoolSizeFor(Type contextType, bool secondaryProgram, int programCount)
     {
         if (contextType.IsAssignableTo(typeof(AccountContext)) || contextType.IsAssignableTo(typeof(TradeContext)))
         {
-            return DatabaseConnectionLimits.AccountPoolSize;
+            return DatabaseConnectionLimits.AccountPoolSizeFor(programCount);
         }
 
         if (contextType.IsAssignableTo(typeof(ConfigurationContext))
             || contextType.IsAssignableTo(typeof(FriendContext))
             || contextType.IsAssignableTo(typeof(GuildContext)))
         {
-            return DatabaseConnectionLimits.SmallPoolSize;
+            return DatabaseConnectionLimits.SmallPoolSizeFor(programCount);
         }
 
         if (secondaryProgram && contextType.Name == "AdminPanelContext")
         {
-            return DatabaseConnectionLimits.AdminCrossDatabasePoolSize;
+            return DatabaseConnectionLimits.AdminCrossDatabasePoolSizeFor(programCount);
         }
 
-        return DatabaseConnectionLimits.MainPoolSize;
+        return DatabaseConnectionLimits.MainPoolSizeFor(programCount);
     }
 
     /// <summary>
@@ -199,7 +209,8 @@ public static class ConnectionConfigurator
         builder.Database = HnmoSeasonInstance.SharedDatabaseName(builder.Database ?? string.Empty);
         if (!hostSetsPoolSize)
         {
-            builder.MaxPoolSize = DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.SharedDatabasePoolSize);
+            builder.MaxPoolSize = DatabaseConnectionLimits.PoolSize(
+                DatabaseConnectionLimits.SharedDatabasePoolSizeFor(DatabaseConnectionLimits.ActiveProgramCount));
         }
 
         return WithLockTimeout(builder.ToString());

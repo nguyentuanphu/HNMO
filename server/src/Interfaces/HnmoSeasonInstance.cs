@@ -112,24 +112,27 @@ public static class HnmoSeasonInstance
     /// <summary>Returns whether <paramref name="season"/> is enabled in <paramref name="settings"/>.</summary>
     /// <param name="settings">The host settings.</param>
     /// <param name="season">The season key.</param>
-    /// <returns><c>true</c> if enabled (Season 6.3 is always enabled).</returns>
+    /// <returns><c>true</c> if enabled.</returns>
     public static bool IsEnabled(HostSettings? settings, string season) => Parse(season) switch
     {
         SeasonNine => settings?.SeasonNineEnabled == true,
         Arena => settings?.ArenaEnabled == true,
         Classic => settings?.ClassicEnabled == true,
-        _ => true,
+        _ => settings?.SeasonSixEnabled ?? true,
     };
 
-    /// <summary>Sets whether secondary realm <paramref name="season"/> is enabled in <paramref name="settings"/>.</summary>
+    /// <summary>Sets whether realm <paramref name="season"/> is enabled in <paramref name="settings"/>.</summary>
     /// <param name="settings">The host settings.</param>
-    /// <param name="season">The secondary season key.</param>
+    /// <param name="season">The season key.</param>
     /// <param name="enabled">Whether the realm is enabled.</param>
     public static void SetEnabled(HostSettings settings, string season, bool enabled)
     {
         ArgumentNullException.ThrowIfNull(settings);
         switch (Parse(season))
         {
+            case SeasonSix:
+                settings.SeasonSixEnabled = enabled;
+                break;
             case SeasonNine:
                 settings.SeasonNineEnabled = enabled;
                 break;
@@ -141,6 +144,26 @@ public static class HnmoSeasonInstance
                 break;
         }
     }
+
+    /// <summary>Gets the active primary playable realm key from <paramref name="settings"/> (<c>s6</c> -> <c>s9</c> -> <c>classic</c>).</summary>
+    /// <param name="settings">The host settings.</param>
+    /// <returns>The primary realm key.</returns>
+    public static string GetPrimarySeason(HostSettings? settings) =>
+        settings?.GetPrimarySeason() ?? SeasonSix;
+
+    /// <summary>Gets the active primary playable realm key (<c>s6</c> -> <c>s9</c> -> <c>classic</c>).</summary>
+    /// <param name="seasonSixEnabled">Whether Season 6.3 is enabled.</param>
+    /// <param name="seasonNineEnabled">Whether Season 9 is enabled.</param>
+    /// <param name="classicEnabled">Whether Classic 0.97d is enabled.</param>
+    /// <returns>The primary realm key.</returns>
+    public static string GetPrimarySeason(bool seasonSixEnabled, bool seasonNineEnabled, bool classicEnabled) =>
+        seasonSixEnabled
+            ? SeasonSix
+            : seasonNineEnabled
+                ? SeasonNine
+                : classicEnabled
+                    ? Classic
+                    : SeasonSix;
 
     /// <summary>The database of a season: Season 6.3 keeps the configured name; secondary realms add <c>_&lt;key&gt;</c>.</summary>
     /// <param name="season">The season key.</param>

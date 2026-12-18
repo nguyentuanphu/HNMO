@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.AdminPanel.Services;
 
+using System.Runtime.CompilerServices;
 using HNMO.Interfaces;
 
 /// <summary>One season's admin panel, as the home page's big buttons show it.</summary>
@@ -19,6 +20,8 @@ public sealed record SeasonPanel(string Season, string? Url, bool IsCurrent);
 /// </summary>
 public static class SeasonPanels
 {
+    private static readonly ConditionalWeakTable<IReadOnlyList<SeasonPanel>, string> PrimarySeasonByPanels = new();
+
     /// <summary>All realm panels in display order, Season 6.3 first.</summary>
     /// <param name="current">The season of this panel.</param>
     /// <param name="settings">The host settings (admin port and secondary realm switches).</param>
@@ -37,7 +40,9 @@ public static class SeasonPanels
             panels.Add(new SeasonPanel(realm.Key, on ? Url(settings.AdminPort + realm.AdminPortOffset) : null, isCurrent));
         }
 
-        return panels;
+        var result = panels.AsReadOnly();
+        PrimarySeasonByPanels.AddOrUpdate(result, HnmoSeasonInstance.GetPrimarySeason(settings));
+        return result;
     }
 
     /// <summary>
@@ -72,7 +77,9 @@ public static class SeasonPanels
             panels.Add(new SeasonPanel(realm.Key, url, isCurrent));
         }
 
-        return panels;
+        var result = panels.AsReadOnly();
+        PrimarySeasonByPanels.AddOrUpdate(result, HnmoSeasonInstance.GetPrimarySeason(settings));
+        return result;
     }
 
     /// <summary>
@@ -101,7 +108,10 @@ public static class SeasonPanels
     /// <returns>The address.</returns>
     public static string SharedSettingsUrl(IReadOnlyList<SeasonPanel> panels)
     {
-        var primary = panels.FirstOrDefault(p => p.Season == HnmoSeasonInstance.SeasonSix && p.Url is not null)
+        var primary = (PrimarySeasonByPanels.TryGetValue(panels, out var primaryKey)
+                ? panels.FirstOrDefault(p => p.Season == primaryKey && p.Url is not null)
+                : null)
+            ?? panels.FirstOrDefault(p => p.Season == HnmoSeasonInstance.SeasonSix && p.Url is not null)
             ?? panels.FirstOrDefault(p => p.IsCurrent)
             ?? panels.FirstOrDefault(p => p.Url is not null);
         return primary is null || primary.IsCurrent ? "accounts" : primary.Url + "accounts";

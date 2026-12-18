@@ -223,7 +223,7 @@ public sealed class HostSettings
     public bool ClassicEnabled { get; set; }
 
     /// <summary>
-    /// Gets a value indicating whether legacy 1.0.7 settings loaded with <c>ArenaEnabled = true</c> while
+    /// Gets or sets a value indicating whether legacy 1.0.7 settings loaded with <c>ArenaEnabled = true</c> while
     /// Season 6.3 or Season 9 was off so the UI can show a notice until the host explicitly saves.
     /// </summary>
     [JsonIgnore]
@@ -415,17 +415,16 @@ public sealed class HostSettings
 
         return false;
     }
-    /// <summary>Gets the active primary AdminPanel HTTP port (Season 6.3's port when enabled, otherwise Season 9's).</summary>
+
+    /// <summary>Gets the active primary AdminPanel HTTP port (Season 6.3 when enabled, then Season 9, then Classic 0.97d).</summary>
     /// <returns>The primary admin port.</returns>
     public int GetPrimaryAdminPort() =>
-        !this.SeasonSixEnabled && this.SeasonNineEnabled ? this.AdminPort + 1 : this.AdminPort;
+        this.AdminPort + HnmoSeasonInstance.AdminPortOffsetFor(this.GetPrimarySeason());
 
-    /// <summary>Gets the active primary ConnectServer TCP port (Season 6.3's port when enabled, otherwise Season 9's).</summary>
+    /// <summary>Gets the active primary ConnectServer TCP port (Season 6.3 when enabled, then Season 9, then Classic 0.97d).</summary>
     /// <returns>The primary connect server port.</returns>
     public int GetPrimaryConnectServerPort() =>
-        !this.SeasonSixEnabled && this.SeasonNineEnabled
-            ? this.ConnectServerPort + HnmoSeasonInstance.SeasonNinePortOffset
-            : this.ConnectServerPort;
+        this.ConnectServerPort + HnmoSeasonInstance.PortOffsetFor(this.GetPrimarySeason());
 
     /// <summary>
     /// Resolves <paramref name="timeZoneId"/>, falling back to Sydney when empty or unknown so existing servers
