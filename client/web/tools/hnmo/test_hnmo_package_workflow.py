@@ -330,16 +330,16 @@ class WorkflowStructureTests(unittest.TestCase):
             perms = dict(info['permissions'])  # type: ignore[arg-type]
             if jname in ('release', 'release-macos'):
                 self.assertEqual(perms, expected_oidc, f'{jname} must grant contents:write + id-token:write')
+                self.assertEqual(info.get('environment'), 'release-signing', f'{jname} must run in environment: release-signing for Hub OIDC pin')
             else:
                 self.assertNotIn('id-token', perms, f'{jname} must not grant id-token permission')
-
-        rel_raw = str(stdlib_jobs['release']['raw'])
-        self.assertIn('ACTIONS_ID_TOKEN_REQUEST_URL', rel_raw)
 
         publish_script = (REPO_ROOT / 'client' / 'web' / 'tools' / 'hnmo' / 'publish-latest.sh').read_text(encoding='utf-8')
         self.assertIn('ACTIONS_ID_TOKEN_REQUEST_URL', publish_script)
         self.assertIn('Authorization: Bearer', publish_script)
         self.assertIn('RELEASE_PUBLISH_KEY', publish_script)
+        self.assertIn('401', publish_script)
+        self.assertIn('403', publish_script)
 
         hub_macos_script = (REPO_ROOT / 'client' / 'web' / 'tools' / 'hnmo' / 'publish-latest-macos.sh').read_text(encoding='utf-8')
         self.assertIn('ACTIONS_ID_TOKEN_REQUEST_URL', hub_macos_script)

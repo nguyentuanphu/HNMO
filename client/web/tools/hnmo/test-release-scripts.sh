@@ -896,6 +896,22 @@ run_macos_hub_mirror oidc_macos '[{"status":200,"body":{"ok":true,"tag":"1.0.8",
 check "macos oidc without key: hub_accepted=true and uploads once" "$HUB_RC:$GH_OUT_ACCEPTED:$MIRROR_RC:$GH_UPLOADS" "0:true:0:1"
 check "macos oidc without key: Bearer JWT sent without timestamp/signature" "$(python3 -c 'import json,sys; r=json.loads(sys.argv[1]); print(r["authMode"], r["good"], not r["hasTimestamp"], not r["hasSignature"], r["aud"], r["macosManifestSha256"]==sys.argv[2], r["commitSha"]==sys.argv[3])' "$HUB_REQ_LINE" "$LOCAL_DIGEST" "$MAC_SHA_OLD")" "oidc True True True https://hnmo.au True True"
 
+run_publish oidc_403_fallback '[{"status":403,"body":{"error":"forbidden"}},{"status":200,"body":{"ok":true,"tag":"1.0.2","changed":true}}]' ACTIONS_ID_TOKEN_REQUEST_URL="$OIDC_URL" ACTIONS_ID_TOKEN_REQUEST_TOKEN="req-tok-403" PUBLISH_ATTEMPTS=1
+check "oidc 403 with key: falls back to hmac and exits 0" "$RC:$REQUESTS" "0:2"
+contains "oidc 403 fallback logs warning" "$OUT" "::warning::The hub refused GitHub OIDC"
+check "oidc 403 fallback: first oidc then hmac" "$(python3 -c 'import json,sys; rows=[json.loads(l) for l in open(sys.argv[1])]; print([(r["authMode"], r["good"]) for r in rows])' "$LOG")" "[('oidc', True), ('hmac', True)]"
+
+run_publish oidc_401_fallback '[{"status":401,"body":{"error":"unauthorized"}},{"status":200,"body":{"ok":true,"tag":"1.0.2","changed":true}}]' ACTIONS_ID_TOKEN_REQUEST_URL="$OIDC_URL" ACTIONS_ID_TOKEN_REQUEST_TOKEN="req-tok-401" PUBLISH_ATTEMPTS=1
+check "oidc 401 with key: falls back to hmac and exits 0" "$RC:$REQUESTS" "0:2"
+check "oidc 401 fallback: first oidc then hmac" "$(python3 -c 'import json,sys; rows=[json.loads(l) for l in open(sys.argv[1])]; print([(r["authMode"], r["good"]) for r in rows])' "$LOG")" "[('oidc', True), ('hmac', True)]"
+
+run_publish oidc_403_nokey '[{"status":403,"body":{"error":"forbidden"}}]' RELEASE_PUBLISH_KEY="" ACTIONS_ID_TOKEN_REQUEST_URL="$OIDC_URL" ACTIONS_ID_TOKEN_REQUEST_TOKEN="req-tok-403-nk"
+check "oidc 403 without key (negative control): exits 13 without retry" "$RC:$REQUESTS" "13:1"
+
+run_macos_hub_mirror oidc_macos_403_fallback '[{"status":403,"body":{"error":"forbidden"}},{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true,"macosManifestSha256":"__DIGEST__","commitSha":"__COMMIT_SHA__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" "ACTIONS_ID_TOKEN_REQUEST_URL=$OIDC_URL" "ACTIONS_ID_TOKEN_REQUEST_TOKEN=req-tok-mac-403" "PUBLISH_ATTEMPTS=1" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
+check "macos oidc 403 fallback (workflow_dispatch): hub_accepted=true and uploads once" "$HUB_RC:$GH_OUT_ACCEPTED:$MIRROR_RC:$GH_UPLOADS" "0:true:0:1"
+check "macos oidc 403 fallback: first oidc then hmac" "$(python3 -c 'import json,sys; rows=[json.loads(l) for l in sys.argv[1].splitlines() if l.strip()]; print([(r["authMode"], r["good"], r["macosManifestSha256"]==sys.argv[2], r["commitSha"]==sys.argv[3]) for r in rows])' "$HUB_REQ_LINE" "$LOCAL_DIGEST" "$MAC_SHA_OLD")" "[('oidc', True, True, True), ('hmac', True, True, True)]"
+
 kill "$oidc_pid" 2>/dev/null; wait "$oidc_pid" 2>/dev/null || true
 
 echo

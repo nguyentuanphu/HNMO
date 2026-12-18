@@ -143,37 +143,19 @@ wait_before_retry() { # attempt, Retry-After header value
   sleep $((delay + jitter))
 }
 
-last_stamp=""
-for attempt in $(seq 1 "$attempts"); do
-  auth_mode=""
-  oidc_jwt=""
-  if [ "$has_oidc" = 1 ]; then
-    if fetch_oidc_token 2>/dev/null && [ -s "$work/oidc.json" ]; then
-      oidc_jwt="$(cat "$work/oidc.json")"
-      rm -f "$work/oidc.json"
-      echo "::add-mask::$oidc_jwt"
-      auth_mode="oidc"
-    elif [ "$has_hmac" = 1 ]; then
-      echo "::warning::Could not obtain GitHub OIDC token; falling back to RELEASE_PUBLISH_KEY HMAC."
-      auth_mode="hmac"
-    else
-      echo "::error::Could not obtain GitHub OIDC token and RELEASE_PUBLISH_KEY fallback is not set."; exit 13
-    fi
-  else
-    auth_mode="hmac"
-  fi
-
-  if [ "$auth_mode" = "oidc" ]; then
+send_attempt() {
+  local mode="$1" jwt="$2" stamp payload
+  auth_mode="$mode"
+  if [ "$mode" = "oidc" ]; then
     payload="{\"tag\":\"$tag\""
     [ -z "$macos_manifest_sha256" ] || payload="$payload,\"macosManifestSha256\":\"$macos_manifest_sha256\""
     [ -z "$commit_sha" ] || payload="$payload,\"commitSha\":\"$commit_sha\""
     payload="$payload}"
     code="$(curl -sS --max-time 30 -o "$work/body" -D "$work/headers" -w '%{http_code}' -X POST "$hub/api/publish-release" \
       -H 'Content-Type: application/json' \
-      -H "Authorization: Bearer $oidc_jwt" \
+      -H "Authorization: Bearer $jwt" \
       --data "$payload" 2>/dev/null)"
     curl_status=$?
-    oidc_jwt=""
   else
     stamp="$(date -u +%s)"
     # a signature is accepted once: never reuse a second
@@ -194,6 +176,35 @@ for attempt in $(seq 1 "$attempts"); do
   IFS='|' read -r err reason changed warnings ok_flag resp_tag resp_macos_sha resp_commit_sha <<< "${summarise_raw//$'\r'/}"
   retry_after="$(awk 'tolower($1) == "retry-after:" {gsub("\r", "", $2); print $2; exit}' "$work/headers" 2>/dev/null)"
   echo "publish-latest: HNMO $tag ($auth_mode) attempt $attempt/$attempts: HTTP $code${err:+ error=$err}${reason:+ reason=$reason}${changed:+ $changed}${warnings:+ warnings=$warnings}"
+}
+
+last_stamp=""
+for attempt in $(seq 1 "$attempts"); do
+  auth_mode=""
+  oidc_jwt=""
+  if [ "$has_oidc" = 1 ]; then
+    if fetch_oidc_token 2>/dev/null && [ -s "$work/oidc.json" ]; then
+      oidc_jwt="$(cat "$work/oidc.json")"
+      rm -f "$work/oidc.json"
+      echo "::add-mask::$oidc_jwt"
+      auth_mode="oidc"
+    elif [ "$has_hmac" = 1 ]; then
+      echo "::warning::Could not obtain GitHub OIDC token; falling back to RELEASE_PUBLISH_KEY HMAC."
+      auth_mode="hmac"
+    else
+      echo "::error::Could not obtain GitHub OIDC token and RELEASE_PUBLISH_KEY fallback is not set."; exit 13
+    fi
+  else
+    auth_mode="hmac"
+  fi
+
+  send_attempt "$auth_mode" "$oidc_jwt"
+  oidc_jwt=""
+  if { [ "$code" = "401" ] || [ "$code" = "403" ]; } && [ "$auth_mode" = "oidc" ] && [ "$has_hmac" = 1 ]; then
+    echo "::warning::The hub refused GitHub OIDC (HTTP $code${err:+, $err}); falling back to RELEASE_PUBLISH_KEY HMAC."
+    has_oidc=0
+    send_attempt "hmac" ""
+  fi
   case "$code" in
     200)
       if [ "$ok_flag" != "true" ] || { [ -n "$resp_tag" ] && [ "$resp_tag" != "$tag" ]; }; then
