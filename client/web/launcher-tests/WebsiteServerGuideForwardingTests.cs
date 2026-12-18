@@ -45,6 +45,60 @@ public sealed class WebsiteServerGuideForwardingTests
         await app.StopAsync().ConfigureAwait(false);
     }
 
+    /// <summary>Checks /website/data/{s6,s9,arena,classic} forward uniformly to each realm's admin panel and 404 when off.</summary>
+    [Test]
+    public async Task WebsiteDataRoutesServeAllFourRealmsUniformlyAsync()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var app = builder.Build();
+        using var handler = new RealmDataHandler();
+        using var upstream = new HttpClient(handler);
+        Website.Map(
+            app,
+            new PortalOptions { ApiBaseUrl = "http://s6.invalid/" },
+            new FixedClientFactory(upstream),
+            seasonNineApiBaseUrl: "http://s9.invalid/",
+            arenaApiBaseUrl: "http://arena.invalid/",
+            classicApiBaseUrl: null);
+        await app.StartAsync().ConfigureAwait(false);
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+
+        foreach (var (route, expectedHost) in new[]
+                 {
+                     ("/website/data", "s6.invalid"),
+                     ("/website/data/s6", "s6.invalid"),
+                     ("/website/data/s9", "s9.invalid"),
+                     ("/website/data/arena", "arena.invalid"),
+                 })
+        {
+            using var res = await client.GetAsync(route).ConfigureAwait(false);
+            Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK), route);
+            var body = await res.Content.ReadAsStringAsync().ConfigureAwait(false);
+            Assert.That(body, Does.Contain(expectedHost));
+        }
+
+        using var classicDisabled = await client.GetAsync("/website/data/classic").ConfigureAwait(false);
+        Assert.That(classicDisabled.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+
+        await app.StopAsync().ConfigureAwait(false);
+    }
+
+    private sealed class RealmDataHandler : HttpMessageHandler
+    {
+        /// <inheritdoc />
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Assert.That(request.Method, Is.EqualTo(HttpMethod.Get));
+            Assert.That(request.RequestUri?.AbsolutePath, Is.EqualTo("/api/website"));
+            var host = request.RequestUri?.Host ?? string.Empty;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent($"{{\"host\":\"{host}\"}}"),
+            });
+        }
+    }
+
     private sealed class FixedClientFactory(HttpClient client) : IHttpClientFactory
     {
         /// <inheritdoc />
