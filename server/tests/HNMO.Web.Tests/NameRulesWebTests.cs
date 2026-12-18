@@ -16,14 +16,17 @@ using HNMO.GameLogic.PlugIns.BannedWords;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
+using HNMO.Persistence.Initialization.Updates;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Pages;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Form;
 using HNMO.Web.Shared.Components.Modal;
 using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Shared.Services;
+using HNMO.Web.Tests.AdminAuth;
 using HNMO.Web.Tests.Mcp;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -152,13 +155,14 @@ public class NameRulesWebTests
         using var bunit = new BunitContext();
         bunit.JSInterop.Mode = JSRuntimeMode.Loose;
         var modals = new ModalService();
+        bunit.Services.AddSingleton(modals);
         bunit.Services.AddSingleton<IModalService>(modals);
         bunit.Services.AddSingleton<IChangeNotificationService, ChangeNotificationService>();
         var container = bunit.Render<ModalContainer>();
 
         var service = new AccountService(dataSource, modals, AdminOperationTestServices.CreateExecutor(), Mock.Of<IToastService>());
         Task dialog = null!;
-        await container.InvokeAsync(() => dialog = service.CreateNewInModalDialogAsync()).ConfigureAwait(false);
+        await container.InvokeAsync(() => { dialog = service.CreateNewInModalDialogAsync(); }).ConfigureAwait(false);
 
         container.WaitForAssertion(() => Assert.That(container.FindAll("input#LoginName"), Has.Count.EqualTo(1)));
         Assert.That(container.FindAll("input#AllowReservedName"), Has.Count.EqualTo(1), "Admin creation must expose Allow reserved name checkbox.");
@@ -198,9 +202,13 @@ public class NameRulesWebTests
             plugInCfg.TypeId = typeof(BannedWordsPlugIn).GUID;
             plugInCfg.IsActive = true;
             config.PlugInConfigurations.Add(plugInCfg);
+            var lorencia = setup.CreateNew<GameMapDefinition>();
+            lorencia.Number = 0;
+            config.Maps.Add(lorencia);
             dk = setup.CreateNew<CharacterClass>();
             dk.Number = 16;
             dk.CanGetCreated = true;
+            dk.HomeMap = lorencia;
             config.CharacterClasses.Add(dk);
             await setup.SaveChangesAsync().ConfigureAwait(false);
         }
@@ -216,11 +224,14 @@ public class NameRulesWebTests
         using var bunit = new BunitContext();
         bunit.JSInterop.Mode = JSRuntimeMode.Loose;
         bunit.Services.AddSingleton(configSource.Object);
+        bunit.Services.AddSingleton(Mock.Of<ILookupController>());
         bunit.Services.AddSingleton(Mock.Of<IToastService>());
+        bunit.Services.AddSingleton<IChangeNotificationService, ChangeNotificationService>();
         bunit.Services.AddSingleton<ILogger<CharacterCreationForm>>(NullLogger<CharacterCreationForm>.Instance);
 
         var submitted = 0;
         var model = playerCtx.CreateNew<Character>();
+        model.CharacterClass = dk;
         var cut = bunit.Render<CharacterCreationForm>(ps => ps
             .Add(p => p.Character, model)
             .Add(p => p.Account, account)
@@ -228,33 +239,32 @@ public class NameRulesWebTests
             .Add(p => p.OnValidSubmit, Microsoft.AspNetCore.Components.EventCallback.Factory.Create(this, () => { submitted++; })));
 
         cut.WaitForAssertion(() => Assert.That(cut.FindAll("input#allow-reserved-character-name"), Has.Count.EqualTo(1)));
-        var nameInput = cut.Find("input[type='text']");
 
-        nameInput.Change("HostHN");
+        cut.Find("input#Name").Change("HostHN");
         cut.Find("form").Submit();
         Assert.That(submitted, Is.EqualTo(0), "Reserved name must be blocked for normal character when Allow reserved name is unchecked.");
 
         // GameMaster status exemption preserved.
         model.CharacterStatus = CharacterStatus.GameMaster;
-        nameInput.Change("Admin01");
+        cut.Find("input#Name").Change("Admin01");
         cut.Find("form").Submit();
-        Assert.That(submitted, Is.EqualTo(1), "CharacterStatus.GameMaster remains exempt.");
+        Assert.That(submitted, Is.EqualTo(1), () => $"CharacterStatus.GameMaster remains exempt. Validation: {string.Join(" | ", cut.FindAll(".validation-message").Select(v => v.TextContent))}");
 
         // Admin opt-in checkbox overrides reserved restriction for normal character too.
         model.CharacterStatus = CharacterStatus.Normal;
         cut.Find("input#allow-reserved-character-name").Change(true);
-        nameInput.Change("Admin02");
+        cut.Find("input#Name").Change("Admin02");
         cut.Find("form").Submit();
         Assert.That(submitted, Is.EqualTo(2));
 
         // Customized host CharacterNameRegex allows underscore names while still checking BannedWords when opt-in unchecked.
         cut.Find("input#allow-reserved-character-name").Change(false);
         config.CharacterNameRegex = "^[a-zA-Z0-9_]{3,12}$";
-        nameInput.Change("Admin_1");
+        cut.Find("input#Name").Change("Admin_1");
         cut.Find("form").Submit();
         Assert.That(submitted, Is.EqualTo(2), "BannedWords must still catch Admin_1 on custom underscore regex.");
 
-        nameInput.Change("Hero_01");
+        cut.Find("input#Name").Change("Hero_01");
         cut.Find("form").Submit();
         Assert.That(submitted, Is.EqualTo(3));
     }
@@ -279,6 +289,7 @@ public class NameRulesWebTests
         var source = new Mock<IDataSource<GameConfiguration>>();
         source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
         var manager = new PlugInManager([], NullLoggerFactory.Instance, null, null);
+        manager.RegisterPlugIn<HNMO.GameLogic.IFeaturePlugIn, BannedWordsPlugIn>();
         var writes = new PluginWriteOperations(provider, source.Object, manager, AdminOperationTestServices.CreateExecutor(), new AdminChangeConfirmation(TimeProvider.System), new AdminWriteSettings { ReadOnly = false });
 
         using var bunit = new BunitContext();
@@ -321,5 +332,136 @@ public class NameRulesWebTests
         // Dismissing the one-time notice hides it cleanly.
         cut.Find("#bw-dismiss-notice").Click();
         Assert.That(cut.FindAll("#bw-migration-notice"), Is.Empty);
+    }
+
+    /// <summary>Dashboard Overview shows the one-time 1.0.8 BannedWords notice to Administrators until dismissed.</summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task DashboardOverview_ShowsAndDismissesOneTimeNoticeAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        GameConfiguration config;
+        using (var setup = provider.CreateNewContext())
+        {
+            config = setup.CreateNew<GameConfiguration>();
+            var plugInCfg = setup.CreateNew<PlugInConfiguration>();
+            plugInCfg.TypeId = typeof(BannedWordsPlugIn).GUID;
+            plugInCfg.IsActive = true;
+            plugInCfg.CustomConfiguration = """{"Migrated":true,"MigrationNoticeDismissed":false}""";
+            config.PlugInConfigurations.Add(plugInCfg);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var source = new Mock<IDataSource<GameConfiguration>>();
+        source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+        var manager = new PlugInManager([], NullLoggerFactory.Instance, null, null);
+        manager.RegisterPlugIn<HNMO.GameLogic.IFeaturePlugIn, BannedWordsPlugIn>();
+        var writes = new PluginWriteOperations(provider, source.Object, manager, AdminOperationTestServices.CreateExecutor(), new AdminChangeConfirmation(TimeProvider.System), new AdminWriteSettings { ReadOnly = false });
+        var servers = new Mock<IServerProvider>();
+        servers.SetupGet(s => s.Servers).Returns([]);
+
+        var mockProvider = new Mock<IMigratableDatabaseContextProvider>();
+        mockProvider.Setup(p => p.CreateNewContext()).Returns(() => provider.CreateNewContext());
+        mockProvider.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns((GameConfiguration gc) => provider.CreateNewPlayerContext(gc));
+        mockProvider.Setup(p => p.CreateNewGuildContext()).Returns(() => provider.CreateNewGuildContext());
+        mockProvider.Setup(p => p.CanConnectToDatabaseAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+
+        using var bunit = new BunitContext();
+        bunit.JSInterop.Mode = JSRuntimeMode.Loose;
+        bunit.Services.AddSingleton(mockProvider.Object);
+        bunit.Services.AddSingleton<IPersistenceContextProvider>(provider);
+        bunit.Services.AddSingleton(source.Object);
+        bunit.Services.AddSingleton(manager);
+        bunit.Services.AddSingleton(servers.Object);
+        bunit.Services.AddSingleton(Mock.Of<ILoginServer>());
+        bunit.Services.AddSingleton<IAdminReadModel>(Mock.Of<IAdminReadModel>());
+        bunit.Services.AddAdminReadOperations();
+        bunit.Services.AddSingleton(writes);
+        bunit.Services.AddSingleton(new OnlinePlayerHistory(servers.Object, NullLogger<OnlinePlayerHistory>.Instance));
+        bunit.Services.AddSingleton(new DataUpdateService(mockProvider.Object, manager));
+        bunit.Services.AddSingleton(new CastleSiegeManagementService(servers.Object));
+        bunit.Services.AddSingleton<NavigationHistory>();
+        bunit.Services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
+        bunit.AddAdministratorAuthorization();
+        bunit.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+        bunit.ComponentFactories.AddStub<HNMO.Web.AdminPanel.Components.Dashboard.SeasonChooser>();
+        bunit.ComponentFactories.AddStub<HNMO.Web.AdminPanel.Components.Dashboard.HostOverviewPanel>();
+
+        var page = bunit.Render<HNMO.Web.AdminPanel.Pages.Index>();
+        page.WaitForAssertion(() => Assert.That(page.FindAll("#dashboard-banned-words-notice"), Has.Count.EqualTo(1)));
+
+        page.Find("#dashboard-dismiss-bw-notice").Click();
+        page.WaitForAssertion(() => Assert.That(page.FindAll("#dashboard-banned-words-notice"), Is.Empty));
+
+        using var verifyCtx = provider.CreateNewContext();
+        var updatedJson = (await verifyCtx.GetAsync<PlugInConfiguration>().ConfigureAwait(false))
+            .First(r => r.TypeId == typeof(BannedWordsPlugIn).GUID).CustomConfiguration;
+        Assert.That(BannedWordsPlugIn.DeserializeConfiguration(updatedJson).MigrationNoticeDismissed, Is.True);
+    }
+
+    /// <summary>AdminPanel EditAccount validates new/renamed accounts and characters while leaving untouched legacy reserved names editable.</summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task EditAccount_ValidatesRenamesWhilePreservingLegacyNamesAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        GameConfiguration config;
+        using (var setup = provider.CreateNewContext())
+        {
+            config = setup.CreateNew<GameConfiguration>();
+            config.CharacterNameRegex = "^[a-zA-Z0-9]{3,10}$";
+            var plugInCfg = setup.CreateNew<PlugInConfiguration>();
+            plugInCfg.TypeId = typeof(BannedWordsPlugIn).GUID;
+            plugInCfg.IsActive = true;
+            config.PlugInConfigurations.Add(plugInCfg);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var source = new Mock<IDataSource<GameConfiguration>>();
+        source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+
+        using var ctx = provider.CreateNewPlayerContext(config);
+        var other = ctx.CreateNew<Account>();
+        other.LoginName = "PlayerTwo";
+        var otherChar = ctx.CreateNew<Character>();
+        otherChar.Name = "HeroTwo";
+        other.Characters.Add(otherChar);
+
+        var account = ctx.CreateNew<Account>();
+        account.LoginName = "AdminOld";
+        var ch = ctx.CreateNew<Character>();
+        ch.Name = "GmLegacy";
+        account.Characters.Add(ch);
+        await ctx.SaveChangesAsync().ConfigureAwait(false);
+
+        var before = EditAccount.AccountSnapshot.Take(account);
+
+        // Editing unrelated properties on legacy AdminOld / GmLegacy passes cleanly.
+        account.EMail = "legacy@example.test";
+        await EditAccount.ValidateRenamesAsync(ctx, account, before, source.Object).ConfigureAwait(false);
+
+        // Renaming character to reserved or duplicate is rejected.
+        ch.Name = "HostHN";
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await EditAccount.ValidateRenamesAsync(ctx, account, before, source.Object).ConfigureAwait(false));
+        ch.Name = "herotwo";
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await EditAccount.ValidateRenamesAsync(ctx, account, before, source.Object).ConfigureAwait(false));
+
+        // Clean rename succeeds; GM status exemption preserved; invalid/reserved account rename rejected.
+        ch.Name = "Hostel";
+        await EditAccount.ValidateRenamesAsync(ctx, account, before, source.Object).ConfigureAwait(false);
+
+        account.LoginName = "user_1";
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await EditAccount.ValidateRenamesAsync(ctx, account, before, source.Object).ConfigureAwait(false));
+        account.LoginName = "playertwo";
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await EditAccount.ValidateRenamesAsync(ctx, account, before, source.Object).ConfigureAwait(false));
+        account.LoginName = "HostHN";
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await EditAccount.ValidateRenamesAsync(ctx, account, before, source.Object).ConfigureAwait(false));
+        account.LoginName = "Moody";
+        await EditAccount.ValidateRenamesAsync(ctx, account, before, source.Object).ConfigureAwait(false);
     }
 }

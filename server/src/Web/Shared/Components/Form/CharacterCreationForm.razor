@@ -9,6 +9,7 @@
 @using HNMO.DataModel.Entities
 @using HNMO.GameLogic
 @using HNMO.GameLogic.PlugIns
+@using HNMO.GameLogic.PlugIns.BannedWords
 @using HNMO.Persistence
 @using HNMO.PlugIns
 @using HNMO.Web.Shared.Components.Toast
@@ -34,6 +35,10 @@ else
 
             <TextField @bind-Value="this.Character.Name" />
             <LookupField TObject="CharacterClass" @bind-Value="this.Character.CharacterClass" />
+            <div class="form-check mb-3">
+                <input type="checkbox" class="form-check-input" id="allow-reserved-character-name" @bind="this._allowReservedName" />
+                <label class="form-check-label" for="allow-reserved-character-name">@Resources.AccountCreationParameters_AllowReservedName_Name</label>
+            </div>
         </CascadingValue>
         <div class="form-actions">
             <button title="@HelpResources.PageHelpHintSave" type="submit" class="btn btn-primary" disabled="@(this._freeSlot is null)">@Resources.Submit</button>
@@ -51,6 +56,8 @@ else
     private GameConfiguration? _gameConfiguration;
 
     private byte? _freeSlot;
+
+    private bool _allowReservedName;
 
     /// <summary>
     /// Gets or sets the character which is being created.
@@ -117,6 +124,23 @@ else
         else if (!this._gameConfiguration.IsValidCharacterName(this.Character.Name))
         {
             this._validationMessages.Add(nameField, string.Format(Resources.CharacterNameInvalid, this._gameConfiguration.CharacterNameRegex));
+        }
+        else
+        {
+            var match = BannedWordsPlugIn.EvaluateForAdminOrRegistration(
+                this.Character.Name,
+                this._gameConfiguration,
+                isGameMasterCharacter: this.Character.CharacterStatus == CharacterStatus.GameMaster,
+                allowReservedName: this._allowReservedName);
+            if (match.IsMatched)
+            {
+                this._validationMessages.Add(nameField, string.Format(Resources.NameRestrictedByRule, match.MatchedTerm, match.MatchMode));
+            }
+            else if (this.Account.Characters.Any(c => !ReferenceEquals(c, this.Character) && string.Equals(c.Name, this.Character.Name, StringComparison.OrdinalIgnoreCase))
+                || (this.PersistenceContext is IPlayerContext playerContext && await playerContext.CharacterNameExistsAsync(this.Character.Name, this.Character.GetId()).ConfigureAwait(true)))
+            {
+                this._validationMessages.Add(nameField, Resources.CharacterNameDuplicate);
+            }
         }
 
         var classField = this._editContext.Field(nameof(Character.CharacterClass));

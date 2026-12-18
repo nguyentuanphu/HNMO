@@ -43,6 +43,24 @@ public interface IPlayerContext : IContext
     ValueTask<int> GetLetterCountAsync(string receiverName, CancellationToken cancellationToken = default) => ValueTask.FromResult(0);
 
     /// <summary>
+    /// Determines whether any account already uses <paramref name="loginName"/> (case-insensitively).
+    /// </summary>
+    /// <param name="loginName">The candidate login name.</param>
+    /// <param name="excludeAccountId">An optional account ID to exclude (for renames).</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>true</c> if another account with that login name already exists; otherwise <c>false</c>.</returns>
+    ValueTask<bool> AccountLoginNameExistsAsync(string loginName, Guid? excludeAccountId = null, CancellationToken cancellationToken = default) => ValueTask.FromResult(false);
+
+    /// <summary>
+    /// Determines whether any character already uses <paramref name="characterName"/> (case-insensitively).
+    /// </summary>
+    /// <param name="characterName">The candidate character name.</param>
+    /// <param name="excludeCharacterId">An optional character ID to exclude (for renames).</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>true</c> if another character with that name already exists; otherwise <c>false</c>.</returns>
+    ValueTask<bool> CharacterNameExistsAsync(string characterName, Guid? excludeCharacterId = null, CancellationToken cancellationToken = default) => ValueTask.FromResult(false);
+
+    /// <summary>
     /// Authenticates the account by login name and password, returning minimal account state.
     /// This is a lightweight alternative to <see cref="GetAccountByLoginNameAsync(string, string, CancellationToken)"/>
     /// that avoids loading the full account data.

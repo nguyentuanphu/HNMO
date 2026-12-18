@@ -174,6 +174,18 @@
   <data name="AccountCreationParameters_State_Name" xml:space="preserve">
     <value>Status</value>
   </data>
+  <data name="AccountCreationParameters_AllowReservedName_Name" xml:space="preserve">
+    <value>Allow reserved name</value>
+  </data>
+  <data name="AccountCreationParameters_LoginName_Invalid" xml:space="preserve">
+    <value>Use 3 to 10 ASCII letters or digits (A-Z, a-z, 0-9).</value>
+  </data>
+  <data name="CharacterNameDuplicate" xml:space="preserve">
+    <value>A character with this name already exists.</value>
+  </data>
+  <data name="NameRestrictedByRule" xml:space="preserve">
+    <value>Name matches restricted rule '{0}' ({1}).</value>
+  </data>
   <data name="UserCreationParameters_LoginName_Name" xml:space="preserve">
     <value>Username</value>
   </data>

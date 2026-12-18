@@ -8,8 +8,11 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.BannedWords;
 using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.PlugIns;
+using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Properties;
@@ -46,6 +49,8 @@ public partial class Index : IDisposable
     private string? _auditChainUnknown;
 
     private IReadOnlyCollection<string> _testAccountReviewAccounts = [];
+
+    private bool _showBannedWordsMigrationNotice;
 
     private IReadOnlyCollection<TimeZoneInfo> _timeZones = [];
 
@@ -95,6 +100,7 @@ public partial class Index : IDisposable
 
         await this.LoadWeeklyAdminGiftsAsync().ConfigureAwait(true);
         await this.CheckAuditChainAsync().ConfigureAwait(true);
+        await this.LoadBannedWordsNoticeAsync().ConfigureAwait(true);
         await this.LoadStatisticsAsync().ConfigureAwait(true);
     }
 
@@ -124,6 +130,89 @@ public partial class Index : IDisposable
         catch (Exception ex)
         {
             this.Logger.LogWarning(ex, "Weekly admin gift summary couldn't be loaded.");
+        }
+    }
+
+    private async Task LoadBannedWordsNoticeAsync()
+    {
+        try
+        {
+            if (this.ServiceProvider.GetService<IPersistenceContextProvider>() is not { } persistence
+                || this.ServiceProvider.GetService<AuthenticationStateProvider>() is not { } authState
+                || this.ServiceProvider.GetService<IAuthorizationService>() is not { } authorization)
+            {
+                return;
+            }
+
+            var user = (await authState.GetAuthenticationStateAsync().ConfigureAwait(true)).User;
+            if (!(await authorization.AuthorizeAsync(user, AdminPolicies.Administrator).ConfigureAwait(true)).Succeeded)
+            {
+                return;
+            }
+
+            var (exists, _, cfg) = await PlugInSettings.ReadStoredAsync<BannedWordsConfiguration>(
+                persistence,
+                typeof(BannedWordsPlugIn),
+                default).ConfigureAwait(true);
+            this._showBannedWordsMigrationNotice = exists && cfg is { Migrated: true, MigrationNoticeDismissed: false };
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Could not inspect Banned Words migration notice state.");
+        }
+    }
+
+    private async Task DismissBannedWordsNoticeAsync()
+    {
+        try
+        {
+            if (this.ServiceProvider.GetService<IPersistenceContextProvider>() is not { } persistence)
+            {
+                return;
+            }
+
+            var (exists, _, cfg) = await PlugInSettings.ReadStoredAsync<BannedWordsConfiguration>(
+                persistence,
+                typeof(BannedWordsPlugIn),
+                default).ConfigureAwait(true);
+            if (!exists || cfg is null)
+            {
+                return;
+            }
+
+            cfg.MigrationNoticeDismissed = true;
+            var serialized = new PlugInConfiguration();
+            serialized.SetConfiguration(cfg, null);
+            var json = serialized.CustomConfiguration ?? "{}";
+
+            if (this.ServiceProvider.GetService<PluginWriteOperations>() is { } pluginOps)
+            {
+                var id = typeof(BannedWordsPlugIn).GUID;
+                var preview = await pluginOps.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
+                if (preview["confirmationToken"]?.GetValue<string>() is { } token)
+                {
+                    await pluginOps.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
+                }
+            }
+            else
+            {
+                using var ctx = persistence.CreateNewContext();
+                var row = (await ctx.GetAsync<PlugInConfiguration>().ConfigureAwait(true))
+                    .FirstOrDefault(r => r.TypeId == typeof(BannedWordsPlugIn).GUID);
+                if (row is not null)
+                {
+                    row.CustomConfiguration = json;
+                    await ctx.SaveChangesAsync().ConfigureAwait(true);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Could not persist Banned Words notice dismissal.");
+        }
+        finally
+        {
+            this._showBannedWordsMigrationNotice = false;
         }
     }
 

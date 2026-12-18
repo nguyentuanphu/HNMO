@@ -72,7 +72,8 @@ public class BannedWordsTests
     {
         var cfg = new BannedWordsConfiguration();
 
-        Assert.That(BannedWordsEngine.EvaluateName("Admin", cfg).IsMatched, Is.False);
+        Assert.That(BannedWordsEngine.EvaluateName("Admin", cfg).IsMatched, Is.True);
+        Assert.That(BannedWordsEngine.EvaluateName("Hostel", cfg).IsMatched, Is.False);
         Assert.That(BannedWordsEngine.EvaluateName("Classic", cfg).IsMatched, Is.False);
         Assert.That(BannedWordsEngine.EvaluateName("MinhHieu", cfg).IsMatched, Is.False);
 

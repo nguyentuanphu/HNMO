@@ -177,6 +177,30 @@ namespace HNMO.Web.Shared.Properties {
             }
         }
         
+        public static string AccountCreationParameters_AllowReservedName_Name {
+            get {
+                return ResourceManager.GetString("AccountCreationParameters_AllowReservedName_Name", resourceCulture);
+            }
+        }
+
+        public static string AccountCreationParameters_LoginName_Invalid {
+            get {
+                return ResourceManager.GetString("AccountCreationParameters_LoginName_Invalid", resourceCulture);
+            }
+        }
+
+        public static string CharacterNameDuplicate {
+            get {
+                return ResourceManager.GetString("CharacterNameDuplicate", resourceCulture);
+            }
+        }
+
+        public static string NameRestrictedByRule {
+            get {
+                return ResourceManager.GetString("NameRestrictedByRule", resourceCulture);
+            }
+        }
+
         public static string UserCreationParameters_LoginName_Name {
             get {
                 return ResourceManager.GetString("UserCreationParameters_LoginName_Name", resourceCulture);
