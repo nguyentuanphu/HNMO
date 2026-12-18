@@ -13,6 +13,7 @@ using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Properties;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
@@ -34,7 +35,7 @@ public partial class Index : IDisposable
 
     private bool _isGlobalMessageAvailable;
 
-    private SetupChecklistState _checklist = new();
+    private SetupWizardChecklistState _checklist = new();
 
     private string _selectedTimeZoneId = string.Empty;
 
@@ -329,13 +330,20 @@ public partial class Index : IDisposable
     {
         try
         {
+            if (this.ServiceProvider.GetService<ISetupWizardService>() is { } wizard)
+            {
+                this._checklist = wizard.LoadChecklist();
+                return;
+            }
+
             var resolved = HnmoStateStore.ResolveStateFilePath(HnmoStateStore.StateFileName);
             var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(resolved);
             backend.EnsureSchema();
-            var row = backend.LoadAll("host.setupChecklist").FirstOrDefault(r => string.Equals(r.ScopeId, "default", StringComparison.Ordinal));
+            var row = backend.LoadAll(SetupWizardService.ChecklistFeature)
+                .FirstOrDefault(r => string.Equals(r.ScopeId, SetupWizardService.ChecklistScope, StringComparison.Ordinal));
             if (row is not null)
             {
-                this._checklist = JsonSerializer.Deserialize<SetupChecklistState>(row.PayloadJson) ?? new SetupChecklistState();
+                this._checklist = JsonSerializer.Deserialize<SetupWizardChecklistState>(row.PayloadJson) ?? new SetupWizardChecklistState();
             }
         }
         catch (Exception ex)
@@ -346,6 +354,12 @@ public partial class Index : IDisposable
 
     private void ToggleChecklistItem(string key, bool value)
     {
+        if (this.ServiceProvider.GetService<ISetupWizardService>() is { } wizard)
+        {
+            this._checklist = wizard.ToggleChecklistItem(key, value);
+            return;
+        }
+
         switch (key)
         {
             case "gameName": this._checklist.GameName = value; break;
@@ -355,30 +369,41 @@ public partial class Index : IDisposable
             case "email": this._checklist.Email = value; break;
         }
 
+        this.PersistChecklistFallback();
+    }
+
+    private void DismissSetupWizard()
+    {
+        if (this.ServiceProvider.GetService<ISetupWizardService>() is { } wizard)
+        {
+            this._checklist = wizard.DismissWizard();
+            return;
+        }
+
+        this._checklist.WizardDismissed = true;
+        this._checklist.DismissedAtUtc = DateTime.UtcNow;
+        this.PersistChecklistFallback();
+    }
+
+    private void PersistChecklistFallback()
+    {
         try
         {
             var resolved = HnmoStateStore.ResolveStateFilePath(HnmoStateStore.StateFileName);
             var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(resolved);
             backend.EnsureSchema();
-            var row = new HnmoFeatureRow("host.setupChecklist", "default", JsonSerializer.Serialize(this._checklist), DateTime.UtcNow, null);
+            var row = new HnmoFeatureRow(
+                SetupWizardService.ChecklistFeature,
+                SetupWizardService.ChecklistScope,
+                JsonSerializer.Serialize(this._checklist),
+                DateTime.UtcNow,
+                null);
             backend.UpsertBatch([row], []);
         }
         catch (Exception ex)
         {
             this.Logger.LogWarning(ex, "Couldn't save the finish-setup checklist.");
         }
-    }
-
-    private sealed class SetupChecklistState
-    {
-        public bool GameName { get; set; }
-        public bool WebAddress { get; set; }
-        public bool Seasons { get; set; }
-        public bool Payments { get; set; }
-        public bool Email { get; set; }
-
-        public int CompletedCount =>
-            (this.GameName ? 1 : 0) + (this.WebAddress ? 1 : 0) + (this.Seasons ? 1 : 0) + (this.Payments ? 1 : 0) + (this.Email ? 1 : 0);
     }
 
     private void OnServerProviderPropertyChanged(object? sender, PropertyChangedEventArgs e)
