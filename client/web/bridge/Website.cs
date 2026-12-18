@@ -1,61 +1,81 @@
+using HNMO.Interfaces;
+
 // Read-only game data for the public website. No API key or account details cross this boundary.
 internal static class Website
 {
-    public static void Map(WebApplication app, PortalOptions options, IHttpClientFactory clients, string? seasonNineApiBaseUrl = null, string? arenaApiBaseUrl = null)
+    public static void Map(
+        WebApplication app,
+        PortalOptions options,
+        IHttpClientFactory clients,
+        string? seasonNineApiBaseUrl = null,
+        string? arenaApiBaseUrl = null,
+        string? classicApiBaseUrl = null,
+        Func<string?>? resolveSeasonNineApiBaseUrl = null,
+        Func<string?>? resolveArenaApiBaseUrl = null,
+        Func<string?>? resolveClassicApiBaseUrl = null,
+        Func<string?>? resolveSeasonSixApiBaseUrl = null)
     {
+        string? SecondaryUrl(string season) => season switch
+        {
+            HnmoSeasonInstance.SeasonSix => resolveSeasonSixApiBaseUrl is not null ? resolveSeasonSixApiBaseUrl() : options.ApiBaseUrl,
+            HnmoSeasonInstance.SeasonNine => resolveSeasonNineApiBaseUrl?.Invoke() ?? seasonNineApiBaseUrl,
+            HnmoSeasonInstance.Arena => resolveArenaApiBaseUrl?.Invoke() ?? arenaApiBaseUrl,
+            HnmoSeasonInstance.Classic => resolveClassicApiBaseUrl?.Invoke() ?? classicApiBaseUrl,
+            _ => null,
+        };
+
+        Func<HttpContext, (string? Url, IResult? Error)> RequireSecondary(string season) => _ =>
+        {
+            var url = SecondaryUrl(season);
+            return string.IsNullOrWhiteSpace(url) ? (null, Results.NotFound()) : (url, null);
+        };
+
         // The HNMO Arena's leaderboards come from the Arena's own admin panel.
-        if (!string.IsNullOrWhiteSpace(arenaApiBaseUrl))
+        Forward(app, "/website/arena", "api/website/arena", options, clients, resolveApiBaseUrl: _ =>
         {
-            Forward(app, "/website/arena", "api/website/arena", options, clients, arenaApiBaseUrl);
-        }
-        else
-        {
-            app.MapGet("/website/arena", () => Results.Json(new { enabled = false }));
-        }
+            var url = SecondaryUrl(HnmoSeasonInstance.Arena);
+            return string.IsNullOrWhiteSpace(url) ? (null, Results.Json(new { enabled = false })) : (url, null);
+        });
 
-        // Each season's server program has its own market and its own worlds list (the start screen's server names):
-        // Season 9's come from its own admin panel.
-        if (!string.IsNullOrWhiteSpace(seasonNineApiBaseUrl))
-        {
-            Forward(app, "/website/market/s9", "api/website/market", options, clients, seasonNineApiBaseUrl);
-            Forward(app, "/website/data/s9", "api/website", options, clients, seasonNineApiBaseUrl);
-        }
-        else
-        {
-            app.MapGet("/website/market/s9", () => Results.NotFound());
-            app.MapGet("/website/data/s9", () => Results.NotFound());
-        }
+        // Each season's server program has its own market and its own worlds list (the start screen's server names).
+        Forward(app, "/website/market/s9", "api/website/market", options, clients, resolveApiBaseUrl: RequireSecondary(HnmoSeasonInstance.SeasonNine));
+        Forward(app, "/website/data/s9", "api/website", options, clients, resolveApiBaseUrl: RequireSecondary(HnmoSeasonInstance.SeasonNine));
+        Forward(app, "/website/market/classic", "api/website/market", options, clients, resolveApiBaseUrl: RequireSecondary(HnmoSeasonInstance.Classic));
+        Forward(app, "/website/data/classic", "api/website", options, clients, resolveApiBaseUrl: RequireSecondary(HnmoSeasonInstance.Classic));
 
-        Forward(app, "/website/server-guide", "api/website/server-guide", options, clients, rateLimited: true);
-        Forward(app, "/website/tracker", "api/website/tracker", options, clients, rateLimited: true);
-        Forward(app, "/website/tracker/jewels", "api/website/tracker/jewels", options, clients, rateLimited: true);
-        Forward(app, "/website/tracker/pvp", "api/website/tracker/pvp", options, clients, rateLimited: true);
-        Forward(app, "/website/tracker/status", "api/website/tracker/status", options, clients, rateLimited: true);
-        Forward(app, "/website/tracker/item", "api/website/tracker/item", options, clients, rateLimited: true, guidQueryKey: "serial");
-        Forward(app, "/website/class-guide", "api/website/class-guide", options, clients, rateLimited: true, integerQueryKeys: ["serverId", "classId"]);
-        Forward(app, "/website/data", "api/website", options, clients);
-        Forward(app, "/website/details", "api/website/details", options, clients, rateLimited: true);
-        Forward(app, "/website/missions", "api/website/missions", options, clients);
-        Forward(app, "/website/timetable", "api/website/timetable", options, clients);
-        Forward(app, "/website/event-guide", "api/website/event-guide", options, clients, rateLimited: true, integerQueryKeys: ["serverId"]);
-        Forward(app, "/website/world-bosses", "api/website/world-bosses", options, clients);
-        Forward(app, "/website/onboarding", "api/website/onboarding", options, clients);
-        Forward(app, "/website/item-guide", "api/website/item-guide", options, clients, rateLimited: true, integerQueryKeys: ["serverId", "group", "page", "number", "mixPage", "mixIndex"]);
-        Forward(app, "/website/guilds", "api/website/guilds", options, clients);
+        Func<HttpContext, (string? Url, IResult? Error)> resolveBySeason = context =>
+            ResolveSeasonApiBaseUrl(context, options, SecondaryUrl);
+
+        Forward(app, "/website/server-guide", "api/website/server-guide", options, clients, rateLimited: true, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/tracker", "api/website/tracker", options, clients, rateLimited: true, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/tracker/jewels", "api/website/tracker/jewels", options, clients, rateLimited: true, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/tracker/pvp", "api/website/tracker/pvp", options, clients, rateLimited: true, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/tracker/status", "api/website/tracker/status", options, clients, rateLimited: true, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/tracker/item", "api/website/tracker/item", options, clients, rateLimited: true, guidQueryKey: "serial", resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/class-guide", "api/website/class-guide", options, clients, rateLimited: true, integerQueryKeys: ["serverId", "classId"], resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/data", "api/website", options, clients, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/details", "api/website/details", options, clients, rateLimited: true, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/missions", "api/website/missions", options, clients, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/timetable", "api/website/timetable", options, clients, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/event-guide", "api/website/event-guide", options, clients, rateLimited: true, integerQueryKeys: ["serverId"], resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/world-bosses", "api/website/world-bosses", options, clients, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/onboarding", "api/website/onboarding", options, clients, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/item-guide", "api/website/item-guide", options, clients, rateLimited: true, integerQueryKeys: ["serverId", "group", "page", "number", "mixPage", "mixIndex"], resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/guilds", "api/website/guilds", options, clients, resolveApiBaseUrl: resolveBySeason);
         Forward(app, "/website/community", "api/website/community", options, clients);
-        Forward(app, "/website/top-races", "api/website/top-races", options, clients);
-        Forward(app, "/website/gift-codes", "api/website/gift-codes", options, clients);
-        Forward(app, "/website/lucky-number", "api/website/lucky-number", options, clients);
-        Forward(app, "/website/marriage", "api/website/marriage", options, clients);
-        Forward(app, "/website/resets", "api/website/resets", options, clients);
+        Forward(app, "/website/top-races", "api/website/top-races", options, clients, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/gift-codes", "api/website/gift-codes", options, clients, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/lucky-number", "api/website/lucky-number", options, clients, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/marriage", "api/website/marriage", options, clients, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/resets", "api/website/resets", options, clients, resolveApiBaseUrl: resolveBySeason);
         MapStripeTestWebhook(app, options, clients);
         Forward(app, "/website/test-topup", "api/website/test-topup/catalogue", options, clients, rateLimited: true);
-        Forward(app, "/website/topup-milestones", "api/website/topup-milestones", options, clients);
-        Forward(app, "/website/market", "api/website/market", options, clients);
-        Forward(app, "/website/escrow", "api/website/escrow", options, clients);
-        Forward(app, "/website/combat-guide", "api/website/combat-guide", options, clients, rateLimited: true);
-        Forward(app, "/website/build-calculator", "api/website/build-calculator", options, clients);
-        ForwardPost(app, "/website/build-calculator", "api/website/build-calculator", options, clients);
+        Forward(app, "/website/topup-milestones", "api/website/topup-milestones", options, clients, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/market", "api/website/market", options, clients, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/escrow", "api/website/escrow", options, clients, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/combat-guide", "api/website/combat-guide", options, clients, rateLimited: true, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/build-calculator", "api/website/build-calculator", options, clients, resolveApiBaseUrl: resolveBySeason);
+        ForwardPost(app, "/website/build-calculator", "api/website/build-calculator", options, clients, resolveApiBaseUrl: resolveBySeason);
         app.MapPost("/website/escrow/direct/webhook/{contractId}", async (string contractId, HttpContext context) =>
         {
             context.Response.Headers.CacheControl = "no-store";
@@ -65,7 +85,7 @@ internal static class Website
             {
                 using var reader = new StreamReader(context.Request.Body);
                 var body = await reader.ReadToEndAsync(timeout.Token).ConfigureAwait(false);
-                var target = new Uri(new Uri(options.ApiBaseUrl), $"api/website/escrow/direct/webhook/{Uri.EscapeDataString(contractId)}");
+                var target = new Uri(new Uri(options.EffectiveApiBaseUrl), $"api/website/escrow/direct/webhook/{Uri.EscapeDataString(contractId)}");
                 using var req = new HttpRequestMessage(HttpMethod.Post, target)
                 {
                     Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json"),
@@ -87,32 +107,68 @@ internal static class Website
                 return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
             }
         });
-        Forward(app, "/website/jewel-bank", "api/website/jewel-bank", options, clients);
-        Forward(app, "/website/catchup", "api/website/catchup", options, clients);
-        Forward(app, "/website/season-plan", "api/website/season-plan", options, clients);
-        Forward(app, "/website/leftovers", "api/website/leftovers", options, clients);
-        Forward(app, "/website/mounts", "api/website/mounts", options, clients);
-        Forward(app, "/website/party-spots", "api/website/party-spots", options, clients);
+        Forward(app, "/website/jewel-bank", "api/website/jewel-bank", options, clients, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/catchup", "api/website/catchup", options, clients, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/season-plan", "api/website/season-plan", options, clients, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/leftovers", "api/website/leftovers", options, clients, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/mounts", "api/website/mounts", options, clients, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/party-spots", "api/website/party-spots", options, clients, resolveApiBaseUrl: resolveBySeason);
         Forward(app, "/website/event-alerts", "api/website/event-alerts", options, clients);
         ForwardPost(app, "/website/event-alerts/subscribe", "api/website/event-alerts/subscribe", options, clients);
         ForwardPost(app, "/website/event-alerts/unsubscribe", "api/website/event-alerts/unsubscribe", options, clients);
         Forward(app, "/website/content", "api/website/content", options, clients, rateLimited: true);
         Forward(app, "/website/news", "api/website/news", options, clients);
-        Forward(app, "/website/items", "api/website/items", options, clients);
+        Forward(app, "/website/items", "api/website/items", options, clients, resolveApiBaseUrl: resolveBySeason);
     }
 
-    private static void ForwardPost(WebApplication app, string route, string apiPath, PortalOptions options, IHttpClientFactory clients)
+    private static (string? Url, IResult? Error) ResolveSeasonApiBaseUrl(
+        HttpContext context,
+        PortalOptions options,
+        Func<string, string?> secondaryUrl)
+    {
+        if (!context.Request.Query.TryGetValue("season", out var raw) || raw.Count == 0 || string.IsNullOrWhiteSpace(raw[0]))
+        {
+            return (options.EffectiveApiBaseUrl, null);
+        }
+
+        if (raw.Count != 1)
+        {
+            return (null, Results.BadRequest());
+        }
+
+        if (!HnmoSeasonInstance.TryParse(raw[0], out var key))
+        {
+            return (null, Results.BadRequest());
+        }
+
+        var url = secondaryUrl(key);
+        return string.IsNullOrWhiteSpace(url) ? (null, Results.NotFound()) : (url, null);
+    }
+
+    private static void ForwardPost(WebApplication app, string route, string apiPath, PortalOptions options, IHttpClientFactory clients, Func<HttpContext, (string? Url, IResult? Error)>? resolveApiBaseUrl = null)
     {
         app.MapPost(route, async (HttpContext context) =>
         {
             context.Response.Headers.CacheControl = "no-store";
+            var resolvedUrl = options.EffectiveApiBaseUrl;
+            if (resolveApiBaseUrl is not null)
+            {
+                var (url, error) = resolveApiBaseUrl(context);
+                if (error is not null)
+                {
+                    return error;
+                }
+
+                resolvedUrl = url ?? options.EffectiveApiBaseUrl;
+            }
+
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
             try
             {
                 using var reader = new StreamReader(context.Request.Body);
                 var body = await reader.ReadToEndAsync(timeout.Token).ConfigureAwait(false);
-                var target = new Uri(new Uri(options.ApiBaseUrl), apiPath);
+                var target = new Uri(new Uri(resolvedUrl), apiPath);
                 using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
                 using var response = await clients.CreateClient().PostAsync(target, content, timeout.Token).ConfigureAwait(false);
                 var reply = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
@@ -153,7 +209,7 @@ internal static class Website
                     await raw.WriteAsync(chunk.AsMemory(0, read), timeout.Token).ConfigureAwait(false);
                 }
 
-                var target = new Uri(new Uri(options.ApiBaseUrl), "api/website/test-topup/stripe/webhook");
+                var target = new Uri(new Uri(options.EffectiveApiBaseUrl), "api/website/test-topup/stripe/webhook");
                 using var request = new HttpRequestMessage(HttpMethod.Post, target) { Content = new ByteArrayContent(raw.ToArray()) };
                 request.Headers.TryAddWithoutValidation("Stripe-Signature", signature);
                 request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
@@ -168,11 +224,23 @@ internal static class Website
         });
     }
 
-    private static void Forward(WebApplication app, string route, string apiPath, PortalOptions options, IHttpClientFactory clients, string? apiBaseUrl = null, bool rateLimited = false, string? guidQueryKey = null, string[]? integerQueryKeys = null)
+    private static void Forward(WebApplication app, string route, string apiPath, PortalOptions options, IHttpClientFactory clients, string? apiBaseUrl = null, bool rateLimited = false, string? guidQueryKey = null, string[]? integerQueryKeys = null, Func<HttpContext, (string? Url, IResult? Error)>? resolveApiBaseUrl = null)
     {
         var endpoint = app.MapGet(route, async (HttpContext context) =>
         {
             context.Response.Headers.CacheControl = "no-store";
+            var resolvedUrl = apiBaseUrl ?? options.EffectiveApiBaseUrl;
+            if (resolveApiBaseUrl is not null)
+            {
+                var (url, error) = resolveApiBaseUrl(context);
+                if (error is not null)
+                {
+                    return error;
+                }
+
+                resolvedUrl = url ?? resolvedUrl;
+            }
+
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
             try
@@ -202,7 +270,7 @@ internal static class Website
                     query = query.Add(guidQueryKey, guid.ToString("N"));
                 }
 
-                var source = new Uri(new Uri(apiBaseUrl ?? options.ApiBaseUrl), apiPath + query);
+                var source = new Uri(new Uri(resolvedUrl), apiPath + query);
                 using var response = await clients.CreateClient().GetAsync(source, timeout.Token).ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode)
                 {

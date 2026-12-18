@@ -14,15 +14,16 @@ export type ColumnKey = SeasonKey | 'arena';
 export interface SeasonColumns<T> {
   s6: T[];
   s9: T[];
+  classic: T[];
   arena: T[];
 }
 
 /** Splits servers into the columns; a server without a known season is Season 6.3's. */
 export function groupBySeason<T>(servers: readonly T[], seasonOf: (server: T) => ColumnKey | undefined): SeasonColumns<T> {
-  const columns: SeasonColumns<T> = { s6: [], s9: [], arena: [] };
+  const columns: SeasonColumns<T> = { s6: [], s9: [], classic: [], arena: [] };
   for (const server of servers) {
     const key = seasonOf(server);
-    columns[key === 's9' || key === 'arena' ? key : 's6'].push(server);
+    columns[key === 's9' || key === 'arena' || key === 'classic' ? key : 's6'].push(server);
   }
   return columns;
 }
@@ -32,14 +33,14 @@ export function seasonColumnTexts(vi: boolean): { heading: Record<ColumnKey, str
   return vi
     ? {
       title: 'Chọn máy chủ',
-      heading: { s6: 'Season 6.3', s9: 'Season 9', arena: 'Đấu trường' },
-      hint: { s6: 'Thế giới cổ điển', s9: 'Thế giới mới, nhiều bản đồ hơn', arena: 'Đấu giữa các server và season' },
+      heading: { s6: 'Season 6.3', s9: 'Season 9', classic: 'Cổ điển 0.97d', arena: 'Đấu trường' },
+      hint: { s6: 'Thế giới Season 6.3', s9: 'Thế giới mới, nhiều bản đồ hơn', classic: '0.97d · 4 lớp nhân vật cổ điển', arena: 'Đấu giữa các server và season' },
       empty: 'Chưa có thế giới nào mở.',
     }
     : {
       title: 'Choose a server',
-      heading: { s6: 'Season 6.3', s9: 'Season 9', arena: 'Arena' },
-      hint: { s6: 'The classic worlds', s9: 'The newer worlds, more maps', arena: 'Battles across servers and seasons' },
+      heading: { s6: 'Season 6.3', s9: 'Season 9', classic: 'Classic 0.97d', arena: 'Arena' },
+      hint: { s6: 'The Season 6.3 worlds', s9: 'The newer worlds, more maps', classic: '0.97d · 4 classic classes', arena: 'Battles across servers and seasons' },
       empty: 'No world open yet.',
     };
 }
@@ -48,6 +49,7 @@ export function seasonColumnTexts(vi: boolean): { heading: Record<ColumnKey, str
 export interface ChooserSource<T> {
   servers(): readonly T[];
   realm(key: RealmKey): RealmColumnView;
+  seasonSix?: () => RealmColumnView;
   subscribe(listener: () => void): () => void;
   retry(): void;
   pick(server: T): void;
@@ -132,9 +134,9 @@ export function mountSeasonChooser<T>(
     const servers = source.servers();
     const columns = groupBySeason(servers, seasonOf);
     let previous: HTMLElement | null = title;
-    for (const key of ['s6', 's9', 'arena'] as const) {
-      const realm: RealmColumnView | null = key === 's6' ? null : source.realm(key);
-      // A closed optional realm without servers has no column; a loading or unknown one does (it is not "closed").
+    for (const key of ['s6', 's9', 'classic', 'arena'] as const) {
+      const realm: RealmColumnView | null = key === 's6' ? (source.seasonSix?.() ?? null) : source.realm(key);
+      // A closed realm without servers has no column; a loading or unknown one does (it is not "closed").
       if (realm && realm.state === 'disabled' && !columns[key].length) { const gone = parts.get(key); if (gone) gone.section.remove(); continue; }
       const column = partsOf(key);
       if (column.section.previousElementSibling !== previous) previous?.after(column.section);

@@ -24,6 +24,12 @@ internal sealed class PortalOptions
 
     public int ConnectServerPort { get; set; } = 44406;
 
+    /// <summary>Gets or sets an optional base URL resolver for the primary playable realm's admin panel.</summary>
+    internal Func<string>? PlayableApiBaseUrlResolver { get; set; }
+
+    /// <summary>Gets the active playable realm's admin base URL (falls back to <see cref="ApiBaseUrl"/>).</summary>
+    internal string EffectiveApiBaseUrl => this.PlayableApiBaseUrlResolver?.Invoke() ?? this.ApiBaseUrl;
+
     /// <summary>Google's token check; replaceable for tests.</summary>
     public string GoogleTokenInfoUrl { get; set; } = "https://oauth2.googleapis.com/tokeninfo";
 }
@@ -37,6 +43,8 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
     private static readonly TimeSpan RateWindow = TimeSpan.FromHours(1);
     private readonly ConcurrentDictionary<IPAddress, List<DateTime>> _registrations = new();
     private readonly WebsiteSessions _sessions = new(TimeProvider.System);
+
+    internal RealmReadiness? WebReadiness { get; set; }
 
     private string KeyFile => Path.GetFullPath(Path.Combine(contentRoot, options.ApiKeyFile));
 
@@ -641,6 +649,7 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.OK && text.StartsWith('{'))
             {
+                text = this.EnrichLauncherInfoReadiness(text);
                 context.Response.Headers.CacheControl = "no-store";
                 return Results.Content(text, "application/json", statusCode: 200);
             }
@@ -650,6 +659,56 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         catch (HttpRequestException)
         {
             return Results.Json(new { error = "server" }, statusCode: 502);
+        }
+    }
+
+    private string EnrichLauncherInfoReadiness(string json)
+    {
+        if (this.WebReadiness is null)
+        {
+            return json;
+        }
+
+        try
+        {
+            if (System.Text.Json.Nodes.JsonNode.Parse(json) is not System.Text.Json.Nodes.JsonObject root)
+            {
+                return json;
+            }
+
+            var anyOnline = false;
+            if (root["seasons"] is System.Text.Json.Nodes.JsonArray seasons)
+            {
+                foreach (var entry in seasons.OfType<System.Text.Json.Nodes.JsonObject>())
+                {
+                    var id = entry["id"]?.GetValue<string>();
+                    if (string.IsNullOrWhiteSpace(id))
+                    {
+                        continue;
+                    }
+
+                    var currentlyOnline = entry["online"]?.GetValue<bool>() ?? false;
+                    var ready = this.WebReadiness.Get(id).WebReady;
+                    if (ready && !currentlyOnline)
+                    {
+                        entry["online"] = true;
+                        currentlyOnline = true;
+                    }
+
+                    anyOnline |= currentlyOnline;
+                }
+            }
+
+            if (anyOnline && string.Equals(root["status"]?.GetValue<string>(), "offline", StringComparison.OrdinalIgnoreCase))
+            {
+                root["status"] = "online";
+            }
+
+            return root.ToJsonString();
+        }
+        catch (JsonException)
+        {
+            return json;
         }
     }
 
