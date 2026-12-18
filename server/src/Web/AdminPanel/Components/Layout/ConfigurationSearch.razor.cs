@@ -280,7 +280,9 @@ public partial class ConfigurationSearch : IDisposable
                     var localizedName = item.Name.ToString();
                     var label = !string.IsNullOrWhiteSpace(localizedName)
                         ? localizedName
-                        : (!string.IsNullOrWhiteSpace(item.Name.ValueInNeutralLanguage) ? item.Name.ValueInNeutralLanguage : $"{item.Group}:{item.Number}");
+                        : !string.IsNullOrWhiteSpace(item.Name.ValueInNeutralLanguage)
+                            ? item.Name.ValueInNeutralLanguage
+                            : $"{item.Group}:{item.Number}";
                     this._searchResults.Add(new ConfigurationSearchEntry(
                         $"[{itemTag}] {label}",
                         string.Format(CultureInfo.CurrentCulture, Properties.Resources.ConfigurationSearchItemGroup, item.Group, item.Number) + " · /item-definitions",
