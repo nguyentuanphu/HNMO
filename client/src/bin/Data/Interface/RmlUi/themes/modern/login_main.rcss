@@ -8,8 +8,8 @@
 
 #panel {
 	position: absolute;
-	/* Position and size pushed from C++ (CLoginMainWin), sized to the 32dp button box and padded
-	   for the 9dp side / 46dp bottom caption extents. */
+	/* Position and size pushed from C++ (CLoginMainWin): 32dp button box anchored with 30dp
+	   corner margins (buttons 30dp from left/right edges, 9dp/46dp caption bounds 30dp above H). */
 	font-family: "token(font-body)";
 	font-size: 14dp;
 }

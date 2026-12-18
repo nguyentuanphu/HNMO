@@ -20,8 +20,8 @@
 
 #panel {
 	position: absolute;
-	/* Position and size pushed from C++ (CLoginMainWin), leaving scaled margin for .btn-credit-deco's
-	   30rem right overhang and 14rem bottom overhang so the frame stays inside the window. */
+	/* Position and size pushed from C++ (CLoginMainWin): 30rem side/bottom corner margins so
+	   .btn-credit-deco's right edge touches W and its bottom sits 30rem above H without clipping. */
 }
 
 .btn-icon {
