@@ -68,6 +68,9 @@ internal sealed class HostWindowForm : Form
     private readonly Panel _countdownBannerPanel;
     private readonly Label _countdownBannerLabel;
     private readonly Button _cancelRestartBtn;
+    private readonly Panel _actionErrorBannerPanel;
+    private readonly Label _actionErrorBannerLabel;
+    private readonly Button _dismissActionErrorBtn;
 
     // Body + KPIs + Grids
     private readonly Panel _bodyScrollPanel;
@@ -134,6 +137,7 @@ internal sealed class HostWindowForm : Form
     private double? _freeDiskGb;
     private bool _countdownActive;
     private DateTimeOffset? _countdownTargetUtc;
+    private bool _hasActionError;
     private bool _hubLinked;
     private string? _hubMaskedEmail;
 
@@ -309,14 +313,39 @@ internal sealed class HostWindowForm : Form
         this._countdownBannerPanel.Controls.Add(this._countdownBannerLabel);
         this._countdownBannerPanel.Controls.Add(this._cancelRestartBtn);
 
+        this._actionErrorBannerPanel = CreateRoundedCard(960, 44, RedBadgeBg, NoticeBorder);
+        this._actionErrorBannerPanel.Margin = new Padding(0);
+        this._actionErrorBannerPanel.Padding = new Padding(14, 6, 14, 6);
+        this._actionErrorBannerPanel.Visible = false;
+        this._actionErrorBannerLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleLeft,
+            ForeColor = RedAccent,
+            Font = new Font("Segoe UI", 9.5f),
+            AutoEllipsis = true,
+            UseMnemonic = false,
+        };
+        this._dismissActionErrorBtn = CreateActionButton(this.T("Dismiss", "Đóng"), BgButton, TextLight, BorderLine, 84, 30);
+        this._dismissActionErrorBtn.Dock = DockStyle.Right;
+        this._dismissActionErrorBtn.Click += (_, _) =>
+        {
+            this._hasActionError = false;
+            this.UpdateHeaderBadgeAndBanners();
+        };
+        this._actionErrorBannerPanel.Controls.Add(this._actionErrorBannerLabel);
+        this._actionErrorBannerPanel.Controls.Add(this._dismissActionErrorBtn);
+
         this._bannersContainer.Controls.Add(this._relayBannerPanel);
         this._bannersContainer.Controls.Add(this._countdownBannerPanel);
+        this._bannersContainer.Controls.Add(this._actionErrorBannerPanel);
         this._bannersContainer.SizeChanged += (_, _) =>
         {
             var scale = Math.Max(1f, this.DeviceDpi / 96f);
             var bannerWidth = Math.Max(280, this._bannersContainer.ClientSize.Width - (int)Math.Round(48f * scale));
             this._relayBannerPanel.Width = bannerWidth;
             this._countdownBannerPanel.Width = bannerWidth;
+            this._actionErrorBannerPanel.Width = bannerWidth;
         };
 
         // Scrollable Body
@@ -348,8 +377,8 @@ internal sealed class HostWindowForm : Form
 
         (var kpi2, this._kpiRealmsTitle, this._kpiRealms, this._kpiRealmsSub) = BuildKpiCard(
             this.T("Realms running", "Realm đang chạy"),
-            "0/3",
-            "Season 6.3 · Season 9 · Arena");
+            "0/0",
+            this.T("Waiting for host status...", "Đang chờ trạng thái máy chủ..."));
         kpi2.Margin = new Padding(4, 0, 4, 0);
 
         (var kpi3, this._kpiBackupTitle, this._kpiBackup, this._kpiBackupSub) = BuildKpiCard(
@@ -621,7 +650,7 @@ internal sealed class HostWindowForm : Form
         this._clockTimer.Tick += (_, _) => this.OnClockTick();
         this._clockTimer.Start();
 
-        this.RenderDefaultRealms();
+        this.RenderRealmsRows();
         this.RenderBackupRows();
         this.UpdateHeaderBadgeAndBanners();
     }
@@ -637,6 +666,27 @@ internal sealed class HostWindowForm : Form
     internal IReadOnlyList<HostBackupEntry> BackupItems => this._backups;
 
     internal IReadOnlyList<HostRealmRow> RealmItems => this._realms;
+
+    internal IReadOnlyList<string> RecentLogEntries => this._recentLog;
+
+    internal void SurfaceActionError(string message)
+    {
+        if (this.IsDisposed || string.IsNullOrWhiteSpace(message))
+        {
+            return;
+        }
+
+        if (this.InvokeRequired)
+        {
+            this.BeginInvoke(() => this.SurfaceActionError(message));
+            return;
+        }
+
+        this.PushRecent(message);
+        this._actionErrorBannerLabel.Text = message;
+        this._hasActionError = true;
+        this.UpdateHeaderBadgeAndBanners();
+    }
 
     public void SetLanguage(string language)
     {
@@ -836,21 +886,17 @@ internal sealed class HostWindowForm : Form
             }
         }
 
-        if (this._realms.Count == 0)
-        {
-            this.RenderDefaultRealms();
-        }
-        else
-        {
-            this.RenderRealmsRows();
-        }
+        this.RenderRealmsRows();
 
         var activeRealms = this._realms.Count(r => r.State is "ready" or "starting" or "restarting");
-        this._kpiRealms.Text = $"{activeRealms}/{Math.Max(1, this._realms.Count)}";
+        this._kpiRealms.Text = this._realms.Count > 0 ? $"{activeRealms}/{this._realms.Count}" : "0/0";
+        this._kpiRealmsSub.Text = this._realms.Count > 0
+            ? string.Join(" · ", this._realms.Select(r => r.Name))
+            : this.T("Waiting for host status...", "Đang chờ trạng thái máy chủ...");
         this._realmsActiveLabel.Text = this.T($"{activeRealms} active", $"{activeRealms} đang hoạt động");
 
-        // Desktop readiness fallback from S6 realm state if explicit desktopReady omitted
-        var effectiveDesktopReady = this._desktopReady ?? this._realms.Any(r => r.Season == "s6" && r.State == "ready");
+        // Desktop readiness fallback from running realm state if explicit desktopReady omitted (supports Classic 0.97d and S6+)
+        var effectiveDesktopReady = this._desktopReady ?? this._realms.Any(r => r.State == "ready");
         this._desktopReady = effectiveDesktopReady;
 
         // Backups (including HasDatabaseDump)
@@ -970,6 +1016,7 @@ internal sealed class HostWindowForm : Form
         }
         else
         {
+            this._kpiRealmsSub.Text = this.T("Waiting for host status...", "Đang chờ trạng thái máy chủ...");
             this._kpiBackupSub.Text = this.T("Host local time", "Giờ trên máy host");
             this.RenderRealmsRows();
             this.RenderBackupRows();
@@ -1056,7 +1103,9 @@ internal sealed class HostWindowForm : Form
 
         // Web relay warning banner: visible when Desktop S6 is ready while Web relay is not
         var relayWarning = desktopReady && !this._webGameReady;
-        this._bannersContainer.Visible = relayWarning || this._countdownActive;
+        this._bannersContainer.Visible = relayWarning || this._countdownActive || this._hasActionError;
+        this._dismissActionErrorBtn.Text = this.T("Dismiss", "Đóng");
+        this._actionErrorBannerPanel.Visible = this._hasActionError;
         this._relayBannerPanel.Visible = relayWarning;
         if (relayWarning)
         {
@@ -1084,18 +1133,22 @@ internal sealed class HostWindowForm : Form
             $"Khởi động lại máy chủ sau {clock}");
     }
 
-    private void RenderDefaultRealms()
-    {
-        this._realms.Clear();
-        this._realms.Add(new HostRealmRow("s6", "Season 6.3", "starting", 0, null));
-        this._realms.Add(new HostRealmRow("s9", "Season 9", "off", 0, null));
-        this._realms.Add(new HostRealmRow("arena", "Arena", "off", 0, null));
-        this.RenderRealmsRows();
-    }
-
     private void RenderRealmsRows()
     {
         this._realmsRowsPanel.Controls.Clear();
+        if (this._realms.Count == 0)
+        {
+            this._realmsRowsPanel.Controls.Add(new Label
+            {
+                AutoSize = true,
+                ForeColor = TextMuted,
+                Font = new Font("Segoe UI", 9f),
+                Text = this.T("Waiting for configured realms...", "Đang chờ danh sách realm..."),
+                UseMnemonic = false,
+            });
+            return;
+        }
+
         var rowWidth = Math.Max(220, this._realmsRowsPanel.ClientSize.Width - 8);
         foreach (var realm in this._realms)
         {
@@ -1155,8 +1208,15 @@ internal sealed class HostWindowForm : Form
                 var captured = realm;
                 actionBtn.Click += async (_, _) =>
                 {
-                    await this._tray.PostJsonAsync($"/api/control/realms/{captured.Season}/start", new { }).ConfigureAwait(true);
-                    this.PushRecent(this.T($"Starting {captured.Name}.", $"Đang khởi động {captured.Name}."));
+                    var res = await this._tray.PostJsonDetailedAsync($"/api/control/realms/{captured.Season}/start", new { }).ConfigureAwait(true);
+                    if (res.IsSuccess)
+                    {
+                        this.PushRecent(this.T($"Starting {captured.Name}.", $"Đang khởi động {captured.Name}."));
+                    }
+                    else
+                    {
+                        this._tray.SurfaceActionError(res.ErrorMessage);
+                    }
                 };
             }
 
@@ -1305,7 +1365,14 @@ internal sealed class HostWindowForm : Form
                 MessageBoxIcon.Warning);
             if (confirm == DialogResult.Yes)
             {
-                await this._tray.PostJsonAsync($"/api/control/realms/{realm.Season}/restart", new { }).ConfigureAwait(true);
+                var res = await this._tray.PostJsonDetailedAsync($"/api/control/realms/{realm.Season}/restart", new { }).ConfigureAwait(true);
+                if (!res.IsSuccess)
+                {
+                    this.PushRecent(res.ErrorMessage ?? this.T("Restart failed.", "Khởi động lại thất bại."));
+                    MessageBox.Show(dlg, res.ErrorMessage ?? this.T("Restart failed.", "Khởi động lại thất bại."), realm.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
                 dlg.Close();
             }
         };
@@ -1322,7 +1389,14 @@ internal sealed class HostWindowForm : Form
                 MessageBoxIcon.Warning);
             if (confirm == DialogResult.Yes)
             {
-                await this._tray.PostJsonAsync($"/api/control/realms/{realm.Season}/stop", new { }).ConfigureAwait(true);
+                var res = await this._tray.PostJsonDetailedAsync($"/api/control/realms/{realm.Season}/stop", new { }).ConfigureAwait(true);
+                if (!res.IsSuccess)
+                {
+                    this.PushRecent(res.ErrorMessage ?? this.T("Stop failed.", "Dừng realm thất bại."));
+                    MessageBox.Show(dlg, res.ErrorMessage ?? this.T("Stop failed.", "Dừng realm thất bại."), realm.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
                 dlg.Close();
             }
         };
@@ -1417,9 +1491,16 @@ internal sealed class HostWindowForm : Form
         scheduleBtn.Click += async (_, _) =>
         {
             var minutes = combo.SelectedIndex switch { 1 => 10, 2 => 30, _ => 5 };
-            var res = await this._tray.PostJsonForResultAsync("/api/control/host-window/restart-countdown", new { minutes }).ConfigureAwait(true);
+            var res = await this._tray.PostJsonDetailedAsync("/api/control/host-window/restart-countdown", new { minutes }).ConfigureAwait(true);
+            if (!res.IsSuccess)
+            {
+                this.PushRecent(res.ErrorMessage ?? this.T("Could not schedule restart.", "Không thể hẹn lịch khởi động lại."));
+                MessageBox.Show(dlg, res.ErrorMessage ?? this.T("Could not schedule restart.", "Không thể hẹn lịch khởi động lại."), "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
             this._countdownActive = true;
-            if (res is { } doc && doc.TryGetProperty("scheduledRestart", out var sr) && sr.TryGetProperty("targetUtc", out var tgt) && DateTimeOffset.TryParse(tgt.GetString(), out var parsed))
+            if (res.Body is { } doc && doc.TryGetProperty("scheduledRestart", out var sr) && sr.TryGetProperty("targetUtc", out var tgt) && DateTimeOffset.TryParse(tgt.GetString(), out var parsed))
             {
                 this._countdownTargetUtc = parsed;
             }
@@ -1450,9 +1531,15 @@ internal sealed class HostWindowForm : Form
 
     private async Task TriggerBackupNowAsync()
     {
-        var result = await this._tray.PostJsonForResultAsync("/api/control/backup", new { }).ConfigureAwait(true);
+        var result = await this._tray.PostJsonDetailedAsync("/api/control/backup", new { }).ConfigureAwait(true);
         await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
-        if (result is { } doc && doc.TryGetProperty("backup", out var bEl) && bEl.TryGetProperty("fileName", out var fn))
+        if (!result.IsSuccess)
+        {
+            this._tray.SurfaceActionError(result.ErrorMessage);
+            return;
+        }
+
+        if (result.Body is { } doc && doc.TryGetProperty("backup", out var bEl) && bEl.TryGetProperty("fileName", out var fn))
         {
             var hasDb = doc.TryGetProperty("databaseDump", out var dd) && dd.ValueKind == JsonValueKind.True;
             var msg = hasDb
@@ -1559,9 +1646,15 @@ internal sealed class HostWindowForm : Form
             ? (object)new { fileName = backup.FileName }
             : new { fileName = backup.FileName, installId = selectedChoice };
 
-        var res = await this._tray.PostJsonForResultAsync("/api/control/restore", body).ConfigureAwait(true);
+        var res = await this._tray.PostJsonDetailedAsync("/api/control/restore", body).ConfigureAwait(true);
         await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
-        if (res is { } doc && doc.TryGetProperty("message", out var msg))
+        if (!res.IsSuccess)
+        {
+            this._tray.SurfaceActionError(res.ErrorMessage);
+            return;
+        }
+
+        if (res.Body is { } doc && doc.TryGetProperty("message", out var msg))
         {
             MessageBox.Show(this, msg.GetString(), "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }

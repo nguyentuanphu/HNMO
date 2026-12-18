@@ -367,4 +367,88 @@ public static class TrayState
 
         return (L("Host running", "Host đang hoạt động", language), "healthy");
     }
+
+    public static string FormatControlError(int statusCode, string? responseBody, string? language = null)
+    {
+        if (!string.IsNullOrWhiteSpace(responseBody))
+        {
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(responseBody);
+                var root = doc.RootElement;
+                if (root.ValueKind == System.Text.Json.JsonValueKind.Object)
+                {
+                    if (TryReadString(root, "message", out var msg))
+                    {
+                        return TruncateNotice(msg, 240);
+                    }
+
+                    if (TryReadString(root, "messageKey", out var key) || TryReadString(root, "error", out key))
+                    {
+                        var mapped = key switch
+                        {
+                            "offlineSingleSeasonLimit" => L(
+                                "Offline mode allows only one season running at a time. Stop the running realm first.",
+                                "Chế độ ngoại tuyến chỉ cho phép chạy một season cùng lúc. Hãy dừng realm đang chạy trước.",
+                                language),
+                            "restoreInProgress" => L(
+                                "A backup or restore operation is already in progress. Please wait.",
+                                "Đang thực hiện sao lưu hoặc khôi phục. Vui lòng chờ.",
+                                language),
+                            "installIdChoiceRequired" => L(
+                                "This backup belongs to another installation folder. Confirm the restore target.",
+                                "Bản sao lưu thuộc thư mục cài đặt khác. Vui lòng xác nhận mục tiêu khôi phục.",
+                                language),
+                            _ => null,
+                        };
+                        if (!string.IsNullOrWhiteSpace(mapped))
+                        {
+                            return mapped;
+                        }
+                    }
+
+                    if (TryReadString(root, "detail", out var detail))
+                    {
+                        return TruncateNotice(detail, 240);
+                    }
+
+                    if (TryReadString(root, "error", out var err))
+                    {
+                        return TruncateNotice(err, 240);
+                    }
+
+                    if (TryReadString(root, "reason", out var reason))
+                    {
+                        return TruncateNotice(reason, 240);
+                    }
+                }
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                // Non-JSON response body falls back to plain text below.
+            }
+
+            return TruncateNotice(responseBody, 240);
+        }
+
+        return statusCode > 0
+            ? L($"Action failed (HTTP {statusCode}).", $"Thao tác thất bại (HTTP {statusCode}).", language)
+            : L("Could not reach the HNMO server.", "Không thể kết nối tới máy chủ HNMO.", language);
+    }
+
+    private static bool TryReadString(System.Text.Json.JsonElement root, string propName, out string value)
+    {
+        if (root.TryGetProperty(propName, out var el) && el.ValueKind == System.Text.Json.JsonValueKind.String)
+        {
+            var raw = el.GetString();
+            if (!string.IsNullOrWhiteSpace(raw))
+            {
+                value = raw.Trim();
+                return true;
+            }
+        }
+
+        value = string.Empty;
+        return false;
+    }
 }

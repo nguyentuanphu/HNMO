@@ -50,6 +50,8 @@ internal static class Program
     }
 }
 
+internal readonly record struct TrayPostResult(bool IsSuccess, int StatusCode, JsonElement? Body, string? ErrorMessage);
+
 internal sealed class TrayAppContext : ApplicationContext
 {
     private readonly string _rootDir;
@@ -125,11 +127,29 @@ internal sealed class TrayAppContext : ApplicationContext
 
     public TraySettings Settings { get; }
 
+    public string? LastActionError { get; private set; }
+
     public void SaveSettings() => TraySettings.Save(this._rootDir, this.Settings);
 
     public async Task PostJsonAsync(string path, object body)
     {
-        _ = await this.PostJsonForResultAsync(path, body).ConfigureAwait(true);
+        var result = await this.PostJsonDetailedAsync(path, body).ConfigureAwait(true);
+        if (!result.IsSuccess)
+        {
+            this.SurfaceActionError(result.ErrorMessage);
+        }
+    }
+
+    internal void SurfaceActionError(string? message)
+    {
+        var text = string.IsNullOrWhiteSpace(message)
+            ? TrayState.FormatControlError(0, null, this.Settings.Language)
+            : message;
+        this.LastActionError = text;
+        if (this._controlForm is { IsDisposed: false } form)
+        {
+            form.SurfaceActionError(text);
+        }
     }
 
     public async Task<JsonElement?> GetJsonAsync(string path)
@@ -203,9 +223,17 @@ internal sealed class TrayAppContext : ApplicationContext
 
     public async Task<JsonElement?> PostJsonForResultAsync(string path, object body)
     {
+        var result = await this.PostJsonDetailedAsync(path, body).ConfigureAwait(true);
+        return result.IsSuccess ? result.Body : null;
+    }
+
+    internal async Task<TrayPostResult> PostJsonDetailedAsync(string path, object body)
+    {
         if (this._http is null)
         {
-            return null;
+            var offlineErr = TrayState.FormatControlError(0, null, this.Settings.Language);
+            this.LastActionError = offlineErr;
+            return new TrayPostResult(false, 0, null, offlineErr);
         }
 
         var (webPort, _) = TrayState.ReadPorts(this._rootDir);
@@ -221,23 +249,36 @@ internal sealed class TrayAppContext : ApplicationContext
             }
 
             using var res = await this._http.SendAsync(req).ConfigureAwait(true);
+            var text = await res.Content.ReadAsStringAsync().ConfigureAwait(true);
+            JsonElement? parsed = null;
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(text);
+                    parsed = doc.RootElement.Clone();
+                }
+                catch (JsonException)
+                {
+                    // Preserve raw body in ErrorMessage if server returned non-JSON text.
+                }
+            }
+
             if (!res.IsSuccessStatusCode)
             {
-                return null;
+                var errMsg = TrayState.FormatControlError((int)res.StatusCode, text, this.Settings.Language);
+                this.LastActionError = errMsg;
+                return new TrayPostResult(false, (int)res.StatusCode, parsed, errMsg);
             }
 
-            var text = await res.Content.ReadAsStringAsync().ConfigureAwait(true);
-            if (string.IsNullOrWhiteSpace(text))
-            {
-                return null;
-            }
-
-            using var doc = JsonDocument.Parse(text);
-            return doc.RootElement.Clone();
+            this.LastActionError = null;
+            return new TrayPostResult(true, (int)res.StatusCode, parsed, null);
         }
-        catch
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
         {
-            return null;
+            var errMsg = TrayState.FormatControlError(0, ex.Message, this.Settings.Language);
+            this.LastActionError = errMsg;
+            return new TrayPostResult(false, 0, null, errMsg);
         }
     }
 

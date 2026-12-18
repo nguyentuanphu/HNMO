@@ -6,9 +6,12 @@ namespace HNMO.ClientLauncher.Tests;
 
 using System.Drawing;
 using System.IO;
+using System.Net;
+using System.Net.Http;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Versioning;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Windows.Forms;
@@ -331,6 +334,99 @@ public class HostWindowFormTests
         Assert.That(hubStatus.Text, Does.Contain("tr***@gmail.com"));
         Assert.That(hubLinkBtn.Visible, Is.False);
         Assert.That(hubUnlinkBtn.Visible, Is.True);
+    }
+
+    /// <summary>Verifies HTTP 409 / non-2xx control errors are surfaced instead of swallowed.</summary>
+    [Test]
+    public async Task PostJsonAsync_AndDetailed_SurfaceHttp409AdmissionErrorWithoutSwallowingAsync()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            var tray = GetPrivateField<TrayAppContext>(form, "_tray");
+            typeof(TrayAppContext).GetField("_controlForm", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(tray, form);
+
+            var responses = new Queue<(HttpStatusCode Status, string Body)>([
+                (HttpStatusCode.Conflict, """{"error":"offlineSingleSeasonLimit","message":"Offline mode allows one season at a time."}"""),
+                (HttpStatusCode.Conflict, """{"messageKey":"restoreInProgress"}"""),
+            ]);
+            using var http = new HttpClient(new StubHttpHandler(() => responses.Dequeue()));
+            typeof(TrayAppContext).GetField("_http", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(tray, http);
+
+            await tray.PostJsonAsync("/api/control/realms/s9/start", new { });
+            Assert.That(tray.LastActionError, Is.EqualTo("Offline mode allows one season at a time."));
+            Assert.That(form.RecentLogEntries.Any(e => e.Contains("Offline mode allows one season at a time.")), Is.True);
+            var errBanner = GetPrivateField<Panel>(form, "_actionErrorBannerPanel");
+            var errLabel = GetPrivateField<Label>(form, "_actionErrorBannerLabel");
+            Assert.That(errBanner.Visible, Is.True);
+            Assert.That(errLabel.Text, Is.EqualTo("Offline mode allows one season at a time."));
+
+            var detailed = await tray.PostJsonDetailedAsync("/api/control/restore", new { fileName = "b.zip" });
+            Assert.That(detailed.IsSuccess, Is.False);
+            Assert.That(detailed.StatusCode, Is.EqualTo(409));
+            Assert.That(detailed.Body, Is.Not.Null);
+            Assert.That(detailed.ErrorMessage, Does.Contain("restore operation is already in progress").IgnoreCase);
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>Verifies initial and summary realm displays remain realm-agnostic (supports Classic 0.97d).</summary>
+    [Test]
+    public void RealmsAndKpiSubtitle_AreRealmAgnostic_AndSupportClassic097d()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            var kpiRealms = GetPrivateField<Label>(form, "_kpiRealms");
+            var kpiRealmsSub = GetPrivateField<Label>(form, "_kpiRealmsSub");
+            Assert.That(kpiRealms.Text, Is.EqualTo("0/0"));
+            Assert.That(kpiRealmsSub.Text, Does.Not.Contain("Season 6.3"));
+            Assert.That(form.RealmItems, Is.Empty);
+
+            var classicSummaryJson = """
+            {
+              "gameName": "HenryN Mu Online",
+              "version": "1.0.8",
+              "database": true,
+              "webGame": false,
+              "maintenanceMode": false,
+              "weekendBoost": false,
+              "realmStatuses": [
+                { "season": "097d", "name": "Classic 0.97d", "state": "ready", "onlineCount": 2 }
+              ],
+              "snapshots": [
+                { "onlineCount": 2, "peakToday": 5, "newToday": 1, "uptimeSeconds": 120, "serverTime": "12:00", "timeZone": "Sydney" }
+              ],
+              "backups": [],
+              "scheduledRestart": { "active": false }
+            }
+            """;
+            using var doc = JsonDocument.Parse(classicSummaryJson);
+            form.ApplySummary(doc.RootElement.Clone());
+
+            Assert.That(kpiRealms.Text, Is.EqualTo("1/1"));
+            Assert.That(kpiRealmsSub.Text, Is.EqualTo("Classic 0.97d"));
+            Assert.That(form.IsRelayBannerVisible, Is.True);
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    private sealed class StubHttpHandler(Func<(HttpStatusCode Status, string Body)> nextResponse) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var (status, body) = nextResponse();
+            return Task.FromResult(new HttpResponseMessage(status)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            });
+        }
     }
 
     private static HostWindowForm CreateForm(string language, out string tempDir)
