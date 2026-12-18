@@ -1,6 +1,8 @@
 import './mobileBridge.js';
+import { initDownloadStatus } from './downloadStatus.js';
 import { enterGame, installSessionTransport } from './websiteSession.js';
 installSessionTransport();
+initDownloadStatus();
 const back = document.createElement('a');
 back.className = 'website-back-home'; back.href = '/home.html';
 const status = document.createElement('p'); status.className = 'website-entry-status'; status.setAttribute('role', 'status'); status.hidden = true;

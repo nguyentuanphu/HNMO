@@ -167,6 +167,8 @@ internal sealed record HostUpdateOutcome(string Kind, string? Reason = null)
 
     public const string FailedKind = "failed";
 
+    public const string PausedKind = "paused";
+
     public static readonly HostUpdateOutcome Ok = new(OkKind);
 
     public static HostUpdateOutcome Refused(string reason) => new(RefusedKind, reason);
@@ -176,6 +178,8 @@ internal sealed record HostUpdateOutcome(string Kind, string? Reason = null)
     public static HostUpdateOutcome Busy(string reason) => new(BusyKind, reason);
 
     public static HostUpdateOutcome Failed(string reason) => new(FailedKind, reason);
+
+    public static HostUpdateOutcome Paused(string reason) => new(PausedKind, reason);
 }
 
 /// <summary>The decisions of the host update flow (pure).</summary>
@@ -598,6 +602,8 @@ internal static class HostUpdatePlanner
                 return Refused(state, nowUtc, reason, actions);
             case HostUpdateOutcome.NotYetKind:
                 return NotYet(state, nowUtc, reason, quiet, zone, actions);
+            case HostUpdateOutcome.PausedKind:
+                return Paused(state, nowUtc, actions);
             case HostUpdateOutcome.BusyKind:
                 return WatchRunning(install ? state with { Attempts = Math.Max(0, state.Attempts - 1) } : state, nowUtc, currentVersion, actions);
             default:
@@ -635,6 +641,55 @@ internal static class HostUpdatePlanner
             quiet,
             zone);
     }
+
+    /// <summary>
+    /// Auto-updates are paused by the hub (<c>available: false</c>): clears any pending offer and banner without
+    /// recording an error or counting an attempt, and checks again after <see cref="OfferRetryAfter"/>.
+    /// </summary>
+    /// <param name="state">The state.</param>
+    /// <param name="nowUtc">Now.</param>
+    /// <param name="actions">The log lines.</param>
+    /// <returns>The cleared state.</returns>
+    public static HostUpdateState Paused(HostUpdateState state, DateTime nowUtc, List<HostUpdateAction> actions)
+    {
+        if (state.LatestVersion is { } planned && state.Phase != HostUpdatePhases.None)
+        {
+            actions.Add(HostUpdateAction.LogOf($"Auto-updates are paused by the hub; the pending update to {planned} was cleared."));
+        }
+
+        return state with
+        {
+            LatestVersion = null,
+            ReleaseDate = null,
+            NotesEn = null,
+            NotesVi = null,
+            DetectedUtc = null,
+            DeadlineUtc = null,
+            ScheduledUtc = null,
+            Phase = HostUpdatePhases.None,
+            Attempts = 0,
+            LastError = null,
+            LastErrorUtc = null,
+            MissedWindows = 0,
+            NoticesSent = [],
+            InstallStartedUtc = null,
+            InstallFromVersion = null,
+            PrepareStartedUtc = null,
+            NextCheckUtc = nowUtc + OfferRetryAfter,
+        };
+    }
+
+    /// <summary>
+    /// Clears a pending non-installing update plan when an explicit update check sees that hub auto-updates are paused.
+    /// </summary>
+    /// <param name="state">The state.</param>
+    /// <param name="nowUtc">Now.</param>
+    /// <param name="actions">The log lines.</param>
+    /// <returns>The cleared state, or <paramref name="state"/> when nothing pending can be cleared.</returns>
+    public static HostUpdateState ClearIfPaused(HostUpdateState state, DateTime nowUtc, List<HostUpdateAction> actions) =>
+        state.Phase is HostUpdatePhases.None or HostUpdatePhases.Installing or HostUpdatePhases.Done
+            ? state
+            : Paused(state, nowUtc, actions);
 
     /// <summary>Notes that the install could not start (the updater said why); it counts as a try.</summary>
     /// <param name="state">The state.</param>
