@@ -34,11 +34,11 @@ using Org.BouncyCastle.Security;
 [NonParallelizable]
 public sealed class HubLinkEndpointsTests
 {
-    private const string Secret = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     private const string TestMachine = "1122334455667788";
     private const string TestLegacyMachine = "8877665544332211";
     private const string TestFolder = "aabbccddeeff0011";
 
+    private string _hostSetupToken = null!;
     private string _root = null!;
     private string _save = null!;
     private string? _oldHubEnv;
@@ -54,6 +54,7 @@ public sealed class HubLinkEndpointsTests
         Directory.CreateDirectory(this._save);
         this._oldHubEnv = Environment.GetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName);
         Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example");
+        this._hostSetupToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
 
         var generator = new Ed25519KeyPairGenerator();
         generator.Init(new Ed25519KeyGenerationParameters(new SecureRandom()));
@@ -325,7 +326,7 @@ public sealed class HubLinkEndpointsTests
         var sessionId = start["sessionId"]!.GetValue<string>();
 
         using var pollReq = new HttpRequestMessage(HttpMethod.Post, $"/api/control/hub-link/poll?sessionId={Uri.EscapeDataString(sessionId)}");
-        pollReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
+        pollReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", this._hostSetupToken);
         using var pollResp = await host.Client.SendAsync(pollReq);
         Assert.That(pollResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
 
@@ -350,14 +351,14 @@ public sealed class HubLinkEndpointsTests
         await using var host = await this.StartTestHostAsync(handler, TimeProvider.System);
 
         using var unsafeHubReq = new HttpRequestMessage(HttpMethod.Post, "/api/control/hub-link/start");
-        unsafeHubReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
+        unsafeHubReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", this._hostSetupToken);
         using var unsafeHubResp = await host.Client.SendAsync(unsafeHubReq);
         Assert.That(unsafeHubResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
 
         // Now valid Hub URL, but Hub returns a cross-origin startUrl -> rejected!
         Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example");
         using var crossOriginReq = new HttpRequestMessage(HttpMethod.Post, "/api/control/hub-link/start");
-        crossOriginReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
+        crossOriginReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", this._hostSetupToken);
         using var crossOriginResp = await host.Client.SendAsync(crossOriginReq);
         Assert.That(crossOriginResp.StatusCode, Is.EqualTo(HttpStatusCode.BadGateway));
     }
@@ -590,7 +591,7 @@ public sealed class HubLinkEndpointsTests
         var missingStateStart = await PostJsonAsync(host.Client, "/api/control/hub-link/start");
         using (var req = new HttpRequestMessage(HttpMethod.Post, $"/api/control/hub-link/poll?sessionId={Uri.EscapeDataString(missingStateStart["sessionId"]!.GetValue<string>())}"))
         {
-            req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
+            req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", this._hostSetupToken);
             using var resp = await host.Client.SendAsync(req);
             Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
         }
@@ -600,7 +601,7 @@ public sealed class HubLinkEndpointsTests
         var badStateStart = await PostJsonAsync(host.Client, "/api/control/hub-link/start");
         using (var req = new HttpRequestMessage(HttpMethod.Post, $"/api/control/hub-link/poll?sessionId={Uri.EscapeDataString(badStateStart["sessionId"]!.GetValue<string>())}"))
         {
-            req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
+            req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", this._hostSetupToken);
             using var resp = await host.Client.SendAsync(req);
             Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
         }
@@ -611,7 +612,7 @@ public sealed class HubLinkEndpointsTests
         var badNonceStart = await PostJsonAsync(host.Client, "/api/control/hub-link/start");
         using (var req = new HttpRequestMessage(HttpMethod.Post, $"/api/control/hub-link/poll?sessionId={Uri.EscapeDataString(badNonceStart["sessionId"]!.GetValue<string>())}"))
         {
-            req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
+            req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", this._hostSetupToken);
             using var resp = await host.Client.SendAsync(req);
             Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
         }
@@ -643,7 +644,7 @@ public sealed class HubLinkEndpointsTests
         // Same session ID second poll is gone/refused (404), and replaying exact receipt in a new session fails (400).
         using (var replaySessionReq = new HttpRequestMessage(HttpMethod.Post, $"/api/control/hub-link/poll?sessionId={Uri.EscapeDataString(validSessionId)}"))
         {
-            replaySessionReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
+            replaySessionReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", this._hostSetupToken);
             using var replaySessionResp = await host.Client.SendAsync(replaySessionReq);
             Assert.That(replaySessionResp.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
         }
@@ -651,7 +652,7 @@ public sealed class HubLinkEndpointsTests
         var secondStart = await PostJsonAsync(host.Client, "/api/control/hub-link/start");
         using (var replayReceiptReq = new HttpRequestMessage(HttpMethod.Post, $"/api/control/hub-link/poll?sessionId={Uri.EscapeDataString(secondStart["sessionId"]!.GetValue<string>())}"))
         {
-            replayReceiptReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
+            replayReceiptReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", this._hostSetupToken);
             using var replayReceiptResp = await host.Client.SendAsync(replayReceiptReq);
             Assert.That(replayReceiptResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
         }
@@ -717,19 +718,19 @@ public sealed class HubLinkEndpointsTests
 #endif
     }
 
-    private static async Task<JsonObject> GetJsonAsync(HttpClient client, string path)
+    private async Task<JsonObject> GetJsonAsync(HttpClient client, string path)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, path);
-        req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
+        req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", this._hostSetupToken);
         using var resp = await client.SendAsync(req);
         resp.EnsureSuccessStatusCode();
         return JsonNode.Parse(await resp.Content.ReadAsStringAsync())!.AsObject();
     }
 
-    private static async Task<JsonObject> PostJsonAsync(HttpClient client, string path, object? body = null)
+    private async Task<JsonObject> PostJsonAsync(HttpClient client, string path, object? body = null)
     {
         using var req = new HttpRequestMessage(HttpMethod.Post, path);
-        req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
+        req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", this._hostSetupToken);
         if (body is not null)
         {
             req.Content = JsonContent.Create(body);
@@ -767,7 +768,7 @@ public sealed class HubLinkEndpointsTests
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddHttpClient();
         var app = builder.Build();
-        var options = new LauncherOptions { HostSetupToken = Secret, SavePath = this._save };
+        var options = new LauncherOptions { HostSetupToken = this._hostSetupToken, SavePath = this._save };
         var hubClient = new HttpClient(hubHandler);
         var service = HubLinkService.CreateForTests(
             this._save,

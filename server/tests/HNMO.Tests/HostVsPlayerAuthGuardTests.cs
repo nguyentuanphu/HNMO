@@ -5,6 +5,7 @@
 namespace HNMO.Tests;
 
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -98,7 +99,12 @@ public sealed class HostVsPlayerAuthGuardTests
     [Test]
     public void GuardRefusesAdminRelayAssertionsReceiptsAndHubTokensButAllowsPlayerTokens()
     {
-        const string accountToken = "eyJhY2NvdW50SWQiOiJhY2NfMSIsImF1dGhNZXRob2RzIjpbImdvb2dsZSJdfQ.hmacsig12345";
+        var claimPayload = Convert.ToBase64String(Encoding.UTF8.GetBytes(new JsonObject
+        {
+            ["accountId"] = "acc_1",
+            ["authMethods"] = new JsonArray("google"),
+        }.ToJsonString())).Replace('+', '-').Replace('/', '_').TrimEnd('=');
+        var accountToken = $"{claimPayload}.{Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant()}";
         var relayAssertionJwt = CreateBase64UrlJwt(new JsonObject
         {
             ["typ"] = "hnmo-admin-oidc-v1",
@@ -139,7 +145,7 @@ public sealed class HostVsPlayerAuthGuardTests
         });
 
         // Persisted opaque HostAccountToken (even without JSON structure inside) must also be refused.
-        const string opaqueHubToken = "opaque_hub_token_without_json_payload_abc";
+        var opaqueHubToken = $"hub-opaque-{Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant()}";
         var (validPayload, validSig) = this.SignReceipt(new JsonObject
         {
             ["v"] = 1,
@@ -183,7 +189,7 @@ public sealed class HostVsPlayerAuthGuardTests
     [Test]
     public async Task GameLoginAndTicketStoreRefuseHubRelayAssertionsAndHubTokensAsync()
     {
-        const string persistedHubToken = "hub_host_session_secret_001";
+        var persistedHubToken = $"hub-session-{Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant()}";
         var (validPayload, validSig) = this.SignReceipt(new JsonObject
         {
             ["v"] = 1,
