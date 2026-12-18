@@ -4,6 +4,8 @@
 
 namespace HNMO.ClientLauncher.MacOs.Tests;
 
+using System;
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -107,6 +109,118 @@ public sealed class UpdaterIntegrityAndSupportTests
             },
             priv);
         Assert.That(PakRepairAndUpdater.VerifySignedJson(PakRepairAndUpdater.ClientManifestDomain, wrongDomainManifest, pubPem), Is.False);
+    }
+
+    [Test]
+    public async Task VerifyLocalFilesAsync_EnforcesDetachedPakSignatureAndHnmopak1IntegrityAsync()
+    {
+        var (priv, pubPem) = CreateEphemeralEd25519Pair();
+        var (_, wrongPubPem) = CreateEphemeralEd25519Pair();
+        var dataDir = Path.Combine(_tempDir, "Data");
+        Directory.CreateDirectory(dataDir);
+
+        var payload = Encoding.UTF8.GetBytes("HNMO-PAK-PAYLOAD");
+        var indexBytes = Encoding.UTF8.GetBytes("HNMOPAK1-INDEX-ENTRY-BYTES");
+        const long indexOffset = 24 + 16;
+        var pakBytes = new byte[indexOffset + indexBytes.Length];
+        Encoding.ASCII.GetBytes("HNMOPAK1").CopyTo(pakBytes, 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(pakBytes.AsSpan(8, 4), 1);
+        BinaryPrimitives.WriteUInt32LittleEndian(pakBytes.AsSpan(12, 4), 1);
+        BinaryPrimitives.WriteUInt64LittleEndian(pakBytes.AsSpan(16, 8), (ulong)indexOffset);
+        payload.CopyTo(pakBytes, 24);
+        indexBytes.CopyTo(pakBytes, (int)indexOffset);
+
+        var indexSha = Convert.ToHexString(SHA256.HashData(indexBytes)).ToLowerInvariant();
+        var manifestJson = JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            format = "HNMOPAK1",
+            entryCount = 1,
+            indexOffset,
+            indexSha256 = indexSha,
+            pakSize = (long)pakBytes.Length,
+        });
+        var manifestBytes = new UTF8Encoding(false).GetBytes(manifestJson);
+        var validSigBytes = SignDetachedBytes(PakRepairAndUpdater.PakManifestDomain, manifestBytes, priv, pubPem);
+
+        var pakPath = Path.Combine(dataDir, "hnmo.pak");
+        var manifestPath = Path.Combine(dataDir, "hnmo.pak.manifest.json");
+        var sigPath = Path.Combine(dataDir, "hnmo.pak.manifest.json.sig");
+        await File.WriteAllBytesAsync(pakPath, pakBytes);
+        await File.WriteAllBytesAsync(manifestPath, manifestBytes);
+        await File.WriteAllBytesAsync(sigPath, validSigBytes);
+
+        // Default requireManifestSignature must be true and verify valid signed HNMOPAK1 + detached .sig.
+        var initial = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, publicKeyPem: pubPem);
+        Assert.Multiple(() =>
+        {
+            Assert.That(initial.IsValid, Is.True);
+            Assert.That(initial.UsedCachedHash, Is.False);
+            Assert.That(initial.Mismatches, Is.Empty);
+        });
+
+        // Second check without forceFullHash uses size+mtime cache.
+        var cached = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, forceFullHash: false, publicKeyPem: pubPem);
+        Assert.Multiple(() =>
+        {
+            Assert.That(cached.IsValid, Is.True);
+            Assert.That(cached.UsedCachedHash, Is.True);
+        });
+
+        // Deleted .sig must fail closed under default parameters.
+        File.Delete(sigPath);
+        var missingSig = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, publicKeyPem: pubPem);
+        Assert.Multiple(() =>
+        {
+            Assert.That(missingSig.IsValid, Is.False);
+            Assert.That(missingSig.Mismatches, Has.Some.Contains("hnmo.pak.manifest.json.sig"));
+        });
+
+        // Wrong-domain detached signature (ClientManifestDomain instead of PakManifestDomain) must fail closed.
+        var wrongDomainSig = SignDetachedBytes(PakRepairAndUpdater.ClientManifestDomain, manifestBytes, priv, pubPem);
+        await File.WriteAllBytesAsync(sigPath, wrongDomainSig);
+        var wrongDomainResult = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, publicKeyPem: pubPem);
+        Assert.That(wrongDomainResult.IsValid, Is.False);
+
+        // Forged / untrusted key signature must fail closed.
+        await File.WriteAllBytesAsync(sigPath, validSigBytes);
+        var wrongKeyResult = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, publicKeyPem: wrongPubPem);
+        Assert.That(wrongKeyResult.IsValid, Is.False);
+
+        // Tampered hnmo.pak index bytes with same size/timestamp must fail under forceFullHash: true (Repair).
+        var mtime = File.GetLastWriteTimeUtc(pakPath);
+        var tamperedPak = (byte[])pakBytes.Clone();
+        tamperedPak[indexOffset] ^= 0xFF;
+        await File.WriteAllBytesAsync(pakPath, tamperedPak);
+        File.SetLastWriteTimeUtc(pakPath, mtime);
+        var tamperedResult = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, forceFullHash: true, publicKeyPem: pubPem);
+        Assert.That(tamperedResult.IsValid, Is.False);
+
+        // Restore valid pak & signature, delete manifest -> must NEVER return valid (even when signature check is opted out).
+        await File.WriteAllBytesAsync(pakPath, pakBytes);
+        File.Delete(manifestPath);
+        var missingManifestDefault = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, publicKeyPem: pubPem);
+        var missingManifestUnsigned = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, requireManifestSignature: false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(missingManifestDefault.IsValid, Is.False);
+            Assert.That(missingManifestDefault.Mismatches, Has.Some.Contains("hnmo.pak.manifest.json"));
+            Assert.That(missingManifestUnsigned.IsValid, Is.False);
+            Assert.That(missingManifestUnsigned.Mismatches, Has.Some.Contains("hnmo.pak.manifest.json"));
+        });
+
+        // Empty/unrecognized manifest without HNMOPAK1 or sha256 must fail closed even if signed.
+        var emptyManifest = new UTF8Encoding(false).GetBytes("""{"schemaVersion":1}""");
+        await File.WriteAllBytesAsync(manifestPath, emptyManifest);
+        await File.WriteAllBytesAsync(sigPath, SignDetachedBytes(PakRepairAndUpdater.PakManifestDomain, emptyManifest, priv, pubPem));
+        var invalidManifestResult = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, forceFullHash: true, publicKeyPem: pubPem);
+        Assert.That(invalidManifestResult.IsValid, Is.False);
+
+        // Explicit local-dev unsigned opt-out with valid HNMOPAK1 manifest (no .sig) succeeds when requireManifestSignature: false.
+        await File.WriteAllBytesAsync(manifestPath, manifestBytes);
+        File.Delete(sigPath);
+        var unsignedDevResult = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, forceFullHash: true, requireManifestSignature: false);
+        Assert.That(unsignedDevResult.IsValid, Is.True);
     }
 
     [Test]
@@ -329,6 +443,35 @@ public sealed class UpdaterIntegrityAndSupportTests
 
         payload["signature"] = Convert.ToBase64String(sig);
         return Encoding.UTF8.GetBytes(payload.ToJsonString());
+    }
+
+    private static byte[] SignDetachedBytes(
+        string domain,
+        byte[] payloadBytes,
+        Ed25519PrivateKeyParameters privateKey,
+        byte[] pubPem)
+    {
+        var pemText = Encoding.ASCII.GetString(pubPem);
+        var b64Body = string.Concat(pemText.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith("-----", StringComparison.Ordinal)));
+        var keyId = Convert.ToHexString(SHA256.HashData(Convert.FromBase64String(b64Body))).ToLowerInvariant()[..16];
+
+        var domainBytes = Encoding.UTF8.GetBytes(domain);
+        var msg = new byte[domainBytes.Length + payloadBytes.Length];
+        domainBytes.CopyTo(msg, 0);
+        payloadBytes.CopyTo(msg, domainBytes.Length);
+
+        var signer = new Ed25519Signer();
+        signer.Init(true, privateKey);
+        signer.BlockUpdate(msg, 0, msg.Length);
+        var sig = signer.GenerateSignature();
+
+        return new UTF8Encoding(false).GetBytes(JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            algorithm = "Ed25519",
+            keyId,
+            signature = Convert.ToBase64String(sig),
+        }));
     }
 
     private sealed class RangeStubHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler

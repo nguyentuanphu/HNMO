@@ -5,6 +5,7 @@
 namespace HNMO.ClientLauncher.Core;
 
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -325,52 +326,57 @@ public static class PakRepairAndUpdater
     public static bool VerifyDetachedManifestSignature(
         byte[] manifestBytes,
         byte[] detachedSignatureBytes,
-        byte[]? publicKeyPem = null)
-    {
-        var pem = publicKeyPem ?? IntegrityVerifier.LoadEmbeddedPublicKeyPem();
-        if (pem is null || manifestBytes is null || manifestBytes.Length == 0 || detachedSignatureBytes is null || detachedSignatureBytes.Length == 0)
-        {
-            return false;
-        }
-
-        if (!TryExtractDetachedSignature(detachedSignatureBytes, pem, out var sigBytes))
-        {
-            return false;
-        }
-
-        if (IntegrityVerifier.VerifySignature(manifestBytes, sigBytes, pem))
-        {
-            return true;
-        }
-
-        var prefixBytes = Encoding.UTF8.GetBytes(ClientManifestDomain);
-        var prefixed = new byte[prefixBytes.Length + manifestBytes.Length];
-        prefixBytes.CopyTo(prefixed, 0);
-        manifestBytes.CopyTo(prefixed, prefixBytes.Length);
-        return IntegrityVerifier.VerifySignature(prefixed, sigBytes, pem);
-    }
+        byte[]? publicKeyPem = null) =>
+        VerifyDetachedWithDomain(
+            manifestBytes,
+            detachedSignatureBytes,
+            publicKeyPem,
+            ClientManifestDomain,
+            allowUnprefixed: true);
 
     /// <summary>
-    /// Verifies local <c>Data/hnmo.pak</c> (and manifest signature if <paramref name="requireManifestSignature"/> is true)
-    /// against <c>Data/hnmo.pak.manifest.json</c>. Supports fast size+mtime caching during Play checks
-    /// while forcing full SHA-256 verification when <paramref name="forceFullHash"/> is <c>true</c>.
+    /// Verifies a detached Ed25519 signature (<c>Data/hnmo.pak.manifest.json.sig</c>) against exact
+    /// <paramref name="manifestBytes"/> prefixed with <see cref="PakManifestDomain"/>, matching
+    /// <c>package-signing.py sign-pak</c> and <c>HnmoPak.cpp</c>.
+    /// </summary>
+    /// <param name="manifestBytes">Exact UTF-8 <c>hnmo.pak.manifest.json</c> bytes.</param>
+    /// <param name="detachedSignatureBytes">Detached signature file bytes (<c>hnmo.pak.manifest.json.sig</c>).</param>
+    /// <param name="publicKeyPem">Ed25519 public key PEM bytes, or <c>null</c> to load embedded key.</param>
+    /// <returns><c>true</c> if signature and optional <c>keyId</c> verify under <see cref="PakManifestDomain"/>; otherwise <c>false</c>.</returns>
+    public static bool VerifyDetachedPakSignature(
+        byte[] manifestBytes,
+        byte[] detachedSignatureBytes,
+        byte[]? publicKeyPem = null) =>
+        VerifyDetachedWithDomain(
+            manifestBytes,
+            detachedSignatureBytes,
+            publicKeyPem,
+            PakManifestDomain,
+            allowUnprefixed: false);
+
+    /// <summary>
+    /// Verifies local <c>Data/hnmo.pak</c> against <c>Data/hnmo.pak.manifest.json</c> and (by default)
+    /// detached Ed25519 signature <c>Data/hnmo.pak.manifest.json.sig</c> under <see cref="PakManifestDomain"/>.
+    /// Supports fast size+mtime caching during Play checks while forcing full SHA-256 verification when
+    /// <paramref name="forceFullHash"/> is <c>true</c>.
     /// </summary>
     /// <param name="clientRoot">Resolved client root folder.</param>
     /// <param name="forceFullHash">If <c>true</c>, bypasses size+mtime cache and computes full SHA-256.</param>
-    /// <param name="requireManifestSignature">Whether <c>hnmo.pak.manifest.json</c> must pass Ed25519 signature check.</param>
+    /// <param name="requireManifestSignature">Whether <c>hnmo.pak.manifest.json.sig</c> must pass Ed25519 signature check.</param>
     /// <param name="publicKeyPem">Optional public key PEM override.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Verification outcome.</returns>
     public static async Task<PakVerificationResult> VerifyLocalFilesAsync(
         string clientRoot,
         bool forceFullHash = false,
-        bool requireManifestSignature = false,
+        bool requireManifestSignature = true,
         byte[]? publicKeyPem = null,
         CancellationToken cancellationToken = default)
     {
         var fullRoot = Path.GetFullPath(clientRoot);
         var pakPath = Path.Combine(fullRoot, "Data", "hnmo.pak");
         var manifestPath = Path.Combine(fullRoot, "Data", "hnmo.pak.manifest.json");
+        var sigPath = Path.Combine(fullRoot, "Data", "hnmo.pak.manifest.json.sig");
         var mismatches = new List<string>();
 
         if (!File.Exists(pakPath))
@@ -380,12 +386,16 @@ public static class PakRepairAndUpdater
 
         if (!File.Exists(manifestPath))
         {
-            if (mismatches.Count == 0 && File.Exists(pakPath))
-            {
-                return new PakVerificationResult(true, 1, UsedCachedHash: false, Array.Empty<string>());
-            }
-
             mismatches.Add("Data/hnmo.pak.manifest.json (missing)");
+        }
+
+        if (requireManifestSignature && !File.Exists(sigPath))
+        {
+            mismatches.Add("Data/hnmo.pak.manifest.json.sig (missing)");
+        }
+
+        if (mismatches.Count > 0)
+        {
             return new PakVerificationResult(false, 0, UsedCachedHash: false, mismatches, "Client data files are missing.");
         }
 
@@ -394,98 +404,72 @@ public static class PakRepairAndUpdater
         {
             manifestBytes = await File.ReadAllBytesAsync(manifestPath, cancellationToken).ConfigureAwait(false);
         }
-        catch (IOException exception)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             mismatches.Add("Data/hnmo.pak.manifest.json (unreadable)");
             return new PakVerificationResult(false, 0, UsedCachedHash: false, mismatches, exception.Message);
         }
 
-        if (requireManifestSignature && !VerifySignedJson(PakManifestDomain, manifestBytes, publicKeyPem))
+        if (requireManifestSignature)
         {
-            mismatches.Add("Data/hnmo.pak.manifest.json (invalid signature)");
-            return new PakVerificationResult(false, 0, UsedCachedHash: false, mismatches, "Pak manifest signature verification failed.");
+            byte[] sigBytes;
+            try
+            {
+                sigBytes = await File.ReadAllBytesAsync(sigPath, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                mismatches.Add("Data/hnmo.pak.manifest.json.sig (unreadable)");
+                return new PakVerificationResult(false, 0, UsedCachedHash: false, mismatches, exception.Message);
+            }
+
+            if (!VerifyDetachedPakSignature(manifestBytes, sigBytes, publicKeyPem))
+            {
+                mismatches.Add("Data/hnmo.pak.manifest.json.sig (invalid signature)");
+                return new PakVerificationResult(false, 0, UsedCachedHash: false, mismatches, "Pak manifest signature verification failed.");
+            }
         }
 
-        string? expectedSha;
-        long? expectedSize = null;
         try
         {
             using var doc = JsonDocument.Parse(manifestBytes);
             var root = doc.RootElement;
-            expectedSha = GetOptionalString(root, "sha256") ?? GetOptionalString(root, "pakSha256");
-            if (root.TryGetProperty("size", out var sizeEl) && sizeEl.TryGetInt64(out var parsedSize))
+            if (root.ValueKind != JsonValueKind.Object)
             {
-                expectedSize = parsedSize;
+                mismatches.Add("Data/hnmo.pak.manifest.json (invalid manifest)");
+                return new PakVerificationResult(false, 0, UsedCachedHash: false, mismatches, "Pak manifest must be a JSON object.");
             }
 
-            // Support array-shaped manifests listing `Data/hnmo.pak` / `hnmo.pak`.
-            if (string.IsNullOrWhiteSpace(expectedSha) &&
-                root.TryGetProperty("files", out var filesEl) &&
-                filesEl.ValueKind == JsonValueKind.Array)
+            if (root.TryGetProperty("schemaVersion", out var svEl) &&
+                (svEl.ValueKind != JsonValueKind.Number || !svEl.TryGetInt32(out var sv) || sv != 1))
             {
-                foreach (var entry in filesEl.EnumerateArray())
-                {
-                    var p = GetOptionalString(entry, "path") ?? GetOptionalString(entry, "relativePath");
-                    if (p is not null &&
-                        (string.Equals(p, "Data/hnmo.pak", StringComparison.OrdinalIgnoreCase) ||
-                         string.Equals(p, "hnmo.pak", StringComparison.OrdinalIgnoreCase)))
-                    {
-                        expectedSha = GetOptionalString(entry, "sha256");
-                        if (entry.TryGetProperty("size", out var eSize) && eSize.TryGetInt64(out var es))
-                        {
-                            expectedSize = es;
-                        }
-
-                        break;
-                    }
-                }
+                mismatches.Add("Data/hnmo.pak.manifest.json (unsupported schemaVersion)");
+                return new PakVerificationResult(false, 0, UsedCachedHash: false, mismatches, "Pak manifest schemaVersion is unsupported.");
             }
+
+            var cachePath = Path.Combine(HostProfileLoader.GetUserDataDirectory(), PakCacheFileName);
+            var pakInfo = new FileInfo(pakPath);
+            var format = GetOptionalString(root, "format");
+            if (string.Equals(format, "HNMOPAK1", StringComparison.Ordinal))
+            {
+                return await VerifyHnmopak1Async(root, pakPath, pakInfo, cachePath, forceFullHash, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            if (format is not null)
+            {
+                mismatches.Add("Data/hnmo.pak.manifest.json (unsupported format)");
+                return new PakVerificationResult(false, 0, UsedCachedHash: false, mismatches, "Pak manifest format is unsupported.");
+            }
+
+            return await VerifyLegacyPakShaAsync(root, pakPath, pakInfo, cachePath, forceFullHash, cancellationToken)
+                .ConfigureAwait(false);
         }
         catch (JsonException exception)
         {
             mismatches.Add("Data/hnmo.pak.manifest.json (malformed JSON)");
             return new PakVerificationResult(false, 0, UsedCachedHash: false, mismatches, exception.Message);
         }
-
-        if (mismatches.Count > 0)
-        {
-            return new PakVerificationResult(false, 0, UsedCachedHash: false, mismatches, "Data/hnmo.pak is missing.");
-        }
-
-        var pakInfo = new FileInfo(pakPath);
-        if (expectedSize.HasValue && pakInfo.Length != expectedSize.Value)
-        {
-            mismatches.Add($"Data/hnmo.pak (size mismatch: got {pakInfo.Length}, expected {expectedSize.Value})");
-            return new PakVerificationResult(false, 1, UsedCachedHash: false, mismatches, "hnmo.pak size mismatch.");
-        }
-
-        if (string.IsNullOrWhiteSpace(expectedSha))
-        {
-            return new PakVerificationResult(true, 1, UsedCachedHash: false, Array.Empty<string>());
-        }
-
-        var cachePath = Path.Combine(HostProfileLoader.GetUserDataDirectory(), PakCacheFileName);
-        if (!forceFullHash)
-        {
-            var cached = TryReadPakHashCache(cachePath, pakPath);
-            if (cached is not null &&
-                cached.Size == pakInfo.Length &&
-                cached.LastWriteTimeUtcTicks == pakInfo.LastWriteTimeUtc.Ticks &&
-                string.Equals(cached.Sha256, expectedSha, StringComparison.OrdinalIgnoreCase))
-            {
-                return new PakVerificationResult(true, 1, UsedCachedHash: true, Array.Empty<string>());
-            }
-        }
-
-        var actualSha = await ComputeSha256HexAsync(pakPath, cancellationToken).ConfigureAwait(false);
-        if (!string.Equals(actualSha, expectedSha, StringComparison.OrdinalIgnoreCase))
-        {
-            mismatches.Add("Data/hnmo.pak (SHA-256 mismatch)");
-            return new PakVerificationResult(false, 1, UsedCachedHash: false, mismatches, "hnmo.pak digest mismatch.");
-        }
-
-        WritePakHashCache(cachePath, pakPath, pakInfo.Length, pakInfo.LastWriteTimeUtc.Ticks, actualSha);
-        return new PakVerificationResult(true, 1, UsedCachedHash: false, Array.Empty<string>());
     }
 
     /// <summary>
@@ -1082,9 +1066,14 @@ public static class PakRepairAndUpdater
                     return false;
                 }
 
-                var declaredKeyId = GetOptionalString(root, "keyId");
-                if (declaredKeyId is not null)
+                if (root.TryGetProperty("keyId", out var kidEl))
                 {
+                    if (kidEl.ValueKind != JsonValueKind.String ||
+                        kidEl.GetString() is not { Length: 16 } declaredKeyId)
+                    {
+                        return false;
+                    }
+
                     var actualKeyId = ComputePemKeyId(publicKeyPem);
                     if (actualKeyId is null || !string.Equals(declaredKeyId, actualKeyId, StringComparison.OrdinalIgnoreCase))
                     {
@@ -1129,6 +1118,210 @@ public static class PakRepairAndUpdater
         {
             return null;
         }
+    }
+
+    private static async Task<PakVerificationResult> VerifyHnmopak1Async(
+        JsonElement root,
+        string pakPath,
+        FileInfo pakInfo,
+        string cachePath,
+        bool forceFullHash,
+        CancellationToken cancellationToken)
+    {
+        if (!root.TryGetProperty("entryCount", out var countEl) ||
+            !countEl.TryGetUInt32(out var expectedCount) ||
+            expectedCount == 0 ||
+            !root.TryGetProperty("indexOffset", out var offsetEl) ||
+            !offsetEl.TryGetInt64(out var expectedIndexOffset) ||
+            expectedIndexOffset < 24 ||
+            GetOptionalString(root, "indexSha256") is not { } expectedIndexSha ||
+            !root.TryGetProperty("pakSize", out var pakSizeEl) ||
+            !pakSizeEl.TryGetInt64(out var expectedPakSize) ||
+            expectedPakSize <= expectedIndexOffset)
+        {
+            return new PakVerificationResult(
+                false,
+                0,
+                UsedCachedHash: false,
+                new[] { "Data/hnmo.pak.manifest.json (invalid manifest)" },
+                "Pak manifest is invalid.");
+        }
+
+        if (pakInfo.Length != expectedPakSize)
+        {
+            return new PakVerificationResult(
+                false,
+                1,
+                UsedCachedHash: false,
+                new[] { $"Data/hnmo.pak (size mismatch: got {pakInfo.Length}, expected {expectedPakSize})" },
+                "hnmo.pak size mismatch.");
+        }
+
+        await using var fs = new FileStream(pakPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
+        var hdr = new byte[24];
+        var read = await fs.ReadAtLeastAsync(hdr, hdr.Length, throwOnEndOfStream: false, cancellationToken).ConfigureAwait(false);
+        if (read != hdr.Length ||
+            Encoding.ASCII.GetString(hdr, 0, 8) != "HNMOPAK1" ||
+            BinaryPrimitives.ReadUInt32LittleEndian(hdr.AsSpan(8, 4)) != 1 ||
+            BinaryPrimitives.ReadUInt32LittleEndian(hdr.AsSpan(12, 4)) != expectedCount ||
+            BinaryPrimitives.ReadUInt64LittleEndian(hdr.AsSpan(16, 8)) != (ulong)expectedIndexOffset)
+        {
+            return new PakVerificationResult(
+                false,
+                1,
+                UsedCachedHash: false,
+                new[] { "Data/hnmo.pak (header mismatch)" },
+                "hnmo.pak header mismatch.");
+        }
+
+        return await VerifyDigestWithCacheAsync(
+            pakPath,
+            pakInfo,
+            cachePath,
+            forceFullHash,
+            expectedIndexSha,
+            "hnmo.pak index checksum mismatch.",
+            async () =>
+            {
+                fs.Position = expectedIndexOffset;
+                var hash = await SHA256.HashDataAsync(fs, cancellationToken).ConfigureAwait(false);
+                return Convert.ToHexString(hash).ToLowerInvariant();
+            }).ConfigureAwait(false);
+    }
+
+    private static async Task<PakVerificationResult> VerifyLegacyPakShaAsync(
+        JsonElement root,
+        string pakPath,
+        FileInfo pakInfo,
+        string cachePath,
+        bool forceFullHash,
+        CancellationToken cancellationToken)
+    {
+        var expectedSha = GetOptionalString(root, "sha256") ?? GetOptionalString(root, "pakSha256");
+        long? expectedSize = root.TryGetProperty("size", out var sizeEl) && sizeEl.TryGetInt64(out var parsedSize)
+            ? parsedSize
+            : null;
+
+        if (string.IsNullOrWhiteSpace(expectedSha) &&
+            root.TryGetProperty("files", out var filesEl) &&
+            filesEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var entry in filesEl.EnumerateArray())
+            {
+                var p = GetOptionalString(entry, "path") ?? GetOptionalString(entry, "relativePath");
+                if (p is not null &&
+                    (string.Equals(p, "Data/hnmo.pak", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(p, "hnmo.pak", StringComparison.OrdinalIgnoreCase)))
+                {
+                    expectedSha = GetOptionalString(entry, "sha256");
+                    if (entry.TryGetProperty("size", out var eSize) && eSize.TryGetInt64(out var es))
+                    {
+                        expectedSize = es;
+                    }
+
+                    break;
+                }
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(expectedSha))
+        {
+            return new PakVerificationResult(
+                false,
+                0,
+                UsedCachedHash: false,
+                new[] { "Data/hnmo.pak.manifest.json (invalid manifest)" },
+                "Pak manifest is missing integrity fields.");
+        }
+
+        if (expectedSize.HasValue && pakInfo.Length != expectedSize.Value)
+        {
+            return new PakVerificationResult(
+                false,
+                1,
+                UsedCachedHash: false,
+                new[] { $"Data/hnmo.pak (size mismatch: got {pakInfo.Length}, expected {expectedSize.Value})" },
+                "hnmo.pak size mismatch.");
+        }
+
+        return await VerifyDigestWithCacheAsync(
+            pakPath,
+            pakInfo,
+            cachePath,
+            forceFullHash,
+            expectedSha,
+            "hnmo.pak digest mismatch.",
+            () => ComputeSha256HexAsync(pakPath, cancellationToken)).ConfigureAwait(false);
+    }
+
+    private static async Task<PakVerificationResult> VerifyDigestWithCacheAsync(
+        string pakPath,
+        FileInfo pakInfo,
+        string cachePath,
+        bool forceFullHash,
+        string expectedSha,
+        string mismatchMessage,
+        Func<Task<string>> computeShaAsync)
+    {
+        if (!forceFullHash)
+        {
+            var cached = TryReadPakHashCache(cachePath, pakPath);
+            if (cached is not null &&
+                cached.Size == pakInfo.Length &&
+                cached.LastWriteTimeUtcTicks == pakInfo.LastWriteTimeUtc.Ticks &&
+                string.Equals(cached.Sha256, expectedSha, StringComparison.OrdinalIgnoreCase))
+            {
+                return new PakVerificationResult(true, 1, UsedCachedHash: true, Array.Empty<string>());
+            }
+        }
+
+        var actualSha = await computeShaAsync().ConfigureAwait(false);
+        if (!string.Equals(actualSha, expectedSha, StringComparison.OrdinalIgnoreCase))
+        {
+            return new PakVerificationResult(
+                false,
+                1,
+                UsedCachedHash: false,
+                new[] { "Data/hnmo.pak (SHA-256 mismatch)" },
+                mismatchMessage);
+        }
+
+        WritePakHashCache(cachePath, pakPath, pakInfo.Length, pakInfo.LastWriteTimeUtc.Ticks, actualSha);
+        return new PakVerificationResult(true, 1, UsedCachedHash: false, Array.Empty<string>());
+    }
+
+    private static bool VerifyDetachedWithDomain(
+        byte[] manifestBytes,
+        byte[] detachedSignatureBytes,
+        byte[]? publicKeyPem,
+        string domainPrefix,
+        bool allowUnprefixed)
+    {
+        var pem = publicKeyPem ?? IntegrityVerifier.LoadEmbeddedPublicKeyPem();
+        if (pem is null ||
+            manifestBytes is null ||
+            manifestBytes.Length == 0 ||
+            detachedSignatureBytes is null ||
+            detachedSignatureBytes.Length == 0)
+        {
+            return false;
+        }
+
+        if (!TryExtractDetachedSignature(detachedSignatureBytes, pem, out var sigBytes))
+        {
+            return false;
+        }
+
+        if (allowUnprefixed && IntegrityVerifier.VerifySignature(manifestBytes, sigBytes, pem))
+        {
+            return true;
+        }
+
+        var prefixBytes = Encoding.UTF8.GetBytes(domainPrefix);
+        var prefixed = new byte[prefixBytes.Length + manifestBytes.Length];
+        prefixBytes.CopyTo(prefixed, 0);
+        manifestBytes.CopyTo(prefixed, prefixBytes.Length);
+        return IntegrityVerifier.VerifySignature(prefixed, sigBytes, pem);
     }
 
     private sealed record PakHashCacheEntry(long Size, long LastWriteTimeUtcTicks, string Sha256);
