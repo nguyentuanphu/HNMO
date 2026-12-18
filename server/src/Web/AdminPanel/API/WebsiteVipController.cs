@@ -213,7 +213,7 @@ public sealed class WebsiteVipController(
                 }
             }
 
-            return await this.ReplyAsync(configuration, wallet, owned, current, null, daily.Status).ConfigureAwait(false);
+            return await this.ReplyAsync(configuration, wallet, owned, current, null, daily.Status, cashShopOn: cashShopOn).ConfigureAwait(false);
         }
         catch (Exception exception)
         {
@@ -236,9 +236,19 @@ public sealed class WebsiteVipController(
         }
     }
 
-    private async Task<IActionResult> ReplyAsync(VipConfiguration configuration, VipWallet wallet, IPlayerContext context, Account account, Guid? operation, string? status = null, VipRuleResult? rule = null)
+    private async Task<IActionResult> ReplyAsync(VipConfiguration configuration, VipWallet wallet, IPlayerContext context, Account account, Guid? operation, string? status = null, VipRuleResult? rule = null, bool? cashShopOn = null)
     {
-        var json = await VipStateWriter.WriteAsync(configuration, this._state, wallet, context, account, this._clock.GetUtcNow().UtcDateTime, operation, status, rule, realm).ConfigureAwait(false);
+        bool coinRewardsAllowed;
+        if (cashShopOn is { } known)
+        {
+            coinRewardsAllowed = known;
+        }
+        else
+        {
+            (_, coinRewardsAllowed, _) = await PlugInSettings.ReadStoredAsync<HNMO.GameLogic.CashShop.CashShopSettings>(persistence, typeof(HNMO.GameLogic.CashShop.CashShopFeaturePlugIn), this.HttpContext.RequestAborted).ConfigureAwait(false);
+        }
+
+        var json = await VipStateWriter.WriteAsync(configuration, this._state, wallet, context, account, this._clock.GetUtcNow().UtcDateTime, operation, status, rule, realm, coinRewardsAllowed).ConfigureAwait(false);
         return this.Content(json, "application/json");
     }
 }

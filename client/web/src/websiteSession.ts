@@ -36,7 +36,7 @@ export function installSessionTransport(): void {
     const url = new URL(input instanceof Request ? input.url : String(input), location.href);
     const account = isWebsiteSessionRequest(url, location.origin);
     if (!account) return originalFetch(input, init);
-    if (activePortalSeason && activePortalSeason !== 's6' && isPerSeasonPortalRequest(url, location.origin) && !url.searchParams.has('season')) {
+    if (activePortalSeason && isPerSeasonPortalRequest(url, location.origin) && !url.searchParams.has('season')) {
       url.searchParams.set('season', activePortalSeason);
     }
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));

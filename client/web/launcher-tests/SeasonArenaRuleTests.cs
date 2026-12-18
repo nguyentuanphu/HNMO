@@ -1019,4 +1019,116 @@ public sealed class SeasonArenaRuleTests
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
         }
     }
+
+    /// <summary>
+    /// Claim 5 (Classic primary, S6 off): explicit <c>?season=s6</c>, <c>season6</c>, and <c>season6.3</c>
+    /// portal requests must fail closed with HTTP 404 JSON (<c>season-not-connected</c>) and zero upstream
+    /// requests to Classic (both with secondary resolver wired and with resolver null), while
+    /// <c>?season=classic</c> and omitted <c>?season=</c> route cleanly to Classic.
+    /// </summary>
+    /// <returns>The async test task.</returns>
+    [Test]
+    public async Task Portal_WhenSeasonSixDisabledAndClassicEnabled_SeasonSixAliasesReturn404WithZeroClassicRequestsAsync()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-portal-classic-s6off-{Guid.NewGuid():N}");
+        var saveDir = Path.Combine(tempDir, "save");
+        Directory.CreateDirectory(saveDir);
+        File.WriteAllText(Path.Combine(saveDir, "api-key.txt"), "test-api-key-value");
+        try
+        {
+            var hostSettings = new HostSettings
+            {
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = false,
+                ArenaEnabled = false,
+                ClassicEnabled = true,
+                AdminPort = 18095,
+            };
+            var classicPrimaryAdminUrl = $"http://127.0.0.1:{hostSettings.GetPrimaryAdminPort()}";
+            Assert.That(classicPrimaryAdminUrl, Is.EqualTo("http://127.0.0.1:18098"));
+
+            // Case A: Production-like ResolveSecondaryApiBaseUrl where only Classic resolves and S6 is null.
+            {
+                var portalOptions = new PortalOptions
+                {
+                    ApiBaseUrl = classicPrimaryAdminUrl,
+                    ResolveApiBaseUrl = () => classicPrimaryAdminUrl,
+                    ResolveSecondaryApiBaseUrl = season => season == HnmoSeasonInstance.Classic ? classicPrimaryAdminUrl : null,
+                    ApiKeyFile = Path.Combine(saveDir, "api-key.txt"),
+                };
+                var builder = WebApplication.CreateBuilder();
+                builder.WebHost.UseUrls("http://127.0.0.1:0");
+                builder.Services.AddHttpClient();
+                builder.Services.AddRateLimiter(r => r.AddFixedWindowLimiter("per-visitor", l => { l.PermitLimit = 100; l.Window = TimeSpan.FromMinutes(1); }));
+                await using var app = builder.Build();
+                app.UseRateLimiter();
+
+                using var handler = new RecordingHandler();
+                using var upstream = new HttpClient(handler);
+                Portal.Map(app, new Portal(portalOptions, tempDir, upstream, NullLogger<Portal>.Instance));
+                await app.StartAsync().ConfigureAwait(false);
+
+                using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+                foreach (var alias in new[] { "s6", "season6", "season6.3" })
+                {
+                    foreach (var route in new[] { "/portal/account/overview", "/portal/account/vip/state", "/portal/account/vip/purchase", "/portal/account/vip/daily" })
+                    {
+                        using var resp = await client.PostAsJsonAsync($"{route}?season={alias}", new { }).ConfigureAwait(false);
+                        Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.NotFound), $"{route}?season={alias} must return 404 when S6 is disabled.");
+                        var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                        using var doc = JsonDocument.Parse(body);
+                        Assert.That(doc.RootElement.GetProperty("error").GetString(), Is.EqualTo("season-not-connected"));
+                        Assert.That(doc.RootElement.GetProperty("season").GetString(), Is.EqualTo("s6"));
+                    }
+                }
+
+                Assert.That(handler.RequestedUrls, Is.Empty, "S6 disabled queries must reach Classic zero times.");
+
+                using var classicExplicitResp = await client.PostAsJsonAsync("/portal/account/vip/state?season=classic", new { }).ConfigureAwait(false);
+                Assert.That(classicExplicitResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                using var classicDefaultResp = await client.PostAsJsonAsync("/portal/account/vip/state", new { }).ConfigureAwait(false);
+                Assert.That(classicDefaultResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                Assert.That(handler.RequestedUrls, Has.Count.EqualTo(2));
+                Assert.That(handler.RequestedUrls, Is.All.StartsWith(classicPrimaryAdminUrl));
+            }
+
+            // Case B: ResolveSecondaryApiBaseUrl is null (fallback branch must never forward ?season=s6 to Classic primary).
+            {
+                var portalOptions = new PortalOptions
+                {
+                    ApiBaseUrl = classicPrimaryAdminUrl,
+                    ResolveApiBaseUrl = () => classicPrimaryAdminUrl,
+                    ResolveSecondaryApiBaseUrl = null,
+                    ApiKeyFile = Path.Combine(saveDir, "api-key.txt"),
+                };
+                var builder = WebApplication.CreateBuilder();
+                builder.WebHost.UseUrls("http://127.0.0.1:0");
+                builder.Services.AddHttpClient();
+                builder.Services.AddRateLimiter(r => r.AddFixedWindowLimiter("per-visitor", l => { l.PermitLimit = 100; l.Window = TimeSpan.FromMinutes(1); }));
+                await using var app = builder.Build();
+                app.UseRateLimiter();
+
+                using var handler = new RecordingHandler();
+                using var upstream = new HttpClient(handler);
+                Portal.Map(app, new Portal(portalOptions, tempDir, upstream, NullLogger<Portal>.Instance));
+                await app.StartAsync().ConfigureAwait(false);
+
+                using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+                foreach (var alias in new[] { "s6", "season6", "season6.3" })
+                {
+                    using var resp = await client.PostAsJsonAsync($"/portal/account/vip/state?season={alias}", new { }).ConfigureAwait(false);
+                    Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+                }
+
+                Assert.That(handler.RequestedUrls, Is.Empty, "Fallback branch without secondary resolver must still block ?season=s6.");
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
 }
