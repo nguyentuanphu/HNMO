@@ -84,6 +84,97 @@ public static class IntegrityVerifier
     public static byte[]? LoadEmbeddedLicenceKeyPem() => LoadEmbeddedPem("licence-pub.pem");
 
     /// <summary>
+    /// Loads the dedicated HNMO Hub host-link signing public key (PEM, hub-link-pub.pem), kept separate from the
+    /// update integrity, admin-auth, and licence keys. Returns <c>null</c> until the key is embedded at build time.
+    /// </summary>
+    /// <returns>The PEM bytes, or <c>null</c> if not embedded yet.</returns>
+    public static byte[]? LoadEmbeddedHubLinkKeyPem() => LoadEmbeddedPem("hub-link-pub.pem");
+
+    /// <summary>
+    /// Loads the dedicated HNMO Hub admin-auth relay signing public key (PEM, admin-auth-pub.pem), kept separate
+    /// from the host-link, update integrity, and licence keys. Returns <c>null</c> until embedded at build time.
+    /// </summary>
+    /// <returns>The PEM bytes, or <c>null</c> if not embedded yet.</returns>
+    public static byte[]? LoadEmbeddedAdminAuthKeyPem() => LoadEmbeddedPem("admin-auth-pub.pem");
+
+    /// <summary>Loads the optional release signing public key (PEM, release-pub.pem), if embedded.</summary>
+    /// <returns>The PEM bytes, or <c>null</c> if not embedded.</returns>
+    public static byte[]? LoadEmbeddedReleaseKeyPem() => LoadEmbeddedPem("release-pub.pem");
+
+    /// <summary>Loads the optional HVR verification public key (PEM, hvr-pub.pem), if embedded.</summary>
+    /// <returns>The PEM bytes, or <c>null</c> if not embedded.</returns>
+    public static byte[]? LoadEmbeddedHvrKeyPem() => LoadEmbeddedPem("hvr-pub.pem");
+
+    /// <summary>
+    /// Checks whether a candidate Hub-link Ed25519 public key matches or shares its SPKI key identifier
+    /// with any embedded non-host-link key (build integrity, release, HVR, licence, admin-auth, or legacy build key),
+    /// enforcing strict "one key, one purpose" isolation.
+    /// </summary>
+    /// <param name="candidatePublicKeyPem">Candidate Ed25519 SPKI PEM bytes.</param>
+    /// <returns><see langword="true"/> if the candidate collides with another key purpose or cannot be parsed.</returns>
+    public static bool IsHubLinkKeyColliding(ReadOnlySpan<byte> candidatePublicKeyPem)
+        => IsKeyCollidingWith(
+            candidatePublicKeyPem,
+            [
+                LoadEmbeddedPublicKeyPem(),
+                LoadEmbeddedLicenceKeyPem(),
+                LoadEmbeddedLegacyBuildKeyPem(),
+                LoadEmbeddedReleaseKeyPem(),
+                LoadEmbeddedHvrKeyPem(),
+                LoadEmbeddedAdminAuthKeyPem(),
+            ]);
+
+    /// <summary>
+    /// Checks whether a candidate Hub admin-auth Ed25519 public key matches or shares its SPKI key identifier
+    /// with any embedded non-admin-auth key (build integrity, release, HVR, licence, host-link, or legacy build key),
+    /// enforcing strict "one key, one purpose" isolation.
+    /// </summary>
+    /// <param name="candidatePublicKeyPem">Candidate Ed25519 SPKI PEM bytes.</param>
+    /// <returns><see langword="true"/> if the candidate collides with another key purpose or cannot be parsed.</returns>
+    public static bool IsAdminAuthKeyColliding(ReadOnlySpan<byte> candidatePublicKeyPem)
+        => IsKeyCollidingWith(
+            candidatePublicKeyPem,
+            [
+                LoadEmbeddedPublicKeyPem(),
+                LoadEmbeddedLicenceKeyPem(),
+                LoadEmbeddedLegacyBuildKeyPem(),
+                LoadEmbeddedReleaseKeyPem(),
+                LoadEmbeddedHvrKeyPem(),
+                LoadEmbeddedHubLinkKeyPem(),
+            ]);
+
+    private static bool IsKeyCollidingWith(ReadOnlySpan<byte> candidatePublicKeyPem, ReadOnlySpan<byte[]?> otherKeys)
+    {
+        Span<byte> candidateRaw = stackalloc byte[Ed25519Verifier.PublicKeySize];
+        if (!Ed25519Verifier.TryParsePemPublicKey(candidatePublicKeyPem, candidateRaw, out var candidateKeyId))
+        {
+            return true;
+        }
+
+        Span<byte> otherRaw = stackalloc byte[Ed25519Verifier.PublicKeySize];
+        foreach (var otherPem in otherKeys)
+        {
+            if (otherPem is not { Length: > 0 })
+            {
+                continue;
+            }
+
+            if (!Ed25519Verifier.TryParsePemPublicKey(otherPem, otherRaw, out var otherKeyId))
+            {
+                continue;
+            }
+
+            if (candidateRaw.SequenceEqual(otherRaw)
+                || string.Equals(candidateKeyId, otherKeyId, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Loads the previous build key (PEM, legacy-build-pub.pem): licences only. It signed licences before 1.0.4; it never
     /// verifies the build or an update.
     /// </summary>

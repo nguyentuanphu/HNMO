@@ -36,6 +36,10 @@ public partial class Worlds
     private string _transferCharacter = string.Empty;
     private string _statusMessage = string.Empty;
     private bool _statusIsError;
+    private bool _isLoading = true;
+    private bool _accessDenied;
+    private bool _loadError;
+    private bool _disposed;
     private bool _isVi;
 
     /// <summary>Gets or sets the world operations service.</summary>
@@ -43,11 +47,27 @@ public partial class Worlds
     public WorldsOperations Operations { get; set; } = null!;
 
     /// <inheritdoc />
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync()
     {
         this._isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        await this.LoadDataAsync().ConfigureAwait(true);
+        return Task.CompletedTask;
     }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await this.LoadDataAsync().ConfigureAwait(true);
+            if (!this._disposed)
+            {
+                this.StateHasChanged();
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose() => this._disposed = true;
 
     private static string FormatSydney(DateTimeOffset utc)
     {
@@ -82,16 +102,56 @@ public partial class Worlds
 
     private async Task LoadDataAsync()
     {
-        this._worlds = await this.Operations.GetWorldsAsync().ConfigureAwait(true);
-        this._transfers = this.Operations.GetTransfers();
-        if (this._worlds.Count > 0 && string.IsNullOrWhiteSpace(this._templateRequest.SourceWorldId))
+        if (this._disposed)
         {
-            this._templateRequest.SourceWorldId = this._worlds[0].WorldId;
+            return;
         }
 
-        if (this._worlds.Count > 1 && string.IsNullOrWhiteSpace(this._transferTargetWorldId))
+        this._isLoading = true;
+        this._accessDenied = false;
+        this._loadError = false;
+        try
         {
-            this._transferTargetWorldId = this._worlds[1].WorldId;
+            this._worlds = await this.Operations.GetWorldsAsync().ConfigureAwait(true);
+            if (this._disposed)
+            {
+                return;
+            }
+
+            this._transfers = this.Operations.GetTransfers();
+            if (this._worlds.Count > 0 && string.IsNullOrWhiteSpace(this._templateRequest.SourceWorldId))
+            {
+                this._templateRequest.SourceWorldId = this._worlds[0].WorldId;
+            }
+
+            if (this._worlds.Count > 1 && string.IsNullOrWhiteSpace(this._transferTargetWorldId))
+            {
+                this._transferTargetWorldId = this._worlds[1].WorldId;
+            }
+        }
+        catch (AdminOperationException ex) when (ex.Kind == AdminOperationErrorKind.Forbidden)
+        {
+            if (this._disposed)
+            {
+                return;
+            }
+
+            this._accessDenied = true;
+        }
+        catch (Exception ex)
+        {
+            if (this._disposed)
+            {
+                return;
+            }
+
+            this._loadError = true;
+            this._statusIsError = true;
+            this._statusMessage = ex.Message;
+        }
+        finally
+        {
+            this._isLoading = false;
         }
     }
 

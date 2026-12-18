@@ -124,6 +124,16 @@ public abstract class DataSourceBase<TOwner> : IDataSource<TOwner>
             throw new OwnerNotFoundException(typeof(TOwner), ownerId);
         }
 
+        try
+        {
+            this.ValidateOwner(owner);
+        }
+        catch
+        {
+            this.Reset();
+            throw;
+        }
+
         this._owner = owner;
         this._subObjects = null;
         this._logger.LogDebug("Loaded owner in {duration}", stopwatch.Elapsed);
@@ -204,6 +214,14 @@ public abstract class DataSourceBase<TOwner> : IDataSource<TOwner>
     protected virtual ValueTask<IContext> CreateNewContextAsync()
     {
         return ValueTask.FromResult(this.ContextProvider.CreateNewContext());
+    }
+
+    /// <summary>
+    /// Validates the loaded <typeparamref name="TOwner"/> before it is cached.
+    /// </summary>
+    /// <param name="owner">The loaded owner.</param>
+    protected virtual void ValidateOwner(TOwner owner)
+    {
     }
 
     private IDictionary<Guid, IIdentifiable> BuildDictionary()

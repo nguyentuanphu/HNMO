@@ -54,7 +54,8 @@ public partial class QuestReward
 
         if (this.RewardType == QuestRewardType.Skill)
         {
-            return string.Format(HNMO.DataModel.Properties.Resources.SkillRewardSummary, this.SkillReward?.Name);
+            var culture = HNMO.DataModel.Properties.Resources.Culture ?? System.Globalization.CultureInfo.CurrentUICulture;
+            return string.Format(culture, HNMO.DataModel.Properties.Resources.SkillRewardSummary, this.SkillReward?.Name.GetTranslation(culture));
         }
 
         if (this.RewardType == QuestRewardType.Attribute)

@@ -246,4 +246,6 @@
   <data name="ItemRequirementFormulaSummary" xml:space="preserve"><value>{0}：{1} + 基础值 × (掉落等级 + 等级 × {2}) × {3} / 100</value></data>
   <data name="ItemRequirementFormulaKeptBaseSummary" xml:space="preserve"><value>{0}：基础值</value></data>
   <data name="ItemRequirementFormulaLevelBasisSummary" xml:space="preserve"><value>{0}：{1} + 基础值 × (等级需求，否则掉落等级 + 等级 × {2}) × {3} / 100</value></data>
+  <data name="QuestConditionLimitExceeded" xml:space="preserve"><value>任务 {0} 定义了 {1} 个条件（最多 {2} 个）。</value></data>
+  <data name="QuestWireRewardLimitExceeded" xml:space="preserve"><value>任务 {0} 定义了 {1} 个网络奖励（最多 {2} 个）。</value></data>
 </root>

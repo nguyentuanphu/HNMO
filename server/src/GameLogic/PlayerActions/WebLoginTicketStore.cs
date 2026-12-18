@@ -8,6 +8,7 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
+using HNMO.Integrity;
 
 /// <summary>
 /// Issues and redeems short-lived, single-use login tickets for browser sessions signed in on the website.
@@ -80,7 +81,9 @@ public sealed class WebLoginTicketStore
     /// <returns><c>true</c> if the ticket existed, matched the account, and was not expired; otherwise <c>false</c>.</returns>
     public bool TryRedeem(string loginName, string ticket)
     {
-        if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrWhiteSpace(ticket))
+        if (string.IsNullOrWhiteSpace(loginName)
+            || string.IsNullOrWhiteSpace(ticket)
+            || HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(ticket, DeveloperHub.StateFile, out _))
         {
             return false;
         }
@@ -140,7 +143,9 @@ public sealed class WebLoginTicketStore
             return this.TryRedeem(loginName, ticket);
         }
 
-        if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrWhiteSpace(ticket))
+        if (string.IsNullOrWhiteSpace(loginName)
+            || string.IsNullOrWhiteSpace(ticket)
+            || HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(ticket, DeveloperHub.StateFile, out _))
         {
             return false;
         }
@@ -248,7 +253,8 @@ public sealed class WebLoginTicketStore
     /// <returns>A <see cref="ScopedTicketRedeemResult"/> indicating success or the exact localized failure reason.</returns>
     public ScopedTicketRedeemResult TryRedeemScoped(string? loginName, string? ticket, string? serverId, string? season)
     {
-        if (string.IsNullOrWhiteSpace(ticket))
+        if (string.IsNullOrWhiteSpace(ticket)
+            || HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(ticket, DeveloperHub.StateFile, out _))
         {
             return ScopedTicketRedeemResult.Fail(
                 "invalid_or_reused",

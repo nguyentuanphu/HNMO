@@ -662,4 +662,7 @@ Cấp: {2} - {3}</value>
   <data name="LookupFieldNoStringParsing" xml:space="preserve">
     <value>{0} không hỗ trợ đọc giá trị từ chuỗi.</value>
   </data>
+  <data name="ValidationError" xml:space="preserve">
+    <value>Lỗi kiểm tra dữ liệu</value>
+  </data>
 </root>
