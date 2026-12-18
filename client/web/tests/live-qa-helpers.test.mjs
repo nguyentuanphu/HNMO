@@ -10,6 +10,11 @@ import {
   parseSoakArgs,
   scanLogForErrors,
 } from '../../../tools/soak/run-4realm-soak.mjs';
+import {
+  ALL_QA_PHASES,
+  buildLiveQaPlan,
+  parseLiveQaArgs,
+} from '../../../tools/soak/run-live-108-qa.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../../..');
@@ -20,6 +25,7 @@ const LIVE_SPEC_FILES = [
   'live-gameplay-full.spec.ts',
   'live-events-end-to-end.spec.ts',
   'mobile-hud-interactive.spec.ts',
+  'live-108-system-parity.spec.ts',
 ];
 const WEBSITE_THEME_SPEC_FILES = ['website-all-themes-datapoints.spec.ts'];
 const LIVE_HELPER_FILES = ['liveHelpers.ts', 'mobileHudHelpers.ts'];
@@ -166,6 +172,28 @@ test('mobile HUD landscape geometry guards detect collisions, clipping, and cent
   assert.equal(isInsideCenterPlayArea({ name: 'centerModal', left: 320, top: 150, right: 500, bottom: 250, width: 180, height: 100 }, { width: 844, height: 390 }), true);
 });
 
+test('master 1.0.8 QA orchestrator builds phase plans for quick, standard, and soak modes', () => {
+  const quick = parseLiveQaArgs(['--dry-run', '--mode=quick'], {});
+  const quickPlan = buildLiveQaPlan(quick);
+  assert.deepEqual(quick.phases, ['unit']);
+  assert.equal(quickPlan.some((s) => s.id === 'unit:typecheck'), true);
+  assert.equal(quickPlan.some((s) => s.phase === 'soak'), false);
+
+  const soak = parseLiveQaArgs(['--dry-run', '--mode=soak', '--realms=s6,arena,classic', '--duration-ms=1800000'], {});
+  const soakPlan = buildLiveQaPlan(soak);
+  assert.deepEqual(soak.phases, ALL_QA_PHASES);
+  assert.equal(soakPlan.some((s) => s.id === 'themes:website-all-6'), true);
+  assert.equal(soakPlan.some((s) => s.id === 'gameplay:s6'), true);
+  assert.equal(soakPlan.some((s) => s.id === 'events:s6'), true);
+  assert.equal(soakPlan.some((s) => s.id === 'gameplay:arena'), false);
+  assert.equal(soakPlan.some((s) => s.id === 'events:arena'), false);
+  assert.equal(soakPlan.some((s) => s.id === 'mobile:arena'), true);
+  assert.equal(soakPlan.some((s) => s.id === 'gameplay:classic'), true);
+  assert.equal(soakPlan.some((s) => s.id === 'parity:108-system'), true);
+  const soakStep = soakPlan.find((s) => s.phase === 'soak');
+  assert.ok(soakStep && soakStep.env.BOT_SOAK_DURATION_MS === '1800000');
+});
+
 test('live E2E and soak files use genuine server play (zero packet feed(), zero any, zero @ts-ignore)', () => {
   const helpersSrc = fs.readFileSync(path.join(e2eDir, 'liveHelpers.ts'), 'utf8');
   assert.ok(helpersSrc.includes('export function evaluateEventCompatibility'), 'compatibility export missing');
@@ -189,6 +217,7 @@ test('live E2E and soak files use genuine server play (zero packet feed(), zero 
     ...LIVE_HELPER_FILES.map((name) => ({ label: name, fullPath: path.join(e2eDir, name), requireDemo: false })),
     ...RELEASE_LIVE_FILES.map((name) => ({ label: name, fullPath: path.join(releaseDir, name), requireDemo: true })),
     { label: 'tools/soak/run-4realm-soak.mjs', fullPath: path.join(repoRoot, 'tools/soak/run-4realm-soak.mjs'), requireDemo: false },
+    { label: 'tools/soak/run-live-108-qa.mjs', fullPath: path.join(repoRoot, 'tools/soak/run-live-108-qa.mjs'), requireDemo: false },
   ];
 
   for (const entry of filesToScan) {
