@@ -30,28 +30,35 @@ public static class SeasonPanels
         string Url(int port) => $"{scheme}://{host}:{port}/";
         var seasonNineOn = settings.SeasonNineEnabled || current == HnmoSeasonInstance.SeasonNine;
         var arenaOn = settings.ArenaEnabled || current == HnmoSeasonInstance.Arena;
-        return
-        [
+        var classicOn = settings.ClassicEnabled || current == HnmoSeasonInstance.Classic;
+        var list = new List<SeasonPanel>
+        {
             new SeasonPanel(HnmoSeasonInstance.SeasonSix, Url(settings.AdminPort), current == HnmoSeasonInstance.SeasonSix),
             new SeasonPanel(HnmoSeasonInstance.SeasonNine, seasonNineOn ? Url(settings.AdminPort + 1) : null, current == HnmoSeasonInstance.SeasonNine),
             new SeasonPanel(HnmoSeasonInstance.Arena, arenaOn ? Url(settings.AdminPort + 2) : null, current == HnmoSeasonInstance.Arena),
-        ];
+        };
+        if (classicOn)
+        {
+            list.Add(new SeasonPanel(HnmoSeasonInstance.Classic, Url(settings.AdminPort + 3), current == HnmoSeasonInstance.Classic));
+        }
+
+        return list;
     }
 
     /// <summary>
     /// The panels through the website's admin path (owner, 2026-11-21): one path for all of them, Season 6.3's at the
-    /// path itself, Season 9's under "s9/" and the Arena's under "arena/".
+    /// path itself, Season 9's under "s9/", the Arena's under "arena/", Classic under "classic/".
     /// </summary>
     /// <param name="current">The season of this panel.</param>
-    /// <param name="settings">The host settings (Season 9 and Arena switches).</param>
+    /// <param name="settings">The host settings (Season 9, Arena, and Classic switches).</param>
     /// <param name="baseUri">This panel's base address (e.g. "https://site/admin-x/s9/").</param>
-    /// <returns>The three panels.</returns>
+    /// <returns>The active panels.</returns>
     public static IReadOnlyList<SeasonPanel> ForWebsite(string current, HostSettings settings, string baseUri)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(baseUri);
         var root = baseUri.EndsWith('/') ? baseUri : baseUri + "/";
-        foreach (var own in new[] { "s9/", "arena/" })
+        foreach (var own in new[] { "s9/", "arena/", "classic/" })
         {
             if (current != HnmoSeasonInstance.SeasonSix && root.EndsWith("/" + own, StringComparison.OrdinalIgnoreCase))
             {
@@ -61,12 +68,19 @@ public static class SeasonPanels
 
         var seasonNineOn = settings.SeasonNineEnabled || current == HnmoSeasonInstance.SeasonNine;
         var arenaOn = settings.ArenaEnabled || current == HnmoSeasonInstance.Arena;
-        return
-        [
+        var classicOn = settings.ClassicEnabled || current == HnmoSeasonInstance.Classic;
+        var list = new List<SeasonPanel>
+        {
             new SeasonPanel(HnmoSeasonInstance.SeasonSix, root, current == HnmoSeasonInstance.SeasonSix),
             new SeasonPanel(HnmoSeasonInstance.SeasonNine, seasonNineOn ? root + "s9/" : null, current == HnmoSeasonInstance.SeasonNine),
             new SeasonPanel(HnmoSeasonInstance.Arena, arenaOn ? root + "arena/" : null, current == HnmoSeasonInstance.Arena),
-        ];
+        };
+        if (classicOn)
+        {
+            list.Add(new SeasonPanel(HnmoSeasonInstance.Classic, root + "classic/", current == HnmoSeasonInstance.Classic));
+        }
+
+        return list;
     }
 
     /// <summary>
@@ -83,7 +97,8 @@ public static class SeasonPanels
         var reqParsed = new Uri(requestUri);
         var isDirectAdminPort = reqParsed.Port == settings.AdminPort
             || reqParsed.Port == settings.AdminPort + 1
-            || reqParsed.Port == settings.AdminPort + 2;
+            || reqParsed.Port == settings.AdminPort + 2
+            || reqParsed.Port == settings.AdminPort + 3;
         if (baseParsed.AbsolutePath.Length > 1 || (!reqParsed.IsLoopback && !isDirectAdminPort))
         {
             return ForWebsite(current, settings, baseUri);

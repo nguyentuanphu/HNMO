@@ -9,6 +9,8 @@ using System.Net.Http;
 using System.Net.Http.Json;
 using System.Threading;
 using HNMO.Interfaces;
+using HNMO.Web.AdminPanel.Properties;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -119,6 +121,38 @@ public partial class ServerControl : ComponentBase, IDisposable
         "stopped" => L("Stopped", "Đã tắt"),
         _ => L("Off", "Tắt"),
     };
+
+    private bool IsHubLinked() =>
+        this._status?.HubLinked
+        ?? this.Services.GetService<IHostSettingsService>()?.IsHubAccountLinked()
+        ?? false;
+
+    private bool IsRealmStartDisabledByHubLimit(RealmStatusDto realm)
+    {
+        if (this.IsHubLinked())
+        {
+            return false;
+        }
+
+        if (realm.Running || realm.State is "ready" or "starting" or "restarting")
+        {
+            return false;
+        }
+
+        if (string.Equals(realm.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var activeCount = this.GetRealms().Count(r =>
+            r.Running || r.State is "ready" or "starting" or "restarting");
+        return activeCount >= SeasonAdmissionRules.UnlinkedMaxSeasons;
+    }
+
+    private static string FormatDownReason(string downReason) =>
+        string.Equals(downReason, SeasonAdmissionRules.HubLinkRequiredDownReason, StringComparison.OrdinalIgnoreCase)
+            ? Resources.SeasonsHubLimitToggleHint
+            : downReason;
 
     private IReadOnlyList<RealmStatusDto> GetRealms()
     {
@@ -232,7 +266,9 @@ public partial class ServerControl : ComponentBase, IDisposable
                 return;
             }
 
-            this._error = L($"Launcher returned {(int)response.StatusCode}.", $"Trình khởi chạy trả về {(int)response.StatusCode}.");
+            var bodyText = await response.Content.ReadAsStringAsync(this._stop.Token).ConfigureAwait(true);
+            this._error = TryReadErrorMessage(bodyText)
+                ?? L($"Launcher returned {(int)response.StatusCode}.", $"Trình khởi chạy trả về {(int)response.StatusCode}.");
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
@@ -288,6 +324,55 @@ public partial class ServerControl : ComponentBase, IDisposable
         }
     }
 
+    private static string? TryReadErrorMessage(string body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            var isVi = string.Equals(
+                System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName,
+                "vi",
+                StringComparison.OrdinalIgnoreCase);
+            if (isVi && root.TryGetProperty("messageVi", out var vi) && vi.ValueKind == System.Text.Json.JsonValueKind.String)
+            {
+                var value = vi.GetString();
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    return value;
+                }
+            }
+
+            if (root.TryGetProperty("messageEn", out var en) && en.ValueKind == System.Text.Json.JsonValueKind.String)
+            {
+                var value = en.GetString();
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    return value;
+                }
+            }
+
+            if (root.TryGetProperty("message", out var msg) && msg.ValueKind == System.Text.Json.JsonValueKind.String)
+            {
+                var value = msg.GetString();
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    return value;
+                }
+            }
+        }
+        catch (System.Text.Json.JsonException)
+        {
+        }
+
+        return null;
+    }
+
     private sealed record ControlStatusDto(
         bool WebGame,
         string? WebGameReason,
@@ -303,7 +388,9 @@ public partial class ServerControl : ComponentBase, IDisposable
         DiskDto? Disk,
         PortsSummaryDto? Ports,
         List<SecondaryDto>? SecondaryServers,
-        List<RealmStatusDto>? RealmStatuses);
+        List<RealmStatusDto>? RealmStatuses,
+        bool? HubLinked = null,
+        int? MaxConcurrentSeasons = null);
 
     private sealed record RealmStatusDto(
         string Season,
