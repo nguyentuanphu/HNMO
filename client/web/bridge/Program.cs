@@ -340,6 +340,8 @@ builder.Services.AddHttpClient();
 // Update downloads (Updater.cs) follow no redirect: the hub's download token is never sent to another address.
 builder.Services.AddHttpClient(HnmoUpdater.DownloadClientName)
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+builder.Services.AddHttpClient(HubLinkService.HttpClientName)
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpForwarder();
 // Request rates per visitor address for the account and payment endpoints (VisitorLimits.cs covers the game connections).
 builder.Services.AddRateLimiter(limiter =>
@@ -953,7 +955,21 @@ app.MapGet("/data/{**path}", async (HttpContext context, string path) =>
 });
 Website.Map(app, portalOptions, app.Services.GetRequiredService<IHttpClientFactory>(), launcherOptions.SeasonNineEnabled ? launcherOptions.SeasonNineAdminUrl : null, launcherOptions.ArenaEnabled ? launcherOptions.ArenaAdminUrl : null);
 Portal.Map(app, new Portal(portalOptions, contentRoot, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), app.Services.GetRequiredService<ILogger<Portal>>()));
-ControlEndpoints.Map(app, app.Services.GetRequiredService<GameLauncher>(), app.Services.GetRequiredService<ControlMaintenanceService>(), launcherOptions, contentRoot, webRoot, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), app.Logger, portalOptions, realmReadiness);
+ControlEndpoints.Map(
+    app,
+    app.Services.GetRequiredService<GameLauncher>(),
+    app.Services.GetRequiredService<ControlMaintenanceService>(),
+    launcherOptions,
+    contentRoot,
+    webRoot,
+    app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(),
+    app.Logger,
+    portalOptions,
+    realmReadiness,
+    new HubLinkService(
+        Path.GetFullPath(Path.Combine(contentRoot, launcherOptions.SavePath)),
+        () => app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(HubLinkService.HttpClientName),
+        app.Logger));
 HostAccountEndpoints.Map(app, launcherOptions, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), Path.GetFullPath(Path.Combine(contentRoot, portalOptions.ApiKeyFile)), Path.GetFullPath(Path.Combine(contentRoot, launcherOptions.SavePath)));
 app.Logger.LogInformation(
     "Web client: {WebRoot}. Game data: {DataRoot} ({Mode}).",
