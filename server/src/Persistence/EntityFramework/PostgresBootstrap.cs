@@ -6,10 +6,13 @@ namespace HNMO.Persistence.EntityFramework;
 
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 /// <summary>
@@ -18,7 +21,44 @@ using Npgsql;
 /// </summary>
 public static class PostgresBootstrap
 {
+    /// <summary>PostgreSQL partial unique index name enforcing case-insensitive uniqueness for player <c>Account.LoginName</c>.</summary>
+    public const string AccountLoginLowerIndexName = "ix_account_login_name_lower";
+
+    /// <summary>PostgreSQL unique index name enforcing case-insensitive uniqueness for <c>Character.Name</c>.</summary>
+    public const string CharacterNameLowerIndexName = "ix_character_name_lower";
+
+    /// <summary>PostgreSQL unique index name enforcing case-insensitive uniqueness for <c>Guild.Name</c>.</summary>
+    public const string GuildNameLowerIndexName = "ix_guild_name_lower";
+
     private const string MaintenanceDatabase = "postgres";
+
+    private static readonly IReadOnlyList<NameIndexTarget> NameIndexTargets =
+    [
+        new(
+            Scope: "Account",
+            Schema: "data",
+            TableName: "Account",
+            QualifiedTable: "data.\"Account\"",
+            ColumnName: "LoginName",
+            IndexName: AccountLoginLowerIndexName,
+            WhereFilter: "NOT \"IsTemplate\" AND NOT \"IsBot\""),
+        new(
+            Scope: "Character",
+            Schema: "data",
+            TableName: "Character",
+            QualifiedTable: "data.\"Character\"",
+            ColumnName: "Name",
+            IndexName: CharacterNameLowerIndexName,
+            WhereFilter: null),
+        new(
+            Scope: "Guild",
+            Schema: "guild",
+            TableName: "Guild",
+            QualifiedTable: "guild.\"Guild\"",
+            ColumnName: "Name",
+            IndexName: GuildNameLowerIndexName,
+            WhereFilter: null),
+    ];
 
     private static readonly ConcurrentDictionary<string, byte> EnsuredSharedSchema = new(StringComparer.Ordinal);
     private static readonly SemaphoreSlim ProcessGate = new(1, 1);
@@ -242,8 +282,333 @@ public static class PostgresBootstrap
     internal static bool IsDatabaseCreatedElsewhere(string? sqlState)
         => sqlState is PostgresErrorCodes.DuplicateDatabase or PostgresErrorCodes.UniqueViolation;
 
+    /// <summary>
+    /// Ensures the case-insensitive unique name indexes exist on <c>data."Account"</c> (excluding templates and bots),
+    /// <c>data."Character"</c>, and <c>guild."Guild"</c>. Acquires the session-level bootstrap advisory lock, executes all DDL
+    /// <c>CONCURRENTLY</c> outside any transaction, drops leftover <c>INVALID</c> indexes before retrying, and records any
+    /// blocking duplicates cleanly into <see cref="NameDuplicateReportStore"/> and <c>hnmo.player_feature_state</c> without crashing startup.
+    /// </summary>
+    /// <param name="connectionString">The Npgsql connection string.</param>
+    /// <param name="logger">An optional logger for warning diagnostics when duplicates or invalid indexes are found.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The duplicate scan report (empty <see cref="CaseInsensitiveNameDuplicateReport.Issues"/> when clean).</returns>
+    public static async Task<CaseInsensitiveNameDuplicateReport> EnsureCaseInsensitiveNameIndexesAsync(
+        string connectionString,
+        ILogger? logger = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        CaseInsensitiveNameDuplicateReport? report = null;
+        await WithDatabaseBootstrapLockAsync(
+            connectionString,
+            async _ =>
+            {
+                report = await EnsureCaseInsensitiveNameIndexesLockedAsync(connectionString, logger, cancellationToken).ConfigureAwait(false);
+            },
+            cancellationToken).ConfigureAwait(false);
+        return report!;
+    }
+
+    /// <summary>
+    /// Reads the latest duplicate-name diagnostic report for <paramref name="connectionString"/> from durable PostgreSQL storage
+    /// (falling back to the in-process report cache). Returns <c>null</c> when clean or unavailable.
+    /// </summary>
+    /// <param name="connectionString">The Npgsql connection string.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The active duplicate report, or <c>null</c> when no duplicates exist.</returns>
+    public static async Task<CaseInsensitiveNameDuplicateReport?> GetDuplicateReportAsync(
+        string connectionString,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        var key = NormalizeCacheKey(connectionString);
+        try
+        {
+            await using var conn = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false }.ConnectionString);
+            await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+            if (await TableExistsAsync(conn, "hnmo.player_feature_state", cancellationToken).ConfigureAwait(false))
+            {
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT payload_json::text FROM hnmo.player_feature_state WHERE feature = @f AND scope_id = @s LIMIT 1;";
+                cmd.Parameters.AddWithValue("f", NameDuplicateReportStore.FeatureKey);
+                cmd.Parameters.AddWithValue("s", NameDuplicateReportStore.ScopeId);
+                if (await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is string json
+                    && NameDuplicateReportStore.Deserialize(json) is { Issues.Count: > 0 } stored)
+                {
+                    return stored;
+                }
+
+                return null;
+            }
+        }
+        catch (PostgresException)
+        {
+        }
+
+        return NameDuplicateReportStore.TryGet(key);
+    }
+
     /// <summary>Clears the in-process schema cache (used by tests after recreating a database).</summary>
-    internal static void ResetCacheForTests() => EnsuredSharedSchema.Clear();
+    internal static void ResetCacheForTests()
+    {
+        EnsuredSharedSchema.Clear();
+        NameDuplicateReportStore.ClearAll();
+    }
+
+    private static async Task<CaseInsensitiveNameDuplicateReport> EnsureCaseInsensitiveNameIndexesLockedAsync(
+        string connectionString,
+        ILogger? logger,
+        CancellationToken cancellationToken)
+    {
+        // Use an unpooled dedicated connection with no explicit transaction so DROP/CREATE INDEX CONCURRENTLY never
+        // runs inside a transaction block or inherits stale pooled session state.
+        var nonTxConnString = new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false }.ConnectionString;
+        await using var conn = new NpgsqlConnection(nonTxConnString);
+        await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+        var issues = new List<CaseInsensitiveNameDuplicateIssue>();
+        foreach (var target in NameIndexTargets)
+        {
+            if (!await TableExistsAsync(conn, target.QualifiedTable, cancellationToken).ConfigureAwait(false))
+            {
+                continue;
+            }
+
+            if (await IsIndexInvalidAsync(conn, target.Schema, target.IndexName, cancellationToken).ConfigureAwait(false))
+            {
+                logger?.LogWarning(
+                    "Found invalid index {IndexName} on {TableName}; dropping CONCURRENTLY before retry.",
+                    target.IndexName,
+                    target.QualifiedTable);
+                await ExecuteNonQueryAsync(
+                    conn,
+                    $"DROP INDEX CONCURRENTLY IF EXISTS {target.Schema}.{target.IndexName};",
+                    cancellationToken).ConfigureAwait(false);
+            }
+
+            if (await IsValidUniqueIndexPresentAsync(conn, target.Schema, target.IndexName, cancellationToken).ConfigureAwait(false))
+            {
+                continue;
+            }
+
+            var issue = await ScanDuplicatesAsync(conn, target, cancellationToken).ConfigureAwait(false);
+            if (issue is not null)
+            {
+                issues.Add(issue);
+                logger?.LogWarning(
+                    "Cannot create unique case-insensitive index {IndexName} on {TableName}: {GroupCount} duplicate group(s) ({RowCount} row(s)) found: {SampleKeys}.",
+                    target.IndexName,
+                    target.QualifiedTable,
+                    issue.DuplicateGroupCount,
+                    issue.ConflictingRowCount,
+                    string.Join(", ", issue.Samples.Select(s => $"{s.LoweredName} (x{s.RowCount})")));
+                continue;
+            }
+
+            var whereClause = target.WhereFilter is null ? string.Empty : $" WHERE {target.WhereFilter}";
+            var createSql = $"CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS {target.IndexName} ON {target.QualifiedTable} (lower(\"{target.ColumnName}\")){whereClause};";
+            try
+            {
+                await ExecuteNonQueryAsync(conn, createSql, cancellationToken).ConfigureAwait(false);
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+            {
+                if (await IsIndexInvalidAsync(conn, target.Schema, target.IndexName, cancellationToken).ConfigureAwait(false))
+                {
+                    await ExecuteNonQueryAsync(
+                        conn,
+                        $"DROP INDEX CONCURRENTLY IF EXISTS {target.Schema}.{target.IndexName};",
+                        cancellationToken).ConfigureAwait(false);
+                }
+
+                var racedIssue = await ScanDuplicatesAsync(conn, target, cancellationToken).ConfigureAwait(false);
+                if (racedIssue is not null)
+                {
+                    issues.Add(racedIssue);
+                    logger?.LogWarning(
+                        ex,
+                        "Concurrent duplicate blocked creation of unique index {IndexName} on {TableName} ({GroupCount} group(s)).",
+                        target.IndexName,
+                        target.QualifiedTable,
+                        racedIssue.DuplicateGroupCount);
+                }
+            }
+        }
+
+        var report = new CaseInsensitiveNameDuplicateReport(DateTime.UtcNow, issues);
+        NameDuplicateReportStore.Record(NormalizeCacheKey(connectionString), report);
+        await PersistDuplicateReportAsync(conn, report, logger, cancellationToken).ConfigureAwait(false);
+        return report;
+    }
+
+    private static async Task<bool> TableExistsAsync(NpgsqlConnection conn, string qualifiedTable, CancellationToken cancellationToken)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT to_regclass(@name) IS NOT NULL;";
+        cmd.Parameters.AddWithValue("name", qualifiedTable);
+        return await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
+    }
+
+    private static async Task<bool> IsIndexInvalidAsync(NpgsqlConnection conn, string schema, string indexName, CancellationToken cancellationToken)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT EXISTS (
+                SELECT 1
+                FROM pg_index i
+                JOIN pg_class c ON c.oid = i.indexrelid
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = @schema AND c.relname = @indexName AND NOT i.indisvalid
+            );
+            """;
+        cmd.Parameters.AddWithValue("schema", schema);
+        cmd.Parameters.AddWithValue("indexName", indexName);
+        return await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
+    }
+
+    private static async Task<bool> IsValidUniqueIndexPresentAsync(NpgsqlConnection conn, string schema, string indexName, CancellationToken cancellationToken)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT EXISTS (
+                SELECT 1
+                FROM pg_index i
+                JOIN pg_class c ON c.oid = i.indexrelid
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = @schema AND c.relname = @indexName AND i.indisvalid AND i.indisunique
+            );
+            """;
+        cmd.Parameters.AddWithValue("schema", schema);
+        cmd.Parameters.AddWithValue("indexName", indexName);
+        return await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
+    }
+
+    private static async Task<CaseInsensitiveNameDuplicateIssue?> ScanDuplicatesAsync(
+        NpgsqlConnection conn,
+        NameIndexTarget target,
+        CancellationToken cancellationToken)
+    {
+        var whereSql = target.WhereFilter is null ? string.Empty : $"WHERE {target.WhereFilter}";
+        await using var countCmd = conn.CreateCommand();
+        countCmd.CommandText = $"""
+            SELECT COUNT(*)::int, COALESCE(SUM(grp.cnt), 0)::int
+            FROM (
+                SELECT lower("{target.ColumnName}") AS lowered, COUNT(*) AS cnt
+                FROM {target.QualifiedTable}
+                {whereSql}
+                GROUP BY lower("{target.ColumnName}")
+                HAVING COUNT(*) > 1
+            ) grp;
+            """;
+
+        int groupCount = 0;
+        int rowCount = 0;
+        await using (var reader = await countCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                groupCount = reader.GetInt32(0);
+                rowCount = reader.GetInt32(1);
+            }
+        }
+
+        if (groupCount == 0)
+        {
+            return null;
+        }
+
+        var samples = new List<CaseInsensitiveNameDuplicateSample>();
+        await using var sampleCmd = conn.CreateCommand();
+        sampleCmd.CommandText = $"""
+            SELECT lower("{target.ColumnName}") AS lowered, COUNT(*)::int AS cnt, array_agg(DISTINCT "{target.ColumnName}" ORDER BY "{target.ColumnName}") AS variants
+            FROM {target.QualifiedTable}
+            {whereSql}
+            GROUP BY lower("{target.ColumnName}")
+            HAVING COUNT(*) > 1
+            ORDER BY COUNT(*) DESC, lowered
+            LIMIT 20;
+            """;
+        await using (var reader = await sampleCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var lowered = await reader.GetFieldValueAsync<string>(0, cancellationToken).ConfigureAwait(false);
+                var cnt = await reader.GetFieldValueAsync<int>(1, cancellationToken).ConfigureAwait(false);
+                var variants = await reader.IsDBNullAsync(2, cancellationToken).ConfigureAwait(false)
+                    ? []
+                    : await reader.GetFieldValueAsync<string[]>(2, cancellationToken).ConfigureAwait(false);
+                samples.Add(new CaseInsensitiveNameDuplicateSample(lowered, cnt, variants));
+            }
+        }
+
+        return new CaseInsensitiveNameDuplicateIssue(
+            target.Scope,
+            target.QualifiedTable,
+            target.IndexName,
+            groupCount,
+            rowCount,
+            samples);
+    }
+
+    private static async Task PersistDuplicateReportAsync(
+        NpgsqlConnection conn,
+        CaseInsensitiveNameDuplicateReport report,
+        ILogger? logger,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (!await TableExistsAsync(conn, "hnmo.player_feature_state", cancellationToken).ConfigureAwait(false))
+            {
+                return;
+            }
+
+            await using var cmd = conn.CreateCommand();
+            if (report.Issues.Count == 0)
+            {
+                cmd.CommandText = "DELETE FROM hnmo.player_feature_state WHERE feature = @f AND scope_id = @s;";
+                cmd.Parameters.AddWithValue("f", NameDuplicateReportStore.FeatureKey);
+                cmd.Parameters.AddWithValue("s", NameDuplicateReportStore.ScopeId);
+            }
+            else
+            {
+                cmd.CommandText = """
+                    INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc, expires_at_utc)
+                    VALUES (@f, @s, @p::jsonb, @u, NULL)
+                    ON CONFLICT (feature, scope_id) DO UPDATE
+                    SET payload_json = EXCLUDED.payload_json,
+                        updated_at_utc = EXCLUDED.updated_at_utc;
+                    """;
+                cmd.Parameters.AddWithValue("f", NameDuplicateReportStore.FeatureKey);
+                cmd.Parameters.AddWithValue("s", NameDuplicateReportStore.ScopeId);
+                cmd.Parameters.AddWithValue("p", NameDuplicateReportStore.Serialize(report));
+                cmd.Parameters.AddWithValue("u", DateTime.UtcNow);
+            }
+
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (PostgresException ex)
+        {
+            logger?.LogWarning(ex, "Could not persist case-insensitive duplicate name diagnostic report to hnmo.player_feature_state.");
+        }
+    }
+
+    private static async Task ExecuteNonQueryAsync(NpgsqlConnection conn, string sql, CancellationToken cancellationToken)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = sql;
+        cmd.CommandTimeout = 120;
+        await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private sealed record NameIndexTarget(
+        string Scope,
+        string Schema,
+        string TableName,
+        string QualifiedTable,
+        string ColumnName,
+        string IndexName,
+        string? WhereFilter);
 
     private static string NormalizeCacheKey(string connectionString)
     {
