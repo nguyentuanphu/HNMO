@@ -65,6 +65,21 @@
       <LastGenOutput>Resources.Designer.cs</LastGenOutput>
     </EmbeddedResource>
   </ItemGroup>
+  <PropertyGroup>
+    <_UseTestIntegrityPublicKey Condition="'$(_HnmoPackagedBuildFlag)' == 'true' and '$(_HnmoOfficialReleaseFlag)' != 'true' and '$(HnmoTestIntegrityPublicKeyPath)' != ''">true</_UseTestIntegrityPublicKey>
+  </PropertyGroup>
+  <Target Name="ValidateTestIntegrityPublicKey" BeforeTargets="BeforeBuild">
+    <Error Condition="'$(_HnmoOfficialReleaseFlag)' == 'true' and '$(HnmoTestIntegrityPublicKeyPath)' != ''"
+           Text="HnmoTestIntegrityPublicKeyPath cannot be used when HnmoOfficialRelease=true." />
+    <Error Condition="'$(HnmoTestIntegrityPublicKeyPath)' != '' and '$(_HnmoPackagedBuildFlag)' != 'true'"
+           Text="HnmoTestIntegrityPublicKeyPath requires HnmoPackagedBuild=true." />
+    <Error Condition="'$(_UseTestIntegrityPublicKey)' == 'true' and !Exists('$(HnmoTestIntegrityPublicKeyPath)')"
+           Text="HnmoTestIntegrityPublicKeyPath file does not exist: $(HnmoTestIntegrityPublicKeyPath)" />
+  </Target>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\..\client\web\tools\hnmo\integrity-pub.pem" LogicalName="HNMO.ClientLauncher.integrity-pub.pem" Condition="'$(_UseTestIntegrityPublicKey)' != 'true'" />
+    <EmbeddedResource Include="$(HnmoTestIntegrityPublicKeyPath)" LogicalName="HNMO.ClientLauncher.integrity-pub.pem" Condition="'$(_UseTestIntegrityPublicKey)' == 'true'" />
+  </ItemGroup>
   <!-- Pre-bundle Obfuscar hook for Release single-file publishes (no loose HNMO.dll in publish output). -->
   <PropertyGroup Condition="'$(Configuration)' == 'Release' and '$(_IsPublishing)' == 'true' and '$(PublishSingleFile)' == 'true' and '$(HNMO_SKIP_OBFUSCAR)' != '1'">
     <HnmoObfuscate Condition="'$(HnmoObfuscate)' == ''">true</HnmoObfuscate>

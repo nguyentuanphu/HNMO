@@ -69,6 +69,12 @@ public static partial class DeveloperHub
     /// <summary>Gets or sets the file check's result: ok, modified, unsigned or unknown.</summary>
     public static string Integrity { get; set; } = "unknown";
 
+    /// <summary>Gets or sets a value indicating whether credit-tagged integrity files were tampered with.</summary>
+    public static bool CreditTamperDetected { get; set; }
+
+    /// <summary>Gets or sets the comma-separated list of tampered credit-tagged files reported by the integrity check.</summary>
+    public static string CreditTamperFiles { get; set; } = string.Empty;
+
     /// <summary>Gets or sets the file the hub's state is kept in (<c>save/developer-hub.json</c>); none: in memory only.</summary>
     public static string? StateFile { get; set; }
 
@@ -774,7 +780,12 @@ public static partial class DeveloperHub
     }
 
     /// <summary>For tests: forgets the state kept without a file.</summary>
-    internal static void ResetMemoryState() => _memoryState = null;
+    internal static void ResetMemoryState()
+    {
+        _memoryState = null;
+        CreditTamperDetected = false;
+        CreditTamperFiles = string.Empty;
+    }
 
     /// <summary>Adds this folder's code to a report (<c>folder</c>), when it is known.</summary>
     /// <param name="report">The report.</param>

@@ -225,10 +225,23 @@ public sealed class HostOverviewService
 
         if (string.Equals(DeveloperHub.Integrity, "modified", StringComparison.OrdinalIgnoreCase))
         {
-            problems.Add(new HostProblem(
-                "Modified or missing signed program files were detected (for example, quarantined by antivirus). The server is still running, capped at 10 players.",
-                "Phát hiện tệp chương trình đã ký bị sửa đổi hoặc thiếu (ví dụ do phần mềm diệt virus cách ly). Máy chủ vẫn đang chạy nhưng giới hạn tối đa 10 người chơi.",
-                ServerPlanText.Route));
+            if (DeveloperHub.CreditTamperDetected)
+            {
+                var detail = string.IsNullOrWhiteSpace(DeveloperHub.CreditTamperFiles)
+                    ? string.Empty
+                    : $" ({DeveloperHub.CreditTamperFiles})";
+                problems.Add(new HostProblem(
+                    $"Required developer-credit or fixed theme files were modified while running{detail}. Clean state save has been scheduled and the next startup will be refused.",
+                    $"Phát hiện tệp ghi công nhà phát triển hoặc giao diện cố định bị sửa khi đang chạy{detail}. Đã lên lịch lưu trạng thái an toàn và lần khởi động tiếp theo sẽ bị từ chối.",
+                    ServerPlanText.Route));
+            }
+            else
+            {
+                problems.Add(new HostProblem(
+                    "Modified or missing signed program files were detected (for example, quarantined by antivirus). The server is still running, capped at 10 players.",
+                    "Phát hiện tệp chương trình đã ký bị sửa đổi hoặc thiếu (ví dụ do phần mềm diệt virus cách ly). Máy chủ vẫn đang chạy nhưng giới hạn tối đa 10 người chơi.",
+                    ServerPlanText.Route));
+            }
         }
 
         if (overview.Licence is { IsValid: false, Exists: true, Message.Length: > 0 } bad)

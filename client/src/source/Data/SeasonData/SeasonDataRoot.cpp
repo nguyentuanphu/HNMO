@@ -96,10 +96,15 @@ std::shared_ptr<const SeasonRoot> s_root;
 std::mutex s_pakMutex;
 std::shared_ptr<const HnmoPak> s_pak;
 
+#ifdef MU_USE_TEST_PAK_KEY
+#include "hnmo_test_pak_key.h"
+constexpr std::string_view DefaultPakPublicKeyPem = kMuTestPakPublicKeyPem;
+#else
 constexpr std::string_view DefaultPakPublicKeyPem =
     "-----BEGIN PUBLIC KEY-----\n"
     "MCowBQYDK2VwAyEAu7y+sRIV51zCl+kWL0ffJhnJA+f6ixPmHUHQlFOvKCw=\n"
     "-----END PUBLIC KEY-----\n";
+#endif
 
 std::shared_ptr<const HnmoPak> CurrentPak()
 {
