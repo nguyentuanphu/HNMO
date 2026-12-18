@@ -585,6 +585,77 @@ public class CashShopCatalogPageTests
         Assert.That(product.Duration, Is.EqualTo(TimeSpan.Zero));
     }
 
+    /// <summary>
+    /// Every button rendered in both card-grid overview (including pagination and inline delete prompts) and
+    /// package editor views exposes a non-empty title attribute for EveryAdminPageHelpTests.
+    /// </summary>
+    [Test]
+    public void AllEditorButtonsHaveTitleHints()
+    {
+        for (var seq = 30; seq <= 210; seq += 10)
+        {
+            this._gameConfiguration.CashShopConfiguration!.Packages.Add(
+                CreatePackage(seq, $"Pack {seq}", isForSale: true, new ItemDefinition(), TimeSpan.Zero));
+        }
+
+        var cut = this._context.Render<CashShopCatalog>();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#cashshop-pagination"), Has.Count.EqualTo(1)));
+
+        static void AssertAllButtonsHaveTitle(IRenderedComponent<CashShopCatalog> rendered, string phase)
+        {
+            var untitled = rendered.FindAll("button")
+                .Where(b => string.IsNullOrWhiteSpace(b.GetAttribute("title")))
+                .Select(b => b.OuterHtml)
+                .ToList();
+            Assert.That(untitled, Is.Empty, $"{phase} button(s) missing title: {string.Join(" | ", untitled)}");
+        }
+
+        AssertAllButtonsHaveTitle(cut, "card-grid");
+
+        cut.Find("[data-package-seq='10'] .cashshop-delete-btn").Click();
+        AssertAllButtonsHaveTitle(cut, "card-grid-delete-confirm");
+        cut.Find("[data-package-seq='10'] .cashshop-delete-cancel").Click();
+
+        cut.Find("[data-package-seq='10'] .cashshop-edit-btn").Click();
+        AssertAllButtonsHaveTitle(cut, "package-editor");
+
+        cut.Find(".cashshop-product-delete-btn").Click();
+        cut.Find(".cashshop-delete-btn").Click();
+        AssertAllButtonsHaveTitle(cut, "package-editor-delete-confirm");
+    }
+
+    /// <summary>
+    /// Unsupported UI cultures (such as de or zh-CN) fall back strictly to English rather than rendering hidden translations.
+    /// </summary>
+    /// <param name="cultureName">An unsupported UI culture name.</param>
+    [TestCase("de")]
+    [TestCase("zh-CN")]
+    public void UnsupportedUiCulturesFallbackToEnglishWithoutLeakingHiddenTranslations(string cultureName)
+    {
+        var sword = CreateItem(0, 4, "Sword of Assassin", "Kiếm Sát Thủ", GameVersion.Version097d);
+        sword.Name = sword.Name
+            .WithTranslation(CultureInfo.GetCultureInfo("de"), "Schwert des Assassinen")
+            .WithTranslation(CultureInfo.GetCultureInfo("zh-CN"), "刺客之剑");
+        this._gameConfiguration.Items.Add(sword);
+
+        var package = this._gameConfiguration.CashShopConfiguration!.Packages.First(p => p.PackageSequence == 10);
+        package.Name = new LocalizedString("Jewel bundle")
+            .WithTranslation(CultureInfo.GetCultureInfo("vi"), "Gói Ngọc")
+            .WithTranslation(CultureInfo.GetCultureInfo("de"), "Juwelenpaket")
+            .WithTranslation(CultureInfo.GetCultureInfo("zh-CN"), "宝石礼包");
+        package.Products.Single().ItemDefinition = sword;
+
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
+        var cut = this._context.Render<CashShopCatalog>();
+        cut.WaitForAssertion(() => Assert.That(cut.Find("#cashshop-card-grid").TextContent, Does.Contain("Jewel bundle")));
+
+        Assert.That(cut.Markup, Does.Not.Contain("Juwelenpaket").And.Not.Contain("宝石礼包"));
+
+        cut.Find("[data-package-seq='10'] .cashshop-edit-btn").Click();
+        Assert.That(cut.Markup, Does.Contain("Sword of Assassin"));
+        Assert.That(cut.Markup, Does.Not.Contain("Schwert des Assassinen").And.Not.Contain("刺客之剑"));
+    }
+
     private async Task RegisterCashShopPlugInAsync(bool active)
     {
         var provider = new InMemoryPersistenceContextProvider();

@@ -80,6 +80,7 @@
 
                         <div class="btn-group btn-group-sm" role="group" aria-label="@Resources.CashShopCoinType">
                             <button type="button"
+                                    title="@L("Show packages for every coin type", "Hiện gói theo mọi loại coin")"
                                     class="btn @(this._coinFilter is null ? "btn-primary" : "btn-outline-secondary")"
                                     @onclick="() => this.SelectCoinFilter(null)">
                                 @L("All coins", "Mọi coin")
@@ -88,6 +89,7 @@
                             {
                                 var currentCoin = coinType;
                                 <button type="button"
+                                        title="@L($"Show only {CashShopCoinCaption.Get(currentCoin)} packages", $"Chỉ hiện gói dùng {CashShopCoinCaption.Get(currentCoin)}")"
                                         class="btn @(this._coinFilter == currentCoin ? "btn-primary" : "btn-outline-secondary")"
                                         @onclick="() => this.SelectCoinFilter(currentCoin)">
                                     @CashShopCoinCaption.Get(currentCoin)
@@ -126,6 +128,7 @@
                             <button type="button"
                                     role="tab"
                                     id="@GetCategoryTabId(cat)"
+                                    title="@L($"Filter by {GetCategoryLabel(cat)}", $"Lọc theo {GetCategoryLabel(cat)}")"
                                     aria-selected="@(active ? "true" : "false")"
                                     class="nav-link @(active ? "active" : string.Empty)"
                                     @onclick="() => this.SelectCategory(cat)">
@@ -244,11 +247,13 @@
                                             <span class="small fw-semibold text-danger-emphasis">@L("Delete this package?", "Xóa gói này?")</span>
                                             <div class="d-flex gap-1">
                                                 <button type="button"
+                                                        title="@HelpResources.PageHelpHintDelete"
                                                         class="btn btn-sm btn-danger cashshop-delete-confirm"
                                                         @onclick="() => this.ConfirmDeletePackageAsync(pkg)">
                                                     @L("Confirm", "Xác nhận")
                                                 </button>
                                                 <button type="button"
+                                                        title="@L("Keep this package", "Giữ lại gói này")"
                                                         class="btn btn-sm btn-outline-secondary cashshop-delete-cancel"
                                                         @onclick="this.CancelDeletePackage">
                                                     @L("Cancel", "Hủy")
@@ -308,12 +313,14 @@
                                 @if (!this._showAllPackages)
                                 {
                                     <button type="button"
+                                            title="@L("Go to previous page", "Về trang trước")"
                                             class="btn btn-outline-secondary"
                                             disabled="@(this.CurrentPageIndex == 0)"
                                             @onclick="() => this.SetPage(this.CurrentPageIndex - 1)">
                                         &lt; @L("Previous", "Trước")
                                     </button>
                                     <button type="button"
+                                            title="@L("Go to next page", "Sang trang sau")"
                                             class="btn btn-outline-secondary"
                                             disabled="@(this.CurrentPageIndex >= this.TotalPages - 1)"
                                             @onclick="() => this.SetPage(this.CurrentPageIndex + 1)">
@@ -321,6 +328,7 @@
                                     </button>
                                 }
                                 <button type="button"
+                                        title="@(this._showAllPackages ? L("Show 18 cards per page", "Hiện 18 thẻ mỗi trang") : L("Show all filtered packages on one page", "Hiện tất cả gói đang lọc trên một trang"))"
                                         class="btn @(this._showAllPackages ? "btn-primary" : "btn-outline-secondary")"
                                         id="cashshop-show-all-btn"
                                         @onclick="this.ToggleShowAllPackages">
@@ -490,10 +498,12 @@
                                             </div>
                                             <div class="btn-group btn-group-sm" role="group" aria-label="@L("Reorder product", "Đổi vị trí sản phẩm")">
                                                 <button type="button"
+                                                        title="@L("Move earlier", "Đưa lên trước")"
                                                         class="btn btn-outline-secondary cashshop-product-move-up"
                                                         disabled="@(!canMoveUp)"
                                                         @onclick="() => this.MoveProduct(package, product, -1)">↑</button>
                                                 <button type="button"
+                                                        title="@L("Move later", "Đưa xuống sau")"
                                                         class="btn btn-outline-secondary cashshop-product-move-down"
                                                         disabled="@(!canMoveDown)"
                                                         @onclick="() => this.MoveProduct(package, product, 1)">↓</button>
@@ -502,11 +512,13 @@
                                             {
                                                 <div class="d-flex gap-1 align-items-center">
                                                     <button type="button"
+                                                            title="@HelpResources.PageHelpHintDelete"
                                                             class="btn btn-sm btn-danger cashshop-product-delete-confirm"
                                                             @onclick="() => this.ConfirmDeleteProductAsync(package, product)">
                                                         @L("Confirm", "Xác nhận")
                                                     </button>
                                                     <button type="button"
+                                                            title="@L("Keep this option", "Giữ lại tùy chọn này")"
                                                             class="btn btn-sm btn-outline-secondary cashshop-product-delete-cancel"
                                                             @onclick="this.CancelDeleteProduct">
                                                         @L("Cancel", "Hủy")
@@ -561,8 +573,8 @@
                             @if (this._confirmDeletePackageKey == PackageKey(package))
                             {
                                 <span class="ms-2 small fw-semibold text-danger-emphasis">@Resources.CashShopDeletePackageQuestion</span>
-                                <button type="button" class="btn btn-danger btn-sm cashshop-delete-confirm" @onclick="() => this.ConfirmDeletePackageAsync(package)">@L("Confirm delete", "Xác nhận xóa")</button>
-                                <button type="button" class="btn btn-outline-secondary btn-sm cashshop-delete-cancel" @onclick="this.CancelDeletePackage">@L("Cancel", "Hủy")</button>
+                                <button type="button" title="@HelpResources.PageHelpHintDelete" class="btn btn-danger btn-sm cashshop-delete-confirm" @onclick="() => this.ConfirmDeletePackageAsync(package)">@L("Confirm delete", "Xác nhận xóa")</button>
+                                <button type="button" title="@L("Keep this package", "Giữ lại gói này")" class="btn btn-outline-secondary btn-sm cashshop-delete-cancel" @onclick="this.CancelDeletePackage">@L("Cancel", "Hủy")</button>
                             }
                             else
                             {
