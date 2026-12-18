@@ -13,23 +13,36 @@ const repoRoot = path.resolve(__dirname, '../../..');
 const GH_COM = ['github', 'com'].join('.');
 const GH_IO = ['github', 'io'].join('.');
 const GH_UC = ['githubusercontent', 'com'].join('.');
-const REPO_SLUG = `${['nguyen', 'tuanphu'].join('')}/HNMO`;
+const REPO_SLUG = `${['nguyen', 'tuan', 'phu'].join('')}/HNMO`;
 
 const GITHUB_PATTERN = new RegExp(
   `\\b(?:${GH_COM.replace('.', '\\.')}|${GH_IO.replace('.', '\\.')}|${GH_UC.replace('.', '\\.')})\\b`,
   'i',
+);
+const CANDIDATE_URL_RE = new RegExp(
+  `https?://(?:<user>\\.${GH_IO.replace('.', '\\.')}(?:/HNMO/)?|(?:[\\w.-]+\\.)?(?:${GH_COM.replace('.', '\\.')}|${GH_IO.replace('.', '\\.')}|${GH_UC.replace('.', '\\.')})(?:/[^\\s<>\\)\\]"'\`]*)?)|(?:[\\w.-]+\\.)?(?:${GH_COM.replace('.', '\\.')}|${GH_IO.replace('.', '\\.')}|${GH_UC.replace('.', '\\.')})(?:/[^\\s<>\\)\\]"'\`]*)?`,
+  'gi',
 );
 const AVALONIA_XMLNS_RE = new RegExp(`xmlns(?::[A-Za-z0-9_-]+)?\\s*=\\s*"https://${GH_COM.replace('.', '\\.')}/avaloniaui[^"]*"`, 'gi');
 const JSON_SCHEMA_RE = new RegExp(`"\\$schema"\\s*:\\s*"https://raw\\.${GH_UC.replace('.', '\\.')}/[^"]+"`, 'gi');
 
 const BINARY_EXTS = new Set([
   '.png', '.jpg', '.jpeg', '.webp', '.gif', '.ico', '.bmp', '.tga',
-  '.ozj', '.ozt', '.ozb', '.ozg', '.ozd', '.bmd', '.map', '.att',
+  '.ozj', '.ozt', '.ozb', '.ozg', '.ozd', '.bmd', '.att',
   '.obj', '.mp3', '.wav', '.ogg', '.opus', '.otf', '.ttf', '.swf',
   '.psd', '.lib', '.dll', '.exe', '.pdb', '.pak', '.hpk', '.zip',
   '.tar', '.gz', '.pdf', '.woff2', '.ktx2', '.csr', '.tsbuildinfo',
   '.wasm', '.node', '.so', '.dylib', '.a', '.o', '.class', '.jar',
   '.dex', '.apk', '.aab',
+]);
+
+const TEXT_LIKE_EXTS = new Set([
+  '.cs', '.csproj', '.sln', '.slnx', '.props', '.targets', '.config', '.json', '.jsonc',
+  '.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.jsx', '.tsx', '.css', '.scss', '.html', '.htm',
+  '.xml', '.xaml', '.axaml', '.resx', '.razor', '.md', '.mdx', '.txt', '.log', '.yml', '.yaml',
+  '.ps1', '.psm1', '.sh', '.bash', '.cmd', '.bat', '.py', '.cpp', '.c', '.cc', '.h', '.hpp',
+  '.kt', '.kts', '.java', '.gradle', '.gitignore', '.gitattributes', '.editorconfig', '.manifest',
+  '.svg', '.csv', '.ini', '.toml', '.rml', '.rcss', '.cmake', '.sql', '.env',
 ]);
 
 const JS_SCAN_PREFIXES = [
@@ -42,45 +55,17 @@ const JS_SCAN_PREFIXES = [
 ];
 
 const NARROW_ALLOWLIST = [
-  { relPath: 'server/docs-website/README.md', substring: `https://<user>.${GH_IO}` },
-  { relPath: 'server/docs-website/README.md', substring: `https://${GH_COM}/advisories/GHSA-` },
+  { relPath: 'server/docs-website/README.md', url: `https://<user>.${GH_IO}` },
+  { relPath: 'server/docs-website/README.md', url: `https://<user>.${GH_IO}/HNMO/` },
+  { relPath: 'server/docs-website/README.md', url: `https://${GH_COM}/advisories/GHSA-5c6j-r48x-rmvq` },
+  { relPath: 'server/docs-website/README.md', url: `https://${GH_COM}/advisories/GHSA-qj8w-gfj5-8c6v` },
+  { relPath: 'server/docs-website/README.md', url: `https://${GH_COM}/advisories/GHSA-w5hq-g745-h8pq` },
+  { relPath: 'server/docs-website/README.md', url: `https://${GH_COM}/advisories/GHSA-w3rx-r6r6-pgpr` },
+  { relPath: 'server/docs-website/README.md', url: `https://${GH_COM}/advisories/GHSA-5p2g-fcmc-qvqq` },
 ];
 
-// Optional transitional entries cleaned by sibling docs/108-k5-strip-github-links & feat/108-data-dedup-zstd.
-const TRANSITIONAL_ALLOWLIST = [
-  { relPath: 'server/docs-website/README.md', substring: `https://${GH_COM}/${REPO_SLUG}` },
-  { relPath: 'server/docs-website/docs/admin-panel/game-configuration.md', substring: `https://${GH_COM}/Khdoop/mu-online-history` },
-  { relPath: 'server/docs-website/docs/admin-panel/logs-and-monitoring.md', substring: `https://${GH_COM}/serilog/serilog-settings-configuration` },
-  { relPath: 'server/docs-website/docs/admin-panel/logs-and-monitoring.md', substring: `https://${GH_COM}/${REPO_SLUG}/issues` },
-  { relPath: 'server/docs-website/docs/admin-panel/plugins.md', substring: `https://${GH_COM}/${REPO_SLUG}/blob/master/src/PlugIns/Readme.md` },
-  { relPath: 'server/docs-website/docs/deployment/all-in-one-traefik.md', substring: `https://${GH_COM}/git-guides/install-git` },
-  { relPath: 'server/docs-website/docs/deployment/all-in-one-traefik.md', substring: `https://${GH_COM}/${REPO_SLUG}.git` },
-  { relPath: 'server/docs-website/docs/deployment/all-in-one.md', substring: `https://${GH_COM}/git-guides/install-git` },
-  { relPath: 'server/docs-website/docs/deployment/all-in-one.md', substring: `https://${GH_COM}/${REPO_SLUG}.git` },
-  { relPath: 'server/docs-website/docs/deployment/all-in-one.md', substring: `https://${GH_COM}/grafana/docker-otel-lgtm` },
-  { relPath: 'server/docs-website/docs/deployment/distributed.md', substring: `https://${GH_COM}/${REPO_SLUG}/issues?q=is%3Aissue%20state%3Aopen%20label%3Adistributed-deployment` },
-  { relPath: 'server/docs-website/docs/deployment/distributed.md', substring: `https://${GH_COM}/${REPO_SLUG}.git` },
-  { relPath: 'server/docs-website/docs/deployment/distributed.md', substring: `https://${GH_COM}/grafana/docker-otel-lgtm` },
-  { relPath: 'server/docs-website/docs/deployment/kubernetes.md', substring: `https://${GH_COM}/${REPO_SLUG}/tree/master/deploy/kubernetes/hnmo` },
-  { relPath: 'server/docs-website/docs/deployment/kubernetes.md', substring: `https://dapr.${GH_IO}/helm-charts` },
-  { relPath: 'server/docs-website/docs/deployment/kubernetes.md', substring: `https://${GH_COM}/${REPO_SLUG}/blob/master/deploy/kubernetes/hnmo/values.yaml` },
-  { relPath: 'server/docs-website/docs/deployment/overview.md', substring: `https://${GH_COM}/${REPO_SLUG}/issues?q=is%3Aissue%20state%3Aopen%20label%3Adistributed-deployment` },
-  { relPath: 'server/docs-website/docs/deployment/startup-parameters.md', substring: `https://${GH_COM}/serilog/serilog-settings-configuration` },
-  { relPath: 'server/docs-website/docs/development/architecture.md', substring: `https://${GH_COM}/${REPO_SLUG}/` },
-  { relPath: 'server/docs-website/docs/development/architecture.md', substring: `https://${GH_COM}/dotnet/efcore` },
-  { relPath: 'server/docs-website/docs/development/contributing.md', substring: `https://${GH_COM}/${REPO_SLUG}` },
-  { relPath: 'server/docs-website/docs/development/solution-structure.md', substring: `https://${GH_COM}/${REPO_SLUG}/blob/master/` },
-  { relPath: 'server/docs-website/docs/getting-started/docker.md', substring: `https://${GH_COM}/git-guides/install-git` },
-  { relPath: 'server/docs-website/docs/getting-started/docker.md', substring: `https://${GH_COM}/${REPO_SLUG}.git` },
-  { relPath: 'server/docs-website/docs/getting-started/from-source.md', substring: `https://${GH_COM}/${REPO_SLUG}/blob/master/AGENTS.md` },
-  { relPath: 'server/docs-website/docs/getting-started/game-client.md', substring: `https://${GH_COM}/${REPO_SLUG}/releases/download/` },
-  { relPath: 'server/docs-website/docs/getting-started/requirements.md', substring: `https://${GH_COM}/${REPO_SLUG}/releases/download/` },
-  { relPath: 'server/docs-website/docs/intro.md', substring: `https://${GH_COM}/dotnet/efcore` },
-  { relPath: 'server/docs-website/docs/intro.md', substring: `https://${GH_COM}/${REPO_SLUG}` },
-  { relPath: 'server/docs-website/docs/reference/packets.md', substring: `https://${GH_COM}/${REPO_SLUG}/` },
-  { relPath: 'server/docs-website/docs/server-features/discord.md', substring: `https://${GH_COM}/${REPO_SLUG}` },
-  { relPath: 'server/docs-website/docs/server-features/player-shop-currencies.md', substring: `https://${GH_COM}/${REPO_SLUG}` },
-];
+// Stripped on origin/main (d2162855c); transitional matching is exact-URL only (no prefix matching).
+const TRANSITIONAL_ALLOWLIST = [];
 
 function isStructuralSkipPath(relPath) {
   const norm = relPath.replace(/\\/g, '/');
@@ -91,6 +76,71 @@ function isStructuralSkipPath(relPath) {
   if (/-LICENSE$/i.test(base) || /-NOTICE$/i.test(base) || base === 'THIRD-PARTY-NOTICES.txt') return true;
   if (/\/(three|bootstrap|Stats\.js|BlazorInputFile)\b/i.test(norm) || /\/wwwroot\/lib\//i.test(norm)) return true;
   return false;
+}
+
+function isTextLikeMap(relPath, buf) {
+  const lower = relPath.toLowerCase();
+  if (lower.endsWith('.js.map') || lower.endsWith('.mjs.map') || lower.endsWith('.cjs.map') || lower.endsWith('.css.map')) {
+    return true;
+  }
+  if (!lower.endsWith('.map')) return false;
+  for (let i = 0; i < Math.min(buf.length, 256); i++) {
+    const b = buf[i];
+    if (b === 0x20 || b === 0x09 || b === 0x0d || b === 0x0a || b === 0x00) continue;
+    return b === 0x7b;
+  }
+  return false;
+}
+
+function extractPrintableBinaryRuns(buf) {
+  const runs = [];
+  let start = -1;
+  for (let i = 0; i <= buf.length; i++) {
+    const b = i < buf.length ? buf[i] : 0;
+    if ((b >= 0x20 && b <= 0x7e) || b === 0x09) {
+      if (start < 0) start = i;
+    } else if (start >= 0) {
+      const len = i - start;
+      if (len >= 9) {
+        const slice = buf.subarray(start, i);
+        if (slice.includes(0x2e) && (slice.includes(0x67) || slice.includes(0x47))) {
+          runs.push(slice.toString('ascii'));
+        }
+      }
+      start = -1;
+    }
+  }
+  return runs;
+}
+
+function readSurfaceLines(relPath, fullPath) {
+  const buf = fs.readFileSync(fullPath);
+  const ext = path.extname(relPath).toLowerCase();
+  if (BINARY_EXTS.has(ext)) {
+    return extractPrintableBinaryRuns(buf);
+  }
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) {
+    return buf.subarray(2).toString('utf16le').replace(/\0/g, ' ').split(/\r?\n/);
+  }
+  if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
+    const swapped = Buffer.allocUnsafe(buf.length - 2);
+    for (let i = 2; i + 1 < buf.length; i += 2) {
+      swapped[i - 2] = buf[i + 1];
+      swapped[i - 1] = buf[i];
+    }
+    return swapped.toString('utf16le').replace(/\0/g, ' ').split(/\r?\n/);
+  }
+  if (!buf.includes(0) || TEXT_LIKE_EXTS.has(ext) || isTextLikeMap(relPath, buf)) {
+    return buf.toString('utf8').replace(/\0/g, ' ').split(/\r?\n/);
+  }
+  return extractPrintableBinaryRuns(buf);
+}
+
+function redactToken(token) {
+  if (!token || token.length <= 4) return '***';
+  if (token.length <= 8) return `${token.slice(0, 2)}...`;
+  if (token.length <= 12) return `${token.slice(0, 3)}...${token.slice(-1)}`;
+  return `${token.slice(0, 4)}...${token.slice(-2)}`;
 }
 
 function collectSurfaceFiles(rootDir) {
@@ -104,11 +154,8 @@ function collectSurfaceFiles(rootDir) {
       const rel = rawPath.replace(/\\/g, '/');
       if (!JS_SCAN_PREFIXES.some((p) => rel.startsWith(p))) continue;
       if (isStructuralSkipPath(rel)) continue;
-      if (BINARY_EXTS.has(path.extname(rel).toLowerCase())) continue;
       const full = path.join(rootDir, rel);
       if (!fs.existsSync(full) || !fs.statSync(full).isFile()) continue;
-      const buf = fs.readFileSync(full);
-      if (buf.includes(0)) continue;
       out.push({ relPath: rel, fullPath: full });
     }
     return out;
@@ -129,9 +176,6 @@ function collectSurfaceFiles(rootDir) {
         } else if (entry.isFile()) {
           const rel = path.relative(rootDir, full).replace(/\\/g, '/');
           if (isStructuralSkipPath(rel)) continue;
-          if (BINARY_EXTS.has(path.extname(rel).toLowerCase())) continue;
-          const buf = fs.readFileSync(full);
-          if (buf.includes(0)) continue;
           out.push({ relPath: rel, fullPath: full });
         }
       }
@@ -144,21 +188,39 @@ function stripStructuralUris(line) {
   return line.replace(AVALONIA_XMLNS_RE, '').replace(JSON_SCHEMA_RE, '');
 }
 
-function findGitHubLinks(files) {
+function extractCandidateUrls(line) {
+  const results = [];
+  CANDIDATE_URL_RE.lastIndex = 0;
+  let m;
+  while ((m = CANDIDATE_URL_RE.exec(line)) !== null) {
+    const clean = m[0].replace(/[.,;:!?)'"`]+$/, '');
+    if (clean && GITHUB_PATTERN.test(clean)) results.push(clean);
+  }
+  return results;
+}
+
+function findGitHubLinks(files, transitionalAllowlist = TRANSITIONAL_ALLOWLIST) {
   const hits = [];
   for (const { relPath, fullPath } of files) {
     if (isStructuralSkipPath(relPath)) continue;
-    const lines = fs.readFileSync(fullPath, 'utf8').split(/\r?\n/);
+    const lines = readSurfaceLines(relPath, fullPath);
     for (let i = 0; i < lines.length; i++) {
       const raw = lines[i];
       if (!GITHUB_PATTERN.test(raw)) continue;
       const stripped = stripStructuralUris(raw);
       if (!GITHUB_PATTERN.test(stripped)) continue;
-      if (/^\s*(\/\/|\/\*|\*)/.test(raw) && /(three\.js|bootstrap|Stats\.js|BlazorInputFile)/i.test(raw)) continue;
-      const allowed = NARROW_ALLOWLIST.some((e) => e.relPath === relPath && raw.toLowerCase().includes(e.substring.toLowerCase()))
-        || TRANSITIONAL_ALLOWLIST.some((e) => e.relPath === relPath && raw.toLowerCase().includes(e.substring.toLowerCase()));
-      if (!allowed) {
-        hits.push(`${relPath}:${i + 1}: ${raw.trim()}`);
+      const candidates = extractCandidateUrls(stripped);
+      if (candidates.length === 0) {
+        hits.push(`${relPath}:${i + 1}: [github-link] ${redactToken('github')}`);
+        continue;
+      }
+      for (const candidate of candidates) {
+        const lc = candidate.toLowerCase();
+        const allowed = NARROW_ALLOWLIST.some((e) => e.relPath === relPath && lc === e.url.toLowerCase())
+          || transitionalAllowlist.some((e) => e.relPath === relPath && lc === e.url.toLowerCase());
+        if (!allowed) {
+          hits.push(`${relPath}:${i + 1}: [github-link] ${redactToken(candidate)}`);
+        }
       }
     }
   }
@@ -172,7 +234,7 @@ test('K5: no user-facing file contains a GitHub link (git ls-files coverage)', (
   assert.deepEqual(hits, [], `Found user-facing GitHub links:\n${hits.join('\n')}`);
 });
 
-test('K5: control detects docs-website, ClientLauncher, .mjs, .mdx, .svg, .yml and ignores untracked files & structural xmlns', () => {
+test('K5: control detects docs-website, ClientLauncher, .mjs, .mdx, .svg, .yml, .map, NUL text, binary runs, exact-URL allowlist & redaction', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-k5-'));
   try {
     execFileSync('git', ['init', '-q'], { cwd: tmpDir });
@@ -182,7 +244,7 @@ test('K5: control detects docs-website, ClientLauncher, .mjs, .mdx, .svg, .yml a
     const writeRel = (rel, content) => {
       const full = path.join(tmpDir, rel);
       fs.mkdirSync(path.dirname(full), { recursive: true });
-      fs.writeFileSync(full, content, 'utf8');
+      fs.writeFileSync(full, content);
     };
 
     writeRel('client/web/public/page.html', `<a href="https://${GH_COM}/example/repo">Repo</a>\n`);
@@ -192,6 +254,10 @@ test('K5: control detects docs-website, ClientLauncher, .mjs, .mdx, .svg, .yml a
     writeRel('server/docs-website/cfg.yml', `url: https://${GH_COM}/example/yml\n`);
     writeRel('server/src/ClientLauncher/View.cs', `const string U = "https://${GH_COM}/example/launcher";\n`);
     writeRel('client/web/src/clean.axaml', `<Application xmlns="https://${GH_COM}/avaloniaui" />\n`);
+    writeRel('client/web/src/nul-bypass.ts', Buffer.concat([Buffer.from('const a = 1;\0\n// '), Buffer.from(`https://${GH_COM}/example/nul-bypass\n`)]));
+    writeRel('client/web/public/app.js.map', `{"version":3,"sources":["https://${GH_COM}/example/map-js"]}\n`);
+    writeRel('client/web/public/app.map', `{"version":3,"sources":["https://${GH_COM}/example/map-json"]}\n`);
+    writeRel('client/web/public/blob.bin', Buffer.concat([Buffer.from([0x89, 0x50, 0x00, 0x01]), Buffer.from(`https://${GH_COM}/example/bin-leak\x00`)]));
     execFileSync('git', ['add', '.'], { cwd: tmpDir });
 
     writeRel('server/docs-website/untracked.mdx', `https://${GH_COM}/example/untracked\n`);
@@ -199,7 +265,22 @@ test('K5: control detects docs-website, ClientLauncher, .mjs, .mdx, .svg, .yml a
     const files = collectSurfaceFiles(tmpDir);
     assert.equal(files.some((f) => f.relPath === 'server/docs-website/untracked.mdx'), false);
     const hits = findGitHubLinks(files);
-    assert.equal(hits.length, 6);
+    assert.equal(hits.length, 10);
+    assert.ok(hits.every((h) => h.includes('[github-link]') && !h.includes('example/') && !h.includes('const u =')));
+
+    const exactUrl = `https://${GH_COM}/example-org/exact`;
+    writeRel('client/web/src/exact.ts', [
+      `const ok = "${exactUrl}";`,
+      `const extra = "${exactUrl}/extra";`,
+      `const sib = "${exactUrl}-sib";`,
+      `const both = "${exactUrl} https://${GH_COM}/example-org/second";`,
+    ].join('\n') + '\n');
+    const exactHits = findGitHubLinks(
+      [{ relPath: 'client/web/src/exact.ts', fullPath: path.join(tmpDir, 'client/web/src/exact.ts') }],
+      [{ relPath: 'client/web/src/exact.ts', url: exactUrl }],
+    );
+    assert.equal(exactHits.length, 3);
+    assert.ok(exactHits.every((h) => !h.includes('example-org')));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

@@ -15,7 +15,7 @@ const bashExe = process.platform === 'win32'
   : 'bash';
 
 const WORKSPACE_WORD = ['Work', 'Space'].join('');
-const HANDLE_NAME = ['nguyen', 'tuanphu'].join('');
+const HANDLE_NAME = ['nguyen', 'tuan', 'phu'].join('');
 
 // Synthesized via XOR purely for test fixtures; hook scanning uses SHA-256 digest matching.
 function createSyntheticBannedTestSequence() {
@@ -63,17 +63,26 @@ test('pre-commit hook --self-test exits 0', () => {
   assert.match(out, /pre-commit --self-test PASS/);
 });
 
-test('pre-commit hook rejects staged banned vendor tokens, filenames, binary-named violations, UTF-16 leaks, and local paths', () => {
+test('pre-commit hook rejects staged banned vendor tokens, filenames, binary-named violations, UTF-16 leaks, local paths, qa-logs, secrets, public IPs, K5 links, NUL, .map & redacts output', () => {
   const seq = createSyntheticBannedTestSequence();
   const upperSeq = seq.toUpperCase();
   const mixedSeq = `${seq[0].toUpperCase()}${seq.slice(1)}`;
-  // UTF-16 LE BOM text containing a banned vendor reference
   const utf16Text = `// ${upperSeq}_MasterSkillTree.xml\n`;
   const utf16Buf = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(utf16Text, 'utf16le')]);
   const binaryPng = Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]),
-    Buffer.from('clean binary payload'),
+    Buffer.from('IHDR_clean_binary_payload'),
   ]);
+  const leakPng = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]),
+    Buffer.from([`// ${seq}_payload `, 'D:', '\\', WORKSPACE_WORD, '\\bin_leak'].join('')),
+  ]);
+  const pemHdr = ['-----BEGIN ', 'RSA ', 'PRIVATE KEY-----'].join('');
+  const ghTok = ['gh', 'p_0123456789abcdef0123456789abcdef'].join('');
+  const ghDomain = ['git', 'hub.com'].join('');
+  const altHandle = ['H', 'Nguyen'].join('');
+
+  const pubIp = ['8.8.', '8.8'].join('');
 
   const result = runHookInTempRepo({
     'server/src/Bad.cs': `/// <summary>See ${seq}_SkillList.xml</summary>\nconst x = new New${mixedSeq}Helper();\n`,
@@ -86,29 +95,48 @@ test('pre-commit hook rejects staged banned vendor tokens, filenames, binary-nam
       ['ping @', HANDLE_NAME].join(''),
       ['// ../../../', 'HNMO-', 'fresh/client/web/node_modules/three/build/three.module.js'].join(''),
       ['worktree ', 'HNMO-', 'custom123'].join(''),
+      `author=${altHandle}`,
     ].join('\n') + '\n',
     'client/src/bad.rc': utf16Buf,
+    'docs/reference/qa-logs/historical.log': ['D:', '\\', WORKSPACE_WORD, '\\qa_leak.log\n'].join(''),
+    'server/docs-website/docs/guide.mdx': `See https://${ghDomain}/example/k5-shipped\n`,
+    'server/src/secrets.ts': `${pemHdr}\nconst t = "${ghTok}";\nconst ip = "${pubIp}";\n`,
+    'client/web/src/nul-bypass.ts': Buffer.concat([Buffer.from('const a = 1;\0\n'), Buffer.from(['// D:', '\\', WORKSPACE_WORD, '\\nul\n'].join(''))]),
+    'client/web/public/app.js.map': `{"version":3,"sources":["https://${ghDomain}/example/map-leak"]}\n`,
+    'client/web/public/leak_payload.png': leakPng,
   });
 
   assert.notEqual(result.exitCode, 0);
-  assert.match(result.output, /server\/src\/Bad\.cs:1:/);
-  assert.match(result.output, new RegExp(`docs/bad_${seq}\\.md:1:`));
-  assert.match(result.output, new RegExp(`client/web/public/bad_${seq}_icon\\.png:1:`));
-  assert.match(result.output, new RegExp(`docs/${WORKSPACE_WORD}_shot\\.png:1:`));
-  assert.match(result.output, /docs\/local\.md:1:/);
-  assert.match(result.output, /docs\/local\.md:2:/);
-  assert.match(result.output, /docs\/local\.md:3:/);
-  assert.match(result.output, /docs\/local\.md:4:/);
-  assert.match(result.output, /docs\/local\.md:5:/);
-  assert.match(result.output, /client\/src\/bad\.rc:1:/);
+  assert.match(result.output, /server\/src\/Bad\.cs:1: \[banned-vendor\]/);
+  assert.match(result.output, new RegExp(`docs/bad_${seq}\\.md:1: \\[banned-vendor-path\\]`));
+  assert.match(result.output, new RegExp(`client/web/public/bad_${seq}_icon\\.png:1: \\[banned-vendor-path\\]`));
+  assert.match(result.output, new RegExp(`docs/${WORKSPACE_WORD}_shot\\.png:1: \\[local-path-or-handle-path\\]`));
+  assert.match(result.output, /docs\/local\.md:1: \[local-path-or-handle\]/);
+  assert.match(result.output, /docs\/local\.md:2: \[local-path-or-handle\]/);
+  assert.match(result.output, /docs\/local\.md:3: \[local-path-or-handle\]/);
+  assert.match(result.output, /docs\/local\.md:4: \[local-path-or-handle\]/);
+  assert.match(result.output, /docs\/local\.md:5: \[local-path-or-handle\]/);
+  assert.match(result.output, /docs\/local\.md:6: \[local-path-or-handle\]/);
+  assert.match(result.output, /client\/src\/bad\.rc:1: \[banned-vendor\]/);
+  assert.match(result.output, /docs\/reference\/qa-logs\/historical\.log:1: \[local-path-or-handle\]/);
+  assert.match(result.output, /server\/docs-website\/docs\/guide\.mdx:1: \[github-link\]/);
+  assert.match(result.output, /server\/src\/secrets\.ts:1: \[secret\]/);
+  assert.match(result.output, /server\/src\/secrets\.ts:2: \[secret\]/);
+  assert.match(result.output, /server\/src\/secrets\.ts:3: \[public-ipv4\]/);
+  assert.match(result.output, /client\/web\/src\/nul-bypass\.ts:2: \[local-path-or-handle\]/);
+  assert.match(result.output, /client\/web\/public\/app\.js\.map:1: \[github-link\]/);
+  assert.match(result.output, /client\/web\/public\/leak_payload\.png:1: \[banned-vendor\]/);
+  assert.equal(result.output.includes(ghTok), false);
+  assert.equal(result.output.includes(pemHdr), false);
+  assert.equal(result.output.includes('example/k5-shipped'), false);
 });
 
-test('pre-commit hook allows allowlisted coincidental tokens, PII regexes, frozen logs, and binaries', () => {
-  const seq = createSyntheticBannedTestSequence();
+test('pre-commit hook allows allowlisted coincidental tokens, PII regexes, non-shipped docs links, private IPs, and clean binaries', () => {
   const androidConfigAttr = createSyntheticAllowedAndroidAttributeToken();
+  const ghDomain = ['git', 'hub.com'].join('');
   const binaryPng = Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]),
-    Buffer.from(`${seq}_binary_payload`),
+    Buffer.from('IHDR_clean_binary_payload'),
   ]);
 
   const result = runHookInTempRepo({
@@ -119,7 +147,9 @@ test('pre-commit hook allows allowlisted coincidental tokens, PII regexes, froze
       `var a = @"(${['/Us', 'ers/'].join('')})";`,
       `var b = @"(${['/ho', 'me/'].join('')})";`,
     ].join('\n') + '\n',
-    'docs/reference/qa-logs/historical.log': ['D:', '\\', WORKSPACE_WORD, '\\old.log\n'].join(''),
+    'client/web/src/App.axaml': `<Application xmlns="https://${ghDomain}/avaloniaui" />\n`,
+    'docs/audit/dev-note.md': `Internal reference: https://${ghDomain}/example/dev-only\n`,
+    'client/web/src/net.ts': 'const ips = ["10.0.0.1", "172.16.0.1", "192.168.1.1", "127.0.0.1", "100.64.0.1", "192.0.2.1"];\n',
     'client/web/public/icon.png': binaryPng,
   });
 

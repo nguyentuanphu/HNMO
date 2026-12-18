@@ -21,7 +21,9 @@ const repoRoot = path.resolve(__dirname, '../../..');
 const BANNED_SEQ_SHA256 = 'b7b147d5ee37576596219f9b3ae33bb92cff7062881e594ba69accac68def322';
 const BANNED_TRIGRAM_CACHE = new Uint8Array(26 * 26 * 26);
 
-const HANDLE_NAME = ['nguyen', 'tuanphu'].join('');
+const HANDLE_NAME = ['nguyen', 'tuan', 'phu'].join('');
+const SECOND_HANDLE = ['tuan', 'phu'].join('');
+const ALT_HANDLE = ['H', 'Nguyen'].join('');
 const WORKSPACE_WORD = ['Work', 'Space'].join('');
 const QA_I135 = ['qa-', 'i135'].join('');
 const QA_I129 = ['qa-', 'i129'].join('');
@@ -65,8 +67,29 @@ const WORKTREE_TRAVERSAL_RE = new RegExp(
 );
 const BUNDLED_ANCESTOR_BANNER_RE = /^\/\/\s*(?:\.\.[\\/])+/;
 const AT_HANDLE_RE = new RegExp(`@${HANDLE_NAME}(?![A-Za-z0-9])`, 'gi');
-const BARE_HANDLE_RE = new RegExp(`(?<![A-Za-z0-9])${HANDLE_NAME}(?![A-Za-z0-9])`, 'gi');
+const BARE_HANDLE_RE = new RegExp(
+  `(?<![A-Za-z0-9])(?:${HANDLE_NAME}|nguyen[._-]${SECOND_HANDLE}(?:@[A-Za-z0-9.-]+)?|${SECOND_HANDLE}|${ALT_HANDLE})(?![A-Za-z0-9])`,
+  'gi',
+);
+const BIN_WIN_DRIVE_RE = new RegExp(
+  `(?<![A-Za-z0-9_:\\\\.%~$?^\`|{}<>])[A-Za-z]:(?:\\\\\\\\|\\\\|/)(?:[A-Za-z0-9_ .@-]{1,}(?:\\\\\\\\|\\\\|/)[A-Za-z0-9_ .@-]+|(?:Users|${WORKSPACE_WORD}|MuOnline|hnmo|Games|repos|home|tmp|build|Program Files|Windows|Documents and Settings)(?![A-Za-z0-9]))`,
+  'gi',
+);
+const PEM_SECRET_RE = /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY(?:\s+BLOCK)?-----/g;
+const TOKEN_PREFIX_SECRET_RE = /\b(?:gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|xox[bpas]-[A-Za-z0-9-]{10,}|[rs]k_live_[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35})\b/g;
+const KV_SECRET_RE = /(?<![A-Za-z0-9_.-])["']?([A-Za-z0-9_.-]{0,64}(?:secret|token|password|passwd|pwd|api_?key|private_?key|access_?key|signing_?key|client_?secret|auth_?key)[A-Za-z0-9_.-]{0,64})["']?\s*[:=]\s*["']?([A-Za-z0-9+/=_-]{24,})["']?/gi;
+const IGNORED_SECRET_ID_SUFFIX_RE = /(?:sha256|hash|digest|path|url|uri|route|prefix|pattern|regex|message|title|label|placeholder|description|header|claim|field|section|name|env|config|option|file|dir|type|kind|mode|code|error|exception|status|count|limit|size|length|max|min|timeout|ttl|ms|seconds|minutes|hours|days)$/i;
+const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const IPV4_QUAD_RE = /(?<![0-9.])(?:25[0-5]|2[0-4]\d|1\d\d|[01]?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[01]?\d?\d)){3}(?![0-9.])/g;
+const VERSION_OR_OID_PREFIX_RE = /(?:Version=|version\s*=\s*"|"version"\s*:\s*"|"assemblyVersion"\s*:\s*"|"fileVersion"\s*:\s*"|GeneratedCodeAttribute\([^)]*"|Chrome\/|Linux\s+|\bOID(?:\.Value)?\b)/i;
 const GITHUB_URL_RE = /https?:\/\/(?:[\w.-]+\.)?github\.(?:com|io|usercontent\.com)\/[^\s)>\]"']+/gi;
+
+const MEDIA_BINARY_NOISE_CHARS = ['^', '~', '{', '}', '[', ']', '`', '|', '<', '>'];
+const GFX_EMBEDDED_VERSION = ['1.1.', '0.52'].join('');
+
+function ip4(a, b, c, d) {
+  return `${a}.${b}.${c}.${d}`;
+}
 
 const EXCLUDED_DIRS = new Set([
   '.git',
@@ -91,12 +114,28 @@ const EXCLUDED_REL_DIRS = new Set([
 
 const BINARY_EXTS = new Set([
   '.png', '.jpg', '.jpeg', '.webp', '.gif', '.ico', '.bmp', '.tga',
-  '.ozj', '.ozt', '.ozb', '.ozg', '.ozd', '.bmd', '.map', '.att',
+  '.ozj', '.ozt', '.ozb', '.ozg', '.ozd', '.bmd', '.att',
   '.obj', '.mp3', '.wav', '.ogg', '.opus', '.otf', '.ttf', '.swf',
   '.psd', '.lib', '.dll', '.exe', '.pdb', '.pak', '.hpk', '.zip',
-  '.tar', '.gz', '.pdf', '.woff2', '.ktx2', '.tsbuildinfo',
+  '.tar', '.gz', '.pdf', '.woff', '.woff2', '.ktx2', '.tsbuildinfo',
   '.wasm', '.node', '.so', '.dylib', '.a', '.o', '.class', '.jar',
   '.dex', '.apk', '.aab',
+]);
+
+const MEDIA_ASSET_EXTS = new Set([
+  '.png', '.jpg', '.jpeg', '.webp', '.gif', '.ico', '.bmp', '.tga',
+  '.ozj', '.ozt', '.ozb', '.ozg', '.ozd', '.bmd', '.att', '.map',
+  '.obj', '.mp3', '.wav', '.ogg', '.opus', '.otf', '.ttf', '.swf',
+  '.psd', '.gfx', '.woff', '.woff2',
+]);
+
+const TEXT_LIKE_EXTS = new Set([
+  '.cs', '.csproj', '.sln', '.slnx', '.props', '.targets', '.config', '.json', '.jsonc',
+  '.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.jsx', '.tsx', '.css', '.scss', '.html', '.htm',
+  '.xml', '.xaml', '.axaml', '.resx', '.razor', '.md', '.mdx', '.txt', '.log', '.yml', '.yaml',
+  '.ps1', '.psm1', '.sh', '.bash', '.cmd', '.bat', '.py', '.cpp', '.c', '.cc', '.h', '.hpp',
+  '.kt', '.kts', '.java', '.gradle', '.gitignore', '.gitattributes', '.editorconfig', '.manifest',
+  '.svg', '.csv', '.ini', '.toml', '.rml', '.rcss', '.cmake', '.sql', '.env',
 ]);
 
 const REQUIRED_SCAN_ROOTS = [
@@ -161,9 +200,201 @@ const TRANSITIONAL_LOCAL_PATH_ALLOWLIST = [
   { relPath: 'client/web/tools/hnmo/verify-linux-container.sh', substring: ['/home/', 'hnmo'].join('') },
 ];
 
-function decodeTextBuffer(buf) {
+const REQUIRED_SECRET_FIXTURE_ALLOWLIST = [];
+
+const REQUIRED_PUBLIC_IP_ALLOWLIST = [
+  { relPath: 'client/web/tests/mobile-bridge.test.mjs', ip: ip4(172, 15, 255, 255) },
+  { relPath: 'client/web/tests/mobile-bridge.test.mjs', ip: ip4(172, 32, 0, 1) },
+  { relPath: 'client/web/tests/mobile-bridge.test.mjs', ip: ip4(100, 63, 255, 255) },
+  { relPath: 'client/web/tests/mobile-bridge.test.mjs', ip: ip4(100, 63, 0, 1) },
+  { relPath: 'client/web/tests/mobile-bridge.test.mjs', ip: ip4(100, 128, 0, 1) },
+  { relPath: 'client/web/tests/mobile-bridge.test.mjs', ip: ip4('012', 0, 0, 1) },
+  { relPath: 'client/web/tests/mobile-bridge.test.mjs', ip: ip4(8, 8, 8, 8) },
+  { relPath: 'client/web/tests/mobile-bridge.test.mjs', ip: ip4(11, 0, 0, 1) },
+  { relPath: 'client/web/tests/mobile-bridge.test.mjs', ip: ip4(192, 169, 1, 1) },
+  { relPath: 'mobile/android/app/src/test/java/au/hnmo/mobile/LanOriginPolicyTest.kt', ip: ip4(8, 8, 8, 8) },
+  { relPath: 'mobile/android/app/src/test/java/au/hnmo/mobile/LanOriginPolicyTest.kt', ip: ip4(172, 15, 255, 255) },
+  { relPath: 'mobile/android/app/src/test/java/au/hnmo/mobile/LanOriginPolicyTest.kt', ip: ip4(172, 32, 0, 1) },
+  { relPath: 'mobile/android/app/src/test/java/au/hnmo/mobile/LanOriginPolicyTest.kt', ip: ip4(100, 63, 255, 255) },
+  { relPath: 'mobile/android/app/src/test/java/au/hnmo/mobile/LanOriginPolicyTest.kt', ip: ip4(100, 128, 0, 1) },
+  { relPath: 'mobile/android/app/src/test/java/au/hnmo/mobile/LanOriginPolicyTest.kt', ip: ip4(11, 0, 0, 1) },
+  { relPath: 'mobile/android/app/src/test/java/au/hnmo/mobile/LanOriginPolicyTest.kt', ip: ip4(192, 169, 1, 1) },
+  { relPath: 'mobile/android/app/src/test/java/au/hnmo/mobile/LanOriginPolicyTest.kt', ip: ip4('012', 0, 0, 1) },
+  { relPath: 'mobile/tests/mobile-launcher.test.mjs', ip: ip4('012', 0, 0, 1) },
+  { relPath: 'mobile/tests/mobile-launcher.test.mjs', ip: ip4(172, 15, 255, 255) },
+  { relPath: 'mobile/tests/mobile-launcher.test.mjs', ip: ip4(172, 15, 0, 1) },
+  { relPath: 'mobile/tests/mobile-launcher.test.mjs', ip: ip4(172, 32, 0, 1) },
+  { relPath: 'mobile/tests/mobile-launcher.test.mjs', ip: ip4(100, 63, 0, 1) },
+  { relPath: 'mobile/tests/mobile-launcher.test.mjs', ip: ip4(100, 63, 255, 255) },
+  { relPath: 'mobile/tests/mobile-launcher.test.mjs', ip: ip4(100, 128, 0, 1) },
+  { relPath: 'mobile/tests/mobile-launcher.test.mjs', ip: ip4(8, 8, 8, 8) },
+  { relPath: 'mobile/tests/mobile-launcher.test.mjs', ip: ip4(11, 0, 0, 1) },
+  { relPath: 'mobile/tests/mobile-launcher.test.mjs', ip: ip4(192, 167, 1, 1) },
+  { relPath: 'mobile/tests/mobile-launcher.test.mjs', ip: ip4(192, 169, 1, 1) },
+];
+
+function redactToken(token) {
+  if (!token || token.length <= 4) return '***';
+  if (token.length <= 8) return `${token.slice(0, 2)}...`;
+  if (token.length <= 12) return `${token.slice(0, 3)}...${token.slice(-1)}`;
+  return `${token.slice(0, 4)}...${token.slice(-2)}`;
+}
+
+function redactVendorToken(token) {
+  if (!token || token.length <= 5) return '***';
+  return `${token.slice(0, 2)}***${token.slice(-1)}`;
+}
+
+function isTextLikeMap(relPath, buf) {
+  const lower = relPath.toLowerCase();
+  if (lower.endsWith('.js.map') || lower.endsWith('.mjs.map') || lower.endsWith('.cjs.map') || lower.endsWith('.css.map')) {
+    return true;
+  }
+  if (!lower.endsWith('.map')) return false;
+  for (let i = 0; i < Math.min(buf.length, 256); i++) {
+    const b = buf[i];
+    if (b === 0x20 || b === 0x09 || b === 0x0d || b === 0x0a || b === 0x00) continue;
+    return b === 0x7b;
+  }
+  return false;
+}
+
+function isBinaryTerrainMap(relPath, buf) {
+  const lower = relPath.toLowerCase();
+  if (!lower.endsWith('.map')) return false;
+  if (lower.endsWith('.js.map') || lower.endsWith('.mjs.map') || lower.endsWith('.cjs.map') || lower.endsWith('.css.map')) {
+    return false;
+  }
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(buf);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+function hasMediaBinaryNoise(text) {
+  return MEDIA_BINARY_NOISE_CHARS.some((ch) => text.includes(ch));
+}
+
+function isLikelyMediaIdentifierToken(tok) {
+  if (tok.length < 6 || !hasBannedSequence(tok)) return false;
+  const us = tok.indexOf('_');
+  return us >= 3 && tok.length - us - 1 >= 3 && /[a-z]/.test(tok.slice(0, us)) && /[a-z]/.test(tok.slice(us + 1));
+}
+
+function isLikelyMediaBinaryIdentifierLeak(buf, start, end) {
+  const sub = buf.subarray(start, end);
+  for (const ch of MEDIA_BINARY_NOISE_CHARS) {
+    if (sub.includes(ch.charCodeAt(0))) return false;
+  }
+  const s = sub.toString('ascii');
+  IDENTIFIER_TOKEN_RE.lastIndex = 0;
+  let m;
+  while ((m = IDENTIFIER_TOKEN_RE.exec(s)) !== null) {
+    if (isLikelyMediaIdentifierToken(m[0])) return true;
+  }
+  return false;
+}
+
+function hasBufferBannedTrigger(buf, start, end, isMediaAsset) {
+  const len = end - start;
+  if (len < 3) return false;
+  const winBuf = Buffer.allocUnsafe(3);
+  for (let i = start; i <= end - 3; i++) {
+    const c0 = toLowerAsciiCode(buf[i]);
+    if (c0 < 0) continue;
+    const c1 = toLowerAsciiCode(buf[i + 1]);
+    if (c1 < 0) {
+      i += 1;
+      continue;
+    }
+    const c2 = toLowerAsciiCode(buf[i + 2]);
+    if (c2 < 0) {
+      i += 2;
+      continue;
+    }
+    const cacheIdx = ((c0 - 97) * 26 + (c1 - 97)) * 26 + (c2 - 97);
+    let state = BANNED_TRIGRAM_CACHE[cacheIdx];
+    if (state === 0) {
+      winBuf[0] = c0;
+      winBuf[1] = c1;
+      winBuf[2] = c2;
+      state = crypto.createHash('sha256').update(winBuf).digest('hex') === BANNED_SEQ_SHA256 ? 2 : 1;
+      BANNED_TRIGRAM_CACHE[cacheIdx] = state;
+    }
+    if (state === 2) {
+      if (!isMediaAsset || isLikelyMediaBinaryIdentifierLeak(buf, start, end)) return true;
+    }
+  }
+  return false;
+}
+
+function shouldDecodeBinaryRun(buf, start, end, isMediaAsset) {
+  if (hasBufferBannedTrigger(buf, start, end, isMediaAsset)) {
+    return true;
+  }
+  const sub = buf.subarray(start, end);
+  if (sub.includes(0x3a) && (sub.includes(0x5c) || sub.includes(0x2f))) return true;
+  if (sub.includes(0x2f) && (sub.includes('Users') || sub.includes('home') || sub.includes('/c/') || sub.includes('/d/'))) return true;
+  if (sub.includes(0x40) || sub.includes('Work') || sub.includes('HNMO-') || sub.includes('hnmo-') || sub.includes('qa-')
+    || sub.includes('nguyen') || sub.includes('Nguyen') || sub.includes('NGUYEN')
+    || sub.includes('PRIVATE KEY') || sub.includes('github_pat_') || sub.includes('glpat-')
+    || sub.includes('sk_live_') || sub.includes('rk_live_') || sub.includes('AKIA') || sub.includes('AIza')
+    || sub.includes('ghp_') || sub.includes('gho_') || sub.includes('ghu_') || sub.includes('ghs_') || sub.includes('ghr_')
+    || sub.includes('xox')) {
+    return true;
+  }
+  if (sub.length >= 24 && (sub.includes(0x3d) || sub.includes(0x3a))) return true;
+  if (sub.length >= 7 && sub.includes(0x2e)) {
+    for (let j = 0; j < sub.length; j++) {
+      if (sub[j] >= 0x30 && sub[j] <= 0x39) return true;
+    }
+  }
+  return false;
+}
+
+function extractRelevantBinaryRuns(buf, isMediaAsset) {
+  const runs = [];
+  let start = -1;
+  let prevWasVersion = false;
+  for (let i = 0; i <= buf.length; i++) {
+    const b = i < buf.length ? buf[i] : 0;
+    if ((b >= 0x20 && b <= 0x7e) || b === 0x09) {
+      if (start < 0) start = i;
+    } else if (start >= 0) {
+      const len = i - start;
+      if (len >= 4) {
+        const sub = buf.subarray(start, i);
+        const isVer = len === 7 && sub.toString('ascii').toLowerCase() === 'version';
+        if (shouldDecodeBinaryRun(buf, start, i, isMediaAsset)) {
+          const decoded = sub.toString('ascii');
+          runs.push(prevWasVersion && decoded === GFX_EMBEDDED_VERSION ? `__gfx_ver__:${decoded}` : decoded);
+        }
+        prevWasVersion = isVer;
+      } else {
+        prevWasVersion = false;
+      }
+      start = -1;
+    }
+  }
+  return runs;
+}
+
+function readScannedRepoFile(relPath, fullPath) {
+  const buf = fs.readFileSync(fullPath);
+  const ext = path.extname(relPath).toLowerCase();
+  const knownBinary = BINARY_EXTS.has(ext);
+  const computeSha = () => crypto.createHash('sha256').update(buf).digest('hex');
+
   if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) {
-    return buf.subarray(2).toString('utf16le');
+    return {
+      relPath,
+      lines: buf.subarray(2).toString('utf16le').replace(/\0/g, ' ').split(/\r?\n/),
+      hasTextContent: true,
+      binaryRuns: [],
+      fileSha256Hex: REQUIRED_SECRET_FIXTURE_ALLOWLIST.some((e) => e.relPath === relPath) ? computeSha() : null,
+    };
   }
   if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
     const swapped = Buffer.allocUnsafe(buf.length - 2);
@@ -171,10 +402,33 @@ function decodeTextBuffer(buf) {
       swapped[i - 2] = buf[i + 1];
       swapped[i - 1] = buf[i];
     }
-    return swapped.toString('utf16le');
+    return {
+      relPath,
+      lines: swapped.toString('utf16le').replace(/\0/g, ' ').split(/\r?\n/),
+      hasTextContent: true,
+      binaryRuns: [],
+      fileSha256Hex: REQUIRED_SECRET_FIXTURE_ALLOWLIST.some((e) => e.relPath === relPath) ? computeSha() : null,
+    };
   }
-  if (buf.includes(0)) return null;
-  return buf.toString('utf8');
+
+  if (!knownBinary && !isBinaryTerrainMap(relPath, buf) && (!buf.includes(0) || TEXT_LIKE_EXTS.has(ext) || isTextLikeMap(relPath, buf))) {
+    return {
+      relPath,
+      lines: buf.toString('utf8').split(/\r?\n/),
+      hasTextContent: true,
+      binaryRuns: [],
+      fileSha256Hex: REQUIRED_SECRET_FIXTURE_ALLOWLIST.some((e) => e.relPath === relPath) ? computeSha() : null,
+    };
+  }
+
+  const binaryRuns = extractRelevantBinaryRuns(buf, MEDIA_ASSET_EXTS.has(ext));
+  return {
+    relPath,
+    lines: [],
+    hasTextContent: false,
+    binaryRuns,
+    fileSha256Hex: binaryRuns.length > 0 ? computeSha() : null,
+  };
 }
 
 function collectTextFiles(rootDir, requiredRoots, optionalRoots = []) {
@@ -202,18 +456,8 @@ function collectTextFiles(rootDir, requiredRoots, optionalRoots = []) {
       const rel = rawPath.replace(/\\/g, '/');
       if (!presentRoots.some((r) => rel.startsWith(`${r}/`))) continue;
       const full = path.join(rootDir, rel);
-      if (!fs.existsSync(full) || !fs.statSync(full).isFile()) continue;
-      const ext = path.extname(rel).toLowerCase();
-      if (BINARY_EXTS.has(ext)) {
-        out.push({ relPath: rel, lines: [], hasTextContent: false });
-        continue;
-      }
-      const text = decodeTextBuffer(fs.readFileSync(full));
-      if (text === null) {
-        out.push({ relPath: rel, lines: [], hasTextContent: false });
-        continue;
-      }
-      out.push({ relPath: rel, lines: text.split(/\r?\n/), hasTextContent: true });
+      if (!fs.existsSync(full) || !fs.lstatSync(full).isFile()) continue;
+      out.push(readScannedRepoFile(rel, full));
     }
     return out;
   }
@@ -230,17 +474,7 @@ function collectTextFiles(rootDir, requiredRoots, optionalRoots = []) {
           if (EXCLUDED_DIRS.has(entry.name) || EXCLUDED_REL_DIRS.has(rel)) continue;
           stack.push(full);
         } else if (entry.isFile()) {
-          const ext = path.extname(entry.name).toLowerCase();
-          if (BINARY_EXTS.has(ext)) {
-            out.push({ relPath: rel, lines: [], hasTextContent: false });
-            continue;
-          }
-          const text = decodeTextBuffer(fs.readFileSync(full));
-          if (text === null) {
-            out.push({ relPath: rel, lines: [], hasTextContent: false });
-            continue;
-          }
-          out.push({ relPath: rel, lines: text.split(/\r?\n/), hasTextContent: true });
+          out.push(readScannedRepoFile(rel, full));
         }
       }
     }
@@ -313,14 +547,15 @@ function isScopedTokenAllowed(relPath, token, scopedCounts) {
 function scanFileForBannedSequence(file, opaqueCounts, tokenCounts, scopedCounts = null) {
   const hits = [];
   if (hasBannedSequence(file.relPath)) {
-    hits.push(`${file.relPath}: banned vendor sequence in path`);
+    hits.push(`${file.relPath}:1: [banned-vendor-path] ${redactVendorToken(path.basename(file.relPath))}`);
   }
-  if (file.hasTextContent === false) {
-    return hits;
-  }
-  for (let i = 0; i < file.lines.length; i++) {
-    const line = file.lines[i];
-    if (!hasBannedSequence(line)) continue;
+  const isMediaAsset = file.hasTextContent === false && MEDIA_ASSET_EXTS.has(path.extname(file.relPath).toLowerCase());
+  const linesToScan = file.hasTextContent !== false ? (file.lines ?? []) : (file.binaryRuns ?? []);
+  for (let i = 0; i < linesToScan.length; i++) {
+    const rawLine = linesToScan[i];
+    const line = rawLine.replace(/\0/g, ' ');
+    if (isMediaAsset && hasMediaBinaryNoise(line)) continue;
+    if (!hasBannedSequence(line) && (!rawLine.includes('\0') || !hasBannedSequence(rawLine.replace(/\0/g, '')))) continue;
 
     let opaqueOk = false;
     for (let j = 0; j < REQUIRED_OPAQUE_ALLOWLIST.length; j++) {
@@ -333,31 +568,39 @@ function scanFileForBannedSequence(file, opaqueCounts, tokenCounts, scopedCounts
     }
     if (opaqueOk) continue;
 
-    IDENTIFIER_TOKEN_RE.lastIndex = 0;
-    let m;
-    let lineBad = false;
-    while ((m = IDENTIFIER_TOKEN_RE.exec(line)) !== null) {
-      const token = m[0];
-      if (!hasBannedSequence(token)) continue;
-      if (tokenCounts.has(token)) {
-        tokenCounts.set(token, tokenCounts.get(token) + 1);
-        continue;
+    const variants = rawLine.includes('\0') ? [line, rawLine.replace(/\0/g, '')] : [line];
+    let badToken = null;
+    for (const variant of variants) {
+      IDENTIFIER_TOKEN_RE.lastIndex = 0;
+      let m;
+      while ((m = IDENTIFIER_TOKEN_RE.exec(variant)) !== null) {
+        const token = m[0];
+        if (!hasBannedSequence(token)) continue;
+        if (isMediaAsset && !isLikelyMediaIdentifierToken(token)) continue;
+        if (tokenCounts.has(token)) {
+          tokenCounts.set(token, tokenCounts.get(token) + 1);
+          continue;
+        }
+        if (TRANSITIONAL_ALLOWED_TOKENS.has(token)) continue;
+        if (isScopedTokenAllowed(file.relPath, token, scopedCounts)) continue;
+        badToken = token;
+        break;
       }
-      if (TRANSITIONAL_ALLOWED_TOKENS.has(token)) continue;
-      if (isScopedTokenAllowed(file.relPath, token, scopedCounts)) continue;
-      lineBad = true;
-      break;
+      if (badToken !== null) break;
     }
-    if (lineBad) {
-      hits.push(`${file.relPath}:${i + 1}: ${line.trim()}`);
+    if (badToken !== null) {
+      hits.push(`${file.relPath}:${i + 1}: [banned-vendor] ${redactVendorToken(badToken)}`);
     }
   }
   return hits;
 }
 
-function collectLocalPathSpans(line) {
+function collectLocalPathSpans(line, isBinaryPayload = false, isMediaAsset = false) {
   const spans = [];
-  for (const re of [WIN_DRIVE_RE, MSYS_DRIVE_RE, UNIX_HOME_RE, WORKSPACE_RE, WORKTREE_MENTION_RE, WORKTREE_TRAVERSAL_RE, AT_HANDLE_RE]) {
+  const res = isBinaryPayload && isMediaAsset && hasMediaBinaryNoise(line)
+    ? [MSYS_DRIVE_RE, UNIX_HOME_RE, WORKSPACE_RE, WORKTREE_MENTION_RE, WORKTREE_TRAVERSAL_RE, AT_HANDLE_RE]
+    : [isBinaryPayload ? BIN_WIN_DRIVE_RE : WIN_DRIVE_RE, MSYS_DRIVE_RE, UNIX_HOME_RE, WORKSPACE_RE, WORKTREE_MENTION_RE, WORKTREE_TRAVERSAL_RE, AT_HANDLE_RE];
+  for (const re of res) {
     re.lastIndex = 0;
     let m;
     while ((m = re.exec(line)) !== null) {
@@ -375,15 +618,18 @@ function collectLocalPathSpans(line) {
 
 function scanFileForLocalPaths(file, requiredAllow, requiredCounts, transitionalAllow) {
   const hits = [];
-  if (collectLocalPathSpans(file.relPath).length > 0) {
-    hits.push(`${file.relPath}: local path or personal handle in filename`);
+  const pathSpans = collectLocalPathSpans(file.relPath);
+  if (pathSpans.length > 0) {
+    const first = pathSpans[0];
+    hits.push(`${file.relPath}:1: [local-path-or-handle-path] ${redactToken(file.relPath.slice(first.start, first.end))}`);
   }
-  if (file.hasTextContent === false) {
-    return hits;
-  }
-  for (let i = 0; i < file.lines.length; i++) {
-    const line = file.lines[i];
-    const spans = collectLocalPathSpans(line);
+  const isBinaryPayload = file.hasTextContent === false;
+  const isMediaAsset = isBinaryPayload && MEDIA_ASSET_EXTS.has(path.extname(file.relPath).toLowerCase());
+  const linesToScan = isBinaryPayload ? (file.binaryRuns ?? []) : (file.lines ?? []);
+  for (let i = 0; i < linesToScan.length; i++) {
+    const rawLine = linesToScan[i];
+    const line = rawLine.replace(/\0/g, ' ');
+    const spans = collectLocalPathSpans(line, isBinaryPayload, isMediaAsset);
     if (spans.length === 0) continue;
 
     const allowedSpans = [];
@@ -413,9 +659,132 @@ function scanFileForLocalPaths(file, requiredAllow, requiredCounts, transitional
       }
     }
 
-    const covered = spans.every((s) => allowedSpans.some((a) => s.start >= a.start && s.start < a.end));
-    if (!covered) {
-      hits.push(`${file.relPath}:${i + 1}: ${line.trim()}`);
+    const uncovered = spans.find((s) => !allowedSpans.some((a) => s.start >= a.start && s.start < a.end));
+    if (uncovered) {
+      hits.push(`${file.relPath}:${i + 1}: [local-path-or-handle] ${redactToken(line.slice(uncovered.start, uncovered.end))}`);
+    }
+  }
+  return hits;
+}
+
+function hasLetterAndDigit(val) {
+  return /[A-Za-z]/.test(val) && /[0-9]/.test(val);
+}
+
+function scanFileForSecrets(file, allowedFixtures = REQUIRED_SECRET_FIXTURE_ALLOWLIST, allowedCounts = []) {
+  const hits = [];
+  const linesToScan = file.hasTextContent !== false ? (file.lines ?? []) : (file.binaryRuns ?? []);
+  const allowedIdx = file.fileSha256Hex
+    ? allowedFixtures.findIndex((e) => e.relPath === file.relPath && e.sha256 === file.fileSha256Hex)
+    : -1;
+
+  for (let i = 0; i < linesToScan.length; i++) {
+    const rawLine = linesToScan[i];
+    if (rawLine.length < 16) continue;
+    const hasPem = rawLine.includes('PRIVATE');
+    const hasKv = rawLine.length >= 30 && (rawLine.includes('=') || rawLine.includes(':'));
+    const hasPrefix = rawLine.includes('_') || rawLine.includes('-') || rawLine.includes('AKIA') || rawLine.includes('AIza');
+    if (!hasPem && !hasKv && !hasPrefix) continue;
+
+    const variants = rawLine.includes('\0') ? [rawLine.replace(/\0/g, ' '), rawLine.replace(/\0/g, '')] : [rawLine];
+    const seen = new Set();
+    for (const line of variants) {
+      if (hasPem) {
+        PEM_SECRET_RE.lastIndex = 0;
+        let m;
+        while ((m = PEM_SECRET_RE.exec(line)) !== null) {
+          if (seen.has(m[0])) continue;
+          seen.add(m[0]);
+          if (allowedIdx >= 0) {
+            allowedCounts[allowedIdx]++;
+            continue;
+          }
+          hits.push(`${file.relPath}:${i + 1}: [secret] ${redactToken(m[0])}`);
+        }
+      }
+      if (hasPrefix) {
+        TOKEN_PREFIX_SECRET_RE.lastIndex = 0;
+        let m;
+        while ((m = TOKEN_PREFIX_SECRET_RE.exec(line)) !== null) {
+          if (seen.has(m[0])) continue;
+          seen.add(m[0]);
+          if (allowedIdx >= 0) {
+            allowedCounts[allowedIdx]++;
+            continue;
+          }
+          hits.push(`${file.relPath}:${i + 1}: [secret] ${redactToken(m[0])}`);
+        }
+      }
+      if (hasKv && /(?:secret|token|pass|pwd|key)/i.test(line)) {
+        KV_SECRET_RE.lastIndex = 0;
+        let kv;
+        while ((kv = KV_SECRET_RE.exec(line)) !== null) {
+          const [, id, val] = kv;
+          if (IGNORED_SECRET_ID_SUFFIX_RE.test(id) || GUID_RE.test(val) || !hasLetterAndDigit(val)) continue;
+          if (seen.has(val)) continue;
+          seen.add(val);
+          if (allowedIdx >= 0) {
+            allowedCounts[allowedIdx]++;
+            continue;
+          }
+          hits.push(`${file.relPath}:${i + 1}: [secret] ${redactToken(val)}`);
+        }
+      }
+    }
+  }
+  return hits;
+}
+
+function isAllowlistedIpv4(ip) {
+  const parts = ip.split('.').map(Number);
+  if (parts.length !== 4 || parts.some((x) => Number.isNaN(x) || x < 0 || x > 255)) return true;
+  const [a, b, c] = parts;
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  if ((a === 192 && b === 0 && c === 2) || (a === 198 && b === 51 && c === 100) || (a === 203 && b === 0 && c === 113)) {
+    return true;
+  }
+  return a === 255 && b >= 240;
+}
+
+function isVersionOrOidContext(line, idx, ip, isBinaryPayload) {
+  if (isBinaryPayload && ip === GFX_EMBEDDED_VERSION && line.startsWith('__gfx_ver__:')) return true;
+  const prefix = line.slice(Math.max(0, idx - 80), idx);
+  const suffix = line.slice(idx + ip.length, idx + ip.length + 30);
+  if (VERSION_OR_OID_PREFIX_RE.test(prefix)) return true;
+  if (/^-1ubuntu/i.test(suffix)) return true;
+  if (prefix.endsWith('(') && suffix.startsWith(')')) return true;
+  return false;
+}
+
+function scanFileForPublicIpv4(file, requiredAllow = REQUIRED_PUBLIC_IP_ALLOWLIST, requiredCounts = []) {
+  if (file.relPath.endsWith('.deps.json')) return [];
+  const hits = [];
+  const isBinaryPayload = file.hasTextContent === false;
+  const linesToScan = isBinaryPayload ? (file.binaryRuns ?? []) : (file.lines ?? []);
+  for (let i = 0; i < linesToScan.length; i++) {
+    const line = linesToScan[i];
+    if (line.length < 7 || !line.includes('.')) continue;
+    IPV4_QUAD_RE.lastIndex = 0;
+    let m;
+    while ((m = IPV4_QUAD_RE.exec(line)) !== null) {
+      const ip = m[0];
+      if (isAllowlistedIpv4(ip) || isVersionOrOidContext(line, m.index, ip, isBinaryPayload)) continue;
+      let allowed = false;
+      for (let j = 0; j < requiredAllow.length; j++) {
+        const entry = requiredAllow[j];
+        if (file.relPath === entry.relPath && ip === entry.ip) {
+          requiredCounts[j]++;
+          allowed = true;
+          break;
+        }
+      }
+      if (!allowed) {
+        hits.push(`${file.relPath}:${i + 1}: [public-ipv4] ${redactToken(ip)}`);
+      }
     }
   }
   return hits;
@@ -474,6 +843,24 @@ test('Part B hygiene: no developer-local paths or handles in web, mobile, or Adm
 
   assert.deepEqual(hits, [], `Unexpected local paths or handles:\n${hits.join('\n')}`);
   assert.deepEqual(unusedRequired, [], `Unused local-path allowlist entries:\n${unusedRequired.join('\n')}`);
+});
+
+test('Part B hygiene: no secrets or public IPv4 addresses in web, mobile, or AdminPanel surfaces', () => {
+  const files = collectTextFiles(repoRoot, REQUIRED_SCAN_ROOTS, OPTIONAL_SCAN_ROOTS);
+  assert.ok(files.length > 50, 'expected web/mobile/AdminPanel files to be scanned');
+
+  const secretHits = files.flatMap((f) => scanFileForSecrets(f));
+  const ipCounts = new Array(REQUIRED_PUBLIC_IP_ALLOWLIST.length).fill(0);
+  const ipHits = files.flatMap((f) => scanFileForPublicIpv4(f, REQUIRED_PUBLIC_IP_ALLOWLIST, ipCounts));
+
+  const mobilePresent = fs.existsSync(path.join(repoRoot, 'mobile'));
+  const unusedIps = REQUIRED_PUBLIC_IP_ALLOWLIST
+    .filter((e, idx) => ipCounts[idx] === 0 && (mobilePresent || !e.relPath.startsWith('mobile/')))
+    .map((e) => `${e.relPath} (${e.ip})`);
+
+  assert.deepEqual(secretHits, [], `Unexpected secrets found:\n${secretHits.join('\n')}`);
+  assert.deepEqual(ipHits, [], `Unexpected public IPv4 addresses found:\n${ipHits.join('\n')}`);
+  assert.deepEqual(unusedIps, [], `Unused public-IP allowlist entries:\n${unusedIps.join('\n')}`);
 });
 
 test('Part B hygiene negative control: detects banned vendor tokens, filenames, and local paths', () => {
@@ -536,7 +923,7 @@ test('Part B hygiene: bundled world-editor.js and build-world-editor.mjs strip a
     const line = bundleLines[i];
     if (!line.startsWith('// ') || line.startsWith('//# ')) continue;
     if (BUNDLED_ANCESTOR_BANNER_RE.test(line) || collectLocalPathSpans(line).length > 0) {
-      bannerHits.push(`world-editor.js:${i + 1}: ${line.trim()}`);
+      bannerHits.push(`world-editor.js:${i + 1}: [world-editor-banner] ${redactToken(line.trim())}`);
     }
   }
   assert.deepEqual(bannerHits, [], `Unexpected traversal or local path in world-editor.js:\n${bannerHits.join('\n')}`);
@@ -713,7 +1100,7 @@ test('Part B hygiene control: git ls-files ignores untracked temp files and scan
   }
 });
 
-test('Part B hygiene control: binary and NUL files still fail filename checks while binary payloads are skipped', () => {
+test('Part B hygiene control: binary files, NUL-byte text files, .map source maps, secrets, public IPs, aliases & redaction', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-hygiene-bin-'));
   try {
     execFileSync('git', ['init', '-q'], { cwd: tmpDir });
@@ -721,28 +1108,39 @@ test('Part B hygiene control: binary and NUL files still fail filename checks wh
     execFileSync('git', ['config', 'user.email', 'hygiene@example.invalid'], { cwd: tmpDir });
 
     const seq = createSyntheticBannedTestSequence();
-    const payload = Buffer.concat([
+    const cleanPayload = Buffer.concat([
       Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]),
-      Buffer.from([`${seq}_payload `, 'D:', '\\', WORKSPACE_WORD, '\\leak'].join('')),
+      Buffer.from('IHDR_clean_metadata'),
     ]);
-    const writeBin = (rel) => {
+    const leakPayload = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]),
+      Buffer.from([`// ${seq}_payload `, 'D:', '\\', WORKSPACE_WORD, '\\leak'].join('')),
+    ]);
+    const writeFile = (rel, content) => {
       const full = path.join(tmpDir, rel);
       fs.mkdirSync(path.dirname(full), { recursive: true });
-      fs.writeFileSync(full, payload);
+      fs.writeFileSync(full, content);
     };
 
-    writeBin('client/web/public/icon.png');
-    writeBin(`client/web/public/bad_${seq}_icon.png`);
-    writeBin(`client/web/public/${WORKSPACE_WORD}_shot.png`);
-    writeBin(`client/web/public/nul_${seq}.dat`);
+    writeFile('client/web/public/icon.png', cleanPayload);
+    writeFile('client/web/public/leak_payload.png', leakPayload);
+    writeFile(`client/web/public/bad_${seq}_icon.png`, cleanPayload);
+    writeFile(`client/web/public/${WORKSPACE_WORD}_shot.png`, cleanPayload);
+    writeFile(`client/web/public/nul_${seq}.dat`, leakPayload);
+    writeFile(
+      'client/web/public/nul-bypass.ts',
+      Buffer.concat([Buffer.from('export const x = 1;\0\n'), Buffer.from([`// ${seq}_SkillList.xml D:`, '\\', WORKSPACE_WORD, '\\x\n'].join(''))]),
+    );
+    writeFile('client/web/public/app.js.map', JSON.stringify({ version: 3, sources: [['D:', '\\', WORKSPACE_WORD, '\\secret.ts'].join('')] }) + '\n');
+    writeFile('client/web/public/app.map', JSON.stringify({ version: 3, sources: [`https://${['git', 'hub.com'].join('')}/x`] }) + '\n');
     execFileSync('git', ['add', '.'], { cwd: tmpDir });
 
     const files = collectTextFiles(tmpDir, ['client/web/public']);
     const byPath = new Map(files.map((f) => [f.relPath, f]));
     assert.equal(byPath.get('client/web/public/icon.png')?.hasTextContent, false);
-    assert.equal(byPath.get(`client/web/public/bad_${seq}_icon.png`)?.hasTextContent, false);
-    assert.equal(byPath.get(`client/web/public/${WORKSPACE_WORD}_shot.png`)?.hasTextContent, false);
-    assert.equal(byPath.get(`client/web/public/nul_${seq}.dat`)?.hasTextContent, false);
+    assert.equal(byPath.get('client/web/public/nul-bypass.ts')?.hasTextContent, true);
+    assert.equal(byPath.get('client/web/public/app.js.map')?.hasTextContent, true);
+    assert.equal(byPath.get('client/web/public/app.map')?.hasTextContent, true);
 
     const opaqueCounts = new Array(REQUIRED_OPAQUE_ALLOWLIST.length).fill(0);
     const tokenCounts = new Map(REQUIRED_ALLOWED_TOKENS.map((t) => [t, 0]));
@@ -750,9 +1148,48 @@ test('Part B hygiene control: binary and NUL files still fail filename checks wh
 
     const vendorHits = files.flatMap((f) => scanFileForBannedSequence(f, opaqueCounts, tokenCounts));
     const localHits = files.flatMap((f) => scanFileForLocalPaths(f, REQUIRED_LOCAL_PATH_ALLOWLIST, localCounts, TRANSITIONAL_LOCAL_PATH_ALLOWLIST));
-    assert.equal(vendorHits.length, 2);
-    assert.equal(localHits.length, 1);
-    assert.match(localHits[0], new RegExp(`^client/web/public/${WORKSPACE_WORD}_shot\\.png:`));
+    assert.equal(vendorHits.some((v) => v.startsWith('client/web/public/icon.png:')), false);
+    assert.equal(vendorHits.some((v) => v.startsWith('client/web/public/leak_payload.png:')), true);
+    assert.equal(vendorHits.some((v) => v.startsWith(`client/web/public/nul_${seq}.dat:`)), true);
+    assert.equal(vendorHits.some((v) => v.startsWith('client/web/public/nul-bypass.ts:2:')), true);
+    assert.equal(localHits.some((v) => v.startsWith('client/web/public/leak_payload.png:')), true);
+    assert.equal(localHits.some((v) => v.startsWith('client/web/public/nul-bypass.ts:2:')), true);
+    assert.equal(localHits.some((v) => v.startsWith('client/web/public/app.js.map:1:')), true);
+
+    const pem = ['-----BEGIN ', 'RSA ', 'PRIVATE KEY-----'].join('');
+    const ghTok = ['gh', 'p_0123456789abcdef0123456789abcdef'].join('');
+    const awsTok = ['AK', 'IA', 'IOSFODNN7EXAMPLE'].join('');
+    const kvLine = ['const api_', 'secret = "', 'AbCdEf0123456789', 'GhIjKlMnOpQr";'].join('');
+    const secretHits = scanFileForSecrets({
+      relPath: 'client/web/src/sec.ts',
+      hasTextContent: true,
+      lines: [pem, ghTok, awsTok, kvLine],
+    });
+    assert.equal(secretHits.length, 4);
+    assert.ok(secretHits.every((h) => h.includes('[secret]') && !h.includes(ghTok) && !h.includes('AbCdEf0123456789')));
+
+    const badPublicIp = ip4(8, 8, 8, 8);
+    const badCgnatIp = ip4(100, 128, 0, 1);
+    const ipHits = scanFileForPublicIpv4({
+      relPath: 'client/web/src/net.ts',
+      hasTextContent: true,
+      lines: [
+        'ok 10.0.0.1 172.16.0.1 192.168.1.1 127.0.0.1 100.64.0.1 192.0.2.1 198.51.100.1 203.0.113.1 0.0.0.0 169.254.1.1',
+        `bad ${badPublicIp}`,
+        `bad_cgnat ${badCgnatIp}`,
+      ],
+    });
+    assert.equal(ipHits.length, 2);
+    assert.ok(ipHits.every((h) => h.includes('[public-ipv4]') && !h.includes(badCgnatIp)));
+
+    const aliasHits = scanFileForLocalPaths(
+      { relPath: 'client/web/src/alias.ts', hasTextContent: true, lines: [`// author ${ALT_HANDLE} (${['nguyen.', SECOND_HANDLE, '@example.invalid'].join('')})`] },
+      REQUIRED_LOCAL_PATH_ALLOWLIST,
+      localCounts,
+      TRANSITIONAL_LOCAL_PATH_ALLOWLIST,
+    );
+    assert.equal(aliasHits.length, 1);
+    assert.ok(!aliasHits[0].includes(ALT_HANDLE) && !aliasHits[0].includes(SECOND_HANDLE));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

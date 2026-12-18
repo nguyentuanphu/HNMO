@@ -27,7 +27,19 @@ public partial class NoGitHubLinksGuardTests
     private const string GitHubHostIo = "github" + ".io";
     private const string GitHubHostUserContent = "githubusercontent" + ".com";
     private const string ForbiddenHostPattern = "github" + @"\.com|" + "github" + @"\.io|" + "githubusercontent" + @"\.com";
-    private static readonly string RepoSlug = string.Concat("nguyen", "tuanphu/HNMO");
+    private static readonly string RepoSlug = string.Concat("nguyen", "tuan", "phu/HNMO");
+    private static readonly Regex CandidateUrlRegex = new(
+        $@"https?://(?:<user>\.{Regex.Escape(GitHubHostIo)}(?:/HNMO/)?|(?:[\w.-]+\.)?(?:{ForbiddenHostPattern})(?:/[^\s<>)\]" + @"""'`]*)?)|(?:[\w.-]+\.)?(?:{ForbiddenHostPattern})(?:/[^\s<>)\]" + @"""'`]*)?",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    private static readonly HashSet<string> TextLikeExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".cs", ".csproj", ".sln", ".slnx", ".props", ".targets", ".config", ".json", ".jsonc",
+        ".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".jsx", ".tsx", ".css", ".scss", ".html", ".htm",
+        ".xml", ".xaml", ".axaml", ".resx", ".razor", ".md", ".mdx", ".txt", ".log", ".yml", ".yaml",
+        ".ps1", ".psm1", ".sh", ".bash", ".cmd", ".bat", ".py", ".cpp", ".c", ".cc", ".h", ".hpp",
+        ".kt", ".kts", ".java", ".gradle", ".gitignore", ".gitattributes", ".editorconfig", ".manifest",
+        ".svg", ".csv", ".ini", ".toml", ".rml", ".rcss", ".cmake", ".sql", ".env",
+    };
 
     private static readonly Regex ForbiddenHostRegex = CreateForbiddenHostRegex();
     private static readonly Regex AvaloniaXmlNamespaceRegex = new(
@@ -43,7 +55,7 @@ public partial class NoGitHubLinksGuardTests
     private static readonly HashSet<string> BinaryExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".bmp", ".tga",
-        ".ozj", ".ozt", ".ozb", ".ozg", ".ozd", ".bmd", ".map", ".att",
+        ".ozj", ".ozt", ".ozb", ".ozg", ".ozd", ".bmd", ".att",
         ".obj", ".mp3", ".wav", ".ogg", ".opus", ".otf", ".ttf", ".swf",
         ".psd", ".lib", ".dll", ".exe", ".pdb", ".pak", ".hpk", ".zip",
         ".tar", ".gz", ".pdf", ".woff2", ".ktx2", ".csr", ".tsbuildinfo",
@@ -94,17 +106,42 @@ public partial class NoGitHubLinksGuardTests
         new("client/web/public/vendor/three/examples/jsm/utils/WorkerPool.js", $"https://{GitHubHostCom}/deepkolos"),
         new("client/src/bin/fonts/DejaVuSans-LICENSE", $"https://dejavu-fonts.{GitHubHostIo}/"),
         new("client/src/bin/fonts/LiberationSans-LICENSE", $"https://{GitHubHostCom}/liberationfonts"),
-        new("client/src/bin/fonts/NotoSansJP-NOTICE", $"https://{GitHubHostCom}/notofonts/noto-cjk/"),
+        new("client/src/bin/fonts/NotoSansJP-NOTICE", $"https://{GitHubHostCom}/notofonts/noto-cjk/blob/523d033d6cb47f4a80c58a35753646f5c3608a78/Sans/SubsetOTF/JP/NotoSansJP-Regular.otf"),
         new("client/src/source/Core/Color/OklchMix.cpp", $"https://bottosson.{GitHubHostIo}/posts/oklab/"),
         new("client/src/ThirdParty/cgltf/README.md", $"https://{GitHubHostCom}/jkuhlmann/cgltf"),
         new("client/src/ThirdParty/cgltf/cgltf.h", $"https://{GitHubHostCom}/jkuhlmann/cgltf"),
         new("client/src/ThirdParty/cgltf/cgltf.h", $"https://{GitHubHostCom}/KhronosGroup/glTF/tree/master/specification/2.0"),
         new("client/src/ThirdParty/cgltf/cgltf.h", $"https://{GitHubHostCom}/zserge/jsmn"),
-        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/nlohmann"),
-        new("client/src/ThirdParty/json.hpp", $"https://nemequ.{GitHubHostIo}/hedley"),
-        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/abseil/abseil-cpp"),
         new("client/src/ThirdParty/json.hpp", $"https://cplusplus.{GitHubHostIo}/LWG/lwg-defects.html#2367"),
+        new("client/src/ThirdParty/json.hpp", $"https://nemequ.{GitHubHostIo}/hedley"),
         new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/NeuroJSON/jdata"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/abseil/abseil-cpp"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/abseil/abseil-cpp/blob/10cb35e459f5ecca5b2ff107635da0bfa41011b4/absl/utility/utility.h"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/nlohmann"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/nlohmann/json"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/nlohmann/json#supported-compilers"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/nlohmann/json/issues/593"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/nlohmann/json/issues/958"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/nlohmann/json/issues/971#issuecomment-413678360"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/nlohmann/json/issues/1286"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/nlohmann/json/issues/1341"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/nlohmann/json/issues/1401"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/nlohmann/json/issues/1530"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/nlohmann/json/issues/1608"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/nlohmann/json/issues/2175"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/nlohmann/json/issues/2838"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/nlohmann/json/issues/2865"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/nlohmann/json/issues/2893#issuecomment-889152324"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/nlohmann/json/issues/2962"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/nlohmann/json/issues/3081"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/nlohmann/json/issues/4087"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/nlohmann/json/pull/105"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/nlohmann/json/pull/679"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/nlohmann/json/pull/1134"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/nlohmann/json/pull/1257"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/nlohmann/json/pull/1391"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/nlohmann/json/pull/2203"),
+        new("client/src/ThirdParty/json.hpp", $"https://{GitHubHostCom}/nlohmann/json/pull/3073"),
         new("client/ConstantsReplacer/FileEncoding.cs", $"https://{GitHubHostCom}/khalidsalomao/SimpleHelpers.Net"),
         new("server/src/Web/Map/wwwroot/js/Stats.js", $"http://{GitHubHostCom}/mrdoob/stats.js"),
         new("server/src/Web/Shared/wwwroot/css/bootstrap.min.css", $"https://{GitHubHostCom}/twbs/bootstrap/blob/main/LICENSE"),
@@ -112,89 +149,16 @@ public partial class NoGitHubLinksGuardTests
         new("server/src/Persistence/Initialization/IntroducedGameVersions.cs", $"https://{GitHubHostCom}/Khdoop/mu-online-history"),
         new("server/src/Persistence/EntityFramework/ConnectionConfigurator.cs", $"https://{GitHubHostCom}/dotnet/efcore/issues/34431"),
         new("server/docs-website/README.md", $"https://<user>.{GitHubHostIo}"),
-        new("server/docs-website/README.md", $"https://{GitHubHostCom}/advisories/GHSA-"),
+        new("server/docs-website/README.md", $"https://<user>.{GitHubHostIo}/HNMO/"),
+        new("server/docs-website/README.md", $"https://{GitHubHostCom}/advisories/GHSA-5c6j-r48x-rmvq"),
+        new("server/docs-website/README.md", $"https://{GitHubHostCom}/advisories/GHSA-qj8w-gfj5-8c6v"),
+        new("server/docs-website/README.md", $"https://{GitHubHostCom}/advisories/GHSA-w5hq-g745-h8pq"),
+        new("server/docs-website/README.md", $"https://{GitHubHostCom}/advisories/GHSA-w3rx-r6r6-pgpr"),
+        new("server/docs-website/README.md", $"https://{GitHubHostCom}/advisories/GHSA-5p2g-fcmc-qvqq"),
     ];
 
-    // Stripped on sibling branch docs/108-k5-strip-github-links (07d9ab780) & feat/108-data-dedup-zstd;
-    // optional so this guard merges cleanly either before or after K5 docs cleanup lands.
-    private static readonly AllowEntry[] TransitionalAllowList =
-    [
-        new("server/docs-website/README.md", $"https://{GitHubHostCom}/{RepoSlug}"),
-        new("server/docs-website/docs/admin-panel/game-configuration.md", $"https://{GitHubHostCom}/Khdoop/mu-online-history"),
-        new("server/docs-website/docs/admin-panel/logs-and-monitoring.md", $"https://{GitHubHostCom}/serilog/serilog-settings-configuration"),
-        new("server/docs-website/docs/admin-panel/logs-and-monitoring.md", $"https://{GitHubHostCom}/{RepoSlug}/issues"),
-        new("server/docs-website/docs/admin-panel/plugins.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/src/PlugIns/Readme.md"),
-        new("server/docs-website/docs/deployment/all-in-one-traefik.md", $"https://{GitHubHostCom}/git-guides/install-git"),
-        new("server/docs-website/docs/deployment/all-in-one-traefik.md", $"https://{GitHubHostCom}/{RepoSlug}.git"),
-        new("server/docs-website/docs/deployment/all-in-one.md", $"https://{GitHubHostCom}/git-guides/install-git"),
-        new("server/docs-website/docs/deployment/all-in-one.md", $"https://{GitHubHostCom}/{RepoSlug}.git"),
-        new("server/docs-website/docs/deployment/all-in-one.md", $"https://{GitHubHostCom}/grafana/docker-otel-lgtm"),
-        new("server/docs-website/docs/deployment/distributed.md", $"https://{GitHubHostCom}/{RepoSlug}/issues?q=is%3Aissue%20state%3Aopen%20label%3Adistributed-deployment"),
-        new("server/docs-website/docs/deployment/distributed.md", $"https://{GitHubHostCom}/{RepoSlug}.git"),
-        new("server/docs-website/docs/deployment/distributed.md", $"https://{GitHubHostCom}/grafana/docker-otel-lgtm"),
-        new("server/docs-website/docs/deployment/kubernetes.md", $"https://{GitHubHostCom}/{RepoSlug}/tree/master/deploy/kubernetes/hnmo"),
-        new("server/docs-website/docs/deployment/kubernetes.md", $"https://dapr.{GitHubHostIo}/helm-charts"),
-        new("server/docs-website/docs/deployment/kubernetes.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/deploy/kubernetes/hnmo/values.yaml"),
-        new("server/docs-website/docs/deployment/overview.md", $"https://{GitHubHostCom}/{RepoSlug}/issues?q=is%3Aissue%20state%3Aopen%20label%3Adistributed-deployment"),
-        new("server/docs-website/docs/deployment/startup-parameters.md", $"https://{GitHubHostCom}/serilog/serilog-settings-configuration"),
-        new("server/docs-website/docs/development/architecture.md", $"https://{GitHubHostCom}/{RepoSlug}/tree/master/src/Interfaces"),
-        new("server/docs-website/docs/development/architecture.md", $"https://{GitHubHostCom}/{RepoSlug}/tree/master/src/Network/Connection.cs"),
-        new("server/docs-website/docs/development/architecture.md", $"https://{GitHubHostCom}/{RepoSlug}/tree/master/src/GameLogic/Views/IViewPlugIn.cs"),
-        new("server/docs-website/docs/development/architecture.md", $"https://{GitHubHostCom}/{RepoSlug}/tree/master/src/Interfaces/GameEvent.cs"),
-        new("server/docs-website/docs/development/architecture.md", $"https://{GitHubHostCom}/{RepoSlug}/tree/master/src/DataModel/Configuration/GameConfiguration.cs"),
-        new("server/docs-website/docs/development/architecture.md", $"https://{GitHubHostCom}/{RepoSlug}/tree/master/src/Persistence/EntityFramework/GameConfigurationRepository.cs"),
-        new("server/docs-website/docs/development/architecture.md", $"https://{GitHubHostCom}/{RepoSlug}/tree/master/src/Persistence/IContext.cs"),
-        new("server/docs-website/docs/development/architecture.md", $"https://{GitHubHostCom}/{RepoSlug}/tree/master/src/Persistence/IPlayerContext.cs"),
-        new("server/docs-website/docs/development/architecture.md", $"https://{GitHubHostCom}/{RepoSlug}/tree/master/src/DataModel/Entities/Account.cs"),
-        new("server/docs-website/docs/development/architecture.md", $"https://{GitHubHostCom}/{RepoSlug}/tree/master/src/Persistence/IPersistenceContextProvider.cs"),
-        new("server/docs-website/docs/development/architecture.md", $"https://{GitHubHostCom}/{RepoSlug}/tree/master/src/Persistence/EntityFramework"),
-        new("server/docs-website/docs/development/architecture.md", $"https://{GitHubHostCom}/dotnet/efcore"),
-        new("server/docs-website/docs/development/architecture.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/src/PlugIns/Readme.md"),
-        new("server/docs-website/docs/development/architecture.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/docs/MasterSystem.md"),
-        new("server/docs-website/docs/development/architecture.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/docs/GameMap.md"),
-        new("server/docs-website/docs/development/architecture.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/docs/PacketStructureTests.md"),
-        new("server/docs-website/docs/development/architecture.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/docs/Progress.md"),
-        new("server/docs-website/docs/development/architecture.md", $"https://{GitHubHostCom}/{RepoSlug}/tree/master/src/AttributeSystem"),
-        new("server/docs-website/docs/development/contributing.md", $"https://{GitHubHostCom}/{RepoSlug}"),
-        new("server/docs-website/docs/development/contributing.md", $"https://{GitHubHostCom}/{RepoSlug}/tree/master/docs-website"),
-        new("server/docs-website/docs/development/solution-structure.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/src/Network/Readme.md"),
-        new("server/docs-website/docs/development/solution-structure.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/src/AttributeSystem/Readme.md"),
-        new("server/docs-website/docs/development/solution-structure.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/src/Pathfinding/Readme.md"),
-        new("server/docs-website/docs/development/solution-structure.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/src/PlugIns/Readme.md"),
-        new("server/docs-website/docs/development/solution-structure.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/src/Persistence/Readme.md"),
-        new("server/docs-website/docs/development/solution-structure.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/src/Persistence/EntityFramework/Readme.md"),
-        new("server/docs-website/docs/development/solution-structure.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/src/Persistence/Initialization/Readme.md"),
-        new("server/docs-website/docs/development/solution-structure.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/src/Network/Analyzer/Readme.md"),
-        new("server/docs-website/docs/development/solution-structure.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/src/Network/Analyzer.WinForms/Readme.md"),
-        new("server/docs-website/docs/development/solution-structure.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/src/ClientErrorLogDecryptor/Readme.md"),
-        new("server/docs-website/docs/development/solution-structure.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/src/ChatServer/ExDbConnector/Readme.md"),
-        new("server/docs-website/docs/development/solution-structure.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/docs/PacketStructureTests.md"),
-        new("server/docs-website/docs/development/solution-structure.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/docs-website/README.md"),
-        new("server/docs-website/docs/getting-started/docker.md", $"https://{GitHubHostCom}/git-guides/install-git"),
-        new("server/docs-website/docs/getting-started/docker.md", $"https://{GitHubHostCom}/{RepoSlug}.git"),
-        new("server/docs-website/docs/getting-started/from-source.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/AGENTS.md#building-and-running-tests"),
-        new("server/docs-website/docs/getting-started/game-client.md", $"https://{GitHubHostCom}/{RepoSlug}/releases/download/v0.9.0/HNMO.ClientLauncher_0.9.6.zip"),
-        new("server/docs-website/docs/getting-started/requirements.md", $"https://{GitHubHostCom}/{RepoSlug}/releases/download/v0.9.0/HNMO.ClientLauncher_0.9.6.zip"),
-        new("server/docs-website/docs/intro.md", $"https://{GitHubHostCom}/dotnet/efcore"),
-        new("server/docs-website/docs/intro.md", $"https://{GitHubHostCom}/{RepoSlug}/issues"),
-        new("server/docs-website/docs/intro.md", $"https://{GitHubHostCom}/{RepoSlug}"),
-        new("server/docs-website/docs/reference/packets.md", $"https://{GitHubHostCom}/{RepoSlug}/tree/master/src/Network/Packets"),
-        new("server/docs-website/docs/reference/packets.md", $"https://{GitHubHostCom}/{RepoSlug}/tree/master/docs/Packets"),
-        new("server/docs-website/docs/reference/packets.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/docs/Packets/Readme.md"),
-        new("server/docs-website/docs/reference/packets.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/docs/Packets/ServerToClient.md"),
-        new("server/docs-website/docs/reference/packets.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/docs/Packets/ClientToServer.md"),
-        new("server/docs-website/docs/reference/packets.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/docs/Packets/ConnectServer.md"),
-        new("server/docs-website/docs/reference/packets.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/docs/Packets/ChatServer.md"),
-        new("server/docs-website/docs/reference/packets.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/docs/Packets/PacketTypes.md"),
-        new("server/docs-website/docs/reference/packets.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/docs/PacketStructureTests.md"),
-        new("server/docs-website/docs/reference/packets.md", $"https://{GitHubHostCom}/{RepoSlug}/tree/master/src/Network/Analyzer"),
-        new("server/docs-website/docs/server-features/discord.md", $"https://{GitHubHostCom}/{RepoSlug}/blob/master/src/Discord/Provisioning/DefaultLayout.json"),
-        new("server/docs-website/docs/server-features/discord.md", $"https://{GitHubHostCom}/{RepoSlug}"),
-        new("server/docs-website/docs/server-features/player-shop-currencies.md", $"https://{GitHubHostCom}/{RepoSlug}"),
-        new("server/src/Pathfinding/Readme.md", $"https://{GitHubHostCom}/{RepoSlug}"),
-        new("server/src/Persistence/EntityFramework/Readme.md", $"https://{GitHubHostCom}/{RepoSlug}"),
-        new("server/src/Persistence/EntityFramework/Readme.md", $"https://{GitHubHostCom}/{RepoSlug}/issues/10"),
-    ];
+    // Stripped on origin/main (d2162855c); transitional matching is exact-URL only (no prefix matching).
+    private static readonly AllowEntry[] TransitionalAllowList = [];
 
     /// <summary>Scans tracked user-visible and shipped surfaces via git ls-files for GitHub links.</summary>
     [Test]
@@ -330,6 +294,98 @@ public partial class NoGitHubLinksGuardTests
         }
     }
 
+    /// <summary>Negative control: TransitionalAllowList matches exact URLs only (longer or sibling URLs under a prefix are rejected) and redacts diagnostics.</summary>
+    [Test]
+    public void ScanRejectsPrefixSiblingUrlsAndRedactsDiagnostics_NegativeControl()
+    {
+        var counts = new int[NarrowAllowList.Length];
+        var exactUrl = $"https://{GitHubHostCom}/example-org/exact-repo";
+        var transitional = new AllowEntry[]
+        {
+            new("docs/sample.md", exactUrl),
+        };
+        var lines = new[]
+        {
+            $"allowed {exactUrl}",
+            $"longer-path {exactUrl}/extra/page",
+            $"sibling-suffix {exactUrl}-other",
+            $"query-suffix {exactUrl}?tab=readme",
+            $"mixed {exactUrl} and https://{GitHubHostCom}/example-org/second-leak surrounding secret comment",
+        };
+
+        var violations = ScanLines("docs/sample.md", lines, NarrowAllowList, counts, transitional);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(violations, Has.Count.EqualTo(4));
+            Assert.That(violations[0], Does.Contain("[github-link]"));
+            Assert.That(violations[0], Does.StartWith("docs/sample.md:2:"));
+            Assert.That(violations.Any(v => v.Contains("example-org", StringComparison.Ordinal)), Is.False);
+            Assert.That(violations.Any(v => v.Contains("surrounding secret comment", StringComparison.Ordinal)), Is.False);
+            Assert.That(violations.Any(v => v.Contains("second-leak", StringComparison.Ordinal)), Is.False);
+        });
+    }
+
+    /// <summary>Negative control: embedded NUL bytes in text files, .map source maps, and printable binary runs must still be scanned.</summary>
+    [Test]
+    public void CollectFilesScansNulTextFilesSourceMapsAndBinaryPrintableRuns_Control()
+    {
+        var tmpDir = Path.Combine(Path.GetTempPath(), $"hnmo-k5-bypass-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tmpDir);
+        try
+        {
+            RunGit(tmpDir, ["init", "-q"]);
+            RunGit(tmpDir, ["config", "user.name", "K5 Test"]);
+            RunGit(tmpDir, ["config", "user.email", "k5@example.invalid"]);
+
+            WriteTestFile(tmpDir, "client/web/src/ok.ts", "export const ok = 1;\n");
+            WriteTestFile(tmpDir, "server/src/HNMO.sln", "");
+            var nulPath = Path.Combine(tmpDir, "client", "web", "src", "nul-bypass.ts");
+            Directory.CreateDirectory(Path.GetDirectoryName(nulPath)!);
+            File.WriteAllBytes(
+                nulPath,
+                Encoding.UTF8.GetBytes("const a = 1;\0\nconst url = \"")
+                    .Concat(Encoding.UTF8.GetBytes($"https://{GitHubHostCom}/example/nul-leak"))
+                    .Concat(Encoding.UTF8.GetBytes("\";\n"))
+                    .ToArray());
+
+            WriteTestFile(
+                tmpDir,
+                "client/web/public/bundle.js.map",
+                $"{{\"version\":3,\"sources\":[\"https://{GitHubHostCom}/example/sourcemap-js\"]}}\n");
+            WriteTestFile(
+                tmpDir,
+                "client/web/public/bundle.map",
+                $"{{\"version\":3,\"sources\":[\"https://{GitHubHostCom}/example/sourcemap-json\"]}}\n");
+
+            var binPath = Path.Combine(tmpDir, "client", "web", "public", "asset.bin");
+            File.WriteAllBytes(
+                binPath,
+                new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x00, 0x01, 0x02, 0x00 }
+                    .Concat(Encoding.UTF8.GetBytes($"https://{GitHubHostCom}/example/binary-leak"))
+                    .Concat(new byte[] { 0x00, 0xFF })
+                    .ToArray());
+
+            RunGit(tmpDir, ["add", "."]);
+
+            var files = CollectSurfaceFiles(tmpDir);
+            var counts = new int[NarrowAllowList.Length];
+            var violations = files.SelectMany(f => ScanLines(f.RelativePath, f.Lines, NarrowAllowList, counts, TransitionalAllowList)).ToList();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(violations.Any(v => v.StartsWith("client/web/src/nul-bypass.ts:2:", StringComparison.Ordinal)), Is.True);
+                Assert.That(violations.Any(v => v.StartsWith("client/web/public/bundle.js.map:1:", StringComparison.Ordinal)), Is.True);
+                Assert.That(violations.Any(v => v.StartsWith("client/web/public/bundle.map:1:", StringComparison.Ordinal)), Is.True);
+                Assert.That(violations.Any(v => v.StartsWith("client/web/public/asset.bin:", StringComparison.Ordinal)), Is.True);
+            });
+        }
+        finally
+        {
+            DeleteDirectoryForce(tmpDir);
+        }
+    }
+
     private static List<string> ScanLines(
         string relPath,
         IReadOnlyList<string> lines,
@@ -352,39 +408,84 @@ public partial class NoGitHubLinksGuardTests
                 continue;
             }
 
-            var allowed = false;
-            for (var j = 0; j < allowList.Count; j++)
+            var candidates = ExtractCandidateUrls(line);
+            if (candidates.Count == 0)
             {
-                var entry = allowList[j];
-                if (string.Equals(relPath, entry.RelativePath, StringComparison.OrdinalIgnoreCase)
-                    && rawLine.Contains(entry.RequiredSubstring, StringComparison.OrdinalIgnoreCase))
-                {
-                    matchCounts[j]++;
-                    allowed = true;
-                    break;
-                }
+                violations.Add($"{relPath}:{i + 1}: [github-link] {RedactToken("github")}");
+                continue;
             }
 
-            if (!allowed && transitionalAllowList is not null)
+            foreach (var candidate in candidates)
             {
-                foreach (var entry in transitionalAllowList)
+                var allowed = false;
+                for (var j = 0; j < allowList.Count; j++)
                 {
+                    var entry = allowList[j];
                     if (string.Equals(relPath, entry.RelativePath, StringComparison.OrdinalIgnoreCase)
-                        && rawLine.Contains(entry.RequiredSubstring, StringComparison.OrdinalIgnoreCase))
+                        && string.Equals(candidate, entry.RequiredSubstring, StringComparison.OrdinalIgnoreCase))
                     {
+                        matchCounts[j]++;
                         allowed = true;
                         break;
                     }
                 }
-            }
 
-            if (!allowed)
-            {
-                violations.Add($"{relPath}:{i + 1}: {rawLine.Trim()}");
+                if (!allowed && transitionalAllowList is not null)
+                {
+                    foreach (var entry in transitionalAllowList)
+                    {
+                        if (string.Equals(relPath, entry.RelativePath, StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(candidate, entry.RequiredSubstring, StringComparison.OrdinalIgnoreCase))
+                        {
+                            allowed = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (!allowed)
+                {
+                    violations.Add($"{relPath}:{i + 1}: [github-link] {RedactToken(candidate)}");
+                }
             }
         }
 
         return violations;
+    }
+
+    private static List<string> ExtractCandidateUrls(string line)
+    {
+        var results = new List<string>();
+        foreach (Match m in CandidateUrlRegex.Matches(line))
+        {
+            var clean = m.Value.TrimEnd('.', ',', ';', ':', '!', '?', ')', '\'', '"', '`');
+            if (!string.IsNullOrEmpty(clean) && ForbiddenHostRegex.IsMatch(clean))
+            {
+                results.Add(clean);
+            }
+        }
+
+        return results;
+    }
+
+    private static string RedactToken(string token)
+    {
+        if (string.IsNullOrEmpty(token) || token.Length <= 4)
+        {
+            return "***";
+        }
+
+        if (token.Length <= 8)
+        {
+            return string.Concat(token.AsSpan(0, 2), "...");
+        }
+
+        if (token.Length <= 12)
+        {
+            return string.Concat(token.AsSpan(0, 3), "...", token.AsSpan(token.Length - 1));
+        }
+
+        return string.Concat(token.AsSpan(0, 4), "...", token.AsSpan(token.Length - 2));
     }
 
     private static string StripStructuralUris(string line)
@@ -475,12 +576,7 @@ public partial class NoGitHubLinksGuardTests
                         return;
                     }
 
-                    if (BinaryExtensions.Contains(Path.GetExtension(fullPath)))
-                    {
-                        return;
-                    }
-
-                    if (!TryReadTextLines(fullPath, out var lines))
+                    if (!TryReadSurfaceLines(fullPath, BinaryExtensions.Contains(Path.GetExtension(fullPath)), out var lines))
                     {
                         return;
                     }
@@ -523,13 +619,12 @@ public partial class NoGitHubLinksGuardTests
             foreach (var file in Directory.EnumerateFiles(dir))
             {
                 var relPath = Path.GetRelativePath(repoRoot, file).Replace('\\', '/');
-                if (ShouldSkipNonShippedPath(relPath)
-                    || BinaryExtensions.Contains(Path.GetExtension(relPath)))
+                if (ShouldSkipNonShippedPath(relPath))
                 {
                     continue;
                 }
 
-                if (TryReadTextLines(file, out var lines))
+                if (TryReadSurfaceLines(file, BinaryExtensions.Contains(Path.GetExtension(relPath)), out var lines))
                 {
                     results.Add(new SurfaceTextFile(relPath, lines));
                 }
@@ -539,31 +634,140 @@ public partial class NoGitHubLinksGuardTests
         return results;
     }
 
-    private static bool TryReadTextLines(string fullPath, out string[] lines)
+    private static bool TryReadSurfaceLines(string fullPath, bool knownBinaryExtension, out string[] lines)
     {
         var bytes = File.ReadAllBytes(fullPath);
+        if (knownBinaryExtension)
+        {
+            lines = ExtractGitHubRelevantBinaryRuns(bytes);
+            return lines.Length > 0;
+        }
+
         string text;
         if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
         {
-            text = Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
+            text = Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2).Replace('\0', ' ');
+            lines = text.Split(["\r\n", "\n"], StringSplitOptions.None);
+            return true;
         }
-        else if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
+
+        if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
         {
-            text = Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
+            text = Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2).Replace('\0', ' ');
+            lines = text.Split(["\r\n", "\n"], StringSplitOptions.None);
+            return true;
         }
-        else
+
+        if (Array.IndexOf(bytes, (byte)0) < 0 && !IsBinaryTerrainMap(fullPath, bytes))
         {
-            if (Array.IndexOf(bytes, (byte)0) >= 0)
+            text = Encoding.UTF8.GetString(bytes);
+            lines = text.Split(["\r\n", "\n"], StringSplitOptions.None);
+            return true;
+        }
+
+        if (IsTextLikePath(fullPath, bytes))
+        {
+            text = Encoding.UTF8.GetString(bytes).Replace('\0', ' ');
+            lines = text.Split(["\r\n", "\n"], StringSplitOptions.None);
+            return true;
+        }
+
+        lines = ExtractGitHubRelevantBinaryRuns(bytes);
+        return lines.Length > 0;
+    }
+
+    private static bool IsTextLikePath(string fullPath, byte[] bytes)
+    {
+        var lower = fullPath.ToLowerInvariant();
+        if (lower.EndsWith(".js.map", StringComparison.Ordinal)
+            || lower.EndsWith(".mjs.map", StringComparison.Ordinal)
+            || lower.EndsWith(".cjs.map", StringComparison.Ordinal)
+            || lower.EndsWith(".css.map", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        var ext = Path.GetExtension(lower);
+        if (TextLikeExtensions.Contains(ext))
+        {
+            return true;
+        }
+
+        if (ext == ".map")
+        {
+            var probeLen = Math.Min(bytes.Length, 256);
+            var idx = 0;
+            while (idx < probeLen && (bytes[idx] == 0x20 || bytes[idx] == 0x09 || bytes[idx] == 0x0D || bytes[idx] == 0x0A || bytes[idx] == 0x00))
             {
-                lines = [];
-                return false;
+                idx++;
             }
 
-            text = Encoding.UTF8.GetString(bytes);
+            return idx < probeLen && bytes[idx] == (byte)'{';
         }
 
-        lines = text.Split(["\r\n", "\n"], StringSplitOptions.None);
-        return true;
+        return false;
+    }
+
+    private static bool IsBinaryTerrainMap(string fullPath, byte[] bytes)
+    {
+        if (!fullPath.EndsWith(".map", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (fullPath.EndsWith(".js.map", StringComparison.OrdinalIgnoreCase)
+            || fullPath.EndsWith(".mjs.map", StringComparison.OrdinalIgnoreCase)
+            || fullPath.EndsWith(".cjs.map", StringComparison.OrdinalIgnoreCase)
+            || fullPath.EndsWith(".css.map", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        try
+        {
+            var strictUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+            _ = strictUtf8.GetString(bytes);
+            return false;
+        }
+        catch (DecoderFallbackException)
+        {
+            return true;
+        }
+    }
+
+    private static string[] ExtractGitHubRelevantBinaryRuns(byte[] bytes)
+    {
+        // Only runs >= 9 printable bytes containing '.' and 'g'/'G' can form forbidden host domains;
+        // scanning raw bytes first avoids allocating millions of temporary strings over game assets.
+        var runs = new List<string>();
+        var start = -1;
+        for (var i = 0; i <= bytes.Length; i++)
+        {
+            var b = i < bytes.Length ? bytes[i] : (byte)0;
+            if ((b >= 0x20 && b <= 0x7E) || b == 0x09)
+            {
+                if (start < 0)
+                {
+                    start = i;
+                }
+            }
+            else if (start >= 0)
+            {
+                var len = i - start;
+                if (len >= 9)
+                {
+                    var span = bytes.AsSpan(start, len);
+                    if (span.Contains((byte)'.') && (span.Contains((byte)'g') || span.Contains((byte)'G')))
+                    {
+                        runs.Add(Encoding.ASCII.GetString(span));
+                    }
+                }
+
+                start = -1;
+            }
+        }
+
+        return runs.ToArray();
     }
 
     private static void ValidateRequiredDirectories(string repoRoot, IReadOnlyList<string> relDirs)

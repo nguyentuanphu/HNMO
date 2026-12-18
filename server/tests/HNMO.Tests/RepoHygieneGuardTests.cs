@@ -32,7 +32,10 @@ public partial class RepoHygieneGuardTests
     private static readonly byte[] BannedVendorSequenceSha256Bytes = Convert.FromHexString(BannedVendorSequenceSha256Hex);
     private static readonly byte[] BannedTrigramCache = new byte[26 * 26 * 26];
 
-    private static readonly string HandleName = string.Concat("nguyen", "tuanphu");
+    private static readonly string HandleName = string.Concat("nguyen", "tuan", "phu");
+    private static readonly string SecondNameHandle = string.Concat("tuan", "phu");
+    private static readonly string AltHandleName = string.Concat("H", "Nguyen");
+    private static readonly string LocalUserAlias = string.Concat("ng", "uye");
     private static readonly string WorkspaceWord = string.Concat("Work", "Space");
     private static readonly string QaI135Marker = string.Concat("qa-", "i135");
     private static readonly string QaI129Marker = string.Concat("qa-", "i129");
@@ -101,7 +104,43 @@ public partial class RepoHygieneGuardTests
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly Regex BareHandleRegex = new(
-        $@"(?<![A-Za-z0-9]){HandleName}(?![A-Za-z0-9])",
+        string.Concat(@"(?<![A-Za-z0-9])(?:", HandleName, @"|nguyen[._-]", SecondNameHandle, @"(?:@[A-Za-z0-9.-]+)?|", SecondNameHandle, @"|", AltHandleName, @")(?![A-Za-z0-9])"),
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly string GfxEmbeddedVersion = string.Concat("1.1.", "0.52");
+
+    private static string Ip4(object a, int b, int c, int d) => string.Concat(a, ".", b, ".", c, ".", d);
+
+    private static readonly Regex BinaryWindowsDrivePathRegex = new(
+        string.Concat(@"(?<![A-Za-z0-9_:\\.%~$?^`|{}<>])[A-Za-z]:(?:\\\\|\\|/)(?:[A-Za-z0-9_ .@-]{1,}(?:\\\\|\\|/)[A-Za-z0-9_ .@-]+|(?:Users|", WorkspaceWord, @"|MuOnline|hnmo|Games|repos|home|tmp|build|Program Files|Windows|Documents and Settings)(?![A-Za-z0-9]))"),
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex PrivateKeyPemRegex = new(
+        @"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY(?:\s+BLOCK)?-----",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex TokenPrefixSecretRegex = new(
+        @"\b(?:gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|xox[bpas]-[A-Za-z0-9-]{10,}|[rs]k_live_[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35})\b",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex KeyValueSecretRegex = new(
+        @"(?<![A-Za-z0-9_.-])[""']?([A-Za-z0-9_.-]{0,64}(?:secret|token|password|passwd|pwd|api_?key|private_?key|access_?key|signing_?key|client_?secret|auth_?key)[A-Za-z0-9_.-]{0,64})[""']?\s*[:=]\s*[""']?([A-Za-z0-9+/=_-]{24,})[""']?",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex IgnoredSecretIdentifierSuffixRegex = new(
+        @"(?:sha256|hash|digest|path|url|uri|route|prefix|pattern|regex|message|title|label|placeholder|description|header|claim|field|section|name|env|config|option|file|dir|type|kind|mode|code|error|exception|status|count|limit|size|length|max|min|timeout|ttl|ms|seconds|minutes|hours|days)$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex GuidLiteralRegex = new(
+        @"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex Ipv4QuadRegex = new(
+        @"(?<![0-9.])(?:25[0-5]|2[0-4]\d|1\d\d|[01]?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[01]?\d?\d)){3}(?![0-9.])",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex VersionOrOidPrefixRegex = new(
+        @"(?:Version=|version\s*=\s*""|""version""\s*:\s*""|""assemblyVersion""\s*:\s*""|""fileVersion""\s*:\s*""|GeneratedCodeAttribute\([^)]*""|Chrome/|Linux\s+|\bOID(?:\.Value)?\b)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly Regex GitHubRepoUrlRegex = new(
@@ -332,13 +371,135 @@ public partial class RepoHygieneGuardTests
     private static readonly HashSet<string> BinaryExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".bmp", ".tga",
-        ".ozj", ".ozt", ".ozb", ".ozg", ".ozd", ".bmd", ".map", ".att",
+        ".ozj", ".ozt", ".ozb", ".ozg", ".ozd", ".bmd", ".att",
         ".obj", ".mp3", ".wav", ".ogg", ".opus", ".otf", ".ttf", ".swf",
         ".psd", ".lib", ".dll", ".exe", ".pdb", ".pak", ".hpk", ".zip",
-        ".tar", ".gz", ".pdf", ".woff2", ".ktx2", ".csr", ".tsbuildinfo",
+        ".tar", ".gz", ".pdf", ".woff", ".woff2", ".ktx2", ".csr", ".tsbuildinfo",
         ".wasm", ".node", ".so", ".dylib", ".a", ".o", ".class", ".jar",
         ".dex", ".apk", ".aab",
     };
+
+    private static readonly HashSet<string> MediaAssetExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".bmp", ".tga",
+        ".ozj", ".ozt", ".ozb", ".ozg", ".ozd", ".bmd", ".att", ".map",
+        ".obj", ".mp3", ".wav", ".ogg", ".opus", ".otf", ".ttf", ".swf",
+        ".psd", ".gfx", ".woff", ".woff2",
+    };
+
+    private static readonly HashSet<string> TextLikeExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".cs", ".csproj", ".sln", ".slnx", ".props", ".targets", ".config", ".json", ".jsonc",
+        ".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".jsx", ".tsx", ".css", ".scss", ".html", ".htm",
+        ".xml", ".xaml", ".axaml", ".resx", ".razor", ".md", ".mdx", ".txt", ".log", ".yml", ".yaml",
+        ".ps1", ".psm1", ".sh", ".bash", ".cmd", ".bat", ".py", ".cpp", ".c", ".cc", ".h", ".hpp",
+        ".kt", ".kts", ".java", ".gradle", ".gitignore", ".gitattributes", ".editorconfig", ".manifest",
+        ".svg", ".csv", ".ini", ".toml", ".rml", ".rcss", ".cmake", ".sql", ".env",
+    };
+
+    private static readonly FileSha256Entry[] RequiredSecretFileAllowEntries =
+    [
+        new("server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", "504e9defc7c37475e05da397edcb86b6f7d98ae6b2dd815e1ae9d7b79380d244"),
+        new("client/web/launcher-tests/BackupRestoreEndpointTests.cs", "33208e85d7e078295848d7d6bbe57b8dff330412d531bf5bd6516831185c8429"),
+        new("client/web/launcher-tests/ControlEndpointsTests.cs", "e2ef8f54355097aa67cde36b0dfed13a0d4ddb6f14c390eed93c25e97b26a93a"),
+        new("client/web/launcher-tests/HostAccountSetupMarkerTests.cs", "12abb4f0625aef50d2f2cf128dfd7a36b0289195ed1e7dcf832268be82808e6c"),
+        new("client/web/launcher-tests/WebsiteKeyFileTests.cs", "ec5d9a511f4d6616b6c1df2bede1a8700944b5165b665f9f9f226d3100d0d06f"),
+        new("client/web/launcher-tests/HostTokenProxyTests.cs", "95edfea1b17fd0d60b02bda479f1c10b27c1705cd10610cb2a5ddd23fc4297db"),
+    ];
+
+    private static readonly FileSha256Entry[] RequiredLegacyBinaryAllowEntries =
+    [
+        new("client/src/bin/Data/Item/Bow19.bmd", "695a3f5634806fdda5b7c85d5c9b3abe6f5db5beed6fc8924c7286e0c0f36791"),
+        new("client/src/bin/Data/Item/CrossBow20.bmd", "96f7f6b62a7a4f3d781566f364db8a1a9fa7be56c60f06f8c32bba9f1da37dbc"),
+        new("client/src/bin/Data/Item/Mace08.bmd", "53785384d5a415c83799bc0ebcce2002bbac371c53950af0ac8085af6ac8d920"),
+        new("client/src/bin/Data/Item/QuestItem3rd01.bmd", "bacd891100cff9f3d4142d17d6e3c27b42cb4994c8267866dbd0033494a81adc"),
+        new("client/src/bin/Data/Item/Staff09.bmd", "7c27bbf4f61f7c636c6ff02122674f656000ded43cb9e819d62b1f6e68d174a5"),
+        new("client/src/bin/Data/Item/Staff10.bmd", "f32504e43100f4658084311845f5542ec0a9be7f4303eacf22bbe3dd101582c7"),
+        new("client/src/bin/Data/Item/Staff11.bmd", "87ac4fd522fca99c5a2cf1259f42c5f2c74c9ee180581b80da49ac21ab1ce49a"),
+        new("client/src/bin/Data/Item/Sword32.bmd", "a0e577755931d967db483a4994dc018de6207e4545f1c53ad8128f03403d20bb"),
+        new("client/src/bin/Data/Item/Wing06.bmd", "8b9766eda50ff3786050eaa0770f341bbb258f7ba692d3d075b4d96b9d562c50"),
+        new("client/src/bin/Data/Item/shield16.bmd", "3677eb0632143da15085d6b1b5302cdf006ae5e75811d2517f0140ef4324834d"),
+        new("client/src/bin/Data/Item/shield17.bmd", "a654eae7286469b8bcf37799e094a8afa64264404246373bbd82b010aab6b365"),
+        new("client/src/bin/Data/Item/spear11.bmd", "91f37fbd2d2188804bda750886fa7f32fc994faad8f7cf8667f0e977eb296078"),
+        new("client/src/bin/Data/Player/ArmorMaleTest20.bmd", "165510689c4ee8f810e08116697403876b8033220488fa9a41971b65682e8532"),
+        new("client/src/bin/Data/Player/BootMaleTest20.bmd", "17641db4742752318f2df4b444bb2037693d02566be3edf23ebc82102204210f"),
+        new("client/src/bin/Data/Player/GloveMaleTest20.bmd", "d8074cf16c7cc239faa8dbfc932a46455ad16c4e58fd806b5272c2200dda98bc"),
+        new("client/src/bin/Data/Player/HelmMaleTest20.bmd", "a08c450b0705d171bae67fb589f0204cb3f816b2313229ae101345ec13f4b438"),
+        new("client/src/bin/Data/Skill/Carow.bmd", "845c5f63cdcc617c29d49a3d3eeb7e20c832c96aec2f701f85ef89c3cc8dc5ac"),
+        new("client/src/bin/Data/Skill/WaveForce.bmd", "fa4cad131f09a28ddcd204f63727b8ab26cd44e7ed4bc73536c799d96ec9c9b7"),
+        new("client/src/bin/Data/Skill/blizzard.bmd", "fbc276fff00784c8b310b0284d32ffb43192dcbc541e0a7343e58a73c64719f9"),
+        new("client/src/bin/Data/Skill/combo.bmd", "b805437c2ba3d0d59f94c895b28aba49bba80b955453eda76b127db165ff04cf"),
+        new("client/src/bin/Data/Skill/kcross.bmd", "6c30bae260728d6f8af52e4b9f748cfef146f9109824014cf8669b9c62207d70"),
+        new("client/src/bin/Data/World34/world34\u72fc \u5b98\u80ba \u554a\u6241.lnk", "dd8ead3c11cfe3b9feaee8da772123ed9b18a32ef9a8fedcaabaaec4e1a939ea"),
+        new("client/src/bin/Data_S9/Item/ArmorMaleTest20.bmd", "165510689c4ee8f810e08116697403876b8033220488fa9a41971b65682e8532"),
+        new("client/src/bin/Data_S9/Item/BootMaleTest20.bmd", "17641db4742752318f2df4b444bb2037693d02566be3edf23ebc82102204210f"),
+        new("client/src/bin/Data_S9/Item/GloveMaleTest20.bmd", "d8074cf16c7cc239faa8dbfc932a46455ad16c4e58fd806b5272c2200dda98bc"),
+        new("client/src/bin/Data_S9/Item/HelmMaleTest20.bmd", "a08c450b0705d171bae67fb589f0204cb3f816b2313229ae101345ec13f4b438"),
+        new("client/src/bin/glew32.dll", "a0822f6b1272689be78221a1b19054007c3f500dc584648a314301e8095d4284"),
+        new("client/src/dependencies/lib/turbojpeg-static.lib", "c3512d24ef47af537e1a52dbb786770d984848af9ba244746f4de3aa5d86d1db"),
+        new("client/src/dependencies/lib/x64/turbojpeg-static.lib", "ab4f8dce152598c08fadbbcd36d24179edc562bc8a631a4636d7d7dc1ff67f3b"),
+        new("client/src/dependencies/lib/x86/turbojpeg-static.lib", "c3512d24ef47af537e1a52dbb786770d984848af9ba244746f4de3aa5d86d1db"),
+        new("client/src/source/App/Platform/Windows/resource.aps", "8592c35f7e5d0c7f42688f64e2b23bf5e22571fc03ded92b347f6878c17525f8"),
+    ];
+
+    private static readonly AllowEntry[] RequiredPublicIpAllowEntries =
+    [
+        new("client/tests/data/test_metadata_endpoint.cpp", Ip4(1, 2, 3, 4)),
+        new("client/tests/data/test_metadata_endpoint.cpp", Ip4("01", 2, 3, 4)),
+        new("client/tests/data/test_metadata_endpoint.cpp", Ip4(126, 255, 255, 255)),
+        new("client/tests/data/test_metadata_endpoint.cpp", Ip4(128, 0, 0, 1)),
+        new("client/tests/network/test_endpoint_for_log.cpp", Ip4(172, 32, 0, 1)),
+        new("client/tests/network/test_endpoint_for_log.cpp", Ip4(100, 128, 0, 1)),
+        new("client/web/launcher-tests/RelayRoutingTests.cs", Ip4(93, 184, 216, 34)),
+        new("client/web/launcher-tests/TailscaleTests.cs", Ip4(100, 63, 255, 254)),
+        new("client/web/launcher-tests/TailscaleTests.cs", Ip4(100, 128, 0, 1)),
+        new("client/web/launcher-tests/TailscaleTests.cs", Ip4(93, 184, 216, 34)),
+        new("client/web/tests/mobile-bridge.test.mjs", Ip4(172, 15, 255, 255)),
+        new("client/web/tests/mobile-bridge.test.mjs", Ip4(172, 32, 0, 1)),
+        new("client/web/tests/mobile-bridge.test.mjs", Ip4(100, 63, 255, 255)),
+        new("client/web/tests/mobile-bridge.test.mjs", Ip4(100, 63, 0, 1)),
+        new("client/web/tests/mobile-bridge.test.mjs", Ip4(100, 128, 0, 1)),
+        new("client/web/tests/mobile-bridge.test.mjs", Ip4("012", 0, 0, 1)),
+        new("client/web/tests/mobile-bridge.test.mjs", Ip4(8, 8, 8, 8)),
+        new("client/web/tests/mobile-bridge.test.mjs", Ip4(11, 0, 0, 1)),
+        new("client/web/tests/mobile-bridge.test.mjs", Ip4(192, 169, 1, 1)),
+        new("docs/audit/findings/unit-server-src-GameLogic-PlugIns-Moderation.md", Ip4(1, 2, 3, 0)),
+        new("docs/audit/findings/unit-server-src-GameLogic-PlugIns-Moderation.md", Ip4(1, 2, 3, 4)),
+        new("mobile/android/app/src/test/java/au/hnmo/mobile/LanOriginPolicyTest.kt", Ip4(8, 8, 8, 8)),
+        new("mobile/android/app/src/test/java/au/hnmo/mobile/LanOriginPolicyTest.kt", Ip4(172, 15, 255, 255)),
+        new("mobile/android/app/src/test/java/au/hnmo/mobile/LanOriginPolicyTest.kt", Ip4(172, 32, 0, 1)),
+        new("mobile/android/app/src/test/java/au/hnmo/mobile/LanOriginPolicyTest.kt", Ip4(100, 63, 255, 255)),
+        new("mobile/android/app/src/test/java/au/hnmo/mobile/LanOriginPolicyTest.kt", Ip4(100, 128, 0, 1)),
+        new("mobile/android/app/src/test/java/au/hnmo/mobile/LanOriginPolicyTest.kt", Ip4(11, 0, 0, 1)),
+        new("mobile/android/app/src/test/java/au/hnmo/mobile/LanOriginPolicyTest.kt", Ip4(192, 169, 1, 1)),
+        new("mobile/android/app/src/test/java/au/hnmo/mobile/LanOriginPolicyTest.kt", Ip4("012", 0, 0, 1)),
+        new("mobile/tests/mobile-launcher.test.mjs", Ip4("012", 0, 0, 1)),
+        new("mobile/tests/mobile-launcher.test.mjs", Ip4(172, 15, 255, 255)),
+        new("mobile/tests/mobile-launcher.test.mjs", Ip4(172, 15, 0, 1)),
+        new("mobile/tests/mobile-launcher.test.mjs", Ip4(172, 32, 0, 1)),
+        new("mobile/tests/mobile-launcher.test.mjs", Ip4(100, 63, 0, 1)),
+        new("mobile/tests/mobile-launcher.test.mjs", Ip4(100, 63, 255, 255)),
+        new("mobile/tests/mobile-launcher.test.mjs", Ip4(100, 128, 0, 1)),
+        new("mobile/tests/mobile-launcher.test.mjs", Ip4(8, 8, 8, 8)),
+        new("mobile/tests/mobile-launcher.test.mjs", Ip4(11, 0, 0, 1)),
+        new("mobile/tests/mobile-launcher.test.mjs", Ip4(192, 167, 1, 1)),
+        new("mobile/tests/mobile-launcher.test.mjs", Ip4(192, 169, 1, 1)),
+        new("server/docs-website/docs/deployment/startup-parameters.md", Ip4(140, 82, 118, 4)),
+        new("server/tests/HNMO.ClientLauncher.Tests/HostProfileTest.cs", Ip4(1, 2, 3, 4)),
+        new("server/tests/HNMO.ClientLauncher.Tests/LaunchArgumentsTest.cs", Ip4(1, 2, 3, 4)),
+        new("server/tests/HNMO.ClientLauncher.Tests/LaunchArgumentsTest.cs", Ip4(5, 6, 7, 8)),
+        new("server/tests/HNMO.Network.Tests/AdvertisedAddressPolicyTests.cs", Ip4(172, 32, 0, 1)),
+        new("server/tests/HNMO.Network.Tests/AdvertisedAddressPolicyTests.cs", Ip4(172, 15, 0, 1)),
+        new("server/tests/HNMO.Network.Tests/AdvertisedAddressPolicyTests.cs", Ip4(192, 169, 0, 1)),
+        new("server/tests/HNMO.Network.Tests/AdvertisedAddressPolicyTests.cs", Ip4(8, 8, 8, 8)),
+        new("server/tests/HNMO.Network.Tests/BridgeListenerTest.cs", Ip4(98, 51, 100, 9)),
+        new("server/tests/HNMO.Network.Tests/BridgeListenerTest.cs", Ip4(7, 0, 0, 1)),
+        new("server/tests/HNMO.Network.Tests/BridgeListenerTest.cs", Ip4(123, 123, 123, 123)),
+        new("server/tests/HNMO.Network.Tests/IpAddressResolverFactoryTests.cs", Ip4(1, 2, 3, 4)),
+        new("server/tests/HNMO.Tests/AccountSafetyTest.cs", Ip4(1, 2, 3, 4)),
+        new("server/tests/HNMO.Web.Tests/TailscaleHelperTests.cs", Ip4(100, 63, 255, 255)),
+        new("server/tests/HNMO.Web.Tests/TailscaleHelperTests.cs", Ip4(100, 128, 0, 0)),
+    ];
 
     private static readonly string[] RequiredAllowedVendorPaths =
     [
@@ -504,8 +665,8 @@ public partial class RepoHygieneGuardTests
         new(@"C:(?:\\\\|\\|/)Program Files", RegexOptions.CultureInvariant | RegexOptions.Compiled),
         new(@"C:(?:\\\\|\\|/)Windows", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled),
         new(@"C:(?:\\\\|\\|/)hnmo test \(1\)", RegexOptions.CultureInvariant | RegexOptions.Compiled),
-        new($@"C:(?:\\\\|\\|/)Users(?:\\\\|\\|/)(?:{HandleName}|nguye)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled),
-        new(string.Concat("/Us", "ers/nguye/"), RegexOptions.CultureInvariant | RegexOptions.Compiled),
+        new($@"C:(?:\\\\|\\|/)Users(?:\\\\|\\|/)(?:{HandleName}|{LocalUserAlias})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled),
+        new(string.Concat("/Us", "ers/", LocalUserAlias, "/"), RegexOptions.CultureInvariant | RegexOptions.Compiled),
         new(
             $@"(?:[A-Za-z]:(?:\\\\|\\|/))?(?<![A-Za-z0-9]){WorkspaceWord}(?:\\\\|\\|/)(?:{string.Join('|', DesktopWorktreeMarker, S9ArtWorktreeMarker, QaI135Marker, QaI129Marker, BenchAWorktreeMarker, DemoWorktreeMarker, BalloonWorktreeMarker, WinWorktreeMarker, FreshWorktreeMarker, BuildWorktreeMarker, RefWorktreeMarker, ClaudeDesktopWorktreeMarker)})(?![A-Za-z0-9])",
             RegexOptions.CultureInvariant | RegexOptions.Compiled),
@@ -514,7 +675,7 @@ public partial class RepoHygieneGuardTests
         new($@"(?<![A-Za-z0-9]){HandleName}/HNMO", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled),
     ];
 
-    /// <summary>Scans all tracked/repo non-binary text files and filenames for banned vendor sequence regressions.</summary>
+    /// <summary>Scans all tracked/repo non-binary text files, binary printable runs, and filenames for banned vendor sequence regressions.</summary>
     [Test]
     public void NoBannedVendorSequenceInTextFilesOrPaths()
     {
@@ -526,6 +687,8 @@ public partial class RepoHygieneGuardTests
         var requiredOpaqueCounts = new int[RequiredOpaquePayloadAllowList.Length];
         var requiredTokenCounts = RequiredAllowedCoincidentalTokens.ToDictionary(t => t, _ => 0, StringComparer.Ordinal);
         var requiredScopedTokenCounts = new int[RequiredScopedCoincidentalTokenHashes.Length];
+        var allowedLegacyBinaryShas = RequiredLegacyBinaryAllowEntries
+            .ToDictionary(e => e.RelativePath, e => e.FileSha256Hex, StringComparer.OrdinalIgnoreCase);
 
         var pathViolations = new List<string>();
         var contentViolations = new List<string>();
@@ -547,7 +710,7 @@ public partial class RepoHygieneGuardTests
 
                 if (!pathAllowed)
                 {
-                    pathViolations.Add(file.RelativePath);
+                    pathViolations.Add($"{file.RelativePath}:1: [banned-vendor-path] {RedactVendorToken(Path.GetFileName(file.RelativePath))}");
                 }
             }
 
@@ -561,6 +724,25 @@ public partial class RepoHygieneGuardTests
                         requiredOpaqueCounts,
                         requiredTokenCounts,
                         requiredScopedTokenCounts));
+            }
+            else if (file.BinaryRuns.Length > 0)
+            {
+                if (file.FileSha256Hex is not null
+                    && allowedLegacyBinaryShas.TryGetValue(file.RelativePath, out var expectedSha)
+                    && string.Equals(file.FileSha256Hex, expectedSha, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                contentViolations.AddRange(
+                    ScanLinesForBannedSequence(
+                        file.RelativePath,
+                        file.BinaryRuns,
+                        RequiredOpaquePayloadAllowList,
+                        requiredOpaqueCounts,
+                        requiredTokenCounts,
+                        requiredScopedTokenCounts,
+                        isMediaAsset: MediaAssetExtensions.Contains(Path.GetExtension(file.RelativePath))));
             }
         }
 
@@ -591,7 +773,7 @@ public partial class RepoHygieneGuardTests
         });
     }
 
-    /// <summary>Scans all non-excluded text files for developer-local workstation paths or personal handles.</summary>
+    /// <summary>Scans all tracked/repo files and binary printable runs for developer-local workstation paths or personal handles.</summary>
     [Test]
     public void NoLocalMachinePathsOrDeveloperHandlesInRepository()
     {
@@ -602,30 +784,56 @@ public partial class RepoHygieneGuardTests
         var requiredCounts = new int[RequiredLocalPathAllowEntries.Length];
         var pinnedQaLogCounts = PinnedQaLogLocalPathFiles.ToDictionary(p => p, _ => 0, StringComparer.OrdinalIgnoreCase);
         var qaRuleCounts = new int[PinnedQaLogAllowedLinePatterns.Length];
+        var legacyBinaryCounts = new int[RequiredLegacyBinaryAllowEntries.Length];
+        var legacyBinaryIndexByPath = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < RequiredLegacyBinaryAllowEntries.Length; i++)
+        {
+            legacyBinaryIndexByPath[RequiredLegacyBinaryAllowEntries[i].RelativePath] = i;
+        }
+
         var violations = new List<string>();
 
         foreach (var file in files)
         {
-            if (CollectLocalPathMatchSpans(file.RelativePath).Count > 0)
+            var pathSpans = CollectLocalPathMatchSpans(file.RelativePath);
+            if (pathSpans.Count > 0)
             {
-                violations.Add($"{file.RelativePath}: local path or personal handle in filename");
+                var first = pathSpans[0];
+                var matchToken = file.RelativePath.Substring(first.Start, first.End - first.Start);
+                violations.Add($"{file.RelativePath}:1: [local-path-or-handle-path] {RedactToken(matchToken)}");
             }
 
-            if (!file.HasTextContent)
+            if (file.HasTextContent)
             {
-                continue;
+                violations.AddRange(
+                    ScanFileForLocalPaths(
+                        file.RelativePath,
+                        file.Lines,
+                        RequiredLocalPathAllowEntries,
+                        requiredCounts,
+                        TransitionalLocalPathAllowEntries,
+                        PinnedQaLogLocalPathFiles,
+                        pinnedQaLogCounts,
+                        qaRuleCounts));
             }
+            else if (file.BinaryRuns.Length > 0)
+            {
+                if (file.FileSha256Hex is not null
+                    && legacyBinaryIndexByPath.TryGetValue(file.RelativePath, out var legacyIdx)
+                    && string.Equals(
+                        file.FileSha256Hex,
+                        RequiredLegacyBinaryAllowEntries[legacyIdx].FileSha256Hex,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    legacyBinaryCounts[legacyIdx]++;
+                    continue;
+                }
 
-            violations.AddRange(
-                ScanFileForLocalPaths(
+                violations.AddRange(ScanBinaryRunsForLocalPaths(
                     file.RelativePath,
-                    file.Lines,
-                    RequiredLocalPathAllowEntries,
-                    requiredCounts,
-                    TransitionalLocalPathAllowEntries,
-                    PinnedQaLogLocalPathFiles,
-                    pinnedQaLogCounts,
-                    qaRuleCounts));
+                    file.BinaryRuns,
+                    isMediaAsset: MediaAssetExtensions.Contains(Path.GetExtension(file.RelativePath))));
+            }
         }
 
         var unusedRequired = RequiredLocalPathAllowEntries
@@ -640,6 +848,10 @@ public partial class RepoHygieneGuardTests
             .Where((_, idx) => qaRuleCounts[idx] == 0)
             .Select(r => r.ToString())
             .ToList();
+        var unusedLegacyBinary = RequiredLegacyBinaryAllowEntries
+            .Where((_, idx) => legacyBinaryCounts[idx] == 0)
+            .Select(e => e.RelativePath)
+            .ToList();
 
         Assert.Multiple(() =>
         {
@@ -651,6 +863,87 @@ public partial class RepoHygieneGuardTests
             Assert.That(unusedRequired, Is.Empty, "Required local-path allowlist entries matched nothing:\n" + string.Join('\n', unusedRequired));
             Assert.That(unusedPinned, Is.Empty, "Pinned qa-logs local-path exemptions matched nothing (remove stale entries):\n" + string.Join('\n', unusedPinned));
             Assert.That(unusedQaRules, Is.Empty, "Pinned qa-logs historical line rules matched nothing (remove stale patterns):\n" + string.Join('\n', unusedQaRules));
+            Assert.That(unusedLegacyBinary, Is.Empty, "Required legacy binary allowlist entries matched nothing:\n" + string.Join('\n', unusedLegacyBinary));
+        });
+    }
+
+    /// <summary>Scans all tracked/repo text files and binary printable runs for private keys, token prefixes, and credential literals.</summary>
+    [Test]
+    public void NoSecretsInRepository()
+    {
+        var repoRoot = FindRepoRoot();
+        var files = RepoTextFilesCache.GetOrAdd(repoRoot, CollectTextFiles);
+        Assert.That(files, Is.Not.Empty, "Repository text file collection must find files.");
+
+        var allowedCounts = new int[RequiredSecretFileAllowEntries.Length];
+        var violations = new List<string>();
+
+        foreach (var file in files)
+        {
+            var linesToScan = file.HasTextContent ? file.Lines : file.BinaryRuns;
+            if (linesToScan.Length == 0)
+            {
+                continue;
+            }
+
+            violations.AddRange(
+                ScanLinesForSecrets(
+                    file.RelativePath,
+                    linesToScan,
+                    file.FileSha256Hex,
+                    RequiredSecretFileAllowEntries,
+                    allowedCounts));
+        }
+
+        var unusedAllowed = RequiredSecretFileAllowEntries
+            .Where((_, idx) => allowedCounts[idx] == 0)
+            .Select(e => $"{e.RelativePath} (sha256:{e.FileSha256Hex.AsSpan(0, 12)})")
+            .ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(violations, Is.Empty, "Unexpected secrets found:\n" + string.Join('\n', violations));
+            Assert.That(unusedAllowed, Is.Empty, "Required secret fixture allowlist entries matched nothing:\n" + string.Join('\n', unusedAllowed));
+        });
+    }
+
+    /// <summary>Scans all tracked/repo text files and binary printable runs for unallowlisted public IPv4 addresses.</summary>
+    [Test]
+    public void NoPublicIpv4AddressesInRepository()
+    {
+        var repoRoot = FindRepoRoot();
+        var files = RepoTextFilesCache.GetOrAdd(repoRoot, CollectTextFiles);
+        Assert.That(files, Is.Not.Empty, "Repository text file collection must find files.");
+
+        var requiredCounts = new int[RequiredPublicIpAllowEntries.Length];
+        var violations = new List<string>();
+
+        foreach (var file in files)
+        {
+            var linesToScan = file.HasTextContent ? file.Lines : file.BinaryRuns;
+            if (linesToScan.Length == 0)
+            {
+                continue;
+            }
+
+            violations.AddRange(
+                ScanLinesForPublicIpv4(
+                    file.RelativePath,
+                    linesToScan,
+                    RequiredPublicIpAllowEntries,
+                    requiredCounts,
+                    isBinaryPayload: !file.HasTextContent));
+        }
+
+        var unusedRequired = RequiredPublicIpAllowEntries
+            .Where((_, idx) => requiredCounts[idx] == 0)
+            .Select(e => $"{e.RelativePath} ({e.RequiredSubstring})")
+            .ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(violations, Is.Empty, "Unexpected public IPv4 addresses found:\n" + string.Join('\n', violations));
+            Assert.That(unusedRequired, Is.Empty, "Required public-IP allowlist entries matched nothing:\n" + string.Join('\n', unusedRequired));
         });
     }
 
@@ -674,7 +967,7 @@ public partial class RepoHygieneGuardTests
 
             if (BundledModuleAncestorTraversalRegex.IsMatch(line) || CollectLocalPathMatchSpans(line).Count > 0)
             {
-                bannerViolations.Add($"world-editor.js:{i + 1}: {line.Trim()}");
+                bannerViolations.Add($"world-editor.js:{i + 1}: [world-editor-banner] {RedactToken(line.Trim())}");
             }
         }
 
@@ -687,7 +980,7 @@ public partial class RepoHygieneGuardTests
                 && sourceRoot.ValueKind == System.Text.Json.JsonValueKind.String
                 && !string.IsNullOrEmpty(sourceRoot.GetString()))
             {
-                mapViolations.Add($"world-editor.js.map sourceRoot must be empty, found: {sourceRoot.GetString()}");
+                mapViolations.Add($"world-editor.js.map:1: [world-editor-map] {RedactToken(sourceRoot.GetString()!)}");
             }
 
             if (doc.RootElement.TryGetProperty("sources", out var sources)
@@ -700,7 +993,7 @@ public partial class RepoHygieneGuardTests
                         || src.Contains("..\\", StringComparison.Ordinal)
                         || CollectLocalPathMatchSpans(src).Count > 0)
                     {
-                        mapViolations.Add($"world-editor.js.map source leaks traversal or local path: {src}");
+                        mapViolations.Add($"world-editor.js.map:1: [world-editor-map] {RedactToken(src)}");
                     }
                 }
             }
@@ -1136,9 +1429,9 @@ public partial class RepoHygieneGuardTests
         Assert.That(violations, Has.Count.EqualTo(2));
     }
 
-    /// <summary>Control: binary-extension and NUL-byte files still have their filenames checked while skipping binary payload content.</summary>
+    /// <summary>Control: binary files, text files with embedded NUL bytes, and .map source maps are scanned via printable runs or text lines.</summary>
     [Test]
-    public void CollectTextFilesChecksBinaryAndNulFilenamesWhileSkippingBinaryPayloads_Control()
+    public void CollectTextFilesScansNulTextFilesSourceMapsAndBinaryPrintableRuns_Control()
     {
         var tmpDir = Path.Combine(Path.GetTempPath(), $"hnmo-hygiene-bin-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tmpDir);
@@ -1153,20 +1446,39 @@ public partial class RepoHygieneGuardTests
 
             var seq = CreateSyntheticBannedTestSequence();
             var cleanPng = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00 }
+                .Concat(Encoding.UTF8.GetBytes("IHDR\0\0clean_metadata_only"))
+                .ToArray();
+            var leakPng = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00 }
                 .Concat(Encoding.UTF8.GetBytes(string.Concat("// ", seq, "_payload D:", "\\", WorkspaceWord, "\\bin")))
                 .ToArray();
-            var badVendorPngPath = Path.Combine(tmpDir, "client", "web", "public", $"bad_{seq}_icon.png");
-            Directory.CreateDirectory(Path.GetDirectoryName(badVendorPngPath)!);
-            File.WriteAllBytes(badVendorPngPath, cleanPng);
 
             var cleanBinPngPath = Path.Combine(tmpDir, "client", "web", "public", "icon.png");
+            Directory.CreateDirectory(Path.GetDirectoryName(cleanBinPngPath)!);
             File.WriteAllBytes(cleanBinPngPath, cleanPng);
+
+            var badVendorPngPath = Path.Combine(tmpDir, "client", "web", "public", $"bad_{seq}_icon.png");
+            File.WriteAllBytes(badVendorPngPath, cleanPng);
+
+            var leakBinPngPath = Path.Combine(tmpDir, "client", "web", "public", "leak_payload.png");
+            File.WriteAllBytes(leakBinPngPath, leakPng);
 
             var badLocalPngPath = Path.Combine(tmpDir, "docs", $"{WorkspaceWord}_shot.png");
             File.WriteAllBytes(badLocalPngPath, cleanPng);
 
             var badNulDatPath = Path.Combine(tmpDir, "docs", $"nul_{seq}_blob.dat");
-            File.WriteAllBytes(badNulDatPath, cleanPng);
+            File.WriteAllBytes(badNulDatPath, leakPng);
+
+            var nulCsPath = Path.Combine(tmpDir, "server", "src", "NulBypass.cs");
+            File.WriteAllBytes(
+                nulCsPath,
+                Encoding.UTF8.GetBytes("public class A {}\0\n")
+                    .Concat(Encoding.UTF8.GetBytes(string.Concat("// ", seq, "_SkillList.xml ", "D:", "\\", WorkspaceWord, "\\nul_leak\n")))
+                    .ToArray());
+
+            WriteTestFile(
+                tmpDir,
+                "client/web/public/bundle.js.map",
+                string.Concat("{\"version\":3,\"sources\":[\"D:", "\\\\", WorkspaceWord, "\\\\leak.ts\"]}\n"));
 
             RunGit(tmpDir, ["add", "."]);
 
@@ -1184,18 +1496,29 @@ public partial class RepoHygieneGuardTests
 
             var opaqueCounts = new int[RequiredOpaquePayloadAllowList.Length];
             var tokenCounts = RequiredAllowedCoincidentalTokens.ToDictionary(t => t, _ => 0, StringComparer.Ordinal);
+            var requiredCounts = new int[RequiredLocalPathAllowEntries.Length];
+            var pinnedCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
             var vendorContentHits = collected
-                .Where(f => f.HasTextContent)
-                .SelectMany(f => ScanLinesForBannedSequence(f.RelativePath, f.Lines, RequiredOpaquePayloadAllowList, opaqueCounts, tokenCounts))
+                .SelectMany(f => ScanLinesForBannedSequence(
+                    f.RelativePath,
+                    f.HasTextContent ? f.Lines : f.BinaryRuns,
+                    RequiredOpaquePayloadAllowList,
+                    opaqueCounts,
+                    tokenCounts,
+                    isMediaAsset: !f.HasTextContent && MediaAssetExtensions.Contains(Path.GetExtension(f.RelativePath))))
+                .ToList();
+            var localContentHits = collected
+                .SelectMany(f => f.HasTextContent
+                    ? ScanFileForLocalPaths(f.RelativePath, f.Lines, RequiredLocalPathAllowEntries, requiredCounts, TransitionalLocalPathAllowEntries, new HashSet<string>(), pinnedCounts)
+                    : ScanBinaryRunsForLocalPaths(f.RelativePath, f.BinaryRuns, isMediaAsset: MediaAssetExtensions.Contains(Path.GetExtension(f.RelativePath))))
                 .ToList();
 
             Assert.Multiple(() =>
             {
-                Assert.That(byPath.ContainsKey("client/web/public/icon.png"), Is.True);
                 Assert.That(byPath["client/web/public/icon.png"].HasTextContent, Is.False);
-                Assert.That(byPath[$"client/web/public/bad_{seq}_icon.png"].HasTextContent, Is.False);
-                Assert.That(byPath[$"docs/{WorkspaceWord}_shot.png"].HasTextContent, Is.False);
-                Assert.That(byPath[$"docs/nul_{seq}_blob.dat"].HasTextContent, Is.False);
+                Assert.That(byPath["server/src/NulBypass.cs"].HasTextContent, Is.True);
+                Assert.That(byPath["client/web/public/bundle.js.map"].HasTextContent, Is.True);
                 Assert.That(vendorPathHits, Is.EquivalentTo(new[]
                 {
                     $"client/web/public/bad_{seq}_icon.png",
@@ -1205,7 +1528,98 @@ public partial class RepoHygieneGuardTests
                 {
                     $"docs/{WorkspaceWord}_shot.png",
                 }));
-                Assert.That(vendorContentHits, Is.Empty);
+                Assert.That(vendorContentHits.Any(v => v.StartsWith("client/web/public/icon.png:", StringComparison.Ordinal)), Is.False);
+                Assert.That(vendorContentHits.Any(v => v.StartsWith("client/web/public/leak_payload.png:", StringComparison.Ordinal)), Is.True);
+                Assert.That(vendorContentHits.Any(v => v.StartsWith("docs/nul_" + seq + "_blob.dat:", StringComparison.Ordinal)), Is.True);
+                Assert.That(vendorContentHits.Any(v => v.StartsWith("server/src/NulBypass.cs:2:", StringComparison.Ordinal)), Is.True);
+                Assert.That(localContentHits.Any(v => v.StartsWith("client/web/public/leak_payload.png:", StringComparison.Ordinal)), Is.True);
+                Assert.That(localContentHits.Any(v => v.StartsWith("server/src/NulBypass.cs:2:", StringComparison.Ordinal)), Is.True);
+                Assert.That(localContentHits.Any(v => v.StartsWith("client/web/public/bundle.js.map:1:", StringComparison.Ordinal)), Is.True);
+            });
+        }
+        finally
+        {
+            DeleteDirectoryForce(tmpDir);
+        }
+    }
+
+    /// <summary>Negative control: detects PEM private keys, token prefixes, KV secrets, public IPv4s, extended owner aliases, and verifies strict redaction.</summary>
+    [Test]
+    public void ScanDetectsSecretsPublicIpsAliasesAndRedactsAllViolations_NegativeControl()
+    {
+        var tmpDir = Path.Combine(Path.GetTempPath(), $"hnmo-hygiene-sec-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tmpDir);
+        try
+        {
+            var seq = CreateSyntheticBannedTestSequence();
+            var pemHeader = string.Concat("-----BEGIN ", "RSA ", "PRIVATE KEY-----");
+            var ghTok = string.Concat("gh", "p_0123456789abcdef0123456789abcdef");
+            var awsTok = string.Concat("AK", "IA", "IOSFODNN7EXAMPLE");
+            var kvSecret = string.Concat("api_", "secret = \"AbCdEf0123456789", "GhIjKlMnOpQr\"");
+            var aliasLine = string.Concat("author=", AltHandleName, " email=", "nguyen.", SecondNameHandle, "@example.invalid");
+            var vendorLine = string.Concat("// secret surrounding text ", seq, "_ConfidentialToken");
+            var localLine = string.Concat("path_comment=", "C:", "\\Users\\alice\\hidden_secret_dir");
+
+            WriteTestFile(tmpDir, "src/secrets.txt", string.Join('\n', pemHeader, ghTok, awsTok, kvSecret) + "\n");
+            var sha = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(tmpDir, "src/secrets.txt"))));
+            var secretLines = File.ReadAllLines(Path.Combine(tmpDir, "src/secrets.txt"));
+
+            var unallowedSecretHits = ScanLinesForSecrets("src/secrets.txt", secretLines, sha, [], []);
+            var pinnedAllowedCounts = new int[1];
+            var pinnedAllowedHits = ScanLinesForSecrets(
+                "src/secrets.txt",
+                secretLines,
+                sha,
+                [new FileSha256Entry("src/secrets.txt", sha)],
+                pinnedAllowedCounts);
+            var mutatedShaHits = ScanLinesForSecrets(
+                "src/secrets.txt",
+                secretLines,
+                "0000000000000000000000000000000000000000000000000000000000000000",
+                [new FileSha256Entry("src/secrets.txt", sha)],
+                new int[1]);
+
+            var badPublicIp = Ip4(8, 8, 8, 8);
+            var badCgnatEdgeIp = Ip4(100, 128, 0, 1);
+            var badRfc1918EdgeIp = Ip4(172, 32, 0, 1);
+            var ipLines = new[]
+            {
+                "ok=10.0.0.1 172.16.0.5 192.168.1.9 127.0.0.1 0.0.0.0 169.254.1.2 100.64.0.1 192.0.2.1 198.51.100.2 203.0.113.3",
+                $"bad={badPublicIp}",
+                $"bad_cgnat_edge={badCgnatEdgeIp}",
+                $"bad_rfc1918_edge={badRfc1918EdgeIp}",
+            };
+            var ipHits = ScanLinesForPublicIpv4("src/net.cs", ipLines, [], [], isBinaryPayload: false);
+
+            var opaqueCounts = new int[RequiredOpaquePayloadAllowList.Length];
+            var tokenCounts = RequiredAllowedCoincidentalTokens.ToDictionary(t => t, _ => 0, StringComparer.Ordinal);
+            var vendorHits = ScanLinesForBannedSequence("src/v.cs", [vendorLine], RequiredOpaquePayloadAllowList, opaqueCounts, tokenCounts);
+
+            var requiredCounts = new int[RequiredLocalPathAllowEntries.Length];
+            var localHits = ScanLinesForLocalPaths("src/l.cs", [localLine, aliasLine], RequiredLocalPathAllowEntries, requiredCounts, TransitionalLocalPathAllowEntries);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(unallowedSecretHits, Has.Count.EqualTo(4));
+                Assert.That(pinnedAllowedHits, Is.Empty);
+                Assert.That(pinnedAllowedCounts[0], Is.EqualTo(4));
+                Assert.That(mutatedShaHits, Has.Count.EqualTo(4));
+
+                Assert.That(ipHits, Has.Count.EqualTo(3));
+                Assert.That(vendorHits, Has.Count.EqualTo(1));
+                Assert.That(localHits, Has.Count.EqualTo(2));
+
+                Assert.That(unallowedSecretHits[0], Does.Contain("[secret]"));
+                Assert.That(ipHits[0], Does.Contain("[public-ipv4]"));
+                Assert.That(vendorHits[0], Does.Contain("[banned-vendor]"));
+                Assert.That(localHits[0], Does.Contain("[local-path-or-handle]"));
+
+                // Strictly redacted: never echo full matches or surrounding lines.
+                Assert.That(unallowedSecretHits.Any(v => v.Contains(ghTok, StringComparison.Ordinal) || v.Contains(string.Concat("AbCdEf0123456789", "GhIjKlMnOpQr"), StringComparison.Ordinal) || v.Contains(pemHeader, StringComparison.Ordinal)), Is.False);
+                Assert.That(ipHits.Any(v => v.Contains(badCgnatEdgeIp, StringComparison.Ordinal) || v.Contains(badRfc1918EdgeIp, StringComparison.Ordinal)), Is.False);
+                Assert.That(vendorHits[0], Does.Not.Contain("secret surrounding text"));
+                Assert.That(vendorHits[0], Does.Not.Contain(seq));
+                Assert.That(localHits.Any(v => v.Contains("hidden_secret_dir", StringComparison.Ordinal) || v.Contains("path_comment=", StringComparison.Ordinal)), Is.False);
             });
         }
         finally
@@ -1220,13 +1634,14 @@ public partial class RepoHygieneGuardTests
         IReadOnlyList<AllowEntry> requiredOpaqueAllowList,
         int[] requiredOpaqueCounts,
         IDictionary<string, int> requiredTokenCounts,
-        int[]? requiredScopedTokenCounts = null)
+        int[]? requiredScopedTokenCounts = null,
+        bool isMediaAsset = false)
     {
         var violations = new List<string>();
         for (var i = 0; i < lines.Count; i++)
         {
             var line = lines[i];
-            if (!ContainsBannedSequence(line))
+            if (!ContainsBannedSequence(line, isMediaAsset))
             {
                 continue;
             }
@@ -1249,38 +1664,54 @@ public partial class RepoHygieneGuardTests
                 continue;
             }
 
-            var lineHasUnallowedToken = false;
-            foreach (Match tokenMatch in IdentifierTokenRegex.Matches(line))
+            string? firstBadToken = null;
+            var variants = line.IndexOf('\0') >= 0
+                ? new[] { line.Replace('\0', ' '), line.Replace("\0", string.Empty) }
+                : new[] { line.Replace('\0', ' ') };
+            foreach (var variant in variants)
             {
-                var token = tokenMatch.Value;
-                if (!ContainsBannedSequence(token))
+                if (!ContainsBannedSequence(variant, isMediaAsset))
                 {
                     continue;
                 }
 
-                if (requiredTokenCounts.TryGetValue(token, out var existingCount))
+                foreach (Match tokenMatch in IdentifierTokenRegex.Matches(variant))
                 {
-                    requiredTokenCounts[token] = existingCount + 1;
-                    continue;
+                    var token = tokenMatch.Value;
+                    if (!ContainsBannedSequence(token, isMediaAsset))
+                    {
+                        continue;
+                    }
+
+                    if (requiredTokenCounts.TryGetValue(token, out var existingCount))
+                    {
+                        requiredTokenCounts[token] = existingCount + 1;
+                        continue;
+                    }
+
+                    if (TransitionalAllowedCoincidentalTokens.Contains(token, StringComparer.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    if (IsScopedTokenAllowed(relPath, token, requiredScopedTokenCounts))
+                    {
+                        continue;
+                    }
+
+                    firstBadToken = token;
+                    break;
                 }
 
-                if (TransitionalAllowedCoincidentalTokens.Contains(token, StringComparer.Ordinal))
+                if (firstBadToken is not null)
                 {
-                    continue;
+                    break;
                 }
-
-                if (IsScopedTokenAllowed(relPath, token, requiredScopedTokenCounts))
-                {
-                    continue;
-                }
-
-                lineHasUnallowedToken = true;
-                break;
             }
 
-            if (lineHasUnallowedToken)
+            if (firstBadToken is not null)
             {
-                violations.Add($"{relPath}:{i + 1}: {line.Trim()}");
+                violations.Add($"{relPath}:{i + 1}: [banned-vendor] {RedactVendorToken(firstBadToken)}");
             }
         }
 
@@ -1318,7 +1749,7 @@ public partial class RepoHygieneGuardTests
         return false;
     }
 
-    private static bool ContainsBannedSequence(ReadOnlySpan<char> text)
+    private static bool ContainsBannedSequence(ReadOnlySpan<char> text, bool isMediaAsset = false)
     {
         if (text.Length < 3)
         {
@@ -1363,7 +1794,10 @@ public partial class RepoHygieneGuardTests
 
             if (cached == 2)
             {
-                return true;
+                if (!isMediaAsset || IsLikelyMediaBinaryIdentifierLeak(text, i))
+                {
+                    return true;
+                }
             }
         }
 
@@ -1434,15 +1868,17 @@ public partial class RepoHygieneGuardTests
                     }
                 }
 
-                var allCovered = matchSpans.All(
-                    span => allowedSpans.Any(allowed => span.Start >= allowed.Start && span.Start < allowed.End));
-                if (allCovered)
+                var uncoveredIdx = matchSpans.FindIndex(
+                    span => !allowedSpans.Any(allowed => span.Start >= allowed.Start && span.Start < allowed.End));
+                if (uncoveredIdx < 0)
                 {
                     pinnedQaLogCounts[relPath] = pinnedQaLogCounts.TryGetValue(relPath, out var existing) ? existing + 1 : 1;
                 }
                 else
                 {
-                    qaViolations.Add($"{relPath}:{i + 1}: {line.Trim()}");
+                    var uncovered = matchSpans[uncoveredIdx];
+                    var snippet = line.Substring(uncovered.Start, uncovered.End - uncovered.Start);
+                    qaViolations.Add($"{relPath}:{i + 1}: [local-path-or-handle] {RedactToken(snippet)}");
                 }
             }
 
@@ -1450,6 +1886,74 @@ public partial class RepoHygieneGuardTests
         }
 
         return ScanLinesForLocalPaths(relPath, lines, requiredAllowEntries, requiredCounts, transitionalAllowEntries);
+    }
+
+    private static List<string> ScanBinaryRunsForLocalPaths(string relPath, IReadOnlyList<string> runs, bool isMediaAsset = false)
+    {
+        var violations = new List<string>();
+        for (var i = 0; i < runs.Count; i++)
+        {
+            var run = runs[i];
+            var spans = CollectBinaryLocalPathMatchSpans(run, isMediaAsset);
+            if (spans.Count > 0)
+            {
+                var first = spans[0];
+                var snippet = run.Substring(first.Start, first.End - first.Start);
+                violations.Add($"{relPath}:{i + 1}: [local-path-or-handle] {RedactToken(snippet)}");
+            }
+        }
+
+        return violations;
+    }
+
+    private static List<(int Start, int End)> CollectBinaryLocalPathMatchSpans(string run, bool isMediaAsset)
+    {
+        var spans = new List<(int Start, int End)>();
+        if (!isMediaAsset || run.AsSpan().IndexOfAny(MediaBinaryNoiseChars) < 0)
+        {
+            foreach (Match m in BinaryWindowsDrivePathRegex.Matches(run))
+            {
+                spans.Add((m.Index, m.Index + m.Length));
+            }
+        }
+
+        foreach (Match m in MsysDrivePathRegex.Matches(run))
+        {
+            spans.Add((m.Index, m.Index + m.Length));
+        }
+
+        foreach (Match m in UnixHomePathRegex.Matches(run))
+        {
+            spans.Add((m.Index, m.Index + m.Length));
+        }
+
+        foreach (Match m in WorkspaceMarkerRegex.Matches(run))
+        {
+            spans.Add((m.Index, m.Index + m.Length));
+        }
+
+        foreach (Match m in WorktreeMentionRegex.Matches(run))
+        {
+            spans.Add((m.Index, m.Index + m.Length));
+        }
+
+        foreach (Match m in WorktreePathTraversalRegex.Matches(run))
+        {
+            spans.Add((m.Index, m.Index + m.Length));
+        }
+
+        foreach (Match m in AtHandleRegex.Matches(run))
+        {
+            spans.Add((m.Index, m.Index + m.Length));
+        }
+
+        var withoutGh = GitHubRepoUrlRegex.Replace(run, m => new string(' ', m.Length));
+        foreach (Match m in BareHandleRegex.Matches(withoutGh))
+        {
+            spans.Add((m.Index, m.Index + m.Length));
+        }
+
+        return spans;
     }
 
     private static List<string> ScanLinesForLocalPaths(
@@ -1520,16 +2024,322 @@ public partial class RepoHygieneGuardTests
                 }
             }
 
-            var allCovered = matchSpans.All(
-                span => allowedSpans.Any(allowed => span.Start >= allowed.Start && span.Start < allowed.End));
-            if (!allCovered)
+            var uncoveredIdx = matchSpans.FindIndex(
+                span => !allowedSpans.Any(allowed => span.Start >= allowed.Start && span.Start < allowed.End));
+            if (uncoveredIdx >= 0)
             {
-                violations.Add($"{relPath}:{i + 1}: {line.Trim()}");
+                var uncovered = matchSpans[uncoveredIdx];
+                var snippet = line.Substring(uncovered.Start, uncovered.End - uncovered.Start);
+                violations.Add($"{relPath}:{i + 1}: [local-path-or-handle] {RedactToken(snippet)}");
             }
         }
 
         return violations;
     }
+
+    private static List<string> ScanLinesForSecrets(
+        string relPath,
+        IReadOnlyList<string> lines,
+        string? fileSha256Hex,
+        IReadOnlyList<FileSha256Entry> allowedFixtures,
+        int[] allowedCounts)
+    {
+        var allowedFixtureIndex = -1;
+        if (fileSha256Hex is not null)
+        {
+            for (var j = 0; j < allowedFixtures.Count; j++)
+            {
+                var entry = allowedFixtures[j];
+                if (string.Equals(relPath, entry.RelativePath, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(fileSha256Hex, entry.FileSha256Hex, StringComparison.OrdinalIgnoreCase))
+                {
+                    allowedFixtureIndex = j;
+                    break;
+                }
+            }
+        }
+
+        var violations = new List<string>();
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var rawLine = lines[i];
+            if (rawLine.Length < 16)
+            {
+                continue;
+            }
+
+            var hasPemTrigger = rawLine.Contains("PRIVATE", StringComparison.Ordinal);
+            var hasKvTrigger = rawLine.Length >= 30 && (rawLine.Contains('=') || rawLine.Contains(':'));
+            var hasPrefixTrigger = rawLine.Contains('_') || rawLine.Contains('-') || rawLine.Contains("AKIA", StringComparison.Ordinal) || rawLine.Contains("AIza", StringComparison.Ordinal);
+            if (!hasPemTrigger && !hasKvTrigger && !hasPrefixTrigger)
+            {
+                continue;
+            }
+
+            var variants = rawLine.IndexOf('\0') >= 0
+                ? new[] { rawLine.Replace('\0', ' '), rawLine.Replace("\0", string.Empty) }
+                : new[] { rawLine };
+            var matchedSecrets = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var line in variants)
+            {
+                if (hasPemTrigger)
+                {
+                    foreach (Match m in PrivateKeyPemRegex.Matches(line))
+                    {
+                        if (!matchedSecrets.Add($"pem:{m.Value}"))
+                        {
+                            continue;
+                        }
+
+                        if (allowedFixtureIndex >= 0)
+                        {
+                            allowedCounts[allowedFixtureIndex]++;
+                            continue;
+                        }
+
+                        violations.Add($"{relPath}:{i + 1}: [secret] {RedactToken(m.Value)}");
+                    }
+                }
+
+                if (hasPrefixTrigger)
+                {
+                    foreach (Match m in TokenPrefixSecretRegex.Matches(line))
+                    {
+                        if (!matchedSecrets.Add($"tok:{m.Value}"))
+                        {
+                            continue;
+                        }
+
+                        if (allowedFixtureIndex >= 0)
+                        {
+                            allowedCounts[allowedFixtureIndex]++;
+                            continue;
+                        }
+
+                        violations.Add($"{relPath}:{i + 1}: [secret] {RedactToken(m.Value)}");
+                    }
+                }
+
+                if (hasKvTrigger && (line.Contains("secret", StringComparison.OrdinalIgnoreCase)
+                    || line.Contains("token", StringComparison.OrdinalIgnoreCase)
+                    || line.Contains("pass", StringComparison.OrdinalIgnoreCase)
+                    || line.Contains("pwd", StringComparison.OrdinalIgnoreCase)
+                    || line.Contains("key", StringComparison.OrdinalIgnoreCase)))
+                {
+                    foreach (Match m in KeyValueSecretRegex.Matches(line))
+                    {
+                        var id = m.Groups[1].Value;
+                        var val = m.Groups[2].Value;
+                        if (IgnoredSecretIdentifierSuffixRegex.IsMatch(id)
+                            || GuidLiteralRegex.IsMatch(val)
+                            || !HasAsciiLetterAndDigit(val))
+                        {
+                            continue;
+                        }
+
+                        if (!matchedSecrets.Add($"kv:{val}"))
+                        {
+                            continue;
+                        }
+
+                        if (allowedFixtureIndex >= 0)
+                        {
+                            allowedCounts[allowedFixtureIndex]++;
+                            continue;
+                        }
+
+                        violations.Add($"{relPath}:{i + 1}: [secret] {RedactToken(val)}");
+                    }
+                }
+            }
+        }
+
+        return violations;
+    }
+
+    private static List<string> ScanLinesForPublicIpv4(
+        string relPath,
+        IReadOnlyList<string> lines,
+        IReadOnlyList<AllowEntry> requiredAllowEntries,
+        int[] requiredCounts,
+        bool isBinaryPayload)
+    {
+        if (relPath.EndsWith(".deps.json", StringComparison.OrdinalIgnoreCase))
+        {
+            return [];
+        }
+
+        var violations = new List<string>();
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            if (line.Length < 7 || line.IndexOf('.') < 0)
+            {
+                continue;
+            }
+
+            foreach (Match m in Ipv4QuadRegex.Matches(line))
+            {
+                var ip = m.Value;
+                if (IsAllowlistedIpv4(ip))
+                {
+                    continue;
+                }
+
+                if (IsVersionOrOidContext(line, m.Index, ip, isBinaryPayload))
+                {
+                    continue;
+                }
+
+                var allowed = false;
+                for (var j = 0; j < requiredAllowEntries.Count; j++)
+                {
+                    var entry = requiredAllowEntries[j];
+                    if (string.Equals(relPath, entry.RelativePath, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(ip, entry.RequiredSubstring, StringComparison.Ordinal))
+                    {
+                        requiredCounts[j]++;
+                        allowed = true;
+                        break;
+                    }
+                }
+
+                if (!allowed)
+                {
+                    violations.Add($"{relPath}:{i + 1}: [public-ipv4] {RedactToken(ip)}");
+                }
+            }
+        }
+
+        return violations;
+    }
+
+    private static bool IsAllowlistedIpv4(string ip)
+    {
+        var parts = ip.Split('.');
+        if (parts.Length != 4
+            || !int.TryParse(parts[0], out var a)
+            || !int.TryParse(parts[1], out var b)
+            || !int.TryParse(parts[2], out var c)
+            || !int.TryParse(parts[3], out var d)
+            || a < 0 || a > 255 || b < 0 || b > 255 || c < 0 || c > 255 || d < 0 || d > 255)
+        {
+            return true;
+        }
+
+        if (a == 0 || a == 10 || a == 127)
+        {
+            return true;
+        }
+
+        if (a == 169 && b == 254)
+        {
+            return true;
+        }
+
+        if (a == 172 && b >= 16 && b <= 31)
+        {
+            return true;
+        }
+
+        if (a == 192 && b == 168)
+        {
+            return true;
+        }
+
+        if (a == 100 && b >= 64 && b <= 127)
+        {
+            return true;
+        }
+
+        if ((a == 192 && b == 0 && c == 2)
+            || (a == 198 && b == 51 && c == 100)
+            || (a == 203 && b == 0 && c == 113))
+        {
+            return true;
+        }
+
+        return a == 255 && b >= 240;
+    }
+
+    private static bool IsVersionOrOidContext(string line, int index, string ip, bool isBinaryPayload)
+    {
+        if (isBinaryPayload && string.Equals(ip, GfxEmbeddedVersion, StringComparison.Ordinal) && line.StartsWith("__gfx_ver__:", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        var prefixStart = Math.Max(0, index - 80);
+        var prefix = line.Substring(prefixStart, index - prefixStart);
+        var suffixLen = Math.Min(30, line.Length - (index + ip.Length));
+        var suffix = suffixLen > 0 ? line.Substring(index + ip.Length, suffixLen) : string.Empty;
+
+        if (VersionOrOidPrefixRegex.IsMatch(prefix))
+        {
+            return true;
+        }
+
+        if (suffix.StartsWith("-1ubuntu", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (prefix.EndsWith("(", StringComparison.Ordinal) && suffix.StartsWith(")", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool HasAsciiLetterAndDigit(string value)
+    {
+        var hasLetter = false;
+        var hasDigit = false;
+        foreach (var ch in value)
+        {
+            if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z'))
+            {
+                hasLetter = true;
+            }
+            else if (ch >= '0' && ch <= '9')
+            {
+                hasDigit = true;
+            }
+
+            if (hasLetter && hasDigit)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string RedactToken(string token)
+    {
+        if (string.IsNullOrEmpty(token) || token.Length <= 4)
+        {
+            return "***";
+        }
+
+        if (token.Length <= 8)
+        {
+            return string.Concat(token.AsSpan(0, 2), "...");
+        }
+
+        if (token.Length <= 12)
+        {
+            return string.Concat(token.AsSpan(0, 3), "...", token.AsSpan(token.Length - 1));
+        }
+
+        return string.Concat(token.AsSpan(0, 4), "...", token.AsSpan(token.Length - 2));
+    }
+
+    private static string RedactVendorToken(string token) =>
+        string.IsNullOrEmpty(token) || token.Length <= 5
+            ? "***"
+            : string.Concat(token.AsSpan(0, 2), "***", token.AsSpan(token.Length - 1));
 
     private static List<(int Start, int End)> CollectLocalPathMatchSpans(string line)
     {
@@ -1632,13 +2442,7 @@ public partial class RepoHygieneGuardTests
                     return;
                 }
 
-                if (BinaryExtensions.Contains(Path.GetExtension(fullPath)) || !TryReadTextLines(fullPath, out var lines))
-                {
-                    slots[i] = new ScannedRepoFile(relPath, [], HasTextContent: false);
-                    return;
-                }
-
-                slots[i] = new ScannedRepoFile(relPath, lines, HasTextContent: true);
+                slots[i] = ReadScannedRepoFile(relPath, fullPath);
             });
 
         var results = new List<ScannedRepoFile>(trackedPaths.Length);
@@ -1685,14 +2489,7 @@ public partial class RepoHygieneGuardTests
                     continue;
                 }
 
-                var ext = Path.GetExtension(file);
-                if (BinaryExtensions.Contains(ext) || !TryReadTextLines(file, out var lines))
-                {
-                    results.Add(new ScannedRepoFile(relPath, [], HasTextContent: false));
-                    continue;
-                }
-
-                results.Add(new ScannedRepoFile(relPath, lines, HasTextContent: true));
+                results.Add(ReadScannedRepoFile(relPath, file));
             }
         }
 
@@ -1745,31 +2542,428 @@ public partial class RepoHygieneGuardTests
         Directory.Delete(path, recursive: true);
     }
 
-    private static bool TryReadTextLines(string fullPath, out string[] lines)
+    private static ScannedRepoFile ReadScannedRepoFile(string relPath, string fullPath)
     {
         var bytes = File.ReadAllBytes(fullPath);
-        string text;
+        var needsSha = RequiredSecretFileAllowEntries.Any(e => string.Equals(e.RelativePath, relPath, StringComparison.OrdinalIgnoreCase))
+            || RequiredLegacyBinaryAllowEntries.Any(e => string.Equals(e.RelativePath, relPath, StringComparison.OrdinalIgnoreCase));
+
         if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
         {
-            text = Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
+            var text = Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2).Replace('\0', ' ');
+            var lines = text.Split(["\r\n", "\n"], StringSplitOptions.None);
+            var sha = needsSha ? Convert.ToHexStringLower(SHA256.HashData(bytes)) : null;
+            return new ScannedRepoFile(relPath, lines, HasTextContent: true, [], sha);
         }
-        else if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
+
+        if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
         {
-            text = Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
+            var text = Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2).Replace('\0', ' ');
+            var lines = text.Split(["\r\n", "\n"], StringSplitOptions.None);
+            var sha = needsSha ? Convert.ToHexStringLower(SHA256.HashData(bytes)) : null;
+            return new ScannedRepoFile(relPath, lines, HasTextContent: true, [], sha);
         }
-        else
+
+        var ext = Path.GetExtension(relPath);
+        var knownBinary = BinaryExtensions.Contains(ext);
+        var isBinaryMap = IsBinaryTerrainMap(relPath, bytes);
+        if (!knownBinary && !isBinaryMap && (Array.IndexOf(bytes, (byte)0) < 0 || IsTextLikePath(relPath, bytes)))
         {
-            if (Array.IndexOf(bytes, (byte)0) >= 0)
+            var text = Encoding.UTF8.GetString(bytes);
+            var lines = text.Split(["\r\n", "\n"], StringSplitOptions.None);
+            var sha = needsSha ? Convert.ToHexStringLower(SHA256.HashData(bytes)) : null;
+            return new ScannedRepoFile(relPath, lines, HasTextContent: true, [], sha);
+        }
+
+        var isMediaAsset = MediaAssetExtensions.Contains(ext);
+        var binaryRuns = ExtractRelevantBinaryRuns(bytes, isMediaAsset);
+        string? binSha = null;
+        if (needsSha || binaryRuns.Length > 0)
+        {
+            binSha = Convert.ToHexStringLower(SHA256.HashData(bytes));
+        }
+
+        return new ScannedRepoFile(relPath, [], HasTextContent: false, binaryRuns, binSha);
+    }
+
+    private static bool IsTextLikePath(string relPath, byte[] bytes)
+    {
+        var lower = relPath.ToLowerInvariant();
+        if (lower.EndsWith(".js.map", StringComparison.Ordinal)
+            || lower.EndsWith(".mjs.map", StringComparison.Ordinal)
+            || lower.EndsWith(".cjs.map", StringComparison.Ordinal)
+            || lower.EndsWith(".css.map", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        var ext = Path.GetExtension(lower);
+        if (TextLikeExtensions.Contains(ext))
+        {
+            return true;
+        }
+
+        if (ext == ".map")
+        {
+            var probeLen = Math.Min(bytes.Length, 256);
+            var idx = 0;
+            while (idx < probeLen && (bytes[idx] == 0x20 || bytes[idx] == 0x09 || bytes[idx] == 0x0D || bytes[idx] == 0x0A || bytes[idx] == 0x00))
             {
-                lines = [];
-                return false;
+                idx++;
             }
 
-            text = Encoding.UTF8.GetString(bytes);
+            return idx < probeLen && bytes[idx] == (byte)'{';
         }
 
-        lines = text.Split(["\r\n", "\n"], StringSplitOptions.None);
-        return true;
+        return false;
+    }
+
+    private static bool IsBinaryTerrainMap(string relPath, byte[] bytes)
+    {
+        if (!relPath.EndsWith(".map", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (relPath.EndsWith(".js.map", StringComparison.OrdinalIgnoreCase)
+            || relPath.EndsWith(".mjs.map", StringComparison.OrdinalIgnoreCase)
+            || relPath.EndsWith(".cjs.map", StringComparison.OrdinalIgnoreCase)
+            || relPath.EndsWith(".css.map", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        try
+        {
+            var strictUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+            _ = strictUtf8.GetString(bytes);
+            return false;
+        }
+        catch (DecoderFallbackException)
+        {
+            return true;
+        }
+    }
+
+    private static string[] ExtractRelevantBinaryRuns(byte[] bytes, bool isMediaAsset)
+    {
+        var runs = new List<string>();
+        var start = -1;
+        var prevRunWasVersion = false;
+
+        for (var i = 0; i <= bytes.Length; i++)
+        {
+            var b = i < bytes.Length ? bytes[i] : (byte)0;
+            if ((b >= 0x20 && b <= 0x7E) || b == 0x09)
+            {
+                if (start < 0)
+                {
+                    start = i;
+                }
+            }
+            else if (start >= 0)
+            {
+                var len = i - start;
+                if (len >= 4)
+                {
+                    var span = bytes.AsSpan(start, len);
+                    var isVersionRun = len == 7
+                        && (span[0] | 0x20) == 'v' && (span[1] | 0x20) == 'e'
+                        && (span[2] | 0x20) == 'r' && (span[3] | 0x20) == 's'
+                        && (span[4] | 0x20) == 'i' && (span[5] | 0x20) == 'o'
+                        && (span[6] | 0x20) == 'n';
+
+                    if (ShouldDecodeBinaryRun(span, isMediaAsset))
+                    {
+                        var decoded = Encoding.ASCII.GetString(span);
+                        if (prevRunWasVersion && decoded == GfxEmbeddedVersion)
+                        {
+                            runs.Add("__gfx_ver__:" + decoded);
+                        }
+                        else
+                        {
+                            runs.Add(decoded);
+                        }
+                    }
+
+                    prevRunWasVersion = isVersionRun;
+                }
+                else
+                {
+                    prevRunWasVersion = false;
+                }
+
+                start = -1;
+            }
+        }
+
+        return runs.ToArray();
+    }
+
+    private static bool ShouldDecodeBinaryRun(ReadOnlySpan<byte> span, bool isMediaAsset)
+    {
+        // Fast byte-level precheck across all >= 4 byte printable runs before allocating strings.
+        if (HasBinaryVendorTrigger(span, isMediaAsset))
+        {
+            return true;
+        }
+
+        if (span.Contains((byte)':') && (span.Contains((byte)'\\') || span.Contains((byte)'/')))
+        {
+            return true;
+        }
+
+        if (span.IndexOf((byte)'/') >= 0
+            && (span.IndexOf("Users"u8) >= 0 || span.IndexOf("home"u8) >= 0 || span.IndexOf("/c/"u8) >= 0 || span.IndexOf("/d/"u8) >= 0))
+        {
+            return true;
+        }
+
+        if (span.Contains((byte)'@')
+            || span.IndexOf("Work"u8) >= 0
+            || span.IndexOf("HNMO-"u8) >= 0
+            || span.IndexOf("hnmo-"u8) >= 0
+            || span.IndexOf("qa-"u8) >= 0
+            || span.IndexOf("nguyen"u8) >= 0
+            || span.IndexOf("Nguyen"u8) >= 0
+            || span.IndexOf("NGUYEN"u8) >= 0
+            || span.IndexOf("PRIVATE KEY"u8) >= 0
+            || span.IndexOf("github_pat_"u8) >= 0
+            || span.IndexOf("glpat-"u8) >= 0
+            || span.IndexOf("sk_live_"u8) >= 0
+            || span.IndexOf("rk_live_"u8) >= 0
+            || span.IndexOf("AKIA"u8) >= 0
+            || span.IndexOf("AIza"u8) >= 0)
+        {
+            return true;
+        }
+
+        if (span.IndexOf((byte)'_') >= 0 && (span.IndexOf("gh"u8) >= 0 || span.IndexOf("live_"u8) >= 0))
+        {
+            return true;
+        }
+
+        if (span.IndexOf((byte)'-') >= 0 && span.IndexOf("xox"u8) >= 0)
+        {
+            return true;
+        }
+
+        if (span.Length >= 24 && (span.Contains((byte)'=') || span.Contains((byte)':')))
+        {
+            return true;
+        }
+
+        if (span.Length >= 7 && span.Contains((byte)'.') && ContainsAsciiDigit(span))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool ContainsAsciiDigit(ReadOnlySpan<byte> span)
+    {
+        foreach (var b in span)
+        {
+            if (b >= (byte)'0' && b <= (byte)'9')
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasBinaryVendorTrigger(ReadOnlySpan<byte> span, bool isMediaAsset)
+    {
+        if (span.Length < 3)
+        {
+            return false;
+        }
+
+        Span<byte> window = stackalloc byte[3];
+        Span<byte> digest = stackalloc byte[SHA256.HashSizeInBytes];
+        for (var i = 0; i <= span.Length - 3; i++)
+        {
+            var l0 = ToLowerAsciiLetter((char)span[i]);
+            if (l0 < 0)
+            {
+                continue;
+            }
+
+            var l1 = ToLowerAsciiLetter((char)span[i + 1]);
+            if (l1 < 0)
+            {
+                i += 1;
+                continue;
+            }
+
+            var l2 = ToLowerAsciiLetter((char)span[i + 2]);
+            if (l2 < 0)
+            {
+                i += 2;
+                continue;
+            }
+
+            var cacheIndex = ((l0 - 'a') * 26 + (l1 - 'a')) * 26 + (l2 - 'a');
+            var cached = Volatile.Read(ref BannedTrigramCache[cacheIndex]);
+            if (cached == 0)
+            {
+                window[0] = (byte)l0;
+                window[1] = (byte)l1;
+                window[2] = (byte)l2;
+                SHA256.HashData(window, digest);
+                cached = digest.SequenceEqual(BannedVendorSequenceSha256Bytes) ? (byte)2 : (byte)1;
+                Volatile.Write(ref BannedTrigramCache[cacheIndex], cached);
+            }
+
+            if (cached == 2)
+            {
+                if (!isMediaAsset || IsLikelyMediaBinaryIdentifierLeak(span, i))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private const string MediaBinaryNoiseChars = "^~{}[]`|<>";
+    private static readonly byte[] MediaBinaryNoiseBytes = "^~{}[]`|<>"u8.ToArray();
+
+    private static bool IsLikelyMediaBinaryIdentifierLeak(ReadOnlySpan<byte> span, int trigramIndex)
+    {
+        // Media/audio/font/image containers naturally produce random 3-byte collisions.
+        // Require a clean identifier word boundary (>= 6 chars with word continuation, e.g. seq_payload)
+        // and no raw PCM symbol noise so synthetic embedded leaks like seq_payload are caught cleanly.
+        if (span.IndexOfAny(MediaBinaryNoiseBytes) >= 0)
+        {
+            return false;
+        }
+
+        static bool IsIdent(byte b) =>
+            (b >= (byte)'A' && b <= (byte)'Z')
+            || (b >= (byte)'a' && b <= (byte)'z')
+            || (b >= (byte)'0' && b <= (byte)'9')
+            || b == (byte)'_';
+
+        var tokStart = trigramIndex;
+        while (tokStart > 0 && IsIdent(span[tokStart - 1]))
+        {
+            tokStart--;
+        }
+
+        var tokEnd = trigramIndex + 3;
+        while (tokEnd < span.Length && IsIdent(span[tokEnd]))
+        {
+            tokEnd++;
+        }
+
+        if (tokEnd - tokStart < 6)
+        {
+            return false;
+        }
+
+        var hasLowercaseSegment = false;
+        for (var j = tokStart; j < tokEnd; j++)
+        {
+            if (span[j] == (byte)'_' && j - tokStart >= 3 && tokEnd - j - 1 >= 3)
+            {
+                // Require at least one lowercase letter in both segments around '_' to filter ALL-CAPS/PCM noise.
+                var leftLower = false;
+                var rightLower = false;
+                for (var k = tokStart; k < j; k++)
+                {
+                    if (span[k] >= (byte)'a' && span[k] <= (byte)'z')
+                    {
+                        leftLower = true;
+                        break;
+                    }
+                }
+
+                for (var k = j + 1; k < tokEnd; k++)
+                {
+                    if (span[k] >= (byte)'a' && span[k] <= (byte)'z')
+                    {
+                        rightLower = true;
+                        break;
+                    }
+                }
+
+                if (leftLower && rightLower)
+                {
+                    hasLowercaseSegment = true;
+                    break;
+                }
+            }
+        }
+
+        return hasLowercaseSegment;
+    }
+
+    private static bool IsLikelyMediaBinaryIdentifierLeak(ReadOnlySpan<char> text, int trigramIndex)
+    {
+        if (text.IndexOfAny(MediaBinaryNoiseChars) >= 0)
+        {
+            return false;
+        }
+
+        static bool IsIdent(char c) =>
+            (c >= 'A' && c <= 'Z')
+            || (c >= 'a' && c <= 'z')
+            || (c >= '0' && c <= '9')
+            || c == '_';
+
+        var tokStart = trigramIndex;
+        while (tokStart > 0 && IsIdent(text[tokStart - 1]))
+        {
+            tokStart--;
+        }
+
+        var tokEnd = trigramIndex + 3;
+        while (tokEnd < text.Length && IsIdent(text[tokEnd]))
+        {
+            tokEnd++;
+        }
+
+        if (tokEnd - tokStart < 6)
+        {
+            return false;
+        }
+
+        for (var j = tokStart; j < tokEnd; j++)
+        {
+            if (text[j] == '_' && j - tokStart >= 3 && tokEnd - j - 1 >= 3)
+            {
+                var leftLower = false;
+                var rightLower = false;
+                for (var k = tokStart; k < j; k++)
+                {
+                    if (text[k] >= 'a' && text[k] <= 'z')
+                    {
+                        leftLower = true;
+                        break;
+                    }
+                }
+
+                for (var k = j + 1; k < tokEnd; k++)
+                {
+                    if (text[k] >= 'a' && text[k] <= 'z')
+                    {
+                        rightLower = true;
+                        break;
+                    }
+                }
+
+                if (leftLower && rightLower)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static void ValidateRequiredRoots(string repoRoot, IReadOnlyList<string> requiredRoots)
@@ -1797,11 +2991,18 @@ public partial class RepoHygieneGuardTests
 
     private sealed record AllowEntry(string RelativePath, string RequiredSubstring);
 
+    private sealed record FileSha256Entry(string RelativePath, string FileSha256Hex);
+
     private sealed record ScopedTokenHashEntry(string RelativePath, string TokenSha256Hex, byte[] TokenSha256Bytes)
     {
         public static ScopedTokenHashEntry FromSha256Hex(string relativePath, string tokenSha256Hex) =>
             new(relativePath, tokenSha256Hex, Convert.FromHexString(tokenSha256Hex));
     }
 
-    private sealed record ScannedRepoFile(string RelativePath, string[] Lines, bool HasTextContent);
+    private sealed record ScannedRepoFile(
+        string RelativePath,
+        string[] Lines,
+        bool HasTextContent,
+        string[] BinaryRuns,
+        string? FileSha256Hex = null);
 }

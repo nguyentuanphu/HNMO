@@ -47,7 +47,7 @@ dotnet test server/src/HNMO.sln -c Release --no-build
 
 Web client during development: see [`client/web/README.md`](client/web/README.md).
 
-Optional local repository hygiene pre-commit hook: `git config core.hooksPath .githooks`.
+Local repository hygiene pre-commit hook (optional developer-side advisory check): `git config core.hooksPath .githooks`. Note that CI remains the authoritative enforcement gate and checks every commit and pull request.
 
 ## Licenses
 
