@@ -4,10 +4,10 @@ Read-only trace. Nothing was edited, built or run against HNMO ports.
 
 | Checkout | Branch | HEAD (`git rev-parse HEAD`) |
 |---|---|---|
-| `D:\WorkSpace\HNMO-desktop` (PR #509) | `antigravity/desktop-client` | `d37896e6f26f528e151f4f48c9d42d6559385cfc` |
-| `D:\WorkSpace\HNMO-c508` (PR #508) | `claude/508-smoke` | `02873505f64f2eafff4f1d16917edc63868df362` |
+| `<desktop-repo>` (PR #509) | `antigravity/desktop-client` | `d37896e6f26f528e151f4f48c9d42d6559385cfc` |
+| `<smoke-repo>` (PR #508) | `claude/508-smoke` | `02873505f64f2eafff4f1d16917edc63868df362` |
 
-Paths: `D:` = `D:\WorkSpace\HNMO-desktop`, `C:` = `D:\WorkSpace\HNMO-c508`. **PROVEN** means read in code at that line. **HYPOTHESIS** means inferred and not run.
+Prefixes: `D:` = desktop-client tree (`#509`), `C:` = smoke tree (`#508`). **PROVEN** means read in code at that line. **HYPOTHESIS** means inferred and not run.
 
 ---
 

@@ -1013,6 +1013,7 @@ Website.Map(
     app,
     portalOptions,
     app.Services.GetRequiredService<IHttpClientFactory>(),
+    classicApiBaseUrl: app.Configuration.GetValue<bool>("Launcher:ClassicEnabled") ? app.Configuration["Launcher:ClassicAdminUrl"] : null,
     resolveSeasonNineApiBaseUrl: () => { var l = LoadLiveSettings(); return (l?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled) ? AdminAt(1, l?.AdminPort) : null; },
     resolveArenaApiBaseUrl: () => { var l = LoadLiveSettings(); var s6 = l?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled; var s9 = l?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled; return (l?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && s6 && s9 ? AdminAt(2, l?.AdminPort) : null; });
 Portal.Map(app, new Portal(portalOptions, contentRoot, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), app.Services.GetRequiredService<ILogger<Portal>>()));

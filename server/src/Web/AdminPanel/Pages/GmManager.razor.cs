@@ -7,13 +7,14 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System.Globalization;
 using System.Threading;
 using HNMO.GameLogic.PlugIns.GmManager;
+using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.Operations;
 using Microsoft.AspNetCore.Components;
 
 /// <summary>Code-behind for <see cref="GmManager"/> (ROADMAP 14.17 + 14.11).</summary>
 public partial class GmManager
 {
-    private static readonly TimeZoneInfo SydneyZone = TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
+    private static readonly TimeZoneInfo SydneyZone = HnmoTime.ResolveZone(null);
 
     private static readonly GmPermission[] PermissionFlags =
     [

@@ -5,6 +5,7 @@
 namespace HNMO.Persistence.Worlds;
 
 using System.Globalization;
+using HNMO.Interfaces;
 
 /// <summary>
 /// Configuration and runtime state for a game world backed by its own database (ROADMAP 15.7).
@@ -135,15 +136,5 @@ public sealed class WorldDefinition
         return local.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " Sydney";
     }
 
-    private static TimeZoneInfo ResolveSydneyZone()
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
-        }
-    }
+    private static TimeZoneInfo ResolveSydneyZone() => HnmoTime.ResolveZone(null);
 }

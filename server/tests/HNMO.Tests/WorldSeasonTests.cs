@@ -152,15 +152,69 @@ public sealed class WorldSeasonTests
         Assert.That(HnmoSeasonInstance.SaveFileFor(HnmoSeasonInstance.SeasonNine, "hnmo-worlds.json"), Is.EqualTo(Path.Combine("s9", "hnmo-worlds.json")));
     }
 
-    /// <summary>Season keys from addresses and data are read safely.</summary>
+    /// <summary>Season keys from addresses and data are read safely across all 4 realms.</summary>
     [Test]
     public void SeasonKeysAreReadSafely()
     {
         Assert.That(WorldSeasonExtensions.ParseSeasonKey("s9"), Is.EqualTo(WorldSeason.Season9));
         Assert.That(WorldSeasonExtensions.ParseSeasonKey(" S9 "), Is.EqualTo(WorldSeason.Season9));
+        Assert.That(WorldSeasonExtensions.ParseSeasonKey("arena"), Is.EqualTo(WorldSeason.Arena));
+        Assert.That(WorldSeasonExtensions.ParseSeasonKey(" ARENA "), Is.EqualTo(WorldSeason.Arena));
+        Assert.That(WorldSeasonExtensions.ParseSeasonKey("classic"), Is.EqualTo(WorldSeason.Classic));
+        Assert.That(WorldSeasonExtensions.ParseSeasonKey(" Classic "), Is.EqualTo(WorldSeason.Classic));
         Assert.That(WorldSeasonExtensions.ParseSeasonKey("s6"), Is.EqualTo(WorldSeason.Season6));
         Assert.That(WorldSeasonExtensions.ParseSeasonKey(null), Is.EqualTo(WorldSeason.Season6));
         Assert.That(WorldSeasonExtensions.ParseSeasonKey("../s9"), Is.EqualTo(WorldSeason.Season6));
+
+        Assert.That((WorldSeason.Season6.ToKey(), WorldSeason.Season6.ToBadge()), Is.EqualTo(("s6", "S6.3")));
+        Assert.That((WorldSeason.Season9.ToKey(), WorldSeason.Season9.ToBadge()), Is.EqualTo(("s9", "S9")));
+        Assert.That((WorldSeason.Arena.ToKey(), WorldSeason.Arena.ToBadge()), Is.EqualTo(("arena", "Arena")));
+        Assert.That((WorldSeason.Classic.ToKey(), WorldSeason.Classic.ToBadge()), Is.EqualTo(("classic", "Classic 0.97d")));
+    }
+
+    /// <summary>Arena and Classic 0.97d programs keep their own season and badge in worlds snapshots.</summary>
+    [Test]
+    public void ArenaAndClassicWorldsPublishOwnSeasonAndHostName()
+    {
+        var arenaFile = Path.Combine(Path.GetTempPath(), $"hnmo-worlds-arena-{Guid.NewGuid():N}.json");
+        var classicFile = Path.Combine(Path.GetTempPath(), $"hnmo-worlds-classic-{Guid.NewGuid():N}.json");
+        try
+        {
+            var arenaRegistry = new WorldRegistryService(arenaFile, WorldSeason.Arena);
+            arenaRegistry.EnsureDefaultWorld([0]);
+            arenaRegistry.UpsertWorld(new WorldDefinition
+            {
+                WorldId = "main",
+                NameEn = "Champions Arena",
+                NameVi = "Đấu trường Quán quân",
+                Season = WorldSeason.Arena,
+                ServerIds = [0],
+                IsDefault = true,
+            });
+            var arenaWorld = new WorldRegistryService(arenaFile).BuildGroupedSnapshot([Server(0)], DateTimeOffset.UtcNow).Single();
+            Assert.That((arenaWorld.Season, arenaWorld.SeasonBadge, arenaWorld.NameEn, arenaWorld.NameVi),
+                Is.EqualTo(("arena", "Arena", "Champions Arena", "Đấu trường Quán quân")));
+
+            var classicRegistry = new WorldRegistryService(classicFile, WorldSeason.Classic);
+            classicRegistry.EnsureDefaultWorld([0]);
+            classicRegistry.UpsertWorld(new WorldDefinition
+            {
+                WorldId = "main",
+                NameEn = "Classic 0.97d",
+                NameVi = "Cổ điển 0.97d",
+                Season = WorldSeason.Classic,
+                ServerIds = [0],
+                IsDefault = true,
+            });
+            var classicWorld = new WorldRegistryService(classicFile).BuildGroupedSnapshot([Server(0)], DateTimeOffset.UtcNow).Single();
+            Assert.That((classicWorld.Season, classicWorld.SeasonBadge, classicWorld.NameEn, classicWorld.NameVi),
+                Is.EqualTo(("classic", "Classic 0.97d", "Classic 0.97d", "Cổ điển 0.97d")));
+        }
+        finally
+        {
+            if (File.Exists(arenaFile)) File.Delete(arenaFile);
+            if (File.Exists(classicFile)) File.Delete(classicFile);
+        }
     }
 
     private static IGameServer Server(int id)

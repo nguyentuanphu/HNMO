@@ -187,7 +187,7 @@ private:
                 break;
             }
             // Half-close, then wait for the client to close first: on some PCs a server's plain close reaches the
-            // client as a reset (hnmo-reference NOTES.md, "Loopback on this PC"), which would turn a good answer
+            // client as a reset (docs/reference/NOTES.md, "Loopback on this PC"), which would turn a good answer
             // into a network error.
             ::shutdown(client, 1 /* SD_SEND / SHUT_WR */);
             char drain[512];

@@ -45,7 +45,11 @@ test('shared server/channel naming matches desktop FormatSharedChannelLabel acro
 
   const casesPath = path.resolve(__dirname, '../../tests/shared-server-names-cases.json');
   const cases = JSON.parse(fs.readFileSync(casesPath, 'utf8'));
-  assert.ok(cases.length >= 5);
+  assert.ok(cases.length >= 14);
+  const realms = new Set();
+  const langs = new Set();
+  let hasHostOverride = false;
+  let hasUnsetFallback = false;
   for (const c of cases) {
     const actual = mod.formatSharedChannelLabel({
       groupName: c.groupName,
@@ -56,10 +60,22 @@ test('shared server/channel naming matches desktop FormatSharedChannelLabel acro
       load: c.load,
     });
     assert.equal(actual, c.expected, `case ${c.id} mismatch`);
+    assert.ok(!actual.includes('Valhalla'), `case ${c.id} leaked Valhalla`);
+    if (c.realm) realms.add(c.realm);
+    if (c.lang) langs.add(c.lang);
+    if (c.groupName) hasHostOverride = true;
+    else if (c.expected.startsWith('World 1')) hasUnsetFallback = true;
   }
+  assert.deepEqual([...realms].sort(), ['arena', 'classic', 's6', 's9']);
+  assert.deepEqual([...langs].sort(), ['en', 'vi']);
+  assert.ok(hasHostOverride);
+  assert.ok(hasUnsetFallback);
 
-  // Negative control: web main.ts must use formatSharedChannelLabel and DEFAULT_SERVER_GROUP_NAME (with load).
+  // Negative controls: web main.ts uses formatSharedChannelLabel, DEFAULT_SERVER_GROUP_NAME,
+  // uniform /website/data/{s9,arena,classic}, and never forces Arena world names blank to "World 1".
   const mainSrc = fs.readFileSync(path.resolve(__dirname, '../src/main.ts'), 'utf8');
   assert.match(mainSrc, /formatSharedChannelLabel\(/);
   assert.match(mainSrc, /DEFAULT_SERVER_GROUP_NAME/);
+  assert.match(mainSrc, /websiteDataUrlForRealm/);
+  assert.doesNotMatch(mainSrc, /key === 'arena' \? '' :/);
 });

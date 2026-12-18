@@ -7,6 +7,7 @@ internal static class Website
         IHttpClientFactory clients,
         string? seasonNineApiBaseUrl = null,
         string? arenaApiBaseUrl = null,
+        string? classicApiBaseUrl = null,
         Func<string?>? resolveSeasonNineApiBaseUrl = null,
         Func<string?>? resolveArenaApiBaseUrl = null)
     {
@@ -14,10 +15,22 @@ internal static class Website
         if (resolveArenaApiBaseUrl is not null || !string.IsNullOrWhiteSpace(arenaApiBaseUrl))
         {
             ForwardOptional(app, "/website/arena", "api/website/arena", clients, () => resolveArenaApiBaseUrl is not null ? resolveArenaApiBaseUrl() : arenaApiBaseUrl, () => Results.Json(new { enabled = false }));
+            ForwardOptional(app, "/website/data/arena", "api/website", clients, () => resolveArenaApiBaseUrl is not null ? resolveArenaApiBaseUrl() : arenaApiBaseUrl, () => Results.NotFound());
         }
         else
         {
             app.MapGet("/website/arena", () => Results.Json(new { enabled = false }));
+            app.MapGet("/website/data/arena", () => Results.NotFound());
+        }
+
+        // Classic 0.97d's worlds list comes from Classic's admin panel when running.
+        if (!string.IsNullOrWhiteSpace(classicApiBaseUrl))
+        {
+            Forward(app, "/website/data/classic", "api/website", options, clients, classicApiBaseUrl);
+        }
+        else
+        {
+            app.MapGet("/website/data/classic", () => Results.NotFound());
         }
 
         // Each season's server program has its own market and its own worlds list (the start screen's server names):
@@ -41,6 +54,7 @@ internal static class Website
         Forward(app, "/website/tracker/item", "api/website/tracker/item", options, clients, rateLimited: true, guidQueryKey: "serial");
         Forward(app, "/website/class-guide", "api/website/class-guide", options, clients, rateLimited: true, integerQueryKeys: ["serverId", "classId"]);
         Forward(app, "/website/data", "api/website", options, clients);
+        Forward(app, "/website/data/s6", "api/website", options, clients);
         Forward(app, "/website/details", "api/website/details", options, clients, rateLimited: true);
         Forward(app, "/website/missions", "api/website/missions", options, clients);
         Forward(app, "/website/timetable", "api/website/timetable", options, clients);

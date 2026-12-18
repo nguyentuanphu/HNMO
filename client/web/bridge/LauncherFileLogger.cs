@@ -12,16 +12,39 @@ using HNMO.Interfaces;
 internal sealed class LauncherFileLoggerProvider : ILoggerProvider
 {
     /// <summary>The times are Sydney's, as every HNMO log.</summary>
-    private static readonly TimeZoneInfo Sydney = ResolveSydney();
+    private static readonly (TimeZoneInfo Zone, bool UsedFallback) DefaultSydney = ResolveWithStatus(null);
+    private static int _loggedFallbackNotice;
 
     private readonly RollingLogWriter _writer;
+    private readonly TimeZoneInfo _zone;
     private readonly object _gate = new();
 
     /// <summary>Initializes a new instance of the <see cref="LauncherFileLoggerProvider"/> class.</summary>
     /// <param name="logDirectory">The logs folder (<c>save/logs</c>).</param>
     public LauncherFileLoggerProvider(string logDirectory)
+        : this(logDirectory, DefaultSydney.Zone, DefaultSydney.UsedFallback && Interlocked.CompareExchange(ref _loggedFallbackNotice, 1, 0) == 0)
     {
+    }
+
+    internal LauncherFileLoggerProvider(string logDirectory, Func<string, TimeZoneInfo>? findZone)
+    {
+        var resolved = ResolveWithStatus(findZone);
+        this._zone = resolved.Zone;
         this._writer = new RollingLogWriter(logDirectory, "launcher.log");
+        if (resolved.UsedFallback)
+        {
+            this.Write(FormatLine(this._zone, LogLevel.Warning, nameof(LauncherFileLoggerProvider), HnmoTime.MissingTzdataWarning, null));
+        }
+    }
+
+    private LauncherFileLoggerProvider(string logDirectory, TimeZoneInfo zone, bool emitFallbackNotice)
+    {
+        this._zone = zone;
+        this._writer = new RollingLogWriter(logDirectory, "launcher.log");
+        if (emitFallbackNotice)
+        {
+            this.Write(FormatLine(this._zone, LogLevel.Warning, nameof(LauncherFileLoggerProvider), HnmoTime.MissingTzdataWarning, null));
+        }
     }
 
     /// <inheritdoc />
@@ -30,16 +53,16 @@ internal sealed class LauncherFileLoggerProvider : ILoggerProvider
     /// <inheritdoc />
     public void Dispose() => this._writer.Dispose();
 
-    private static TimeZoneInfo ResolveSydney()
+    private static (TimeZoneInfo Zone, bool UsedFallback) ResolveWithStatus(Func<string, TimeZoneInfo>? findZone)
     {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
-        }
+        var zone = HnmoTime.ResolveZoneCore(null, findZone, out var usedFallback);
+        return (zone, usedFallback);
+    }
+
+    private static string FormatLine(TimeZoneInfo zone, LogLevel logLevel, string category, string message, Exception? exception)
+    {
+        var line = $"{TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone):yyyy-MM-dd HH:mm:ss} [{logLevel}] {category}: {message}";
+        return exception is null ? line : $"{line}{Environment.NewLine}{exception}";
     }
 
     private void Write(string line)
@@ -66,8 +89,7 @@ internal sealed class LauncherFileLoggerProvider : ILoggerProvider
                 return;
             }
 
-            var line = $"{TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, Sydney):yyyy-MM-dd HH:mm:ss} [{logLevel}] {category}: {formatter(state, exception)}";
-            provider.Write(exception is null ? line : $"{line}{Environment.NewLine}{exception}");
+            provider.Write(FormatLine(provider._zone, logLevel, category, formatter(state, exception), exception));
         }
     }
 }

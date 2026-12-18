@@ -10,6 +10,7 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 
 /// <summary>
@@ -439,17 +440,7 @@ public sealed class BanManagerService(IHnmoPlayerStateRowBackend backend)
         return Convert.ToHexString(HMACSHA256.HashData(keyBytes, payloadBytes)).ToLowerInvariant();
     }
 
-    private static TimeZoneInfo ResolveSydneyZone()
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
-        }
-    }
+    private static TimeZoneInfo ResolveSydneyZone() => HnmoTime.ResolveZone(null);
 
     private bool HasExpiredOnlyBan(BanTargetKind kind, string target, DateTime nowUtc, Func<BanRecord, bool>? setsStatus = null)
     {

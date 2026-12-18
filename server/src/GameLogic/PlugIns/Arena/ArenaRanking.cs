@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.Arena;
 
 using System.Globalization;
+using HNMO.Interfaces;
 
 /// <summary>
 /// The HNMO Arena's ranked 1v1 (pure, no game): Elo ratings, the Sydney week, the results and the leaderboards.
@@ -132,15 +133,5 @@ public static class ArenaRanking
         return record;
     }
 
-    private static TimeZoneInfo ResolveSydney()
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
-        }
-    }
+    private static TimeZoneInfo ResolveSydney() => HnmoTime.ResolveZone(null);
 }

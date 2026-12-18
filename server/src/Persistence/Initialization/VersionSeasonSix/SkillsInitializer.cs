@@ -168,7 +168,7 @@ internal partial class SkillsInitializer : SkillsInitializerBase
     ];
 
     /// <summary>
-    /// The master passives of the Season 9 server suite's tree (<c>IGC_MasterSkillTree.xml</c>) which the Season 6 suite
+    /// The master passives of the Season 9 master tree which the Season 6 tree
     /// doesn't have: Cast Invincibility for the Blade Master, Grand Master and High Elf (neither suite gives it to the
     /// Dimension Master, Duel Master or Lord Emperor), and the third wings' absorption nodes. They are added only to the
     /// Season 9 realm's database (<see cref="AddSeasonNineMasterPassives"/>).

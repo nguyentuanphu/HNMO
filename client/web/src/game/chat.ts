@@ -273,7 +273,7 @@ export class Chat {
   get isOpen(): boolean { return this.open; }
   /** Every kept line of both logs with its kind, the chat log's first (for tests and debugging). */
   get entries(): { kind: ChatKind; text: string }[] {
-    return [...this.all, ...this.system].map((m) => ({ kind: m.kind, text: m.id ? `${m.id} : ${m.text}` : m.text }));
+    return [...this.all, ...this.systemHistory].map((m) => ({ kind: m.kind, text: m.id ? `${m.id} : ${m.text}` : m.text }));
   }
 
   /** The lines of the chat log and of the system log as they show now (for tests). */
