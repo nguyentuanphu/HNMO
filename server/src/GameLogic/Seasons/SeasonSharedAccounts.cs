@@ -355,22 +355,40 @@ public static class SeasonSharedAccounts
         await syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var reconciled = reconcileLocalDaily
-                ? await ReconcilePendingDailyGrantsLockedAsync(
+            var reconciled = 0;
+            if (reconcileLocalDaily && !player.SavesDisabled)
+            {
+                var pending = await player.PersistenceContext.GetPendingCashShopCoinGrantsAsync(account.GetId(), cancellationToken).ConfigureAwait(false);
+                var (dailyApplied, settledAny, latestBalances) = await ReconcilePendingDailyGrantRowsLockedAsync(
                     store,
-                    store as ISharedPersistenceContextProvider,
+                    null,
                     player.GameContext.Configuration,
-                    player.PersistenceContext,
+                    pending,
                     account,
                     nowUtc,
-                    cancellationToken).ConfigureAwait(false)
-                : 0;
+                    cancellationToken).ConfigureAwait(false);
+                if (settledAny)
+                {
+                    if (latestBalances is { } canonicalBalances)
+                    {
+                        canonicalBalances.ApplyTo(account);
+                        Baselines[account.LoginName] = canonicalBalances;
+                    }
+
+                    if (await player.SaveOwnContextAsync(cancellationToken).ConfigureAwait(false))
+                    {
+                        reconciled = dailyApplied;
+                    }
+                }
+            }
 
             var result = await store.ApplyPendingGrantsAsync(account.LoginName, nowUtc, cancellationToken).ConfigureAwait(false);
-            if (result is null && store is ISharedPersistenceContextProvider sharedPersistence)
+            if (result is null && CreateSharedPlayerContext(store, null, player.GameContext.Configuration) is { } sharedCtx)
             {
-                using var sharedCtx = sharedPersistence.CreateNewPlayerContext(player.GameContext.Configuration);
-                result = await SharedPersistenceResolver.ApplyPendingGrantsInContextAsync(sharedCtx, account.LoginName, nowUtc, cancellationToken).ConfigureAwait(false);
+                using (sharedCtx)
+                {
+                    result = await SharedPersistenceResolver.ApplyPendingGrantsInContextAsync(sharedCtx, account.LoginName, nowUtc, cancellationToken).ConfigureAwait(false);
+                }
             }
 
             if (result is not { AppliedCount: > 0 } settled)
@@ -488,14 +506,23 @@ public static class SeasonSharedAccounts
         await syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await ReconcilePendingDailyGrantsLockedAsync(
+            var pending = await realmContext.GetPendingCashShopCoinGrantsAsync(realmAccount.GetId(), cancellationToken).ConfigureAwait(false);
+            var (appliedCount, settledAny, latestBalances) = await ReconcilePendingDailyGrantRowsLockedAsync(
                 store,
                 sharedPersistence,
                 gameConfiguration,
-                realmContext,
+                pending,
                 realmAccount,
                 nowUtc,
                 cancellationToken).ConfigureAwait(false);
+            if (settledAny && latestBalances is { } canonicalBalances)
+            {
+                canonicalBalances.ApplyTo(realmAccount);
+                Baselines[realmAccount.LoginName] = canonicalBalances;
+                await realmContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return appliedCount;
         }
         finally
         {
@@ -503,19 +530,18 @@ public static class SeasonSharedAccounts
         }
     }
 
-    private static async ValueTask<int> ReconcilePendingDailyGrantsLockedAsync(
+    private static async ValueTask<(int AppliedCount, bool SettledAny, CoinBalances? LatestBalances)> ReconcilePendingDailyGrantRowsLockedAsync(
         ISharedAccountStore? store,
         ISharedPersistenceContextProvider? sharedPersistence,
         GameConfiguration gameConfiguration,
-        IPlayerContext realmContext,
+        IReadOnlyList<CashShopCoinGrant> pending,
         Account realmAccount,
         DateTime nowUtc,
         CancellationToken cancellationToken)
     {
-        var pending = await realmContext.GetPendingCashShopCoinGrantsAsync(realmAccount.GetId(), cancellationToken).ConfigureAwait(false);
         if (pending.Count == 0)
         {
-            return 0;
+            return (0, false, null);
         }
 
         var settledAny = false;
@@ -568,14 +594,30 @@ public static class SeasonSharedAccounts
             }
         }
 
-        if (settledAny && latestBalances is { } canonicalBalances)
+        return (appliedCount, settledAny, latestBalances);
+    }
+
+    private static IPlayerContext? CreateSharedPlayerContext(
+        ISharedAccountStore? store,
+        ISharedPersistenceContextProvider? sharedPersistence,
+        GameConfiguration gameConfiguration)
+    {
+        if (sharedPersistence is not null)
         {
-            canonicalBalances.ApplyTo(realmAccount);
-            Baselines[realmAccount.LoginName] = canonicalBalances;
-            await realmContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            return sharedPersistence.CreateNewPlayerContext(gameConfiguration);
         }
 
-        return appliedCount;
+        if (store is ISharedPersistenceContextProvider sharedProvider)
+        {
+            return sharedProvider.CreateNewPlayerContext(gameConfiguration);
+        }
+
+        if (store is IPersistenceContextProvider persistenceProvider)
+        {
+            return persistenceProvider.CreateNewPlayerContext(gameConfiguration);
+        }
+
+        return null;
     }
 
     private static async ValueTask<SharedDailyOutboxResult?> ExecuteDailyOutboxLockedAsync(
@@ -608,13 +650,12 @@ public static class SeasonSharedAccounts
             }
         }
 
-        var provider = sharedPersistence ?? store as ISharedPersistenceContextProvider;
-        if (provider is null)
+        using var sharedContext = CreateSharedPlayerContext(store, sharedPersistence, gameConfiguration);
+        if (sharedContext is null)
         {
             return null;
         }
 
-        using var sharedContext = provider.CreateNewPlayerContext(gameConfiguration);
         return await SharedPersistenceResolver.EnqueueAndApplyKeyedDailyGrantInContextAsync(
             sharedContext,
             loginName,
