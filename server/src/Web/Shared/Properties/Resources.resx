@@ -744,4 +744,7 @@ Level: {2} - {3}</value>
   <data name="LookupFieldNoStringParsing" xml:space="preserve">
     <value>{0} does not support string-based value parsing.</value>
   </data>
+  <data name="ValidationError" xml:space="preserve">
+    <value>Validation error</value>
+  </data>
 </root>
