@@ -117,7 +117,29 @@ public static class HostSettingsStore
             try
             {
                 using var stream = new FileStream(settingsPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                return JsonSerializer.Deserialize<HostSettings>(stream, JsonOptions);
+                using var reader = new StreamReader(stream);
+                var raw = reader.ReadToEnd();
+                var loaded = JsonSerializer.Deserialize<HostSettings>(raw, JsonOptions);
+                if (loaded is null)
+                {
+                    return null;
+                }
+
+                // Pre-1.0.8 files had no explicit SeasonSixEnabled / GrandfatheredMultiSeason fields; if >1 realms
+                // were already enabled on disk, mark them grandfathered so existing hosts keep running & re-saving.
+                using var doc = JsonDocument.Parse(raw);
+                var root = doc.RootElement;
+                if (root.ValueKind == JsonValueKind.Object
+                    && !root.TryGetProperty("grandfatheredMultiSeason", out _)
+                    && !root.TryGetProperty("GrandfatheredMultiSeason", out _)
+                    && !root.TryGetProperty("seasonSixEnabled", out _)
+                    && !root.TryGetProperty("SeasonSixEnabled", out _)
+                    && HnmoSeasonInstance.EnabledPlayableSeasons(loaded).Count > 1)
+                {
+                    loaded.GrandfatheredMultiSeason = true;
+                }
+
+                return loaded;
             }
             catch (Exception ex) when (attempt < 4 && ex is IOException or UnauthorizedAccessException)
             {

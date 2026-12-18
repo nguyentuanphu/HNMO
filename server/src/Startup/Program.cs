@@ -122,6 +122,20 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     }
 
     /// <summary>
+    /// Returns whether the current <see cref="HnmoSeasonInstance"/> should start game &amp; chat servers and register
+    /// game listeners. False only when running S6.3 as background AdminPanel + shared ConnectServer with S6.3 disabled.
+    /// </summary>
+    /// <param name="settings">Optional host settings override; defaults to live <c>save/hnmo-settings.json</c>.</param>
+    /// <param name="season">Optional canonical season key override; defaults to <see cref="HnmoSeasonInstance.Current"/>.</param>
+    /// <returns><c>true</c> if game servers should bind and register; <c>false</c> in S6 background mode.</returns>
+    public static bool ShouldStartGameServersForCurrentSeason(HNMO.Interfaces.HostSettings? settings = null, string? season = null)
+    {
+        var live = settings ?? HNMO.Interfaces.HostSettingsStore.TryLoad(
+            HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+        return HNMO.Interfaces.HnmoSeasonInstance.IsPlayableSeason(live, season);
+    }
+
+    /// <summary>
     /// The main method.
     /// </summary>
     /// <param name="args">The command line args.</param>
@@ -208,9 +222,12 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         if (autoStart)
         {
-            await Task.WhenAll(this._servers.OfType<ChatServer>().Select(c => c.StartAsync().AsTask())).ConfigureAwait(false);
-            await Task.WhenAll(this._gameServers.Values.Select(g => g.StartAsync().AsTask())).ConfigureAwait(false);
             await Task.WhenAll(this._servers.OfType<IConnectServer>().Select(c => c.StartAsync().AsTask())).ConfigureAwait(false);
+            if (ShouldStartGameServersForCurrentSeason())
+            {
+                await Task.WhenAll(this._servers.OfType<ChatServer>().Select(c => c.StartAsync().AsTask())).ConfigureAwait(false);
+                await Task.WhenAll(this._gameServers.Values.Select(g => g.StartAsync().AsTask())).ConfigureAwait(false);
+            }
         }
     }
 
