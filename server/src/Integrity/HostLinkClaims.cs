@@ -16,8 +16,12 @@ namespace HNMO.Integrity;
 /// <param name="LegacyMachine">Legacy bound machine ID, if any.</param>
 /// <param name="Folder">Bound save-folder identity code, if any.</param>
 /// <param name="Revision">Monotonic Hub link revision.</param>
-/// <param name="IssuedAtUtc">Issuance UTC timestamp, if present.</param>
+/// <param name="IssuedAtUtc">Required issuance UTC timestamp.</param>
+/// <param name="ExpiresAtUtc">Required expiration UTC timestamp.</param>
 /// <param name="UnlimitedSeasons">Whether the linked account unlocks unlimited seasons.</param>
+/// <param name="Nonce">Optional PKCE nonce bound during <c>/api/auth/client/exchange</c>.</param>
+/// <param name="AuthMethod">Receipt issuing authentication method (<c>google-relay</c> or <c>account</c>), if present.</param>
+/// <param name="Purpose">Receipt purpose claim (<c>admin</c> or <c>account</c>), if present.</param>
 public sealed record HostLinkClaims(
     int Version,
     string Issuer,
@@ -28,5 +32,9 @@ public sealed record HostLinkClaims(
     string? LegacyMachine,
     string? Folder,
     long Revision,
-    DateTimeOffset? IssuedAtUtc,
-    bool UnlimitedSeasons);
+    DateTimeOffset IssuedAtUtc,
+    DateTimeOffset ExpiresAtUtc,
+    bool UnlimitedSeasons,
+    string? Nonce = null,
+    string? AuthMethod = null,
+    string? Purpose = null);

@@ -28,11 +28,33 @@ public static partial class DeveloperHub
         DateTimeOffset? nowUtc = null,
         byte[]? overridePublicKeyPem = null)
     {
+#if !DEBUG
+        if (overridePublicKeyPem is not null)
+        {
+            return new HostHubLinkStatus(false, null, null, [], null, "Runtime public key overrides are prohibited in Release builds.");
+        }
+#endif
+        return IsHostLinkedToHubCore(machineId, folderCode, nowUtc, overridePublicKeyPem);
+    }
+
+    internal static HostHubLinkStatus IsHostLinkedToHubWithTestKey(
+        string? machineId = null,
+        string? folderCode = null,
+        DateTimeOffset? nowUtc = null,
+        byte[]? overridePublicKeyPem = null)
+        => IsHostLinkedToHubCore(machineId, folderCode, nowUtc, overridePublicKeyPem);
+
+    private static HostHubLinkStatus IsHostLinkedToHubCore(
+        string? machineId,
+        string? folderCode,
+        DateTimeOffset? nowUtc,
+        byte[]? overridePublicKeyPem)
+    {
         var state = ReadState();
         var effectiveMachine = machineId ?? MachineId;
         var effectiveFolder = folderCode ?? FolderCode;
         var effectiveNow = nowUtc ?? DateTimeOffset.UtcNow;
-        return HostAccountLinkStore.EvaluateOfflineStatus(
+        return HostAccountLinkStore.EvaluateOfflineStatusWithTestKey(
             state.HostAccountLink,
             state.HostAccountLinkMinRevision,
             state.HostAccountLinkClockHighWaterUtc,
@@ -55,7 +77,7 @@ public static partial class DeveloperHub
     /// <param name="folderCode">Optional override folder code; defaults to <see cref="FolderCode"/>.</param>
     /// <param name="nowUtc">Optional UTC timestamp override for tests.</param>
     /// <param name="overridePublicKeyPem">Optional public key PEM override for tests.</param>
-    /// <param name="pinnedPublicKeyPem">Optional TLS-fetched PEM to pin when no embedded Hub link key exists.</param>
+    /// <param name="pinnedPublicKeyPem">Optional legacy parameter (refused/ignored in verification).</param>
     /// <returns>The <see cref="HostLinkValidationResult"/>; persisted only when valid.</returns>
     public static HostLinkValidationResult TrySaveHostAccountLink(
         string? payloadBase64,
@@ -67,6 +89,57 @@ public static partial class DeveloperHub
         DateTimeOffset? nowUtc = null,
         byte[]? overridePublicKeyPem = null,
         string? pinnedPublicKeyPem = null)
+    {
+        _ = pinnedPublicKeyPem;
+#if !DEBUG
+        if (overridePublicKeyPem is not null || !string.IsNullOrWhiteSpace(pinnedPublicKeyPem))
+        {
+            return new HostLinkValidationResult(HostLinkValidationStatus.InvalidSignature, "Runtime public key overrides and pinned keys are prohibited.");
+        }
+#endif
+        return TrySaveHostAccountLinkCore(
+            payloadBase64,
+            signatureBase64,
+            keyId,
+            accountToken,
+            machineId,
+            folderCode,
+            nowUtc,
+            expectedNonce: null,
+            overridePublicKeyPem);
+    }
+
+    internal static HostLinkValidationResult TrySaveHostAccountLinkWithTestKey(
+        string? payloadBase64,
+        string? signatureBase64,
+        string? keyId,
+        string? accountToken,
+        string? machineId = null,
+        string? folderCode = null,
+        DateTimeOffset? nowUtc = null,
+        byte[]? overridePublicKeyPem = null,
+        string? expectedNonce = null)
+        => TrySaveHostAccountLinkCore(
+            payloadBase64,
+            signatureBase64,
+            keyId,
+            accountToken,
+            machineId,
+            folderCode,
+            nowUtc,
+            expectedNonce,
+            overridePublicKeyPem);
+
+    private static HostLinkValidationResult TrySaveHostAccountLinkCore(
+        string? payloadBase64,
+        string? signatureBase64,
+        string? keyId,
+        string? accountToken,
+        string? machineId,
+        string? folderCode,
+        DateTimeOffset? nowUtc,
+        string? expectedNonce,
+        byte[]? overridePublicKeyPem)
     {
         var effectiveMachine = machineId ?? MachineId;
         var effectiveFolder = folderCode ?? FolderCode;
@@ -81,7 +154,7 @@ public static partial class DeveloperHub
                 ? linkClock
                 : state.HostAccountLinkClockHighWaterUtc;
 
-            validationResult = HostAccountLinkStore.TryCreateLinkState(
+            validationResult = HostAccountLinkStore.TryCreateLinkStateWithTestKey(
                 payloadBase64,
                 signatureBase64,
                 keyId,
@@ -95,7 +168,7 @@ public static partial class DeveloperHub
                 out var nextLink,
                 out var nextMinRevision,
                 out var nextClockHighWaterUtc,
-                pinnedPublicKeyPem);
+                expectedNonce);
 
             if (!validationResult.IsValid || nextLink is null)
             {

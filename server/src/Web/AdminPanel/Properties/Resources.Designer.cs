@@ -16785,6 +16785,9 @@ namespace HNMO.Web.AdminPanel.Properties {
         public static string SignInWithGoogleHubHint => ResourceManager.GetString("SignInWithGoogleHubHint", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>
+        public static string GoogleSignInOfflineFallbackNote => ResourceManager.GetString("GoogleSignInOfflineFallbackNote", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
         public static string OrSignInWithPassword => ResourceManager.GetString("OrSignInWithPassword", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>

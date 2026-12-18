@@ -52,20 +52,44 @@ public static class HostAccountLinkStore
         DateTimeOffset nowUtc,
         byte[]? overridePublicKeyPem = null)
     {
+#if !DEBUG
+        if (overridePublicKeyPem is not null)
+        {
+            return new HostHubLinkStatus(false, null, null, [], null, "Runtime public key overrides are prohibited in Release builds.");
+        }
+#endif
+        return EvaluateOfflineStatusCore(link, minRevision, clockHighWaterUtc, machineId, legacyMachineId, folderCode, nowUtc, overridePublicKeyPem);
+    }
+
+    internal static HostHubLinkStatus EvaluateOfflineStatusWithTestKey(
+        HostAccountLinkState? link,
+        long minRevision,
+        DateTimeOffset? clockHighWaterUtc,
+        string? machineId,
+        string? legacyMachineId,
+        string? folderCode,
+        DateTimeOffset nowUtc,
+        byte[]? overridePublicKeyPem = null)
+        => EvaluateOfflineStatusCore(link, minRevision, clockHighWaterUtc, machineId, legacyMachineId, folderCode, nowUtc, overridePublicKeyPem);
+
+    private static HostHubLinkStatus EvaluateOfflineStatusCore(
+        HostAccountLinkState? link,
+        long minRevision,
+        DateTimeOffset? clockHighWaterUtc,
+        string? machineId,
+        string? legacyMachineId,
+        string? folderCode,
+        DateTimeOffset nowUtc,
+        byte[]? overridePublicKeyPem)
+    {
         if (link is null)
         {
             return new HostHubLinkStatus(false, null, null, [], null, "Not linked");
         }
 
+        // Security invariant: NEVER read or trust link.PinnedPublicKeyPem from persistent storage as a verification root.
         var effectiveHighWater = MaxTimestamp(clockHighWaterUtc, link.ClockHighWaterUtc);
-        var effectiveKeyPem = overridePublicKeyPem ?? IntegrityVerifier.LoadEmbeddedHubLinkKeyPem();
-        if (effectiveKeyPem is not { Length: > 0 }
-            && HostLinkVerifier.TryValidatePinnedPublicKey(link.PinnedPublicKeyPem, link.KeyId, out var pinnedBytes))
-        {
-            effectiveKeyPem = pinnedBytes;
-        }
-
-        var verification = HostLinkVerifier.Verify(
+        var verification = HostLinkVerifier.VerifyWithTestKey(
             link.Payload,
             link.Signature,
             link.KeyId,
@@ -75,7 +99,8 @@ public static class HostAccountLinkStore
             nowUtc,
             persistedMinRevision: minRevision,
             persistedClockHighWaterUtc: effectiveHighWater,
-            overridePublicKeyPem: effectiveKeyPem);
+            expectedNonce: null,
+            overridePublicKeyPem: overridePublicKeyPem);
 
         if (!verification.IsValid || verification.Claims is null)
         {
@@ -88,7 +113,10 @@ public static class HostAccountLinkStore
             verification.Claims.AccountId,
             verification.Claims.AuthMethods,
             link.LinkedAtUtc ?? verification.Claims.IssuedAtUtc,
-            verification.Reason);
+            verification.Reason,
+            verification.FolderMismatchWarning,
+            verification.Claims.AuthMethod ?? link.AuthMethod,
+            verification.Claims.Purpose ?? link.Purpose);
     }
 
     /// <summary>
@@ -124,25 +152,91 @@ public static class HostAccountLinkStore
         out DateTimeOffset nextClockHighWaterUtc,
         string? pinnedPublicKeyPem = null)
     {
+        _ = pinnedPublicKeyPem;
+#if !DEBUG
+        if (overridePublicKeyPem is not null || !string.IsNullOrWhiteSpace(pinnedPublicKeyPem))
+        {
+            linkState = null;
+            nextMinRevision = existingMinRevision;
+            nextClockHighWaterUtc = existingClockHighWaterUtc is { } prev && prev > nowUtc ? prev : nowUtc;
+            return new HostLinkValidationResult(HostLinkValidationStatus.InvalidSignature, "Runtime public key overrides and pinned keys are prohibited.");
+        }
+#endif
+        return TryCreateLinkStateCore(
+            payloadBase64,
+            signatureBase64,
+            keyId,
+            machineId,
+            legacyMachineId,
+            folderCode,
+            nowUtc,
+            existingMinRevision,
+            existingClockHighWaterUtc,
+            overridePublicKeyPem,
+            expectedNonce: null,
+            out linkState,
+            out nextMinRevision,
+            out nextClockHighWaterUtc);
+    }
+
+    internal static HostLinkValidationResult TryCreateLinkStateWithTestKey(
+        string? payloadBase64,
+        string? signatureBase64,
+        string? keyId,
+        string? machineId,
+        string? legacyMachineId,
+        string? folderCode,
+        DateTimeOffset nowUtc,
+        long existingMinRevision,
+        DateTimeOffset? existingClockHighWaterUtc,
+        byte[]? overridePublicKeyPem,
+        out HostAccountLinkState? linkState,
+        out long nextMinRevision,
+        out DateTimeOffset nextClockHighWaterUtc,
+        string? expectedNonce = null)
+        => TryCreateLinkStateCore(
+            payloadBase64,
+            signatureBase64,
+            keyId,
+            machineId,
+            legacyMachineId,
+            folderCode,
+            nowUtc,
+            existingMinRevision,
+            existingClockHighWaterUtc,
+            overridePublicKeyPem,
+            expectedNonce,
+            out linkState,
+            out nextMinRevision,
+            out nextClockHighWaterUtc);
+
+    private static HostLinkValidationResult TryCreateLinkStateCore(
+        string? payloadBase64,
+        string? signatureBase64,
+        string? keyId,
+        string? machineId,
+        string? legacyMachineId,
+        string? folderCode,
+        DateTimeOffset nowUtc,
+        long existingMinRevision,
+        DateTimeOffset? existingClockHighWaterUtc,
+        byte[]? overridePublicKeyPem,
+        string? expectedNonce,
+        out HostAccountLinkState? linkState,
+        out long nextMinRevision,
+        out DateTimeOffset nextClockHighWaterUtc)
+    {
         linkState = null;
         nextMinRevision = existingMinRevision;
         nextClockHighWaterUtc = existingClockHighWaterUtc is { } prev && prev > nowUtc ? prev : nowUtc;
 
-        var embeddedKey = IntegrityVerifier.LoadEmbeddedHubLinkKeyPem();
-        byte[]? effectiveKeyPem = embeddedKey is { Length: > 0 } ? embeddedKey : overridePublicKeyPem;
-        string? safePinnedPem = null;
-        if (embeddedKey is not { Length: > 0 } && !string.IsNullOrWhiteSpace(pinnedPublicKeyPem))
-        {
-            if (!HostLinkVerifier.TryValidatePinnedPublicKey(pinnedPublicKeyPem, keyId, out var validatedPinned))
-            {
-                return new HostLinkValidationResult(HostLinkValidationStatus.InvalidSignature, "Hub link pinned public key is invalid or collides with another key purpose.");
-            }
+        // Public Release paths refuse overridePublicKeyPem above before reaching Core, so effectiveKeyPem
+        // always resolves strictly to LoadEmbeddedHubLinkKeyPem() in Release production.
+        var effectiveKeyPem = overridePublicKeyPem is { Length: > 0 }
+            ? overridePublicKeyPem
+            : IntegrityVerifier.LoadEmbeddedHubLinkKeyPem();
 
-            safePinnedPem = pinnedPublicKeyPem.Trim();
-            effectiveKeyPem ??= validatedPinned;
-        }
-
-        var verification = HostLinkVerifier.Verify(
+        var verification = HostLinkVerifier.VerifyWithTestKey(
             payloadBase64,
             signatureBase64,
             keyId,
@@ -152,6 +246,7 @@ public static class HostAccountLinkStore
             nowUtc,
             persistedMinRevision: existingMinRevision,
             persistedClockHighWaterUtc: existingClockHighWaterUtc,
+            expectedNonce: expectedNonce,
             overridePublicKeyPem: effectiveKeyPem);
 
         if (!verification.IsValid || verification.Claims is null)
@@ -166,15 +261,18 @@ public static class HostAccountLinkStore
             Payload = payloadBase64!.Trim(),
             Signature = signatureBase64!.Trim(),
             KeyId = string.IsNullOrWhiteSpace(keyId) ? null : keyId.Trim(),
-            PinnedPublicKeyPem = safePinnedPem,
+            PinnedPublicKeyPem = null,
             AccountId = claims.AccountId,
             MaskedEmail = claims.MaskedEmail,
             AuthMethods = [.. claims.AuthMethods],
             Machine = claims.Machine,
             LegacyMachine = claims.LegacyMachine,
             Folder = claims.Folder,
+            AuthMethod = claims.AuthMethod,
+            Purpose = claims.Purpose,
             Revision = claims.Revision,
             IssuedAtUtc = claims.IssuedAtUtc,
+            ExpiresAtUtc = claims.ExpiresAtUtc,
             LinkedAtUtc = nowUtc,
             ClockHighWaterUtc = nextClockHighWaterUtc,
         };
@@ -199,6 +297,32 @@ public static class HostAccountLinkStore
         DateTimeOffset? nowUtc = null,
         byte[]? overridePublicKeyPem = null)
     {
+#if !DEBUG
+        if (overridePublicKeyPem is not null)
+        {
+            return new HostHubLinkStatus(false, null, null, [], null, "Runtime public key overrides are prohibited in Release builds.");
+        }
+#endif
+        return ReadStatusCore(stateFile, machineId, legacyMachineId, folderCode, nowUtc, overridePublicKeyPem);
+    }
+
+    internal static HostHubLinkStatus ReadStatusWithTestKey(
+        string? stateFile,
+        string? machineId,
+        string? legacyMachineId,
+        string? folderCode,
+        DateTimeOffset? nowUtc = null,
+        byte[]? overridePublicKeyPem = null)
+        => ReadStatusCore(stateFile, machineId, legacyMachineId, folderCode, nowUtc, overridePublicKeyPem);
+
+    private static HostHubLinkStatus ReadStatusCore(
+        string? stateFile,
+        string? machineId,
+        string? legacyMachineId,
+        string? folderCode,
+        DateTimeOffset? nowUtc,
+        byte[]? overridePublicKeyPem)
+    {
         if (string.IsNullOrWhiteSpace(stateFile) || !File.Exists(stateFile))
         {
             return new HostHubLinkStatus(false, null, null, [], null, "Not linked");
@@ -210,7 +334,7 @@ public static class HostAccountLinkStore
             var link = DeserializeLink(root);
             var minRevision = ReadInt64(root, MinRevisionPropertyName);
             var highWater = ReadDateTimeOffset(root, ClockHighWaterPropertyName);
-            return EvaluateOfflineStatus(
+            return EvaluateOfflineStatusCore(
                 link,
                 minRevision,
                 highWater,
@@ -286,7 +410,8 @@ public static class HostAccountLinkStore
     /// <param name="nowUtc">Current UTC timestamp.</param>
     /// <param name="overridePublicKeyPem">Optional PEM public key override for tests.</param>
     /// <param name="result">Outputs the verification result.</param>
-    /// <param name="pinnedPublicKeyPem">Optional TLS-fetched PEM to pin when no embedded Hub link key exists.</param>
+    /// <param name="pinnedPublicKeyPem">Optional TLS-fetched PEM to pin when no embedded Hub link key exists (prohibited in Release).</param>
+    /// <param name="expectedNonce">Optional PKCE nonce expected inside signed receipt claims.</param>
     /// <returns><see langword="true"/> if verified and saved; otherwise <see langword="false"/>.</returns>
     public static bool TrySaveVerifiedLink(
         string stateFile,
@@ -300,7 +425,72 @@ public static class HostAccountLinkStore
         DateTimeOffset nowUtc,
         byte[]? overridePublicKeyPem,
         out HostLinkValidationResult result,
-        string? pinnedPublicKeyPem = null)
+        string? pinnedPublicKeyPem = null,
+        string? expectedNonce = null)
+    {
+        _ = pinnedPublicKeyPem;
+#if !DEBUG
+        if (overridePublicKeyPem is not null || !string.IsNullOrWhiteSpace(pinnedPublicKeyPem))
+        {
+            result = new HostLinkValidationResult(HostLinkValidationStatus.InvalidSignature, "Runtime public key overrides and pinned keys are prohibited.");
+            return false;
+        }
+#endif
+        return TrySaveVerifiedLinkCore(
+            stateFile,
+            payloadBase64,
+            signatureBase64,
+            keyId,
+            accountToken,
+            machineId,
+            legacyMachineId,
+            folderCode,
+            nowUtc,
+            overridePublicKeyPem,
+            expectedNonce: expectedNonce,
+            out result);
+    }
+
+    internal static bool TrySaveVerifiedLinkWithTestKey(
+        string stateFile,
+        string? payloadBase64,
+        string? signatureBase64,
+        string? keyId,
+        string? accountToken,
+        string? machineId,
+        string? legacyMachineId,
+        string? folderCode,
+        DateTimeOffset nowUtc,
+        byte[]? overridePublicKeyPem,
+        out HostLinkValidationResult result,
+        string? expectedNonce = null)
+        => TrySaveVerifiedLinkCore(
+            stateFile,
+            payloadBase64,
+            signatureBase64,
+            keyId,
+            accountToken,
+            machineId,
+            legacyMachineId,
+            folderCode,
+            nowUtc,
+            overridePublicKeyPem,
+            expectedNonce,
+            out result);
+
+    private static bool TrySaveVerifiedLinkCore(
+        string stateFile,
+        string? payloadBase64,
+        string? signatureBase64,
+        string? keyId,
+        string? accountToken,
+        string? machineId,
+        string? legacyMachineId,
+        string? folderCode,
+        DateTimeOffset nowUtc,
+        byte[]? overridePublicKeyPem,
+        string? expectedNonce,
+        out HostLinkValidationResult result)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(stateFile);
 
@@ -312,7 +502,7 @@ public static class HostAccountLinkStore
             var existingMinRev = Math.Max(ReadInt64(root, MinRevisionPropertyName), existingLink?.Revision ?? 0);
             var existingHighWater = MaxTimestamp(ReadDateTimeOffset(root, ClockHighWaterPropertyName), existingLink?.ClockHighWaterUtc);
 
-            result = TryCreateLinkState(
+            result = TryCreateLinkStateCore(
                 payloadBase64,
                 signatureBase64,
                 keyId,
@@ -323,10 +513,10 @@ public static class HostAccountLinkStore
                 existingMinRev,
                 existingHighWater,
                 overridePublicKeyPem,
+                expectedNonce,
                 out var linkState,
                 out var nextMinRevision,
-                out var nextClockHighWaterUtc,
-                pinnedPublicKeyPem);
+                out var nextClockHighWaterUtc);
 
             if (!result.IsValid || linkState is null)
             {

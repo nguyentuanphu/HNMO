@@ -53,10 +53,14 @@
             }
             @if (this._canUseGoogle)
             {
-                <a id="google-signin-btn" class="btn btn-outline-primary w-100 mb-3" href="@this.GetGoogleSignInHref()"
+                <a id="google-signin-btn" class="btn btn-outline-primary w-100 @(this._isHubRelayGoogle ? "mb-2" : "mb-3")" href="@this.GetGoogleSignInHref()"
                    title="@(this._isHubRelayGoogle ? Resources.SignInWithGoogleHubHint : Resources.ContinueWithGoogleHint)">
                     @(this._isHubRelayGoogle ? Resources.SignInWithGoogleHub : Resources.ContinueWithGoogle)
                 </a>
+                @if (this._isHubRelayGoogle)
+                {
+                    <p id="hub-offline-fallback-note" class="text-secondary small text-center mb-2">@Resources.GoogleSignInOfflineFallbackNote</p>
+                }
                 <div class="text-center text-secondary small mb-3">@Resources.OrSignInWithPassword</div>
             }
             <EditForm Model="@this._passwordInput" OnValidSubmit="@this.OnPasswordSubmittedAsync" FormName="admin-login">

@@ -87,6 +87,7 @@ public sealed class HubLinkEndpointsTests
         var clock = new MutableTimeProvider(new DateTimeOffset(2026, 12, 18, 1, 0, 0, TimeSpan.Zero));
         string? capturedChallenge = null;
         string? capturedState = null;
+        string? capturedNonce = null;
         string? capturedVerifier = null;
         var pollCalls = 0;
         var unlinkCalls = 0;
@@ -98,11 +99,17 @@ public sealed class HubLinkEndpointsTests
             if (req.Method == HttpMethod.Post && path == "/api/auth/client/start")
             {
                 var body = JsonNode.Parse(await req.Content!.ReadAsStringAsync(ct))!.AsObject();
-                capturedChallenge = body["challenge"]?.GetValue<string>();
-                capturedState = body["state"]?.GetValue<string>();
-                Assert.That(body["clientType"]?.GetValue<string>(), Is.EqualTo("host"));
+                capturedChallenge = body["codeChallenge"]?.GetValue<string>();
+                capturedState = body["clientState"]?.GetValue<string>();
+                capturedNonce = body["nonce"]?.GetValue<string>();
+                Assert.That(body["codeChallengeMethod"]?.GetValue<string>(), Is.EqualTo("S256"));
+                Assert.That(body["redirectKind"]?.GetValue<string>(), Is.EqualTo("loopback"));
+                Assert.That(body["loopbackPort"]?.GetValue<int>(), Is.InRange(1024, 65535));
+                Assert.That(body.ContainsKey("challenge"), Is.False);
+                Assert.That(body.ContainsKey("clientType"), Is.False);
                 Assert.That(capturedChallenge, Is.Not.Null.And.Not.Empty);
                 Assert.That(capturedState, Is.Not.Null.And.Not.Empty);
+                Assert.That(capturedNonce, Is.Not.Null.And.Not.Empty);
                 return JsonResp(HttpStatusCode.OK, new JsonObject
                 {
                     ["pollId"] = "poll-123",
@@ -126,6 +133,7 @@ public sealed class HubLinkEndpointsTests
                 return JsonResp(HttpStatusCode.OK, new JsonObject
                 {
                     ["status"] = "ready",
+                    ["state"] = capturedState,
                     ["authCode"] = "auth-code-xyz",
                 });
             }
@@ -133,10 +141,11 @@ public sealed class HubLinkEndpointsTests
             if (req.Method == HttpMethod.Post && path == "/api/auth/client/exchange")
             {
                 var body = JsonNode.Parse(await req.Content!.ReadAsStringAsync(ct))!.AsObject();
-                capturedVerifier = body["codeVerifier"]?.GetValue<string>();
-                Assert.That(body["code_verifier"]?.GetValue<string>(), Is.EqualTo(capturedVerifier));
+                capturedVerifier = body["code_verifier"]?.GetValue<string>();
+                Assert.That(capturedVerifier, Is.Not.Null.And.Not.Empty);
                 Assert.That(body["authCode"]?.GetValue<string>(), Is.EqualTo("auth-code-xyz"));
                 Assert.That(body["pollId"]?.GetValue<string>(), Is.EqualTo("poll-123"));
+                Assert.That(body["nonce"]?.GetValue<string>(), Is.EqualTo(capturedNonce));
                 Assert.That(body["machine"]?.GetValue<string>(), Is.EqualTo(TestMachine));
                 Assert.That(body["legacyMachine"]?.GetValue<string>(), Is.EqualTo(TestLegacyMachine));
                 Assert.That(body["folder"]?.GetValue<string>(), Is.EqualTo(TestFolder));
@@ -150,6 +159,8 @@ public sealed class HubLinkEndpointsTests
                 {
                     ["v"] = 1,
                     ["iss"] = "hnmo-hub",
+                    ["authMethod"] = "account",
+                    ["purpose"] = "account",
                     ["accountId"] = "acc_bridge_1",
                     ["maskedEmail"] = "br***@gmail.com",
                     ["authMethods"] = new JsonArray("google"),
@@ -158,6 +169,8 @@ public sealed class HubLinkEndpointsTests
                     ["folder"] = TestFolder,
                     ["rev"] = 1,
                     ["issuedAtUtc"] = clock.GetUtcNow().ToString("O"),
+                    ["expiresAtUtc"] = clock.GetUtcNow().AddDays(30).ToString("O"),
+                    ["nonce"] = capturedNonce,
                     ["unlimitedSeasons"] = true,
                 });
 
@@ -184,6 +197,7 @@ public sealed class HubLinkEndpointsTests
             {
                 unlinkCalls++;
                 unlinkAuthHeader = req.Headers.Authorization?.ToString();
+                Assert.That(req.Headers.TryGetValues("x-hnmo-account", out var csrf) && csrf.Single() == "1", Is.True);
                 return JsonResp(HttpStatusCode.OK, new JsonObject { ["ok"] = true });
             }
 
@@ -254,11 +268,16 @@ public sealed class HubLinkEndpointsTests
     public async Task ExchangeWithBadSignatureOrWrongMachineIsNotPersistedAsync()
     {
         var clock = new MutableTimeProvider(new DateTimeOffset(2026, 12, 18, 1, 0, 0, TimeSpan.Zero));
+        string? capturedState = null;
+        string? capturedNonce = null;
         var handler = new StubHttpMessageHandler(async (req, ct) =>
         {
             var path = req.RequestUri!.AbsolutePath;
             if (path == "/api/auth/client/start")
             {
+                var body = JsonNode.Parse(await req.Content!.ReadAsStringAsync(ct))!.AsObject();
+                capturedState = body["clientState"]?.GetValue<string>();
+                capturedNonce = body["nonce"]?.GetValue<string>();
                 return JsonResp(HttpStatusCode.OK, new JsonObject
                 {
                     ["pollId"] = "poll-bad",
@@ -269,7 +288,7 @@ public sealed class HubLinkEndpointsTests
 
             if (path == "/api/auth/client/poll")
             {
-                return JsonResp(HttpStatusCode.OK, new JsonObject { ["status"] = "ready", ["authCode"] = "code-bad" });
+                return JsonResp(HttpStatusCode.OK, new JsonObject { ["status"] = "ready", ["state"] = capturedState, ["authCode"] = "code-bad" });
             }
 
             if (path == "/api/auth/client/exchange")
@@ -286,6 +305,8 @@ public sealed class HubLinkEndpointsTests
                     ["folder"] = TestFolder,
                     ["rev"] = 1,
                     ["issuedAtUtc"] = clock.GetUtcNow().ToString("O"),
+                    ["expiresAtUtc"] = clock.GetUtcNow().AddDays(30).ToString("O"),
+                    ["nonce"] = capturedNonce,
                     ["unlimitedSeasons"] = true,
                 });
                 return JsonResp(HttpStatusCode.OK, new JsonObject
@@ -357,9 +378,10 @@ public sealed class HubLinkEndpointsTests
             ["folder"] = TestFolder,
             ["rev"] = 1,
             ["issuedAtUtc"] = clock.GetUtcNow().ToString("O"),
+            ["expiresAtUtc"] = clock.GetUtcNow().AddDays(30).ToString("O"),
             ["unlimitedSeasons"] = true,
         });
-        HNMO.Integrity.HostAccountLinkStore.TrySaveVerifiedLink(
+        HNMO.Integrity.HostAccountLinkStore.TrySaveVerifiedLinkWithTestKey(
             Path.Combine(this._save, HubFolderLimits.StateFileName),
             payload,
             sig,
@@ -380,7 +402,7 @@ public sealed class HubLinkEndpointsTests
         Assert.That(unlink["isLinked"]?.GetValue<bool>(), Is.False);
     }
 
-    /// <summary>Refresh updates monotonic receipt revision and immediately deletes local proof on Hub 409 not-linked.</summary>
+    /// <summary>Refresh updates monotonic receipt revision, extends <c>expiresAtUtc</c>, and immediately deletes local proof on Hub 409 not-linked.</summary>
     [Test]
     public async Task RefreshHandlesBumpedRevisionAndClearsOnHub409NotLinkedAsync()
     {
@@ -396,9 +418,10 @@ public sealed class HubLinkEndpointsTests
             ["folder"] = TestFolder,
             ["rev"] = 1,
             ["issuedAtUtc"] = clock.GetUtcNow().ToString("O"),
+            ["expiresAtUtc"] = clock.GetUtcNow().AddDays(30).ToString("O"),
             ["unlimitedSeasons"] = true,
         });
-        HNMO.Integrity.HostAccountLinkStore.TrySaveVerifiedLink(
+        HNMO.Integrity.HostAccountLinkStore.TrySaveVerifiedLinkWithTestKey(
             Path.Combine(this._save, HubFolderLimits.StateFileName),
             rev1Payload,
             rev1Sig,
@@ -421,7 +444,8 @@ public sealed class HubLinkEndpointsTests
             ["machine"] = TestMachine,
             ["folder"] = TestFolder,
             ["rev"] = 2,
-            ["issuedAtUtc"] = clock.GetUtcNow().AddMinutes(5).ToString("O"),
+            ["issuedAtUtc"] = clock.GetUtcNow().AddDays(25).ToString("O"),
+            ["expiresAtUtc"] = clock.GetUtcNow().AddDays(55).ToString("O"),
             ["unlimitedSeasons"] = true,
         });
 
@@ -430,6 +454,7 @@ public sealed class HubLinkEndpointsTests
         {
             Assert.That(req.Method, Is.EqualTo(HttpMethod.Post));
             Assert.That(req.RequestUri!.AbsolutePath, Is.EqualTo("/api/account/host-link/refresh"));
+            Assert.That(req.Headers.TryGetValues("x-hnmo-account", out var csrf) && csrf.Single() == "1", Is.True);
             call++;
             if (call == 1)
             {
@@ -448,14 +473,20 @@ public sealed class HubLinkEndpointsTests
         });
 
         await using var host = await this.StartTestHostAsync(handler, clock);
+        clock.Advance(TimeSpan.FromDays(25));
         var r1 = await PostJsonAsync(host.Client, "/api/control/hub-link/refresh");
         Assert.That(r1["isLinked"]?.GetValue<bool>(), Is.True);
+
+        // Advance past original 30-day expiry (day 35 < new 55-day expiry) -> remains valid offline.
+        clock.Advance(TimeSpan.FromDays(10));
+        var extendedStatus = await GetJsonAsync(host.Client, "/api/control/hub-link/status");
+        Assert.That(extendedStatus["isLinked"]?.GetValue<bool>(), Is.True);
 
         var r2 = await PostJsonAsync(host.Client, "/api/control/hub-link/refresh");
         Assert.That(r2["isLinked"]?.GetValue<bool>(), Is.False);
 
         // Rev 2 replay after Hub reported 409 rev 3 must stay rejected!
-        var replayed = HNMO.Integrity.HostAccountLinkStore.TrySaveVerifiedLink(
+        var replayed = HNMO.Integrity.HostAccountLinkStore.TrySaveVerifiedLinkWithTestKey(
             Path.Combine(this._save, HubFolderLimits.StateFileName),
             rev2Payload,
             rev2Sig,
@@ -471,145 +502,219 @@ public sealed class HubLinkEndpointsTests
     }
 
     /// <summary>
-    /// Console-keygen runtime flow fetches /api/hub-link/key over HTTPS, pins it offline across reloads,
-    /// handles key rotation seamlessly on refresh, and rejects HTTP or colliding/wrong-purpose keys.
+    /// Rejects missing/mismatched <c>state</c> on <c>/api/auth/client/poll</c>, missing/mismatched PKCE <c>nonce</c>,
+    /// replay of consumed nonce or signed receipt, and forged Release public production paths (runtime key/non-hnmo.au).
     /// </summary>
     [Test]
-    public async Task ConsoleKeygenFetchesPinsAndRotatesHubLinkKeySafelyAsync()
+    public async Task PollStateNonceReplayAndReleaseProductionGuardsFailClosedAsync()
     {
         var clock = new MutableTimeProvider(new DateTimeOffset(2026, 12, 18, 3, 0, 0, TimeSpan.Zero));
-        var activeKeyPair = this._keyPair;
-        var activePem = Encoding.UTF8.GetString(this._publicKeyPem);
-        var activeKeyId = HNMO.Security.Core.Ed25519Verifier.ComputeKeyId(this._publicKeyPem)!;
-        var activePurpose = "hnmo-host-link";
-        var keyFetchCount = 0;
-
-        (string Payload, string Sig) SignWithActive(JsonObject claims)
-        {
-            var payloadBytes = Encoding.UTF8.GetBytes(claims.ToJsonString());
-            var prefixBytes = Encoding.UTF8.GetBytes("HNMO-HOST-LINK-V1\n");
-            var msg = new byte[prefixBytes.Length + payloadBytes.Length];
-            prefixBytes.CopyTo(msg, 0);
-            payloadBytes.CopyTo(msg, prefixBytes.Length);
-            var signer = new Ed25519Signer();
-            signer.Init(true, (Ed25519PrivateKeyParameters)activeKeyPair.Private);
-            signer.BlockUpdate(msg, 0, msg.Length);
-            return (Convert.ToBase64String(payloadBytes), Convert.ToBase64String(signer.GenerateSignature()));
-        }
+        string? capturedState = null;
+        string? capturedNonce = null;
+        string? overridePollState = null;
+        string? overrideClaimNonce = null;
+        (string Payload, string Sig)? fixedReplayReceipt = null;
 
         var handler = new StubHttpMessageHandler(async (req, ct) =>
         {
             var path = req.RequestUri!.AbsolutePath;
             if (req.Method == HttpMethod.Get && path == "/api/hub-link/key")
             {
-                keyFetchCount++;
                 return JsonResp(HttpStatusCode.OK, new JsonObject
                 {
-                    ["publicPem"] = activePem,
-                    ["keyId"] = activeKeyId,
-                    ["purpose"] = activePurpose,
+                    ["publicPem"] = Encoding.UTF8.GetString(this._publicKeyPem),
+                    ["keyId"] = HNMO.Security.Core.Ed25519Verifier.ComputeKeyId(this._publicKeyPem)!,
+                    ["purpose"] = "hnmo-host-link",
                     ["algorithm"] = "Ed25519",
                 });
             }
 
             if (path == "/api/auth/client/start")
             {
+                var body = JsonNode.Parse(await req.Content!.ReadAsStringAsync(ct))!.AsObject();
+                capturedState = body["clientState"]?.GetValue<string>();
+                capturedNonce = body["nonce"]?.GetValue<string>();
                 return JsonResp(HttpStatusCode.OK, new JsonObject { ["pollId"] = "p_k", ["pollSecret"] = "s_k", ["startUrl"] = "/auth/client?pollId=p_k" });
             }
 
             if (path == "/api/auth/client/poll")
             {
-                return JsonResp(HttpStatusCode.OK, new JsonObject { ["status"] = "ready", ["authCode"] = "c_k" });
+                var json = new JsonObject { ["status"] = "ready", ["authCode"] = "c_k" };
+                if (overridePollState is not null)
+                {
+                    if (overridePollState.Length > 0)
+                    {
+                        json["state"] = overridePollState;
+                    }
+                }
+                else
+                {
+                    json["state"] = capturedState;
+                }
+
+                return JsonResp(HttpStatusCode.OK, json);
             }
 
             if (path == "/api/auth/client/exchange")
             {
                 _ = await req.Content!.ReadAsStringAsync(ct);
-                var (p, s) = SignWithActive(new JsonObject
+                var (p, s) = fixedReplayReceipt ?? this.SignReceipt(new JsonObject
                 {
                     ["v"] = 1,
                     ["iss"] = "hnmo-hub",
-                    ["accountId"] = "acc_rot",
-                    ["maskedEmail"] = "rot***@gmail.com",
+                    ["accountId"] = "acc_n",
+                    ["maskedEmail"] = "n***@gmail.com",
                     ["authMethods"] = new JsonArray("google"),
                     ["machine"] = TestMachine,
                     ["folder"] = TestFolder,
                     ["rev"] = 1,
                     ["issuedAtUtc"] = clock.GetUtcNow().ToString("O"),
+                    ["expiresAtUtc"] = clock.GetUtcNow().AddDays(30).ToString("O"),
+                    ["nonce"] = overrideClaimNonce ?? capturedNonce,
                     ["unlimitedSeasons"] = true,
                 });
                 return JsonResp(HttpStatusCode.OK, new JsonObject
                 {
-                    ["accountToken"] = "tok_rot",
-                    ["hostLink"] = new JsonObject { ["payload"] = p, ["signature"] = s, ["keyId"] = activeKeyId },
-                });
-            }
-
-            if (path == "/api/account/host-link/refresh")
-            {
-                var (p, s) = SignWithActive(new JsonObject
-                {
-                    ["v"] = 1,
-                    ["iss"] = "hnmo-hub",
-                    ["accountId"] = "acc_rot",
-                    ["maskedEmail"] = "rot***@gmail.com",
-                    ["authMethods"] = new JsonArray("google"),
-                    ["machine"] = TestMachine,
-                    ["folder"] = TestFolder,
-                    ["rev"] = 2,
-                    ["issuedAtUtc"] = clock.GetUtcNow().AddMinutes(10).ToString("O"),
-                    ["unlimitedSeasons"] = true,
-                });
-                return JsonResp(HttpStatusCode.OK, new JsonObject
-                {
-                    ["hostLink"] = new JsonObject { ["payload"] = p, ["signature"] = s, ["keyId"] = activeKeyId },
+                    ["accountToken"] = "tok_n",
+                    ["hostLink"] = new JsonObject { ["payload"] = p, ["signature"] = s },
                 });
             }
 
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         });
 
-        await using var host = await this.StartTestHostAsync(handler, clock, useOverridePublicKey: false);
-        var start = await PostJsonAsync(host.Client, "/api/control/hub-link/start");
-        var linked = await PostJsonAsync(host.Client, $"/api/control/hub-link/poll?sessionId={Uri.EscapeDataString(start["sessionId"]!.GetValue<string>())}");
+        await using var host = await this.StartTestHostAsync(handler, clock);
+
+        // 1. Missing pollJson["state"] -> 400 invalid.
+        overridePollState = string.Empty;
+        var missingStateStart = await PostJsonAsync(host.Client, "/api/control/hub-link/start");
+        using (var req = new HttpRequestMessage(HttpMethod.Post, $"/api/control/hub-link/poll?sessionId={Uri.EscapeDataString(missingStateStart["sessionId"]!.GetValue<string>())}"))
+        {
+            req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
+            using var resp = await host.Client.SendAsync(req);
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        }
+
+        // 2. Mismatched pollJson["state"] -> 400 invalid.
+        overridePollState = "wrong-poll-state";
+        var badStateStart = await PostJsonAsync(host.Client, "/api/control/hub-link/start");
+        using (var req = new HttpRequestMessage(HttpMethod.Post, $"/api/control/hub-link/poll?sessionId={Uri.EscapeDataString(badStateStart["sessionId"]!.GetValue<string>())}"))
+        {
+            req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
+            using var resp = await host.Client.SendAsync(req);
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        }
+
+        // 3. Mismatched claims.Nonce on exchange -> 400 invalid, never saved.
+        overridePollState = null;
+        overrideClaimNonce = "attacker-replayed-nonce";
+        var badNonceStart = await PostJsonAsync(host.Client, "/api/control/hub-link/start");
+        using (var req = new HttpRequestMessage(HttpMethod.Post, $"/api/control/hub-link/poll?sessionId={Uri.EscapeDataString(badNonceStart["sessionId"]!.GetValue<string>())}"))
+        {
+            req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
+            using var resp = await host.Client.SendAsync(req);
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        }
+
+        Assert.That((await GetJsonAsync(host.Client, "/api/control/hub-link/status"))["isLinked"]?.GetValue<bool>(), Is.False);
+
+        // 4. Valid exchange completes once, then reusing consumed session or replaying receipt in second session fails closed.
+        overrideClaimNonce = null;
+        var validStart = await PostJsonAsync(host.Client, "/api/control/hub-link/start");
+        var validSessionId = validStart["sessionId"]!.GetValue<string>();
+        fixedReplayReceipt = this.SignReceipt(new JsonObject
+        {
+            ["v"] = 1,
+            ["iss"] = "hnmo-hub",
+            ["accountId"] = "acc_n",
+            ["maskedEmail"] = "n***@gmail.com",
+            ["authMethods"] = new JsonArray("google"),
+            ["machine"] = TestMachine,
+            ["folder"] = TestFolder,
+            ["rev"] = 1,
+            ["issuedAtUtc"] = clock.GetUtcNow().ToString("O"),
+            ["expiresAtUtc"] = clock.GetUtcNow().AddDays(30).ToString("O"),
+            ["nonce"] = capturedNonce,
+            ["unlimitedSeasons"] = true,
+        });
+        var linked = await PostJsonAsync(host.Client, $"/api/control/hub-link/poll?sessionId={Uri.EscapeDataString(validSessionId)}");
         Assert.That(linked["isLinked"]?.GetValue<bool>(), Is.True);
-        Assert.That(keyFetchCount, Is.EqualTo(1));
 
-        // Works completely offline with no override key!
-        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "off");
-        var offline = await GetJsonAsync(host.Client, "/api/control/hub-link/status");
-        Assert.That(offline["isLinked"]?.GetValue<bool>(), Is.True);
+        // Same session ID second poll is gone/refused (404), and replaying exact receipt in a new session fails (400).
+        using (var replaySessionReq = new HttpRequestMessage(HttpMethod.Post, $"/api/control/hub-link/poll?sessionId={Uri.EscapeDataString(validSessionId)}"))
+        {
+            replaySessionReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
+            using var replaySessionResp = await host.Client.SendAsync(replaySessionReq);
+            Assert.That(replaySessionResp.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        }
 
-        // Rotate signing key in Hub Console -> refresh fetches new /api/hub-link/key and updates pinned proof!
-        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example");
-        var rotatedGen = new Ed25519KeyPairGenerator();
-        rotatedGen.Init(new Ed25519KeyGenerationParameters(new SecureRandom()));
-        activeKeyPair = rotatedGen.GenerateKeyPair();
-        using var w = new StringWriter();
-        new PemWriter(w).WriteObject(activeKeyPair.Public);
-        activePem = w.ToString();
-        activeKeyId = HNMO.Security.Core.Ed25519Verifier.ComputeKeyId(Encoding.UTF8.GetBytes(activePem))!;
+        var secondStart = await PostJsonAsync(host.Client, "/api/control/hub-link/start");
+        using (var replayReceiptReq = new HttpRequestMessage(HttpMethod.Post, $"/api/control/hub-link/poll?sessionId={Uri.EscapeDataString(secondStart["sessionId"]!.GetValue<string>())}"))
+        {
+            replayReceiptReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
+            using var replayReceiptResp = await host.Client.SendAsync(replayReceiptReq);
+            Assert.That(replayReceiptResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        }
 
-        var refreshed = await PostJsonAsync(host.Client, "/api/control/hub-link/refresh");
-        Assert.That(refreshed["isLinked"]?.GetValue<bool>(), Is.True);
-        Assert.That(keyFetchCount, Is.EqualTo(2));
+#if !DEBUG
+        // 5. Production Release constructor refuses non-hnmo.au origins, runtime key overrides, and runtime /api/hub-link/key.
+        using var prodHttp = new HttpClient(handler);
+        var prodNonHub = new HubLinkService(
+            this._save,
+            () => prodHttp,
+            NullLogger.Instance,
+            clock,
+            () => TestMachine,
+            () => TestLegacyMachine,
+            () => TestFolder,
+            () => "https://hub.example",
+            this._publicKeyPem);
+        Assert.That((await prodNonHub.StartAsync(CancellationToken.None)).StatusCode, Is.EqualTo(400));
+        Assert.That(prodNonHub.GetStatus().IsLinked, Is.False);
 
-        // Rejects HTTP (non-HTTPS) Hub when fetching /api/hub-link/key.
-        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "http://127.0.0.1:8788");
-        var httpStart = await PostJsonAsync(host.Client, "/api/control/hub-link/start");
-        using var httpPollReq = new HttpRequestMessage(HttpMethod.Post, $"/api/control/hub-link/poll?sessionId={Uri.EscapeDataString(httpStart["sessionId"]!.GetValue<string>())}");
-        httpPollReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
-        using var httpPollResp = await host.Client.SendAsync(httpPollReq);
-        Assert.That(httpPollResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        // Even with https://hnmo.au, production constructor ignores runtime override key and verifies strictly against embedded hub-link-pub.pem.
+        var prodRealHub = new HubLinkService(
+            this._save,
+            () => prodHttp,
+            NullLogger.Instance,
+            clock,
+            () => TestMachine,
+            () => TestLegacyMachine,
+            () => TestFolder,
+            () => "https://hnmo.au",
+            this._publicKeyPem);
+        Assert.That(prodRealHub.GetStatus().IsLinked, Is.False);
+        var prodStart = await prodRealHub.StartAsync(CancellationToken.None);
+        Assert.That(prodStart.StatusCode, Is.EqualTo(200));
+        var prodSessionId = JsonSerializer.SerializeToNode(prodStart.Body)!["sessionId"]!.GetValue<string>();
+        fixedReplayReceipt = this.SignReceipt(new JsonObject
+        {
+            ["v"] = 1,
+            ["iss"] = "hnmo-hub",
+            ["accountId"] = "acc_n",
+            ["machine"] = TestMachine,
+            ["folder"] = TestFolder,
+            ["rev"] = 99,
+            ["issuedAtUtc"] = clock.GetUtcNow().ToString("O"),
+            ["expiresAtUtc"] = clock.GetUtcNow().AddDays(30).ToString("O"),
+            ["nonce"] = capturedNonce,
+            ["unlimitedSeasons"] = true,
+        });
+        var prodPoll = await prodRealHub.PollAsync(prodSessionId, CancellationToken.None);
+        Assert.That(prodPoll.StatusCode, Is.EqualTo(400));
 
-        // Rejects an "admin" purpose key on /api/hub-link/key even over HTTPS (strict one key, one purpose).
-        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example");
-        activePurpose = "admin";
-        var wrongPurposeStart = await PostJsonAsync(host.Client, "/api/control/hub-link/start");
-        using var wrongPurposePollReq = new HttpRequestMessage(HttpMethod.Post, $"/api/control/hub-link/poll?sessionId={Uri.EscapeDataString(wrongPurposeStart["sessionId"]!.GetValue<string>())}");
-        wrongPurposePollReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
-        using var wrongPurposePollResp = await host.Client.SendAsync(wrongPurposePollReq);
-        Assert.That(wrongPurposePollResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        // HNMO_DEVELOPER_HUB=off cleanly disables Start without throwing or contacting network.
+        var prodOffHub = new HubLinkService(
+            this._save,
+            () => prodHttp,
+            NullLogger.Instance,
+            clock,
+            () => TestMachine,
+            () => TestLegacyMachine,
+            () => TestFolder,
+            () => "off");
+        Assert.That((await prodOffHub.StartAsync(CancellationToken.None)).StatusCode, Is.EqualTo(400));
+#endif
     }
 
     private static async Task<JsonObject> GetJsonAsync(HttpClient client, string path)
@@ -664,7 +769,7 @@ public sealed class HubLinkEndpointsTests
         var app = builder.Build();
         var options = new LauncherOptions { HostSetupToken = Secret, SavePath = this._save };
         var hubClient = new HttpClient(hubHandler);
-        var service = new HubLinkService(
+        var service = HubLinkService.CreateForTests(
             this._save,
             () => hubClient,
             NullLogger.Instance,

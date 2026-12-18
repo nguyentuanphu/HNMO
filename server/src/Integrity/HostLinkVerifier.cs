@@ -5,14 +5,15 @@
 namespace HNMO.Integrity;
 
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using HNMO.Security.Core;
 
 /// <summary>
 /// Offline verifier for HNMO Hub signed host-account link receipts (<c>HNMO-HOST-LINK-V1</c>).
-/// Verifies strictly against the dedicated embedded Hub link key (<c>hub-link-pub.pem</c>) and never falls
-/// back to build integrity or licence keys.
+/// Verifies strictly against the dedicated embedded Hub link key (<c>hub-link-pub.pem</c>) in Release
+/// production paths and never falls back to runtime pinned keys, build integrity keys, or licence keys.
 /// </summary>
 public static class HostLinkVerifier
 {
@@ -24,6 +25,9 @@ public static class HostLinkVerifier
 
     /// <summary>Required issuer identifier inside signed receipt claims.</summary>
     public const string ExpectedIssuer = "hnmo-hub";
+
+    /// <summary>Maximum allowed validity span from <c>issuedAtUtc</c> to <c>expiresAtUtc</c>.</summary>
+    public static readonly TimeSpan MaxReceiptLifetime = TimeSpan.FromDays(35);
 
     private static readonly TimeSpan ClockRollbackTolerance = TimeSpan.FromMinutes(5);
     private static readonly byte[] DomainPrefixBytes = Encoding.UTF8.GetBytes(DomainPrefix);
@@ -54,6 +58,68 @@ public static class HostLinkVerifier
         long? persistedMinRevision = null,
         DateTimeOffset? persistedClockHighWaterUtc = null,
         byte[]? overridePublicKeyPem = null)
+    {
+#if !DEBUG
+        if (overridePublicKeyPem is not null)
+        {
+            return new HostLinkValidationResult(HostLinkValidationStatus.InvalidSignature, "Runtime public key overrides are prohibited in Release builds.");
+        }
+#endif
+        return VerifyCore(
+            payloadBase64,
+            signatureBase64,
+            keyId,
+            machineId,
+            legacyMachineId,
+            folderCode,
+            nowUtc,
+            persistedMinRevision,
+            persistedClockHighWaterUtc,
+            expectedNonce: null,
+            overridePublicKeyPem);
+    }
+
+    /// <summary>
+    /// Internal test-only verification entry point exposed via <c>InternalsVisibleTo</c> allowing
+    /// isolated unit/integration tests to verify receipts under ephemeral test keypairs and PKCE nonces.
+    /// </summary>
+    internal static HostLinkValidationResult VerifyWithTestKey(
+        string? payloadBase64,
+        string? signatureBase64,
+        string? keyId,
+        string? machineId,
+        string? legacyMachineId = null,
+        string? folderCode = null,
+        DateTimeOffset? nowUtc = null,
+        long? persistedMinRevision = null,
+        DateTimeOffset? persistedClockHighWaterUtc = null,
+        string? expectedNonce = null,
+        byte[]? overridePublicKeyPem = null)
+        => VerifyCore(
+            payloadBase64,
+            signatureBase64,
+            keyId,
+            machineId,
+            legacyMachineId,
+            folderCode,
+            nowUtc,
+            persistedMinRevision,
+            persistedClockHighWaterUtc,
+            expectedNonce,
+            overridePublicKeyPem);
+
+    private static HostLinkValidationResult VerifyCore(
+        string? payloadBase64,
+        string? signatureBase64,
+        string? keyId,
+        string? machineId,
+        string? legacyMachineId,
+        string? folderCode,
+        DateTimeOffset? nowUtc,
+        long? persistedMinRevision,
+        DateTimeOffset? persistedClockHighWaterUtc,
+        string? expectedNonce,
+        byte[]? overridePublicKeyPem)
     {
         _ = keyId;
         if (string.IsNullOrWhiteSpace(payloadBase64) || string.IsNullOrWhiteSpace(signatureBase64))
@@ -107,10 +173,7 @@ public static class HostLinkVerifier
             return new HostLinkValidationResult(HostLinkValidationStatus.MachineMismatch, "Receipt machine binding does not match this computer.");
         }
 
-        if (!MatchesFolder(claims!, folderCode))
-        {
-            return new HostLinkValidationResult(HostLinkValidationStatus.FolderMismatch, "Receipt folder binding does not match this server folder.");
-        }
+        var folderMatches = MatchesFolder(claims!, folderCode);
 
         if (persistedMinRevision is { } minRev && claims!.Revision < minRev)
         {
@@ -123,7 +186,31 @@ public static class HostLinkVerifier
             return new HostLinkValidationResult(HostLinkValidationStatus.ClockRollback, "System clock is behind the persisted host-link high-water timestamp.");
         }
 
-        return new HostLinkValidationResult(HostLinkValidationStatus.Valid, "Valid", claims);
+        if (claims!.IssuedAtUtc > effectiveNow + ClockRollbackTolerance)
+        {
+            return new HostLinkValidationResult(HostLinkValidationStatus.ClaimsInvalid, "Receipt issuance timestamp is too far in the future.");
+        }
+
+        if (effectiveNow >= claims.ExpiresAtUtc)
+        {
+            return new HostLinkValidationResult(HostLinkValidationStatus.Expired, "Host link receipt has expired.");
+        }
+
+        if (expectedNonce is not null)
+        {
+            if (string.IsNullOrEmpty(claims.Nonce)
+                || !CryptographicOperations.FixedTimeEquals(
+                    Encoding.UTF8.GetBytes(claims.Nonce),
+                    Encoding.UTF8.GetBytes(expectedNonce)))
+            {
+                return new HostLinkValidationResult(HostLinkValidationStatus.ClaimsInvalid, "Receipt PKCE nonce is missing or mismatched.");
+            }
+        }
+
+        var reason = folderMatches
+            ? "Valid"
+            : "Valid (bound to another folder on this machine; refresh when online to update folder binding)";
+        return new HostLinkValidationResult(HostLinkValidationStatus.Valid, reason, claims, FolderMismatchWarning: !folderMatches);
     }
 
     /// <summary>
@@ -267,6 +354,11 @@ public static class HostLinkVerifier
         out byte[]? pemBytes)
     {
         pemBytes = null;
+#if !DEBUG
+        _ = pinnedPem;
+        _ = expectedKeyId;
+        return false;
+#else
         if (string.IsNullOrWhiteSpace(pinnedPem))
         {
             return false;
@@ -293,6 +385,7 @@ public static class HostLinkVerifier
 
         pemBytes = candidateBytes;
         return true;
+#endif
     }
 
     private static bool TryParseClaims(
@@ -360,27 +453,37 @@ public static class HostLinkVerifier
                 return false;
             }
 
-            DateTimeOffset? issuedAtUtc = null;
-            if (root.TryGetProperty("issuedAtUtc", out var issuedProp) && issuedProp.ValueKind != JsonValueKind.Null)
+            if (!TryGetRequiredUtcTimestamp(root, "issuedAtUtc", "Receipt issuedAtUtc", out var issuedAtUtc, out errorStatus, out errorReason))
             {
-                if (issuedProp.ValueKind != JsonValueKind.String
-                    || !DateTimeOffset.TryParse(
-                        issuedProp.GetString(),
-                        CultureInfo.InvariantCulture,
-                        DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
-                        out var parsedIssued))
-                {
-                    errorStatus = HostLinkValidationStatus.InvalidPayload;
-                    errorReason = "Receipt issuedAtUtc is malformed.";
-                    return false;
-                }
+                return false;
+            }
 
-                issuedAtUtc = parsedIssued;
+            if (!TryGetRequiredUtcTimestamp(root, "expiresAtUtc", "Receipt expiresAtUtc", out var expiresAtUtc, out errorStatus, out errorReason))
+            {
+                return false;
+            }
+
+            if (expiresAtUtc <= issuedAtUtc || expiresAtUtc > issuedAtUtc + MaxReceiptLifetime)
+            {
+                errorStatus = HostLinkValidationStatus.ClaimsInvalid;
+                errorReason = "Receipt validity window is out of range.";
+                return false;
             }
 
             var authMethods = ParseAuthMethods(root);
             var maskedEmail = GetOptionalString(root, "maskedEmail");
             var folder = GetOptionalString(root, "folder");
+            var nonce = GetOptionalString(root, "nonce");
+
+            if (!TryGetValidatedEnumString(root, "purpose", "Receipt purpose", ["admin", "account"], out var purpose, out errorStatus, out errorReason))
+            {
+                return false;
+            }
+
+            if (!TryGetValidatedEnumString(root, "authMethod", "Receipt authMethod", ["google-relay", "account"], out var authMethod, out errorStatus, out errorReason))
+            {
+                return false;
+            }
 
             claims = new HostLinkClaims(
                 version,
@@ -393,7 +496,11 @@ public static class HostLinkVerifier
                 folder,
                 revision,
                 issuedAtUtc,
-                true);
+                expiresAtUtc,
+                true,
+                nonce,
+                authMethod,
+                purpose);
             errorStatus = HostLinkValidationStatus.Valid;
             errorReason = "Valid";
             return true;
@@ -440,6 +547,82 @@ public static class HostLinkVerifier
         }
 
         return string.Equals(claims.Folder.Trim(), folderCode.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool TryGetRequiredUtcTimestamp(
+        JsonElement root,
+        string propertyName,
+        string label,
+        out DateTimeOffset timestamp,
+        out HostLinkValidationStatus errorStatus,
+        out string errorReason)
+    {
+        timestamp = default;
+        if (!root.TryGetProperty(propertyName, out var prop) || prop.ValueKind != JsonValueKind.String)
+        {
+            errorStatus = HostLinkValidationStatus.ClaimsInvalid;
+            errorReason = $"{label} is missing.";
+            return false;
+        }
+
+        if (!DateTimeOffset.TryParse(
+                prop.GetString(),
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                out timestamp))
+        {
+            errorStatus = HostLinkValidationStatus.InvalidPayload;
+            errorReason = $"{label} is malformed.";
+            return false;
+        }
+
+        errorStatus = HostLinkValidationStatus.Valid;
+        errorReason = string.Empty;
+        return true;
+    }
+
+    private static bool TryGetValidatedEnumString(
+        JsonElement root,
+        string propertyName,
+        string label,
+        ReadOnlySpan<string> allowedValues,
+        out string? value,
+        out HostLinkValidationStatus errorStatus,
+        out string errorReason)
+    {
+        value = null;
+        if (!root.TryGetProperty(propertyName, out var prop))
+        {
+            errorStatus = HostLinkValidationStatus.Valid;
+            errorReason = string.Empty;
+            return true;
+        }
+
+        if (prop.ValueKind != JsonValueKind.String)
+        {
+            errorStatus = HostLinkValidationStatus.ClaimsInvalid;
+            errorReason = $"{label} is malformed.";
+            return false;
+        }
+
+        var candidate = prop.GetString()?.Trim();
+        if (!string.IsNullOrEmpty(candidate))
+        {
+            foreach (var allowed in allowedValues)
+            {
+                if (string.Equals(candidate, allowed, StringComparison.Ordinal))
+                {
+                    value = allowed;
+                    errorStatus = HostLinkValidationStatus.Valid;
+                    errorReason = string.Empty;
+                    return true;
+                }
+            }
+        }
+
+        errorStatus = HostLinkValidationStatus.ClaimsInvalid;
+        errorReason = $"{label} is invalid.";
+        return false;
     }
 
     private static string? GetOptionalString(JsonElement root, string name)

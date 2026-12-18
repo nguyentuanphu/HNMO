@@ -113,19 +113,20 @@ public sealed class AdminGoogleUiTests
 
     /// <summary>
     /// Stage 2 (1.0.8): Default <see cref="AdminGoogleSignInMode.Auto"/> with live HTTPS Hub renders the primary
-    /// Hub relay CTA (<c>"Sign in with Google (HNMO Hub)"</c> / <c>"Đăng nhập Google (HNMO Hub)"</c>), and hides it
-    /// cleanly when <c>HNMO_DEVELOPER_HUB=off</c>.
+    /// Hub relay CTA (<c>"Sign in with Google (HNMO Hub)"</c> / <c>"Đăng nhập Google (HNMO Hub)"</c>) plus the
+    /// EN/VI offline password fallback note, and hides them cleanly when <c>HNMO_DEVELOPER_HUB=off</c>.
     /// </summary>
     [Test]
     public async Task LoginShowsDefaultSignInWithGoogleHubButtonInEnglishAndVietnameseAsync()
     {
-        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example.test");
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hnmo.au");
         var users = new InMemoryAdminUserRepository();
         await users.AddAsync(new AdminUser { Id = Guid.NewGuid(), LoginName = "admin", NormalizedLoginName = "ADMIN", Roles = AdminRoles.Administrator, PasswordHash = "x", SecurityStamp = "s" }).ConfigureAwait(false);
 
         using var enCtx = CreateLoginContext(users, mode: AdminGoogleSignInMode.Auto, errorCode: null);
         var enCut = enCtx.Render<Login>();
         Assert.That(enCut.Find("#google-signin-btn").TextContent, Does.Contain("Sign in with Google (HNMO Hub)"));
+        Assert.That(enCut.Find("#hub-offline-fallback-note").TextContent, Does.Contain("HNMO Hub").And.Contain("username and password"));
 
         var prevUi = CultureInfo.CurrentUICulture;
         try
@@ -134,6 +135,7 @@ public sealed class AdminGoogleUiTests
             using var viCtx = CreateLoginContext(users, mode: AdminGoogleSignInMode.Auto, errorCode: null);
             var viCut = viCtx.Render<Login>();
             Assert.That(viCut.Find("#google-signin-btn").TextContent, Does.Contain("Đăng nhập Google (HNMO Hub)"));
+            Assert.That(viCut.Find("#hub-offline-fallback-note").TextContent, Does.Contain("HNMO Hub").And.Contain("mật khẩu"));
         }
         finally
         {
@@ -144,6 +146,41 @@ public sealed class AdminGoogleUiTests
         using var offCtx = CreateLoginContext(users, mode: AdminGoogleSignInMode.Auto, errorCode: null);
         var offCut = offCtx.Render<Login>();
         Assert.That(offCut.FindAll("#google-signin-btn"), Is.Empty);
+        Assert.That(offCut.FindAll("#hub-offline-fallback-note"), Is.Empty);
+    }
+
+    /// <summary>
+    /// Upgrade UI verification: a pre-1.0.8 host whose <c>HostSettings</c> omits <c>AdminGoogleSignInMode</c>
+    /// keeps <c>Auto</c>, renders both the Hub Google button and the EN/VI Hub-offline fallback note, and keeps
+    /// the local password login inputs accessible.
+    /// </summary>
+    [Test]
+    public async Task UpgradeHostWithoutAdminGoogleSettingShowsHubCtaAndOfflineFallbackNoteInEnAndViAsync()
+    {
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hnmo.au");
+        var users = new InMemoryAdminUserRepository();
+        await users.AddAsync(new AdminUser { Id = Guid.NewGuid(), LoginName = "admin", NormalizedLoginName = "ADMIN", Roles = AdminRoles.Administrator, PasswordHash = "x", SecurityStamp = "s" }).ConfigureAwait(false);
+        var upgradedHostSettings = new FakeHostSettingsService { SettingsToReturn = new HostSettings { AdminGoogleSignInMode = string.Empty } };
+
+        using var enCtx = CreateLoginContext(users, mode: AdminGoogleSignInMode.Auto, errorCode: null, hostSettingsOverride: upgradedHostSettings);
+        var enCut = enCtx.Render<Login>();
+        Assert.That(enCut.FindAll("#google-signin-btn"), Has.Count.EqualTo(1));
+        Assert.That(enCut.Find("#hub-offline-fallback-note").TextContent, Does.Contain("HNMO Hub"));
+        Assert.That(enCut.FindAll("#login-name"), Has.Count.EqualTo(1));
+        Assert.That(enCut.FindAll("#login-password"), Has.Count.EqualTo(1));
+
+        var prevUi = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            using var viCtx = CreateLoginContext(users, mode: AdminGoogleSignInMode.Auto, errorCode: null, hostSettingsOverride: upgradedHostSettings);
+            var viCut = viCtx.Render<Login>();
+            Assert.That(viCut.Find("#hub-offline-fallback-note").TextContent, Does.Contain("HNMO Hub").And.Contain("mật khẩu"));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = prevUi;
+        }
     }
 
     /// <summary>
@@ -642,7 +679,8 @@ public sealed class AdminGoogleUiTests
         AdminGoogleAuthStateStore? stateStoreOverride = null,
         bool allowNullHttpContext = false,
         InMemoryAdminUserExternalLoginRepository? externalLoginsOverride = null,
-        IDataProtectionProvider? dataProtectionProviderOverride = null)
+        IDataProtectionProvider? dataProtectionProviderOverride = null,
+        IHostSettingsService? hostSettingsOverride = null)
     {
         var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -692,6 +730,11 @@ public sealed class AdminGoogleUiTests
         ctx.Services.AddSingleton(new AdminAuditSettings());
         ctx.Services.AddScoped<AdminAuthenticationStateProvider>();
         ctx.Services.AddSingleton<IHttpClientFactory>(Mock.Of<IHttpClientFactory>());
+        if (hostSettingsOverride is not null)
+        {
+            ctx.Services.AddSingleton<IHostSettingsService>(hostSettingsOverride);
+        }
+
         ctx.Services.AddScoped<AdminGoogleAuthService>();
 
         if (!string.IsNullOrEmpty(errorCode))
@@ -804,7 +847,9 @@ public sealed class AdminGoogleUiTests
 
         public HostSettings? SavedSettings { get; private set; }
 
-        public HostSettings Load() => new();
+        public HostSettings SettingsToReturn { get; set; } = new();
+
+        public HostSettings Load() => this.SettingsToReturn;
 
         public IReadOnlyList<string> Validate(HostSettings settings, IReadOnlySet<int>? currentlyBoundPorts = null) => [];
 

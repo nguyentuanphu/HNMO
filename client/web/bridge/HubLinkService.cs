@@ -24,6 +24,7 @@ internal sealed class HubLinkService
 
     private const int MinPollIntervalSeconds = 5;
     private const int MaxPendingSessions = 16;
+    private const int MaxConsumedReplayEntries = 256;
     private static readonly TimeSpan SessionLifetime = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan UnlinkTimeout = TimeSpan.FromSeconds(3);
 
@@ -35,8 +36,12 @@ internal sealed class HubLinkService
     private readonly Func<string> _legacyMachineIdProvider;
     private readonly Func<string> _folderCodeProvider;
     private readonly Func<string> _hubUrlProvider;
+    private readonly Func<int> _loopbackPortProvider;
     private readonly byte[]? _overridePublicKeyPem;
+    private readonly bool _allowTestOverrides;
     private readonly ConcurrentDictionary<string, PendingSession> _sessions = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _consumedNonces = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _consumedReceipts = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Initializes a new instance of the <see cref="HubLinkService"/> class.
@@ -49,7 +54,8 @@ internal sealed class HubLinkService
     /// <param name="legacyMachineIdProvider">Optional legacy machine ID provider override for tests.</param>
     /// <param name="folderCodeProvider">Optional folder code provider override for tests.</param>
     /// <param name="hubUrlProvider">Optional Hub URL provider override for tests.</param>
-    /// <param name="overridePublicKeyPem">Optional public key PEM override for tests.</param>
+    /// <param name="overridePublicKeyPem">Optional public key PEM override (ignored in Release production instances).</param>
+    /// <param name="loopbackPortProvider">Optional local Bridge HTTP port provider for Hub <c>redirectKind: "loopback"</c>.</param>
     public HubLinkService(
         string saveDirectory,
         Func<HttpClient> httpClientFactory,
@@ -59,7 +65,35 @@ internal sealed class HubLinkService
         Func<string>? legacyMachineIdProvider = null,
         Func<string>? folderCodeProvider = null,
         Func<string>? hubUrlProvider = null,
-        byte[]? overridePublicKeyPem = null)
+        byte[]? overridePublicKeyPem = null,
+        Func<int>? loopbackPortProvider = null)
+        : this(
+            saveDirectory,
+            httpClientFactory,
+            logger,
+            timeProvider,
+            machineIdProvider,
+            legacyMachineIdProvider,
+            folderCodeProvider,
+            hubUrlProvider,
+            overridePublicKeyPem,
+            loopbackPortProvider,
+            allowTestOverrides: false)
+    {
+    }
+
+    private HubLinkService(
+        string saveDirectory,
+        Func<HttpClient> httpClientFactory,
+        ILogger logger,
+        TimeProvider? timeProvider,
+        Func<string>? machineIdProvider,
+        Func<string>? legacyMachineIdProvider,
+        Func<string>? folderCodeProvider,
+        Func<string>? hubUrlProvider,
+        byte[]? overridePublicKeyPem,
+        Func<int>? loopbackPortProvider,
+        bool allowTestOverrides)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(saveDirectory);
         ArgumentNullException.ThrowIfNull(httpClientFactory);
@@ -73,19 +107,93 @@ internal sealed class HubLinkService
         this._legacyMachineIdProvider = legacyMachineIdProvider ?? (() => HostMachineIdentity.LegacyMachineId);
         this._folderCodeProvider = folderCodeProvider ?? (() => FolderIdentity.CodeForSaveDirectory(saveDirectory));
         this._hubUrlProvider = hubUrlProvider ?? (() => DeveloperHubAddress.Url);
+        this._loopbackPortProvider = loopbackPortProvider ?? (() => 8095);
+        this._allowTestOverrides = allowTestOverrides;
+#if !DEBUG
+        this._overridePublicKeyPem = allowTestOverrides ? overridePublicKeyPem : null;
+#else
         this._overridePublicKeyPem = overridePublicKeyPem;
+#endif
     }
+
+    /// <summary>
+    /// Internal test-only factory exposed via <c>InternalsVisibleTo</c> allowing isolated test hosts
+    /// in Release configuration to supply mock Hub origins and ephemeral verification public keys.
+    /// </summary>
+    internal static HubLinkService CreateForTests(
+        string saveDirectory,
+        Func<HttpClient> httpClientFactory,
+        ILogger logger,
+        TimeProvider? timeProvider = null,
+        Func<string>? machineIdProvider = null,
+        Func<string>? legacyMachineIdProvider = null,
+        Func<string>? folderCodeProvider = null,
+        Func<string>? hubUrlProvider = null,
+        byte[]? overridePublicKeyPem = null,
+        Func<int>? loopbackPortProvider = null)
+        => new(
+            saveDirectory,
+            httpClientFactory,
+            logger,
+            timeProvider,
+            machineIdProvider,
+            legacyMachineIdProvider,
+            folderCodeProvider,
+            hubUrlProvider,
+            overridePublicKeyPem,
+            loopbackPortProvider,
+            allowTestOverrides: true);
 
     /// <summary>Gets the offline-verified host-link status without making any network requests.</summary>
     /// <returns>The verified <see cref="HostHubLinkStatus"/> containing no secrets.</returns>
     public HostHubLinkStatus GetStatus()
-        => HostAccountLinkStore.ReadStatus(
-            this._stateFile,
-            this._machineIdProvider(),
-            this._legacyMachineIdProvider(),
-            this._folderCodeProvider(),
-            this._timeProvider.GetUtcNow(),
-            this._overridePublicKeyPem);
+        => this._allowTestOverrides
+            ? HostAccountLinkStore.ReadStatusWithTestKey(
+                this._stateFile,
+                this._machineIdProvider(),
+                this._legacyMachineIdProvider(),
+                this._folderCodeProvider(),
+                this._timeProvider.GetUtcNow(),
+                this._overridePublicKeyPem)
+            : HostAccountLinkStore.ReadStatus(
+                this._stateFile,
+                this._machineIdProvider(),
+                this._legacyMachineIdProvider(),
+                this._folderCodeProvider(),
+                this._timeProvider.GetUtcNow(),
+                this._overridePublicKeyPem);
+
+    /// <summary>
+    /// Gets the offline-verified host-link status and, when a valid same-machine receipt has a folder-mismatch
+    /// soft warning while HNMO Hub is reachable, silently triggers a short-timeout refresh to re-sign with the
+    /// current folder without ever locking out offline hosts.
+    /// </summary>
+    /// <param name="ct">Request cancellation token.</param>
+    /// <returns>Updated verified <see cref="HostHubLinkStatus"/> containing no secrets.</returns>
+    public async Task<HostHubLinkStatus> GetStatusAndSyncFolderIfOnlineAsync(CancellationToken ct)
+    {
+        var current = this.GetStatus();
+        if (!current.IsLinked
+            || !current.FolderMismatchWarning
+            || string.IsNullOrEmpty(HostAccountLinkStore.TryReadAccountToken(this._stateFile))
+            || !TryParseSafeHubOrigin(this._hubUrlProvider(), this._allowTestOverrides, out _, out _))
+        {
+            return current;
+        }
+
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(UnlinkTimeout);
+        try
+        {
+            _ = await this.RefreshAsync(timeoutCts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            this._logger.LogDebug("Silent Hub folder-sync refresh timed out; keeping valid same-machine link status.");
+        }
+
+        return this.GetStatus();
+    }
 
     /// <summary>Starts a PKCE S256 host-link sign-in session with the configured HNMO Hub origin.</summary>
     /// <param name="ct">Request cancellation token.</param>
@@ -93,8 +201,9 @@ internal sealed class HubLinkService
     public async Task<HubLinkResponse> StartAsync(CancellationToken ct)
     {
         this.PruneExpiredSessions();
+        this.PruneConsumedReplayState();
 
-        if (!TryParseSafeHubOrigin(this._hubUrlProvider(), out var hubOrigin, out var originError))
+        if (!TryParseSafeHubOrigin(this._hubUrlProvider(), this._allowTestOverrides, out var hubOrigin, out var originError))
         {
             return new HubLinkResponse(StatusCodes.Status400BadRequest, new { ok = false, error = originError });
         }
@@ -102,6 +211,7 @@ internal sealed class HubLinkService
         var codeVerifier = GenerateBase64UrlToken(32);
         var challenge = ComputeS256Challenge(codeVerifier);
         var state = GenerateBase64UrlToken(24);
+        var nonce = GenerateBase64UrlToken(24);
 
         try
         {
@@ -110,9 +220,12 @@ internal sealed class HubLinkService
             {
                 Content = JsonContent.Create(new
                 {
-                    challenge,
-                    clientType = "host",
-                    state,
+                    codeChallenge = challenge,
+                    codeChallengeMethod = "S256",
+                    clientState = state,
+                    redirectKind = "loopback",
+                    loopbackPort = this.ResolveLoopbackPort(),
+                    nonce,
                 }),
             };
 
@@ -133,7 +246,7 @@ internal sealed class HubLinkService
                 return new HubLinkResponse(StatusCodes.Status502BadGateway, new { ok = false, error = "Hub returned incomplete auth start payload." });
             }
 
-            if (!TryResolveSameOriginStartUrl(hubOrigin!, rawStartUrl, out var safeStartUrl))
+            if (!TryResolveSameOriginStartUrl(hubOrigin!, rawStartUrl, this._allowTestOverrides, out var safeStartUrl))
             {
                 return new HubLinkResponse(StatusCodes.Status502BadGateway, new { ok = false, error = "Hub returned an unsafe or cross-origin start URL." });
             }
@@ -147,6 +260,7 @@ internal sealed class HubLinkService
                 pollSecret,
                 codeVerifier,
                 state,
+                nonce,
                 safeStartUrl!,
                 now,
                 now);
@@ -182,9 +296,9 @@ internal sealed class HubLinkService
         await session.Gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (session.Completed)
+            if (session.Completed || !this._sessions.ContainsKey(session.SessionId))
             {
-                return LinkedResponse(this.GetStatus());
+                return new HubLinkResponse(StatusCodes.Status409Conflict, new { ok = false, status = "replay", isLinked = false, error = "Hub link session has already been consumed." });
             }
 
             var now = this._timeProvider.GetUtcNow();
@@ -239,7 +353,20 @@ internal sealed class HubLinkService
 
             var pollJson = JsonNode.Parse(await pollResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false)) as JsonObject;
             var pollStatus = pollJson?["status"]?.GetValue<string>()?.Trim();
+            var pollState = pollJson?["state"]?.GetValue<string>()?.Trim();
             var authCode = pollJson?["authCode"]?.GetValue<string>()?.Trim();
+
+            if (!string.IsNullOrEmpty(pollState) && !FixedTimeEquals(pollState, session.State))
+            {
+                this._sessions.TryRemove(session.SessionId, out _);
+                return new HubLinkResponse(StatusCodes.Status400BadRequest, new { ok = false, status = "invalid", isLinked = false, error = "Hub poll response state mismatch." });
+            }
+
+            if (string.Equals(pollStatus, "expired", StringComparison.OrdinalIgnoreCase))
+            {
+                this._sessions.TryRemove(session.SessionId, out _);
+                return new HubLinkResponse(StatusCodes.Status410Gone, new { ok = false, status = "expired", isLinked = false, error = "Hub link session expired." });
+            }
 
             if (!string.Equals(pollStatus, "ready", StringComparison.OrdinalIgnoreCase) || string.IsNullOrEmpty(authCode))
             {
@@ -253,6 +380,18 @@ internal sealed class HubLinkService
                 });
             }
 
+            if (string.IsNullOrEmpty(pollState) || !FixedTimeEquals(pollState, session.State))
+            {
+                this._sessions.TryRemove(session.SessionId, out _);
+                return new HubLinkResponse(StatusCodes.Status400BadRequest, new { ok = false, status = "invalid", isLinked = false, error = "Hub poll response is missing matching state." });
+            }
+
+            if (this._consumedNonces.ContainsKey(session.Nonce))
+            {
+                this._sessions.TryRemove(session.SessionId, out _);
+                return new HubLinkResponse(StatusCodes.Status400BadRequest, new { ok = false, status = "replay", isLinked = false, error = "Hub link session nonce has already been consumed." });
+            }
+
             var machine = this._machineIdProvider();
             var legacyMachine = this._legacyMachineIdProvider();
             var folder = this._folderCodeProvider();
@@ -264,9 +403,9 @@ internal sealed class HubLinkService
                 Content = JsonContent.Create(new
                 {
                     authCode,
-                    codeVerifier = session.CodeVerifier,
                     code_verifier = session.CodeVerifier,
                     pollId = session.PollId,
+                    nonce = session.Nonce,
                     machine,
                     legacyMachine = string.IsNullOrWhiteSpace(legacyMachine) ? null : legacyMachine,
                     folder = string.IsNullOrWhiteSpace(folder) ? null : folder,
@@ -291,34 +430,59 @@ internal sealed class HubLinkService
             var signature = hostLinkObj?["signature"]?.GetValue<string>();
             var keyId = hostLinkObj?["keyId"]?.GetValue<string>();
 
-            var keyResolution = await this.ResolveVerificationKeyAsync(
-                client,
-                session.HubOrigin,
-                keyId,
-                cachedPinnedPem: null,
-                forceRefetch: true,
-                ct).ConfigureAwait(false);
+            var receiptReplayKey = ComputeReceiptReplayKey(payload, signature);
+            if (!string.IsNullOrEmpty(receiptReplayKey) && this._consumedReceipts.ContainsKey(receiptReplayKey))
+            {
+                this._sessions.TryRemove(session.SessionId, out _);
+                return new HubLinkResponse(StatusCodes.Status400BadRequest, new { ok = false, status = "replay", isLinked = false, error = "Host-link receipt replay detected." });
+            }
+
+            var keyResolution = this.ResolveVerificationKey();
             if (keyResolution.ErrorResponse is { } keyError)
             {
                 return keyError;
             }
 
-            var saved = HostAccountLinkStore.TrySaveVerifiedLink(
-                this._stateFile,
-                payload,
-                signature,
-                keyId,
-                accountToken,
-                machine,
-                legacyMachine,
-                folder,
-                this._timeProvider.GetUtcNow(),
-                keyResolution.KeyPemBytes,
-                out var verification,
-                keyResolution.PinnedPublicKeyPem);
+            var verifyNow = this._timeProvider.GetUtcNow();
+            if (!this._consumedNonces.TryAdd(session.Nonce, verifyNow))
+            {
+                this._sessions.TryRemove(session.SessionId, out _);
+                return new HubLinkResponse(StatusCodes.Status400BadRequest, new { ok = false, status = "replay", isLinked = false, error = "Hub link session nonce has already been consumed." });
+            }
+
+            HostLinkValidationResult verification;
+            var saved = this._allowTestOverrides
+                ? HostAccountLinkStore.TrySaveVerifiedLinkWithTestKey(
+                    this._stateFile,
+                    payload,
+                    signature,
+                    keyId,
+                    accountToken,
+                    machine,
+                    legacyMachine,
+                    folder,
+                    verifyNow,
+                    keyResolution.KeyPemBytes,
+                    out verification,
+                    expectedNonce: session.Nonce)
+                : HostAccountLinkStore.TrySaveVerifiedLink(
+                    this._stateFile,
+                    payload,
+                    signature,
+                    keyId,
+                    accountToken,
+                    machine,
+                    legacyMachine,
+                    folder,
+                    verifyNow,
+                    overridePublicKeyPem: null,
+                    out verification,
+                    pinnedPublicKeyPem: null,
+                    expectedNonce: session.Nonce);
 
             if (!saved)
             {
+                this._sessions.TryRemove(session.SessionId, out _);
                 this._logger.LogWarning("Rejected host-link receipt from Hub exchange: {Status}", verification.Status);
                 return new HubLinkResponse(StatusCodes.Status400BadRequest, new
                 {
@@ -327,6 +491,11 @@ internal sealed class HubLinkService
                     isLinked = false,
                     error = verification.Reason,
                 });
+            }
+
+            if (!string.IsNullOrEmpty(receiptReplayKey))
+            {
+                this._consumedReceipts[receiptReplayKey] = verifyNow;
             }
 
             session.Completed = true;
@@ -356,7 +525,7 @@ internal sealed class HubLinkService
             return StatusResponse(current);
         }
 
-        if (!TryParseSafeHubOrigin(this._hubUrlProvider(), out var hubOrigin, out _))
+        if (!TryParseSafeHubOrigin(this._hubUrlProvider(), this._allowTestOverrides, out var hubOrigin, out _))
         {
             return StatusResponse(current);
         }
@@ -378,6 +547,7 @@ internal sealed class HubLinkService
                 }),
             };
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accountToken);
+            req.Headers.TryAddWithoutValidation("x-hnmo-account", "1");
 
             using var resp = await client.SendAsync(req, ct).ConfigureAwait(false);
             if (resp.StatusCode == HttpStatusCode.Conflict)
@@ -408,61 +578,36 @@ internal sealed class HubLinkService
                     var payload = hostLinkObj["payload"]?.GetValue<string>();
                     var signature = hostLinkObj["signature"]?.GetValue<string>();
                     var keyId = hostLinkObj["keyId"]?.GetValue<string>();
-                    var existingLink = HostAccountLinkStore.TryReadCurrentLink(this._stateFile);
-                    var keyRotated = !string.IsNullOrWhiteSpace(keyId)
-                        && !string.Equals(keyId.Trim(), existingLink?.KeyId, StringComparison.OrdinalIgnoreCase);
-
-                    var keyResolution = await this.ResolveVerificationKeyAsync(
-                        client,
-                        hubOrigin!,
-                        keyId,
-                        existingLink?.PinnedPublicKeyPem,
-                        forceRefetch: keyRotated,
-                        ct).ConfigureAwait(false);
-
+                    var keyResolution = this.ResolveVerificationKey();
                     if (keyResolution.ErrorResponse is null)
                     {
-                        var saved = HostAccountLinkStore.TrySaveVerifiedLink(
-                            this._stateFile,
-                            payload,
-                            signature,
-                            keyId,
-                            accountToken,
-                            machine,
-                            legacyMachine,
-                            folder,
-                            this._timeProvider.GetUtcNow(),
-                            keyResolution.KeyPemBytes,
-                            out _,
-                            keyResolution.PinnedPublicKeyPem);
-
-                        // If embedded key is absent and cached pinned key failed (e.g., Hub rotated key without changing/matching keyId), refetch /api/hub-link/key once.
-                        if (!saved && !keyRotated && this._overridePublicKeyPem is null && IntegrityVerifier.LoadEmbeddedHubLinkKeyPem() is null)
-                        {
-                            var refreshedKey = await this.ResolveVerificationKeyAsync(
-                                client,
-                                hubOrigin!,
+                        var verifyNow = this._timeProvider.GetUtcNow();
+                        _ = this._allowTestOverrides
+                            ? HostAccountLinkStore.TrySaveVerifiedLinkWithTestKey(
+                                this._stateFile,
+                                payload,
+                                signature,
                                 keyId,
-                                existingLink?.PinnedPublicKeyPem,
-                                forceRefetch: true,
-                                ct).ConfigureAwait(false);
-                            if (refreshedKey.ErrorResponse is null)
-                            {
-                                HostAccountLinkStore.TrySaveVerifiedLink(
-                                    this._stateFile,
-                                    payload,
-                                    signature,
-                                    keyId,
-                                    accountToken,
-                                    machine,
-                                    legacyMachine,
-                                    folder,
-                                    this._timeProvider.GetUtcNow(),
-                                    refreshedKey.KeyPemBytes,
-                                    out _,
-                                    refreshedKey.PinnedPublicKeyPem);
-                            }
-                        }
+                                accountToken,
+                                machine,
+                                legacyMachine,
+                                folder,
+                                verifyNow,
+                                keyResolution.KeyPemBytes,
+                                out _)
+                            : HostAccountLinkStore.TrySaveVerifiedLink(
+                                this._stateFile,
+                                payload,
+                                signature,
+                                keyId,
+                                accountToken,
+                                machine,
+                                legacyMachine,
+                                folder,
+                                verifyNow,
+                                overridePublicKeyPem: null,
+                                out _,
+                                pinnedPublicKeyPem: null);
                     }
                 }
             }
@@ -489,7 +634,7 @@ internal sealed class HubLinkService
         // Always clear locally first so offline unlink cannot be blocked by Hub availability.
         HostAccountLinkStore.ClearLink(this._stateFile);
 
-        if (!string.IsNullOrEmpty(accountToken) && TryParseSafeHubOrigin(this._hubUrlProvider(), out var hubOrigin, out _))
+        if (!string.IsNullOrEmpty(accountToken) && TryParseSafeHubOrigin(this._hubUrlProvider(), this._allowTestOverrides, out var hubOrigin, out _))
         {
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeoutCts.CancelAfter(UnlinkTimeout);
@@ -501,6 +646,7 @@ internal sealed class HubLinkService
                     Content = JsonContent.Create(new { machine }),
                 };
                 req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accountToken);
+                req.Headers.TryAddWithoutValidation("x-hnmo-account", "1");
                 using var resp = await client.SendAsync(req, timeoutCts.Token).ConfigureAwait(false);
                 if (resp.IsSuccessStatusCode)
                 {
@@ -525,6 +671,7 @@ internal sealed class HubLinkService
             accountId = (string?)null,
             authMethods = Array.Empty<string>(),
             linkedAtUtc = (DateTimeOffset?)null,
+            folderMismatchWarning = false,
             reason = "Not linked",
         });
     }
@@ -538,6 +685,7 @@ internal sealed class HubLinkService
             accountId = status.AccountId,
             authMethods = status.AuthMethods,
             linkedAtUtc = status.LinkedAtUtc,
+            folderMismatchWarning = status.FolderMismatchWarning,
             reason = status.Reason,
         });
 
@@ -551,18 +699,49 @@ internal sealed class HubLinkService
             accountId = status.AccountId,
             authMethods = status.AuthMethods,
             linkedAtUtc = status.LinkedAtUtc,
+            folderMismatchWarning = status.FolderMismatchWarning,
             reason = status.Reason,
         });
 
-    private static bool TryParseSafeHubOrigin(string? rawUrl, out Uri? origin, out string error)
+    private int ResolveLoopbackPort()
+    {
+        var port = this._loopbackPortProvider();
+        return port is >= 1024 and <= 65535 ? port : 8095;
+    }
+
+    private static bool TryParseSafeHubOrigin(string? rawUrl, bool allowNonProductionOrigins, out Uri? origin, out string error)
     {
         origin = null;
         if (string.IsNullOrWhiteSpace(rawUrl)
-            || !Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out var parsed)
+            || rawUrl.Trim().Equals("off", StringComparison.OrdinalIgnoreCase)
+            || rawUrl.Trim().Equals("none", StringComparison.OrdinalIgnoreCase))
+        {
+            error = "HNMO Hub URL is disabled or not configured.";
+            return false;
+        }
+
+        if (!Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out var parsed)
             || !string.IsNullOrEmpty(parsed.UserInfo))
         {
             error = "HNMO Hub URL is not configured or invalid.";
             return false;
+        }
+
+        if (!allowNonProductionOrigins)
+        {
+#if !DEBUG
+            if (parsed.Scheme == Uri.UriSchemeHttps
+                && parsed.IsDefaultPort
+                && string.Equals(parsed.Host, "hnmo.au", StringComparison.OrdinalIgnoreCase))
+            {
+                origin = new Uri(parsed.GetLeftPart(UriPartial.Authority), UriKind.Absolute);
+                error = string.Empty;
+                return true;
+            }
+
+            error = "HNMO Hub URL must use HTTPS on hnmo.au in Release builds.";
+            return false;
+#endif
         }
 
         if (parsed.Scheme == Uri.UriSchemeHttps)
@@ -583,7 +762,7 @@ internal sealed class HubLinkService
         return false;
     }
 
-    private static bool TryResolveSameOriginStartUrl(Uri hubOrigin, string rawStartUrl, out string? safeStartUrl)
+    private static bool TryResolveSameOriginStartUrl(Uri hubOrigin, string rawStartUrl, bool allowNonProductionOrigins, out string? safeStartUrl)
     {
         safeStartUrl = null;
         if (rawStartUrl.StartsWith("//", StringComparison.Ordinal))
@@ -600,6 +779,18 @@ internal sealed class HubLinkService
         if (!string.IsNullOrEmpty(resolved.UserInfo))
         {
             return false;
+        }
+
+        if (!allowNonProductionOrigins)
+        {
+#if !DEBUG
+            if (resolved.Scheme != Uri.UriSchemeHttps
+                || !resolved.IsDefaultPort
+                || !string.Equals(resolved.Host, "hnmo.au", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+#endif
         }
 
         if (resolved.Scheme != Uri.UriSchemeHttps && !(resolved.Scheme == Uri.UriSchemeHttp && resolved.IsLoopback))
@@ -644,118 +835,92 @@ internal sealed class HubLinkService
     private static string ToBase64Url(byte[] bytes)
         => Convert.ToBase64String(bytes).Replace('+', '-').Replace('/', '_').TrimEnd('=');
 
-    private async Task<(byte[]? KeyPemBytes, string? PinnedPublicKeyPem, HubLinkResponse? ErrorResponse)> ResolveVerificationKeyAsync(
-        HttpClient client,
-        Uri hubOrigin,
-        string? receiptKeyId,
-        string? cachedPinnedPem,
-        bool forceRefetch,
-        CancellationToken ct)
+    private static bool FixedTimeEquals(string left, string right)
+        => CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(left),
+            Encoding.UTF8.GetBytes(right));
+
+    private static string? ComputeReceiptReplayKey(string? payloadBase64, string? signatureBase64)
     {
-        if (this._overridePublicKeyPem is { Length: > 0 })
+        if (string.IsNullOrWhiteSpace(payloadBase64) || string.IsNullOrWhiteSpace(signatureBase64))
         {
-            return (this._overridePublicKeyPem, null, null);
+            return null;
+        }
+
+        var material = Encoding.UTF8.GetBytes(payloadBase64.Trim() + "." + signatureBase64.Trim());
+        return Convert.ToHexString(SHA256.HashData(material));
+    }
+
+    private (byte[]? KeyPemBytes, HubLinkResponse? ErrorResponse) ResolveVerificationKey()
+    {
+        if (this._allowTestOverrides && this._overridePublicKeyPem is { Length: > 0 })
+        {
+            return (this._overridePublicKeyPem, null);
         }
 
         if (IntegrityVerifier.LoadEmbeddedHubLinkKeyPem() is { Length: > 0 } embedded)
         {
-            return (embedded, null, null);
+            if (IntegrityVerifier.IsHubLinkKeyColliding(embedded))
+            {
+                return (
+                    null,
+                    new HubLinkResponse(StatusCodes.Status503ServiceUnavailable, new
+                    {
+                        ok = false,
+                        status = "unavailable",
+                        isLinked = false,
+                        error = "Embedded Hub link signing public key collides with another key purpose.",
+                    }));
+            }
+
+            return (embedded, null);
         }
 
-        if (!forceRefetch && HostLinkVerifier.TryValidatePinnedPublicKey(cachedPinnedPem, receiptKeyId, out var cachedBytes))
+#if DEBUG
+        if (this._overridePublicKeyPem is { Length: > 0 })
         {
-            return (cachedBytes, cachedPinnedPem!.Trim(), null);
+            return (this._overridePublicKeyPem, null);
         }
+#endif
 
-        if (hubOrigin.Scheme != Uri.UriSchemeHttps)
+        return (
+            null,
+            new HubLinkResponse(StatusCodes.Status503ServiceUnavailable, new
+            {
+                ok = false,
+                status = "unavailable",
+                isLinked = false,
+                error = "Hub link signing public key is not embedded in this build.",
+            }));
+    }
+
+    private void PruneConsumedReplayState()
+    {
+        var cutoff = this._timeProvider.GetUtcNow() - HostLinkVerifier.MaxReceiptLifetime;
+        PruneTimestampMap(this._consumedNonces, cutoff);
+        PruneTimestampMap(this._consumedReceipts, cutoff);
+    }
+
+    private static void PruneTimestampMap(ConcurrentDictionary<string, DateTimeOffset> map, DateTimeOffset cutoff)
+    {
+        foreach (var pair in map)
         {
-            return (
-                null,
-                null,
-                new HubLinkResponse(StatusCodes.Status400BadRequest, new
-                {
-                    ok = false,
-                    status = "invalid",
-                    isLinked = false,
-                    error = "Hub link public key endpoint requires HTTPS when no embedded key is present.",
-                }));
+            if (pair.Value < cutoff)
+            {
+                map.TryRemove(pair.Key, out _);
+            }
         }
 
-        using var keyReq = new HttpRequestMessage(HttpMethod.Get, new Uri(hubOrigin, "/api/hub-link/key"));
-        keyReq.Headers.CacheControl = new CacheControlHeaderValue { NoStore = true };
-        using var keyResp = await client.SendAsync(keyReq, ct).ConfigureAwait(false);
-        if (keyResp.StatusCode == HttpStatusCode.NotFound)
+        while (map.Count > MaxConsumedReplayEntries)
         {
-            return (
-                null,
-                null,
-                new HubLinkResponse(StatusCodes.Status503ServiceUnavailable, new
-                {
-                    ok = false,
-                    status = "unavailable",
-                    isLinked = false,
-                    error = "Hub link signing key is not configured on Hub.",
-                }));
+            var oldest = map.OrderBy(kv => kv.Value).FirstOrDefault().Key;
+            if (string.IsNullOrEmpty(oldest))
+            {
+                break;
+            }
+
+            map.TryRemove(oldest, out _);
         }
-
-        if (!keyResp.IsSuccessStatusCode)
-        {
-            return (
-                null,
-                null,
-                new HubLinkResponse(StatusCodes.Status502BadGateway, new
-                {
-                    ok = false,
-                    status = "error",
-                    isLinked = false,
-                    error = "Unable to retrieve Hub link signing public key.",
-                }));
-        }
-
-        var keyJson = JsonNode.Parse(await keyResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false)) as JsonObject;
-        var publicPem = keyJson?["publicPem"]?.GetValue<string>();
-        var fetchedKeyId = keyJson?["keyId"]?.GetValue<string>();
-        var purpose = keyJson?["purpose"]?.GetValue<string>();
-        var algorithm = keyJson?["algorithm"]?.GetValue<string>();
-
-        if (!HostLinkVerifier.TryValidateFetchedPublicKey(
-                publicPem,
-                fetchedKeyId,
-                purpose ?? string.Empty,
-                algorithm,
-                out var validatedBytes,
-                out var computedKeyId,
-                out var reason))
-        {
-            this._logger.LogWarning("Rejected Hub link public key from /api/hub-link/key: {Reason}", reason);
-            return (
-                null,
-                null,
-                new HubLinkResponse(StatusCodes.Status400BadRequest, new
-                {
-                    ok = false,
-                    status = "invalid",
-                    isLinked = false,
-                    error = reason,
-                }));
-        }
-
-        if (!string.IsNullOrWhiteSpace(receiptKeyId)
-            && !string.Equals(receiptKeyId.Trim(), computedKeyId, StringComparison.OrdinalIgnoreCase))
-        {
-            return (
-                null,
-                null,
-                new HubLinkResponse(StatusCodes.Status400BadRequest, new
-                {
-                    ok = false,
-                    status = "invalid",
-                    isLinked = false,
-                    error = "Receipt keyId does not match /api/hub-link/key.",
-                }));
-        }
-
-        return (validatedBytes, publicPem!.Trim(), null);
     }
 
     private void PruneExpiredSessions()
@@ -793,6 +958,7 @@ internal sealed class HubLinkService
         string pollSecret,
         string codeVerifier,
         string state,
+        string nonce,
         string startUrl,
         DateTimeOffset createdUtc,
         DateTimeOffset nextAllowedPollUtc)
@@ -808,6 +974,8 @@ internal sealed class HubLinkService
         public string CodeVerifier { get; } = codeVerifier;
 
         public string State { get; } = state;
+
+        public string Nonce { get; } = nonce;
 
         public string StartUrl { get; } = startUrl;
 

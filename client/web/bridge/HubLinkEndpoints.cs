@@ -21,15 +21,16 @@ internal static class HubLinkEndpoints
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(hubLinkService);
 
-        app.MapGet("/api/control/hub-link/status", (HttpContext context) =>
+        app.MapGet("/api/control/hub-link/status", async (HttpContext context) =>
         {
             if (!HostOnly.HasHostToken(context, options.HostSetupToken))
             {
-                return Results.StatusCode(StatusCodes.Status403Forbidden).ExecuteAsync(context);
+                await Results.StatusCode(StatusCodes.Status403Forbidden).ExecuteAsync(context).ConfigureAwait(false);
+                return;
             }
 
-            var status = hubLinkService.GetStatus();
-            return Results.Json(new
+            var status = await hubLinkService.GetStatusAndSyncFolderIfOnlineAsync(context.RequestAborted).ConfigureAwait(false);
+            await Results.Json(new
             {
                 ok = true,
                 isLinked = status.IsLinked,
@@ -37,8 +38,9 @@ internal static class HubLinkEndpoints
                 accountId = status.AccountId,
                 authMethods = status.AuthMethods,
                 linkedAtUtc = status.LinkedAtUtc,
+                folderMismatchWarning = status.FolderMismatchWarning,
                 reason = status.Reason,
-            }).ExecuteAsync(context);
+            }).ExecuteAsync(context).ConfigureAwait(false);
         });
 
         app.MapPost("/api/control/hub-link/start", async (HttpContext context) =>

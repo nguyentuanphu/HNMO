@@ -969,7 +969,8 @@ ControlEndpoints.Map(
     new HubLinkService(
         Path.GetFullPath(Path.Combine(contentRoot, launcherOptions.SavePath)),
         () => app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(HubLinkService.HttpClientName),
-        app.Logger));
+        app.Logger,
+        loopbackPortProvider: () => launcherOptions.WebPort));
 HostAccountEndpoints.Map(app, launcherOptions, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), Path.GetFullPath(Path.Combine(contentRoot, portalOptions.ApiKeyFile)), Path.GetFullPath(Path.Combine(contentRoot, launcherOptions.SavePath)));
 app.Logger.LogInformation(
     "Web client: {WebRoot}. Game data: {DataRoot} ({Mode}).",

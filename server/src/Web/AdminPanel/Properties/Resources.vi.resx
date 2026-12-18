@@ -5725,6 +5725,9 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="SignInWithGoogleHubHint" xml:space="preserve">
     <value>Đăng nhập bằng tài khoản Google qua HNMO Hub mà không cần tự cấu hình Google client riêng</value>
   </data>
+  <data name="GoogleSignInOfflineFallbackNote" xml:space="preserve">
+    <value>Nếu không kết nối được HNMO Hub hoặc đang ngoại tuyến, hãy đăng nhập bên dưới bằng tên quản trị và mật khẩu.</value>
+  </data>
   <data name="OrSignInWithPassword" xml:space="preserve">
     <value>hoặc đăng nhập bằng tên và mật khẩu</value>
   </data>

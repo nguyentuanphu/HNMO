@@ -21,9 +21,8 @@ public sealed class HostAccountLinkState
     public string? KeyId { get; set; }
 
     /// <summary>
-    /// Gets or sets the Hub link public key PEM fetched over TLS from <c>/api/hub-link/key</c> when no
-    /// build-time <c>hub-link-pub.pem</c> is embedded (runtime Hub console-keygen mode). Ignored whenever
-    /// <c>hub-link-pub.pem</c> is embedded at build time.
+    /// Reserved legacy field previously used for runtime pinning metadata; NEVER trusted as a verification
+    /// key root during offline or online verification.
     /// </summary>
     public string? PinnedPublicKeyPem { get; set; }
 
@@ -45,11 +44,20 @@ public sealed class HostAccountLinkState
     /// <summary>Gets or sets the save-folder identity code bound by the receipt, if any.</summary>
     public string? Folder { get; set; }
 
+    /// <summary>Gets or sets the receipt issuing authentication method (<c>google-relay</c> or <c>account</c>).</summary>
+    public string? AuthMethod { get; set; }
+
+    /// <summary>Gets or sets the receipt purpose claim (<c>admin</c> or <c>account</c>).</summary>
+    public string? Purpose { get; set; }
+
     /// <summary>Gets or sets the monotonic receipt revision from HNMO Hub.</summary>
     public long Revision { get; set; }
 
     /// <summary>Gets or sets the receipt issuance timestamp (UTC) from HNMO Hub.</summary>
     public DateTimeOffset? IssuedAtUtc { get; set; }
+
+    /// <summary>Gets or sets the receipt expiration timestamp (UTC) from HNMO Hub.</summary>
+    public DateTimeOffset? ExpiresAtUtc { get; set; }
 
     /// <summary>Gets or sets the local UTC timestamp when this host verified and stored the link.</summary>
     public DateTimeOffset? LinkedAtUtc { get; set; }

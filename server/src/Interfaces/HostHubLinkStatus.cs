@@ -14,10 +14,16 @@ namespace HNMO.Interfaces;
 /// <param name="AuthMethods">Verified authentication methods (e.g., <c>google</c>).</param>
 /// <param name="LinkedAtUtc">UTC time the receipt was linked/issued, if linked.</param>
 /// <param name="Reason">Short machine-readable or diagnostic verification status reason.</param>
+/// <param name="FolderMismatchWarning">Whether the machine matches cleanly while the folder code differs (soft warning; triggers silent refresh when online).</param>
+/// <param name="AuthMethod">Receipt issuing authentication method (<c>google-relay</c> or <c>account</c>), if known.</param>
+/// <param name="Purpose">Receipt purpose claim (<c>admin</c> or <c>account</c>), if known.</param>
 public sealed record HostHubLinkStatus(
     bool IsLinked,
     string? MaskedEmail,
     string? AccountId,
     IReadOnlyList<string> AuthMethods,
     DateTimeOffset? LinkedAtUtc,
-    string Reason);
+    string Reason,
+    bool FolderMismatchWarning = false,
+    string? AuthMethod = null,
+    string? Purpose = null);

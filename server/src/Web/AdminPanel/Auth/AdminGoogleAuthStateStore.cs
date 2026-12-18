@@ -800,8 +800,9 @@ public sealed class AdminGoogleAuthStateStore
     /// <param name="LegacyMachineId">Host legacy machine ID.</param>
     /// <param name="FolderCode">Host folder identity code.</param>
     /// <param name="OverridePublicKeyPem">Optional public key PEM bytes for verification.</param>
-    /// <param name="PinnedPublicKeyPem">Optional HTTPS-fetched <c>hub-link</c> PEM text to pin when unembedded.</param>
+    /// <param name="PinnedPublicKeyPem">Unused legacy field (pinned keys are never persisted or trusted).</param>
     /// <param name="TargetStateFilePath">Explicit save state file path when <c>DeveloperHub.StateFile</c> is unset.</param>
+    /// <param name="AllowTestOverrides">Test-only marker propagated strictly in-memory from <see cref="AdminGoogleAuthOptions.AllowTestOverrides"/>.</param>
     public sealed record PendingHostLinkReceipt(
         string PayloadBase64,
         string SignatureBase64,
@@ -812,7 +813,8 @@ public sealed class AdminGoogleAuthStateStore
         string? FolderCode,
         byte[]? OverridePublicKeyPem,
         string? PinnedPublicKeyPem,
-        string? TargetStateFilePath);
+        string? TargetStateFilePath,
+        bool AllowTestOverrides = false);
 
     private sealed record HubKeyCacheBucket(
         IReadOnlyDictionary<string, CachedHubKey> Keys,

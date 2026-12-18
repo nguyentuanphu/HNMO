@@ -50,4 +50,10 @@ public sealed class AdminGoogleAuthOptions
 
     /// <summary>Gets or sets the Google OIDC JWKS endpoint (Model B).</summary>
     public string DirectJwksEndpoint { get; set; } = "https://www.googleapis.com/oauth2/v3/certs";
+
+    /// <summary>
+    /// Gets or sets a value indicating whether isolated unit/integration tests may supply custom Hub origins
+    /// or verification public key overrides in Release builds. Never bound from configuration, JSON, or environment variables.
+    /// </summary>
+    internal bool AllowTestOverrides { get; set; }
 }

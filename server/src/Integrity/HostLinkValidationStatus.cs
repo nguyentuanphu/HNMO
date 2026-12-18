@@ -41,4 +41,7 @@ public enum HostLinkValidationStatus
 
     /// <summary>The current clock is significantly behind the persisted anti-rollback high-water mark.</summary>
     ClockRollback = 10,
+
+    /// <summary>The receipt <c>expiresAtUtc</c> timestamp has passed.</summary>
+    Expired = 11,
 }

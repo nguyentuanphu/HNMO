@@ -93,10 +93,11 @@ public sealed class HostLinkVerifierAndStateTests
             ["folder"] = "folder0011223344",
             ["rev"] = 1,
             ["issuedAtUtc"] = now.ToString("O"),
+            ["expiresAtUtc"] = now.AddDays(30).ToString("O"),
             ["unlimitedSeasons"] = true,
         });
 
-        var result = HostLinkVerifier.Verify(
+        var result = HostLinkVerifier.VerifyWithTestKey(
             payload,
             signature,
             keyId: "key-1",
@@ -136,6 +137,7 @@ public sealed class HostLinkVerifierAndStateTests
             ["folder"] = null,
             ["rev"] = 1,
             ["issuedAtUtc"] = now.ToString("O"),
+            ["expiresAtUtc"] = now.AddDays(30).ToString("O"),
             ["unlimitedSeasons"] = true,
         };
 
@@ -145,24 +147,24 @@ public sealed class HostLinkVerifierAndStateTests
         var rawPayload = Encoding.UTF8.GetString(Convert.FromBase64String(payload));
         var tamperedPayload = Convert.ToBase64String(Encoding.UTF8.GetBytes(rawPayload.Replace("a***@gmail.com", "b***@gmail.com", StringComparison.Ordinal)));
         Assert.That(
-            HostLinkVerifier.Verify(tamperedPayload, sig, null, "0123456789abcdef", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).Status,
+            HostLinkVerifier.VerifyWithTestKey(tamperedPayload, sig, null, "0123456789abcdef", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).Status,
             Is.EqualTo(HostLinkValidationStatus.InvalidSignature));
 
         // Wrong public key.
         Assert.That(
-            HostLinkVerifier.Verify(payload, sig, null, "0123456789abcdef", nowUtc: now, overridePublicKeyPem: this._otherPublicKeyPem).Status,
+            HostLinkVerifier.VerifyWithTestKey(payload, sig, null, "0123456789abcdef", nowUtc: now, overridePublicKeyPem: this._otherPublicKeyPem).Status,
             Is.EqualTo(HostLinkValidationStatus.InvalidSignature));
 
         // Missing domain prefix (raw payload signed directly).
         var (_, noDomainSig) = this.SignReceipt(claims, domainPrefix: string.Empty);
         Assert.That(
-            HostLinkVerifier.Verify(payload, noDomainSig, null, "0123456789abcdef", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).Status,
+            HostLinkVerifier.VerifyWithTestKey(payload, noDomainSig, null, "0123456789abcdef", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).Status,
             Is.EqualTo(HostLinkValidationStatus.InvalidSignature));
 
         // Wrong domain prefix.
         var (_, wrongDomainSig) = this.SignReceipt(claims, domainPrefix: "HNMO-FEATURE-POLICY-V1\n");
         Assert.That(
-            HostLinkVerifier.Verify(payload, wrongDomainSig, null, "0123456789abcdef", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).Status,
+            HostLinkVerifier.VerifyWithTestKey(payload, wrongDomainSig, null, "0123456789abcdef", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).Status,
             Is.EqualTo(HostLinkValidationStatus.InvalidSignature));
     }
 
@@ -183,31 +185,38 @@ public sealed class HostLinkVerifierAndStateTests
             ["folder"] = null,
             ["rev"] = 1,
             ["issuedAtUtc"] = now.ToString("O"),
+            ["expiresAtUtc"] = now.AddDays(30).ToString("O"),
             ["unlimitedSeasons"] = true,
         });
 
         Assert.That(
-            HostLinkVerifier.Verify(payload, sig, null, "completely-other-machine", legacyMachineId: "other-legacy", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).Status,
+            HostLinkVerifier.VerifyWithTestKey(payload, sig, null, "completely-other-machine", legacyMachineId: "other-legacy", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).Status,
             Is.EqualTo(HostLinkValidationStatus.MachineMismatch));
 
         Assert.That(
-            HostLinkVerifier.Verify(payload, sig, null, "new-machine-id", legacyMachineId: "old-legacy-id", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).IsValid,
+            HostLinkVerifier.VerifyWithTestKey(payload, sig, null, "new-machine-id", legacyMachineId: "old-legacy-id", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).IsValid,
             Is.True);
 
         Assert.That(
-            HostLinkVerifier.Verify(payload, sig, null, "alt-legacy-id", legacyMachineId: null, nowUtc: now, overridePublicKeyPem: this._publicKeyPem).IsValid,
+            HostLinkVerifier.VerifyWithTestKey(payload, sig, null, "alt-legacy-id", legacyMachineId: null, nowUtc: now, overridePublicKeyPem: this._publicKeyPem).IsValid,
             Is.True);
     }
 
-    /// <summary>Folder mismatch fails when both receipt folder and current folder are non-empty; empty folder skips mismatch.</summary>
+    /// <summary>
+    /// Receipt bound to a different folder on the SAME machine remains valid offline with a soft warning
+    /// (<see cref="HostLinkValidationResult.FolderMismatchWarning"/>) rather than hard-locking the host,
+    /// while machine mismatch still fails closed.
+    /// </summary>
     [Test]
-    public void FolderBindingRejectsMismatchAndAllowsWildcard()
+    public void SameMachineFolderDifferenceWarnsSoftlyWithoutLockingWhileWildcardAndMatchingSucceed()
     {
         var now = new DateTimeOffset(2026, 12, 18, 1, 0, 0, TimeSpan.Zero);
         var (boundPayload, boundSig) = this.SignReceipt(new JsonObject
         {
             ["v"] = 1,
             ["iss"] = "hnmo-hub",
+            ["authMethod"] = "account",
+            ["purpose"] = "account",
             ["accountId"] = "acc_f",
             ["maskedEmail"] = "f***@gmail.com",
             ["authMethods"] = new JsonArray("google"),
@@ -216,18 +225,36 @@ public sealed class HostLinkVerifierAndStateTests
             ["folder"] = "folder-A",
             ["rev"] = 1,
             ["issuedAtUtc"] = now.ToString("O"),
+            ["expiresAtUtc"] = now.AddDays(30).ToString("O"),
             ["unlimitedSeasons"] = true,
         });
 
+        var diffFolder = HostLinkVerifier.VerifyWithTestKey(boundPayload, boundSig, null, "m1", folderCode: "folder-B", nowUtc: now, overridePublicKeyPem: this._publicKeyPem);
+        Assert.Multiple(() =>
+        {
+            Assert.That(diffFolder.IsValid, Is.True);
+            Assert.That(diffFolder.FolderMismatchWarning, Is.True);
+            Assert.That(diffFolder.Claims?.AuthMethod, Is.EqualTo("account"));
+            Assert.That(diffFolder.Claims?.Purpose, Is.EqualTo("account"));
+        });
+
+        var exactFolder = HostLinkVerifier.VerifyWithTestKey(boundPayload, boundSig, null, "m1", folderCode: "folder-A", nowUtc: now, overridePublicKeyPem: this._publicKeyPem);
+        Assert.Multiple(() =>
+        {
+            Assert.That(exactFolder.IsValid, Is.True);
+            Assert.That(exactFolder.FolderMismatchWarning, Is.False);
+        });
+
+        var wildcardFolder = HostLinkVerifier.VerifyWithTestKey(boundPayload, boundSig, null, "m1", folderCode: null, nowUtc: now, overridePublicKeyPem: this._publicKeyPem);
+        Assert.Multiple(() =>
+        {
+            Assert.That(wildcardFolder.IsValid, Is.True);
+            Assert.That(wildcardFolder.FolderMismatchWarning, Is.False);
+        });
+
         Assert.That(
-            HostLinkVerifier.Verify(boundPayload, boundSig, null, "m1", folderCode: "folder-B", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).Status,
-            Is.EqualTo(HostLinkValidationStatus.FolderMismatch));
-        Assert.That(
-            HostLinkVerifier.Verify(boundPayload, boundSig, null, "m1", folderCode: "folder-A", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).IsValid,
-            Is.True);
-        Assert.That(
-            HostLinkVerifier.Verify(boundPayload, boundSig, null, "m1", folderCode: null, nowUtc: now, overridePublicKeyPem: this._publicKeyPem).IsValid,
-            Is.True);
+            HostLinkVerifier.VerifyWithTestKey(boundPayload, boundSig, null, "different-machine", folderCode: "folder-A", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).Status,
+            Is.EqualTo(HostLinkValidationStatus.MachineMismatch));
     }
 
     /// <summary>Invalid claims (version, issuer, unlimitedSeasons, empty accountId), stale revision, and clock rollback fail.</summary>
@@ -244,10 +271,11 @@ public sealed class HostLinkVerifierAndStateTests
             ["machine"] = "m1",
             ["rev"] = 1,
             ["issuedAtUtc"] = now.ToString("O"),
+            ["expiresAtUtc"] = now.AddDays(30).ToString("O"),
             ["unlimitedSeasons"] = true,
         });
         Assert.That(
-            HostLinkVerifier.Verify(badVerPayload, badVerSig, null, "m1", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).Status,
+            HostLinkVerifier.VerifyWithTestKey(badVerPayload, badVerSig, null, "m1", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).Status,
             Is.EqualTo(HostLinkValidationStatus.UnsupportedVersion));
 
         var (badIssPayload, badIssSig) = this.SignReceipt(new JsonObject
@@ -258,10 +286,11 @@ public sealed class HostLinkVerifierAndStateTests
             ["machine"] = "m1",
             ["rev"] = 1,
             ["issuedAtUtc"] = now.ToString("O"),
+            ["expiresAtUtc"] = now.AddDays(30).ToString("O"),
             ["unlimitedSeasons"] = true,
         });
         Assert.That(
-            HostLinkVerifier.Verify(badIssPayload, badIssSig, null, "m1", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).Status,
+            HostLinkVerifier.VerifyWithTestKey(badIssPayload, badIssSig, null, "m1", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).Status,
             Is.EqualTo(HostLinkValidationStatus.InvalidIssuer));
 
         var (falseSeasonsPayload, falseSeasonsSig) = this.SignReceipt(new JsonObject
@@ -272,10 +301,11 @@ public sealed class HostLinkVerifierAndStateTests
             ["machine"] = "m1",
             ["rev"] = 1,
             ["issuedAtUtc"] = now.ToString("O"),
+            ["expiresAtUtc"] = now.AddDays(30).ToString("O"),
             ["unlimitedSeasons"] = false,
         });
         Assert.That(
-            HostLinkVerifier.Verify(falseSeasonsPayload, falseSeasonsSig, null, "m1", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).Status,
+            HostLinkVerifier.VerifyWithTestKey(falseSeasonsPayload, falseSeasonsSig, null, "m1", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).Status,
             Is.EqualTo(HostLinkValidationStatus.ClaimsInvalid));
 
         var (validPayload, validSig) = this.SignReceipt(new JsonObject
@@ -286,15 +316,16 @@ public sealed class HostLinkVerifierAndStateTests
             ["machine"] = "m1",
             ["rev"] = 2,
             ["issuedAtUtc"] = now.ToString("O"),
+            ["expiresAtUtc"] = now.AddDays(30).ToString("O"),
             ["unlimitedSeasons"] = true,
         });
 
         Assert.That(
-            HostLinkVerifier.Verify(validPayload, validSig, null, "m1", nowUtc: now, persistedMinRevision: 3, overridePublicKeyPem: this._publicKeyPem).Status,
+            HostLinkVerifier.VerifyWithTestKey(validPayload, validSig, null, "m1", nowUtc: now, persistedMinRevision: 3, overridePublicKeyPem: this._publicKeyPem).Status,
             Is.EqualTo(HostLinkValidationStatus.StaleRevision));
 
         Assert.That(
-            HostLinkVerifier.Verify(validPayload, validSig, null, "m1", nowUtc: now.AddMinutes(-15), persistedClockHighWaterUtc: now, overridePublicKeyPem: this._publicKeyPem).Status,
+            HostLinkVerifier.VerifyWithTestKey(validPayload, validSig, null, "m1", nowUtc: now.AddMinutes(-15), persistedClockHighWaterUtc: now, overridePublicKeyPem: this._publicKeyPem).Status,
             Is.EqualTo(HostLinkValidationStatus.ClockRollback));
     }
 
@@ -324,10 +355,11 @@ public sealed class HostLinkVerifierAndStateTests
             ["folder"] = "folder0011223344",
             ["rev"] = 1,
             ["issuedAtUtc"] = now.ToString("O"),
+            ["expiresAtUtc"] = now.AddDays(30).ToString("O"),
             ["unlimitedSeasons"] = true,
         });
 
-        var saved = DeveloperHub.TrySaveHostAccountLink(
+        var saved = DeveloperHub.TrySaveHostAccountLinkWithTestKey(
             payload,
             sig,
             "kid-1",
@@ -338,7 +370,7 @@ public sealed class HostLinkVerifierAndStateTests
             this._publicKeyPem);
         Assert.That(saved.IsValid, Is.True, saved.Reason);
 
-        var status = DeveloperHub.IsHostLinkedToHub("0123456789abcdef", "folder0011223344", now.AddHours(1), this._publicKeyPem);
+        var status = DeveloperHub.IsHostLinkedToHubWithTestKey("0123456789abcdef", "folder0011223344", now.AddHours(1), this._publicKeyPem);
         Assert.Multiple(() =>
         {
             Assert.That(status.IsLinked, Is.True, status.Reason);
@@ -355,11 +387,13 @@ public sealed class HostLinkVerifierAndStateTests
         Assert.That(state.HostName, Is.EqualTo("My Server"));
         Assert.That(state.FolderLimits?.Enforce, Is.True);
         Assert.That(state.HostAccountLink?.ClockHighWaterUtc, Is.EqualTo(now));
+        Assert.That(state.HostAccountLink?.ExpiresAtUtc, Is.EqualTo(now.AddDays(30)));
+        Assert.That(state.HostAccountLink?.PinnedPublicKeyPem, Is.Null);
         Assert.That(state.HostAccountToken, Is.EqualTo("secret-account-token-never-shown"));
 
         // ClearHostAccountLink removes only link + token without disturbing other state.
         DeveloperHub.ClearHostAccountLink();
-        var afterClear = DeveloperHub.IsHostLinkedToHub("0123456789abcdef", "folder0011223344", now.AddHours(2), this._publicKeyPem);
+        var afterClear = DeveloperHub.IsHostLinkedToHubWithTestKey("0123456789abcdef", "folder0011223344", now.AddHours(2), this._publicKeyPem);
         Assert.That(afterClear.IsLinked, Is.False);
         var stateAfter = DeveloperHub.ReadState();
         Assert.That(stateAfter.HostAccountLink, Is.Null);
@@ -386,6 +420,7 @@ public sealed class HostLinkVerifierAndStateTests
             ["folder"] = null,
             ["rev"] = 1,
             ["issuedAtUtc"] = now.ToString("O"),
+            ["expiresAtUtc"] = now.AddDays(30).ToString("O"),
             ["unlimitedSeasons"] = true,
         });
 
@@ -393,14 +428,14 @@ public sealed class HostLinkVerifierAndStateTests
         if (IntegrityVerifier.LoadEmbeddedLicenceKeyPem() is { Length: > 0 } licenceKey)
         {
             Assert.That(
-                HostLinkVerifier.Verify(payload, sig, null, "0123456789abcdef", nowUtc: now, overridePublicKeyPem: licenceKey).Status,
+                HostLinkVerifier.VerifyWithTestKey(payload, sig, null, "0123456789abcdef", nowUtc: now, overridePublicKeyPem: licenceKey).Status,
                 Is.EqualTo(HostLinkValidationStatus.InvalidSignature));
         }
 
         if (IntegrityVerifier.LoadEmbeddedPublicKeyPem() is { Length: > 0 } integrityKey)
         {
             Assert.That(
-                HostLinkVerifier.Verify(payload, sig, null, "0123456789abcdef", nowUtc: now, overridePublicKeyPem: integrityKey).Status,
+                HostLinkVerifier.VerifyWithTestKey(payload, sig, null, "0123456789abcdef", nowUtc: now, overridePublicKeyPem: integrityKey).Status,
                 Is.EqualTo(HostLinkValidationStatus.InvalidSignature));
         }
 
@@ -408,13 +443,14 @@ public sealed class HostLinkVerifierAndStateTests
         var defaultResult = HostLinkVerifier.Verify(payload, sig, null, "0123456789abcdef", nowUtc: now, overridePublicKeyPem: null);
         Assert.That(defaultResult.IsValid, Is.False);
         Assert.That(defaultResult.Status, Is.EqualTo(HostLinkValidationStatus.InvalidSignature));
-        Assert.That(IntegrityVerifier.LoadEmbeddedHubLinkKeyPem() is null || !IntegrityVerifier.LoadEmbeddedHubLinkKeyPem()!.AsSpan().SequenceEqual(IntegrityVerifier.LoadEmbeddedLicenceKeyPem() ?? []), Is.True);
+        Assert.That(IntegrityVerifier.LoadEmbeddedHubLinkKeyPem(), Is.Not.Null);
+        Assert.That(IntegrityVerifier.LoadEmbeddedHubLinkKeyPem()!.AsSpan().SequenceEqual(IntegrityVerifier.LoadEmbeddedLicenceKeyPem() ?? []), Is.False);
 
-        // Runtime pinned PEM from GET /api/hub-link/key works offline when no embedded key exists, and rejects colliding keys.
+        // Forged PinnedPublicKeyPem + validly self-signed receipt written directly into save/developer-hub.json MUST be REJECTED.
         var pemText = Encoding.UTF8.GetString(this._publicKeyPem);
         var keyId = HNMO.Security.Core.Ed25519Verifier.ComputeKeyId(this._publicKeyPem)!;
-        var saved = HostAccountLinkStore.TrySaveVerifiedLink(
-            Path.Combine(this._dir.FullName, HubFolderLimits.StateFileName),
+        var refusedPinnedSave = HostAccountLinkStore.TrySaveVerifiedLink(
+            DeveloperHub.StateFile!,
             payload,
             sig,
             keyId,
@@ -426,10 +462,39 @@ public sealed class HostLinkVerifierAndStateTests
             overridePublicKeyPem: null,
             out var saveRes,
             pinnedPublicKeyPem: pemText);
-        Assert.That(saved, Is.True, saveRes.Reason);
+        Assert.That(refusedPinnedSave, Is.False);
+        Assert.That(saveRes.Status, Is.EqualTo(HostLinkValidationStatus.InvalidSignature));
 
-        var offlinePinned = DeveloperHub.IsHostLinkedToHub("0123456789abcdef", null, now.AddMinutes(10), overridePublicKeyPem: null);
-        Assert.That(offlinePinned.IsLinked, Is.True, offlinePinned.Reason);
+        // Even if an attacker injects a forged PinnedPublicKeyPem and valid self-signed receipt directly into developer-hub.json, offline verification fails closed.
+        var forgedLink = new HostAccountLinkState
+        {
+            Payload = payload,
+            Signature = sig,
+            KeyId = keyId,
+            PinnedPublicKeyPem = pemText,
+            AccountId = "acc_forged",
+            MaskedEmail = "f***@gmail.com",
+            AuthMethods = ["google"],
+            Machine = "0123456789abcdef",
+            Revision = 1,
+            IssuedAtUtc = now,
+            ExpiresAtUtc = now.AddDays(30),
+            LinkedAtUtc = now,
+            ClockHighWaterUtc = now,
+        };
+        DeveloperHub.ChangeState(s => s.HostAccountLink = forgedLink);
+        var offlineForgedStatus = HostAccountLinkStore.EvaluateOfflineStatus(
+            forgedLink,
+            minRevision: 0,
+            clockHighWaterUtc: null,
+            machineId: "0123456789abcdef",
+            legacyMachineId: null,
+            folderCode: null,
+            nowUtc: now.AddMinutes(10),
+            overridePublicKeyPem: null);
+        Assert.That(offlineForgedStatus.IsLinked, Is.False);
+        Assert.That(DeveloperHub.IsHostLinkedToHub("0123456789abcdef", null, now.AddMinutes(10)).IsLinked, Is.False);
+        Assert.That(HostAccountLinkStore.ReadStatus(DeveloperHub.StateFile, "0123456789abcdef", null, null, now.AddMinutes(10)).IsLinked, Is.False);
 
         Assert.That(
             HostLinkVerifier.TryValidateFetchedPublicKey(pemText, keyId, "hnmo-host-link", "Ed25519", out _, out _, out _),
@@ -463,6 +528,157 @@ public sealed class HostLinkVerifierAndStateTests
                 HostLinkVerifier.TryValidateFetchedAdminAuthPublicKey(Encoding.UTF8.GetString(licKey), null, "admin", "Ed25519", out _, out _, out _),
                 Is.False);
         }
+    }
+
+    /// <summary>
+    /// Verifies required <c>issuedAtUtc</c>, future issuance tolerance (&gt; +5m), required <c>expiresAtUtc</c>,
+    /// 35-day lifetime ceiling, expiration enforcement, PKCE nonce matching, and Release public override refusal.
+    /// </summary>
+    [Test]
+    public void ExpirationFutureIssuedAtNonceAndReleaseOverrideGuardsFailClosed()
+    {
+        var now = new DateTimeOffset(2026, 12, 18, 1, 0, 0, TimeSpan.Zero);
+
+        // Missing issuedAtUtc -> rejected.
+        var (noIssuedPayload, noIssuedSig) = this.SignReceipt(new JsonObject
+        {
+            ["v"] = 1,
+            ["iss"] = "hnmo-hub",
+            ["accountId"] = "acc_t",
+            ["machine"] = "m1",
+            ["rev"] = 1,
+            ["expiresAtUtc"] = now.AddDays(30).ToString("O"),
+            ["unlimitedSeasons"] = true,
+        });
+        Assert.That(
+            HostLinkVerifier.VerifyWithTestKey(noIssuedPayload, noIssuedSig, null, "m1", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).Status,
+            Is.EqualTo(HostLinkValidationStatus.ClaimsInvalid));
+
+        // Future issuedAtUtc (> +5 min) -> rejected.
+        var (futureIssuedPayload, futureIssuedSig) = this.SignReceipt(new JsonObject
+        {
+            ["v"] = 1,
+            ["iss"] = "hnmo-hub",
+            ["accountId"] = "acc_t",
+            ["machine"] = "m1",
+            ["rev"] = 1,
+            ["issuedAtUtc"] = now.AddMinutes(6).ToString("O"),
+            ["expiresAtUtc"] = now.AddDays(30).ToString("O"),
+            ["unlimitedSeasons"] = true,
+        });
+        Assert.That(
+            HostLinkVerifier.VerifyWithTestKey(futureIssuedPayload, futureIssuedSig, null, "m1", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).Status,
+            Is.EqualTo(HostLinkValidationStatus.ClaimsInvalid));
+
+        // Missing expiresAtUtc -> rejected.
+        var (noExpPayload, noExpSig) = this.SignReceipt(new JsonObject
+        {
+            ["v"] = 1,
+            ["iss"] = "hnmo-hub",
+            ["accountId"] = "acc_t",
+            ["machine"] = "m1",
+            ["rev"] = 1,
+            ["issuedAtUtc"] = now.ToString("O"),
+            ["unlimitedSeasons"] = true,
+        });
+        Assert.That(
+            HostLinkVerifier.VerifyWithTestKey(noExpPayload, noExpSig, null, "m1", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).Status,
+            Is.EqualTo(HostLinkValidationStatus.ClaimsInvalid));
+
+        // Excess lifetime (> 35d) -> rejected.
+        var (tooLongPayload, tooLongSig) = this.SignReceipt(new JsonObject
+        {
+            ["v"] = 1,
+            ["iss"] = "hnmo-hub",
+            ["accountId"] = "acc_t",
+            ["machine"] = "m1",
+            ["rev"] = 1,
+            ["issuedAtUtc"] = now.ToString("O"),
+            ["expiresAtUtc"] = now.AddDays(36).ToString("O"),
+            ["unlimitedSeasons"] = true,
+        });
+        Assert.That(
+            HostLinkVerifier.VerifyWithTestKey(tooLongPayload, tooLongSig, null, "m1", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).Status,
+            Is.EqualTo(HostLinkValidationStatus.ClaimsInvalid));
+
+        // Valid receipt with nonce, authMethod, purpose, and expiry -> accepted for both "admin" and "account", rejected for invalid purpose/authMethod or expired/wrong nonce.
+        var (expPayload, expSig) = this.SignReceipt(new JsonObject
+        {
+            ["v"] = 1,
+            ["iss"] = "hnmo-hub",
+            ["authMethod"] = "google-relay",
+            ["purpose"] = "admin",
+            ["accountId"] = "acc_t",
+            ["machine"] = "m1",
+            ["rev"] = 1,
+            ["issuedAtUtc"] = now.ToString("O"),
+            ["expiresAtUtc"] = now.AddDays(30).ToString("O"),
+            ["nonce"] = "nonce-expected-001",
+            ["unlimitedSeasons"] = true,
+        });
+        var adminValid = HostLinkVerifier.VerifyWithTestKey(expPayload, expSig, null, "m1", nowUtc: now.AddDays(29), expectedNonce: "nonce-expected-001", overridePublicKeyPem: this._publicKeyPem);
+        Assert.That(adminValid.IsValid, Is.True);
+        Assert.That(adminValid.Claims?.Purpose, Is.EqualTo("admin"));
+        Assert.That(adminValid.Claims?.AuthMethod, Is.EqualTo("google-relay"));
+        Assert.That(
+            HostLinkVerifier.VerifyWithTestKey(expPayload, expSig, null, "m1", nowUtc: now.AddDays(30), expectedNonce: "nonce-expected-001", overridePublicKeyPem: this._publicKeyPem).Status,
+            Is.EqualTo(HostLinkValidationStatus.Expired));
+        Assert.That(
+            HostLinkVerifier.VerifyWithTestKey(expPayload, expSig, null, "m1", nowUtc: now, expectedNonce: "wrong-nonce", overridePublicKeyPem: this._publicKeyPem).Status,
+            Is.EqualTo(HostLinkValidationStatus.ClaimsInvalid));
+
+        var (badPurposePayload, badPurposeSig) = this.SignReceipt(new JsonObject
+        {
+            ["v"] = 1,
+            ["iss"] = "hnmo-hub",
+            ["authMethod"] = "google-relay",
+            ["purpose"] = "player",
+            ["accountId"] = "acc_t",
+            ["machine"] = "m1",
+            ["rev"] = 1,
+            ["issuedAtUtc"] = now.ToString("O"),
+            ["expiresAtUtc"] = now.AddDays(30).ToString("O"),
+            ["unlimitedSeasons"] = true,
+        });
+        Assert.That(
+            HostLinkVerifier.VerifyWithTestKey(badPurposePayload, badPurposeSig, null, "m1", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).Status,
+            Is.EqualTo(HostLinkValidationStatus.ClaimsInvalid));
+
+        var (badAuthMethodPayload, badAuthMethodSig) = this.SignReceipt(new JsonObject
+        {
+            ["v"] = 1,
+            ["iss"] = "hnmo-hub",
+            ["authMethod"] = "unknown-method",
+            ["purpose"] = "account",
+            ["accountId"] = "acc_t",
+            ["machine"] = "m1",
+            ["rev"] = 1,
+            ["issuedAtUtc"] = now.ToString("O"),
+            ["expiresAtUtc"] = now.AddDays(30).ToString("O"),
+            ["unlimitedSeasons"] = true,
+        });
+        Assert.That(
+            HostLinkVerifier.VerifyWithTestKey(badAuthMethodPayload, badAuthMethodSig, null, "m1", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).Status,
+            Is.EqualTo(HostLinkValidationStatus.ClaimsInvalid));
+
+#if !DEBUG
+        // In Release builds, all public entry points MUST refuse runtime key overrides.
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                HostLinkVerifier.Verify(expPayload, expSig, null, "m1", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).Status,
+                Is.EqualTo(HostLinkValidationStatus.InvalidSignature));
+            Assert.That(
+                DeveloperHub.TrySaveHostAccountLink(expPayload, expSig, null, "tok", "m1", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).Status,
+                Is.EqualTo(HostLinkValidationStatus.InvalidSignature));
+            Assert.That(
+                DeveloperHub.IsHostLinkedToHub("m1", nowUtc: now, overridePublicKeyPem: this._publicKeyPem).IsLinked,
+                Is.False);
+            Assert.That(
+                HostAccountLinkStore.ReadStatus(DeveloperHub.StateFile, "m1", null, null, now, this._publicKeyPem).IsLinked,
+                Is.False);
+        });
+#endif
     }
 
     private static AsymmetricCipherKeyPair GenerateKeyPair()

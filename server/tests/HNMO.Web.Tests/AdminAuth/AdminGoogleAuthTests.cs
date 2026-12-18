@@ -677,26 +677,30 @@ public sealed class AdminGoogleAuthTests
             Assert.That(harness.MockUpstream.RelayStartCallCount, Is.EqualTo(1));
             Assert.That(harness.MockUpstream.RelayExchangeCallCount, Is.EqualTo(1));
 
-            // Switch Hub offline and verify HostAccountLink status strictly offline!
+            // Switch Hub offline and verify HostAccountLink status strictly offline (via ephemeral test key vs embedded production key).
             Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "off");
-            var offlineStatus = DeveloperHub.IsHostLinkedToHub();
+            Assert.That(DeveloperHub.IsHostLinkedToHub().IsLinked, Is.False, "Ephemeral test-signed receipt must NOT validate under production embedded hub-link-pub.pem.");
+            var offlineStatus = DeveloperHub.IsHostLinkedToHubWithTestKey(overridePublicKeyPem: harness.MockUpstream.HostLinkPublicKeyBytes);
             Assert.That(offlineStatus.IsLinked, Is.True, offlineStatus.Reason);
+            Assert.That(offlineStatus.Purpose, Is.EqualTo("admin"));
+            Assert.That(offlineStatus.AuthMethod, Is.EqualTo("google-relay"));
             Assert.That(offlineStatus.MaskedEmail, Is.EqualTo(AdminGoogleAuthService.MaskEmail("hostrelay@gmail.com")));
             Assert.That(offlineStatus.AuthMethods, Does.Contain("google"));
-            var rawStateText = await File.ReadAllTextAsync(stateFile).ConfigureAwait(false);
-            Assert.That(rawStateText, Does.Contain("PinnedPublicKeyPem"));
+            var savedLink = DeveloperHub.ReadState().HostAccountLink;
+            Assert.That(savedLink?.ExpiresAtUtc, Is.Not.Null);
+            Assert.That(savedLink?.PinnedPublicKeyPem, Is.Null, "PinnedPublicKeyPem must never be stored or trusted.");
             Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, HubBaseUrl);
 
             // 2. Host with 2FA enabled: receipt MUST NOT persist while pending step=2fa; commits only after valid TOTP!
             DeveloperHub.ClearHostAccountLink();
-            Assert.That(DeveloperHub.IsHostLinkedToHub().IsLinked, Is.False);
+            Assert.That(DeveloperHub.IsHostLinkedToHubWithTestKey(overridePublicKeyPem: harness.MockUpstream.HostLinkPublicKeyBytes).IsLinked, Is.False);
             var (mfaUser, totpKey) = await harness.CreateUserWithAuthenticatorAsync("hostmfa2", AdminRoles.Administrator).ConfigureAwait(false);
             await harness.ExternalLogins.BindDirectAsync(mfaUser.Id, ExternalLoginProviders.Google, "sub-host-mfa2", "hostmfa2@gmail.com", mfaUser.Id).ConfigureAwait(false);
             harness.MockUpstream.NextIdentity = new MockGoogleIdentity("sub-host-mfa2", "hostmfa2@gmail.com", EmailVerified: true);
 
             var (stepRes, stepCookies) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
             Assert.That(stepRes.Headers.Location?.ToString(), Does.Contain("/login?step=2fa"));
-            Assert.That(DeveloperHub.IsHostLinkedToHub().IsLinked, Is.False, "Receipt must NOT persist before 2FA code succeeds.");
+            Assert.That(DeveloperHub.IsHostLinkedToHubWithTestKey(overridePublicKeyPem: harness.MockUpstream.HostLinkPublicKeyBytes).IsLinked, Is.False, "Receipt must NOT persist before 2FA code succeeds.");
 
             var ext2fa = stepCookies.First(c => c.Name == AdminAuthenticationDefaults.PendingExternalTwoFactorCookieName);
             using (var scope = harness.Services.CreateScope())
@@ -706,7 +710,7 @@ public sealed class AdminGoogleAuthTests
                 Assert.That(totpResult.Status, Is.EqualTo(AdminLoginStatus.Succeeded));
             }
 
-            var linkedAfter2fa = DeveloperHub.IsHostLinkedToHub();
+            var linkedAfter2fa = DeveloperHub.IsHostLinkedToHubWithTestKey(overridePublicKeyPem: harness.MockUpstream.HostLinkPublicKeyBytes);
             Assert.That(linkedAfter2fa.IsLinked, Is.True, "Verified receipt must persist after 2FA verification succeeds.");
 
             // 3. K3 protection: an invited Operator signing in via HubRelay cannot overwrite HostAccountLink!
@@ -717,10 +721,15 @@ public sealed class AdminGoogleAuthTests
             var (opRes, opCookies) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
             Assert.That(opRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
             Assert.That(opCookies.Any(c => c.Name == AdminAuthenticationDefaults.CookieName), Is.True);
-            Assert.That(DeveloperHub.IsHostLinkedToHub().IsLinked, Is.False, "Non-Administrator must not persist folder host link.");
+            Assert.That(DeveloperHub.IsHostLinkedToHubWithTestKey(overridePublicKeyPem: harness.MockUpstream.HostLinkPublicKeyBytes).IsLinked, Is.False, "Non-Administrator must not persist folder host link.");
 
             // Restore Administrator target for security refusal checks
             harness.MockUpstream.NextIdentity = new MockGoogleIdentity("sub-host-relay", "hostrelay@gmail.com", EmailVerified: true);
+
+            // 4a. Reject raw unprefixed Ed25519 signature on admin-auth assertion (requires HNMO-ADMIN-AUTH-V1\n domain separation).
+            harness.MockUpstream.UseRawAdminAuthSignature = true;
+            Assert.That((await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            harness.MockUpstream.UseRawAdminAuthSignature = false;
 
             // 4. Reject random Netlify deploy-preview / mismatched iss on admin assertion
             harness.MockUpstream.OverrideIssuer = "https://deploy-preview-65--hnmo.netlify.app";
@@ -745,7 +754,7 @@ public sealed class AdminGoogleAuthTests
             var (signedWrongRes, signedWrongCookies) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
             Assert.That(signedWrongRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
             Assert.That(signedWrongCookies.Any(c => c.Name == AdminAuthenticationDefaults.CookieName), Is.True);
-            Assert.That(DeveloperHub.IsHostLinkedToHub().IsLinked, Is.False, "HostLink receipt signed with admin-auth key must fail closed as unlinked.");
+            Assert.That(DeveloperHub.IsHostLinkedToHubWithTestKey(overridePublicKeyPem: harness.MockUpstream.HostLinkPublicKeyBytes).IsLinked, Is.False, "HostLink receipt signed with admin-auth key must fail closed as unlinked.");
             harness.MockUpstream.SignHostLinkWithAdminKey = false;
 
             // 8. Reject /api/hub-link/key returning purpose:"admin" even when receipt key matches!
@@ -762,7 +771,7 @@ public sealed class AdminGoogleAuthTests
             DeveloperHub.FolderCode = FolderIdentity.CodeForSaveDirectory(Path.Combine(isolatedPurposeHarness.TempDirectoryPath, "save"));
             DeveloperHub.ResetMemoryState();
             await isolatedPurposeHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
-            Assert.That(DeveloperHub.IsHostLinkedToHub().IsLinked, Is.False, "/api/hub-link/key with purpose=admin must be rejected fail-closed as unlinked.");
+            Assert.That(DeveloperHub.IsHostLinkedToHubWithTestKey(overridePublicKeyPem: isolatedPurposeHarness.MockUpstream.HostLinkPublicKeyBytes).IsLinked, Is.False, "/api/hub-link/key with purpose=admin must be rejected fail-closed as unlinked.");
 
             // 9. Reject /api/admin-auth/public-key returning purpose:"hnmo-host-link" (strict one key, one purpose)
             await using var badAdminKeyHarness = await TestHarness.StartAsync(
@@ -793,7 +802,7 @@ public sealed class AdminGoogleAuthTests
             var (colRes, colCookies) = await collideHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
             Assert.That(colRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
             Assert.That(colCookies.Any(c => c.Name == AdminAuthenticationDefaults.CookieName), Is.True);
-            Assert.That(DeveloperHub.IsHostLinkedToHub().IsLinked, Is.False, "Colliding /api/admin-auth/public-key and /api/hub-link/key must be rejected.");
+            Assert.That(DeveloperHub.IsHostLinkedToHubWithTestKey(overridePublicKeyPem: collideHarness.MockUpstream.HostLinkPublicKeyBytes).IsLinked, Is.False, "Colliding /api/admin-auth/public-key and /api/hub-link/key must be rejected.");
         }
         finally
         {
@@ -813,6 +822,95 @@ public sealed class AdminGoogleAuthTests
     {
         Assert.That(typeof(HostSettings).GetProperty("AllowGoogleWithoutLocalTotpFromAfar"), Is.Null);
         Assert.That(typeof(AdminGoogleAuthOptions).GetProperty("AllowGoogleWithoutLocalTotpFromAfar"), Is.Null);
+    }
+
+    /// <summary>
+    /// Verifies Release anti-forge guards (<c>AllowTestOverrides = false</c>): refuses <c>HubBaseUrlOverride</c>,
+    /// non-<c>hnmo.au</c> <c>HNMO_DEVELOPER_HUB</c> URLs, config public key overrides, and runtime key fetching,
+    /// while cleanly treating <c>off</c> as disabled.
+    /// </summary>
+    [Test]
+    public async Task ReleaseProductionGuardsRejectOverridesPinnedKeysAndNonHubOriginsAsync()
+    {
+#if !DEBUG
+        await using var prodHarness = await TestHarness.StartAsync(
+            useDirectModelB: false,
+            modeOverride: nameof(AdminGoogleSignInMode.Auto),
+            configureDirectClientId: string.Empty,
+            configureDirectClientSecret: string.Empty,
+            allowTestOverrides: false,
+            extraConfig: new Dictionary<string, string?>
+            {
+                ["AdminPanel:Auth:Google:HubBaseUrlOverride"] = HubBaseUrl,
+                ["AdminPanel:Auth:Google:HubEd25519PublicKeyPem"] = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA0000000000000000000000000000000000000000000=\n-----END PUBLIC KEY-----",
+                ["AdminPanel:Auth:Google:HubLinkEd25519PublicKeyPem"] = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA1111111111111111111111111111111111111111111=\n-----END PUBLIC KEY-----",
+            }).ConfigureAwait(false);
+
+        using var scope = prodHarness.Services.CreateScope();
+        var googleAuth = scope.ServiceProvider.GetRequiredService<AdminGoogleAuthService>();
+
+        // TestHarness sets HNMO_DEVELOPER_HUB=https://hub.example.test -> rejected in Release despite HubBaseUrlOverride.
+        Assert.That(googleAuth.IsAvailable(), Is.False);
+        Assert.That(googleAuth.GetActiveMode(), Is.EqualTo(AdminGoogleSignInMode.Disabled));
+
+        // HNMO_DEVELOPER_HUB=off cleanly maps to Disabled.
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "off");
+        Assert.That(googleAuth.GetActiveMode(), Is.EqualTo(AdminGoogleSignInMode.Disabled));
+
+        // Only canonical https://hnmo.au activates HubRelay, and runtime key overrides are ignored (403 on mock test key).
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hnmo.au");
+        Assert.That(googleAuth.GetActiveMode(), Is.EqualTo(AdminGoogleSignInMode.HubRelay));
+        var prodAdmin = await prodHarness.CreateUserAsync("prodhost", AdminRoles.Administrator).ConfigureAwait(false);
+        await prodHarness.ExternalLogins.BindDirectAsync(prodAdmin.Id, ExternalLoginProviders.Google, "sub-prod", "prod@gmail.com", prodAdmin.Id).ConfigureAwait(false);
+        prodHarness.MockUpstream.NextIdentity = new MockGoogleIdentity("sub-prod", "prod@gmail.com", EmailVerified: true);
+        var (prodRes, _) = await prodHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
+        Assert.That(prodRes.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+#else
+        await Task.CompletedTask.ConfigureAwait(false);
+        Assert.Pass("Release-specific preprocessor guards verified in -c Release CI runs.");
+#endif
+    }
+
+    /// <summary>
+    /// Upgrade guarantee: an existing host whose <c>hostsettings.json</c> lacks <c>AdminGoogleSignInMode</c>
+    /// defaults cleanly to <c>Auto</c> (<c>HubRelay</c>) and keeps username + password + TOTP login 100% functional
+    /// when HNMO Hub is unreachable (<c>503</c>).
+    /// </summary>
+    [Test]
+    public async Task UpgradeHostWithoutAdminGoogleSettingDefaultsToAutoAndAllowsOfflinePasswordFallbackAsync()
+    {
+        await using var harness = await TestHarness.StartAsync(
+            useDirectModelB: false,
+            modeOverride: string.Empty,
+            configureDirectClientId: string.Empty,
+            configureDirectClientSecret: string.Empty,
+            allowTestOverrides: false).ConfigureAwait(false);
+
+        var settingsPath = Environment.GetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName)!;
+        await File.WriteAllTextAsync(settingsPath, "{\"ServerName\":\"Upgraded Host\"}").ConfigureAwait(false);
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hnmo.au");
+
+        using (var scope = harness.Services.CreateScope())
+        {
+            var googleAuth = scope.ServiceProvider.GetRequiredService<AdminGoogleAuthService>();
+            Assert.That(googleAuth.GetActiveMode(), Is.EqualTo(AdminGoogleSignInMode.HubRelay));
+        }
+
+        var (adminUser, totpKey) = await harness.CreateUserWithAuthenticatorAsync("upgradedhost", AdminRoles.Administrator).ConfigureAwait(false);
+        harness.MockUpstream.SimulateOutage = true;
+
+        using (var outageStart = await harness.Client.GetAsync(AdminAuthenticationDefaults.GoogleStartEndpointPath).ConfigureAwait(false))
+        {
+            Assert.That(outageStart.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+            Assert.That(outageStart.Headers.Location?.ToString(), Does.Contain("google-unavailable"));
+        }
+
+        using var loginScope = harness.Services.CreateScope();
+        var loginService = loginScope.ServiceProvider.GetRequiredService<AdminLoginService>();
+        var passStep = await loginService.CheckPasswordAsync(adminUser.LoginName, TestPassword, isPersistent: false, fromAfar: true).ConfigureAwait(false);
+        Assert.That(passStep.Status, Is.EqualTo(AdminLoginStatus.TwoFactorRequired));
+        var totpStep = await loginService.CheckTwoFactorAsync(TestTotpGenerator.Generate(totpKey), isRecoveryCode: false).ConfigureAwait(false);
+        Assert.That(totpStep.Status, Is.EqualTo(AdminLoginStatus.Succeeded));
     }
 
     /// <summary>
@@ -1110,7 +1208,9 @@ public sealed class AdminGoogleAuthTests
             string? configureDirectClientId = "admin-google-client-id.apps.googleusercontent.com",
             string? configureDirectClientSecret = "admin-google-client-secret",
             string? websiteGoogleClientId = null,
-            string? modeOverride = null)
+            string? modeOverride = null,
+            bool allowTestOverrides = true,
+            IReadOnlyDictionary<string, string?>? extraConfig = null)
         {
             var previousDirectory = Directory.GetCurrentDirectory();
             var prevEmbedded = AdminPanelEnvironment.IsHostingEmbedded;
@@ -1191,6 +1291,14 @@ public sealed class AdminGoogleAuthTests
                 configValues["AdminPanel:Auth:Google:ClientSecret"] = configureDirectClientSecret;
             }
 
+            if (extraConfig is not null)
+            {
+                foreach (var kv in extraConfig)
+                {
+                    configValues[kv.Key] = kv.Value;
+                }
+            }
+
             builder.Configuration.AddInMemoryCollection(configValues);
             builder.Services.AddSingleton<IAdminUserRepository>(users);
             builder.Services.AddSingleton<IAdminUserExternalLoginRepository>(externalLogins);
@@ -1203,6 +1311,7 @@ public sealed class AdminGoogleAuthTests
             builder.Services.AddSingleton(new PlugInManager([], NullLoggerFactory.Instance, null, null));
 
             builder.AddAdminPanel();
+            builder.Services.PostConfigure<AdminPanelAuthOptions>(o => o.Google.AllowTestOverrides = allowTestOverrides);
             builder.Services.AddSingleton<IPersistenceContextProvider>(persistence);
             builder.Services.AddSingleton(configSource.Object);
             builder.Services.AddHttpClient(AdminGoogleAuthService.HttpClientName)
@@ -1529,6 +1638,10 @@ public sealed class AdminGoogleAuthTests
 
         public bool UseUnsignedAlgNoneJwt { get; set; }
 
+        public bool UseRawAdminAuthSignature { get; set; }
+
+        public byte[] HostLinkPublicKeyBytes => Encoding.UTF8.GetBytes(this._hostLinkPem);
+
         public void SetLastCallbackUrl(string url) => this.LastCallbackUrl = url;
 
         public string IssueRelayCode(string state)
@@ -1583,8 +1696,9 @@ public sealed class AdminGoogleAuthTests
                 this._lastRelayLegacyMachine = root.TryGetProperty("legacyMachine", out var lm) && lm.ValueKind == JsonValueKind.String ? lm.GetString() : null;
                 this._lastRelayFolder = root.TryGetProperty("folder", out var fd) && fd.ValueKind == JsonValueKind.String ? fd.GetString() : null;
 
+                var requestOrigin = request.RequestUri!.GetLeftPart(UriPartial.Authority);
                 var startUrl = this.OverrideRelayStartUrl
-                    ?? $"{this._hubBaseUrl}/admin-auth?state={Uri.EscapeDataString(this._lastRelayState ?? string.Empty)}";
+                    ?? $"{requestOrigin}/admin-auth?state={Uri.EscapeDataString(this._lastRelayState ?? string.Empty)}";
                 return JsonResponse(new { relayStartUrl = startUrl });
             }
 
@@ -1599,11 +1713,12 @@ public sealed class AdminGoogleAuthTests
                 var now = DateTimeOffset.UtcNow;
                 var nowSec = now.ToUnixTimeSeconds();
                 var exp = this.ExpiredSeconds > 0 ? nowSec - this.ExpiredSeconds : nowSec + 300;
+                var requestOrigin = request.RequestUri!.GetLeftPart(UriPartial.Authority);
                 var assertionClaims = new JsonObject
                 {
                     ["typ"] = "hnmo-admin-oidc-v1",
                     ["purpose"] = this.OverrideRelayAssertionPurpose ?? "admin",
-                    ["iss"] = this.OverrideIssuer ?? this._hubBaseUrl,
+                    ["iss"] = this.OverrideIssuer ?? requestOrigin,
                     ["aud"] = this.OverrideAudience ?? this._lastRelayCallback ?? string.Empty,
                     ["keyId"] = this._adminAuthKeyId,
                     ["jti"] = this.FixedJti ?? Guid.NewGuid().ToString("N"),
@@ -1620,7 +1735,11 @@ public sealed class AdminGoogleAuthTests
                 };
 
                 var assertionBytes = Encoding.UTF8.GetBytes(assertionClaims.ToJsonString());
-                var assertionSig = SignEd25519(assertionBytes, (Ed25519PrivateKeyParameters)this._adminAuthKey.Private);
+                var adminAuthPrefix = this.UseRawAdminAuthSignature ? [] : Encoding.UTF8.GetBytes("HNMO-ADMIN-AUTH-V1\n");
+                var assertionSignedBytes = new byte[adminAuthPrefix.Length + assertionBytes.Length];
+                adminAuthPrefix.CopyTo(assertionSignedBytes, 0);
+                assertionBytes.CopyTo(assertionSignedBytes, adminAuthPrefix.Length);
+                var assertionSig = SignEd25519(assertionSignedBytes, (Ed25519PrivateKeyParameters)this._adminAuthKey.Private);
                 if (this.TamperJwtSignature)
                 {
                     assertionSig[0] ^= 0xFF;
@@ -1630,6 +1749,8 @@ public sealed class AdminGoogleAuthTests
                 {
                     ["v"] = 1,
                     ["iss"] = "hnmo-hub",
+                    ["authMethod"] = "google-relay",
+                    ["purpose"] = "admin",
                     ["accountId"] = "acc_hub_01",
                     ["maskedEmail"] = AdminGoogleAuthService.MaskEmail(this.NextIdentity.Email),
                     ["authMethods"] = new JsonArray("google"),
@@ -1638,6 +1759,7 @@ public sealed class AdminGoogleAuthTests
                     ["folder"] = this._lastRelayFolder,
                     ["rev"] = ++this._hostLinkRev,
                     ["issuedAtUtc"] = now.ToString("O"),
+                    ["expiresAtUtc"] = now.AddDays(30).ToString("O"),
                     ["unlimitedSeasons"] = true,
                 };
                 var hlPayloadBytes = Encoding.UTF8.GetBytes(hostLinkClaims.ToJsonString());

@@ -67,6 +67,7 @@ public sealed class PortalHostSeparationTests
             ["machine"] = HostMachineIdentity.MachineId,
             ["rev"] = 1,
             ["issuedAtUtc"] = DateTimeOffset.UtcNow.ToString("O"),
+            ["expiresAtUtc"] = DateTimeOffset.UtcNow.AddDays(30).ToString("O"),
             ["unlimitedSeasons"] = true,
         }.ToJsonString());
         var prefix = Encoding.UTF8.GetBytes("HNMO-HOST-LINK-V1\n");
@@ -77,7 +78,7 @@ public sealed class PortalHostSeparationTests
         signer.Init(true, (Ed25519PrivateKeyParameters)kp.Private);
         signer.BlockUpdate(signed, 0, signed.Length);
 
-        var ok = HostAccountLinkStore.TrySaveVerifiedLink(
+        var ok = HostAccountLinkStore.TrySaveVerifiedLinkWithTestKey(
             Path.Combine(this._folder, HubFolderLimits.StateFileName),
             Convert.ToBase64String(claims),
             Convert.ToBase64String(signer.GenerateSignature()),
