@@ -55,6 +55,7 @@ public static partial class DeveloperHub
     /// <param name="folderCode">Optional override folder code; defaults to <see cref="FolderCode"/>.</param>
     /// <param name="nowUtc">Optional UTC timestamp override for tests.</param>
     /// <param name="overridePublicKeyPem">Optional public key PEM override for tests.</param>
+    /// <param name="pinnedPublicKeyPem">Optional TLS-fetched PEM to pin when no embedded Hub link key exists.</param>
     /// <returns>The <see cref="HostLinkValidationResult"/>; persisted only when valid.</returns>
     public static HostLinkValidationResult TrySaveHostAccountLink(
         string? payloadBase64,
@@ -64,7 +65,8 @@ public static partial class DeveloperHub
         string? machineId = null,
         string? folderCode = null,
         DateTimeOffset? nowUtc = null,
-        byte[]? overridePublicKeyPem = null)
+        byte[]? overridePublicKeyPem = null,
+        string? pinnedPublicKeyPem = null)
     {
         var effectiveMachine = machineId ?? MachineId;
         var effectiveFolder = folderCode ?? FolderCode;
@@ -92,7 +94,8 @@ public static partial class DeveloperHub
                 overridePublicKeyPem,
                 out var nextLink,
                 out var nextMinRevision,
-                out var nextClockHighWaterUtc);
+                out var nextClockHighWaterUtc,
+                pinnedPublicKeyPem);
 
             if (!validationResult.IsValid || nextLink is null)
             {

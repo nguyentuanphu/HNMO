@@ -112,6 +112,41 @@ public sealed class AdminGoogleUiTests
     }
 
     /// <summary>
+    /// Stage 2 (1.0.8): Default <see cref="AdminGoogleSignInMode.Auto"/> with live HTTPS Hub renders the primary
+    /// Hub relay CTA (<c>"Sign in with Google (HNMO Hub)"</c> / <c>"Đăng nhập Google (HNMO Hub)"</c>), and hides it
+    /// cleanly when <c>HNMO_DEVELOPER_HUB=off</c>.
+    /// </summary>
+    [Test]
+    public async Task LoginShowsDefaultSignInWithGoogleHubButtonInEnglishAndVietnameseAsync()
+    {
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example.test");
+        var users = new InMemoryAdminUserRepository();
+        await users.AddAsync(new AdminUser { Id = Guid.NewGuid(), LoginName = "admin", NormalizedLoginName = "ADMIN", Roles = AdminRoles.Administrator, PasswordHash = "x", SecurityStamp = "s" }).ConfigureAwait(false);
+
+        using var enCtx = CreateLoginContext(users, mode: AdminGoogleSignInMode.Auto, errorCode: null);
+        var enCut = enCtx.Render<Login>();
+        Assert.That(enCut.Find("#google-signin-btn").TextContent, Does.Contain("Sign in with Google (HNMO Hub)"));
+
+        var prevUi = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            using var viCtx = CreateLoginContext(users, mode: AdminGoogleSignInMode.Auto, errorCode: null);
+            var viCut = viCtx.Render<Login>();
+            Assert.That(viCut.Find("#google-signin-btn").TextContent, Does.Contain("Đăng nhập Google (HNMO Hub)"));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = prevUi;
+        }
+
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "off");
+        using var offCtx = CreateLoginContext(users, mode: AdminGoogleSignInMode.Auto, errorCode: null);
+        var offCut = offCtx.Render<Login>();
+        Assert.That(offCut.FindAll("#google-signin-btn"), Is.Empty);
+    }
+
+    /// <summary>
     /// <see cref="AccountSecurity"/> requires current password or 6-digit TOTP before linking or unlinking Google,
     /// displays masked linked email, and rotates security stamp on unlink.
     /// </summary>
@@ -207,6 +242,7 @@ public sealed class AdminGoogleUiTests
             var localCut = localCtx.Render<HostSettingsPage>();
             Assert.That(localCut.FindAll("#host-settings-google-auth"), Has.Count.EqualTo(1));
             Assert.That(localCut.FindAll("#admin-google-allow-without-totp"), Is.Empty);
+            Assert.That(localCut.Find("#admin-google-mode").InnerHtml, Does.Contain("hub_relay"));
 
             localCut.Find("#admin-google-mode").Change("direct");
             localCut.Find("#admin-google-allowed-origin").Change("https://mu.example.com");

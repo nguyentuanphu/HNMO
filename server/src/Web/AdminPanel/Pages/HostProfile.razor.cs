@@ -244,7 +244,6 @@ public partial class HostProfile : ComponentBase
         }
     }
 
-<<<<<<< HEAD
     private static string ResolvePhoneReachStatePath() =>
         StateFilePathForTests?.Invoke() ?? Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName);
 

@@ -53,8 +53,9 @@
             }
             @if (this._canUseGoogle)
             {
-                <a id="google-signin-btn" class="btn btn-outline-primary w-100 mb-3" href="@this.GetGoogleSignInHref()" title="@Resources.ContinueWithGoogleHint">
-                    @Resources.ContinueWithGoogle
+                <a id="google-signin-btn" class="btn btn-outline-primary w-100 mb-3" href="@this.GetGoogleSignInHref()"
+                   title="@(this._isHubRelayGoogle ? Resources.SignInWithGoogleHubHint : Resources.ContinueWithGoogleHint)">
+                    @(this._isHubRelayGoogle ? Resources.SignInWithGoogleHub : Resources.ContinueWithGoogle)
                 </a>
                 <div class="text-center text-secondary small mb-3">@Resources.OrSignInWithPassword</div>
             }

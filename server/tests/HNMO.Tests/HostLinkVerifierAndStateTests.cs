@@ -443,10 +443,24 @@ public sealed class HostLinkVerifierAndStateTests
             Assert.That(HostLinkVerifier.TryValidateFetchedPublicKey(pemText, keyId, "licence", "Ed25519", out _, out _, out _), Is.False);
         });
 
+        // Symmetrically, AdminAuth endpoint validation MUST accept "admin" ONLY and reject "hnmo-host-link" / empty / colliding keys.
+        var adminKeyPemText = Encoding.UTF8.GetString(this._otherPublicKeyPem);
+        var adminKeyId = HNMO.Security.Core.Ed25519Verifier.ComputeKeyId(this._otherPublicKeyPem)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(HostLinkVerifier.TryValidateFetchedAdminAuthPublicKey(adminKeyPemText, adminKeyId, "admin", "Ed25519", out _, out _, out _), Is.True);
+            Assert.That(HostLinkVerifier.TryValidateFetchedAdminAuthPublicKey(adminKeyPemText, adminKeyId, "hnmo-host-link", "Ed25519", out _, out _, out _), Is.False);
+            Assert.That(HostLinkVerifier.TryValidateFetchedAdminAuthPublicKey(adminKeyPemText, adminKeyId, null, "Ed25519", out _, out _, out _), Is.False);
+            Assert.That(IntegrityVerifier.IsAdminAuthKeyColliding(this._otherPublicKeyPem), Is.False);
+        });
+
         if (IntegrityVerifier.LoadEmbeddedLicenceKeyPem() is { Length: > 0 } licKey)
         {
             Assert.That(
                 HostLinkVerifier.TryValidateFetchedPublicKey(Encoding.UTF8.GetString(licKey), null, "hnmo-host-link", "Ed25519", out _, out _, out _),
+                Is.False);
+            Assert.That(
+                HostLinkVerifier.TryValidateFetchedAdminAuthPublicKey(Encoding.UTF8.GetString(licKey), null, "admin", "Ed25519", out _, out _, out _),
                 Is.False);
         }
     }

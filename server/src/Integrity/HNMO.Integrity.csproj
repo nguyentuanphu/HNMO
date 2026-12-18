@@ -27,6 +27,8 @@
     <EmbeddedResource Include="..\..\..\client\web\tools\hnmo\licence-pub.pem" Link="licence-pub.pem" Condition="Exists('..\..\..\client\web\tools\hnmo\licence-pub.pem')" />
     <!-- Dedicated HNMO Hub host-link signing key (public half), separate from build integrity and licence keys. -->
     <EmbeddedResource Include="..\..\..\client\web\tools\hnmo\hub-link-pub.pem" Link="hub-link-pub.pem" Condition="Exists('..\..\..\client\web\tools\hnmo\hub-link-pub.pem')" />
+    <!-- Dedicated HNMO Hub admin-auth OIDC relay signing key (public half), separate from host-link, integrity, and licence keys. -->
+    <EmbeddedResource Include="..\..\..\client\web\tools\hnmo\admin-auth-pub.pem" Link="admin-auth-pub.pem" Condition="Exists('..\..\..\client\web\tools\hnmo\admin-auth-pub.pem')" />
     <!-- The previous build key (key id 2a5f31c533c2509e), replaced in 1.0.4 by the hub-held release key. Its private half
          is lost, so it signs nothing new; it stays only so licences signed with it before 1.0.4 remain valid. -->
     <EmbeddedResource Include="..\..\..\client\web\tools\hnmo\legacy-build-pub.pem" Link="legacy-build-pub.pem" />

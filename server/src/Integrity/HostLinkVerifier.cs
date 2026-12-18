@@ -147,26 +147,82 @@ public static class HostLinkVerifier
         out byte[] pemBytes,
         out string? computedKeyId,
         out string reason)
+        => TryValidateFetchedHubKey(
+            publicPem,
+            expectedKeyId,
+            purpose,
+            expectedPurpose: "hnmo-host-link",
+            algorithm,
+            static candidate => IntegrityVerifier.IsHubLinkKeyColliding(candidate),
+            "Hub link",
+            out pemBytes,
+            out computedKeyId,
+            out reason);
+
+    /// <summary>
+    /// Validates a Hub admin-auth Ed25519 public key returned by <c>GET /api/admin-auth/public-key</c>,
+    /// enforcing SPKI validity, <c>purpose == "admin"</c>, <c>Ed25519</c> algorithm, matching key identifier,
+    /// and non-collision with all embedded host-link, build integrity, release, HVR, and licence keys.
+    /// </summary>
+    /// <param name="publicPem">PEM-encoded public key text.</param>
+    /// <param name="expectedKeyId">Optional 16-char lowercase hex SPKI SHA-256 key identifier to check.</param>
+    /// <param name="purpose">Reported key purpose; must equal <c>"admin"</c>.</param>
+    /// <param name="algorithm">Expected algorithm (<c>"Ed25519"</c>), or <see langword="null"/> when omitted.</param>
+    /// <param name="pemBytes">Outputs UTF-8 PEM bytes when valid.</param>
+    /// <param name="computedKeyId">Outputs the computed 16-char lowercase hex SPKI SHA-256 key id.</param>
+    /// <param name="reason">Outputs failure reason if invalid.</param>
+    /// <returns><see langword="true"/> if valid and isolated; otherwise <see langword="false"/>.</returns>
+    public static bool TryValidateFetchedAdminAuthPublicKey(
+        string? publicPem,
+        string? expectedKeyId,
+        string? purpose,
+        string? algorithm,
+        out byte[] pemBytes,
+        out string? computedKeyId,
+        out string reason)
+        => TryValidateFetchedHubKey(
+            publicPem,
+            expectedKeyId,
+            purpose,
+            expectedPurpose: "admin",
+            algorithm,
+            static candidate => IntegrityVerifier.IsAdminAuthKeyColliding(candidate),
+            "Hub admin-auth",
+            out pemBytes,
+            out computedKeyId,
+            out reason);
+
+    private static bool TryValidateFetchedHubKey(
+        string? publicPem,
+        string? expectedKeyId,
+        string? purpose,
+        string expectedPurpose,
+        string? algorithm,
+        Func<byte[], bool> isColliding,
+        string keyLabel,
+        out byte[] pemBytes,
+        out string? computedKeyId,
+        out string reason)
     {
         pemBytes = [];
         computedKeyId = null;
 
         if (string.IsNullOrWhiteSpace(purpose)
-            || !string.Equals(purpose.Trim(), "hnmo-host-link", StringComparison.Ordinal))
+            || !string.Equals(purpose.Trim(), expectedPurpose, StringComparison.Ordinal))
         {
-            reason = "Hub link key purpose must be \"hnmo-host-link\".";
+            reason = $"{keyLabel} key purpose must be \"{expectedPurpose}\".";
             return false;
         }
 
         if (algorithm is not null && !string.Equals(algorithm.Trim(), "Ed25519", StringComparison.OrdinalIgnoreCase))
         {
-            reason = "Hub link key algorithm must be Ed25519.";
+            reason = $"{keyLabel} key algorithm must be Ed25519.";
             return false;
         }
 
         if (string.IsNullOrWhiteSpace(publicPem))
         {
-            reason = "Hub link public key PEM is missing.";
+            reason = $"{keyLabel} public key PEM is missing.";
             return false;
         }
 
@@ -175,20 +231,20 @@ public static class HostLinkVerifier
         if (!Ed25519Verifier.TryParsePemPublicKey(candidateBytes, rawKey, out computedKeyId)
             || string.IsNullOrEmpty(computedKeyId))
         {
-            reason = "Hub link public key is not valid Ed25519 SPKI PEM.";
+            reason = $"{keyLabel} public key is not valid Ed25519 SPKI PEM.";
             return false;
         }
 
         if (!string.IsNullOrWhiteSpace(expectedKeyId)
             && !string.Equals(expectedKeyId.Trim(), computedKeyId, StringComparison.OrdinalIgnoreCase))
         {
-            reason = "Hub link public key identifier mismatch.";
+            reason = $"{keyLabel} public key identifier mismatch.";
             return false;
         }
 
-        if (IntegrityVerifier.IsHubLinkKeyColliding(candidateBytes))
+        if (isColliding(candidateBytes))
         {
-            reason = "Hub link public key collides with another embedded key purpose.";
+            reason = $"{keyLabel} public key collides with another embedded key purpose.";
             return false;
         }
 
