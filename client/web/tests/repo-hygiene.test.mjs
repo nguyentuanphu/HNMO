@@ -7,6 +7,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  assertCleanWorldEditorOutputs,
+  buildWorldEditor,
+  normalizeBundleSourcePath,
+  sanitizeWorldEditorBundle,
+  sanitizeWorldEditorSourceMap,
+} from '../tools/build-world-editor.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../../..');
@@ -21,6 +28,22 @@ const QA_I129 = ['qa-', 'i129'].join('');
 const DEMO_WT = ['HNMO-', 'c508'].join('');
 const WIN_WT = ['HNMO-', 'win'].join('');
 const DESKTOP_WT = ['HNMO-', 'desktop'].join('');
+const FRESH_WT = ['HNMO-', 'fresh'].join('');
+const S9ART_WT = ['HNMO-', 's9art'].join('');
+const S9SCREENS_WT = ['HNMO-', 's9screens'].join('');
+const S9ITEMS_WT = ['HNMO-', 's9-items'].join('');
+const BENCHA_WT = ['HNMO-', 'benchA'].join('');
+const BALLOON_WT = ['HNMO-', '509balloon'].join('');
+const BUILD_WT = ['HNMO-', 'build'].join('');
+const CLAUDE_DESKTOP_WT = ['HNMO-', 'claude-desktop'].join('');
+const CLIP_WT = ['HNMO-', 'clip'].join('');
+const DATA_WT = ['HNMO-', 'data'].join('');
+const FIX3B_WT = ['HNMO-', 'fix3b'].join('');
+const SWEEP_WT = ['HNMO-', 'sweep'].join('');
+const JOB9_WT = ['HNMO-', 'job9'].join('');
+const AG_WT = ['HNMO-', 'ag'].join('');
+const REF_WT = ['hnmo-', 'reference'].join('');
+const RELEASE_WT_RE = ['HNMO-', '10[0-9]-[A-Za-z][A-Za-z0-9_-]*(?![A-Za-z0-9_.-]*\\.patch)'].join('');
 
 const IDENTIFIER_TOKEN_RE = /[A-Za-z0-9_]+/g;
 
@@ -28,9 +51,19 @@ const WIN_DRIVE_RE = /(?<![\p{L}\p{N}_:\\.%])[A-Za-z]:(?:\\\\|\\|\/)/gu;
 const MSYS_DRIVE_RE = new RegExp(`/(?:c|d)/(?:Users|${WORKSPACE_WORD}|MuOnline|hnmo)/`, 'gi');
 const UNIX_HOME_RE = /\/(?:Users|home)\/[A-Za-z0-9._-]+/g;
 const WORKSPACE_RE = new RegExp(
-  `(?<![A-Za-z0-9])(?:${WORKSPACE_WORD}|${QA_I135}|${QA_I129}|${DEMO_WT}|${WIN_WT}(?!-(?:x64|arm64))|${DESKTOP_WT})(?![A-Za-z0-9])`,
+  `(?<![A-Za-z0-9])(?:${WORKSPACE_WORD}|${QA_I135}|${QA_I129}|${DEMO_WT}|${WIN_WT}(?!-(?:x64|arm64))|${DESKTOP_WT}|${FRESH_WT}|${S9ART_WT}|${S9SCREENS_WT}|${S9ITEMS_WT}|${BENCHA_WT}|${BALLOON_WT}|${BUILD_WT}|${CLAUDE_DESKTOP_WT}|${CLIP_WT}|${DATA_WT}|${FIX3B_WT}|${SWEEP_WT}|${JOB9_WT}|${AG_WT}|${REF_WT}|${RELEASE_WT_RE})(?![A-Za-z0-9])`,
   'g',
 );
+const HNMO_PREFIX = ['HN', 'MO'].join('');
+const WORKTREE_MENTION_RE = new RegExp(
+  `(?:\\bworktree\\s+[\`'"]?(?:${HNMO_PREFIX}|hnmo)-[A-Za-z0-9_.-]+|\\b(?:${HNMO_PREFIX}|hnmo)-[A-Za-z0-9_.-]+[\`'"]?\\s+worktree\\b)`,
+  'g',
+);
+const WORKTREE_TRAVERSAL_RE = new RegExp(
+  `(?:(?:\\.\\.[\\\\/])+(?:${HNMO_PREFIX}|hnmo)-[A-Za-z0-9_.-]+[\\\\/]|(?<![A-Za-z0-9._-])(?:${HNMO_PREFIX}|hnmo)-[A-Za-z0-9_.-]+[\\\\/](?:client|server|docs|mobile|tools|web|save)\\b)`,
+  'g',
+);
+const BUNDLED_ANCESTOR_BANNER_RE = /^\/\/\s*(?:\.\.[\\/])+/;
 const AT_HANDLE_RE = new RegExp(`@${HANDLE_NAME}(?![A-Za-z0-9])`, 'gi');
 const BARE_HANDLE_RE = new RegExp(`(?<![A-Za-z0-9])${HANDLE_NAME}(?![A-Za-z0-9])`, 'gi');
 const GITHUB_URL_RE = /https?:\/\/(?:[\w.-]+\.)?github\.(?:com|io|usercontent\.com)\/[^\s)>\]"']+/gi;
@@ -324,7 +357,7 @@ function scanFileForBannedSequence(file, opaqueCounts, tokenCounts, scopedCounts
 
 function collectLocalPathSpans(line) {
   const spans = [];
-  for (const re of [WIN_DRIVE_RE, MSYS_DRIVE_RE, UNIX_HOME_RE, WORKSPACE_RE, AT_HANDLE_RE]) {
+  for (const re of [WIN_DRIVE_RE, MSYS_DRIVE_RE, UNIX_HOME_RE, WORKSPACE_RE, WORKTREE_MENTION_RE, WORKTREE_TRAVERSAL_RE, AT_HANDLE_RE]) {
     re.lastIndex = 0;
     let m;
     while ((m = re.exec(line)) !== null) {
@@ -473,6 +506,9 @@ test('Part B hygiene negative control: detects banned vendor tokens, filenames, 
       ['const a = "D:', '\\', WORKSPACE_WORD, '\\repo";'].join(''),
       ['const b = "/Users/', 'bob/dev";'].join(''),
       ['// ping @', HANDLE_NAME].join(''),
+      ['// ../../../', FRESH_WT, '/client/web/node_modules/three/build/three.module.js'].join(''),
+      ['// worktree ', HNMO_PREFIX, '-custom123'].join(''),
+      [HNMO_PREFIX, '-108-hygiene/server/src/App.cs'].join(''),
     ],
   };
   const localHits = scanFileForLocalPaths(
@@ -481,13 +517,113 @@ test('Part B hygiene negative control: detects banned vendor tokens, filenames, 
     localCounts,
     TRANSITIONAL_LOCAL_PATH_ALLOWLIST,
   );
-  assert.equal(localHits.length, 3);
+  assert.equal(localHits.length, 6);
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-hygiene-'));
   try {
     assert.throws(() => collectTextFiles(tmpDir, ['does-not-exist']), /missing/);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Part B hygiene: bundled world-editor.js and build-world-editor.mjs strip ancestor traversals and worktree paths', async () => {
+  const bundlePath = path.join(repoRoot, 'server/src/Web/AdminPanel/wwwroot/js/world-editor.js');
+  assert.equal(fs.existsSync(bundlePath), true, 'expected world-editor.js bundle');
+  const bundleLines = fs.readFileSync(bundlePath, 'utf8').split(/\r?\n/);
+  const bannerHits = [];
+  for (let i = 0; i < bundleLines.length; i++) {
+    const line = bundleLines[i];
+    if (!line.startsWith('// ') || line.startsWith('//# ')) continue;
+    if (BUNDLED_ANCESTOR_BANNER_RE.test(line) || collectLocalPathSpans(line).length > 0) {
+      bannerHits.push(`world-editor.js:${i + 1}: ${line.trim()}`);
+    }
+  }
+  assert.deepEqual(bannerHits, [], `Unexpected traversal or local path in world-editor.js:\n${bannerHits.join('\n')}`);
+
+  const mapPath = `${bundlePath}.map`;
+  if (fs.existsSync(mapPath)) {
+    const parsedMap = JSON.parse(fs.readFileSync(mapPath, 'utf8'));
+    assert.equal(Boolean(parsedMap.sourceRoot), false, 'world-editor.js.map must not emit sourceRoot');
+    for (const src of parsedMap.sources ?? []) {
+      assert.equal(src.includes('../') || src.includes('..\\'), false, `source map entry leaks traversal: ${src}`);
+      assert.deepEqual(collectLocalPathSpans(src), [], `source map entry leaks local path/worktree: ${src}`);
+    }
+  }
+
+  assert.equal(
+    normalizeBundleSourcePath(`../../../${FRESH_WT}/client/web/node_modules/three/build/three.module.js`),
+    'node_modules/three/build/three.module.js',
+  );
+  assert.equal(
+    normalizeBundleSourcePath('../../../../../../../client/web/src/worldEditor.ts'),
+    'src/worldEditor.ts',
+  );
+  assert.equal(
+    normalizeBundleSourcePath(['D:', '\\', WORKSPACE_WORD, '\\', `${HNMO_PREFIX}-108-hygiene`, '\\client\\web\\src\\worldEditor.ts'].join('')),
+    'src/worldEditor.ts',
+  );
+  assert.equal(
+    normalizeBundleSourcePath(['/Us', 'ers/dev/', FRESH_WT, '/shared/util.js'].join('')),
+    'shared/util.js',
+  );
+
+  const syntheticBundle = [
+    `// ../../../${FRESH_WT}/client/web/node_modules/three/build/three.module.js`,
+    '// based on: http://example.com',
+    'var x = 1;',
+    '//# sourceMappingURL=world-editor.js.map',
+  ].join('\n');
+  const sanitizedBundle = sanitizeWorldEditorBundle(syntheticBundle);
+  assert.equal(
+    sanitizedBundle,
+    [
+      '// node_modules/three/build/three.module.js',
+      '// based on: http://example.com',
+      'var x = 1;',
+      '//# sourceMappingURL=world-editor.js.map',
+    ].join('\n'),
+  );
+
+  const syntheticMap = JSON.stringify({
+    version: 3,
+    sourceRoot: `/${WORKSPACE_WORD}/${FRESH_WT}`,
+    sources: [
+      `../../../${FRESH_WT}/client/web/node_modules/three/build/three.module.js`,
+      '../../../../../../../client/web/src/worldEditor.ts',
+    ],
+    mappings: '',
+  });
+  const sanitizedMapText = sanitizeWorldEditorSourceMap(syntheticMap);
+  const sanitizedMap = JSON.parse(sanitizedMapText);
+  assert.equal('sourceRoot' in sanitizedMap, false);
+  assert.deepEqual(sanitizedMap.sources, [
+    'node_modules/three/build/three.module.js',
+    'src/worldEditor.ts',
+  ]);
+
+  assert.doesNotThrow(() => assertCleanWorldEditorOutputs(sanitizedBundle, sanitizedMapText));
+  assert.throws(
+    () => assertCleanWorldEditorOutputs(`// ../../../${FRESH_WT}/client/web/src/worldEditor.ts\n`, sanitizedMapText),
+    /leaks path info/,
+  );
+  assert.throws(
+    () => assertCleanWorldEditorOutputs(sanitizedBundle, JSON.stringify({ version: 3, sources: ['../client/web/src/worldEditor.ts'] })),
+    /leaks path info/,
+  );
+
+  const esbuildDir = path.join(repoRoot, 'client/web/node_modules/esbuild');
+  if (fs.existsSync(esbuildDir)) {
+    const tmpOutDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-we-build-'));
+    try {
+      const tmpOutfile = path.join(tmpOutDir, 'world-editor.js');
+      await buildWorldEditor(tmpOutfile);
+      const builtJs = fs.readFileSync(tmpOutfile, 'utf8');
+      const builtMap = fs.readFileSync(`${tmpOutfile}.map`, 'utf8');
+      assert.doesNotThrow(() => assertCleanWorldEditorOutputs(builtJs, builtMap));
+    } finally {
+      fs.rmSync(tmpOutDir, { recursive: true, force: true });
+    }
   }
 });
 

@@ -39,6 +39,24 @@ public partial class RepoHygieneGuardTests
     private static readonly string DemoWorktreeMarker = string.Concat("HNMO-", "c508");
     private static readonly string WinWorktreeMarker = string.Concat("HNMO-", "win");
     private static readonly string DesktopWorktreeMarker = string.Concat("HNMO-", "desktop");
+    private static readonly string FreshWorktreeMarker = string.Concat("HNMO-", "fresh");
+    private static readonly string S9ArtWorktreeMarker = string.Concat("HNMO-", "s9art");
+    private static readonly string S9ScreensWorktreeMarker = string.Concat("HNMO-", "s9screens");
+    private static readonly string S9ItemsWorktreeMarker = string.Concat("HNMO-", "s9-items");
+    private static readonly string BenchAWorktreeMarker = string.Concat("HNMO-", "benchA");
+    private static readonly string BalloonWorktreeMarker = string.Concat("HNMO-", "509balloon");
+    private static readonly string BuildWorktreeMarker = string.Concat("HNMO-", "build");
+    private static readonly string ClaudeDesktopWorktreeMarker = string.Concat("HNMO-", "claude-desktop");
+    private static readonly string ClipWorktreeMarker = string.Concat("HNMO-", "clip");
+    private static readonly string DataWorktreeMarker = string.Concat("HNMO-", "data");
+    private static readonly string Fix3bWorktreeMarker = string.Concat("HNMO-", "fix3b");
+    private static readonly string SweepWorktreeMarker = string.Concat("HNMO-", "sweep");
+    private static readonly string Job9WorktreeMarker = string.Concat("HNMO-", "job9");
+    private static readonly string AgWorktreeMarker = string.Concat("HNMO-", "ag");
+    private static readonly string RefWorktreeMarker = string.Concat("hnmo-", "reference");
+    private static readonly string ReleaseWorktreeMarkerPattern = string.Concat(
+        "HNMO-",
+        @"10[0-9]-[A-Za-z][A-Za-z0-9_-]*(?![A-Za-z0-9_.-]*\.patch)");
 
     private static readonly Regex IdentifierTokenRegex = new(
         @"[A-Za-z0-9_]+",
@@ -57,7 +75,25 @@ public partial class RepoHygieneGuardTests
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly Regex WorkspaceMarkerRegex = new(
-        $@"(?<![A-Za-z0-9])(?:{WorkspaceWord}|{QaI135Marker}|{QaI129Marker}|{DemoWorktreeMarker}|{WinWorktreeMarker}(?!-(?:x64|arm64))|{DesktopWorktreeMarker})(?![A-Za-z0-9])",
+        $@"(?<![A-Za-z0-9])(?:{WorkspaceWord}|{QaI135Marker}|{QaI129Marker}|{DemoWorktreeMarker}|{WinWorktreeMarker}(?!-(?:x64|arm64))|{DesktopWorktreeMarker}|{FreshWorktreeMarker}|{S9ArtWorktreeMarker}|{S9ScreensWorktreeMarker}|{S9ItemsWorktreeMarker}|{BenchAWorktreeMarker}|{BalloonWorktreeMarker}|{BuildWorktreeMarker}|{ClaudeDesktopWorktreeMarker}|{ClipWorktreeMarker}|{DataWorktreeMarker}|{Fix3bWorktreeMarker}|{SweepWorktreeMarker}|{Job9WorktreeMarker}|{AgWorktreeMarker}|{RefWorktreeMarker}|{ReleaseWorktreeMarkerPattern})(?![A-Za-z0-9])",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex WorktreeMentionRegex = new(
+        string.Concat(
+            @"(?:\bworktree\s+[`'""]?(?:HN",
+            @"MO|hnmo)-[A-Za-z0-9_.-]+|\b(?:HN",
+            @"MO|hnmo)-[A-Za-z0-9_.-]+[`'""]?\s+worktree\b)"),
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex WorktreePathTraversalRegex = new(
+        string.Concat(
+            @"(?:(?:\.\.[\\/])+(?:HN",
+            @"MO|hnmo)-[A-Za-z0-9_.-]+[\\/]|(?<![A-Za-z0-9._-])(?:HN",
+            @"MO|hnmo)-[A-Za-z0-9_.-]+[\\/](?:client|server|docs|mobile|tools|web|save)\b)"),
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex BundledModuleAncestorTraversalRegex = new(
+        @"^//\s*(?:\.\.[\\/])+",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly Regex AtHandleRegex = new(
@@ -468,10 +504,10 @@ public partial class RepoHygieneGuardTests
         new(@"C:(?:\\\\|\\|/)Program Files", RegexOptions.CultureInvariant | RegexOptions.Compiled),
         new(@"C:(?:\\\\|\\|/)Windows", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled),
         new(@"C:(?:\\\\|\\|/)hnmo test \(1\)", RegexOptions.CultureInvariant | RegexOptions.Compiled),
-        new(@"C:(?:\\\\|\\|/)Users(?:\\\\|\\|/)nguye(?:ntuanphu)?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled),
+        new($@"C:(?:\\\\|\\|/)Users(?:\\\\|\\|/)(?:{HandleName}|nguye)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled),
         new(string.Concat("/Us", "ers/nguye/"), RegexOptions.CultureInvariant | RegexOptions.Compiled),
         new(
-            $@"(?:[A-Za-z]:(?:\\\\|\\|/))?(?<![A-Za-z0-9]){WorkspaceWord}(?:\\\\|\\|/)(?:{string.Join('|', DesktopWorktreeMarker, string.Concat("HNMO-", "s9art"), QaI135Marker, QaI129Marker, string.Concat("HNMO-", "benchA"), DemoWorktreeMarker, string.Concat("HNMO-", "509balloon"), WinWorktreeMarker, string.Concat("HNMO-", "fresh"), string.Concat("HNMO-", "build"), string.Concat("hnmo-", "reference"), string.Concat("HNMO-", "claude-desktop"))})(?![A-Za-z0-9])",
+            $@"(?:[A-Za-z]:(?:\\\\|\\|/))?(?<![A-Za-z0-9]){WorkspaceWord}(?:\\\\|\\|/)(?:{string.Join('|', DesktopWorktreeMarker, S9ArtWorktreeMarker, QaI135Marker, QaI129Marker, BenchAWorktreeMarker, DemoWorktreeMarker, BalloonWorktreeMarker, WinWorktreeMarker, FreshWorktreeMarker, BuildWorktreeMarker, RefWorktreeMarker, ClaudeDesktopWorktreeMarker)})(?![A-Za-z0-9])",
             RegexOptions.CultureInvariant | RegexOptions.Compiled),
         new($@"\.\.\\\.\.\\\.\.\\{QaI135Marker}\\", RegexOptions.CultureInvariant | RegexOptions.Compiled),
         new(@"D:(?:\\\\|\\)MuOnline(?:\\\\|\\)(?:gonogo-508-509-2026-12-03|claude-takeover-2026-12-03)\.md", RegexOptions.CultureInvariant | RegexOptions.Compiled),
@@ -618,6 +654,72 @@ public partial class RepoHygieneGuardTests
         });
     }
 
+    /// <summary>Ensures bundled world-editor outputs and build script do not retain ancestor traversals or worktree paths.</summary>
+    [Test]
+    public void BundledWorldEditorHasNoAncestorTraversalOrWorktreePaths()
+    {
+        var repoRoot = FindRepoRoot();
+        var bundlePath = Path.Combine(repoRoot, "server", "src", "Web", "AdminPanel", "wwwroot", "js", "world-editor.js");
+        Assert.That(File.Exists(bundlePath), Is.True, $"Expected world-editor bundle at {bundlePath}");
+
+        var bundleLines = File.ReadAllLines(bundlePath);
+        var bannerViolations = new List<string>();
+        for (var i = 0; i < bundleLines.Length; i++)
+        {
+            var line = bundleLines[i];
+            if (!line.StartsWith("// ", StringComparison.Ordinal) || line.StartsWith("//# ", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (BundledModuleAncestorTraversalRegex.IsMatch(line) || CollectLocalPathMatchSpans(line).Count > 0)
+            {
+                bannerViolations.Add($"world-editor.js:{i + 1}: {line.Trim()}");
+            }
+        }
+
+        var mapPath = bundlePath + ".map";
+        var mapViolations = new List<string>();
+        if (File.Exists(mapPath))
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(mapPath));
+            if (doc.RootElement.TryGetProperty("sourceRoot", out var sourceRoot)
+                && sourceRoot.ValueKind == System.Text.Json.JsonValueKind.String
+                && !string.IsNullOrEmpty(sourceRoot.GetString()))
+            {
+                mapViolations.Add($"world-editor.js.map sourceRoot must be empty, found: {sourceRoot.GetString()}");
+            }
+
+            if (doc.RootElement.TryGetProperty("sources", out var sources)
+                && sources.ValueKind == System.Text.Json.JsonValueKind.Array)
+            {
+                foreach (var srcElem in sources.EnumerateArray())
+                {
+                    var src = srcElem.GetString() ?? string.Empty;
+                    if (src.Contains("../", StringComparison.Ordinal)
+                        || src.Contains("..\\", StringComparison.Ordinal)
+                        || CollectLocalPathMatchSpans(src).Count > 0)
+                    {
+                        mapViolations.Add($"world-editor.js.map source leaks traversal or local path: {src}");
+                    }
+                }
+            }
+        }
+
+        var buildScriptPath = Path.Combine(repoRoot, "client", "web", "tools", "build-world-editor.mjs");
+        Assert.That(File.Exists(buildScriptPath), Is.True, $"Expected build script at {buildScriptPath}");
+        var buildScript = File.ReadAllText(buildScriptPath);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(bannerViolations, Is.Empty, "Unexpected traversal or local path in world-editor.js banners:\n" + string.Join('\n', bannerViolations));
+            Assert.That(mapViolations, Is.Empty, "Unexpected traversal or local path in world-editor.js.map:\n" + string.Join('\n', mapViolations));
+            Assert.That(buildScript, Does.Contain("absWorkingDir"));
+            Assert.That(buildScript, Does.Contain("preserveSymlinks"));
+            Assert.That(buildScript, Does.Contain("normalizeBundleSourcePath"));
+        });
+    }
+
     /// <summary>Negative control: standalone and prefixed/suffixed vendor sequence must fail.</summary>
     [Test]
     public void ScanFailsOnStandaloneOrPrefixedBannedSequence_NegativeControl()
@@ -720,6 +822,9 @@ public partial class RepoHygieneGuardTests
             string.Concat("/c/", "Users/bob/dev/repo"),
             string.Concat("ping @", HandleName),
             string.Concat("check ", QaI135Marker, " results"),
+            string.Concat("// ../../../", FreshWorktreeMarker, "/client/web/node_modules/three/build/three.module.js"),
+            string.Concat("worktree ", "HNMO-", "custom123"),
+            string.Concat("HNMO-", "108-hygiene/server/src/App.cs"),
             // Appending an unallowlisted path onto an allowlisted line must still fail
             string.Concat("C:", "/vcpkg and ", "D:", "\\Users\\alice\\leak"),
         };
@@ -731,7 +836,7 @@ public partial class RepoHygieneGuardTests
             requiredCounts,
             TransitionalLocalPathAllowEntries);
 
-        Assert.That(violations, Has.Count.EqualTo(8));
+        Assert.That(violations, Has.Count.EqualTo(11));
     }
 
     /// <summary>Positive control: explicitly allowlisted coincidental tokens and PII redaction regexes must pass.</summary>
@@ -1445,6 +1550,16 @@ public partial class RepoHygieneGuardTests
         }
 
         foreach (Match m in WorkspaceMarkerRegex.Matches(line))
+        {
+            spans.Add((m.Index, m.Index + m.Length));
+        }
+
+        foreach (Match m in WorktreeMentionRegex.Matches(line))
+        {
+            spans.Add((m.Index, m.Index + m.Length));
+        }
+
+        foreach (Match m in WorktreePathTraversalRegex.Matches(line))
         {
             spans.Add((m.Index, m.Index + m.Length));
         }

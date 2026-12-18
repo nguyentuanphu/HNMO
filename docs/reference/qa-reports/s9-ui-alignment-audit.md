@@ -1,4 +1,4 @@
-# S9 theme alignment audit (worktree HNMO-s9art, branch claude/s9-art)
+# S9 theme alignment audit (isolated local QA worktree, branch claude/s9-art)
 
 Checked 4 Dec 2026 on the real client against the local QA package (127.0.0.1:44516, testgm / testgmDw, Lorencia).
 Resolutions: 1024x768 and 1600x900. Screenshot series: `A*` = before (HEAD 614555248, 1024), `C*`/`D*` = after the
@@ -88,7 +88,7 @@ Send-ready 2x crops: before `F2-before-{point,storage-grid}-{1024,1600}.png`, af
 | Tall items spilling below their cells (storage row 3) | FIXED (5d878662e), verified | The items are Devil's Invitation +7, item group 14 number 19: 1 x 1 in the item table, and the server's placement and the occupied tint agree (one cell each, eight in a row). Their model is taller than a cell at its display scale. Each item model is now measured on the screen once per box size and drawn smaller / moved to lie inside its w x h cells; the same for the paperdoll slots (wings inside their box). Applies to every grid window (bag, storage, shop, trade, chaos machine, personal shops) in the s9 theme; legacy and modern unchanged. |
 | Inventory bag | Checked, verified | Same fit; potions and jewels inside their cells. |
 
-## Trade, personal shops, chaos machine, pet (5 Dec 2026, worktree HNMO-s9screens, branch claude/s9-screens)
+## Trade, personal shops, chaos machine, pet (5 Dec 2026, isolated local QA worktree, branch claude/s9-screens)
 
 Checked on the QA package (127.0.0.1:44516, testgm / testgmDl, Lorencia 141,133) at 1024x768 and 1600x900.
 The windows were opened with the console's `$win trade|myshop|purchaseshop|mix|pet` (local toggles): on this
@@ -118,7 +118,7 @@ pedestal objects (types 13 to 17, each with marker objects of types 60 and 61 on
 the view. No two characters overlap and the Create/Delete buttons are clear (`after/A2-charselect-{1024,1600}.jpg`).
 Pet and character value split: `after/BA2-pet-1024.png`, `after/BA2-charinfo-1024.png` (left before, right after).
 
-## Help, Gens, message box (5 Dec 2026, worktree HNMO-s9-items, branch claude/s9-items)
+## Help, Gens, message box (5 Dec 2026, isolated local QA worktree, branch claude/s9-items)
 
 Checked on the QA package (127.0.0.1:44516, testgm / testgmDl, Lorencia 142,137) at 1024x768 and 1600x900.
 Shots: `s9-items/{1024,1600}-{help,help-chat,gens,msgbox,msgbox-title,msgbox-item}.jpg`.

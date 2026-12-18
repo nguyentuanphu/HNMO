@@ -84,6 +84,8 @@ test('pre-commit hook rejects staged banned vendor tokens, filenames, binary-nam
       ['D:', '\\', WORKSPACE_WORD, '\\proj'].join(''),
       ['/c/', 'Users/alice/dev'].join(''),
       ['ping @', HANDLE_NAME].join(''),
+      ['// ../../../', 'HNMO-', 'fresh/client/web/node_modules/three/build/three.module.js'].join(''),
+      ['worktree ', 'HNMO-', 'custom123'].join(''),
     ].join('\n') + '\n',
     'client/src/bad.rc': utf16Buf,
   });
@@ -96,6 +98,8 @@ test('pre-commit hook rejects staged banned vendor tokens, filenames, binary-nam
   assert.match(result.output, /docs\/local\.md:1:/);
   assert.match(result.output, /docs\/local\.md:2:/);
   assert.match(result.output, /docs\/local\.md:3:/);
+  assert.match(result.output, /docs\/local\.md:4:/);
+  assert.match(result.output, /docs\/local\.md:5:/);
   assert.match(result.output, /client\/src\/bad\.rc:1:/);
 });
 

@@ -22,13 +22,38 @@ const QA_I129 = ["qa-", "i129"].join("");
 const DEMO_WT = ["HNMO-", "c508"].join("");
 const WIN_WT = ["HNMO-", "win"].join("");
 const DESKTOP_WT = ["HNMO-", "desktop"].join("");
+const FRESH_WT = ["HNMO-", "fresh"].join("");
+const S9ART_WT = ["HNMO-", "s9art"].join("");
+const S9SCREENS_WT = ["HNMO-", "s9screens"].join("");
+const S9ITEMS_WT = ["HNMO-", "s9-items"].join("");
+const BENCHA_WT = ["HNMO-", "benchA"].join("");
+const BALLOON_WT = ["HNMO-", "509balloon"].join("");
+const BUILD_WT = ["HNMO-", "build"].join("");
+const CLAUDE_DESKTOP_WT = ["HNMO-", "claude-desktop"].join("");
+const CLIP_WT = ["HNMO-", "clip"].join("");
+const DATA_WT = ["HNMO-", "data"].join("");
+const FIX3B_WT = ["HNMO-", "fix3b"].join("");
+const SWEEP_WT = ["HNMO-", "sweep"].join("");
+const JOB9_WT = ["HNMO-", "job9"].join("");
+const AG_WT = ["HNMO-", "ag"].join("");
+const REF_WT = ["hnmo-", "reference"].join("");
+const RELEASE_WT_RE = ["HNMO-", "10[0-9]-[A-Za-z][A-Za-z0-9_-]*(?![A-Za-z0-9_.-]*\\.patch)"].join("");
+const HNMO_PREFIX = ["HN", "MO"].join("");
 
 const IDENT_TOKEN_RE = /[A-Za-z0-9_]+/g;
 const WIN_DRIVE_RE = /(?<![\p{L}\p{N}_:\\.%])[A-Za-z]:(?:\\\\|\\|\/)/gu;
 const MSYS_DRIVE_RE = new RegExp(`/(?:c|d)/(?:Users|${WORKSPACE_WORD}|MuOnline|hnmo)/`, "gi");
 const UNIX_HOME_RE = /\/(?:Users|home)\/[A-Za-z0-9._-]+/g;
 const WORKSPACE_RE = new RegExp(
-  `(?<![A-Za-z0-9])(?:${WORKSPACE_WORD}|${QA_I135}|${QA_I129}|${DEMO_WT}|${WIN_WT}(?!-(?:x64|arm64))|${DESKTOP_WT})(?![A-Za-z0-9])`,
+  `(?<![A-Za-z0-9])(?:${WORKSPACE_WORD}|${QA_I135}|${QA_I129}|${DEMO_WT}|${WIN_WT}(?!-(?:x64|arm64))|${DESKTOP_WT}|${FRESH_WT}|${S9ART_WT}|${S9SCREENS_WT}|${S9ITEMS_WT}|${BENCHA_WT}|${BALLOON_WT}|${BUILD_WT}|${CLAUDE_DESKTOP_WT}|${CLIP_WT}|${DATA_WT}|${FIX3B_WT}|${SWEEP_WT}|${JOB9_WT}|${AG_WT}|${REF_WT}|${RELEASE_WT_RE})(?![A-Za-z0-9])`,
+  "g"
+);
+const WORKTREE_MENTION_RE = new RegExp(
+  `(?:\\bworktree\\s+[\`\\x27"]?(?:${HNMO_PREFIX}|hnmo)-[A-Za-z0-9_.-]+|\\b(?:${HNMO_PREFIX}|hnmo)-[A-Za-z0-9_.-]+[\`\\x27"]?\\s+worktree\\b)`,
+  "g"
+);
+const WORKTREE_TRAVERSAL_RE = new RegExp(
+  `(?:(?:\\.\\.[\\\\/])+(?:${HNMO_PREFIX}|hnmo)-[A-Za-z0-9_.-]+[\\\\/]|(?<![A-Za-z0-9._-])(?:${HNMO_PREFIX}|hnmo)-[A-Za-z0-9_.-]+[\\\\/](?:client|server|docs|mobile|tools|web|save)\\b)`,
   "g"
 );
 const AT_HANDLE_RE = new RegExp(`@${HANDLE_NAME}(?![A-Za-z0-9])`, "gi");
@@ -229,7 +254,7 @@ function decodeBlob(buf) {
 
 function collectLocalSpans(line) {
   const spans = [];
-  for (const re of [WIN_DRIVE_RE, MSYS_DRIVE_RE, UNIX_HOME_RE, WORKSPACE_RE, AT_HANDLE_RE]) {
+  for (const re of [WIN_DRIVE_RE, MSYS_DRIVE_RE, UNIX_HOME_RE, WORKSPACE_RE, WORKTREE_MENTION_RE, WORKTREE_TRAVERSAL_RE, AT_HANDLE_RE]) {
     re.lastIndex = 0;
     let m;
     while ((m = re.exec(line)) !== null) {
@@ -346,13 +371,14 @@ run_self_test() {
     seq="$(node -e 'process.stdout.write(Buffer.from([0x33, 0x3d, 0x39].map((b) => b ^ 0x5a)).toString("ascii"))')"
     android_attr="$(node -e 'process.stdout.write(Buffer.from([0x39, 0x35, 0x34, 0x3c, 0x33, 0x3d, 0x19, 0x32, 0x3b, 0x34, 0x3d, 0x3f, 0x29].map((b) => b ^ 0x5a)).toString("ascii"))')"
     ws='Work''Space'
+    fresh_wt='HNMO-''fresh'
     u_home='/Us''ers/'
     l_home='/ho''me/'
     dev='nguyen''tuanphu'
 
     printf '/// (<c>%s_SkillList.xml</c>)\n' "$seq" > bad_vendor.cs
     printf 'const x = 1;\n' > "docs/example_${seq}.md"
-    printf 'Path: D:''\\%s\\proj\nHome: %sbob/dev\nHandle: @%s\n' "$ws" "$u_home" "$dev" > bad_paths.md
+    printf 'Path: D:''\\%s\\proj\nHome: %sbob/dev\nHandle: @%s\n// ../../../%s/client/web/node_modules/three/build/three.module.js\n' "$ws" "$u_home" "$dev" "$fresh_wt" > bad_paths.md
     printf '\x89PNG\r\n\x1a\n\x00' > "docs/bad_${seq}_icon.png"
     printf '\x89PNG\r\n\x1a\n\x00' > "docs/${ws}_shot.png"
     printf '// %s_SkillList.xml\n' "$seq" > docs/reference/qa-logs/bad_vendor.log
@@ -363,7 +389,7 @@ run_self_test() {
       echo "self-test FAIL: expected pre-commit hook to fail on staged bad content/paths" >&2
       return 1
     fi
-    if [[ "$out" != *"bad_vendor.cs:1:"* ]] || [[ "$out" != *"docs/example_${seq}.md:1:"* ]] || [[ "$out" != *"bad_paths.md:1:"* ]] || [[ "$out" != *"docs/bad_${seq}_icon.png:1:"* ]] || [[ "$out" != *"docs/${ws}_shot.png:1:"* ]] || [[ "$out" != *"docs/reference/qa-logs/bad_vendor.log:1:"* ]]; then
+    if [[ "$out" != *"bad_vendor.cs:1:"* ]] || [[ "$out" != *"docs/example_${seq}.md:1:"* ]] || [[ "$out" != *"bad_paths.md:1:"* ]] || [[ "$out" != *"bad_paths.md:4:"* ]] || [[ "$out" != *"docs/bad_${seq}_icon.png:1:"* ]] || [[ "$out" != *"docs/${ws}_shot.png:1:"* ]] || [[ "$out" != *"docs/reference/qa-logs/bad_vendor.log:1:"* ]]; then
       echo "self-test FAIL: unexpected hook output: $out" >&2
       return 1
     fi
