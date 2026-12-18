@@ -88,6 +88,7 @@ public class Startup
 
         services.AddScoped<IChangeNotificationService, ChangeNotificationService>();
         services.AddScoped<AdminUserManagementService>();
+        services.TryAddScoped<ISetupWizardService, SetupWizardService>();
         services.AddScoped<CastleSiegeManagementService>();
         services.TryAddSingleton<IHostSettingsService, HostSettingsService>();
         services.TryAddSingleton<IHostHubLinkService, HostHubLinkService>();
