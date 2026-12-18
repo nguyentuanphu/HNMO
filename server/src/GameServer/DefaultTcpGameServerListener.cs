@@ -417,7 +417,8 @@ public class DefaultTcpGameServerListener : IGameServerListener
             if (!await this._preAuthIpGate.AttachConnectionAsync(
                     tcpConnection,
                     this._logger,
-                    () => remotePlayer.PlayerState.CurrentState.IsWaitingForLogin()).ConfigureAwait(false))
+                    () => remotePlayer.PlayerState.CurrentState.IsWaitingForLogin(),
+                    enforceAuthenticatedRateLimit: true).ConfigureAwait(false))
             {
                 return;
             }

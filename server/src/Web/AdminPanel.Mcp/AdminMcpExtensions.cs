@@ -6,6 +6,8 @@ namespace HNMO.Web.AdminPanel.Mcp;
 
 using System.Globalization;
 using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json.Nodes;
 using System.Threading.RateLimiting;
 using HNMO.Persistence.AdminAuth;
@@ -19,12 +21,15 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Net.Http.Headers;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 
 /// <summary>Registers and maps the opt-in MCP endpoint in either admin host.</summary>
 public static class AdminMcpExtensions
 {
+    private const string RateLimiterMiddlewareRegisteredKey = "HNMO.RateLimiterMiddlewareRegistered";
+
     private const string RateLimitPolicy = "HNMO.Mcp";
 
     /// <summary>Registers MCP when explicitly enabled by configuration.</summary>
@@ -77,7 +82,7 @@ public static class AdminMcpExtensions
                 return ValueTask.CompletedTask;
             };
             rateLimiter.AddPolicy(RateLimitPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
-                context.User.FindFirst(ApiKeyAuthenticationDefaults.ClientIdClaimType)?.Value ?? "anonymous",
+                ResolveMcpRateLimitKey(context),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = options.RequestsPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
         });
         var server = services.AddMcpServer()
@@ -135,27 +140,6 @@ public static class AdminMcpExtensions
         return services;
     }
 
-    private static bool IsToolPermittedByRbac(IReadOnlyDictionary<string, AdminPermissionLevel> permissions, string toolName, bool isReadOnly)
-    {
-        if (permissions.Count == 0)
-        {
-            return false;
-        }
-
-        var requiredLevel = isReadOnly ? AdminPermissionLevel.View : AdminPermissionLevel.Change;
-        var category = toolName switch
-        {
-            _ when toolName.Contains("cash_shop", StringComparison.Ordinal) || toolName.Contains("cashshop", StringComparison.Ordinal) => AdminPermissionRegistry.CashShop,
-            _ when toolName.Contains("bank_topup", StringComparison.Ordinal) || toolName.Contains("market", StringComparison.Ordinal) || toolName.Contains("escrow", StringComparison.Ordinal) || toolName.Contains("vip", StringComparison.Ordinal) => AdminPermissionRegistry.Economy,
-            _ when toolName.Contains("account", StringComparison.Ordinal) || toolName.Contains("character", StringComparison.Ordinal) || toolName.Contains("ban", StringComparison.Ordinal) || toolName.Contains("guild", StringComparison.Ordinal) => AdminPermissionRegistry.Players,
-            _ when toolName.Contains("log", StringComparison.Ordinal) || toolName.Contains("audit", StringComparison.Ordinal) => AdminPermissionRegistry.Logs,
-            _ when toolName.Contains("control", StringComparison.Ordinal) || toolName.Contains("backup", StringComparison.Ordinal) => AdminPermissionRegistry.Control,
-            _ when toolName.Contains("team", StringComparison.Ordinal) || toolName.Contains("api_key", StringComparison.Ordinal) => AdminPermissionRegistry.Team,
-            _ => AdminPermissionRegistry.Server,
-        };
-        return AdminPermissionRegistry.HasPermission(permissions, category, requiredLevel);
-    }
-
     /// <summary>Checks MCP transport security and request size before admin authentication.</summary>
     /// <param name="app">The application.</param>
     /// <returns>The same application for further endpoint mapping.</returns>
@@ -207,8 +191,73 @@ public static class AdminMcpExtensions
             return app;
         }
 
-        app.UseRateLimiter();
+        if (((IApplicationBuilder)app).Properties.TryAdd(RateLimiterMiddlewareRegisteredKey, true))
+        {
+            app.UseRateLimiter();
+        }
+
         app.MapMcp("/mcp").RequireAuthorization(AdminPolicies.McpAccess).RequireRateLimiting(RateLimitPolicy);
         return app;
+    }
+
+    private static string ResolveMcpRateLimitKey(HttpContext context)
+    {
+        if (context.User.FindFirst(ApiKeyAuthenticationDefaults.ClientIdClaimType)?.Value is { Length: > 0 } clientId)
+        {
+            return $"client:{clientId}";
+        }
+
+        if (TryGetPresentedApiKey(context.Request, out var presentedKey)
+            && presentedKey.StartsWith("omu_", StringComparison.Ordinal))
+        {
+            var hash = SHA256.HashData(Encoding.UTF8.GetBytes(presentedKey));
+            return string.Concat("key:", Convert.ToHexStringLower(hash));
+        }
+
+        return $"anon:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+    }
+
+    private static bool IsToolPermittedByRbac(IReadOnlyDictionary<string, AdminPermissionLevel> permissions, string toolName, bool isReadOnly)
+    {
+        if (permissions.Count == 0)
+        {
+            return false;
+        }
+
+        var requiredLevel = isReadOnly ? AdminPermissionLevel.View : AdminPermissionLevel.Change;
+        var category = toolName switch
+        {
+            _ when toolName.Contains("cash_shop", StringComparison.Ordinal) || toolName.Contains("cashshop", StringComparison.Ordinal) => AdminPermissionRegistry.CashShop,
+            _ when toolName.Contains("bank_topup", StringComparison.Ordinal) || toolName.Contains("market", StringComparison.Ordinal) || toolName.Contains("escrow", StringComparison.Ordinal) || toolName.Contains("vip", StringComparison.Ordinal) => AdminPermissionRegistry.Economy,
+            _ when toolName.Contains("account", StringComparison.Ordinal) || toolName.Contains("character", StringComparison.Ordinal) || toolName.Contains("ban", StringComparison.Ordinal) || toolName.Contains("guild", StringComparison.Ordinal) => AdminPermissionRegistry.Players,
+            _ when toolName.Contains("log", StringComparison.Ordinal) || toolName.Contains("audit", StringComparison.Ordinal) => AdminPermissionRegistry.Logs,
+            _ when toolName.Contains("control", StringComparison.Ordinal) || toolName.Contains("backup", StringComparison.Ordinal) => AdminPermissionRegistry.Control,
+            _ when toolName.Contains("team", StringComparison.Ordinal) || toolName.Contains("api_key", StringComparison.Ordinal) => AdminPermissionRegistry.Team,
+            _ => AdminPermissionRegistry.Server,
+        };
+        return AdminPermissionRegistry.HasPermission(permissions, category, requiredLevel);
+    }
+
+    private static bool TryGetPresentedApiKey(HttpRequest request, out string presentedKey)
+    {
+        presentedKey = string.Empty;
+        if (request.Headers.TryGetValue(ApiKeyAuthenticationDefaults.HeaderName, out var apiKeyHeader)
+            && apiKeyHeader.Count > 0
+            && !string.IsNullOrWhiteSpace(apiKeyHeader[0]))
+        {
+            presentedKey = apiKeyHeader[0]!.Trim();
+            return true;
+        }
+
+        if (request.Headers.TryGetValue(HeaderNames.Authorization, out var authorizationHeader)
+            && authorizationHeader.Count > 0
+            && authorizationHeader[0] is { } authorization
+            && authorization.StartsWith(ApiKeyAuthenticationDefaults.AuthorizationHeaderScheme + " ", StringComparison.OrdinalIgnoreCase))
+        {
+            presentedKey = authorization[(ApiKeyAuthenticationDefaults.AuthorizationHeaderScheme.Length + 1)..].Trim();
+            return presentedKey.Length > 0;
+        }
+
+        return false;
     }
 }

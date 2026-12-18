@@ -66,7 +66,7 @@ public static class WebApplicationExtensions
                 o.SupportedUICultures = supportedCultures.Select(CultureInfo.GetCultureInfo).ToList();
             });
         services.AddRazorComponents()
-            .AddInteractiveServerComponents();
+            .AddInteractiveServerComponents(AdminPanelEdgeProtection.ConfigureCircuitOptions);
 
         if (includeMapApp)
         {
