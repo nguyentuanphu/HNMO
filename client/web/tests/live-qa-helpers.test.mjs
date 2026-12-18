@@ -189,9 +189,18 @@ test('master 1.0.8 QA orchestrator builds phase plans for quick, standard, and s
   assert.equal(soakPlan.some((s) => s.id === 'events:arena'), false);
   assert.equal(soakPlan.some((s) => s.id === 'mobile:arena'), true);
   assert.equal(soakPlan.some((s) => s.id === 'gameplay:classic'), true);
+  assert.equal(soakPlan.some((s) => s.id === 'autoplay:window1-s6'), true);
   assert.equal(soakPlan.some((s) => s.id === 'parity:108-system'), true);
   const soakStep = soakPlan.find((s) => s.phase === 'soak');
   assert.ok(soakStep && soakStep.env.BOT_SOAK_DURATION_MS === '1800000');
+});
+
+test('Classic VIP gating honors /website/settings?season= and hnmo-no-vip across E2E specs', () => {
+  for (const name of ['live-gameplay-full.spec.ts', 'mobile-hud-interactive.spec.ts', 'live-108-system-parity.spec.ts']) {
+    const src = fs.readFileSync(path.join(e2eDir, name), 'utf8');
+    assert.ok(src.includes('/website/settings?season='), `${name} must scope /website/settings with ?season=`);
+    assert.ok(src.includes('hnmo-no-vip'), `${name} must inspect body.hnmo-no-vip alongside vipEnabled`);
+  }
 });
 
 test('live E2E and soak files use genuine server play (zero packet feed(), zero any, zero @ts-ignore)', () => {

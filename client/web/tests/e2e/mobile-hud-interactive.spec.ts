@@ -218,10 +218,13 @@ async function runMobileLandscapeControlSweep(
   });
 
   // 7. AutoPlay / MU Helper Settings, CashShop vs Classic disabled, VIP (Alt+U), Escrow (Shift+F6).
-  const realmFlags = await page.evaluate(async () => {
+  const vipSettingsUrl = compat.seasonColumn === 's6'
+    ? '/website/settings'
+    : `/website/settings?season=${encodeURIComponent(compat.seasonColumn)}`;
+  const realmFlags = await page.evaluate(async (url) => {
     let vipEnabled = true;
     try {
-      const res = await fetch('/website/settings', { cache: 'no-store' });
+      const res = await fetch(url, { cache: 'no-store' });
       if (res.ok) {
         const json = (await res.json()) as { vipEnabled?: boolean };
         if (typeof json.vipEnabled === 'boolean') vipEnabled = json.vipEnabled;
@@ -238,7 +241,7 @@ async function runMobileLandscapeControlSweep(
       isClassicBody: cls.contains('hnmo-classic-realm'),
       hasCashShopScript: Boolean((window as unknown as LiveGameWindow).__game.cashShop?.script),
     };
-  });
+  }, vipSettingsUrl);
 
   if (!realmFlags.noMuHelper) {
     await assertTargetUnoccludedAndTap(page, { selector: menuBtnSelector, label: 'Open Menu for AutoPlay Settings' });
@@ -474,7 +477,7 @@ test('portrait lock / rotate prompt behavior enforces phone landscape-only and a
   await expectNoPageErrors(errors);
 });
 
-test('Classic 0.97d Mobile HUD enforces disabled CashShop X alongside enabled VIP Alt+U and authentic UI', async ({ browser, request }) => {
+test('Classic 0.97d Mobile HUD enforces disabled CashShop X alongside /website/settings?season=classic VIP policy and authentic UI', async ({ browser, request }) => {
   test.setTimeout(6 * 60_000);
   const seasonsRes = await request.get('/data/seasons.json');
   const seasonsJson = seasonsRes.ok()

@@ -367,7 +367,13 @@ test('Classic 0.97d parity across Launcher Info, AdminPanel, Website Themes, and
     expect(overflow, `home.html?season=classic under theme ${theme} must not overflow horizontally`).toBe(true);
   }
 
-  // Enter Classic realm in browser client and verify Lv 350 / CashShop OFF / VIP active.
+  // Verify Classic web VIP settings & client body gating: Classic Web respects /website/settings?season=classic vipEnabled
+  // while Desktop C++ disables Alt+U on Classic via CanToggleVipHotkey (!IsClassicRealm).
+  const classicSettingsRes = await page.request.get('/website/settings?season=classic');
+  expect(classicSettingsRes.ok(), 'GET /website/settings?season=classic must return HTTP 200').toBe(true);
+  const classicSettings = (await classicSettingsRes.json()) as { vipEnabled?: boolean };
+
+  // Enter Classic realm in browser client and verify Lv 350 / CashShop OFF / VIP gate parity.
   await enterSeasonAccount(page, 'test0', 0, 'classic');
   const compat = await detectTargetCompatibility(page, 'classic');
   expect(compat.seasonColumn).toBe('classic');
@@ -376,10 +382,19 @@ test('Classic 0.97d parity across Launcher Info, AdminPanel, Website Themes, and
   await page.keyboard.press('x');
   await page.waitForTimeout(800);
   await expect(page.locator('.rml-in_game_shop')).toHaveCount(0);
+  expect(await page.evaluate(() => document.body.classList.contains('hnmo-no-cash-shop'))).toBe(true);
 
+  const classicVipNoBodyClass = await page.evaluate(() => document.body.classList.contains('hnmo-no-vip'));
+  const expectClassicVipDisabled = classicSettings.vipEnabled === false || classicVipNoBodyClass;
   await page.keyboard.press('Alt+u');
-  await expect(page.locator('#hnmo-vip-panel')).toBeVisible({ timeout: 30_000 });
-  await page.keyboard.press('Escape');
+  if (expectClassicVipDisabled) {
+    await page.waitForTimeout(800);
+    await expect(page.locator('#hnmo-vip-panel')).toBeHidden();
+  } else {
+    await expect(page.locator('#hnmo-vip-panel')).toBeVisible({ timeout: 30_000 });
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#hnmo-vip-panel')).toBeHidden({ timeout: 20_000 });
+  }
 
   await expectNoPageErrors(errors);
 });
@@ -413,10 +428,18 @@ test('Hub link, Feature-Gate & Server Plan visibility + Cross-Realm switching ac
 
   const activeRealms: SeasonColumn[] = ['s6'];
   if (typeof seasons.connect?.s9 === 'number' && seasons.connect.s9 > 0) activeRealms.push('s9');
-  if (typeof seasons.connect?.arena === 'number' && seasons.connect.arena > 0) activeRealms.push('arena');
+  if (typeof seasons.connect?.arena === 'number' && seasons.connect.arena > 0) {
+    activeRealms.push('arena');
+    const arenaDataRes = await page.request.get('/website/data/arena');
+    expect(arenaDataRes.ok(), 'GET /website/data/arena must respond when Arena is active').toBe(true);
+    const arenaStatusRes = await page.request.get('/website/arena');
+    expect(arenaStatusRes.ok(), 'GET /website/arena must respond when Arena is active').toBe(true);
+  }
   if (typeof seasons.connect?.classic === 'number' && seasons.connect.classic > 0) activeRealms.push('classic');
 
-  for (const realm of activeRealms) {
+  // Round-trip switching: switch through every active realm and return to S6.3 cleanly.
+  const switchSequence: SeasonColumn[] = activeRealms.length > 1 ? [...activeRealms, 's6'] : activeRealms;
+  for (const realm of switchSequence) {
     await enterSeasonAccount(page, 'test0', 0, realm);
     const live = await page.evaluate(() => {
       const g = (window as unknown as LiveGameWindow).__game;

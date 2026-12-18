@@ -830,26 +830,37 @@ test('Escrow contracts (Shift+F6 / /contract) & Trade History settle atomically 
   await expectNoPageErrors(errors);
 });
 
-test('VIP panel (Alt+U) opens across realms including Classic', async ({ page }) => {
+test('VIP panel (Alt+U) follows /website/settings?season= vipEnabled across realms including Classic', async ({ page }) => {
   test.setTimeout(5 * 60_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
 
   await enterSeasonAccount(page, 'test0', 0);
-  await detectTargetCompatibility(page);
+  const compat = await detectTargetCompatibility(page);
+  const settingsUrl = compat.seasonColumn === 's6'
+    ? '/website/settings'
+    : `/website/settings?season=${encodeURIComponent(compat.seasonColumn)}`;
 
-  const settings = await page.evaluate(async () => {
+  const vipGate = await page.evaluate(async (url) => {
+    let vipEnabled: boolean | null = null;
     try {
-      const res = await fetch('/website/settings', { cache: 'no-store' });
-      if (!res.ok) return { vipEnabled: true };
-      return (await res.json()) as { vipEnabled?: boolean };
+      const res = await fetch(url, { cache: 'no-store' });
+      if (res.ok) {
+        const json = (await res.json()) as { vipEnabled?: boolean };
+        if (typeof json.vipEnabled === 'boolean') vipEnabled = json.vipEnabled;
+      }
     } catch {
-      return { vipEnabled: true };
+      // Keep null if settings unavailable
     }
-  });
+    return {
+      vipEnabled,
+      noVipClass: document.body.classList.contains('hnmo-no-vip'),
+    };
+  }, settingsUrl);
 
+  const expectsVipDisabled = vipGate.vipEnabled === false || vipGate.noVipClass;
   await page.keyboard.press('Alt+u');
-  if (settings.vipEnabled === false) {
+  if (expectsVipDisabled) {
     await page.waitForTimeout(1_000);
     await expect(page.locator('#hnmo-vip-panel')).toBeHidden();
   } else {

@@ -175,6 +175,15 @@ export function buildLiveQaPlan(opts) {
   }
 
   if (opts.phases.includes('parity')) {
+    if (opts.realms.includes('s6')) {
+      plan.push({
+        id: 'autoplay:window1-s6',
+        phase: 'parity',
+        realm: 's6',
+        env: { ...baseEnv, HNMO_SEASON_COLUMN: 's6' },
+        command: 'npx --prefix client/web playwright test tests/e2e/one-auto-play-window.spec.ts --reporter=list',
+      });
+    }
     plan.push({
       id: 'parity:108-system',
       phase: 'parity',
