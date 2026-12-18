@@ -399,12 +399,12 @@ public partial class RepoHygieneGuardTests
 
     private static readonly FileSha256Entry[] RequiredSecretFileAllowEntries =
     [
-        new("server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", "504e9defc7c37475e05da397edcb86b6f7d98ae6b2dd815e1ae9d7b79380d244"),
-        new("client/web/launcher-tests/BackupRestoreEndpointTests.cs", "33208e85d7e078295848d7d6bbe57b8dff330412d531bf5bd6516831185c8429"),
-        new("client/web/launcher-tests/ControlEndpointsTests.cs", "e2ef8f54355097aa67cde36b0dfed13a0d4ddb6f14c390eed93c25e97b26a93a"),
-        new("client/web/launcher-tests/HostAccountSetupMarkerTests.cs", "12abb4f0625aef50d2f2cf128dfd7a36b0289195ed1e7dcf832268be82808e6c"),
-        new("client/web/launcher-tests/WebsiteKeyFileTests.cs", "ec5d9a511f4d6616b6c1df2bede1a8700944b5165b665f9f9f226d3100d0d06f"),
-        new("client/web/launcher-tests/HostTokenProxyTests.cs", "95edfea1b17fd0d60b02bda479f1c10b27c1705cd10610cb2a5ddd23fc4297db"),
+        new("server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", "61840016f66095c15d05f91be2e09762665512002f8a84e6628978bb8cd7803d"),
+        new("client/web/launcher-tests/BackupRestoreEndpointTests.cs", "290ca9c770203fb0c76177777481deaea22ccbfa947ba8913efda626829cc35e"),
+        new("client/web/launcher-tests/ControlEndpointsTests.cs", "29f0a55eaec9731c0f280cc533469fbca58d2de8a88598f78b7e5e9dec353ff6"),
+        new("client/web/launcher-tests/HostAccountSetupMarkerTests.cs", "5cb141f248c33eecd3b62d50c561e06977594b4471c81bfa8f1444594bf7e121"),
+        new("client/web/launcher-tests/WebsiteKeyFileTests.cs", "d0d1a7451270fef780028fd411c6d8019d0b5e7a683ef54268dc3a66bd000ca4"),
+        new("client/web/launcher-tests/HostTokenProxyTests.cs", "79e8e6b687556e8b3dcf46d40dbc8846a4173fa6dae6df8418abba04664a499e"),
     ];
 
     private static readonly FileSha256Entry[] RequiredLegacyBinaryAllowEntries =
@@ -1561,7 +1561,10 @@ public partial class RepoHygieneGuardTests
             var localLine = string.Concat("path_comment=", "C:", "\\Users\\alice\\hidden_secret_dir");
 
             WriteTestFile(tmpDir, "src/secrets.txt", string.Join('\n', pemHeader, ghTok, awsTok, kvSecret) + "\n");
+            WriteTestFile(tmpDir, "src/secrets_crlf.txt", string.Join("\r\n", pemHeader, ghTok, awsTok, kvSecret) + "\r\n");
             var sha = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(tmpDir, "src/secrets.txt"))));
+            var lfScanned = ReadScannedRepoFile("src/secrets.txt", Path.Combine(tmpDir, "src/secrets.txt"), computeTextSha: true);
+            var crlfScanned = ReadScannedRepoFile("src/secrets_crlf.txt", Path.Combine(tmpDir, "src/secrets_crlf.txt"), computeTextSha: true);
             var secretLines = File.ReadAllLines(Path.Combine(tmpDir, "src/secrets.txt"));
 
             var unallowedSecretHits = ScanLinesForSecrets("src/secrets.txt", secretLines, sha, [], []);
@@ -1572,6 +1575,13 @@ public partial class RepoHygieneGuardTests
                 sha,
                 [new FileSha256Entry("src/secrets.txt", sha)],
                 pinnedAllowedCounts);
+            var crlfAllowedCounts = new int[1];
+            var crlfAllowedHits = ScanLinesForSecrets(
+                "src/secrets_crlf.txt",
+                crlfScanned.Lines,
+                crlfScanned.FileSha256Hex,
+                [new FileSha256Entry("src/secrets_crlf.txt", sha)],
+                crlfAllowedCounts);
             var mutatedShaHits = ScanLinesForSecrets(
                 "src/secrets.txt",
                 secretLines,
@@ -1601,6 +1611,10 @@ public partial class RepoHygieneGuardTests
             Assert.Multiple(() =>
             {
                 Assert.That(unallowedSecretHits, Has.Count.EqualTo(4));
+                Assert.That(lfScanned.FileSha256Hex, Is.EqualTo(sha));
+                Assert.That(crlfScanned.FileSha256Hex, Is.EqualTo(sha));
+                Assert.That(crlfAllowedHits, Is.Empty);
+                Assert.That(crlfAllowedCounts[0], Is.EqualTo(4));
                 Assert.That(pinnedAllowedHits, Is.Empty);
                 Assert.That(pinnedAllowedCounts[0], Is.EqualTo(4));
                 Assert.That(mutatedShaHits, Has.Count.EqualTo(4));
@@ -2542,17 +2556,18 @@ public partial class RepoHygieneGuardTests
         Directory.Delete(path, recursive: true);
     }
 
-    private static ScannedRepoFile ReadScannedRepoFile(string relPath, string fullPath)
+    private static ScannedRepoFile ReadScannedRepoFile(string relPath, string fullPath, bool computeTextSha = false)
     {
         var bytes = File.ReadAllBytes(fullPath);
-        var needsSha = RequiredSecretFileAllowEntries.Any(e => string.Equals(e.RelativePath, relPath, StringComparison.OrdinalIgnoreCase))
+        var needsSha = computeTextSha
+            || RequiredSecretFileAllowEntries.Any(e => string.Equals(e.RelativePath, relPath, StringComparison.OrdinalIgnoreCase))
             || RequiredLegacyBinaryAllowEntries.Any(e => string.Equals(e.RelativePath, relPath, StringComparison.OrdinalIgnoreCase));
 
         if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
         {
             var text = Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2).Replace('\0', ' ');
             var lines = text.Split(["\r\n", "\n"], StringSplitOptions.None);
-            var sha = needsSha ? Convert.ToHexStringLower(SHA256.HashData(bytes)) : null;
+            var sha = needsSha ? ComputeNormalizedTextSha256Hex(Encoding.UTF8.GetBytes(text)) : null;
             return new ScannedRepoFile(relPath, lines, HasTextContent: true, [], sha);
         }
 
@@ -2560,7 +2575,7 @@ public partial class RepoHygieneGuardTests
         {
             var text = Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2).Replace('\0', ' ');
             var lines = text.Split(["\r\n", "\n"], StringSplitOptions.None);
-            var sha = needsSha ? Convert.ToHexStringLower(SHA256.HashData(bytes)) : null;
+            var sha = needsSha ? ComputeNormalizedTextSha256Hex(Encoding.UTF8.GetBytes(text)) : null;
             return new ScannedRepoFile(relPath, lines, HasTextContent: true, [], sha);
         }
 
@@ -2571,7 +2586,7 @@ public partial class RepoHygieneGuardTests
         {
             var text = Encoding.UTF8.GetString(bytes);
             var lines = text.Split(["\r\n", "\n"], StringSplitOptions.None);
-            var sha = needsSha ? Convert.ToHexStringLower(SHA256.HashData(bytes)) : null;
+            var sha = needsSha ? ComputeNormalizedTextSha256Hex(bytes) : null;
             return new ScannedRepoFile(relPath, lines, HasTextContent: true, [], sha);
         }
 
@@ -2584,6 +2599,24 @@ public partial class RepoHygieneGuardTests
         }
 
         return new ScannedRepoFile(relPath, [], HasTextContent: false, binaryRuns, binSha);
+    }
+
+    private static string ComputeNormalizedTextSha256Hex(byte[] bytes)
+    {
+        // Strip CR in CRLF pairs so text fixture SHA-256 digests match across Windows (CRLF) and Linux (LF) checkouts.
+        var normalized = new byte[bytes.Length];
+        var outIdx = 0;
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            if (bytes[i] == 0x0D && i + 1 < bytes.Length && bytes[i + 1] == 0x0A)
+            {
+                continue;
+            }
+
+            normalized[outIdx++] = bytes[i];
+        }
+
+        return Convert.ToHexStringLower(SHA256.HashData(normalized.AsSpan(0, outIdx)));
     }
 
     private static bool IsTextLikePath(string relPath, byte[] bytes)

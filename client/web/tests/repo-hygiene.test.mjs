@@ -381,19 +381,30 @@ function extractRelevantBinaryRuns(buf, isMediaAsset) {
   return runs;
 }
 
-function readScannedRepoFile(relPath, fullPath) {
+function computeNormalizedTextSha256Hex(buf) {
+  const out = Buffer.allocUnsafe(buf.length);
+  let outIdx = 0;
+  for (let i = 0; i < buf.length; i++) {
+    if (buf[i] === 0x0d && i + 1 < buf.length && buf[i + 1] === 0x0a) continue;
+    out[outIdx++] = buf[i];
+  }
+  return crypto.createHash('sha256').update(out.subarray(0, outIdx)).digest('hex');
+}
+
+function readScannedRepoFile(relPath, fullPath, computeTextSha = false) {
   const buf = fs.readFileSync(fullPath);
   const ext = path.extname(relPath).toLowerCase();
   const knownBinary = BINARY_EXTS.has(ext);
-  const computeSha = () => crypto.createHash('sha256').update(buf).digest('hex');
+  const needsTextSha = computeTextSha || REQUIRED_SECRET_FIXTURE_ALLOWLIST.some((e) => e.relPath === relPath);
 
   if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) {
+    const text = buf.subarray(2).toString('utf16le').replace(/\0/g, ' ');
     return {
       relPath,
-      lines: buf.subarray(2).toString('utf16le').replace(/\0/g, ' ').split(/\r?\n/),
+      lines: text.split(/\r?\n/),
       hasTextContent: true,
       binaryRuns: [],
-      fileSha256Hex: REQUIRED_SECRET_FIXTURE_ALLOWLIST.some((e) => e.relPath === relPath) ? computeSha() : null,
+      fileSha256Hex: needsTextSha ? computeNormalizedTextSha256Hex(Buffer.from(text, 'utf8')) : null,
     };
   }
   if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
@@ -402,12 +413,13 @@ function readScannedRepoFile(relPath, fullPath) {
       swapped[i - 2] = buf[i + 1];
       swapped[i - 1] = buf[i];
     }
+    const text = swapped.toString('utf16le').replace(/\0/g, ' ');
     return {
       relPath,
-      lines: swapped.toString('utf16le').replace(/\0/g, ' ').split(/\r?\n/),
+      lines: text.split(/\r?\n/),
       hasTextContent: true,
       binaryRuns: [],
-      fileSha256Hex: REQUIRED_SECRET_FIXTURE_ALLOWLIST.some((e) => e.relPath === relPath) ? computeSha() : null,
+      fileSha256Hex: needsTextSha ? computeNormalizedTextSha256Hex(Buffer.from(text, 'utf8')) : null,
     };
   }
 
@@ -417,7 +429,7 @@ function readScannedRepoFile(relPath, fullPath) {
       lines: buf.toString('utf8').split(/\r?\n/),
       hasTextContent: true,
       binaryRuns: [],
-      fileSha256Hex: REQUIRED_SECRET_FIXTURE_ALLOWLIST.some((e) => e.relPath === relPath) ? computeSha() : null,
+      fileSha256Hex: needsTextSha ? computeNormalizedTextSha256Hex(buf) : null,
     };
   }
 
@@ -427,7 +439,7 @@ function readScannedRepoFile(relPath, fullPath) {
     lines: [],
     hasTextContent: false,
     binaryRuns,
-    fileSha256Hex: binaryRuns.length > 0 ? computeSha() : null,
+    fileSha256Hex: binaryRuns.length > 0 ? crypto.createHash('sha256').update(buf).digest('hex') : null,
   };
 }
 
@@ -1160,10 +1172,23 @@ test('Part B hygiene control: binary files, NUL-byte text files, .map source map
     const ghTok = ['gh', 'p_0123456789abcdef0123456789abcdef'].join('');
     const awsTok = ['AK', 'IA', 'IOSFODNN7EXAMPLE'].join('');
     const kvLine = ['const api_', 'secret = "', 'AbCdEf0123456789', 'GhIjKlMnOpQr";'].join('');
+    const secretLines = [pem, ghTok, awsTok, kvLine];
+    writeFile('client/web/src/sec-lf.ts', secretLines.join('\n') + '\n');
+    writeFile('client/web/src/sec-crlf.ts', secretLines.join('\r\n') + '\r\n');
+    const lfFile = readScannedRepoFile('client/web/src/sec-lf.ts', path.join(tmpDir, 'client/web/src/sec-lf.ts'), true);
+    const crlfFile = readScannedRepoFile('client/web/src/sec-lf.ts', path.join(tmpDir, 'client/web/src/sec-crlf.ts'), true);
+    assert.equal(crlfFile.fileSha256Hex, lfFile.fileSha256Hex);
+    const crlfAllowedCounts = [0];
+    assert.deepEqual(
+      scanFileForSecrets(crlfFile, [{ relPath: 'client/web/src/sec-lf.ts', sha256: lfFile.fileSha256Hex }], crlfAllowedCounts),
+      [],
+    );
+    assert.equal(crlfAllowedCounts[0], 4);
+
     const secretHits = scanFileForSecrets({
       relPath: 'client/web/src/sec.ts',
       hasTextContent: true,
-      lines: [pem, ghTok, awsTok, kvLine],
+      lines: secretLines,
     });
     assert.equal(secretHits.length, 4);
     assert.ok(secretHits.every((h) => h.includes('[secret]') && !h.includes(ghTok) && !h.includes('AbCdEf0123456789')));

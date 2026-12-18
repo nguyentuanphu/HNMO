@@ -249,12 +249,12 @@ const LOCAL_ALLOWLIST = [
 ];
 
 const SECRET_FIXTURE_ALLOWLIST = [
-  { relPath: "server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", sha256: "504e9defc7c37475e05da397edcb86b6f7d98ae6b2dd815e1ae9d7b79380d244" },
-  { relPath: "client/web/launcher-tests/BackupRestoreEndpointTests.cs", sha256: "33208e85d7e078295848d7d6bbe57b8dff330412d531bf5bd6516831185c8429" },
-  { relPath: "client/web/launcher-tests/ControlEndpointsTests.cs", sha256: "e2ef8f54355097aa67cde36b0dfed13a0d4ddb6f14c390eed93c25e97b26a93a" },
-  { relPath: "client/web/launcher-tests/HostAccountSetupMarkerTests.cs", sha256: "12abb4f0625aef50d2f2cf128dfd7a36b0289195ed1e7dcf832268be82808e6c" },
-  { relPath: "client/web/launcher-tests/WebsiteKeyFileTests.cs", sha256: "ec5d9a511f4d6616b6c1df2bede1a8700944b5165b665f9f9f226d3100d0d06f" },
-  { relPath: "client/web/launcher-tests/HostTokenProxyTests.cs", sha256: "95edfea1b17fd0d60b02bda479f1c10b27c1705cd10610cb2a5ddd23fc4297db" }
+  { relPath: "server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", sha256: "61840016f66095c15d05f91be2e09762665512002f8a84e6628978bb8cd7803d" },
+  { relPath: "client/web/launcher-tests/BackupRestoreEndpointTests.cs", sha256: "290ca9c770203fb0c76177777481deaea22ccbfa947ba8913efda626829cc35e" },
+  { relPath: "client/web/launcher-tests/ControlEndpointsTests.cs", sha256: "29f0a55eaec9731c0f280cc533469fbca58d2de8a88598f78b7e5e9dec353ff6" },
+  { relPath: "client/web/launcher-tests/HostAccountSetupMarkerTests.cs", sha256: "5cb141f248c33eecd3b62d50c561e06977594b4471c81bfa8f1444594bf7e121" },
+  { relPath: "client/web/launcher-tests/WebsiteKeyFileTests.cs", sha256: "d0d1a7451270fef780028fd411c6d8019d0b5e7a683ef54268dc3a66bd000ca4" },
+  { relPath: "client/web/launcher-tests/HostTokenProxyTests.cs", sha256: "79e8e6b687556e8b3dcf46d40dbc8846a4173fa6dae6df8418abba04664a499e" }
 ];
 
 const LEGACY_BINARY_ALLOWLIST = [
@@ -596,10 +596,21 @@ function extractRelevantBinaryRuns(buf, isMediaAsset) {
   return runs;
 }
 
+function computeNormalizedTextSha256Hex(buf) {
+  const out = Buffer.allocUnsafe(buf.length);
+  let outIdx = 0;
+  for (let i = 0; i < buf.length; i++) {
+    if (buf[i] === 0x0d && i + 1 < buf.length && buf[i + 1] === 0x0a) continue;
+    out[outIdx++] = buf[i];
+  }
+  return crypto.createHash("sha256").update(out.subarray(0, outIdx)).digest("hex");
+}
+
 function readBlobLines(relPath, buf) {
   const ext = path.extname(relPath).toLowerCase();
   if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) {
-    return { isText: true, lines: buf.subarray(2).toString("utf16le").replace(/\0/g, " ").split(/\r?\n/) };
+    const text = buf.subarray(2).toString("utf16le").replace(/\0/g, " ");
+    return { isText: true, lines: text.split(/\r?\n/), textSha256: computeNormalizedTextSha256Hex(Buffer.from(text, "utf8")) };
   }
   if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
     const swapped = Buffer.allocUnsafe(buf.length - 2);
@@ -607,12 +618,13 @@ function readBlobLines(relPath, buf) {
       swapped[i - 2] = buf[i + 1];
       swapped[i - 1] = buf[i];
     }
-    return { isText: true, lines: swapped.toString("utf16le").replace(/\0/g, " ").split(/\r?\n/) };
+    const text = swapped.toString("utf16le").replace(/\0/g, " ");
+    return { isText: true, lines: text.split(/\r?\n/), textSha256: computeNormalizedTextSha256Hex(Buffer.from(text, "utf8")) };
   }
   if (!BINARY_EXTS.has(ext) && !isBinaryTerrainMap(relPath, buf) && (!buf.includes(0) || TEXT_LIKE_EXTS.has(ext) || isTextLikeMap(relPath, buf))) {
-    return { isText: true, lines: buf.toString("utf8").split(/\r?\n/) };
+    return { isText: true, lines: buf.toString("utf8").split(/\r?\n/), textSha256: computeNormalizedTextSha256Hex(buf) };
   }
-  return { isText: false, lines: extractRelevantBinaryRuns(buf, MEDIA_ASSET_EXTS.has(ext)) };
+  return { isText: false, lines: extractRelevantBinaryRuns(buf, MEDIA_ASSET_EXTS.has(ext)), textSha256: null };
 }
 
 function collectLocalSpans(line, isBinaryPayload = false, isMediaAsset = false) {
@@ -712,10 +724,11 @@ for (const relPathRaw of stagedPaths) {
   }
 
   const blobSha = crypto.createHash("sha256").update(buf).digest("hex");
-  const { isText, lines } = readBlobLines(relPath, buf);
+  const { isText, lines, textSha256 } = readBlobLines(relPath, buf);
+  const secretSha = isText ? textSha256 : blobSha;
   const isMediaAsset = !isText && MEDIA_ASSET_EXTS.has(path.extname(relPath).toLowerCase());
   const isLegacyBinaryAllowed = !isText && LEGACY_BINARY_ALLOWLIST.some((e) => e.relPath === relPath && e.sha256 === blobSha);
-  const isSecretFixtureAllowed = SECRET_FIXTURE_ALLOWLIST.some((e) => e.relPath === relPath && e.sha256 === blobSha);
+  const isSecretFixtureAllowed = SECRET_FIXTURE_ALLOWLIST.some((e) => e.relPath === relPath && e.sha256 === secretSha);
   const checkK5 = !shouldSkipNonShippedK5Path(relPath);
 
   for (let i = 0; i < lines.length; i++) {
