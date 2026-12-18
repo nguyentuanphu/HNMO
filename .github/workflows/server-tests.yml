@@ -92,7 +92,7 @@ jobs:
           fi
 
   # Real PostgreSQL initdb / cluster lifecycle tests in HNMO.Launcher.Tests.
-  # Installs or locates PostgreSQL 16 binaries under /usr/lib/postgresql/16/bin, exports HNMO_TEST_POSTGRES_BIN,
+  # Installs or locates PostgreSQL binaries under /usr/lib/postgresql/*/bin, exports HNMO_TEST_POSTGRES_BIN,
   # verifies non-root execution (initdb refuses uid 0), and fails loudly if any real-PG test is skipped.
   launcher-postgres:
     runs-on: ubuntu-latest
@@ -102,7 +102,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Set up PostgreSQL 16 binaries (non-root runner)
+      - name: Set up PostgreSQL binaries (non-root runner)
         shell: bash
         run: |
           set -euo pipefail
@@ -111,17 +111,27 @@ jobs:
             echo "::error::PostgreSQL initdb refuses to run as root (uid=0); runner must be non-root."
             exit 1
           fi
-          pg_bin="/usr/lib/postgresql/16/bin"
-          if [ ! -x "$pg_bin/initdb" ] || [ ! -x "$pg_bin/pg_ctl" ] || [ ! -x "$pg_bin/psql" ] || [ ! -x "$pg_bin/pg_isready" ] || [ ! -x "$pg_bin/pg_dump" ]; then
+          find_pg_bin() {
+            [ -d /usr/lib/postgresql ] || return 1
+            local candidate
+            while IFS= read -r candidate; do
+              if [ -x "$candidate/initdb" ] && [ -x "$candidate/pg_ctl" ] && [ -x "$candidate/psql" ] && [ -x "$candidate/pg_isready" ] && [ -x "$candidate/pg_dump" ]; then
+                printf '%s\n' "$candidate"
+                return 0
+              fi
+            done < <(find /usr/lib/postgresql -mindepth 2 -maxdepth 2 -type d -name bin | sort -V -r)
+            return 1
+          }
+          pg_bin="$(find_pg_bin || true)"
+          if [ -z "$pg_bin" ]; then
             sudo apt-get update
-            sudo apt-get install -y --no-install-recommends postgresql-16
+            sudo apt-get install -y --no-install-recommends postgresql
+            pg_bin="$(find_pg_bin || true)"
           fi
-          for tool in initdb pg_ctl psql pg_isready pg_dump; do
-            if [ ! -x "$pg_bin/$tool" ]; then
-              echo "::error::Missing executable PostgreSQL binary: $pg_bin/$tool"
-              exit 1
-            fi
-          done
+          if [ -z "$pg_bin" ]; then
+            echo "::error::Could not locate PostgreSQL binaries (initdb, pg_ctl, psql, pg_isready, pg_dump) under /usr/lib/postgresql/*/bin."
+            exit 1
+          fi
           if command -v systemctl >/dev/null 2>&1; then
             sudo systemctl stop postgresql || true
           fi
