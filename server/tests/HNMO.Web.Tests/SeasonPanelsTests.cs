@@ -56,22 +56,54 @@ public class SeasonPanelsTests
         });
     }
 
+    /// <summary>Classic 0.97d's panel is three ports up, shown when Classic is on or when it's this panel.</summary>
+    [Test]
+    public void TheClassicPanelIsThreePortsUp()
+    {
+        Assert.That(SeasonPanels.For("s6", new HostSettings { AdminPort = 8095 }, "http", "localhost")[3].Url, Is.Null, "Classic is off");
+        var on = SeasonPanels.For("s6", new HostSettings { AdminPort = 8095, ClassicEnabled = true }, "http", "localhost");
+        Assert.That(on[3], Is.EqualTo(new SeasonPanel("classic", "http://localhost:8098/", false)));
+        var inClassic = SeasonPanels.For("classic", new HostSettings { AdminPort = 8095 }, "http", "localhost");
+        Assert.Multiple(() =>
+        {
+            Assert.That(inClassic[3], Is.EqualTo(new SeasonPanel("classic", "http://localhost:8098/", true)));
+            Assert.That(SeasonPanels.SharedSettingsUrl(inClassic), Is.EqualTo("http://localhost:8095/accounts"));
+        });
+    }
+
     /// <summary>
     /// Through the website's admin path (owner, 2026-11-21) every panel is under one path: Season 6.3's at the path,
-    /// Season 9's under "s9/", the Arena's under "arena/", seen from whichever panel.
+    /// Season 9's under "s9/", the Arena's under "arena/", and Classic 0.97d's under "classic/", seen from whichever panel.
     /// </summary>
     [Test]
     public void ThroughTheWebsiteThePanelsShareOnePath()
     {
-        var settings = new HostSettings { SeasonNineEnabled = true, ArenaEnabled = true };
-        foreach (var (current, baseUri) in new[] { ("s6", "https://site.vn/admin-x/"), ("s9", "https://site.vn/admin-x/s9/"), ("arena", "https://site.vn/admin-x/arena/") })
+        var settings = new HostSettings { SeasonNineEnabled = true, ArenaEnabled = true, ClassicEnabled = true };
+        foreach (var (current, baseUri) in new[]
+        {
+            ("s6", "https://site.vn/admin-x/"),
+            ("s9", "https://site.vn/admin-x/s9/"),
+            ("arena", "https://site.vn/admin-x/arena/"),
+            ("classic", "https://site.vn/admin-x/classic/"),
+        })
         {
             var panels = SeasonPanels.ForWebsite(current, settings, baseUri);
-            Assert.That(panels.Select(p => p.Url), Is.EqualTo(new[] { "https://site.vn/admin-x/", "https://site.vn/admin-x/s9/", "https://site.vn/admin-x/arena/" }), current);
+            Assert.That(
+                panels.Select(p => p.Url),
+                Is.EqualTo(new[]
+                {
+                    "https://site.vn/admin-x/",
+                    "https://site.vn/admin-x/s9/",
+                    "https://site.vn/admin-x/arena/",
+                    "https://site.vn/admin-x/classic/",
+                }),
+                current);
             Assert.That(panels.Single(p => p.IsCurrent).Season, Is.EqualTo(current));
         }
 
-        Assert.That(SeasonPanels.ForWebsite("s6", new HostSettings(), "https://site.vn/admin-x/")[2].Url, Is.Null, "the Arena is off");
+        var offPanels = SeasonPanels.ForWebsite("s6", new HostSettings(), "https://site.vn/admin-x/");
+        Assert.That(offPanels[2].Url, Is.Null, "the Arena is off");
+        Assert.That(offPanels[3].Url, Is.Null, "Classic is off");
     }
 
     /// <summary>When Season 6.3 is disabled and Season 9 runs solo, Season 6.3's panel URL is null and SharedSettingsUrl points to the active panel.</summary>

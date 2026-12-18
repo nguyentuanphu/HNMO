@@ -785,6 +785,19 @@ void CSystem::Show(DWORD dwKey)
         return;
     }
 
+    const auto& clientState = GameLogic::SeasonNine::ClientState();
+    if ((dwKey == INTERFACE_MASTER_LEVEL && !clientState.MasterLevelEnabled())
+        || (dwKey == INTERFACE_GENSRANKING && !clientState.GensEnabled())
+#ifdef PBG_ADD_INGAMESHOP_UI_MAINFRAME
+        || (dwKey == INTERFACE_INGAMESHOP && !clientState.CashShopEnabled())
+#endif // PBG_ADD_INGAMESHOP_UI_MAINFRAME
+        || ((dwKey == INTERFACE_MUHELPER || dwKey == INTERFACE_MUHELPER_EXT
+             || dwKey == INTERFACE_MUHELPER_SKILL_LIST || dwKey == INTERFACE_MU_HELPER_BAR)
+            && !clientState.MuHelperEnabled()))
+    {
+        return;
+    }
+
     UI::Placement::CloseForOpening(dwKey);
 
     if (dwKey == INTERFACE_FRIEND)
@@ -1809,6 +1822,11 @@ bool CSystem::ShouldHideMuHelperBar()
     if (!m_pNewUIMng)
     {
         return false;
+    }
+
+    if (!GameLogic::SeasonNine::ClientState().MuHelperEnabled())
+    {
+        return true;
     }
 
     if (IsVisible(INTERFACE_STORAGE_EXT))

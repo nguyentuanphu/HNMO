@@ -13,6 +13,7 @@
 #include "Character/CharacterManager.h"
 #include "GameLogic/Items/ItemCategories.h"
 #include "Data/GameData/ItemData/ItemModelSlots.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 
 #include <algorithm>
 #include <cwchar>
@@ -251,6 +252,7 @@ extern int SkipNum;
 
 int CSocketItemMgr::AttachToolTipForSocketItem(const ITEM* pItem, int iTextNum)
 {
+    if (!GameLogic::SeasonNine::ClientState().SocketsEnabled()) return iTextNum;
     if (pItem->SocketCount == 0) return iTextNum;
 
     mu_swprintf(TextList[iTextNum], L"\n"); ++iTextNum; ++SkipNum;
@@ -310,6 +312,7 @@ int CSocketItemMgr::AttachToolTipForSocketItem(const ITEM* pItem, int iTextNum)
 
 int CSocketItemMgr::AttachToolTipForSeedSphereItem(const ITEM* pItem, int iTextNum)
 {
+    if (!GameLogic::SeasonNine::ClientState().SocketsEnabled()) return iTextNum;
     SOCKET_OPTION_INFO* pInfo = NULL;
 
     if (GameLogic::Items::IsSocketSeed(pItem))
@@ -411,6 +414,8 @@ int CSocketItemMgr::AttachToolTipForSeedSphereItem(const ITEM* pItem, int iTextN
 
 BOOL CSocketItemMgr::IsSocketSetOptionEnabled()
 {
+    if (!GameLogic::SeasonNine::ClientState().SocketsEnabled())
+        return FALSE;
     return (!m_EquipSetBonusList.empty());
 }
 
@@ -521,6 +526,9 @@ void CSocketItemMgr::CalcSocketStatusBonus()
 {
     memset(&m_StatusBonus, 0, sizeof(SOCKET_OPTION_STATUS_BONUS));
     m_StatusBonus.m_fDefenceRateBonus = 1.0f;
+
+    if (!GameLogic::SeasonNine::ClientState().SocketsEnabled())
+        return;
 
     ITEM* pItem = NULL;
     SOCKET_OPTION_INFO* pInfo = NULL;

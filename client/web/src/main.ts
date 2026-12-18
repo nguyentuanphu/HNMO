@@ -71,14 +71,14 @@ import { MuunWindow } from './ui/muunWindow.js';
 import { PentagramWindow } from './ui/pentagramWindow.js';
 import { EventInventoryRummyWindow, GremoryCaseWindow, MatchingWindow, StoreSearchWindow } from './ui/s9ExtraWindows.js';
 import { bindPentagramInventory, elementColor, pentagramState } from './game/pentagram.js';
-import { VipWindow } from './ui/vipWindow.js';
+import { syncVipBodyClass, VipWindow, websiteSettingsUrlForSeason } from './ui/vipWindow.js';
 import { GiftBoxWindow } from './ui/giftBoxWindow.js';
 import { GuildLevelsWindow } from './ui/guildLevelsWindow.js';
 import { CommunityWindow } from './ui/communityWindow.js';
 import { TopRacesWindow } from './ui/topRacesWindow.js';
 import { GiftCodesWindow } from './ui/giftCodesWindow.js';
 import { CatchupBanner } from './ui/catchupBanner.js';
-import { handleSeasonNineClientState, requestSeasonNineClientState } from './game/seasonNineClient.js';
+import { handleSeasonNineClientState, onRealmFeaturesChange, realmFeatures, requestSeasonNineClientState, resetRealmFeatures } from './game/seasonNineClient.js';
 import { SeasonPlanWindow } from './ui/seasonPlanWindow.js';
 import { LeftoversWindow } from './ui/leftoversWindow.js';
 import { MountChainWindow } from './ui/mountChainWindow.js';
@@ -1581,13 +1581,16 @@ function askNewCharacter(): Promise<{ name: string; classIndex: number } | null>
   document.body.classList.add('stage-dialog', 'stage-create');
   ui.characters.replaceChildren();
   // The classes this account may create (the character list's unlock flags, as the desktop's CharMakeWin).
-  const creatable = creatableClasses(lastUnlockFlags);
+  const activeSeason = currentSeason();
+  const isClassicRealm = activeSeason === 'classic';
+  const creatable = creatableClasses(lastUnlockFlags, activeSeason);
+  const classIndices = isClassicRealm ? [0, 1, 2, 3] : CLASSES.map((_, index) => index);
   const locked = currentLanguage() === 'vi' ? 'chưa mở' : 'locked';
   const form = document.createElement('div');
   form.className = 'choices';
   form.innerHTML = `
     <label class="row"><span>Character name</span><input id="newName" maxlength="10" required autocomplete="off"><button type="button" id="randomName" title="Random name" style="min-width:40px">🎲</button></label>
-    <label class="row"><span>Class</span><select id="newClass">${CLASSES.map((name, index) => `<option value="${index}"${creatable[index] ? '' : ' disabled'}>${name}${creatable[index] ? '' : ` (${locked})`}</option>`).join('')}</select></label>
+    <label class="row"><span>Class</span><select id="newClass">${classIndices.map((index) => `<option value="${index}"${creatable[index] ? '' : ' disabled'}>${CLASSES[index]}${creatable[index] ? '' : ` (${locked})`}</option>`).join('')}</select></label>
     <div id="newClassSkills" class="row" style="font-size:12px;opacity:.85;flex-wrap:wrap;gap:4px"></div>
     <div class="buttons"><button type="button" class="primary" id="createIt">Create</button><button type="button" id="cancelIt">Back</button></div>`;
   ui.characters.append(form);
@@ -1741,7 +1744,7 @@ const arenaRealm: ArenaRealm = {
     const fresh = await realmDiscovery().requireFresh();
     if (!fresh.fresh) return fresh.reason;
     const observation = fresh.realms.arena;
-    if (observation.kind === 'disabled') return 'closed';
+    if (!observation || observation.kind === 'disabled') return 'closed';
     if (observation.kind === 'unknown') return observation.reason;
     return seasonSixConnect && routeOf(observation, seasonSixConnect) ? 'open' : { kind: 'bad-port' };
   },
@@ -1750,8 +1753,21 @@ const arenaRealm: ArenaRealm = {
 /** The connect server this page logs in with (Season 6.3's): the Arena's route must differ from it. */
 let seasonSixConnect: { host: string; port: number } | null = null;
 
-/** The servers of an optional realm: its connect server's list (Season 9's with its own world data). */
+/** The servers of an optional realm: its connect server's list (Season 9 and Classic 0.97d with their own world data). */
 async function loadRealmServers(settings: LoginSettings, key: RealmKey, route: { host: string; port: number }, seasonSixMeta: Map<number, WebsiteServerMeta>): Promise<SeasonServer[]> {
+  if (key === 'classic') {
+    const [list, meta] = await Promise.all([
+      fetchServerList(settings.relay, route),
+      fetchServerMetadata('/website/data/classic'),
+    ]);
+    return list.map((s): SeasonServer => ({
+      ...s,
+      connect: route,
+      season: 'classic',
+      meta: { ...(meta.get(s.id) ?? {}), season: 'classic' },
+    }));
+  }
+
   const [list, meta] = await Promise.all([
     fetchServerList(settings.relay, route),
     key === 's9' ? fetchServerMetadata('/website/data/s9') : Promise.resolve(new Map<number, WebsiteServerMeta>()),
@@ -1816,8 +1832,11 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
   if (resume) {
     // Coming back after a lost connection: the same server (confirmed afresh when it is another realm's), then the same character.
     const otherRealm = s6Disabled || resume.connect.port !== effectiveConnect.port;
+    const resumeRealm: RealmKey | undefined = otherRealm
+      ? (resume.column === 'arena' ? 'arena' : resume.column === 'classic' ? 'classic' : 's9')
+      : undefined;
     const back = await travelDestination(settings, effectiveConnect, base, serverMeta, {
-      column: resume.column, serverId: resume.serverId, port: resume.connect.port, realm: otherRealm ? (resume.column === 'arena' ? 'arena' : 's9') : undefined,
+      column: resume.column, serverId: resume.serverId, port: resume.connect.port, realm: resumeRealm,
     });
     quickPlayCharacter = resume.character;
     ui.servers.hidden = true;
@@ -1851,7 +1870,13 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
   });
   // A moment for the answer (it is usually there at once): with one Season 6.3 server and every other realm closed there
   // is nothing to choose and no list flashes by; otherwise the list shows now and the realms fill in place.
-  await Promise.race([source.choice, whenSettled(discovery, preferredSeason && preferredSeason !== 's6' ? 5_000 : 500)]);
+  const secondaryPreferred: RealmKey | null = preferredSeason === 's9' || preferredSeason === 'classic' || preferredSeason === 'arena'
+    ? preferredSeason
+    : null;
+  await Promise.race([
+    source.choice,
+    secondaryPreferred ? source.waitForRealm(secondaryPreferred, 5_000) : whenSettled(discovery, 500),
+  ]);
   if (!source.decided && preferredSeason) {
     const preferredServers = source.servers().filter((s) => (columnOfServer(s) as string) === preferredSeason);
     if (preferredServers.length === 1) {
@@ -1926,13 +1951,13 @@ function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<Season
   const stopUpdates = source.subscribe(() => {
     selectWindow?.update(serverSelectGroups(source, vi));
     const list = source.servers();
-    if (!done && list.length === 1 && source.realm('s9').state !== 'loading' && source.realm('arena').state !== 'loading') {
+    if (!done && list.length === 1 && source.realm('s9').state !== 'loading' && source.realm('classic').state !== 'loading' && source.realm('arena').state !== 'loading') {
       source.pick(list[0]);
     }
   });
   // If only one server is already open and other realms aren't loading, skip the choice immediately.
   const initialServers = source.servers();
-  if (initialServers.length === 1 && source.realm('s9').state !== 'loading' && source.realm('arena').state !== 'loading') {
+  if (initialServers.length === 1 && source.realm('s9').state !== 'loading' && source.realm('classic').state !== 'loading' && source.realm('arena').state !== 'loading') {
     queueMicrotask(() => { if (!done) source.pick(initialServers[0]); });
   }
   // The stage went (it could not load, or the plain screens came on): its window goes, the plain list stays live.
@@ -1971,9 +1996,9 @@ function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): Se
   const texts = seasonColumnTexts(vi);
   const columns = groupBySeason(servers, columnOfServer);
   const pending = (key: RealmKey): boolean => { const realmState = source.realm(key).state; return realmState === 'loading' || realmState === 'unknown'; };
-  const manySeasons = (['s6', 's9', 'arena'] as const).filter((key) => columns[key].length || (key !== 's6' && pending(key))).length > 1;
+  const manySeasons = (['s6', 's9', 'classic', 'arena'] as const).filter((key) => columns[key].length || (key !== 's6' && pending(key))).length > 1;
   const groups: ServerSelectGroup<SeasonServer>[] = [];
-  for (const key of ['s6', 's9', 'arena'] as const) {
+  for (const key of ['s6', 's9', 'classic', 'arena'] as const) {
     const byWorld = new Map<string, ServerSelectGroup<SeasonServer>>();
     if (key !== 's6' && !columns[key].length && pending(key)) {
       groups.push({ label: texts.heading[key], description: `${texts.heading[key]}: ${realmNote(source.realm(key), vi).text}`, servers: [] });
@@ -2017,6 +2042,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   playedServer = { column: columnOf(server), serverId: server.id };
   // The game data of the picked world's season, before anything of the world is loaded.
   setSeason(server.season);
+  resetRealmFeatures(server.season);
   const address = await fetchGameServerAddress(settings.relay, server.connect, server.id);
   setStatus(`Logging in to ${address.host}:${address.port}…`);
   resumeStep('loggingIn');
@@ -2919,23 +2945,26 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { seasonPlan.handle(bytes); });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
+    if (realmFeatures().isClassic) return;
     if (event.key === 'F8' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); seasonPlan.toggle(); }
   });
-  window.addEventListener('hnmo-season-plan-open', () => { seasonPlan.open(); });
+  window.addEventListener('hnmo-season-plan-open', () => { if (!realmFeatures().isClassic) seasonPlan.open(); });
   const leftovers = new LeftoversWindow((name, fields) => connection.send('ClientToServer', name, fields));
   state.leftovers = leftovers;
   connection.onPacket((bytes) => { leftovers.handle(bytes); });
-  window.addEventListener('hnmo-leftovers-open', () => { leftovers.open(); });
+  window.addEventListener('hnmo-leftovers-open', () => { if (!realmFeatures().isClassic) leftovers.open(); });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
+    if (realmFeatures().isClassic) return;
     if (event.key === 'F10' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); leftovers.toggle(); }
   });
   const mountChain = new MountChainWindow((name, fields) => connection.send('ClientToServer', name, fields));
   state.mountChain = mountChain;
   connection.onPacket((bytes) => { mountChain.handle(bytes); });
-  window.addEventListener('hnmo-mount-chain-open', () => { mountChain.open(); });
+  window.addEventListener('hnmo-mount-chain-open', () => { if (!realmFeatures().isClassic) mountChain.open(); });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
+    if (realmFeatures().isClassic) return;
     if ((event.key === 'U' || event.key === 'u') && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); mountChain.toggle(); }
   });
   window.addEventListener('keydown', (event) => {
@@ -2979,9 +3008,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   marriage.start();
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea')) return;
+    if (realmFeatures().isClassic) return;
     if (event.key.toLowerCase() === 'm' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); marriage.toggle(); }
   });
-  window.addEventListener('hnmo-marriage-open', () => marriage.open());
+  window.addEventListener('hnmo-marriage-open', () => { if (!realmFeatures().isClassic) marriage.open(); });
   // HNMO's item market (F6, or NPC 547 Market Julia): escrow listings for Zen or CashShop coins.
   const market = new MarketWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
@@ -3077,9 +3107,25 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const vip = new VipWindow({ send: (name, fields) => connection.send('ClientToServer', name, fields), message: (text) => chat.add(text, 'system') });
   state.vip = vip;
   connection.onPacket((bytes) => { vip.handle(bytes); });
-  let vipEnabled = true;
-  void fetch('/website/settings').then((r) => (r.ok ? r.json() : null)).then((d: { vipEnabled?: boolean; hostTimeZoneId?: string } | null) => {
-    if (d && typeof d.vipEnabled === 'boolean') vipEnabled = d.vipEnabled;
+  let vipEnabledOverride: boolean | null = null;
+  let vipEnabled = !realmFeatures().isClassic;
+  const applyVipEnabled = () => {
+    vipEnabled = vipEnabledOverride ?? !realmFeatures().isClassic;
+    syncVipBodyClass(vipEnabled);
+    if (!vipEnabled && vip.isOpen()) vip.close();
+  };
+  applyVipEnabled();
+  const vipSeason = playedServer?.column && playedServer.column !== 's6'
+    ? playedServer.column
+    : (currentSeason() !== 's6' ? currentSeason() : null);
+  const vipSettingsFetch = vipSeason
+    ? fetch(websiteSettingsUrlForSeason(vipSeason))
+    : fetch('/website/settings');
+  void vipSettingsFetch.then((r) => (r.ok ? r.json() : null)).then((d: { vipEnabled?: boolean; hostTimeZoneId?: string } | null) => {
+    if (d && typeof d.vipEnabled === 'boolean') {
+      vipEnabledOverride = d.vipEnabled;
+      applyVipEnabled();
+    }
     if (d && typeof d.hostTimeZoneId === 'string') setHostTimeZone(d.hostTimeZoneId);
   }).catch(() => {});
   window.addEventListener('keydown', (event) => {
@@ -3090,7 +3136,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       vip.toggle();
     }
   });
-  window.addEventListener('hnmo-vip-open', () => { vip.open(); });
+  window.addEventListener('hnmo-vip-open', () => {
+    if (!vipEnabled) return;
+    vip.open();
+  });
   // Account & event mailbox (Alt+M): works even while in-world via F5 27 / F5 28 under persistence lock.
   const giftBox = new GiftBoxWindow({ send: (name, fields) => connection.send('ClientToServer', name, fields), message: (text) => chat.add(text, 'system') });
   state.giftBox = giftBox;
@@ -3344,6 +3393,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   window.addEventListener('hnmo-onboarding-open', () => onboarding.open());
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea')) return;
+    if (!realmFeatures().muHelper) return;
     if (event.key === 'Home') { event.preventDefault(); autoPlay.toggle(); }
     if (event.key.toLowerCase() === 'z' && event.altKey) { event.preventDefault(); void settingsWindow.toggleTab(4); }
     else if (event.key.toLowerCase() === 'z' && event.shiftKey) { event.preventDefault(); void settingsWindow.toggleTab(3); }
@@ -3655,6 +3705,29 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     onGens: () => { void state.duelAndGens?.gensWindow.toggle(); },
   });
   state.windowMenu = windowMenu;
+  const syncClassicRealmUi = () => {
+    const f = realmFeatures();
+    document.body.classList.toggle('hnmo-classic-realm', f.isClassic);
+    document.body.classList.toggle(NO_CASH_SHOP_CLASS, !f.cashShop && !(state.cashShop?.available ?? false));
+    document.body.classList.toggle('hnmo-no-mu-helper', !f.muHelper);
+    document.body.classList.toggle('hnmo-no-master-level', !f.masterLevel);
+    document.body.classList.toggle('hnmo-no-sd-shield', !f.sdShield);
+    document.body.classList.toggle('hnmo-no-gens', !f.gens);
+    hud.setClassicGating({ sdShield: f.sdShield, cashShop: f.cashShop || (state.cashShop?.available ?? false) });
+    autoPlayBar.setEnabled(f.muHelper);
+    if (!f.muHelper) {
+      settingsWindow.close();
+      if (autoPlay.active) {
+        autoPlay.requestStop();
+        autoPlay.stop();
+      }
+    }
+    windowMenu.setShowGens(f.gens);
+    ranking.setClassicMode(f.isClassic);
+    applyVipEnabled();
+  };
+  syncClassicRealmUi();
+  onRealmFeaturesChange(syncClassicRealmUi);
   const PERSISTENT_HUD_DOCS = new Set([
     'rml-main_frame', 'rml-mu_helper_bar', 'rml-system_log', 'rml-chat_log', 'rml-chat_input',
     'rml-buff_strip', 'rml-party_list', 'rml-map_name', 'rml-tooltip', 'rml-loading',
@@ -3743,8 +3816,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       state.ground!.pickUp(chosen);
       return true;
     },
-    toggleAutoPlay: () => autoPlay.toggle(),
-    openAutoSettings: () => { void settingsWindow.toggle(); },
+    toggleAutoPlay: () => { if (realmFeatures().muHelper) autoPlay.toggle(); },
+    openAutoSettings: () => { if (realmFeatures().muHelper) void settingsWindow.toggle(); },
     openBag: () => { void itemWindows.toggle(); },
     openCharacter: () => { void characterWindow.toggle(); },
     openParty: () => { void partyWindow.toggle(); },
@@ -3757,6 +3830,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     openSettings: () => { void gameOptionsWindow?.toggle(); },
     sendCommand: (command) => online.say(command),
     triggerAutoBuff: () => {
+      if (!realmFeatures().muHelper) return;
       if (autoPlay.active) autoPlay.requestStop();
       const firstSkill = skills.skillAt(skills.current);
       if (firstSkill > 0) state.combat?.cast(online.hero, { ...online.hero.cell }, firstSkill);

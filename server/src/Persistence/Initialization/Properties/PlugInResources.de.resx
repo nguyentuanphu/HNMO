@@ -110,6 +110,12 @@
   <data name="DataInitialization095d_Description" xml:space="preserve">
     <value>Stellt die Ausgangsdaten für Version 0.95d bereit</value>
   </data>
+  <data name="DataInitialization097d_Name" xml:space="preserve">
+    <value>Initialisierung Classic 0.97d</value>
+  </data>
+  <data name="DataInitialization097d_Description" xml:space="preserve">
+    <value>Stellt die Ausgangsdaten für Classic Version 0.97d bereit.</value>
+  </data>
   <data name="DataInitialization_Name" xml:space="preserve">
     <value>Initialisierung Season 6 Episode 3</value>
   </data>

@@ -14,8 +14,9 @@
 // for 60 s after a failed refresh (marked stale) but is never used to dial or travel: `requireFresh` is what a
 // travel or a world choice of another realm asks first.
 
-export type RealmKey = 's9' | 'arena';
-export const REALM_KEYS: readonly RealmKey[] = ['s9', 'arena'];
+export type RealmKey = 's9' | 'arena' | 'classic';
+export const REALM_KEYS: readonly RealmKey[] = ['s9', 'arena', 'classic'];
+const REQUIRED_REALM_KEYS: readonly ('s9' | 'arena')[] = ['s9', 'arena'];
 
 export type FailureKind = 'timeout' | 'offline' | 'network' | 'http' | 'bad-json' | 'bad-schema' | 'bad-port' | 'duplicate-port' | 'servers';
 
@@ -42,7 +43,7 @@ export interface RealmView {
 export type RealmObservation = { kind: 'active'; port: number } | { kind: 'disabled' } | { kind: 'unknown'; reason: RealmReason };
 
 export type FreshResult =
-  | { fresh: true; realms: Record<RealmKey, RealmObservation>; seasonSix?: RealmObservation }
+  | { fresh: true; realms: Partial<Record<RealmKey, RealmObservation>>; seasonSix?: RealmObservation }
   | { fresh: false; reason: RealmReason };
 
 export interface DiscoveryClock {
@@ -108,14 +109,15 @@ export function parseSeasonSix(data: unknown): RealmObservation {
  * anything else (missing key, wrong type, port out of range) is unknown; two realms (or a realm and Season 6.3) on one
  * port are both unknown.
  */
-export function parseSeasons(data: unknown): Record<RealmKey, RealmObservation> | RealmReason {
+export function parseSeasons(data: unknown): Partial<Record<RealmKey, RealmObservation>> | RealmReason {
   const connect = typeof data === 'object' && data !== null && !Array.isArray(data) ? (data as { connect?: unknown }).connect : undefined;
   if (typeof connect !== 'object' || connect === null || Array.isArray(connect)) return { kind: 'bad-schema' };
   const record = connect as Record<string, unknown>;
   const outerS6Off = (data as { s6?: unknown }).s6 === false;
   const seasonSix = !outerS6Off && validPort(record.s6) ? record.s6 : null;
-  const result = {} as Record<RealmKey, RealmObservation>;
-  for (const key of REALM_KEYS) {
+  const presentKeys: RealmKey[] = 'classic' in record ? REALM_KEYS.slice() : REQUIRED_REALM_KEYS.slice();
+  const result: Partial<Record<RealmKey, RealmObservation>> = {};
+  for (const key of presentKeys) {
     const value = record[key];
     if (value === null || value === false) result[key] = { kind: 'disabled' };
     else if (validPort(value)) result[key] = { kind: 'active', port: value };
@@ -123,12 +125,12 @@ export function parseSeasons(data: unknown): Record<RealmKey, RealmObservation> 
     else result[key] = { kind: 'unknown', reason: { kind: 'bad-port' } };
   }
   const asked = { ...result };
-  for (const key of REALM_KEYS) {
+  for (const key of presentKeys) {
     const mine = asked[key];
-    if (mine.kind !== 'active') continue;
-    const clashes = mine.port === seasonSix || REALM_KEYS.some((other) => {
+    if (!mine || mine.kind !== 'active') continue;
+    const clashes = mine.port === seasonSix || presentKeys.some((other) => {
       const theirs = asked[other];
-      return other !== key && theirs.kind === 'active' && theirs.port === mine.port;
+      return other !== key && theirs?.kind === 'active' && theirs.port === mine.port;
     });
     if (clashes) result[key] = { kind: 'unknown', reason: { kind: 'duplicate-port' } };
   }
@@ -138,7 +140,7 @@ export function parseSeasons(data: unknown): Record<RealmKey, RealmObservation> 
 interface Outcome {
   at: number;
   ok: boolean;
-  realms?: Record<RealmKey, RealmObservation>;
+  realms?: Partial<Record<RealmKey, RealmObservation>>;
   seasonSix?: RealmObservation;
   reason?: RealmReason;
 }
@@ -195,7 +197,7 @@ export class RealmDiscovery {
     const good = this.good[key];
     const reasonOf = (): RealmReason | undefined => outcome && !outcome.ok ? outcome.reason : undefined;
     if (outcome?.ok) {
-      const observation = outcome.realms![key];
+      const observation = outcome.realms![key] ?? { kind: 'disabled' as const };
       if (this.inFlight && observation.kind === 'unknown') return { state: 'loading', stale: false };
       if (observation.kind === 'unknown') return { state: 'unknown', stale: false, reason: observation.reason };
       return observation.kind === 'active' ? { state: 'active', port: observation.port, stale: false } : { state: 'disabled', stale: false };
@@ -334,20 +336,20 @@ export class RealmDiscovery {
     this.outcome = { at: this.clock.now(), ok: false, reason };
   }
 
-  private record(realms: Record<RealmKey, RealmObservation>, seasonSix: RealmObservation): void {
+  private record(realms: Partial<Record<RealmKey, RealmObservation>>, seasonSix: RealmObservation): void {
     const at = this.clock.now();
     this.outcome = { at, ok: true, realms, seasonSix };
     if (seasonSix.kind === 'unknown') this.seasonSixGood = null;
     else this.seasonSixGood = { at, observation: seasonSix };
     for (const key of REALM_KEYS) {
       const observation = realms[key];
-      if (observation.kind === 'unknown') delete this.good[key]; // a definite bad answer replaces what was known
+      if (!observation || observation.kind === 'unknown') delete this.good[key]; // a definite bad answer replaces what was known
       else this.good[key] = { at, observation };
     }
   }
 
   /** One try: the parsed realms, or why it failed. */
-  private async tryOnce(): Promise<{ realms: Record<RealmKey, RealmObservation>; seasonSix: RealmObservation } | RealmReason> {
+  private async tryOnce(): Promise<{ realms: Partial<Record<RealmKey, RealmObservation>>; seasonSix: RealmObservation } | RealmReason> {
     if (!this.isOnline()) return { kind: 'offline' };
     const controller = new AbortController();
     let timedOut = false;
@@ -355,7 +357,7 @@ export class RealmDiscovery {
     const timeout = new Promise<RealmReason>((resolve) => {
       cancel = this.clock.after(TRY_TIMEOUT_MS, () => { timedOut = true; controller.abort(); resolve({ kind: 'timeout' }); });
     });
-    const work = (async (): Promise<{ realms: Record<RealmKey, RealmObservation>; seasonSix: RealmObservation } | RealmReason> => {
+    const work = (async (): Promise<{ realms: Partial<Record<RealmKey, RealmObservation>>; seasonSix: RealmObservation } | RealmReason> => {
       this.fetches++;
       let response: Response;
       try {

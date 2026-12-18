@@ -135,6 +135,23 @@ export class Hud {
 
   /** Whether this season has a cash shop (its button shows only then). */
   private cashShopShown = false;
+  private sdShieldShown = true;
+
+  setClassicGating(options: { sdShield?: boolean; cashShop?: boolean }): void {
+    if (options.sdShield !== undefined) this.sdShieldShown = options.sdShield;
+    if (options.cashShop !== undefined) this.setCashShopShown(options.cashShop);
+    this.syncClassicGating();
+  }
+
+  private syncClassicGating(): void {
+    if (!this.doc) return;
+    const sdBar = this.doc.$('#bar_sd');
+    if (sdBar) sdBar.style.display = this.sdShieldShown ? '' : 'none';
+    const cshopBtn = this.doc.$('#btn_cshop');
+    if (cshopBtn) cshopBtn.style.display = this.cashShopShown || !document.body.classList.contains('hnmo-classic-realm') ? '' : 'none';
+    const cshopTop = this.doc.$('#btn_cshop_top');
+    if (cshopTop) cshopTop.style.display = this.cashShopShown || !document.body.classList.contains('hnmo-classic-realm') ? '' : 'none';
+  }
 
   /**
    * Whether this season has a cash shop. Without one the button stays in the frame (owner 2026-11-28: a gap there looks
@@ -173,6 +190,7 @@ export class Hud {
     }
     this.place();
     this.refresh();
+    this.syncClassicGating();
     this.questBlinkShown = false;
     this.runQuestBlink();
   }

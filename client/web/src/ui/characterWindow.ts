@@ -14,6 +14,7 @@ import { EQUIPMENT_SLOTS, type Inventory } from '../game/inventory.js';
 import { itemCombatValues, loadTooltipData, type TooltipLine } from '../game/itemTooltip.js';
 import { loadSkillData, skillInfo } from '../game/skills.js';
 import { BaseClass, characterSheet, type CharacterSheet, type HeroStats, type LineSource, type WornItem } from '../game/characterCalc.js';
+import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import { nativeTextPx, uiScale, dockTop } from './nativeText.js';
 
 const PANEL_WIDTH = 190; // CHAINFO_WINDOW_WIDTH
@@ -225,7 +226,12 @@ export class CharacterWindow {
       });
     }
     const { stats, inventory } = this.options;
-    this.stops = [stats.onChange(() => this.refresh()), inventory.onChange(() => this.refresh())];
+    this.stops = [
+      stats.onChange(() => this.refresh()),
+      inventory.onChange(() => this.refresh()),
+      onRealmFeaturesChange(() => this.refresh()),
+    ];
+    this.syncRealmFeatures();
     this.timer = window.setInterval(() => this.refresh(), REFRESH_MS);
     this.place();
     this.options.onToggle?.(true);
@@ -287,6 +293,11 @@ export class CharacterWindow {
     return worn;
   }
 
+  private syncRealmFeatures(): void {
+    const btn = this.doc?.$('#btn_masterlevel');
+    if (btn) btn.style.display = realmFeatures().masterLevel ? '' : 'none';
+  }
+
   // SyncRmlModel: the texts and lines from the stats and the worn items.
   private refresh(update = true): void {
     const { stats, classIndex } = this.options;
@@ -298,7 +309,8 @@ export class CharacterWindow {
     this.sheet = sheet;
 
     model.can_level_up = stats.levelUpPoints > 0;
-    model.master_level_enabled = this.masterLevelEnabled();
+    model.master_level_enabled = realmFeatures().masterLevel && this.masterLevelEnabled();
+    this.syncRealmFeatures();
     model.pk_level = this.options.pkLevel?.() ?? PVP_NEUTRAL;
     const names = CLASS_NAMES[classIndex] ?? CLASS_NAMES[0];
     model.classname_text = `(${names[Math.min(Math.max(this.options.classLevel ?? 1, 1), 3) - 1]})`;

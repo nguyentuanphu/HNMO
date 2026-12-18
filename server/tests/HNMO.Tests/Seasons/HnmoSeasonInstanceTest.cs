@@ -26,6 +26,8 @@ public class HnmoSeasonInstanceTest
     [TestCase("season9", "s6")]
     [TestCase("arena", "arena")]
     [TestCase(" ARENA ", "arena")]
+    [TestCase("classic", "classic")]
+    [TestCase(" CLASSIC ", "classic")]
     public void ReadsTheSeason(string? value, string expected)
     {
         Assert.That(HnmoSeasonInstance.Parse(value), Is.EqualTo(expected));
@@ -96,6 +98,36 @@ public class HnmoSeasonInstanceTest
             Assert.That(moved, Is.EqualTo(Path.Combine("x", "save", "arena", "hnmo-state.json")));
             Assert.That(HnmoSeasonInstance.SaveFileFor("arena", moved), Is.EqualTo(moved), "never twice");
             Assert.That(new Npgsql.NpgsqlConnectionStringBuilder(ConfigFileDatabaseConnectionStringProvider.SeasonConnectionString("arena", "Server=localhost;Port=55432;User Id=postgres;Password=admin;Database=hnmo;")).Database, Is.EqualTo("hnmo_arena"));
+        });
+    }
+
+    /// <summary>
+    /// Classic 0.97d has its own isolated database (_classic), ports +300 (admin +3), and save folder,
+    /// while sharing Season 6.3's central accounts and coins, and HostSettings.ClassicEnabled defaults to false.
+    /// </summary>
+    [Test]
+    public void ClassicHasItsOwnDatabasePortsAndFilesAndDefaultsDisabled()
+    {
+        var file = Path.Combine("x", "save", "hnmo-state.json");
+        var moved = HnmoSeasonInstance.SaveFileFor(HnmoSeasonInstance.Classic, file);
+        var defaultSettings = new HostSettings();
+        Assert.Multiple(() =>
+        {
+            Assert.That(defaultSettings.ClassicEnabled, Is.False, "existing single-server setups keep identical defaults");
+            Assert.That(HnmoSeasonInstance.IsEnabled(defaultSettings, HnmoSeasonInstance.Classic), Is.False);
+            Assert.That(HnmoSeasonInstance.DatabaseNameFor(HnmoSeasonInstance.Classic, "hnmo"), Is.EqualTo("hnmo_classic"));
+            Assert.That(HnmoSeasonInstance.DatabaseNameFor(HnmoSeasonInstance.Classic, "hnmo_classic"), Is.EqualTo("hnmo_classic"), "never twice");
+            Assert.That(HnmoSeasonInstance.SharedDatabaseName("hnmo_classic"), Is.EqualTo("hnmo"));
+            Assert.That(HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.Classic), Is.EqualTo(300));
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic), Is.EqualTo(3));
+            Assert.That(moved, Is.EqualTo(Path.Combine("x", "save", "classic", "hnmo-state.json")));
+            Assert.That(HnmoSeasonInstance.SaveFileFor(HnmoSeasonInstance.Classic, moved), Is.EqualTo(moved), "never twice");
+            Assert.That(
+                new Npgsql.NpgsqlConnectionStringBuilder(
+                    ConfigFileDatabaseConnectionStringProvider.SeasonConnectionString(
+                        HnmoSeasonInstance.Classic,
+                        "Server=localhost;Port=55432;User Id=postgres;Password=admin;Database=hnmo;")).Database,
+                Is.EqualTo("hnmo_classic"));
         });
     }
 }

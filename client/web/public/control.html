@@ -870,9 +870,16 @@
         ? { starting: 'Đang khởi động', ready: 'Sẵn sàng', stopped: 'Đã dừng', restarting: 'Đang khởi động lại', off: 'Đang tắt' }
         : { starting: 'Starting', ready: 'Ready', stopped: 'Stopped', restarting: 'Restarting', off: 'Off' };
       const restartLabel = lang === 'vi' ? 'Khởi động lại realm này' : 'Restart this realm';
-      const s9Note = lang === 'vi'
-        ? 'Lần khởi động đầu tiên của Season 9 mất vài phút.'
-        : 'The first start of Season 9 takes a few minutes.';
+      const firstStartLabel = (season) => {
+        if (season === 'classic') {
+          return lang === 'vi'
+            ? 'Lần khởi động đầu tiên của Classic 0.97d có thể mất vài phút để tạo cơ sở dữ liệu.'
+            : 'The first start of Classic 0.97d may take a few minutes to initialize its database.';
+        }
+        return lang === 'vi'
+          ? 'Lần khởi động đầu tiên của Season 9 mất vài phút.'
+          : 'The first start of Season 9 takes a few minutes.';
+      };
 
       container.innerHTML = '';
       for (const r of realms) {
@@ -893,7 +900,7 @@
         const elapsed = (r.state === 'starting' || r.state === 'restarting') && typeof r.elapsedSeconds === 'number'
           ? ` (${r.elapsedSeconds}s)`
           : '';
-        const note = r.firstStartNote ? ` — ${s9Note}` : (r.state === 'stopped' && r.downReason ? ` (${r.downReason})` : '');
+        const note = r.firstStartNote ? ` — ${firstStartLabel(r.season)}` : (r.state === 'stopped' && r.downReason ? ` (${r.downReason})` : '');
         stateText.textContent = `${label}${elapsed}${note}`;
         left.appendChild(stateText);
         row.appendChild(left);

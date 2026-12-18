@@ -243,6 +243,10 @@ function mount(root: HTMLElement): void {
     pending = request; selection = { serverId, classId }; problem = false;
     render();
     const query = new URLSearchParams();
+    const requestedSeason = new URLSearchParams(location.search).get('season')?.trim().toLowerCase();
+    if (requestedSeason === 's9' || requestedSeason === 'classic' || requestedSeason === 'arena') {
+      query.set('season', requestedSeason);
+    }
     if (serverId !== undefined) query.set('serverId', String(serverId));
     if (classId !== undefined) query.set('classId', String(classId));
     try {

@@ -1,4 +1,4 @@
-import { enterGame, hasWebsiteSession, installSessionTransport, signInWebsite, signOutWebsite } from './websiteSession.js';
+import { enterGame, getWebsitePortalSeason, hasWebsiteSession, installSessionTransport, setWebsitePortalSeason, signInWebsite, signOutWebsite } from './websiteSession.js';
 import { getHostTimeZone } from './hostTimeZone.js';
 import { communityLinks, gameName, loadGameName } from './gameName.js';
 import { mapName } from './mapNames.js';
@@ -428,8 +428,9 @@ async function refresh(page = 0): Promise<boolean> {
     const data = await request<AccountSnapshot>('/portal/account/overview', { page });
     if (current !== generation) return false;
     snapshot = data; signInNotice = null; element('accountMessage').textContent = ''; delete element('accountMessage').dataset.at;
-    const vipTab = document.querySelector<HTMLElement>('[data-account-tab="vip"], button[data-section="vip"]');
+    const vipTab = document.querySelector<HTMLElement>('[data-account-tab="vip"], button[data-section="vip"], button[data-account-section="vip"]');
     if (vipTab) vipTab.hidden = data.vipEnabled === false;
+    void loadDashboardRealms();
     translate(); return true;
   } catch (error) { if (current === generation) showError(error); return false; }
   finally { if (current === generation) { loading = false; renderCoins(); } }
@@ -527,6 +528,50 @@ function mount(): void {
     sessionStorage.removeItem('hnmo.account.notice');
     if (notice === 'passwordChanged') { signInNotice = 'passwordChanged'; showMessage('passwordChanged'); }
   } catch { /* The sign-in form still works when storage is unavailable. */ }
+}
+
+let loadedDashboardRealms = false;
+async function loadDashboardRealms(): Promise<void> {
+  if (loadedDashboardRealms) return;
+  loadedDashboardRealms = true;
+  try {
+    const res = await fetch('/api/website/launcher-info', { cache: 'no-store' });
+    if (!res.ok) return;
+    const info = await res.json() as { classicEnabled?: boolean; seasons?: { id?: string; name?: string; badge?: string }[] };
+    const seasons = Array.isArray(info?.seasons) ? info.seasons.filter(s => s?.id) : [];
+    const hasClassic = Boolean(info?.classicEnabled) || seasons.some(s => String(s?.id || '').toLowerCase() === 'classic');
+    if (!hasClassic || seasons.length < 2) return;
+    const toolbar = document.getElementById('accountToolbar');
+    if (!toolbar || document.getElementById('accountRealmSwitcher')) return;
+    const switcher = document.createElement('div');
+    switcher.id = 'accountRealmSwitcher';
+    switcher.className = 'langs';
+    switcher.setAttribute('role', 'group');
+    switcher.setAttribute('aria-label', language === 'vi' ? 'Chọn cụm máy chủ' : 'Choose realm');
+    switcher.style.cssText = 'display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center';
+    const currentSeason = getWebsitePortalSeason() ?? 's6';
+    for (const s of seasons) {
+      const id = String(s.id || 's6').toLowerCase();
+      const btn = node('button', String(s.name || s.badge || id));
+      btn.type = 'button';
+      btn.dataset.accountRealm = id;
+      btn.setAttribute('aria-pressed', String(id === currentSeason));
+      btn.addEventListener('click', () => {
+        setWebsitePortalSeason(id);
+        for (const peer of switcher.querySelectorAll<HTMLButtonElement>('[data-account-realm]')) {
+          peer.setAttribute('aria-pressed', String(peer.dataset.accountRealm === id));
+        }
+        loadedLegacy.clear();
+        void refresh(0).then(() => {
+          if (credentials) void openSection(active);
+        });
+      });
+      switcher.append(btn);
+    }
+    const help = document.getElementById('accountHelp');
+    if (help) toolbar.insertBefore(switcher, help);
+    else toolbar.append(switcher);
+  } catch { /* Realm switcher is progressive when launcher-info responds. */ }
 }
 
 function logOut(): void {

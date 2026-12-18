@@ -246,6 +246,7 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
     launcherOptions.SeasonSixEnabled = hostSettings.SeasonSixEnabled;
     launcherOptions.SeasonNineEnabled = hostSettings.SeasonNineEnabled;
     launcherOptions.ArenaEnabled = hostSettings.ArenaEnabled;
+    launcherOptions.ClassicEnabled = hostSettings.ClassicEnabled;
     launcherOptions.GameAddress = hostSettings.GameAddress;
     launcherOptions.GameAddressRefreshSeconds = hostSettings.GameAddressRefreshSeconds;
     launcherOptions.OpenBrowserUrl = hostSettings.OpenBrowserUrl;
@@ -435,11 +436,13 @@ IReadOnlyList<RealmSource> RealmSources()
     var s6Enabled = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
     var s9Enabled = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
     var arenaEnabled = (live?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && s6Enabled && s9Enabled;
+    var classicEnabled = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
     return
     [
         new RealmSource(HnmoSeasonInstance.SeasonSix, AdminAt(0, adminPort), s6Enabled, connectPort),
         new RealmSource(HnmoSeasonInstance.SeasonNine, AdminAt(1, adminPort), s9Enabled, connectPort + HnmoSeasonInstance.SeasonNinePortOffset),
         new RealmSource(HnmoSeasonInstance.Arena, AdminAt(2, adminPort), arenaEnabled, connectPort + HnmoSeasonInstance.ArenaPortOffset),
+        new RealmSource(HnmoSeasonInstance.Classic, AdminAt(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic), adminPort), classicEnabled, connectPort + HnmoSeasonInstance.ClassicPortOffset),
     ];
 }
 
@@ -587,6 +590,7 @@ AdminGateway.Use(app, new AdminGateway(
     app.Services.GetRequiredService<ILogger<AdminGateway>>(),
     () => { var l = LoadLiveSettings(); return (l?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled) ? AdminAt(1, l?.AdminPort) : null; },
     () => { var l = LoadLiveSettings(); var s6 = l?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled; var s9 = l?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled; return (l?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && s6 && s9 ? AdminAt(2, l?.AdminPort) : null; },
+    () => launcherOptions.ClassicEnabled ? launcherOptions.ClassicAdminUrl : null,
     ResolvePrimaryAdminUrl));
 
 app.MapGet("/health", () => "ok");
@@ -896,29 +900,34 @@ app.MapGet("/data/seasons.json", (HttpContext context) =>
     var s6Enabled = liveSettings?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
     var s9Enabled = liveSettings?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
     var arenaEnabled = (liveSettings?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && s6Enabled && s9Enabled;
+    var classicEnabled = liveSettings?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
     var connectPort = liveSettings?.ConnectServerPort ?? launcherOptions.ConnectServerPort;
-    // Each season's connect server: Season 9's program (when it runs) answers 100 ports above Season 6.3's, the Arena's 200.
-    // A Season 9 or Arena connect port is only given once that Realm is web ready (RealmReadiness: its server list, its
+    // Each season's connect server: Season 9's program (when it runs) answers 100 ports above Season 6.3's, the Arena's 200, Classic 0.97d's 300.
+    // A secondary Realm's connect port is only given once that Realm is web ready (RealmReadiness: its server list, its
     // game servers' greetings through /relay): not while it starts, fails or stops. "s9" stays the asset pack's flag.
     var s9 = realmReadiness.Get(HnmoSeasonInstance.SeasonNine);
     var arena = realmReadiness.Get(HnmoSeasonInstance.Arena);
+    var classic = realmReadiness.Get(HnmoSeasonInstance.Classic);
     var s6 = realmReadiness.Get(HnmoSeasonInstance.SeasonSix);
     return Results.Json(new
     {
         s6 = s6Enabled,
         s9 = s9Files is not null,
         arena = arenaEnabled,
+        classic = classicEnabled,
         connect = new
         {
             s6 = s6Enabled ? connectPort : (int?)null,
             s9 = s9Enabled && s9.WebReady ? connectPort + HnmoSeasonInstance.SeasonNinePortOffset : (int?)null,
             arena = arenaEnabled && arena.WebReady ? connectPort + HnmoSeasonInstance.ArenaPortOffset : (int?)null,
+            classic = classicEnabled && classic.WebReady ? connectPort + HnmoSeasonInstance.ClassicPortOffset : (int?)null,
         },
         realms = new
         {
             s6 = new { state = s6Enabled ? s6.State : ReadinessStates.Off, ready = s6Enabled && s6.WebReady },
             s9 = new { state = s9Enabled ? s9.State : ReadinessStates.Off, ready = s9Enabled && s9.WebReady },
             arena = new { state = arenaEnabled ? arena.State : ReadinessStates.Off, ready = arenaEnabled && arena.WebReady },
+            classic = new { state = classicEnabled ? classic.State : ReadinessStates.Off, ready = classicEnabled && classic.WebReady },
         },
     });
 });
@@ -995,13 +1004,31 @@ app.MapGet("/data/{**path}", async (HttpContext context, string path) =>
 
     await gameFiles.ServeAsync(context, path).ConfigureAwait(false);
 });
+string? ResolveSecondaryAdminUrl(string season)
+{
+    var live = LoadLiveSettings();
+    var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
+    var s9 = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+    return season switch
+    {
+        HnmoSeasonInstance.SeasonNine => s9 ? AdminAt(1, live?.AdminPort) : null,
+        HnmoSeasonInstance.Arena => (live?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && s6 && s9 ? AdminAt(2, live?.AdminPort) : null,
+        HnmoSeasonInstance.Classic => (live?.ClassicEnabled ?? launcherOptions.ClassicEnabled) ? AdminAt(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic), live?.AdminPort) : null,
+        _ => null,
+    };
+}
+
 Website.Map(
     app,
     portalOptions,
     app.Services.GetRequiredService<IHttpClientFactory>(),
-    resolveSeasonNineApiBaseUrl: () => { var l = LoadLiveSettings(); return (l?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled) ? AdminAt(1, l?.AdminPort) : null; },
-    resolveArenaApiBaseUrl: () => { var l = LoadLiveSettings(); var s6 = l?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled; var s9 = l?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled; return (l?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && s6 && s9 ? AdminAt(2, l?.AdminPort) : null; });
-Portal.Map(app, new Portal(portalOptions, contentRoot, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), app.Services.GetRequiredService<ILogger<Portal>>()));
+    resolveSecondaryApiBaseUrl: ResolveSecondaryAdminUrl);
+Portal.Map(app, new Portal(
+    portalOptions,
+    contentRoot,
+    app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(),
+    app.Services.GetRequiredService<ILogger<Portal>>(),
+    resolveSecondaryApiBaseUrl: ResolveSecondaryAdminUrl));
 ControlEndpoints.Map(app, app.Services.GetRequiredService<GameLauncher>(), app.Services.GetRequiredService<ControlMaintenanceService>(), launcherOptions, contentRoot, webRoot, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), app.Logger, portalOptions, realmReadiness);
 HostAccountEndpoints.Map(app, launcherOptions, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), Path.GetFullPath(Path.Combine(contentRoot, portalOptions.ApiKeyFile)), Path.GetFullPath(Path.Combine(contentRoot, launcherOptions.SavePath)), ResolvePrimaryAdminUrl);
 app.Logger.LogInformation(

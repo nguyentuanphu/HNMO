@@ -90,7 +90,7 @@ private:
     // the login screen reconnected and the fresh list is up.
     void ResumeServerPick(int connectIndex);
 
-    /// Handles a realm tab click ("s6", "s9", "arena") from RmlUi.
+    /// Handles a realm tab click ("s6", "s9", "classic", "arena") from RmlUi.
     void RmlClickSelectRealm(const Rml::String& realmKey);
     /// Refreshes discovery/website metadata and switches ConnectServer to `realmKey` if active.
     bool SwitchRealmByKey(std::string_view realmKey);

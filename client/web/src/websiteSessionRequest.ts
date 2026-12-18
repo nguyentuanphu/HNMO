@@ -1,8 +1,14 @@
 const privatePaths = ['/portal/account/', '/portal/gift-box/', '/portal/gift-codes/', '/portal/resets/', '/portal/safety/', '/portal/topup-milestones/', '/portal/market/', '/portal/jewel-bank/', '/portal/lucky-number/', '/portal/escrow/'];
+const perSeasonPaths = ['/portal/account/overview', '/portal/account/vip/', '/portal/account/missions/', '/portal/gift-box/', '/portal/gift-codes/', '/portal/resets/', '/portal/topup-milestones/', '/portal/market/', '/portal/jewel-bank/', '/portal/lucky-number/', '/portal/escrow/'];
 
 /** Only existing same-origin account operations may receive the website session marker. */
 export function isWebsiteSessionRequest(url: URL, origin: string): boolean {
   return url.origin === origin && (url.pathname === '/portal/login-ticket' || url.pathname === '/portal/desktop-ticket' || privatePaths.some(path => url.pathname.startsWith(path)));
+}
+
+/** Whether a same-origin /portal/* route supports per-realm routing (`?season=`). */
+export function isPerSeasonPortalRequest(url: URL, origin: string): boolean {
+  return url.origin === origin && perSeasonPaths.some(path => url.pathname.startsWith(path));
 }
 
 /** Keep action fields, including a new password, while removing the old per-form identity. */

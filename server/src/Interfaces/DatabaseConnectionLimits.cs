@@ -12,7 +12,7 @@ using System.Linq;
 
 /// <summary>
 /// How many database connections the HNMO folder's PostgreSQL allows and how many each server program may open.
-/// One PostgreSQL serves up to three programs (Season 6.3, Season 9 and the Arena). Each program keeps one Npgsql pool
+/// One PostgreSQL serves up to four programs (Season 6.3, Season 9, the Arena, and Classic 0.97d). Each program keeps one Npgsql pool
 /// per connection string, and Npgsql's default pool is 100 connections, so about 100 database operations at once could
 /// make PostgreSQL (100 connections by default) refuse the next one with <c>53300 too many clients</c>. The launcher
 /// starts PostgreSQL with <see cref="ServerMaxConnections"/>, and every connection string gets a pool size of its own,
@@ -27,8 +27,8 @@ public static class DatabaseConnectionLimits
     public const int DefaultServerMaxConnections = 100;
 
     /// <summary>
-    /// The <c>max_prepared_transactions</c> the launcher starts the folder's PostgreSQL with, so Season 9 and Arena
-    /// can coordinate shared-coin updates with the Season 6.3 database via two-phase commit (<c>PREPARE TRANSACTION</c>).
+    /// The <c>max_prepared_transactions</c> the launcher starts the folder's PostgreSQL with, so Season 9, Arena, and
+    /// Classic 0.97d can coordinate shared-coin updates with the Season 6.3 database via two-phase commit (<c>PREPARE TRANSACTION</c>).
     /// </summary>
     public const int ServerMaxPreparedTransactions = 64;
 
@@ -41,29 +41,30 @@ public static class DatabaseConnectionLimits
     /// <summary>The connections PostgreSQL keeps for superusers (its default <c>superuser_reserved_connections</c>).</summary>
     public const int ReservedConnections = 3;
 
-    /// <summary>The most server programs which use one PostgreSQL of an HNMO folder: Season 6.3, Season 9 and the Arena.</summary>
-    public const int ProgramsPerServer = 3;
+    /// <summary>The most server programs which use one PostgreSQL of an HNMO folder: Season 6.3, Season 9, the Arena, and Classic 0.97d.</summary>
+    public const int ProgramsPerServer = 4;
 
     /// <summary>
     /// The pool of the database owner's role: the game data, the admin panel, the stores which use SQL directly
     /// (item trace, gifts, GM log, player feature state, item serials) and the first start's database setup.
     /// </summary>
-    public const int MainPoolSize = 30;
+    public const int MainPoolSize = 20;
 
     /// <summary>The pool of the account role: loading and saving accounts and characters, and trades.</summary>
-    public const int AccountPoolSize = 20;
+    public const int AccountPoolSize = 12;
 
     /// <summary>The pools of the configuration, friend and guild roles (few, short reads and writes).</summary>
-    public const int SmallPoolSize = 5;
+    public const int SmallPoolSize = 4;
 
     /// <summary>The pool of the shared database (login tickets, Arena points, shared accounts and coins).</summary>
-    public const int SharedDatabasePoolSize = 10;
+    public const int SharedDatabasePoolSize = 7;
 
     /// <summary>
-    /// The pool of the admin panel's users in the Season 6.3 database, used by the Season 9 and Arena programs: their
-    /// own game data is in another database, so this is a pool of its own (one set of administrators for all seasons).
+    /// The pool of the admin panel's users in the Season 6.3 database, used by secondary programs (Season 9, Arena,
+    /// Classic 0.97d): their own game data is in another database, so this is a pool of its own (one set of administrators
+    /// for all seasons).
     /// </summary>
-    public const int AdminCrossDatabasePoolSize = 5;
+    public const int AdminCrossDatabasePoolSize = 4;
 
     /// <summary>
     /// How long, in seconds, an operation waits for a free connection of its pool (Npgsql's <c>Timeout</c>, which is

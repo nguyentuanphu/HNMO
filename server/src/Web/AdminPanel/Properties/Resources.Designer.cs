@@ -16286,6 +16286,34 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>Looks up a localized string.</summary>
+        public static string ClassicButton {
+            get {
+                return ResourceManager.GetString("ClassicButton", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ClassicButtonHint {
+            get {
+                return ResourceManager.GetString("ClassicButtonHint", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ClassicOff {
+            get {
+                return ResourceManager.GetString("ClassicOff", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ClassicEnabledHint {
+            get {
+                return ResourceManager.GetString("ClassicEnabledHint", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
         public static string SeasonsPageTitle {
             get {
                 return ResourceManager.GetString("SeasonsPageTitle", resourceCulture);

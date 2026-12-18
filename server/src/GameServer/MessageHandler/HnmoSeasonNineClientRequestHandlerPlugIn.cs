@@ -7,6 +7,7 @@ namespace HNMO.GameServer.MessageHandler;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.SeasonNineSystems;
+using HNMO.GameLogic.Views;
 using HNMO.GameServer.Properties;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.Network.PlugIns;
@@ -32,11 +33,12 @@ internal class HnmoSeasonNineClientRequestHandlerPlugIn : ISubPacketHandlerPlugI
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
-        if (player.SelectedCharacter is null || SeasonNineSystemsPlugIn.Get(player.GameContext) is not { } plugIn)
+        if (player.SelectedCharacter is null)
         {
             return;
         }
 
-        await plugIn.SendClientStateAsync(player).ConfigureAwait(false);
+        var json = SeasonNineSystemsPlugIn.BuildRealmClientStateJson(player.GameContext);
+        await player.InvokeViewPlugInAsync<IHnmoSeasonNineClientViewPlugIn>(p => p.ShowSeasonNineClientStateAsync(json)).ConfigureAwait(false);
     }
 }

@@ -13,6 +13,7 @@ import { itemName } from '../game/items.js';
 import { ItemTooltipView, type ScreenBox } from './itemTooltipView.js';
 import type { TooltipCharacter, TooltipLine } from '../game/itemTooltip.js';
 import { isHighValue, isSellingBan } from '../game/itemUse.js';
+import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import { nativeTextPx, uiScale, dockTop } from './nativeText.js';
 
 const CELL = 20; // the grid's cell pitch in reference pixels (item_grid.rcss --item-cell)
@@ -483,6 +484,7 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
 
 export class InventoryWindow extends ItemWindow<InventoryModel> {
   slotBoxes!: Map<number, Box>; // set by layout()
+  private stopRealmFeatures: (() => void) | null = null;
 
   constructor({ inventory, picked, onClose, onExpand }: {
     inventory: Inventory; picked: PickedItem; onClose: () => void; onExpand?: () => void;
@@ -502,6 +504,35 @@ export class InventoryWindow extends ItemWindow<InventoryModel> {
     super({ inventory, picked, documentName: 'my_inventory', grid: BAG, storage: Storage.INVENTORY, model });
   }
 
+  override async open(parent: HTMLElement): Promise<void> {
+    await super.open(parent);
+    if (!this.stopRealmFeatures) {
+      this.stopRealmFeatures = onRealmFeaturesChange(() => this.refresh());
+    }
+    this.syncSocketLabel();
+  }
+
+  override close(): void {
+    this.stopRealmFeatures?.();
+    this.stopRealmFeatures = null;
+    super.close();
+  }
+
+  private syncSocketLabel(): void {
+    const show = realmFeatures().sockets;
+    const hover = this.doc?.$('#socket_option_label');
+    if (hover) hover.style.display = show ? '' : 'none';
+    for (const label of this.doc?.root.querySelectorAll<HTMLElement>('.option-label') ?? []) {
+      if (label.getAttribute('data-class-active') === 'socket_option_active') {
+        label.style.display = show ? '' : 'none';
+      }
+    }
+    if (!show) {
+      this.model.socket_option_label = '';
+      this.model.socket_option_active = false;
+    }
+  }
+
   override layout(): void {
     super.layout();
     this.slotBoxes = new Map();
@@ -509,6 +540,7 @@ export class InventoryWindow extends ItemWindow<InventoryModel> {
       const element = this.doc!.$(`#${id}`);
       if (element) this.slotBoxes.set(Number(slot), { x: element.offsetLeft, y: element.offsetTop, w: element.offsetWidth, h: element.offsetHeight });
     }
+    this.syncSocketLabel();
   }
 
   override equipmentSlotAt(point: Point): number | null {
@@ -528,6 +560,7 @@ export class InventoryWindow extends ItemWindow<InventoryModel> {
     this.model.gold_text = formatGold(this.inventory.money);
     this.model.gold_tier = goldTier(this.inventory.money);
     this.model.slot_states = Array.from({ length: 12 }, (_, slot) => (this.items.has(slot) ? '' : ''));
+    this.syncSocketLabel();
   }
 }
 

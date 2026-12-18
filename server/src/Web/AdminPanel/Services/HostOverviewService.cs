@@ -168,15 +168,24 @@ public sealed class HostOverviewService
         var connect = ProbeAsync("127.0.0.1", settings.GetPrimaryConnectServerPort(), cancellationToken);
         var current = HnmoSeasonInstance.Current;
         var localRunning = servers.Any(s => s.ServerState == ServerState.Started);
-        var six = current == HnmoSeasonInstance.SeasonSix
-            ? Task.FromResult(localRunning)
-            : (settings.SeasonSixEnabled ? ProbeAsync("127.0.0.1", settings.AdminPort, cancellationToken) : Task.FromResult(false));
-        var nine = current == HnmoSeasonInstance.SeasonNine
-            ? Task.FromResult(localRunning)
-            : (settings.SeasonNineEnabled ? ProbeAsync("127.0.0.1", settings.AdminPort + 1, cancellationToken) : Task.FromResult(false));
-        var arena = current == HnmoSeasonInstance.Arena
-            ? Task.FromResult(localRunning)
-            : (settings.ArenaEnabled ? ProbeAsync("127.0.0.1", settings.AdminPort + 2, cancellationToken) : Task.FromResult(false));
+        var seasonTasks = new List<(HnmoSeasonInstance.SeasonDescriptor Descriptor, bool Enabled, Task<bool> Probe)>(HnmoSeasonInstance.AllSeasons.Count);
+        foreach (var descriptor in HnmoSeasonInstance.AllSeasons)
+        {
+            var isCurrent = current == descriptor.Key;
+            var enabled = (descriptor.Key == HnmoSeasonInstance.SeasonSix ? settings.SeasonSixEnabled : HnmoSeasonInstance.IsEnabled(settings, descriptor.Key)) || isCurrent;
+            var probe = isCurrent
+                ? Task.FromResult(localRunning)
+                : (enabled
+                    ? ProbeAsync("127.0.0.1", settings.AdminPort + descriptor.AdminPortOffset, cancellationToken)
+                    : Task.FromResult(false));
+            seasonTasks.Add((descriptor, enabled, probe));
+        }
+
+        var seasons = new List<HostSeasonState>(seasonTasks.Count);
+        foreach (var (descriptor, enabled, probe) in seasonTasks)
+        {
+            seasons.Add(new HostSeasonState(descriptor.Key, enabled, await probe.ConfigureAwait(false)));
+        }
         var licence = this._settings.GetLicenseStatus(settings.LicenseFilePath);
         var backup = Safe(() => ControlOperations.ListBackups(saveDir).FirstOrDefault());
         var incidents = Safe(() => CrashWatchStore.ListIncidents(saveDir)) ?? [];
@@ -191,11 +200,7 @@ public sealed class HostOverviewService
         var result = new HostOverview(
             await database.ConfigureAwait(false),
             await connect.ConfigureAwait(false),
-            [
-                new HostSeasonState(HnmoSeasonInstance.SeasonSix, settings.SeasonSixEnabled || current == HnmoSeasonInstance.SeasonSix, await six.ConfigureAwait(false)),
-                new HostSeasonState(HnmoSeasonInstance.SeasonNine, settings.SeasonNineEnabled || current == HnmoSeasonInstance.SeasonNine, await nine.ConfigureAwait(false)),
-                new HostSeasonState(HnmoSeasonInstance.Arena, settings.ArenaEnabled || current == HnmoSeasonInstance.Arena, await arena.ConfigureAwait(false)),
-            ],
+            seasons,
             ServerStatistics.GetOnlinePlayerCount(servers),
             Uptime(),
             HostAddresses.From(settings, adminPath, advertisedIp),
@@ -318,12 +323,7 @@ public sealed class HostOverviewService
         }
     }
 
-    internal static string SeasonName(string season) => season switch
-    {
-        HnmoSeasonInstance.SeasonNine => "Season 9",
-        HnmoSeasonInstance.Arena => "Arena",
-        _ => "Season 6.3",
-    };
+    internal static string SeasonName(string season) => HnmoSeasonInstance.Describe(season).DisplayName;
 
     // A pressed "check now" asks again, but never more than once a minute.
     private bool IsFresh(DateTime now, bool forceRefresh)
