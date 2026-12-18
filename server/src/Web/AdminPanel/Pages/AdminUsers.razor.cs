@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using System.Globalization;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Components;
@@ -14,6 +15,10 @@ using Microsoft.AspNetCore.Components;
 public partial class AdminUsers
 {
     private IList<AdminUser> _users = new List<AdminUser>();
+    private IReadOnlyDictionary<Guid, AdminUserExternalLogin> _externalLogins = new Dictionary<Guid, AdminUserExternalLogin>();
+    private string _reauthSecret = string.Empty;
+    private string? _invitingGoogleUser;
+    private string _inviteGoogleEmail = string.Empty;
     private bool _isLoading = true;
     private bool _isCreationRequestHandled;
 
@@ -60,16 +65,40 @@ public partial class AdminUsers
         await this.OnCreateNewAsync().ConfigureAwait(true);
     }
 
+    private static string L(string en, string vi)
+        => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
     private async Task ReloadAsync()
     {
         this._isLoading = true;
         try
         {
             this._users = await this.UserManagementService.GetUsersAsync().ConfigureAwait(true);
+            this._externalLogins = await this.UserManagementService.GetExternalLoginsAsync().ConfigureAwait(true);
         }
         finally
         {
             this._isLoading = false;
+        }
+    }
+
+    private async Task OnInviteGoogleAsync(AdminUser user)
+    {
+        if (await this.UserManagementService.InviteGoogleAsync(user, this._inviteGoogleEmail, this._reauthSecret).ConfigureAwait(true))
+        {
+            this._invitingGoogleUser = null;
+            this._inviteGoogleEmail = string.Empty;
+            this._reauthSecret = string.Empty;
+            await this.ReloadAsync().ConfigureAwait(true);
+        }
+    }
+
+    private async Task OnUnlinkGoogleAsync(AdminUser user)
+    {
+        if (await this.UserManagementService.UnlinkGoogleAsync(user, this._reauthSecret).ConfigureAwait(true))
+        {
+            this._reauthSecret = string.Empty;
+            await this.ReloadAsync().ConfigureAwait(true);
         }
     }
 

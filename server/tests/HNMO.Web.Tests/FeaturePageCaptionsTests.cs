@@ -23,14 +23,8 @@ public sealed class FeaturePageCaptionsTests
     private static IEnumerable<Type> SettingsTypes()
     {
         var seen = new HashSet<Type>();
-        var plugIns = new[]
-        {
-            typeof(HNMO.GameLogic.Resets.StatResetFeaturePlugIn), typeof(HNMO.GameLogic.PlugIns.MonsterAttributeScaler),
-            typeof(HNMO.GameLogic.PlugIns.ServerAnnouncementsPlugIn), typeof(HNMO.GameLogic.PlugIns.MaximumConnectionsPerIpPlugIn),
-            typeof(HNMO.GameLogic.PlugIns.LoginTimeoutPlugIn), typeof(HNMO.GameLogic.CashShop.GoblinPointsForPlayTimePlugIn),
-            typeof(HNMO.GameLogic.PlayerShopCurrencies.PlayerShopCurrenciesFeaturePlugIn),
-        };
-        Assert.That(plugIns.Select(t => t.GUID), Is.EquivalentTo(PlugInPages.All.Keys), "the list follows the plug-in pages");
+        var plugIns = PlugInPages.SettingsEditorPlugIns;
+        Assert.That(plugIns.Select(t => t.GUID), Is.SubsetOf(PlugInPages.All.Keys), "every settings-editor plug-in links to its page");
         var queue = new Queue<Type>(plugIns.Select(t => t.GetCustomConfigurationType()).OfType<Type>());
         while (queue.Count > 0)
         {

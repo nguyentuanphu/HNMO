@@ -6,6 +6,7 @@ namespace HNMO.Web.Tests;
 
 using System.Globalization;
 using System.IO;
+using System.Threading;
 using Bunit;
 using HNMO.DataModel.Entities;
 using HNMO.Interfaces;
@@ -15,6 +16,7 @@ using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.Extensions.DependencyInjection;
+using Moq;
 using NUnit.Framework;
 
 /// <summary>
@@ -67,6 +69,367 @@ public sealed class C5LoginLimitsAndTestToolsTests
         }
         finally
         {
+            if (File.Exists(tempFile))
+            {
+                File.Delete(tempFile);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Saving per-IP or per-PC limits on <c>/login-limits</c> must enable and activate <see cref="HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatPlugIn"/>
+    /// and mirror IP, host-exemption, and log-only flags so enforcement runs immediately (i250).
+    /// </summary>
+    [Test]
+    public async Task LoginLimitsSaveActivatesAndSyncsAntiCheatEnforcementAsync()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"hnmo-i250-limits-{Guid.NewGuid():N}.json");
+        LoginLimits.SettingsPathForTests = () => tempFile;
+        var previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            var provider = new InMemoryPersistenceContextProvider();
+            HNMO.DataModel.Configuration.GameConfiguration config;
+            using (var setup = provider.CreateNewContext())
+            {
+                config = setup.CreateNew<HNMO.DataModel.Configuration.GameConfiguration>();
+                var plugin = setup.CreateNew<HNMO.PlugIns.PlugInConfiguration>();
+                plugin.TypeId = typeof(HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatPlugIn).GUID;
+                plugin.IsActive = false;
+                plugin.CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(
+                    new HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatConfiguration
+                    {
+                        Enabled = false,
+                        MaxConnectionsPerIp = 0,
+                        ExemptLoopbackFromIpLimit = true,
+                        IpLimitLogOnly = true,
+                    });
+                config.PlugInConfigurations.Add(plugin);
+                await setup.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var source = new Moq.Mock<HNMO.Persistence.IDataSource<HNMO.DataModel.Configuration.GameConfiguration>>();
+            source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+            source.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => provider.CreateNewContext());
+            var manager = new HNMO.PlugIns.PlugInManager([], Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance, null, null);
+            manager.RegisterPlugIn<HNMO.GameLogic.PlugIns.IPlayerStateChangedPlugIn, HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatPlugIn>();
+            var writes = new HNMO.Web.AdminPanel.Operations.PluginWriteOperations(
+                provider,
+                source.Object,
+                manager,
+                HNMO.Web.Tests.Mcp.AdminOperationTestServices.CreateExecutor(),
+                new HNMO.Web.AdminPanel.Operations.AdminChangeConfirmation(TimeProvider.System),
+                new HNMO.Web.AdminPanel.Operations.AdminWriteSettings { ReadOnly = false });
+
+            using var context = new BunitContext();
+            context.JSInterop.Mode = JSRuntimeMode.Loose;
+            context.Services.AddSingleton<HNMO.Persistence.IPersistenceContextProvider>(provider);
+            context.Services.AddSingleton(source.Object);
+            context.Services.AddSingleton(writes);
+            context.Services.AddSingleton(Moq.Mock.Of<HNMO.Web.Shared.Components.Toast.IToastService>());
+            context.Services.AddSingleton(typeof(Microsoft.Extensions.Logging.ILogger<>), typeof(Microsoft.Extensions.Logging.Abstractions.NullLogger<>));
+            context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+
+            var page = context.Render<LoginLimits>();
+            page.WaitForElement("#login-limits-ip", TimeSpan.FromSeconds(5));
+
+            page.Find("#login-limits-ip").Change("4");
+            page.Find("#login-limits-pc").Change("2");
+            page.Find("#login-limits-mode").Change("block");
+            page.Find("#login-limits-exempt-host").Change(false);
+            await page.Find("#login-limits-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+
+            page.WaitForAssertion(
+                () => Assert.That(page.FindAll("#login-limits-saved"), Has.Count.EqualTo(1)),
+                TimeSpan.FromSeconds(5));
+
+            var (exists, isActive, acConfig) = await HNMO.Web.AdminPanel.API.PlugInSettings
+                .ReadStoredAsync<HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatConfiguration>(
+                    provider,
+                    typeof(HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatPlugIn),
+                    default)
+                .ConfigureAwait(false);
+            Assert.That(exists, Is.True);
+            Assert.That(isActive, Is.True, "Saving non-zero limits must activate AntiCheatPlugIn.");
+            Assert.That(acConfig, Is.Not.Null);
+            Assert.That(acConfig!.Enabled, Is.True, "Saving non-zero limits must set AntiCheatConfiguration.Enabled = true.");
+            Assert.That(acConfig.MaxConnectionsPerIp, Is.EqualTo(4));
+            Assert.That(acConfig.ExemptLoopbackFromIpLimit, Is.False);
+            Assert.That(acConfig.IpLimitLogOnly, Is.False);
+
+            Assert.That(page.Find("#login-limits-anticheat-status").TextContent, Does.Contain("Active"));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+            if (File.Exists(tempFile))
+            {
+                File.Delete(tempFile);
+            }
+        }
+    }
+
+    /// <summary>
+    /// When the Anti-Cheat plugin row does not exist in the season database, saving non-zero limits must NOT show green "Login limits saved."
+    /// or call <c>ShowSuccess</c>; it must warn clearly that settings were persisted to <c>login-limits.json</c> only.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task LoginLimitsSaveWarnsInsteadOfClaimingSavedWhenAntiCheatRowIsMissingAsync()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"hnmo-i250-missing-row-{Guid.NewGuid():N}.json");
+        LoginLimits.SettingsPathForTests = () => tempFile;
+        var previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            var provider = new InMemoryPersistenceContextProvider();
+            HNMO.DataModel.Configuration.GameConfiguration config;
+            using (var setup = provider.CreateNewContext())
+            {
+                config = setup.CreateNew<HNMO.DataModel.Configuration.GameConfiguration>();
+                await setup.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var source = new Mock<HNMO.Persistence.IDataSource<HNMO.DataModel.Configuration.GameConfiguration>>();
+            source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+            source.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => provider.CreateNewContext());
+            var manager = new HNMO.PlugIns.PlugInManager([], Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance, null, null);
+            manager.RegisterPlugIn<HNMO.GameLogic.PlugIns.IPlayerStateChangedPlugIn, HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatPlugIn>();
+            var writes = new HNMO.Web.AdminPanel.Operations.PluginWriteOperations(
+                provider,
+                source.Object,
+                manager,
+                HNMO.Web.Tests.Mcp.AdminOperationTestServices.CreateExecutor(),
+                new HNMO.Web.AdminPanel.Operations.AdminChangeConfirmation(TimeProvider.System),
+                new HNMO.Web.AdminPanel.Operations.AdminWriteSettings { ReadOnly = false });
+            var toasts = new Mock<HNMO.Web.Shared.Components.Toast.IToastService>();
+
+            using var context = new BunitContext();
+            context.JSInterop.Mode = JSRuntimeMode.Loose;
+            context.Services.AddSingleton<HNMO.Persistence.IPersistenceContextProvider>(provider);
+            context.Services.AddSingleton(source.Object);
+            context.Services.AddSingleton(writes);
+            context.Services.AddSingleton(toasts.Object);
+            context.Services.AddSingleton(typeof(Microsoft.Extensions.Logging.ILogger<>), typeof(Microsoft.Extensions.Logging.Abstractions.NullLogger<>));
+            context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+
+            var page = context.Render<LoginLimits>();
+            page.WaitForElement("#login-limits-ip", TimeSpan.FromSeconds(5));
+
+            page.Find("#login-limits-ip").Change("4");
+            await page.Find("#login-limits-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+
+            page.WaitForAssertion(
+                () => Assert.That(page.FindAll("#login-limits-warning"), Has.Count.EqualTo(1)),
+                TimeSpan.FromSeconds(5));
+
+            Assert.That(page.FindAll("#login-limits-saved"), Is.Empty, "Must not show 'saved' success banner when Anti-Cheat cannot be enabled.");
+            Assert.That(page.Find("#login-limits-warning").TextContent, Does.Contain("login-limits.json").And.Contain("Anti-Cheat"));
+            toasts.Verify(t => t.ShowSuccess(It.IsAny<string>(), It.IsAny<string?>()), Times.Never);
+            toasts.Verify(t => t.ShowWarning(It.IsAny<string>(), It.IsAny<string?>()), Times.Once);
+            Assert.That(LoginLimitsStore.Load(tempFile).MaxWindowsPerIp, Is.EqualTo(4));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+            if (File.Exists(tempFile))
+            {
+                File.Delete(tempFile);
+            }
+        }
+    }
+
+    /// <summary>
+    /// When persistence/plugin write services are unavailable in DI, saving non-zero limits must warn about file-only persistence instead of reporting success.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task LoginLimitsSaveWarnsInsteadOfClaimingSavedWhenPluginServicesAreMissingAsync()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"hnmo-i250-no-services-{Guid.NewGuid():N}.json");
+        LoginLimits.SettingsPathForTests = () => tempFile;
+        var previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            var toasts = new Mock<HNMO.Web.Shared.Components.Toast.IToastService>();
+
+            using var context = new BunitContext();
+            context.Services.AddSingleton(toasts.Object);
+            context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+
+            var page = context.Render<LoginLimits>();
+            page.Find("#login-limits-ip").Change("5");
+            await page.Find("#login-limits-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+
+            page.WaitForAssertion(
+                () => Assert.That(page.FindAll("#login-limits-warning"), Has.Count.EqualTo(1)),
+                TimeSpan.FromSeconds(5));
+            Assert.That(page.FindAll("#login-limits-saved"), Is.Empty);
+            toasts.Verify(t => t.ShowSuccess(It.IsAny<string>(), It.IsAny<string?>()), Times.Never);
+            toasts.Verify(t => t.ShowWarning(It.IsAny<string>(), It.IsAny<string?>()), Times.Once);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+            if (File.Exists(tempFile))
+            {
+                File.Delete(tempFile);
+            }
+        }
+    }
+
+    /// <summary>
+    /// When enabling Anti-Cheat fails during save (for example, plugin not registered in <see cref="HNMO.PlugIns.PlugInManager"/>),
+    /// the error must explain that limits were saved to <c>login-limits.json</c> only and must not report success.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task LoginLimitsSaveErrorsClearlyWhenAntiCheatActivationFailsAsync()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"hnmo-i250-sync-fail-{Guid.NewGuid():N}.json");
+        LoginLimits.SettingsPathForTests = () => tempFile;
+        var previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            var provider = new InMemoryPersistenceContextProvider();
+            HNMO.DataModel.Configuration.GameConfiguration config;
+            using (var setup = provider.CreateNewContext())
+            {
+                config = setup.CreateNew<HNMO.DataModel.Configuration.GameConfiguration>();
+                var plugin = setup.CreateNew<HNMO.PlugIns.PlugInConfiguration>();
+                plugin.TypeId = typeof(HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatPlugIn).GUID;
+                plugin.IsActive = false;
+                plugin.CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(
+                    new HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatConfiguration { Enabled = false });
+                config.PlugInConfigurations.Add(plugin);
+                await setup.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var source = new Mock<HNMO.Persistence.IDataSource<HNMO.DataModel.Configuration.GameConfiguration>>();
+            source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+            source.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => provider.CreateNewContext());
+            // Empty PlugInManager (null configurations skips assembly discovery): AntiCheatPlugIn cannot be activated.
+            var manager = new HNMO.PlugIns.PlugInManager(null, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance, null, null);
+            var writes = new HNMO.Web.AdminPanel.Operations.PluginWriteOperations(
+                provider,
+                source.Object,
+                manager,
+                HNMO.Web.Tests.Mcp.AdminOperationTestServices.CreateExecutor(),
+                new HNMO.Web.AdminPanel.Operations.AdminChangeConfirmation(TimeProvider.System),
+                new HNMO.Web.AdminPanel.Operations.AdminWriteSettings { ReadOnly = false });
+            var toasts = new Mock<HNMO.Web.Shared.Components.Toast.IToastService>();
+
+            using var context = new BunitContext();
+            context.JSInterop.Mode = JSRuntimeMode.Loose;
+            context.Services.AddSingleton<HNMO.Persistence.IPersistenceContextProvider>(provider);
+            context.Services.AddSingleton(source.Object);
+            context.Services.AddSingleton(writes);
+            context.Services.AddSingleton(toasts.Object);
+            context.Services.AddSingleton(typeof(Microsoft.Extensions.Logging.ILogger<>), typeof(Microsoft.Extensions.Logging.Abstractions.NullLogger<>));
+            context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+
+            var page = context.Render<LoginLimits>();
+            page.WaitForElement("#login-limits-ip", TimeSpan.FromSeconds(5));
+
+            page.Find("#login-limits-ip").Change("4");
+            await page.Find("#login-limits-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+
+            page.WaitForAssertion(
+                () => Assert.That(page.FindAll("#login-limits-error"), Has.Count.EqualTo(1)),
+                TimeSpan.FromSeconds(5));
+            Assert.That(page.FindAll("#login-limits-saved"), Is.Empty);
+            Assert.That(page.Find("#login-limits-error").TextContent, Does.Contain("login-limits.json").And.Contain("Anti-Cheat"));
+            toasts.Verify(t => t.ShowSuccess(It.IsAny<string>(), It.IsAny<string?>()), Times.Never);
+            toasts.Verify(t => t.ShowError(It.IsAny<string>(), It.IsAny<string?>()), Times.Once);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+            if (File.Exists(tempFile))
+            {
+                File.Delete(tempFile);
+            }
+        }
+    }
+
+    /// <summary>
+    /// When the admin explicitly unchecks auto-enable while Anti-Cheat enforcement is OFF and sets non-zero limits,
+    /// saving must warn that settings were persisted to <c>login-limits.json</c> only and are not yet enforced.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task LoginLimitsSaveWarnsPersistedOnlyWhenAutoEnableUncheckedAndAntiCheatIsOffAsync()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"hnmo-i250-manual-off-{Guid.NewGuid():N}.json");
+        LoginLimits.SettingsPathForTests = () => tempFile;
+        var previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            var provider = new InMemoryPersistenceContextProvider();
+            HNMO.DataModel.Configuration.GameConfiguration config;
+            using (var setup = provider.CreateNewContext())
+            {
+                config = setup.CreateNew<HNMO.DataModel.Configuration.GameConfiguration>();
+                var plugin = setup.CreateNew<HNMO.PlugIns.PlugInConfiguration>();
+                plugin.TypeId = typeof(HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatPlugIn).GUID;
+                plugin.IsActive = false;
+                plugin.CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(
+                    new HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatConfiguration { Enabled = false });
+                config.PlugInConfigurations.Add(plugin);
+                await setup.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var source = new Mock<HNMO.Persistence.IDataSource<HNMO.DataModel.Configuration.GameConfiguration>>();
+            source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+            source.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => provider.CreateNewContext());
+            var manager = new HNMO.PlugIns.PlugInManager([], Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance, null, null);
+            manager.RegisterPlugIn<HNMO.GameLogic.PlugIns.IPlayerStateChangedPlugIn, HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatPlugIn>();
+            var writes = new HNMO.Web.AdminPanel.Operations.PluginWriteOperations(
+                provider,
+                source.Object,
+                manager,
+                HNMO.Web.Tests.Mcp.AdminOperationTestServices.CreateExecutor(),
+                new HNMO.Web.AdminPanel.Operations.AdminChangeConfirmation(TimeProvider.System),
+                new HNMO.Web.AdminPanel.Operations.AdminWriteSettings { ReadOnly = false });
+            var toasts = new Mock<HNMO.Web.Shared.Components.Toast.IToastService>();
+
+            using var context = new BunitContext();
+            context.JSInterop.Mode = JSRuntimeMode.Loose;
+            context.Services.AddSingleton<HNMO.Persistence.IPersistenceContextProvider>(provider);
+            context.Services.AddSingleton(source.Object);
+            context.Services.AddSingleton(writes);
+            context.Services.AddSingleton(toasts.Object);
+            context.Services.AddSingleton(typeof(Microsoft.Extensions.Logging.ILogger<>), typeof(Microsoft.Extensions.Logging.Abstractions.NullLogger<>));
+            context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+
+            var page = context.Render<LoginLimits>();
+            page.WaitForElement("#login-limits-ip", TimeSpan.FromSeconds(5));
+
+            page.Find("#login-limits-ip").Change("4");
+            page.Find("#login-limits-sync-anticheat").Change(false);
+            await page.Find("#login-limits-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+
+            page.WaitForAssertion(
+                () => Assert.That(page.FindAll("#login-limits-warning"), Has.Count.EqualTo(1)),
+                TimeSpan.FromSeconds(5));
+            Assert.That(page.FindAll("#login-limits-saved"), Is.Empty);
+            Assert.That(page.Find("#login-limits-warning").TextContent, Does.Contain("login-limits.json").And.Contain("OFF"));
+            toasts.Verify(t => t.ShowSuccess(It.IsAny<string>(), It.IsAny<string?>()), Times.Never);
+            toasts.Verify(t => t.ShowWarning(It.IsAny<string>(), It.IsAny<string?>()), Times.Once);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
             if (File.Exists(tempFile))
             {
                 File.Delete(tempFile);

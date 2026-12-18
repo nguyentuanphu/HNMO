@@ -26,6 +26,9 @@ public class AdminLoginService
 
     private readonly TrustedBrowserService? _trustedBrowsers;
     private readonly IAdminRbacService? _rbacService;
+    private readonly AdminGoogleAuthStateStore? _googleStateStore;
+    private readonly IAdminUserExternalLoginRepository? _externalLogins;
+    private readonly IAdminAuditRepository? _auditRepository;
 
     private AdminUser? _pendingTwoFactorUser;
     private bool _pendingIsPersistent;
@@ -39,10 +42,25 @@ public class AdminLoginService
     /// <param name="logger">The logger.</param>
     /// <param name="trustedBrowsers">The trusted browsers (none: the code is always asked).</param>
     /// <param name="rbacService">Optional RBAC service for DB-backed permissions.</param>
-    public AdminLoginService(UserManager<AdminUser> userManager, AdminUserStore userStore, SignInTicketService ticketService, ILogger<AdminLoginService> logger, TrustedBrowserService? trustedBrowsers = null, IAdminRbacService? rbacService = null)
+    /// <param name="googleStateStore">Optional Google OAuth state store for external 2FA step-up completion.</param>
+    /// <param name="externalLogins">Optional external login repository.</param>
+    /// <param name="auditRepository">Optional admin audit repository.</param>
+    public AdminLoginService(
+        UserManager<AdminUser> userManager,
+        AdminUserStore userStore,
+        SignInTicketService ticketService,
+        ILogger<AdminLoginService> logger,
+        TrustedBrowserService? trustedBrowsers = null,
+        IAdminRbacService? rbacService = null,
+        AdminGoogleAuthStateStore? googleStateStore = null,
+        IAdminUserExternalLoginRepository? externalLogins = null,
+        IAdminAuditRepository? auditRepository = null)
     {
         this._trustedBrowsers = trustedBrowsers;
         this._rbacService = rbacService;
+        this._googleStateStore = googleStateStore;
+        this._externalLogins = externalLogins;
+        this._auditRepository = auditRepository;
         this._userManager = userManager;
         this._userStore = userStore;
         this._ticketService = ticketService;
@@ -60,19 +78,32 @@ public class AdminLoginService
     /// <param name="user">The user.</param>
     /// <param name="usedSecondFactor">If set to <c>true</c>, the user authenticated with a second factor.</param>
     /// <param name="rbacState">Optional DB-resolved RBAC roles and permissions.</param>
+    /// <param name="usedGoogle">Whether Google OAuth was used to authenticate the primary factor.</param>
     /// <returns>The claims of the user.</returns>
-    public static IReadOnlyList<Claim> CreateClaims(AdminUser user, bool usedSecondFactor, EffectiveRbacState? rbacState = null)
+    public static IReadOnlyList<Claim> CreateClaims(AdminUser user, bool usedSecondFactor, EffectiveRbacState? rbacState = null, bool usedGoogle = false)
     {
-        var authenticationMethod = usedSecondFactor
-            ? AdminAuthenticationDefaults.MultiFactorAuthenticationMethod
-            : AdminAuthenticationDefaults.PasswordAuthenticationMethod;
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new(ClaimTypes.Name, user.LoginName),
             new(AdminAuthenticationDefaults.SecurityStampClaimType, user.SecurityStamp),
-            new(AdminAuthenticationDefaults.AuthenticationMethodClaimType, authenticationMethod),
         };
+        if (usedSecondFactor)
+        {
+            claims.Add(new(AdminAuthenticationDefaults.AuthenticationMethodClaimType, AdminAuthenticationDefaults.MultiFactorAuthenticationMethod));
+            if (usedGoogle)
+            {
+                claims.Add(new(AdminAuthenticationDefaults.AuthenticationMethodClaimType, AdminAuthenticationDefaults.GoogleAuthenticationMethod));
+            }
+        }
+        else if (usedGoogle)
+        {
+            claims.Add(new(AdminAuthenticationDefaults.AuthenticationMethodClaimType, AdminAuthenticationDefaults.GoogleAuthenticationMethod));
+        }
+        else
+        {
+            claims.Add(new(AdminAuthenticationDefaults.AuthenticationMethodClaimType, AdminAuthenticationDefaults.PasswordAuthenticationMethod));
+        }
 
         var effectiveRoles = new HashSet<string>(
             rbacState?.Roles ?? (user.Roles ?? string.Empty)
@@ -209,6 +240,183 @@ public class AdminLoginService
     }
 
     /// <summary>
+    /// Inspects a pending external 2FA cookie and returns the linked admin login name if still valid and unrevoked.
+    /// </summary>
+    /// <param name="protectedCookieValue">Value of <see cref="AdminAuthenticationDefaults.PendingExternalTwoFactorCookieName"/>.</param>
+    /// <returns>Availability status, login name, and sanitized return URL.</returns>
+    public async Task<(bool Valid, string? LoginName, string ReturnUrl)> TryLoadPendingExternalTwoFactorAsync(string? protectedCookieValue)
+    {
+        if (this._googleStateStore is null
+            || !this._googleStateStore.TryPeekPendingExternalTwoFactor(protectedCookieValue, out var pending)
+            || pending is null)
+        {
+            return (false, null, string.Empty);
+        }
+
+        var user = await this._userManager.FindByIdAsync(pending.UserId.ToString()).ConfigureAwait(false);
+        if (user is null || user.IsDisabled || !user.IsTwoFactorEnabled || BootstrapAdminUserProvider.IsBootstrapUser(user))
+        {
+            this._googleStateStore.TryConsumePendingExternalTwoFactor(protectedCookieValue, out _);
+            return (false, null, string.Empty);
+        }
+
+        if (this._externalLogins is not null)
+        {
+            var login = await this._externalLogins.GetByUserIdAsync(user.Id, pending.Provider).ConfigureAwait(false);
+            if (login is null || login.InvitePending || !string.Equals(login.ProviderSubject, pending.ProviderSubject, StringComparison.Ordinal))
+            {
+                this._googleStateStore.TryConsumePendingExternalTwoFactor(protectedCookieValue, out _);
+                return (false, null, string.Empty);
+            }
+        }
+
+        return (true, user.LoginName, pending.ReturnUrl);
+    }
+
+    /// <summary>
+    /// Completes a remote Google Sign-In after verifying the local authenticator TOTP or recovery code.
+    /// </summary>
+    /// <param name="protectedCookieValue">Value of <see cref="AdminAuthenticationDefaults.PendingExternalTwoFactorCookieName"/>.</param>
+    /// <param name="code">The authenticator or recovery code.</param>
+    /// <param name="isRecoveryCode">Whether <paramref name="code"/> is a single-use recovery code.</param>
+    /// <param name="trustBrowser">Whether to mark this browser as trusted for 30 days.</param>
+    /// <returns>The login attempt result carrying an <c>amr == "mfa"</c> ticket when succeeded.</returns>
+    public async Task<AdminLoginResult> CheckExternalTwoFactorAsync(string? protectedCookieValue, string code, bool isRecoveryCode, bool trustBrowser = false)
+    {
+        if (this._googleStateStore is null
+            || !this._googleStateStore.TryPeekPendingExternalTwoFactor(protectedCookieValue, out var pending)
+            || pending is null)
+        {
+            return new AdminLoginResult(AdminLoginStatus.Failed);
+        }
+
+        var user = await this._userManager.FindByIdAsync(pending.UserId.ToString()).ConfigureAwait(false);
+        if (user is null || user.IsDisabled || !user.IsTwoFactorEnabled || BootstrapAdminUserProvider.IsBootstrapUser(user))
+        {
+            this._googleStateStore.TryConsumePendingExternalTwoFactor(protectedCookieValue, out _);
+            return new AdminLoginResult(AdminLoginStatus.Failed);
+        }
+
+        AdminUserExternalLogin? activeLink = null;
+        if (this._externalLogins is not null)
+        {
+            activeLink = await this._externalLogins.GetByUserIdAsync(user.Id, pending.Provider).ConfigureAwait(false);
+            if (activeLink is null || activeLink.InvitePending || !string.Equals(activeLink.ProviderSubject, pending.ProviderSubject, StringComparison.Ordinal))
+            {
+                this._googleStateStore.TryConsumePendingExternalTwoFactor(protectedCookieValue, out _);
+                return new AdminLoginResult(AdminLoginStatus.Failed);
+            }
+        }
+
+        if (await this._userManager.IsLockedOutAsync(user).ConfigureAwait(false))
+        {
+            this._googleStateStore.TryConsumePendingExternalTwoFactor(protectedCookieValue, out _);
+            return new AdminLoginResult(AdminLoginStatus.LockedOut);
+        }
+
+        var normalizedCode = code.Replace(" ", string.Empty).Replace("-", string.Empty);
+        bool isValid;
+        if (isRecoveryCode)
+        {
+            var result = await this._userManager.RedeemTwoFactorRecoveryCodeAsync(user, normalizedCode).ConfigureAwait(false);
+            isValid = result.Succeeded;
+        }
+        else
+        {
+            isValid = await this._userManager
+                .VerifyTwoFactorTokenAsync(user, TokenOptions.DefaultAuthenticatorProvider, normalizedCode)
+                .ConfigureAwait(false)
+                && await this.TryConsumeTimeStepAsync(user, normalizedCode).ConfigureAwait(false);
+        }
+
+        if (!isValid)
+        {
+            this._googleStateStore.RecordPendingExternalTwoFactorFailure(protectedCookieValue);
+            await this._userManager.AccessFailedAsync(user).ConfigureAwait(false);
+            this._logger.LogWarning("Failed second factor after Google sign-in for admin panel user '{LoginName}'.", user.LoginName);
+            return await this.GetFailedResultAsync(user).ConfigureAwait(false);
+        }
+
+        if (!this._googleStateStore.TryConsumePendingExternalTwoFactor(protectedCookieValue, out pending) || pending is null)
+        {
+            return new AdminLoginResult(AdminLoginStatus.Failed);
+        }
+
+        if (this._externalLogins is not null && activeLink is not null)
+        {
+            await this._externalLogins.RecordLoginTimestampAsync(activeLink.Id, DateTime.UtcNow).ConfigureAwait(false);
+        }
+
+        if (this._auditRepository is not null)
+        {
+            var auditId = Guid.NewGuid();
+            await this._auditRepository.AddAsync(new AdminAuditEntry
+            {
+                Id = auditId,
+                StartedAt = DateTime.UtcNow,
+                PrincipalId = user.Id.ToString(),
+                PrincipalName = user.LoginName,
+                Frontend = "panel",
+                Operation = "admin_auth_google_login",
+                ArgumentsJson = "{\"fromAfar\":true,\"step\":\"2fa\"}",
+                Outcome = "Pending",
+            }).ConfigureAwait(false);
+            await this._auditRepository.CompleteAsync(auditId, "Succeeded", "{\"usedSecondFactor\":true}").ConfigureAwait(false);
+        }
+
+        return await this.CompleteLoginAsync(user, usedSecondFactor: true, pending.IsPersistent, trustBrowser, usedGoogle: true).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Verifies the current password or 6-digit authenticator code of an authenticated <paramref name="user"/>
+    /// before high-privilege self-service actions such as linking or unlinking Google Sign-In.
+    /// </summary>
+    /// <param name="user">The authenticated user.</param>
+    /// <param name="secret">Entered password or 6-digit TOTP code.</param>
+    /// <returns><see langword="true"/> when verified; otherwise <see langword="false"/>.</returns>
+    public async Task<bool> VerifyUserSecretAsync(AdminUser user, string? secret)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        if (string.IsNullOrWhiteSpace(secret) || user.IsDisabled || BootstrapAdminUserProvider.IsBootstrapUser(user))
+        {
+            return false;
+        }
+
+        if (await this._userManager.IsLockedOutAsync(user).ConfigureAwait(false))
+        {
+            this._logger.LogWarning("Rejected high-privilege re-auth check for locked out admin user '{LoginName}'.", user.LoginName);
+            return false;
+        }
+
+        if (await this._userManager.CheckPasswordAsync(user, secret).ConfigureAwait(false))
+        {
+            await this._userManager.ResetAccessFailedCountAsync(user).ConfigureAwait(false);
+            return true;
+        }
+
+        var normalizedCode = secret.Replace(" ", string.Empty).Replace("-", string.Empty);
+        var validTotp = user.IsTwoFactorEnabled
+            && await this._userManager.VerifyTwoFactorTokenAsync(user, TokenOptions.DefaultAuthenticatorProvider, normalizedCode).ConfigureAwait(false)
+            && await this.TryConsumeTimeStepAsync(user, normalizedCode).ConfigureAwait(false);
+        if (validTotp)
+        {
+            await this._userManager.ResetAccessFailedCountAsync(user).ConfigureAwait(false);
+            return true;
+        }
+
+        await this._userManager.AccessFailedAsync(user).ConfigureAwait(false);
+        this._logger.LogWarning("Failed high-privilege re-auth check for admin user '{LoginName}'.", user.LoginName);
+        return false;
+    }
+
+    /// <summary>
+    /// Cancels a pending remote external 2FA session so it cannot be redeemed afterward.
+    /// </summary>
+    /// <param name="protectedCookieValue">Value of <see cref="AdminAuthenticationDefaults.PendingExternalTwoFactorCookieName"/>.</param>
+    public void CancelPendingExternalTwoFactor(string? protectedCookieValue)
+        => this._googleStateStore?.TryConsumePendingExternalTwoFactor(protectedCookieValue, out _);
+
+    /// <summary>
     /// Issues a new sign in ticket for an already authenticated user.
     /// </summary>
     /// <param name="user">The user.</param>
@@ -232,7 +440,7 @@ public class AdminLoginService
             : new AdminLoginResult(AdminLoginStatus.Failed);
     }
 
-    private async Task<AdminLoginResult> CompleteLoginAsync(AdminUser user, bool usedSecondFactor, bool isPersistent, bool trustBrowser = false)
+    private async Task<AdminLoginResult> CompleteLoginAsync(AdminUser user, bool usedSecondFactor, bool isPersistent, bool trustBrowser = false, bool usedGoogle = false)
     {
         await this._userManager.ResetAccessFailedCountAsync(user).ConfigureAwait(false);
         user.LastLoginAt = DateTime.UtcNow;
@@ -246,7 +454,7 @@ public class AdminLoginService
         var rbacState = this._rbacService is not null && !BootstrapAdminUserProvider.IsBootstrapUser(user)
             ? await this._rbacService.GetUserEffectiveStateAsync(user.Id, user.Roles).ConfigureAwait(false)
             : null;
-        var claims = CreateClaims(user, usedSecondFactor, rbacState);
+        var claims = CreateClaims(user, usedSecondFactor, rbacState, usedGoogle);
         var trustToken = trustBrowser && usedSecondFactor ? this._trustedBrowsers?.Issue(user) : null;
         var ticket = this._ticketService.Issue(claims, isPersistent, trustToken);
         return new AdminLoginResult(AdminLoginStatus.Succeeded, ticket, claims);

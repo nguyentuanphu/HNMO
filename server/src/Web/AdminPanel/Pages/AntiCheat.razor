@@ -5,7 +5,7 @@
 @using HNMO.GameLogic.PlugIns.AntiCheat
 @using HNMO.Web.AdminPanel.Auth
 
-<PageTitle>@L("Anti-Cheat Authority & Violation Log", "Kiểm Soát Chống Gian Lận & Nhật Ký Vi Phạm")</PageTitle>
+<AdminPageTitle>@L("Anti-Cheat Authority & Violation Log", "Kiểm Soát Chống Gian Lận & Nhật Ký Vi Phạm")</AdminPageTitle>
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <div class="d-flex align-items-center gap-2">
@@ -65,6 +65,10 @@ else
                 <div class="col-md-3">
                     <label class="form-label" title="@L("Max concurrent authenticated players per IP (0 = unlimited).", "Số kết nối tối đa trên mỗi IP (0 = không giới hạn).")">@L("Max Connections / IP", "Giới Hạn IP")</label>
                     <input type="number" class="form-control form-control-sm" min="0" max="100" @bind="this._configuration.MaxConnectionsPerIp" />
+                    <div class="form-text" id="anti-cheat-ip-link">
+                        <a href="login-limits">@L("Unified IP/PC limits (auto-enables Anti-Cheat on save)", "Giới hạn IP/máy (tự bật Anti-Cheat khi lưu)")</a> ·
+                        <a href="connection-limits">@L("Connection limits", "Giới hạn kết nối")</a>
+                    </div>
                 </div>
                 <div class="col-md-3">
                     <label class="form-label" for="acStrikeLimit" title="@L("Violations within the window at which the player is flagged: written to the anti-cheat log and the Activity Log, and told to the GMs online. Log only: the player is never disconnected (0 = no flag).", "Số lần vi phạm trong cửa sổ để đánh dấu người chơi: ghi vào nhật ký chống gian lận và Nhật Ký Hoạt Động, và báo cho GM đang trực tuyến. Chỉ ghi lại: người chơi không bao giờ bị ngắt kết nối (0 = không đánh dấu).")">@L("Strike Limit (log only)", "Ngưỡng Vi Phạm (chỉ ghi lại)")</label>
@@ -121,6 +125,9 @@ else
                 <button type="button" class="btn btn-outline-danger btn-sm" disabled="@(this._isSaving || this._entries.Count == 0)" @onclick="this.ClearAudit" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintDelete">
                     @L("Clear Log", "Xóa Nhật Ký")
                 </button>
+                <a class="btn btn-outline-secondary btn-sm ms-auto" id="anti-cheat-speedhack-link" href="@($"plugins?id={typeof(HNMO.GameLogic.PlugIns.SpeedHackDetectPlugIn).GUID}")">
+                    @L("SpeedHack & Walk/Ping thresholds (Plug-ins)", "Ngưỡng SpeedHack, Di chuyển & Ping (Plug-in)")
+                </a>
             </div>
         </div>
     </div>

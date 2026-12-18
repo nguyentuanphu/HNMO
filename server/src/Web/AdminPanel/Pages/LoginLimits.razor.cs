@@ -5,8 +5,15 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using System.Text.Json;
 using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns.AntiCheat;
 using HNMO.Interfaces;
+using HNMO.Persistence;
+using HNMO.PlugIns;
+using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -20,9 +27,17 @@ public partial class LoginLimits : ComponentBase
     private int _newExceptionLimit = 8;
     private string _newExceptionNote = string.Empty;
     private string? _message;
+    private string? _statusWarning;
+    private string? _statusError;
     private int _mostWindowsFromOneIp;
     private string _mostWindowsIp = string.Empty;
     private int _blockedToday;
+    private bool _hasPersistenceStatus;
+    private bool _antiCheatExists;
+    private bool _antiCheatPluginActive;
+    private bool _antiCheatEnabled;
+    private bool _autoEnableEnforcement = true;
+    private bool _saving;
 
     /// <summary>Gets or sets the settings path override (tests only).</summary>
     internal static Func<string>? SettingsPathForTests { get; set; }
@@ -36,6 +51,7 @@ public partial class LoginLimits : ComponentBase
         this._settings = LoginLimitsStore.Load(ResolvePath());
         this._blockedToday = LoginLimitsStore.GetBlockedToday();
         await this.ComputeRightNowAsync().ConfigureAwait(true);
+        await this.LoadAntiCheatStatusAsync().ConfigureAwait(true);
     }
 
     private static string ResolvePath() =>
@@ -101,19 +117,195 @@ public partial class LoginLimits : ComponentBase
         }
     }
 
-    private void Save()
+    private async Task LoadAntiCheatStatusAsync()
     {
-        this._settings.MaxWindowsPerIp = Math.Clamp(this._settings.MaxWindowsPerIp, 0, 500);
-        this._settings.MaxWindowsPerPc = Math.Clamp(this._settings.MaxWindowsPerPc, 0, 500);
-        LoginLimitsStore.Save(ResolvePath(), this._settings);
-        HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogPlugIn.RecordExternal(new HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogEntry
+        var persistence = this.Services.GetService<IPersistenceContextProvider>();
+        if (persistence is null)
         {
-            Id = $"login-limits-{Guid.NewGuid():N}",
-            TimestampUtc = DateTime.UtcNow,
-            Kind = HNMO.GameLogic.PlugIns.ActivityLog.ActivityKind.Administration,
-            Account = "host",
-            Details = $"Updated login limits: perIp={this._settings.MaxWindowsPerIp}, perPc={this._settings.MaxWindowsPerPc}, mode={this._settings.OverLimitMode}, exemptHost={this._settings.ExemptHostPc}, exceptions={this._settings.Exceptions.Count}.",
-        });
-        this._message = L("Login limits saved.", "Đã lưu giới hạn đăng nhập.");
+            return;
+        }
+
+        try
+        {
+            var (exists, active, cfg) = await PlugInSettings.ReadStoredAsync<AntiCheatConfiguration>(
+                persistence,
+                typeof(AntiCheatPlugIn),
+                default).ConfigureAwait(true);
+            this._hasPersistenceStatus = true;
+            this._antiCheatExists = exists;
+            this._antiCheatPluginActive = active;
+            this._antiCheatEnabled = cfg?.Enabled ?? false;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JsonException or NotSupportedException)
+        {
+            this._hasPersistenceStatus = false;
+            this._statusError = ex.Message;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (this._saving)
+        {
+            return;
+        }
+
+        this._saving = true;
+        this._statusError = null;
+        this._statusWarning = null;
+        this._message = null;
+        try
+        {
+            this._settings.MaxWindowsPerIp = Math.Clamp(this._settings.MaxWindowsPerIp, 0, 500);
+            this._settings.MaxWindowsPerPc = Math.Clamp(this._settings.MaxWindowsPerPc, 0, 500);
+            LoginLimitsStore.Save(ResolvePath(), this._settings);
+            HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogPlugIn.RecordExternal(new HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogEntry
+            {
+                Id = $"login-limits-{Guid.NewGuid():N}",
+                TimestampUtc = DateTime.UtcNow,
+                Kind = HNMO.GameLogic.PlugIns.ActivityLog.ActivityKind.Administration,
+                Account = "host",
+                Details = $"Updated login limits: perIp={this._settings.MaxWindowsPerIp}, perPc={this._settings.MaxWindowsPerPc}, mode={this._settings.OverLimitMode}, exemptHost={this._settings.ExemptHostPc}, exceptions={this._settings.Exceptions.Count}.",
+            });
+
+            var hasAnyCap = this._settings.MaxWindowsPerIp > 0 || this._settings.MaxWindowsPerPc > 0;
+            var persistence = this.Services.GetService<IPersistenceContextProvider>();
+            var pluginOps = this.Services.GetService<PluginWriteOperations>();
+            if (persistence is null || pluginOps is null)
+            {
+                await this.LoadAntiCheatStatusAsync().ConfigureAwait(true);
+                if (hasAnyCap)
+                {
+                    this.ReportWarning(
+                        this._autoEnableEnforcement
+                            ? L(
+                                "Settings were saved to login-limits.json only, but Anti-Cheat enforcement could not be enabled because season database plugin services are unavailable.",
+                                "Đã lưu cài đặt vào login-limits.json, nhưng không thể bật thực thi Anti-Cheat vì dịch vụ plug-in của CSDL mùa không khả dụng.")
+                            : L(
+                                "Settings were saved to login-limits.json only; Anti-Cheat enforcement status could not be verified without season database services.",
+                                "Đã lưu cài đặt vào login-limits.json (chỉ lưu tệp); không thể kiểm tra trạng thái thực thi Anti-Cheat khi thiếu dịch vụ CSDL mùa."));
+                    return;
+                }
+
+                this.ReportSuccess(hasAnyCap: false);
+                return;
+            }
+
+            var (exists, active, saved) = await PlugInSettings.ReadStoredAsync<AntiCheatConfiguration>(
+                persistence,
+                typeof(AntiCheatPlugIn),
+                default).ConfigureAwait(true);
+            if (!exists)
+            {
+                await this.LoadAntiCheatStatusAsync().ConfigureAwait(true);
+                if (hasAnyCap)
+                {
+                    this.ReportWarning(L(
+                        "Settings were saved to login-limits.json only, but Anti-Cheat enforcement could not be enabled because the Anti-Cheat plug-in row is not in this season database yet. Open Plug-ins or start the server once, then save again.",
+                        "Đã lưu cài đặt vào login-limits.json, nhưng không thể bật thực thi Anti-Cheat vì chưa có dòng plug-in Anti-Cheat trong CSDL mùa này. Hãy mở trang Plug-in hoặc khởi động máy chủ một lần rồi lưu lại."));
+                    return;
+                }
+
+                this.ReportSuccess(hasAnyCap: false);
+                return;
+            }
+
+            await this.SyncAntiCheatAsync(pluginOps, saved, active, hasAnyCap).ConfigureAwait(true);
+            await this.LoadAntiCheatStatusAsync().ConfigureAwait(true);
+            var enforcing = this._antiCheatExists && this._antiCheatPluginActive && this._antiCheatEnabled;
+            if (hasAnyCap && !enforcing)
+            {
+                if (this._autoEnableEnforcement)
+                {
+                    this.ReportError(L(
+                        "Settings were saved to login-limits.json only, but Anti-Cheat enforcement is still inactive after syncing.",
+                        "Đã lưu cài đặt vào login-limits.json, nhưng thực thi Anti-Cheat vẫn chưa bật sau khi đồng bộ."));
+                }
+                else
+                {
+                    this.ReportWarning(L(
+                        "Settings were saved to login-limits.json only. Anti-Cheat enforcement is currently OFF, so login limits are not enforced until Anti-Cheat is enabled.",
+                        "Đã lưu cài đặt vào login-limits.json (chỉ lưu tệp). Thực thi Anti-Cheat hiện đang TẮT nên giới hạn đăng nhập chưa có hiệu lực cho tới khi bật Anti-Cheat."));
+                }
+
+                return;
+            }
+
+            this.ReportSuccess(hasAnyCap);
+        }
+        catch (Exception ex) when (ex is AdminOperationException or InvalidOperationException or JsonException)
+        {
+            await this.LoadAntiCheatStatusAsync().ConfigureAwait(true);
+            this.ReportError(L(
+                $"Settings were saved to login-limits.json only, but Anti-Cheat enforcement could not be enabled: {ex.Message}",
+                $"Đã lưu cài đặt vào login-limits.json, nhưng không thể bật thực thi Anti-Cheat: {ex.Message}"));
+        }
+        finally
+        {
+            this._saving = false;
+        }
+    }
+
+    private async Task SyncAntiCheatAsync(PluginWriteOperations pluginOps, AntiCheatConfiguration? saved, bool active, bool hasAnyCap)
+    {
+        var cfg = JsonSerializer.Deserialize<AntiCheatConfiguration>(
+            JsonSerializer.Serialize(saved ?? new AntiCheatConfiguration())) ?? new AntiCheatConfiguration();
+        cfg.MaxConnectionsPerIp = Math.Clamp(this._settings.MaxWindowsPerIp, 0, 100);
+        cfg.ExemptLoopbackFromIpLimit = this._settings.ExemptHostPc;
+        cfg.IpLimitLogOnly = string.Equals(this._settings.OverLimitMode, "log", StringComparison.OrdinalIgnoreCase);
+        if (this._autoEnableEnforcement && hasAnyCap)
+        {
+            cfg.Enabled = true;
+        }
+
+        var serialized = new PlugInConfiguration();
+        serialized.SetConfiguration(cfg, null);
+        var json = serialized.CustomConfiguration ?? "{}";
+        var id = typeof(AntiCheatPlugIn).GUID;
+
+        var preview = await pluginOps.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
+        if (preview["confirmationToken"]?.GetValue<string>() is { } token)
+        {
+            await pluginOps.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
+        }
+        else if (this._autoEnableEnforcement && hasAnyCap)
+        {
+            throw new InvalidOperationException("Anti-Cheat configuration change did not produce a confirmation token.");
+        }
+
+        if (this._autoEnableEnforcement && hasAnyCap && !active)
+        {
+            var activePreview = await pluginOps.SetActiveAsync(id, true, false, null, default).ConfigureAwait(true);
+            if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
+            {
+                await pluginOps.SetActiveAsync(id, true, true, activeToken, default).ConfigureAwait(true);
+            }
+            else
+            {
+                throw new InvalidOperationException("Anti-Cheat activation did not produce a confirmation token.");
+            }
+        }
+    }
+
+    private void ReportSuccess(bool hasAnyCap)
+    {
+        this._message = !hasAnyCap
+            ? L("Login limits saved (no IP/PC cap active).", "Đã lưu giới hạn đăng nhập (chưa đặt ngưỡng IP/máy).")
+            : (this._settings.MaxWindowsPerIp > 100
+                ? L("Login limits saved (up to 500 enforced via login-limits.json; Anti-Cheat fallback setting capped at 100).", "Đã lưu giới hạn đăng nhập (hiệu lực tới 500 qua login-limits.json; mức dự phòng Anti-Cheat giới hạn tối đa 100).")
+                : L("Login limits saved.", "Đã lưu giới hạn đăng nhập."));
+        this.Services.GetService<IToastService>()?.ShowSuccess(this._message);
+    }
+
+    private void ReportWarning(string message)
+    {
+        this._statusWarning = message;
+        this.Services.GetService<IToastService>()?.ShowWarning(message);
+    }
+
+    private void ReportError(string message)
+    {
+        this._statusError = message;
+        this.Services.GetService<IToastService>()?.ShowError(message);
     }
 }

@@ -80,32 +80,50 @@ public sealed class FeaturePagesTests
         Assert.That(entry.DescriptionVi, Is.Not.Empty.And.Not.EqualTo(entry.DescriptionEn));
     }
 
-    /// <summary>The Money part starts with the Payments overview and holds coins, bank top-ups, Stripe, milestones and licence.</summary>
+    /// <summary>The Money, Top-ups &amp; VIP section holds payments, bank top-ups, Stripe, milestones, VIP and coins.</summary>
     [Test]
     public void MoneySectionOrder()
     {
         var profile = AdminNavCatalog.Groups.Single(g => g.Id == "profile").Entries.ToList();
-        var money = profile.FindIndex(e => e.SectionEn == "Money");
+        var money = profile.FindIndex(e => e.SectionEn == "Money, Top-ups & VIP");
         var next = profile.FindIndex(money + 1, e => e.SectionEn is not null);
-        Assert.That(profile.GetRange(money, next - money).Select(e => e.Route), Is.EqualTo(new[] { "payments", "coins-currencies", "bank-topups", "stripe", "topup-milestones", "server-plan" }));
+        Assert.That(profile.GetRange(money, next - money).Select(e => e.Route), Is.EqualTo(new[] { "payments", "bank-topups", "stripe", "topup-milestones", "vip", "coins-currencies" }));
     }
 
-    /// <summary>Every plug-in with its own page has settings, and its page is in the menu; the Plugins list links there.</summary>
+    /// <summary>Every plug-in with its own page maps to a catalogued route; the Plugins list links there.</summary>
     [Test]
     public void PlugInsLinkToTheirPages()
     {
-        Assert.That(PlugInPages.All, Has.Count.EqualTo(7));
+        Assert.That(PlugInPages.All.Count, Is.GreaterThanOrEqualTo(75));
         foreach (var (id, route) in PlugInPages.All)
         {
             Assert.That(AdminNavCatalog.FindByRoute(route), Is.Not.Null, route);
         }
 
-        foreach (var type in new[] { typeof(GoblinPointsForPlayTimePlugIn), typeof(PlayerShopCurrenciesFeaturePlugIn), typeof(StatResetFeaturePlugIn), typeof(MonsterAttributeScaler), typeof(ServerAnnouncementsPlugIn), typeof(MaximumConnectionsPerIpPlugIn), typeof(LoginTimeoutPlugIn) })
+        foreach (var type in PlugInPages.SettingsEditorPlugIns)
         {
             Assert.That(type.GetCustomConfigurationType(), Is.Not.Null, type.Name);
             Assert.That(PlugInPages.For(type.GUID), Is.Not.Null, type.Name);
         }
 
+        Assert.That(PlugInPages.For(typeof(HNMO.GameLogic.Bots.BotFeaturePlugIn).GUID), Is.EqualTo("bots"));
+        Assert.That(PlugInPages.For(typeof(HNMO.GameLogic.MuHelper.MuHelperFeaturePlugIn).GUID), Is.EqualTo("autoplay"));
+        Assert.That(PlugInPages.For(typeof(HNMO.GameLogic.PlugIns.UltimateAutoPlay.UltimateAutoPlayPlugIn).GUID), Is.EqualTo("autoplay"));
+        Assert.That(PlugInPages.For(typeof(HNMO.GameLogic.PlugIns.ChatCommands.OfflineLevelingChatCommandPlugIn).GUID), Is.EqualTo("autoplay"));
+        Assert.That(PlugInPages.For(typeof(HNMO.GameLogic.Crywolf.CrywolfPlugIn).GUID), Is.EqualTo("s6-events"));
+        Assert.That(PlugInPages.For(typeof(HNMO.GameLogic.PlugIns.MossMerchant.MossGamblePlugIn).GUID), Is.EqualTo("s6-events"));
+        Assert.That(PlugInPages.For(typeof(HNMO.GameLogic.MiniGames.Doppelganger.DoppelgangerFeaturePlugIn).GUID), Is.EqualTo("timetable"));
+        Assert.That(PlugInPages.For(typeof(HNMO.GameLogic.MiniGames.ImperialGuardian.ImperialGuardianFeaturePlugIn).GUID), Is.EqualTo("timetable"));
+        Assert.That(PlugInPages.For(typeof(HNMO.GameLogic.Raklion.RaklionPlugIn).GUID), Is.EqualTo("timetable"));
+        Assert.That(PlugInPages.For(typeof(HNMO.GameLogic.PlugIns.KundunHealthRefillPlugIn).GUID), Is.EqualTo("world-bosses-rankings"));
+        Assert.That(PlugInPages.For(typeof(HNMO.GameLogic.PlugIns.Arena.ArenaShopPlugIn).GUID), Is.EqualTo("arena"));
+        Assert.That(PlugInPages.For(typeof(HNMO.GameLogic.PlugIns.GameplayRules.GuildLimitsPlugIn).GUID), Is.EqualTo("gameplay-rules"));
+        Assert.That(PlugInPages.For(typeof(HNMO.GameLogic.Resets.ResetFeaturePlugIn).GUID), Is.EqualTo("resets-relife"));
+        Assert.That(PlugInPages.For(typeof(HNMO.GameLogic.Discord.DiscordIntegrationFeaturePlugIn).GUID), Is.EqualTo("discord"));
+        Assert.That(PlugInPages.For(typeof(HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogPlugIn).GUID), Is.EqualTo("activity-log"));
+        Assert.That(PlugInPages.For(typeof(HNMO.GameLogic.PlugIns.Chat.ChatSpamGuardPlugIn).GUID), Is.EqualTo("banned-words"));
+        Assert.That(PlugInPages.For(typeof(HNMO.GameLogic.PlugIns.Chat.OfflineWhisperPlugIn).GUID), Is.EqualTo("chat-log"));
+        Assert.That(PlugInPages.For(typeof(HNMO.GameLogic.PlugIns.ChatCommands.PostChatCommandPlugIn).GUID), Is.EqualTo("chat-commands"));
         Assert.That(PlugInPages.For(Guid.NewGuid()), Is.Null);
     }
 

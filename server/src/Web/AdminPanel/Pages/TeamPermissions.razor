@@ -1,9 +1,11 @@
 @page "/team"
 @using HNMO.Interfaces
 @using HNMO.Persistence.AdminAuth
+@using HNMO.Web.AdminPanel.Auth
+@using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
-<PageTitle>HNMO: @L("Team & permissions", "Nhóm & phân quyền")</PageTitle>
+<AdminPageTitle>@L("Team & permissions", "Nhóm & phân quyền")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Team & permissions", "Nhóm & phân quyền")" />
 <h1>@L("Team & permissions", "Nhóm & phân quyền")</h1>
 <PageHelp Text="@L("Manage team members, custom roles from templates, and API keys with explicit MCP tool allowlists. Administrator changes require re-entering your password or 2FA code.", "Quản lý thành viên, vai trò tùy chỉnh từ mẫu và khóa API với danh sách công cụ MCP rõ ràng. Thay đổi quyền Quản trị viên cần nhập lại mật khẩu hoặc mã 2FA.")" />
@@ -29,7 +31,7 @@
 {
     <div class="mb-3 d-flex gap-2 align-items-center">
         <button type="button" class="btn btn-primary btn-sm" title="@L("Create a new admin member", "Tạo thành viên quản trị mới")" @onclick="this.CreateUserAsync">@L("Add member", "Thêm thành viên")</button>
-        <input type="password" class="form-control form-control-sm w-auto" placeholder="@L("Your password or 2FA code (for Administrator changes)", "Mật khẩu hoặc mã 2FA của bạn (khi đổi Quản trị)")" @bind="this._reauthSecret" />
+        <input type="password" class="form-control form-control-sm w-auto" placeholder="@HelpResources.GoogleActorsReauthPlaceholder" @bind="this._reauthSecret" />
     </div>
     <table class="table table-sm table-striped align-middle">
         <thead>
@@ -37,6 +39,7 @@
                 <th>@L("Account", "Tài khoản")</th>
                 <th>@L("Roles", "Vai trò")</th>
                 <th>2FA</th>
+                <th>@HelpResources.GoogleColumnHeader</th>
                 <th>@L("Last sign-in", "Đăng nhập gần nhất")</th>
                 <th>@L("Actions", "Thao tác")</th>
             </tr>
@@ -44,16 +47,58 @@
         <tbody>
             @foreach (var user in this._users)
             {
+                this._externalLogins.TryGetValue(user.Id, out var ext);
                 <tr>
                     <td>@user.LoginName</td>
                     <td>@user.Roles</td>
                     <td>@(user.IsTwoFactorEnabled ? "ON" : "OFF")</td>
+                    <td>
+                        @if (ext is { InvitePending: false })
+                        {
+                            <span class="badge text-bg-success me-1">@HelpResources.GoogleStatusLinked</span>
+                            <small class="text-secondary">@AdminGoogleAuthService.MaskEmail(ext.VerifiedEmail)</small>
+                        }
+                        else if (ext is { InvitePending: true })
+                        {
+                            <span class="badge text-bg-info me-1">@HelpResources.GoogleStatusPending</span>
+                            <small class="text-secondary">@AdminGoogleAuthService.MaskEmail(ext.VerifiedEmail ?? ext.NormalizedEmail)</small>
+                        }
+                        else
+                        {
+                            <span class="badge text-bg-secondary">@HelpResources.GoogleStatusNone</span>
+                        }
+                    </td>
                     <td>@(user.LastLoginAt?.ToString("yyyy-MM-dd HH:mm 'UTC'") ?? "-") @(user.IsDisabled ? $"({L("Disabled", "Đã khóa")})" : string.Empty)</td>
                     <td class="d-flex flex-wrap gap-1">
                         @foreach (var r in this._roles)
                         {
                             var has = this.UserHasRole(user.Id, r.Role.Id, user.Roles, r.Role.Name);
                             <button type="button" class="btn btn-sm @(has ? "btn-primary" : "btn-outline-secondary")" title="@L("Toggle role assignment", "Bật/tắt vai trò")" @onclick="() => this.ToggleUserRoleAsync(user, r.Role)">@r.Role.Name</button>
+                        }
+                        @if (this._invitingGoogleUser == user.LoginName)
+                        {
+                            <div class="input-group input-group-sm w-auto">
+                                <input id="team-google-invite-email-@user.LoginName" type="email" class="form-control"
+                                       placeholder="@HelpResources.GoogleInviteEmailPlaceholder"
+                                       @bind="this._inviteGoogleEmail" />
+                                <button id="team-google-invite-submit-@user.LoginName" type="button" class="btn btn-outline-primary"
+                                        title="@HelpResources.GoogleInviteSaveHint"
+                                        @onclick="() => this.InviteGoogleAsync(user)">@HelpResources.GoogleInviteSaveButton</button>
+                                <button type="button" class="btn btn-secondary" title="@HelpResources.PageHelpHintCancel"
+                                        @onclick="() => { this._invitingGoogleUser = null; this._inviteGoogleEmail = string.Empty; }">@HelpResources.Cancel</button>
+                            </div>
+                        }
+                        else
+                        {
+                            <button id="team-google-invite-toggle-@user.LoginName" type="button" class="btn btn-sm btn-outline-info"
+                                    title="@HelpResources.GoogleInviteToggleHint"
+                                    @onclick="() => { this._invitingGoogleUser = user.LoginName; this._inviteGoogleEmail = ext?.VerifiedEmail ?? string.Empty; }">@HelpResources.GoogleInviteToggleButton</button>
+                        }
+                        @if (ext is not null)
+                        {
+                            <button id="team-google-unlink-@user.LoginName" type="button" class="btn btn-sm btn-outline-warning"
+                                    title="@HelpResources.GoogleUnlinkButtonHint"
+                                    @onclick="() => this.UnlinkGoogleAsync(user)">@HelpResources.GoogleUnlinkShortButton</button>
                         }
                         @if (user.IsTwoFactorEnabled)
                         {

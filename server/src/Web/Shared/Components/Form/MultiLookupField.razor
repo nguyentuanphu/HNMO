@@ -21,7 +21,7 @@
                 {
                     <span class="multi-lookup-field__tag">
                         @CaptionFactory(item)
-                        <button title="@HelpResources.PageHelpHintDelete" type="button" class="multi-lookup-field__tag-remove" @onclick="() => RemoveItem(item)" @onclick:stopPropagation="true">&times;</button>
+                        <button title="@HelpResources.PageHelpHintDelete" type="button" class="multi-lookup-field__tag-remove" @onclick="() => RemoveItemAsync(item)" @onclick:stopPropagation="true">&times;</button>
                     </span>
                 }
             }
@@ -57,7 +57,7 @@
                     {
                         var isSelected = this.Value?.Contains(item) == true;
                         <div class="multi-lookup-field__dropdown-item @(isSelected ? "multi-lookup-field__dropdown-item--selected" : "")"
-                             @onmousedown="() => ToggleItem(item)"
+                             @onmousedown="() => ToggleItemAsync(item)"
                              @onmousedown:preventDefault="true">
                             <input type="checkbox" class="form-check-input" checked="@isSelected" tabindex="-1" />
                             <span>@CaptionFactory(item)</span>

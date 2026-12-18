@@ -35,9 +35,29 @@ public static class AdminAuthenticationDefaults
     public static string SignInEndpointPath => "/auth/complete";
 
     /// <summary>
+    /// Gets the endpoint which initiates Google OAuth sign-in or linking.
+    /// </summary>
+    public static string GoogleStartEndpointPath => "/auth/google/start";
+
+    /// <summary>
+    /// Gets the endpoint which completes the Google OAuth / Hub relay callback.
+    /// </summary>
+    public static string GoogleCallbackEndpointPath => "/auth/google/callback";
+
+    /// <summary>
     /// Gets the endpoint which removes the authentication cookie.
     /// </summary>
     public static string SignOutEndpointPath => "/auth/logout";
+
+    /// <summary>
+    /// Gets the cookie name holding the encrypted OAuth correlation payload.
+    /// </summary>
+    public static string OAuthStateCookieName => "hnmo_admin_oauth";
+
+    /// <summary>
+    /// Gets the cookie name holding a pending external 2FA step-up token.
+    /// </summary>
+    public static string PendingExternalTwoFactorCookieName => "hnmo_admin_ext_2fa";
 
     /// <summary>
     /// Gets the endpoint which answers the authentication requests of a reverse proxy.
@@ -69,4 +89,9 @@ public static class AdminAuthenticationDefaults
     /// Gets the value of the <see cref="AuthenticationMethodClaimType"/> when only a password was used.
     /// </summary>
     public static string PasswordAuthenticationMethod => "pwd";
+
+    /// <summary>
+    /// Gets the value of the <see cref="AuthenticationMethodClaimType"/> when Google OAuth was used.
+    /// </summary>
+    public static string GoogleAuthenticationMethod => "google";
 }

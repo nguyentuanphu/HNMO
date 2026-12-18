@@ -10,6 +10,7 @@
 </tr>
 
 @code {
+    private readonly HashSet<IManageableServer> _subscribedServers = new();
 
     /// <summary>
     /// Gets or sets the servers.
@@ -20,20 +21,36 @@
     /// <inheritdoc />
     public void Dispose()
     {
-        foreach (var server in this.Servers)
-        {
-            server.PropertyChanged -= this.OnServerPropertyChanged;
-        }
+        this.UnsubscribeAll();
     }
 
     /// <inheritdoc />
     protected override void OnParametersSet()
     {
         base.OnParametersSet();
+        this.UnsubscribeAll();
+        if (this.Servers is null)
+        {
+            return;
+        }
+
         foreach (var server in this.Servers)
         {
-            server.PropertyChanged += this.OnServerPropertyChanged;
+            if (this._subscribedServers.Add(server))
+            {
+                server.PropertyChanged += this.OnServerPropertyChanged;
+            }
         }
+    }
+
+    private void UnsubscribeAll()
+    {
+        foreach (var server in this._subscribedServers)
+        {
+            server.PropertyChanged -= this.OnServerPropertyChanged;
+        }
+
+        this._subscribedServers.Clear();
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100:Avoid async void methods", Justification = "Catching all Exceptions.")]

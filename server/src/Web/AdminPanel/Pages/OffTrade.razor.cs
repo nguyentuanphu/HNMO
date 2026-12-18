@@ -110,7 +110,7 @@ public partial class OffTrade : ComponentBase
                     offline.AccountLoginName ?? string.Empty,
                     offline.SelectedCharacter?.Name ?? string.Empty,
                     offline.SelectedCharacter?.StoreName ?? string.Empty,
-                    offline.CurrentMap?.Definition.Name ?? "-",
+                    offline.CurrentMap?.Definition.Name.ToString() is { Length: > 0 } mapName ? mapName : "-",
                     $"{offline.Position.X},{offline.Position.Y}",
                     offline.ShopStorage?.Items.Count() ?? 0,
                     FormatSydney(offline.StartTimestamp),

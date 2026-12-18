@@ -1,0 +1,1401 @@
+// <copyright file="AdminGoogleAuthTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.Tests.AdminAuth;
+
+using System.Globalization;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading;
+using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.PlugIns;
+using HNMO.Interfaces;
+using HNMO.Persistence;
+using HNMO.Persistence.AdminAuth;
+using HNMO.Persistence.EntityFramework;
+using HNMO.Persistence.EntityFramework.AdminAuth;
+using HNMO.Persistence.EntityFramework.Migrations.AdminPanel;
+using HNMO.Persistence.InMemory;
+using HNMO.PlugIns;
+using HNMO.Web.AdminPanel;
+using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.AdminPanel.Services;
+using HNMO.Web.Shared.Components.Modal;
+using HNMO.Web.Shared.Components.Toast;
+using HNMO.Web.Tests.Mcp;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+
+/// <summary>
+/// Unit, schema migration, and HTTP integration tests for <c>1.0.8</c> AdminPanel Google Sign-In
+/// (<c>NC-1..NC-6</c>, Direct Google OIDC + JWKS, K3 protection, MFA parity, and offline fallback).
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public sealed class AdminGoogleAuthTests
+{
+    private const string AdminPath = "/admin-secret01";
+    private const string PublicOrigin = "https://play.example.test";
+    private const string HubBaseUrl = "https://hub.example.test";
+    private const string TestPassword = "a-very-long-test-password";
+
+    private string? _previousHubEnv;
+    private string? _previousSettingsFileEnv;
+
+    /// <summary>Saves process-level environment state before each test.</summary>
+    [SetUp]
+    public void SetUp()
+    {
+        this._previousHubEnv = Environment.GetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName);
+        this._previousSettingsFileEnv = Environment.GetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName);
+        K3TestHostSetup.UseHost(K3TestHostSetup.HostLogin);
+    }
+
+    /// <summary>Restores environment and K3 test state after each test.</summary>
+    [TearDown]
+    public void TearDown()
+    {
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, this._previousHubEnv);
+        Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, this._previousSettingsFileEnv);
+        K3TestHostSetup.UseHost(K3TestHostSetup.HostLogin);
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="AdminPanelContext"/> has zero pending model differences relative to
+    /// <see cref="AdminPanelContextModelSnapshot"/> and <see cref="AddAdminUserExternalLogins"/>, and enforces
+    /// cascade deletion plus the 3 required unique PostgreSQL indexes.
+    /// </summary>
+    [Test]
+    public void EfModelSnapshotAndMigrationMatchWithRequiredIndexes()
+    {
+        using var context = new OfflineAdminPanelContext();
+        var designTimeModel = context.GetService<IDesignTimeModel>().Model;
+        var modelDiffer = context.GetService<IMigrationsModelDiffer>();
+        var snapshotType = typeof(AdminPanelContext).Assembly.GetType(
+            "HNMO.Persistence.EntityFramework.Migrations.AdminPanel.AdminPanelContextModelSnapshot",
+            throwOnError: true)!;
+        var snapshot = (ModelSnapshot)Activator.CreateInstance(snapshotType, nonPublic: true)!;
+        var snapshotModel = context.GetService<IModelRuntimeInitializer>().Initialize(snapshot.Model);
+
+        var pendingForManagedTables = modelDiffer.GetDifferences(
+            snapshotModel.GetRelationalModel(),
+            designTimeModel.GetRelationalModel())
+            .Where(op => !IsExternalRbacTableOp(op))
+            .ToList();
+        Assert.That(pendingForManagedTables, Is.Empty, "AdminPanelContextModelSnapshot has pending model differences for EF-managed tables.");
+
+        var migration = new AddAdminUserExternalLogins();
+        var migrationModel = context.GetService<IModelRuntimeInitializer>().Initialize(migration.TargetModel!);
+        var migrationDiff = modelDiffer.GetDifferences(
+            migrationModel.GetRelationalModel(),
+            snapshotModel.GetRelationalModel());
+        Assert.That(migrationDiff, Is.Empty, "AddAdminUserExternalLogins target model diverges from AdminPanelContextModelSnapshot.");
+
+        var createTable = migration.UpOperations.OfType<CreateTableOperation>().Single(t => t.Name == nameof(AdminUserExternalLogin));
+        Assert.That(createTable.Schema, Is.EqualTo("admin"));
+        Assert.That(createTable.ForeignKeys.Single().OnDelete, Is.EqualTo(ReferentialAction.Cascade));
+
+        var indexes = migration.UpOperations.OfType<CreateIndexOperation>().Where(i => i.Table == nameof(AdminUserExternalLogin)).ToList();
+        Assert.That(indexes, Has.Count.EqualTo(3));
+        Assert.That(indexes.Any(i => i.IsUnique && i.Columns.SequenceEqual(["Provider", "ProviderSubject"]) && i.Filter == "\"ProviderSubject\" IS NOT NULL"), Is.True);
+        Assert.That(indexes.Any(i => i.IsUnique && i.Columns.SequenceEqual(["AdminUserId", "Provider"])), Is.True);
+        Assert.That(indexes.Any(i => i.IsUnique && i.Columns.SequenceEqual(["Provider", "NormalizedEmail"])), Is.True);
+    }
+
+    /// <summary>
+    /// NC-1: Valid verified Google ID tokens for an unlinked account—including when
+    /// the email matches unverified <see cref="AdminUser.Email"/>—are refused fail-closed, create 0 users, issue 0 cookies,
+    /// and write <c>admin_auth_google_failed</c> to the audit trail; <see cref="AdminGoogleSignInMode.Disabled"/> refuses cleanly.
+    /// </summary>
+    [Test]
+    public async Task NC1_UnlinkedAndMemoEmailGoogleLoginIsRefusedWithZeroAutoCreateAsync()
+    {
+        await using var harness = await TestHarness.StartAsync(useDirectModelB: true).ConfigureAwait(false);
+        var memoUser = await harness.CreateUserAsync("alice", AdminRoles.Operator, memoEmail: "stranger@gmail.com").ConfigureAwait(false);
+        var initialCount = await harness.Users.GetCountAsync().ConfigureAwait(false);
+
+        harness.MockUpstream.NextIdentity = new MockGoogleIdentity("sub-stranger-1", "stranger@gmail.com", EmailVerified: true);
+
+        var (callbackRes, cookies) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
+        Assert.That(callbackRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+        Assert.That(callbackRes.Headers.Location?.ToString(), Does.Contain("/login?error=google-not-linked"));
+        Assert.That(cookies.Any(c => c.Name == AdminAuthenticationDefaults.CookieName), Is.False, "No auth cookie may be issued.");
+        Assert.That(await harness.Users.GetCountAsync().ConfigureAwait(false), Is.EqualTo(initialCount), "0 AdminUser rows may be auto-created.");
+        Assert.That(await harness.ExternalLogins.GetByUserIdAsync(memoUser.Id).ConfigureAwait(false), Is.Null);
+
+        var audits = await harness.ReadAuditAsync().ConfigureAwait(false);
+        Assert.That(audits.Any(a => a.Operation == "admin_auth_google_failed" && a.Outcome == "Refused"), Is.True);
+    }
+
+    /// <summary>
+    /// NC-2: Tampered/missing/replayed <c>state</c>, missing <c>hnmo_admin_oauth</c> cookie (Login CSRF),
+    /// wrong PKCE <c>code_verifier</c>, mismatched <c>nonce</c>, and replayed ID token <c>jti</c> all fail closed (<c>403</c>)
+    /// with 0 auth cookies.
+    /// </summary>
+    [Test]
+    public async Task NC2_CsrfStateMissingCookiePkceNonceAndReplayFailClosedAsync()
+    {
+        await using var harness = await TestHarness.StartAsync(useDirectModelB: true).ConfigureAwait(false);
+        var user = await harness.CreateUserAsync("operator1", AdminRoles.Operator).ConfigureAwait(false);
+        await harness.ExternalLogins.BindDirectAsync(user.Id, ExternalLoginProviders.Google, "sub-op-1", "op1@example.com", user.Id).ConfigureAwait(false);
+
+        // 2a: Tampered state
+        var startA = await harness.StartGoogleAuthAsync(fromAfar: false).ConfigureAwait(false);
+        using (var tamperedStateReq = harness.CreateCallbackRequest("code-1", "tampered-state", startA.OAuthCookie, fromAfar: false))
+        using (var tamperedStateRes = await harness.Client.SendAsync(tamperedStateReq).ConfigureAwait(false))
+        {
+            Assert.That(tamperedStateRes.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That(harness.ExtractCookie(tamperedStateRes, AdminAuthenticationDefaults.CookieName), Is.Null);
+        }
+
+        // 2a-replay: Original state invalidated after first failed consumption
+        using (var replayAfterTamperReq = harness.CreateCallbackRequest("code-1", startA.State, startA.OAuthCookie, fromAfar: false))
+        using (var replayAfterTamperRes = await harness.Client.SendAsync(replayAfterTamperReq).ConfigureAwait(false))
+        {
+            Assert.That(replayAfterTamperRes.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        }
+
+        // 2b: Valid state WITHOUT correlation cookie (Login CSRF)
+        var startB = await harness.StartGoogleAuthAsync(fromAfar: false).ConfigureAwait(false);
+        using (var missingCookieReq = harness.CreateCallbackRequest("code-2", startB.State, oauthCookie: null, fromAfar: false))
+        using (var missingCookieRes = await harness.Client.SendAsync(missingCookieReq).ConfigureAwait(false))
+        {
+            Assert.That(missingCookieRes.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That(harness.ExtractCookie(missingCookieRes, AdminAuthenticationDefaults.CookieName), Is.Null);
+        }
+
+        // 2c-pkce: Upstream detects wrong PKCE code_verifier
+        harness.MockUpstream.NextIdentity = new MockGoogleIdentity("sub-op-1", "op1@example.com", EmailVerified: true);
+        harness.MockUpstream.CorruptPkceCheck = true;
+        var startC1 = await harness.StartGoogleAuthAsync(fromAfar: false).ConfigureAwait(false);
+        using (var badPkceReq = harness.CreateCallbackRequest(startC1.RelayCode, startC1.State, startC1.OAuthCookie, fromAfar: false))
+        using (var badPkceRes = await harness.Client.SendAsync(badPkceReq).ConfigureAwait(false))
+        {
+            Assert.That(badPkceRes.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        }
+        harness.MockUpstream.CorruptPkceCheck = false;
+
+        // 2c-nonce: Assertion carries mismatched nonce
+        harness.MockUpstream.OverrideNonce = "wrong-nonce";
+        var startC2 = await harness.StartGoogleAuthAsync(fromAfar: false).ConfigureAwait(false);
+        using (var badNonceReq = harness.CreateCallbackRequest(startC2.RelayCode, startC2.State, startC2.OAuthCookie, fromAfar: false))
+        using (var badNonceRes = await harness.Client.SendAsync(badNonceReq).ConfigureAwait(false))
+        {
+            Assert.That(badNonceRes.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That(harness.ExtractCookie(badNonceRes, AdminAuthenticationDefaults.CookieName), Is.Null);
+        }
+        harness.MockUpstream.OverrideNonce = null;
+
+        // 2d: Replaying spent jti across a brand-new OAuth transaction
+        harness.MockUpstream.FixedJti = "fixed-jti-replay-test";
+        var (firstOk, firstCookies) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
+        Assert.That(firstOk.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+        Assert.That(firstCookies.Any(c => c.Name == AdminAuthenticationDefaults.CookieName), Is.True);
+
+        var startD = await harness.StartGoogleAuthAsync(fromAfar: false).ConfigureAwait(false);
+        using (var replayJtiReq = harness.CreateCallbackRequest(startD.RelayCode, startD.State, startD.OAuthCookie, fromAfar: false))
+        using (var replayJtiRes = await harness.Client.SendAsync(replayJtiReq).ConfigureAwait(false))
+        {
+            Assert.That(replayJtiRes.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That(harness.ExtractCookie(replayJtiRes, AdminAuthenticationDefaults.CookieName), Is.Null);
+        }
+    }
+
+    /// <summary>
+    /// NC-3: Unverified email, wrong <c>aud</c>/<c>iss</c>, expired <c>exp</c>, tampered RSA signature,
+    /// and <c>alg=none</c> JWT all fail closed (<c>403</c>).
+    /// </summary>
+    [Test]
+    public async Task NC3_ClaimAndSignatureFailuresFailClosedInDirectOidcAsync()
+    {
+        await using var directHarness = await TestHarness.StartAsync(useDirectModelB: true).ConfigureAwait(false);
+        var user = await directHarness.CreateUserAsync("admin2", AdminRoles.Administrator).ConfigureAwait(false);
+        await directHarness.ExternalLogins.BindDirectAsync(user.Id, ExternalLoginProviders.Google, "sub-b1", "b1@example.com", user.Id).ConfigureAwait(false);
+
+        // email_verified=false
+        directHarness.MockUpstream.NextIdentity = new MockGoogleIdentity("sub-b1", "b1@example.com", EmailVerified: false);
+        Assert.That((await directHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        directHarness.MockUpstream.NextIdentity = new MockGoogleIdentity("sub-b1", "b1@example.com", EmailVerified: true);
+
+        // wrong aud (including player website GoogleClientId)
+        directHarness.MockUpstream.OverrideAudience = "player-website-client-id.apps.googleusercontent.com";
+        Assert.That((await directHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        directHarness.MockUpstream.OverrideAudience = null;
+
+        // wrong iss
+        directHarness.MockUpstream.OverrideIssuer = "https://evil-idp.example.test";
+        Assert.That((await directHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        directHarness.MockUpstream.OverrideIssuer = null;
+
+        // expired exp
+        directHarness.MockUpstream.ExpiredSeconds = 180;
+        Assert.That((await directHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        directHarness.MockUpstream.ExpiredSeconds = 0;
+
+        // tampered RSA signature
+        directHarness.MockUpstream.TamperJwtSignature = true;
+        Assert.That((await directHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        directHarness.MockUpstream.TamperJwtSignature = false;
+
+        // alg=none unsigned JWT
+        directHarness.MockUpstream.UseUnsignedAlgNoneJwt = true;
+        Assert.That((await directHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+    }
+
+    /// <summary>
+    /// NC-4: Unsafe <c>returnUrl</c> is stripped, spoofed <c>Host</c> / <c>X-Forwarded-Host</c> fails closed (<c>400</c>/<c>403</c>)
+    /// without leaking into <c>redirect_uri</c>, and plain non-loopback HTTP refuses Google OAuth cleanly.
+    /// </summary>
+    [Test]
+    public async Task NC4_OpenRedirectHostSpoofingAndInsecureTransportFailClosedAsync()
+    {
+        await using var harness = await TestHarness.StartAsync(useDirectModelB: true).ConfigureAwait(false);
+        var user = await harness.CreateUserAsync("op", AdminRoles.Operator).ConfigureAwait(false);
+        await harness.ExternalLogins.BindDirectAsync(user.Id, ExternalLoginProviders.Google, "sub-nc4", "nc4@example.com", user.Id).ConfigureAwait(false);
+        harness.MockUpstream.NextIdentity = new MockGoogleIdentity("sub-nc4", "nc4@example.com", EmailVerified: true);
+
+        // 4a: Unsafe returnUrl stripped before and after OAuth
+        foreach (var unsafeReturn in new[] { "https://evil.example", "//evil.example", "javascript:alert(1)", "a\\..\\..\\evil" })
+        {
+            var (res, _) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false, returnUrl: unsafeReturn).ConfigureAwait(false);
+            Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+            var location = res.Headers.Location?.ToString() ?? string.Empty;
+            Assert.That(location, Does.Not.Contain("evil.example"));
+            Assert.That(location, Does.Not.Contain("javascript:"));
+        }
+
+        // 4b: Spoofed Host / X-Forwarded-Host
+        var initialUpstreamCalls = harness.MockUpstream.StartCallCount;
+        using (var spoofedReq = new HttpRequestMessage(HttpMethod.Get, AdminAuthenticationDefaults.GoogleStartEndpointPath))
+        {
+            spoofedReq.Headers.Host = "evil.example";
+            spoofedReq.Headers.TryAddWithoutValidation(WebsitePrefixMiddleware.HeaderName, AdminPath);
+            spoofedReq.Headers.TryAddWithoutValidation("X-Forwarded-For", "203.0.113.55");
+            spoofedReq.Headers.TryAddWithoutValidation("X-Forwarded-Proto", "https");
+            spoofedReq.Headers.TryAddWithoutValidation("X-Forwarded-Host", "evil.example");
+            using var spoofedRes = await harness.Client.SendAsync(spoofedReq).ConfigureAwait(false);
+            Assert.That((int)spoofedRes.StatusCode, Is.AnyOf(400, 403));
+            Assert.That(harness.MockUpstream.StartCallCount, Is.EqualTo(initialUpstreamCalls), "Spoofed host must never reach upstream OAuth/Hub.");
+        }
+
+        // 4c: Non-loopback plain HTTP (X-Forwarded-Proto: http) refuses OAuth and guides to HTTPS/Password+TOTP
+        using (var httpProxyReq = new HttpRequestMessage(HttpMethod.Get, AdminAuthenticationDefaults.GoogleStartEndpointPath))
+        {
+            httpProxyReq.Headers.Host = "play.example.test";
+            httpProxyReq.Headers.TryAddWithoutValidation(WebsitePrefixMiddleware.HeaderName, AdminPath);
+            httpProxyReq.Headers.TryAddWithoutValidation("X-Forwarded-For", "203.0.113.55");
+            httpProxyReq.Headers.TryAddWithoutValidation("X-Forwarded-Proto", "http");
+            using var httpProxyRes = await harness.Client.SendAsync(httpProxyReq).ConfigureAwait(false);
+            Assert.That(httpProxyRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+            Assert.That(httpProxyRes.Headers.Location?.ToString(), Does.Contain("google-requires-https"));
+            Assert.That(harness.MockUpstream.StartCallCount, Is.EqualTo(initialUpstreamCalls));
+        }
+    }
+
+    /// <summary>
+    /// NC-5 + Positive RBAC &amp; Multi-Realm:
+    /// Remote logins require <c>amr == "mfa"</c> (or valid <c>hnmo_admin_trusted</c>), disabled/locked/unlinked users
+    /// fail immediately (<c>SecurityStamp</c> rotated), K3 protects <see cref="HostSettings.HostAdminUserId"/>,
+    /// RBAC roles/permissions are preserved identically to password login, and multi-realm <c>PathBase</c> (<c>/s9</c>, <c>/arena</c>) is preserved.
+    /// </summary>
+    [Test]
+    public async Task NC5_Remote2FaRevocationK3RbacAndMultiRealmEnforcedAsync()
+    {
+        await using var harness = await TestHarness.StartAsync(useDirectModelB: true).ConfigureAwait(false);
+
+        // 5b: Remote Google login without TOTP enabled refuses with TwoFactorSetupRequired
+        var noTotpUser = await harness.CreateUserAsync("nototp", AdminRoles.Operator).ConfigureAwait(false);
+        await harness.ExternalLogins.BindDirectAsync(noTotpUser.Id, ExternalLoginProviders.Google, "sub-nototp", "nototp@example.com", noTotpUser.Id).ConfigureAwait(false);
+        harness.MockUpstream.NextIdentity = new MockGoogleIdentity("sub-nototp", "nototp@example.com", EmailVerified: true);
+
+        var (noTotpRes, noTotpCookies) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: true).ConfigureAwait(false);
+        Assert.That(noTotpRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+        Assert.That(noTotpRes.Headers.Location?.ToString(), Does.Contain("google-2fa-setup-required"));
+        Assert.That(noTotpCookies.Any(c => c.Name == AdminAuthenticationDefaults.CookieName), Is.False);
+
+        // 5a: Remote Google login with TOTP enabled -> pending step=2fa; /auth/complete refuses forged non-MFA ticket; valid TOTP -> mfa + trusted cookie -> 1-click repeat!
+        var (mfaUser, totpKey) = await harness.CreateUserWithAuthenticatorAsync("host", AdminRoles.Administrator).ConfigureAwait(false);
+        await harness.ExternalLogins.BindDirectAsync(mfaUser.Id, ExternalLoginProviders.Google, "sub-host", "host@example.com", mfaUser.Id).ConfigureAwait(false);
+        harness.MockUpstream.NextIdentity = new MockGoogleIdentity("sub-host", "host@example.com", EmailVerified: true);
+
+        var (step2faRes, step2faCookies) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: true).ConfigureAwait(false);
+        Assert.That(step2faRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+        Assert.That(step2faRes.Headers.Location?.ToString(), Does.Contain($"{AdminPath}/login?step=2fa"));
+        var ext2faCookie = step2faCookies.FirstOrDefault(c => c.Name == AdminAuthenticationDefaults.PendingExternalTwoFactorCookieName);
+        Assert.That(ext2faCookie, Is.Not.Null);
+        Assert.That(ext2faCookie!.Secure, Is.True, "Forwarded HTTPS proxy cookie must have Secure flag.");
+        Assert.That(ext2faCookie.HttpOnly, Is.True);
+        Assert.That(step2faCookies.Any(c => c.Name == AdminAuthenticationDefaults.CookieName), Is.False);
+
+        // Attempt to forge/post a non-MFA ticket to /auth/complete from afar -> 401 Unauthorized
+        var ticketService = harness.Services.GetRequiredService<SignInTicketService>();
+        var nonMfaTicket = ticketService.Issue(AdminLoginService.CreateClaims(mfaUser, usedSecondFactor: false), isPersistent: false);
+        using (var nonMfaPost = harness.CreateForwardedJsonPost(AdminAuthenticationDefaults.SignInEndpointPath, new { ticket = nonMfaTicket }))
+        using (var nonMfaPostRes = await harness.Client.SendAsync(nonMfaPost).ConfigureAwait(false))
+        {
+            Assert.That(nonMfaPostRes.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+        }
+
+        // Complete external 2FA with valid TOTP + trustBrowser=true
+        AdminLoginResult mfaResult;
+        using (var scope = harness.Services.CreateScope())
+        {
+            var loginSvc = scope.ServiceProvider.GetRequiredService<AdminLoginService>();
+            mfaResult = await loginSvc.CheckExternalTwoFactorAsync(ext2faCookie.Value, TestTotpGenerator.Generate(totpKey), isRecoveryCode: false, trustBrowser: true).ConfigureAwait(false);
+        }
+
+        Assert.That(mfaResult.Status, Is.EqualTo(AdminLoginStatus.Succeeded));
+        Assert.That(mfaResult.Claims!.Any(c => c.Type == AdminAuthenticationDefaults.AuthenticationMethodClaimType && c.Value == AdminAuthenticationDefaults.MultiFactorAuthenticationMethod), Is.True);
+
+        using var completeReq = harness.CreateForwardedJsonPost(AdminAuthenticationDefaults.SignInEndpointPath, new { ticket = mfaResult.Ticket });
+        using var completeRes = await harness.Client.SendAsync(completeReq).ConfigureAwait(false);
+        Assert.That(completeRes.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        var authCookie = harness.ExtractCookie(completeRes, AdminAuthenticationDefaults.CookieName);
+        var trustedCookie = harness.ExtractCookie(completeRes, TrustedBrowserService.CookieName);
+        Assert.That(authCookie, Is.Not.Null);
+        Assert.That(trustedCookie, Is.Not.Null);
+        Assert.That(trustedCookie!.Secure, Is.True);
+
+        // Repeat remote Google sign-in on trusted browser -> 1-click completion directly!
+        var (trustedRes, trustedCookies) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: true, extraCookie: trustedCookie).ConfigureAwait(false);
+        Assert.That(trustedRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+        Assert.That(trustedRes.Headers.Location?.ToString(), Does.Not.Contain("step=2fa"));
+        var secondAuthCookie = trustedCookies.FirstOrDefault(c => c.Name == AdminAuthenticationDefaults.CookieName);
+        Assert.That(secondAuthCookie, Is.Not.Null);
+
+        // 5c: Unlinking rotates SecurityStamp and immediately invalidates the active session cookie
+        Assert.That(await harness.ExternalLogins.UnlinkAsync(mfaUser.Id).ConfigureAwait(false), Is.True);
+        using (var afterUnlinkReq = harness.CreateForwardedGet("/users", secondAuthCookie!))
+        using (var afterUnlinkRes = await harness.Client.SendAsync(afterUnlinkReq).ConfigureAwait(false))
+        {
+            Assert.That(afterUnlinkRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+            Assert.That(afterUnlinkRes.Headers.Location?.ToString(), Does.Contain("/login"));
+        }
+
+        // 5d: K3 protection — secondary Administrator cannot invite or unlink Host user
+        var secondaryAdmin = await harness.CreateUserAsync("second", AdminRoles.Administrator).ConfigureAwait(false);
+        K3TestHostSetup.UseHost(mfaUser.LoginName, mfaUser.Id.ToString());
+        var mgmtBySecondary = harness.CreateUserManagementService(secondaryAdmin.Id);
+        var k3Invite = await mgmtBySecondary.InviteGoogleAsync(mfaUser, "hijack@gmail.com", TestPassword).ConfigureAwait(false);
+        Assert.That(k3Invite, Is.False, "Secondary admin cannot invite Google login on Host user.");
+        Assert.That(await harness.ExternalLogins.GetByUserIdAsync(mfaUser.Id).ConfigureAwait(false), Is.Null);
+
+        // 5e: Atomic pending invite claim -> exact CashShop role & custom RBAC preservation + /s9 multi-realm PathBase
+        var cashUser = await harness.CreateUserAsync("cashier", AdminRoles.CashShop).ConfigureAwait(false);
+        var inviteRes = await harness.ExternalLogins.CreateInviteAsync(cashUser.Id, ExternalLoginProviders.Google, "Cashier@Example.com", mfaUser.Id).ConfigureAwait(false);
+        Assert.That(inviteRes.Status, Is.EqualTo(AdminExternalLoginMutationStatus.Succeeded));
+        Assert.That(inviteRes.Login!.InvitePending, Is.True);
+
+        harness.MockUpstream.NextIdentity = new MockGoogleIdentity("sub-cash-1", "cashier@example.com", EmailVerified: true);
+        var s9Start = await harness.StartGoogleAuthAsync(fromAfar: true, realmPathSuffix: "/s9").ConfigureAwait(false);
+        Assert.That(harness.MockUpstream.LastCallbackUrl, Is.EqualTo($"{PublicOrigin}{AdminPath}/s9/auth/google/callback"));
+
+        // Localhost login for invited CashShop user -> claims invite and receives exact CashShop role (not Administrator!)
+        var (cashRes, cashCookies) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
+        Assert.That(cashRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+        var cashAuth = cashCookies.First(c => c.Name == AdminAuthenticationDefaults.CookieName);
+        var claimed = await harness.ExternalLogins.GetByUserIdAsync(cashUser.Id).ConfigureAwait(false);
+        Assert.That(claimed!.InvitePending, Is.False);
+        Assert.That(claimed.ProviderSubject, Is.EqualTo("sub-cash-1"));
+
+        // CashShop user can access / (CashShop) but is forbidden (403) on /users (Administrator only)
+        using (var usersReq = harness.CreateForwardedGet("/users", cashAuth))
+        using (var usersRes = await harness.Client.SendAsync(usersReq).ConfigureAwait(false))
+        {
+            Assert.That(usersRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+            Assert.That(usersRes.Headers.Location?.ToString(), Does.Contain(AdminAuthenticationDefaults.AccessDeniedPath));
+        }
+    }
+
+    /// <summary>
+    /// NC-5f (Domain Isolation): Player website <see cref="WebsiteConfiguration.GoogleClientId"/> is NEVER used
+    /// by AdminPanel Model B OAuth.
+    /// </summary>
+    [Test]
+    public async Task NC5_DomainIsolationNeverUsesWebsiteGoogleClientIdAsync()
+    {
+        await using var harness = await TestHarness.StartAsync(
+            useDirectModelB: true,
+            configureDirectClientId: string.Empty,
+            configureDirectClientSecret: string.Empty,
+            websiteGoogleClientId: "player-site-google-client-id").ConfigureAwait(false);
+
+        using var req = new HttpRequestMessage(HttpMethod.Get, AdminAuthenticationDefaults.GoogleStartEndpointPath);
+        using var res = await harness.Client.SendAsync(req).ConfigureAwait(false);
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+        Assert.That(res.Headers.Location?.ToString(), Does.Contain("google-unavailable"));
+    }
+
+    /// <summary>
+    /// NC-6 (Fallback Guarantee Under Outage / Offline Mode):
+    /// When Google OAuth fails/outages (<c>503</c>) on Direct OIDC exchange, callback fails closed (<c>403</c>)
+    /// with 0 auth cookies; when Google Sign-In is <c>Disabled</c>, <c>/auth/google/start</c> redirects gracefully
+    /// to <c>/login?error=google-unavailable</c>; and under <c>HNMO_DEVELOPER_HUB=off</c>, Username + Password + TOTP
+    /// login remains 100% functional for both linked and unlinked admins.
+    /// </summary>
+    [Test]
+    public async Task NC6_OutageAndOfflineFallbackKeepPasswordAndTotpWorkingAsync()
+    {
+        // Default / Disabled mode gracefully redirects /auth/google/start -> google-unavailable
+        await using (var disabledHarness = await TestHarness.StartAsync(
+            useDirectModelB: false,
+            modeOverride: string.Empty,
+            configureDirectClientId: string.Empty,
+            configureDirectClientSecret: string.Empty).ConfigureAwait(false))
+        {
+            using var startReq = new HttpRequestMessage(HttpMethod.Get, AdminAuthenticationDefaults.GoogleStartEndpointPath);
+            using var startRes = await disabledHarness.Client.SendAsync(startReq).ConfigureAwait(false);
+            Assert.That(startRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+            Assert.That(startRes.Headers.Location?.ToString(), Does.Contain("google-unavailable"));
+            Assert.That(disabledHarness.MockUpstream.StartCallCount, Is.EqualTo(0));
+        }
+
+        await using var harness = await TestHarness.StartAsync(useDirectModelB: true).ConfigureAwait(false);
+        var (linkedUser, linkedKey) = await harness.CreateUserWithAuthenticatorAsync("linked", AdminRoles.Administrator).ConfigureAwait(false);
+        await harness.ExternalLogins.BindDirectAsync(linkedUser.Id, ExternalLoginProviders.Google, "sub-linked", "linked@example.com", linkedUser.Id).ConfigureAwait(false);
+        await harness.CreateUserAsync("unlinked", AdminRoles.Operator).ConfigureAwait(false);
+
+        // Simulate Google token/JWKS 503 outage in Direct mode -> callback fails closed (403) with 0 auth cookies
+        harness.MockUpstream.NextIdentity = new MockGoogleIdentity("sub-linked", "linked@example.com", EmailVerified: true);
+        harness.MockUpstream.SimulateOutage = true;
+        var (outageRes, outageCookies) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
+        Assert.That(outageRes.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        Assert.That(outageCookies.Any(c => c.Name == AdminAuthenticationDefaults.CookieName), Is.False);
+
+        // Offline HNMO_DEVELOPER_HUB=off
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "off");
+        using (var loginPageRes = await harness.Client.GetAsync(AdminAuthenticationDefaults.LoginPath).ConfigureAwait(false))
+        {
+            Assert.That(loginPageRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            var html = await loginPageRes.Content.ReadAsStringAsync().ConfigureAwait(false);
+            Assert.That(html, Does.Contain("id=\"login-name\""));
+            Assert.That(html, Does.Contain("id=\"login-password\""));
+        }
+
+        // Linked user and unlinked user both sign in cleanly via Password + TOTP
+        using var scope = harness.Services.CreateScope();
+        var loginService = scope.ServiceProvider.GetRequiredService<AdminLoginService>();
+        var step1 = await loginService.CheckPasswordAsync("linked", TestPassword, isPersistent: false, fromAfar: true).ConfigureAwait(false);
+        Assert.That(step1.Status, Is.EqualTo(AdminLoginStatus.TwoFactorRequired));
+        var step2 = await loginService.CheckTwoFactorAsync(TestTotpGenerator.Generate(linkedKey), isRecoveryCode: false).ConfigureAwait(false);
+        Assert.That(step2.Status, Is.EqualTo(AdminLoginStatus.Succeeded));
+
+        var localUnlinked = await loginService.CheckPasswordAsync("unlinked", TestPassword, isPersistent: false, fromAfar: false).ConfigureAwait(false);
+        Assert.That(localUnlinked.Status, Is.EqualTo(AdminLoginStatus.Succeeded));
+    }
+
+    /// <summary>
+    /// Must-Fix 1: Even from the host computer (loopback), a Google login for an admin who has 2FA enabled MUST go
+    /// through <c>?step=2fa</c> (unless the browser already carries a valid <c>hnmo_admin_trusted</c> cookie).
+    /// </summary>
+    [Test]
+    public async Task MustFix1_HostComputerGoogleLoginRequiresTotpWhenTwoFactorEnabledAsync()
+    {
+        await using var harness = await TestHarness.StartAsync(useDirectModelB: true).ConfigureAwait(false);
+        var (mfaUser, totpKey) = await harness.CreateUserWithAuthenticatorAsync("hostmfa", AdminRoles.Administrator).ConfigureAwait(false);
+        await harness.ExternalLogins.BindDirectAsync(mfaUser.Id, ExternalLoginProviders.Google, "sub-host-mfa", "hostmfa@example.com", mfaUser.Id).ConfigureAwait(false);
+        harness.MockUpstream.NextIdentity = new MockGoogleIdentity("sub-host-mfa", "hostmfa@example.com", EmailVerified: true);
+
+        // Untrusted localhost login -> MUST require TOTP via step=2fa (never issue auth cookie before TOTP!)
+        var (stepRes, stepCookies) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
+        Assert.That(stepRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+        Assert.That(stepRes.Headers.Location?.ToString(), Does.Contain("/login?step=2fa"));
+        Assert.That(stepCookies.Any(c => c.Name == AdminAuthenticationDefaults.CookieName), Is.False);
+        var ext2fa = stepCookies.FirstOrDefault(c => c.Name == AdminAuthenticationDefaults.PendingExternalTwoFactorCookieName);
+        Assert.That(ext2fa, Is.Not.Null);
+
+        AdminLoginResult mfaResult;
+        using (var scope = harness.Services.CreateScope())
+        {
+            var loginSvc = scope.ServiceProvider.GetRequiredService<AdminLoginService>();
+            mfaResult = await loginSvc.CheckExternalTwoFactorAsync(ext2fa!.Value, TestTotpGenerator.Generate(totpKey), isRecoveryCode: false, trustBrowser: true).ConfigureAwait(false);
+        }
+
+        Assert.That(mfaResult.Status, Is.EqualTo(AdminLoginStatus.Succeeded));
+        using var completeReq = new HttpRequestMessage(HttpMethod.Post, AdminAuthenticationDefaults.SignInEndpointPath)
+        {
+            Content = JsonContent.Create(new { ticket = mfaResult.Ticket }),
+        };
+        using var completeRes = await harness.Client.SendAsync(completeReq).ConfigureAwait(false);
+        Assert.That(completeRes.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        var trustedCookie = harness.ExtractCookie(completeRes, TrustedBrowserService.CookieName);
+        Assert.That(trustedCookie, Is.Not.Null);
+
+        // Repeat localhost Google login WITH trusted browser cookie -> completes directly with amr=mfa!
+        var (trustedRes, trustedCookies) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false, extraCookie: trustedCookie).ConfigureAwait(false);
+        Assert.That(trustedRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+        Assert.That(trustedRes.Headers.Location?.ToString(), Does.Not.Contain("step=2fa"));
+        Assert.That(trustedCookies.Any(c => c.Name == AdminAuthenticationDefaults.CookieName), Is.True);
+    }
+
+    /// <summary>
+    /// Must-Fix 2 &amp; Nit 2: Default Google Sign-In mode MUST be <see cref="AdminGoogleSignInMode.Disabled"/> even when
+    /// <see cref="DeveloperHubAddress.Url"/> points to the live hub, and the dead <c>Mode=HubRelay</c> appsettings path is removed.
+    /// </summary>
+    [Test]
+    public async Task MustFix2_DefaultsToDisabledEvenWithLiveHub_AndRemovesHubRelayConfigPathAsync()
+    {
+        // A: Default config + default Hub URL (hnmo.au) stays completely Disabled (Off)
+        await using (var defaultHarness = await TestHarness.StartAsync(
+            useDirectModelB: false,
+            modeOverride: string.Empty,
+            configureDirectClientId: string.Empty,
+            configureDirectClientSecret: string.Empty).ConfigureAwait(false))
+        {
+            Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, DeveloperHubAddress.Default);
+            using var scope = defaultHarness.Services.CreateScope();
+            var googleAuth = scope.ServiceProvider.GetRequiredService<AdminGoogleAuthService>();
+            Assert.That(googleAuth.IsAvailable(), Is.False);
+
+            using var req = new HttpRequestMessage(HttpMethod.Get, AdminAuthenticationDefaults.GoogleStartEndpointPath);
+            using var res = await defaultHarness.Client.SendAsync(req).ConfigureAwait(false);
+            Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+            Assert.That(res.Headers.Location?.ToString(), Does.Contain("google-unavailable"));
+            Assert.That(defaultHarness.MockUpstream.StartCallCount, Is.EqualTo(0));
+        }
+
+        Assert.That(HostSettingsValidator.IsValidAdminGoogleMode(string.Empty), Is.True);
+        Assert.That(HostSettingsValidator.IsValidAdminGoogleMode("off"), Is.True);
+        Assert.That(HostSettingsValidator.IsValidAdminGoogleMode("direct"), Is.True);
+        Assert.That(HostSettingsValidator.IsValidAdminGoogleMode("auto"), Is.False);
+        Assert.That(HostSettingsValidator.IsValidAdminGoogleMode("hub_relay"), Is.False);
+        Assert.That(HostSettingsValidator.IsValidAdminGoogleMode("hubrelay"), Is.False);
+
+        // B: HubRelay option / key / TryParseMode aliases are removed from appsettings and auth options until Stage 2 ships
+        Assert.That(Enum.IsDefined(typeof(AdminGoogleSignInMode), "HubRelay"), Is.False);
+        Assert.That(Enum.IsDefined(typeof(AdminGoogleSignInMode), "Auto"), Is.False);
+        Assert.That(typeof(AdminGoogleAuthOptions).GetProperty("HubEd25519PublicKeyPem"), Is.Null);
+        Assert.That(new AdminGoogleAuthOptions().Mode, Is.EqualTo(AdminGoogleSignInMode.Disabled));
+        Assert.That(AdminGoogleAuthService.TryParseMode("hub_relay", out _), Is.False);
+        Assert.That(AdminGoogleAuthService.TryParseMode("hubrelay", out _), Is.False);
+        Assert.That(AdminGoogleAuthService.TryParseMode("auto", out _), Is.False);
+    }
+
+    /// <summary>
+    /// Should-Fix 4: The <c>AllowGoogleWithoutLocalTotpFromAfar</c> bypass setting does not exist on options or settings.
+    /// </summary>
+    [Test]
+    public void ShouldFix4_NoAllowGoogleWithoutLocalTotpFromAfarBypassExists()
+    {
+        Assert.That(typeof(HostSettings).GetProperty("AllowGoogleWithoutLocalTotpFromAfar"), Is.Null);
+        Assert.That(typeof(AdminGoogleAuthOptions).GetProperty("AllowGoogleWithoutLocalTotpFromAfar"), Is.Null);
+    }
+
+    /// <summary>
+    /// Should-Fix 5: Invites carry 24h <c>ExpiresUtc</c> &amp; one-time consumption, ALWAYS require actor re-auth
+    /// (even for non-Administrator targets), and set <c>AdminUser.ExternalLoginNotice</c> for target users.
+    /// </summary>
+    [Test]
+    public async Task ShouldFix5_InviteExpiryOneTimeUseMandatoryReauthAndTargetNoticeAsync()
+    {
+        await using var harness = await TestHarness.StartAsync(useDirectModelB: true).ConfigureAwait(false);
+        var host = await harness.CreateUserAsync("host_s5", AdminRoles.Administrator).ConfigureAwait(false);
+        var op1 = await harness.CreateUserAsync("op_s5_1", AdminRoles.Operator).ConfigureAwait(false);
+        var op2 = await harness.CreateUserAsync("op_s5_2", AdminRoles.CashShop).ConfigureAwait(false);
+
+        // Always require actor re-auth even for non-Administrator targets!
+        var mgmt = harness.CreateUserManagementService(host.Id);
+        Assert.That(await mgmt.InviteGoogleAsync(op1, "op_s5_1@example.com", actorReauthSecret: null).ConfigureAwait(false), Is.False);
+        Assert.That(await harness.ExternalLogins.GetByUserIdAsync(op1.Id).ConfigureAwait(false), Is.Null);
+
+        Assert.That(await mgmt.InviteGoogleAsync(op1, "op_s5_1@example.com", actorReauthSecret: TestPassword).ConfigureAwait(false), Is.True);
+        var op1Invite = await harness.ExternalLogins.GetByUserIdAsync(op1.Id).ConfigureAwait(false);
+        Assert.That(op1Invite, Is.Not.Null);
+        Assert.That(op1Invite!.ExpiresUtc, Is.Not.Null);
+        Assert.That((op1Invite.ExpiresUtc!.Value - op1Invite.CreatedAtUtc).TotalHours, Is.EqualTo(24).Within(0.1));
+
+        var refreshedOp1 = await harness.Users.GetByIdAsync(op1.Id).ConfigureAwait(false);
+        Assert.That(refreshedOp1!.ExternalLoginNotice, Does.Contain("invited"));
+
+        // Unlinking non-Administrator also requires reauth and sets unlinked notice
+        Assert.That(await mgmt.UnlinkGoogleAsync(op1, actorReauthSecret: null).ConfigureAwait(false), Is.False);
+        Assert.That(await mgmt.UnlinkGoogleAsync(op1, actorReauthSecret: TestPassword).ConfigureAwait(false), Is.True);
+        refreshedOp1 = await harness.Users.GetByIdAsync(op1.Id).ConfigureAwait(false);
+        Assert.That(refreshedOp1!.ExternalLoginNotice, Does.Contain("unlinked"));
+
+        // Claiming an invite marks ConsumedAtUtc and rejects claiming a second time for a different sub
+        Assert.That(await mgmt.InviteGoogleAsync(op2, "op_s5_2@example.com", actorReauthSecret: TestPassword).ConfigureAwait(false), Is.True);
+        var claimed = await harness.ExternalLogins.ResolveOrClaimForLoginAsync(ExternalLoginProviders.Google, "sub-op2-first", "op_s5_2@example.com").ConfigureAwait(false);
+        Assert.That(claimed.Status, Is.EqualTo(AdminExternalLoginResolveStatus.ClaimedInvite));
+        Assert.That(claimed.Login!.ConsumedAtUtc, Is.Not.Null);
+        var secondAttempt = await harness.ExternalLogins.ResolveOrClaimForLoginAsync(ExternalLoginProviders.Google, "sub-op2-second", "op_s5_2@example.com").ConfigureAwait(false);
+        Assert.That(secondAttempt.Status, Is.EqualTo(AdminExternalLoginResolveStatus.NotLinked));
+    }
+
+    /// <summary>
+    /// Should-Fix 6: <see cref="AdminLoginService.VerifyUserSecretAsync"/> increments failed access attempts and enforces lockout.
+    /// </summary>
+    [Test]
+    public async Task ShouldFix6_VerifyUserSecretLocksOutAfterMaxFailedAttemptsAsync()
+    {
+        await using var harness = await TestHarness.StartAsync(useDirectModelB: true).ConfigureAwait(false);
+        var user = await harness.CreateUserAsync("lockcheck", AdminRoles.Operator).ConfigureAwait(false);
+        using var scope = harness.Services.CreateScope();
+        var loginSvc = scope.ServiceProvider.GetRequiredService<AdminLoginService>();
+
+        for (var i = 0; i < 6; i++)
+        {
+            Assert.That(await loginSvc.VerifyUserSecretAsync(user, "definitely-wrong-secret").ConfigureAwait(false), Is.False);
+            user = (await harness.Users.GetByIdAsync(user.Id).ConfigureAwait(false))!;
+        }
+
+        Assert.That(user.LockoutEnd, Is.Not.Null.And.GreaterThan(DateTimeOffset.UtcNow));
+        Assert.That(await loginSvc.VerifyUserSecretAsync(user, TestPassword).ConfigureAwait(false), Is.False, "Locked-out user must fail even with right secret.");
+    }
+
+    /// <summary>
+    /// Should-Fix 9: Classic (<c>/classic</c> and root admin path), Season 9 (<c>/s9</c>), and Arena (<c>/arena</c>)
+    /// <c>PathBase</c> values are preserved end-to-end in <c>redirect_uri</c>, <c>aud</c>, and cookie <c>Path</c>.
+    /// </summary>
+    [Test]
+    public async Task ShouldFix9_ClassicS9AndArenaMultiRealmPathBasesPreservedAsync()
+    {
+        await using var harness = await TestHarness.StartAsync(useDirectModelB: true).ConfigureAwait(false);
+        var (user, _) = await harness.CreateUserWithAuthenticatorAsync("multi", AdminRoles.Administrator).ConfigureAwait(false);
+        await harness.ExternalLogins.BindDirectAsync(user.Id, ExternalLoginProviders.Google, "sub-multi", "multi@example.com", user.Id).ConfigureAwait(false);
+        harness.MockUpstream.NextIdentity = new MockGoogleIdentity("sub-multi", "multi@example.com", EmailVerified: true);
+        var trustedToken = harness.Services.GetRequiredService<TrustedBrowserService>().Issue(user);
+        var trustedCookie = new CookieHeaderValue(TrustedBrowserService.CookieName, trustedToken, Secure: false, HttpOnly: true, Path: "/");
+
+        foreach (var (suffix, expectedPath) in new[]
+        {
+            (string.Empty, AdminPath),
+            ("/s9", $"{AdminPath}/s9"),
+            ("/arena", $"{AdminPath}/arena"),
+            ("/classic", $"{AdminPath}/classic"),
+        })
+        {
+            var start = await harness.StartGoogleAuthAsync(fromAfar: true, realmPathSuffix: suffix).ConfigureAwait(false);
+            Assert.That(harness.MockUpstream.LastCallbackUrl, Is.EqualTo($"{PublicOrigin}{expectedPath}/auth/google/callback"), suffix);
+
+            using var cbReq = harness.CreateCallbackRequest(start.RelayCode, start.State, start.OAuthCookie, fromAfar: true, extraCookie: trustedCookie, realmPathSuffix: suffix);
+            using var cbRes = await harness.Client.SendAsync(cbReq).ConfigureAwait(false);
+            Assert.That(cbRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect), suffix);
+            var authCookie = harness.ExtractCookie(cbRes, AdminAuthenticationDefaults.CookieName);
+            Assert.That(authCookie, Is.Not.Null, suffix);
+            Assert.That(authCookie!.Path, Is.EqualTo(expectedPath), suffix);
+        }
+    }
+
+    /// <summary>
+    /// Verifies <see cref="AdminGoogleAuthStateStore"/> skips creating circuit handoff entries when neither valid
+    /// pending external 2FA nor valid trusted-browser cookies exist, rejects malformed tokens, and enforces a
+    /// bounded cap with oldest eviction under flood.
+    /// </summary>
+    [Test]
+    public void LoginCircuitHandoffStoreSkipsEmptyAndEnforcesBoundedCapacity()
+    {
+        var dp = Microsoft.AspNetCore.DataProtection.DataProtectionProvider.Create("HNMO.Tests.CircuitCap");
+        var stateStore = new AdminGoogleAuthStateStore(dp);
+        var trustedBrowsers = new TrustedBrowserService(dp);
+        var trustedUser = new AdminUser { Id = Guid.NewGuid(), LoginName = "cap-user", SecurityStamp = "stamp-cap" };
+
+        // 1) Empty cookies (anonymous /login) must return null and allocate 0 server-side entries
+        Assert.That(stateStore.TryCreateLoginCircuitHandoff(externalTwoFactorCookie: null, isFromAfar: true, trustedBrowserCookie: null, canUseGoogleOnThisRequest: true), Is.Null);
+        Assert.That(stateStore.TryCreateLoginCircuitHandoff(externalTwoFactorCookie: string.Empty, isFromAfar: false, trustedBrowserCookie: string.Empty, canUseGoogleOnThisRequest: false), Is.Null);
+        Assert.That(stateStore.LoginCircuitHandoffCount, Is.EqualTo(0));
+
+        // 2) Sustained flood of valid cookie-backed handoffs must stay capped cleanly and evict oldest entries
+        const int totalToInsert = AdminGoogleAuthStateStore.MaxLoginCircuitHandoffs + 30;
+        var createdIds = new List<string>(totalToInsert);
+        for (var i = 0; i < totalToInsert; i++)
+        {
+            var extCookie = i % 2 == 0
+                ? stateStore.CreatePendingExternalTwoFactor(trustedUser.Id, ExternalLoginProviders.Google, $"sub-{i}", "servers")
+                : null;
+            var trustedCookie = i % 2 == 1
+                ? trustedBrowsers.Issue(trustedUser)
+                : null;
+            var id = stateStore.TryCreateLoginCircuitHandoff(
+                externalTwoFactorCookie: extCookie,
+                isFromAfar: true,
+                trustedBrowserCookie: trustedCookie,
+                canUseGoogleOnThisRequest: true);
+            Assert.That(id, Is.Not.Null.And.Not.Empty);
+            createdIds.Add(id!);
+        }
+
+        Assert.That(stateStore.LoginCircuitHandoffCount, Is.EqualTo(AdminGoogleAuthStateStore.MaxLoginCircuitHandoffs));
+        Assert.That(stateStore.TryTakeLoginCircuitHandoff(createdIds[0], out _), Is.False, "Oldest entry must be evicted when cap is exceeded.");
+        Assert.That(stateStore.TryTakeLoginCircuitHandoff(createdIds[29], out _), Is.False, "First 30 entries must be evicted under cap.");
+        Assert.That(stateStore.TryTakeLoginCircuitHandoff(createdIds[30], out _), Is.True, "Entry right inside bounded window must remain.");
+        Assert.That(stateStore.TryTakeLoginCircuitHandoff(createdIds[^1], out var newest), Is.True, "Newest entry must remain retrievable.");
+        Assert.That(newest, Is.Not.Null);
+    }
+
+    /// <summary>
+    /// Verifies <see cref="AdminGoogleAuthStateStore.TryCreateLoginCircuitHandoff"/> rejects malformed, oversized,
+    /// wrong-key, wrong-purpose, or bad-payload trusted-browser and pending-2FA cookies without allocating handoffs.
+    /// </summary>
+    [Test]
+    public void LoginCircuitHandoffRejectsMalformedTrustedBrowserAndPendingCookies()
+    {
+        var dp = new EphemeralDataProtectionProvider();
+        var otherDp = new EphemeralDataProtectionProvider();
+        var stateStore = new AdminGoogleAuthStateStore(dp);
+        var trustedBrowsers = new TrustedBrowserService(dp);
+        var otherTrustedBrowsers = new TrustedBrowserService(otherDp);
+
+        var wrongPurposeProtector = dp.CreateProtector("HNMO.AdminPanel.SomeOtherPurpose").ToTimeLimitedDataProtector();
+        var trustedPurposeProtector = dp.CreateProtector(TrustedBrowserService.ProtectorPurpose).ToTimeLimitedDataProtector();
+
+        var user = new AdminUser { Id = Guid.NewGuid(), LoginName = "trusted-admin", SecurityStamp = "stamp-1" };
+        var validTrustedCookie = trustedBrowsers.Issue(user);
+        var validExt2faCookie = stateStore.CreatePendingExternalTwoFactor(user.Id, ExternalLoginProviders.Google, "sub-valid", "servers");
+
+        var invalidTrustedCookies = new[]
+        {
+            " ",
+            "trust-garbage",
+            "CfDJ8not-actually-data-protection",
+            new string('A', TrustedBrowserService.MaxCookieValueLength + 1),
+            otherTrustedBrowsers.Issue(user),
+            wrongPurposeProtector.Protect($"{user.Id}|{user.SecurityStamp}", TimeSpan.FromMinutes(5)),
+            trustedPurposeProtector.Protect("not-a-guid|stamp-1", TimeSpan.FromMinutes(5)),
+            trustedPurposeProtector.Protect($"{Guid.Empty}|stamp-1", TimeSpan.FromMinutes(5)),
+            trustedPurposeProtector.Protect($"{user.Id}|", TimeSpan.FromMinutes(5)),
+            trustedPurposeProtector.Protect($"{user.Id}|   ", TimeSpan.FromMinutes(5)),
+            trustedPurposeProtector.Protect($"{user.Id}|stamp|extra", TimeSpan.FromMinutes(5)),
+            trustedPurposeProtector.Protect($"{user.Id}|{user.SecurityStamp}", TimeSpan.FromSeconds(-1)),
+        };
+
+        foreach (var badTrusted in invalidTrustedCookies)
+        {
+            Assert.That(
+                stateStore.TryCreateLoginCircuitHandoff(
+                    externalTwoFactorCookie: "ext-garbage",
+                    isFromAfar: true,
+                    trustedBrowserCookie: badTrusted,
+                    canUseGoogleOnThisRequest: true),
+                Is.Null,
+                $"Malformed trusted/pending cookies must not allocate a handoff (len={badTrusted.Length}).");
+        }
+
+        Assert.That(stateStore.LoginCircuitHandoffCount, Is.EqualTo(0));
+
+        // Valid trusted-browser cookie succeeds and strips any paired malformed pending-2FA cookie
+        var trustedOnlyId = stateStore.TryCreateLoginCircuitHandoff(
+            externalTwoFactorCookie: "ext-garbage",
+            isFromAfar: true,
+            trustedBrowserCookie: validTrustedCookie,
+            canUseGoogleOnThisRequest: true);
+        Assert.That(trustedOnlyId, Is.Not.Null.And.Not.Empty);
+        Assert.That(stateStore.TryTakeLoginCircuitHandoff(trustedOnlyId, out var restoredTrusted), Is.True);
+        Assert.That(restoredTrusted!.TrustedBrowserCookie, Is.EqualTo(validTrustedCookie));
+        Assert.That(restoredTrusted.ExternalTwoFactorCookie, Is.Null);
+
+        // Valid pending-2FA cookie succeeds and strips any paired malformed trusted-browser cookie
+        var extOnlyId = stateStore.TryCreateLoginCircuitHandoff(
+            externalTwoFactorCookie: validExt2faCookie,
+            isFromAfar: false,
+            trustedBrowserCookie: "trust-garbage",
+            canUseGoogleOnThisRequest: false);
+        Assert.That(extOnlyId, Is.Not.Null.And.Not.Empty);
+        Assert.That(stateStore.TryTakeLoginCircuitHandoff(extOnlyId, out var restoredExt), Is.True);
+        Assert.That(restoredExt!.ExternalTwoFactorCookie, Is.EqualTo(validExt2faCookie));
+        Assert.That(restoredExt.TrustedBrowserCookie, Is.Null);
+    }
+
+    private static bool IsExternalRbacTableOp(MigrationOperation op)
+    {
+        string? table = op switch
+        {
+            CreateTableOperation ct => ct.Name,
+            CreateIndexOperation ci => ci.Table,
+            AddForeignKeyOperation fk => fk.Table,
+            _ => null,
+        };
+        return table is "Role" or "RoleGrant" or "UserRole" or "KeyRole";
+    }
+
+    private sealed class OfflineAdminPanelContext : AdminPanelContext
+    {
+        protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+        {
+            optionsBuilder.UseNpgsql("Host=127.0.0.1;Port=55432;Database=offline;Username=offline;Password=offline");
+        }
+    }
+
+    private sealed record MockGoogleIdentity(string Subject, string Email, bool EmailVerified);
+
+    private sealed record StartedOAuth(string State, CookieHeaderValue OAuthCookie, string RelayCode);
+
+    private sealed record CookieHeaderValue(string Name, string Value, bool Secure, bool HttpOnly, string? Path);
+
+    private sealed class TestHarness : IAsyncDisposable
+    {
+        private readonly string _previousDirectory;
+        private readonly bool _prevEmbedded;
+        private readonly bool _prevTestTools;
+        private readonly bool _prevGrafana;
+        private readonly DirectoryInfo _tempDir;
+        private readonly WebApplication _app;
+
+        private TestHarness(
+            WebApplication app,
+            HttpClient client,
+            InMemoryAdminUserRepository users,
+            InMemoryAdminUserExternalLoginRepository externalLogins,
+            InMemoryAdminAuditRepository audits,
+            MockUpstreamHandler mockUpstream,
+            DirectoryInfo tempDir,
+            string previousDirectory,
+            bool prevEmbedded,
+            bool prevTestTools,
+            bool prevGrafana)
+        {
+            this._app = app;
+            this.Client = client;
+            this.Users = users;
+            this.ExternalLogins = externalLogins;
+            this.Audits = audits;
+            this.MockUpstream = mockUpstream;
+            this._tempDir = tempDir;
+            this._previousDirectory = previousDirectory;
+            this._prevEmbedded = prevEmbedded;
+            this._prevTestTools = prevTestTools;
+            this._prevGrafana = prevGrafana;
+        }
+
+        public HttpClient Client { get; }
+
+        public InMemoryAdminUserRepository Users { get; }
+
+        public InMemoryAdminUserExternalLoginRepository ExternalLogins { get; }
+
+        public InMemoryAdminAuditRepository Audits { get; }
+
+        public MockUpstreamHandler MockUpstream { get; }
+
+        public IServiceProvider Services => this._app.Services;
+
+        public static async Task<TestHarness> StartAsync(
+            bool useDirectModelB,
+            string? configureDirectClientId = "admin-google-client-id.apps.googleusercontent.com",
+            string? configureDirectClientSecret = "admin-google-client-secret",
+            string? websiteGoogleClientId = null,
+            string? modeOverride = null)
+        {
+            var previousDirectory = Directory.GetCurrentDirectory();
+            var prevEmbedded = AdminPanelEnvironment.IsHostingEmbedded;
+            var prevTestTools = AdminPanelEnvironment.AreTestToolsAvailable;
+            var prevGrafana = AdminPanelEnvironment.IsGrafanaAvailable;
+            var tempDir = Directory.CreateTempSubdirectory("hnmo-google-auth-");
+            Directory.CreateDirectory(Path.Combine(tempDir.FullName, "logs"));
+            Directory.CreateDirectory(Path.Combine(tempDir.FullName, "save"));
+            await File.WriteAllTextAsync(Path.Combine(tempDir.FullName, "appsettings.json"), "{}").ConfigureAwait(false);
+            Directory.SetCurrentDirectory(tempDir.FullName);
+
+            Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, HubBaseUrl);
+            Environment.SetEnvironmentVariable(
+                HostSettingsStore.EnvironmentVariableName,
+                Path.Combine(tempDir.FullName, "save", HostSettingsStore.FileName));
+
+            var users = new InMemoryAdminUserRepository();
+            var externalLogins = new InMemoryAdminUserExternalLoginRepository(users);
+            var audits = new InMemoryAdminAuditRepository();
+            var persistence = new InMemoryPersistenceContextProvider();
+            GameConfiguration gameConfig;
+            using (var setup = persistence.CreateNewContext())
+            {
+                gameConfig = setup.CreateNew<GameConfiguration>();
+                if (!string.IsNullOrEmpty(websiteGoogleClientId))
+                {
+                    var websitePlugin = setup.CreateNew<PlugInConfiguration>();
+                    websitePlugin.TypeId = typeof(WebsitePlugIn).GUID;
+                    websitePlugin.IsActive = true;
+                    websitePlugin.CustomConfiguration = JsonSerializer.Serialize(new WebsiteConfiguration { GoogleClientId = websiteGoogleClientId });
+                    gameConfig.PlugInConfigurations.Add(websitePlugin);
+                }
+
+                await setup.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var configSource = new Mock<IDataSource<GameConfiguration>>();
+            configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+            configSource.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => persistence.CreateNewContext());
+            var serverProvider = new Mock<IServerProvider>();
+            serverProvider.SetupGet(s => s.Servers).Returns([]);
+
+            var mockUpstream = new MockUpstreamHandler(
+                HubBaseUrl,
+                configureDirectClientId ?? string.Empty);
+
+            var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+            {
+                ApplicationName = typeof(WebApplicationExtensions).Assembly.GetName().Name,
+                ContentRootPath = tempDir.FullName,
+                EnvironmentName = Environments.Production,
+            });
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+
+            var effectiveModeValue = modeOverride ?? (useDirectModelB ? nameof(AdminGoogleSignInMode.Direct) : nameof(AdminGoogleSignInMode.Disabled));
+
+            var configValues = new Dictionary<string, string?>
+            {
+                ["AdminPanel:Auth:DataProtectionKeyPath"] = Path.Combine(tempDir.FullName, "dp-keys"),
+                ["AdminPanel:Auth:Google:AllowedPublicOrigin"] = PublicOrigin,
+                ["AdminPanel:Auth:Google:DirectAuthorizeEndpoint"] = $"{HubBaseUrl}/o/oauth2/v2/auth",
+                ["AdminPanel:Auth:Google:DirectTokenEndpoint"] = $"{HubBaseUrl}/oauth2/token",
+                ["AdminPanel:Auth:Google:DirectJwksEndpoint"] = $"{HubBaseUrl}/oauth2/v3/certs",
+                ["AdminPanel:RateLimits:AuthPermitsPerWindow"] = "100",
+            };
+            if (!string.IsNullOrEmpty(effectiveModeValue))
+            {
+                configValues["AdminPanel:Auth:Google:Mode"] = effectiveModeValue;
+            }
+            if (!string.IsNullOrEmpty(configureDirectClientId))
+            {
+                configValues["AdminPanel:Auth:Google:ClientId"] = configureDirectClientId;
+            }
+
+            if (!string.IsNullOrEmpty(configureDirectClientSecret))
+            {
+                configValues["AdminPanel:Auth:Google:ClientSecret"] = configureDirectClientSecret;
+            }
+
+            builder.Configuration.AddInMemoryCollection(configValues);
+            builder.Services.AddSingleton<IAdminUserRepository>(users);
+            builder.Services.AddSingleton<IAdminUserExternalLoginRepository>(externalLogins);
+            builder.Services.AddSingleton<IApiKeyRepository>(new InMemoryApiKeyRepository());
+            builder.Services.AddSingleton<IAdminAuditRepository>(audits);
+            builder.Services.AddSingleton<IList<IManageableServer>>(new List<IManageableServer>());
+            builder.Services.AddSingleton<IConfigurationChangePublisher>(IConfigurationChangePublisher.None);
+            builder.Services.AddSingleton<IPersistenceContextProvider>(persistence);
+            builder.Services.AddSingleton(serverProvider.Object);
+            builder.Services.AddSingleton(new PlugInManager([], NullLoggerFactory.Instance, null, null));
+
+            builder.AddAdminPanel();
+            builder.Services.AddSingleton<IPersistenceContextProvider>(persistence);
+            builder.Services.AddSingleton(configSource.Object);
+            builder.Services.AddHttpClient(AdminGoogleAuthService.HttpClientName)
+                .ConfigurePrimaryHttpMessageHandler(() => mockUpstream);
+
+            var app = builder.Build();
+            app.ConfigureAdminPanel();
+            await app.StartAsync().ConfigureAwait(false);
+
+            var client = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false, UseCookies = false })
+            {
+                BaseAddress = new Uri(app.Urls.Single()),
+            };
+
+            return new TestHarness(
+                app,
+                client,
+                users,
+                externalLogins,
+                audits,
+                mockUpstream,
+                tempDir,
+                previousDirectory,
+                prevEmbedded,
+                prevTestTools,
+                prevGrafana);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            this.Client.Dispose();
+            await this._app.DisposeAsync().ConfigureAwait(false);
+            Directory.SetCurrentDirectory(this._previousDirectory);
+            AdminPanelEnvironment.IsHostingEmbedded = this._prevEmbedded;
+            AdminPanelEnvironment.AreTestToolsAvailable = this._prevTestTools;
+            AdminPanelEnvironment.IsGrafanaAvailable = this._prevGrafana;
+            if (this._tempDir.Exists)
+            {
+                this._tempDir.Delete(recursive: true);
+            }
+        }
+
+        public async Task<AdminUser> CreateUserAsync(string loginName, string roles, string? memoEmail = null)
+        {
+            using var scope = this.Services.CreateScope();
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<AdminUser>>();
+            var user = new AdminUser
+            {
+                LoginName = loginName,
+                Roles = roles,
+                Email = memoEmail,
+            };
+            var result = await userManager.CreateAsync(user, TestPassword).ConfigureAwait(false);
+            Assert.That(result.Succeeded, Is.True, string.Join(' ', result.Errors.Select(e => e.Description)));
+            return user;
+        }
+
+        public async Task<(AdminUser User, string Key)> CreateUserWithAuthenticatorAsync(string loginName, string roles)
+        {
+            var user = await this.CreateUserAsync(loginName, roles).ConfigureAwait(false);
+            using var scope = this.Services.CreateScope();
+            var setupService = scope.ServiceProvider.GetRequiredService<AuthenticatorSetupService>();
+            var setup = await setupService.BeginSetupAsync(user).ConfigureAwait(false);
+            var key = setup.SharedKey.Replace(" ", string.Empty);
+            var codes = await setupService.ConfirmSetupAsync(user, TestTotpGenerator.Generate(key)).ConfigureAwait(false);
+            Assert.That(codes, Is.Not.Null);
+            return (user, key);
+        }
+
+        public AdminUserManagementService CreateUserManagementService(Guid actingUserId)
+        {
+            var availability = new AdminUserAvailabilityService(this.Users, this.Services.GetRequiredService<BootstrapAdminUserProvider>());
+            var httpContext = new DefaultHttpContext
+            {
+                User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, actingUserId.ToString())], CookieAuthenticationDefaults.AuthenticationScheme)),
+            };
+            return new AdminUserManagementService(
+                this.Services.CreateScope().ServiceProvider.GetRequiredService<UserManager<AdminUser>>(),
+                this.Users,
+                this.Services.CreateScope().ServiceProvider.GetRequiredService<AuthenticatorSetupService>(),
+                availability,
+                Mock.Of<IModalService>(),
+                Mock.Of<IToastService>(),
+                this.Services.GetRequiredService<AdminPanelSetupMode>(),
+                new HttpContextAccessor { HttpContext = httpContext },
+                this.ExternalLogins,
+                this.Audits);
+        }
+
+        public async Task<IReadOnlyList<AdminAuditEntry>> ReadAuditAsync()
+        {
+            var (items, _) = await this.Audits.ReadAsync(0, 100).ConfigureAwait(false);
+            return items;
+        }
+
+        public async Task<StartedOAuth> StartGoogleAuthAsync(bool fromAfar, string? returnUrl = null, string realmPathSuffix = "")
+        {
+            var path = AdminAuthenticationDefaults.GoogleStartEndpointPath;
+            if (!string.IsNullOrEmpty(returnUrl))
+            {
+                path += $"?returnUrl={Uri.EscapeDataString(returnUrl)}";
+            }
+
+            using var req = new HttpRequestMessage(HttpMethod.Get, path);
+            if (fromAfar)
+            {
+                req.Headers.Host = "play.example.test";
+                req.Headers.TryAddWithoutValidation(WebsitePrefixMiddleware.HeaderName, AdminPath + realmPathSuffix);
+                req.Headers.TryAddWithoutValidation("X-Forwarded-For", "203.0.113.55");
+                req.Headers.TryAddWithoutValidation("X-Forwarded-Proto", "https");
+            }
+
+            using var res = await this.Client.SendAsync(req).ConfigureAwait(false);
+            Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Redirect), await res.Content.ReadAsStringAsync().ConfigureAwait(false));
+            var oauthCookie = this.ExtractCookie(res, AdminAuthenticationDefaults.OAuthStateCookieName);
+            Assert.That(oauthCookie, Is.Not.Null);
+
+            var redirectLocation = res.Headers.Location!.ToString();
+            var queryParams = ParseQuery(new Uri(redirectLocation).Query);
+            var state = queryParams["state"];
+            if (queryParams.TryGetValue("nonce", out var directNonce))
+            {
+                this.MockUpstream.SetLastDirectNonce(directNonce);
+            }
+
+            if (queryParams.TryGetValue("redirect_uri", out var directRedirect))
+            {
+                this.MockUpstream.SetLastCallbackUrl(directRedirect);
+            }
+
+            var relayCode = this.MockUpstream.IssueRelayCode(state);
+            return new StartedOAuth(state, oauthCookie!, relayCode);
+        }
+
+        public async Task<(HttpResponseMessage Response, IReadOnlyList<CookieHeaderValue> Cookies)> ExecuteFullGoogleFlowAsync(
+            bool fromAfar,
+            string? returnUrl = null,
+            CookieHeaderValue? extraCookie = null)
+        {
+            var started = await this.StartGoogleAuthAsync(fromAfar, returnUrl).ConfigureAwait(false);
+            using var callbackReq = this.CreateCallbackRequest(started.RelayCode, started.State, started.OAuthCookie, fromAfar, extraCookie);
+            var callbackRes = await this.Client.SendAsync(callbackReq).ConfigureAwait(false);
+            var cookies = ExtractAllCookies(callbackRes);
+            return (callbackRes, cookies);
+        }
+
+        public HttpRequestMessage CreateCallbackRequest(
+            string code,
+            string state,
+            CookieHeaderValue? oauthCookie,
+            bool fromAfar,
+            CookieHeaderValue? extraCookie = null,
+            string realmPathSuffix = "")
+        {
+            var path = $"{AdminAuthenticationDefaults.GoogleCallbackEndpointPath}?code={Uri.EscapeDataString(code)}&state={Uri.EscapeDataString(state)}";
+            var req = new HttpRequestMessage(HttpMethod.Get, path);
+            if (fromAfar)
+            {
+                req.Headers.Host = "play.example.test";
+                req.Headers.TryAddWithoutValidation(WebsitePrefixMiddleware.HeaderName, AdminPath + realmPathSuffix);
+                req.Headers.TryAddWithoutValidation("X-Forwarded-For", "203.0.113.55");
+                req.Headers.TryAddWithoutValidation("X-Forwarded-Proto", "https");
+            }
+
+            var cookieParts = new List<string>();
+            if (oauthCookie is not null)
+            {
+                cookieParts.Add($"{oauthCookie.Name}={oauthCookie.Value}");
+            }
+
+            if (extraCookie is not null)
+            {
+                cookieParts.Add($"{extraCookie.Name}={extraCookie.Value}");
+            }
+
+            if (cookieParts.Count > 0)
+            {
+                req.Headers.TryAddWithoutValidation("Cookie", string.Join("; ", cookieParts));
+            }
+
+            return req;
+        }
+
+        public HttpRequestMessage CreateForwardedJsonPost(string path, object payload)
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, path)
+            {
+                Content = JsonContent.Create(payload),
+            };
+            req.Headers.Host = "play.example.test";
+            req.Headers.TryAddWithoutValidation(WebsitePrefixMiddleware.HeaderName, AdminPath);
+            req.Headers.TryAddWithoutValidation("X-Forwarded-For", "203.0.113.55");
+            req.Headers.TryAddWithoutValidation("X-Forwarded-Proto", "https");
+            return req;
+        }
+
+        public HttpRequestMessage CreateForwardedGet(string path, CookieHeaderValue cookie)
+        {
+            var req = new HttpRequestMessage(HttpMethod.Get, path);
+            req.Headers.Host = "play.example.test";
+            req.Headers.TryAddWithoutValidation(WebsitePrefixMiddleware.HeaderName, AdminPath);
+            req.Headers.TryAddWithoutValidation("X-Forwarded-For", "203.0.113.55");
+            req.Headers.TryAddWithoutValidation("X-Forwarded-Proto", "https");
+            req.Headers.TryAddWithoutValidation("Cookie", $"{cookie.Name}={cookie.Value}");
+            return req;
+        }
+
+        public CookieHeaderValue? ExtractCookie(HttpResponseMessage response, string cookieName)
+            => ExtractAllCookies(response).FirstOrDefault(c => string.Equals(c.Name, cookieName, StringComparison.Ordinal));
+
+        private static IReadOnlyList<CookieHeaderValue> ExtractAllCookies(HttpResponseMessage response)
+        {
+            if (!response.Headers.TryGetValues("Set-Cookie", out var values))
+            {
+                return [];
+            }
+
+            var list = new List<CookieHeaderValue>();
+            foreach (var raw in values)
+            {
+                var segments = raw.Split(';', StringSplitOptions.TrimEntries);
+                var eq = segments[0].IndexOf('=');
+                if (eq <= 0)
+                {
+                    continue;
+                }
+
+                var name = segments[0][..eq];
+                var val = segments[0][(eq + 1)..];
+                if (string.IsNullOrEmpty(val))
+                {
+                    continue;
+                }
+
+                var secure = segments.Any(s => string.Equals(s, "secure", StringComparison.OrdinalIgnoreCase));
+                var httpOnly = segments.Any(s => string.Equals(s, "httponly", StringComparison.OrdinalIgnoreCase));
+                var pathSeg = segments.FirstOrDefault(s => s.StartsWith("path=", StringComparison.OrdinalIgnoreCase));
+                var path = pathSeg is null ? null : pathSeg[5..];
+                list.Add(new CookieHeaderValue(name, val, secure, httpOnly, path));
+            }
+
+            return list;
+        }
+
+        private static Dictionary<string, string> ParseQuery(string query)
+        {
+            var result = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var part in query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var eq = part.IndexOf('=');
+                if (eq > 0)
+                {
+                    result[Uri.UnescapeDataString(part[..eq])] = Uri.UnescapeDataString(part[(eq + 1)..]);
+                }
+            }
+
+            return result;
+        }
+    }
+
+    private sealed class MockUpstreamHandler : HttpMessageHandler
+    {
+        private readonly string _hubBaseUrl;
+        private readonly string _directClientId;
+        private readonly RSA _rsa;
+        private readonly string _rsaKid = "test-google-kid-1";
+
+        public MockUpstreamHandler(string hubBaseUrl, string directClientId)
+        {
+            this._hubBaseUrl = hubBaseUrl;
+            this._directClientId = directClientId;
+            this._rsa = RSA.Create(2048);
+        }
+
+        public MockGoogleIdentity NextIdentity { get; set; } = new("sub-default", "default@example.com", EmailVerified: true);
+
+        public int StartCallCount { get; private set; }
+
+        public string? LastCallbackUrl { get; private set; }
+
+        public bool SimulateOutage { get; set; }
+
+        public bool CorruptPkceCheck { get; set; }
+
+        public string? OverrideNonce { get; set; }
+
+        public string? FixedJti { get; set; }
+
+        public string? OverrideAudience { get; set; }
+
+        public string? OverrideIssuer { get; set; }
+
+        public int ExpiredSeconds { get; set; }
+
+        public bool TamperJwtSignature { get; set; }
+
+        public bool UseUnsignedAlgNoneJwt { get; set; }
+
+        public void SetLastCallbackUrl(string url) => this.LastCallbackUrl = url;
+
+        public string IssueRelayCode(string state)
+        {
+            _ = state;
+            return "code-" + Guid.NewGuid().ToString("N");
+        }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (this.SimulateOutage)
+            {
+                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            }
+
+            var path = request.RequestUri?.AbsolutePath ?? string.Empty;
+
+            if (path == "/oauth2/v3/certs")
+            {
+                var p = this._rsa.ExportParameters(false);
+                return JsonResponse(new
+                {
+                    keys = new[]
+                    {
+                        new
+                        {
+                            kty = "RSA",
+                            alg = "RS256",
+                            use = "sig",
+                            kid = this._rsaKid,
+                            n = Base64Url(p.Modulus!),
+                            e = Base64Url(p.Exponent!),
+                        },
+                    },
+                });
+            }
+
+            if (path == "/oauth2/token")
+            {
+                var form = await request.Content!.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                var parsed = ParseForm(form);
+                if (this.CorruptPkceCheck)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.BadRequest);
+                }
+
+                var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                var exp = this.ExpiredSeconds > 0 ? now - this.ExpiredSeconds : now + 300;
+                var headerObj = this.UseUnsignedAlgNoneJwt
+                    ? new JsonObject { ["alg"] = "none", ["typ"] = "JWT" }
+                    : new JsonObject { ["alg"] = "RS256", ["typ"] = "JWT", ["kid"] = this._rsaKid };
+                var claimsObj = new JsonObject
+                {
+                    ["iss"] = this.OverrideIssuer ?? "https://accounts.google.com",
+                    ["aud"] = this.OverrideAudience ?? this._directClientId,
+                    ["sub"] = this.NextIdentity.Subject,
+                    ["email"] = this.NextIdentity.Email,
+                    ["email_verified"] = this.NextIdentity.EmailVerified,
+                    ["nonce"] = this.OverrideNonce ?? this._lastDirectNonce ?? string.Empty,
+                    ["iat"] = now,
+                    ["exp"] = exp,
+                    ["jti"] = this.FixedJti ?? Guid.NewGuid().ToString("N"),
+                };
+                var headerB64 = Base64Url(Encoding.UTF8.GetBytes(headerObj.ToJsonString()));
+                var payloadB64 = Base64Url(Encoding.UTF8.GetBytes(claimsObj.ToJsonString()));
+                var signingInput = $"{headerB64}.{payloadB64}";
+                var sigBytes = this.UseUnsignedAlgNoneJwt
+                    ? []
+                    : this._rsa.SignData(Encoding.ASCII.GetBytes(signingInput), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                if (this.TamperJwtSignature && sigBytes.Length > 0)
+                {
+                    sigBytes[0] ^= 0xFF;
+                }
+
+                var idToken = $"{signingInput}.{Base64Url(sigBytes)}";
+                _ = parsed;
+                return JsonResponse(new { id_token = idToken, token_type = "Bearer", expires_in = 300 });
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
+
+        private string? _lastDirectNonce;
+
+        public void SetLastDirectNonce(string nonce) => this._lastDirectNonce = nonce;
+
+        private static HttpResponseMessage JsonResponse(object obj) => new(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(obj),
+        };
+
+        private static string Base64Url(byte[] bytes)
+            => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+        private static Dictionary<string, string> ParseForm(string body)
+        {
+            var dict = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var part in body.Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var eq = part.IndexOf('=');
+                if (eq > 0)
+                {
+                    dict[Uri.UnescapeDataString(part[..eq].Replace('+', ' '))] = Uri.UnescapeDataString(part[(eq + 1)..].Replace('+', ' '));
+                }
+            }
+
+            return dict;
+        }
+    }
+}

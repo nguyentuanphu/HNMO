@@ -20,7 +20,7 @@
             <label class="form-label">@Resources.ItemPickerClass
                 <select class="form-select picker-class" @bind="this.Filter.ClassNumber" @bind:after="this.FilterChangedAsync" title="@Resources.ItemPickerFilterHint">
                     <option value="-1">@Resources.ItemPickerAll</option>
-                    @foreach (var cls in this.Classes.OrderBy(c => c.Number)) { <option value="@cls.Number">@cls.Name</option> }
+                    @foreach (var cls in this.Classes.OrderBy(c => c.Number)) { <option value="@cls.Number">@cls.Name.ToString()</option> }
                 </select>
             </label>
         </div>

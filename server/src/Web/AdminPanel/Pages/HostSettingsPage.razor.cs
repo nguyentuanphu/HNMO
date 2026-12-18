@@ -7,15 +7,20 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Linq;
+using System.Security.Claims;
 using System.Threading.Tasks;
+using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
+using HNMO.Persistence;
+using HNMO.Persistence.AdminAuth;
+using HNMO.PlugIns;
+using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Forms;
-using Microsoft.JSInterop;
+using Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
 /// Admin panel page for editing unified host settings (<c>save/hnmo-settings.json</c>).
@@ -23,10 +28,11 @@ using Microsoft.JSInterop;
 public partial class HostSettingsPage
 {
     private HostSettings? _settings;
-    private LicenseStatusInfo? _licenseStatus;
     private List<string> _errors = [];
     private string _relayAllowedHostsText = string.Empty;
     private string _newDatabasePassword = string.Empty;
+    private string _newAdminGoogleClientSecret = string.Empty;
+    private string _clearSecretReauth = string.Empty;
     private string? _statusMessage;
     private string? _timeZoneNotice;
     private string? _gameAddressNotice;
@@ -36,14 +42,7 @@ public partial class HostSettingsPage
     private IReadOnlyCollection<TimeZoneInfo> _timeZones = [];
     private bool _confirmRestart;
     private HashSet<int> _initialPorts = [];
-    private string _licenseText = string.Empty;
-    private string _requestName = string.Empty;
-    private string _requestContact = string.Empty;
-    private int? _requestPlayers;
-    private string _requestMessage = string.Empty;
-    private bool _requestSending;
-    private HNMO.GameLogic.DeveloperHubState _hubState = new();
-    private bool _copied;
+    private string _websiteAdminPath = WebsiteConfiguration.DefaultAdminPath;
 
     [Inject]
     private IHostSettingsService SettingsService { get; set; } = default!;
@@ -52,10 +51,10 @@ public partial class HostSettingsPage
     private IServerRestartService RestartService { get; set; } = default!;
 
     [Inject]
-    private IJSRuntime JsRuntime { get; set; } = default!;
+    private Microsoft.AspNetCore.Http.IHttpContextAccessor HttpContextAccessor { get; set; } = default!;
 
     [Inject]
-    private Microsoft.AspNetCore.Http.IHttpContextAccessor HttpContextAccessor { get; set; } = default!;
+    private IServiceProvider ServiceProvider { get; set; } = default!;
 
     /// <summary>Gets a value indicating whether this page was opened on the host computer itself (audit 2.5).</summary>
     private bool IsHostComputer { get; set; }
@@ -64,17 +63,47 @@ public partial class HostSettingsPage
     protected override void OnInitialized()
     {
         // Ports, paths and the database password: only from the host computer, never through the website's admin path or
-        // another proxy. The licence also from afar, signed in as an admin (owner, 2026-11-21).
+        // another proxy.
         this.IsHostComputer = HostComputerRequest.IsFromHostComputer(this.HttpContextAccessor.HttpContext);
         this._timeZones = TimeZoneInfo.GetSystemTimeZones();
         this._settings = this.SettingsService.Load();
+        if (!string.Equals(this._settings.AdminGoogleSignInMode?.Trim(), "direct", StringComparison.OrdinalIgnoreCase))
+        {
+            this._settings.AdminGoogleSignInMode = "off";
+        }
+
         this._initialTimeZoneId = this._settings.TimeZoneId?.Trim() ?? string.Empty;
         this._initialGameAddress = this._settings.GameAddress?.Trim() ?? string.Empty;
         this._initialGameAddressRefreshSeconds = this._settings.GameAddressRefreshSeconds;
         this._relayAllowedHostsText = string.Join(", ", this._settings.RelayAllowedHosts);
         this._initialPorts = [this._settings.WebPort, this._settings.AdminPort, this._settings.ConnectServerPort, this._settings.DatabasePort];
-        this._licenseStatus = this.SettingsService.GetLicenseStatus(this._settings.LicenseFilePath);
-        this._hubState = HNMO.GameLogic.DeveloperHub.ReadState();
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync().ConfigureAwait(true);
+        if (!this.IsHostComputer
+            || this.ServiceProvider.GetService<IPersistenceContextProvider>() is not { } contextProvider)
+        {
+            return;
+        }
+
+        try
+        {
+            var website = await PlugInSettings.ReadActiveAsync<WebsiteConfiguration>(
+                contextProvider,
+                typeof(WebsitePlugIn),
+                default).ConfigureAwait(true);
+            if (website is not null)
+            {
+                this._websiteAdminPath = website.AdminPath?.Trim() ?? string.Empty;
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
+        {
+            // Keep default path when persistence isn't initialized in isolated tests.
+        }
     }
 
     private static string L(string en, string vi) =>
@@ -122,6 +151,21 @@ public partial class HostSettingsPage
         this._settings.RelayAllowedHosts = this._relayAllowedHostsText
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         this._settings.GameAddress = this._settings.GameAddress?.Trim() ?? string.Empty;
+        this._settings.AdminGoogleSignInMode = this._settings.AdminGoogleSignInMode?.Trim() ?? string.Empty;
+        this._settings.AdminGoogleClientId = this._settings.AdminGoogleClientId?.Trim() ?? string.Empty;
+        this._settings.AdminGoogleAllowedOrigin = this._settings.AdminGoogleAllowedOrigin?.Trim() ?? string.Empty;
+
+        if (!string.IsNullOrWhiteSpace(this._newAdminGoogleClientSecret))
+        {
+            var protector = this.ServiceProvider.GetService<AdminUserSecretProtector>();
+            if (protector is null)
+            {
+                this._errors.Add(Resources.HostSettingsGoogleSecretProtectorUnavailable);
+                return;
+            }
+
+            this._settings.AdminGoogleProtectedClientSecret = protector.Protect(this._newAdminGoogleClientSecret.Trim());
+        }
 
         var gameAddressErrors = ValidateGameAddress(this._settings);
         if (gameAddressErrors.Count > 0)
@@ -143,9 +187,10 @@ public partial class HostSettingsPage
             var savedGameAddress = this._settings.GameAddress;
             var savedGameAddressRefreshSeconds = this._settings.GameAddressRefreshSeconds;
             await this.SettingsService.SaveAsync(this._settings, this._newDatabasePassword).ConfigureAwait(true);
+            AdminHostBranding.Invalidate();
             this._newDatabasePassword = string.Empty;
+            this._newAdminGoogleClientSecret = string.Empty;
             this._initialPorts = [this._settings.WebPort, this._settings.AdminPort, this._settings.ConnectServerPort, this._settings.DatabasePort];
-            this._licenseStatus = this.SettingsService.GetLicenseStatus(this._settings.LicenseFilePath);
             this._statusMessage = Resources.HostSettingsSaved;
             if (!string.Equals(this._initialTimeZoneId, savedTimeZoneId, StringComparison.Ordinal))
             {
@@ -171,155 +216,6 @@ public partial class HostSettingsPage
         }
     }
 
-    private async Task OnLicenseUploadAsync(InputFileChangeEventArgs e)
-    {
-        if (this._settings is null)
-        {
-            return;
-        }
-
-        try
-        {
-            using var ms = new MemoryStream();
-            await e.File.OpenReadStream(maxAllowedSize: 64 * 1024).CopyToAsync(ms).ConfigureAwait(true);
-            await this.UseLicenseAsync(ms.ToArray()).ConfigureAwait(true);
-        }
-        catch (Exception ex)
-        {
-            this._errors.Add(ex.Message);
-        }
-    }
-
-    private async Task SaveLicenseTextAsync()
-    {
-        if (this._settings is null || string.IsNullOrWhiteSpace(this._licenseText))
-        {
-            return;
-        }
-
-        await this.UseLicenseAsync(System.Text.Encoding.UTF8.GetBytes(this._licenseText.Trim())).ConfigureAwait(true);
-        if (this._errors.Count == 0)
-        {
-            this._licenseText = string.Empty;
-        }
-    }
-
-    /// <summary>Checks a license first; a good one is saved as license.hnmo and used at once.</summary>
-    private async Task UseLicenseAsync(byte[] content)
-    {
-        this._errors.Clear();
-        this._statusMessage = null;
-        var check = this.SettingsService.CheckLicense(content);
-        if (!check.IsValid)
-        {
-            var (problemEn, problemVi) = ServerPlanText.Problem(check, freeLimitsNow: false);
-            this._errors.Add(L($"This plan file can't be used: {problemEn} Nothing was changed.", $"Không dùng được tệp gói này: {problemVi} Chưa thay đổi gì."));
-            return;
-        }
-
-        try
-        {
-            await this.SettingsService.SaveLicenseFileAsync(this._settings!.LicenseFilePath, content).ConfigureAwait(true);
-            this._licenseStatus = this.SettingsService.ApplyLicense(this._settings.LicenseFilePath);
-            this._statusMessage = L($"Plan saved and in use: up to {this._licenseStatus.MaximumPlayers} players at once.", $"Đã lưu và đang dùng gói: tối đa {this._licenseStatus.MaximumPlayers} người chơi cùng lúc.");
-        }
-        catch (Exception ex)
-        {
-            this._errors.Add(ex.Message);
-        }
-    }
-
-    private async Task RequestLicenseAsync()
-    {
-        if (this._requestSending)
-        {
-            return;
-        }
-
-        this._errors.Clear();
-        this._statusMessage = null;
-        if (string.IsNullOrWhiteSpace(this._requestName))
-        {
-            this._errors.Add(L("Write your name or your server's name.", "Hãy ghi tên bạn hoặc tên server."));
-            return;
-        }
-
-        this._requestSending = true;
-        try
-        {
-            var (ok, en, vi) = await HNMO.GameLogic.DeveloperHub.RequestLicenceAsync(this._requestName.Trim(), this._requestContact.Trim(), this._requestPlayers ?? 0, this._requestMessage.Trim()).ConfigureAwait(true);
-            if (ok)
-            {
-                this._statusMessage = L(en, vi);
-                this._requestMessage = string.Empty;
-            }
-            else
-            {
-                this._errors.Add(L(en, vi));
-            }
-
-            this._hubState = HNMO.GameLogic.DeveloperHub.ReadState();
-        }
-        finally
-        {
-            this._requestSending = false;
-        }
-    }
-
-    /// <summary>Asks the hub whether the developer issued the requested licence; a licence that came is used at once.</summary>
-    private async Task CheckRequestAsync()
-    {
-        if (this._requestSending)
-        {
-            return;
-        }
-
-        this._errors.Clear();
-        this._statusMessage = null;
-        this._requestSending = true;
-        try
-        {
-            var (status, licence) = await HNMO.GameLogic.DeveloperHub.FetchLicenceAsync().ConfigureAwait(true);
-            if (status == "issued" && licence is not null)
-            {
-                await this.UseLicenseAsync(System.Text.Encoding.UTF8.GetBytes(licence)).ConfigureAwait(true);
-            }
-            else
-            {
-                this._statusMessage = status switch
-                {
-                    "declined" => L("The HNMO developer declined the request.", "Nhà phát triển HNMO đã từ chối yêu cầu."),
-                    "open" => L("Not issued yet; it comes here by itself once it is.", "Chưa được cấp; khi cấp xong gói sẽ tự về đây."),
-                    _ => L("The hub couldn't be asked now; try later.", "Chưa hỏi được hub lúc này; hãy thử lại sau."),
-                };
-            }
-
-            this._hubState = HNMO.GameLogic.DeveloperHub.ReadState();
-        }
-        finally
-        {
-            this._requestSending = false;
-        }
-    }
-
-    private async Task CopyMachineIdAsync()
-    {
-        if (this._licenseStatus is null)
-        {
-            return;
-        }
-
-        try
-        {
-            await this.JsRuntime.InvokeVoidAsync("navigator.clipboard.writeText", this._licenseStatus.MachineId).ConfigureAwait(true);
-            this._copied = true;
-        }
-        catch (JSException)
-        {
-            // no clipboard (an insecure page): the id is on the page to copy by hand
-        }
-    }
-
     private async Task RestartAsync()
     {
         if (!this.IsHostComputer)
@@ -337,5 +233,151 @@ public partial class HostSettingsPage
 
         this._statusMessage = Resources.HostSettingsRestarting;
         await this.RestartService.RequestRestartAsync().ConfigureAwait(true);
+    }
+
+    private async Task ClearGoogleSecretAsync()
+    {
+        if (!this.IsHostComputer || this._settings is null)
+        {
+            return;
+        }
+
+        this._errors.Clear();
+        this._statusMessage = null;
+
+        var actor = await this.ResolveCurrentAdminUserAsync().ConfigureAwait(true);
+        var loginService = this.ServiceProvider.GetService<AdminLoginService>();
+        if (actor is null
+            || loginService is null
+            || !await loginService.VerifyUserSecretAsync(actor, this._clearSecretReauth).ConfigureAwait(true))
+        {
+            this._errors.Add(Resources.AdminUsersReauthRequired);
+            return;
+        }
+
+        if (string.IsNullOrEmpty(this._settings.AdminGoogleProtectedClientSecret))
+        {
+            this._clearSecretReauth = string.Empty;
+            this._statusMessage = Resources.HostSettingsGoogleNoSecretStored;
+            return;
+        }
+
+        this._settings.AdminGoogleProtectedClientSecret = string.Empty;
+        this._newAdminGoogleClientSecret = string.Empty;
+        this._clearSecretReauth = string.Empty;
+
+        try
+        {
+            await this.SettingsService.SaveAsync(this._settings, this._newDatabasePassword).ConfigureAwait(true);
+            if (this.ServiceProvider.GetService<IAdminAuditRepository>() is { } audit)
+            {
+                var auditId = Guid.NewGuid();
+                await audit.AddAsync(new AdminAuditEntry
+                {
+                    Id = auditId,
+                    StartedAt = DateTime.UtcNow,
+                    PrincipalId = actor.Id.ToString(),
+                    PrincipalName = actor.LoginName,
+                    Frontend = "panel",
+                    Operation = "admin_host_google_secret_cleared",
+                    ArgumentsJson = "{}",
+                    Outcome = "Pending",
+                }).ConfigureAwait(true);
+                await audit.CompleteAsync(auditId, "Succeeded", "{\"cleared\":true}").ConfigureAwait(true);
+            }
+
+            this._statusMessage = Resources.HostSettingsGoogleClearSecretDone;
+        }
+        catch (Exception ex)
+        {
+            this._errors.Add(ex.Message);
+        }
+    }
+
+    private async ValueTask<AdminUser?> ResolveCurrentAdminUserAsync()
+    {
+        if (this.ServiceProvider.GetService<CurrentAdminUserService>() is { } currentUserService)
+        {
+            try
+            {
+                if (await currentUserService.GetCurrentUserAsync().ConfigureAwait(true) is { } resolved)
+                {
+                    return resolved;
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                // Fall back to HttpContextAccessor claims when AuthenticationStateProvider is absent in isolated component tests.
+            }
+        }
+
+        var userIdText = this.HttpContextAccessor.HttpContext?.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (Guid.TryParse(userIdText, out var userId)
+            && this.ServiceProvider.GetService<IAdminUserRepository>() is { } repo)
+        {
+            return await repo.GetByIdAsync(userId).ConfigureAwait(true);
+        }
+
+        return null;
+    }
+
+    private IReadOnlyList<string> GetGoogleRedirectUris()
+    {
+        if (this._settings is null)
+        {
+            return [];
+        }
+
+        var origins = new List<string>();
+        void AddIfValidHttpsOrigin(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                return;
+            }
+
+            foreach (var token in raw.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var candidate = token.Contains("://", StringComparison.Ordinal) ? token : $"https://{token}";
+                if (Uri.TryCreate(candidate, UriKind.Absolute, out var uri)
+                    && string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(uri.Host))
+                {
+                    var normalized = uri.IsDefaultPort
+                        ? $"https://{uri.Host.ToLowerInvariant()}"
+                        : $"https://{uri.Host.ToLowerInvariant()}:{uri.Port}";
+                    if (!origins.Contains(normalized, StringComparer.OrdinalIgnoreCase))
+                    {
+                        origins.Add(normalized);
+                    }
+                }
+            }
+        }
+
+        AddIfValidHttpsOrigin(this._settings.AdminGoogleAllowedOrigin);
+        AddIfValidHttpsOrigin(this._settings.PublicAddress);
+        AddIfValidHttpsOrigin(this._settings.OpenBrowserUrl);
+
+        var uris = new List<string>();
+        var trimmedAdminPath = this._websiteAdminPath.Trim().Trim('/');
+        if (!string.IsNullOrEmpty(trimmedAdminPath))
+        {
+            var adminSegment = "/" + trimmedAdminPath;
+            foreach (var origin in origins)
+            {
+                uris.Add($"{origin}{adminSegment}/auth/google/callback");
+                uris.Add($"{origin}{adminSegment}/classic/auth/google/callback");
+                uris.Add($"{origin}{adminSegment}/s9/auth/google/callback");
+                uris.Add($"{origin}{adminSegment}/arena/auth/google/callback");
+            }
+        }
+
+        uris.Add($"http://127.0.0.1:{this._settings.AdminPort}/auth/google/callback");
+        if (!string.IsNullOrEmpty(trimmedAdminPath))
+        {
+            uris.Add($"http://127.0.0.1:{this._settings.WebPort}/{trimmedAdminPath}/auth/google/callback");
+        }
+
+        return uris;
     }
 }

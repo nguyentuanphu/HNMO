@@ -100,7 +100,7 @@ public class NavMenuTests
 
         var shown = menu.FindAll("li[data-nav-group]").Select(li => li.GetAttribute("data-nav-group")).ToList();
         Assert.That(shown, Is.EqualTo(MenuOrder));
-        Assert.That(menu.Find("#nav-group-profile").TextContent, Does.Contain("Admin profile & money"));
+        Assert.That(menu.Find("#nav-group-profile").TextContent, Does.Contain("Host Profile"));
         Assert.That(menu.FindAll("#nav-group-advanced, [data-nav-group='advanced']"), Is.Empty);
         Assert.That(menu.FindAll(".hn-nav-group__name").Select(n => n.TextContent.Trim()), Has.None.EqualTo("Advanced"));
     }

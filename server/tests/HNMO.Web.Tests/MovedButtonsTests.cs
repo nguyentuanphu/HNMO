@@ -118,20 +118,20 @@ public sealed class MovedButtonsTests
         var accounts = File.ReadAllText(FindRepositoryFile("server/src/Web/AdminPanel/Pages/Accounts.razor"));
         Assert.That(accounts, Does.Not.Contain("href=\"email-settings\"").And.Not.Contain("href=\"vip\""));
 
-        Assert.That(AdminNavCatalog.FindGroupOf("email-settings")!.Id, Is.EqualTo("shared"));
-        Assert.That(AdminNavCatalog.FindGroupOf("vip")!.Id, Is.EqualTo("shops"));
+        Assert.That(AdminNavCatalog.FindGroupOf("email-settings")!.Id, Is.EqualTo("profile"));
+        Assert.That(AdminNavCatalog.FindGroupOf("vip")!.Id, Is.EqualTo("profile"));
 
         // i128: the buttons were shown to Operators, but both pages need an Administrator.
         Assert.That(AdminNavAccess.PolicyFor("email-settings"), Is.EqualTo(AdminPolicies.Administrator));
         Assert.That(AdminNavAccess.PolicyFor("vip"), Is.EqualTo(AdminPolicies.Administrator));
     }
 
-    /// <summary>Stripe has its page in the Money part of Admin profile &amp; money; Top-up milestones links to it.</summary>
+    /// <summary>Stripe has its page in Money, Top-ups &amp; VIP of Host Profile; Top-up milestones links to it.</summary>
     [Test]
     public void StripeIsInAdminProfileMoney()
     {
         var profile = AdminNavCatalog.Groups.Single(g => g.Id == "profile").Entries.ToList();
-        var money = profile.FindIndex(e => e.SectionEn == "Money");
+        var money = profile.FindIndex(e => e.SectionEn == "Money, Top-ups & VIP");
         var stripe = profile.FindIndex(e => e.Route == "stripe");
         Assert.That(stripe, Is.GreaterThan(money).And.LessThan(profile.FindIndex(money + 1, e => e.SectionEn is not null)));
         Assert.That(AdminNavAccess.PolicyFor("stripe"), Is.EqualTo(AdminPolicies.Administrator));

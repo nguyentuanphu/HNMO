@@ -25,6 +25,8 @@ public partial class GameplayRules : ComponentBase
     private CombatLimitsConfiguration _combatConfig = new();
     private MonsterAiConfiguration _monsterAiConfig = new();
     private bool _monsterAiActive = true;
+    private GuildLimitsConfiguration _guildLimitsConfig = new();
+    private bool _guildLimitsActive = true;
     private bool _isLoading = true;
     private bool _isSaving;
 
@@ -63,6 +65,7 @@ public partial class GameplayRules : ComponentBase
             var (bonusExists, bonusActive, bonusSaved) = await PlugInSettings.ReadStoredAsync<BonusEventsConfiguration>(this.PersistenceContextProvider, typeof(BonusEventsPlugIn), default).ConfigureAwait(true);
             var (combatExists, combatActive, combatSaved) = await PlugInSettings.ReadStoredAsync<CombatLimitsConfiguration>(this.PersistenceContextProvider, typeof(CombatLimitsPlugIn), default).ConfigureAwait(true);
             var (monsterAiExists, monsterAiActive, monsterAiSaved) = await PlugInSettings.ReadStoredAsync<MonsterAiConfiguration>(this.PersistenceContextProvider, typeof(MonsterAiPlugIn), default).ConfigureAwait(true);
+            var (guildExists, guildActive, guildSaved) = await PlugInSettings.ReadStoredAsync<GuildLimitsConfiguration>(this.PersistenceContextProvider, typeof(GuildLimitsPlugIn), default).ConfigureAwait(true);
 
             this._mapConfig = CloneConfig(mapSaved ?? new MapRulesConfiguration());
             if (mapExists && !mapActive)
@@ -84,6 +87,9 @@ public partial class GameplayRules : ComponentBase
 
             this._monsterAiConfig = CloneConfig(monsterAiSaved ?? new MonsterAiConfiguration());
             this._monsterAiActive = !monsterAiExists || monsterAiActive;
+
+            this._guildLimitsConfig = CloneConfig(guildSaved ?? new GuildLimitsConfiguration());
+            this._guildLimitsActive = !guildExists || guildActive;
         }
         catch (Exception ex)
         {
@@ -132,6 +138,9 @@ public partial class GameplayRules : ComponentBase
 
     private Task SaveMonsterAiAsync() =>
         this.SavePlugInAsync(typeof(MonsterAiPlugIn), this._monsterAiConfig, this._monsterAiActive, L("Saved monster AI rules.", "Đã lưu quy tắc AI quái vật."));
+
+    private Task SaveGuildLimitsAsync() =>
+        this.SavePlugInAsync(typeof(GuildLimitsPlugIn), this._guildLimitsConfig, this._guildLimitsActive, L("Saved guild limits.", "Đã lưu giới hạn bang hội."));
 
     private async Task SavePlugInAsync<T>(Type plugInType, T cfg, bool isActive, string successMessage)
         where T : class

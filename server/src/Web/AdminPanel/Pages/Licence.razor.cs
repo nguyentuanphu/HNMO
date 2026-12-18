@@ -5,6 +5,9 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
@@ -13,6 +16,7 @@ using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 using QRCoder;
@@ -30,6 +34,8 @@ public partial class Licence : ComponentBase, IDisposable
     private LicenseStatusInfo? _status;
     private DeveloperHubState _hub = new();
     private HubLicenceCatalogue? _catalogue;
+    private HubFeaturePolicySnapshot _featurePolicy = new();
+    private string _overridePauseText = string.Empty;
     private string _currency = "vnd";
     private string _billing = "year";
     private string? _payUrl;
@@ -41,6 +47,13 @@ public partial class Licence : ComponentBase, IDisposable
     private string _upgradeTo = string.Empty;
     private string _toMachine = string.Empty;
     private bool _showPlans;
+    private string _licenseText = string.Empty;
+    private string _requestName = string.Empty;
+    private string _requestContact = string.Empty;
+    private int? _requestPlayers;
+    private string _requestMessage = string.Empty;
+    private bool _requestSending;
+    private bool _copied;
 
     [Inject]
     private IHostSettingsService SettingsService { get; set; } = null!;
@@ -59,6 +72,9 @@ public partial class Licence : ComponentBase, IDisposable
 
     [Inject]
     private NavigationManager Navigation { get; set; } = null!;
+
+    /// <summary>Gets or sets the host local pause state file path (tests only).</summary>
+    internal static Func<string>? FeatureGateStatePathForTests { get; set; }
 
     /// <summary>Gets a value indicating whether the hub is off on this server (tests and offline hosts).</summary>
     private static bool HubOff => DeveloperHub.Url.Length == 0;
@@ -152,6 +168,7 @@ public partial class Licence : ComponentBase, IDisposable
         this._settings = this.SettingsService.Load();
         this._status = this.SettingsService.GetLicenseStatus(this._settings.LicenseFilePath);
         this._hub = DeveloperHub.ReadState();
+        this.LoadFeatureGateState();
         if (this._hub.Purchase?.Bank is { } bank && this._bank is null)
         {
             this.ShowBank(bank);
@@ -162,7 +179,31 @@ public partial class Licence : ComponentBase, IDisposable
         (this._catalogue?.Packages ?? []).Where(p => p.Kind == "plan" && p.Billing == this._billing && p.Prices.ContainsKey(this._currency));
 
     private IEnumerable<HubLicencePackage> AddOns() =>
-        (this._catalogue?.Packages ?? []).Where(p => p.Kind == "addon" && p.Prices.ContainsKey(this._currency));
+        (this._catalogue?.Packages ?? []).Where(p =>
+            p.Kind == "addon"
+            && p.Prices.ContainsKey(this._currency)
+            && this._featurePolicy.ShouldShowAddon(p));
+
+    private void LoadFeatureGateState()
+    {
+        this._featurePolicy = HubFeaturePolicyAdapter.Read(this._hub.PackagesJson, FeatureGateStatePathForTests?.Invoke());
+        this._overridePauseText = string.Join(", ", this._featurePolicy.HostPausedFeatures);
+    }
+
+    private async Task SaveFeaturePausesAsync()
+    {
+        if (this._busy || !await this.AllowedAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
+        var keys = this._overridePauseText
+            .Split([',', ';', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        HubFeaturePolicyAdapter.SaveHostPauses(FeatureGateStatePathForTests?.Invoke(), keys);
+        this.LoadFeatureGateState();
+        this.ToastService.ShowSuccess(L("Saved local feature pause settings.", "Đã lưu cài đặt tạm ngưng tính năng cục bộ."));
+        this.Say(L("Saved local feature pause list (disable-only; hub policy stays authoritative).", "Đã lưu danh sách tạm ngưng cục bộ (chỉ tắt thêm; chính sách hub vẫn giữ quyền cao nhất)."), error: false);
+    }
 
     /// <summary>The folders this licence can still add (the limit is 50 including the first).</summary>
     private int RemainingFolders => Math.Max(0, DeveloperHub.MaximumFolders - (this._status?.Folders ?? 1));
@@ -221,7 +262,7 @@ public partial class Licence : ComponentBase, IDisposable
             {
                 this.Say(package.Addon == "upgrade"
                     ? L("Pick the package to move up to.", "Hãy chọn gói muốn nâng lên.")
-                    : L("Enter the other computer's id (on its Host settings page, \"Copy\").", "Hãy nhập mã máy kia (ở trang Host settings của máy đó, nút \"Copy\")."), error: true);
+                    : L("Enter the other computer's id (on its Server plan page, \"Copy\").", "Hãy nhập mã máy kia (ở trang Gói máy chủ của máy đó, nút \"Copy\")."), error: true);
                 return;
             }
 
@@ -361,4 +402,162 @@ public partial class Licence : ComponentBase, IDisposable
     }
 
     private void Say(string message, bool error) => (this._message, this._messageIsError) = (message, error);
+
+    private async Task OnLicenseUploadAsync(InputFileChangeEventArgs e)
+    {
+        if (this._settings is null)
+        {
+            return;
+        }
+
+        try
+        {
+            using var ms = new MemoryStream();
+            await e.File.OpenReadStream(maxAllowedSize: 64 * 1024).CopyToAsync(ms).ConfigureAwait(true);
+            await this.UseLicenseBytesAsync(ms.ToArray()).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            this.Say(ex.Message, error: true);
+        }
+    }
+
+    private async Task SaveLicenseTextAsync()
+    {
+        if (this._settings is null || string.IsNullOrWhiteSpace(this._licenseText))
+        {
+            return;
+        }
+
+        await this.UseLicenseBytesAsync(System.Text.Encoding.UTF8.GetBytes(this._licenseText.Trim())).ConfigureAwait(true);
+        if (!this._messageIsError)
+        {
+            this._licenseText = string.Empty;
+        }
+    }
+
+    private async Task UseLicenseBytesAsync(byte[] content)
+    {
+        this.Say(string.Empty, error: false);
+        var check = this.SettingsService.CheckLicense(content);
+        if (!check.IsValid)
+        {
+            var (problemEn, problemVi) = ServerPlanText.Problem(check, freeLimitsNow: false);
+            this.Say(L($"This plan file can't be used: {problemEn} Nothing was changed.", $"Không dùng được tệp gói này: {problemVi} Chưa thay đổi gì."), error: true);
+            return;
+        }
+
+        try
+        {
+            await this.SettingsService.SaveLicenseFileAsync(this._settings!.LicenseFilePath, content).ConfigureAwait(true);
+            this._status = this.SettingsService.ApplyLicense(this._settings.LicenseFilePath);
+            this.Say(L($"Plan saved and in use: up to {this._status.MaximumPlayers} players at once.", $"Đã lưu và đang dùng gói: tối đa {this._status.MaximumPlayers} người chơi cùng lúc."), error: false);
+        }
+        catch (Exception ex)
+        {
+            this.Say(ex.Message, error: true);
+        }
+    }
+
+    private async Task SaveLicensePathAsync()
+    {
+        if (this._settings is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await this.SettingsService.SaveAsync(this._settings, newDatabasePassword: null).ConfigureAwait(true);
+            this._status = this.SettingsService.GetLicenseStatus(this._settings.LicenseFilePath);
+            this.Say(L("Plan file path saved.", "Đã lưu đường dẫn tệp gói."), error: false);
+        }
+        catch (Exception ex)
+        {
+            this.Say(ex.Message, error: true);
+        }
+    }
+
+    private async Task RequestLicenseAsync()
+    {
+        if (this._requestSending)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(this._requestName))
+        {
+            this.Say(L("Write your name or your server's name.", "Hãy ghi tên bạn hoặc tên server."), error: true);
+            return;
+        }
+
+        this._requestSending = true;
+        try
+        {
+            var (ok, en, vi) = await DeveloperHub.RequestLicenceAsync(this._requestName.Trim(), this._requestContact.Trim(), this._requestPlayers ?? 0, this._requestMessage.Trim()).ConfigureAwait(true);
+            this.Say(L(en, vi), error: !ok);
+            if (ok)
+            {
+                this._requestMessage = string.Empty;
+            }
+
+            this._hub = DeveloperHub.ReadState();
+        }
+        finally
+        {
+            this._requestSending = false;
+        }
+    }
+
+    private async Task CheckRequestAsync()
+    {
+        if (this._requestSending)
+        {
+            return;
+        }
+
+        this._requestSending = true;
+        try
+        {
+            var (status, licence) = await DeveloperHub.FetchLicenceAsync().ConfigureAwait(true);
+            if (status == "issued" && licence is not null)
+            {
+                await this.UseLicenseBytesAsync(System.Text.Encoding.UTF8.GetBytes(licence)).ConfigureAwait(true);
+            }
+            else
+            {
+                var msg = status switch
+                {
+                    "declined" => L("The HNMO developer declined the request.", "Nhà phát triển HNMO đã từ chối yêu cầu."),
+                    "open" => L("Not issued yet; it comes here by itself once it is.", "Chưa được cấp; khi cấp xong gói sẽ tự về đây."),
+                    _ => L("The hub couldn't be asked now; try later.", "Chưa hỏi được hub lúc này; hãy thử lại sau."),
+                };
+                this.Say(msg, error: false);
+            }
+
+            this._hub = DeveloperHub.ReadState();
+        }
+        finally
+        {
+            this._requestSending = false;
+        }
+    }
+
+    private async Task CopyMachineIdAsync()
+    {
+        if (this._status is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await this.JsRuntime.InvokeVoidAsync("navigator.clipboard.writeText", this._closing.Token, this._status.MachineId).ConfigureAwait(true);
+            this._copied = true;
+        }
+        catch (JSException)
+        {
+            // no clipboard (an insecure page): the id is on the page to copy by hand
+        }
+    }
 }

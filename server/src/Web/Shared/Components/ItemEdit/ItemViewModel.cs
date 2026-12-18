@@ -11,7 +11,6 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.Persistence;
-using Nito.AsyncEx.Synchronous;
 using Nito.Disposables.Internals;
 
 /// <summary>
@@ -76,24 +75,10 @@ public class ItemViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Gets or sets the definition.
+    /// Gets the definition.
     /// </summary>
     [System.ComponentModel.DataAnnotations.Display(Name = nameof(HNMO.Web.Shared.Properties.Resources.ItemEdit_Definition), ResourceType = typeof(HNMO.Web.Shared.Properties.Resources))]
-    public ItemDefinition? Definition
-    {
-        get => this.Item.Definition;
-        set
-        {
-            if (this.Definition == value)
-            {
-                return;
-            }
-
-            this.Item.Definition = value;
-            this.OnDefinitionChanged();
-            this.OnPropertyChanged();
-        }
-    }
+    public ItemDefinition? Definition => this.Item.Definition;
 
     /// <summary>
     /// Gets or sets the level.
@@ -170,75 +155,16 @@ public class ItemViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Gets or sets a value indicating whether this item has luck.
+    /// Gets a value indicating whether this item has luck.
     /// </summary>
     [System.ComponentModel.DataAnnotations.Display(Name = nameof(HNMO.Web.Shared.Properties.Resources.ItemEdit_HasLuck), ResourceType = typeof(HNMO.Web.Shared.Properties.Resources))]
-    public bool HasLuck
-    {
-        get => this.Item.ItemOptions.Any(io => io.ItemOption?.OptionType == ItemOptionTypes.Luck);
-        set
-        {
-            if (this.HasLuck == value)
-            {
-                return;
-            }
-
-            if (!value)
-            {
-                if (this.Item.ItemOptions.FirstOrDefault(io => io.ItemOption?.OptionType == ItemOptionTypes.Luck) is { } optionLink)
-                {
-                    this.Item.ItemOptions.Remove(optionLink);
-                    this._persistenceContext.DeleteAsync(optionLink).AsTask().WaitAndUnwrapException();
-                }
-            }
-            else if (value && this.PossibleLuckOption is { } luckOption)
-            {
-                var optionLink = this._persistenceContext.CreateNew<ItemOptionLink>();
-                optionLink.ItemOption = luckOption;
-                this.Item.ItemOptions.Add(optionLink);
-            }
-            else
-            {
-                // can't add luck when it's not possible.
-            }
-
-            this.OnPropertyChanged();
-        }
-    }
+    public bool HasLuck => this.Item.ItemOptions.Any(io => io.ItemOption?.OptionType == ItemOptionTypes.Luck);
 
     /// <summary>
-    /// Gets or sets a value indicating whether this item has guardian option.
+    /// Gets a value indicating whether this item has guardian option.
     /// </summary>
     [System.ComponentModel.DataAnnotations.Display(Name = nameof(HNMO.Web.Shared.Properties.Resources.ItemEdit_HasGuardianOption), ResourceType = typeof(HNMO.Web.Shared.Properties.Resources))]
-    public bool HasGuardianOption
-    {
-        get => this.Item.ItemOptions.Any(io => io.ItemOption?.OptionType == ItemOptionTypes.GuardianOption);
-        set
-        {
-            if (this.HasGuardianOption == value)
-            {
-                return;
-            }
-
-            foreach (var optionLink in this.Item.ItemOptions.Where(io => io.ItemOption?.OptionType == ItemOptionTypes.GuardianOption))
-            {
-                this.Item.ItemOptions.Remove(optionLink);
-                this._persistenceContext.DeleteAsync(optionLink).AsTask().WaitAndUnwrapException();
-            }
-
-            if (value && this.PossibleGuardianOption is { } guardianOption)
-            {
-                foreach (var option in guardianOption.PossibleOptions)
-                {
-                    var optionLink = this._persistenceContext.CreateNew<ItemOptionLink>();
-                    optionLink.ItemOption = option;
-                    this.Item.ItemOptions.Add(optionLink);
-                }
-            }
-
-            this.OnPropertyChanged();
-        }
-    }
+    public bool HasGuardianOption => this.Item.ItemOptions.Any(io => io.ItemOption?.OptionType == ItemOptionTypes.GuardianOption);
 
     /// <summary>
     /// Gets the possible luck option.
@@ -259,207 +185,46 @@ public class ItemViewModel : INotifyPropertyChanged
     public ItemOptionLink? NormalOptionLink => this.Item.ItemOptions.FirstOrDefault(io => io.ItemOption?.OptionType == ItemOptionTypes.Option);
 
     /// <summary>
-    /// Gets or sets the normal option, if assigned.
+    /// Gets the normal option, if assigned.
     /// </summary>
     [System.ComponentModel.DataAnnotations.Display(Name = nameof(HNMO.Web.Shared.Properties.Resources.ItemEdit_NormalOption), ResourceType = typeof(HNMO.Web.Shared.Properties.Resources))]
-    public IncreasableItemOption? NormalOption
-    {
-        get => this.NormalOptionLink?.ItemOption;
-        set
-        {
-            if (this.NormalOption == value)
-            {
-                return;
-            }
-
-            if (value is null)
-            {
-                if (this.NormalOptionLink is { } optionLink)
-                {
-                    this.Item.ItemOptions.Remove(optionLink);
-                    this._persistenceContext.DeleteAsync(optionLink).AsTask().WaitAndUnwrapException();
-                }
-            }
-            else
-            {
-                var optionLink = this.NormalOptionLink;
-                if (optionLink is null)
-                {
-                    optionLink = this._persistenceContext.CreateNew<ItemOptionLink>();
-                    this.Item.ItemOptions.Add(optionLink);
-                }
-
-                optionLink.ItemOption = value;
-            }
-        }
-    }
+    public IncreasableItemOption? NormalOption => this.NormalOptionLink?.ItemOption;
 
     /// <summary>
-    /// Gets the normal option link, if available.
+    /// Gets the harmony option link, if available.
     /// </summary>
     public ItemOptionLink? HarmonyOptionLink => this.Item.ItemOptions.FirstOrDefault(io => io.ItemOption?.OptionType == ItemOptionTypes.HarmonyOption);
 
     /// <summary>
-    /// Gets or sets the normal option, if assigned.
+    /// Gets the harmony option, if assigned.
     /// </summary>
     [System.ComponentModel.DataAnnotations.Display(Name = nameof(HNMO.Web.Shared.Properties.Resources.ItemEdit_HarmonyOption), ResourceType = typeof(HNMO.Web.Shared.Properties.Resources))]
-    public IncreasableItemOption? HarmonyOption
-    {
-        get => this.HarmonyOptionLink?.ItemOption;
-        set
-        {
-            if (this.HarmonyOption == value)
-            {
-                return;
-            }
-
-            if (value is null)
-            {
-                if (this.HarmonyOptionLink is { } optionLink)
-                {
-                    this.Item.ItemOptions.Remove(optionLink);
-                    this._persistenceContext.DeleteAsync(optionLink).AsTask().WaitAndUnwrapException();
-                }
-            }
-            else
-            {
-                var optionLink = this.HarmonyOptionLink;
-                if (optionLink is null)
-                {
-                    optionLink = this._persistenceContext.CreateNew<ItemOptionLink>();
-                    this.Item.ItemOptions.Add(optionLink);
-                }
-
-                optionLink.ItemOption = value;
-                optionLink.Level = value.LevelDependentOptions.Min(ldo => ldo.Level);
-            }
-        }
-    }
+    public IncreasableItemOption? HarmonyOption => this.HarmonyOptionLink?.ItemOption;
 
     /// <summary>
-    /// Gets or sets the socket bonus option.
+    /// Gets the socket bonus option.
     /// </summary>
     [System.ComponentModel.DataAnnotations.Display(Name = nameof(HNMO.Web.Shared.Properties.Resources.ItemEdit_SocketBonusOption), ResourceType = typeof(HNMO.Web.Shared.Properties.Resources))]
-    public IncreasableItemOption? SocketBonusOption
-    {
-        get => this.SocketBonusOptionLink?.ItemOption;
-        set
-        {
-            if (this.SocketBonusOption == value)
-            {
-                return;
-            }
-
-            if (value is null)
-            {
-                if (this.SocketBonusOptionLink is { } optionLink)
-                {
-                    this.Item.ItemOptions.Remove(optionLink);
-                    this._persistenceContext.DeleteAsync(optionLink).AsTask().WaitAndUnwrapException();
-                }
-            }
-            else
-            {
-                var optionLink = this.SocketBonusOptionLink;
-                if (optionLink is null)
-                {
-                    optionLink = this._persistenceContext.CreateNew<ItemOptionLink>();
-                    this.Item.ItemOptions.Add(optionLink);
-                }
-
-                optionLink.ItemOption = value;
-            }
-        }
-    }
+    public IncreasableItemOption? SocketBonusOption => this.SocketBonusOptionLink?.ItemOption;
 
     /// <summary>
-    /// Gets or sets the fenrir option.
+    /// Gets the fenrir option.
     /// </summary>
     [System.ComponentModel.DataAnnotations.Display(Name = nameof(HNMO.Web.Shared.Properties.Resources.ItemEdit_FenrirOption), ResourceType = typeof(HNMO.Web.Shared.Properties.Resources))]
-    public ItemOptionType? FenrirOption
-    {
-        get => this.FenrirOptionLinks.FirstOrDefault()?.ItemOption?.OptionType;
-        set
-        {
-            if (this.FenrirOption == value)
-            {
-                return;
-            }
-
-            foreach (var optionLink in this.FenrirOptionLinks.ToList())
-            {
-                this.Item.ItemOptions.Remove(optionLink);
-                this._persistenceContext.DeleteAsync(optionLink).AsTask().WaitAndUnwrapException();
-            }
-
-            foreach (var option in this.PossibleFenrirOptions.Where(o => o.OptionType == value))
-            {
-                var optionLink = this._persistenceContext.CreateNew<ItemOptionLink>();
-                this.Item.ItemOptions.Add(optionLink);
-                optionLink.ItemOption = option;
-            }
-        }
-    }
+    public ItemOptionType? FenrirOption => this.FenrirOptionLinks.FirstOrDefault()?.ItemOption?.OptionType;
 
     /// <summary>
-    /// Gets or sets a value indicating whether this item has a "normal" option.
+    /// Gets a value indicating whether this item has a "normal" option.
     /// It comes to action when there is just one possible option.
     /// </summary>
     [System.ComponentModel.DataAnnotations.Display(Name = nameof(HNMO.Web.Shared.Properties.Resources.ItemEdit_HasOption), ResourceType = typeof(HNMO.Web.Shared.Properties.Resources))]
-    public bool HasOption
-    {
-        get => this.NormalOption is { };
-        set
-        {
-            if (this.HasOption == value)
-            {
-                return;
-            }
-
-            this.NormalOption = value ? this.PossibleNormalOptions.FirstOrDefault() : null;
-
-            this.OnPropertyChanged();
-        }
-    }
+    public bool HasOption => this.NormalOption is { };
 
     /// <summary>
-    /// Gets or sets the socket count.
+    /// Gets the socket count.
     /// </summary>
     [System.ComponentModel.DataAnnotations.Display(Name = nameof(HNMO.Web.Shared.Properties.Resources.ItemEdit_SocketCount), ResourceType = typeof(HNMO.Web.Shared.Properties.Resources))]
-    public int SocketCount
-    {
-        get => this.Item.SocketCount;
-        set
-        {
-            if (this.Item.SocketCount == value)
-            {
-                return;
-            }
-
-            var maximumSockets = this.Item.Definition?.MaximumSockets ?? 0;
-
-            this.Item.SocketCount = Math.Min(value, maximumSockets);
-
-            // Remove sockets above the max.
-            while (this.Sockets.Count > maximumSockets)
-            {
-                var i = this.Sockets.Count - 1;
-                this.Sockets[i].Option = null;
-                this.Sockets[i].OptionChanged -= this.OnSocketOptionChanged;
-                this.Sockets.RemoveAt(i);
-            }
-
-            // Add missing sockets.
-            for (int i = this.Sockets.Count; i < maximumSockets; i++)
-            {
-                var socketViewModel = new SocketViewModel(this.Item, this._persistenceContext, i, this.PossibleSocketOptions);
-                socketViewModel.OptionChanged += this.OnSocketOptionChanged;
-                this.Sockets.Add(socketViewModel);
-            }
-
-            this.OnPropertyChanged();
-        }
-    }
+    public int SocketCount => this.Item.SocketCount;
 
     /// <summary>
     /// Gets or sets the socket view items.
@@ -498,50 +263,10 @@ public class ItemViewModel : INotifyPropertyChanged
     public IList<IncreasableItemOption> WingOptions { get; set; }
 
     /// <summary>
-    /// Gets or sets the ancient set.
+    /// Gets the ancient set.
     /// </summary>
     [System.ComponentModel.DataAnnotations.Display(Name = nameof(HNMO.Web.Shared.Properties.Resources.ItemEdit_AncientSet), ResourceType = typeof(HNMO.Web.Shared.Properties.Resources))]
-    public ItemSetGroup? AncientSet
-    {
-        get => this.ItemSetGroups.FirstOrDefault(io => io.AncientSetDiscriminator > 0)?.ItemSetGroup;
-        set
-        {
-            if (this.AncientSet == value)
-            {
-                return;
-            }
-
-            if (this.AncientSet is not null)
-            {
-                foreach (var isg in this.ItemSetGroups.Where(g => g.AncientSetDiscriminator > 0).ToList())
-                {
-                    this.Item.ItemSetGroups.Remove(isg);
-                }
-
-                if (this.AncientBonus is { } optionLink)
-                {
-                    this.ItemOptions.Remove(optionLink);
-                    this._persistenceContext.DeleteAsync(optionLink).AsTask().WaitAndUnwrapException();
-                }
-            }
-
-            if (value is not null)
-            {
-                var itemOfSet = value.Items.First(ios => ios.ItemDefinition == this.Definition);
-                this.ItemSetGroups.Add(itemOfSet);
-
-                if (itemOfSet.BonusOption is { } bonusOption)
-                {
-                    var optionLink = this._persistenceContext.CreateNew<ItemOptionLink>();
-                    optionLink.ItemOption = bonusOption;
-                    optionLink.Level = 1;
-                    this.ItemOptions.Add(optionLink);
-                }
-            }
-
-            this.OnPropertyChanged();
-        }
-    }
+    public ItemSetGroup? AncientSet => this.ItemSetGroups.FirstOrDefault(io => io.AncientSetDiscriminator > 0)?.ItemSetGroup;
 
     /// <summary>
     /// Gets the ancient bonus.
@@ -711,6 +436,313 @@ public class ItemViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>
+    /// Sets the item definition and removes incompatible options asynchronously.
+    /// </summary>
+    /// <param name="value">The new definition.</param>
+    /// <returns>A task representing the asynchronous update.</returns>
+    public async Task SetDefinitionAsync(ItemDefinition? value)
+    {
+        if (this.Definition == value)
+        {
+            return;
+        }
+
+        this.Item.Definition = value;
+        await this.OnDefinitionChangedAsync().ConfigureAwait(true);
+        this.OnPropertyChanged(nameof(this.Definition));
+    }
+
+    /// <summary>
+    /// Sets whether this item has luck asynchronously.
+    /// </summary>
+    /// <param name="value">True to enable luck; false to remove it.</param>
+    /// <returns>A task representing the asynchronous update.</returns>
+    public async Task SetHasLuckAsync(bool value)
+    {
+        if (this.HasLuck == value)
+        {
+            return;
+        }
+
+        if (!value)
+        {
+            if (this.Item.ItemOptions.FirstOrDefault(io => io.ItemOption?.OptionType == ItemOptionTypes.Luck) is { } optionLink)
+            {
+                this.Item.ItemOptions.Remove(optionLink);
+                await this._persistenceContext.DeleteAsync(optionLink).ConfigureAwait(true);
+            }
+        }
+        else if (this.PossibleLuckOption is { } luckOption)
+        {
+            var optionLink = this._persistenceContext.CreateNew<ItemOptionLink>();
+            optionLink.ItemOption = luckOption;
+            this.Item.ItemOptions.Add(optionLink);
+        }
+
+        this.OnPropertyChanged(nameof(this.HasLuck));
+    }
+
+    /// <summary>
+    /// Sets whether this item has guardian option asynchronously.
+    /// </summary>
+    /// <param name="value">True to enable guardian option; false to remove it.</param>
+    /// <returns>A task representing the asynchronous update.</returns>
+    public async Task SetHasGuardianOptionAsync(bool value)
+    {
+        if (this.HasGuardianOption == value)
+        {
+            return;
+        }
+
+        foreach (var optionLink in this.Item.ItemOptions.Where(io => io.ItemOption?.OptionType == ItemOptionTypes.GuardianOption).ToList())
+        {
+            this.Item.ItemOptions.Remove(optionLink);
+            await this._persistenceContext.DeleteAsync(optionLink).ConfigureAwait(true);
+        }
+
+        if (value && this.PossibleGuardianOption is { } guardianOption)
+        {
+            foreach (var option in guardianOption.PossibleOptions)
+            {
+                var optionLink = this._persistenceContext.CreateNew<ItemOptionLink>();
+                optionLink.ItemOption = option;
+                this.Item.ItemOptions.Add(optionLink);
+            }
+        }
+
+        this.OnPropertyChanged(nameof(this.HasGuardianOption));
+    }
+
+    /// <summary>
+    /// Sets the normal option asynchronously.
+    /// </summary>
+    /// <param name="value">The option to assign, or <c>null</c> to remove it.</param>
+    /// <returns>A task representing the asynchronous update.</returns>
+    public async Task SetNormalOptionAsync(IncreasableItemOption? value)
+    {
+        if (this.NormalOption == value)
+        {
+            return;
+        }
+
+        if (value is null)
+        {
+            if (this.NormalOptionLink is { } optionLink)
+            {
+                this.Item.ItemOptions.Remove(optionLink);
+                await this._persistenceContext.DeleteAsync(optionLink).ConfigureAwait(true);
+            }
+        }
+        else
+        {
+            var optionLink = this.NormalOptionLink;
+            if (optionLink is null)
+            {
+                optionLink = this._persistenceContext.CreateNew<ItemOptionLink>();
+                this.Item.ItemOptions.Add(optionLink);
+            }
+
+            optionLink.ItemOption = value;
+        }
+
+        this.OnPropertyChanged(nameof(this.NormalOption));
+    }
+
+    /// <summary>
+    /// Sets the harmony option asynchronously.
+    /// </summary>
+    /// <param name="value">The harmony option, or <c>null</c> to remove it.</param>
+    /// <returns>A task representing the asynchronous update.</returns>
+    public async Task SetHarmonyOptionAsync(IncreasableItemOption? value)
+    {
+        if (this.HarmonyOption == value)
+        {
+            return;
+        }
+
+        if (value is null)
+        {
+            if (this.HarmonyOptionLink is { } optionLink)
+            {
+                this.Item.ItemOptions.Remove(optionLink);
+                await this._persistenceContext.DeleteAsync(optionLink).ConfigureAwait(true);
+            }
+        }
+        else
+        {
+            var optionLink = this.HarmonyOptionLink;
+            if (optionLink is null)
+            {
+                optionLink = this._persistenceContext.CreateNew<ItemOptionLink>();
+                this.Item.ItemOptions.Add(optionLink);
+            }
+
+            optionLink.ItemOption = value;
+            optionLink.Level = value.LevelDependentOptions.Min(ldo => ldo.Level);
+        }
+
+        this.OnPropertyChanged(nameof(this.HarmonyOption));
+    }
+
+    /// <summary>
+    /// Sets the socket bonus option asynchronously.
+    /// </summary>
+    /// <param name="value">The socket bonus option, or <c>null</c> to remove it.</param>
+    /// <returns>A task representing the asynchronous update.</returns>
+    public async Task SetSocketBonusOptionAsync(IncreasableItemOption? value)
+    {
+        if (this.SocketBonusOption == value)
+        {
+            return;
+        }
+
+        if (value is null)
+        {
+            if (this.SocketBonusOptionLink is { } optionLink)
+            {
+                this.Item.ItemOptions.Remove(optionLink);
+                await this._persistenceContext.DeleteAsync(optionLink).ConfigureAwait(true);
+            }
+        }
+        else
+        {
+            var optionLink = this.SocketBonusOptionLink;
+            if (optionLink is null)
+            {
+                optionLink = this._persistenceContext.CreateNew<ItemOptionLink>();
+                this.Item.ItemOptions.Add(optionLink);
+            }
+
+            optionLink.ItemOption = value;
+        }
+
+        this.OnPropertyChanged(nameof(this.SocketBonusOption));
+    }
+
+    /// <summary>
+    /// Sets the fenrir option asynchronously.
+    /// </summary>
+    /// <param name="value">The fenrir option type, or <c>null</c> to remove it.</param>
+    /// <returns>A task representing the asynchronous update.</returns>
+    public async Task SetFenrirOptionAsync(ItemOptionType? value)
+    {
+        if (this.FenrirOption == value)
+        {
+            return;
+        }
+
+        foreach (var optionLink in this.FenrirOptionLinks.ToList())
+        {
+            this.Item.ItemOptions.Remove(optionLink);
+            await this._persistenceContext.DeleteAsync(optionLink).ConfigureAwait(true);
+        }
+
+        foreach (var option in this.PossibleFenrirOptions.Where(o => o.OptionType == value))
+        {
+            var optionLink = this._persistenceContext.CreateNew<ItemOptionLink>();
+            this.Item.ItemOptions.Add(optionLink);
+            optionLink.ItemOption = option;
+        }
+
+        this.OnPropertyChanged(nameof(this.FenrirOption));
+    }
+
+    /// <summary>
+    /// Sets whether this item has a single normal option asynchronously.
+    /// </summary>
+    /// <param name="value">True to enable the first possible normal option; false to remove it.</param>
+    /// <returns>A task representing the asynchronous update.</returns>
+    public async Task SetHasOptionAsync(bool value)
+    {
+        if (this.HasOption == value)
+        {
+            return;
+        }
+
+        await this.SetNormalOptionAsync(value ? this.PossibleNormalOptions.FirstOrDefault() : null).ConfigureAwait(true);
+        this.OnPropertyChanged(nameof(this.HasOption));
+    }
+
+    /// <summary>
+    /// Sets the socket count and clears excess socket option links asynchronously.
+    /// </summary>
+    /// <param name="value">The desired socket count.</param>
+    /// <returns>A task representing the asynchronous update.</returns>
+    public async Task SetSocketCountAsync(int value)
+    {
+        if (this.Item.SocketCount == value)
+        {
+            return;
+        }
+
+        var maximumSockets = this.Item.Definition?.MaximumSockets ?? 0;
+
+        this.Item.SocketCount = Math.Min(value, maximumSockets);
+
+        // Remove sockets above the max.
+        while (this.Sockets.Count > maximumSockets)
+        {
+            var i = this.Sockets.Count - 1;
+            await this.Sockets[i].SetOptionAsync(null).ConfigureAwait(true);
+            this.Sockets[i].OptionChanged -= this.OnSocketOptionChanged;
+            this.Sockets.RemoveAt(i);
+        }
+
+        // Add missing sockets.
+        for (int i = this.Sockets.Count; i < maximumSockets; i++)
+        {
+            var socketViewModel = new SocketViewModel(this.Item, this._persistenceContext, i, this.PossibleSocketOptions);
+            socketViewModel.OptionChanged += this.OnSocketOptionChanged;
+            this.Sockets.Add(socketViewModel);
+        }
+
+        this.OnPropertyChanged(nameof(this.SocketCount));
+    }
+
+    /// <summary>
+    /// Sets the ancient set and removes stale ancient bonus links asynchronously.
+    /// </summary>
+    /// <param name="value">The ancient set group, or <c>null</c> to remove it.</param>
+    /// <returns>A task representing the asynchronous update.</returns>
+    public async Task SetAncientSetAsync(ItemSetGroup? value)
+    {
+        if (this.AncientSet == value)
+        {
+            return;
+        }
+
+        if (this.AncientSet is not null)
+        {
+            foreach (var isg in this.ItemSetGroups.Where(g => g.AncientSetDiscriminator > 0).ToList())
+            {
+                this.Item.ItemSetGroups.Remove(isg);
+            }
+
+            if (this.AncientBonus is { } optionLink)
+            {
+                this.ItemOptions.Remove(optionLink);
+                await this._persistenceContext.DeleteAsync(optionLink).ConfigureAwait(true);
+            }
+        }
+
+        if (value is not null)
+        {
+            var itemOfSet = value.Items.First(ios => ios.ItemDefinition == this.Definition);
+            this.ItemSetGroups.Add(itemOfSet);
+
+            if (itemOfSet.BonusOption is { } bonusOption)
+            {
+                var optionLink = this._persistenceContext.CreateNew<ItemOptionLink>();
+                optionLink.ItemOption = bonusOption;
+                optionLink.Level = 1;
+                this.ItemOptions.Add(optionLink);
+            }
+        }
+
+        this.OnPropertyChanged(nameof(this.AncientSet));
+    }
+
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
     {
         this.PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
@@ -719,7 +751,7 @@ public class ItemViewModel : INotifyPropertyChanged
     /// <summary>
     /// Called when the <see cref="Definition"/> has been changed.
     /// </summary>
-    private void OnDefinitionChanged()
+    private async Task OnDefinitionChangedAsync()
     {
         if (this.Definition is not { } definition)
         {
@@ -731,20 +763,20 @@ public class ItemViewModel : INotifyPropertyChanged
             this.Level = 0;
         }
 
-        this.AncientSet = null;
+        await this.SetAncientSetAsync(null).ConfigureAwait(true);
 
         // Reassigning the durability will limit it to the maximum value.
         this.Durability = this.Item.GetMaximumDurabilityOfOnePiece();
 
         var possibleOptions = this.Definition.PossibleItemOptions.SelectMany(pio => pio.PossibleOptions).ToHashSet();
-        var impossibleOptions = this.ItemOptions.Where(iol => iol.ItemOption is null || possibleOptions.Contains(iol.ItemOption)).ToList();
+        var impossibleOptions = this.ItemOptions.Where(iol => iol.ItemOption is null || !possibleOptions.Contains(iol.ItemOption)).ToList();
         foreach (var optionLink in impossibleOptions)
         {
             this.Item.ItemOptions.Remove(optionLink);
-            this._persistenceContext.DeleteAsync(optionLink).AsTask().WaitAndUnwrapException();
+            await this._persistenceContext.DeleteAsync(optionLink).ConfigureAwait(true);
         }
 
-        this.SocketCount = Math.Min(this.SocketCount, this.Definition.MaximumSockets);
+        await this.SetSocketCountAsync(Math.Min(this.SocketCount, this.Definition.MaximumSockets)).ConfigureAwait(true);
         this.HasSkill &= this.Item.CanHaveSkill();
     }
 

@@ -5,9 +5,11 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.Operations;
@@ -19,8 +21,15 @@ using Microsoft.Extensions.Logging;
 /// <summary>Plain-language VIP configuration and attributed, reviewed changes to offline accounts.</summary>
 public partial class VipManager
 {
+    private const int AuditPageSize = 25;
+    private const int MaxAuditEntriesShown = 250;
+    private static readonly JsonSerializerOptions VipStateJsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
     private VipAdminSnapshot? _snapshot;
     private VipConfiguration _configuration = new();
+    private List<VipAuditEntry> _auditEntries = [];
+    private string _auditFilter = string.Empty;
+    private int _auditPage;
     private string _filter = string.Empty;
     private string _account = string.Empty;
     private string _reason = string.Empty;
@@ -36,6 +45,9 @@ public partial class VipManager
     private ChangeDraft? _change;
     private string? _confirmation;
     private DateTime? _currentUntil;
+
+    /// <summary>Gets or sets the state file path override used to read <see cref="VipState.Audit"/> (tests only).</summary>
+    internal static Func<string>? AuditStatePathForTests { get; set; }
 
     [Inject]
     private VipAdminOperations Operations { get; set; } = null!;
@@ -147,6 +159,55 @@ public partial class VipManager
         {
             this._levelId = this._snapshot.Configuration.Levels.FirstOrDefault()?.Id ?? 1;
         }
+
+        this.LoadAuditHistory();
+    }
+
+    private IReadOnlyList<VipAuditEntry> FilteredAudit => string.IsNullOrWhiteSpace(this._auditFilter)
+        ? this._auditEntries
+        : this._auditEntries.Where(entry =>
+            entry.LoginName.Contains(this._auditFilter.Trim(), StringComparison.OrdinalIgnoreCase)
+            || entry.Action.Contains(this._auditFilter.Trim(), StringComparison.OrdinalIgnoreCase)
+            || entry.Actor.Contains(this._auditFilter.Trim(), StringComparison.OrdinalIgnoreCase)
+            || entry.Reason.Contains(this._auditFilter.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+
+    private IReadOnlyList<VipAuditEntry> PagedAudit
+    {
+        get
+        {
+            var filtered = this.FilteredAudit;
+            var maxPage = Math.Max(0, (filtered.Count - 1) / AuditPageSize);
+            if (this._auditPage > maxPage)
+            {
+                this._auditPage = maxPage;
+            }
+
+            return filtered.Skip(this._auditPage * AuditPageSize).Take(AuditPageSize).ToList();
+        }
+    }
+
+    private void LoadAuditHistory()
+    {
+        try
+        {
+            var path = AuditStatePathForTests?.Invoke() ?? Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName);
+            var state = HnmoStateStore.Open(path)?.ReadSection<VipState>("vip", VipStateJsonOptions);
+            this._auditEntries = (state?.Audit ?? [])
+                .OrderByDescending(entry => entry.AtUtc)
+                .Take(MaxAuditEntriesShown)
+                .ToList();
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
+        {
+            this.Logger.LogWarning(ex, "Could not load VIP audit history.");
+            this._auditEntries = [];
+        }
+    }
+
+    private void ChangeAuditPage(int delta)
+    {
+        var maxPage = Math.Max(0, (this.FilteredAudit.Count - 1) / AuditPageSize);
+        this._auditPage = Math.Clamp(this._auditPage + delta, 0, maxPage);
     }
 
     private async Task PageAsync(int amount)

@@ -1,0 +1,30 @@
+@using HNMO.GameLogic.PlugIns
+@using HNMO.Web.AdminPanel.Services
+@inject IServiceProvider Services
+
+@if (this.ChildContent is not null)
+{
+    <PageTitle>@($"{this._hostName}: ")@this.ChildContent</PageTitle>
+}
+else
+{
+    <PageTitle>@AdminHostBranding.FormatDocumentTitle(this._hostName, this.Title)</PageTitle>
+}
+
+@code {
+    private string _hostName = GameNameConfiguration.DefaultName;
+
+    /// <summary>Gets or sets an optional plain string page title.</summary>
+    [Parameter]
+    public string? Title { get; set; }
+
+    /// <summary>Gets or sets the inner Razor title fragment.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        this._hostName = await AdminHostBranding.ResolveHostNameAsync(this.Services).ConfigureAwait(true);
+    }
+}

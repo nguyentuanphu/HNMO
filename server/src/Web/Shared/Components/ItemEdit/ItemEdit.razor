@@ -13,7 +13,7 @@
 <EditForm Model="_viewModel" OnValidSubmit="OnValidSubmit">
     <DataAnnotationsValidator />
     <ByteField @bind-Value="@_viewModel.ItemSlot" />
-    <LookupField @bind-Value="@_viewModel.Definition" />
+    <LookupField @bind-Value:get="@this._viewModel.Definition" @bind-Value:set="@this._viewModel.SetDefinitionAsync" />
     
     @if (this._viewModel.Definition?.MaximumItemLevel > 0)
     {
@@ -41,13 +41,14 @@
     
     @if (this._viewModel.PossibleLuckOption is not null)
     {
-        <BooleanField @bind-Value="@this._viewModel.HasLuck" />
+        <BooleanField @bind-Value:get="@this._viewModel.HasLuck" @bind-Value:set="@this._viewModel.SetHasLuckAsync" />
     }
     
     @if (this._viewModel.PossibleAncientSets.Any())
     {
         <LookupField
-            @bind-Value="@this._viewModel.AncientSet"
+            @bind-Value:get="@this._viewModel.AncientSet"
+            @bind-Value:set="@this._viewModel.SetAncientSetAsync"
             ExplicitLookupController="@(new EnumerableLookupController(this._viewModel.PossibleAncientSets))" />
 
         @if (this._viewModel.AncientBonus is { } ancientBonus)
@@ -82,13 +83,14 @@
         {
             <LookupField
                 TObject="IncreasableItemOption"
-                @bind-Value="@this._viewModel.NormalOption"
+                @bind-Value:get="@this._viewModel.NormalOption"
+                @bind-Value:set="@this._viewModel.SetNormalOptionAsync"
                 CaptionFactory="@this.CaptionFactory"
                 ExplicitLookupController="@(new EnumerableLookupController(this._viewModel.PossibleNormalOptions))" />
         }
         else
         {
-            <BooleanField @bind-Value="@this._viewModel.HasOption" />
+            <BooleanField @bind-Value:get="@this._viewModel.HasOption" @bind-Value:set="@this._viewModel.SetHasOptionAsync" />
         }
         @if (this._viewModel.NormalOptionLink is { } optionLink
             && optionLink.ItemOption?.LevelDependentOptions.Max(o => o.Level) is { } maxLevel and > 1)
@@ -118,7 +120,8 @@
     {
         <LookupField
             TObject="IncreasableItemOption"
-            @bind-Value="@this._viewModel.HarmonyOption"
+            @bind-Value:get="@this._viewModel.HarmonyOption"
+            @bind-Value:set="@this._viewModel.SetHarmonyOptionAsync"
             CaptionFactory="@this.CaptionFactory"
             ExplicitLookupController="@(new EnumerableLookupController(this._viewModel.PossibleHarmonyOptions))" />
         @if (this._viewModel.HarmonyOptionLink is { } optionLink
@@ -152,15 +155,17 @@
         <NumberField
             Min="1"
             Max="@this._viewModel.Definition.MaximumSockets"
-            @bind-Value="@this._viewModel.SocketCount" />
+            @bind-Value:get="@this._viewModel.SocketCount"
+            @bind-Value:set="@this._viewModel.SetSocketCountAsync" />
         <ul class="socket">
         @foreach(var socket in _viewModel.Sockets.Where(s => s.SocketIndex < this._viewModel.SocketCount))
         {
             <li>
                 <LookupField
                     Label="@socket.Caption"
-                @bind-Value="@socket.Option"
-                ExplicitLookupController=@(new EnumerableLookupController(this._viewModel.PossibleSocketOptions))></LookupField>
+                    @bind-Value:get="@socket.Option"
+                    @bind-Value:set="@socket.SetOptionAsync"
+                    ExplicitLookupController=@(new EnumerableLookupController(this._viewModel.PossibleSocketOptions))></LookupField>
             @if (socket.Option is { } socketOption)
             {
                 <NumberField
@@ -181,7 +186,8 @@
     {
         <LookupField
             TObject="IncreasableItemOption"
-            @bind-Value="@this._viewModel.SocketBonusOption"
+            @bind-Value:get="@this._viewModel.SocketBonusOption"
+            @bind-Value:set="@this._viewModel.SetSocketBonusOptionAsync"
             CaptionFactory="@this.CaptionFactory"
             ExplicitLookupController="@(new EnumerableLookupController(this._viewModel.PossibleSocketBonusOptions))" />
     }
@@ -189,13 +195,14 @@
     @if (this._viewModel.PossibleFenrirOptions.Any())
     {
         <LookupField
-            @bind-Value="@this._viewModel.FenrirOption"
+            @bind-Value:get="@this._viewModel.FenrirOption"
+            @bind-Value:set="@this._viewModel.SetFenrirOptionAsync"
             ExplicitLookupController="@(new EnumerableLookupController(ItemViewModel.FenrirOptions))" />
     }
     
     @if (this._viewModel.PossibleGuardianOption is { })
     {
-        <BooleanField Label=@HNMO.Web.Shared.Properties.Resources.HasGuardianOption @bind-Value="@this._viewModel.HasGuardianOption" />
+        <BooleanField Label=@HNMO.Web.Shared.Properties.Resources.HasGuardianOption @bind-Value:get="@this._viewModel.HasGuardianOption" @bind-Value:set="@this._viewModel.SetHasGuardianOptionAsync" />
     }
 
     <ValidationSummary />

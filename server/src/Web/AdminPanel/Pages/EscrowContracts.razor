@@ -5,7 +5,7 @@
 @using HNMO.GameLogic.PlugIns.Escrow
 @using HNMO.Web.AdminPanel.Properties
 
-<PageTitle>HNMO: @L("Escrow contracts", "Hợp đồng ký gửi")</PageTitle>
+<AdminPageTitle>@L("Escrow contracts", "Hợp đồng ký gửi")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Escrow contracts", "Hợp đồng ký gửi")" />
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Escrow contracts", "Hợp đồng ký gửi")</h1>
@@ -389,6 +389,7 @@ else if (this._configuration is { } c)
                                     <th>@L("Seller", "Người bán")</th>
                                     <th>@L("Target / Buyer", "Người nhận / Mua")</th>
                                     <th>@L("Price", "Giá")</th>
+                                    <th>@L("Fee Breakdown", "Chi tiết phí")</th>
                                     <th>@L("Status", "Trạng thái")</th>
                                     <th>@L("Expires (Sydney)", "Hết hạn (Sydney)")</th>
                                     <th>@L("Actions", "Thao tác")</th>
@@ -397,11 +398,30 @@ else if (this._configuration is { } c)
                             <tbody>
                                 @foreach (var contract in this._contracts)
                                 {
+                                    var canFreeze = contract.Status is EscrowContractStatus.Open or EscrowContractStatus.ReservedForPayment or EscrowContractStatus.BuyerMarkedPaid && !contract.FrozenByAdmin;
+                                    var canUnfreeze = contract.Status == EscrowContractStatus.Frozen || contract.FrozenByAdmin;
+                                    var canCancel = contract.Status is EscrowContractStatus.Open or EscrowContractStatus.Frozen
+                                        || (contract.FrozenByAdmin && contract.Status is not EscrowContractStatus.Completed and not EscrowContractStatus.Cancelled and not EscrowContractStatus.Expired);
                                     <tr>
-                                        <td><code>@contract.ContractId</code></td>
+                                        <td><code>@contract.ContractId</code><div class="small text-muted">@contract.Mode</div></td>
                                         <td>@contract.SellerLogin (@contract.SellerCharacter)</td>
                                         <td>@(string.IsNullOrEmpty(contract.AcceptedByLogin) ? (string.IsNullOrEmpty(contract.TargetBuyer) ? L("Open", "Công khai") : contract.TargetBuyer) : $"{contract.AcceptedByLogin} ({contract.AcceptedByCharacter})")</td>
                                         <td>@contract.PriceAmount.ToString("N0", CultureInfo.InvariantCulture) @contract.PriceCurrency</td>
+                                        <td class="small">
+                                            <div>@L("Fee", "Phí"): <strong>@contract.FeeAmount.ToString("N0", CultureInfo.InvariantCulture)</strong> (@contract.FeePayer)</div>
+                                            @if (contract.BuyerTotalDebit > 0 || contract.NetSellerProceeds > 0)
+                                            {
+                                                <div class="text-muted">@L("Buyer", "Mua"): @contract.BuyerTotalDebit.ToString("N0", CultureInfo.InvariantCulture) · @L("Seller net", "Bán nhận"): @contract.NetSellerProceeds.ToString("N0", CultureInfo.InvariantCulture)</div>
+                                            }
+                                            @if (contract.DirectVnd is { SellerBondCoins: > 0 } dvInfo)
+                                            {
+                                                <div class="text-info">@L("Bond", "Cọc"): @dvInfo.SellerBondCoins @dvInfo.SellerBondCurrency</div>
+                                            }
+                                            @if (contract.HostVnd is { HostFeeVnd: > 0 } hvInfo)
+                                            {
+                                                <div class="text-muted">@L("Host VND fee", "Phí chủ VND"): @hvInfo.HostFeeVnd.ToString("N0", CultureInfo.InvariantCulture) VND</div>
+                                            }
+                                        </td>
                                         <td>
                                             <span class="badge @(contract.FrozenByAdmin ? "bg-warning text-dark" : contract.Status == EscrowContractStatus.Open ? "bg-success" : "bg-secondary")">
                                                 @contract.Status
@@ -409,17 +429,17 @@ else if (this._configuration is { } c)
                                         </td>
                                         <td class="small">@contract.ExpiresAtSydney</td>
                                         <td class="d-flex gap-1">
-                                            @if (contract.Status == EscrowContractStatus.Open)
+                                            @if (canUnfreeze)
                                             {
-                                                <button type="button" class="btn btn-sm py-0 px-1 btn-outline-warning" title="@L("Freeze contract", "Đóng băng hợp đồng")" @onclick="() => this.FreezeAsync(contract.ContractId, true)">@L("Freeze", "Đóng băng")</button>
+                                                <button type="button" class="btn btn-sm py-0 px-1 btn-outline-info" id="escrow-unfreeze-@contract.ContractId" title="@L("Unfreeze contract", "Mở khóa hợp đồng")" @onclick="() => this.FreezeAsync(contract.ContractId, false)">@L("Unfreeze", "Mở khóa")</button>
                                             }
-                                            else if (contract.Status == EscrowContractStatus.Frozen)
+                                            else if (canFreeze)
                                             {
-                                                <button type="button" class="btn btn-sm py-0 px-1 btn-outline-info" title="@L("Unfreeze contract", "Mở khóa hợp đồng")" @onclick="() => this.FreezeAsync(contract.ContractId, false)">@L("Unfreeze", "Mở khóa")</button>
+                                                <button type="button" class="btn btn-sm py-0 px-1 btn-outline-warning" id="escrow-freeze-@contract.ContractId" title="@L("Freeze contract", "Đóng băng hợp đồng")" @onclick="() => this.FreezeAsync(contract.ContractId, true)">@L("Freeze", "Đóng băng")</button>
                                             }
-                                            @if (contract.Status is EscrowContractStatus.Open or EscrowContractStatus.Frozen)
+                                            @if (canCancel)
                                             {
-                                                <button type="button" class="btn btn-sm py-0 px-1 btn-outline-danger" title="@L("Force cancel & return goods", "Hủy & hoàn hàng")" @onclick="() => this.AdminCancelAsync(contract.ContractId)">@L("Cancel", "Hủy")</button>
+                                                <button type="button" class="btn btn-sm py-0 px-1 btn-outline-danger" id="escrow-cancel-@contract.ContractId" title="@L("Force cancel & return goods", "Hủy & hoàn hàng")" @onclick="() => this.AdminCancelAsync(contract.ContractId)">@L("Cancel", "Hủy")</button>
                                             }
                                         </td>
                                     </tr>
@@ -461,9 +481,59 @@ else if (this._configuration is { } c)
         </div>
     </div>
 
+    <section class="card mb-3" id="escrow-fee-breakdown-card">
+        <div class="card-body">
+            <h2 class="h5">@L("Fee Breakdown & Recent Fee Ledger", "Tổng Hợp Phí Giao Dịch & Sổ Phí Gần Đây") (@this._feeLedger.Count)</h2>
+            <p class="text-muted small mb-2">
+                @L("Active rate", "Mức phí hiện hành"): <strong>@c.FeePercent%</strong> (@c.FeePayer, @L("Min", "Tối thiểu") @c.MinFee, @L("Max", "Tối đa") @(c.MaxFee == 0 ? L("Uncapped", "Không giới hạn") : c.MaxFee)) ·
+                @L("Direct VND service fee", "Phí DV VND trực tiếp"): <strong>@c.DirectVndServiceFeeCoins</strong> (@c.DirectVndFeePayer) ·
+                @L("Host VND fee", "Phí chủ VND"): <strong>@c.HostVndFeePercent%</strong>
+            </p>
+            @if (this._feeTotalsByCurrency.Count > 0)
+            {
+                <div class="d-flex flex-wrap gap-2 mb-2" id="escrow-fee-currency-totals">
+                    @foreach (var kv in this._feeTotalsByCurrency.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+                    {
+                        <span class="badge text-bg-light border text-dark">@kv.Key: @kv.Value.TotalFee.ToString("N0", CultureInfo.InvariantCulture) (@kv.Value.Count @L("entries", "giao dịch"))</span>
+                    }
+                </div>
+            }
+            @if (this._feeLedger.Count == 0)
+            {
+                <p class="text-muted small mb-0" id="escrow-fee-ledger-empty">@L("No escrow fees recorded yet.", "Chưa ghi nhận khoản phí ký gửi nào.")</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0" id="escrow-fee-ledger-table">
+                        <thead>
+                            <tr>
+                                <th>@L("Time (Sydney)", "Thời gian (Sydney)")</th>
+                                <th>@L("Contract", "Hợp đồng")</th>
+                                <th>@L("Mode", "Chế độ")</th>
+                                <th class="text-end">@L("Fee", "Phí")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var fee in this._feeLedger)
+                            {
+                                <tr>
+                                    <td class="small">@fee.TimestampSydney</td>
+                                    <td><code>@fee.ContractId</code></td>
+                                    <td class="small">@fee.Mode</td>
+                                    <td class="text-end fw-semibold">@fee.FeeAmount.ToString("N0", CultureInfo.InvariantCulture) @fee.Currency</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </section>
+
     <section class="card mb-3" id="escrow-disputes-card">
         <div class="card-body">
-            <div class="d-flex justify-content-between align-items-center mb-2">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                 <h2 class="h5 mb-0">@L("Direct VND Disputes & Evidence Review", "Tranh chấp VND trực tiếp & Bằng chứng")</h2>
                 <div class="form-check">
                     <input class="form-check-input" type="checkbox" id="escrow-ban-loser" @bind="this._banLosingAccount" />
@@ -483,7 +553,7 @@ else if (this._configuration is { } c)
                 {
                     var dv = d.DirectVnd!;
                     <div class="border rounded p-2 mb-2" id="escrow-dispute-@d.ContractId">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
                             <strong>@d.ContractId [@d.Status] — @d.PriceAmount.ToString("N0", CultureInfo.InvariantCulture) VND (@L("Ref", "ND"): <code>@dv.PaymentReference</code>)</strong>
                             <span class="small text-muted">@L("Seller", "Bán"): @d.SellerLogin | @L("Buyer", "Mua"): @d.AcceptedByLogin</span>
                         </div>
@@ -581,7 +651,7 @@ else if (this._configuration is { } c)
 
     <section class="card mb-3" id="escrow-tc-card">
         <div class="card-body">
-            <div class="d-flex justify-content-between align-items-center mb-2">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                 <h2 class="h5 mb-0">@L("Trade Credit Reconciliation, Cash-Outs & Ledger", "Đối soát Tín Dụng, Rút Tiền & Sổ Cái")</h2>
                 <div class="d-flex gap-2">
                     <button type="button" class="btn btn-sm btn-outline-primary" id="escrow-tc-reconcile" @onclick="this.ReconcileTradeCreditAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintEdit">@L("Reconcile now", "Đối soát ngay")</button>

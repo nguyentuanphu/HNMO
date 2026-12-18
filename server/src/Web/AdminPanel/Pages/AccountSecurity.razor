@@ -2,7 +2,7 @@
 @page "/account/security"
 @using HNMO.Web.AdminPanel.Properties
 
-<PageTitle>HNMO: @Resources.AccountSecurity</PageTitle>
+<AdminPageTitle>@Resources.AccountSecurity</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.AccountSecurity" />
 <h1>@Resources.AccountSecurity</h1>
 <PageHelp Text="@HelpResources.PageHelpTextAccountSecurity" />
@@ -22,6 +22,7 @@ else if (this._user is null)
 }
 else
 {
+    <GoogleNoticeBanner />
     <div class="card mb-3" style="max-width: 40rem;">
         <div class="card-body">
             <h2 class="h5 card-title">@Resources.TwoFactorAuthentication</h2>
@@ -78,7 +79,7 @@ else
 
     @if (this._recoveryCodes is { Count: > 0 } recoveryCodes)
     {
-        <div class="card border-warning" style="max-width: 40rem;">
+        <div class="card border-warning mb-3" style="max-width: 40rem;">
             <div class="card-body">
                 <h2 class="h5 card-title">@Resources.RecoveryCodes</h2>
                 <p class="small">@Resources.RecoveryCodesHint</p>
@@ -91,8 +92,90 @@ else
             </div>
         </div>
     }
+
+    @if (!BootstrapAdminUserProvider.IsBootstrapUser(this._user))
+    {
+        <div id="google-security-card" class="card mb-3" style="max-width: 40rem;">
+            <div class="card-body">
+                <h2 class="h5 card-title">@Resources.GoogleSecuritySectionTitle</h2>
+
+                @if (this._googleStatusMessage is { } gOk)
+                {
+                    <div class="alert alert-success py-2" role="status">@gOk</div>
+                }
+                @if (this._googleErrorMessage is { } gErr)
+                {
+                    <div id="google-security-error" class="alert alert-danger py-2" role="alert">@gErr</div>
+                }
+
+                @if (this._externalLogin is { InvitePending: false } linked)
+                {
+                    <p class="text-success mb-2">
+                        @Resources.GoogleLinkedAccountLabel
+                        <strong id="google-linked-email">@AdminGoogleAuthService.MaskEmail(linked.VerifiedEmail)</strong>
+                    </p>
+                }
+                else if (this._externalLogin is { InvitePending: true } pending)
+                {
+                    <p class="text-info mb-2">
+                        @Resources.GooglePendingInviteLabel
+                        <strong id="google-pending-email">@AdminGoogleAuthService.MaskEmail(pending.VerifiedEmail ?? pending.NormalizedEmail)</strong>
+                    </p>
+                }
+                else
+                {
+                    <p class="text-secondary mb-2">@Resources.GoogleNoLinkedAccount</p>
+                }
+
+                <div class="mb-2" style="max-width: 22rem;">
+                    <label class="form-label small" for="google-reauth-secret">
+                        @Resources.GoogleReauthSecretLabel
+                    </label>
+                    <input id="google-reauth-secret" type="password" class="form-control form-control-sm" autocomplete="current-password"
+                           placeholder="@Resources.GoogleReauthSecretPlaceholder"
+                           @bind="@this._googleReauthSecret" />
+                </div>
+
+                <div class="d-flex flex-wrap gap-2">
+                    @if ((this._externalLogin is null || this._externalLogin.InvitePending) && this.GoogleAuth?.IsLinkSupported() == true)
+                    {
+                        <button id="google-link-btn" class="btn btn-outline-primary btn-sm" type="button" disabled="@this._isBusy"
+                                title="@Resources.GoogleLinkButtonHint"
+                                @onclick="@this.BeginGoogleLinkAsync">
+                            @Resources.GoogleLinkButton
+                        </button>
+                    }
+
+                    @if (this._externalLogin is not null)
+                    {
+                        @if (this._confirmUnlinkGoogle)
+                        {
+                            <button id="google-unlink-confirm-btn" class="btn btn-danger btn-sm" type="button" disabled="@this._isBusy"
+                                    title="@Resources.GoogleUnlinkConfirmHint"
+                                    @onclick="@this.ConfirmGoogleUnlinkAsync">
+                                @Resources.GoogleUnlinkConfirmButton
+                            </button>
+                            <button title="@HelpResources.PageHelpHintCancel" class="btn btn-secondary btn-sm" type="button" disabled="@this._isBusy"
+                                    @onclick="@(() => this._confirmUnlinkGoogle = false)">
+                                @Resources.Cancel
+                            </button>
+                        }
+                        else
+                        {
+                            <button id="google-unlink-btn" class="btn btn-outline-danger btn-sm" type="button" disabled="@this._isBusy"
+                                    title="@Resources.GoogleUnlinkButtonHint"
+                                    @onclick="@(() => { this._confirmUnlinkGoogle = true; this._googleErrorMessage = null; })">
+                                @Resources.GoogleUnlinkButton
+                            </button>
+                        }
+                    }
+                </div>
+            </div>
+        </div>
+    }
 }
 
 @code {
     private bool _confirmDisableTwoFactor;
+    private bool _confirmUnlinkGoogle;
 }

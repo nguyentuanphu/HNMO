@@ -4,11 +4,15 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using System.Globalization;
+using System.Security.Claims;
+using System.Text.Json;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.JSInterop;
@@ -23,11 +27,25 @@ public partial class AccountSecurity : IAsyncDisposable
     private IReadOnlyList<string>? _recoveryCodes;
     private string _confirmationCode = string.Empty;
     private string? _errorMessage;
+    private AdminUserExternalLogin? _externalLogin;
+    private string _googleReauthSecret = string.Empty;
+    private string? _googleErrorMessage;
+    private string? _googleStatusMessage;
     private bool _isBusy;
     private bool _isLoading = true;
     private bool _isTwoFactorRequired;
     private int _remainingRecoveryCodes;
     private IJSObjectReference? _authModule;
+
+    /// <summary>Gets or sets the post-OAuth Google status query parameter.</summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "google")]
+    public string? GoogleStatusQuery { get; set; }
+
+    /// <summary>Gets or sets an error query parameter from Google link redirects.</summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? ErrorQuery { get; set; }
 
     [Inject]
     private CurrentAdminUserService CurrentUserService { get; set; } = null!;
@@ -53,6 +71,18 @@ public partial class AccountSecurity : IAsyncDisposable
     [Inject]
     private ILogger<AccountSecurity> Logger { get; set; } = null!;
 
+    [Inject]
+    private NavigationManager NavigationManager { get; set; } = null!;
+
+    [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = null!;
+
+    private AdminGoogleAuthService? GoogleAuth => this.ServiceProvider.GetService<AdminGoogleAuthService>();
+
+    private IAdminUserExternalLoginRepository? ExternalLogins => this.ServiceProvider.GetService<IAdminUserExternalLoginRepository>();
+
+    private IAdminAuditRepository? AuditRepository => this.ServiceProvider.GetService<IAdminAuditRepository>();
+
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
@@ -77,8 +107,24 @@ public partial class AccountSecurity : IAsyncDisposable
     {
         await base.OnInitializedAsync().ConfigureAwait(true);
         this._isTwoFactorRequired = this.AuthOptions.Value.RequireTwoFactor;
+        if (string.Equals(this.GoogleStatusQuery, "linked", StringComparison.OrdinalIgnoreCase))
+        {
+            this._googleStatusMessage = Resources.GoogleAccountLinkedStatus;
+        }
+
+        this._googleErrorMessage = this.ErrorQuery switch
+        {
+            "google-conflict" => Resources.GoogleSignInErrorConflict,
+            "google-cancelled" => Resources.GoogleSignInErrorCancelled,
+            "google-requires-https" => Resources.GoogleSignInErrorRequiresHttps,
+            "google-unavailable" => Resources.GoogleSignInErrorUnavailable,
+            _ => null,
+        };
         await this.LoadUserAsync().ConfigureAwait(true);
     }
+
+    private static string L(string en, string vi)
+        => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -103,10 +149,132 @@ public partial class AccountSecurity : IAsyncDisposable
                     .GetRemainingRecoveryCodeCountAsync(this._user)
                     .ConfigureAwait(true);
             }
+
+            if (this._user is { } user && !BootstrapAdminUserProvider.IsBootstrapUser(user) && this.ExternalLogins is { } externalLogins)
+            {
+                this._externalLogin = await externalLogins.GetByUserIdAsync(user.Id, ExternalLoginProviders.Google).ConfigureAwait(true);
+            }
+            else
+            {
+                this._externalLogin = null;
+            }
         }
         finally
         {
             this._isLoading = false;
+        }
+    }
+
+    private async Task BeginGoogleLinkAsync()
+    {
+        if (this._user is not { } user)
+        {
+            return;
+        }
+
+        this._isBusy = true;
+        this._googleErrorMessage = null;
+        this._googleStatusMessage = null;
+        try
+        {
+            if (!await this.LoginService.VerifyUserSecretAsync(user, this._googleReauthSecret).ConfigureAwait(true))
+            {
+                this._googleErrorMessage = Resources.AdminUsersReauthRequired;
+                return;
+            }
+
+            var challenge = this.GoogleAuth?.TryCreateLinkChallenge(user.Id);
+            if (string.IsNullOrEmpty(challenge))
+            {
+                this._googleErrorMessage = Resources.GoogleSignInErrorUnavailable;
+                return;
+            }
+
+            this._googleReauthSecret = string.Empty;
+            var startUrl = $"{AdminAuthenticationDefaults.GoogleStartEndpointPath.TrimStart('/')}?flow=link&challenge={Uri.EscapeDataString(challenge)}";
+            this.NavigationManager.NavigateTo(startUrl, forceLoad: true);
+        }
+        finally
+        {
+            this._isBusy = false;
+        }
+    }
+
+    private async Task ConfirmGoogleUnlinkAsync()
+    {
+        if (this._user is not { } user)
+        {
+            return;
+        }
+
+        this._isBusy = true;
+        this._googleErrorMessage = null;
+        this._googleStatusMessage = null;
+        try
+        {
+            if (!await this.LoginService.VerifyUserSecretAsync(user, this._googleReauthSecret).ConfigureAwait(true))
+            {
+                this._confirmUnlinkGoogle = false;
+                this._googleErrorMessage = Resources.AdminUsersReauthRequired;
+                return;
+            }
+
+            if (this.ExternalLogins is null)
+            {
+                this._confirmUnlinkGoogle = false;
+                this._googleErrorMessage = Resources.GoogleInviteStorageUnavailable;
+                return;
+            }
+
+            var removed = await this.ExternalLogins.UnlinkAsync(user.Id, ExternalLoginProviders.Google).ConfigureAwait(true);
+            this._confirmUnlinkGoogle = false;
+            this._googleReauthSecret = string.Empty;
+            if (!removed)
+            {
+                return;
+            }
+
+            if (this.AuditRepository is { } audit)
+            {
+                var auditId = Guid.NewGuid();
+                await audit.AddAsync(new AdminAuditEntry
+                {
+                    Id = auditId,
+                    StartedAt = DateTime.UtcNow,
+                    PrincipalId = user.Id.ToString(),
+                    PrincipalName = user.LoginName,
+                    Frontend = "panel",
+                    Operation = "admin_auth_google_unlinked",
+                    ArgumentsJson = JsonSerializer.Serialize(new { targetUserId = user.Id, self = true }),
+                    Outcome = "Pending",
+                }).ConfigureAwait(true);
+                await audit.CompleteAsync(auditId, "Succeeded", "{\"unlinked\":true}").ConfigureAwait(true);
+            }
+
+            this._externalLogin = null;
+            this._user = await this.CurrentUserService.GetCurrentUserAsync().ConfigureAwait(true) ?? user;
+            var authProvider = this.ServiceProvider.GetService<Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider>()
+                ?? this.AuthenticationStateProvider;
+            ClaimsPrincipal? activePrincipal = null;
+            try
+            {
+                activePrincipal = (await authProvider.GetAuthenticationStateAsync().ConfigureAwait(true)).User;
+            }
+            catch (InvalidOperationException)
+            {
+                activePrincipal = this.ServiceProvider.GetService<Microsoft.AspNetCore.Http.IHttpContextAccessor>()?.HttpContext?.User;
+            }
+
+            var usedSecondFactor = activePrincipal?.HasClaim(
+                c => c.Type == AdminAuthenticationDefaults.AuthenticationMethodClaimType
+                     && c.Value == AdminAuthenticationDefaults.MultiFactorAuthenticationMethod) == true;
+            await this.RefreshSessionAsync(this._user, usedSecondFactor).ConfigureAwait(true);
+            this._googleStatusMessage = Resources.GoogleUnlinkedSuccess;
+            this.ToastService.ShowSuccess(Resources.GoogleUnlinkedSuccess);
+        }
+        finally
+        {
+            this._isBusy = false;
         }
     }
 

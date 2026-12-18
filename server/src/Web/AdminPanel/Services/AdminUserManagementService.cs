@@ -7,6 +7,8 @@ namespace HNMO.Web.AdminPanel.Services;
 using System.ComponentModel.DataAnnotations;
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Claims;
+using System.Text.Json;
+using System.Threading;
 using HNMO.Persistence.AdminAuth;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.Auth;
@@ -30,6 +32,8 @@ public class AdminUserManagementService
     private readonly IToastService _toastService;
     private readonly AdminPanelSetupMode _setupMode;
     private readonly IHttpContextAccessor? _httpContextAccessor;
+    private readonly IAdminUserExternalLoginRepository? _externalLogins;
+    private readonly IAdminAuditRepository? _auditRepository;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="AdminUserManagementService"/> class.
@@ -42,6 +46,8 @@ public class AdminUserManagementService
     /// <param name="toastService">The toast service.</param>
     /// <param name="setupMode">The setup mode, whose API keys the first user disables.</param>
     /// <param name="httpContextAccessor">Optional HTTP context accessor to identify the acting user.</param>
+    /// <param name="externalLogins">Optional repository for isolated Google external login links and invites.</param>
+    /// <param name="auditRepository">Optional append-only admin audit repository.</param>
     public AdminUserManagementService(
         UserManager<AdminUser> userManager,
         IAdminUserRepository repository,
@@ -50,7 +56,9 @@ public class AdminUserManagementService
         IModalService modalService,
         IToastService toastService,
         AdminPanelSetupMode setupMode,
-        IHttpContextAccessor? httpContextAccessor = null)
+        IHttpContextAccessor? httpContextAccessor = null,
+        IAdminUserExternalLoginRepository? externalLogins = null,
+        IAdminAuditRepository? auditRepository = null)
     {
         this._userManager = userManager;
         this._repository = repository;
@@ -60,6 +68,8 @@ public class AdminUserManagementService
         this._toastService = toastService;
         this._setupMode = setupMode;
         this._httpContextAccessor = httpContextAccessor;
+        this._externalLogins = externalLogins;
+        this._auditRepository = auditRepository;
     }
 
     /// <summary>
@@ -69,6 +79,137 @@ public class AdminUserManagementService
     public async Task<IList<AdminUser>> GetUsersAsync()
     {
         return await this._repository.GetAllAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Gets external Google login and invitation records keyed by <see cref="AdminUser.Id"/>.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Lookup dictionary of external login records.</returns>
+    public async Task<IReadOnlyDictionary<Guid, AdminUserExternalLogin>> GetExternalLoginsAsync(CancellationToken cancellationToken = default)
+    {
+        if (this._externalLogins is null || this._externalLogins is UnavailableAdminUserExternalLoginRepository)
+        {
+            return new Dictionary<Guid, AdminUserExternalLogin>();
+        }
+
+        var items = await this._externalLogins.GetAllAsync(ExternalLoginProviders.Google, cancellationToken).ConfigureAwait(false);
+        return items.ToDictionary(item => item.AdminUserId);
+    }
+
+    /// <summary>
+    /// Creates or updates an explicit pending Google Sign-In invitation for <paramref name="user"/>.
+    /// Always requires the acting administrator's password or 6-digit TOTP code.
+    /// </summary>
+    /// <param name="user">Target admin user.</param>
+    /// <param name="email">Exact Google email address allowed to claim the invite.</param>
+    /// <param name="actorReauthSecret">Actor's password or 6-digit TOTP code.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><see langword="true"/> when the invite succeeded; otherwise <see langword="false"/>.</returns>
+    public async Task<bool> InviteGoogleAsync(
+        AdminUser user,
+        string email,
+        string? actorReauthSecret = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!this.EnsureIsEditable(user) || !await this.EnsureMayChangeHostAsync(user).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        if (this._externalLogins is null || this._externalLogins is UnavailableAdminUserExternalLoginRepository)
+        {
+            this._toastService.ShowError(Resources.GoogleInviteStorageUnavailable);
+            return false;
+        }
+
+        if (!await this.VerifyActingAdminSecretAsync(actorReauthSecret).ConfigureAwait(false))
+        {
+            this._toastService.ShowError(Resources.AdminUsersReauthRequired);
+            return false;
+        }
+
+        Guid.TryParse(this._httpContextAccessor?.HttpContext?.User?.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId);
+        var result = await this._externalLogins.CreateInviteAsync(
+            user.Id,
+            ExternalLoginProviders.Google,
+            email,
+            actorId,
+            cancellationToken).ConfigureAwait(false);
+
+        switch (result.Status)
+        {
+            case AdminExternalLoginMutationStatus.Succeeded:
+                await this.WriteExternalAuthAuditAsync(
+                    "admin_auth_google_invited",
+                    new { targetUserId = user.Id, email = AdminGoogleAuthService.MaskEmail(email) },
+                    "Succeeded",
+                    new { invited = true },
+                    cancellationToken).ConfigureAwait(false);
+                this._toastService.ShowSuccess(Resources.GoogleInviteCreated);
+                return true;
+            case AdminExternalLoginMutationStatus.InvalidEmail:
+                this._toastService.ShowError(Resources.GoogleInviteInvalidEmail);
+                return false;
+            case AdminExternalLoginMutationStatus.EmailInUse:
+            case AdminExternalLoginMutationStatus.AlreadyLinked:
+                this._toastService.ShowError(Resources.GoogleInviteEmailInUse);
+                return false;
+            default:
+                this._toastService.ShowError(Resources.GoogleInviteStorageUnavailable);
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// Unlinks any Google login or pending invitation from <paramref name="user"/> and rotates its security stamp.
+    /// Always requires the acting administrator's password or 6-digit TOTP code.
+    /// </summary>
+    /// <param name="user">Target admin user.</param>
+    /// <param name="actorReauthSecret">Actor's password or 6-digit TOTP code.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><see langword="true"/> when a link or invite was removed; otherwise <see langword="false"/>.</returns>
+    public async Task<bool> UnlinkGoogleAsync(
+        AdminUser user,
+        string? actorReauthSecret = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!this.EnsureIsEditable(user) || !await this.EnsureMayChangeHostAsync(user).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        if (this._externalLogins is null || this._externalLogins is UnavailableAdminUserExternalLoginRepository)
+        {
+            this._toastService.ShowError(Resources.GoogleInviteStorageUnavailable);
+            return false;
+        }
+
+        if (!await this.VerifyActingAdminSecretAsync(actorReauthSecret).ConfigureAwait(false))
+        {
+            this._toastService.ShowError(Resources.AdminUsersReauthRequired);
+            return false;
+        }
+
+        var actorName = await this.ResolveActorLoginNameAsync(cancellationToken).ConfigureAwait(false);
+        var removed = await this._externalLogins.UnlinkAsync(
+            user.Id,
+            ExternalLoginProviders.Google,
+            actorName,
+            cancellationToken).ConfigureAwait(false);
+        if (!removed)
+        {
+            return false;
+        }
+
+        await this.WriteExternalAuthAuditAsync(
+            "admin_auth_google_unlinked",
+            new { targetUserId = user.Id },
+            "Succeeded",
+            new { unlinked = true },
+            cancellationToken).ConfigureAwait(false);
+        this._toastService.ShowSuccess(Resources.GoogleUnlinkedSuccess);
+        return true;
     }
 
     /// <summary>
@@ -264,13 +405,53 @@ public class AdminUserManagementService
             return false;
         }
 
+        if (await this._userManager.IsLockedOutAsync(actor).ConfigureAwait(false))
+        {
+            return false;
+        }
+
         if (await this._userManager.CheckPasswordAsync(actor, secret).ConfigureAwait(false))
         {
+            await this._userManager.ResetAccessFailedCountAsync(actor).ConfigureAwait(false);
             return true;
         }
 
-        return actor.IsTwoFactorEnabled
-            && await this._userManager.VerifyTwoFactorTokenAsync(actor, this._userManager.Options.Tokens.AuthenticatorTokenProvider, secret.Trim()).ConfigureAwait(false);
+        var normalizedCode = secret.Replace(" ", string.Empty).Replace("-", string.Empty);
+        if (actor.IsTwoFactorEnabled
+            && await this._userManager.VerifyTwoFactorTokenAsync(actor, this._userManager.Options.Tokens.AuthenticatorTokenProvider, normalizedCode).ConfigureAwait(false))
+        {
+            var key = await this._userManager.GetAuthenticatorKeyAsync(actor).ConfigureAwait(false);
+            var step = key is null ? null : AuthenticatorTimeStep.FindStep(key, normalizedCode, AuthenticatorTimeStep.GetStep(DateTimeOffset.UtcNow));
+            if (step is { } validStep && await this._repository.TryAdvanceTotpStepAsync(actor.Id, validStep).ConfigureAwait(false))
+            {
+                await this._userManager.ResetAccessFailedCountAsync(actor).ConfigureAwait(false);
+                return true;
+            }
+        }
+
+        await this._userManager.AccessFailedAsync(actor).ConfigureAwait(false);
+        return false;
+    }
+
+    private async ValueTask<string> ResolveActorLoginNameAsync(CancellationToken cancellationToken)
+    {
+        var identityName = this._httpContextAccessor?.HttpContext?.User?.Identity?.Name;
+        if (!string.IsNullOrWhiteSpace(identityName))
+        {
+            return identityName.Trim();
+        }
+
+        var actorId = this._httpContextAccessor?.HttpContext?.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (Guid.TryParse(actorId, out var id))
+        {
+            var actor = await this._repository.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(actor?.LoginName))
+            {
+                return actor.LoginName;
+            }
+        }
+
+        return "admin";
     }
 
     /// <summary>
@@ -302,6 +483,37 @@ public class AdminUserManagementService
         }
 
         return true;
+    }
+
+    private async Task WriteExternalAuthAuditAsync(
+        string operation,
+        object arguments,
+        string outcome,
+        object result,
+        CancellationToken cancellationToken)
+    {
+        if (this._auditRepository is null)
+        {
+            return;
+        }
+
+        var actorId = this._httpContextAccessor?.HttpContext?.User?.FindFirstValue(ClaimTypes.NameIdentifier) ?? "admin";
+        var actorName = this._httpContextAccessor?.HttpContext?.User?.Identity?.Name ?? actorId;
+        var entryId = Guid.NewGuid();
+        await this._auditRepository.AddAsync(
+            new AdminAuditEntry
+            {
+                Id = entryId,
+                StartedAt = DateTime.UtcNow,
+                PrincipalId = actorId,
+                PrincipalName = actorName,
+                Frontend = "panel",
+                Operation = operation,
+                ArgumentsJson = JsonSerializer.Serialize(arguments),
+                Outcome = "Pending",
+            },
+            cancellationToken).ConfigureAwait(false);
+        await this._auditRepository.CompleteAsync(entryId, outcome, JsonSerializer.Serialize(result), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

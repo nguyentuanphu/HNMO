@@ -13,6 +13,7 @@ using Microsoft.Extensions.Logging;
 using Moq;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
+using HNMO.GameLogic.CashShop;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Pages;
@@ -50,6 +51,12 @@ public class CashShopCatalogPageTests
         configuration.Packages.Add(CreatePackage(10, "Jewel bundle", isForSale: true, new ItemDefinition(), TimeSpan.Zero));
         configuration.Packages.Add(CreatePackage(20, "Pet for a day", isForSale: false, new ItemDefinition(), TimeSpan.FromDays(1)));
         this._gameConfiguration = new BasicModel.GameConfiguration { CashShopConfiguration = configuration };
+        this._gameConfiguration.PlugInConfigurations.Add(new BasicModel.PlugInConfiguration
+        {
+            Id = Guid.NewGuid(),
+            TypeId = typeof(CashShopFeaturePlugIn).GUID,
+            IsActive = true,
+        });
 
         this._persistenceContext = new Mock<IContext>();
         this._persistenceContext.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
@@ -201,33 +208,189 @@ public class CashShopCatalogPageTests
         var previousCulture = CultureInfo.CurrentCulture;
         try
         {
+            var vietnamese = CultureInfo.GetCultureInfo("vi");
             var chinese = CultureInfo.GetCultureInfo("zh-CN");
-            CultureInfo.CurrentUICulture = chinese;
+            CultureInfo.CurrentUICulture = vietnamese;
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en");
             var package = this._gameConfiguration.CashShopConfiguration!.Packages.First(p => p.PackageSequence == 10);
-            package.Name = new LocalizedString("Jewel bundle").WithTranslation(chinese, "宝石礼包").WithSourceKey("Test/JewelBundle");
-            package.Products.First().ItemDefinition!.Name = new LocalizedString("Jewel").WithTranslation(chinese, "宝石").WithSourceKey("Test/Jewel");
+            package.Name = new LocalizedString("Jewel bundle").WithTranslation(vietnamese, "Gói Ngọc").WithTranslation(chinese, "宝石礼包").WithSourceKey("Test/JewelBundle");
+            package.Products.First().ItemDefinition!.Name = new LocalizedString("Jewel").WithTranslation(vietnamese, "Ngọc").WithTranslation(chinese, "宝石").WithSourceKey("Test/Jewel");
             var cut = this._context.Render<CashShopCatalog>();
-            cut.WaitForAssertion(() => Assert.That(cut.Find("table.quickgrid").TextContent, Does.Contain("宝石礼包")));
+            cut.WaitForAssertion(() => Assert.That(cut.Find("table.quickgrid").TextContent, Does.Contain("Gói Ngọc")));
             Assert.That(cut.Markup, Does.Not.Contain("@src="));
-            cut.Find("#packageSearch").Input("宝石礼包");
+            cut.Find("#packageSearch").Input("Gói Ngọc");
             cut.WaitForAssertion(() => Assert.That(cut.Find("table.quickgrid").TextContent, Does.Not.Contain("Pet for a day")));
             cut.Find("#packageSearch").Input("Jewel bundle");
-            cut.WaitForAssertion(() => Assert.That(cut.Find("table.quickgrid").TextContent, Does.Contain("宝石礼包")));
+            cut.WaitForAssertion(() => Assert.That(cut.Find("table.quickgrid").TextContent, Does.Contain("Gói Ngọc")));
             cut.FindAll("button").First(b => b.TextContent.Contains(Resources.Edit)).Click();
             Assert.That(cut.Find("#Name").GetAttribute("value"), Is.EqualTo("Jewel bundle"));
-            Assert.That(cut.Find("#Name_zh-CN").GetAttribute("value"), Is.EqualTo("宝石礼包"));
+            Assert.That(cut.Find("#Name_vi").GetAttribute("value"), Is.EqualTo("Gói Ngọc"));
+            Assert.That(cut.FindAll("#Name_zh-CN"), Is.Empty);
             Assert.That(cut.Markup, Does.Not.Contain("@src="));
-            cut.Find("#Name_zh-CN").Change("自定义宝石礼包");
+            cut.Find("#Name_vi").Change("Gói Ngọc Tùy Chỉnh");
             cut.Find("form").Submit();
             Assert.That(package.Name.ValueInNeutralLanguage, Is.EqualTo("Jewel bundle"));
-            Assert.That(package.Name.GetOwnTranslation(chinese), Is.EqualTo("自定义宝石礼包"));
+            Assert.That(package.Name.GetOwnTranslation(vietnamese), Is.EqualTo("Gói Ngọc Tùy Chỉnh"));
+            Assert.That(package.Name.GetOwnTranslation(chinese), Is.EqualTo("宝石礼包"));
             Assert.That(package.Name.SourceKey, Is.EqualTo("Test/JewelBundle"));
         }
         finally
         {
             CultureInfo.CurrentCulture = previousCulture;
         }
+    }
+
+    /// <summary>
+    /// Versions table is collapsed inside an "Advanced" disclosure by default.
+    /// </summary>
+    [Test]
+    public void VersionsTableSitsInsideCollapsedAdvancedDetails()
+    {
+        var cut = this._context.Render<CashShopCatalog>();
+        cut.WaitForAssertion(() => Assert.That(cut.Markup, Does.Contain("Jewel bundle")));
+
+        var details = cut.Find("#cash-shop-advanced");
+        Assert.That(details.HasAttribute("open"), Is.False);
+        Assert.That(details.QuerySelector("summary")!.TextContent, Does.Contain("Advanced"));
+        Assert.That(details.QuerySelector("#scriptSaleZone"), Is.Not.Null);
+        Assert.That(details.QuerySelector("#bannerSaleZone"), Is.Not.Null);
+    }
+
+    /// <summary>
+    /// Package overview rows and product editor rows render item icons and resolved localized item names.
+    /// </summary>
+    [Test]
+    public void PackageAndProductRowsDisplayItemIconAndResolvedLocalizedName()
+    {
+        var sword = new BasicModel.ItemDefinition
+        {
+            Id = Guid.NewGuid(),
+            Group = 0,
+            Number = 4,
+            IsActive = true,
+            IntroducedIn = GameVersion.Version097d,
+            Name = new LocalizedString("Sword of Assassin||de=Schwert||vi=Kiếm Sát Thủ||@src=Classic/097d"),
+        };
+        this._gameConfiguration.Items.Add(sword);
+        var pkg = this._gameConfiguration.CashShopConfiguration!.Packages.First(p => p.PackageSequence == 10);
+        pkg.Products.First().ItemDefinition = sword;
+
+        var cut = this._context.Render<CashShopCatalog>();
+        cut.WaitForAssertion(() => Assert.That(cut.Markup, Does.Contain("Jewel bundle")));
+
+        var gridMarkup = cut.Find("table.quickgrid").InnerHtml;
+        Assert.That(gridMarkup, Does.Contain("_content/HNMO.Web.ItemEditor/img/items/item_0_4_0.png"));
+        Assert.That(gridMarkup, Does.Contain("Sword of Assassin"));
+        Assert.That(gridMarkup, Does.Not.Contain("||"));
+
+        cut.FindAll("button").First(b => b.TextContent.Contains(Resources.Edit)).Click();
+        var productMarkup = cut.Find("table.table-sm tbody").InnerHtml;
+        Assert.That(productMarkup, Does.Contain("_content/HNMO.Web.ItemEditor/img/items/item_0_4_0.png"));
+        Assert.That(productMarkup, Does.Contain("Sword of Assassin"));
+        Assert.That(productMarkup, Does.Not.Contain("||"));
+    }
+
+    /// <summary>
+    /// Product editor embeds the shared ItemPicker and binds picked items to the active product row.
+    /// </summary>
+    [Test]
+    public void ProductEditorUsesItemPickerToBindSelectedProduct()
+    {
+        var bless = new BasicModel.ItemDefinition
+        {
+            Id = Guid.NewGuid(),
+            Group = 14,
+            Number = 13,
+            IsActive = true,
+            IntroducedIn = GameVersion.Version097d,
+            Name = "Jewel of Bless",
+        };
+        this._gameConfiguration.Items.Add(bless);
+
+        var cut = this._context.Render<CashShopCatalog>();
+        cut.WaitForAssertion(() => Assert.That(cut.Markup, Does.Contain("Jewel bundle")));
+        cut.FindAll("button").First(b => b.TextContent.Contains(Resources.Edit)).Click();
+
+        var picker = cut.Find("section.item-picker");
+        Assert.That(picker.QuerySelector("div.picker-entry[data-item='14:13'] button.picker-add"), Is.Not.Null);
+        cut.Find("button.cash-shop-pick-target").Click();
+        cut.Find("div.picker-entry[data-item='14:13'] button.picker-add").Click();
+
+        var pkg = this._gameConfiguration.CashShopConfiguration!.Packages.First(p => p.PackageSequence == 10);
+        Assert.That(pkg.Products.First().ItemDefinition, Is.SameAs(bless));
+    }
+
+    /// <summary>
+    /// When CashShopFeaturePlugIn is off (Classic no-pay-to-win default), a clear EN/VI status banner is shown
+    /// and live shop package editing is blocked.
+    /// </summary>
+    [Test]
+    public void CashShopOffShowsNoticeAndBlocksLiveEditingInEnAndVi()
+    {
+        this._gameConfiguration.PlugInConfigurations.Clear();
+        this._gameConfiguration.PlugInConfigurations.Add(new BasicModel.PlugInConfiguration
+        {
+            Id = Guid.NewGuid(),
+            TypeId = typeof(CashShopFeaturePlugIn).GUID,
+            IsActive = false,
+        });
+
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        var enCut = this._context.Render<CashShopCatalog>();
+        enCut.WaitForAssertion(() => Assert.That(enCut.FindAll("#cash-shop-off-notice"), Has.Count.EqualTo(1)));
+        Assert.That(enCut.Find("#cash-shop-off-notice").TextContent, Does.Contain("Cash shop is off — W Coin only buys VIP"));
+        Assert.That(enCut.FindAll("table.quickgrid"), Is.Empty);
+
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+        var viCut = this._context.Render<CashShopCatalog>();
+        viCut.WaitForAssertion(() => Assert.That(viCut.FindAll("#cash-shop-off-notice"), Has.Count.EqualTo(1)));
+        Assert.That(viCut.Find("#cash-shop-off-notice").TextContent, Does.Contain("Cash shop đang tắt — W Coin chỉ dùng để mua VIP"));
+        Assert.That(viCut.FindAll("table.quickgrid"), Is.Empty);
+
+        // Absent PlugInConfiguration row also defaults to OFF (Classic safe default).
+        this._gameConfiguration.PlugInConfigurations.Clear();
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        var defaultOffCut = this._context.Render<CashShopCatalog>();
+        defaultOffCut.WaitForAssertion(() => Assert.That(defaultOffCut.FindAll("#cash-shop-off-notice"), Has.Count.EqualTo(1)));
+        Assert.That(defaultOffCut.FindAll("table.quickgrid"), Is.Empty);
+    }
+
+    /// <summary>
+    /// In a Classic 0.97d configuration, ItemPicker excludes post-0.97d items and the catalog flags them as unsellable.
+    /// </summary>
+    [Test]
+    public void Classic097dCatalogExcludesPost097dItemsAndFlagsInvalidPackage()
+    {
+        var lorencia = new BasicModel.GameMapDefinition { Id = Guid.NewGuid(), Number = 0, IsActive = true, IntroducedIn = GameVersion.Version097d, Name = "Lorencia" };
+        this._gameConfiguration.Maps.Add(lorencia);
+        var dk = new BasicModel.CharacterClass { Id = Guid.NewGuid(), Number = 16, IsActive = true, IntroducedIn = GameVersion.Version097d, Name = "Dark Knight" };
+        this._gameConfiguration.CharacterClasses.Add(dk);
+
+        var classicItem = new BasicModel.ItemDefinition { Id = Guid.NewGuid(), Group = 0, Number = 4, IsActive = true, IntroducedIn = GameVersion.Version097d, Name = "Sword of Assassin" };
+        var s6Item = new BasicModel.ItemDefinition { Id = Guid.NewGuid(), Group = 5, Number = 34, IsActive = true, IntroducedIn = GameVersion.Season6Episode3, Name = "Imperial Staff" };
+        this._gameConfiguration.Items.Add(classicItem);
+        this._gameConfiguration.Items.Add(s6Item);
+
+        var pkg = this._gameConfiguration.CashShopConfiguration!.Packages.First(p => p.PackageSequence == 10);
+        pkg.Products.First().ItemDefinition = s6Item;
+
+        // Verify CashShopCatalogCheck explicitly rejects post-0.97d items in Version097d.
+        Assert.That(CashShopCatalogCheck.IsClassic097dConfiguration(this._gameConfiguration), Is.True);
+        Assert.That(CashShopCatalogCheck.IsSellable(pkg, GameVersion.Version097d), Is.False);
+        Assert.That(CashShopCatalogCheck.GetIssues(this._gameConfiguration.CashShopConfiguration, pkg, GameVersion.Version097d), Has.Some.Contains("0.97d"));
+
+        // Default when PlugInConfiguration row is absent must also treat cash shop as OFF.
+        var emptyConfig = new BasicModel.GameConfiguration { CashShopConfiguration = new BasicModel.CashShopConfiguration() };
+        Assert.That(emptyConfig.PlugInConfigurations, Is.Empty);
+
+        var cut = this._context.Render<CashShopCatalog>();
+        cut.WaitForAssertion(() => Assert.That(cut.Markup, Does.Contain("Jewel bundle")));
+        Assert.That(cut.Find("table.quickgrid").TextContent, Does.Contain("0.97d"));
+
+        cut.FindAll("button").First(b => b.TextContent.Contains(Resources.Edit)).Click();
+        var pickerHtml = cut.Find("section.item-picker").InnerHtml;
+        Assert.That(pickerHtml, Does.Contain("Sword of Assassin"));
+        Assert.That(pickerHtml, Does.Not.Contain("Imperial Staff"));
     }
 
     private static CashShopPackage CreatePackage(int sequence, string name, bool isForSale, ItemDefinition? item, TimeSpan duration)

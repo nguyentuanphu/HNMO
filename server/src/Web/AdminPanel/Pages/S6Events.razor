@@ -6,7 +6,7 @@
 @using HNMO.GameLogic.PlugIns.S6Events
 @using HNMO.Web.AdminPanel.Auth
 
-<PageTitle>@L("Season 6 Events & Exchanges", "Sự Kiện & Đổi Thưởng Season 6")</PageTitle>
+<AdminPageTitle>@L("Season 6 Events & Exchanges", "Sự Kiện & Đổi Thưởng Season 6")</AdminPageTitle>
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <div class="d-flex align-items-center gap-2">
@@ -334,6 +334,15 @@ else
                     </table>
                 </div>
             }
+        </div>
+    </div>
+
+    <div class="card mt-3" id="s6-events-related">
+        <div class="card-header">@L("Classic Event & Gamble Plug-ins (Crywolf / Moss the Merchant)", "Plug-in Sự Kiện & Đổi Đồ Cổ Điển (Crywolf / Moss)")</div>
+        <div class="card-body small text-muted">
+            <p class="mb-2">@L("Crywolf Fortress defense schedule/rewards and Moss the Merchant (Elbeland NPC #492) random-weapon voucher gamble toggles are managed via their plug-in settings on the Plug-ins page.", "Lịch/phần thưởng bảo vệ thành Crywolf và công tắc đổi vũ khí ngẫu nhiên Moss Thương Gia (Elbeland NPC #492) được cấu hình qua trang Plug-in.")</p>
+            <a class="btn btn-sm btn-outline-secondary" href="plugins">@L("Open Plug-ins", "Mở Plug-ins")</a> ·
+            <a class="btn btn-sm btn-outline-secondary" href="timetable">@L("Open Timetable", "Mở Bảng lịch")</a>
         </div>
     </div>
 }

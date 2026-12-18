@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.AdminPanel;
 
+using System.Globalization;
 using System.IO;
 using HNMO.DataModel;
 using HNMO.DataModel.Configuration;
@@ -53,16 +54,16 @@ public static class WebApplicationExtensions
         _ = DataInitialization.Id;
 
         var services = builder.Services;
+        builder.WebHost.ConfigureAdminPanelKestrel();
+        services.ConfigureAdminPanelSecurityServices(builder.Configuration);
 
-        var supportedCultures = CultureHelper
-            .GetAvailableCultures<Properties.Resources>()
-            .Select(culture => culture.Name)
-            .ToArray();
+        string[] supportedCultures = ["en", "vi"];
         services.AddLocalization()
             .Configure<RequestLocalizationOptions>(o =>
             {
-                o.AddSupportedCultures(supportedCultures);
-                o.AddSupportedUICultures(supportedCultures);
+                o.SetDefaultCulture("en");
+                o.SupportedCultures = supportedCultures.Select(CultureInfo.GetCultureInfo).ToList();
+                o.SupportedUICultures = supportedCultures.Select(CultureInfo.GetCultureInfo).ToList();
             });
         services.AddRazorComponents()
             .AddInteractiveServerComponents();
@@ -157,13 +158,17 @@ public static class WebApplicationExtensions
         }
 
         // Through the public website: the admin path as the path base, closed while no admin user exists.
+        // Run before forwarded headers so the loopback check verifies the local website proxy peer, not X-Forwarded-For.
         app.UseWebsitePrefix();
+
+        app.UseAdminPanelForwardedHeaders();
 
         app.UseResponseCompression();
         app.UseStaticFiles();
         app.UseWebsiteThemePictures();
 
         app.UseRouting();
+        app.UseAdminPanelEdgeProtection();
         app.UseAdminPanelAuth();
 
         // The log files may contain sensitive information, so they are only served to authorized users.

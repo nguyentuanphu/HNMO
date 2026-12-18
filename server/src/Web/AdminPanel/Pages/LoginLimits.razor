@@ -2,17 +2,61 @@
 @using System.Globalization
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
-<PageTitle>@L("Login limits", "Giới hạn đăng nhập")</PageTitle>
+<AdminPageTitle>@L("Login limits", "Giới hạn đăng nhập")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Login limits", "Giới hạn đăng nhập")" />
 <h1>@L("Login limits", "Giới hạn đăng nhập")</h1>
 <PageHelp Text="@L("One place for game window limits per IP and per PC, host exemption, IP exceptions, and block/log mode.", "Một nơi duy nhất để đặt giới hạn cửa sổ game theo IP và theo máy, miễn trừ máy chủ, ngoại lệ IP và chế độ chặn/ghi nhật ký.")" />
 
-<div class="alert alert-info d-flex flex-wrap gap-3 align-items-center mb-3" id="login-limits-right-now" role="status">
+<div class="alert alert-info d-flex flex-wrap gap-3 align-items-center mb-2" id="login-limits-right-now" role="status">
     <span><strong>@L("Right now:", "Hiện tại:")</strong></span>
     <span>@L($"Most windows from one IP: {this._mostWindowsFromOneIp}{(string.IsNullOrEmpty(this._mostWindowsIp) ? string.Empty : $" ({this._mostWindowsIp})")}", $"Nhiều cửa sổ nhất từ một IP: {this._mostWindowsFromOneIp}{(string.IsNullOrEmpty(this._mostWindowsIp) ? string.Empty : $" ({this._mostWindowsIp})")}")</span>
     <span>·</span>
     <span>@L($"Blocked today: {this._blockedToday}", $"Bị chặn hôm nay: {this._blockedToday}")</span>
 </div>
+
+@if (this._hasPersistenceStatus)
+{
+    var hasLimits = this._settings.MaxWindowsPerIp > 0 || this._settings.MaxWindowsPerPc > 0;
+    var enforcing = this._antiCheatExists && this._antiCheatPluginActive && this._antiCheatEnabled;
+    var alertClass = !hasLimits ? "alert-secondary" : (enforcing ? "alert-success" : "alert-warning");
+    <div class="alert @alertClass d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 mb-3" id="login-limits-anticheat-status" role="status">
+        <span>
+            @if (!this._antiCheatExists)
+            {
+                @L("Enforcement: Anti-Cheat plug-in row not found in this season database yet. Open Plug-ins or start the server once.", "Thực thi: chưa có dòng plug-in Anti-Cheat trong CSDL mùa này. Hãy mở trang Plug-in hoặc khởi động máy chủ một lần.")
+            }
+            else if (enforcing)
+            {
+                @L("Enforcement: Active (Anti-Cheat plug-in and rule enforcement are ON).", "Thực thi: Đang bật (Plug-in Anti-Cheat và kiểm tra giới hạn đăng nhập đang hoạt động).")
+            }
+            else if (hasLimits)
+            {
+                @L("Enforcement: Inactive (Anti-Cheat is currently OFF — click Save below to activate login limit enforcement).", "Thực thi: Chưa bật (Anti-Cheat đang TẮT — bấm Lưu bên dưới để tự động bật kiểm tra giới hạn đăng nhập).")
+            }
+            else
+            {
+                @L("Enforcement: No IP/PC window cap is set (0 = unlimited). Anti-Cheat plug-in is currently OFF.", "Thực thi: Chưa đặt ngưỡng IP/máy (0 = không giới hạn). Plug-in Anti-Cheat hiện đang TẮT.")
+            }
+        </span>
+        <a class="small" href="anti-cheat">@L("Open Anti-Cheat", "Mở Chống gian lận")</a>
+    </div>
+}
+
+<p class="small text-muted mb-3" id="login-limits-related">
+    @L("Related security guards:", "Các lớp bảo vệ liên quan:")
+    <a href="connection-limits">@L("Connection limits (per-IP & login timeout)", "Giới hạn kết nối (IP & chờ đăng nhập)")</a> ·
+    <a href="anti-cheat">@L("Anti-Cheat (attack cadence, agility guard & IP audit)", "Chống gian lận (nhịp đánh, giới hạn nhanh nhẹn & nhật ký IP)")</a>
+</p>
+
+@if (!string.IsNullOrEmpty(this._statusError))
+{
+    <div class="alert alert-danger" role="alert" id="login-limits-error">@this._statusError</div>
+}
+
+@if (!string.IsNullOrEmpty(this._statusWarning))
+{
+    <div class="alert alert-warning" role="status" id="login-limits-warning">@this._statusWarning</div>
+}
 
 @if (!string.IsNullOrEmpty(this._message))
 {
@@ -23,8 +67,9 @@
     <div class="card-body">
         <div class="row g-3">
             <div class="col-md-4">
-                <label class="form-label" for="login-limits-ip">@L("Game windows per IP (0 = no limit)", "Số cửa sổ game mỗi IP (0 = không giới hạn)")</label>
+                <label class="form-label" for="login-limits-ip">@L("Game windows per IP (0 = no limit, max 500)", "Số cửa sổ game mỗi IP (0 = không giới hạn, tối đa 500)")</label>
                 <input id="login-limits-ip" type="number" class="form-control" min="0" max="500" @bind="this._settings.MaxWindowsPerIp" />
+                <div class="form-text">@L("Anti-Cheat plugin fallback cap is 100 when login-limits.json is absent.", "Ngưỡng dự phòng trong plug-in Anti-Cheat tối đa 100 nếu chưa có login-limits.json.")</div>
             </div>
             <div class="col-md-4">
                 <label class="form-label" for="login-limits-pc">@L("Game windows per PC (0 = no limit)", "Số cửa sổ game mỗi máy (0 = không giới hạn)")</label>
@@ -42,6 +87,12 @@
             <input id="login-limits-exempt-host" class="form-check-input" type="checkbox" @bind="this._settings.ExemptHostPc" />
             <label class="form-check-label" for="login-limits-exempt-host">
                 @L("Host's own PC is exempt", "Miễn trừ máy chủ đang chạy HNMO")
+            </label>
+        </div>
+        <div class="form-check mt-2">
+            <input id="login-limits-sync-anticheat" class="form-check-input" type="checkbox" @bind="this._autoEnableEnforcement" />
+            <label class="form-check-label" for="login-limits-sync-anticheat">
+                @L("Activate & sync Anti-Cheat login limit enforcement on save (recommended when any IP/PC cap is > 0)", "Tự động bật & đồng bộ thực thi Anti-Cheat khi lưu (khuyên dùng khi có giới hạn IP/máy > 0)")
             </label>
         </div>
     </div>
@@ -109,6 +160,6 @@
     </div>
 </section>
 
-<button type="button" class="btn btn-primary" id="login-limits-save" title="@L("Save unified login limit settings", "Lưu cài đặt giới hạn đăng nhập")" @onclick="this.Save">
-    @L("Save login limits", "Lưu giới hạn đăng nhập")
+<button type="button" class="btn btn-primary" id="login-limits-save" disabled="@this._saving" title="@L("Save unified login limit settings", "Lưu cài đặt giới hạn đăng nhập")" @onclick="this.SaveAsync">
+    @(this._saving ? L("Saving...", "Đang lưu...") : L("Save login limits", "Lưu giới hạn đăng nhập"))
 </button>
