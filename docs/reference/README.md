@@ -4,7 +4,12 @@ Facts checked in the client data and the server, kept so they are not read again
 
 | Path | What |
 |---|---|
-| `NOTES.md` | Verified facts: client data formats, packaging and running, real-game details, the facts checked on 4 Dec 2026 (S9 maps, GM commands, QA package, server quirks, build quirks) |
+| `NOTES.md` | Verified facts: client data formats, packaging and running, real-game details, Dec 4–16 2026 findings (S6/S9 quirks, QA packages, Master Tree, S9 features, updater safety rounds, `1.0.8` audit summary) |
+| `s6-client-dissection-and-parity.md` | Season 6.3 legacy PE/extension DLL architecture dissection and parity comparison vs HNMO C++ client |
+| `s9-client-dissection-and-parity.md` | Season 9 Scaleform GFx (`.ozg`/`.ozd`/`.OZP`), RTTI/BMD inventory and updated C++ client parity matrix |
+| `s6-s9-legacy-binary-and-data-diff.md` | Byte/SHA-256 baseline diff, configuration schemas, unapplied patches, and topology comparison across legacy S6/S9 clients and server suites |
+| `gameplay-events-qa-gaps.md` | In-game gameplay, progression & event parity gaps (`S6`/`S9`/`Web`/`C++`) and isolated live playtest blueprint |
+| `108-audits-and-qa-summary.md` | Curated `1.0.8` audit index, public-vs-private classification, source/QA counts, and engineering track summaries |
 | `tables/item-sizes-hnmo.csv`, `tables/item-sizes-hnmo_s9.csv` | Every item's group, number, width, height, storable, tradable, durability and English name: Season 6.3 realm (856) and Season 9 realm (1119) |
 | `reports/` | Values read from the Season 9 client pack for #425 (buffs/items), #427 (Muun), #428 (Pentagram) |
 | `s9-client-decode/` | The Season 9 `.bmd` decoder (`decode_s9.py`), comparison scripts and the decoded CSV/JSON dumps |
