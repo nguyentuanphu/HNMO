@@ -55,6 +55,41 @@ public sealed class VipDailyCoins(IPersistenceContextProvider persistence, GameC
         }
     }
 
+    /// <summary>Gets the shared helper to resolve the host timezone and canonical Sydney day key.</summary>
+    /// <param name="ownedContext">The authenticated account's exclusively owned context.</param>
+    /// <param name="account">The authenticated account.</param>
+    /// <param name="nowUtc">The server's UTC instant.</param>
+    /// <param name="saveLocal">Saves local <paramref name="ownedContext"/> after canonical confirmation.</param>
+    /// <param name="settleCanonical">Atomically writes and settles the keyed grant in canonical shared storage.</param>
+    /// <param name="cancellationToken">Cancellation before creating the credit.</param>
+    /// <returns>The durable reward outcome; <c>DailyPending</c> never claims canonical settlement succeeded.</returns>
+    public async ValueTask<VipDailyResult> ClaimSeparateRealmAsync(
+        IPlayerContext ownedContext,
+        Account account,
+        DateTime nowUtc,
+        Func<ValueTask<bool>> saveLocal,
+        Func<string, CashShopCoinType, int, string?, string?, CancellationToken, ValueTask<SharedDailyOutboxResult?>> settleCanonical,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(saveLocal);
+        ArgumentNullException.ThrowIfNull(settleCanonical);
+        if (!coinRewardsAllowed || account.GetId() == Guid.Empty || nowUtc.Kind != DateTimeKind.Utc)
+        {
+            return new("DailyUnavailable");
+        }
+
+        var gate = Gates.GetOrAdd(account.GetId(), _ => new(1, 1));
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await this.ClaimSeparateRealmOwnedAsync(ownedContext, account, nowUtc, saveLocal, settleCanonical, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
     /// <summary>Creates at most one bonus credit; normal coin-grant application performs the later balance update.</summary>
     /// <param name="ownedContext">The authenticated account's exclusively owned context.</param>
     /// <param name="account">The authenticated account.</param>
@@ -85,7 +120,8 @@ public sealed class VipDailyCoins(IPersistenceContextProvider persistence, GameC
         Guid accountId,
         DateTime nowUtc,
         TimeZoneInfo currentZone,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool excludeUnapplied = false)
     {
         var recent = await context.GetCashShopCoinHistoryAsync(accountId, 0, 20, cancellationToken).ConfigureAwait(false);
         if (recent is null or { Count: 0 })
@@ -96,6 +132,11 @@ public sealed class VipDailyCoins(IPersistenceContextProvider persistence, GameC
         foreach (var entry in recent)
         {
             if (entry.AccountId != accountId || entry.Amount <= 0 || !Enum.IsDefined(entry.CoinType))
+            {
+                continue;
+            }
+
+            if (excludeUnapplied && entry.AppliedAt is null)
             {
                 continue;
             }
@@ -218,6 +259,190 @@ public sealed class VipDailyCoins(IPersistenceContextProvider persistence, GameC
         }
 
         return new("DailyPending");
+    }
+
+    private async ValueTask<VipDailyResult> ClaimSeparateRealmOwnedAsync(
+        IPlayerContext ownedContext,
+        Account account,
+        DateTime nowUtc,
+        Func<ValueTask<bool>> saveLocal,
+        Func<string, CashShopCoinType, int, string?, string?, CancellationToken, ValueTask<SharedDailyOutboxResult?>> settleCanonical,
+        CancellationToken cancellationToken)
+    {
+        var accountId = account.GetId();
+        var zone = this._resolveTimeZone();
+        var day = Day(nowUtc, zone);
+        var reference = ReferenceFor(accountId, nowUtc, zone);
+
+        bool wasExistingLocalPending = false;
+        CashShopCoinType pendingCurrency;
+        int pendingAmount;
+        string? pendingReason;
+
+        using (var check = persistence.CreateNewPlayerContext(gameConfiguration))
+        {
+            if (await check.GetCashShopCoinGrantByReferenceAsync(reference, cancellationToken).ConfigureAwait(false) is { } previous)
+            {
+                if (!Matches(previous, accountId, day, reference))
+                {
+                    return new("Conflict");
+                }
+
+                if (previous.AppliedAt is not null)
+                {
+                    this.Remember(account.LoginName, day, DateTime.SpecifyKind(previous.AppliedAt.Value, DateTimeKind.Utc), zone.Id);
+                    return new("AlreadyClaimed", previous.Amount);
+                }
+
+                wasExistingLocalPending = true;
+                pendingCurrency = previous.CoinType;
+                pendingAmount = previous.Amount;
+                pendingReason = previous.Reason;
+            }
+            else
+            {
+                if (await FindRecentCrossZoneGrantAsync(check, accountId, nowUtc, zone, cancellationToken, excludeUnapplied: true).ConfigureAwait(false) is { } crossZone)
+                {
+                    this.Remember(account.LoginName, day, crossZone.CreatedAt, zone.Id);
+                    return new("AlreadyClaimed", crossZone.Amount);
+                }
+
+                lock (store.SyncRoot)
+                {
+                    var loginKey = account.LoginName.Trim().ToUpperInvariant();
+                    if (store.Data.DailyClaimUtc.TryGetValue(loginKey, out var lastUtc)
+                        && store.Data.DailyClaimZones.TryGetValue(loginKey, out var lastZone)
+                        && !string.Equals(lastZone, zone.Id, StringComparison.Ordinal)
+                        && lastUtc <= nowUtc
+                        && nowUtc - lastUtc < TimeSpan.FromHours(24))
+                    {
+                        return new("AlreadyClaimed");
+                    }
+                }
+
+                if (await wallet.ReadActiveAsync(ownedContext, account, nowUtc, cancellationToken).ConfigureAwait(false) is not { Intent.DailyCoins: > 0 } active
+                    || !Enum.IsDefined(active.Intent.DailyCoinType))
+                {
+                    return new("DailyUnavailable");
+                }
+
+                var bonus = active.Intent.DailyCoins;
+                var currency = active.Intent.DailyCoinType;
+                long effective = account.GetCashShopCoins(currency);
+                var pending = await ownedContext.GetPendingCashShopCoinGrantsAsync(accountId, cancellationToken).ConfigureAwait(false);
+                foreach (var entry in pending.Where(value => value.CoinType == currency).OrderBy(value => value.CreatedAt))
+                {
+                    effective = Math.Clamp(effective + entry.Amount, 0, int.MaxValue);
+                }
+
+                if (effective + bonus > int.MaxValue)
+                {
+                    return new("BalanceFull");
+                }
+
+                var reason = JsonSerializer.Serialize(new VipDailyReceipt(ReceiptKind, accountId, day, active.Intent.OperationId, active.Intent.NameEn, active.Intent.NameVi, zone.Id));
+                var localCreated = false;
+                try
+                {
+                    using var context = persistence.CreateNewPlayerContext(gameConfiguration);
+                    if (await context.GetAccountIdByLoginNameAsync(account.LoginName, cancellationToken).ConfigureAwait(false) != accountId)
+                    {
+                        return new("DailyUnavailable");
+                    }
+
+                    var credit = context.CreateNew<CashShopCoinGrant>();
+                    credit.AccountId = accountId;
+                    credit.Reference = reference;
+                    credit.CoinType = currency;
+                    credit.Amount = bonus;
+                    credit.CreatedAt = nowUtc;
+                    credit.GrantedBy = "VIP";
+                    credit.Reason = reason;
+                    localCreated = await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception exception)
+                {
+                    logger.LogWarning(exception, "VIP daily credit {Reference} needs its durable result checked.", reference);
+                }
+
+                if (!localCreated)
+                {
+                    using var probe = persistence.CreateNewPlayerContext(gameConfiguration);
+                    if (await probe.GetCashShopCoinGrantByReferenceAsync(reference, cancellationToken).ConfigureAwait(false) is { } recorded
+                        && Matches(recorded, accountId, day, reference))
+                    {
+                        if (recorded.AppliedAt is not null)
+                        {
+                            this.Remember(account.LoginName, day, DateTime.SpecifyKind(recorded.AppliedAt.Value, DateTimeKind.Utc), zone.Id);
+                            return new("AlreadyClaimed", recorded.Amount);
+                        }
+
+                        wasExistingLocalPending = true;
+                        pendingCurrency = recorded.CoinType;
+                        pendingAmount = recorded.Amount;
+                        pendingReason = recorded.Reason;
+                    }
+                    else
+                    {
+                        return new("DailyPending");
+                    }
+                }
+                else
+                {
+                    pendingCurrency = currency;
+                    pendingAmount = bonus;
+                    pendingReason = reason;
+                }
+            }
+        }
+
+        SharedDailyOutboxResult? outbox;
+        try
+        {
+            outbox = await settleCanonical(day, pendingCurrency, pendingAmount, "VIP", pendingReason, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogWarning(exception, "VIP daily credit {Reference} awaits canonical shared store recovery.", reference);
+            return new("DailyPending");
+        }
+
+        if (outbox is not { } canonicalResult)
+        {
+            return new("DailyPending");
+        }
+
+        if (!canonicalResult.IsReferenceApplied)
+        {
+            return canonicalResult.WasBalanceFull ? new("BalanceFull") : new("DailyPending");
+        }
+
+        var localRow = await ownedContext.GetCashShopCoinGrantByReferenceAsync(reference, cancellationToken).ConfigureAwait(false);
+        if (localRow is not null && localRow.AppliedAt is null)
+        {
+            localRow.AppliedAt = nowUtc;
+        }
+
+        canonicalResult.Balances.ApplyTo(account);
+        try
+        {
+            if (!await saveLocal().ConfigureAwait(false))
+            {
+                logger.LogWarning("VIP daily credit {Reference} settled canonically but local AppliedAt save will reconcile later.", reference);
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogWarning(exception, "VIP daily credit {Reference} settled canonically; local AppliedAt save will reconcile later.", reference);
+        }
+
+        this.Remember(account.LoginName, day, nowUtc, zone.Id);
+        if (!wasExistingLocalPending && !canonicalResult.WasInserted)
+        {
+            return new("AlreadyClaimed", pendingAmount);
+        }
+
+        return new("DailyApplied", pendingAmount);
     }
 
     private void Remember(string login, string day, DateTime claimedAtUtc, string timeZoneId)

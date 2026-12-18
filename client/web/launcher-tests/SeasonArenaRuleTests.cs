@@ -687,4 +687,67 @@ public sealed class SeasonArenaRuleTests
             }
         }
     }
+
+    /// <summary>
+    /// Neg-S6-off: when Season 6.3 is disabled and Season 9 is primary, explicit <c>?season=s6</c> requests to
+    /// <c>/portal/account/vip/*</c> must return <c>404 season-not-connected</c> with zero requests forwarded to S9.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task Portal_WhenSeasonSixDisabled_ExplicitSeasonSixOnVipReturns404WithZeroS9RequestsAsync()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-portal-s6off-{Guid.NewGuid():N}");
+        var saveDir = Path.Combine(tempDir, "save");
+        Directory.CreateDirectory(saveDir);
+        File.WriteAllText(Path.Combine(saveDir, "api-key.txt"), "test-api-key-value");
+        try
+        {
+            var portalOptions = new PortalOptions
+            {
+                ApiBaseUrl = "http://127.0.0.1:18096",
+                ResolveApiBaseUrl = () => "http://127.0.0.1:18096",
+                ResolveSecondaryApiBaseUrl = season => season == HnmoSeasonInstance.SeasonNine ? "http://127.0.0.1:18096" : null,
+                ApiKeyFile = Path.Combine(saveDir, "api-key.txt"),
+            };
+
+            var builder = WebApplication.CreateBuilder();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.AddHttpClient();
+            builder.Services.AddRateLimiter(r => r.AddFixedWindowLimiter("per-visitor", l => { l.PermitLimit = 100; l.Window = TimeSpan.FromMinutes(1); }));
+            await using var app = builder.Build();
+            app.UseRateLimiter();
+
+            using var handler = new RecordingHandler();
+            using var upstream = new HttpClient(handler);
+            Portal.Map(app, new Portal(portalOptions, tempDir, upstream, NullLogger<Portal>.Instance));
+            await app.StartAsync().ConfigureAwait(false);
+
+            using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+            foreach (var action in new[] { "state", "purchase", "daily" })
+            {
+                using var s6Resp = await client.PostAsJsonAsync($"/portal/account/vip/{action}?season=s6", new { }).ConfigureAwait(false);
+                Assert.That(s6Resp.StatusCode, Is.EqualTo(HttpStatusCode.NotFound), $"/portal/account/vip/{action}?season=s6 must not fall through to S9 primary");
+                var body = await s6Resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                using var doc = JsonDocument.Parse(body);
+                Assert.That(doc.RootElement.GetProperty("error").GetString(), Is.EqualTo("season-not-connected"));
+                Assert.That(doc.RootElement.GetProperty("season").GetString(), Is.EqualTo("s6"));
+            }
+
+            Assert.That(handler.RequestedUrls, Is.Empty, "S9 upstream must receive 0 requests when explicit ?season=s6 is disconnected.");
+
+            using var defaultResp = await client.PostAsJsonAsync("/portal/account/vip/state", new { }).ConfigureAwait(false);
+            Assert.That(defaultResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(handler.RequestedUrls, Has.Count.EqualTo(1));
+            Assert.That(handler.RequestedUrls[0], Does.StartWith("http://127.0.0.1:18096/api/website/account/vip/state"));
+
+            await app.StopAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                try { Directory.Delete(tempDir, recursive: true); } catch { }
+            }
+        }
+    }
 }

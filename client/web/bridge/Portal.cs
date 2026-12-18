@@ -14,6 +14,8 @@ internal sealed class PortalOptions
 
     public Func<string>? ResolveApiBaseUrl { get; set; }
 
+    public Func<string, string?>? ResolveSecondaryApiBaseUrl { get; set; }
+
     public string EffectiveApiBaseUrl => this.ResolveApiBaseUrl?.Invoke() ?? this.ApiBaseUrl;
 
     public string ApiKeyFile { get; set; } = "../save/api-key.txt";
@@ -95,17 +97,17 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
             WebsiteSessions.IsSameOrigin(context)
                 ? portal.ForwardSignedJsonAsync(context, "api/website/test-topup/orders", "Test top-up")
                 : Task.FromResult<IResult>(Results.StatusCode(StatusCodes.Status403Forbidden)))).RequireRateLimiting("per-visitor");
-        app.MapPost("/portal/account/vip/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/vip/state", "Account VIP"))).RequireRateLimiting("per-visitor");
-        app.MapPost("/portal/account/vip/purchase", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/vip/purchase", "Account VIP"))).RequireRateLimiting("per-visitor");
-        app.MapPost("/portal/account/vip/daily", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/vip/daily", "Account VIP"))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/vip/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/vip/state", "Account VIP", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/vip/purchase", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/vip/purchase", "Account VIP", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/vip/daily", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/vip/daily", "Account VIP", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/account/email/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/email/state", "Account email"))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/account/tracker/privacy", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/tracker/privacy", "Tracker privacy"))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/account/email/request", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/email/request", "Account email"))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/account/email/confirm", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/email/confirm", "Account email"))).RequireRateLimiting("per-visitor");
-        app.MapPost("/portal/account/missions/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/missions/state", "Account missions"))).RequireRateLimiting("per-visitor");
-        app.MapPost("/portal/account/missions/claim", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/missions/claim", "Account missions"))).RequireRateLimiting("per-visitor");
-        app.MapPost("/portal/gift-box/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/gift-box/state", "Gift box"))).RequireRateLimiting("per-visitor");
-        app.MapPost("/portal/gift-box/collect", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/gift-box/collect", "Gift box"))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/missions/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/missions/state", "Account missions", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/missions/claim", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/missions/claim", "Account missions", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/gift-box/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/gift-box/state", "Gift box", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/gift-box/collect", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/gift-box/collect", "Gift box", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/register", portal.RegisterWithoutAddressAsync).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/setup", (Func<HttpContext, Task<IResult>>)portal.SetupAsync);
         app.MapGet("/website/settings", (Func<HttpContext, Task<IResult>>)portal.WebsiteSettingsAsync);
@@ -163,9 +165,16 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         object payload = action == "password"
             ? new { loginName = Field("loginName", 10), password = Field("password", 20), newPassword = Field("newPassword", 20) }
             : new { loginName = Field("loginName", 10), password = Field("password", 20), page };
+        var targetBase = options.EffectiveApiBaseUrl;
+        if (action == "overview"
+            && this.TryResolveSeasonBaseUrl(context, allowSecondary: true, out targetBase) is { } seasonError)
+        {
+            return seasonError;
+        }
+
         try
         {
-            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, $"api/website/account/{action}", payload), context.RequestAborted).ConfigureAwait(false);
+            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, $"api/website/account/{action}", payload, apiBaseUrl: targetBase), context.RequestAborted).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
             if (IsUpstreamKeyRejected(response, text))
             {
@@ -221,9 +230,41 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         catch (Exception error) when (error is HttpRequestException or JsonException) { return Results.Json(new { error = "server" }, statusCode: 502); }
     }
 
-    private HttpRequestMessage ApiRequest(HttpMethod method, string path, object? body = null, string? apiKey = null)
+    private IResult? TryResolveSeasonBaseUrl(HttpContext context, bool allowSecondary, out string apiBaseUrl)
     {
-        var request = new HttpRequestMessage(method, new Uri(new Uri(options.EffectiveApiBaseUrl), path));
+        apiBaseUrl = options.EffectiveApiBaseUrl;
+        if (!allowSecondary || !context.Request.Query.TryGetValue("season", out var raw) || raw.Count == 0 || string.IsNullOrWhiteSpace(raw[0]))
+        {
+            return null;
+        }
+
+        if (raw.Count != 1)
+        {
+            return Results.BadRequest();
+        }
+
+        var key = raw[0]!.Trim().ToLowerInvariant();
+        if (key is HNMO.Interfaces.HnmoSeasonInstance.SeasonSix
+            or HNMO.Interfaces.HnmoSeasonInstance.SeasonNine
+            or HNMO.Interfaces.HnmoSeasonInstance.Arena
+            or "classic")
+        {
+            var resolved = options.ResolveSecondaryApiBaseUrl?.Invoke(key);
+            if (string.IsNullOrWhiteSpace(resolved))
+            {
+                return Results.Json(new { error = "season-not-connected", season = key }, statusCode: StatusCodes.Status404NotFound);
+            }
+
+            apiBaseUrl = resolved;
+            return null;
+        }
+
+        return Results.BadRequest();
+    }
+
+    private HttpRequestMessage ApiRequest(HttpMethod method, string path, object? body = null, string? apiKey = null, string? apiBaseUrl = null)
+    {
+        var request = new HttpRequestMessage(method, new Uri(new Uri(apiBaseUrl ?? options.EffectiveApiBaseUrl), path));
         request.Headers.Add("X-Api-Key", apiKey ?? this.ApiKey);
         if (body is not null)
         {
@@ -993,10 +1034,15 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
     }
 
     private Task<IResult> ForwardTopUpMilestonesAsync(HttpContext context, string action) =>
-        this.ForwardSignedJsonAsync(context, $"api/website/topup-milestones/{action}", "Top-up milestones");
+        this.ForwardSignedJsonAsync(context, $"api/website/topup-milestones/{action}", "Top-up milestones", allowSecondary: true);
 
-    private async Task<IResult> ForwardSignedJsonAsync(HttpContext context, string apiPath, string label)
+    private async Task<IResult> ForwardSignedJsonAsync(HttpContext context, string apiPath, string label, bool allowSecondary = false)
     {
+        if (this.TryResolveSeasonBaseUrl(context, allowSecondary, out var targetBase) is { } seasonError)
+        {
+            return seasonError;
+        }
+
         if (string.IsNullOrEmpty(this.ApiKey))
         {
             return Results.Json(new { error = "setup" }, statusCode: 503);
@@ -1014,7 +1060,7 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
 
         try
         {
-            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, apiPath, body), context.RequestAborted).ConfigureAwait(false);
+            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, apiPath, body, apiBaseUrl: targetBase), context.RequestAborted).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
             if (IsUpstreamKeyRejected(response, text))
             {

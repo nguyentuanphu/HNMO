@@ -4,7 +4,9 @@
 
 namespace HNMO.Persistence.EntityFramework.Json;
 
+using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -17,6 +19,7 @@ public class JsonObjectDeserializer : HNMO.Persistence.Json.JsonObjectDeserializ
     protected override void BeforeDeserialize(JsonSerializerOptions options)
     {
         base.BeforeDeserialize(options);
+        options.Converters.Add(new UtcDateTimeJsonConverter());
         options.Converters.Add(new IntervalAsTimeSpanJsonConverter());
         if (!JsonConverterRegistry.Converters.Any(converter => converter is BinaryAsHexJsonConverter))
         {
@@ -26,6 +29,31 @@ public class JsonObjectDeserializer : HNMO.Persistence.Json.JsonObjectDeserializ
         foreach (var converter in JsonConverterRegistry.Converters)
         {
             options.Converters.Add(converter);
+        }
+    }
+
+    private sealed class UtcDateTimeJsonConverter : JsonConverter<DateTime>
+    {
+        public override DateTime Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            var raw = reader.GetString();
+            if (raw is not null && DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var dto))
+            {
+                return dto.UtcDateTime;
+            }
+
+            var value = reader.GetDateTime();
+            return value.Kind == DateTimeKind.Unspecified
+                ? DateTime.SpecifyKind(value, DateTimeKind.Utc)
+                : value.ToUniversalTime();
+        }
+
+        public override void Write(Utf8JsonWriter writer, DateTime value, JsonSerializerOptions options)
+        {
+            var utc = value.Kind == DateTimeKind.Unspecified
+                ? DateTime.SpecifyKind(value, DateTimeKind.Utc)
+                : value.ToUniversalTime();
+            writer.WriteStringValue(utc);
         }
     }
 }

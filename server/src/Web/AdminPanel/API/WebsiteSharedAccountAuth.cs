@@ -9,6 +9,7 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.CashShop;
+using HNMO.GameLogic.Seasons;
 using HNMO.Persistence;
 
 /// <summary>
@@ -83,13 +84,25 @@ internal static class WebsiteSharedAccountAuth
         GameConfiguration configuration,
         Account realmAccount,
         DateTime nowUtc,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IPlayerContext? realmContext = null)
     {
         var shared = SharedPersistenceResolver.Resolve(persistence, explicitShared);
         if (!SharedPersistenceResolver.IsSeparateProvider(persistence, shared))
         {
             return;
         }
+
+        using var ownedReconcile = realmContext is null ? persistence.CreateNewPlayerContext(configuration) : null;
+        var effectiveRealmContext = realmContext ?? ownedReconcile!;
+        await SeasonSharedAccounts.ReconcilePendingDailyGrantsAsync(
+            SharedAccountStore.Current,
+            shared,
+            configuration,
+            effectiveRealmContext,
+            realmAccount,
+            nowUtc,
+            cancellationToken).ConfigureAwait(false);
 
         if (SharedAccountStore.Current is { } store
             && await store.ApplyPendingGrantsAsync(realmAccount.LoginName, nowUtc, cancellationToken).ConfigureAwait(false) is { AppliedCount: > 0 } storeResult)

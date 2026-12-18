@@ -302,6 +302,20 @@ int ResolvePrimaryConnectPort()
 }
 
 portalOptions.ResolveApiBaseUrl = ResolvePrimaryAdminUrl;
+portalOptions.ResolveSecondaryApiBaseUrl = season =>
+{
+    var l = LoadLiveSettings();
+    var s6 = l?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
+    var s9 = l?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+    var arena = (l?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && s6 && s9;
+    return season switch
+    {
+        HnmoSeasonInstance.SeasonSix => s6 ? AdminAt(0, l?.AdminPort) : null,
+        HnmoSeasonInstance.SeasonNine => s9 ? AdminAt(1, l?.AdminPort) : null,
+        HnmoSeasonInstance.Arena => arena ? AdminAt(2, l?.AdminPort) : null,
+        _ => null,
+    };
+};
 portalOptions.ResolveConnectServerPort = ResolvePrimaryConnectPort;
 
 // Started again while this HNMO (or another) already runs: its web port is taken. An HNMO there answers /health:

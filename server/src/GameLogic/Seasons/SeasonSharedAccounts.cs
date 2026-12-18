@@ -6,6 +6,8 @@ namespace HNMO.GameLogic.Seasons;
 
 using System.Collections.Concurrent;
 using System.Threading;
+using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.Persistence;
 
 /// <summary>Outcome of verifying and mirroring an account against the shared database.</summary>
@@ -330,10 +332,18 @@ public static class SeasonSharedAccounts
     /// <param name="nowUtc">The current UTC timestamp.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>Number of shared grants settled.</returns>
-    public static async ValueTask<int> ApplyPendingGrantsAsync(
+    public static ValueTask<int> ApplyPendingGrantsAsync(
         ISharedAccountStore? store,
         Player player,
         DateTime nowUtc,
+        CancellationToken cancellationToken = default)
+        => ApplyPendingGrantsAsync(store, player, nowUtc, reconcileLocalDaily: true, cancellationToken);
+
+    internal static async ValueTask<int> ApplyPendingGrantsAsync(
+        ISharedAccountStore? store,
+        Player player,
+        DateTime nowUtc,
+        bool reconcileLocalDaily,
         CancellationToken cancellationToken = default)
     {
         if (store is null || player.Account is not { } account || account.IsBot || account.IsTemplate || string.IsNullOrEmpty(account.LoginName))
@@ -345,8 +355,19 @@ public static class SeasonSharedAccounts
         await syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            var reconciled = reconcileLocalDaily
+                ? await ReconcilePendingDailyGrantsLockedAsync(
+                    store,
+                    store as ISharedPersistenceContextProvider,
+                    player.GameContext.Configuration,
+                    player.PersistenceContext,
+                    account,
+                    nowUtc,
+                    cancellationToken).ConfigureAwait(false)
+                : 0;
+
             var result = await store.ApplyPendingGrantsAsync(account.LoginName, nowUtc, cancellationToken).ConfigureAwait(false);
-            if (result is null && store is IPersistenceContextProvider sharedPersistence)
+            if (result is null && store is ISharedPersistenceContextProvider sharedPersistence)
             {
                 using var sharedCtx = sharedPersistence.CreateNewPlayerContext(player.GameContext.Configuration);
                 result = await SharedPersistenceResolver.ApplyPendingGrantsInContextAsync(sharedCtx, account.LoginName, nowUtc, cancellationToken).ConfigureAwait(false);
@@ -354,7 +375,7 @@ public static class SeasonSharedAccounts
 
             if (result is not { AppliedCount: > 0 } settled)
             {
-                return 0;
+                return reconciled;
             }
 
             var baseline = Baselines.TryGetValue(account.LoginName, out var known) ? known : CoinBalances.Of(account);
@@ -364,7 +385,374 @@ public static class SeasonSharedAccounts
                 Math.Max(0, settled.Balances.WCoinP + inFlightDelta.WCoinP),
                 Math.Max(0, settled.Balances.GoblinPoints + inFlightDelta.GoblinPoints)).ApplyTo(account);
             Baselines[account.LoginName] = settled.Balances;
-            return settled.AppliedCount;
+            return reconciled + settled.AppliedCount;
+        }
+        finally
+        {
+            syncLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Atomically writes and settles a keyed VIP daily grant (<c>vip-daily:{canonicalId:N}:{sydneyDay}</c>)
+    /// in the canonical shared store and updates the in-process coin sync baseline.
+    /// </summary>
+    /// <param name="store">The canonical shared store.</param>
+    /// <param name="sharedPersistence">Optional fallback shared persistence provider.</param>
+    /// <param name="gameConfiguration">The game configuration.</param>
+    /// <param name="account">The local realm account entity.</param>
+    /// <param name="sydneyDay">The host-zone day key.</param>
+    /// <param name="coinType">The coin currency.</param>
+    /// <param name="amount">The grant amount.</param>
+    /// <param name="nowUtc">The current UTC instant.</param>
+    /// <param name="grantedBy">The grant source.</param>
+    /// <param name="reason">Serialized receipt metadata.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The outbox settlement outcome, or <c>null</c> if unavailable.</returns>
+    public static async ValueTask<SharedDailyOutboxResult?> SettleDailyOutboxAsync(
+        ISharedAccountStore? store,
+        ISharedPersistenceContextProvider? sharedPersistence,
+        GameConfiguration gameConfiguration,
+        Account account,
+        string sydneyDay,
+        CashShopCoinType coinType,
+        int amount,
+        DateTime nowUtc,
+        string? grantedBy,
+        string? reason,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(gameConfiguration);
+        ArgumentNullException.ThrowIfNull(account);
+        if (account.IsBot || account.IsTemplate || string.IsNullOrEmpty(account.LoginName))
+        {
+            return null;
+        }
+
+        var syncLock = SyncLocks.GetOrAdd(account.LoginName, static _ => new SemaphoreSlim(1, 1));
+        await syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var outcome = await ExecuteDailyOutboxLockedAsync(
+                store,
+                sharedPersistence,
+                gameConfiguration,
+                account.LoginName,
+                sydneyDay,
+                coinType,
+                amount,
+                nowUtc,
+                grantedBy,
+                reason,
+                cancellationToken).ConfigureAwait(false);
+            if (outcome is { IsReferenceApplied: true } settled)
+            {
+                Baselines[account.LoginName] = settled.Balances;
+            }
+
+            return outcome;
+        }
+        finally
+        {
+            syncLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Reconciles any locally pending VIP daily grants (<c>AppliedAt IS NULL</c>) into the canonical shared outbox,
+    /// marking local rows settled only after canonical confirmation.
+    /// </summary>
+    /// <param name="store">The canonical shared store.</param>
+    /// <param name="sharedPersistence">Optional fallback shared persistence provider.</param>
+    /// <param name="gameConfiguration">The game configuration.</param>
+    /// <param name="realmContext">The local realm player context.</param>
+    /// <param name="realmAccount">The local realm account entity.</param>
+    /// <param name="nowUtc">The current UTC instant.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The number of pending local daily grants settled and saved locally.</returns>
+    public static async ValueTask<int> ReconcilePendingDailyGrantsAsync(
+        ISharedAccountStore? store,
+        ISharedPersistenceContextProvider? sharedPersistence,
+        GameConfiguration gameConfiguration,
+        IPlayerContext realmContext,
+        Account realmAccount,
+        DateTime nowUtc,
+        CancellationToken cancellationToken = default)
+    {
+        if (realmAccount.IsBot || realmAccount.IsTemplate || string.IsNullOrEmpty(realmAccount.LoginName))
+        {
+            return 0;
+        }
+
+        var syncLock = SyncLocks.GetOrAdd(realmAccount.LoginName, static _ => new SemaphoreSlim(1, 1));
+        await syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await ReconcilePendingDailyGrantsLockedAsync(
+                store,
+                sharedPersistence,
+                gameConfiguration,
+                realmContext,
+                realmAccount,
+                nowUtc,
+                cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            syncLock.Release();
+        }
+    }
+
+    private static async ValueTask<int> ReconcilePendingDailyGrantsLockedAsync(
+        ISharedAccountStore? store,
+        ISharedPersistenceContextProvider? sharedPersistence,
+        GameConfiguration gameConfiguration,
+        IPlayerContext realmContext,
+        Account realmAccount,
+        DateTime nowUtc,
+        CancellationToken cancellationToken)
+    {
+        var pending = await realmContext.GetPendingCashShopCoinGrantsAsync(realmAccount.GetId(), cancellationToken).ConfigureAwait(false);
+        if (pending.Count == 0)
+        {
+            return 0;
+        }
+
+        var settledAny = false;
+        var appliedCount = 0;
+        CoinBalances? latestBalances = null;
+        foreach (var row in pending)
+        {
+            if (row.AppliedAt is not null
+                || row.AccountId != realmAccount.GetId()
+                || row.Amount <= 0
+                || !Enum.IsDefined(row.CoinType)
+                || VipDailyCoins.ReadReceipt(row.Reason) is not { } proof
+                || proof.AccountId != realmAccount.GetId()
+                || row.Reference != $"vipdaily:{realmAccount.GetId():N}:{proof.SydneyDay}")
+            {
+                continue;
+            }
+
+            SharedDailyOutboxResult? outcome;
+            try
+            {
+                outcome = await ExecuteDailyOutboxLockedAsync(
+                    store,
+                    sharedPersistence,
+                    gameConfiguration,
+                    realmAccount.LoginName,
+                    proof.SydneyDay,
+                    row.CoinType,
+                    row.Amount,
+                    nowUtc,
+                    row.GrantedBy,
+                    row.Reason,
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                continue;
+            }
+
+            if (outcome is { IsReferenceApplied: true } settled)
+            {
+                row.AppliedAt = nowUtc;
+                settledAny = true;
+                if (settled.WasInserted)
+                {
+                    appliedCount++;
+                }
+
+                latestBalances = settled.Balances;
+            }
+        }
+
+        if (settledAny && latestBalances is { } canonicalBalances)
+        {
+            canonicalBalances.ApplyTo(realmAccount);
+            Baselines[realmAccount.LoginName] = canonicalBalances;
+            await realmContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return appliedCount;
+    }
+
+    private static async ValueTask<SharedDailyOutboxResult?> ExecuteDailyOutboxLockedAsync(
+        ISharedAccountStore? store,
+        ISharedPersistenceContextProvider? sharedPersistence,
+        GameConfiguration gameConfiguration,
+        string loginName,
+        string sydneyDay,
+        CashShopCoinType coinType,
+        int amount,
+        DateTime nowUtc,
+        string? grantedBy,
+        string? reason,
+        CancellationToken cancellationToken)
+    {
+        if (store is not null)
+        {
+            var storeOutcome = await store.EnqueueAndApplyKeyedDailyGrantAsync(
+                loginName,
+                sydneyDay,
+                coinType,
+                amount,
+                nowUtc,
+                grantedBy,
+                reason,
+                cancellationToken).ConfigureAwait(false);
+            if (storeOutcome is not null)
+            {
+                return storeOutcome;
+            }
+        }
+
+        var provider = sharedPersistence ?? store as ISharedPersistenceContextProvider;
+        if (provider is null)
+        {
+            return null;
+        }
+
+        using var sharedContext = provider.CreateNewPlayerContext(gameConfiguration);
+        return await SharedPersistenceResolver.EnqueueAndApplyKeyedDailyGrantInContextAsync(
+            sharedContext,
+            loginName,
+            sydneyDay,
+            coinType,
+            amount,
+            nowUtc,
+            grantedBy,
+            reason,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Refreshes local account coin balances from canonical storage before computing a coordinated fee debit.
+    /// </summary>
+    /// <param name="store">The shared account store, or <c>null</c> on standalone realms.</param>
+    /// <param name="account">The local realm account entity.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task.</returns>
+    public static async ValueTask RefreshCanonicalCoinsAsync(
+        ISharedAccountStore? store,
+        Account? account,
+        CancellationToken cancellationToken = default)
+    {
+        if (store is null || account is null || account.IsBot || account.IsTemplate || string.IsNullOrEmpty(account.LoginName))
+        {
+            return;
+        }
+
+        var syncLock = SyncLocks.GetOrAdd(account.LoginName, static _ => new SemaphoreSlim(1, 1));
+        await syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (Baselines.TryGetValue(account.LoginName, out var known) && CoinBalances.Of(account) != known)
+            {
+                return;
+            }
+
+            if (await store.FindAsync(account.LoginName, cancellationToken).ConfigureAwait(false) is { } shared)
+            {
+                shared.Coins.ApplyTo(account);
+                Baselines[account.LoginName] = shared.Coins;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Canonical availability will still fail closed during 2PC purchase prepare if unreachable.
+        }
+        finally
+        {
+            syncLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Persists a VIP purchase via <see cref="SharedCoinCoordinator"/> two-phase commit against
+    /// <paramref name="store"/>, ensuring canonical shared <c>WCoin</c> debits and local VIP grants commit or
+    /// refuse atomically.
+    /// </summary>
+    /// <param name="store">Coordinated canonical shared coin store.</param>
+    /// <param name="localContext">Local realm persistence context containing the pending VIP grants.</param>
+    /// <param name="createVerificationContext">Factory for recovery verification contexts.</param>
+    /// <param name="account">The local account entity.</param>
+    /// <param name="operationId">Caller-chosen stable operation identifier.</param>
+    /// <param name="debitDelta">The negative canonical coin delta to debit.</param>
+    /// <param name="source">Caller origin (<c>game</c> or <c>website</c>).</param>
+    /// <param name="logger">Operational logger.</param>
+    /// <param name="realmId">Optional explicit realm identifier; defaults to <see cref="SharedCoinRealm.Current"/>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The coordinated save outcome.</returns>
+    public static async ValueTask<HNMO.GameLogic.PlugIns.Vip.VipSaveOutcome> SaveVipWithCoordinatedCoinsAsync(
+        ICoordinatedSharedCoinStore store,
+        IPlayerContext localContext,
+        Func<IPlayerContext> createVerificationContext,
+        Account account,
+        Guid operationId,
+        CoinBalances debitDelta,
+        string source,
+        ILogger logger,
+        string? realmId = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(localContext);
+        ArgumentNullException.ThrowIfNull(createVerificationContext);
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(logger);
+
+        var resolvedRealm = SharedCoinRealm.Resolve(realmId);
+        if (debitDelta.IsZero || account.IsBot || account.IsTemplate || string.IsNullOrEmpty(account.LoginName))
+        {
+            return await localContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false)
+                ? HNMO.GameLogic.PlugIns.Vip.VipSaveOutcome.Saved
+                : HNMO.GameLogic.PlugIns.Vip.VipSaveOutcome.Pending;
+        }
+
+        var syncLock = SyncLocks.GetOrAdd(account.LoginName, static _ => new SemaphoreSlim(1, 1));
+        await syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var payload = $"{resolvedRealm}|vip|{account.LoginName}|{operationId:N}|{debitDelta.WCoinC},{debitDelta.WCoinP},{debitDelta.GoblinPoints}";
+            SharedCoinCommitResult result;
+            try
+            {
+                result = await SharedCoinCoordinator.ExecuteAsync(
+                    store,
+                    localContext,
+                    createVerificationContext,
+                    account,
+                    operationId,
+                    debitDelta,
+                    "vip-purchase",
+                    source,
+                    AssetOperationCommitter.PayloadHash(payload),
+                    resolvedRealm,
+                    logger,
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "VIP payment {OperationId} could not prepare canonical shared coin debit before local commit.", operationId);
+                return HNMO.GameLogic.PlugIns.Vip.VipSaveOutcome.AbortedBeforeCommit;
+            }
+
+            switch (result.Outcome)
+            {
+                case SharedCoinCommitOutcome.Committed:
+                case SharedCoinCommitOutcome.AlreadyCommitted:
+                case SharedCoinCommitOutcome.CanonicalCommitDeferred:
+                    Baselines[account.LoginName] = result.After;
+                    return HNMO.GameLogic.PlugIns.Vip.VipSaveOutcome.Saved;
+                case SharedCoinCommitOutcome.Conflict:
+                    return HNMO.GameLogic.PlugIns.Vip.VipSaveOutcome.Conflict;
+                default:
+                    return result.Gid is null
+                        ? HNMO.GameLogic.PlugIns.Vip.VipSaveOutcome.RefusedInsufficientCoins
+                        : HNMO.GameLogic.PlugIns.Vip.VipSaveOutcome.AbortedBeforeCommit;
+            }
         }
         finally
         {

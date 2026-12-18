@@ -46,7 +46,7 @@ test('the server choice shows over world 74 and leads into the character stage w
   await expect(rows.first()).toBeVisible();
   expect(await rows.count()).toBeGreaterThan(0);
   await expect(rows.first().locator('.server-gauge-segment')).toHaveCount(10);
-  await expect(page.locator('#stageServers #desc_panel')).toContainText('Season 6.3: The classic worlds');
+  await expect(page.locator('#stageServers #desc_panel')).toContainText('Season 6.3: The Season 6.3 worlds');
   await page.screenshot({ path: `${shots}/server-choice-servers.png` });
   // On a phone the window fits the screen.
   await page.setViewportSize({ width: 390, height: 844 });
@@ -115,7 +115,7 @@ test('several worlds stay closed until clicked, each shows the host text or the 
 
   // The second world has no host text: the game's own.
   await groups.nth(1).click();
-  await expect(page.locator('#stageServers #desc_panel')).toContainText('Season 6.3: The classic worlds');
+  await expect(page.locator('#stageServers #desc_panel')).toContainText('Season 6.3: The Season 6.3 worlds');
   // The first: the host's text, under the worlds.
   await groups.nth(0).click();
   await expect(groups.nth(0)).toHaveClass(/checked/);

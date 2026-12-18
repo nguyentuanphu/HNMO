@@ -113,6 +113,24 @@ public static class SharedCoinCoordinator
         var gid = SharedCoinGid.Build(realm, operationId);
         var lockKey = SharedCoinGid.OperationLockKey(gid);
 
+        using (var preCheck = createVerificationContext())
+        {
+            if (await preCheck.GetAssetOperationAsync(operationId, cancellationToken).ConfigureAwait(false) is { } existing)
+            {
+                if (!string.Equals(existing.PayloadHash, payloadHash, StringComparison.Ordinal))
+                {
+                    return new SharedCoinCommitResult(SharedCoinCommitOutcome.Conflict, default, default, gid);
+                }
+
+                await canonicalStore.CommitPreparedAsync(gid, cancellationToken).ConfigureAwait(false);
+                var currentCoins = await canonicalStore.FindAsync(account.LoginName, cancellationToken).ConfigureAwait(false) is { } canonical
+                    ? canonical.Coins
+                    : CoinBalances.Of(account);
+                currentCoins.ApplyTo(account);
+                return new SharedCoinCommitResult(SharedCoinCommitOutcome.AlreadyCommitted, currentCoins, currentCoins, gid);
+            }
+        }
+
         var prepared = await canonicalStore.BeginPreparedCoinChangeAsync(account.LoginName, canonicalDelta, gid, lockKey, cancellationToken).ConfigureAwait(false);
         if (prepared is null)
         {
@@ -173,6 +191,13 @@ public static class SharedCoinCoordinator
 
             localContext.AcceptChangesOfCommittedOperation();
             localStatus = AssetCommitStatus.Committed;
+        }
+
+        if (localStatus == AssetCommitStatus.AlreadyCommitted)
+        {
+            preLocalCoins.ApplyTo(account);
+            await canonicalStore.RollbackPreparedAsync(gid, cancellationToken).ConfigureAwait(false);
+            return new SharedCoinCommitResult(SharedCoinCommitOutcome.AlreadyCommitted, prepared.Before, preLocalCoins, gid);
         }
 
         if (localStatus is AssetCommitStatus.Refused or AssetCommitStatus.Conflict)

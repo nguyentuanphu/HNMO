@@ -6,6 +6,7 @@ namespace HNMO.Persistence;
 
 using System.Linq;
 using System.Threading;
+using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 
 /// <summary>An account as the shared (Season 6.3) database has it: the login and the coins.</summary>
@@ -117,6 +118,30 @@ public interface ISharedAccountStore
     /// <returns><c>true</c> if a shared account row was updated; otherwise <c>false</c>.</returns>
     ValueTask<bool> SetAccountStateAsync(string loginName, AccountState state, CancellationToken cancellationToken = default)
         => ValueTask.FromResult(false);
+
+    /// <summary>
+    /// Atomically records and settles a daily coin grant keyed by <c>vip-daily:{canonicalAccountId:N}:{sydneyDay}</c>
+    /// inside the canonical shared database, ensuring idempotent settlement when realm shadow account identifiers differ.
+    /// </summary>
+    /// <param name="loginName">The account login name.</param>
+    /// <param name="sydneyDay">The host-zone day key (<c>yyyy-MM-dd</c>).</param>
+    /// <param name="coinType">The coin currency.</param>
+    /// <param name="amount">The positive grant amount.</param>
+    /// <param name="nowUtc">The current UTC timestamp.</param>
+    /// <param name="grantedBy">Optional grant source label.</param>
+    /// <param name="reason">Serialized receipt metadata.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The outbox write/settlement outcome, or <c>null</c> if unsupported or missing.</returns>
+    ValueTask<SharedDailyOutboxResult?> EnqueueAndApplyKeyedDailyGrantAsync(
+        string loginName,
+        string sydneyDay,
+        CashShopCoinType coinType,
+        int amount,
+        DateTime nowUtc,
+        string? grantedBy,
+        string? reason,
+        CancellationToken cancellationToken = default)
+        => ValueTask.FromResult<SharedDailyOutboxResult?>(null);
 }
 
 /// <summary>Outcome of applying pending cash-shop coin grants in the shared database.</summary>
@@ -124,6 +149,19 @@ public interface ISharedAccountStore
 /// <param name="AppliedDelta">Net coin delta applied across all settled grants.</param>
 /// <param name="AppliedCount">Number of pending grants marked as applied.</param>
 public readonly record struct SharedCoinGrantApplyResult(CoinBalances Balances, CoinBalances AppliedDelta, int AppliedCount);
+
+/// <summary>Outcome of recording and settling a keyed VIP daily outbox grant in the canonical shared database.</summary>
+/// <param name="Balances">Canonical shared coin balances after processing the outbox.</param>
+/// <param name="AppliedCount">Total pending shared grants settled in this call.</param>
+/// <param name="WasInserted">Whether a new canonical grant row was inserted for the requested outbox reference.</param>
+/// <param name="IsReferenceApplied">Whether the requested canonical daily grant row is applied.</param>
+/// <param name="WasBalanceFull">Whether settlement could not apply because the canonical balance reached <c>int.MaxValue</c>.</param>
+public readonly record struct SharedDailyOutboxResult(
+    CoinBalances Balances,
+    int AppliedCount,
+    bool WasInserted,
+    bool IsReferenceApplied,
+    bool WasBalanceFull);
 
 /// <summary>Safe summary of an active shared-account database outage (never holds credentials or connection strings).</summary>
 /// <param name="OccurredAtUtc">UTC timestamp when verification first failed or last failed.</param>
