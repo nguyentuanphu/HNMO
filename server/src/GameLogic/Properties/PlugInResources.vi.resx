@@ -1008,6 +1008,12 @@
   <data name="ShowNpcIdsChatCommand_ShowNpcIdsChatCommand_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/showids'.</value>
   </data>
+  <data name="MuHelperConfiguration_Enabled_Name" xml:space="preserve">
+    <value>Bật MU Helper</value>
+  </data>
+  <data name="MuHelperConfiguration_Enabled_Description" xml:space="preserve">
+    <value>Cho phép người chơi sử dụng MU Helper.</value>
+  </data>
   <data name="MuHelperConfiguration_CostPerStage_Name" xml:space="preserve">
     <value>Phí mỗi giai đoạn</value>
   </data>

@@ -1113,6 +1113,12 @@
   <data name="ShowNpcIdsChatCommand_ShowNpcIdsChatCommand_Description" xml:space="preserve">
     <value>Handles the chat command '/showids'.</value>
   </data>
+  <data name="MuHelperConfiguration_Enabled_Name" xml:space="preserve">
+    <value>Enabled</value>
+  </data>
+  <data name="MuHelperConfiguration_Enabled_Description" xml:space="preserve">
+    <value>Allow players to start MU Helper.</value>
+  </data>
   <data name="MuHelperConfiguration_CostPerStage_Name" xml:space="preserve">
     <value>Cost per stage</value>
   </data>

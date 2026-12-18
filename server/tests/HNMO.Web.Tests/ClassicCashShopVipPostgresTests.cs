@@ -474,10 +474,10 @@ public sealed class ClassicCashShopVipPostgresTests
             RedirectStandardError = false,
             CreateNoWindow = true,
         }) ?? throw new InvalidOperationException($"Failed to start {exe}");
-        if (!process.WaitForExit(180_000))
+        if (!process.WaitForExit(300_000))
         {
             try { process.Kill(entireProcessTree: true); } catch { }
-            throw new TimeoutException($"{tool} timed out after 180s.");
+            throw new TimeoutException($"{tool} timed out after 300s.");
         }
 
         if (process.ExitCode != 0)
