@@ -21,7 +21,13 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
     <OutputPath>..\..\..\bin\Release\Native\</OutputPath>
-    <DocumentationFile>..\..\..\bin\Release\Native\HNMO.Security.Native.xml</DocumentationFile>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Release'">
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <StripSymbols>true</StripSymbols>
+    <AllowedReferenceRelatedFileExtensions>.no-related-files</AllowedReferenceRelatedFileExtensions>
   </PropertyGroup>
 
   <ItemGroup>

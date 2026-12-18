@@ -465,17 +465,23 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var requireSigned = StartupIntegrityGate.ParseRequireSigned(
             this._configuration["Integrity:RequireSigned"],
             Environment.GetEnvironmentVariable("HNMO_REQUIRE_SIGNED"));
+        var requireNative = StartupIntegrityGate.ParseRequireNative(
+            this._configuration["Integrity:RequireNative"],
+            Environment.GetEnvironmentVariable("HNMO_REQUIRE_NATIVE"));
         var buildStampValid = HnmoBuildStamp.IsValid();
 
         var publicKeyPem = IntegrityVerifier.LoadEmbeddedPublicKeyPem();
         if (publicKeyPem is null)
         {
             DeveloperHub.Integrity = buildStampValid ? "unsigned" : "modified";
-            if (!buildStampValid || requireSigned)
+            if (!buildStampValid || requireSigned || (requireNative && !IntegrityVerifier.IsNativeSecurityLoaded))
             {
                 LicensedPlayerLimit.ConfigureBuildIntegrity(() => IntegrityStatus.ManifestInvalid);
                 LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow);
-                throw new StartupCancelledException("HNMO integrity: embedded public key or valid build stamp is missing; refusing startup.");
+                throw new StartupCancelledException(
+                    requireNative && !IntegrityVerifier.IsNativeSecurityLoaded
+                        ? "HNMO integrity: native security library required (Integrity:RequireNative=true), but HNMO.Security.Native is not loaded; refusing startup."
+                        : "HNMO integrity: embedded public key or valid build stamp is missing; refusing startup.");
             }
 
             this._logger.Warning("HNMO integrity: embedded public key resource not found (unsigned build).");
@@ -509,7 +515,13 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         LicensedPlayerLimit.ConfigureBuildIntegrity(CheckIntegrity);
         LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow);
 
-        var decision = StartupIntegrityGate.Evaluate(cachedResult, onMismatch, requireSigned, buildStampValid);
+        var decision = StartupIntegrityGate.Evaluate(
+            cachedResult,
+            onMismatch,
+            requireSigned,
+            buildStampValid,
+            requireNative,
+            IntegrityVerifier.IsNativeSecurityLoaded);
         DeveloperHub.Integrity = decision.TelemetryStatus;
 
         if (!decision.Allowed)
