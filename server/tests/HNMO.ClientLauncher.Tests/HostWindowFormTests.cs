@@ -180,6 +180,7 @@ public class HostWindowFormTests
         Assert.That(hubStatus.UseMnemonic, Is.False);
         Assert.That(hubStatus.Text, Does.Contain("HNMO Hub (Google)"));
         Assert.That(hubStatus.Text, Does.Not.Contain("licence").IgnoreCase.And.Not.Contain("license").IgnoreCase);
+        Assert.That(hubLinkBtn.Text, Does.Contain(language == "vi" ? "Đăng nhập Google (HNMO Hub)" : "Sign in with Google (HNMO Hub)"));
         Assert.That(hubLinkBtn.Visible, Is.True);
         Assert.That(hubUnlinkBtn.Visible, Is.False);
 

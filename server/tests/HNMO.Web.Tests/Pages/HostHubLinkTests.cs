@@ -18,6 +18,7 @@ using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Persistence.InMemory;
+using HNMO.Persistence.Initialization.Updates;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
@@ -26,6 +27,7 @@ using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Shared.Services;
 using HNMO.Web.Tests.AdminAuth;
+using HNMO.Web.Tests.Dashboard;
 using HNMO.Web.Tests.Mcp;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -80,6 +82,8 @@ public sealed class HostHubLinkTests
         Assert.That(cardText, Does.Contain("Google"));
         Assert.That(cardText, Does.Not.Contain("licence").IgnoreCase.And.Not.Contain("license").IgnoreCase.And.Not.Contain("giấy phép").IgnoreCase);
         Assert.That(page.Find("#hub-link-status").TextContent, Does.Contain(language == "vi" ? "Chưa liên kết" : "Not linked"));
+        Assert.That(page.Find("#hub-link-signin").GetAttribute("href"), Is.EqualTo("login"));
+        Assert.That(page.Find("#hub-link-signin").TextContent, Does.Contain(language == "vi" ? "Đăng nhập Google (HNMO Hub)" : "Sign in with Google (HNMO Hub)"));
 
         // Every button must have a non-empty title hint (EveryAdminPageHelpTests rule).
         foreach (var btn in page.FindAll("#host-hub-link button"))
@@ -87,26 +91,31 @@ public sealed class HostHubLinkTests
             Assert.That(btn.GetAttribute("title"), Is.Not.Null.And.Not.Empty);
         }
 
-        // Start linking: clickable URL appears and poll completes to Linked.
-        page.Find("#hub-link-start").Click();
-        page.WaitForState(() => page.FindAll("#hub-link-open-url").Count == 1, TimeSpan.FromSeconds(10));
-        Assert.That(page.Find("#hub-link-open-url").GetAttribute("href"), Is.EqualTo("https://hub.example/auth/client?pollId=p1"));
+        // When linked via Hub relay sign-in, status renders masked email + safe Unlink clears without stopping servers.
+        fakeHubLink.SetLinked("te***@gmail.com");
+        using var linkedCtx = this.CreateHostProfileContext(fakeHubLink, forwarded: false);
+        var linkedPage = linkedCtx.Render<HostProfile>();
+        linkedPage.WaitForState(() => linkedPage.FindAll("#host-hub-link").Count == 1, TimeSpan.FromSeconds(10));
+        Assert.That(linkedPage.Find("#hub-link-status").TextContent, Does.Contain(language == "vi" ? "Đã liên kết" : "Linked"));
+        Assert.That(linkedPage.Find("#hub-link-email").TextContent, Does.Contain("te***@gmail.com"));
+        Assert.That(linkedPage.Find("#host-hub-link").TextContent, Does.Not.Contain("licence").IgnoreCase.And.Not.Contain("license").IgnoreCase.And.Not.Contain("giấy phép").IgnoreCase);
 
-        page.WaitForState(() => page.Find("#hub-link-status").TextContent.Contains(language == "vi" ? "Đã liên kết" : "Linked", StringComparison.Ordinal), TimeSpan.FromSeconds(10));
-        Assert.That(page.Find("#hub-link-email").TextContent, Does.Contain("te***@gmail.com"));
-        Assert.That(page.Find("#host-hub-link").TextContent, Does.Not.Contain("licence").IgnoreCase.And.Not.Contain("license").IgnoreCase.And.Not.Contain("giấy phép").IgnoreCase);
+        foreach (var btn in linkedPage.FindAll("#host-hub-link button"))
+        {
+            Assert.That(btn.GetAttribute("title"), Is.Not.Null.And.Not.Empty);
+        }
 
-        // Unlink clears link without stopping servers.
-        page.Find("#hub-link-unlink").Click();
-        page.WaitForState(() => page.Find("#hub-link-status").TextContent.Contains(language == "vi" ? "Chưa liên kết" : "Not linked", StringComparison.Ordinal), TimeSpan.FromSeconds(10));
+        linkedPage.Find("#hub-link-unlink").Click();
+        linkedPage.WaitForState(() => linkedPage.Find("#hub-link-status").TextContent.Contains(language == "vi" ? "Chưa liên kết" : "Not linked", StringComparison.Ordinal), TimeSpan.FromSeconds(10));
         Assert.That(fakeHubLink.UnlinkCalls, Is.EqualTo(1));
 
-        // Remote/forwarded request cannot start or unlink.
+        // Remote/forwarded request cannot manage or unlink.
         using var remoteCtx = this.CreateHostProfileContext(fakeHubLink, forwarded: true);
         var remotePage = remoteCtx.Render<HostProfile>();
         remotePage.WaitForState(() => remotePage.FindAll("#host-hub-link").Count == 1, TimeSpan.FromSeconds(10));
         Assert.That(remotePage.FindAll("#hub-link-host-only"), Has.Count.EqualTo(1));
-        Assert.That(remotePage.FindAll("#hub-link-start"), Is.Empty);
+        Assert.That(remotePage.FindAll("#hub-link-signin"), Is.Empty);
+        Assert.That(remotePage.FindAll("#hub-link-unlink"), Is.Empty);
     }
 
     /// <summary>SeasonsPage and Index finish-setup checklist display the subtle Hub-link status/action in EN and VI.</summary>
@@ -122,7 +131,7 @@ public sealed class HostHubLinkTests
         seasonsCtx.Services.AddSingleton<IHostSettingsService>(new StubHostSettingsService());
         seasonsCtx.Services.AddSingleton<IServerRestartService>(new NoOpServerRestartService());
         seasonsCtx.Services.AddSingleton<IHttpContextAccessor>(HostRequest(forwarded: false));
-        seasonsCtx.Services.AddSingleton<NavigationHistory>();
+        seasonsCtx.Services.AddSingleton<HNMO.Web.Shared.Services.NavigationHistory>();
         seasonsCtx.Services.AddSingleton<IHostHubLinkService>(fakeHubLink);
 
         var seasons = seasonsCtx.Render<SeasonsPage>();
@@ -133,7 +142,7 @@ public sealed class HostHubLinkTests
         // Now mark linked offline and check Index checklist renders linked email.
         fakeHubLink.SetLinked("da***@gmail.com");
         using var indexCtx = CreateIndexContext(fakeHubLink);
-        var index = indexCtx.Render<Index>();
+        var index = indexCtx.Render<HNMO.Web.AdminPanel.Pages.Index>();
         index.WaitForState(() => index.FindAll("#checklist-hub-link").Count == 1, TimeSpan.FromSeconds(10));
         Assert.That(index.Find("#checklist-hub-link").TextContent, Does.Contain("da***@gmail.com"));
         Assert.That(index.Find("#checklist-hub-link").TextContent, Does.Contain(language == "vi" ? "Đã liên kết" : "Linked"));
@@ -226,7 +235,7 @@ public sealed class HostHubLinkTests
         context.Services.AddSingleton<IPersistenceContextProvider>(contextProvider.Object);
         context.Services.AddSingleton(new DataUpdateService(contextProvider.Object, plugInManager));
         context.Services.AddSingleton(new CastleSiegeManagementService(serverProvider));
-        context.Services.AddSingleton<NavigationHistory>();
+        context.Services.AddSingleton<HNMO.Web.Shared.Services.NavigationHistory>();
         context.Services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         context.Services.AddSingleton(hubLink);
         context.ComponentFactories.AddStub<HNMO.Web.AdminPanel.Components.Dashboard.HostOverviewPanel>();

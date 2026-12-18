@@ -11,11 +11,13 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using HNMO.GameLogic;
 using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
 /// Unified Admin Panel page for inspecting and enabling Season 6.3, Season 9, and Arena.
@@ -34,6 +36,10 @@ public partial class SeasonsPage : IDisposable
     private bool _needsRestart;
     private bool _confirmRestart;
     private CancellationTokenSource? _pollCts;
+    private HostHubLinkStatus _hubLinkStatus = new(false, null, null, [], null, "Not linked");
+
+    [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = default!;
 
     [Inject]
     private IHostSettingsService SettingsService { get; set; } = default!;
@@ -56,6 +62,8 @@ public partial class SeasonsPage : IDisposable
     {
         this.IsHostComputer = HostComputerRequest.IsFromHostComputer(this.HttpContextAccessor.HttpContext);
         this.SeasonNineDataAvailable = Environment.GetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE") != "0";
+        this._hubLinkStatus = this.ServiceProvider.GetService<IHostHubLinkService>()?.GetOfflineStatus()
+            ?? DeveloperHub.IsHostLinkedToHub();
         this._settings = this.SettingsService.Load();
         this._initialSeasonNine = this._settings.SeasonNineEnabled;
         this._initialArena = this._settings.ArenaEnabled;
