@@ -203,6 +203,8 @@ public sealed class WebsiteController(
             this.Response.Headers.CacheControl = "no-store";
         }
 
+        var defaultSeason = WorldSeasonExtensions.ParseSeasonKey(HnmoSeasonInstance.Current);
+
         return this.Ok(new
         {
             updatedAt = nowUtc,
@@ -222,8 +224,8 @@ public sealed class WebsiteController(
                     worldId = ownerWorld?.WorldId ?? "main",
                     worldNameEn = ownerWorld?.NameEn ?? "World 1",
                     worldNameVi = ownerWorld?.NameVi ?? "Thế giới 1",
-                    season = ownerWorld?.Season ?? "s6",
-                    seasonBadge = ownerWorld?.SeasonBadge ?? "S6.3",
+                    season = ownerWorld?.Season ?? defaultSeason.ToKey(),
+                    seasonBadge = ownerWorld?.SeasonBadge ?? defaultSeason.ToBadge(),
                     isOpen = ownerWorld?.IsOpen ?? true,
                     openingDateUtc = ownerWorld?.OpeningDateUtc,
                     openingDateSydney = ownerWorld?.OpeningDateSydney ?? string.Empty,

@@ -96,18 +96,20 @@ public sealed class WorldsPageTests
         Assert.That(result!.StatusCode, Is.EqualTo(200));
     }
 
-    /// <summary>Each world shows its season, and the season can be chosen when a world is made.</summary>
+    /// <summary>Each world shows its season across all 4 realms, and the season can be chosen when a world is made.</summary>
     [Test]
     public void ShowsEachWorldsSeasonAndOffersTheChoice()
     {
         this._registry.UpsertWorld(new WorldDefinition { WorldId = "nine", NameEn = "World Nine", Season = WorldSeason.Season9, ServerIds = [5] });
+        this._registry.UpsertWorld(new WorldDefinition { WorldId = "arena", NameEn = "Champions Arena", Season = WorldSeason.Arena, ServerIds = [6] });
+        this._registry.UpsertWorld(new WorldDefinition { WorldId = "classic", NameEn = "Classic 0.97d", Season = WorldSeason.Classic, ServerIds = [7] });
 
         var cut = this._context.Render<Worlds>();
 
         var badges = cut.FindAll(".world-season-badge").Select(b => b.TextContent.Trim()).ToList();
-        Assert.That(badges, Is.EquivalentTo(new[] { "S6.3", "S9" }));
+        Assert.That(badges, Is.EquivalentTo(new[] { "S6.3", "S9", "Arena", "Classic 0.97d" }));
         var options = cut.FindAll("#tplSeason option").Select(o => o.TextContent.Trim()).ToList();
-        Assert.That(options, Is.EqualTo(new[] { "Season 6.3", "Season 9" }));
+        Assert.That(options, Is.EqualTo(new[] { "Season 6.3", "Season 9", "Arena", "Classic 0.97d" }));
     }
 
     /// <summary>
