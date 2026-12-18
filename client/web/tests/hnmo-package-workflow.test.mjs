@@ -185,6 +185,13 @@ test('hnmo-package.yml decouples macOS from all Windows/Linux build, sign, and r
   assert.match(jobs.get('release').raw, /HNMO_SKIP_MACOS:\s*"1"/);
   assert.doesNotMatch(jobs.get('release').raw, /name:\s*HNMO-macos\b/);
   assert.doesNotMatch(jobs.get('release').raw, /files=\([^)]*HNMO-macos\.zip/);
+  assert.equal(jobs.get('release').environment, 'release-signing');
+  assert.deepEqual(jobs.get('release').permissions, { contents: 'write', 'id-token': 'write' });
+  for (const [jname, jinfo] of jobs) {
+    if (jname !== 'release' && jname !== 'release-macos') {
+      assert.ok(!('id-token' in jinfo.permissions), `${jname} must not grant id-token`);
+    }
+  }
 
   const signMacos = jobs.get('sign-macos');
   assert.equal(signMacos.environment, 'release-signing');
@@ -193,7 +200,8 @@ test('hnmo-package.yml decouples macOS from all Windows/Linux build, sign, and r
   assert.match(signMacos.raw, /--target macos/);
 
   const releaseMacos = jobs.get('release-macos');
-  assert.deepEqual(releaseMacos.permissions, { contents: 'write' });
+  assert.equal(releaseMacos.environment, 'release-signing');
+  assert.deepEqual(releaseMacos.permissions, { contents: 'write', 'id-token': 'write' });
   assert.match(releaseMacos.raw, /github\.ref == 'refs\/heads\/main'/);
   assert.match(releaseMacos.raw, /github\.event_name == 'push' \|\| github\.event_name == 'workflow_dispatch'/);
   assert.match(releaseMacos.raw, /HNMO_MACOS_ONLY:\s*"1"/);

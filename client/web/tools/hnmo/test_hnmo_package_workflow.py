@@ -242,7 +242,14 @@ class WorkflowStructureTests(unittest.TestCase):
         self.assertIn('--target macos', sign_macos_raw)
 
         rel_mac_raw = str(stdlib_jobs['release-macos']['raw'])
-        self.assertEqual(stdlib_jobs['release-macos']['permissions'], {'contents': 'write'})
+        self.assertEqual(
+            stdlib_jobs['release-macos']['permissions'],
+            {'contents': 'write', 'id-token': 'write'},
+        )
+        self.assertEqual(
+            stdlib_jobs['release']['permissions'],
+            {'contents': 'write', 'id-token': 'write'},
+        )
         self.assertIn("github.ref == 'refs/heads/main'", rel_mac_raw)
         self.assertIn("github.event_name == 'push' || github.event_name == 'workflow_dispatch'", rel_mac_raw)
         self.assertIn('HNMO_MACOS_ONLY: "1"', rel_mac_raw)
@@ -273,6 +280,70 @@ class WorkflowStructureTests(unittest.TestCase):
         macos_jobs = find_macos_runner_jobs(stdlib_jobs)
         self.assertEqual(macos_jobs, {'macos'})
         self.assertEqual(transitive_needs(needs_map, 'windows-x64') & macos_jobs, set())
+
+    def test_version_check_skips_signing_and_release_when_already_published(self) -> None:
+        raw = PACKAGE_WORKFLOW.read_text(encoding='utf-8')
+        _, stdlib_jobs = parse_workflow_jobs_stdlib(raw)
+        needs_map = {
+            name: list(info['needs'])  # type: ignore[arg-type]
+            for name, info in stdlib_jobs.items()
+        }
+
+        self.assertIn('version-check', stdlib_jobs)
+        vc_raw = str(stdlib_jobs['version-check']['raw'])
+        self.assertEqual(needs_map['version-check'], [])
+        self.assertIn('already_published', vc_raw)
+        self.assertIn('macos_already_published', vc_raw)
+        self.assertIn('releases/$version/manifest.json', vc_raw)
+        self.assertIn('/api/latest', vc_raw)
+        self.assertIn('::notice::', vc_raw)
+
+        for gated_job in ('sign-client', 'sign', 'sign-per-os', 'sign-macos', 'release', 'release-macos'):
+            self.assertIn('version-check', needs_map[gated_job], f'{gated_job} must depend on version-check')
+            self.assertIn(
+                "needs.version-check.result == 'success'",
+                str(stdlib_jobs[gated_job]['raw']),
+                f'{gated_job} must not sign or release when version-check itself fails (e.g. bad VERSION)',
+            )
+            self.assertIn(
+                "needs.version-check.outputs.already_published != 'true'",
+                str(stdlib_jobs[gated_job]['raw']),
+                f'{gated_job} must skip when VERSION is already published',
+            )
+
+        self.assertIn('version-check', needs_map['unsigned'])
+        self.assertIn(
+            "needs.version-check.outputs.already_published == 'true'",
+            str(stdlib_jobs['unsigned']['raw']),
+        )
+
+        upload_script = (REPO_ROOT / 'client' / 'web' / 'tools' / 'hnmo' / 'upload-release.sh').read_text(encoding='utf-8')
+        self.assertIn('version_conflict', upload_script)
+
+    def test_hub_oidc_permissions_and_scripts_are_scoped_correctly(self) -> None:
+        raw = PACKAGE_WORKFLOW.read_text(encoding='utf-8')
+        top_perms, stdlib_jobs = parse_workflow_jobs_stdlib(raw)
+
+        self.assertEqual(top_perms, {'contents': 'read'})
+        expected_oidc = {'contents': 'write', 'id-token': 'write'}
+        for jname, info in stdlib_jobs.items():
+            perms = dict(info['permissions'])  # type: ignore[arg-type]
+            if jname in ('release', 'release-macos'):
+                self.assertEqual(perms, expected_oidc, f'{jname} must grant contents:write + id-token:write')
+                self.assertEqual(info.get('environment'), 'release-signing', f'{jname} must run in environment: release-signing for Hub OIDC pin')
+            else:
+                self.assertNotIn('id-token', perms, f'{jname} must not grant id-token permission')
+
+        publish_script = (REPO_ROOT / 'client' / 'web' / 'tools' / 'hnmo' / 'publish-latest.sh').read_text(encoding='utf-8')
+        self.assertIn('ACTIONS_ID_TOKEN_REQUEST_URL', publish_script)
+        self.assertIn('Authorization: Bearer', publish_script)
+        self.assertIn('RELEASE_PUBLISH_KEY', publish_script)
+        self.assertIn('401', publish_script)
+        self.assertIn('403', publish_script)
+
+        hub_macos_script = (REPO_ROOT / 'client' / 'web' / 'tools' / 'hnmo' / 'publish-latest-macos.sh').read_text(encoding='utf-8')
+        self.assertIn('ACTIONS_ID_TOKEN_REQUEST_URL', hub_macos_script)
+        self.assertIn('RELEASE_PUBLISH_KEY', hub_macos_script)
 
     def test_negative_control_detects_transitive_macos_dependency(self) -> None:
         graph = {
