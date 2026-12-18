@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlugIns.Onboarding;
 
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
+using System.Threading;
 using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
@@ -188,7 +189,7 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
     }
 
     /// <inheritdoc />
-    public ValueTask PlayerStateChangedAsync(Player player, State previousState, State currentState)
+    public async ValueTask PlayerStateChangedAsync(Player player, State previousState, State currentState)
     {
         if (currentState != PlayerState.EnteredWorld || previousState != PlayerState.CharacterSelection)
         {
@@ -197,12 +198,12 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
                 this._current.TryRemove(player, out _);
             }
 
-            return ValueTask.CompletedTask;
+            return;
         }
 
         if (!IsCounted(player) || !TryGetKeys(player, out var characterId, out var login))
         {
-            return ValueTask.CompletedTask;
+            return;
         }
 
         var engine = this.GetEngine();
@@ -226,24 +227,20 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
 
         this.Refresh(player);
         this.Save();
-        _ = Task.Run(async () =>
+        try
         {
-            try
+            var (given, left) = await this.DeliverAsync(player).ConfigureAwait(false);
+            if (given > 0 || left > 0)
             {
-                var (given, left) = await this.DeliverAsync(player).ConfigureAwait(false);
-                if (given > 0 || left > 0)
-                {
-                    await this.SendStateAsync(player, false, new OnboardingBoardEvent("reward", left > 0 ? "BagFull" : "Ok", Count: given)).ConfigureAwait(false);
-                }
+                await this.SendStateAsync(player, false, new OnboardingBoardEvent("reward", left > 0 ? "BagFull" : "Ok", Count: given)).ConfigureAwait(false);
+            }
 
-                await this.CheckAsync(player).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                player.Logger.LogWarning(ex, "Onboarding: the login of {Player} wasn't handled.", player);
-            }
-        });
-        return ValueTask.CompletedTask;
+            await this.CheckAsync(player).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            player.Logger.LogWarning(ex, "Onboarding: the login of {Player} wasn't handled.", player);
+        }
     }
 
     /// <inheritdoc />
@@ -517,17 +514,25 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
 
     private bool Wants(Player player, OnboardingStepKind kind) => this._current.TryGetValue(player, out var current) && current == kind;
 
-    private void Fire(Player player, Func<ValueTask> action) => _ = Task.Run(async () =>
+    private void Fire(Player player, Func<ValueTask> action)
     {
-        try
+        // Suppress ExecutionContext flow so an active PlayerPersistence lock flag isn't copied onto the
+        // detached task after the caller releases the lock; DeliverAsync then acquires the lock itself.
+        using (ExecutionContext.SuppressFlow())
         {
-            await action().ConfigureAwait(false);
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await action().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    player.Logger.LogWarning(ex, "Onboarding: a step of {Player} wasn't counted.", player);
+                }
+            });
         }
-        catch (Exception ex)
-        {
-            player.Logger.LogWarning(ex, "Onboarding: a step of {Player} wasn't counted.", player);
-        }
-    });
+    }
 
     /// <summary>Remembers the kind of the player's current step (or forgets the player when the guide doesn't run).</summary>
     private void Refresh(Player player)
@@ -543,7 +548,9 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
 
     private async ValueTask ReportAsync(Player player, OnboardingStepKind kind, int amount, Func<OnboardingStep, bool>? matches)
     {
-        if (!IsCounted(player) || !TryGetKeys(player, out var characterId, out _))
+        if (!IsCounted(player)
+            || player.PlayerState.CurrentState.IsDisconnectedOrFinished()
+            || !TryGetKeys(player, out var characterId, out _))
         {
             return;
         }
@@ -567,7 +574,10 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
 
     private async ValueTask CheckAsync(Player player)
     {
-        if (!TryGetKeys(player, out var characterId, out _) || FactsOf(player) is not { } facts)
+        if (!IsCounted(player)
+            || player.PlayerState.CurrentState.IsDisconnectedOrFinished()
+            || !TryGetKeys(player, out var characterId, out _)
+            || FactsOf(player) is not { } facts)
         {
             return;
         }
@@ -599,11 +609,20 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
 
     /// <summary>
     /// Gives the waiting rewards of a player: the coins at once, the rest (zen, items, stat points, the buff) when it fits.
+    /// Runs under the player's persistence lock so concurrent packet handlers, saves, and periodic ticks cannot race the
+    /// inventory or persistence context.
     /// </summary>
     /// <returns>The rewards given completely and the ones which still wait.</returns>
-    private async ValueTask<(int Given, int Left)> DeliverAsync(Player player)
+    private ValueTask<(int Given, int Left)> DeliverAsync(Player player) =>
+        player.RunPersistenceExclusiveAsync(() => this.DeliverLockedAsync(player));
+
+    private async ValueTask<(int Given, int Left)> DeliverLockedAsync(Player player)
     {
-        if (!IsCounted(player) || !TryGetKeys(player, out var characterId, out _))
+        if (!IsCounted(player)
+            || player.PlayerState.CurrentState.IsDisconnectedOrFinished()
+            || player.PlayerState.CurrentState == PlayerState.CharacterSelection
+            || player.Inventory is null
+            || !TryGetKeys(player, out var characterId, out _))
         {
             return (0, 0);
         }
