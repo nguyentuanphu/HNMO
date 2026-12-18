@@ -29,6 +29,7 @@ export class AccountVip {
   private authenticated = false;
   private helpOpen = false;
   private realmError: string | null = null;
+  private loadedRealm: string | null = null;
   private generation = 0;
 
   constructor(private readonly options: Options) { this.root.id = 'accountVip'; }
@@ -40,7 +41,7 @@ export class AccountVip {
 
   reset(): void {
     this.generation++; this.authenticated = false; this.state = null;
-    this.selected = null; this.operation = null; this.busy = false; this.realmError = null;
+    this.selected = null; this.operation = null; this.busy = false; this.realmError = null; this.loadedRealm = null;
     this.root.hidden = true; this.root.replaceChildren();
   }
 
@@ -79,12 +80,12 @@ export class AccountVip {
   private endpoint(action: 'state' | 'purchase' | 'daily'): string {
     const realm = this.realmId();
     const base = `/portal/account/vip/${action}`;
-    return this.options.realms?.length && realm !== 's6' ? `${base}?season=${encodeURIComponent(realm)}` : base;
+    return realm !== 's6' ? `${base}?season=${encodeURIComponent(realm)}` : base;
   }
 
   private operationKey(account: string): string {
     const realm = this.realmId();
-    return this.options.realms?.length && realm !== 's6'
+    return realm !== 's6'
       ? `hnmo.vip.operation.${realm}.${account}`
       : `hnmo.vip.operation.${account}`;
   }
@@ -112,7 +113,15 @@ export class AccountVip {
   }
 
   private async read(): Promise<void> {
-    const generation = ++this.generation; this.busy = true; this.realmError = null; this.render();
+    const generation = ++this.generation;
+    const realm = this.realmId();
+    if (this.loadedRealm !== realm) {
+      this.state = null;
+      this.selected = null;
+      this.operation = null;
+      this.loadedRealm = realm;
+    }
+    this.busy = true; this.realmError = null; this.render();
     try {
       const saved = this.savedOperation();
       const state = await this.options.request<VipStateView>(this.endpoint('state'), saved ? { operationId: saved.operationId } : {});
@@ -121,9 +130,11 @@ export class AccountVip {
     } catch (error: unknown) {
       if (generation === this.generation && this.authenticated) {
         this.state = null;
-        const realm = this.realmId();
+        this.selected = null;
+        this.operation = null;
         const found = this.options.realms?.find(r => r.id === realm);
-        if (found && realm !== 's6') {
+        const key = error && typeof error === 'object' && 'key' in error ? (error as { key?: unknown }).key : undefined;
+        if (found && realm !== 's6' && key !== 'loginError' && key !== 'rateError') {
           const label = this.options.language() === 'vi' ? found.labelVi : found.labelEn;
           this.realmError = this.t('realmBridgeUnavailable', label);
         } else {

@@ -132,7 +132,7 @@ export function defaultExtrasSettings(): AutoPlayExtrasSettings {
     targetPriority: 'nearest',
     prioritizeRareDrops: false,
     patrolEnabled: false,
-    patrolIdleSeconds: 15,
+    patrolIdleSeconds: 0,
     patrolSpots: [],
     retreatHpPercent: 0,
     autoReturnAfterDeath: false,

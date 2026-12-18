@@ -1,0 +1,177 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using NUnit.Framework;
+
+namespace HNMO.Launcher.Tests;
+
+/// <summary>Verifies bridge VIP endpoints fail closed when secondary realms are disconnected and isolate routing by <c>?season=</c>.</summary>
+[TestFixture]
+public sealed class PortalVipRoutingTests
+{
+    /// <summary>Secondary VIP requests fail closed with 404 when disconnected and never fall back to Season 6.3.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task SecondaryRealmsFailClosedWithoutTouchingSeason6Async()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "hnmo-vip-routing-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        await File.WriteAllTextAsync(Path.Combine(folder, "key"), "operator-key");
+
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddRateLimiter(options => options.AddFixedWindowLimiter("per-visitor", limiter => { limiter.PermitLimit = 1000; limiter.Window = TimeSpan.FromMinutes(1); }));
+        await using var app = builder.Build();
+        var backend = new RoutingBackend();
+        using var api = new HttpClient(backend);
+        app.UseRouting();
+        app.UseRateLimiter();
+        Portal.Map(app, new Portal(new PortalOptions { ApiBaseUrl = "http://s6.test/", ApiKeyFile = "key" }, folder, api, NullLogger<Portal>.Instance));
+
+        try
+        {
+            await app.StartAsync();
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            using var cookies = new HttpClientHandler { CookieContainer = new CookieContainer() };
+            using var browser = new HttpClient(cookies) { BaseAddress = new Uri(address) };
+            browser.DefaultRequestHeaders.Add("X-HNMO-Session", "1");
+            browser.DefaultRequestHeaders.Add("Origin", address);
+
+            Assert.That((await browser.PostAsJsonAsync("/portal/session", new { loginName = "ann", password = "secret" })).IsSuccessStatusCode, Is.True);
+            backend.Requests.Clear();
+
+            Assert.That((await browser.PostAsJsonAsync("/portal/account/vip/state", new { })).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await browser.PostAsJsonAsync("/portal/account/vip/state?season=s6", new { })).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(backend.Requests.Count, Is.EqualTo(2));
+            Assert.That(backend.Requests.All(uri => uri.Host == "s6.test"), Is.True);
+
+            backend.Requests.Clear();
+            foreach (var realm in new[] { "s9", "arena", "classic" })
+            {
+                foreach (var action in new[] { "state", "purchase", "daily" })
+                {
+                    var response = await browser.PostAsJsonAsync($"/portal/account/vip/{action}?season={realm}", new { });
+                    Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound), $"Expected 404 for {realm}/{action}");
+                    Assert.That(await response.Content.ReadAsStringAsync(), Does.Contain("season-not-connected"));
+                }
+            }
+
+            Assert.That((await browser.PostAsJsonAsync("/portal/account/vip/state?season=unknown", new { })).StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That((await browser.PostAsJsonAsync("/portal/account/vip/state?season=s9&season=s6", new { })).StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(backend.Requests, Is.Empty, "Disconnected or invalid secondary VIP requests must send 0 requests to Season 6.3.");
+        }
+        finally
+        {
+            await app.StopAsync();
+            Directory.Delete(folder, true);
+        }
+    }
+
+    /// <summary>Connected secondary realms route state, purchase, and daily ONLY to their configured API URL without calling Season 6.3.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task ConnectedSecondaryRealmsRouteOnlyToMatchingRealmAsync()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "hnmo-vip-routing-connected-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        await File.WriteAllTextAsync(Path.Combine(folder, "key"), "operator-key");
+
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddRateLimiter(options => options.AddFixedWindowLimiter("per-visitor", limiter => { limiter.PermitLimit = 1000; limiter.Window = TimeSpan.FromMinutes(1); }));
+        await using var app = builder.Build();
+        var backend = new RoutingBackend();
+        using var api = new HttpClient(backend);
+        app.UseRouting();
+        app.UseRateLimiter();
+        var options = new PortalOptions
+        {
+            ApiBaseUrl = "http://s6.test/",
+            ApiKeyFile = "key",
+            SecondaryApiBaseUrls = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["classic"] = "http://classic.test/",
+            },
+            ResolveSecondaryApiBaseUrl = season => season switch
+            {
+                "s9" => "http://s9.test/",
+                "arena" => "http://arena.test/",
+                _ => null,
+            },
+        };
+        Portal.Map(app, new Portal(options, folder, api, NullLogger<Portal>.Instance));
+
+        try
+        {
+            await app.StartAsync();
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            using var cookies = new HttpClientHandler { CookieContainer = new CookieContainer() };
+            using var browser = new HttpClient(cookies) { BaseAddress = new Uri(address) };
+            browser.DefaultRequestHeaders.Add("X-HNMO-Session", "1");
+            browser.DefaultRequestHeaders.Add("Origin", address);
+
+            Assert.That((await browser.PostAsJsonAsync("/portal/session", new { loginName = "ann", password = "secret" })).IsSuccessStatusCode, Is.True);
+            backend.Requests.Clear();
+
+            foreach (var (realm, expectedHost) in new[] { ("s9", "s9.test"), ("arena", "arena.test"), ("classic", "classic.test") })
+            {
+                foreach (var action in new[] { "state", "purchase", "daily" })
+                {
+                    var response = await browser.PostAsJsonAsync($"/portal/account/vip/{action}?season={realm}", new { });
+                    Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), $"Expected 200 for {realm}/{action}");
+                    Assert.That(await response.Content.ReadAsStringAsync(), Does.Contain(expectedHost));
+                }
+            }
+
+            Assert.That(backend.Requests.Count(uri => uri.Host == "s6.test"), Is.Zero, "Secondary realm VIP requests must never touch Season 6.3.");
+            Assert.That(backend.Requests.Count(uri => uri.Host == "s9.test"), Is.EqualTo(3));
+            Assert.That(backend.Requests.Count(uri => uri.Host == "arena.test"), Is.EqualTo(3));
+            Assert.That(backend.Requests.Count(uri => uri.Host == "classic.test"), Is.EqualTo(3));
+
+            backend.Requests.Clear();
+            Assert.That((await browser.PostAsJsonAsync("/portal/account/vip/state?season=s6", new { })).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(backend.Requests.Select(uri => uri.Host), Is.EqualTo(new[] { "s6.test" }));
+        }
+        finally
+        {
+            await app.StopAsync();
+            Directory.Delete(folder, true);
+        }
+    }
+
+    private sealed class RoutingBackend : HttpMessageHandler
+    {
+        public List<Uri> Requests { get; } = [];
+
+        /// <inheritdoc/>
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            this.Requests.Add(request.RequestUri!);
+            var path = request.RequestUri!.AbsolutePath;
+            if (path == "/api/website/account/overview")
+            {
+                using var doc = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+                var ok = doc.RootElement.GetProperty("loginName").GetString() == "ann" && doc.RootElement.GetProperty("password").GetString() == "secret";
+                return new HttpResponseMessage(ok ? HttpStatusCode.OK : HttpStatusCode.Unauthorized)
+                {
+                    Content = JsonContent.Create(new { loginName = "ann", page = 0 }),
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new { realmHost = request.RequestUri.Host, status = "Ok", enabled = true, offers = Array.Empty<object>(), daily = new { available = false, claimed = false } }),
+            };
+        }
+    }
+}

@@ -54,13 +54,14 @@ let active = 'overview';
 let vipRealm = ((): string => {
   try {
     const q = new URLSearchParams(location.search).get('season')?.toLowerCase();
-    if (q === 's9' || q === 'classic') return q;
+    if (q === 's9' || q === 'arena' || q === 'classic') return q;
   } catch { /* ignore */ }
   return 's6';
 })();
 const VIP_REALMS = [
   { id: 's6', labelEn: 'Season 6.3', labelVi: 'Season 6.3' },
   { id: 's9', labelEn: 'Season 9', labelVi: 'Season 9' },
+  { id: 'arena', labelEn: 'Arena', labelVi: 'Arena' },
   { id: 'classic', labelEn: 'Classic 0.97d', labelVi: 'Classic 0.97d' },
 ] as const;
 let generation = 0;

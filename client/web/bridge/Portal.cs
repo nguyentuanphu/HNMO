@@ -7,6 +7,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using HNMO.Interfaces;
 
 internal sealed class PortalOptions
 {
@@ -24,6 +25,10 @@ internal sealed class PortalOptions
 
     /// <summary>Google's token check; replaceable for tests.</summary>
     public string GoogleTokenInfoUrl { get; set; } = "https://oauth2.googleapis.com/tokeninfo";
+
+    public IReadOnlyDictionary<string, string>? SecondaryApiBaseUrls { get; set; }
+
+    public Func<string, string?>? ResolveSecondaryApiBaseUrl { get; set; }
 }
 
 internal sealed record GoogleSignInRequest(string Credential, string? LoginName, string? Password, string? NewPassword);
@@ -87,9 +92,9 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
             WebsiteSessions.IsSameOrigin(context)
                 ? portal.ForwardSignedJsonAsync(context, "api/website/test-topup/orders", "Test top-up")
                 : Task.FromResult<IResult>(Results.StatusCode(StatusCodes.Status403Forbidden)))).RequireRateLimiting("per-visitor");
-        app.MapPost("/portal/account/vip/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/vip/state", "Account VIP"))).RequireRateLimiting("per-visitor");
-        app.MapPost("/portal/account/vip/purchase", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/vip/purchase", "Account VIP"))).RequireRateLimiting("per-visitor");
-        app.MapPost("/portal/account/vip/daily", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/vip/daily", "Account VIP"))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/vip/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/vip/state", "Account VIP", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/vip/purchase", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/vip/purchase", "Account VIP", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/vip/daily", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/vip/daily", "Account VIP", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/account/email/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/email/state", "Account email"))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/account/tracker/privacy", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/tracker/privacy", "Tracker privacy"))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/account/email/request", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/email/request", "Account email"))).RequireRateLimiting("per-visitor");
@@ -213,9 +218,9 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         catch (Exception error) when (error is HttpRequestException or JsonException) { return Results.Json(new { error = "server" }, statusCode: 502); }
     }
 
-    private HttpRequestMessage ApiRequest(HttpMethod method, string path, object? body = null, string? apiKey = null)
+    private HttpRequestMessage ApiRequest(HttpMethod method, string path, object? body = null, string? apiKey = null, string? baseUrlOverride = null)
     {
-        var request = new HttpRequestMessage(method, new Uri(new Uri(options.ApiBaseUrl), path));
+        var request = new HttpRequestMessage(method, new Uri(new Uri(baseUrlOverride ?? options.ApiBaseUrl), path));
         request.Headers.Add("X-Api-Key", apiKey ?? this.ApiKey);
         if (body is not null)
         {
@@ -987,11 +992,76 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
     private Task<IResult> ForwardTopUpMilestonesAsync(HttpContext context, string action) =>
         this.ForwardSignedJsonAsync(context, $"api/website/topup-milestones/{action}", "Top-up milestones");
 
-    private async Task<IResult> ForwardSignedJsonAsync(HttpContext context, string apiPath, string label)
+    private bool TryResolveTargetApiBaseUrl(HttpContext context, bool allowSecondary, out string? baseUrlOverride, out IResult? errorResult)
+    {
+        baseUrlOverride = null;
+        errorResult = null;
+        if (!allowSecondary || !context.Request.Query.TryGetValue("season", out var seasonValues))
+        {
+            return true;
+        }
+
+        if (seasonValues.Count > 1)
+        {
+            errorResult = Results.Json(new { error = "invalid-season" }, statusCode: 400);
+            return false;
+        }
+
+        var raw = seasonValues[0]?.Trim();
+        if (string.IsNullOrEmpty(raw))
+        {
+            return true;
+        }
+
+        var canonical = raw.ToLowerInvariant() switch
+        {
+            "s6" or "season6" or "season6.3" => HnmoSeasonInstance.SeasonSix,
+            "s9" or "season9" => HnmoSeasonInstance.SeasonNine,
+            "arena" => HnmoSeasonInstance.Arena,
+            "classic" or "classic0.97d" or "0.97d" => "classic",
+            _ => null,
+        };
+        if (canonical is null)
+        {
+            errorResult = Results.Json(new { error = "invalid-season" }, statusCode: 400);
+            return false;
+        }
+
+        if (canonical == HnmoSeasonInstance.SeasonSix)
+        {
+            return true;
+        }
+
+        var candidate = options.ResolveSecondaryApiBaseUrl?.Invoke(canonical);
+        if (string.IsNullOrWhiteSpace(candidate) && options.SecondaryApiBaseUrls is not null)
+        {
+            candidate = options.SecondaryApiBaseUrls
+                .FirstOrDefault(pair => string.Equals(pair.Key, canonical, StringComparison.OrdinalIgnoreCase))
+                .Value;
+        }
+
+        if (string.IsNullOrWhiteSpace(candidate)
+            || !Uri.TryCreate(candidate, UriKind.Absolute, out var uri)
+            || uri.Scheme is not ("http" or "https"))
+        {
+            errorResult = Results.NotFound(new { error = "season-not-connected", season = canonical });
+            return false;
+        }
+
+        baseUrlOverride = candidate;
+        return true;
+    }
+
+    private async Task<IResult> ForwardSignedJsonAsync(HttpContext context, string apiPath, string label, bool allowSecondary = false)
     {
         if (string.IsNullOrEmpty(this.ApiKey))
         {
             return Results.Json(new { error = "setup" }, statusCode: 503);
+        }
+
+        if (!this.TryResolveTargetApiBaseUrl(context, allowSecondary, out var baseUrlOverride, out var seasonError))
+        {
+            return seasonError!;
         }
 
         JsonElement body;
@@ -1006,7 +1076,7 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
 
         try
         {
-            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, apiPath, body), context.RequestAborted).ConfigureAwait(false);
+            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, apiPath, body, baseUrlOverride: baseUrlOverride), context.RequestAborted).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
             if (IsUpstreamKeyRejected(response, text))
             {

@@ -833,17 +833,13 @@ export class AutoPlaySettingsWindow {
     this.configModel.skill3_delay = String(c.skillIntervals[2]);
   }
 
-  // The "Initialization" button: Reset everything (16 defaults -> OFF / 0 / custom).
+  // The "Initialization" button: reset staged/draft settings in memory only (16 defaults -> OFF / 0 / custom); saved on Save.
   private initConfig(): void {
     this.staged = cloneAutoPlayConfig(initialAutoPlayConfig());
     this.selectedExtraItem = '';
     this.applyConfig();
     this.detailInitConfig();
-    if (this.options.extras) {
-      this.options.extras.save(defaultExtrasSettings());
-      this.hnmoTabs?.resetDraft();
-    }
-    this.options.onApply?.(cloneAutoPlayConfig(this.staged));
+    this.hnmoTabs?.resetToDefaults();
   }
 
   private save(): void {
