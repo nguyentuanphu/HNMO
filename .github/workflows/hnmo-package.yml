@@ -1243,37 +1243,27 @@ jobs:
         env:
           RELEASE_PUBLISH_KEY: ${{ secrets.RELEASE_PUBLISH_KEY }}
           HUB_URL: ${{ vars.HUB_URL || secrets.HUB_URL }}
-        run: |
-          [ -z "$RELEASE_PUBLISH_KEY" ] || echo "::add-mask::$RELEASE_PUBLISH_KEY"
-          [ -z "$HUB_URL" ] || echo "::add-mask::$HUB_URL"
-          rc=0
-          client/web/tools/hnmo/publish-latest.sh "$(tr -d '[:space:]' < VERSION)" || rc=$?
-          case "$rc" in
-            0) ;;
-            10|11) echo "The hub did not move to this version (see the warning above); the macOS files are uploaded." ;;
-            *) exit "$rc" ;;
-          esac
+        run: client/web/tools/hnmo/publish-latest-macos.sh "$(tr -d '[:space:]' < VERSION)" "$GITHUB_SHA"
       - name: Mirror HNMO-macos.zip to the GitHub release page
         id: mirror
-        if: ${{ !cancelled() && steps.upload.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.upload.outcome == 'success' && steps.hub.outcome == 'success' && steps.hub.outputs.hub_accepted == 'true' }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh release view hnmo-latest >/dev/null 2>&1; then
-            gh release upload hnmo-latest HNMO-macos.zip --clobber
-          else
-            echo "::warning::GitHub release hnmo-latest does not exist yet; skipping HNMO-macos.zip mirror."
-          fi
+          HUB_ACCEPTED: ${{ steps.hub.outputs.hub_accepted }}
+        run: client/web/tools/hnmo/mirror-macos-release.sh "${{ steps.hub.outputs.accepted_tag }}" "${{ steps.hub.outputs.accepted_sha }}" HNMO-macos.zip hnmo-latest
       - name: Report macOS release outcome
         if: ${{ !cancelled() }}
         run: |
           {
             echo "### HNMO $(tr -d '[:space:]' < VERSION) (macOS)"
             echo "- Upload to R2: ${{ steps.upload.outcome }}"
-            echo "- Hub publish-latest: ${{ steps.hub.outcome }}"
+            echo "- Hub publish-latest: ${{ steps.hub.outcome }} (accepted=${{ steps.hub.outputs.hub_accepted }})"
             echo "- GitHub release mirror: ${{ steps.mirror.outcome }}"
           } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ steps.hub.outputs.hub_accepted }}" != 'true' ]; then
+            echo "::notice::The hnmo-latest macOS mirror was left unchanged: the hub did not accept macOS for this tag and build."
+          fi
           if [ "${{ steps.mirror.outcome }}" = failure ]; then
             echo "::warning::Only the GitHub release mirror for HNMO-macos.zip failed (R2 upload=${{ steps.upload.outcome }}, hub=${{ steps.hub.outcome }})."
           fi

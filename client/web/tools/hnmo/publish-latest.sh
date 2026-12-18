@@ -36,7 +36,7 @@ work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 # The signature is made by python3 from the environment, so the key is not on any command line.
 sign() { python3 -c 'import hashlib,hmac,os,sys; print(hmac.new(os.environ["RELEASE_PUBLISH_KEY"].strip().encode(), ("publish-release\n%s\n%s" % (sys.argv[1], sys.argv[2])).encode(), hashlib.sha256).hexdigest())' "$1" "$2"; }
 
-# Prints "error|reason|changed|warnings" from the response body, each only when it is a short code (never free text).
+# Prints "error|reason|changed|warnings|ok|tag" from the response body, each only when it is a short code (never free text).
 summarise() {
   python3 - "$1" <<'PY'
 import json, re, sys
@@ -50,7 +50,8 @@ def c(v):
     return v if isinstance(v, str) and code.match(v) else ''
 warn = ','.join(w for w in (d.get('warnings') or []) if isinstance(w, str) and code.match(w)) if isinstance(d.get('warnings'), list) else ''
 changed = {True: 'changed', False: 'unchanged'}.get(d.get('changed'), '')
-print(f"{c(d.get('error'))}|{c(d.get('reason'))}|{changed}|{warn}")
+ok = {True: 'true', False: 'false'}.get(d.get('ok'), '')
+print(f"{c(d.get('error'))}|{c(d.get('reason'))}|{changed}|{warn}|{ok}|{c(d.get('tag'))}")
 PY
 }
 
@@ -75,11 +76,16 @@ for attempt in $(seq 1 "$attempts"); do
     --data "{\"tag\":\"$tag\",\"timestamp\":$stamp,\"signature\":\"$signature\"}" 2>/dev/null)"
   curl_status=$?
   if [ "$curl_status" -ne 0 ]; then code="000"; : > "$work/body"; : > "$work/headers"; fi
-  IFS='|' read -r err reason changed warnings < <(summarise "$work/body")
+  summarise_raw="$(summarise "$work/body")"
+  IFS='|' read -r err reason changed warnings ok_flag resp_tag <<< "${summarise_raw//$'\r'/}"
   retry_after="$(awk 'tolower($1) == "retry-after:" {gsub("\r", "", $2); print $2; exit}' "$work/headers" 2>/dev/null)"
   echo "publish-latest: HNMO $tag attempt $attempt/$attempts: HTTP $code${err:+ error=$err}${reason:+ reason=$reason}${changed:+ $changed}${warnings:+ warnings=$warnings}"
   case "$code" in
     200)
+      if [ "$ok_flag" != "true" ] || { [ -n "$resp_tag" ] && [ "$resp_tag" != "$tag" ]; }; then
+        echo "::error::The hub returned HTTP 200 without accepting HNMO $tag (ok=${ok_flag:-unset}, tag=${resp_tag:-unset})."
+        exit 15
+      fi
       [ -z "$warnings" ] || echo "::warning::The hub offers HNMO $tag, but reported: $warnings."
       echo "The hub offers HNMO $tag as the latest release."
       exit 0 ;;
