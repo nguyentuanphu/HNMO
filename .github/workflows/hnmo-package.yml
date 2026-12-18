@@ -1214,19 +1214,7 @@ jobs:
           done
           test -f "per-os/macos/HNMO/manifest.json"
           test -f "per-os/macos/HNMO/manifest.json.sig"
-          python3 - HNMO-macos.zip per-os/macos/HNMO <<'PY'
-          import io, os, sys, zipfile
-          macos_zip, folder = sys.argv[1:3]
-          with zipfile.ZipFile(macos_zip) as outer:
-              inner_bytes = outer.read('Start HNMO.app/Contents/Resources/HNMO.zip')
-          with zipfile.ZipFile(io.BytesIO(inner_bytes)) as inner:
-              for rel in ('manifest.json', 'manifest.json.sig'):
-                  expected = open(os.path.join(folder, rel), 'rb').read()
-                  actual = inner.read(f'HNMO/{rel}')
-                  if actual != expected:
-                      raise SystemExit(f'HNMO-macos.zip inner HNMO/{rel} does not match signed macOS package')
-          print('Verified HNMO-macos.zip matches signed macOS package manifest and signature.')
-          PY
+          python3 client/web/tools/hnmo/verify-macos-zip.py --zip HNMO-macos.zip --folder per-os/macos/HNMO
       - name: Upload macOS release to R2
         id: upload
         env:
@@ -1251,7 +1239,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HUB_ACCEPTED: ${{ steps.hub.outputs.hub_accepted }}
-        run: client/web/tools/hnmo/mirror-macos-release.sh "${{ steps.hub.outputs.accepted_tag }}" "${{ steps.hub.outputs.accepted_sha }}" HNMO-macos.zip hnmo-latest
+          ACCEPTED_MANIFEST_SHA256: ${{ steps.hub.outputs.accepted_manifest_sha256 }}
+        run: client/web/tools/hnmo/mirror-macos-release.sh "${{ steps.hub.outputs.accepted_tag }}" "${{ steps.hub.outputs.accepted_sha }}" HNMO-macos.zip hnmo-latest "${{ steps.hub.outputs.accepted_manifest_sha256 }}"
       - name: Report macOS release outcome
         if: ${{ !cancelled() }}
         run: |
