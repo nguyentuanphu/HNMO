@@ -314,6 +314,43 @@ public static class PakRepairAndUpdater
     }
 
     /// <summary>
+    /// Verifies a detached Ed25519 signature (<c>manifest.json.sig</c>) against exact <paramref name="manifestBytes"/>,
+    /// supporting Bridge's JSON envelope (<c>{ schemaVersion, algorithm, keyId, signature }</c>) as well as
+    /// plain Base64 signature text, and checking <c>HNMO-CLIENT-MANIFEST-V1</c>-prefixed bytes as fallback.
+    /// </summary>
+    /// <param name="manifestBytes">Exact UTF-8 manifest JSON bytes received from the server.</param>
+    /// <param name="detachedSignatureBytes">Detached signature file bytes (<c>manifest.json.sig</c>).</param>
+    /// <param name="publicKeyPem">Ed25519 public key PEM bytes, or <c>null</c> to load embedded key.</param>
+    /// <returns><c>true</c> if signature and optional <c>keyId</c> verify against <paramref name="publicKeyPem"/>; otherwise <c>false</c>.</returns>
+    public static bool VerifyDetachedManifestSignature(
+        byte[] manifestBytes,
+        byte[] detachedSignatureBytes,
+        byte[]? publicKeyPem = null)
+    {
+        var pem = publicKeyPem ?? IntegrityVerifier.LoadEmbeddedPublicKeyPem();
+        if (pem is null || manifestBytes is null || manifestBytes.Length == 0 || detachedSignatureBytes is null || detachedSignatureBytes.Length == 0)
+        {
+            return false;
+        }
+
+        if (!TryExtractDetachedSignature(detachedSignatureBytes, pem, out var sigBytes))
+        {
+            return false;
+        }
+
+        if (IntegrityVerifier.VerifySignature(manifestBytes, sigBytes, pem))
+        {
+            return true;
+        }
+
+        var prefixBytes = Encoding.UTF8.GetBytes(ClientManifestDomain);
+        var prefixed = new byte[prefixBytes.Length + manifestBytes.Length];
+        prefixBytes.CopyTo(prefixed, 0);
+        manifestBytes.CopyTo(prefixed, prefixBytes.Length);
+        return IntegrityVerifier.VerifySignature(prefixed, sigBytes, pem);
+    }
+
+    /// <summary>
     /// Verifies local <c>Data/hnmo.pak</c> (and manifest signature if <paramref name="requireManifestSignature"/> is true)
     /// against <c>Data/hnmo.pak.manifest.json</c>. Supports fast size+mtime caching during Play checks
     /// while forcing full SHA-256 verification when <paramref name="forceFullHash"/> is <c>true</c>.
@@ -453,7 +490,8 @@ public static class PakRepairAndUpdater
 
     /// <summary>
     /// Computes an incremental update plan from signed client manifest JSON bytes, checking size+mtime caches
-    /// unless <paramref name="forceFullHash"/> is enabled.
+    /// unless <paramref name="forceFullHash"/> is enabled. Supports both inline-signed Hub manifests and
+    /// Bridge detached <c>manifest.json.sig</c> manifests with relative file paths resolved via <paramref name="filesBaseUrl"/>.
     /// </summary>
     /// <param name="clientRoot">Resolved client root directory.</param>
     /// <param name="manifestBytes">Signed client manifest JSON bytes.</param>
@@ -461,6 +499,8 @@ public static class PakRepairAndUpdater
     /// <param name="publicKeyPem">Optional public key PEM override.</param>
     /// <param name="forceFullHash">Whether to bypass size+mtime hash cache (e.g. Repair mode).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="filesBaseUrl">Optional HTTP/HTTPS base URL for resolving relative <c>path</c> entries when <c>url</c> is omitted.</param>
+    /// <param name="detachedSignatureBytes">Optional detached signature bytes (<c>manifest.json.sig</c>) when not embedded in JSON.</param>
     /// <returns>The computed <see cref="ClientUpdatePlan"/>.</returns>
     public static async Task<ClientUpdatePlan> PlanUpdateAsync(
         string clientRoot,
@@ -468,11 +508,20 @@ public static class PakRepairAndUpdater
         bool requireSignature = true,
         byte[]? publicKeyPem = null,
         bool forceFullHash = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? filesBaseUrl = null,
+        byte[]? detachedSignatureBytes = null)
     {
-        if (requireSignature && !VerifySignedJson(ClientManifestDomain, manifestBytes, publicKeyPem))
+        if (requireSignature)
         {
-            throw new InvalidOperationException("Client update manifest failed Ed25519 signature verification.");
+            var inlineOk = VerifySignedJson(ClientManifestDomain, manifestBytes, publicKeyPem);
+            var detachedOk = !inlineOk &&
+                detachedSignatureBytes is { Length: > 0 } &&
+                VerifyDetachedManifestSignature(manifestBytes, detachedSignatureBytes, publicKeyPem);
+            if (!inlineOk && !detachedOk)
+            {
+                throw new InvalidOperationException("Client update manifest failed Ed25519 signature verification.");
+            }
         }
 
         using var doc = JsonDocument.Parse(manifestBytes);
@@ -503,6 +552,13 @@ public static class PakRepairAndUpdater
                 throw new InvalidOperationException("Manifest contains an invalid file entry.");
             }
 
+            var targetPath = ResolveSafeRelativePath(fullRoot, relPath);
+            if (string.IsNullOrWhiteSpace(url) && !string.IsNullOrWhiteSpace(filesBaseUrl))
+            {
+                var escapedRel = string.Join('/', relPath.Replace('\\', '/').Split('/').Select(Uri.EscapeDataString));
+                url = filesBaseUrl.TrimEnd('/') + "/" + escapedRel;
+            }
+
             if (string.IsNullOrWhiteSpace(url) ||
                 !Uri.TryCreate(url, UriKind.Absolute, out var parsedUrl) ||
                 (!string.Equals(parsedUrl.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
@@ -511,7 +567,6 @@ public static class PakRepairAndUpdater
                 throw new InvalidOperationException($"Manifest download URL must be http or https: {relPath}");
             }
 
-            var targetPath = ResolveSafeRelativePath(fullRoot, relPath);
             var upToDate = false;
             if (File.Exists(targetPath))
             {
@@ -992,6 +1047,87 @@ public static class PakRepairAndUpdater
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
+        }
+    }
+
+    private static bool TryExtractDetachedSignature(byte[] signatureBytesOrJson, byte[] publicKeyPem, out byte[] rawSignature)
+    {
+        rawSignature = Array.Empty<byte>();
+        var text = Encoding.UTF8.GetString(signatureBytesOrJson).Trim();
+        if (text.Length == 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (text.StartsWith('{'))
+            {
+                using var doc = JsonDocument.Parse(text);
+                var root = doc.RootElement;
+                if (root.ValueKind != JsonValueKind.Object)
+                {
+                    return false;
+                }
+
+                if (root.TryGetProperty("schemaVersion", out var schema) &&
+                    (schema.ValueKind != JsonValueKind.Number || schema.GetInt32() != 1))
+                {
+                    return false;
+                }
+
+                if (root.TryGetProperty("algorithm", out var alg) &&
+                    !string.Equals(alg.GetString(), "Ed25519", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
+                var declaredKeyId = GetOptionalString(root, "keyId");
+                if (declaredKeyId is not null)
+                {
+                    var actualKeyId = ComputePemKeyId(publicKeyPem);
+                    if (actualKeyId is null || !string.Equals(declaredKeyId, actualKeyId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return false;
+                    }
+                }
+
+                var b64 = GetOptionalString(root, "signature");
+                if (string.IsNullOrWhiteSpace(b64))
+                {
+                    return false;
+                }
+
+                rawSignature = Convert.FromBase64String(b64);
+                return rawSignature.Length == 64;
+            }
+
+            rawSignature = Convert.FromBase64String(text);
+            return rawSignature.Length == 64;
+        }
+        catch (Exception exception) when (exception is JsonException or FormatException or InvalidOperationException)
+        {
+            rawSignature = Array.Empty<byte>();
+            return false;
+        }
+    }
+
+    private static string? ComputePemKeyId(byte[] publicKeyPem)
+    {
+        try
+        {
+            var pemText = Encoding.UTF8.GetString(publicKeyPem);
+            if (!PemEncoding.TryFind(pemText, out var fields))
+            {
+                return null;
+            }
+
+            var der = Convert.FromBase64String(pemText[fields.Base64Data]);
+            return Convert.ToHexString(SHA256.HashData(der)).ToLowerInvariant()[..16];
+        }
+        catch (Exception exception) when (exception is DecoderFallbackException or FormatException or ArgumentException)
+        {
+            return null;
         }
     }
 

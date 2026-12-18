@@ -23,7 +23,9 @@ using System.Threading.Tasks;
 public static class ServerCatalog
 {
     private const int DefaultS9PortOffset = 100;
+    private const int DefaultArenaPortOffset = 200;
     private const int DefaultClassicPortOffset = 300;
+    private const string DefaultWebPlayRelativeUrl = "/account.html#play";
     private const string LauncherInfoPath = "/api/website/launcher-info";
     private const string TicketRedeemPath = "/portal/desktop-ticket/redeem";
 
@@ -248,8 +250,9 @@ public static class ServerCatalog
     }
 
     /// <summary>
-    /// Builds the browser web-client URL for a server and selected realm, appending
-    /// <c>host</c>, <c>port</c>, and <c>season</c> query parameters so web play lands in the matching realm.
+    /// Builds the browser web-client URL for a server and selected realm, honoring
+    /// <see cref="SavedServerEntry.WebPlayUrl"/> (defaulting to <c>/account.html#play</c>) and
+    /// preserving <c>?season=&lt;key&gt;</c> before any URL fragment.
     /// </summary>
     /// <param name="server">Target server entry.</param>
     /// <param name="seasonKey">Optional season override.</param>
@@ -264,15 +267,15 @@ public static class ServerCatalog
         }
 
         var desiredSeason = UriSchemeRegistrar.NormalizeSeason(seasonKey ?? server.SelectedSeason);
-        var seasonOption = (server.Seasons is { Count: > 0 } ? server.Seasons : BuildOfflineFallbackSeasons(server.Port, desiredSeason))
-            .FirstOrDefault(s => string.Equals(UriSchemeRegistrar.NormalizeSeason(s.Key), desiredSeason, StringComparison.OrdinalIgnoreCase))
-            ?? ResolveSelectedSeasonOption(server);
+        var baseTarget = ResolveWebsiteAssetUrl(origin, server.WebPlayUrl)
+            ?? (origin + DefaultWebPlayRelativeUrl);
 
-        return $"{origin}/play?host={Uri.EscapeDataString(server.Host)}&port={seasonOption.Port}&season={Uri.EscapeDataString(desiredSeason)}";
+        return WithQueryParameterBeforeFragment(baseTarget, "season", desiredSeason);
     }
 
     /// <summary>
-    /// Builds the web sign-in portal URL that returns a one-time ticket via <c>hnmo://join?...</c>.
+    /// Builds the account portal URL on the server's website that initiates launcher web sign-in
+    /// matching Windows <c>ClientLauncher</c> and Bridge <c>accountPlay.ts</c> (<c>/account.html?from=launcher&amp;season=...</c>).
     /// </summary>
     /// <param name="server">Target server entry.</param>
     /// <returns>Valid login portal URL, or <c>null</c> when website URL is absent.</returns>
@@ -286,15 +289,7 @@ public static class ServerCatalog
         }
 
         var season = ResolveSelectedSeasonOption(server);
-        var callback = UriSchemeRegistrar.BuildJoinUri(new JoinRequest(
-            server.Host,
-            season.Port,
-            server.Name,
-            season.Key,
-            origin,
-            server.ServerId));
-
-        return $"{origin}/portal/desktop-login?redirect={Uri.EscapeDataString(callback)}";
+        return $"{origin}/account.html?from=launcher&season={Uri.EscapeDataString(season.Key)}";
     }
 
     /// <summary>
@@ -469,22 +464,57 @@ public static class ServerCatalog
     }
 
     /// <summary>
-    /// Redeems a short-lived desktop token/code against <c>POST /portal/desktop-ticket/redeem</c>
-    /// on the server's website, returning account username and single-use ticket for <c>HNMO_LOGIN_TICKET</c>.
+    /// Redeems a scoped single-use desktop ticket for <paramref name="server"/> against
+    /// <c>POST /portal/desktop-ticket/redeem</c>, returning account username and game login ticket.
+    /// </summary>
+    /// <param name="server">Target server entry.</param>
+    /// <param name="loginName">Account login name.</param>
+    /// <param name="ticket">Opaque desktop ticket received from website sign-in.</param>
+    /// <param name="httpClient">Optional injected HTTP client.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns><c>(Username, Ticket)</c> tuple on success, or <c>null</c> on rejection/network failure.</returns>
+    public static Task<(string Username, string Ticket)?> RedeemDesktopTicketAsync(
+        SavedServerEntry server,
+        string loginName,
+        string ticket,
+        HttpClient? httpClient = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        return RedeemDesktopTicketAsync(
+            server.WebsiteUrl ?? string.Empty,
+            loginName,
+            ticket,
+            server.ServerId,
+            server.SelectedSeason,
+            httpClient,
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Redeems a short-lived desktop sign-in ticket against <c>POST /portal/desktop-ticket/redeem</c>
+    /// using Bridge's <c>{ loginName, ticket, serverId, season }</c> schema and returning
+    /// <c>(Username, GameTicket)</c> for <c>HNMO_LOGIN_TICKET</c>.
     /// </summary>
     /// <param name="websiteOrigin">Server website base URL.</param>
-    /// <param name="redeemToken">Opaque token from website callback.</param>
+    /// <param name="loginName">Account login name.</param>
+    /// <param name="ticket">Opaque ticket from website callback.</param>
+    /// <param name="serverId">Optional target server identifier (defaults to <c>default</c>).</param>
+    /// <param name="season">Optional target season key (defaults to <c>s6</c>).</param>
     /// <param name="httpClient">Optional injected HTTP client.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns><c>(Username, Ticket)</c> tuple on success, or <c>null</c> on rejection/network failure.</returns>
     public static async Task<(string Username, string Ticket)?> RedeemDesktopTicketAsync(
         string websiteOrigin,
-        string redeemToken,
+        string loginName,
+        string ticket,
+        string? serverId = null,
+        string? season = null,
         HttpClient? httpClient = null,
         CancellationToken cancellationToken = default)
     {
         var origin = NormalizeWebsiteOrigin(websiteOrigin);
-        if (origin is null || string.IsNullOrWhiteSpace(redeemToken))
+        if (origin is null || string.IsNullOrWhiteSpace(loginName) || string.IsNullOrWhiteSpace(ticket))
         {
             return null;
         }
@@ -493,7 +523,13 @@ public static class ServerCatalog
         var client = httpClient ?? CreateDefaultHttpClient();
         try
         {
-            var bodyJson = JsonSerializer.Serialize(new { token = redeemToken.Trim() });
+            var bodyJson = JsonSerializer.Serialize(new
+            {
+                loginName = loginName.Trim(),
+                ticket = ticket.Trim(),
+                serverId = string.IsNullOrWhiteSpace(serverId) ? "default" : serverId.Trim(),
+                season = UriSchemeRegistrar.NormalizeSeason(season),
+            });
             using var content = new StringContent(bodyJson, Encoding.UTF8, "application/json");
             using var response = await client.PostAsync(origin + TicketRedeemPath, content, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
@@ -509,14 +545,17 @@ public static class ServerCatalog
                 return null;
             }
 
-            var user = GetOptionalString(root, "username") ?? GetOptionalString(root, "user");
-            var ticket = GetOptionalString(root, "ticket");
-            if (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(ticket))
+            var user = GetOptionalString(root, "loginName")
+                ?? GetOptionalString(root, "username")
+                ?? GetOptionalString(root, "user")
+                ?? loginName.Trim();
+            var gameTicket = GetOptionalString(root, "gameTicket") ?? GetOptionalString(root, "ticket");
+            if (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(gameTicket))
             {
                 return null;
             }
 
-            return (user.Trim(), ticket.Trim());
+            return (user.Trim(), gameTicket.Trim());
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or JsonException)
         {
@@ -529,6 +568,32 @@ public static class ServerCatalog
                 client.Dispose();
             }
         }
+    }
+
+    private static string WithQueryParameterBeforeFragment(string url, string paramName, string paramValue)
+    {
+        var hashIndex = url.IndexOf('#');
+        var beforeHash = hashIndex >= 0 ? url[..hashIndex] : url;
+        var fragment = hashIndex >= 0 ? url[hashIndex..] : string.Empty;
+
+        var queryIndex = beforeHash.IndexOf('?');
+        var pathPart = queryIndex >= 0 ? beforeHash[..queryIndex] : beforeHash;
+        var existingPairs = new List<string>();
+        if (queryIndex >= 0 && queryIndex + 1 < beforeHash.Length)
+        {
+            foreach (var rawPair in beforeHash[(queryIndex + 1)..].Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var eqIndex = rawPair.IndexOf('=');
+                var rawKey = eqIndex >= 0 ? rawPair[..eqIndex] : rawPair;
+                if (!string.Equals(Uri.UnescapeDataString(rawKey), paramName, StringComparison.OrdinalIgnoreCase))
+                {
+                    existingPairs.Add(rawPair);
+                }
+            }
+        }
+
+        existingPairs.Add($"{Uri.EscapeDataString(paramName)}={Uri.EscapeDataString(paramValue)}");
+        return $"{pathPart}?{string.Join('&', existingPairs)}{fragment}";
     }
 
     private static void EnsureSeasonOptionPort(SavedServerEntry entry, string seasonKey, int explicitPort)
@@ -564,52 +629,33 @@ public static class ServerCatalog
             server.ServerId = id;
         }
 
-        server.Tagline = GetOptionalString(root, "tagline") ?? server.Tagline;
+        server.Tagline = GetOptionalString(root, "tagline")
+            ?? GetOptionalString(root, "description")
+            ?? server.Tagline;
         server.ServerVersion = GetOptionalString(root, "version") ?? GetOptionalString(root, "serverVersion") ?? server.ServerVersion;
         server.MinClientVersion = GetOptionalString(root, "minClientVersion") ?? server.MinClientVersion;
         server.LogoUrl = ResolveWebsiteAssetUrl(origin, GetOptionalString(root, "logoUrl")) ?? server.LogoUrl;
         server.LogoHash = GetOptionalString(root, "logoHash") ?? server.LogoHash;
+        server.WebPlayUrl = ResolveWebsiteAssetUrl(origin, GetOptionalString(root, "webPlayUrl")) ?? server.WebPlayUrl;
         server.ClientManifestUrl = ResolveWebsiteAssetUrl(origin, GetOptionalString(root, "clientManifestUrl")) ?? server.ClientManifestUrl;
         server.PakManifestUrl = ResolveWebsiteAssetUrl(origin, GetOptionalString(root, "pakManifestUrl")) ?? server.PakManifestUrl;
+
+        if (root.TryGetProperty("connectPort", out var cpEl) &&
+            cpEl.TryGetInt32(out var connectPortVal) &&
+            connectPortVal is >= 1 and <= 65535)
+        {
+            server.Port = connectPortVal;
+        }
 
         if (root.TryGetProperty("seasons", out var seasonsEl) && seasonsEl.ValueKind == JsonValueKind.Array)
         {
             var parsedSeasons = new List<ServerSeasonOption>();
             foreach (var item in seasonsEl.EnumerateArray())
             {
-                if (item.ValueKind != JsonValueKind.Object)
+                if (ParseLauncherSeasonOption(item, server.Port) is { } seasonOption)
                 {
-                    continue;
+                    parsedSeasons.Add(seasonOption);
                 }
-
-                var key = UriSchemeRegistrar.NormalizeSeason(GetOptionalString(item, "key") ?? GetOptionalString(item, "season"));
-                var label = GetOptionalString(item, "label") ?? key switch
-                {
-                    "s9" => "Season 9",
-                    "classic" => "Classic 0.97d",
-                    _ => "Season 6.3",
-                };
-                var port = item.TryGetProperty("port", out var p) && p.TryGetInt32(out var pv) && pv is >= 1 and <= 65535
-                    ? pv
-                    : key switch
-                    {
-                        "s9" => server.Port + DefaultS9PortOffset,
-                        "classic" => server.Port + DefaultClassicPortOffset,
-                        _ => server.Port,
-                    };
-                var itemStatus = GetOptionalString(item, "status") ?? "online";
-                var playable = !item.TryGetProperty("isPlayable", out var pl) || pl.ValueKind != JsonValueKind.False;
-
-                parsedSeasons.Add(new ServerSeasonOption
-                {
-                    Key = key,
-                    Label = label,
-                    Port = port,
-                    Version = GetOptionalString(item, "version"),
-                    MinClientVersion = GetOptionalString(item, "minClientVersion"),
-                    Status = itemStatus,
-                    IsPlayable = playable,
-                });
             }
 
             if (parsedSeasons.Count > 0)
@@ -618,32 +664,8 @@ public static class ServerCatalog
             }
         }
 
-        if (root.TryGetProperty("notices", out var noticesEl) && noticesEl.ValueKind == JsonValueKind.Array)
+        if (ParseLauncherNotices(root, origin) is { } parsedNotices)
         {
-            var parsedNotices = new List<ServerNoticeItem>();
-            foreach (var item in noticesEl.EnumerateArray())
-            {
-                if (item.ValueKind != JsonValueKind.Object)
-                {
-                    continue;
-                }
-
-                var title = GetOptionalString(item, "title");
-                if (string.IsNullOrWhiteSpace(title))
-                {
-                    continue;
-                }
-
-                parsedNotices.Add(new ServerNoticeItem
-                {
-                    Id = GetOptionalString(item, "id"),
-                    Title = title,
-                    Summary = GetOptionalString(item, "summary") ?? GetOptionalString(item, "body"),
-                    Url = ResolveWebsiteAssetUrl(origin, GetOptionalString(item, "url")),
-                    PublishedAt = GetOptionalString(item, "publishedAt"),
-                });
-            }
-
             server.Notices = parsedNotices;
         }
 
@@ -658,6 +680,127 @@ public static class ServerCatalog
                 DownloadUrl = ResolveWebsiteAssetUrl(origin, GetOptionalString(supportEl, "downloadUrl")),
             };
         }
+    }
+
+    private static ServerSeasonOption? ParseLauncherSeasonOption(JsonElement item, int fallbackBasePort)
+    {
+        if (item.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var key = UriSchemeRegistrar.NormalizeSeason(
+            GetOptionalString(item, "key")
+            ?? GetOptionalString(item, "season")
+            ?? GetOptionalString(item, "id"));
+
+        var label = GetOptionalString(item, "label")
+            ?? GetOptionalString(item, "name")
+            ?? key switch
+            {
+                "s9" => "Season 9",
+                "arena" => "Arena",
+                "classic" => "Classic 0.97d",
+                _ => "Season 6.3",
+            };
+
+        var port = item.TryGetProperty("port", out var p) && p.TryGetInt32(out var pv) && pv is >= 1 and <= 65535
+            ? pv
+            : key switch
+            {
+                "s9" => fallbackBasePort + DefaultS9PortOffset,
+                "arena" => fallbackBasePort + DefaultArenaPortOffset,
+                "classic" => fallbackBasePort + DefaultClassicPortOffset,
+                _ => fallbackBasePort,
+            };
+
+        bool? onlineFlag = item.TryGetProperty("online", out var onEl) &&
+            (onEl.ValueKind == JsonValueKind.True || onEl.ValueKind == JsonValueKind.False)
+            ? onEl.ValueKind == JsonValueKind.True
+            : null;
+
+        var itemStatus = GetOptionalString(item, "status")
+            ?? (onlineFlag == false ? "offline" : "online");
+
+        var playable = item.TryGetProperty("isPlayable", out var pl) &&
+            (pl.ValueKind == JsonValueKind.True || pl.ValueKind == JsonValueKind.False)
+            ? pl.ValueKind == JsonValueKind.True
+            : (onlineFlag ?? true);
+
+        return new ServerSeasonOption
+        {
+            Key = key,
+            Label = label,
+            Port = port,
+            Version = GetOptionalString(item, "version"),
+            MinClientVersion = GetOptionalString(item, "minClientVersion"),
+            Status = itemStatus,
+            IsPlayable = playable,
+        };
+    }
+
+    private static List<ServerNoticeItem>? ParseLauncherNotices(JsonElement root, string origin)
+    {
+        if (root.TryGetProperty("notices", out var noticesEl) && noticesEl.ValueKind == JsonValueKind.Array)
+        {
+            var parsed = new List<ServerNoticeItem>();
+            foreach (var item in noticesEl.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                var title = GetOptionalString(item, "title");
+                if (string.IsNullOrWhiteSpace(title))
+                {
+                    continue;
+                }
+
+                parsed.Add(new ServerNoticeItem
+                {
+                    Id = GetOptionalString(item, "id"),
+                    Title = title,
+                    Summary = GetOptionalString(item, "summary") ?? GetOptionalString(item, "body"),
+                    Url = ResolveWebsiteAssetUrl(origin, GetOptionalString(item, "url")),
+                    PublishedAt = GetOptionalString(item, "publishedAt"),
+                });
+            }
+
+            return parsed;
+        }
+
+        if (root.TryGetProperty("news", out var newsEl) && newsEl.ValueKind == JsonValueKind.Array)
+        {
+            var parsed = new List<ServerNoticeItem>();
+            foreach (var item in newsEl.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.String)
+                {
+                    var text = item.GetString()?.Trim();
+                    if (!string.IsNullOrWhiteSpace(text))
+                    {
+                        parsed.Add(new ServerNoticeItem { Title = text });
+                    }
+                }
+                else if (item.ValueKind == JsonValueKind.Object &&
+                         GetOptionalString(item, "title") is { } title)
+                {
+                    parsed.Add(new ServerNoticeItem
+                    {
+                        Id = GetOptionalString(item, "id"),
+                        Title = title,
+                        Summary = GetOptionalString(item, "summary") ?? GetOptionalString(item, "body"),
+                        Url = ResolveWebsiteAssetUrl(origin, GetOptionalString(item, "url")),
+                        PublishedAt = GetOptionalString(item, "publishedAt"),
+                    });
+                }
+            }
+
+            return parsed;
+        }
+
+        return null;
     }
 
     private static string? GetOptionalString(JsonElement obj, string propertyName)

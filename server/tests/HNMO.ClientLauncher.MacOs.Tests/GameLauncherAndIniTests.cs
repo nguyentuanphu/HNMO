@@ -134,7 +134,7 @@ public sealed class GameLauncherAndIniTests
         Assert.That(selected.Port, Is.EqualTo(44706));
 
         var browserUrl = ServerCatalog.BuildPlayInBrowserUrl(entry);
-        Assert.That(browserUrl, Is.EqualTo("https://lorencia.example/play?host=lorencia.example&port=44706&season=classic"));
+        Assert.That(browserUrl, Is.EqualTo("https://lorencia.example/account.html?season=classic#play"));
     }
 
     [Test]
@@ -172,7 +172,7 @@ public sealed class GameLauncherAndIniTests
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent(
-                        """{"ok":true,"username":"macplayer","ticket":"tk-999"}""",
+                        """{"ok":true,"loginName":"macplayer","gameTicket":"tk-999"}""",
                         Encoding.UTF8,
                         "application/json"),
                 };
@@ -196,7 +196,7 @@ public sealed class GameLauncherAndIniTests
         Assert.That(server.Tagline, Is.EqualTo("Native Metal Client"));
         Assert.That(server.Notices.Count, Is.EqualTo(1));
 
-        var ticket = await ServerCatalog.RedeemDesktopTicketAsync("https://mac.example", "code-123", http);
+        var ticket = await ServerCatalog.RedeemDesktopTicketAsync(server, "macplayer", "code-123", http);
         Assert.That(ticket, Is.EqualTo(("macplayer", "tk-999")));
     }
 

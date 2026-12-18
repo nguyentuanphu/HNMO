@@ -48,6 +48,7 @@ public static class LauncherLocalization
             ["StatusIntegrityAlert"] = ("Files need repair", "Tệp trò chơi cần sửa"),
             ["SeasonS6"] = ("Season 6.3", "Season 6.3"),
             ["SeasonS9"] = ("Season 9", "Season 9"),
+            ["SeasonArena"] = ("Arena", "Arena"),
             ["SeasonClassic"] = ("Classic 0.97d", "Classic 0.97d"),
             ["PingMs"] = ("{0} ms", "{0} ms"),
             ["PingUnavailable"] = ("No ping", "Không phản hồi"),

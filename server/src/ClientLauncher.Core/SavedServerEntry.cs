@@ -57,7 +57,7 @@ public sealed class SavedServerEntry
     [JsonPropertyName("status")]
     public string Status { get; set; } = "unknown";
 
-    /// <summary>Gets or sets the player's last selected season key (<c>s6</c>, <c>s9</c>, or <c>classic</c>).</summary>
+    /// <summary>Gets or sets the player's last selected season key (<c>s6</c>, <c>s9</c>, <c>arena</c>, or <c>classic</c>).</summary>
     [JsonPropertyName("selectedSeason")]
     public string SelectedSeason { get; set; } = "s6";
 
@@ -68,6 +68,10 @@ public sealed class SavedServerEntry
     /// <summary>Gets or sets the optional pending single-use desktop ticket (not persisted across restarts).</summary>
     [JsonIgnore]
     public string? PendingTicket { get; set; }
+
+    /// <summary>Gets or sets the optional web-play destination path/URL advertised by <c>/api/website/launcher-info</c>.</summary>
+    [JsonPropertyName("webPlayUrl")]
+    public string? WebPlayUrl { get; set; }
 
     /// <summary>Gets or sets the optional per-server client update manifest URL override.</summary>
     [JsonPropertyName("clientManifestUrl")]

@@ -30,7 +30,7 @@ public static class UriSchemeRegistrar
     };
 
     /// <summary>
-    /// Normalizes a realm season key to one of <c>s6</c>, <c>s9</c>, or <c>classic</c>.
+    /// Normalizes a realm season key to one of <c>s6</c>, <c>s9</c>, <c>arena</c>, or <c>classic</c>.
     /// </summary>
     /// <param name="rawSeason">Input season key or label.</param>
     /// <returns>The normalized key, defaulting to <c>s6</c>.</returns>
@@ -44,6 +44,7 @@ public static class UriSchemeRegistrar
         return rawSeason.Trim().ToLowerInvariant() switch
         {
             "s9" or "season9" or "season-9" or "season 9" => "s9",
+            "arena" or "hnmo-arena" or "arena-s6" => "arena",
             "classic" or "0.97d" or "097d" or "c097" => "classic",
             _ => "s6",
         };

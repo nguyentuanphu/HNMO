@@ -11,6 +11,7 @@ using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using HNMO.Integrity;
 
 /// <summary>
 /// Fetches and applies signed remote client updates from a host's update manifest endpoint,
@@ -92,13 +93,53 @@ public static class ClientHostUpdater
             using var response = await client.GetAsync(manifestUrl, cancellationToken).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
             var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+            var (filesBaseUrl, sigUrl, publicKeyUrl) = DeriveBridgeUpdateEndpoints(manifestUrl);
+
+            if (!requireSignature ||
+                PakRepairAndUpdater.VerifySignedJson(PakRepairAndUpdater.ClientManifestDomain, bytes, publicKeyPem))
+            {
+                return await PakRepairAndUpdater.PlanUpdateAsync(
+                    clientRoot,
+                    bytes,
+                    requireSignature,
+                    publicKeyPem,
+                    forceFullHash,
+                    cancellationToken,
+                    filesBaseUrl: filesBaseUrl).ConfigureAwait(false);
+            }
+
+            var detachedSig = sigUrl is not null
+                ? await TryFetchSmallBytesAsync(client, sigUrl, cancellationToken).ConfigureAwait(false)
+                : null;
+            if (detachedSig is null || detachedSig.Length == 0)
+            {
+                throw new InvalidOperationException("Client update manifest signature file is missing or unreadable.");
+            }
+
+            var effectiveKeyPem = publicKeyPem;
+            if (effectiveKeyPem is null)
+            {
+                var embedded = IntegrityVerifier.LoadEmbeddedPublicKeyPem();
+                if (embedded is not null &&
+                    PakRepairAndUpdater.VerifyDetachedManifestSignature(bytes, detachedSig, embedded))
+                {
+                    effectiveKeyPem = embedded;
+                }
+                else if (publicKeyUrl is not null)
+                {
+                    effectiveKeyPem = await TryFetchSmallBytesAsync(client, publicKeyUrl, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
             return await PakRepairAndUpdater.PlanUpdateAsync(
                 clientRoot,
                 bytes,
-                requireSignature,
-                publicKeyPem,
+                requireSignature: true,
+                effectiveKeyPem,
                 forceFullHash,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                filesBaseUrl: filesBaseUrl,
+                detachedSignatureBytes: detachedSig).ConfigureAwait(false);
         }
         finally
         {
@@ -203,6 +244,67 @@ public static class ClientHostUpdater
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or OperationCanceledException)
         {
+        }
+    }
+
+    private static (string? FilesBaseUrl, string? SigUrl, string? PublicKeyUrl) DeriveBridgeUpdateEndpoints(string manifestUrl)
+    {
+        if (!Uri.TryCreate(manifestUrl, UriKind.Absolute, out var uri) ||
+            (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
+             !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
+        {
+            return (null, null, null);
+        }
+
+        var authority = uri.GetLeftPart(UriPartial.Authority);
+        var path = uri.AbsolutePath;
+        if (!path.EndsWith("/manifest.json", StringComparison.OrdinalIgnoreCase))
+        {
+            return (null, null, null);
+        }
+
+        var dirPath = path[..^"manifest.json".Length];
+        var filesBaseUrl = authority + dirPath + "files/";
+        var sigUrl = authority + path + ".sig";
+
+        string? publicKeyUrl = null;
+        var genIdx = dirPath.IndexOf("/generations/", StringComparison.OrdinalIgnoreCase);
+        if (genIdx >= 0)
+        {
+            publicKeyUrl = authority + dirPath[..(genIdx + 1)] + "public-key.pem";
+        }
+        else if (path.Contains("/api/client-update/", StringComparison.OrdinalIgnoreCase))
+        {
+            publicKeyUrl = authority + dirPath + "public-key.pem";
+        }
+
+        return (filesBaseUrl, sigUrl, publicKeyUrl);
+    }
+
+    private static async Task<byte[]?> TryFetchSmallBytesAsync(
+        HttpClient client,
+        string url,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await client.GetAsync(url, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            if (response.Content.Headers.ContentLength is > 65536)
+            {
+                return null;
+            }
+
+            var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+            return bytes.Length is > 0 and <= 65536 ? bytes : null;
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        {
+            return null;
         }
     }
 }

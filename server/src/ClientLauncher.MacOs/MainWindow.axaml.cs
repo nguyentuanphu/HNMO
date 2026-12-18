@@ -262,7 +262,17 @@ public sealed partial class MainWindow : Window
         this.PersistCatalog();
         this.RenderAllUi();
 
-        this.RunUiTask(() => this.RefreshServerAsync(entry, this._lifecycleCts.Token));
+        if (!string.IsNullOrWhiteSpace(req.Username) &&
+            !string.IsNullOrWhiteSpace(req.Ticket) &&
+            !string.IsNullOrWhiteSpace(entry.WebsiteUrl))
+        {
+            this.RunUiTask(() => this.RefreshAndRedeemJoinAsync(entry, req.Username, req.Ticket, this._lifecycleCts.Token));
+        }
+        else
+        {
+            this.RunUiTask(() => this.RefreshServerAsync(entry, this._lifecycleCts.Token));
+        }
+
         return true;
     }
 
@@ -843,7 +853,7 @@ public sealed partial class MainWindow : Window
             ? (server.Seasons is { Count: > 0 } ? server.Seasons : ServerCatalog.BuildOfflineFallbackSeasons(server.Port, server.SelectedSeason, server.Status))
             : ServerCatalog.BuildOfflineFallbackSeasons(44406, "s6", "unknown");
 
-        this._seasonChipsGrid.Columns = Math.Max(1, Math.Min(3, seasons.Count));
+        this._seasonChipsGrid.Columns = Math.Max(1, Math.Min(4, seasons.Count));
         var activeKey = server is not null ? UriSchemeRegistrar.NormalizeSeason(server.SelectedSeason) : "s6";
 
         foreach (var season in seasons)
@@ -855,6 +865,7 @@ public sealed partial class MainWindow : Window
                 Content = key switch
                 {
                     "s9" => LauncherLocalization.Get("SeasonS9", this._language),
+                    "arena" => LauncherLocalization.Get("SeasonArena", this._language),
                     "classic" => LauncherLocalization.Get("SeasonClassic", this._language),
                     _ => LauncherLocalization.Get("SeasonS6", this._language),
                 },
@@ -961,6 +972,34 @@ public sealed partial class MainWindow : Window
     private async Task RefreshServerAsync(SavedServerEntry server, CancellationToken cancellationToken)
     {
         await ServerCatalog.RefreshLauncherInfoAsync(server, this._httpClient, cancellationToken).ConfigureAwait(true);
+        this.PersistCatalog();
+        if (ReferenceEquals(server, this._selectedServer))
+        {
+            await this.LoadServerLogoAsync(server, cancellationToken).ConfigureAwait(true);
+        }
+
+        this.RenderAllUi();
+    }
+
+    private async Task RefreshAndRedeemJoinAsync(
+        SavedServerEntry server,
+        string loginName,
+        string webTicket,
+        CancellationToken cancellationToken)
+    {
+        await ServerCatalog.RefreshLauncherInfoAsync(server, this._httpClient, cancellationToken).ConfigureAwait(true);
+        var redeemed = await ServerCatalog.RedeemDesktopTicketAsync(server, loginName, webTicket, this._httpClient, cancellationToken)
+            .ConfigureAwait(true);
+        if (redeemed is { } tokenPair)
+        {
+            server.LastUsername = tokenPair.Username;
+            server.PendingTicket = tokenPair.Ticket;
+        }
+        else if (string.Equals(server.PendingTicket, webTicket, StringComparison.Ordinal))
+        {
+            server.PendingTicket = null;
+        }
+
         this.PersistCatalog();
         if (ReferenceEquals(server, this._selectedServer))
         {
