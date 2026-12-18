@@ -216,6 +216,9 @@ mu_add_test(
         ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
     LINK_LIBS MuClient mu_test_rml_layout_fixture
 )
+target_compile_definitions(mu_helper_tests PRIVATE
+    MU_BIN_DIR="${CMAKE_SOURCE_DIR}/src/bin"
+)
 
 mu_add_test(
     NAME character_name_lifecycle_tests
