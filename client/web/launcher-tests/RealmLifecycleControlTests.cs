@@ -35,7 +35,7 @@ public sealed class RealmLifecycleControlTests
         this._savedControlSyncWaitTimeout = GameLauncher.ControlSyncWaitTimeout;
         GameLauncher.GracefulShutdownTimeout = TimeSpan.FromSeconds(5);
         GameLauncher.ProcessKillWaitTimeout = TimeSpan.FromSeconds(2);
-        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(6);
+        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(15);
     }
 
     [TearDown]

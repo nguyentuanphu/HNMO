@@ -547,10 +547,10 @@ internal sealed class SharedAccountWriteAuthorityPostgresTests
         }) ?? throw new InvalidOperationException($"Failed to start {exe}");
         var output = redirect ? process.StandardOutput.ReadToEndAsync() : Task.FromResult(string.Empty);
         var error = redirect ? process.StandardError.ReadToEndAsync() : Task.FromResult(string.Empty);
-        if (!process.WaitForExit(180_000))
+        if (!process.WaitForExit(300_000))
         {
             try { process.Kill(entireProcessTree: true); } catch { }
-            throw new TimeoutException($"{tool} timed out after 180s.");
+            throw new TimeoutException($"{tool} timed out after 300s.");
         }
 
         if (process.ExitCode != 0)

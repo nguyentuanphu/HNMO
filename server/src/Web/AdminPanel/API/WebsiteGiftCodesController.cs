@@ -137,7 +137,8 @@ public sealed class WebsiteGiftCodesController(
         // again by the game server.
         foreach (var context in GiftCodesPlugIn.KnownContexts())
         {
-            if (GiftCodesPlugIn.Get(context) is { } plugIn)
+            if (ReferenceEquals(context.PersistenceContextProvider, persistence)
+                && GiftCodesPlugIn.Get(context) is { } plugIn)
             {
                 await plugIn.GiveCoinsAsync(context, coins).ConfigureAwait(false);
                 return;

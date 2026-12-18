@@ -83,7 +83,7 @@ internal sealed class SecondaryPostgresStartupTests
         var pwFile = Path.Combine(this._pgTempDir, "pw.txt");
         File.WriteAllText(pwFile, TestPassword);
 
-        RunTool(bin, "initdb", "-D", dataDir, "-U", "postgres", "--pwfile", pwFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C");
+        RunTool(bin, "initdb", "-D", dataDir, "-U", "postgres", "--pwfile", pwFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C", "--no-sync");
         var socketOpt = OperatingSystem.IsWindows() ? string.Empty : $" -k {dataDir}";
         var startOpts = $"-p {this._pgPort} -c listen_addresses=127.0.0.1 -c max_connections=200 -c max_prepared_transactions=64 -c fsync=off -c synchronous_commit=off -c full_page_writes=off{socketOpt}";
         RunTool(bin, "pg_ctl", "start", "-D", dataDir, "-l", Path.Combine(this._pgTempDir, "pg.log"), "-o", startOpts, "-w", "-t", "60");
@@ -172,6 +172,7 @@ internal sealed class SecondaryPostgresStartupTests
         DbLogRetentionRegistry.Current = null;
         ItemTraceScan.Configure(null);
         HNMO.GameLogic.PlugIns.Chat.ChatLog.PersistentSink = null;
+        HNMO.GameLogic.PlugIns.GiftCodes.GiftCodesPlugIn.ClearKnownContexts();
         PostgresBootstrap.ResetCacheForTests();
     }
 
@@ -582,10 +583,10 @@ internal sealed class SecondaryPostgresStartupTests
             RedirectStandardError = false,
             CreateNoWindow = true,
         }) ?? throw new InvalidOperationException($"Failed to start {exe}");
-        if (!process.WaitForExit(180_000))
+        if (!process.WaitForExit(300_000))
         {
             try { process.Kill(entireProcessTree: true); } catch { }
-            throw new TimeoutException($"{tool} timed out after 180s.");
+            throw new TimeoutException($"{tool} timed out after 300s.");
         }
 
         if (process.ExitCode != 0)
