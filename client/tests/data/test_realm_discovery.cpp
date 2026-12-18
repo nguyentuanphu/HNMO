@@ -679,3 +679,40 @@ TEST_CASE("SeasonNineClientState applies pure Classic 0.97d defaults and F5 59 f
     cache.ClearAll();
     cs.Reset();
 }
+
+TEST_CASE("Classic-only discovery hides disabled S6 and S9 tabs and prefers Classic 44706 [data][season]")
+{
+    const auto classicOnly = ParseSeasonsJson(R"({
+        "s6": false,
+        "s9": false,
+        "classic": true,
+        "connect": { "s6": null, "s9": null, "arena": null, "classic": 44706 }
+    })");
+    REQUIRE(classicOnly.ok);
+    CHECK(classicOnly.s6.state == RealmState::Disabled);
+    CHECK(classicOnly.s9.state == RealmState::Disabled);
+    CHECK(classicOnly.classic.state == RealmState::Active);
+    CHECK(RealmTabsToShow(classicOnly) == std::vector<RealmKey>{RealmKey::Classic});
+    CHECK(PreferredDesktopRealm(classicOnly) == RealmKey::Classic);
+}
+
+TEST_CASE("CanToggleVipHotkey blocks Alt+U VIP hotkey in Classic realm and allows it on S6/S9 [data][season]")
+{
+    auto& cache = RealmSessionCache::Instance();
+    auto& cs = SeasonNineClientState::Instance();
+    cache.ClearAll();
+    cs.Reset();
+
+    CHECK(CanToggleVipHotkey(cs));
+
+    cache.SwitchRealm(RealmKey::Classic, 44706);
+    CHECK(cs.IsClassicRealm());
+    CHECK_FALSE(CanToggleVipHotkey(cs));
+
+    cache.SwitchRealm(RealmKey::SeasonNine, 44506);
+    CHECK_FALSE(cs.IsClassicRealm());
+    CHECK(CanToggleVipHotkey(cs));
+
+    cache.ClearAll();
+    cs.Reset();
+}

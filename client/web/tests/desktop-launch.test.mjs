@@ -69,3 +69,16 @@ test('account.html renders desktop season selector and delegates resolution to d
   assert.match(html, /id="desktopSeasonSelect"/);
   assert.doesNotMatch(html, /const season = 's6';/);
 });
+
+test('resolveDesktopLaunchTarget selects classic solo target 44706 and account.html propagates ?season to download link', () => {
+  const classicSoloInfo = {
+    connectPort: 44706,
+    seasons: [{ id: 'classic', name: 'Classic 0.97d', badge: '0.97d', port: 44706, online: true }],
+  };
+  assert.deepEqual(resolveDesktopLaunchTarget('', classicSoloInfo), { season: 'classic', port: 44706 });
+  assert.deepEqual(resolveDesktopLaunchTarget('?season=s6', classicSoloInfo), { season: 'classic', port: 44706 });
+  assert.deepEqual(resolveDesktopLaunchTarget('?season=classic', classicSoloInfo), { season: 'classic', port: 44706 });
+
+  const html = fs.readFileSync(path.join(webDir, 'public', 'account.html'), 'utf8');
+  assert.match(html, /downloadDesktopLink.*\/download\/client|\/download\/client\?season=/);
+});

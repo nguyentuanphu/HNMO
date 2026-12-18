@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -156,4 +157,20 @@ test('vipWindow helpers build season-scoped settings URL and toggle hnmo-no-vip 
   } finally {
     globalThis.document = prevDocument;
   }
+});
+
+test('Classic 4-surface checks: #season=classic without ticket, touchControls jewel-bank guard, and calculator Classic support', () => {
+  const srcRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
+  const pubRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public');
+  const mainTs = fs.readFileSync(path.join(srcRoot, 'main.ts'), 'utf8');
+  const touchTs = fs.readFileSync(path.join(srcRoot, 'ui/touchControls.ts'), 'utf8');
+  const calcTs = fs.readFileSync(path.join(srcRoot, 'calculator.ts'), 'utf8');
+  const calcHtml = fs.readFileSync(path.join(pubRoot, 'calculator.html'), 'utf8');
+
+  assert.match(mainTs, /readLaunchParamsFromUrl\(location\.hash,\s*location\.search\)\.season/, 'main.ts must resolve #season=classic even without login ticket');
+  assert.match(touchTs, /hnmo-classic-realm #touchMore button\[data-event="hnmo-jewel-bank-open"\]/);
+  assert.match(calcHtml, /calc-season/);
+  assert.match(calcTs, /\?season=/);
+  assert.match(calcTs, /var\(--gold\)/);
+  assert.doesNotMatch(calcTs, /#f1cf7a/);
 });

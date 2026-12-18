@@ -180,6 +180,18 @@ void CHnmoVipWindow::Close()
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), false);
 }
 
+void CHnmoVipWindow::Toggle()
+{
+    if (m_Open)
+    {
+        Close();
+    }
+    else
+    {
+        Open();
+    }
+}
+
 void CHnmoVipWindow::BindModel(Rml::DataModelConstructor& c, VipRmlModel& model)
 {
     auto tierStruct = c.RegisterStruct<VipTierItem>();
