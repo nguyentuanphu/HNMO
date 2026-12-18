@@ -19,6 +19,7 @@
 #include <cstdio>
 #include <fstream>
 #include <map>
+#include <mutex>
 #include <set>
 #include <sstream>
 #include <unordered_map>
@@ -45,6 +46,12 @@ BundleCache& Cache()
 {
     static BundleCache cache;
     return cache;
+}
+
+std::mutex& CacheMutex()
+{
+    static std::mutex mutex;
+    return mutex;
 }
 
 // Each problem once per session: a document reloads on every theme switch.
@@ -335,6 +342,7 @@ std::string S9Length(float canvasUnits, const S9DocumentEntry& entry)
 
 std::optional<std::filesystem::path> ActiveS9BundleDir(std::string* reason)
 {
+    std::lock_guard<std::mutex> lock(CacheMutex());
     BundleCache& cache = Cache();
     if (!cache.checked)
     {
@@ -346,8 +354,19 @@ std::optional<std::filesystem::path> ActiveS9BundleDir(std::string* reason)
     return cache.dir;
 }
 
+void SetValidatedS9BundleDir(std::optional<std::filesystem::path> dir, std::string reason)
+{
+    std::lock_guard<std::mutex> lock(CacheMutex());
+    BundleCache& cache = Cache();
+    cache.checked = true;
+    cache.dir = std::move(dir);
+    cache.reason = std::move(reason);
+    cache.frames.clear();
+}
+
 void ResetS9BundleCache()
 {
+    std::lock_guard<std::mutex> lock(CacheMutex());
     Cache() = {};
 }
 
