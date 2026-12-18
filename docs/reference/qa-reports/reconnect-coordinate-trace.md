@@ -8,8 +8,7 @@
   script logged in through the UI, warped to Noria (a random cell of the Noria spawn gate, x 171–176 / y 108–116), and
   the last result before "=== DROP 47902 at 01:51:48.531" was {"map":3,"position":[172,111]}. After the reconnect it
   stayed at [172,111].
-Source: C:\Users\nguye\.gemini\antigravity\brain\b55d7a70-f3b6-4f1b-8b5b-42ee7059853a\.system_generated\logs\transcript.jsonl
-(steps 6373–6434).
+Source: local session transcript log (steps 6373–6434).
 
 Live re-check on the QA stack (Main.exe of antigravity/desktop-client built 23:45, one PID):
 

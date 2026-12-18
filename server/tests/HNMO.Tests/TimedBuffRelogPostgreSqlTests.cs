@@ -540,7 +540,10 @@ internal class TimedBuffRelogPostgreSqlTests
         character.Inventory = context.CreateNew<ItemStorage>();
         foreach (var stat in templateCharacter.Attributes)
         {
-            var copy = context.CreateNew<StatAttribute>(stat.Definition, stat.Value);
+            // Keep copied characters above OnboardingConfiguration.NewCharacterMaxLevel (10), matching test1..test9,
+            // so timed-buff tests start from an empty inventory and without starter-kit buffs.
+            var value = stat.Definition == Stats.Level ? Math.Max(stat.Value, 11f) : stat.Value;
+            var copy = context.CreateNew<StatAttribute>(stat.Definition, value);
             character.Attributes.Add(copy);
         }
 

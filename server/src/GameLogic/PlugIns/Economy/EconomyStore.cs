@@ -425,17 +425,7 @@ public sealed class EconomyStore
         }
     }
 
-    private static TimeZoneInfo ResolveSydneyZone()
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
-        }
-    }
+    private static TimeZoneInfo ResolveSydneyZone() => HnmoTime.ResolveZone(null);
 
     private IHnmoPlayerStateRowBackend EnsureLoadedLocked()
     {

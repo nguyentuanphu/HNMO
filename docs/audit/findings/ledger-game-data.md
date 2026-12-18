@@ -1,6 +1,6 @@
 # Ledger: game data (Season 6/9), 2026-11-21
 
-Base commit read: `cbf4593e` (origin/claude/hnmo-main-handover-54co2m). Worktree `HNMO-data`.
+Base commit read: `cbf4593e` (origin/claude/hnmo-main-handover-54co2m). Isolated audit worktree.
 
 Method: HNMO's real data was dumped from a fresh in-memory Season 6 database (throwaway test
 `ZzDataDump`, kept at `data-audit/ZzDataDump.cs.txt`, CSVs in `data-audit/hnmo/`). The

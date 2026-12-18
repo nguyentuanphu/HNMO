@@ -32,6 +32,7 @@ public abstract class StartMiniGameEventChatCommandPlugInBase : IChatCommandPlug
         var gameStarter = player.GameContext.PlugInManager.GetStrategy<MiniGameType, IPeriodicMiniGameStartPlugIn>(this.MiniGameType);
         if (gameStarter is null)
         {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.MiniGameNotConfigured)).ConfigureAwait(false);
             return;
         }
 

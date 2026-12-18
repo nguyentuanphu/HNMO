@@ -8,7 +8,7 @@
 // (TestAccounts/Quest220.cs): the first temple. A real start with the game master `testgm2`
 // (/startit, /skipwait) runs at the end when the server lets it in.
 import { expect, type Page } from '@playwright/test';
-import { enterWorld, expectNoPageErrors } from './helpers.js';
+import { enterWorld, expectNoPageErrors, moveAndLand } from './helpers.js';
 import { requireIsolatedDemo, test } from './server-config-fixture.js';
 
 // The real entry test opens the Illusion Temple gate and creates an item in the game master's world: run only on a
@@ -56,12 +56,6 @@ async function closeDialog(page: Page): Promise<void> {
   await expect(page.locator('.rml-generic_confirm_dialog')).toHaveCount(0, OPEN);
 }
 
-async function moveTo(page: Page, map: string, number: number): Promise<void> {
-  await page.evaluate((m) => (window as unknown as Win).__game.online.say(`/move ${m}`), map);
-  await expect.poll(() => page.evaluate(() => (window as unknown as Win).__game.mapNumber), OPEN).toBe(number);
-  await page.waitForTimeout(3_000);
-}
-
 test('the Illusion Temple, Doppelganger and Imperial Guardian windows', async ({ page }) => {
   test.setTimeout(15 * 60_000);
   const errors: string[] = [];
@@ -69,7 +63,7 @@ test('the Illusion Temple, Doppelganger and Imperial Guardian windows', async ({
   const configuredName = 'HNMO event check';
   await page.route('**/game-name.json', (route) => route.fulfill({ json: { name: configuredName } }));
   await enterWorld(page, 'quest2');
-  await moveTo(page, 'devias', 2);
+  await moveAndLand(page, 'devias');
 
   // Mirage (385): the temple of the hero's level (220: the first) and its band enabled.
   await walkAndTalk(page, { x: 198, y: 51 }, 385, '.rml-cursed_temple_enter #panel');
@@ -219,8 +213,7 @@ test('the Illusion Temple, Doppelganger and Imperial Guardian windows', async ({
   }
 
   // Back to Lorencia for the other tests.
-  await page.evaluate(() => (window as unknown as Win).__game.online.say('/move lorencia'));
-  await expect.poll(() => page.evaluate(() => (window as unknown as Win).__game.mapNumber), OPEN).toBe(0);
+  await moveAndLand(page, 'lorencia');
   await expectNoPageErrors(errors);
 });
 
@@ -230,7 +223,6 @@ test('the Illusion Temple, Doppelganger and Imperial Guardian windows', async ({
 // testgm2 has (and /setmoney is off by default), so the server refuses with result 3: the red line.
 // A whole match needs two players with the fee, which these test accounts don't have.
 const GATE_OPEN = /Illusion Temple entrance is open/;
-const GATE_CLOSED = /Illusion Temple entrance closed/;
 // Counts the chat lines of a pattern, and where the last one is (-1: none).
 const chatLines = (page: Page, pattern: RegExp) => page.evaluate(([source]) => {
   const re = new RegExp(source!);
@@ -239,74 +231,83 @@ const chatLines = (page: Page, pattern: RegExp) => page.evaluate(([source]) => {
 }, [pattern.source]);
 const bagKeys = (page: Page) => page.evaluate(() => [...(window as unknown as Win).__game.inventory.items]
   .filter(([slot]) => slot >= 12).map(([slot, item]) => `${slot}:${item.group}:${item.number}`).sort());
+const isUndroppableTicket = (group: number, number: number) => group === 13 && number === 61;
 
-// Puts the game master's bag back as it was and waits until the gate /startit opened has closed on its own
-// (the entrance lasts 5 minutes; the server announces "entrance closed" once).
-async function restoreTempleState(page: Page, bagBefore: string[], startedGate: () => boolean, openLinesBefore: () => number): Promise<void> {
-  await expect(async () => {
-    const extra = await page.evaluate((before) => {
-      const g = (window as unknown as Win).__game;
-      return [...g.inventory.items].filter(([slot, item]) => slot >= 12 && !before.includes(`${slot}:${item.group}:${item.number}`)).map(([slot]) => slot);
-    }, bagBefore);
-    for (const slot of extra) {
-      await page.evaluate((s) => { const g = (window as unknown as Win).__game; const c = g.online.hero.cell; g.inventory.dropToGround(s, { x: c.x + 1, y: c.y }); }, slot);
-    }
-    expect(await bagKeys(page), 'the game master bag is as before').toEqual(bagBefore);
-  }).toPass({ timeout: 60_000 });
-  if (!startedGate()) return;
-  // The open line repeats every minute while the gate is open and the close line comes once after the last of them:
-  // closed means a close line after the last open line (it may already have come while the test was running).
-  const openedBefore = openLinesBefore();
-  const announced = await expect.poll(async () => (await chatLines(page, GATE_OPEN)).count, { timeout: 90_000 }).toBeGreaterThan(openedBefore).then(() => true, () => false);
-  if (!announced) {
-    console.log('[events] the gate never announced itself: nothing to wait for');
-    return;
+// Puts the game master's bag back as it was; /startit already disposes any open Illusion Temple
+// games via StartMiniGameEventChatCommandPlugInBase, so cleanup never idles 5 minutes for other brackets.
+async function restoreTempleState(page: Page, bagBefore: string[]): Promise<void> {
+  const extraItems = () => page.evaluate((before) => {
+    const g = (window as unknown as Win).__game;
+    return [...g.inventory.items]
+      .filter(([slot, item]) => slot >= 12 && !before.includes(`${slot}:${item.group}:${item.number}`))
+      .map(([slot, item]) => ({ slot, group: item.group, number: item.number }));
+  }, bagBefore);
+  const initialExtra = await extraItems();
+  if (initialExtra.some((item) => !isUndroppableTicket(item.group, item.number))) {
+    await expect(async () => {
+      const droppable = (await extraItems()).filter((item) => !isUndroppableTicket(item.group, item.number));
+      for (const item of droppable) {
+        await page.evaluate((s) => { const g = (window as unknown as Win).__game; const c = g.online.hero.cell; g.inventory.dropToGround(s, { x: c.x + 1, y: c.y }); }, item.slot);
+      }
+      const remaining = (await extraItems()).filter((item) => !isUndroppableTicket(item.group, item.number));
+      expect(remaining, 'droppable extra items removed from game master bag').toEqual([]);
+    }).toPass({ timeout: 60_000 });
   }
-  await expect.poll(async () => (await chatLines(page, GATE_CLOSED)).last > (await chatLines(page, GATE_OPEN)).last, { timeout: 8 * 60_000, intervals: [5_000] }).toBe(true);
-  console.log('[events] gate closed and bag restored');
+  // Never retry dropToGround for Blocked.Drop items (13:61): fail cleanly instead of spamming server warnings.
+  expect(await bagKeys(page), 'the game master bag is as before').toEqual(bagBefore);
 }
 
 // What the real-entry test changed, for its afterEach (set once the test has looked at the world).
-const touched: { page: Page | null; bagBefore: string[] | null; startedGate: boolean; openLinesBefore: number } = { page: null, bagBefore: null, startedGate: false, openLinesBefore: 0 };
+const touched: { page: Page | null; bagBefore: string[] | null } = { page: null, bagBefore: null };
 
-test.afterEach(async ({}, info) => {
+test.afterEach(async () => {
   if (!touched.page || !touched.bagBefore) return;
-  // Runs after a pass, a failure or a timeout; the gate takes up to 5 minutes to close.
-  test.setTimeout(info.timeout + 10 * 60_000);
-  const { page, bagBefore, startedGate, openLinesBefore } = touched;
+  const { page, bagBefore } = touched;
   touched.page = null;
   touched.bagBefore = null;
-  await restoreTempleState(page, bagBefore, () => startedGate, () => openLinesBefore);
+  await restoreTempleState(page, bagBefore);
 });
 
 test('a real Illusion Temple entry request (game master)', async ({ page }) => {
   test.setTimeout(15 * 60_000);
-  touched.startedGate = false;
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await enterWorld(page, 'testgm2');
   touched.bagBefore = await bagKeys(page);
   touched.page = page;
   const say = (text: string) => page.evaluate((t) => (window as unknown as Win).__game.online.say(t), text);
-  await moveTo(page, 'devias', 2);
+  await moveAndLand(page, 'devias');
+  const bagCountBefore = touched.bagBefore.length;
   await say('/item 13 61');
-  await page.waitForTimeout(3_000);
-  touched.openLinesBefore = (await chatLines(page, GATE_OPEN)).count;
-  touched.startedGate = true;
+  await expect.poll(async () => {
+    const bagNow = await bagKeys(page);
+    return bagNow.length > bagCountBefore && bagNow.some((k) => k.endsWith(':13:61'));
+  }, OPEN).toBe(true);
+  const openLinesBefore = (await chatLines(page, GATE_OPEN)).count;
   await say('/startit');
+  // Wait for the fresh /startit open announcement right away so later messages cannot evict it from the 6-line UI log.
+  await expect.poll(async () => (await chatLines(page, GATE_OPEN)).count, OPEN).toBeGreaterThan(openLinesBefore);
   await walkAndTalk(page, { x: 198, y: 51 }, 385, '.rml-cursed_temple_enter #panel');
   await expect(page.locator('.rml-cursed_temple_enter #ct_temple')).toHaveText('The 6 Illusion Temple');
   await expect(page.locator('.rml-cursed_temple_enter .band-hero:visible')).toHaveCount(1);
-  await expect(page.getByText(/Illusion Temple entrance is open/).first()).toBeAttached(OPEN);
   await page.locator('.rml-cursed_temple_enter #btn_enter').click({ force: true });
   // Since K3, /item puts the ticket into the game master's bag (before, it fell on the ground and the server refused
   // the entry with "The admission and scroll levels do not match."), so the server lets the game master in.
   await expect(page.getByText('Welcome to Illusion Temple.').first()).toBeAttached(OPEN);
-  await page.waitForTimeout(1_000);
+  await expect.poll(() => page.evaluate(() => {
+    const g = (window as unknown as Win & { __game: { online: { changingMap: boolean } } }).__game;
+    return g.mapNumber !== null && g.mapNumber >= 45 && g.mapNumber <= 50 && !g.online.changingMap;
+  }), OPEN).toBe(true);
   await page.screenshot({ path: 'test-results/events-temple-real-request.png' });
   await page.keyboard.press('Escape');
   await expect(page.locator('.rml-cursed_temple_enter')).toHaveCount(0);
-  await say('/move lorencia');
+  // End the solo wait inside Temple 6 via /skipwait so MinimumPlayerCount closes that instance and warps the GM out.
+  await say('/skipwait');
+  await expect.poll(() => page.evaluate(() => {
+    const g = (window as unknown as Win & { __game: { online: { changingMap: boolean } } }).__game;
+    return g.mapNumber !== null && (g.mapNumber < 45 || g.mapNumber > 50) && !g.online.changingMap;
+  }), OPEN).toBe(true);
+  await moveAndLand(page, 'lorencia');
   await expect.poll(() => page.evaluate(() => (window as unknown as Win).__game.mapNumber), OPEN).toBe(0);
   await expectNoPageErrors(errors);
 });

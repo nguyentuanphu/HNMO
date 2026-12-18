@@ -1,7 +1,7 @@
 // Unit tests of the web's Season 9 monster list (public/data/Monsters/Season9.json), the map check of 2026-11-20:
 // Season 9's monsters and NPCs had no entry and were all drawn as the unknown monsters' ghost. Each number now has an
 // entry and a model of its own, from Season 9's files. With HNMO_S9_DATA_DIR (a Season 9 data pack, e.g.
-// C:\hnmo-work\s9-pack) every model file must be in the pack, open, and find each texture it names.
+// <s9-pack-dir>) every model file must be in the pack, open, and find each texture it names.
 // Run: node --test client/web/tests/*.test.mjs (after npm run build).
 import test from 'node:test';
 import assert from 'node:assert/strict';

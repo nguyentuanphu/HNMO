@@ -65,7 +65,7 @@ public partial class HostSettingsPage
         // Ports, paths and the database password: only from the host computer, never through the website's admin path or
         // another proxy.
         this.IsHostComputer = HostComputerRequest.IsFromHostComputer(this.HttpContextAccessor.HttpContext);
-        this._timeZones = TimeZoneInfo.GetSystemTimeZones();
+        this._timeZones = HnmoTime.GetSystemTimeZones();
         this._settings = this.SettingsService.Load();
         var rawGoogleMode = this._settings.AdminGoogleSignInMode?.Trim().ToLowerInvariant() ?? string.Empty;
         this._settings.AdminGoogleSignInMode = rawGoogleMode switch

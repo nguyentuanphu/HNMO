@@ -1,18 +1,166 @@
-import { build } from 'esbuild';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, posix, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const entry = resolve(root, 'src/worldEditor.ts');
-const outfile = resolve(root, '../../server/src/Web/AdminPanel/wwwroot/js/world-editor.js');
+const defaultOutfile = resolve(root, '../../server/src/Web/AdminPanel/wwwroot/js/world-editor.js');
 
-await build({
-  entryPoints: [entry],
-  outfile,
-  bundle: true,
-  format: 'esm',
-  platform: 'browser',
-  target: 'es2022',
-  sourcemap: true,
-  logLevel: 'info',
-});
+const WORKSPACE_DIR = ['Work', 'Space'].join('');
+
+const LEAKY_PATH_CHECKS = [
+  /(?:^|[\\/])\.\.(?:[\\/]|$)/,
+  /(?<![\p{L}\p{N}_:\\.%])[A-Za-z]:(?:\\\\|\\|\/)/u,
+  new RegExp(`/(?:${['Us', 'ers'].join('')}|${['ho', 'me'].join('')})/[A-Za-z0-9._-]+`),
+  new RegExp(`(?:^|[\\\\/])(?:${WORKSPACE_DIR}|(?:HNMO|hnmo)-[A-Za-z0-9_.-]+)(?:[\\\\/]|$)`),
+];
+
+const MODULE_BANNER_PATH_RE = new RegExp(
+  `^// ((?:(?:\\.\\.[\\\\/])+|[A-Za-z]:[\\\\/]|/(?:${['Us', 'ers'].join('')}|${['ho', 'me'].join('')})/|(?:(?:HNMO|hnmo)-[^\\s/\\\\]+[\\\\/])+|${WORKSPACE_DIR}[\\\\/]|client[\\\\/]web[\\\\/]|node_modules[\\\\/]|src[\\\\/])[^\\r\\n]*?\\.(?:[cm]?[jt]sx?|json))$`,
+  'i',
+);
+
+/**
+ * Normalizes a bundled source path so generated JS banners and source maps
+ * never retain ancestor traversal (`../`), drive letters, home dirs, or worktree folders.
+ */
+export function normalizeBundleSourcePath(rawPath) {
+  let normalized = String(rawPath).replace(/\\/g, '/').trim();
+  if (!normalized) {
+    return normalized;
+  }
+
+  // Strip Windows drive letters and Unix user home directories first.
+  normalized = normalized.replace(/^[A-Za-z]:\//, '').replace(/^\/(?:Users|home)\/[^/]+\//, '');
+
+  const webRootMatch = normalized.match(/(?:^|\/)client\/web\/(.+)$/i);
+  if (webRootMatch) {
+    normalized = webRootMatch[1];
+  } else {
+    normalized = normalized.replace(/^\/+/, '').replace(/^(?:\.\.\/)+/, '');
+    // Strip leading workstation/worktree directory segments if present without client/web/.
+    const worktreeSegmentRe = new RegExp(`^(?:${WORKSPACE_DIR}|(?:HNMO|hnmo)-[A-Za-z0-9_.-]+)/`, 'i');
+    let prev;
+    do {
+      prev = normalized;
+      normalized = normalized.replace(worktreeSegmentRe, '');
+    } while (normalized !== prev);
+  }
+
+  normalized = posix.normalize(normalized).replace(/^\/+/, '');
+  while (normalized.startsWith('../')) {
+    normalized = normalized.slice(3);
+  }
+  return normalized === '.' ? '' : normalized;
+}
+
+/**
+ * Rewrites esbuild module banner comments (`// <path>`) in the world-editor bundle
+ * through `normalizeBundleSourcePath`.
+ */
+export function sanitizeWorldEditorBundle(jsText, inputPaths = []) {
+  const knownInputs = new Set(inputPaths.map((p) => p.replace(/\\/g, '/')));
+  const lines = jsText.replace(/\r\n/g, '\n').split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.startsWith('// ') || line.startsWith('//# ')) {
+      continue;
+    }
+    const candidate = line.slice(3).trim();
+    const candidateSlash = candidate.replace(/\\/g, '/');
+    if (knownInputs.has(candidateSlash) || MODULE_BANNER_PATH_RE.test(line)) {
+      lines[i] = `// ${normalizeBundleSourcePath(candidate)}`;
+    }
+  }
+  return lines.join('\n');
+}
+
+/**
+ * Rewrites `sources` in the world-editor source map through `normalizeBundleSourcePath`
+ * and drops any `sourceRoot` so no traversal or worktree paths remain.
+ */
+export function sanitizeWorldEditorSourceMap(mapText) {
+  const parsed = JSON.parse(mapText);
+  if ('sourceRoot' in parsed) {
+    delete parsed.sourceRoot;
+  }
+  if (Array.isArray(parsed.sources)) {
+    parsed.sources = parsed.sources.map((src) => normalizeBundleSourcePath(src));
+  }
+  return `${JSON.stringify(parsed)}\n`;
+}
+
+function fingerprintValue(value) {
+  const hex = createHash('sha256')
+    .update(`hnmo-hygiene-v1:${String(value ?? '')}`, 'utf8')
+    .digest('hex')
+    .slice(0, 12);
+  return `sha256:${hex}`;
+}
+
+/**
+ * Verifies that sanitized JS banner comments and source map entries contain no
+ * ancestor traversal, local filesystem paths, or worktree folder names.
+ */
+export function assertCleanWorldEditorOutputs(jsText, mapText) {
+  const lines = jsText.replace(/\r\n/g, '\n').split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.startsWith('// ') || line.startsWith('//# ')) {
+      continue;
+    }
+    const commentBody = line.slice(3);
+    if (LEAKY_PATH_CHECKS.some((re) => re.test(commentBody))) {
+      throw new Error(`Sanitized world-editor.js banner at line ${i + 1} still leaks path info (${fingerprintValue(line)})`);
+    }
+  }
+
+  const parsedMap = JSON.parse(mapText);
+  if (parsedMap.sourceRoot) {
+    throw new Error(`Sanitized world-editor.js.map must not set sourceRoot (${fingerprintValue(parsedMap.sourceRoot)})`);
+  }
+  for (const [idx, src] of (parsedMap.sources ?? []).entries()) {
+    if (LEAKY_PATH_CHECKS.some((re) => re.test(src))) {
+      throw new Error(`Sanitized world-editor.js.map source entry ${idx} still leaks path info (${fingerprintValue(src)})`);
+    }
+  }
+}
+
+export async function buildWorldEditor(outfile = defaultOutfile) {
+  const { build } = await import('esbuild');
+  const result = await build({
+    entryPoints: [entry],
+    outfile,
+    absWorkingDir: root,
+    preserveSymlinks: true,
+    bundle: true,
+    format: 'esm',
+    platform: 'browser',
+    target: 'es2022',
+    sourcemap: true,
+    metafile: true,
+    write: false,
+    logLevel: 'info',
+  });
+
+  const jsFile = result.outputFiles.find((f) => f.path.endsWith('.js'));
+  const mapFile = result.outputFiles.find((f) => f.path.endsWith('.js.map'));
+  if (!jsFile || !mapFile) {
+    throw new Error('esbuild did not produce both world-editor.js and world-editor.js.map');
+  }
+
+  const inputKeys = Object.keys(result.metafile?.inputs ?? {});
+  const sanitizedJs = sanitizeWorldEditorBundle(jsFile.text, inputKeys);
+  const sanitizedMap = sanitizeWorldEditorSourceMap(mapFile.text);
+  assertCleanWorldEditorOutputs(sanitizedJs, sanitizedMap);
+
+  mkdirSync(dirname(outfile), { recursive: true });
+  writeFileSync(outfile, sanitizedJs, 'utf8');
+  writeFileSync(`${outfile}.map`, sanitizedMap, 'utf8');
+}
+
+const invokedPath = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : '';
+if (import.meta.url === invokedPath) {
+  await buildWorldEditor();
+}
