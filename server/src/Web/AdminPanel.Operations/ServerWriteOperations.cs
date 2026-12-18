@@ -29,6 +29,15 @@ public sealed class ServerWriteOperations(IServerProvider servers, AdminOperatio
             async _ =>
             {
                 var server = this.Resolve(serverId, serverType);
+                if (serverType is ServerType.GameServer or ServerType.ChatServer)
+                {
+                    var host = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+                    if (!HnmoSeasonInstance.IsPlayableSeason(host))
+                    {
+                        throw new AdminOperationException("Season 6.3 gameplay is turned off (running as AdminPanel and shared services only).", AdminOperationErrorKind.InvalidInput);
+                    }
+                }
+
                 if (server.ServerState is not (ServerState.Started or ServerState.Starting))
                 {
                     await server.StartAsync().ConfigureAwait(false);
