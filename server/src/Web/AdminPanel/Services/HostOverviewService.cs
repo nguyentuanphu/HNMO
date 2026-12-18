@@ -172,7 +172,7 @@ public sealed class HostOverviewService
         foreach (var descriptor in HnmoSeasonInstance.AllSeasons)
         {
             var isCurrent = current == descriptor.Key;
-            var enabled = (descriptor.Key == HnmoSeasonInstance.SeasonSix ? settings.SeasonSixEnabled : HnmoSeasonInstance.IsEnabled(settings, descriptor.Key)) || isCurrent;
+            var enabled = HnmoSeasonInstance.IsEnabled(settings, descriptor.Key) || (isCurrent && localRunning);
             var probe = isCurrent
                 ? Task.FromResult(localRunning)
                 : (enabled
@@ -229,6 +229,13 @@ public sealed class HostOverviewService
         if (!overview.DatabaseUp)
         {
             problems.Add(new HostProblem("The database doesn't answer.", "Cơ sở dữ liệu không trả lời.", "server-logs?tab=files"));
+        }
+        else if (HNMO.Persistence.SharedAccountStoreHealth.IsUnreachable)
+        {
+            problems.Add(new HostProblem(
+                "The shared account database is unreachable; secondary-realm logins are paused until it recovers.",
+                "Không thể kết nối cơ sở dữ liệu tài khoản dùng chung; đăng nhập ở các realm phụ tạm thời bị khóa cho đến khi khôi phục.",
+                "server-logs?tab=files"));
         }
 
         if (!overview.ConnectServerUp)

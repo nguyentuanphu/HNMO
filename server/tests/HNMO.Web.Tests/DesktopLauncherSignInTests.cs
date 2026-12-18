@@ -515,6 +515,34 @@ public class DesktopLauncherSignInTests
         Assert.That(s9Seasons[0].GetProperty("online").GetBoolean(), Is.True);
     }
 
+    [Test]
+    public async Task LauncherInfo_ClassicOnlyOmitsS6S9AndRoutesConnectPortTo44706Async()
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        var classicOnlySettings = new StubHostSettingsService(new HostSettings
+        {
+            SeasonSixEnabled = false,
+            SeasonNineEnabled = false,
+            ArenaEnabled = false,
+            ClassicEnabled = true,
+            ConnectServerPort = 44406,
+        });
+        var controller = new WebsiteController(
+            new Dictionary<int, IGameServer>(),
+            persistence: persistence,
+            hostSettingsService: classicOnlySettings);
+        var result = await controller.GetLauncherInfoAsync().ConfigureAwait(false) as OkObjectResult;
+        Assert.That(result, Is.Not.Null);
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(result!.Value));
+        Assert.Multiple(() =>
+        {
+            Assert.That(doc.RootElement.GetProperty("connectPort").GetInt32(), Is.EqualTo(44706));
+            var seasons = doc.RootElement.GetProperty("seasons").EnumerateArray().ToList();
+            Assert.That(seasons.Select(s => s.GetProperty("id").GetString()).ToArray(), Is.EqualTo(new[] { "classic" }));
+            Assert.That(seasons[0].GetProperty("port").GetInt32(), Is.EqualTo(44706));
+        });
+    }
+
     private sealed class StubHostSettingsService(HostSettings settings) : IHostSettingsService
     {
         public string SettingsFilePath => "save/hnmo-settings.json";

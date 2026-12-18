@@ -76,6 +76,13 @@ public interface IPlayerContext : IContext
     /// </returns>
     ValueTask<Account?> GetAccountByLoginNameAsync(string loginName, CancellationToken cancellationToken = default);
 
+    /// <summary>Determines whether any non-template, non-bot account uses <paramref name="loginName"/> ignoring case.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>true</c> if a case-insensitive match exists.</returns>
+    async ValueTask<bool> AccountExistsIgnoreCaseAsync(string loginName, CancellationToken cancellationToken = default)
+        => await this.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not null;
+
     /// <summary>
     /// Gets the accounts ordered by login name.
     /// </summary>

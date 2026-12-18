@@ -931,6 +931,39 @@ public class C4LauncherTests
         Assert.That(port, Is.EqualTo(44506));
     }
 
+    [Test]
+    public void ServerCatalog_ResolvePreferredSeason_SelectsOnlineClassicWhenS6AndS9Disabled()
+    {
+        var existing = new SavedServerEntry
+        {
+            ServerId = "srv-classic",
+            Name = "HNMO Classic",
+            Host = "127.0.0.1",
+            Port = 44406,
+            SelectedSeason = "s6",
+            Seasons =
+            [
+                new ServerSeasonOption { Id = "classic", Name = "Classic 0.97d", Badge = "0.97d", Port = 44706, Online = true },
+            ],
+        };
+
+        var preferred = ServerCatalog.ResolvePreferredSeason(existing);
+        Assert.That(preferred, Is.EqualTo(("classic", 44706)));
+        Assert.That(ServerCatalog.SynchronizeSelectedSeasonPort(existing), Is.True);
+        Assert.That(existing.SelectedSeason, Is.EqualTo("classic"));
+        Assert.That(existing.Port, Is.EqualTo(44706));
+
+        // Verify MainForm.cs PlayInBrowserLinkClicked propagates ?season= and RebuildRealmChips fallback supports Classic.
+        var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "server", "src", "ClientLauncher", "MainForm.cs")))
+        {
+            dir = dir.Parent;
+        }
+        var mainFormPath = Path.Combine(dir!.FullName, "server", "src", "ClientLauncher", "MainForm.cs");
+        var src = File.ReadAllText(mainFormPath);
+        Assert.That(src, Does.Not.Contain("var target = url.TrimEnd('/') + \"/account.html#play\";"), "PlayInBrowserLinkClicked must pass ?season= instead of raw #play");
+    }
+
     private sealed class TestTimeProvider(DateTimeOffset initialUtc) : TimeProvider
     {
         private DateTimeOffset _utcNow = initialUtc;

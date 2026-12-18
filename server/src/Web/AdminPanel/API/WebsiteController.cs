@@ -149,7 +149,12 @@ public sealed class WebsiteController(
         var s6Port = hostSettings.ConnectServerPort is >= 1 and <= 65535 ? hostSettings.ConnectServerPort : 44406;
         var s9Port = s6Port + HnmoSeasonInstance.SeasonNinePortOffset <= 65535 ? s6Port + HnmoSeasonInstance.SeasonNinePortOffset : 44506;
         var classicPort = s6Port + HnmoSeasonInstance.ClassicPortOffset <= 65535 ? s6Port + HnmoSeasonInstance.ClassicPortOffset : 44706;
-        var connectPort = !hostSettings.SeasonSixEnabled && hostSettings.SeasonNineEnabled ? s9Port : s6Port;
+        var connectPort = HnmoSeasonInstance.GetPrimarySeason(hostSettings) switch
+        {
+            HnmoSeasonInstance.SeasonNine => s9Port,
+            HnmoSeasonInstance.Classic => classicPort,
+            _ => s6Port,
+        };
         var serverId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name))).ToLowerInvariant()[..16];
         var version = ReadAppVersion();
 

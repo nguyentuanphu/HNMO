@@ -277,4 +277,107 @@ public class SeasonsPageTests
             CultureInfo.CurrentUICulture = previous;
         }
     }
+
+    /// <summary>Allows saving Classic-only (S6 and S9 off) and refuses turning every realm off in EN and VI.</summary>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void AllowsSavingClassicOnlyAndRefusesAllRealmsDisabledInEnAndVi(string cultureName)
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
+            using var ctx = new BunitContext();
+            var fakeService = new FakeHostSettingsService();
+            ctx.Services.AddSingleton<IHostSettingsService>(fakeService);
+            ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            ctx.Services.AddSingleton<IHttpContextAccessor>(HostRequest(forwarded: false));
+            ctx.Services.AddSingleton<NavigationHistory>();
+
+            var cut = ctx.Render<SeasonsPage>();
+            cut.Find("#classic-enabled").Change(true);
+            cut.Find("#season-six-enabled").Change(false);
+
+            Assert.That(cut.FindAll("#seasons-errors"), Is.Empty);
+            cut.Find("#save-seasons-btn").Click();
+            Assert.Multiple(() =>
+            {
+                Assert.That(fakeService.SavedSettings, Is.Not.Null);
+                Assert.That(fakeService.SavedSettings!.SeasonSixEnabled, Is.False);
+                Assert.That(fakeService.SavedSettings!.SeasonNineEnabled, Is.False);
+                Assert.That(fakeService.SavedSettings!.ClassicEnabled, Is.True);
+            });
+
+            // Now disabling Classic as well must fail validation and show error banner.
+            cut.Find("#classic-enabled").Change(false);
+            Assert.That(cut.FindAll("#seasons-errors"), Has.Count.EqualTo(1));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
+    /// <summary>Starting banner names Classic 0.97d rather than hardcoding Season 9 when restarting Classic.</summary>
+    /// <param name="cultureName">Target UI culture.</param>
+    /// <param name="expectedRealmLabel">Expected localized realm label.</param>
+    /// <returns>The test task.</returns>
+    [TestCase("en", "Classic 0.97d")]
+    [TestCase("vi", "Cổ điển 0.97d")]
+    public async Task SeasonStartingBannerShowsRestartedRealmNameInEnAndViAsync(string cultureName, string expectedRealmLabel)
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        var prevPort = Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName);
+        using var listener = new System.Net.HttpListener();
+        var portListener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        portListener.Start();
+        var port = ((System.Net.IPEndPoint)portListener.LocalEndpoint).Port;
+        portListener.Stop();
+        listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+        listener.Start();
+        var serveTask = Task.Run(async () =>
+        {
+            while (listener.IsListening)
+            {
+                try
+                {
+                    var context = await listener.GetContextAsync().ConfigureAwait(false);
+                    var json = """{"realmStatuses":[{"season":"s6","state":"ready","firstStartNote":false},{"season":"classic","state":"starting","elapsedSeconds":4,"firstStartNote":true}]}""";
+                    var bytes = System.Text.Encoding.UTF8.GetBytes(json);
+                    context.Response.ContentType = "application/json";
+                    context.Response.ContentLength64 = bytes.Length;
+                    await context.Response.OutputStream.WriteAsync(bytes).ConfigureAwait(false);
+                    context.Response.Close();
+                }
+                catch
+                {
+                    break;
+                }
+            }
+        });
+
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
+            Environment.SetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName, port.ToString(CultureInfo.InvariantCulture));
+            using var ctx = new BunitContext();
+            ctx.Services.AddSingleton<IHostSettingsService>(new FakeHostSettingsService());
+            ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            ctx.Services.AddSingleton<IHttpContextAccessor>(HostRequest(forwarded: false));
+            ctx.Services.AddSingleton<NavigationHistory>();
+
+            var cut = ctx.Render<SeasonsPage>();
+            cut.WaitForState(() => cut.FindAll("#seasons-starting-banner").Count > 0, TimeSpan.FromSeconds(5));
+            var banner = cut.Find("#seasons-starting-banner");
+            Assert.That(banner.TextContent, Does.Contain(expectedRealmLabel));
+            Assert.That(banner.TextContent, Does.Not.Contain("Season 9"));
+        }
+        finally
+        {
+            listener.Stop();
+            Environment.SetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName, prevPort);
+            CultureInfo.CurrentUICulture = previous;
+            try { await serveTask.ConfigureAwait(false); } catch { }
+        }
+    }
 }

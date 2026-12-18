@@ -43,11 +43,8 @@
 
 @if (this._realmStatuses.Values.Any(r => r.State is "starting" or "restarting"))
 {
-    var isViBanner = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
     <div id="seasons-starting-banner" class="alert alert-info" role="status">
-        @(isViBanner
-            ? "Đang khởi động realm mới — các realm đang chạy vẫn hoạt động bình thường. Lần khởi động đầu tiên của Season 9 mất vài phút."
-            : "Starting realm — other running realms stay up. The first start of Season 9 takes a few minutes.")
+        @this.StartingRealmBannerText()
     </div>
 }
 
@@ -209,7 +206,8 @@
                                type="checkbox"
                                class="form-check-input"
                                disabled="@(!this.IsHostComputer)"
-                               @bind="settings.ClassicEnabled" />
+                               @bind:get="settings.ClassicEnabled"
+                               @bind:set="this.OnClassicToggled" />
                         <label class="form-check-label" for="classic-enabled">@Resources.SeasonsEnableLabel</label>
                     </div>
                     <div class="mt-auto d-flex flex-wrap gap-2">

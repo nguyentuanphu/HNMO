@@ -37,12 +37,12 @@ internal static class HostSetupReport
             servers.Add(context.Id);
         }
 
-        var seasons = new JsonArray { HnmoSeasonInstance.SeasonSix };
-        foreach (var secondary in HnmoSeasonInstance.SecondarySeasons)
+        var seasons = new JsonArray();
+        foreach (var descriptor in HnmoSeasonInstance.AllSeasons)
         {
-            if (HnmoSeasonInstance.IsEnabled(settings, secondary.Key))
+            if (HnmoSeasonInstance.IsEnabled(settings, descriptor.Key))
             {
-                seasons.Add(secondary.Key);
+                seasons.Add(descriptor.Key);
             }
         }
 

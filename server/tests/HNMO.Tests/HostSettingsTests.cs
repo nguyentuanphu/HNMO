@@ -335,4 +335,32 @@ public class HostSettingsTests
         Assert.That(saved?.ArenaEnabled, Is.False);
         Assert.That(HostSettingsStore.HasPendingArenaAutoDisableNotice(path), Is.False, "N4: Pending notice clears after explicit save.");
     }
+
+    /// <summary>
+    /// Verifies Classic-only primary helpers (<c>classic</c>, admin port <c>+3</c>, connect port <c>+300</c>),
+    /// <see cref="HnmoSeasonInstance.HasClassicSupport"/>, and <see cref="HostSettingsValidator"/> Classic-only acceptance.
+    /// </summary>
+    [Test]
+    public void PrimarySeasonHelpersFollowSeasonSixNineAndClassicSwitches()
+    {
+        var classicOnly = new HostSettings
+        {
+            AdminPort = 8095,
+            ConnectServerPort = 44406,
+            SeasonSixEnabled = false,
+            SeasonNineEnabled = false,
+            ArenaEnabled = false,
+            ClassicEnabled = true,
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(HostSettingsValidator.Validate(classicOnly), Is.Empty);
+            Assert.That(classicOnly.GetPrimarySeason(), Is.EqualTo(HnmoSeasonInstance.Classic));
+            Assert.That(classicOnly.GetPrimaryAdminPort(), Is.EqualTo(8098));
+            Assert.That(classicOnly.GetPrimaryConnectServerPort(), Is.EqualTo(44706));
+            Assert.That(HnmoSeasonInstance.IsEnabled(classicOnly, HnmoSeasonInstance.SeasonSix), Is.False);
+            Assert.That(HnmoSeasonInstance.IsEnabled(classicOnly, HnmoSeasonInstance.Classic), Is.True);
+        });
+    }
 }
