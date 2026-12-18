@@ -11,7 +11,7 @@
 #   accepted_manifest_sha256=<manifest sha256 or empty>
 #
 # Exit codes:
-#   0  accepted with matching echoed macosManifestSha256 (hub_accepted=true),
+#   0  accepted with matching echoed macosManifestSha256 and commitSha (hub_accepted=true),
 #      superseded/held notice (hub_accepted=false), or unconfigured (hub_accepted=false)
 #   2  usage or unreadable/missing manifest file (hub_accepted=false)
 #   *  propagated failure from publish-latest.sh such as 12 (manifest-mismatch/not-uploaded), 13, 14, 15 (hub_accepted=false)

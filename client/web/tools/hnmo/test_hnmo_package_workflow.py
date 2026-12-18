@@ -255,6 +255,8 @@ class WorkflowStructureTests(unittest.TestCase):
         self.assertIn('publish-latest.sh', hub_script)
         self.assertIn('--macos-manifest-sha256', hub_script)
         self.assertIn('--commit-sha', hub_script)
+        publish_script = (REPO_ROOT / 'client' / 'web' / 'tools' / 'hnmo' / 'publish-latest.sh').read_text(encoding='utf-8')
+        self.assertIn('resp_commit_sha', publish_script)
         self.assertIn('release upload', mirror_script)
         self.assertIn('--clobber', mirror_script)
         self.assertIn('behind|ahead|diverged', mirror_script)

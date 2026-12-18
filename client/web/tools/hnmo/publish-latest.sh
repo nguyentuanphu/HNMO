@@ -7,10 +7,10 @@
 # When macOS manifest digest and commit SHA are omitted, the request is {tag, timestamp, signature} with signature =
 # HMAC-SHA256 (hex) of "publish-release\n<tag>\n<unix seconds>". When either is passed, the canonical string is
 # "publish-release\n<tag>\n<unix seconds>\n<macosManifestSha256>\n<commitSha>" and the JSON includes the non-empty
-# fields; HTTP 200 then requires the hub to echo the same macosManifestSha256. The key is read from the environment only
-# (never an argument) and every attempt is signed again with a new second, because the hub accepts a signature once.
-# Only a filtered status line is ever printed (the HTTP status, the hub's short error and reason codes, never the
-# response body, the key or the address).
+# fields; HTTP 200 then requires the hub to echo the same macosManifestSha256 and commitSha (whenever sent). The key is
+# read from the environment only (never an argument) and every attempt is signed again with a new second, because the hub
+# accepts a signature once. Only a filtered status line is ever printed (the HTTP status, the hub's short error and
+# reason codes, never the response body, the key or the address).
 #
 # Exit codes (the workflow turns the ones it can live with into notices):
 #   0  published, or the hub already offers this version
@@ -81,12 +81,13 @@ print(hmac.new(os.environ["RELEASE_PUBLISH_KEY"].strip().encode(), msg.encode(),
 PY
 }
 
-# Prints "error|reason|changed|warnings|ok|tag|macosManifestSha256" from the response body, each only when valid.
+# Prints "error|reason|changed|warnings|ok|tag|macosManifestSha256|commitSha" from the response body, each only when valid.
 summarise() {
   python3 - "$1" <<'PY'
 import json, re, sys
 code = re.compile(r'^[A-Za-z0-9_.-]{1,40}$')
 hex64 = re.compile(r'^[0-9a-fA-F]{64}$')
+sha_hex = re.compile(r'^[0-9a-fA-F]{7,64}$')
 try:
     d = json.load(open(sys.argv[1], encoding='utf-8'))
     d = d if isinstance(d, dict) else {}
@@ -99,7 +100,9 @@ changed = {True: 'changed', False: 'unchanged'}.get(d.get('changed'), '')
 ok = {True: 'true', False: 'false'}.get(d.get('ok'), '')
 raw_sha = d.get('macosManifestSha256')
 macos_sha = raw_sha.lower() if isinstance(raw_sha, str) and hex64.match(raw_sha) else ''
-print(f"{c(d.get('error'))}|{c(d.get('reason'))}|{changed}|{warn}|{ok}|{c(d.get('tag'))}|{macos_sha}")
+raw_commit = d.get('commitSha')
+resp_commit = raw_commit.lower() if isinstance(raw_commit, str) and sha_hex.match(raw_commit) else ''
+print(f"{c(d.get('error'))}|{c(d.get('reason'))}|{changed}|{warn}|{ok}|{c(d.get('tag'))}|{macos_sha}|{resp_commit}")
 PY
 }
 
@@ -129,7 +132,7 @@ for attempt in $(seq 1 "$attempts"); do
   curl_status=$?
   if [ "$curl_status" -ne 0 ]; then code="000"; : > "$work/body"; : > "$work/headers"; fi
   summarise_raw="$(summarise "$work/body")"
-  IFS='|' read -r err reason changed warnings ok_flag resp_tag resp_macos_sha <<< "${summarise_raw//$'\r'/}"
+  IFS='|' read -r err reason changed warnings ok_flag resp_tag resp_macos_sha resp_commit_sha <<< "${summarise_raw//$'\r'/}"
   retry_after="$(awk 'tolower($1) == "retry-after:" {gsub("\r", "", $2); print $2; exit}' "$work/headers" 2>/dev/null)"
   echo "publish-latest: HNMO $tag attempt $attempt/$attempts: HTTP $code${err:+ error=$err}${reason:+ reason=$reason}${changed:+ $changed}${warnings:+ warnings=$warnings}"
   case "$code" in
@@ -140,6 +143,10 @@ for attempt in $(seq 1 "$attempts"); do
       fi
       if [ -n "$macos_manifest_sha256" ] && [ "$resp_macos_sha" != "$macos_manifest_sha256" ]; then
         echo "::error::The hub returned HTTP 200 without confirming macosManifestSha256=$macos_manifest_sha256 (got ${resp_macos_sha:-missing})."
+        exit 15
+      fi
+      if [ -n "$commit_sha" ] && [ "$resp_commit_sha" != "$commit_sha" ]; then
+        echo "::error::The hub returned HTTP 200 without confirming commitSha=$commit_sha (got ${resp_commit_sha:-missing})."
         exit 15
       fi
       [ -z "$warnings" ] || echo "::warning::The hub offers HNMO $tag, but reported: $warnings."

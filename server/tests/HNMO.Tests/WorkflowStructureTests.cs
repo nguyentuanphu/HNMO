@@ -128,6 +128,8 @@ public sealed class WorkflowStructureTests
             Assert.That(hubScript, Does.Contain("publish-latest.sh"));
             Assert.That(hubScript, Does.Contain("--macos-manifest-sha256"));
             Assert.That(hubScript, Does.Contain("--commit-sha"));
+            var publishScript = File.ReadAllText(Path.Combine(repoRoot, "client", "web", "tools", "hnmo", "publish-latest.sh"));
+            Assert.That(publishScript, Does.Contain("resp_commit_sha"));
             Assert.That(mirrorScript, Does.Contain("release upload"));
             Assert.That(mirrorScript, Does.Contain("--clobber"));
             Assert.That(mirrorScript, Does.Contain("behind|ahead|diverged"));

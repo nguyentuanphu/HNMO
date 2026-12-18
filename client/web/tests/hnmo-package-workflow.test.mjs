@@ -206,6 +206,8 @@ test('hnmo-package.yml decouples macOS from all Windows/Linux build, sign, and r
   assert.match(hubScript, /publish-latest\.sh/);
   assert.match(hubScript, /--macos-manifest-sha256/);
   assert.match(hubScript, /--commit-sha/);
+  const publishScript = fs.readFileSync(path.join(repoRoot, 'client/web/tools/hnmo/publish-latest.sh'), 'utf8');
+  assert.match(publishScript, /resp_commit_sha/);
   assert.match(mirrorScript, /gh release upload|release upload/);
   assert.match(mirrorScript, /--clobber/);
   assert.match(mirrorScript, /behind\|ahead\|diverged/);
