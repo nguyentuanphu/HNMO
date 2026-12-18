@@ -16,6 +16,7 @@ using HNMO.GameLogic.PlayerActions.PlayerStore;
 using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.OfflineTrade;
+using HNMO.GameLogic.PlugIns.Onboarding;
 using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -257,6 +258,11 @@ public class OfflineTradeTests
                 IsActive = true,
                 CustomConfiguration = JsonSerializer.Serialize(new ActivityLogConfiguration { FileName = tempActivityFile }),
             };
+            var onboardingDisabledCfg = new PlugInConfiguration
+            {
+                TypeId = typeof(OnboardingPlugIn).GUID,
+                IsActive = false,
+            };
 
             var persistence = new InMemoryPersistenceContextProvider();
             var baseCtx = persistence.CreateNewContext();
@@ -314,7 +320,7 @@ public class OfflineTradeTests
             await baseCtx.SaveChangesAsync().ConfigureAwait(false);
 
             var mapInitializer = new MapInitializer(gameConfig, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
-            var plugInManager = new PlugInManager([offTradeCfg, activityCfg], new NullLoggerFactory(), null, null);
+            var plugInManager = new PlugInManager([offTradeCfg, activityCfg, onboardingDisabledCfg], new NullLoggerFactory(), null, null);
             var gameContext = new GameContext(gameConfig, persistence, mapInitializer, new NullLoggerFactory(), plugInManager, NullDropGenerator.Instance, new ConfigurationChangeMediator());
             mapInitializer.PlugInManager = gameContext.PlugInManager;
             mapInitializer.PathFinderPool = gameContext.PathFinderPool;
