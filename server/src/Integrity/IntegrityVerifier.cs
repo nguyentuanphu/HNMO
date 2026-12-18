@@ -84,6 +84,13 @@ public static class IntegrityVerifier
     public static byte[]? LoadEmbeddedLicenceKeyPem() => LoadEmbeddedPem("licence-pub.pem");
 
     /// <summary>
+    /// Loads the dedicated HNMO Hub host-link signing public key (PEM, hub-link-pub.pem), kept separate from the
+    /// update integrity and licence keys. Returns <c>null</c> until the owner provisions and embeds the key.
+    /// </summary>
+    /// <returns>The PEM bytes, or <c>null</c> if not embedded yet.</returns>
+    public static byte[]? LoadEmbeddedHubLinkKeyPem() => LoadEmbeddedPem("hub-link-pub.pem");
+
+    /// <summary>
     /// Loads the previous build key (PEM, legacy-build-pub.pem): licences only. It signed licences before 1.0.4; it never
     /// verifies the build or an update.
     /// </summary>
