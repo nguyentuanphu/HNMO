@@ -241,9 +241,9 @@ internal class QuestProgressPostgreSqlTests
 
         // Verify persisted completion across another fresh PersistenceContextProvider reload.
         var afterHandInProvider = new PersistenceContextProvider(new NullLoggerFactory(), null);
-        using (var verifyConfigContext = afterHandInProvider.CreateNewContext())
+        using (var reloadRootContext = afterHandInProvider.CreateNewContext())
         {
-            var verifyConfig = (await verifyConfigContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+            var verifyConfig = (await reloadRootContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
             using var verifyContext = afterHandInProvider.CreateNewPlayerContext(verifyConfig);
             var verifyAccount = await verifyContext.GetAccountByLoginNameAsync("test0").ConfigureAwait(false);
             var verifyChar = verifyAccount!.Characters.OrderBy(c => c.CharacterSlot).First();
@@ -279,8 +279,8 @@ internal class QuestProgressPostgreSqlTests
         }
 
         var postDuplicateProvider = new PersistenceContextProvider(new NullLoggerFactory(), null);
-        using var postDupConfigContext = postDuplicateProvider.CreateNewContext();
-        var postDupConfig = (await postDupConfigContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+        using var postDupRootContext = postDuplicateProvider.CreateNewContext();
+        var postDupConfig = (await postDupRootContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
         using var postDupContext = postDuplicateProvider.CreateNewPlayerContext(postDupConfig);
         var postDupAccount = await postDupContext.GetAccountByLoginNameAsync("test0").ConfigureAwait(false);
         var postDupChar = postDupAccount!.Characters.OrderBy(c => c.CharacterSlot).First();
@@ -307,9 +307,9 @@ internal class QuestProgressPostgreSqlTests
         var loginName = $"qi{Guid.NewGuid():N}"[..10];
         Guid questId;
 
-        using (var setupConfigContext = this._contextProvider.CreateNewContext())
+        using (var seedRootContext = this._contextProvider.CreateNewContext())
         {
-            var config = (await setupConfigContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+            var config = (await seedRootContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
             var quest = config.Monsters
                 .SelectMany(m => m.Quests)
                 .First(q => q.Group == QuestConstants.LegacyQuestGroup
@@ -405,8 +405,8 @@ internal class QuestProgressPostgreSqlTests
         }
 
         var verifyProvider = new PersistenceContextProvider(new NullLoggerFactory(), null);
-        using var verifyConfigContext = verifyProvider.CreateNewContext();
-        var verifyConfig = (await verifyConfigContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+        using var checkRootContext = verifyProvider.CreateNewContext();
+        var verifyConfig = (await checkRootContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
         using var verifyContext = verifyProvider.CreateNewPlayerContext(verifyConfig);
         var verifyAccount = await verifyContext.GetAccountByLoginNameAsync(loginName).ConfigureAwait(false);
         var verifyChar = verifyAccount!.Characters.Single();
