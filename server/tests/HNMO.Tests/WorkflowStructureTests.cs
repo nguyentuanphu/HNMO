@@ -119,14 +119,18 @@ public sealed class WorkflowStructureTests
             Assert.That(releaseMacos.Raw, Does.Contain("github.event_name == 'push' || github.event_name == 'workflow_dispatch'"));
             Assert.That(releaseMacos.Raw, Does.Contain("HNMO_MACOS_ONLY: \"1\""));
             Assert.That(releaseMacos.Raw, Does.Contain("publish-latest-macos.sh"));
+            Assert.That(releaseMacos.Raw, Does.Contain("per-os/macos/HNMO/manifest.json"));
             Assert.That(releaseMacos.Raw, Does.Contain("steps.hub.outcome == 'success' && steps.hub.outputs.hub_accepted == 'true'"));
             Assert.That(releaseMacos.Raw, Does.Contain("mirror-macos-release.sh"));
 
             var hubScript = File.ReadAllText(Path.Combine(repoRoot, "client", "web", "tools", "hnmo", "publish-latest-macos.sh"));
             var mirrorScript = File.ReadAllText(Path.Combine(repoRoot, "client", "web", "tools", "hnmo", "mirror-macos-release.sh"));
             Assert.That(hubScript, Does.Contain("publish-latest.sh"));
+            Assert.That(hubScript, Does.Contain("--macos-manifest-sha256"));
+            Assert.That(hubScript, Does.Contain("--commit-sha"));
             Assert.That(mirrorScript, Does.Contain("release upload"));
             Assert.That(mirrorScript, Does.Contain("--clobber"));
+            Assert.That(mirrorScript, Does.Contain("behind|ahead|diverged"));
 
             var releaseMacosClosure = ComputeTransitiveNeeds(needsGraph, "release-macos");
             Assert.That(releaseMacosClosure, Does.Contain("sign-macos"));

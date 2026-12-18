@@ -29,12 +29,17 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         raw = self.rfile.read(int(self.headers.get('Content-Length', 0)))
         req = json.loads(raw)
-        want = hmac.new(key.encode(), f"publish-release\n{req['tag']}\n{req['timestamp']}".encode(), hashlib.sha256).hexdigest()
+        has_bound = ('macosManifestSha256' in req) or ('commitSha' in req)
+        if has_bound:
+            msg = f"publish-release\n{req['tag']}\n{req['timestamp']}\n{req.get('macosManifestSha256', '')}\n{req.get('commitSha', '')}"
+        else:
+            msg = f"publish-release\n{req['tag']}\n{req['timestamp']}"
+        want = hmac.new(key.encode(), msg.encode(), hashlib.sha256).hexdigest()
         good = hmac.compare_digest(want, req['signature']) and abs(time.time() - int(req['timestamp'])) < 300
         replay = req['signature'] in used
         used.add(req['signature'])
         with open(log_path, 'a') as fh:
-            fh.write(json.dumps({'path': self.path, 'tag': req['tag'], 'timestamp': req['timestamp'], 'good': good, 'replay': replay}) + "\n")
+            fh.write(json.dumps({'path': self.path, 'tag': req['tag'], 'timestamp': req['timestamp'], 'macosManifestSha256': req.get('macosManifestSha256'), 'commitSha': req.get('commitSha'), 'good': good, 'replay': replay}) + "\n")
         step = scenario[min(count[0], len(scenario) - 1)]
         count[0] += 1
         status, body = step['status'], step.get('body', {})
@@ -653,9 +658,10 @@ MAC_SHA_OLD="1111111111111111111111111111111111111111"
 MAC_SHA_NEW="2222222222222222222222222222222222222222"
 MAC_SHA_DIV="3333333333333333333333333333333333333333"
 
-# Usage: run_macos_hub_mirror <name> <hub_scenario> <build_tag> <build_sha> <hub_env_pairs...> -- <gh_env_pairs...>
+# Usage: run_macos_hub_mirror <name> <hub_scenario> <build_tag> <build_sha> <manifest_text_or_path> <hub_env_pairs...> -- <gh_env_pairs...>
+# Placeholders __DIGEST__ inside <hub_scenario> are replaced with the SHA-256 of the manifest.
 run_macos_hub_mirror() {
-  local name="$1" scenario="$2" build_tag="$3" build_sha="$4"; shift 4
+  local name="$1" scenario="$2" build_tag="$3" build_sha="$4" manifest_spec="$5"; shift 5
   local hub_envs=() gh_envs=() in_gh=0
   while [ $# -gt 0 ]; do
     if [ "$1" = "--" ]; then in_gh=1; shift; continue; fi
@@ -664,12 +670,22 @@ run_macos_hub_mirror() {
   done
   local dir="$tmp/mac-gate-$name"; mkdir -p "$dir"
   printf 'fake-macos-zip' > "$dir/HNMO-macos.zip"
+  local manifest_arg=""
+  if [[ "$manifest_spec" == @path:* ]]; then
+    manifest_arg="${manifest_spec#@path:}"
+    LOCAL_DIGEST=""
+  else
+    manifest_arg="$dir/manifest-macos.json"
+    printf '%s' "$manifest_spec" > "$manifest_arg"
+    LOCAL_DIGEST="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest().lower())' "$manifest_arg" | tr -d '\r\n')"
+  fi
+  scenario="${scenario//__DIGEST__/$LOCAL_DIGEST}"
   : > "$dir/gh-calls.log"; : > "$dir/gh-uploads.log"; : > "$dir/github-output.txt"
   printf '%s' "$scenario" > "$dir/scenario.json"
   python3 "$tmp/fake-hub.py" "$dir/scenario.json" "$dir/requests.log" "$KEY" "$dir/port" & local pid=$!
   for _ in $(seq 1 50); do [ -s "$dir/port" ] && break; sleep 0.1; done
   local loop_scheme="http"
-  HUB_OUT="$(env GITHUB_OUTPUT="$dir/github-output.txt" HUB_URL="${loop_scheme}://127.0.0.1:$(cat "$dir/port")" RELEASE_PUBLISH_KEY="$KEY" PUBLISH_BASE_WAIT=0 PUBLISH_MAX_WAIT=1 "${hub_envs[@]}" "$tools/hnmo/publish-latest-macos.sh" "$build_tag" "$build_sha" 2>&1)"; HUB_RC=$?
+  HUB_OUT="$(env GITHUB_OUTPUT="$dir/github-output.txt" HUB_URL="${loop_scheme}://127.0.0.1:$(cat "$dir/port")" RELEASE_PUBLISH_KEY="$KEY" PUBLISH_BASE_WAIT=0 PUBLISH_MAX_WAIT=1 "${hub_envs[@]}" "$tools/hnmo/publish-latest-macos.sh" "$build_tag" "$build_sha" "$manifest_arg" 2>&1)"; HUB_RC=$?
   kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
   gh_out_raw="$(python3 - "$dir/github-output.txt" <<'PY'
 import sys
@@ -679,10 +695,11 @@ for line in open(sys.argv[1], encoding='utf-8'):
     if '=' in line:
         k, v = line.split('=', 1)
         vals[k] = v
-print(f"{vals.get('hub_accepted','')}|{vals.get('accepted_tag','')}|{vals.get('accepted_sha','')}")
+print(f"{vals.get('hub_accepted','')}|{vals.get('accepted_tag','')}|{vals.get('accepted_sha','')}|{vals.get('accepted_manifest_sha256','')}")
 PY
 )"
-  IFS='|' read -r GH_OUT_ACCEPTED GH_OUT_TAG GH_OUT_SHA <<< "${gh_out_raw//$'\r'/}"
+  IFS='|' read -r GH_OUT_ACCEPTED GH_OUT_TAG GH_OUT_SHA GH_OUT_DIGEST <<< "${gh_out_raw//$'\r'/}"
+  HUB_REQ_LINE="$(cat "$dir/requests.log" 2>/dev/null | tr -d '\r' || true)"
   # Mirror step only triggers in workflow when hub_accepted=true; we also invoke mirror-macos-release.sh unconditionally
   # with HUB_ACCEPTED=$GH_OUT_ACCEPTED to prove script-level defense-in-depth blocks uploads too.
   MIRROR_OUT="$(env PATH="$tmp/gh-bin:$PATH" GITHUB_REPOSITORY="owner/hnmo" HUB_ACCEPTED="$GH_OUT_ACCEPTED" FAKE_GH_CALLS_LOG="$dir/gh-calls.log" FAKE_GH_UPLOADS_LOG="$dir/gh-uploads.log" "${gh_envs[@]}" "$tools/hnmo/mirror-macos-release.sh" "${GH_OUT_TAG:-$build_tag}" "${GH_OUT_SHA:-$build_sha}" "$dir/HNMO-macos.zip" hnmo-latest 2>&1)"; MIRROR_RC=$?
@@ -690,77 +707,98 @@ PY
   GH_UPLOAD_LINE="$(cat "$dir/gh-uploads.log" 2>/dev/null || true)"
 }
 
+MAN_V1='{"schemaVersion":1,"build":"build-1"}'
+MAN_V2='{"schemaVersion":1,"build":"build-2"}'
+WRONG_DIGEST='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+
 # 1. Hub exit 10 (superseded): hub_accepted=false, mirror never uploads
-run_macos_hub_mirror super '[{"status":409,"body":{"error":"superseded"}}]' 1.0.8 "$MAC_SHA_OLD" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
+run_macos_hub_mirror super '[{"status":409,"body":{"error":"superseded"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
 check "macos hub 10 (superseded): hub step exits 0" "$HUB_RC" 0
-check "macos hub 10 (superseded): hub_accepted=false" "$GH_OUT_ACCEPTED:$GH_OUT_TAG:$GH_OUT_SHA" "false::"
+check "macos hub 10 (superseded): hub_accepted=false" "$GH_OUT_ACCEPTED:$GH_OUT_TAG:$GH_OUT_SHA:$GH_OUT_DIGEST" "false:::"
 check "macos hub 10 (superseded): mirror exits 0 without upload" "$MIRROR_RC:$GH_UPLOADS" "0:0"
 
 # 2. Hub exit 11 (held / rollback): hub_accepted=false, mirror never uploads
-run_macos_hub_mirror held '[{"status":409,"body":{"error":"held"}}]' 1.0.8 "$MAC_SHA_OLD" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
+run_macos_hub_mirror held '[{"status":409,"body":{"error":"held"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
 check "macos hub 11 (held): hub step exits 0" "$HUB_RC" 0
-check "macos hub 11 (held): hub_accepted=false" "$GH_OUT_ACCEPTED:$GH_OUT_TAG:$GH_OUT_SHA" "false::"
+check "macos hub 11 (held): hub_accepted=false" "$GH_OUT_ACCEPTED:$GH_OUT_TAG:$GH_OUT_SHA:$GH_OUT_DIGEST" "false:::"
 check "macos hub 11 (held): mirror exits 0 without upload" "$MIRROR_RC:$GH_UPLOADS" "0:0"
 
 # 3. Hub exit 13 (403 refused): hub step fails (13), hub_accepted=false, mirror never uploads
-run_macos_hub_mirror refused '[{"status":403,"body":{"error":"refused"}}]' 1.0.8 "$MAC_SHA_OLD" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
+run_macos_hub_mirror refused '[{"status":403,"body":{"error":"refused"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
 check "macos hub 13 (refused): hub step exits 13" "$HUB_RC" 13
-check "macos hub 13 (refused): hub_accepted=false" "$GH_OUT_ACCEPTED:$GH_OUT_TAG:$GH_OUT_SHA" "false::"
+check "macos hub 13 (refused): hub_accepted=false" "$GH_OUT_ACCEPTED:$GH_OUT_TAG:$GH_OUT_SHA:$GH_OUT_DIGEST" "false:::"
 check "macos hub 13 (refused): mirror refuses upload even if called" "$MIRROR_RC:$GH_UPLOADS" "0:0"
 
 # 4. Hub unconfigured (missing secret): hub_accepted=false, mirror never uploads
-run_macos_hub_mirror unconfigured '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true}}]' 1.0.8 "$MAC_SHA_OLD" "RELEASE_PUBLISH_KEY=" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
+run_macos_hub_mirror unconfigured '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true,"macosManifestSha256":"__DIGEST__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" "RELEASE_PUBLISH_KEY=" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
 check "macos hub unconfigured: hub step exits 0" "$HUB_RC" 0
 check "macos hub unconfigured: hub_accepted=false" "$GH_OUT_ACCEPTED" "false"
 check "macos hub unconfigured: mirror refuses upload" "$MIRROR_RC:$GH_UPLOADS" "0:0"
 
-# 5. Hub HTTP 200 with mismatching tag: fails closed, hub_accepted=false, mirror never uploads
-run_macos_hub_mirror wrongtag '[{"status":200,"body":{"ok":true,"tag":"1.0.9","changed":true}}]' 1.0.8 "$MAC_SHA_OLD" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
-check "macos hub wrong tag on 200: fails (15) with hub_accepted=false" "$HUB_RC:$GH_OUT_ACCEPTED" "15:false"
-check "macos hub wrong tag on 200: mirror never uploads" "$GH_UPLOADS" "0"
+# 5. Missing/unreadable manifest-macos.json fails closed (exit 2, hub_accepted=false, nothing uploaded)
+run_macos_hub_mirror missing_manifest '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true}}]' 1.0.8 "$MAC_SHA_OLD" "@path:$tmp/does-not-exist-manifest.json" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
+check "macos missing manifest: hub fails (2) with hub_accepted=false" "$HUB_RC:$GH_OUT_ACCEPTED:$GH_UPLOADS" "2:false:0"
 
-# 6. Hub accepted (200 ok, exact tag, changed=true) and mirror matches accepted SHA -> gh release upload called once
-run_macos_hub_mirror accepted '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true}}]' 1.0.8 "$MAC_SHA_OLD" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
-check "macos hub accepted: hub step exits 0" "$HUB_RC" 0
-check "macos hub accepted: exact tag and sha emitted" "$GH_OUT_ACCEPTED:$GH_OUT_TAG:$GH_OUT_SHA" "true:1.0.8:$MAC_SHA_OLD"
-check "macos hub accepted: gh release upload called once" "$MIRROR_RC:$GH_UPLOADS" "0:1"
-contains "macos hub accepted: uses --clobber on hnmo-latest" "$GH_UPLOAD_LINE" "^release upload hnmo-latest .*HNMO-macos\.zip --clobber$"
+# 6. Hub HTTP 200 missing macosManifestSha256 fails closed (exit 15, hub_accepted=false, nothing uploaded)
+run_macos_hub_mirror missing_digest '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
+check "macos hub 200 missing macosManifestSha256: fails (15) with hub_accepted=false" "$HUB_RC:$GH_OUT_ACCEPTED:$GH_UPLOADS" "15:false:0"
 
-# 7. Hub accepted (changed=false, same version already active on hub) -> gh release upload called once
-run_macos_hub_mirror same '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":false}}]' 1.0.8 "$MAC_SHA_OLD" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
-check "macos hub same tag accepted: hub_accepted=true and uploads once" "$HUB_RC:$GH_OUT_ACCEPTED:$MIRROR_RC:$GH_UPLOADS" "0:true:0:1"
+# 7. Hub HTTP 200 with mismatched macosManifestSha256 fails closed (exit 15, hub_accepted=false, nothing uploaded)
+run_macos_hub_mirror wrong_digest '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true,"macosManifestSha256":"'"$WRONG_DIGEST"'"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
+check "macos hub 200 wrong macosManifestSha256: fails (15) with hub_accepted=false" "$HUB_RC:$GH_OUT_ACCEPTED:$GH_UPLOADS" "15:false:0"
 
-# 8. Hub accepted 1.0.8, BUT hnmo-latest release tagName already has newer version 1.0.9 -> NEVER calls gh release upload
-run_macos_hub_mirror mirror_newer_tag '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true}}]' 1.0.8 "$MAC_SHA_OLD" -- "FAKE_GH_TAG_NAME=1.0.9" "FAKE_GH_REF_SHA=$MAC_SHA_NEW"
+# 8. Hub HTTP 200 with mismatching tag: fails closed, hub_accepted=false, mirror never uploads
+run_macos_hub_mirror wrongtag '[{"status":200,"body":{"ok":true,"tag":"1.0.9","changed":true,"macosManifestSha256":"__DIGEST__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
+check "macos hub wrong tag on 200: fails (15) with hub_accepted=false" "$HUB_RC:$GH_OUT_ACCEPTED:$GH_UPLOADS" "15:false:0"
+
+# 9. Two builds of same version (1.0.8): build #1 accepted, build #2 (different manifest) gets 409 manifest-mismatch -> fails clearly (12), nothing uploaded
+run_macos_hub_mirror build1 '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true,"macosManifestSha256":"__DIGEST__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
+check "macos build 1 accepted: hub_accepted=true and bound digest recorded" "$HUB_RC:$GH_OUT_ACCEPTED:$GH_OUT_TAG:$GH_OUT_SHA" "0:true:1.0.8:$MAC_SHA_OLD"
+check "macos build 1 accepted: exact manifest digest echoed" "$GH_OUT_DIGEST" "$LOCAL_DIGEST"
+check "macos build 1 accepted: request signed with macosManifestSha256 and commitSha" "$(python3 -c 'import json,sys; r=json.loads(sys.argv[1]); print(r["good"], r["macosManifestSha256"]==sys.argv[2], r["commitSha"]==sys.argv[3])' "$HUB_REQ_LINE" "$LOCAL_DIGEST" "$MAC_SHA_OLD")" "True True True"
+check "macos build 1 accepted: gh release upload called once" "$MIRROR_RC:$GH_UPLOADS" "0:1"
+contains "macos build 1 accepted: uses --clobber on hnmo-latest" "$GH_UPLOAD_LINE" "^release upload hnmo-latest .*HNMO-macos\.zip --clobber$"
+
+run_macos_hub_mirror build2_mismatch '[{"status":409,"body":{"error":"not-uploaded","reason":"manifest-mismatch"}}]' 1.0.8 "$MAC_SHA_NEW" "$MAN_V2" -- "FAKE_GH_REF_SHA=$MAC_SHA_NEW"
+check "macos build 2 same version conflict (manifest-mismatch): fails clearly (12)" "$HUB_RC:$GH_OUT_ACCEPTED" "12:false"
+contains "macos build 2 mismatch: reason shown" "$HUB_OUT" "reason=manifest-mismatch"
+check "macos build 2 mismatch: mirror never uploads" "$MIRROR_RC:$GH_UPLOADS" "0:0"
+
+# 10. Same build re-run (changed=false + matching macosManifestSha256) and matching tag ref -> accepted & uploaded once
+run_macos_hub_mirror rerun_same '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":false,"macosManifestSha256":"__DIGEST__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
+check "macos same build rerun (changed=false + matching digest): hub_accepted=true and uploads once" "$HUB_RC:$GH_OUT_ACCEPTED:$MIRROR_RC:$GH_UPLOADS" "0:true:0:1"
+
+# 11. Hub accepted 1.0.8, BUT hnmo-latest release tagName already has newer version 1.0.9 -> NEVER calls gh release upload
+run_macos_hub_mirror mirror_newer_tag '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true,"macosManifestSha256":"__DIGEST__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" -- "FAKE_GH_TAG_NAME=1.0.9" "FAKE_GH_REF_SHA=$MAC_SHA_NEW"
 check "macos mirror newer tagName (1.0.9 > 1.0.8): upload skipped" "$HUB_RC:$GH_OUT_ACCEPTED:$MIRROR_RC:$GH_UPLOADS" "0:true:0:0"
 contains "macos mirror newer tagName: warning mentions 1.0.9" "$MIRROR_OUT" "1\.0\.9"
 
-# 9. Hub accepted 1.0.8, BUT hnmo-latest release title already names newer version 1.0.9 -> NEVER calls gh release upload
-run_macos_hub_mirror mirror_newer_name '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true}}]' 1.0.8 "$MAC_SHA_OLD" -- "FAKE_GH_RELEASE_NAME=HNMO v1.0.9" "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
+# 12. Hub accepted 1.0.8, BUT hnmo-latest release title already names newer version 1.0.9 -> NEVER calls gh release upload
+run_macos_hub_mirror mirror_newer_name '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true,"macosManifestSha256":"__DIGEST__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" -- "FAKE_GH_RELEASE_NAME=HNMO v1.0.9" "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
 check "macos mirror newer release name (v1.0.9 > 1.0.8): upload skipped" "$MIRROR_RC:$GH_UPLOADS" "0:0"
 
-# 10. Hub accepted 1.0.8 at MAC_SHA_OLD, refs/tags/hnmo-latest points to MAC_SHA_NEW (ahead, VERSION 1.0.9) -> NEVER uploads
-run_macos_hub_mirror mirror_ahead_ver '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true}}]' 1.0.8 "$MAC_SHA_OLD" -- "FAKE_GH_REF_SHA=$MAC_SHA_NEW" "FAKE_GH_COMMIT_VERSION=1.0.9" "FAKE_GH_COMPARE_STATUS=ahead"
+# 13. Hub accepted 1.0.8 at MAC_SHA_OLD, refs/tags/hnmo-latest points to MAC_SHA_NEW (ahead, VERSION 1.0.9) -> NEVER uploads
+run_macos_hub_mirror mirror_ahead_ver '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true,"macosManifestSha256":"__DIGEST__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" -- "FAKE_GH_REF_SHA=$MAC_SHA_NEW" "FAKE_GH_COMMIT_VERSION=1.0.9" "FAKE_GH_COMPARE_STATUS=ahead"
 check "macos mirror newer commit+VERSION (1.0.9): upload skipped" "$MIRROR_RC:$GH_UPLOADS" "0:0"
 
-# 11. Hub accepted 1.0.8 at MAC_SHA_OLD, refs/tags/hnmo-latest points to MAC_SHA_NEW (ahead, same 1.0.8) -> NEVER uploads
-run_macos_hub_mirror mirror_ahead_sha '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true}}]' 1.0.8 "$MAC_SHA_OLD" -- "FAKE_GH_REF_SHA=$MAC_SHA_NEW" "FAKE_GH_COMMIT_VERSION=1.0.8" "FAKE_GH_COMPARE_STATUS=ahead"
+# 14. Hub accepted 1.0.8 at MAC_SHA_OLD, refs/tags/hnmo-latest points to MAC_SHA_NEW (ahead, same 1.0.8) -> NEVER uploads
+run_macos_hub_mirror mirror_ahead_sha '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true,"macosManifestSha256":"__DIGEST__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" -- "FAKE_GH_REF_SHA=$MAC_SHA_NEW" "FAKE_GH_COMMIT_VERSION=1.0.8" "FAKE_GH_COMPARE_STATUS=ahead"
 check "macos mirror ahead commit SHA: upload skipped" "$MIRROR_RC:$GH_UPLOADS" "0:0"
 
-# 12. Hub accepted 1.0.8, refs/tags/hnmo-latest points to diverged commit -> NEVER uploads
-run_macos_hub_mirror mirror_diverged '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true}}]' 1.0.8 "$MAC_SHA_OLD" -- "FAKE_GH_REF_SHA=$MAC_SHA_DIV" "FAKE_GH_COMPARE_STATUS=diverged"
+# 15. Hub accepted 1.0.8, refs/tags/hnmo-latest points to diverged commit -> NEVER uploads
+run_macos_hub_mirror mirror_diverged '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true,"macosManifestSha256":"__DIGEST__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" -- "FAKE_GH_REF_SHA=$MAC_SHA_DIV" "FAKE_GH_COMPARE_STATUS=diverged"
 check "macos mirror diverged commit SHA: upload skipped" "$MIRROR_RC:$GH_UPLOADS" "0:0"
 
-# 13. Hub accepted 1.0.8 at MAC_SHA_NEW, mirror points to older ancestor MAC_SHA_OLD (1.0.7, behind) -> uploads once
-run_macos_hub_mirror mirror_behind '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true}}]' 1.0.8 "$MAC_SHA_NEW" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD" "FAKE_GH_COMMIT_VERSION=1.0.7" "FAKE_GH_COMPARE_STATUS=behind"
-check "macos mirror behind older commit (1.0.7 -> 1.0.8): uploads once" "$MIRROR_RC:$GH_UPLOADS" "0:1"
+# 16. Hub accepted 1.0.8 at MAC_SHA_NEW, refs/tags/hnmo-latest points to older ancestor MAC_SHA_OLD (behind) -> NEVER uploads (ref must equal accepted SHA)
+run_macos_hub_mirror mirror_behind '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true,"macosManifestSha256":"__DIGEST__"}}]' 1.0.8 "$MAC_SHA_NEW" "$MAN_V1" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD" "FAKE_GH_COMMIT_VERSION=1.0.7" "FAKE_GH_COMPARE_STATUS=behind"
+check "macos mirror behind older commit (ref != accepted SHA): upload skipped" "$HUB_RC:$GH_OUT_ACCEPTED:$MIRROR_RC:$GH_UPLOADS" "0:true:0:0"
 
-# 14. Hub accepted 1.0.8, gh release view returns API error -> fails closed without upload
-run_macos_hub_mirror mirror_api_err '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true}}]' 1.0.8 "$MAC_SHA_OLD" -- "FAKE_GH_VIEW_RC=1" "FAKE_GH_VIEW_ERR=HTTP 502: Bad Gateway"
+# 17. Hub accepted 1.0.8, gh release view returns API error -> fails closed without upload
+run_macos_hub_mirror mirror_api_err '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true,"macosManifestSha256":"__DIGEST__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" -- "FAKE_GH_VIEW_RC=1" "FAKE_GH_VIEW_ERR=HTTP 502: Bad Gateway"
 check "macos mirror inspection error: fails closed (1) without upload" "$MIRROR_RC:$GH_UPLOADS" "1:0"
 
-# 15. Hub accepted 1.0.8, hnmo-latest does not exist yet (404) -> warning exit 0 without upload
-run_macos_hub_mirror mirror_missing '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true}}]' 1.0.8 "$MAC_SHA_OLD" -- "FAKE_GH_VIEW_RC=1" "FAKE_GH_VIEW_ERR=release not found"
+# 18. Hub accepted 1.0.8, hnmo-latest does not exist yet (404) -> warning exit 0 without upload
+run_macos_hub_mirror mirror_missing '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true,"macosManifestSha256":"__DIGEST__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" -- "FAKE_GH_VIEW_RC=1" "FAKE_GH_VIEW_ERR=release not found"
 check "macos mirror missing release (404): skips cleanly without upload" "$MIRROR_RC:$GH_UPLOADS" "0:0"
 
 echo

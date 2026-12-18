@@ -1243,7 +1243,7 @@ jobs:
         env:
           RELEASE_PUBLISH_KEY: ${{ secrets.RELEASE_PUBLISH_KEY }}
           HUB_URL: ${{ vars.HUB_URL || secrets.HUB_URL }}
-        run: client/web/tools/hnmo/publish-latest-macos.sh "$(tr -d '[:space:]' < VERSION)" "$GITHUB_SHA"
+        run: client/web/tools/hnmo/publish-latest-macos.sh "$(tr -d '[:space:]' < VERSION)" "$GITHUB_SHA" "$PWD/per-os/macos/HNMO/manifest.json"
       - name: Mirror HNMO-macos.zip to the GitHub release page
         id: mirror
         if: ${{ !cancelled() && steps.upload.outcome == 'success' && steps.hub.outcome == 'success' && steps.hub.outputs.hub_accepted == 'true' }}

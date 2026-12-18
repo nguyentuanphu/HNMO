@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Mirrors HNMO-macos.zip onto the hnmo-latest GitHub release ONLY when the hub accepted macOS for the
-# exact tag and build SHA, and ONLY when the mirror release's current tag/version/SHA is not newer.
+# exact tag, manifest digest, and build SHA, and ONLY when the mirror release's tag ref matches that exact SHA
+# (skipping upload when the ref is behind, ahead, or diverged, or when the release version is newer).
 #
 #   HUB_ACCEPTED=true GH_TOKEN=... GITHUB_REPOSITORY=owner/repo \
 #     mirror-macos-release.sh <accepted tag> <accepted sha> <asset path> [release tag]
@@ -169,13 +170,13 @@ PY
   fi
 
   case "$relation" in
-    identical|behind) ;;
-    ahead|diverged)
-      echo "::warning::Mirror release $release_tag is already at $relation commit $mirror_sha relative to accepted build $accepted_sha; skipping $(basename "$asset_path") mirror upload."
+    identical) ;;
+    behind|ahead|diverged)
+      echo "::warning::Mirror release $release_tag is at $relation commit $mirror_sha instead of accepted build $accepted_sha; skipping $(basename "$asset_path") mirror upload."
       exit 0
       ;;
     *)
-      echo "::error::Could not verify whether mirror release $release_tag ($mirror_sha) is newer than accepted build $accepted_sha; refusing mirror overwrite." >&2
+      echo "::error::Could not verify whether mirror release $release_tag ($mirror_sha) matches accepted build $accepted_sha; refusing mirror overwrite." >&2
       exit 1
       ;;
   esac

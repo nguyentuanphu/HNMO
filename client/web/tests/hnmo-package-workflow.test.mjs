@@ -198,13 +198,17 @@ test('hnmo-package.yml decouples macOS from all Windows/Linux build, sign, and r
   assert.match(releaseMacos.raw, /github\.event_name == 'push' \|\| github\.event_name == 'workflow_dispatch'/);
   assert.match(releaseMacos.raw, /HNMO_MACOS_ONLY:\s*"1"/);
   assert.match(releaseMacos.raw, /publish-latest-macos\.sh/);
+  assert.match(releaseMacos.raw, /per-os\/macos\/HNMO\/manifest\.json/);
   assert.match(releaseMacos.raw, /steps\.hub\.outcome == 'success' && steps\.hub\.outputs\.hub_accepted == 'true'/);
   assert.match(releaseMacos.raw, /mirror-macos-release\.sh/);
   const hubScript = fs.readFileSync(path.join(repoRoot, 'client/web/tools/hnmo/publish-latest-macos.sh'), 'utf8');
   const mirrorScript = fs.readFileSync(path.join(repoRoot, 'client/web/tools/hnmo/mirror-macos-release.sh'), 'utf8');
   assert.match(hubScript, /publish-latest\.sh/);
+  assert.match(hubScript, /--macos-manifest-sha256/);
+  assert.match(hubScript, /--commit-sha/);
   assert.match(mirrorScript, /gh release upload|release upload/);
   assert.match(mirrorScript, /--clobber/);
+  assert.match(mirrorScript, /behind\|ahead\|diverged/);
   const relMacClosure = transitiveNeeds(jobs, 'release-macos');
   for (const dep of ['sign-macos', 'macos-package', 'macos-start']) {
     assert.ok(relMacClosure.has(dep), `release-macos must depend on ${dep}`);
