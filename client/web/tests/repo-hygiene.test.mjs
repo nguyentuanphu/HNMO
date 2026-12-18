@@ -1036,15 +1036,15 @@ function scanWorldEditorSourceMap(mapText) {
 test('Part B hygiene: bundled world-editor.js and build-world-editor.mjs strip ancestor traversals and worktree paths', async () => {
   const bundlePath = path.join(repoRoot, 'server/src/Web/AdminPanel/wwwroot/js/world-editor.js');
   assert.equal(fs.existsSync(bundlePath), true, 'expected world-editor.js bundle');
-  const bundleLines = fs.readFileSync(bundlePath, 'utf8').split(/\r?\n/);
+  const bundleText = fs.readFileSync(bundlePath, 'utf8');
+  const bundleLines = bundleText.split(/\r?\n/);
   const bannerHits = scanWorldEditorBannerLines(bundleLines);
   assert.deepEqual(bannerHits, [], `Unexpected traversal or local path in world-editor.js:\n${bannerHits.join('\n')}`);
+  assert.equal(bundleLines.some((l) => /^\/\/\s*src\//.test(l)), false, 'world-editor.js must not emit // src/*.ts path comments');
+  assert.equal(/\/\/#\s*sourceMappingURL=/i.test(bundleText), false, 'world-editor.js must not emit //# sourceMappingURL');
 
   const mapPath = `${bundlePath}.map`;
-  if (fs.existsSync(mapPath)) {
-    const mapHits = scanWorldEditorSourceMap(fs.readFileSync(mapPath, 'utf8'));
-    assert.deepEqual(mapHits, [], `Unexpected sourceRoot, traversal, or local path in world-editor.js.map:\n${mapHits.join('\n')}`);
-  }
+  assert.equal(fs.existsSync(mapPath), false, 'world-editor.js.map must not be emitted by default');
 
   assert.equal(
     normalizeBundleSourcePath(`../../../${FRESH_WT}/client/web/node_modules/three/build/three.module.js`),
@@ -1112,10 +1112,24 @@ test('Part B hygiene: bundled world-editor.js and build-world-editor.mjs strip a
     const tmpOutDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-we-build-'));
     try {
       const tmpOutfile = path.join(tmpOutDir, 'world-editor.js');
+      // Default build: minified, no .js.map, no sourceMappingURL, no // src/*.ts banners.
       await buildWorldEditor(tmpOutfile);
       const builtJs = fs.readFileSync(tmpOutfile, 'utf8');
+      assert.equal(fs.existsSync(`${tmpOutfile}.map`), false, 'default build must not emit .js.map');
+      assert.doesNotMatch(builtJs, /^\/\/\s*src\//m);
+      assert.doesNotMatch(builtJs, /\/\/#\s*sourceMappingURL=/);
+      assert.doesNotThrow(() => assertCleanWorldEditorOutputs(builtJs));
+
+      // Explicit dev sourcemap option emits sanitized .js.map and passes output checks.
+      await buildWorldEditor(tmpOutfile, { sourcemap: true });
+      const builtJsWithMap = fs.readFileSync(tmpOutfile, 'utf8');
       const builtMap = fs.readFileSync(`${tmpOutfile}.map`, 'utf8');
-      assert.doesNotThrow(() => assertCleanWorldEditorOutputs(builtJs, builtMap));
+      assert.match(builtJsWithMap, /\/\/#\s*sourceMappingURL=/);
+      assert.doesNotThrow(() => assertCleanWorldEditorOutputs(builtJsWithMap, builtMap));
+
+      // Re-running default build removes stale .js.map left by dev --sourcemap run.
+      await buildWorldEditor(tmpOutfile);
+      assert.equal(fs.existsSync(`${tmpOutfile}.map`), false, 'default rebuild must remove stale .js.map');
     } finally {
       fs.rmSync(tmpOutDir, { recursive: true, force: true });
     }

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, posix, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -100,10 +100,10 @@ function fingerprintValue(value) {
 }
 
 /**
- * Verifies that sanitized JS banner comments and source map entries contain no
- * ancestor traversal, local filesystem paths, or worktree folder names.
+ * Verifies that sanitized JS banner comments, optional source map entries, and default output
+ * contain no ancestor traversal, local filesystem paths, worktree folder names, or stale map links.
  */
-export function assertCleanWorldEditorOutputs(jsText, mapText) {
+export function assertCleanWorldEditorOutputs(jsText, mapText = null) {
   const lines = jsText.replace(/\r\n/g, '\n').split('\n');
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -114,6 +114,13 @@ export function assertCleanWorldEditorOutputs(jsText, mapText) {
     if (LEAKY_PATH_CHECKS.some((re) => re.test(commentBody))) {
       throw new Error(`Sanitized world-editor.js banner at line ${i + 1} still leaks path info (${fingerprintValue(line)})`);
     }
+  }
+
+  if (mapText === null || mapText === undefined) {
+    if (/^[ \t]*\/\/# sourceMappingURL=/m.test(jsText)) {
+      throw new Error('world-editor.js must not emit sourceMappingURL when sourcemap is disabled');
+    }
+    return;
   }
 
   const parsedMap = JSON.parse(mapText);
@@ -127,7 +134,9 @@ export function assertCleanWorldEditorOutputs(jsText, mapText) {
   }
 }
 
-export async function buildWorldEditor(outfile = defaultOutfile) {
+export async function buildWorldEditor(outfile = defaultOutfile, options = {}) {
+  const sourcemap = Boolean(options.sourcemap);
+  const minify = options.minify ?? true;
   const { build } = await import('esbuild');
   const result = await build({
     entryPoints: [entry],
@@ -138,7 +147,8 @@ export async function buildWorldEditor(outfile = defaultOutfile) {
     format: 'esm',
     platform: 'browser',
     target: 'es2022',
-    sourcemap: true,
+    minify,
+    sourcemap,
     metafile: true,
     write: false,
     logLevel: 'info',
@@ -146,21 +156,32 @@ export async function buildWorldEditor(outfile = defaultOutfile) {
 
   const jsFile = result.outputFiles.find((f) => f.path.endsWith('.js'));
   const mapFile = result.outputFiles.find((f) => f.path.endsWith('.js.map'));
-  if (!jsFile || !mapFile) {
-    throw new Error('esbuild did not produce both world-editor.js and world-editor.js.map');
+  if (!jsFile) {
+    throw new Error('esbuild did not produce world-editor.js');
+  }
+  if (sourcemap && !mapFile) {
+    throw new Error('esbuild did not produce world-editor.js.map');
   }
 
   const inputKeys = Object.keys(result.metafile?.inputs ?? {});
-  const sanitizedJs = sanitizeWorldEditorBundle(jsFile.text, inputKeys);
-  const sanitizedMap = sanitizeWorldEditorSourceMap(mapFile.text);
+  let sanitizedJs = sanitizeWorldEditorBundle(jsFile.text, inputKeys).replace(/[ \t]+$/gm, '');
+  if (!sourcemap) {
+    sanitizedJs = sanitizedJs.replace(/\r?\n?\/\/# sourceMappingURL=[^\r\n]*/g, '');
+  }
+  const sanitizedMap = sourcemap ? sanitizeWorldEditorSourceMap(mapFile.text) : null;
   assertCleanWorldEditorOutputs(sanitizedJs, sanitizedMap);
 
   mkdirSync(dirname(outfile), { recursive: true });
   writeFileSync(outfile, sanitizedJs, 'utf8');
-  writeFileSync(`${outfile}.map`, sanitizedMap, 'utf8');
+  if (sourcemap && sanitizedMap !== null) {
+    writeFileSync(`${outfile}.map`, sanitizedMap, 'utf8');
+  } else {
+    rmSync(`${outfile}.map`, { force: true });
+  }
 }
 
 const invokedPath = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : '';
 if (import.meta.url === invokedPath) {
-  await buildWorldEditor();
+  const sourcemap = process.argv.includes('--sourcemap');
+  await buildWorldEditor(defaultOutfile, { sourcemap });
 }
