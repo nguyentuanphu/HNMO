@@ -7,7 +7,9 @@ namespace HNMO.Tests;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.InvasionEvents;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
@@ -225,6 +227,30 @@ public class PlugInConcurrencyTests
         await CollectibleAssert.IsCollectedAsync(weakRealContext, "disposed GameContext", TimeSpan.FromSeconds(3)).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Verifies that <see cref="HappyHourPlugIn"/> does not strongly pin disposed
+    /// <see cref="IGameContext"/> instances in its instance or static multiplier tables.
+    /// </summary>
+    [Test]
+    public async Task HappyHourPlugIn_DisposedGameContext_IsGarbageCollectedAsync()
+    {
+        var plugIn = new TestHappyHourPlugIn();
+        var weakContext = CreateAndTrackHappyHourContext(plugIn);
+        await CollectibleAssert.IsCollectedAsync(weakContext, "HappyHourPlugIn mock IGameContext", TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="MiniGameStartBasePlugIn{TConfiguration,TGameState}"/> does not strongly pin disposed
+    /// <see cref="IGameContext"/> instances in its static announcement table.
+    /// </summary>
+    [Test]
+    public async Task MiniGameStartBasePlugIn_DisposedGameContext_IsGarbageCollectedAsync()
+    {
+        var plugIn = new TestMiniGameStartPlugIn();
+        var weakContext = await CreateAndTrackMiniGameStartContextAsync(plugIn).ConfigureAwait(false);
+        await CollectibleAssert.IsCollectedAsync(weakContext, "MiniGameStartBasePlugIn mock IGameContext", TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference CreateAndTrackStateWithMockContext(TestPeriodicTaskPlugIn plugIn)
     {
@@ -277,5 +303,79 @@ public class PlugInConcurrencyTests
         protected override ValueTask OnStartedAsync(PeriodicTaskGameServerState state) => ValueTask.CompletedTask;
 
         protected override ValueTask OnFinishedAsync(PeriodicTaskGameServerState state) => ValueTask.CompletedTask;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference CreateAndTrackHappyHourContext(TestHappyHourPlugIn plugIn)
+    {
+        var context = new Mock<IGameContext>().Object;
+        plugIn.TriggerStart(context);
+        return new WeakReference(context);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async ValueTask<WeakReference> CreateAndTrackMiniGameStartContextAsync(TestMiniGameStartPlugIn plugIn)
+    {
+        var definition = new MiniGameDefinition
+        {
+            Type = MiniGameType.BloodCastle,
+            MapCreationPolicy = MiniGameMapCreationPolicy.Shared,
+            EnterDuration = TimeSpan.FromSeconds(30),
+            IsActive = true,
+            Entrance = new ExitGate
+            {
+                Map = new GameMapDefinition { IsActive = true },
+            },
+        };
+
+        var configMock = new Mock<GameConfiguration>();
+        configMock.SetupGet(c => c.MiniGameDefinitions).Returns(new List<MiniGameDefinition> { definition });
+
+        var miniGamesMock = new Mock<IMiniGameManager>();
+        miniGamesMock.Setup(m => m.GetRunningMiniGames(It.IsAny<MiniGameType>()))
+            .Returns(Array.Empty<MiniGameContext>());
+        miniGamesMock.Setup(m => m.GetOrCreateAsync(It.IsAny<MiniGameDefinition>(), It.IsAny<Player>()))
+            .Returns(ValueTask.FromResult<MiniGameContext>(null!));
+
+        var contextMock = new Mock<IGameContext>();
+        contextMock.SetupGet(c => c.Configuration).Returns(configMock.Object);
+        contextMock.SetupGet(c => c.MiniGames).Returns(miniGamesMock.Object);
+
+        var context = contextMock.Object;
+        await plugIn.TriggerStartAsync(context).ConfigureAwait(false);
+        return new WeakReference(context);
+    }
+
+    private sealed class TestHappyHourPlugIn : HappyHourPlugIn
+    {
+        public void TriggerStart(IGameContext gameContext)
+        {
+            this.Configuration = HappyHourConfiguration.Default;
+            _ = this.GetMultiplierElement(gameContext);
+            var task = this.OnStartedAsync(new PeriodicTaskGameServerState(gameContext));
+            if (!task.IsCompletedSuccessfully)
+            {
+                task.AsTask().GetAwaiter().GetResult();
+            }
+        }
+    }
+
+    private sealed class TestMiniGameStartConfiguration : MiniGameStartConfiguration
+    {
+    }
+
+    private sealed class TestMiniGameStartPlugIn : MiniGameStartBasePlugIn<TestMiniGameStartConfiguration, PeriodicTaskGameServerState>
+    {
+        public override MiniGameType Key => MiniGameType.BloodCastle;
+
+        public override object CreateDefaultConfig() => new TestMiniGameStartConfiguration();
+
+        public ValueTask TriggerStartAsync(IGameContext gameContext)
+        {
+            this.Configuration = new TestMiniGameStartConfiguration();
+            return this.OnStartedAsync(new PeriodicTaskGameServerState(gameContext));
+        }
+
+        protected override PeriodicTaskGameServerState CreateState(IGameContext gameContext) => new(gameContext);
     }
 }

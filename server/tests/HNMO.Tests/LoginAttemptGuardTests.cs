@@ -81,4 +81,28 @@ public class LoginAttemptGuardTests
         Assert.That(LoginAttemptGuard.IsLocked("someone", "203.0.113.7:60000"), Is.True);
         Assert.That(LoginAttemptGuard.IsLocked("someone", "127.0.0.1:40001"), Is.False);
     }
+
+    /// <summary>Spraying over 10,000 locked accounts and distinct addresses keeps Failures and Locks bounded below 10,000.</summary>
+    [Test]
+    public void BoundedCapacityEvictsOldestEntriesUnderAccountLockAndAddressSpray()
+    {
+        for (var i = 0; i < 11_500; i++)
+        {
+            var account = $"spray-acct-{i}";
+            var oct3 = (i >> 8) & 0xFF;
+            var oct4 = i & 0xFF;
+            var address = $"198.51.{oct3}.{oct4}:50000";
+            for (var attempt = 0; attempt < LoginAttemptGuard.MaximumFailuresPerAccount; attempt++)
+            {
+                LoginAttemptGuard.RecordFailure(account, address);
+            }
+        }
+
+        var failuresField = typeof(LoginAttemptGuard).GetField("Failures", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        var locksField = typeof(LoginAttemptGuard).GetField("Locks", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        var failures = (System.Collections.IDictionary)failuresField.GetValue(null)!;
+        var locks = (System.Collections.IDictionary)locksField.GetValue(null)!;
+
+        Assert.That(failures.Count + locks.Count, Is.LessThan(10_000));
+    }
 }
