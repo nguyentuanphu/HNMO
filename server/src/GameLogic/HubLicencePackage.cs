@@ -22,6 +22,7 @@ namespace HNMO.GameLogic;
 /// <param name="Addon">For an add-on: players, upgrade, move, second-machine (move and second-machine need the other
 /// computer's id, upgrade the package to move up to; folders adds folders).</param>
 /// <param name="AddFolders">The folders a folders add-on adds (0 for any other package).</param>
+/// <param name="Features">Normalized feature or sub-feature identifiers unlocked or gated by this package.</param>
 public sealed record HubLicencePackage(
     string Id,
     string Kind,
@@ -38,7 +39,8 @@ public sealed record HubLicencePackage(
     bool Highlight,
     int Order,
     string Addon = "",
-    int AddFolders = 0);
+    int AddFolders = 0,
+    IReadOnlyList<string>? Features = null);
 
 /// <summary>The hub's packages and which payment ways it offers.</summary>
 /// <param name="Ok">Whether the hub answered.</param>

@@ -87,6 +87,12 @@ public sealed class DeveloperHubState
     /// <summary>Gets or sets the ISO UTC timestamp when the persisted feature policy was stored.</summary>
     public string? FeaturePolicyReceivedUtc { get; set; }
 
+    /// <summary>Gets or sets the globally disabled feature identifiers from the most recent cryptographically verified policy.</summary>
+    public List<string> LastVerifiedGlobalDisable { get; set; } = [];
+
+    /// <summary>Gets or sets the host-disabled feature identifiers from the most recent cryptographically verified policy.</summary>
+    public List<string> LastVerifiedDisabledFeatures { get; set; } = [];
+
     /// <summary>Gets or sets when the last bug-report batch was taken by the hub (UTC).</summary>
     public DateTime? LastBugsUtc { get; set; }
 
