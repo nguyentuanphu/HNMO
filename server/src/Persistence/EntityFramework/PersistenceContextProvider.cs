@@ -75,6 +75,7 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
             HNMO.Interfaces.ItemTraceRegistry.Configure(new PostgresItemTraceStore(connectionString));
             HNMO.Interfaces.GiftItemRegistry.Configure(new PostgresGiftItemStore(connectionString));
             HNMO.Interfaces.GmCommandLogRegistry.Configure(new PostgresGmCommandLogStore(connectionString));
+            NameDuplicateReportStore.ConfigurePersistentReader(() => PostgresBootstrap.GetDuplicateReportAsync(connectionString).GetAwaiter().GetResult());
         }
     }
 
@@ -96,6 +97,9 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
                     await adminContext.Database.MigrateAsync().ConfigureAwait(false);
                 }).ConfigureAwait(false);
             await PostgresBootstrap.EnsureSharedSchemaAsync(connString).ConfigureAwait(false);
+            await PostgresBootstrap.EnsureCaseInsensitiveNameIndexesAsync(
+                connString,
+                this._loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
         }
         else
         {
