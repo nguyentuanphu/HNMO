@@ -373,4 +373,74 @@ public static class TrayState
 
         return (L("Host running", "Host đang hoạt động", language), "healthy");
     }
+
+    public static bool TryParseServerPidFile(string? content, out int pid, out long? startedUtcTicks)
+    {
+        pid = 0;
+        startedUtcTicks = null;
+        if (string.IsNullOrWhiteSpace(content))
+        {
+            return false;
+        }
+
+        var parts = content.Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0 || !int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out pid) || pid <= 0)
+        {
+            pid = 0;
+            return false;
+        }
+
+        if (parts.Length >= 2 && long.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedTicks) && parsedTicks > 0)
+        {
+            startedUtcTicks = parsedTicks;
+        }
+
+        return true;
+    }
+
+    public static bool IsOwnedServerProcess(
+        string? processName,
+        string? mainModuleFileName,
+        string rootDir,
+        long? expectedStartUtcTicks = null,
+        long? actualStartUtcTicks = null)
+    {
+        if (expectedStartUtcTicks.HasValue
+            && (!actualStartUtcTicks.HasValue
+                || Math.Abs(actualStartUtcTicks.Value - expectedStartUtcTicks.Value) > TimeSpan.TicksPerSecond * 5))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(mainModuleFileName) && !string.IsNullOrWhiteSpace(rootDir))
+        {
+            try
+            {
+                var normalizedRoot = Path.GetFullPath(rootDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                var normalizedModule = Path.GetFullPath(mainModuleFileName);
+                if (normalizedModule.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            catch
+            {
+                // Ignore malformed paths and fall back to process name checks below.
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(processName))
+        {
+            return false;
+        }
+
+        if (processName.StartsWith("HNMO", StringComparison.OrdinalIgnoreCase)
+            || processName.StartsWith("OpenMU", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return expectedStartUtcTicks.HasValue
+            && string.Equals(processName, "dotnet", StringComparison.OrdinalIgnoreCase);
+    }
 }

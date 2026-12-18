@@ -54,6 +54,58 @@ internal sealed class HostWindowForm : Form
     private readonly Label _statusBadgeLabel;
     private readonly Label _serverTitleLabel;
     private readonly Label _metaLabel;
+    private readonly FlowLayoutPanel _headerActionsPanel;
+    private readonly Button _inviteBtn;
+    private readonly Button _operationsBtn;
+    private readonly Button _overflowBtn;
+    private readonly ContextMenuStrip _overflowMenu;
+
+    // Banners
+    private readonly Panel _bannersContainer;
+    private readonly Panel _relayBannerPanel;
+    private readonly Label _relayBannerLabel;
+    private readonly Button _diagnoseBannerBtn;
+    private readonly Panel _countdownBannerPanel;
+    private readonly Label _countdownBannerLabel;
+    private readonly Button _cancelRestartBtn;
+
+    // Body + KPIs + Grids
+    private readonly Panel _bodyScrollPanel;
+    private readonly TableLayoutPanel _kpiTable;
+    private readonly Label _kpiOnlineTitle;
+    private readonly Label _kpiOnline;
+    private readonly Label _kpiOnlineSub;
+    private readonly Label _kpiRealmsTitle;
+    private readonly Label _kpiRealms;
+    private readonly Label _kpiRealmsSub;
+    private readonly Label _kpiBackupTitle;
+    private readonly Label _kpiBackup;
+    private readonly Label _kpiBackupSub;
+
+    private readonly TableLayoutPanel _contentGrid;
+    private readonly Label _realmsCardTitle;
+    private readonly Label _realmsActiveLabel;
+    private readonly FlowLayoutPanel _realmsRowsPanel;
+
+    private readonly Label _backupsCardTitle;
+    private readonly Label _backupTotalLabel;
+    private readonly Button _backupNowInlineBtn;
+    private readonly Button _backupHistoryBtn;
+    private readonly FlowLayoutPanel _backupsRowsPanel;
+
+    private readonly Label _recentCardTitle;
+    private readonly Label _overviewEventsLabel;
+
+    private readonly Label _connectionsCardTitle;
+    private readonly Label _webConnNameLabel;
+    private readonly Label _webConnBadge;
+    private readonly Label _desktopConnNameLabel;
+    private readonly Label _desktopConnBadge;
+    private readonly Button _systemDetailsBtn;
+
+    private readonly Label _opsCardTitle;
+    private readonly Button _opsScheduleBtn;
+    private readonly Button _opsMaintenanceBtn;
     private readonly Button _opsLogsBtn;
     private readonly Button _opsPlayersBtn;
     private readonly Label _developerCreditLabel;
@@ -993,6 +1045,7 @@ internal sealed class HostWindowForm : Form
         this._realms.Add(new HostRealmRow("s6", "Season 6.3", "starting", 0, null));
         this._realms.Add(new HostRealmRow("s9", "Season 9", "off", 0, null));
         this._realms.Add(new HostRealmRow("arena", "Arena", "off", 0, null));
+        this._realms.Add(new HostRealmRow("classic", "Classic 0.97d", "off", 0, null));
         this.RenderRealmsRows();
     }
 

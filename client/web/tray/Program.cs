@@ -612,7 +612,7 @@ internal sealed class TrayAppContext : ApplicationContext
             }
         }
 
-        foreach (var pidRel in new[] { "server.pid", "server-s9.pid", "server-arena.pid" })
+        foreach (var pidRel in new[] { "server.pid", "server-s9.pid", "server-arena.pid", "server-classic.pid" })
         {
             var pidPath = Path.Combine(this._rootDir, "save", pidRel);
             if (!File.Exists(pidPath))
@@ -622,11 +622,35 @@ internal sealed class TrayAppContext : ApplicationContext
 
             try
             {
-                var first = File.ReadAllText(pidPath).Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-                if (int.TryParse(first, out var pid))
+                var rawPid = File.ReadAllText(pidPath);
+                if (TrayState.TryParseServerPidFile(rawPid, out var pid, out var expectedTicks))
                 {
                     using var p = Process.GetProcessById(pid);
-                    p.Kill(entireProcessTree: true);
+                    if (!p.HasExited)
+                    {
+                        string? modulePath = null;
+                        long? actualTicks = null;
+                        try
+                        {
+                            modulePath = p.MainModule?.FileName;
+                        }
+                        catch
+                        {
+                        }
+
+                        try
+                        {
+                            actualTicks = p.StartTime.ToUniversalTime().Ticks;
+                        }
+                        catch
+                        {
+                        }
+
+                        if (TrayState.IsOwnedServerProcess(p.ProcessName, modulePath, this._rootDir, expectedTicks, actualTicks))
+                        {
+                            p.Kill(entireProcessTree: true);
+                        }
+                    }
                 }
 
                 File.Delete(pidPath);

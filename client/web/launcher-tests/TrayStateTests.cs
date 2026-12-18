@@ -137,4 +137,28 @@ public class TrayStateTests
         Assert.That(TrayState.RealmStateLabel("ready", null, "vi"), Is.EqualTo("Đang chạy"));
         Assert.That(TrayState.RealmStateLabel("off", null, "en"), Is.EqualTo("Off"));
     }
+
+    [Test]
+    public void PidParsingAndOwnershipCheckRejectUnrelatedOrReusedProcesses()
+    {
+        Assert.That(TrayState.TryParseServerPidFile("4321 638700000000000000\n", out var pid, out var ticks), Is.True);
+        Assert.That(pid, Is.EqualTo(4321));
+        Assert.That(ticks, Is.EqualTo(638700000000000000L));
+
+        Assert.That(TrayState.TryParseServerPidFile("9876", out pid, out ticks), Is.True);
+        Assert.That(pid, Is.EqualTo(9876));
+        Assert.That(ticks, Is.Null);
+        Assert.That(TrayState.TryParseServerPidFile("not-a-pid", out _, out _), Is.False);
+
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-pid-root");
+        var ownedExe = Path.Combine(root, "server", "HNMO.Startup.exe");
+        var otherExe = Path.Combine(Path.GetTempPath(), "Windows", "notepad.exe");
+        var nowTicks = 638700000000000000L;
+
+        Assert.That(TrayState.IsOwnedServerProcess("notepad", otherExe, root, expectedStartUtcTicks: null, actualStartUtcTicks: null), Is.False);
+        Assert.That(TrayState.IsOwnedServerProcess("dotnet", @"C:\Program Files\dotnet\dotnet.exe", root, expectedStartUtcTicks: null, actualStartUtcTicks: null), Is.False);
+        Assert.That(TrayState.IsOwnedServerProcess("dotnet", @"C:\Program Files\dotnet\dotnet.exe", root, expectedStartUtcTicks: nowTicks, actualStartUtcTicks: nowTicks + TimeSpan.TicksPerSecond * 20), Is.False);
+        Assert.That(TrayState.IsOwnedServerProcess("dotnet", @"C:\Program Files\dotnet\dotnet.exe", root, expectedStartUtcTicks: nowTicks, actualStartUtcTicks: nowTicks + TimeSpan.TicksPerSecond), Is.True);
+        Assert.That(TrayState.IsOwnedServerProcess("HNMO.Startup", ownedExe, root, expectedStartUtcTicks: nowTicks, actualStartUtcTicks: nowTicks), Is.True);
+    }
 }

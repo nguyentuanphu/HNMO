@@ -36,9 +36,9 @@
     font-size: 0.78rem !important;
     line-height: 1.4 !important;
     text-align: center !important;
-    color: #eef1f7 !important;
-    background: #141924 !important;
-    border: 1px solid rgba(212, 166, 74, 0.35) !important;
+    color: var(--hn-text, #1b2130) !important;
+    background: var(--hn-surface-2, #f8f9fb) !important;
+    border: 1px solid color-mix(in srgb, var(--hn-accent, #d4a64a) 45%, var(--hn-border, #cfd4dd)) !important;
     border-radius: 6px !important;
     padding: 0.25rem 0.6rem !important;
     overflow: visible !important;
