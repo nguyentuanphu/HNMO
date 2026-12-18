@@ -93,3 +93,82 @@ test('Android MainActivity handles confirm haptic safely, synchronizes syncSaved
   assert.doesNotMatch(kt, /setSupportMultipleWindows\(\s*true\s*\)/);
   assert.doesNotMatch(kt, /object\s*:\s*BridgeWebChromeClient/);
 });
+
+test('Android and iOS shells strictly enforce landscape-only orientation on phones while allowing free rotation on tablets/iPads', () => {
+  const manifest = fs.readFileSync(
+    path.join(mobileRoot, 'android/app/src/main/AndroidManifest.xml'),
+    'utf8',
+  );
+  const configAttr = ['confi', 'gChanges'].join('');
+  const mainActivityMatch = manifest.match(/<activity\b[\s\S]*?android:name="\.MainActivity"[\s\S]*?>/);
+  assert.ok(mainActivityMatch, 'AndroidManifest.xml must declare .MainActivity');
+  const mainActivityAttrs = mainActivityMatch[0];
+  const configMatch = mainActivityAttrs.match(new RegExp(`android:${configAttr}="([^"]+)"`));
+  assert.ok(configMatch, `AndroidManifest.xml .MainActivity must declare android:${configAttr}`);
+  const changes = new Set(configMatch[1].split('|').map((s) => s.trim()));
+  for (const requiredChange of ['orientation', 'screenSize', 'smallestScreenSize', 'screenLayout']) {
+    assert.ok(changes.has(requiredChange), `.MainActivity android:${configAttr} missing ${requiredChange}`);
+  }
+  assert.match(mainActivityAttrs, /android:screenOrientation="unspecified"/);
+
+  const kt = fs.readFileSync(
+    path.join(mobileRoot, 'android/app/src/main/java/au/hnmo/mobile/MainActivity.kt'),
+    'utf8',
+  );
+  assert.match(
+    kt,
+    /private fun isTablet\([\s\S]*?\):\s*Boolean\s*\{\s*return config\.smallestScreenWidthDp >= 600\s*\}/,
+  );
+  const policyMatch = kt.match(/private fun enforceOrientationPolicy\([\s\S]*?\n    \}/);
+  assert.ok(policyMatch, 'enforceOrientationPolicy must exist in MainActivity.kt');
+  const policyBody = policyMatch[0];
+  assert.match(policyBody, /if\s*\(\s*isTablet\(config\)\s*\)\s*\{\s*ActivityInfo\.SCREEN_ORIENTATION_UNSPECIFIED\s*\}\s*else\s*\{\s*ActivityInfo\.SCREEN_ORIENTATION_SENSOR_LANDSCAPE\s*\}/);
+
+  assert.match(kt, /override fun onCreate\([\s\S]{0,160}enforceOrientationPolicy\(\)/);
+  assert.match(kt, /override fun onResume\([\s\S]{0,160}enforceOrientationPolicy\(\)/);
+  assert.match(kt, /override fun onConfigurationChanged\([\s\S]{0,160}enforceOrientationPolicy\(newConfig\)/);
+
+  const setOrientMatch = kt.match(/"setOrientationMode"\s*->\s*\{[\s\S]*?\n\s{12}\}/);
+  assert.ok(setOrientMatch, '"setOrientationMode" handler must exist in MainActivity.kt');
+  assert.match(
+    setOrientMatch[0],
+    /else if\s*\(\s*!isTablet\(\)\s*\)\s*\{\s*ActivityInfo\.SCREEN_ORIENTATION_SENSOR_LANDSCAPE\s*\}/,
+  );
+
+  const infoPlist = fs.readFileSync(
+    path.join(mobileRoot, 'ios/App/App/Info.plist'),
+    'utf8',
+  );
+  const iphoneOrientMatch = infoPlist.match(/<key>UISupportedInterfaceOrientations<\/key>\s*<array>([\s\S]*?)<\/array>/);
+  assert.ok(iphoneOrientMatch, 'Info.plist must declare UISupportedInterfaceOrientations for iPhone');
+  const iphoneOrientations = [...iphoneOrientMatch[1].matchAll(/<string>([^<]+)<\/string>/g)].map((m) => m[1]);
+  assert.deepEqual(
+    iphoneOrientations.slice().sort(),
+    ['UIInterfaceOrientationLandscapeLeft', 'UIInterfaceOrientationLandscapeRight'],
+  );
+  assert.match(infoPlist, /<key>UIRequiresFullScreen<\/key>\s*<true\/>/);
+
+  const ipadOrientMatch = infoPlist.match(/<key>UISupportedInterfaceOrientations~ipad<\/key>\s*<array>([\s\S]*?)<\/array>/);
+  assert.ok(ipadOrientMatch, 'Info.plist must declare UISupportedInterfaceOrientations~ipad for iPad');
+  const ipadOrientations = new Set([...ipadOrientMatch[1].matchAll(/<string>([^<]+)<\/string>/g)].map((m) => m[1]));
+  for (const expected of [
+    'UIInterfaceOrientationPortrait',
+    'UIInterfaceOrientationPortraitUpsideDown',
+    'UIInterfaceOrientationLandscapeLeft',
+    'UIInterfaceOrientationLandscapeRight',
+  ]) {
+    assert.ok(ipadOrientations.has(expected), `iPad orientations missing ${expected}`);
+  }
+
+  const swift = fs.readFileSync(
+    path.join(mobileRoot, 'ios/App/App/HnmoBridgeViewController.swift'),
+    'utf8',
+  );
+  const supportedMatch = swift.match(/override var supportedInterfaceOrientations:\s*UIInterfaceOrientationMask\s*\{[\s\S]*?\n    \}/);
+  assert.ok(supportedMatch, 'supportedInterfaceOrientations must exist in HnmoBridgeViewController.swift');
+  assert.match(
+    supportedMatch[0],
+    /if\s+UIDevice\.current\.userInterfaceIdiom\s*==\s*\.phone\s*\{\s*return\s+\.landscape\s*\}\s*return\s+\.all/,
+  );
+  assert.match(swift, /case "setOrientationMode":[\s\S]{0,220}setNeedsUpdateOfSupportedInterfaceOrientations\(\)/);
+});
