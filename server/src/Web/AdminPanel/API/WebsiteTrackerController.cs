@@ -73,6 +73,7 @@ public sealed class WebsiteTrackerController(IPersistenceContextProvider persist
     /// <param name="serial">The real origin serial, using the 32-character or dashed GUID format.</param>
     /// <returns>A privacy-filtered snapshot limited to the active log's retention.</returns>
     [HttpGet("item")]
+    [RequiresHubFeature("enterprise-security:item-trace", allowDisabledJsonOnAnonymousGet: true)]
     public async ValueTask<IActionResult> GetItemAsync([FromQuery] Guid serial)
     {
         this.Response.Headers.CacheControl = "no-store";

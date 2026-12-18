@@ -26,6 +26,7 @@ using Microsoft.Extensions.Logging;
 [ApiController]
 [Route("api/website/account/vip")]
 [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
+[RequiresHubFeature("payments-vip:vip")]
 [RequestSizeLimit(2048)]
 public sealed class WebsiteVipController(
     IPersistenceContextProvider persistence,

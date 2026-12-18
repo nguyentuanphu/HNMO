@@ -117,6 +117,11 @@ public class PlugInManager
     public ReferenceHandler? CustomConfigReferenceHandler { get; }
 
     /// <summary>
+    /// Gets a value indicating whether a runtime feature-policy gate delegate is currently attached.
+    /// </summary>
+    public bool HasRuntimePolicyGate => Volatile.Read(ref this._isPlugInAllowed) is not null;
+
+    /// <summary>
     /// Gets the logger for generated plugin proxies.
     /// </summary>
     internal ILogger Logger => this._logger;

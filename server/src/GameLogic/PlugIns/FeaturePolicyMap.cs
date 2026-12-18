@@ -18,6 +18,7 @@ using HNMO.GameLogic.PlugIns.BannedWords;
 using HNMO.GameLogic.PlugIns.BufferNpc;
 using HNMO.GameLogic.PlugIns.CatchupCap;
 using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.PlugIns.CombiningLeftovers;
 using HNMO.GameLogic.PlugIns.CustomRanks;
 using HNMO.GameLogic.PlugIns.DuplicateItems;
 using HNMO.GameLogic.PlugIns.Escrow;
@@ -25,6 +26,7 @@ using HNMO.GameLogic.PlugIns.FixedItemOptions;
 using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.ItemStacks;
+using HNMO.GameLogic.PlugIns.JewelBank;
 using HNMO.GameLogic.PlugIns.LuckyNumber;
 using HNMO.GameLogic.PlugIns.MountChain;
 using HNMO.GameLogic.PlugIns.SeasonPlan;
@@ -141,6 +143,68 @@ public static class FeaturePolicyMap
     /// <summary>Mapping from <see cref="PlugInAttribute"/> plugin GUIDs to canonical Hub feature identifiers.</summary>
     public static IReadOnlyDictionary<Guid, string> PlugInFeatureIds { get; } = BuildPlugInFeatureMap();
 
+    /// <summary>Mapping from normalized AdminPanel routes to canonical Hub feature identifiers.</summary>
+    public static IReadOnlyDictionary<string, string> RouteFeatureIds { get; } = BuildRouteFeatureMap();
+
+    /// <summary>Mapping from AdminPanel operation names to canonical Hub feature identifiers.</summary>
+    public static IReadOnlyDictionary<string, string> OperationFeatureIds { get; } = BuildOperationFeatureMap();
+
+    /// <summary>Looks up the canonical Hub feature identifier for an AdminPanel <paramref name="route"/>.</summary>
+    /// <param name="route">AdminPanel relative URL or route.</param>
+    /// <param name="featureId">The mapped feature or sub-feature identifier when found.</param>
+    /// <returns><c>true</c> if gated by a Hub feature; <c>false</c> for core/primary admin routes.</returns>
+    public static bool TryGetRouteFeatureId(string? route, out string featureId)
+    {
+        featureId = string.Empty;
+        if (string.IsNullOrWhiteSpace(route))
+        {
+            return false;
+        }
+
+        var path = route.Trim();
+        var cut = path.IndexOfAny(['?', '#']);
+        if (cut >= 0)
+        {
+            path = path[..cut];
+        }
+
+        path = path.Trim('/');
+        if (path.Length == 0)
+        {
+            return false;
+        }
+
+        if (RouteFeatureIds.TryGetValue(path, out var exact))
+        {
+            featureId = exact;
+            return true;
+        }
+
+        var slash = path.IndexOf('/');
+        if (slash > 0 && RouteFeatureIds.TryGetValue(path[..slash], out var rootMatch))
+        {
+            featureId = rootMatch;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Looks up the canonical Hub feature identifier for an admin write <paramref name="operation"/>.</summary>
+    /// <param name="operation">Audit/executor operation name.</param>
+    /// <param name="featureId">The mapped feature identifier when found.</param>
+    /// <returns><c>true</c> if mapped to a Hub feature; otherwise <c>false</c>.</returns>
+    public static bool TryGetOperationFeatureId(string? operation, out string featureId)
+    {
+        featureId = string.Empty;
+        if (string.IsNullOrWhiteSpace(operation))
+        {
+            return false;
+        }
+
+        return OperationFeatureIds.TryGetValue(operation.Trim(), out featureId!);
+    }
+
     /// <summary>Looks up the canonical Hub feature identifier for a plugin <paramref name="plugInId"/>.</summary>
     /// <param name="plugInId">The plugin GUID.</param>
     /// <param name="featureId">The mapped feature or sub-feature identifier when found.</param>
@@ -186,6 +250,16 @@ public static class FeaturePolicyMap
         return !PlugInFeatureIds.TryGetValue(plugInId, out var featureId) || policyState.IsFeatureAllowed(featureId);
     }
 
+    /// <summary>Determines whether <paramref name="plugInId"/> is permitted under <paramref name="featureGate"/>.</summary>
+    /// <param name="plugInId">The plugin GUID.</param>
+    /// <param name="featureGate">The unified Hub/host runtime gate.</param>
+    /// <returns><c>true</c> when allowed (or unmapped core plugin); <c>false</c> when mapped feature is disallowed.</returns>
+    public static bool IsPlugInAllowed(Guid plugInId, IHubFeatureGate featureGate)
+    {
+        ArgumentNullException.ThrowIfNull(featureGate);
+        return !PlugInFeatureIds.TryGetValue(plugInId, out var featureId) || featureGate.IsFeatureAllowed(featureId);
+    }
+
     /// <summary>Creates a runtime policy gate delegate for <see cref="PlugInManager"/> backed by <see cref="DeveloperHub.EvaluateFeaturePolicy"/> or a custom provider.</summary>
     /// <param name="policyProvider">Optional policy evaluator override (defaults to <see cref="DeveloperHub.EvaluateFeaturePolicy"/>).</param>
     /// <returns>A delegate checking plugin GUID allowance.</returns>
@@ -193,6 +267,15 @@ public static class FeaturePolicyMap
     {
         var provider = policyProvider ?? (() => DeveloperHub.EvaluateFeaturePolicy());
         return plugInId => IsPlugInAllowed(plugInId, provider());
+    }
+
+    /// <summary>Creates a runtime policy gate delegate for <see cref="PlugInManager"/> backed by <paramref name="featureGate"/>.</summary>
+    /// <param name="featureGate">Target unified feature gate (defaults to <see cref="HubFeatureGate.Default"/>).</param>
+    /// <returns>A delegate checking plugin GUID allowance.</returns>
+    public static Func<Guid, bool> CreateRuntimePolicyGate(IHubFeatureGate featureGate)
+    {
+        ArgumentNullException.ThrowIfNull(featureGate);
+        return plugInId => IsPlugInAllowed(plugInId, featureGate);
     }
 
     /// <summary>
@@ -206,7 +289,22 @@ public static class FeaturePolicyMap
     {
         ArgumentNullException.ThrowIfNull(plugInManager);
         plugInManager.SetRuntimePolicyGate(CreateRuntimePolicyGate(policyProvider));
-        return new PolicySubscription(plugInManager);
+        return new PolicySubscription(plugInManager, null);
+    }
+
+    /// <summary>
+    /// Attaches unified Hub + host pause runtime policy enforcement to <paramref name="plugInManager"/> and reconciles
+    /// active plugins live whenever <see cref="IHubFeatureGate.FeatureAvailabilityChanged"/> fires until disposed.
+    /// </summary>
+    /// <param name="plugInManager">Target plugin manager.</param>
+    /// <param name="featureGate">Unified runtime feature gate (defaults to <see cref="HubFeatureGate.Default"/>).</param>
+    /// <returns>An <see cref="IDisposable"/> subscription handle.</returns>
+    public static IDisposable BindToHubFeatureGate(PlugInManager plugInManager, IHubFeatureGate? featureGate = null)
+    {
+        ArgumentNullException.ThrowIfNull(plugInManager);
+        var gate = featureGate ?? HubFeatureGate.Default;
+        plugInManager.SetRuntimePolicyGate(CreateRuntimePolicyGate(gate));
+        return new PolicySubscription(plugInManager, gate);
     }
 
     private static ReadOnlyDictionary<Guid, string> BuildPlugInFeatureMap()
@@ -289,6 +387,13 @@ public static class FeaturePolicyMap
             [new Guid("7A1E6D32-9C05-41F8-8E4B-5D2A903F14C6")] = "studio-content:rules-balance", // HnmoSeasonPlanViewPlugIn
             [new Guid("9B26E4A1-7C3D-4E58-A0F9-2D6B8C1E5A47")] = "studio-content:rules-balance", // HnmoItemStackCommandHandlerPlugIn
             [new Guid("5E81C2D7-3A94-4B6F-8C05-9D2A7E4B1F63")] = "studio-content:rules-balance", // HnmoItemStackViewPlugIn
+            [typeof(JewelBankPlugIn).GUID] = "studio-content:rules-balance",
+            [typeof(ClearMasterCommandPlugIn).GUID] = "studio-content:rules-balance",
+            [new Guid("3C8A9F42-5E1B-47D0-9A63-11D2C87B40E5")] = "studio-content:rules-balance", // HnmoJewelBankCommandHandlerPlugIn
+            [new Guid("D7E41F82-6B29-4C1E-A895-3C01E6D2F940")] = "studio-content:rules-balance", // HnmoJewelBankViewPlugIn
+            [typeof(CombiningLeftoversPlugIn).GUID] = "studio-content:rules-balance",
+            [new Guid("2F4B8A91-3C12-47D0-95E8-1A7C6D4E2B03")] = "studio-content:rules-balance", // HnmoLeftoversCommandHandlerPlugIn
+            [new Guid("9D7A2E14-5B81-4A63-9F02-8C4D1E72A310")] = "studio-content:rules-balance", // HnmoLeftoversViewPlugIn
             [typeof(ArenaPlugIn).GUID] = "studio-content:arena",
             [typeof(ArenaShopPlugIn).GUID] = "studio-content:arena",
             [typeof(ArenaHeraldPlugIn).GUID] = "studio-content:arena",
@@ -322,27 +427,144 @@ public static class FeaturePolicyMap
         return new ReadOnlyDictionary<Guid, string>(map);
     }
 
+    private static ReadOnlyDictionary<string, string> BuildRouteFeatureMap()
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            // payments-vip:*
+            ["payments"] = "payments-vip",
+            ["bank-topups"] = "payments-vip:bank-topups",
+            ["stripe"] = "payments-vip:stripe",
+            ["topup-milestones"] = "payments-vip:topup-milestones",
+            ["vip"] = "payments-vip:vip",
+            ["cash-shop-catalog"] = "payments-vip:cashshop",
+            ["cash-shop-coins"] = "payments-vip:cashshop",
+            ["market"] = "payments-vip:market",
+            ["escrow-contracts"] = "payments-vip:escrow",
+            ["lucky-number"] = "payments-vip:lucky-number",
+
+            // ultimate-autoplay:*
+            ["autoplay"] = "ultimate-autoplay",
+
+            // studio-content:*
+            ["world-editor"] = "studio-content:world-editor",
+            ["map-editor"] = "studio-content:map-editor",
+            ["terrain-editor"] = "studio-content:terrain-editor",
+            ["item-definitions"] = "studio-content:item-defs",
+            ["edit-item-drops"] = "studio-content:item-defs",
+            ["fixed-options"] = "studio-content:item-defs",
+            ["talismans"] = "studio-content:item-defs",
+            ["mounts"] = "studio-content:mounts",
+            ["custom-ranks"] = "studio-content:custom-ranks",
+            ["vault-chaos-rewards"] = "studio-content:vault-chaos",
+            ["buffer-npc"] = "studio-content:npcs",
+            ["teleport-npc"] = "studio-content:npcs",
+            ["rate-tuning"] = "studio-content:rules-balance",
+            ["gameplay-rules"] = "studio-content:rules-balance",
+            ["catchup"] = "studio-content:rules-balance",
+            ["season-plan"] = "studio-content:rules-balance",
+            ["jewel-bank"] = "studio-content:rules-balance",
+            ["leftovers"] = "studio-content:rules-balance",
+            ["monster-strength"] = "studio-content:rules-balance",
+            ["arena"] = "studio-content:arena",
+            ["import-server"] = "studio-content:import-server",
+
+            // scale-bots:*
+            ["bots"] = "scale-bots:ai-bots",
+            ["test-tools"] = "scale-bots:test-bots",
+
+            // enterprise-security:*
+            ["anti-cheat"] = "enterprise-security:anti-cheat",
+            ["duplicate-items"] = "enterprise-security:duplicate-freeze",
+            ["item-trace"] = "enterprise-security:item-trace",
+            ["account-safety"] = "enterprise-security:account-safety",
+            ["banned-words"] = "enterprise-security:banned-words",
+            ["connection-limits"] = "enterprise-security:connection-limits",
+            ["login-limits"] = "enterprise-security:connection-limits",
+        };
+
+        return new ReadOnlyDictionary<string, string>(map);
+    }
+
+    private static ReadOnlyDictionary<string, string> BuildOperationFeatureMap()
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["bank_topup_confirm"] = "payments-vip:bank-topups",
+            ["bank_topup_reject"] = "payments-vip:bank-topups",
+            ["vip_grant"] = "payments-vip:vip",
+            ["vip_remove"] = "payments-vip:vip",
+            ["cashshop_grant"] = "payments-vip:cashshop",
+            ["cashshop_set_balance"] = "payments-vip:cashshop",
+            ["jewelbank.import"] = "studio-content:rules-balance",
+            ["world_ensure_default"] = "enterprise-security:multi-world",
+            ["world_upsert"] = "enterprise-security:multi-world",
+            ["world_toggle_run"] = "enterprise-security:multi-world",
+            ["world_create_template"] = "enterprise-security:multi-world",
+            ["world_transfer_character"] = "enterprise-security:multi-world",
+        };
+
+        return new ReadOnlyDictionary<string, string>(map);
+    }
+
     private sealed class PolicySubscription : IDisposable
     {
-        private PlugInManager? _plugInManager;
+        private readonly WeakReference<PlugInManager> _plugInManager;
+        private IHubFeatureGate? _featureGate;
+        private int _disposed;
 
-        public PolicySubscription(PlugInManager plugInManager)
+        public PolicySubscription(PlugInManager plugInManager, IHubFeatureGate? featureGate)
         {
-            this._plugInManager = plugInManager;
-            DeveloperHub.FeaturePolicyChanged += this.OnFeaturePolicyChanged;
+            this._plugInManager = new WeakReference<PlugInManager>(plugInManager);
+            this._featureGate = featureGate;
+            if (featureGate is not null)
+            {
+                featureGate.FeatureAvailabilityChanged += this.OnAvailabilityChanged;
+            }
+            else
+            {
+                DeveloperHub.FeaturePolicyChanged += this.OnFeaturePolicyChanged;
+            }
         }
 
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref this._plugInManager, null) is not null)
+            if (Interlocked.Exchange(ref this._disposed, 1) != 0)
+            {
+                return;
+            }
+
+            if (Interlocked.Exchange(ref this._featureGate, null) is { } gate)
+            {
+                gate.FeatureAvailabilityChanged -= this.OnAvailabilityChanged;
+            }
+            else
             {
                 DeveloperHub.FeaturePolicyChanged -= this.OnFeaturePolicyChanged;
             }
         }
 
         private void OnFeaturePolicyChanged(object? sender, EffectiveFeaturePolicyState state)
+            => this.ApplyOrDispose();
+
+        private void OnAvailabilityChanged(object? sender, EventArgs e)
+            => this.ApplyOrDispose();
+
+        private void ApplyOrDispose()
         {
-            Volatile.Read(ref this._plugInManager)?.ApplyRuntimePolicy();
+            if (Volatile.Read(ref this._disposed) != 0)
+            {
+                return;
+            }
+
+            if (this._plugInManager.TryGetTarget(out var manager))
+            {
+                manager.ApplyRuntimePolicy();
+            }
+            else
+            {
+                this.Dispose();
+            }
         }
     }
 }

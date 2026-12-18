@@ -21,6 +21,7 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 [ApiController]
 [Route("api/website/topup-milestones")]
+[RequiresHubFeature("payments-vip:topup-milestones", allowDisabledJsonOnAnonymousGet: true)]
 public sealed class WebsiteTopUpMilestonesController(
     IPersistenceContextProvider persistence,
     IDataSource<GameConfiguration> gameConfigurationSource,

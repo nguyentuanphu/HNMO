@@ -33,6 +33,7 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 [ApiController]
 [Route("api/website/escrow")]
+[RequiresHubFeature("payments-vip:escrow", allowDisabledJsonOnAnonymousGet: true)]
 public sealed class WebsiteEscrowController(
     IPersistenceContextProvider persistence,
     IDataSource<GameConfiguration> gameConfigurationSource,

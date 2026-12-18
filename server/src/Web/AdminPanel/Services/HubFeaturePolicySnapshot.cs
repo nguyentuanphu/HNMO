@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Services;
 
 using HNMO.GameLogic;
+using HNMO.Security.Core;
 
 /// <summary>Snapshot of Hub-owned feature policy combined with optional host-side local pauses.</summary>
 internal sealed class HubFeaturePolicySnapshot
@@ -34,7 +35,7 @@ internal sealed class HubFeaturePolicySnapshot
     public IReadOnlyDictionary<string, IReadOnlyList<string>> AddOnFeatureKeyLists { get; init; } =
         new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Checks whether a feature ID (or its parent feature prefix before <c>:</c>) is in a disabled list.</summary>
+    /// <summary>Checks whether a feature ID (or its parent feature prefix before <c>:</c>) is in a disabled list, canonicalizing aliases.</summary>
     /// <param name="featureId">The feature or sub-feature identifier.</param>
     /// <param name="disabled">The list of disabled feature IDs.</param>
     /// <returns><see langword="true"/> if disabled; otherwise <see langword="false"/>.</returns>
@@ -45,13 +46,51 @@ internal sealed class HubFeaturePolicySnapshot
             return false;
         }
 
-        if (disabled.Contains(featureId, StringComparer.OrdinalIgnoreCase))
+        var canonical = SecurityLicenseParser.NormalizeFeatureId(featureId);
+        if (canonical is null)
         {
-            return true;
+            return false;
         }
 
-        var sep = featureId.IndexOf(':');
-        return sep > 0 && disabled.Contains(featureId[..sep], StringComparer.OrdinalIgnoreCase);
+        var sep = canonical.IndexOf(':');
+        var parent = sep > 0 ? canonical[..sep] : null;
+        for (int i = 0; i < disabled.Count; i++)
+        {
+            var entry = SecurityLicenseParser.NormalizeFeatureId(disabled[i]);
+            if (entry is null)
+            {
+                continue;
+            }
+
+            if (string.Equals(entry, canonical, StringComparison.Ordinal)
+                || (parent is not null && string.Equals(entry, parent, StringComparison.Ordinal)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Determines whether <paramref name="featureId"/> is permitted under Hub kills, Hub gates, and host pauses.</summary>
+    /// <param name="featureId">Feature or sub-feature identifier (aliases supported).</param>
+    /// <returns><see langword="true"/> if allowed; otherwise <see langword="false"/>.</returns>
+    internal bool IsFeatureAllowed(string? featureId)
+    {
+        var canonical = SecurityLicenseParser.NormalizeFeatureId(featureId);
+        if (canonical is null)
+        {
+            return false;
+        }
+
+        if (IsDisabledInSet(canonical, this.HubGlobalDisable)
+            || IsDisabledInSet(canonical, this.HubHostDisabledFeatures)
+            || IsDisabledInSet(canonical, this.HostPausedFeatures))
+        {
+            return false;
+        }
+
+        return !this.EnforceFeatureGates || IsDisabledInSet(canonical, this.HubEnabledFeatures);
     }
 
     /// <summary>Determines whether a package is linked to one or more gated Hub features.</summary>
@@ -73,9 +112,9 @@ internal sealed class HubFeaturePolicySnapshot
     /// <returns><see langword="true"/> if allowed by policy; otherwise <see langword="false"/>.</returns>
     internal bool ShouldShowAddon(HubLicencePackage package)
     {
-        if (!this.IsFeatureLinkedAddon(package))
+        if (!this.IsFeatureLinkedAddon(package) || package.IsFeatureDisabled)
         {
-            return true;
+            return !package.IsFeatureDisabled;
         }
 
         if (!this.EnforceFeatureGates)
@@ -112,6 +151,14 @@ internal sealed class HubFeaturePolicySnapshot
             if (!string.IsNullOrEmpty(trimmed) && seen.Add(trimmed))
             {
                 keys.Add(trimmed);
+            }
+        }
+
+        if (package.Features is { Count: > 0 })
+        {
+            foreach (var entry in package.Features)
+            {
+                AddKey(entry);
             }
         }
 

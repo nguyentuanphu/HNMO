@@ -23,6 +23,7 @@ namespace HNMO.GameLogic;
 /// computer's id, upgrade the package to move up to; folders adds folders).</param>
 /// <param name="AddFolders">The folders a folders add-on adds (0 for any other package).</param>
 /// <param name="Features">Normalized feature or sub-feature identifiers unlocked or gated by this package.</param>
+/// <param name="IsFeatureDisabled">Whether one or more linked features of this package are currently disabled by Hub policy.</param>
 public sealed record HubLicencePackage(
     string Id,
     string Kind,
@@ -40,7 +41,43 @@ public sealed record HubLicencePackage(
     int Order,
     string Addon = "",
     int AddFolders = 0,
-    IReadOnlyList<string>? Features = null);
+    IReadOnlyList<string>? Features = null,
+    bool IsFeatureDisabled = false)
+{
+    /// <summary>Determines whether any linked feature on this package is blocked by <paramref name="policy"/> kill-switches or gates.</summary>
+    /// <param name="policy">Effective Hub feature policy.</param>
+    /// <returns><see langword="true"/> when at least one linked feature is disallowed.</returns>
+    public bool HasDisabledFeature(HNMO.Integrity.EffectiveFeaturePolicyState policy)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        return this.Features is { Count: > 0 } && this.Features.Any(f => !policy.IsFeatureAllowed(f));
+    }
+
+    /// <summary>Determines whether any linked feature on this package is explicitly killed by <c>globalDisable</c> or <c>disabledFeatures</c>.</summary>
+    /// <param name="policy">Effective Hub feature policy.</param>
+    /// <returns><see langword="true"/> when killed by Hub policy.</returns>
+    public bool HasKilledFeature(HNMO.Integrity.EffectiveFeaturePolicyState policy)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        if (this.Features is not { Count: > 0 })
+        {
+            return false;
+        }
+
+        // Evaluate against non-gating claims to check explicit global/host kills without rejecting commercial add-ons solely for EnforceFeatureGates=true.
+        var killCheck = new HNMO.Security.Core.FeaturePolicyClaims(
+            1,
+            string.Empty,
+            false,
+            policy.GlobalDisable,
+            policy.EnabledFeatures,
+            policy.DisabledFeatures,
+            policy.Revision,
+            policy.IssuedAt ?? DateTimeOffset.MinValue,
+            policy.ExpiresAt ?? DateTimeOffset.MaxValue);
+        return this.Features.Any(f => !killCheck.IsFeatureAllowed(f));
+    }
+}
 
 /// <summary>The hub's packages and which payment ways it offers.</summary>
 /// <param name="Ok">Whether the hub answered.</param>

@@ -27,6 +27,7 @@ public sealed class UltimateAutoPlayPlugIn :
     private readonly ConcurrentDictionary<Player, int> _lastSentVipLevel = new();
     private IGameContext? _gameContext;
     private long _nextVipCheckTicks;
+    private int _availabilitySubscribed;
 
     /// <inheritdoc />
     public UltimateAutoPlayConfiguration? Configuration { get; set; }
@@ -116,7 +117,7 @@ public sealed class UltimateAutoPlayPlugIn :
     /// <inheritdoc />
     public void ForceStart() => Interlocked.Exchange(ref this._nextVipCheckTicks, 0);
 
-    private static ValueTask SendPolicyAsync(Player player, UltimateAutoPlayPlugIn? plugin, UltimateAutoPlayConfiguration? configuration, int? knownVipLevel = null)
+    private static ValueTask SendPolicyAsync(Player player, UltimateAutoPlayPlugIn? plugin, UltimateAutoPlayConfiguration? configuration, int? knownVipLevel = null, IHubFeatureGate? featureGate = null)
     {
         // VIP level on the character or on the account (0 = Free, 1 = Bronze VIP, 2+ = Higher VIP).
         var vipLevel = knownVipLevel ?? GetVipLevel(player);
@@ -125,15 +126,32 @@ public sealed class UltimateAutoPlayPlugIn :
             plugin._lastSentVipLevel[player] = vipLevel;
         }
 
-        var json = configuration is null
+        var effectiveGate = featureGate ?? HubFeatureGate.Default;
+        var json = configuration is null || !effectiveGate.IsFeatureAllowed("ultimate-autoplay:plug-in")
             ? UltimateAutoPlayPolicyWriter.DisabledPolicyJson
-            : UltimateAutoPlayPolicyWriter.Write(configuration, plugInActive: true, vipLevel);
+            : UltimateAutoPlayPolicyWriter.Write(configuration, plugInActive: true, vipLevel, effectiveGate);
         return player.InvokeViewPlugInAsync<IHnmoUltimateAutoPlayViewPlugIn>(p => p.ShowUltimateAutoPlayPolicyAsync(json));
     }
 
+    /// <summary>Pushes the resolved Ultimate Autoplay policy packet to all currently entered players.</summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="configuration">Active configuration, or <c>null</c> to broadcast <see cref="UltimateAutoPlayPolicyWriter.DisabledPolicyJson"/>.</param>
+    /// <param name="featureGate">Optional feature gate override (defaults to <see cref="HubFeatureGate.Default"/>).</param>
+    /// <returns>The broadcast task.</returns>
+    internal async ValueTask PushPolicyToEveryoneAsync(IGameContext gameContext, UltimateAutoPlayConfiguration? configuration, IHubFeatureGate? featureGate = null)
+    {
+        await gameContext.ForEachPlayerAsync(async player =>
+        {
+            if (player.SelectedCharacter is not null && player.CurrentMap is not null)
+            {
+                await SendPolicyAsync(player, this, configuration, knownVipLevel: null, featureGate).ConfigureAwait(false);
+            }
+        }).ConfigureAwait(false);
+    }
+
     /// <summary>
-    /// Once per game server: when the admin panel saves the settings, switches the plug-in on or off, every player in
-    /// the game gets the new policy at once (not only at the next world entry or Alt+Z).
+    /// Once per game server: when the admin panel saves the settings, switches the plug-in on or off, or Hub policy/host pauses change,
+    /// every player in the game gets the new policy at once (not only at the next world entry or Alt+Z).
     /// </summary>
     private void WatchSettings(IGameContext gameContext)
     {
@@ -145,6 +163,25 @@ public sealed class UltimateAutoPlayPlugIn :
         gameContext.PlugInManager.PlugInConfigurationChanged += this.OnSettingsChanged;
         gameContext.PlugInManager.PlugInActivated += this.OnSwitched;
         gameContext.PlugInManager.PlugInDeactivated += this.OnSwitched;
+        if (Interlocked.Exchange(ref this._availabilitySubscribed, 1) == 0)
+        {
+            var weakSelf = new WeakReference<UltimateAutoPlayPlugIn>(this);
+            var weakContext = new WeakReference<IGameContext>(gameContext);
+            void OnAvailabilityChanged(object? sender, EventArgs e)
+            {
+                if (weakSelf.TryGetTarget(out var plugin) && weakContext.TryGetTarget(out var ctx))
+                {
+                    var active = Get(ctx);
+                    plugin.SendToEveryone(active is not null ? active.Configuration ?? new UltimateAutoPlayConfiguration() : null);
+                }
+                else
+                {
+                    HubFeatureGate.Default.FeatureAvailabilityChanged -= OnAvailabilityChanged;
+                }
+            }
+
+            HubFeatureGate.Default.FeatureAvailabilityChanged += OnAvailabilityChanged;
+        }
     }
 
     private void OnSettingsChanged(object? sender, PlugInConfigurationChangedEventArgs e)
@@ -174,13 +211,7 @@ public sealed class UltimateAutoPlayPlugIn :
         {
             try
             {
-                await gameContext.ForEachPlayerAsync(async player =>
-                {
-                    if (player.SelectedCharacter is not null && player.CurrentMap is not null)
-                    {
-                        await SendPolicyAsync(player, this, configuration).ConfigureAwait(false);
-                    }
-                }).ConfigureAwait(false);
+                await this.PushPolicyToEveryoneAsync(gameContext, configuration).ConfigureAwait(false);
             }
             catch (Exception ex)
             {

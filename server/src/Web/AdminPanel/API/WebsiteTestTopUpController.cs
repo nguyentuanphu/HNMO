@@ -23,6 +23,7 @@ using Microsoft.AspNetCore.Mvc;
 /// <param name="configurations">Active game configuration.</param>
 [ApiController]
 [Route("api/website/test-topup")]
+[RequiresHubFeature("payments-vip:test-topup", allowDisabledJsonOnAnonymousGet: true)]
 [RequestSizeLimit(2048)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class WebsiteTestTopUpController(

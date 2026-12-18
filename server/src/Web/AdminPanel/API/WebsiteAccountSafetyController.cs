@@ -28,6 +28,7 @@ using Microsoft.Extensions.Logging;
 [ApiController]
 [Route("api/website/account-safety")]
 [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
+[RequiresHubFeature("enterprise-security:account-safety")]
 public sealed class WebsiteAccountSafetyController(
     IPersistenceContextProvider persistence,
     IDataSource<GameConfiguration> gameConfigurationSource,

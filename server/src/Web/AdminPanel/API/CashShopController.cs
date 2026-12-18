@@ -22,6 +22,7 @@ using Microsoft.Extensions.Logging;
 [ApiController]
 [Route("api/accounts/{loginName}/cash-shop")]
 [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedCashShop)]
+[RequiresHubFeature("payments-vip:cashshop")]
 public class CashShopController : ControllerBase
 {
     private readonly CashShopCoinService _coinService;
