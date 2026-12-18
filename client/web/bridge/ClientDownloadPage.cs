@@ -120,11 +120,227 @@ internal static class ClientDownloadPage
         return fallback;
     }
 
+    public static async Task<(HubDownloadStatus Status, bool Ok)> ResolveDownloadStatusAsync(
+        HttpClient http,
+        string? hubBaseUrl,
+        string? downloadStatusUrl,
+        string? latestReleaseUrl,
+        CancellationToken cancellationToken)
+    {
+        var fallback = FallbackClientUrl(hubBaseUrl);
+        if (string.IsNullOrWhiteSpace(downloadStatusUrl) && string.IsNullOrWhiteSpace(latestReleaseUrl))
+        {
+            return (HubDownloadStatus.FailOpen with { ClientUrl = fallback }, true);
+        }
+
+        var status = HubDownloadStatus.FailOpen;
+        var statusOk = false;
+        if (!string.IsNullOrWhiteSpace(downloadStatusUrl))
+        {
+            var rawStatus = await TryReadStringAsync(http, downloadStatusUrl, cancellationToken).ConfigureAwait(false);
+            if (rawStatus is not null && TryParseDownloadStatus(rawStatus, out var parsed))
+            {
+                status = parsed;
+                statusOk = true;
+            }
+        }
+
+        var latestOk = false;
+        if (!string.IsNullOrWhiteSpace(latestReleaseUrl) && (status.Client || !statusOk))
+        {
+            var rawLatest = await TryReadStringAsync(http, latestReleaseUrl, cancellationToken).ConfigureAwait(false);
+            if (rawLatest is not null && TryApplyLatestOverlay(status, rawLatest, fallback, out var overlaid))
+            {
+                status = overlaid;
+                latestOk = true;
+            }
+        }
+
+        if (status.Client && string.IsNullOrWhiteSpace(status.ClientUrl))
+        {
+            status = status with { ClientUrl = fallback };
+        }
+        else if (!status.Client)
+        {
+            status = status with { ClientUrl = null };
+        }
+
+        return (status, statusOk || latestOk);
+    }
+
+    internal static bool TryParseDownloadStatus(string json, out HubDownloadStatus status)
+    {
+        status = HubDownloadStatus.FailOpen;
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            bool Flag(string name, bool defaultValue) =>
+                root.TryGetProperty(name, out var prop) && prop.ValueKind is JsonValueKind.True or JsonValueKind.False
+                    ? prop.GetBoolean()
+                    : defaultValue;
+
+            var macosComingSoon = Flag("macosComingSoon", false);
+            var macosMessage = macosComingSoon
+                ? CleanSingleLine(root.TryGetProperty("macosMessage", out var msgProp) && msgProp.ValueKind == JsonValueKind.String ? msgProp.GetString() : null, 200)
+                    ?? "macOS version coming soon"
+                : null;
+            var macosTag = CleanSingleLine(root.TryGetProperty("macosTag", out var tagProp) && tagProp.ValueKind == JsonValueKind.String ? tagProp.GetString() : null, 64);
+            var server = Flag("server", true);
+            var macos = Flag("macos", true) && server && !macosComingSoon;
+
+            status = new HubDownloadStatus(
+                Client: Flag("client", true),
+                Server: server,
+                Windows: Flag("windows", true) && server,
+                Macos: macos,
+                MacosComingSoon: macosComingSoon,
+                MacosMessage: macosMessage,
+                MacosTag: macosTag,
+                Linux: Flag("linux", true) && server,
+                AutoUpdates: Flag("autoUpdates", true),
+                ClientUrl: null);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    internal static bool TryApplyLatestOverlay(HubDownloadStatus current, string latestJson, string fallbackClientUrl, out HubDownloadStatus updated)
+    {
+        updated = current;
+        try
+        {
+            using var document = JsonDocument.Parse(latestJson);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            var client = current.Client;
+            var clientUrl = current.ClientUrl;
+            if (root.TryGetProperty("client_url", out var clientUrlProp) && clientUrlProp.ValueKind == JsonValueKind.String)
+            {
+                var rawUrl = clientUrlProp.GetString() ?? string.Empty;
+                if (rawUrl.Length == 0)
+                {
+                    client = false;
+                    clientUrl = null;
+                }
+                else if (client)
+                {
+                    clientUrl = Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri) && IsAllowedClientDownloadUri(uri)
+                        ? uri.ToString()
+                        : fallbackClientUrl;
+                }
+            }
+
+            var macosComingSoon = current.MacosComingSoon
+                || (root.TryGetProperty("macos_coming_soon", out var comingSoonProp) && comingSoonProp.ValueKind == JsonValueKind.True);
+            var macos = current.Macos && !macosComingSoon;
+            if (root.TryGetProperty("macos_available", out var macAvailProp) && macAvailProp.ValueKind == JsonValueKind.False)
+            {
+                macos = false;
+            }
+
+            var macosMessage = current.MacosMessage;
+            if (macosComingSoon && string.IsNullOrWhiteSpace(macosMessage))
+            {
+                macosMessage = CleanSingleLine(root.TryGetProperty("macos_message", out var msgProp) && msgProp.ValueKind == JsonValueKind.String ? msgProp.GetString() : null, 200)
+                    ?? "macOS version coming soon";
+            }
+
+            var macosTag = current.MacosTag
+                ?? CleanSingleLine(root.TryGetProperty("macos_tag_name", out var tagProp) && tagProp.ValueKind == JsonValueKind.String ? tagProp.GetString() : null, 64);
+
+            updated = current with
+            {
+                Client = client,
+                Macos = macos,
+                MacosComingSoon = macosComingSoon,
+                MacosMessage = macosMessage,
+                MacosTag = macosTag,
+                ClientUrl = clientUrl,
+            };
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static async Task<string?> TryReadStringAsync(HttpClient http, string requestUrl, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            using var response = await http.GetAsync(requestUrl, timeout.Token).ConfigureAwait(false);
+            return response.IsSuccessStatusCode
+                ? await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false)
+                : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    private static string? CleanSingleLine(string? value, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var cleaned = new string(value.Where(c => !char.IsControl(c)).ToArray()).Trim();
+        if (cleaned.Length == 0)
+        {
+            return null;
+        }
+
+        return cleaned.Length > maxLength ? cleaned[..maxLength] : cleaned;
+    }
+
     public static string RenderHtml(string gameName, string host, int port, string clientUrl)
+        => RenderHtml(gameName, host, port, clientUrl, downloadStatus: null);
+
+    public static string RenderHtml(string gameName, string host, int port, string clientUrl, HubDownloadStatus? downloadStatus)
     {
         var safeName = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(gameName) ? "HenryN Mu Online" : gameName);
         var safeHost = WebUtility.HtmlEncode(SanitizeHost(host));
         var safeUrl = WebUtility.HtmlEncode(clientUrl);
+        var clientEnabled = downloadStatus?.Client ?? true;
+        var macosComingSoon = downloadStatus?.MacosComingSoon ?? false;
+        var macosNoteHtml = macosComingSoon
+            ? "\n    <p class=\"os-note\" data-macos-coming-soon=\"true\"><strong>macOS:</strong> macOS version coming soon · Phiên bản macOS sắp ra mắt</p>"
+            : string.Empty;
+        var actionsHtml = clientEnabled
+            ? $"""
+    <div class="actions">
+      <a class="btn primary" href="{safeUrl}" rel="noopener">Download HNMO-client.zip</a>
+      <a class="btn secondary" href="/download/hnmo-server.json" download="hnmo-server.json">Download hnmo-server.json</a>
+    </div>
+"""
+            : """
+    <div class="notice paused" role="status" data-client-paused="true">
+      <p><strong>Desktop game client download is temporarily paused.</strong> Please try again later or play directly in your browser.</p>
+      <p><strong>Tải bản game cho máy tính tạm thời đang tạm dừng.</strong> Vui lòng thử lại sau hoặc chơi ngay trên trình duyệt.</p>
+    </div>
+    <div class="actions">
+      <a class="btn primary" href="/account.html?play=1">Play in browser / Chơi trên trình duyệt</a>
+      <a class="btn secondary" href="/download/hnmo-server.json" download="hnmo-server.json">Download hnmo-server.json</a>
+    </div>
+""";
         return $$"""
 <!doctype html>
 <html lang="en">
@@ -138,6 +354,10 @@ internal static class ClientDownloadPage
     main { width: min(640px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 26px; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
     h1 { margin: 0 0 6px; font-size: 22px; color: var(--gold); }
     .sub { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+    .os-note { margin: -8px 0 14px; color: #f4e2b4; font-size: 13px; background: rgba(201,162,74,.10); border: 1px solid rgba(201,162,74,.35); border-radius: 8px; padding: 8px 12px; }
+    .notice.paused { background: rgba(201,162,74,.12); border: 1px solid rgba(201,162,74,.5); border-radius: 8px; padding: 12px 14px; margin: 14px 0; font-size: 14px; }
+    .notice.paused p { margin: 0 0 6px; }
+    .notice.paused p:last-child { margin-bottom: 0; }
     .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
     a.btn { display: inline-flex; align-items: center; justify-content: center; padding: 10px 16px; border-radius: 8px; text-decoration: none; font-weight: 600; border: 1px solid var(--gold); }
     a.primary { background: var(--gold); color: #191308; }
@@ -153,11 +373,8 @@ internal static class ClientDownloadPage
 <body>
   <main>
     <h1>{{safeName}} — Desktop client (Windows x64)</h1>
-    <p class="sub">Server: <code>{{safeHost}}:{{port}}</code></p>
-    <div class="actions">
-      <a class="btn primary" href="{{safeUrl}}" rel="noopener">Download HNMO-client.zip</a>
-      <a class="btn secondary" href="/download/hnmo-server.json" download="hnmo-server.json">Download hnmo-server.json</a>
-    </div>
+    <p class="sub">Server: <code>{{safeHost}}:{{port}}</code></p>{{macosNoteHtml}}
+{{actionsHtml}}
     <div class="box">
       <h2>English</h2>
       <ol>

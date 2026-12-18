@@ -906,6 +906,58 @@ public class HostUpdateTests
         }
     }
 
+    [Test]
+    public async Task PausedAutoUpdatesClearPendingBannerWithoutErrorAndResumeWhenReenabledAsync()
+    {
+        var save = Path.Combine(Path.GetTempPath(), "hnmo-hostupdate-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var clock = new ManualClock(Local("2026-12-12 21:00", Sydney));
+            var actions = new FakeActions { PrepareResult = HostUpdateOutcome.Paused("auto-updates are paused by the hub") };
+            var service = new HostUpdateService(save, actions, _ => Task.FromResult<(LatestRelease?, string?)>((Release106, null)), () => (Four, Sydney), clock, NullLogger.Instance);
+
+            await service.TickAsync(true, CancellationToken.None);
+            Assert.That(service.View().Banner, Is.True);
+            Assert.That(service.View().Phase, Is.EqualTo(HostUpdatePhases.Scheduled));
+
+            // Half an hour before quiet time: hub answers available:false -> clears pending offer & banner cleanly without error.
+            clock.Now = service.View().ScheduledUtc!.Value.AddMinutes(-30);
+            await service.TickAsync(false, CancellationToken.None);
+            var pausedView = service.View();
+            Assert.That(pausedView.Banner, Is.False);
+            Assert.That(pausedView.Popup, Is.False);
+            Assert.That(pausedView.Phase, Is.EqualTo(HostUpdatePhases.None));
+            Assert.That(pausedView.Latest, Is.Null);
+            Assert.That(pausedView.LastError, Is.Null);
+            Assert.That(pausedView.Attempts, Is.EqualTo(0));
+            Assert.That(actions.Notices, Is.Empty);
+
+            // Explicit ClearPausedOfferAsync also clears a stale banner immediately.
+            clock.Now = clock.Now.AddHours(12);
+            await service.TickAsync(false, CancellationToken.None);
+            Assert.That(service.View().Banner, Is.True);
+            await service.ClearPausedOfferAsync(CancellationToken.None);
+            Assert.That(service.View().Banner, Is.False);
+            Assert.That(service.View().Phase, Is.EqualTo(HostUpdatePhases.None));
+
+            // When re-enabled 12 hours later, the update is planned cleanly again.
+            actions.PrepareResult = HostUpdateOutcome.Ok;
+            clock.Now = clock.Now.AddHours(12);
+            await service.TickAsync(false, CancellationToken.None);
+            var resumedView = service.View();
+            Assert.That(resumedView.Banner, Is.True);
+            Assert.That(resumedView.Latest, Is.EqualTo("1.0.6"));
+            Assert.That(resumedView.Phase, Is.EqualTo(HostUpdatePhases.Scheduled));
+        }
+        finally
+        {
+            if (Directory.Exists(save))
+            {
+                Directory.Delete(save, true);
+            }
+        }
+    }
+
     private static bool UpdateManifestHasFiles(byte[] bytes)
     {
         using var document = System.Text.Json.JsonDocument.Parse(bytes);

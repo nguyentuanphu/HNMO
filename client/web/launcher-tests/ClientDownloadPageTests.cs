@@ -91,6 +91,143 @@ public class ClientDownloadPageTests
         Assert.That(ClientDownloadPage.SanitizeHost("[2001:db8::1]"), Is.EqualTo("2001:db8::1"));
     }
 
+    [Test]
+    public async Task ResolveDownloadStatusAsync_ReadsDownloadStatusPausedClientAndMacosComingSoonAsync()
+    {
+        var hubOrigin = string.Concat(Uri.UriSchemeHttps, "://hnmo.au");
+        var paths = new List<string>();
+        using var client = new HttpClient(new RoutingHandler(req =>
+        {
+            paths.Add(req.RequestUri!.AbsolutePath);
+            if (req.RequestUri.AbsolutePath == "/api/download-status")
+            {
+                return JsonReply(HttpStatusCode.OK, """{"client":false,"server":true,"windows":true,"macos":false,"macosComingSoon":true,"macosMessage":"macOS version coming soon","macosTag":null,"linux":true,"autoUpdates":true}""");
+            }
+
+            return JsonReply(HttpStatusCode.NotFound, """{"error":"none"}""");
+        }));
+
+        var (status, ok) = await ClientDownloadPage.ResolveDownloadStatusAsync(
+            client,
+            hubOrigin,
+            hubOrigin + "/api/download-status",
+            hubOrigin + "/api/latest",
+            CancellationToken.None);
+
+        Assert.That(ok, Is.True);
+        Assert.That(status.Client, Is.False);
+        Assert.That(status.ClientUrl, Is.Null);
+        Assert.That(status.Macos, Is.False);
+        Assert.That(status.MacosComingSoon, Is.True);
+        Assert.That(status.MacosMessage, Is.EqualTo("macOS version coming soon"));
+        Assert.That(paths, Is.EqualTo(new[] { "/api/download-status" }), "paused client does not need an extra /api/latest call");
+    }
+
+    [Test]
+    public async Task ResolveDownloadStatusAsync_FallsBackToLatestAndPreservesAllowlistAndFailOpenAsync()
+    {
+        var hubOrigin = string.Concat(Uri.UriSchemeHttps, "://hnmo.au");
+        var dlHostUrl = string.Concat(Uri.UriSchemeHttps, "://download.hnmo.au/releases/1.0.7/HNMO-client.zip");
+        var evilUrl = string.Concat(Uri.UriSchemeHttps, "://evil.example/HNMO-client.zip");
+
+        // 1) /api/download-status returns 500, /api/latest supplies client_url: "" and macos_coming_soon: true.
+        using (var latestFallbackClient = new HttpClient(new RoutingHandler(req =>
+            req.RequestUri!.AbsolutePath == "/api/download-status"
+                ? new HttpResponseMessage(HttpStatusCode.InternalServerError)
+                : JsonReply(HttpStatusCode.OK, """{"tag_name":"1.0.7","client_url":"","macos_coming_soon":true,"macos_available":false,"macos_message":"macOS version coming soon"}"""))))
+        {
+            var (status, ok) = await ClientDownloadPage.ResolveDownloadStatusAsync(
+                latestFallbackClient,
+                hubOrigin,
+                hubOrigin + "/api/download-status",
+                hubOrigin + "/api/latest",
+                CancellationToken.None);
+            Assert.That(ok, Is.True);
+            Assert.That(status.Client, Is.False);
+            Assert.That(status.ClientUrl, Is.Null);
+            Assert.That(status.MacosComingSoon, Is.True);
+            Assert.That(status.Macos, Is.False);
+        }
+
+        // 2) Untrusted client_url in /api/latest never weakens official download host allowlist.
+        using (var untrustedClient = new HttpClient(new RoutingHandler(req =>
+            req.RequestUri!.AbsolutePath == "/api/download-status"
+                ? JsonReply(HttpStatusCode.OK, """{"client":true,"server":true,"windows":true,"macos":true,"macosComingSoon":false,"linux":true,"autoUpdates":true}""")
+                : JsonReply(HttpStatusCode.OK, $$"""{"client_url":"{{evilUrl}}","macos_coming_soon":true}"""))))
+        {
+            var (status, ok) = await ClientDownloadPage.ResolveDownloadStatusAsync(
+                untrustedClient,
+                hubOrigin,
+                hubOrigin + "/api/download-status",
+                hubOrigin + "/api/latest",
+                CancellationToken.None);
+            Assert.That(ok, Is.True);
+            Assert.That(status.Client, Is.True);
+            Assert.That(status.ClientUrl, Is.EqualTo(hubOrigin + "/download?os=client"));
+            Assert.That(status.MacosComingSoon, Is.True);
+        }
+
+        // 3) Valid allowed host URL is preserved when client is enabled.
+        using (var allowedClient = new HttpClient(new RoutingHandler(req =>
+            req.RequestUri!.AbsolutePath == "/api/download-status"
+                ? JsonReply(HttpStatusCode.OK, """{"client":true,"server":true,"windows":true,"macos":true,"macosComingSoon":false,"linux":true,"autoUpdates":true}""")
+                : JsonReply(HttpStatusCode.OK, $$"""{"client_url":"{{dlHostUrl}}"}"""))))
+        {
+            var (status, ok) = await ClientDownloadPage.ResolveDownloadStatusAsync(
+                allowedClient,
+                hubOrigin,
+                hubOrigin + "/api/download-status",
+                hubOrigin + "/api/latest",
+                CancellationToken.None);
+            Assert.That(ok, Is.True);
+            Assert.That(status.Client, Is.True);
+            Assert.That(status.ClientUrl, Is.EqualTo(dlHostUrl));
+        }
+
+        // 4) Outage on both endpoints fails open.
+        using (var failingClient = new HttpClient(new RoutingHandler(_ => throw new HttpRequestException("offline"))))
+        {
+            var (status, ok) = await ClientDownloadPage.ResolveDownloadStatusAsync(
+                failingClient,
+                hubOrigin,
+                hubOrigin + "/api/download-status",
+                hubOrigin + "/api/latest",
+                CancellationToken.None);
+            Assert.That(ok, Is.False);
+            Assert.That(status.Client, Is.True);
+            Assert.That(status.MacosComingSoon, Is.False);
+            Assert.That(status.ClientUrl, Is.EqualTo(hubOrigin + "/download?os=client"));
+        }
+    }
+
+    [Test]
+    public void RenderHtml_PausedClientAndMacosComingSoonRenderBilingualNoticesWithoutBrokenDownloadButton()
+    {
+        var dlHostUrl = string.Concat(Uri.UriSchemeHttps, "://download.hnmo.au/releases/1.0.7/HNMO-client.zip");
+        var paused = new HubDownloadStatus(false, true, true, false, true, "macOS version coming soon", null, true, true, null);
+        var pausedHtml = ClientDownloadPage.RenderHtml("HNMO", "play.example.com", 44406, dlHostUrl, paused);
+
+        Assert.That(pausedHtml, Does.Contain("data-client-paused=\"true\""));
+        Assert.That(pausedHtml, Does.Contain("temporarily paused"));
+        Assert.That(pausedHtml, Does.Contain("tạm thời đang tạm dừng"));
+        Assert.That(pausedHtml, Does.Contain("/account.html?play=1"));
+        Assert.That(pausedHtml, Does.Contain("/download/hnmo-server.json"));
+        Assert.That(pausedHtml, Does.Not.Contain("href=\"" + dlHostUrl));
+        Assert.That(pausedHtml, Does.Not.Contain("Download HNMO-client.zip"));
+        Assert.That(pausedHtml, Does.Contain("macOS version coming soon"));
+        Assert.That(pausedHtml, Does.Contain("Phiên bản macOS sắp ra mắt"));
+
+        var activeWithMacSoon = paused with { Client = true, ClientUrl = dlHostUrl };
+        var activeHtml = ClientDownloadPage.RenderHtml("HNMO", "play.example.com", 44406, dlHostUrl, activeWithMacSoon);
+        Assert.That(activeHtml, Does.Contain("Download HNMO-client.zip"));
+        Assert.That(activeHtml, Does.Contain(dlHostUrl));
+        Assert.That(activeHtml, Does.Contain("macOS version coming soon"));
+        Assert.That(activeHtml, Does.Contain("Phiên bản macOS sắp ra mắt"));
+    }
+
+    private static HttpResponseMessage JsonReply(HttpStatusCode status, string json)
+        => new(status) { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json") };
+
     private static HttpClient CreateLatestClient(string json)
         => new(new StubHandler(json));
 
@@ -101,5 +238,11 @@ public class ClientDownloadPageTests
             {
                 Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
             });
+    }
+
+    private sealed class RoutingHandler(Func<HttpRequestMessage, HttpResponseMessage> handle) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(handle(request));
     }
 }

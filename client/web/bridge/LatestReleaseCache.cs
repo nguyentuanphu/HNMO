@@ -47,3 +47,77 @@ internal sealed class LatestReleaseCache
         }
     }
 }
+
+/// <summary>Public download availability and macOS status reported by the hub.</summary>
+internal sealed record HubDownloadStatus(
+    bool Client,
+    bool Server,
+    bool Windows,
+    bool Macos,
+    bool MacosComingSoon,
+    string? MacosMessage,
+    string? MacosTag,
+    bool Linux,
+    bool AutoUpdates,
+    string? ClientUrl = null)
+{
+    /// <summary>Fail-open default used when the hub cannot be reached or is turned off.</summary>
+    public static readonly HubDownloadStatus FailOpen = new(
+        Client: true,
+        Server: true,
+        Windows: true,
+        Macos: true,
+        MacosComingSoon: false,
+        MacosMessage: null,
+        MacosTag: null,
+        Linux: true,
+        AutoUpdates: true,
+        ClientUrl: null);
+}
+
+/// <summary>
+/// Caches the hub's <c>/api/download-status</c> (and <c>/api/latest</c> client link / macOS status) briefly so player
+/// traffic respects the hub call budget and fails open on hub outages.
+/// </summary>
+internal sealed class HubDownloadStatusCache
+{
+    /// <summary>How long a successful status check is kept.</summary>
+    public static readonly TimeSpan Fresh = TimeSpan.FromMinutes(5);
+
+    /// <summary>How long a fail-open fallback is kept before trying the hub again.</summary>
+    public static readonly TimeSpan AfterFailure = TimeSpan.FromMinutes(1);
+
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private HubDownloadStatus _status = HubDownloadStatus.FailOpen;
+    private DateTime _until = DateTime.MinValue;
+
+    /// <summary>Gets the cached download status, calling <paramref name="fetch"/> only when stale.</summary>
+    /// <param name="fetch">Fetches the status and reports whether at least one hub response succeeded.</param>
+    /// <param name="nowUtc">The current UTC timestamp.</param>
+    /// <returns>The cached or freshly resolved <see cref="HubDownloadStatus"/>.</returns>
+    public async Task<HubDownloadStatus> GetAsync(Func<Task<(HubDownloadStatus Status, bool Ok)>> fetch, DateTime nowUtc)
+    {
+        if (nowUtc < this._until)
+        {
+            return this._status;
+        }
+
+        await this._gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (nowUtc < this._until)
+            {
+                return this._status;
+            }
+
+            var (status, ok) = await fetch().ConfigureAwait(false);
+            this._status = status;
+            this._until = nowUtc + (ok ? Fresh : AfterFailure);
+            return this._status;
+        }
+        finally
+        {
+            this._gate.Release();
+        }
+    }
+}

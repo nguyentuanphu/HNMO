@@ -555,6 +555,33 @@ app.MapGet("/health", () => "ok");
 // The website's "Download HNMO": the newest release's link as the HNMO developer published it on the hub (owner,
 // 2026-11-21: no HNMO folder points at where HNMO is built); the home page while none is published.
 var latestRelease = new LatestReleaseCache();
+var downloadStatusCache = new HubDownloadStatusCache();
+Task<HubDownloadStatus> GetHubDownloadStatusAsync(IHttpClientFactory clients) =>
+    downloadStatusCache.GetAsync(
+        () => ClientDownloadPage.ResolveDownloadStatusAsync(
+            clients.CreateClient(),
+            HNMO.Interfaces.DeveloperHubAddress.Url,
+            HNMO.Interfaces.DeveloperHubAddress.DownloadStatus,
+            HNMO.Interfaces.DeveloperHubAddress.LatestRelease,
+            CancellationToken.None),
+        DateTime.UtcNow);
+app.MapGet("/api/download-status", async (HttpContext ctx, IHttpClientFactory clients) =>
+{
+    var status = await GetHubDownloadStatusAsync(clients).ConfigureAwait(false);
+    ctx.Response.Headers.CacheControl = "no-store";
+    return Results.Json(new
+    {
+        client = status.Client,
+        server = status.Server,
+        windows = status.Windows,
+        macos = status.Macos,
+        macosComingSoon = status.MacosComingSoon,
+        macosMessage = status.MacosMessage,
+        macosTag = status.MacosTag,
+        linux = status.Linux,
+        autoUpdates = status.AutoUpdates,
+    });
+});
 app.MapGet("/download", async (HttpContext ctx, IHttpClientFactory clients) =>
 {
     if (HNMO.Interfaces.DeveloperHubAddress.LatestRelease is { Length: > 0 } latestUrl)
@@ -654,14 +681,11 @@ app.MapGet("/download/hnmo-server.json", async (HttpContext ctx) =>
 app.MapGet("/download/client", async (HttpContext ctx, IHttpClientFactory clients) =>
 {
     await RefreshGameInfoAsync(ctx).ConfigureAwait(false);
-    var clientUrl = await ClientDownloadPage.ResolveClientUrlAsync(
-        clients.CreateClient(),
-        HNMO.Interfaces.DeveloperHubAddress.Url,
-        HNMO.Interfaces.DeveloperHubAddress.LatestRelease,
-        ctx.RequestAborted).ConfigureAwait(false);
+    var status = await GetHubDownloadStatusAsync(clients).ConfigureAwait(false);
+    var clientUrl = status.ClientUrl ?? ClientDownloadPage.FallbackClientUrl(HNMO.Interfaces.DeveloperHubAddress.Url);
     ctx.Response.Headers.CacheControl = "no-store";
     return Results.Content(
-        ClientDownloadPage.RenderHtml(gameInfo.Item1, ClientDownloadPage.SanitizeHost(ctx.Request.Host.Host), launcherOptions.ConnectServerPort, clientUrl),
+        ClientDownloadPage.RenderHtml(gameInfo.Item1, ClientDownloadPage.SanitizeHost(ctx.Request.Host.Host), launcherOptions.ConnectServerPort, clientUrl, status),
         "text/html; charset=utf-8");
 });
 
