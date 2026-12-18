@@ -4,7 +4,7 @@
 // ReceiveDeleteCharacterViewport, ReceiveMoveCharacter).
 
 import { read, packetCode } from '../net/packets.js';
-import { classOfAppearance } from '../net/session.js';
+import { classOfAppearance, decodeServerMessage } from '../net/session.js';
 import { parseAppearance } from './items.js';
 import { createMonsterCharacter, createPlayerCharacter } from './characters.js';
 import { findPath, directionBetween, isWalkableCell } from './pathfinding.js';
@@ -38,7 +38,6 @@ const MAP_CHANGED_SUB_CODE = 0x0f;
 interface MapChangedPacket { IsMapChange: boolean; MapNumber: number; PositionX: number; PositionY: number; Rotation: number }
 interface ChatMessagePacket { Sender: string; Message: string }
 interface ObjectMessagePacket { ObjectId: number; Message: string }
-interface SlideNoticePacket { Message: string }
 interface NpcData {
   Id: number; TypeNumber: number; CurrentPositionX: number; CurrentPositionY: number;
   TargetPositionX: number; TargetPositionY: number; Rotation: number;
@@ -193,8 +192,11 @@ export class OnlineWorld {
         const speaker = id === this.playerId ? this.hero : (this.characters.get(id) ?? null);
         return this.onObjectMessage?.(speaker, id, m.Message);
       }
-      // The client reads every notice with the layout of PRECEIVE_NOTICE: type, count, delay, color, speed, text (ReceiveNotice).
-      if (code === Code.SERVER_MESSAGE && bytes[0] === 0xc1 && bytes.length > 13) return this.onMessage?.(read<SlideNoticePacket>('ServerToClient', 'SlideNotice', bytes).Message, 'system');
+      // Handles both Season > 0 (SlideNotice type >= 10 at byte 13, or "000000000"-prefixed ServerMessage) and Season 0 unpadded ServerMessage (bytes[4..]).
+      if (code === Code.SERVER_MESSAGE && (bytes[0] === 0xc1 || bytes[0] === 0xc3) && bytes.length >= 4) {
+        const msg = decodeServerMessage(bytes);
+        return msg ? this.onMessage?.(msg, 'system') : undefined;
+      }
       if (code === Code.ADD_NPCS && bytes[0] === 0xc2) this.addNpcs(read<AddNpcsPacket>('ServerToClient', 'AddNpcsToScope', bytes));
       else if (code === Code.ADD_PLAYERS && bytes[0] === 0xc2) this.addPlayer(read<AddCharacterPacket>('ServerToClient', 'AddCharacterToScopeExtended', bytes));
       else if (code === Code.OUT_OF_SCOPE && bytes[0] === 0xc1) this.remove(read<OutOfScopePacket>('ServerToClient', 'MapObjectOutOfScope', bytes));
