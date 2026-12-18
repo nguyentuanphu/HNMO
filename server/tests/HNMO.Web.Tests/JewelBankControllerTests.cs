@@ -13,6 +13,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.CashShop;
+using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.JewelBank;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -255,5 +257,95 @@ public class JewelBankControllerTests
         Assert.That(history[0].GetProperty("amount").GetInt32(), Is.EqualTo(55));
         Assert.That(history[0].GetProperty("jewelNameEn").GetString(), Does.Contain("Bless"));
         Assert.That(history[49].GetProperty("amount").GetInt32(), Is.EqualTo(6));
+    }
+
+    /// <summary>Website ClearMaster records a ResetCoinHistory ClearMaster grant receipt and ActivityLog entry.</summary>
+    /// <returns>Async task.</returns>
+    [Test]
+    public async Task ClearMasterRecordsCoinReceiptAndActivityLogAsync()
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        var gameConfig = new GameConfiguration();
+        var configSource = new Mock<IDataSource<GameConfiguration>>();
+        configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+
+        var loginServer = new Mock<ILoginServer>();
+        loginServer.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+        loginServer.Setup(l => l.TryReserveAccountAsync(It.IsAny<string>(), It.IsAny<int>())).ReturnsAsync(true);
+
+        var serverProvider = new Mock<IServerProvider>();
+        serverProvider.Setup(s => s.Servers).Returns([]);
+
+        var jbCfg = new JewelBankConfiguration
+        {
+            FileName = Path.Combine(this._tempDir, "hnmo-state.json"),
+            AllowWebsite = true,
+            ClearMasterZen = 500,
+            ClearMasterCoins = 25,
+            ClearMasterCoinType = CashShopCoinType.WCoinC,
+        };
+        using (var plugCtx = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), true))
+        {
+            var row = plugCtx.CreateNew<PlugInConfiguration>();
+            row.TypeId = typeof(JewelBankPlugIn).GUID;
+            row.IsActive = true;
+            row.SetConfiguration(jbCfg, null);
+            await plugCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var charName = $"Mst{Guid.NewGuid():N}"[..10];
+        Guid accountId;
+        using (var acctCtx = persistence.CreateNewPlayerContext(gameConfig))
+        {
+            var account = acctCtx.CreateNew<Account>();
+            account.LoginName = "coinhero1";
+            account.PasswordHash = BCrypt.Net.BCrypt.HashPassword("pass123", 4);
+            account.WCoinC = 100;
+
+            var character = acctCtx.CreateNew<Character>();
+            character.Name = charName;
+            character.MasterLevelUpPoints = 2;
+            character.Inventory = acctCtx.CreateNew<ItemStorage>();
+            character.Inventory.Money = 2000;
+
+            var mSkill = acctCtx.CreateNew<Skill>();
+            mSkill.Number = 335;
+            mSkill.MasterDefinition = acctCtx.CreateNew<MasterSkillDefinition>();
+            var entry = acctCtx.CreateNew<SkillEntry>();
+            entry.Skill = mSkill;
+            entry.Level = 7;
+            character.LearnedSkills.Add(entry);
+            account.Characters.Add(character);
+            await acctCtx.SaveChangesAsync().ConfigureAwait(false);
+            accountId = account.GetId();
+        }
+
+        var controller = new WebsiteJewelBankController(
+            persistence,
+            configSource.Object,
+            loginServer.Object,
+            serverProvider.Object,
+            NullLogger<WebsiteJewelBankController>.Instance)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+
+        var result = (ContentResult)await controller.ClearMasterAsync(new JewelBankClearMasterRequest("coinhero1", "pass123", charName)).ConfigureAwait(false);
+        using (var doc = JsonDocument.Parse(result.Content!))
+        {
+            Assert.That(doc.RootElement.GetProperty("state").GetProperty("event").GetProperty("result").GetString(), Is.EqualTo("ClearedMaster"));
+        }
+
+        using (var read = persistence.CreateNewPlayerContext(gameConfig))
+        {
+            var updated = await read.GetAccountByLoginNameAsync("coinhero1").ConfigureAwait(false);
+            Assert.That(updated!.WCoinC, Is.EqualTo(75));
+
+            var grants = await read.GetCashShopCoinHistoryAsync(accountId, 0, 10).ConfigureAwait(false);
+            Assert.That(grants.Any(g => g.Amount == -25 && g.CoinType == CashShopCoinType.WCoinC && CashShopBalanceReceipt.Read(g.Reason)?.Action == nameof(CashShopBalanceReason.ClearMaster)), Is.True);
+        }
+
+        var entries = ActivityLogStore.Open().Query(new ActivityLogQuery { Account = "coinhero1", Kind = ActivityKind.Administration });
+        Assert.That(entries.Any(e => e.Character == charName && e.ZenDelta == -500 && e.Details.Contains("25 WCoinC", StringComparison.Ordinal)), Is.True);
     }
 }

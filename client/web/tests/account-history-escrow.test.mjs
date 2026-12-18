@@ -233,3 +233,50 @@ test('Static hygiene: realm switch is hidden, unbacked history fields removed, a
   assert.doesNotMatch(htmlSrc, /hnmo\.giftcode\.recent/);
   assert.equal(fs.existsSync(path.join(webRoot, 'tests/e2e/account-coin-classic.spec.ts')), false);
 });
+
+test('Transaction History renders MarketStateWriter PascalCase item titles and levels cleanly in EN and VI', async () => {
+  const env = setupEnv();
+  try {
+    const { AccountTransactionHistory } = await import('../public/js/accountHistory.js');
+    let lang = 'en';
+    const widget = new AccountTransactionHistory({
+      language: () => lang,
+      loginName: () => 'TestAcc',
+      request: async (reqPath) => {
+        if (reqPath === '/portal/market/account') {
+          return {
+            v: 1,
+            state: {
+              enabled: true,
+              pendingZen: 0,
+              deliveries: [{ Id: 'D-9', Reason: 'Purchased', NameEn: 'Jewel of Soul', NameVi: 'Ngọc Tâm Linh', Level: 0 }],
+              listings: [{
+                id: 'MKT-PASCAL-1',
+                isMine: true,
+                currency: 'Zen',
+                price: 2500000,
+                expiresAt: Date.UTC(2026, 11, 20),
+                item: { Group: 0, Number: 19, NameEn: 'Sword of Archangel', NameVi: 'Kiếm Thiên Sứ', Level: 13 },
+              }],
+            },
+          };
+        }
+        throw new Error(`Unexpected portal route: ${reqPath}`);
+      },
+      accountHistory: () => [],
+    });
+
+    await widget.open('market');
+    const enTxt = widget.root.collectText();
+    assert.match(enTxt, /Sword of Archangel \+13/);
+    assert.doesNotMatch(enTxt, /MKT-PASCAL-1/);
+
+    lang = 'vi';
+    widget.refreshLanguage();
+    const viTxt = widget.root.collectText();
+    assert.match(viTxt, /Kiếm Thiên Sứ \+13/);
+    assert.doesNotMatch(viTxt, /MKT-PASCAL-1/);
+  } finally {
+    env.restore();
+  }
+});

@@ -9,6 +9,8 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
+using HNMO.GameLogic.CashShop;
+using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.JewelBank;
 using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.Interfaces;
@@ -224,10 +226,12 @@ public sealed class WebsiteJewelBankController(
                     "application/json");
             }
 
+            var coins = Math.Max(0, engine.Configuration.ClearMasterCoins);
+            var coinType = engine.Configuration.ClearMasterCoinType;
             var plan = new ResetPlan();
-            if (engine.Configuration.ClearMasterCoins > 0)
+            if (coins > 0)
             {
-                plan.Coins.Add(new ResetCoinCost(engine.Configuration.ClearMasterCoinType, engine.Configuration.ClearMasterCoins));
+                plan.Coins.Add(new ResetCoinCost(coinType, coins));
             }
 
             if (!ResetApplier.TryTakeCoins(account, plan))
@@ -243,8 +247,26 @@ public sealed class WebsiteJewelBankController(
             }
 
             var refunded = await ResetApplier.ClearMasterSkillsOfflineAsync(character, context).ConfigureAwait(false);
+            ResetCoinHistory.Record(context, account, plan, CashShopBalanceReason.ClearMaster);
             await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             engine.RecordClearMaster(login, character.Name, refunded, "website", DateTime.UtcNow);
+            var activityCfg = serverProvider.Servers
+                .OfType<IGameServerContextProvider>()
+                .Select(s => ActivityLogPlugIn.Get(s.Context)?.Configuration)
+                .FirstOrDefault(c => c is not null);
+            ActivityLogPlugIn.RecordExternal(
+                new ActivityLogEntry
+                {
+                    Id = $"jb-web-clr-{Guid.NewGuid():N}",
+                    TimestampUtc = DateTime.UtcNow,
+                    Kind = ActivityKind.Administration,
+                    Account = login,
+                    Character = character.Name,
+                    ZenDelta = -zen,
+                    Details = $"Cleared {refunded} master point(s) via website Jewel Bank (fee: {zen:N0} Zen, {coins} {coinType}).",
+                },
+                activityCfg?.FileName,
+                activityCfg?.RetentionDays ?? 30);
             return this.Content(
                 await this.SerializeAccountResponseAsync(engine, account, "ClearedMaster", $"Refunded {refunded} master point(s) on {character.Name}.", $"Đã hoàn {refunded} điểm master cho {character.Name}.").ConfigureAwait(false),
                 "application/json");

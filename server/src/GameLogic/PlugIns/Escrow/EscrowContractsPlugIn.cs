@@ -1508,10 +1508,11 @@ public sealed class EscrowContractsPlugIn :
         }
 
         var cfg = this.GetEngine().Configuration;
+        var bankName = ReadString(json, "bankName");
         var err = this.GetTradeCreditEngine().RegisterVerifiedBankOnce(
             login,
             ReadString(json, "bankBin"),
-            ReadString(json, "bankName"),
+            bankName,
             ReadString(json, "bankAccountNumber"),
             ReadString(json, "bankAccountName"),
             DateTime.UtcNow);
@@ -1521,6 +1522,16 @@ public sealed class EscrowContractsPlugIn :
             await this.SendStateAsync(player, true, en, vi, true).ConfigureAwait(false);
             return;
         }
+
+        ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+        {
+            Id = $"esc-tcbank-{Guid.NewGuid():N}",
+            TimestampUtc = DateTime.UtcNow,
+            Kind = ActivityKind.Administration,
+            Account = login,
+            Character = player.SelectedCharacter?.Name ?? string.Empty,
+            Details = $"Registered verified Trade Credit payout bank ({bankName}).",
+        });
 
         await this.SendStateAsync(player, true, "Verified payout bank saved and locked.", "Đã lưu và khóa tài khoản ngân hàng rút tiền.").ConfigureAwait(false);
     }
@@ -1538,13 +1549,24 @@ public sealed class EscrowContractsPlugIn :
             return;
         }
 
-        var (err, coins) = this.GetTradeCreditEngine().ConvertToCoins(login, Math.Max(0, ReadLong(json, "units")), DateTime.UtcNow);
+        var units = Math.Max(0, ReadLong(json, "units"));
+        var (err, coins) = this.GetTradeCreditEngine().ConvertToCoins(login, units, DateTime.UtcNow);
         if (err != "Ok")
         {
             var (en, vi) = TranslateError(err, cfg);
             await this.SendStateAsync(player, true, en, vi, true).ConfigureAwait(false);
             return;
         }
+
+        ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+        {
+            Id = $"esc-tccnv-{Guid.NewGuid():N}",
+            TimestampUtc = DateTime.UtcNow,
+            Kind = ActivityKind.Trade,
+            Account = login,
+            Character = player.SelectedCharacter?.Name ?? string.Empty,
+            Details = $"Converted {units} Trade Credit unit(s) to {coins} WCoinC.",
+        });
 
         await this.ClaimOwedAsync(player, silentWhenEmpty: true).ConfigureAwait(false);
         await this.SendStateAsync(player, true, $"Converted Trade Credit to {coins} WCoinC.", $"Đã đổi Tín dụng sang {coins} WCoinC.").ConfigureAwait(false);
@@ -1570,6 +1592,16 @@ public sealed class EscrowContractsPlugIn :
             await this.SendStateAsync(player, true, en, vi, true).ConfigureAwait(false);
             return;
         }
+
+        ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+        {
+            Id = $"esc-tcreq-{Guid.NewGuid():N}",
+            TimestampUtc = DateTime.UtcNow,
+            Kind = ActivityKind.Trade,
+            Account = login,
+            Character = player.SelectedCharacter?.Name ?? string.Empty,
+            Details = $"Requested Trade Credit cash-out {req.RequestId} ({req.GrossUnits} units -> {req.NetVnd:N0} VND net).",
+        });
 
         await this.SendStateAsync(player, true, $"Cash-out {req.RequestId} queued for {req.NetVnd:N0} VND.", $"Đã gửi yêu cầu rút tiền {req.RequestId}: {req.NetVnd:N0} VNĐ.").ConfigureAwait(false);
     }
