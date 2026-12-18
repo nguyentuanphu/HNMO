@@ -370,14 +370,18 @@ jobs:
         run: |
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=amd64 -host_arch=amd64
           cd client
-          cmake --preset windows-x64
+          set "OFFICIAL_CMAKE_ARG="
+          if "%GITHUB_EVENT_NAME%"=="push" if "%GITHUB_REF%"=="refs/heads/main" set "OFFICIAL_CMAKE_ARG=-DMU_OFFICIAL_RELEASE=ON"
+          cmake --preset windows-x64 %OFFICIAL_CMAKE_ARG%
           cmake --build --preset windows-x64-release
       - name: Build the launcher (one self-contained .exe)
-        run: >
-          dotnet publish server/src/ClientLauncher/HNMO.ClientLauncher.csproj -c Release -r win-x64 --self-contained
-          -p:PublishSingleFile=true
-          -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
-          -o launcher-out
+        shell: pwsh
+        run: |
+          $officialArgs = if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -eq 'refs/heads/main') { @('-p:HnmoOfficialRelease=true') } else { @() }
+          dotnet publish server/src/ClientLauncher/HNMO.ClientLauncher.csproj -c Release -r win-x64 --self-contained `
+            -p:PublishSingleFile=true -p:HnmoPackagedBuild=true @officialArgs `
+            -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
+            -o launcher-out
       - name: Assemble HNMO-client
         shell: pwsh
         run: |
@@ -488,10 +492,12 @@ jobs:
           if [ -f pak-sign-stage/HNMO-client/Data/hnmo.pak.manifest.json ]; then
             python3 client/web/tools/package-signing.py sign-pak --official --remote-signer --tag "$version" --manifest pak-sign-stage/HNMO-client/Data/hnmo.pak.manifest.json --sig pak-sign-stage/HNMO-client/Data/hnmo.pak.manifest.json.sig
             python3 client/web/tools/package-signing.py verify-pak --manifest pak-sign-stage/HNMO-client/Data/hnmo.pak.manifest.json --sig pak-sign-stage/HNMO-client/Data/hnmo.pak.manifest.json.sig
-            rm -f HNMO-client.zip
-            (cd pak-sign-stage && zip -9 -r -q ../HNMO-client.zip HNMO-client)
-            sha256sum HNMO-client.zip > HNMO-client.zip.sha256
           fi
+          python3 client/web/tools/package-signing.py sign-client-integrity --official --remote-signer --tag "$version" --client-dir pak-sign-stage/HNMO-client --version "$version" --commit "$GITHUB_SHA"
+          python3 client/web/tools/package-signing.py verify-client-integrity --client-dir pak-sign-stage/HNMO-client --version "$version"
+          rm -f HNMO-client.zip
+          (cd pak-sign-stage && zip -9 -r -q ../HNMO-client.zip HNMO-client)
+          sha256sum HNMO-client.zip > HNMO-client.zip.sha256
           rm -rf pak-sign-stage
           python3 client/web/tools/package-signing.py sign-client --official --remote-signer --tag "$version" --zip HNMO-client.zip --version "$version" --commit "$GITHUB_SHA" --manifest HNMO-client.manifest.json --sig HNMO-client.manifest.json.sig
           python3 client/web/tools/package-signing.py verify-client --zip HNMO-client.zip --manifest HNMO-client.manifest.json --sig HNMO-client.manifest.json.sig --version "$version"
@@ -1280,6 +1286,23 @@ jobs:
             done
             test -f "per-os/$target/HNMO/manifest.json.sig"
           done
+      - name: Verify production public key in release binaries
+        env:
+          HUB_URL: ${{ vars.HUB_URL || secrets.HUB_URL }}
+          HNMO_CLIENT_PUBLIC_KEY: ${{ vars.HNMO_CLIENT_PUBLIC_KEY || '' }}
+        run: |
+          rm -rf client-key-check
+          unzip -q HNMO-client.zip -d client-key-check
+          args=(--expected-pub client/web/tools/hnmo/integrity-pub.pem --server-folder tested/HNMO --client-dir client-key-check/HNMO-client)
+          if [ "${{ steps.per-os.outputs.use }}" = "1" ]; then
+            for target in win-x64 macos linux-x64 linux-arm64; do
+              if [ -d "per-os/$target/HNMO" ]; then
+                args+=(--server-folder "per-os/$target/HNMO")
+              fi
+            done
+          fi
+          python3 client/web/tools/hnmo/verify-release-keys.py "${args[@]}"
+          rm -rf client-key-check
       # The update storage on Cloudflare R2 (owner, 2026-11-21 and 2026-11-27: downloads come from Cloudflare, not
       # GitHub; the hub's /download?os=macos|linux sends there). Fails when the R2 secrets are missing, when a stored
       # object of this version has other bytes (version_conflict: raise VERSION), or when any upload fails.

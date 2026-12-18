@@ -754,4 +754,20 @@ TEST_CASE("Login and server-select screens render localized developer credit in 
         CHECK(serverCredit->GetInnerRML() == expectedVi);
         CHECK(loginCredit->GetInnerRML() == expectedVi);
     }
+
+    const auto rmlRoot = std::filesystem::path(MU_RMLUI_DIR);
+    for (const char* req : {
+             "credit_win.rml",
+             "themes/modern/credit_win.rcss",
+             "themes/legacy/credit_win.rcss",
+             "themes/s9/theme.ini",
+             "themes/s9/tokens.ini",
+         })
+    {
+        CHECK(std::filesystem::is_regular_file(rmlRoot / req));
+    }
+
+    const UI::RmlBridge::ThemeInheritance s9Theme(rmlRoot / "themes" / "s9");
+    CHECK(s9Theme.IsValid());
+    CHECK(s9Theme.ResolveFile("credit_win.rcss").has_value());
 }

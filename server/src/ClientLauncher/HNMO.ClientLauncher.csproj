@@ -18,6 +18,9 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Integrity\HNMO.Integrity.csproj" />
+    <ProjectReference Include="..\Security\HNMO.Security.Core\HNMO.Security.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <Content Include="HNMO.ico" />
   </ItemGroup>
   <PropertyGroup>

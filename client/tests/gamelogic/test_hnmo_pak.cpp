@@ -245,3 +245,121 @@ TEST_CASE("SeasonDataRoot InitializePak handles loose mode and rejects partial p
     Data::SeasonData::ResetPakForTests();
     std::filesystem::remove_all(tmpDir);
 }
+
+TEST_CASE("SeasonDataRoot VerifyClientIntegrity and VerifyPreConnectCreditState enforce Ed25519 client integrity and themes/s9")
+{
+    EVP_PKEY_CTX* kctx = EVP_PKEY_CTX_new_id(EVP_PKEY_ED25519, nullptr);
+    REQUIRE(kctx != nullptr);
+    REQUIRE(EVP_PKEY_keygen_init(kctx) == 1);
+    EVP_PKEY* pkey = nullptr;
+    REQUIRE(EVP_PKEY_keygen(kctx, &pkey) == 1);
+    EVP_PKEY_CTX_free(kctx);
+
+    BIO* pubBio = BIO_new(BIO_s_mem());
+    REQUIRE(PEM_write_bio_PUBKEY(pubBio, pkey) == 1);
+    BUF_MEM* pubMem = nullptr;
+    BIO_get_mem_ptr(pubBio, &pubMem);
+    std::string publicPem(pubMem->data, pubMem->length);
+    BIO_free(pubBio);
+
+    const auto tmpRoot = std::filesystem::temp_directory_path() / "hnmo_client_integrity_test";
+    std::filesystem::remove_all(tmpRoot);
+    std::filesystem::create_directories(tmpRoot / "Data");
+    std::filesystem::create_directories(tmpRoot / "game");
+
+    auto signPayload = [&](std::string_view domain, const std::string& body) -> std::string
+    {
+        std::vector<uint8_t> buf;
+        buf.insert(buf.end(), domain.begin(), domain.end());
+        buf.insert(buf.end(), body.begin(), body.end());
+        EVP_MD_CTX* mctx = EVP_MD_CTX_new();
+        REQUIRE(EVP_DigestSignInit(mctx, nullptr, nullptr, nullptr, pkey) == 1);
+        size_t sigLen = 0;
+        REQUIRE(EVP_DigestSign(mctx, nullptr, &sigLen, buf.data(), buf.size()) == 1);
+        std::vector<uint8_t> rawSig(sigLen);
+        REQUIRE(EVP_DigestSign(mctx, rawSig.data(), &sigLen, buf.data(), buf.size()) == 1);
+        rawSig.resize(sigLen);
+        EVP_MD_CTX_free(mctx);
+        return nlohmann::json{{"schemaVersion", 1}, {"algorithm", "Ed25519"}, {"keyId", "0000000000000000"}, {"signature", Base64Encode(rawSig)}}.dump();
+    };
+
+    auto sha256Hex = [](const std::filesystem::path& p) -> std::string
+    {
+        std::ifstream f(p, std::ios::binary);
+        std::vector<uint8_t> b((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        uint8_t digest[SHA256_DIGEST_LENGTH]{};
+        SHA256(b.data(), b.size(), digest);
+        return ToHex(digest, SHA256_DIGEST_LENGTH);
+    };
+
+    // Write minimal loose files + signed hnmo.pak containing credit & themes/s9 entries.
+    {
+        std::ofstream(tmpRoot / "HNMO.exe", std::ios::binary) << "launcher-bytes";
+        std::ofstream(tmpRoot / "game" / "HNMO-game.exe", std::ios::binary) << "game-bytes";
+    }
+
+    const std::vector<std::pair<std::string, std::string>> pakItems = {
+        {"data/interface/rmlui/login.rml", "<span id=\"developer_credit\">{{developer_credit}}</span>"},
+        {"data/interface/rmlui/server_select.rml", "<div id=\"developer_credit\">{{developer_credit}}</div>"},
+        {"data/interface/rmlui/credit_win.rml", "<div id=\"panel\">Powered by HNMO, developed by HenryN</div>"},
+        {"data/interface/rmlui/themes/modern/credit_win.rcss", "#panel { display: block; }"},
+        {"data/interface/rmlui/themes/legacy/credit_win.rcss", "#panel { display: block; }"},
+        {"data/interface/rmlui/themes/classic/login.rml", "<span id=\"developer_credit\">{{developer_credit}}</span>"},
+        {"data/interface/rmlui/themes/classic/server_select.rcss", "#developer_credit { display: block; }"},
+        {"data/interface/rmlui/themes/s9/theme.ini", "[Theme]\nBase=modern\n"},
+        {"data/interface/rmlui/themes/s9/tokens.ini", "[Tokens]\naccent-steel=#5c7ea8\n"},
+    };
+    auto pak = Data::SeasonData::HnmoPak::CreateFromEntriesForTests(pakItems);
+    Data::SeasonData::SetPakForTests(std::move(pak));
+
+    {
+        std::ofstream(tmpRoot / "Data" / "hnmo.pak", std::ios::binary) << "HNMOPAK1stub";
+        std::ofstream(tmpRoot / "Data" / "hnmo.pak.manifest.json", std::ios::binary) << "{}";
+        std::ofstream(tmpRoot / "Data" / "hnmo.pak.manifest.json.sig", std::ios::binary) << "{}";
+    }
+
+    nlohmann::json integrityDoc = {
+        {"schemaVersion", 1},
+        {"artifactType", "hnmo-desktop-client-integrity"},
+        {"version", "1.0.8"},
+        {"commit", "abc1234"},
+        {"algorithm", "SHA-256"},
+        {"files", nlohmann::json::array({
+            {{"path", "HNMO.exe"}, {"sha256", sha256Hex(tmpRoot / "HNMO.exe")}, {"role", "credit"}},
+            {{"path", "game/HNMO-game.exe"}, {"sha256", sha256Hex(tmpRoot / "game" / "HNMO-game.exe")}, {"role", "credit"}},
+            {{"path", "Data/hnmo.pak"}, {"sha256", sha256Hex(tmpRoot / "Data" / "hnmo.pak")}, {"role", "credit"}},
+            {{"path", "Data/hnmo.pak.manifest.json"}, {"sha256", sha256Hex(tmpRoot / "Data" / "hnmo.pak.manifest.json")}, {"role", "credit"}},
+            {{"path", "Data/hnmo.pak.manifest.json.sig"}, {"sha256", sha256Hex(tmpRoot / "Data" / "hnmo.pak.manifest.json.sig")}, {"role", "credit"}},
+        })},
+    };
+    const auto integrityStr = integrityDoc.dump();
+    {
+        std::ofstream(tmpRoot / "Data" / "hnmo.client.integrity.json", std::ios::binary) << integrityStr;
+        std::ofstream(tmpRoot / "Data" / "hnmo.client.integrity.json.sig", std::ios::binary)
+            << signPayload("HNMO-CLIENT-INTEGRITY-V1\n", integrityStr);
+    }
+
+    std::string err;
+    REQUIRE(Data::SeasonData::VerifyClientIntegrity(err, tmpRoot, publicPem));
+    REQUIRE(Data::SeasonData::VerifyPreConnectCreditState(err, tmpRoot, publicPem));
+
+    // Tamper loose HNMO-game.exe -> refused pre-connect
+    {
+        std::ofstream(tmpRoot / "game" / "HNMO-game.exe", std::ios::binary) << "tampered";
+    }
+    REQUIRE_FALSE(Data::SeasonData::VerifyPreConnectCreditState(err, tmpRoot, publicPem));
+
+    // Restore HNMO-game.exe, remove themes/s9/tokens.ini from pak -> refused pre-connect
+    {
+        std::ofstream(tmpRoot / "game" / "HNMO-game.exe", std::ios::binary) << "game-bytes";
+    }
+    REQUIRE(Data::SeasonData::VerifyPreConnectCreditState(err, tmpRoot, publicPem));
+
+    std::vector<std::pair<std::string, std::string>> missingS9(pakItems.begin(), pakItems.end() - 1);
+    Data::SeasonData::SetPakForTests(Data::SeasonData::HnmoPak::CreateFromEntriesForTests(missingS9));
+    REQUIRE_FALSE(Data::SeasonData::VerifyPreConnectCreditState(err, tmpRoot, publicPem));
+
+    Data::SeasonData::ResetPakForTests();
+    EVP_PKEY_free(pkey);
+    std::filesystem::remove_all(tmpRoot);
+}

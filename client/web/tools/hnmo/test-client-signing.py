@@ -14,6 +14,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -191,6 +192,127 @@ class ClientSigningTests(unittest.TestCase):
             ps.verify_client(self.zip_path, self.manifest, self.sig, [pub1], expected_version='1.0.6')
             self.assertEqual(seen[0]['kind'], 'client-manifest')
             self.assertTrue(ps.base64.b64decode(seen[0]['payload']).startswith(ps.CLIENT_SIGN_DOMAIN))
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+
+class ClientIntegrityManifestTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.mkdtemp(prefix='hnmo-ci-t-')
+        self.priv1, self.pub1_path, self.pub1 = gen_keypair(self.tmp, 'k1')
+        self.priv2, self.pub2_path, self.pub2 = gen_keypair(self.tmp, 'k2')
+        self.client_dir = os.path.join(self.tmp, 'HNMO-client')
+        for rel, body in (
+            ('HNMO.exe', b'launcher-exe-bytes'),
+            ('game/HNMO-game.exe', b'game-exe-bytes'),
+            ('Data/hnmo.pak', b'HNMOPAK1' + b'\x00' * 32),
+            ('Data/hnmo.pak.manifest.json', b'{"schemaVersion":1,"format":"HNMOPAK1"}'),
+            ('Data/hnmo.pak.manifest.json.sig', b'{"schemaVersion":1,"algorithm":"Ed25519","keyId":"0000000000000000","signature":"AAAA"}'),
+            ('README.txt', b'HNMO readme'),
+            ('version.txt', b'1.0.8\n'),
+            ('fonts/arial.ttf', b'font-bytes'),
+            ('config.ini', b'[LOGIN]\nVersion=1.00.00\n'),
+            ('hnmo-server.json', b'{"host":"example"}'),
+        ):
+            full = os.path.join(self.client_dir, rel)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, 'wb') as f:
+                f.write(body)
+        self.env1 = {'HNMO_SIGNING_KEY_FILE': self.priv1}
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_sign_and_verify_client_integrity_with_domain_prefix_and_credit_roles(self) -> None:
+        res = ps.sign_client_integrity(
+            self.client_dir, '1.0.8', 'abc1234', self.env1, official=False, trusted=self.pub1_path,
+        )
+        self.assertEqual(res['keyId'], ps.key_id(self.pub1))
+        manifest_path = os.path.join(self.client_dir, 'Data', 'hnmo.client.integrity.json')
+        sig_path = manifest_path + '.sig'
+        with open(manifest_path, encoding='utf-8') as f:
+            doc = json.loads(f.read())
+        self.assertEqual(doc['artifactType'], 'hnmo-desktop-client-integrity')
+        self.assertEqual(doc['version'], '1.0.8')
+        by_path = {e['path']: e for e in doc['files']}
+        for credit_path in (
+            'HNMO.exe',
+            'game/HNMO-game.exe',
+            'Data/hnmo.pak',
+            'Data/hnmo.pak.manifest.json',
+            'Data/hnmo.pak.manifest.json.sig',
+        ):
+            self.assertIn(credit_path, by_path)
+            self.assertEqual(by_path[credit_path].get('role'), 'credit')
+        self.assertIn('README.txt', by_path)
+        self.assertIn('fonts/arial.ttf', by_path)
+        self.assertNotIn('config.ini', by_path)
+        self.assertNotIn('hnmo-server.json', by_path)
+
+        # Config edits by user must still verify cleanly; exe/pak/README tamper must fail.
+        with open(os.path.join(self.client_dir, 'config.ini'), 'wb') as f:
+            f.write(b'[LOGIN]\nWindowMode=1\n')
+        ps.verify_client_integrity(self.client_dir, [self.pub1], expected_version='1.0.8')
+
+        # Raw signature without HNMO-CLIENT-INTEGRITY-V1\n domain prefix must fail.
+        with open(manifest_path, 'rb') as f:
+            raw_manifest = f.read()
+        with open(sig_path, 'rb') as f:
+            _, sig_bytes = ps.parse_signature_file(f.read())
+        self.assertFalse(ps.verify_signature(raw_manifest, sig_bytes, self.pub1))
+        self.assertTrue(ps.verify_signature(ps.CLIENT_INTEGRITY_SIGN_DOMAIN + raw_manifest, sig_bytes, self.pub1))
+
+        # Tampering HNMO-game.exe fails verification.
+        with open(os.path.join(self.client_dir, 'game', 'HNMO-game.exe'), 'wb') as f:
+            f.write(b'tampered-game-exe')
+        with self.assertRaises(ps.VerifyError):
+            ps.verify_client_integrity(self.client_dir, [self.pub1], expected_version='1.0.8')
+
+    def test_remote_signer_uses_client_integrity_kind_and_domain_prefix(self) -> None:
+        from unittest.mock import patch
+        seen: list[dict] = []
+        hmac_key = 'test-hmac-key'
+        priv1 = self.priv1
+        pub1 = self.pub1
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                req = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                seen.append(req)
+                msg = '\n'.join(('release-sign', req['tag'], req['kind'],
+                                 hashlib.sha256(ps.base64.b64decode(req['payload'])).hexdigest(), req['timestamp']))
+                want = hmac.new(hmac_key.encode(), msg.encode(), hashlib.sha256).hexdigest()
+                if not hmac.compare_digest(want, req['signature']):
+                    self.send_response(403)
+                    self.end_headers()
+                    return
+                with ps.SigningKey({'HNMO_SIGNING_KEY_FILE': priv1}) as k:
+                    sig = k.sign(ps.base64.b64decode(req['payload']))
+                body = json.dumps({'keyId': ps.key_id(pub1), 'signature': ps.base64.b64encode(sig).decode()}).encode()
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        srv = ThreadingHTTPServer(('127.0.0.1', 0), H)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            hub_url = urllib.parse.urlunsplit(('http', f'127.0.0.1:{srv.server_address[1]}', '', '', ''))
+            env = {'HUB_URL': hub_url, 'RELEASE_PUBLISH_KEY': hmac_key}
+            with patch.object(ps, 'EMBEDDED_PUBLIC_KEY', self.pub1_path):
+                res = ps.sign_client_integrity(
+                    self.client_dir, '1.0.8', 'abc1234', env, official=True, trusted=None,
+                    remote=True, tag='1.0.8',
+                )
+            self.assertEqual(seen[0]['kind'], 'client-integrity')
+            self.assertTrue(ps.base64.b64decode(seen[0]['payload']).startswith(ps.CLIENT_INTEGRITY_SIGN_DOMAIN))
+            self.assertEqual(res['keyId'], ps.key_id(pub1))
         finally:
             srv.shutdown()
             srv.server_close()

@@ -2581,6 +2581,20 @@ public partial class MainForm : Form
             return;
         }
 
+        if (PakRepairAndUpdater.IsPackagedBuild || PakRepairAndUpdater.HasSignatureArtifacts(this._clientDir))
+        {
+            var verify = PakRepairAndUpdater.VerifyLocalFiles(this._clientDir, this.TrustedPublicKeysPem);
+            if (!verify.IsValid)
+            {
+                this.LaunchBlockedCountForTests++;
+                var msg = string.Equals(this._language, "vi", StringComparison.OrdinalIgnoreCase)
+                    ? $"Không thể xác minh tính toàn vẹn client ({verify.Message}). Vui lòng chạy Repair files hoặc tải lại client chính thức."
+                    : $"Client integrity verification failed ({verify.Message}). Run Repair files or re-download the official client.";
+                this.ShowMessageBoxOrCapture(msg, "HNMO", MessageBoxIcon.Error);
+                return;
+            }
+        }
+
         if (this.LaunchHookForTests is not null)
         {
             if (!this.LaunchHookForTests(s, ticketUser, ticket))

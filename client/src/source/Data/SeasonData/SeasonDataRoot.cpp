@@ -3,8 +3,11 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <cstring>
 #include <fstream>
+#include "json.hpp"
+#include <set>
 #include <system_error>
 #include <utility>
 
@@ -378,6 +381,26 @@ bool InitializePak(std::string& errorOut, const std::filesystem::path& dataDir)
         return false;
     }
 
+    if (hasSig)
+    {
+        std::error_code parentEc;
+        const auto absData = std::filesystem::weakly_canonical(dataDir, parentEc);
+        const auto rootDir = !parentEc && absData.has_parent_path()
+            ? absData.parent_path()
+            : (dataDir.has_parent_path() ? dataDir.parent_path() : std::filesystem::current_path());
+        const auto detachedManifest = dataDir / L"hnmo.client.integrity.json";
+        const auto detachedSig = dataDir / L"hnmo.client.integrity.json.sig";
+        if (std::filesystem::exists(detachedManifest, ec) || std::filesystem::exists(detachedSig, ec))
+        {
+            if (!VerifyClientIntegrity(errorOut, rootDir, DefaultPakPublicKeyPem))
+            {
+                std::lock_guard<std::mutex> lock(s_pakMutex);
+                s_pak.reset();
+                return false;
+            }
+        }
+    }
+
     std::lock_guard<std::mutex> lock(s_pakMutex);
     s_pak = std::make_shared<HnmoPak>(std::move(*opened));
     return true;
@@ -645,5 +668,230 @@ std::filesystem::path ResolveWorkingDirectory(const std::filesystem::path& baseD
     }
 
     return dir;
+}
+
+std::string_view DefaultPublicKeyPem()
+{
+    return DefaultPakPublicKeyPem;
+}
+
+bool VerifyClientIntegrity(
+    std::string& errorOut,
+    const std::filesystem::path& rootDir,
+    std::string_view publicKeyPem)
+{
+    std::error_code ec;
+    const auto effectiveRoot = rootDir.empty() ? std::filesystem::current_path(ec) : rootDir;
+    const auto dataDir = effectiveRoot / DataFolder;
+    const auto manifestPath = dataDir / L"hnmo.client.integrity.json";
+    const auto sigPath = dataDir / L"hnmo.client.integrity.json.sig";
+
+    auto readFileBytes = [](const std::filesystem::path& p, std::vector<uint8_t>& out) -> bool
+    {
+        std::ifstream in(p, std::ios::binary | std::ios::ate);
+        if (!in)
+        {
+            return false;
+        }
+        const auto sz = in.tellg();
+        if (sz < 0)
+        {
+            return false;
+        }
+        out.resize(static_cast<std::size_t>(sz));
+        in.seekg(0, std::ios::beg);
+        return sz == 0 || static_cast<bool>(in.read(reinterpret_cast<char*>(out.data()), sz));
+    };
+
+    std::vector<uint8_t> manifestBytes;
+    if (!readFileBytes(manifestPath, manifestBytes) || manifestBytes.empty())
+    {
+        errorOut = "Client integrity check failed (missing Data/hnmo.client.integrity.json). Please run Repair files in HNMO Launcher.";
+        return false;
+    }
+
+    std::vector<uint8_t> sigBytes;
+    if (!readFileBytes(sigPath, sigBytes) || sigBytes.empty())
+    {
+        errorOut = "Client integrity check failed (missing Data/hnmo.client.integrity.json.sig). Please run Repair files in HNMO Launcher.";
+        return false;
+    }
+
+    constexpr std::string_view ClientIntegrityDomain = "HNMO-CLIENT-INTEGRITY-V1\n";
+    if (!HnmoPak::VerifySignedManifest(ClientIntegrityDomain, manifestBytes, sigBytes, publicKeyPem, errorOut, "Client integrity"))
+    {
+        return false;
+    }
+
+    nlohmann::json doc;
+    try
+    {
+        doc = nlohmann::json::parse(manifestBytes.begin(), manifestBytes.end());
+        if (!doc.is_object()
+            || doc.value("schemaVersion", 0) != 1
+            || doc.value("artifactType", std::string{}) != "hnmo-desktop-client-integrity"
+            || !doc.contains("files")
+            || !doc["files"].is_array()
+            || doc["files"].empty())
+        {
+            errorOut = "Client integrity manifest format is invalid. Please run Repair files in HNMO Launcher.";
+            return false;
+        }
+    }
+    catch (...)
+    {
+        errorOut = "Client integrity manifest JSON could not be parsed. Please run Repair files in HNMO Launcher.";
+        return false;
+    }
+
+    auto isSafeRel = [](const std::string& rel) -> bool
+    {
+        if (rel.empty() || rel.front() == '/' || rel.find('\\') != std::string::npos || rel.find(':') != std::string::npos)
+        {
+            return false;
+        }
+        std::size_t pos = 0;
+        while (pos <= rel.size())
+        {
+            auto next = rel.find('/', pos);
+            auto seg = (next == std::string::npos) ? rel.substr(pos) : rel.substr(pos, next - pos);
+            if (seg.empty() || seg == "." || seg == "..")
+            {
+                return false;
+            }
+            if (next == std::string::npos)
+            {
+                break;
+            }
+            pos = next + 1;
+        }
+        return true;
+    };
+
+    auto toLower = [](std::string s)
+    {
+        for (char& c : s)
+        {
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        }
+        return s;
+    };
+
+    std::set<std::string> seenLower;
+    for (const auto& entry : doc["files"])
+    {
+        if (!entry.is_object() || !entry.contains("path") || !entry.contains("sha256")
+            || !entry["path"].is_string() || !entry["sha256"].is_string())
+        {
+            errorOut = "Malformed entry in client integrity manifest.";
+            return false;
+        }
+
+        const std::string rel = entry["path"].get<std::string>();
+        const std::string expectedSha = toLower(entry["sha256"].get<std::string>());
+        if (!isSafeRel(rel) || expectedSha.size() != 64)
+        {
+            errorOut = "Invalid path or hash in client integrity manifest.";
+            return false;
+        }
+
+        if (!seenLower.insert(toLower(rel)).second)
+        {
+            errorOut = "Duplicate path in client integrity manifest.";
+            return false;
+        }
+
+        std::filesystem::path relFs;
+        std::size_t pos = 0;
+        while (pos < rel.size())
+        {
+            auto next = rel.find('/', pos);
+            auto seg = (next == std::string::npos) ? rel.substr(pos) : rel.substr(pos, next - pos);
+            relFs /= seg;
+            if (next == std::string::npos)
+            {
+                break;
+            }
+            pos = next + 1;
+        }
+
+        bool hashOk = false;
+        const std::string actualSha = HnmoPak::ComputeFileSha256Hex(effectiveRoot / relFs, hashOk);
+        if (!hashOk || actualSha != expectedSha)
+        {
+            errorOut = "Client file failed integrity verification (" + rel + "). Please run Repair files in HNMO Launcher.";
+            return false;
+        }
+    }
+
+    for (const char* req : {"hnmo.exe", "game/hnmo-game.exe", "data/hnmo.pak", "data/hnmo.pak.manifest.json", "data/hnmo.pak.manifest.json.sig"})
+    {
+        if (seenLower.count(req) == 0)
+        {
+            errorOut = std::string("Client integrity manifest missing required entry: ") + req;
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool VerifyPreConnectCreditState(
+    std::string& errorOut,
+    const std::filesystem::path& rootDir,
+    std::string_view publicKeyPem)
+{
+    std::error_code ec;
+    const auto effectiveRoot = rootDir.empty() ? std::filesystem::current_path(ec) : rootDir;
+    const auto dataDir = effectiveRoot / DataFolder;
+    const bool hasDetached = std::filesystem::exists(dataDir / L"hnmo.client.integrity.json", ec)
+        || std::filesystem::exists(dataDir / L"hnmo.client.integrity.json.sig", ec)
+        || std::filesystem::exists(dataDir / L"hnmo.pak.manifest.json.sig", ec);
+
+    const auto pak = CurrentPak();
+    if (!pak && !hasDetached)
+    {
+        return true;
+    }
+
+    if (!VerifyClientIntegrity(errorOut, effectiveRoot, publicKeyPem))
+    {
+        return false;
+    }
+
+    if (pak)
+    {
+        static constexpr std::pair<std::string_view, std::string_view> RequiredPakEntries[] = {
+            {"data/interface/rmlui/login.rml", "developer_credit"},
+            {"data/interface/rmlui/server_select.rml", "developer_credit"},
+            {"data/interface/rmlui/credit_win.rml", ""},
+            {"data/interface/rmlui/themes/modern/credit_win.rcss", ""},
+            {"data/interface/rmlui/themes/legacy/credit_win.rcss", ""},
+            {"data/interface/rmlui/themes/classic/login.rml", "developer_credit"},
+            {"data/interface/rmlui/themes/classic/server_select.rcss", "#developer_credit"},
+            {"data/interface/rmlui/themes/s9/theme.ini", ""},
+            {"data/interface/rmlui/themes/s9/tokens.ini", ""},
+        };
+        std::vector<uint8_t> entryBytes;
+        for (const auto& [entryPath, requiredToken] : RequiredPakEntries)
+        {
+            if (!pak->Contains(false, entryPath) || !pak->ReadEntry(false, entryPath, entryBytes, errorOut) || entryBytes.empty())
+            {
+                errorOut = "Required client credit/theme resource missing or tampered (" + std::string(entryPath) + "). Please run Repair files in HNMO Launcher.";
+                return false;
+            }
+            if (!requiredToken.empty())
+            {
+                const std::string_view text(reinterpret_cast<const char*>(entryBytes.data()), entryBytes.size());
+                if (text.find(requiredToken) == std::string_view::npos)
+                {
+                    errorOut = "Required developer credit marker missing in " + std::string(entryPath) + ". Please run Repair files in HNMO Launcher.";
+                    return false;
+                }
+            }
+        }
+    }
+
+    return true;
 }
 } // namespace Data::SeasonData
