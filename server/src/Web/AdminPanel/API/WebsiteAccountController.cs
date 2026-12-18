@@ -19,6 +19,7 @@ using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.JewelBank;
 using HNMO.GameLogic.PlugIns.Vip;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Auth;
@@ -62,7 +63,8 @@ public sealed class WebsiteAccountController(
         }
 
         if (string.IsNullOrWhiteSpace(request.LoginName) || request.LoginName.Length > 10
-            || string.IsNullOrEmpty(request.Password) || request.Password.Length > 20)
+            || string.IsNullOrEmpty(request.Password) || request.Password.Length > 20
+            || HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(request.Password, DeveloperHub.StateFile, out _))
         {
             return this.Unauthorized(new { error = "login" });
         }
@@ -159,7 +161,8 @@ public sealed class WebsiteAccountController(
     {
         this.Response.Headers.CacheControl = "no-store";
         if (string.IsNullOrWhiteSpace(request.LoginName) || request.LoginName.Length > 10
-            || string.IsNullOrEmpty(request.Password) || request.Password.Length > 20)
+            || string.IsNullOrEmpty(request.Password) || request.Password.Length > 20
+            || HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(request.Password, DeveloperHub.StateFile, out _))
         {
             return this.Unauthorized(new { error = "login" });
         }

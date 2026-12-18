@@ -14,6 +14,28 @@
 
 <p class="text-muted">@Resources.SeasonsPageIntro</p>
 
+<div id="seasons-hub-link" class="alert alert-light border d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 py-2 small">
+    <span>
+        <strong>@L("HNMO Hub (Google):", "Tài khoản HNMO Hub (Google):")</strong>
+        @if (this._hubLinkStatus.IsLinked)
+        {
+            <span class="text-success">@L("Linked", "Đã liên kết") (@(this._hubLinkStatus.MaskedEmail ?? this._hubLinkStatus.AccountId)) — @L("All seasons unlocked", "Mở khóa tất cả mùa giải")</span>
+        }
+        else
+        {
+            <span class="text-muted">@L("Not linked (offline runs 1 season at a time)", "Chưa liên kết (ngoại tuyến chạy 1 mùa giải)")</span>
+        }
+    </span>
+    @if (this._hubLinkStatus.IsLinked)
+    {
+        <a href="host-profile">@L("Manage", "Quản lý")</a>
+    }
+    else
+    {
+        <a href="login">@L("Sign in with Google (HNMO Hub)", "Đăng nhập Google (HNMO Hub)")</a>
+    }
+</div>
+
 @if (this._errors.Count > 0)
 {
     <div id="seasons-errors" class="alert alert-danger" role="alert">

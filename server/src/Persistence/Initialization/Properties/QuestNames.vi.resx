@@ -371,13 +371,13 @@
   <data name="FindTheScrollOfEmperorDarkWizard" xml:space="preserve"><value>Tìm 'Cuộn giấy của Hoàng đế' (Phù thủy)</value></data>
   <data name="FindTheScrollOfEmperorFairyElf" xml:space="preserve"><value>Tìm 'Cuộn giấy của Hoàng đế' (Yêu tinh)</value></data>
   <data name="FindTheScrollOfEmperorDarkKnight" xml:space="preserve"><value>Tìm 'Cuộn giấy của Hoàng đế' (Chiến binh)</value></data>
-  <data name="TrialOfTheDarkKnight" xml:space="preserve"><value>Dùng thử Chiến binh</value></data>
-  <data name="TrialOfTheDarkWizard" xml:space="preserve"><value>Dùng thử Phù thủy</value></data>
+  <data name="TrialOfTheDarkKnight" xml:space="preserve"><value>Thử thách Chiến binh</value></data>
+  <data name="TrialOfTheDarkWizard" xml:space="preserve"><value>Thử thách Phù thủy</value></data>
   <data name="TrialOfTheFairyElf" xml:space="preserve"><value>Thử thách của nàng tiên Elf</value></data>
-  <data name="TrialOfTheMagicGladiator" xml:space="preserve"><value>Dùng thử Đấu sĩ</value></data>
-  <data name="TrialOfTheDarkLord" xml:space="preserve"><value>Dùng thử Chúa tể</value></data>
-  <data name="TrialOfTheSummoner" xml:space="preserve"><value>Dùng thử Thuật sư</value></data>
-  <data name="TrialOfTheRageFighter" xml:space="preserve"><value>Dùng thử Thiết binh</value></data>
+  <data name="TrialOfTheMagicGladiator" xml:space="preserve"><value>Thử thách Đấu sĩ</value></data>
+  <data name="TrialOfTheDarkLord" xml:space="preserve"><value>Thử thách Chúa tể</value></data>
+  <data name="TrialOfTheSummoner" xml:space="preserve"><value>Thử thách Thuật sư</value></data>
+  <data name="TrialOfTheRageFighter" xml:space="preserve"><value>Thử thách Thiết binh</value></data>
   <data name="FirstStepsGift" xml:space="preserve"><value>Quà tân thủ</value></data>
   <data name="CharacterWindowTutorial" xml:space="preserve"><value>Hướng dẫn cửa sổ nhân vật</value></data>
   <data name="InventoryTutorial" xml:space="preserve"><value>Hướng dẫn túi đồ</value></data>

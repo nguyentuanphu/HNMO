@@ -209,4 +209,6 @@ hoặc sau tường lửa) và bạn muốn dùng nó trong máy tính hoặc m�
   <data name="Excellent" xml:space="preserve"><value>Đồ hoàn hảo</value></data>
   <data name="SocketAbbreviation" xml:space="preserve"><value>S</value></data>
   <data name="ChatServerSummary" xml:space="preserve"><value>[ChatServerDefinition ServerID={0}, Mô tả={1}]</value></data>
+  <data name="QuestConditionLimitExceeded" xml:space="preserve"><value>Nhiệm vụ {0} khai báo {1} điều kiện (tối đa là {2}).</value></data>
+  <data name="QuestWireRewardLimitExceeded" xml:space="preserve"><value>Nhiệm vụ {0} khai báo {1} phần thưởng hiển thị (tối đa là {2}).</value></data>
 </root>

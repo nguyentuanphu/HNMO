@@ -2837,4 +2837,7 @@
   <data name="CashShopCoinsDeliveredPending" xml:space="preserve">
     <value>A conta está online, mas não no jogo: as moedas chegam na próxima vez que a loja for aberta.</value>
   </data>
+  <data name="GoogleSignInOfflineFallbackNote" xml:space="preserve">
+    <value>Se o HNMO Hub estiver inacessível ou você estiver offline, entre abaixo com seu nome de usuário administrador e senha.</value>
+  </data>
 </root>

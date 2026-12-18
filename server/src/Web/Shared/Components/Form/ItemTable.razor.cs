@@ -195,9 +195,41 @@ public partial class ItemTable<TItem>
         {
             this.Value ??= new List<TItem>();
             this.Value.Add(item);
+            if (!TryValidateOwner(owner, out var validationError))
+            {
+                this.Value.Remove(item);
+                await this.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+                await this.InvokeAsync(() => this._modal.ShowMessageAsync(HNMO.Web.Shared.Properties.Resources.ValidationError, validationError)).ConfigureAwait(false);
+                return;
+            }
+
             await this.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
             await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(false);
         }
+    }
+
+    private static bool TryValidateOwner(object? owner, out string errorMessage)
+    {
+        if (owner is null)
+        {
+            errorMessage = string.Empty;
+            return true;
+        }
+
+        var results = new List<ValidationResult>();
+        if (Validator.TryValidateObject(owner, new ValidationContext(owner), results, validateAllProperties: true))
+        {
+            errorMessage = string.Empty;
+            return true;
+        }
+
+        errorMessage = string.Join(" ", results.Select(r => r.ErrorMessage).Where(m => !string.IsNullOrWhiteSpace(m)));
+        if (string.IsNullOrWhiteSpace(errorMessage))
+        {
+            errorMessage = HNMO.Web.Shared.Properties.Resources.ValidationError;
+        }
+
+        return false;
     }
 
     private async Task OnRemoveClickAsync(TItem item)

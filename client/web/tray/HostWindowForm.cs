@@ -109,6 +109,12 @@ internal sealed class HostWindowForm : Form
     private readonly Button _opsLogsBtn;
     private readonly Button _opsPlayersBtn;
 
+    private readonly Panel _hubCard;
+    private readonly Label _hubCardTitle;
+    private readonly Label _hubLinkStatusLabel;
+    private readonly Button _hubLinkBtn;
+    private readonly Button _hubUnlinkBtn;
+
     // Cached summary state
     private TrayStatus _currentStatus = TrayStatus.Starting;
     private JsonElement? _lastSummary;
@@ -128,6 +134,8 @@ internal sealed class HostWindowForm : Form
     private double? _freeDiskGb;
     private bool _countdownActive;
     private DateTimeOffset? _countdownTargetUtc;
+    private bool _hubLinked;
+    private string? _hubMaskedEmail;
 
     public HostWindowForm(TrayAppContext tray)
     {
@@ -468,7 +476,7 @@ internal sealed class HostWindowForm : Form
 
         // Right: Quick Operations card
         var opsCard = CreateRoundedCard(340, 232, BgCard, BorderLine);
-        opsCard.Margin = new Padding(0);
+        opsCard.Margin = new Padding(0, 0, 0, 14);
         opsCard.Padding = new Padding(16);
         this._opsCardTitle = new Label { Dock = DockStyle.Top, Height = 28, Font = new Font("Segoe UI", 12f, FontStyle.Bold), ForeColor = TextLight, Text = this.T("Operations", "Vận hành"), UseMnemonic = false };
         var opsStack = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(0, 4, 0, 0) };
@@ -518,7 +526,60 @@ internal sealed class HostWindowForm : Form
 
         opsStack.SizeChanged += (_, _) => ResizeOpsButtons();
 
-        rightCol.Controls.AddRange([connectionsCard, opsCard]);
+        // Right: HNMO Hub (Google) link card
+        this._hubCard = CreateRoundedCard(340, 134, BgCard, BorderLine);
+        this._hubCard.Margin = new Padding(0);
+        this._hubCard.Padding = new Padding(16);
+        this._hubCardTitle = new Label
+        {
+            Dock = DockStyle.Top,
+            Height = 26,
+            Font = new Font("Segoe UI", 11.5f, FontStyle.Bold),
+            ForeColor = TextLight,
+            Text = "HNMO Hub (Google)",
+            UseMnemonic = false,
+        };
+        this._hubLinkStatusLabel = new Label
+        {
+            Dock = DockStyle.Top,
+            Height = 36,
+            Font = new Font("Segoe UI", 9f),
+            ForeColor = TextMuted,
+            Text = this.T("HNMO Hub (Google): Not linked", "HNMO Hub (Google): Chưa liên kết"),
+            AutoEllipsis = true,
+            UseMnemonic = false,
+        };
+        var hubBtnRow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 36,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+        };
+        this._hubLinkBtn = CreateActionButton(
+            this.T("Sign in with Google (HNMO Hub)", "Đăng nhập Google (HNMO Hub)"),
+            GreenAccent,
+            PrimaryBtnFore,
+            GreenAccent,
+            180,
+            34);
+        this._hubLinkBtn.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+        this._hubLinkBtn.Click += (_, _) => this._tray.OpenAdminLoginPage();
+
+        this._hubUnlinkBtn = CreateActionButton(
+            this.T("Unlink HNMO Hub", "Hủy liên kết HNMO Hub"),
+            BgButton,
+            TextLight,
+            BorderLine,
+            140,
+            34);
+        this._hubUnlinkBtn.Visible = false;
+        this._hubUnlinkBtn.Click += async (_, _) => await this.UnlinkHubAsync().ConfigureAwait(true);
+
+        hubBtnRow.Controls.AddRange([this._hubLinkBtn, this._hubUnlinkBtn]);
+        this._hubCard.Controls.AddRange([hubBtnRow, this._hubLinkStatusLabel, this._hubCardTitle]);
+
+        rightCol.Controls.AddRange([connectionsCard, opsCard, this._hubCard]);
 
         this._contentGrid.Controls.Add(leftCol, 0, 0);
         this._contentGrid.Controls.Add(rightCol, 1, 0);
@@ -543,6 +604,7 @@ internal sealed class HostWindowForm : Form
             recentCard.Width = leftWidth;
             connectionsCard.Width = rightWidth;
             opsCard.Width = rightWidth;
+            this._hubCard.Width = rightWidth;
             ResizeOpsButtons();
             this.RenderRealmsRows();
             this.RenderBackupRows();
@@ -581,6 +643,15 @@ internal sealed class HostWindowForm : Form
         this._tray.Settings.Language = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
         this._tray.SaveSettings();
         this.ApplyLocalization();
+    }
+
+    /// <summary>Focuses the requested host dashboard section (including settings / HNMO Hub controls).</summary>
+    internal void SelectSection(int index)
+    {
+        if (index == 5 && this._hubCard.IsHandleCreated)
+        {
+            this._bodyScrollPanel.ScrollControlIntoView(this._hubCard);
+        }
     }
 
     /// <summary>Clamps MinimumSize and Size so the host window stays cleanly within the screen working area.</summary>
@@ -624,6 +695,37 @@ internal sealed class HostWindowForm : Form
     {
         base.OnDpiChangedAfterParent(e);
         this.ApplyResponsiveBounds(Screen.FromControl(this).WorkingArea, clampPosition: false);
+    }
+
+    public void ApplyHubLinkStatus(bool isLinked, string? maskedEmail)
+    {
+        if (this.IsDisposed)
+        {
+            return;
+        }
+
+        if (this.InvokeRequired)
+        {
+            this.BeginInvoke(() => this.ApplyHubLinkStatus(isLinked, maskedEmail));
+            return;
+        }
+
+        this._hubLinked = isLinked;
+        this._hubMaskedEmail = maskedEmail;
+
+        if (isLinked)
+        {
+            var identity = string.IsNullOrWhiteSpace(maskedEmail) ? this.T("Linked", "Đã liên kết") : maskedEmail;
+            this._hubLinkStatusLabel.Text = this.T($"HNMO Hub (Google): Linked ({identity})", $"HNMO Hub (Google): Đã liên kết ({identity})");
+            this._hubLinkBtn.Visible = false;
+            this._hubUnlinkBtn.Visible = true;
+        }
+        else
+        {
+            this._hubLinkStatusLabel.Text = this.T("HNMO Hub (Google): Not linked", "HNMO Hub (Google): Chưa liên kết");
+            this._hubLinkBtn.Visible = true;
+            this._hubUnlinkBtn.Visible = false;
+        }
     }
 
     public void UpdateStatus(TrayStatus status)
@@ -858,6 +960,9 @@ internal sealed class HostWindowForm : Form
         this._opsCardTitle.Text = this.T("Operations", "Vận hành");
         this._opsScheduleBtn.Text = this.T("◷  Schedule restart (5 / 10 / 30m)", "◷  Hẹn khởi động lại (5 / 10 / 30p)");
         this._opsLogsBtn.Text = this.T("▤  View server logs", "▤  Xem nhật ký máy chủ");
+        this._hubLinkBtn.Text = this.T("Sign in with Google (HNMO Hub)", "Đăng nhập Google (HNMO Hub)");
+        this._hubUnlinkBtn.Text = this.T("Unlink HNMO Hub", "Hủy liên kết HNMO Hub");
+        this.ApplyHubLinkStatus(this._hubLinked, this._hubMaskedEmail);
 
         if (this._lastSummary is { } summary)
         {
@@ -1906,7 +2011,7 @@ internal sealed class HostWindowForm : Form
 
     private void ShowSettingsDialog()
     {
-        using var dlg = CreateModalDialog(this.T("Host Settings", "Cài đặt máy chủ"), 440, 340);
+        using var dlg = CreateModalDialog(this.T("Host Settings", "Cài đặt máy chủ"), 460, 392);
         var openGame = new CheckBox { Location = new Point(20, 60), AutoSize = true, ForeColor = TextLight, Text = this.T("Open game when HNMO starts", "Mở game khi HNMO khởi động"), Checked = this._tray.Settings.OpenGameOnStart };
         var keepRunning = new CheckBox { Location = new Point(20, 90), AutoSize = true, ForeColor = TextLight, Text = this.T("Keep running when window closes", "Tiếp tục chạy khi đóng cửa sổ này"), Checked = this._tray.Settings.KeepRunningOnClose };
         var alertRealm = new CheckBox { Location = new Point(20, 120), AutoSize = true, ForeColor = TextLight, Text = this.T("Alert: realm stopped or restarted", "Thông báo: cụm máy chủ dừng/khởi động lại"), Checked = this._tray.Settings.AlertRealmStoppedOrRestarted };
@@ -1918,9 +2023,41 @@ internal sealed class HostWindowForm : Form
         langCombo.Items.AddRange(["English (en)", "Tiếng Việt (vi)"]);
         langCombo.SelectedIndex = this.CurrentLanguage == "vi" ? 1 : 0;
 
+        var hubStatusModal = new Label
+        {
+            Location = new Point(20, 260),
+            Size = new Size(236, 28),
+            ForeColor = TextMuted,
+            Text = this._hubLinkStatusLabel.Text,
+            AutoEllipsis = true,
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false,
+        };
+        var hubModalBtn = CreateActionButton(
+            this._hubLinked ? this._hubUnlinkBtn.Text : this._hubLinkBtn.Text,
+            this._hubLinked ? BgButton : GreenAccent,
+            this._hubLinked ? TextLight : PrimaryBtnFore,
+            this._hubLinked ? BorderLine : GreenAccent,
+            168,
+            32);
+        hubModalBtn.Location = new Point(264, 256);
+        hubModalBtn.Click += async (_, _) =>
+        {
+            if (this._hubLinked)
+            {
+                await this.UnlinkHubAsync().ConfigureAwait(true);
+                hubStatusModal.Text = this._hubLinkStatusLabel.Text;
+                hubModalBtn.Text = this._hubLinkBtn.Text;
+            }
+            else
+            {
+                this._tray.OpenAdminLoginPage();
+            }
+        };
+
         var saveBtn = CreateActionButton(this.T("Save", "Lưu"), GreenAccent, PrimaryBtnFore, GreenAccent, 96, 34);
         saveBtn.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-        saveBtn.Location = new Point(324, 282);
+        saveBtn.Location = new Point(344, 334);
         saveBtn.Click += (_, _) =>
         {
             this._tray.Settings.OpenGameOnStart = openGame.Checked;
@@ -1932,7 +2069,7 @@ internal sealed class HostWindowForm : Form
             dlg.Close();
         };
 
-        dlg.Controls.AddRange([openGame, keepRunning, alertRealm, alertBackup, alertDisk, langLabel, langCombo, saveBtn]);
+        dlg.Controls.AddRange([openGame, keepRunning, alertRealm, alertBackup, alertDisk, langLabel, langCombo, hubStatusModal, hubModalBtn, saveBtn]);
         dlg.ShowDialog(this);
     }
 
@@ -1951,6 +2088,23 @@ internal sealed class HostWindowForm : Form
         if (Directory.Exists(saveDir))
         {
             Process.Start(new ProcessStartInfo("explorer.exe", saveDir) { UseShellExecute = true });
+        }
+    }
+
+    private async Task UnlinkHubAsync()
+    {
+        this._hubUnlinkBtn.Enabled = false;
+        try
+        {
+            _ = await this._tray.PostJsonForResultAsync("/api/control/hub-link/unlink", new { }).ConfigureAwait(true);
+            this.ApplyHubLinkStatus(false, null);
+        }
+        finally
+        {
+            if (!this.IsDisposed)
+            {
+                this._hubUnlinkBtn.Enabled = true;
+            }
         }
     }
 

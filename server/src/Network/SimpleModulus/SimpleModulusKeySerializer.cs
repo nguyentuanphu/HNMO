@@ -91,18 +91,31 @@ public class SimpleModulusKeySerializer
         using var fileStream = File.OpenRead(fileName);
         var first = fileStream.ReadByte();
         var second = fileStream.ReadByte();
-        if (first != 0x12 && second != 0x11)
+        if (first != 0x12 || second != 0x11)
+        {
+            return false;
+        }
+
+        var remainingBeforeLength = fileStream.Length - fileStream.Position;
+        if (remainingBeforeLength < sizeof(uint))
         {
             return false;
         }
 
         var length = fileStream.ReadInteger();
-        if (length > fileStream.Length + fileStream.Position)
+        var remainingBytes = fileStream.Length - fileStream.Position;
+        const int bytesPerKeyEntry = sizeof(uint) * 3;
+        if (length <= 0 || length > remainingBytes || (length % bytesPerKeyEntry) != 0)
         {
             return false;
         }
 
-        var keyCount = length / (sizeof(uint) * 3);
+        var keyCount = length / bytesPerKeyEntry;
+        if (keyCount > this._encryptionKeys.Length)
+        {
+            return false;
+        }
+
         modulusKey = new uint[keyCount];
         key = new uint[keyCount];
         xorKey = new uint[keyCount];

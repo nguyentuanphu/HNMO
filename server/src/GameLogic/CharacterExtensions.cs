@@ -136,6 +136,7 @@ public static class CharacterExtensions
             .SelectMany(q => q.ActiveQuest?.RequiredItems ?? Enumerable.Empty<QuestItemRequirement>())
             .Select(i => i.DropItemGroup)
             .WhereNotNull()
+            .Where(group => group.Chance > 0)
             ?? Enumerable.Empty<DropItemGroup>();
     }
 
