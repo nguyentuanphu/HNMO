@@ -451,7 +451,8 @@ test('touchControls runtime DOM & data-panel-open CSS + right-fight AABB geometr
     assert.doesNotMatch(rotate.textContent, /Continue in portrait/i);
 
     const styleEl = env.head.findAll((el) => el.tagName === 'STYLE').map((s) => s.textContent).join('\n');
-    assert.match(styleEl, /body\[data-panel-open="true"\]\s+#touchBar/);
+    assert.doesNotMatch(styleEl, /body\[data-panel-open="true"\]\s+#touchBar\b/);
+    assert.match(styleEl, /body\[data-panel-open="true"\]\s+#touchMore/);
     assert.match(styleEl, /body\[data-panel-open="true"\]\s+#touchFight/);
   } finally {
     env.restore();
@@ -536,11 +537,48 @@ test('Should-Fix #1 & #2 (behavioral JS): OnboardingWindow touch cleanup and Hnm
   }
 });
 
-test('Public portal pages keep viewport-fit=cover and #guide back link rules', () => {
+test('OnboardingWindow phone touch placement keeps x < 20 and leaves bottom controls clear', async () => {
+  const phoneEnv = installDomEnv(740, 360);
+  try {
+    phoneEnv.body.classList.add('hnmo-modern-hud');
+    const { OnboardingWindow } = await import('../public/js/ui/onboardingWindow.js');
+    const phoneWin = new OnboardingWindow({
+      send: () => {},
+      message: () => {},
+      itemName: () => 'Kris',
+      heroMap: () => 0,
+      heroCell: () => ({ x: 100, y: 100 }),
+    });
+    const phoneRoot = phoneEnv.doc.createElement('div');
+    const phonePanel = phoneEnv.doc.createElement('div');
+    phonePanel.id = 'panel';
+    const phoneScroll = phoneEnv.doc.createElement('div');
+    phoneScroll.className = 'ob-scroll';
+    phonePanel.append(phoneScroll);
+    phoneRoot.append(phonePanel);
+    const phoneDoc = {
+      host: phoneEnv.doc.createElement('div'),
+      root: phoneRoot,
+      $: (sel) => phoneRoot.querySelector(sel),
+      update: () => {},
+      setScale: () => {},
+      close: () => {},
+    };
+    phoneWin.placeForTouch(phoneDoc, 1);
+    assert.ok(phoneWin.model.root_x < 20, `expected root_x < 20 on 740x360 phone, got ${phoneWin.model.root_x}`);
+  } finally {
+    phoneEnv.restore();
+  }
+});
+
+test('Public portal pages keep viewport-fit=cover, [hidden] display guard, and #guide back link rules', () => {
   for (const page of ['public/index.html', 'public/account.html', 'public/topup.html', 'public/guide.html']) {
     const html = fs.readFileSync(path.join(webRoot, page), 'utf8');
     assert.match(html, /<meta[^>]+name="viewport"[^>]+viewport-fit=cover/i, `${page} missing viewport-fit=cover`);
+    assert.match(html, /\[hidden\]\s*\{\s*display:\s*none\s*!important\s*;?\s*\}/i, `${page} missing [hidden] display:none !important rule`);
   }
+  const guideHtml = fs.readFileSync(path.join(webRoot, 'public/guide.html'), 'utf8');
+  assert.doesNotMatch(guideHtml, /nav\s+a\s*\{[^}]*display:\s*inline-flex/i, 'guide.html must not apply display:inline-flex to hidden nav links');
   const indexHtml = fs.readFileSync(path.join(webRoot, 'public/index.html'), 'utf8');
   assert.match(indexHtml, /class="guide-bar"/);
   assert.match(indexHtml, /body\.stage-dialog #hnmoCommunityCorner/);
@@ -589,4 +627,14 @@ test('Top HUD corridor math bounds .mh-targetbar cleanly across phone/tablet wid
       }
     }
   }
+});
+
+test('ItemWindows reserves secondary width only for open docked windows and PersonalShop aborts stale async opens after closeAll', () => {
+  const itemWindowsSrc = fs.readFileSync(path.join(webRoot, 'src/ui/itemWindows.ts'), 'utf8');
+  assert.match(itemWindowsSrc, /this\.docked\.some\(\(d\)\s*=>\s*d\.window\.isOpen\)/);
+  assert.doesNotMatch(itemWindowsSrc, /\|\|\s*this\.docked\.length\s*>\s*0/);
+  assert.match(itemWindowsSrc, /this\._closeGeneration\+\+/);
+
+  const personalShopSrc = fs.readFileSync(path.join(webRoot, 'src/ui/personalShop.ts'), 'utf8');
+  assert.match(personalShopSrc, /closeGeneration\s*!==\s*itemWindows\.closeGeneration/);
 });

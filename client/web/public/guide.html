@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{game}</title>
   <style>
+    [hidden] { display: none !important; }
     :root { --bg: #0b0e16; --panel: #121725; --line: rgba(255, 255, 255, .12); --gold: #c9a24a; --text: #e6e8ef; --muted: #9aa0b2; --ok: #7fd18b; --soon: #8a90a4; }
     * { box-sizing: border-box; }
     html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -14,7 +15,7 @@
     h3 { margin: 18px 0 6px; font-size: 15px; }
     p { margin: 6px 0; }
     a { color: var(--gold); }
-    button, nav a { min-height: 36px; display: inline-flex; align-items: center; }
+    button:not([hidden]), nav a:not([hidden]) { min-height: 36px; display: inline-flex; align-items: center; }
     .lead { color: var(--muted); margin-bottom: 18px; }
     nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0; }
     nav a { color: var(--text); text-decoration: none; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 13px; }

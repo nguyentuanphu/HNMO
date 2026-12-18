@@ -969,6 +969,9 @@ export class ItemWindows {
   /** The bag opened or closed. */
   onBagToggle: (open: boolean) => void = () => undefined;
   private lastBagOpen = false;
+  private _closeGeneration = 0;
+  /** Monotonic count of closeAll calls, so pending async opens can abort if closed mid-flight. */
+  get closeGeneration(): number { return this._closeGeneration; }
   /** The windows were placed again (a resize, a docked panel). */
   onPlaced: () => void = () => undefined;
 
@@ -1104,6 +1107,7 @@ export class ItemWindows {
 
   closeAll(): void {
     if (this.docked.some((d) => d.window.isOpen && !d.close())) return;
+    this._closeGeneration++;
     this.tooltip.hide();
     if (this.picked.source) this.picked.drop();
     if (this.vault.isOpen) { this.vault.close(); this.inventory.closeVault(); this.vaultEnded(); this.onVaultShown(false); }
@@ -1156,7 +1160,7 @@ export class ItemWindows {
   placeAll(): void {
     const right = this.dockedRight * PANEL.width;
     const extWidth = this.extension.isOpen ? PANEL.width : 0;
-    const secondaryWidth = (this.vault.isOpen || this.shop.isOpen || this.trade.isOpen || this.docked.length > 0) ? PANEL.width : 0;
+    const secondaryWidth = (this.vault.isOpen || this.shop.isOpen || this.trade.isOpen || this.docked.some((d) => d.window.isOpen)) ? PANEL.width : 0;
     const totalWidth = right + (this.bag.isOpen ? PANEL.width : 0) + extWidth + secondaryWidth;
     this.bag.place(right, totalWidth);
     this.extension.place(right + PANEL.width, totalWidth);

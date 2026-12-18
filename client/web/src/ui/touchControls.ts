@@ -99,7 +99,6 @@ const CSS = `
 @keyframes hnmoTurn { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
 #touchRotate button { all: unset; padding: 10px 18px; border: 1px solid rgba(255,220,150,.6); border-radius: 8px; font-size: 15px; background: rgba(110,80,30,.6); }
 #touchRotate .sub { font-size: 12px; opacity: .7; font-weight: 500; }
-body[data-panel-open="true"] #touchBar,
 body[data-panel-open="true"] #touchMore,
 body[data-panel-open="true"] #touchFight {
   opacity: 0 !important;

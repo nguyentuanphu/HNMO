@@ -462,12 +462,10 @@ export class OnboardingWindow {
     }
     if (panel !== doc.root) doc.root.style.pointerEvents = 'none';
     const px = (value: number) => `${value / scale}px`;
-    const top = 50;
-    const width = Math.min(250, Math.max(190, window.innerWidth - 360));
-    const left = window.innerWidth >= 560
-      ? Math.max(216, Math.round((window.innerWidth - width) / 2))
-      : Math.max(8, Math.round((window.innerWidth - width) / 2));
-    // Clear of topbar / hero card / minimap / bottom-left stick / bottom-right fight buttons.
+    const top = 58;
+    const width = Math.round(Math.min(250, Math.max(190, Math.min(window.innerWidth * 0.42, window.innerWidth - 360))));
+    const left = 8;
+    // Clear of hero card (top left), bottom-left chat bubble/joystick, and bottom-right fight buttons.
     const height = Math.max(96, Math.min(window.innerHeight * 0.44, window.innerHeight - top - 155));
     doc.root.style.setProperty('--ob-touch-36', px(36));
     // The window shell places its frame by the model (positioned, root_x, root_y), as a dragged window.

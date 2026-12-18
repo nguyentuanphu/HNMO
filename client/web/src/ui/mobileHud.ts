@@ -981,9 +981,8 @@ body.hnmo-modern-hud #touchFight button.fight .tc-fight-label { position: absolu
   text-align: center;
 }
 .mh-menu-icon { font-size: 19px; line-height: 1; }
-/* Suppress floating touch HUD controls whenever any RmlUi or DOM panel/modal is open so close buttons and tabs stay unobstructed. */
+/* Suppress floating touch HUD controls whenever any RmlUi or DOM panel/modal is open so close buttons and tabs stay unobstructed, keeping #touchBar toggleable. */
 body[data-panel-open="true"] #touchFight,
-body[data-panel-open="true"] #touchBar,
 body[data-panel-open="true"] #mobileHud .mh-right-tools,
 body[data-panel-open="true"] #mobileHud .mh-left-cluster,
 body[data-panel-open="true"] #mobileHud .mh-minimap,
