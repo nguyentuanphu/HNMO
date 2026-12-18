@@ -803,6 +803,7 @@ public sealed class AdminGoogleAuthStateStore
     /// <param name="PinnedPublicKeyPem">Unused legacy field (pinned keys are never persisted or trusted).</param>
     /// <param name="TargetStateFilePath">Explicit save state file path when <c>DeveloperHub.StateFile</c> is unset.</param>
     /// <param name="AllowTestOverrides">Test-only marker propagated strictly in-memory from <see cref="AdminGoogleAuthOptions.AllowTestOverrides"/>.</param>
+    /// <param name="SaveHostLinkWithTestKey">Optional test-only callback supplied by <c>HNMO.Web.Tests</c>.</param>
     public sealed record PendingHostLinkReceipt(
         string PayloadBase64,
         string SignatureBase64,
@@ -814,7 +815,8 @@ public sealed class AdminGoogleAuthStateStore
         byte[]? OverridePublicKeyPem,
         string? PinnedPublicKeyPem,
         string? TargetStateFilePath,
-        bool AllowTestOverrides = false);
+        bool AllowTestOverrides = false,
+        Func<PendingHostLinkReceipt, HNMO.Integrity.HostLinkValidationResult>? SaveHostLinkWithTestKey = null);
 
     private sealed record HubKeyCacheBucket(
         IReadOnlyDictionary<string, CachedHubKey> Keys,

@@ -778,7 +778,12 @@ public sealed class HubLinkEndpointsTests
             () => TestLegacyMachine,
             () => TestFolder,
             () => DeveloperHubAddress.Url,
-            useOverridePublicKey ? this._publicKeyPem : null);
+            useOverridePublicKey ? this._publicKeyPem : null,
+            testStoreHooks: useOverridePublicKey
+                ? new HubLinkService.TestStoreHooks(
+                    HNMO.Integrity.HostAccountLinkStore.ReadStatusWithTestKey,
+                    HNMO.Integrity.HostAccountLinkStore.TrySaveVerifiedLinkWithTestKey)
+                : null);
         ControlEndpoints.Map(app, null, null, options, this._root, this._root, hubClient, NullLogger.Instance, hubLinkService: service);
         await app.StartAsync();
         var baseUrl = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();

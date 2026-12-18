@@ -4,9 +4,9 @@
 
 using System.Runtime.CompilerServices;
 
-[assembly: InternalsVisibleTo("HNMO")]
-[assembly: InternalsVisibleTo("HNMO.GameLogic")]
-[assembly: InternalsVisibleTo("HNMO.Web.AdminPanel")]
+// Only unit/integration test assemblies may access internal *WithTestKey seams;
+// production assemblies must strictly use public Release-hardened APIs so Obfuscar
+// and isolated integrity builds never break cross-assembly metadata.
 [assembly: InternalsVisibleTo("HNMO.Tests")]
 [assembly: InternalsVisibleTo("HNMO.Launcher.Tests")]
 [assembly: InternalsVisibleTo("HNMO.Web.Tests")]

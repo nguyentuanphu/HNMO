@@ -1149,8 +1149,8 @@ public sealed class AdminGoogleAuthService
             return null;
         }
 
-        var verification = settings.AllowTestOverrides
-            ? HostLinkVerifier.VerifyWithTestKey(
+        var verification = settings.AllowTestOverrides && settings.VerifyHostLinkWithTestKey is { } testVerify
+            ? testVerify(
                 payloadB64,
                 signatureB64,
                 keyId,
@@ -1158,7 +1158,7 @@ public sealed class AdminGoogleAuthService
                 hostIdentity.LegacyMachineId,
                 hostIdentity.FolderCode,
                 DateTimeOffset.UtcNow,
-                overridePublicKeyPem: resolvedKey.KeyPemBytes)
+                resolvedKey.KeyPemBytes)
             : HostLinkVerifier.Verify(
                 payloadB64,
                 signatureB64,
@@ -1188,7 +1188,8 @@ public sealed class AdminGoogleAuthService
             overrideForCommit,
             null,
             hostIdentity.ExplicitStateFilePath,
-            AllowTestOverrides: settings.AllowTestOverrides);
+            AllowTestOverrides: settings.AllowTestOverrides,
+            SaveHostLinkWithTestKey: settings.SaveHostLinkWithTestKey);
     }
 
     private async Task<ResolvedHubLinkKey?> ResolveHubLinkPublicKeyAsync(
@@ -1421,43 +1422,22 @@ public sealed class AdminGoogleAuthService
         try
         {
             HostLinkValidationResult result;
-            if (!string.IsNullOrWhiteSpace(DeveloperHub.StateFile) || string.IsNullOrWhiteSpace(receipt.TargetStateFilePath))
+            if (receipt.AllowTestOverrides && receipt.SaveHostLinkWithTestKey is { } testSave)
             {
-                result = receipt.AllowTestOverrides
-                    ? DeveloperHub.TrySaveHostAccountLinkWithTestKey(
-                        receipt.PayloadBase64,
-                        receipt.SignatureBase64,
-                        receipt.KeyId,
-                        receipt.AccountToken,
-                        receipt.MachineId,
-                        receipt.FolderCode,
-                        DateTimeOffset.UtcNow,
-                        receipt.OverridePublicKeyPem)
-                    : DeveloperHub.TrySaveHostAccountLink(
-                        receipt.PayloadBase64,
-                        receipt.SignatureBase64,
-                        receipt.KeyId,
-                        receipt.AccountToken,
-                        receipt.MachineId,
-                        receipt.FolderCode,
-                        DateTimeOffset.UtcNow,
-                        overridePublicKeyPem: null,
-                        pinnedPublicKeyPem: null);
+                result = testSave(receipt);
             }
-            else if (receipt.AllowTestOverrides)
+            else if (!string.IsNullOrWhiteSpace(DeveloperHub.StateFile) || string.IsNullOrWhiteSpace(receipt.TargetStateFilePath))
             {
-                HostAccountLinkStore.TrySaveVerifiedLinkWithTestKey(
-                    receipt.TargetStateFilePath,
+                result = DeveloperHub.TrySaveHostAccountLink(
                     receipt.PayloadBase64,
                     receipt.SignatureBase64,
                     receipt.KeyId,
                     receipt.AccountToken,
                     receipt.MachineId,
-                    receipt.LegacyMachineId,
                     receipt.FolderCode,
                     DateTimeOffset.UtcNow,
-                    receipt.OverridePublicKeyPem,
-                    out result);
+                    overridePublicKeyPem: null,
+                    pinnedPublicKeyPem: null);
             }
             else
             {
@@ -1883,6 +1863,8 @@ public sealed class AdminGoogleAuthService
             hubAdminKeyPem,
             hubLinkKeyPem,
             allowTestOverrides,
+            allowTestOverrides ? googleOptions.VerifyHostLinkWithTestKey : null,
+            allowTestOverrides ? googleOptions.SaveHostLinkWithTestKey : null,
             clientId ?? string.Empty,
             clientSecret ?? string.Empty,
             allowedOrigins,
@@ -1985,6 +1967,8 @@ public sealed class AdminGoogleAuthService
         string? HubEd25519PublicKeyPem,
         string? HubLinkEd25519PublicKeyPem,
         bool AllowTestOverrides,
+        Func<string?, string?, string?, string?, string?, string?, DateTimeOffset, byte[]?, HostLinkValidationResult>? VerifyHostLinkWithTestKey,
+        Func<AdminGoogleAuthStateStore.PendingHostLinkReceipt, HostLinkValidationResult>? SaveHostLinkWithTestKey,
         string DirectClientId,
         string DirectClientSecret,
         IReadOnlyList<string> AllowedOrigins,

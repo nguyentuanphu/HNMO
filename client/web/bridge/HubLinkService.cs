@@ -39,9 +39,39 @@ internal sealed class HubLinkService
     private readonly Func<int> _loopbackPortProvider;
     private readonly byte[]? _overridePublicKeyPem;
     private readonly bool _allowTestOverrides;
+    private readonly TestStoreHooks? _testStoreHooks;
     private readonly ConcurrentDictionary<string, PendingSession> _sessions = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DateTimeOffset> _consumedNonces = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DateTimeOffset> _consumedReceipts = new(StringComparer.Ordinal);
+
+    /// <summary>Optional test-only store hooks supplied by <c>HNMO.Launcher.Tests</c> for isolated ephemeral key verification.</summary>
+    internal delegate HostHubLinkStatus ReadStatusForTestsDelegate(
+        string? stateFile,
+        string? machineId,
+        string? legacyMachineId,
+        string? folderCode,
+        DateTimeOffset? nowUtc,
+        byte[]? overridePublicKeyPem);
+
+    /// <summary>Optional test-only store hook supplied by <c>HNMO.Launcher.Tests</c> for persisting mock-signed receipts.</summary>
+    internal delegate bool TrySaveVerifiedLinkForTestsDelegate(
+        string stateFile,
+        string? payloadBase64,
+        string? signatureBase64,
+        string? keyId,
+        string? accountToken,
+        string? machineId,
+        string? legacyMachineId,
+        string? folderCode,
+        DateTimeOffset nowUtc,
+        byte[]? overridePublicKeyPem,
+        out HostLinkValidationResult result,
+        string? expectedNonce = null);
+
+    /// <summary>Test-only <see cref="HostAccountLinkStore"/> callbacks supplied by test assemblies.</summary>
+    internal sealed record TestStoreHooks(
+        ReadStatusForTestsDelegate ReadStatus,
+        TrySaveVerifiedLinkForTestsDelegate TrySaveVerifiedLink);
 
     /// <summary>
     /// Initializes a new instance of the <see cref="HubLinkService"/> class.
@@ -78,7 +108,8 @@ internal sealed class HubLinkService
             hubUrlProvider,
             overridePublicKeyPem,
             loopbackPortProvider,
-            allowTestOverrides: false)
+            allowTestOverrides: false,
+            testStoreHooks: null)
     {
     }
 
@@ -93,7 +124,8 @@ internal sealed class HubLinkService
         Func<string>? hubUrlProvider,
         byte[]? overridePublicKeyPem,
         Func<int>? loopbackPortProvider,
-        bool allowTestOverrides)
+        bool allowTestOverrides,
+        TestStoreHooks? testStoreHooks)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(saveDirectory);
         ArgumentNullException.ThrowIfNull(httpClientFactory);
@@ -109,6 +141,7 @@ internal sealed class HubLinkService
         this._hubUrlProvider = hubUrlProvider ?? (() => DeveloperHubAddress.Url);
         this._loopbackPortProvider = loopbackPortProvider ?? (() => 8095);
         this._allowTestOverrides = allowTestOverrides;
+        this._testStoreHooks = allowTestOverrides ? testStoreHooks : null;
 #if !DEBUG
         this._overridePublicKeyPem = allowTestOverrides ? overridePublicKeyPem : null;
 #else
@@ -130,7 +163,8 @@ internal sealed class HubLinkService
         Func<string>? folderCodeProvider = null,
         Func<string>? hubUrlProvider = null,
         byte[]? overridePublicKeyPem = null,
-        Func<int>? loopbackPortProvider = null)
+        Func<int>? loopbackPortProvider = null,
+        TestStoreHooks? testStoreHooks = null)
         => new(
             saveDirectory,
             httpClientFactory,
@@ -142,13 +176,14 @@ internal sealed class HubLinkService
             hubUrlProvider,
             overridePublicKeyPem,
             loopbackPortProvider,
-            allowTestOverrides: true);
+            allowTestOverrides: true,
+            testStoreHooks: testStoreHooks);
 
     /// <summary>Gets the offline-verified host-link status without making any network requests.</summary>
     /// <returns>The verified <see cref="HostHubLinkStatus"/> containing no secrets.</returns>
     public HostHubLinkStatus GetStatus()
-        => this._allowTestOverrides
-            ? HostAccountLinkStore.ReadStatusWithTestKey(
+        => this._allowTestOverrides && this._testStoreHooks is { } hooks
+            ? hooks.ReadStatus(
                 this._stateFile,
                 this._machineIdProvider(),
                 this._legacyMachineIdProvider(),
@@ -451,8 +486,8 @@ internal sealed class HubLinkService
             }
 
             HostLinkValidationResult verification;
-            var saved = this._allowTestOverrides
-                ? HostAccountLinkStore.TrySaveVerifiedLinkWithTestKey(
+            var saved = this._allowTestOverrides && this._testStoreHooks is { } hooks
+                ? hooks.TrySaveVerifiedLink(
                     this._stateFile,
                     payload,
                     signature,
@@ -582,8 +617,8 @@ internal sealed class HubLinkService
                     if (keyResolution.ErrorResponse is null)
                     {
                         var verifyNow = this._timeProvider.GetUtcNow();
-                        _ = this._allowTestOverrides
-                            ? HostAccountLinkStore.TrySaveVerifiedLinkWithTestKey(
+                        _ = this._allowTestOverrides && this._testStoreHooks is { } hooks
+                            ? hooks.TrySaveVerifiedLink(
                                 this._stateFile,
                                 payload,
                                 signature,

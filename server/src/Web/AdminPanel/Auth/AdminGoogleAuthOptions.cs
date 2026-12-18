@@ -56,4 +56,10 @@ public sealed class AdminGoogleAuthOptions
     /// or verification public key overrides in Release builds. Never bound from configuration, JSON, or environment variables.
     /// </summary>
     internal bool AllowTestOverrides { get; set; }
+
+    /// <summary>Test-only callback overriding Hub host-link receipt verification in <c>HNMO.Web.Tests</c>.</summary>
+    internal Func<string?, string?, string?, string?, string?, string?, DateTimeOffset, byte[]?, HNMO.Integrity.HostLinkValidationResult>? VerifyHostLinkWithTestKey { get; set; }
+
+    /// <summary>Test-only callback persisting a verified host-link receipt in <c>HNMO.Web.Tests</c>.</summary>
+    internal Func<AdminGoogleAuthStateStore.PendingHostLinkReceipt, HNMO.Integrity.HostLinkValidationResult>? SaveHostLinkWithTestKey { get; set; }
 }

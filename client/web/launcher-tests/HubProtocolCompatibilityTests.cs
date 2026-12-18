@@ -107,7 +107,10 @@ public sealed class HubProtocolCompatibilityTests
             () => activeFolder,
             () => DeveloperHubAddress.Url,
             this._hubLinkPubPem,
-            () => 18095);
+            () => 18095,
+            testStoreHooks: new HubLinkService.TestStoreHooks(
+                HostAccountLinkStore.ReadStatusWithTestKey,
+                HostAccountLinkStore.TrySaveVerifiedLinkWithTestKey));
 
         // 1. Start validates exact #63 payload keys & formats
         var startResp = await svc.StartAsync(CancellationToken.None);

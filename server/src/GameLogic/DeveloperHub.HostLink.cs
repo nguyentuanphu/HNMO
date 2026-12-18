@@ -28,33 +28,11 @@ public static partial class DeveloperHub
         DateTimeOffset? nowUtc = null,
         byte[]? overridePublicKeyPem = null)
     {
-#if !DEBUG
-        if (overridePublicKeyPem is not null)
-        {
-            return new HostHubLinkStatus(false, null, null, [], null, "Runtime public key overrides are prohibited in Release builds.");
-        }
-#endif
-        return IsHostLinkedToHubCore(machineId, folderCode, nowUtc, overridePublicKeyPem);
-    }
-
-    internal static HostHubLinkStatus IsHostLinkedToHubWithTestKey(
-        string? machineId = null,
-        string? folderCode = null,
-        DateTimeOffset? nowUtc = null,
-        byte[]? overridePublicKeyPem = null)
-        => IsHostLinkedToHubCore(machineId, folderCode, nowUtc, overridePublicKeyPem);
-
-    private static HostHubLinkStatus IsHostLinkedToHubCore(
-        string? machineId,
-        string? folderCode,
-        DateTimeOffset? nowUtc,
-        byte[]? overridePublicKeyPem)
-    {
         var state = ReadState();
         var effectiveMachine = machineId ?? MachineId;
         var effectiveFolder = folderCode ?? FolderCode;
         var effectiveNow = nowUtc ?? DateTimeOffset.UtcNow;
-        return HostAccountLinkStore.EvaluateOfflineStatusWithTestKey(
+        return HostAccountLinkStore.EvaluateOfflineStatus(
             state.HostAccountLink,
             state.HostAccountLinkMinRevision,
             state.HostAccountLinkClockHighWaterUtc,
@@ -90,57 +68,6 @@ public static partial class DeveloperHub
         byte[]? overridePublicKeyPem = null,
         string? pinnedPublicKeyPem = null)
     {
-        _ = pinnedPublicKeyPem;
-#if !DEBUG
-        if (overridePublicKeyPem is not null || !string.IsNullOrWhiteSpace(pinnedPublicKeyPem))
-        {
-            return new HostLinkValidationResult(HostLinkValidationStatus.InvalidSignature, "Runtime public key overrides and pinned keys are prohibited.");
-        }
-#endif
-        return TrySaveHostAccountLinkCore(
-            payloadBase64,
-            signatureBase64,
-            keyId,
-            accountToken,
-            machineId,
-            folderCode,
-            nowUtc,
-            expectedNonce: null,
-            overridePublicKeyPem);
-    }
-
-    internal static HostLinkValidationResult TrySaveHostAccountLinkWithTestKey(
-        string? payloadBase64,
-        string? signatureBase64,
-        string? keyId,
-        string? accountToken,
-        string? machineId = null,
-        string? folderCode = null,
-        DateTimeOffset? nowUtc = null,
-        byte[]? overridePublicKeyPem = null,
-        string? expectedNonce = null)
-        => TrySaveHostAccountLinkCore(
-            payloadBase64,
-            signatureBase64,
-            keyId,
-            accountToken,
-            machineId,
-            folderCode,
-            nowUtc,
-            expectedNonce,
-            overridePublicKeyPem);
-
-    private static HostLinkValidationResult TrySaveHostAccountLinkCore(
-        string? payloadBase64,
-        string? signatureBase64,
-        string? keyId,
-        string? accountToken,
-        string? machineId,
-        string? folderCode,
-        DateTimeOffset? nowUtc,
-        string? expectedNonce,
-        byte[]? overridePublicKeyPem)
-    {
         var effectiveMachine = machineId ?? MachineId;
         var effectiveFolder = folderCode ?? FolderCode;
         var effectiveNow = nowUtc ?? DateTimeOffset.UtcNow;
@@ -154,7 +81,7 @@ public static partial class DeveloperHub
                 ? linkClock
                 : state.HostAccountLinkClockHighWaterUtc;
 
-            validationResult = HostAccountLinkStore.TryCreateLinkStateWithTestKey(
+            validationResult = HostAccountLinkStore.TryCreateLinkState(
                 payloadBase64,
                 signatureBase64,
                 keyId,
@@ -168,7 +95,7 @@ public static partial class DeveloperHub
                 out var nextLink,
                 out var nextMinRevision,
                 out var nextClockHighWaterUtc,
-                expectedNonce);
+                pinnedPublicKeyPem);
 
             if (!validationResult.IsValid || nextLink is null)
             {

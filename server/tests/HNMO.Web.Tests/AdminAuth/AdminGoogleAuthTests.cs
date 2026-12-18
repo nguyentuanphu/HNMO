@@ -680,7 +680,7 @@ public sealed class AdminGoogleAuthTests
             // Switch Hub offline and verify HostAccountLink status strictly offline (via ephemeral test key vs embedded production key).
             Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "off");
             Assert.That(DeveloperHub.IsHostLinkedToHub().IsLinked, Is.False, "Ephemeral test-signed receipt must NOT validate under production embedded hub-link-pub.pem.");
-            var offlineStatus = DeveloperHub.IsHostLinkedToHubWithTestKey(overridePublicKeyPem: harness.MockUpstream.HostLinkPublicKeyBytes);
+            var offlineStatus = TestHarness.IsHostLinkedWithTestKey(harness.MockUpstream.HostLinkPublicKeyBytes);
             Assert.That(offlineStatus.IsLinked, Is.True, offlineStatus.Reason);
             Assert.That(offlineStatus.Purpose, Is.EqualTo("admin"));
             Assert.That(offlineStatus.AuthMethod, Is.EqualTo("google-relay"));
@@ -693,14 +693,14 @@ public sealed class AdminGoogleAuthTests
 
             // 2. Host with 2FA enabled: receipt MUST NOT persist while pending step=2fa; commits only after valid TOTP!
             DeveloperHub.ClearHostAccountLink();
-            Assert.That(DeveloperHub.IsHostLinkedToHubWithTestKey(overridePublicKeyPem: harness.MockUpstream.HostLinkPublicKeyBytes).IsLinked, Is.False);
+            Assert.That(TestHarness.IsHostLinkedWithTestKey(harness.MockUpstream.HostLinkPublicKeyBytes).IsLinked, Is.False);
             var (mfaUser, totpKey) = await harness.CreateUserWithAuthenticatorAsync("hostmfa2", AdminRoles.Administrator).ConfigureAwait(false);
             await harness.ExternalLogins.BindDirectAsync(mfaUser.Id, ExternalLoginProviders.Google, "sub-host-mfa2", "hostmfa2@gmail.com", mfaUser.Id).ConfigureAwait(false);
             harness.MockUpstream.NextIdentity = new MockGoogleIdentity("sub-host-mfa2", "hostmfa2@gmail.com", EmailVerified: true);
 
             var (stepRes, stepCookies) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
             Assert.That(stepRes.Headers.Location?.ToString(), Does.Contain("/login?step=2fa"));
-            Assert.That(DeveloperHub.IsHostLinkedToHubWithTestKey(overridePublicKeyPem: harness.MockUpstream.HostLinkPublicKeyBytes).IsLinked, Is.False, "Receipt must NOT persist before 2FA code succeeds.");
+            Assert.That(TestHarness.IsHostLinkedWithTestKey(harness.MockUpstream.HostLinkPublicKeyBytes).IsLinked, Is.False, "Receipt must NOT persist before 2FA code succeeds.");
 
             var ext2fa = stepCookies.First(c => c.Name == AdminAuthenticationDefaults.PendingExternalTwoFactorCookieName);
             using (var scope = harness.Services.CreateScope())
@@ -710,7 +710,7 @@ public sealed class AdminGoogleAuthTests
                 Assert.That(totpResult.Status, Is.EqualTo(AdminLoginStatus.Succeeded));
             }
 
-            var linkedAfter2fa = DeveloperHub.IsHostLinkedToHubWithTestKey(overridePublicKeyPem: harness.MockUpstream.HostLinkPublicKeyBytes);
+            var linkedAfter2fa = TestHarness.IsHostLinkedWithTestKey(harness.MockUpstream.HostLinkPublicKeyBytes);
             Assert.That(linkedAfter2fa.IsLinked, Is.True, "Verified receipt must persist after 2FA verification succeeds.");
 
             // 3. K3 protection: an invited Operator signing in via HubRelay cannot overwrite HostAccountLink!
@@ -721,7 +721,7 @@ public sealed class AdminGoogleAuthTests
             var (opRes, opCookies) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
             Assert.That(opRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
             Assert.That(opCookies.Any(c => c.Name == AdminAuthenticationDefaults.CookieName), Is.True);
-            Assert.That(DeveloperHub.IsHostLinkedToHubWithTestKey(overridePublicKeyPem: harness.MockUpstream.HostLinkPublicKeyBytes).IsLinked, Is.False, "Non-Administrator must not persist folder host link.");
+            Assert.That(TestHarness.IsHostLinkedWithTestKey(harness.MockUpstream.HostLinkPublicKeyBytes).IsLinked, Is.False, "Non-Administrator must not persist folder host link.");
 
             // Restore Administrator target for security refusal checks
             harness.MockUpstream.NextIdentity = new MockGoogleIdentity("sub-host-relay", "hostrelay@gmail.com", EmailVerified: true);
@@ -754,7 +754,7 @@ public sealed class AdminGoogleAuthTests
             var (signedWrongRes, signedWrongCookies) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
             Assert.That(signedWrongRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
             Assert.That(signedWrongCookies.Any(c => c.Name == AdminAuthenticationDefaults.CookieName), Is.True);
-            Assert.That(DeveloperHub.IsHostLinkedToHubWithTestKey(overridePublicKeyPem: harness.MockUpstream.HostLinkPublicKeyBytes).IsLinked, Is.False, "HostLink receipt signed with admin-auth key must fail closed as unlinked.");
+            Assert.That(TestHarness.IsHostLinkedWithTestKey(harness.MockUpstream.HostLinkPublicKeyBytes).IsLinked, Is.False, "HostLink receipt signed with admin-auth key must fail closed as unlinked.");
             harness.MockUpstream.SignHostLinkWithAdminKey = false;
 
             // 8. Reject /api/hub-link/key returning purpose:"admin" even when receipt key matches!
@@ -771,7 +771,7 @@ public sealed class AdminGoogleAuthTests
             DeveloperHub.FolderCode = FolderIdentity.CodeForSaveDirectory(Path.Combine(isolatedPurposeHarness.TempDirectoryPath, "save"));
             DeveloperHub.ResetMemoryState();
             await isolatedPurposeHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
-            Assert.That(DeveloperHub.IsHostLinkedToHubWithTestKey(overridePublicKeyPem: isolatedPurposeHarness.MockUpstream.HostLinkPublicKeyBytes).IsLinked, Is.False, "/api/hub-link/key with purpose=admin must be rejected fail-closed as unlinked.");
+            Assert.That(TestHarness.IsHostLinkedWithTestKey(isolatedPurposeHarness.MockUpstream.HostLinkPublicKeyBytes).IsLinked, Is.False, "/api/hub-link/key with purpose=admin must be rejected fail-closed as unlinked.");
 
             // 9. Reject /api/admin-auth/public-key returning purpose:"hnmo-host-link" (strict one key, one purpose)
             await using var badAdminKeyHarness = await TestHarness.StartAsync(
@@ -802,7 +802,7 @@ public sealed class AdminGoogleAuthTests
             var (colRes, colCookies) = await collideHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
             Assert.That(colRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
             Assert.That(colCookies.Any(c => c.Name == AdminAuthenticationDefaults.CookieName), Is.True);
-            Assert.That(DeveloperHub.IsHostLinkedToHubWithTestKey(overridePublicKeyPem: collideHarness.MockUpstream.HostLinkPublicKeyBytes).IsLinked, Is.False, "Colliding /api/admin-auth/public-key and /api/hub-link/key must be rejected.");
+            Assert.That(TestHarness.IsHostLinkedWithTestKey(collideHarness.MockUpstream.HostLinkPublicKeyBytes).IsLinked, Is.False, "Colliding /api/admin-auth/public-key and /api/hub-link/key must be rejected.");
         }
         finally
         {
@@ -1311,7 +1311,16 @@ public sealed class AdminGoogleAuthTests
             builder.Services.AddSingleton(new PlugInManager([], NullLoggerFactory.Instance, null, null));
 
             builder.AddAdminPanel();
-            builder.Services.PostConfigure<AdminPanelAuthOptions>(o => o.Google.AllowTestOverrides = allowTestOverrides);
+            builder.Services.PostConfigure<AdminPanelAuthOptions>(o =>
+            {
+                o.Google.AllowTestOverrides = allowTestOverrides;
+                if (allowTestOverrides)
+                {
+                    o.Google.VerifyHostLinkWithTestKey = static (payload, sig, kid, machine, legacyMachine, folder, nowUtc, keyPem)
+                        => HostLinkVerifier.VerifyWithTestKey(payload, sig, kid, machine, legacyMachine, folder, nowUtc, overridePublicKeyPem: keyPem);
+                    o.Google.SaveHostLinkWithTestKey = SaveHostLinkWithTestKey;
+                }
+            });
             builder.Services.AddSingleton<IPersistenceContextProvider>(persistence);
             builder.Services.AddSingleton(configSource.Object);
             builder.Services.AddHttpClient(AdminGoogleAuthService.HttpClientName)
@@ -1338,6 +1347,82 @@ public sealed class AdminGoogleAuthTests
                 prevEmbedded,
                 prevTestTools,
                 prevGrafana);
+        }
+
+        public static HostHubLinkStatus IsHostLinkedWithTestKey(byte[] overridePublicKeyPem)
+        {
+            var state = DeveloperHub.ReadState();
+            return HostAccountLinkStore.EvaluateOfflineStatusWithTestKey(
+                state.HostAccountLink,
+                state.HostAccountLinkMinRevision,
+                state.HostAccountLinkClockHighWaterUtc,
+                DeveloperHub.MachineId,
+                DeveloperHub.LegacyMachineId,
+                DeveloperHub.FolderCode,
+                DateTimeOffset.UtcNow,
+                overridePublicKeyPem);
+        }
+
+        private static HostLinkValidationResult SaveHostLinkWithTestKey(AdminGoogleAuthStateStore.PendingHostLinkReceipt receipt)
+        {
+            var now = DateTimeOffset.UtcNow;
+            if (!string.IsNullOrWhiteSpace(DeveloperHub.StateFile) || string.IsNullOrWhiteSpace(receipt.TargetStateFilePath))
+            {
+                var validationResult = new HostLinkValidationResult(HostLinkValidationStatus.Missing, "Not evaluated");
+                DeveloperHub.ChangeState(state =>
+                {
+                    var minRev = Math.Max(state.HostAccountLinkMinRevision, state.HostAccountLink?.Revision ?? 0);
+                    var highWater = state.HostAccountLink?.ClockHighWaterUtc is { } linkClock
+                        && (state.HostAccountLinkClockHighWaterUtc is null || linkClock > state.HostAccountLinkClockHighWaterUtc)
+                        ? linkClock
+                        : state.HostAccountLinkClockHighWaterUtc;
+
+                    validationResult = HostAccountLinkStore.TryCreateLinkStateWithTestKey(
+                        receipt.PayloadBase64,
+                        receipt.SignatureBase64,
+                        receipt.KeyId,
+                        receipt.MachineId,
+                        receipt.LegacyMachineId,
+                        receipt.FolderCode,
+                        now,
+                        minRev,
+                        highWater,
+                        receipt.OverridePublicKeyPem,
+                        out var nextLink,
+                        out var nextMinRevision,
+                        out var nextClockHighWaterUtc);
+
+                    if (!validationResult.IsValid || nextLink is null)
+                    {
+                        return;
+                    }
+
+                    state.HostAccountLink = nextLink;
+                    if (!string.IsNullOrWhiteSpace(receipt.AccountToken))
+                    {
+                        state.HostAccountToken = receipt.AccountToken.Trim();
+                    }
+
+                    state.HostAccountLinkMinRevision = nextMinRevision;
+                    state.HostAccountLinkClockHighWaterUtc = nextClockHighWaterUtc;
+                });
+
+                return validationResult;
+            }
+
+            HostAccountLinkStore.TrySaveVerifiedLinkWithTestKey(
+                receipt.TargetStateFilePath!,
+                receipt.PayloadBase64,
+                receipt.SignatureBase64,
+                receipt.KeyId,
+                receipt.AccountToken,
+                receipt.MachineId,
+                receipt.LegacyMachineId,
+                receipt.FolderCode,
+                now,
+                receipt.OverridePublicKeyPem,
+                out var fileResult);
+            return fileResult;
         }
 
         public async ValueTask DisposeAsync()

@@ -154,7 +154,7 @@ public sealed class HostVsPlayerAuthGuardTests
             ["unlimitedSeasons"] = true,
         });
         Assert.That(
-            DeveloperHub.TrySaveHostAccountLinkWithTestKey(validPayload, validSig, null, opaqueHubToken, overridePublicKeyPem: this._publicKeyPem).IsValid,
+            HostAccountLinkStore.TrySaveVerifiedLinkWithTestKey(DeveloperHub.StateFile!, validPayload, validSig, null, opaqueHubToken, DeveloperHub.MachineId, DeveloperHub.LegacyMachineId, DeveloperHub.FolderCode, DateTimeOffset.UtcNow, this._publicKeyPem, out _),
             Is.True);
         Assert.That(HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(opaqueHubToken, DeveloperHub.StateFile, out _), Is.True);
 
@@ -197,7 +197,7 @@ public sealed class HostVsPlayerAuthGuardTests
             ["expiresAtUtc"] = DateTimeOffset.UtcNow.AddDays(30).ToString("O"),
             ["unlimitedSeasons"] = true,
         });
-        DeveloperHub.TrySaveHostAccountLinkWithTestKey(validPayload, validSig, null, persistedHubToken, overridePublicKeyPem: this._publicKeyPem);
+        HostAccountLinkStore.TrySaveVerifiedLinkWithTestKey(DeveloperHub.StateFile!, validPayload, validSig, null, persistedHubToken, DeveloperHub.MachineId, DeveloperHub.LegacyMachineId, DeveloperHub.FolderCode, DateTimeOffset.UtcNow, this._publicKeyPem, out _);
 
         var relayJwt = CreateBase64UrlJwt(new JsonObject
         {

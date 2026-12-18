@@ -359,18 +359,21 @@ public sealed class HostLinkVerifierAndStateTests
             ["unlimitedSeasons"] = true,
         });
 
-        var saved = DeveloperHub.TrySaveHostAccountLinkWithTestKey(
+        var savedOk = HostAccountLinkStore.TrySaveVerifiedLinkWithTestKey(
+            DeveloperHub.StateFile!,
             payload,
             sig,
             "kid-1",
             "secret-account-token-never-shown",
             "0123456789abcdef",
+            null,
             "folder0011223344",
             now,
-            this._publicKeyPem);
-        Assert.That(saved.IsValid, Is.True, saved.Reason);
+            this._publicKeyPem,
+            out var saved);
+        Assert.That(savedOk && saved.IsValid, Is.True, saved.Reason);
 
-        var status = DeveloperHub.IsHostLinkedToHubWithTestKey("0123456789abcdef", "folder0011223344", now.AddHours(1), this._publicKeyPem);
+        var status = HostAccountLinkStore.ReadStatusWithTestKey(DeveloperHub.StateFile!, "0123456789abcdef", null, "folder0011223344", now.AddHours(1), this._publicKeyPem);
         Assert.Multiple(() =>
         {
             Assert.That(status.IsLinked, Is.True, status.Reason);
@@ -393,7 +396,7 @@ public sealed class HostLinkVerifierAndStateTests
 
         // ClearHostAccountLink removes only link + token without disturbing other state.
         DeveloperHub.ClearHostAccountLink();
-        var afterClear = DeveloperHub.IsHostLinkedToHubWithTestKey("0123456789abcdef", "folder0011223344", now.AddHours(2), this._publicKeyPem);
+        var afterClear = HostAccountLinkStore.ReadStatusWithTestKey(DeveloperHub.StateFile!, "0123456789abcdef", null, "folder0011223344", now.AddHours(2), this._publicKeyPem);
         Assert.That(afterClear.IsLinked, Is.False);
         var stateAfter = DeveloperHub.ReadState();
         Assert.That(stateAfter.HostAccountLink, Is.Null);
