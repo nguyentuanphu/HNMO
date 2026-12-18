@@ -155,4 +155,9 @@ inline SeasonNineClientState& ClientState()
 {
     return SeasonNineClientState::Instance();
 }
+
+inline bool CanToggleVipHotkey(const SeasonNineClientState& state)
+{
+    return !state.IsClassicRealm();
+}
 } // namespace GameLogic::SeasonNine

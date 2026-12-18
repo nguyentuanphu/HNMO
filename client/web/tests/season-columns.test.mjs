@@ -81,3 +81,51 @@ test('mountSeasonChooser hides Season 6.3 column when S6 is disabled and has no 
     globalThis.document = prevDoc;
   }
 });
+
+test('mountSeasonChooser hides S6 & S9 columns in Classic-only mode and renders Classic servers cleanly', () => {
+  const created = [];
+  const prevDoc = globalThis.document;
+  globalThis.document = {
+    activeElement: null,
+    createElement: (tag) => {
+      const attrs = {};
+      const children = [];
+      return {
+        tagName: tag.toUpperCase(),
+        className: '',
+        hidden: false,
+        textContent: '',
+        innerHTML: '',
+        dataset: {},
+        children,
+        classList: { add: () => {} },
+        setAttribute: (k, v) => { attrs[k] = v; },
+        getAttribute: (k) => attrs[k],
+        append: (...nodes) => { children.push(...nodes); },
+        replaceChildren: () => { children.length = 0; },
+        after: (node) => { created.push(node); },
+        remove: () => {},
+        addEventListener: () => {},
+        get nextElementSibling() { return null; },
+        get previousElementSibling() { return null; },
+      };
+    },
+  };
+  try {
+    const container = globalThis.document.createElement('div');
+    const source = {
+      servers: () => [{ id: 10, season: 'classic', label: 'Classic 1' }],
+      realm: (key) => (key === 'classic' ? { state: 'active', stale: false } : { state: 'disabled', stale: false }),
+      seasonSix: () => ({ state: 'disabled', stale: false }),
+      subscribe: () => () => {},
+      retry: () => {},
+      pick: () => {},
+    };
+    const stop = mountSeasonChooser(container, source, (s) => s.season, (s) => String(s.id), (s) => s.label, false);
+    const seasons = created.filter((n) => n?.dataset?.season).map((n) => n.dataset.season);
+    assert.deepEqual(seasons, ['classic']);
+    stop();
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});

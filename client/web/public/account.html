@@ -155,10 +155,10 @@
       <div class="safety-row" style="margin-top:.65rem;align-items:center">
         <select id="desktopSeasonSelect" hidden aria-label="Season" title="Season"></select>
         <button type="button" id="playDesktopButton" data-pt="playDesktop" style="background:transparent;color:var(--gold);border:1px solid var(--gold)">Play on desktop</button>
-        <a id="downloadDesktopLink" href="https://hnmo.au/downloads/#players" target="_blank" rel="noopener" data-pt="downloadDesktop" style="font-size:.9rem;color:var(--muted)">Get the desktop client</a>
+        <a id="downloadDesktopLink" href="/download/client" data-pt="downloadDesktop" style="font-size:.9rem;color:var(--muted)">Get the desktop client</a>
       </div>
       <p id="desktopFallbackNotice" class="message" hidden style="margin-top:.5rem">
-        <a href="https://hnmo.au/downloads/#players" target="_blank" rel="noopener" data-pt="downloadDesktop" style="color:var(--gold)">Get the desktop client</a>
+        <a href="/download/client" data-pt="downloadDesktop" style="color:var(--gold)">Get the desktop client</a>
         <span> — </span>
         <span data-pt="pressDesktopAgain">then press Play on desktop again.</span>
       </p>
@@ -911,10 +911,25 @@
         btn.addEventListener('click', () => {
           selectedRealm = id;
           renderRealmCards();
+          updateDownloadDesktopLinks(id);
         });
         container.append(btn);
       }
       box.hidden = false;
+      updateDownloadDesktopLinks(selectedRealm);
+    }
+
+    function updateDownloadDesktopLinks(explicitSeason) {
+      const select = $('desktopSeasonSelect');
+      const candidate = explicitSeason
+        || (selectedRealm && !$('playRealmBox')?.hidden ? selectedRealm : '')
+        || (select && !select.hidden && select.value ? select.value : '')
+        || resolveDesktopLaunchTarget(location.search, launcherInfo).season;
+      const href = `/download/client?season=${encodeURIComponent(candidate || 's6')}`;
+      const primaryLink = $('downloadDesktopLink');
+      if (primaryLink) primaryLink.setAttribute('href', href);
+      const noticeLink = $('desktopFallbackNotice')?.querySelector('a');
+      if (noticeLink) noticeLink.setAttribute('href', href);
     }
 
     async function loadLauncherInfoOnce() {
@@ -987,7 +1002,12 @@
       }));
       select.value = list.some((s) => s.id === resolved.season) ? resolved.season : list[0].id;
       select.hidden = false;
+      updateDownloadDesktopLinks(select.value);
     }
+
+    $('desktopSeasonSelect')?.addEventListener('change', (ev) => {
+      updateDownloadDesktopLinks(ev.target.value);
+    });
 
     async function loadDesktopLauncherInfoAsync() {
       try {

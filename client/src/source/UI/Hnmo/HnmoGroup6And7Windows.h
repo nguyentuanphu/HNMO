@@ -109,6 +109,8 @@ public:
     static CHnmoVipWindow& Instance();
     void Open();
     void Close();
+    void Toggle();
+    bool IsOpen() const { return m_Open; }
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
 
 private:

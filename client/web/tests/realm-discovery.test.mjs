@@ -454,3 +454,27 @@ test('refreshInitialDiscovery bounds hung discovery at <=800ms, returns immediat
   // 3. Rejection inside discovery.refresh() is caught silently so startup still renders the start screen.
   await assert.doesNotReject(() => refreshInitialDiscovery({ refresh: () => Promise.reject(new Error('network boom')) }, 50, delay));
 });
+
+test('Classic-only mode: s6 & s9 disabled resolves Classic route 44706 and auto-picks single Classic server', async () => {
+  const classicOnly = { s6: false, s9: false, classic: true, connect: { s6: null, s9: null, arena: null, classic: 44706 } };
+  assert.deepEqual(parseSeasonSix(classicOnly), { kind: 'disabled' });
+  const parsed = parseSeasons(classicOnly);
+  assert.deepEqual(parsed.classic, { kind: 'active', port: 44706 });
+
+  const env = setup([json(classicOnly)]);
+  await env.discovery.refresh();
+  assert.deepEqual(env.discovery.seasonSixView(), { state: 'disabled', stale: false });
+
+  const source = new RealmServers({
+    discovery: env.discovery,
+    seasonSix: { host: 'h', port: 0 },
+    base: [],
+    loadRealm: (key, r) => Promise.resolve(key === 'classic' ? [server(10, { connect: r, season: 'classic' })] : []),
+  });
+  await env.clock.advance(0);
+  await env.clock.advance(0);
+  assert.equal(source.decided, true);
+  assert.equal((await source.choice).season, 'classic');
+  assert.equal((await source.choice).connect.port, 44706);
+  source.dispose();
+});
