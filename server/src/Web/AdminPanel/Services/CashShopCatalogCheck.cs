@@ -21,9 +21,11 @@ public static class CashShopCatalogCheck
     /// </summary>
     /// <param name="season">The active panel season key.</param>
     /// <returns><c>true</c>, when Classic 0.97d is selected.</returns>
-    public static bool IsClassic097dConfiguration(string? season) =>
+    public static bool IsClassic097dConfiguration(string? season)
+    {
         // TODO: switch to explicit Classic realm flag once classic-097d merges.
-        string.Equals(season, HnmoSeasonInstance.Classic, StringComparison.Ordinal);
+        return string.Equals(season, HnmoSeasonInstance.Classic, StringComparison.Ordinal);
+    }
 
     /// <summary>
     /// Determines whether an item definition is permitted in the Classic 0.97d catalog mode.
@@ -127,7 +129,10 @@ public static class CashShopCatalogCheck
 
                 if (classicOnly && !IsAllowedInClassic097d(product.ItemDefinition))
                 {
-                    var itemName = product.ItemDefinition.Name.GetTranslation(CultureInfo.CurrentUICulture) is { Length: > 0 } localized
+                    var effectiveCulture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                        ? CultureInfo.GetCultureInfo("vi")
+                        : CultureInfo.GetCultureInfo("en");
+                    var itemName = product.ItemDefinition.Name.GetTranslation(effectiveCulture) is { Length: > 0 } localized
                         ? localized
                         : (product.ItemDefinition.Name.ValueInNeutralLanguage is { Length: > 0 } neutral
                             ? neutral
