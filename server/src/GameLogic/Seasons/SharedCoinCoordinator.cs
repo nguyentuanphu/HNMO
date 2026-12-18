@@ -28,6 +28,9 @@ public enum SharedCoinCommitOutcome
 
     /// <summary>Local decision and entitlement committed durably; canonical <c>COMMIT PREPARED</c> awaits locked recovery.</summary>
     CanonicalCommitDeferred,
+
+    /// <summary>The local commit attempt lost its answer and verification could not confirm its outcome; canonical awaits locked recovery and memory must stay untouched.</summary>
+    Uncertain,
 }
 
 /// <summary>Result of <see cref="SharedCoinCoordinator.ExecuteAsync"/>.</summary>
@@ -122,12 +125,22 @@ public static class SharedCoinCoordinator
                     return new SharedCoinCommitResult(SharedCoinCommitOutcome.Conflict, default, default, gid);
                 }
 
-                await canonicalStore.CommitPreparedAsync(gid, cancellationToken).ConfigureAwait(false);
-                var currentCoins = await canonicalStore.FindAsync(account.LoginName, cancellationToken).ConfigureAwait(false) is { } canonical
-                    ? canonical.Coins
-                    : CoinBalances.Of(account);
-                currentCoins.ApplyTo(account);
-                return new SharedCoinCommitResult(SharedCoinCommitOutcome.AlreadyCommitted, currentCoins, currentCoins, gid);
+                localContext.AcceptChangesOfCommittedOperation();
+                try
+                {
+                    await canonicalStore.CommitPreparedAsync(gid, cancellationToken).ConfigureAwait(false);
+                    var currentCoins = await canonicalStore.FindAsync(account.LoginName, cancellationToken).ConfigureAwait(false) is { } canonical
+                        ? canonical.Coins
+                        : CoinBalances.Of(account);
+                    currentCoins.ApplyTo(account);
+                    return new SharedCoinCommitResult(SharedCoinCommitOutcome.AlreadyCommitted, currentCoins, currentCoins, gid);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger?.LogWarning(ex, "Shared coin {Operation} ({Gid}): already committed locally, canonical commit/refresh deferred to recovery.", operationId, gid);
+                    var fallbackCoins = CoinBalances.Of(account);
+                    return new SharedCoinCommitResult(SharedCoinCommitOutcome.CanonicalCommitDeferred, fallbackCoins, fallbackCoins, gid);
+                }
             }
         }
 
@@ -173,8 +186,18 @@ public static class SharedCoinCoordinator
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger?.LogWarning(ex, "Shared coin {Operation} ({Gid}): local commit failed or lost its answer; verifying receipt.", operationId, gid);
-            using var check = createVerificationContext();
-            var existing = await check.GetAssetOperationAsync(operationId, cancellationToken).ConfigureAwait(false);
+            AssetOperation? existing;
+            try
+            {
+                using var check = createVerificationContext();
+                existing = await check.GetAssetOperationAsync(operationId, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception verifyEx) when (verifyEx is not OperationCanceledException)
+            {
+                logger?.LogError(verifyEx, "Shared coin {Operation} ({Gid}): verification read failed after lost local commit answer; preserving in-memory state and deferring to recovery.", operationId, gid);
+                return new SharedCoinCommitResult(SharedCoinCommitOutcome.Uncertain, prepared.Before, preLocalCoins, gid);
+            }
+
             if (existing is null)
             {
                 preLocalCoins.ApplyTo(account);
@@ -195,6 +218,7 @@ public static class SharedCoinCoordinator
 
         if (localStatus == AssetCommitStatus.AlreadyCommitted)
         {
+            localContext.AcceptChangesOfCommittedOperation();
             preLocalCoins.ApplyTo(account);
             await canonicalStore.RollbackPreparedAsync(gid, cancellationToken).ConfigureAwait(false);
             return new SharedCoinCommitResult(SharedCoinCommitOutcome.AlreadyCommitted, prepared.Before, preLocalCoins, gid);

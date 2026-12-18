@@ -25,6 +25,7 @@ public static class VipStateWriter
     /// <param name="status">The action outcome, if any.</param>
     /// <param name="rule">The quote refusal, if any.</param>
     /// <param name="realm">Optional explicit realm identifier; defaults to <see cref="SharedCoinRealm.Current"/>.</param>
+    /// <param name="resolveTimeZone">Optional host timezone resolver; defaults to <see cref="HostSettings.CurrentTimeZone"/>.</param>
     /// <returns>Safe JSON with no credential, private audit, account identifier or internal grant identifiers.</returns>
     public static async ValueTask<string> WriteAsync(
         VipConfiguration configuration,
@@ -36,7 +37,8 @@ public static class VipStateWriter
         Guid? operationId = null,
         string? status = null,
         VipRuleResult? rule = null,
-        string? realm = null)
+        string? realm = null,
+        Func<TimeZoneInfo>? resolveTimeZone = null)
     {
         var effectiveRealm = SharedCoinRealm.Resolve(realm);
         var active = await wallet.ReadActiveAsync(context, account, nowUtc).ConfigureAwait(false);
@@ -98,7 +100,7 @@ public static class VipStateWriter
             }
         }
 
-        var hostZone = HNMO.Interfaces.HostSettings.CurrentTimeZone();
+        var hostZone = (resolveTimeZone ?? HNMO.Interfaces.HostSettings.CurrentTimeZone)();
         var isSeparateRealm = SharedAccountStore.Current is not null || HnmoSeasonInstance.IsSecondary;
         var daily = await context.GetCashShopCoinGrantByReferenceAsync(VipDailyCoins.ReferenceFor(account.GetId(), nowUtc, hostZone)).ConfigureAwait(false);
         var dailySettled = daily is not null && (!isSeparateRealm || daily.AppliedAt is not null);

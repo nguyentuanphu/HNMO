@@ -47,7 +47,16 @@ public sealed class WebsiteLoginTicketController(
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
         using var context = this.SharedPersistence.CreateNewPlayerContext(configuration);
-        var state = await context.AuthenticateAsync(loginName, request.Password, cancellationToken).ConfigureAwait(false);
+        AccountState? state;
+        try
+        {
+            state = await context.AuthenticateAsync(loginName, request.Password, cancellationToken).ConfigureAwait(false);
+        }
+        catch (AccountLoginCaseConflictException ex)
+        {
+            return this.Conflict(new { error = "account_case_conflict", messageEn = ex.MessageEn, messageVi = ex.MessageVi });
+        }
+
         if (state is null)
         {
             return this.Unauthorized(new { error = "login" });
@@ -85,7 +94,16 @@ public sealed class WebsiteLoginTicketController(
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
         using var context = this.SharedPersistence.CreateNewPlayerContext(configuration);
-        var account = await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
+        Account? account;
+        try
+        {
+            account = await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
+        }
+        catch (AccountLoginCaseConflictException ex)
+        {
+            return this.Conflict(new { error = "account_case_conflict", messageEn = ex.MessageEn, messageVi = ex.MessageVi });
+        }
+
         if (account is null)
         {
             return this.NotFound(new { error = "missing" });
@@ -130,7 +148,16 @@ public sealed class WebsiteLoginTicketController(
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
         using var context = this.SharedPersistence.CreateNewPlayerContext(configuration);
-        var account = await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
+        Account? account;
+        try
+        {
+            account = await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
+        }
+        catch (AccountLoginCaseConflictException ex)
+        {
+            return this.Conflict(new { error = "account_case_conflict", messageEn = ex.MessageEn, messageVi = ex.MessageVi });
+        }
+
         if (account is null)
         {
             return this.NotFound(new { error = "missing" });

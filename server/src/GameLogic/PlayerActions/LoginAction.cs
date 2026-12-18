@@ -239,22 +239,31 @@ public class LoginAction
             return Seasons.SharedAccountMirrorStatus.NotApplicable;
         }
 
-        var status = await Seasons.SeasonSharedAccounts.MirrorDetailedAsync(
-            store,
-            () => player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration),
-            username).ConfigureAwait(false);
-        switch (status)
+        try
         {
-            case Seasons.SharedAccountMirrorStatus.NotApplicable:
-            case Seasons.SharedAccountMirrorStatus.Mirrored:
-                return status;
-            case Seasons.SharedAccountMirrorStatus.AccountMissing:
-                player.Logger.LogWarning("Secondary realm login of [{Username}] refused (fail closed): account does not exist in shared database.", username);
-                return status;
-            default:
-                player.Logger.LogError("Secondary realm login of [{Username}] refused (fail closed): shared account verification status {Status}.", username, status);
-                await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.ConnectionError)).ConfigureAwait(false);
-                return status;
+            var status = await Seasons.SeasonSharedAccounts.MirrorDetailedAsync(
+                store,
+                () => player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration),
+                username).ConfigureAwait(false);
+            switch (status)
+            {
+                case Seasons.SharedAccountMirrorStatus.NotApplicable:
+                case Seasons.SharedAccountMirrorStatus.Mirrored:
+                    return status;
+                case Seasons.SharedAccountMirrorStatus.AccountMissing:
+                    player.Logger.LogWarning("Secondary realm login of [{Username}] refused (fail closed): account does not exist in shared database.", username);
+                    return status;
+                default:
+                    player.Logger.LogError("Secondary realm login of [{Username}] refused (fail closed): shared account verification status {Status}.", username, status);
+                    await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.ConnectionError)).ConfigureAwait(false);
+                    return status;
+            }
+        }
+        catch (HNMO.Persistence.AccountLoginCaseConflictException ex)
+        {
+            player.Logger.LogWarning("Secondary realm login of [{Username}] refused (fail closed): duplicate accounts differ only by letter case.", username);
+            await SendCaseConflictNoticeAndRefuseAsync(player, ex).ConfigureAwait(false);
+            return Seasons.SharedAccountMirrorStatus.Unavailable;
         }
     }
 
@@ -540,6 +549,12 @@ public class LoginAction
         {
             state = await player.PersistenceContext.AuthenticateAsync(username, password).ConfigureAwait(false);
         }
+        catch (HNMO.Persistence.AccountLoginCaseConflictException ex)
+        {
+            player.Logger.LogWarning("Login of [{Username}] refused: duplicate accounts differ only by letter case.", username);
+            await SendCaseConflictNoticeAndRefuseAsync(player, ex).ConfigureAwait(false);
+            return (null, true);
+        }
         catch (Exception ex)
         {
             player.Logger.LogError(ex, "Login of [{Username}] failed: the password couldn't be checked (not counted as a wrong password).", username);
@@ -764,7 +779,19 @@ public class LoginAction
                 }
             }
 
-            var loadedAccount = await player.PersistenceContext.GetAccountByLoginNameAsync(username).ConfigureAwait(false);
+            Account? loadedAccount;
+            try
+            {
+                loadedAccount = await player.PersistenceContext.GetAccountByLoginNameAsync(username).ConfigureAwait(false);
+            }
+            catch (HNMO.Persistence.AccountLoginCaseConflictException ex)
+            {
+                await ReleaseLoginServerRegistrationAsync(player).ConfigureAwait(false);
+                player.Logger.LogWarning("Login of [{Username}] refused while loading account: duplicate accounts differ only by letter case.", username);
+                await SendCaseConflictNoticeAndRefuseAsync(player, ex).ConfigureAwait(false);
+                return (false, null);
+            }
+
             if (loadedAccount is null)
             {
                 await ReleaseLoginServerRegistrationAsync(player).ConfigureAwait(false);
@@ -888,12 +915,30 @@ public class LoginAction
 
             return account;
         }
+        catch (HNMO.Persistence.AccountLoginCaseConflictException ex)
+        {
+            player.Logger.LogWarning("Offline handover login of [{Username}] refused: duplicate accounts differ only by letter case.", username);
+            await SendCaseConflictNoticeAndRefuseAsync(player, ex).ConfigureAwait(false);
+            return null;
+        }
         catch (Exception ex)
         {
             player.Logger.LogError(ex, "Failed to reload account {Username} after stopping offline session.", username);
             await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.ConnectionError)).ConfigureAwait(false);
             return null;
         }
+    }
+
+    private static async ValueTask SendCaseConflictNoticeAndRefuseAsync(Player player, HNMO.Persistence.AccountLoginCaseConflictException ex)
+    {
+        var payload = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            kind = "caseConflict",
+            messageEn = ex.MessageEn,
+            messageVi = ex.MessageVi,
+        });
+        await player.InvokeViewPlugInAsync<IHnmoBanNoticeViewPlugIn>(v => v.SendBanNoticeAsync(payload)).ConfigureAwait(false);
+        await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.ConnectionError)).ConfigureAwait(false);
     }
 
     private async ValueTask HandleAlreadyConnectedAsync(Player player, string username)

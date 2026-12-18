@@ -141,28 +141,30 @@ public static class SharedPersistenceResolver
     }
 
     /// <summary>
-    /// Atomically records and settles a keyed VIP daily grant (<c>vip-daily:{canonicalId:N}:{sydneyDay}</c>)
+    /// Atomically records and settles a keyed VIP daily grant (<c>vip-daily:{realm}:{canonicalId:N}:{hostDay}</c>)
     /// in a canonical shared <see cref="IPlayerContext"/>.
     /// </summary>
     /// <param name="context">The shared player context.</param>
     /// <param name="loginName">The account login name.</param>
-    /// <param name="sydneyDay">The host-zone day key (<c>yyyy-MM-dd</c>).</param>
+    /// <param name="hostDay">The host-zone day key (<c>yyyy-MM-dd</c>).</param>
     /// <param name="coinType">The coin currency.</param>
     /// <param name="amount">The positive grant amount.</param>
     /// <param name="nowUtc">The current UTC timestamp.</param>
     /// <param name="grantedBy">Optional grant source label.</param>
     /// <param name="reason">Serialized receipt metadata.</param>
+    /// <param name="realm">Optional explicit realm identifier; defaults to <see cref="SharedCoinRealm.Current"/>.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The outbox outcome, or <c>null</c> when the account does not exist.</returns>
     public static async ValueTask<SharedDailyOutboxResult?> EnqueueAndApplyKeyedDailyGrantInContextAsync(
         IPlayerContext context,
         string loginName,
-        string sydneyDay,
+        string hostDay,
         CashShopCoinType coinType,
         int amount,
         DateTime nowUtc,
         string? grantedBy,
         string? reason,
+        string? realm = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -172,7 +174,8 @@ public static class SharedPersistenceResolver
         }
 
         var accountId = account.GetId();
-        var canonicalReference = $"vip-daily:{accountId:N}:{sydneyDay}";
+        var resolvedRealm = SharedCoinRealm.Resolve(realm);
+        var canonicalReference = $"vip-daily:{resolvedRealm}:{accountId:N}:{hostDay}";
         var existing = await context.GetCashShopCoinGrantByReferenceAsync(canonicalReference, cancellationToken).ConfigureAwait(false);
         var wasInserted = false;
         if (existing is null)

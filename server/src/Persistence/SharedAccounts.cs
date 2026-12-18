@@ -120,26 +120,28 @@ public interface ISharedAccountStore
         => ValueTask.FromResult(false);
 
     /// <summary>
-    /// Atomically records and settles a daily coin grant keyed by <c>vip-daily:{canonicalAccountId:N}:{sydneyDay}</c>
-    /// inside the canonical shared database, ensuring idempotent settlement when realm shadow account identifiers differ.
+    /// Atomically records and settles a daily coin grant keyed by <c>vip-daily:{realm}:{canonicalAccountId:N}:{hostDay}</c>
+    /// inside the canonical shared database, ensuring per-realm idempotent settlement when shadow account identifiers differ.
     /// </summary>
     /// <param name="loginName">The account login name.</param>
-    /// <param name="sydneyDay">The host-zone day key (<c>yyyy-MM-dd</c>).</param>
+    /// <param name="hostDay">The host-zone day key (<c>yyyy-MM-dd</c>).</param>
     /// <param name="coinType">The coin currency.</param>
     /// <param name="amount">The positive grant amount.</param>
     /// <param name="nowUtc">The current UTC timestamp.</param>
     /// <param name="grantedBy">Optional grant source label.</param>
     /// <param name="reason">Serialized receipt metadata.</param>
+    /// <param name="realm">Optional explicit realm identifier; defaults to <see cref="SharedCoinRealm.Current"/>.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The outbox write/settlement outcome, or <c>null</c> if unsupported or missing.</returns>
     ValueTask<SharedDailyOutboxResult?> EnqueueAndApplyKeyedDailyGrantAsync(
         string loginName,
-        string sydneyDay,
+        string hostDay,
         CashShopCoinType coinType,
         int amount,
         DateTime nowUtc,
         string? grantedBy,
         string? reason,
+        string? realm = null,
         CancellationToken cancellationToken = default)
         => ValueTask.FromResult<SharedDailyOutboxResult?>(null);
 }
@@ -243,6 +245,34 @@ public static class SharedAccountHealth
         lock (Sync)
         {
             _currentOutage = null;
+        }
+    }
+
+    /// <summary>Returns whether any initialized database currently has unresolved case-duplicate conflicts matching <paramref name="loginName"/>.</summary>
+    /// <param name="loginName">The candidate login name.</param>
+    /// <returns><c>true</c> if the login name belongs to a known case-conflict group; otherwise <c>false</c>.</returns>
+    public static bool IsCaseConflictLogin(string? loginName)
+    {
+        if (string.IsNullOrWhiteSpace(loginName))
+        {
+            return false;
+        }
+
+        var candidate = loginName.Trim();
+        lock (Sync)
+        {
+            foreach (var report in CaseConflictsByDatabase.Values)
+            {
+                foreach (var clashing in report.ClashingLogins)
+                {
+                    if (string.Equals(clashing, candidate, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
     }
 

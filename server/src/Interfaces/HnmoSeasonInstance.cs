@@ -54,15 +54,26 @@ public static class HnmoSeasonInstance
     /// </summary>
     public static bool IsSecondary => Current != SeasonSix;
 
-    /// <summary>Reads a season key; anything but <c>s9</c> or <c>arena</c> is Season 6.3.</summary>
+    /// <summary>Reads a season key; empty selects Season 6.3, while unknown non-empty values fail closed.</summary>
     /// <param name="value">The value, for example of <see cref="EnvironmentVariableName"/>.</param>
     /// <returns><see cref="SeasonNine"/>, <see cref="Arena"/> or <see cref="SeasonSix"/>.</returns>
-    public static string Parse(string? value) => value?.Trim().ToLowerInvariant() switch
+    /// <exception cref="ArgumentException">Thrown when <paramref name="value"/> is non-empty and not one of <c>s6</c>, <c>s9</c>, or <c>arena</c>.</exception>
+    public static string Parse(string? value)
     {
-        SeasonNine => SeasonNine,
-        Arena => Arena,
-        _ => SeasonSix,
-    };
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return SeasonSix;
+        }
+
+        var normalized = value.Trim().ToLowerInvariant();
+        return normalized switch
+        {
+            SeasonSix => SeasonSix,
+            SeasonNine => SeasonNine,
+            Arena => Arena,
+            _ => throw new ArgumentException($"Unknown HNMO season instance '{value.Trim()}'. Supported values: 's6', 's9', or 'arena'.", nameof(value)),
+        };
+    }
 
     /// <summary>The database of a season: Season 6.3 keeps the configured name, Season 9 adds <c>_s9</c>, the Arena <c>_arena</c>.</summary>
     /// <param name="season">The season key.</param>

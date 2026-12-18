@@ -68,19 +68,27 @@ public sealed class WebsiteAccountController(
         var shared = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
         using var context = shared.CreateNewPlayerContext(configuration);
         var offset = request.Page * PageSize;
-        var snapshot = await context.InReadSnapshotAsync(async () =>
+        (Account? Account, IReadOnlyList<CashShopCoinGrant> Grants, IReadOnlyList<CashShopCoinGrant> Pending) snapshot;
+        try
         {
-            var foundAccount = await context.GetAccountByLoginNameAsync(request.LoginName.Trim(), request.Password, cancellationToken).ConfigureAwait(false);
-            if (foundAccount is null || foundAccount.IsBot || foundAccount.State is AccountState.Banned or AccountState.TemporarilyBanned)
+            snapshot = await context.InReadSnapshotAsync(async () =>
             {
-                return (Account: (Account?)null, Grants: (IReadOnlyList<CashShopCoinGrant>)Array.Empty<CashShopCoinGrant>(), Pending: (IReadOnlyList<CashShopCoinGrant>)Array.Empty<CashShopCoinGrant>());
-            }
+                var foundAccount = await context.GetAccountByLoginNameAsync(request.LoginName.Trim(), request.Password, cancellationToken).ConfigureAwait(false);
+                if (foundAccount is null || foundAccount.IsBot || foundAccount.State is AccountState.Banned or AccountState.TemporarilyBanned)
+                {
+                    return (Account: (Account?)null, Grants: (IReadOnlyList<CashShopCoinGrant>)Array.Empty<CashShopCoinGrant>(), Pending: (IReadOnlyList<CashShopCoinGrant>)Array.Empty<CashShopCoinGrant>());
+                }
 
-            var accountId = foundAccount.GetId();
-            var historyGrants = await context.GetCashShopCoinHistoryAsync(accountId, offset, PageSize + 1, cancellationToken).ConfigureAwait(false);
-            var pending = await context.GetPendingCashShopCoinGrantsAsync(accountId, cancellationToken).ConfigureAwait(false);
-            return (Account: foundAccount, Grants: historyGrants, Pending: pending);
-        }, cancellationToken).ConfigureAwait(false);
+                var accountId = foundAccount.GetId();
+                var historyGrants = await context.GetCashShopCoinHistoryAsync(accountId, offset, PageSize + 1, cancellationToken).ConfigureAwait(false);
+                var pending = await context.GetPendingCashShopCoinGrantsAsync(accountId, cancellationToken).ConfigureAwait(false);
+                return (Account: foundAccount, Grants: historyGrants, Pending: pending);
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        catch (AccountLoginCaseConflictException ex)
+        {
+            return this.Conflict(new { error = "account_case_conflict", messageEn = ex.MessageEn, messageVi = ex.MessageVi });
+        }
 
         if (snapshot.Account is not { } account)
         {
@@ -176,7 +184,16 @@ public sealed class WebsiteAccountController(
         var configuration = await configurations.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
         var shared = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
         using var authentication = shared.CreateNewPlayerContext(configuration);
-        var account = await authentication.GetAccountByLoginNameAsync(request.LoginName.Trim(), request.Password, cancellationToken).ConfigureAwait(false);
+        Account? account;
+        try
+        {
+            account = await authentication.GetAccountByLoginNameAsync(request.LoginName.Trim(), request.Password, cancellationToken).ConfigureAwait(false);
+        }
+        catch (AccountLoginCaseConflictException ex)
+        {
+            return this.Conflict(new { error = "account_case_conflict", messageEn = ex.MessageEn, messageVi = ex.MessageVi });
+        }
+
         if (account is null || account.IsBot || account.State is AccountState.Banned or AccountState.TemporarilyBanned)
         {
             return this.Unauthorized(new { error = "login" });
