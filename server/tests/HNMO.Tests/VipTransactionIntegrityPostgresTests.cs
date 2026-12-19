@@ -143,19 +143,48 @@ public sealed class VipTransactionIntegrityPostgresTests
         PostgresBootstrap.ResetCacheForTests();
     }
 
-    /// <summary>Drops created test databases and stops any ephemeral PostgreSQL instance.</summary>
+    /// <summary>Verifies zero prepared transactions remain, drops created test databases, and stops any ephemeral PostgreSQL instance.</summary>
     /// <returns>The async task.</returns>
     [OneTimeTearDown]
     public async Task TearDownPostgresAsync()
     {
         NpgsqlConnection.ClearAllPools();
-        if (!string.IsNullOrWhiteSpace(this._maintenanceConnString))
+        Exception? cleanupError = null;
+        try
         {
-            foreach (var db in this._createdDatabases)
+            if (!string.IsNullOrWhiteSpace(this._maintenanceConnString))
+            {
+                var leftoverPrepared = await CountPreparedTransactionsForPrefixAsync(this._maintenanceConnString, "hnmo_vip_").ConfigureAwait(false);
+                foreach (var db in this._createdDatabases)
+                {
+                    await ExecuteNonQueryAsync(this._maintenanceConnString, $"DROP DATABASE IF EXISTS \"{db}\" WITH (FORCE);").ConfigureAwait(false);
+                }
+
+                if (leftoverPrepared != 0)
+                {
+                    throw new InvalidOperationException($"Expected 0 leftover pg_prepared_xacts for hnmo_vip_% databases, found {leftoverPrepared}.");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            cleanupError = ex;
+        }
+        finally
+        {
+            if (this._ownsPostgresInstance && !string.IsNullOrWhiteSpace(this._pgBinDir) && !string.IsNullOrWhiteSpace(this._pgTempDir))
             {
                 try
                 {
-                    await ExecuteNonQueryAsync(this._maintenanceConnString, $"DROP DATABASE IF EXISTS \"{db}\" WITH (FORCE);").ConfigureAwait(false);
+                    RunTool(this._pgBinDir, "pg_ctl", "stop", "-D", Path.Combine(this._pgTempDir, "data"), "-m", "immediate", "-w", "-t", "30");
+                }
+                catch
+                {
+                }
+
+                try
+                {
+                    Directory.Delete(this._pgTempDir, recursive: true);
                 }
                 catch
                 {
@@ -163,24 +192,20 @@ public sealed class VipTransactionIntegrityPostgresTests
             }
         }
 
-        if (this._ownsPostgresInstance && !string.IsNullOrWhiteSpace(this._pgBinDir) && !string.IsNullOrWhiteSpace(this._pgTempDir))
+        if (cleanupError is not null)
         {
-            try
-            {
-                RunTool(this._pgBinDir, "pg_ctl", "stop", "-D", Path.Combine(this._pgTempDir, "data"), "-m", "immediate", "-w", "-t", "30");
-            }
-            catch
-            {
-            }
-
-            try
-            {
-                Directory.Delete(this._pgTempDir, recursive: true);
-            }
-            catch
-            {
-            }
+            ExceptionDispatchInfo.Capture(cleanupError).Throw();
         }
+    }
+
+    private static async Task<int> CountPreparedTransactionsForPrefixAsync(string maintenanceConnStr, string prefix)
+    {
+        await using var conn = new NpgsqlConnection(maintenanceConnStr);
+        await conn.OpenAsync().ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"SELECT count(*)::int FROM pg_prepared_xacts WHERE database LIKE @pattern ESCAPE '\';";
+        cmd.Parameters.AddWithValue("pattern", prefix.Replace("_", @"\_", StringComparison.Ordinal) + "%");
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync().ConfigureAwait(false), System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>
@@ -690,20 +715,45 @@ public sealed class VipTransactionIntegrityPostgresTests
         wrappedProvider.ArmFault = true;
 
         var opId = Guid.NewGuid();
-        using var buyDoc = JsonDocument.Parse((await actions.HandleAsync(player, new("purchase", opId, offer.LevelId, offer.Days, offer.OfferToken)).ConfigureAwait(false))!);
-        var buyStatus = buyDoc.RootElement.GetProperty("status").GetString();
-        if (player.DisconnectWithoutSaveTask is { } disconnectTask)
+        var gid = SharedCoinGid.Build("s9", opId);
+        try
         {
-            await disconnectTask.ConfigureAwait(false);
-        }
+            using var buyDoc = JsonDocument.Parse((await actions.HandleAsync(player, new("purchase", opId, offer.LevelId, offer.Days, offer.OfferToken)).ConfigureAwait(false))!);
+            var buyStatus = buyDoc.RootElement.GetProperty("status").GetString();
+            if (player.DisconnectWithoutSaveTask is { } disconnectTask)
+            {
+                await disconnectTask.ConfigureAwait(false);
+            }
 
-        Assert.Multiple(() =>
+            Assert.Multiple(() =>
+            {
+                Assert.That(buyStatus, Is.EqualTo("Pending"), "Post-commit verification failure must map to Pending, never AbortedBeforeCommit.");
+                Assert.That(player.Account!.WCoinC, Is.EqualTo(400), "In-memory coins must not roll back after a lost local commit answer.");
+                Assert.That(VipWallet.HasUnconfirmed(player.PersistenceContext), Is.True, "Unconfirmed VIP receipt must remain in memory for retry.");
+                Assert.That(player.SavesDisabled, Is.True, "Player saves must be disabled so stale memory never overwrites DB.");
+            });
+
+            // Resolve the orphaned 2PC prepared transaction left by the simulated post-commit read outage:
+            // recovery commits canonical because the local AssetOperation receipt committed.
+            Assert.That(await env.SharedStore.ListPreparedTransactionsAsync("s9").ConfigureAwait(false), Is.EqualTo(new[] { gid }));
+            var recovered = await SharedCoinCoordinator.RecoverAsync(
+                env.SharedStore,
+                () => env.S9Provider.CreateNewPlayerContext(env.S9Config),
+                "s9",
+                NullLogger.Instance).ConfigureAwait(false);
+            var canonAfterRecover = await GetCanonicalCoinsAsync(env.SharedConn, login).ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(recovered.Committed, Is.EqualTo(new[] { gid }));
+                Assert.That(recovered.RolledBack, Is.Empty);
+                Assert.That(canonAfterRecover.WCoinC, Is.EqualTo(400));
+            });
+            Assert.That(await env.SharedStore.ListPreparedTransactionsAsync("s9").ConfigureAwait(false), Is.Empty);
+        }
+        finally
         {
-            Assert.That(buyStatus, Is.EqualTo("Pending"), "Post-commit verification failure must map to Pending, never AbortedBeforeCommit.");
-            Assert.That(player.Account!.WCoinC, Is.EqualTo(400), "In-memory coins must not roll back after a lost local commit answer.");
-            Assert.That(VipWallet.HasUnconfirmed(player.PersistenceContext), Is.True, "Unconfirmed VIP receipt must remain in memory for retry.");
-            Assert.That(player.SavesDisabled, Is.True, "Player saves must be disabled so stale memory never overwrites DB.");
-        });
+            await env.SharedStore.RollbackPreparedAsync(gid).ConfigureAwait(false);
+        }
     }
 
     /// <summary>
