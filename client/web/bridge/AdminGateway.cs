@@ -205,7 +205,9 @@ internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forward
                 proxyRequest.Headers.TryAddWithoutValidation("X-Forwarded-For", ip);
             }
 
-            proxyRequest.Headers.TryAddWithoutValidation("X-Forwarded-Proto", httpContext.Request.Scheme);
+            // Preserve HTTPS strictly when established by UseForwardedHeaders from a trusted private proxy.
+            var effectiveScheme = httpContext.Request.IsHttps ? Uri.UriSchemeHttps : httpContext.Request.Scheme;
+            proxyRequest.Headers.TryAddWithoutValidation("X-Forwarded-Proto", effectiveScheme);
         }
     }
 }

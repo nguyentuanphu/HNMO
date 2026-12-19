@@ -1,0 +1,91 @@
+// <copyright file="AdminProxyAndTailscaleOriginTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.Tests.AdminAuth;
+
+using System.Net;
+using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Services;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+
+/// <summary>
+/// Focused tests for CIDR <c>KnownIPNetworks</c> validation, Tailscale MagicDNS HTTPS callback origins,
+/// and trusted private-link proxy <c>X-Forwarded-Proto</c> handling (i262 Slice 5).
+/// </summary>
+[TestFixture]
+public sealed class AdminProxyAndTailscaleOriginTests
+{
+    /// <summary>Verifies CIDR parsing accepts private/CGNAT/loopback ranges and rejects catch-all and public CIDRs.</summary>
+    [Test]
+    public void ApplyKnownProxies_AcceptsPrivateCidrsAndRejectsCatchAllOrPublic()
+    {
+        var opts = new ForwardedHeadersOptions();
+        AdminPanelEdgeProtection.ApplyKnownProxies(
+            opts,
+            "127.0.0.1, 0.0.0.0/0, ::/0, 203.0.113.0/24",
+            ["100.64.0.0/10", "10.0.0.0/8", "192.168.1.5", "198.51.100.1"]);
+
+        Assert.That(opts.KnownProxies, Does.Contain(IPAddress.Loopback));
+        Assert.That(opts.KnownProxies, Does.Contain(IPAddress.Parse("192.168.1.5")));
+        Assert.That(opts.KnownProxies, Does.Not.Contain(IPAddress.Parse("198.51.100.1")));
+        Assert.That(opts.KnownIPNetworks.Any(n => n.BaseAddress.Equals(IPAddress.Parse("100.64.0.0")) && n.PrefixLength == 10), Is.True);
+        Assert.That(opts.KnownIPNetworks.Any(n => n.BaseAddress.Equals(IPAddress.Parse("10.0.0.0")) && n.PrefixLength == 8), Is.True);
+        Assert.That(opts.KnownIPNetworks.Any(n => n.PrefixLength == 0), Is.False);
+        Assert.That(opts.KnownIPNetworks.Any(n => n.BaseAddress.Equals(IPAddress.Parse("203.0.113.0"))), Is.False);
+    }
+
+    /// <summary>Verifies <c>*.ts.net</c> HTTPS callback origin acceptance and untrusted/HTTP rejection.</summary>
+    [Test]
+    public void TryResolveCallbackOrigin_AllowsTailscaleMagicDnsHttpsOnly()
+    {
+        var tsHttps = MakeContext("100.64.0.10", "hnmo-host.tailnet.ts.net", scheme: "https");
+        Assert.That(
+            AdminRequestOrigin.TryResolveCallbackOrigin(tsHttps, [], null, null, 8080, out var origin, out var failure),
+            Is.True);
+        Assert.That(origin, Is.EqualTo("https://hnmo-host.tailnet.ts.net"));
+        Assert.That(failure, Is.EqualTo(AdminGoogleStartFailureKind.None));
+
+        var tsHttp = MakeContext("100.64.0.10", "hnmo-host.tailnet.ts.net", scheme: "http");
+        Assert.That(
+            AdminRequestOrigin.TryResolveCallbackOrigin(tsHttp, [], null, null, 8080, out _, out var httpFailure),
+            Is.False);
+        Assert.That(httpFailure, Is.EqualTo(AdminGoogleStartFailureKind.RequiresHttps));
+
+        var evilHttps = MakeContext("203.0.113.9", "evil.example.com", scheme: "https");
+        Assert.That(
+            AdminRequestOrigin.TryResolveCallbackOrigin(evilHttps, [], null, null, 8080, out _, out var evilFailure),
+            Is.False);
+        Assert.That(evilFailure, Is.EqualTo(AdminGoogleStartFailureKind.OriginNotAllowed));
+    }
+
+    /// <summary>Verifies trusted private proxy grants effective HTTPS while keeping <see cref="HostComputerRequest.IsFromHostComputer"/> false.</summary>
+    [Test]
+    public void IsEffectiveHttps_AcceptsTrustedPrivateProxyButKeepsRemoteCallerNotHostComputer()
+    {
+        string[] trusted = ["100.64.0.55/32"];
+
+        var viaTrusted = MakeContext("100.64.0.55", "hnmo-host.tailnet.ts.net", scheme: "http", forwardedProto: "https");
+        Assert.That(AdminRequestOrigin.IsEffectiveHttps(viaTrusted, trusted), Is.True);
+        Assert.That(HostComputerRequest.IsFromHostComputer(viaTrusted), Is.False);
+
+        var viaPublic = MakeContext("203.0.113.55", "hnmo-host.tailnet.ts.net", scheme: "http", forwardedProto: "https");
+        Assert.That(AdminRequestOrigin.IsEffectiveHttps(viaPublic, trusted), Is.False);
+        Assert.That(HostComputerRequest.IsFromHostComputer(viaPublic), Is.False);
+    }
+
+    private static DefaultHttpContext MakeContext(string remoteIp, string host, string scheme, string? forwardedProto = null)
+    {
+        var ctx = new DefaultHttpContext();
+        ctx.Connection.RemoteIpAddress = IPAddress.Parse(remoteIp);
+        ctx.Request.Scheme = scheme;
+        ctx.Request.Host = new HostString(host);
+        if (forwardedProto is not null)
+        {
+            ctx.Request.Headers["X-Forwarded-Proto"] = forwardedProto;
+        }
+
+        return ctx;
+    }
+}
