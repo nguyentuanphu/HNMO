@@ -102,7 +102,13 @@ internal class DatabasePoolLimitPostgreSqlTests
             Assert.That(refused, Is.Empty, "no operation is refused with 53300");
             Assert.That(failed, Is.Empty, "no connection fails");
             Assert.That(done, Is.EqualTo(470));
-            Assert.That(peak, Is.LessThanOrEqualTo(DatabaseConnectionLimits.AllProgramsConnections));
+            var standardPrimary = DatabaseConnectionLimits.StandardMainPoolSize
+                + DatabaseConnectionLimits.StandardAccountPoolSize
+                + (3 * DatabaseConnectionLimits.StandardSmallPoolSize)
+                + DatabaseConnectionLimits.StandardSharedDatabasePoolSize;
+            var expectedThreeProgramLimit = (standardPrimary * Programs.Length)
+                + ((Programs.Length - 1) * DatabaseConnectionLimits.StandardAdminCrossDatabasePoolSize);
+            Assert.That(peak, Is.LessThanOrEqualTo(expectedThreeProgramLimit));
             Assert.That(peak, Is.GreaterThan(EarlierServerConnections), "the operations really ran at once");
         });
     }
