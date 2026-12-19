@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.Tests;
 
+using System.IO;
 using System.Text.Json;
 using System.Threading;
 using HNMO.DataModel.Configuration;
@@ -145,6 +146,33 @@ public class DesktopLauncherSignInTests
         var unsafeResult = await controller.GetLauncherInfoAsync().ConfigureAwait(false) as OkObjectResult;
         using var unsafeDoc = JsonDocument.Parse(JsonSerializer.Serialize(unsafeResult!.Value));
         Assert.That(unsafeDoc.RootElement.GetProperty("logoUrl").GetString(), Is.EqualTo(string.Empty));
+
+        var seasonIds = doc.RootElement.GetProperty("seasons").EnumerateArray()
+            .Select(e => e.GetProperty("id").GetString())
+            .ToArray();
+        Assert.That(seasonIds, Is.EqualTo(new[] { "s6", "s9", "arena", "classic" }));
+    }
+
+    [Test]
+    public void ReadAppVersion_ResolvesAncestorVersionFileAndPackageVersionJson()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-ver-" + Guid.NewGuid().ToString("N"));
+        var binDir = Path.Combine(root, "server", "bin");
+        Directory.CreateDirectory(binDir);
+        try
+        {
+            var versionFile = Path.Combine(root, "VERSION");
+            File.WriteAllText(versionFile, "2.4.6\n");
+            Assert.That(WebsiteController.ReadAppVersion(binDir), Is.EqualTo("2.4.6"));
+
+            File.Delete(versionFile);
+            File.WriteAllText(Path.Combine(root, "version.json"), """{"version":"2.5.1","build":"HNMO-TEST"}""");
+            Assert.That(WebsiteController.ReadAppVersion(binDir), Is.EqualTo("2.5.1"));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
     }
 
     [TestCase("/images/logo.png", "/images/logo.png")]
@@ -209,11 +237,13 @@ public class DesktopLauncherSignInTests
         var result = await controller.GetLauncherInfoAsync().ConfigureAwait(false) as OkObjectResult;
         Assert.That(result, Is.Not.Null);
         using var doc = JsonDocument.Parse(JsonSerializer.Serialize(result!.Value));
-        var seasons = doc.RootElement.GetProperty("seasons").EnumerateArray().ToList();
-        Assert.That(seasons.Any(s => s.GetProperty("id").GetString() == "s9"), Is.False, "Disabled Season 9 must not be advertised even if an S9 world exists in registry");
-        Assert.That(seasons.Any(s => s.GetProperty("id").GetString() == "s6"), Is.True);
+        var seasons = doc.RootElement.GetProperty("seasons").EnumerateArray()
+            .ToDictionary(e => e.GetProperty("id").GetString()!, StringComparer.OrdinalIgnoreCase);
+        Assert.That(seasons.Keys, Is.EqualTo(new[] { "s6", "s9", "arena", "classic" }));
+        Assert.That(seasons["s9"].GetProperty("online").GetBoolean(), Is.False, "Disabled Season 9 must not be advertised online even if an S9 world exists in registry");
+        Assert.That(seasons["s6"].GetProperty("online").GetBoolean(), Is.True);
 
-        // Also check S9-only omits s6 and routes connectPort to 44506.
+        // Also check S9-only marks s6 offline and routes connectPort + s9 to 44506.
         var s9OnlySettings = new StubHostSettingsService(new HostSettings
         {
             SeasonSixEnabled = false,
@@ -229,10 +259,12 @@ public class DesktopLauncherSignInTests
         Assert.That(s9Result, Is.Not.Null);
         using var s9Doc = JsonDocument.Parse(JsonSerializer.Serialize(s9Result!.Value));
         Assert.That(s9Doc.RootElement.GetProperty("connectPort").GetInt32(), Is.EqualTo(44506));
-        var s9Seasons = s9Doc.RootElement.GetProperty("seasons").EnumerateArray().ToList();
-        Assert.That(s9Seasons.Select(s => s.GetProperty("id").GetString()).ToArray(), Is.EqualTo(new[] { "s9" }));
-        Assert.That(s9Seasons[0].GetProperty("port").GetInt32(), Is.EqualTo(44506));
-        Assert.That(s9Seasons[0].GetProperty("online").GetBoolean(), Is.True);
+        var s9Seasons = s9Doc.RootElement.GetProperty("seasons").EnumerateArray()
+            .ToDictionary(e => e.GetProperty("id").GetString()!, StringComparer.OrdinalIgnoreCase);
+        Assert.That(s9Seasons.Keys, Is.EqualTo(new[] { "s6", "s9", "arena", "classic" }));
+        Assert.That(s9Seasons["s6"].GetProperty("online").GetBoolean(), Is.False);
+        Assert.That(s9Seasons["s9"].GetProperty("port").GetInt32(), Is.EqualTo(44506));
+        Assert.That(s9Seasons["s9"].GetProperty("online").GetBoolean(), Is.True);
     }
 
     private sealed class StubHostSettingsService(HostSettings settings) : IHostSettingsService

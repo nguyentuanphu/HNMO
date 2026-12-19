@@ -77,7 +77,9 @@ internal sealed record UpdateStatus(
     PackageBuildInfo? Running = null,
     PackageBuildInfo? AvailableBuild = null,
     string? OfferProblem = null,
-    bool OfferSigned = false);
+    bool OfferSigned = false,
+    bool Planned = false,
+    long DownloadedBytes = 0);
 
 /// <summary>Checks for, downloads and starts the installation of HNMO updates (the launcher's side).</summary>
 internal sealed class HnmoUpdater
@@ -139,6 +141,8 @@ internal sealed class HnmoUpdater
     private string? _message;
     private long _downloadBytes;
     private int _changedFiles;
+    private bool _planned;
+    private long _downloadedBytes;
 
     /// <summary>Initializes a new instance of the <see cref="HnmoUpdater"/> class.</summary>
     /// <param name="root">The HNMO folder (the one with version.json and manifest.json).</param>
@@ -331,7 +335,7 @@ internal sealed class HnmoUpdater
                 this.ReadLastResult();
             }
 
-            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, this._message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild, this._offerProblem, this._latest is not null && this._signedOffer is not null);
+            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, this._message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild, this._offerProblem, this._latest is not null && this._signedOffer is not null, this._planned, this._downloadedBytes);
         }
     }
 
@@ -367,11 +371,24 @@ internal sealed class HnmoUpdater
 
             this._state = "downloading";
             this._percent = 0;
+            this.ResetDownloadProgress();
             this._message = null;
         }
 
         _ = Task.Run(() => this.RunAsync(stopHnmo));
         return (true, "The update started.");
+    }
+
+    /// <summary>
+    /// A new download starts with no plan yet: until the installed files are checked against the release, the counts are
+    /// unknown, and the admin page says it is preparing instead of showing "0 changed files (0 MB)".
+    /// </summary>
+    private void ResetDownloadProgress()
+    {
+        this._planned = false;
+        this._changedFiles = 0;
+        this._downloadBytes = 0;
+        this._downloadedBytes = 0;
     }
 
     private void ClearAuthorizedOffer(string? problem = null)
@@ -948,6 +965,7 @@ internal sealed class HnmoUpdater
 
             this._state = "downloading";
             this._percent = 0;
+            this.ResetDownloadProgress();
             this._message = "Downloading the update (it installs at the host's quiet time)";
         }
 
@@ -1073,6 +1091,8 @@ internal sealed class HnmoUpdater
         {
             this._changedFiles = copies.Count;
             this._downloadBytes = toFetch.Where(c => !localByHash.ContainsKey(c.Sha256)).Sum(c => c.Size);
+            this._downloadedBytes = 0;
+            this._planned = true;
             this._message = null;
         }
 
@@ -1100,6 +1120,10 @@ internal sealed class HnmoUpdater
                         ? $"{filesUrl}?path={Uri.EscapeDataString(file.Path.Replace('\\', '/'))}"
                         : $"{filesUrl}/{file.Sha256.ToLowerInvariant()}";
                     await DownloadAsync(http, fileUrl, target, file.Sha256, signed is not null || file.Size > 0 ? file.Size : -1, bearerToken, machineId, cancellationToken).ConfigureAwait(false);
+                    lock (this._gate)
+                    {
+                        this._downloadedBytes += file.Size;
+                    }
                 }
             }
 

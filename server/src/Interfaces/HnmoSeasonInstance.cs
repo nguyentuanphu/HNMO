@@ -33,6 +33,9 @@ public static class HnmoSeasonInstance
     /// <summary>How far the Arena's ports are from Season 6.3's: connect server 44406 becomes 44606, and so on.</summary>
     public const int ArenaPortOffset = 200;
 
+    /// <summary>How far Classic 0.97d's ports are from Season 6.3's: connect server 44406 becomes 44706, and so on.</summary>
+    public const int ClassicPortOffset = 300;
+
     /// <summary>
     /// Gets a value indicating whether this build ships the standalone Classic realm runtime and permits
     /// running Classic with both Season 6.3 and Season 9 disabled (capability seam for <c>classic-097d</c>).

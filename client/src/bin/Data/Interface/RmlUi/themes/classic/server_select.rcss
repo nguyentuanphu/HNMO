@@ -16,6 +16,14 @@
 	src: ../../../../Logo/Classic/0box.jpg;
 	classic-server-box: 0px 0px 134px 30px;
 }
+@spritesheet classic-realm-tab-sheet
+{
+	src: "../../../cha_bt.tga";
+	classic-realm-tab-idle:     0px  0px 108px 26px;
+	classic-realm-tab-hover:    0px 26px 108px 26px;
+	classic-realm-tab-pressed:  0px 52px 108px 26px;
+	classic-realm-tab-selected: 0px 78px 108px 26px;
+}
 
 body {
 	--px: calc(100vh / 480);
@@ -239,27 +247,60 @@ body {
 .server-option-btn { click-sound: confirm; }
 
 #realm_tabs {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: calc(140 * var(--px));
 	display: flex;
 	flex-direction: row;
-	gap: calc(4 * var(--px));
-	margin-bottom: calc(4 * var(--px));
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: calc(6 * var(--px));
 }
 .realm-tab-btn {
-	padding: calc(2 * var(--px)) calc(6 * var(--px));
-	background-color: #181818;
-	color: #e6d6a8;
+	width: calc(108 * var(--px));
+	height: calc(26 * var(--px));
+	line-height: calc(26 * var(--px));
+	text-align: center;
+	white-space: nowrap;
+	padding: 0;
+	background-color: transparent;
+	border-width: 0;
+	decorator: image(classic-realm-tab-idle);
+	color: #dcdcdc;
+	font-size: 11rem;
 	pointer-events: auto;
 	cursor: pointer;
 	click-sound: select;
 }
-.realm-tab-btn.checked {
-	background-color: #4a3a18;
+.realm-tab-btn:hover {
+	decorator: image(classic-realm-tab-hover);
 	color: #ffffff;
+}
+.realm-tab-btn:active {
+	decorator: image(classic-realm-tab-pressed);
+	color: #dcdcdc;
+}
+.realm-tab-btn.checked {
+	decorator: image(classic-realm-tab-selected);
+	color: #ffd875;
+}
+.realm-tab-btn.checked:hover {
+	decorator: image(classic-realm-tab-selected);
+	color: #ffffff;
+}
+.realm-tab-btn.checked:active {
+	decorator: image(classic-realm-tab-pressed);
+	color: #ffd875;
 }
 .realm-tab-btn.disabled {
 	opacity: 0.45;
 }
 #realm_status {
-	margin-bottom: calc(4 * var(--px));
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: calc(168 * var(--px));
+	text-align: center;
 	color: #ff9933;
 }
