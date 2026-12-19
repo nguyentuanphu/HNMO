@@ -226,7 +226,8 @@ function buildServerGuidePayload() {
             ],
             gearTruncated: false,
             groups: [
-              { nameEn: 'Kalima Jewels', nameVi: 'Nhóm Ngọc Kalima', minimumChance: 0.5, maximumChance: 2.5 },
+              // websiteServerGuideModels.ts expects fractional drop chances in [0, 1].
+              { nameEn: 'Kalima Jewels', nameVi: 'Nhóm Ngọc Kalima', minimumChance: 0.005, maximumChance: 0.025 },
             ],
             groupsTruncated: false,
           },
@@ -1366,7 +1367,8 @@ test.describe('Website all 6 themes & data-point bindings sweep', () => {
       await expect(page.locator('#arena-nav')).toBeHidden();
       await expect(page.locator('#topup-milestones-section')).toBeHidden();
       await expect(page.locator('#market-seasons')).toBeHidden();
-      await expect(page.locator('#lucky-number')).toBeHidden();
+      await expect(page.locator('#lucky-notice')).toContainText('Daily lucky number is currently turned off or unavailable.');
+      await expect(page.locator('#lucky-draws')).toBeEmpty();
       await assertHiddenElementsStayHidden(page);
 
       // Guide optional toggle (combatGuide disabled hides both section + nav link)
@@ -1382,12 +1384,13 @@ test.describe('Website all 6 themes & data-point bindings sweep', () => {
       await expect(page.locator('#pvp-modes')).toBeHidden();
       await assertHiddenElementsStayHidden(page);
 
-      // Account vipEnabled: false must hide VIP nav tab and panel
+      // Account vipEnabled: false keeps the VIP tab accessible with the disabled notice and no purchase offers
       await page.goto('/account.html');
       await expect(page.locator('#accountDashboard')).toBeVisible();
-      await expect(page.locator('#accountNav [data-account-section="vip"]')).toBeHidden();
-      await expect(page.locator('#accountMoreSections [data-account-section="vip"]')).toBeHidden();
-      await expect(page.locator('#account-vip')).toBeHidden();
+      await page.locator('#accountNav [data-account-section="vip"]').click();
+      await expect(page.locator('#account-vip')).toBeVisible();
+      await expect(page.locator('#accountVip')).toContainText('The host has turned off new VIP purchases.');
+      await expect(page.locator('#accountVip .account-card')).toHaveCount(0);
       await assertHiddenElementsStayHidden(page);
 
       expect(errors).toEqual([]);
