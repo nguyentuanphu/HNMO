@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.Services;
 using System.Globalization;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
+using HNMO.GameLogic;
 using HNMO.GameLogic.CashShop;
 using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.Properties;
@@ -16,6 +17,55 @@ using HNMO.Web.AdminPanel.Properties;
 /// </summary>
 public static class CashShopCatalogCheck
 {
+    /// <summary>
+    /// Determines whether Classic (<c>0.97d</c>) realm features are currently enabled by <see cref="IHubFeatureGate"/>
+    /// (<c>whitelabel-classic:classic</c>).
+    /// </summary>
+    /// <param name="featureGate">Optional Hub feature gate override (defaults to <see cref="HubFeatureGate.Default"/>).</param>
+    /// <returns><see langword="true"/> when Classic mode is allowed; otherwise <see langword="false"/>.</returns>
+    public static bool IsClassicModeAllowed(IHubFeatureGate? featureGate = null)
+        => (featureGate ?? HubFeatureGate.Default).IsRealmAllowed("classic");
+
+    /// <summary>
+    /// Determines whether the configuration represents a Classic <c>0.97d</c> realm AND Classic mode is enabled
+    /// under <see cref="IHubFeatureGate"/> (<c>whitelabel-classic:classic</c>).
+    /// </summary>
+    /// <param name="gameConfiguration">The game configuration.</param>
+    /// <param name="featureGate">Optional Hub feature gate override (defaults to <see cref="HubFeatureGate.Default"/>).</param>
+    /// <returns><see langword="true"/> when Classic <c>0.97d</c> mode is both configured and enabled.</returns>
+    public static bool IsClassic097dAllowed(GameConfiguration? gameConfiguration, IHubFeatureGate? featureGate = null)
+        => IsClassic097dConfiguration(gameConfiguration) && IsClassicModeAllowed(featureGate);
+
+    /// <summary>
+    /// Determines whether the loaded configuration represents a Classic <c>0.97d</c> realm (bounded to
+    /// <see cref="GameVersion.Version097d"/>) so post-<c>0.97d</c> items are excluded from the cash shop catalog.
+    /// </summary>
+    /// <param name="gameConfiguration">The game configuration.</param>
+    /// <returns><c>true</c> if the configuration is scoped to <see cref="GameVersion.Version097d"/> or older.</returns>
+    public static bool IsClassic097dConfiguration(GameConfiguration? gameConfiguration)
+    {
+        if (gameConfiguration is null)
+        {
+            return false;
+        }
+
+        // TODO: Read the explicit Classic realm flag once the Classic (0.97d) realm track lands, instead of inferring from active version metadata.
+        var activeMaps = gameConfiguration.Maps.Where(m => m.IsActive && m.IntroducedIn > GameVersion.Unknown).ToList();
+        if (activeMaps.Count > 0)
+        {
+            return activeMaps.All(m => m.IntroducedIn <= GameVersion.Version097d);
+        }
+
+        var activeClasses = gameConfiguration.CharacterClasses.Where(c => c.IsActive && c.IntroducedIn > GameVersion.Unknown).ToList();
+        if (activeClasses.Count > 0)
+        {
+            return activeClasses.All(c => c.IntroducedIn <= GameVersion.Version097d);
+        }
+
+        var versionedItems = gameConfiguration.Items.Where(i => i.IsActive && i.IntroducedIn > GameVersion.Unknown).ToList();
+        return versionedItems.Count > 0 && versionedItems.All(i => i.IntroducedIn <= GameVersion.Version097d);
+    }
+
     /// <summary>
     /// Determines whether the active panel season runs in Classic 0.97d catalog mode.
     /// </summary>

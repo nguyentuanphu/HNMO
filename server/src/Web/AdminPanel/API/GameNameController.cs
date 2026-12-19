@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.AdminPanel.API;
 
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -45,12 +46,30 @@ public class GameNameController : Controller
     [Route("game-name")]
     public async Task<IActionResult> GetGameNameAsync()
     {
-        var snapshot = await HostBrandResolver.LoadAsync(this._hostSettings, this._contextProvider, this._brandState, this.HttpContext?.RequestAborted ?? default).ConfigureAwait(false);
         if (this.Response is not null)
         {
             this.Response.Headers.CacheControl = "no-cache";
         }
 
+        if (!HubFeatureGate.Default.IsFeatureAllowed("whitelabel-classic:whitelabel-client"))
+        {
+            return this.Json(new
+            {
+                name = HostBrandSettings.DefaultName,
+                shortDescription = string.Empty,
+                logoUrl = string.Empty,
+                accentColor = string.Empty,
+                links = new
+                {
+                    website = string.Empty,
+                    zalo = string.Empty,
+                    discord = string.Empty,
+                    facebook = string.Empty,
+                },
+            });
+        }
+
+        var snapshot = await HostBrandResolver.LoadAsync(this._hostSettings, this._contextProvider, this._brandState, this.HttpContext?.RequestAborted ?? default).ConfigureAwait(false);
         var b = snapshot.Brand;
         return this.Json(new
         {

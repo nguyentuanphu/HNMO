@@ -30,7 +30,7 @@ using QRCoder;
 /// The host profile: what players see about the server (stored in the Game name plug-in, which the website already
 /// reads) and what stays private (the host account's e-mail, the public address).
 /// </summary>
-public partial class HostProfile : ComponentBase
+public partial class HostProfile : ComponentBase, IDisposable
 {
     private const string PhoneReachSection = "hostPhoneReach";
     private HostBrandSettings _brand = new();
@@ -53,6 +53,8 @@ public partial class HostProfile : ComponentBase
     private bool _saving;
     private bool _isHostComputer;
     private bool _hubLinkBusy;
+    private bool _disposed;
+    private IHubFeatureGate? _subscribedGate;
     private HostHubLinkStatus _hubLinkStatus = new(false, null, null, [], null, "Not linked");
 
     [Inject]
@@ -85,13 +87,69 @@ public partial class HostProfile : ComponentBase
     [Inject]
     private ILogger<HostProfile> Logger { get; set; } = null!;
 
+    private IHubFeatureGate FeatureGate =>
+        this.ServiceProvider.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
+
+    private bool IsAutoTunnelAllowed => this.FeatureGate.IsFeatureAllowed("whitelabel-classic:auto-tunnel");
+
+    private bool IsDirectoryListingAllowed => this.FeatureGate.IsFeatureAllowed("directory:listing");
+
+    /// <summary>
+    /// Checks the public fields the same way the website does.
+    /// </summary>
+    /// <param name="configuration">The brand settings.</param>
+    /// <returns>The messages; empty when everything is fine.</returns>
+    internal static IReadOnlyList<string> Validate(GameNameConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        var results = new List<ValidationResult>();
+        Validator.TryValidateObject(configuration, new ValidationContext(configuration), results, validateAllProperties: true);
+        var messages = results.Select(r => r.ErrorMessage ?? string.Empty).Where(m => m.Length > 0).ToList();
+        if (configuration.DiscordLink.Trim().Length > 0 && WebsiteBrand.FromConfiguration(configuration).DiscordLink is null)
+        {
+            messages.Add(L("The Discord link must be an HTTPS address.", "Liên kết Discord phải là địa chỉ HTTPS."));
+        }
+
+        ValidateHttpsLink(configuration.ZaloLink, L("The Zalo link must be an HTTPS address.", "Liên kết Zalo phải là địa chỉ HTTPS."), messages);
+        ValidateHttpsLink(configuration.FacebookLink, L("The Facebook link must be an HTTPS address.", "Liên kết Facebook phải là địa chỉ HTTPS."), messages);
+
+        return messages;
+    }
+
+    private static void ValidateHttpsLink(string? value, string errorMessage, List<string> messages)
+    {
+        var trimmed = value?.Trim() ?? string.Empty;
+        if (trimmed.Length == 0)
+        {
+            return;
+        }
+
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+        {
+            messages.Add(errorMessage);
+        }
+    }
+
     private string EffectivePhonePlayUrl => this.BuildEffectivePhonePlayUrl();
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        this._disposed = true;
+        if (this._subscribedGate is not null)
+        {
+            this._subscribedGate.FeatureAvailabilityChanged -= this.OnFeatureAvailabilityChanged;
+            this._subscribedGate = null;
+        }
+    }
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
         try
         {
+            this._subscribedGate = this.FeatureGate;
+            this._subscribedGate.FeatureAvailabilityChanged += this.OnFeatureAvailabilityChanged;
             var settings = this.SettingsService.Load();
             this._publicAddress = settings.PublicAddress;
             this._gameAddress = settings.GameAddress?.Trim() ?? string.Empty;
@@ -123,6 +181,23 @@ public partial class HostProfile : ComponentBase
         {
             this._isLoading = false;
         }
+    }
+
+    private void OnFeatureAvailabilityChanged(object? sender, EventArgs e)
+    {
+        if (this._disposed)
+        {
+            return;
+        }
+
+        _ = this.InvokeAsync(() =>
+        {
+            if (!this._disposed)
+            {
+                this.RefreshQrSvg();
+                this.StateHasChanged();
+            }
+        });
     }
 
     private static string L(string en, string vi) =>
@@ -168,7 +243,7 @@ public partial class HostProfile : ComponentBase
     private void LoadPhoneReach()
     {
         var path = ResolvePhoneReachStatePath();
-        var stored = HnmoStateStore.Open(path)?.ReadSection<HostPhoneReachSettings>(PhoneReachSection, JsonSerializerOptions.Default);
+        var stored = HnmoStateStore.OpenShared(path)?.ReadSection<HostPhoneReachSettings>(PhoneReachSection, JsonSerializerOptions.Default);
         if (stored is not null)
         {
             this._tunnelUrl = stored.TunnelUrl ?? string.Empty;
@@ -182,7 +257,7 @@ public partial class HostProfile : ComponentBase
     private string BuildEffectivePhonePlayUrl()
     {
         var tunnel = this._tunnelUrl.Trim();
-        if (tunnel.Length > 0 && TryValidateHttpUrl(tunnel, out var normalizedTunnel))
+        if (this.IsAutoTunnelAllowed && tunnel.Length > 0 && TryValidateHttpUrl(tunnel, out var normalizedTunnel))
         {
             return normalizedTunnel;
         }
@@ -244,6 +319,22 @@ public partial class HostProfile : ComponentBase
         var tunnel = this._tunnelUrl.Trim();
         var label = this._directoryLabel.Trim();
         this._phoneReachError = null;
+        if (!this.IsAutoTunnelAllowed && tunnel.Length > 0)
+        {
+            this._phoneReachError = L(
+                "Custom or auto-tunnel URLs are disabled by current Hub feature policy or local pause (whitelabel-classic:auto-tunnel).",
+                "URL tunnel hiện đang bị tắt bởi chính sách tính năng Hub hoặc tạm ngưng cục bộ (whitelabel-classic:auto-tunnel).");
+            return Task.CompletedTask;
+        }
+
+        if (!this.IsDirectoryListingAllowed && this._directoryOptIn)
+        {
+            this._phoneReachError = L(
+                "Public directory listing is disabled by current Hub feature policy or local pause (directory:listing).",
+                "Hiển thị danh bạ công khai hiện đang bị tắt bởi chính sách tính năng Hub hoặc tạm ngưng cục bộ (directory:listing).");
+            return Task.CompletedTask;
+        }
+
         if (tunnel.Length > 0 && !TryValidateHttpUrl(tunnel, out tunnel))
         {
             this._phoneReachError = L("The tunnel URL must be a valid http:// or https:// URL without credentials or spaces.", "URL tunnel phải là địa chỉ http:// hoặc https:// hợp lệ, không chứa tài khoản hay khoảng trắng.");
@@ -256,7 +347,7 @@ public partial class HostProfile : ComponentBase
             this._tunnelUrl = tunnel;
             this._directoryLabel = label.Length > 40 ? label[..40] : label;
             var payload = new HostPhoneReachSettings(this._tunnelUrl, this._directoryOptIn, this._directoryLabel);
-            HnmoStateStore.Open(ResolvePhoneReachStatePath())?.WriteSection(PhoneReachSection, payload, JsonSerializerOptions.Default);
+            HnmoStateStore.OpenShared(ResolvePhoneReachStatePath())?.WriteSection(PhoneReachSection, payload, JsonSerializerOptions.Default);
             this.RefreshQrSvg();
             this.ToastService.ShowSuccess(L("Phone-reach & directory settings saved.", "Đã lưu cài đặt điện thoại & danh bạ."));
         }

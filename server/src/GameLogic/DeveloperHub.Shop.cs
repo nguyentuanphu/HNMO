@@ -612,8 +612,7 @@ public static partial class DeveloperHub
             addon,
             Number(p["addFolders"]) is var folders && folders is > 0 and <= 50 ? folders : 0,
             features);
-        var disabledByPolicy = package.HasKilledFeature(EvaluateFeaturePolicy());
-        return disabledByPolicy ? package with { IsFeatureDisabled = true } : package;
+        return package with { IsFeatureDisabled = package.HasKilledFeature(EvaluateFeaturePolicy()) };
     }
 
     private static List<string> ReadPackageFeatures(JsonObject p, string addon)
@@ -628,7 +627,7 @@ public static partial class DeveloperHub
                 return;
             }
 
-            var normalized = HNMO.Security.Core.SecurityLicenseParser.NormalizeFeatureId(raw);
+            var normalized = FeatureGateCatalog.NormalizeFeatureId(raw);
             if (normalized is not null && seen.Add(normalized))
             {
                 result.Add(normalized);

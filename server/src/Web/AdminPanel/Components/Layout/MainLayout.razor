@@ -1,6 +1,5 @@
 @using System.Globalization
 @using HNMO.GameLogic
-@using HNMO.GameLogic.PlugIns
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.Extensions.DependencyInjection
 @using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
@@ -9,6 +8,7 @@
 @using HNMO.Web.Shared.Services
 @using Microsoft.Extensions.Options
 
+@implements IDisposable
 @inherits LayoutComponentBase
 @inject IOptions<AdminPanelAuthOptions> AuthOptions
 @inject NavigationManager NavigationManager
@@ -23,11 +23,15 @@
 
     private bool _isTwoFactorSetupPending;
     private bool _isAdministrator;
-    private bool _isRouteFeatureDisabled;
-    private string? _disabledRouteFeatureId;
     private IHubFeatureGate? _featureGate;
+    private bool _disposed;
 
     private AdminNavigationPreferences? _prefs;
+
+    private IHubFeatureGate FeatureGate =>
+        this._featureGate ??= this.ServiceProvider.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
+
+    private string? BlockedFeatureId => this.FeatureGate.ResolveRouteFeatureId(this.CurrentRouteKey);
 
     private AdminNavigationPreferences Preferences =>
         this._prefs ??= this.ServiceProvider.GetService<AdminNavigationPreferences>() ?? new AdminNavigationPreferences();
@@ -43,6 +47,31 @@
         StringComparison.OrdinalIgnoreCase);
 
     /// <inheritdoc />
+    public void Dispose()
+    {
+        this._disposed = true;
+        if (this._featureGate is not null)
+        {
+            this._featureGate.FeatureAvailabilityChanged -= this.OnFeatureAvailabilityChanged;
+        }
+    }
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        this.FeatureGate.FeatureAvailabilityChanged += this.OnFeatureAvailabilityChanged;
+    }
+
+    private void OnFeatureAvailabilityChanged(object? sender, EventArgs e)
+    {
+        if (!this._disposed)
+        {
+            _ = this.InvokeAsync(this.StateHasChanged);
+        }
+    }
+
+    /// <inheritdoc />
     protected override async Task OnParametersSetAsync()
     {
         await base.OnParametersSetAsync();
@@ -55,22 +84,6 @@
         catch (ObjectDisposedException)
         {
             this._featureGate ??= HubFeatureGate.Default;
-        }
-
-        var routeKey = this.CurrentRouteKey;
-        var coreSafe = string.IsNullOrEmpty(routeKey)
-            || string.Equals(routeKey, "server-plan", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(routeKey, "licence", StringComparison.OrdinalIgnoreCase)
-            || routeKey.StartsWith("account/security", StringComparison.OrdinalIgnoreCase);
-        if (!coreSafe && FeaturePolicyMap.TryGetRouteFeatureId(routeKey, out var featureId) && !this._featureGate.IsFeatureAllowed(featureId))
-        {
-            this._isRouteFeatureDisabled = true;
-            this._disabledRouteFeatureId = featureId;
-        }
-        else
-        {
-            this._isRouteFeatureDisabled = false;
-            this._disabledRouteFeatureId = null;
         }
     }
 
@@ -231,16 +244,16 @@
                     <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-primary btn-sm" href="account/security">@Resources.SetUpAuthenticator</a>
                 </div>
             }
-            else if (this._isRouteFeatureDisabled)
+            else if (this.BlockedFeatureId is { } blockedFeature)
             {
                 <div class="alert alert-warning" role="alert" id="feature-gate-route-guard">
-                    <h2 class="h5">@L("Feature currently disabled", "Tính năng hiện đang tạm tắt")</h2>
+                    <h2 class="h5">@L("Feature currently unavailable", "Tính năng hiện không khả dụng")</h2>
                     <p class="mb-2">
                         @L(
-                            $"This page ({this._disabledRouteFeatureId}) is disabled by server plan policy or paused locally on this host.",
-                            $"Trang này ({this._disabledRouteFeatureId}) hiện bị tắt theo chính sách gói máy chủ hoặc đã được tạm dừng trên máy chủ.")
+                            $"Access to this page is disabled by your current Hub feature policy or local host pause ({blockedFeature}). Open Server Plan to review active features, add-ons, or pauses.",
+                            $"Trang này hiện bị tắt bởi chính sách tính năng Hub hoặc tạm ngưng cục bộ ({blockedFeature}). Mở trang Gói máy chủ để kiểm tra tính năng, gói thêm hoặc tạm ngưng.")
                     </p>
-                    <a class="btn btn-primary btn-sm" href="server-plan">@L("Open Server plan", "Mở Gói máy chủ")</a>
+                    <a class="btn btn-primary btn-sm" href="server-plan">@L("Server plan", "Gói máy chủ")</a>
                 </div>
             }
             else
@@ -254,7 +267,7 @@
                     <span class="small fw-semibold text-body-secondary">@L("Related pages:", "Trang liên quan:")</span>
                     @foreach (var rel in currentEntry.RelatedRoutes)
                     {
-                        if (AdminNavCatalog.FindByRoute(rel) is { } relEntry)
+                        if (AdminNavCatalog.FindByRoute(rel) is { } relEntry && this.FeatureGate.IsRouteAllowed(relEntry.Route))
                         {
                             <a class="btn btn-sm btn-outline-secondary"
                                href="@(string.IsNullOrEmpty(relEntry.Route) ? "" : relEntry.Route)"
