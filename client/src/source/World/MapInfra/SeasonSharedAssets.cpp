@@ -306,6 +306,221 @@ void OpenSeasonNineItemModels(ReloadReport& report)
         {Render::Items::Styles::Exists, Render::Items::ItemEffects::Exists});
     report.seasonNineItems = items.opened;
 }
+
+enum class AsyncReloadPhase
+{
+    Idle,
+    S9ItemsPre,
+    SharedModels,
+    S9ItemsPost,
+    Textures,
+    Sounds,
+};
+
+struct AsyncReloadState
+{
+    AsyncReloadPhase phase = AsyncReloadPhase::Idle;
+    bool seasonNine = false;
+    std::chrono::steady_clock::time_point startedAt{};
+    int modelSlotCursor = MAX_WORLD_OBJECTS;
+    Data::Items::ModelLoader::SeasonNineModelLoadState s9ItemJob;
+    CGlobalBitmap::SeasonTextureReloadJob textureJob;
+    ReloadReport report;
+    double s9ItemsMs = 0.0;
+    double sharedModelsMs = 0.0;
+    double texturesMs = 0.0;
+    double soundsMs = 0.0;
+    double maxSliceMs = 0.0;
+    int slices = 0;
+};
+
+AsyncReloadState& GetAsyncState()
+{
+    static AsyncReloadState state;
+    return state;
+}
+
+bool StepAsyncStateImpl(AsyncReloadState& state, double budgetMs, ReloadReport* outReport)
+{
+    if (state.phase == AsyncReloadPhase::Idle)
+    {
+        if (outReport != nullptr)
+        {
+            *outReport = state.report;
+        }
+        return false;
+    }
+
+    const auto sliceStart = std::chrono::steady_clock::now();
+    ++state.slices;
+    const auto elapsedMs = [&sliceStart]()
+    {
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - sliceStart).count();
+    };
+    const auto remainingMs = [&elapsedMs, budgetMs]() { return std::max(0.1, budgetMs - elapsedMs()); };
+
+    const Data::Items::ModelLoader::LookNames lookNames{Render::Items::Styles::Exists, Render::Items::ItemEffects::Exists};
+
+    while (state.phase != AsyncReloadPhase::Idle)
+    {
+        switch (state.phase)
+        {
+        case AsyncReloadPhase::S9ItemsPre:
+        {
+            const auto t = std::chrono::steady_clock::now();
+            Data::Items::ModelLoader::SeasonNineModelsReport s9Report;
+            const bool more = Data::Items::ModelLoader::StepSeasonNineModels(state.s9ItemJob, lookNames, remainingMs(),
+                                                                             &s9Report);
+            state.s9ItemsMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
+            if (more)
+            {
+                state.maxSliceMs = std::max(state.maxSliceMs, elapsedMs());
+                return true;
+            }
+            state.report.seasonNineItems = s9Report.opened;
+            state.phase = AsyncReloadPhase::SharedModels;
+            break;
+        }
+        case AsyncReloadPhase::SharedModels:
+        {
+            const auto t = std::chrono::steady_clock::now();
+            while (Models != nullptr && state.modelSlotCursor < MAX_MODELS)
+            {
+                const int slot = state.modelSlotCursor++;
+                if (!IsSharedModelSlot(slot))
+                {
+                    continue;
+                }
+                const std::wstring file = gLoadData.GetModelFile(slot);
+                if (file.empty() || !Data::SeasonData::IsSharedPath(file) || !Data::SeasonData::HasSeasonCopy(file))
+                {
+                    continue;
+                }
+                switch (Reopen(slot, file))
+                {
+                case ReopenResult::Reopened:
+                    ++state.report.models;
+                    break;
+                case ReopenResult::Kept:
+                    ++state.report.modelsKept;
+                    break;
+                case ReopenResult::NotLoaded:
+                    break;
+                }
+                if (elapsedMs() >= budgetMs && state.modelSlotCursor < MAX_MODELS)
+                {
+                    state.sharedModelsMs +=
+                        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
+                    state.maxSliceMs = std::max(state.maxSliceMs, elapsedMs());
+                    return true;
+                }
+            }
+            state.sharedModelsMs +=
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
+            if (state.seasonNine)
+            {
+                state.s9ItemJob = Data::Items::ModelLoader::PrepareSeasonNineModels();
+                state.phase = AsyncReloadPhase::S9ItemsPost;
+            }
+            else
+            {
+                state.textureJob = Bitmaps.BeginReloadSeasonTextures();
+                state.phase = AsyncReloadPhase::Textures;
+            }
+            break;
+        }
+        case AsyncReloadPhase::S9ItemsPost:
+        {
+            const auto t = std::chrono::steady_clock::now();
+            Data::Items::ModelLoader::SeasonNineModelsReport s9Report;
+            const bool more = Data::Items::ModelLoader::StepSeasonNineModels(state.s9ItemJob, lookNames, remainingMs(),
+                                                                             &s9Report);
+            state.s9ItemsMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
+            if (more)
+            {
+                state.maxSliceMs = std::max(state.maxSliceMs, elapsedMs());
+                return true;
+            }
+            state.report.seasonNineItems = s9Report.opened;
+            state.textureJob = Bitmaps.BeginReloadSeasonTextures();
+            state.phase = AsyncReloadPhase::Textures;
+            break;
+        }
+        case AsyncReloadPhase::Textures:
+        {
+            const auto t = std::chrono::steady_clock::now();
+            const bool more = Bitmaps.StepReloadSeasonTextures(state.textureJob, remainingMs());
+            state.texturesMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
+            if (more)
+            {
+                state.maxSliceMs = std::max(state.maxSliceMs, elapsedMs());
+                return true;
+            }
+            state.report.textures = state.textureJob.reloaded;
+            state.phase = AsyncReloadPhase::Sounds;
+            break;
+        }
+        case AsyncReloadPhase::Sounds:
+        {
+            const auto t = std::chrono::steady_clock::now();
+            state.report.sounds = ReloadSeasonSounds();
+            // The track plays again from the active season's file when the map starts it.
+            StopMp3(nullptr, TRUE);
+            state.soundsMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
+            state.maxSliceMs = std::max(state.maxSliceMs, elapsedMs());
+
+            state.report.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - state.startedAt).count();
+            state.report.workingSetAfter = WorkingSet();
+            state.report.textureBytesAfter = Bitmaps.GetUsedTextureMemory();
+            mu::log::Get("data")->info(
+                "[AL-11] SeasonSharedAssets::Reload ({}): s9_items={:.1f} ms, shared_models={:.1f} ms, textures={:.1f} ms, sounds={:.1f} ms, total={:.1f} ms, slices={}, max_slice={:.1f} ms",
+                state.seasonNine ? "Season 9" : "Season 6.3", state.s9ItemsMs, state.sharedModelsMs, state.texturesMs,
+                state.soundsMs, state.report.seconds * 1000.0, state.slices, state.maxSliceMs);
+            mu::log::Get("data")->info(
+                "Season assets: {} models, {} textures and {} sounds loaded again for the {} season in {:.0f} ms ({} models "
+                "kept, {} Season 9 items); working set {} -> {} MB, textures {} -> {} MB",
+                state.report.models, state.report.textures, state.report.sounds,
+                Data::SeasonData::ActiveSeason() == Data::SeasonData::Season::SeasonNine ? "Season 9" : "Season 6.3",
+                state.report.seconds * 1000.0, state.report.modelsKept, state.report.seasonNineItems,
+                state.report.workingSetBefore >> 20, state.report.workingSetAfter >> 20,
+                state.report.textureBytesBefore >> 20, state.report.textureBytesAfter >> 20);
+            state.phase = AsyncReloadPhase::Idle;
+            if (outReport != nullptr)
+            {
+                *outReport = state.report;
+            }
+            return false;
+        }
+        case AsyncReloadPhase::Idle:
+            break;
+        }
+
+        if (elapsedMs() >= budgetMs && state.phase != AsyncReloadPhase::Idle)
+        {
+            state.maxSliceMs = std::max(state.maxSliceMs, elapsedMs());
+            return true;
+        }
+    }
+    return false;
+}
+
+void InitAsyncState(AsyncReloadState& state)
+{
+    state = {};
+    state.startedAt = std::chrono::steady_clock::now();
+    state.report.workingSetBefore = WorkingSet();
+    state.report.textureBytesBefore = Bitmaps.GetUsedTextureMemory();
+    state.seasonNine = Data::SeasonData::ActiveSeason() == Data::SeasonData::Season::SeasonNine;
+    if (!state.seasonNine)
+    {
+        state.s9ItemJob = Data::Items::ModelLoader::PrepareSeasonNineModels();
+        state.phase = AsyncReloadPhase::S9ItemsPre;
+    }
+    else
+    {
+        state.phase = AsyncReloadPhase::SharedModels;
+    }
+}
 } // namespace
 
 bool IsSharedModelSlot(int slot)
@@ -314,62 +529,29 @@ bool IsSharedModelSlot(int slot)
            !Data::Monsters::IsNpcRangeSlot(slot);
 }
 
+void BeginAsyncReload()
+{
+    InitAsyncState(GetAsyncState());
+}
+
+bool StepAsyncReload(double budgetMs, ReloadReport* outReport)
+{
+    return StepAsyncStateImpl(GetAsyncState(), budgetMs, outReport);
+}
+
+bool IsAsyncReloadActive()
+{
+    return GetAsyncState().phase != AsyncReloadPhase::Idle;
+}
+
 ReloadReport Reload()
 {
+    AsyncReloadState local;
+    InitAsyncState(local);
     ReloadReport report;
-    const auto start = std::chrono::steady_clock::now();
-    report.workingSetBefore = WorkingSet();
-    report.textureBytesBefore = Bitmaps.GetUsedTextureMemory();
-    const bool seasonNine = Data::SeasonData::ActiveSeason() == Data::SeasonData::Season::SeasonNine;
-    // The items only Season 9 has: emptied before the models of both seasons are opened again for Season 6.3
-    // (their files are Data_S9's alone), opened after them for Season 9.
-    if (!seasonNine)
+    while (StepAsyncStateImpl(local, 1e9, &report))
     {
-        OpenSeasonNineItemModels(report);
     }
-
-    for (int slot = MAX_WORLD_OBJECTS; Models != nullptr && slot < MAX_MODELS; ++slot)
-    {
-        if (!IsSharedModelSlot(slot))
-        {
-            continue;
-        }
-        const std::wstring file = gLoadData.GetModelFile(slot);
-        if (file.empty() || !Data::SeasonData::IsSharedPath(file) || !Data::SeasonData::HasSeasonCopy(file))
-        {
-            continue;
-        }
-        switch (Reopen(slot, file))
-        {
-        case ReopenResult::Reopened:
-            ++report.models;
-            break;
-        case ReopenResult::Kept:
-            ++report.modelsKept;
-            break;
-        case ReopenResult::NotLoaded:
-            break;
-        }
-    }
-    if (seasonNine)
-    {
-        OpenSeasonNineItemModels(report);
-    }
-    report.textures = Bitmaps.ReloadSeasonTextures();
-    report.sounds = ReloadSeasonSounds();
-    // The track plays again from the active season's file when the map starts it.
-    StopMp3(nullptr, TRUE);
-
-    report.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-    report.workingSetAfter = WorkingSet();
-    report.textureBytesAfter = Bitmaps.GetUsedTextureMemory();
-    mu::log::Get("data")->info(
-        "Season assets: {} models, {} textures and {} sounds loaded again for the {} season in {:.0f} ms ({} models "
-        "kept, {} Season 9 items); working set {} -> {} MB, textures {} -> {} MB",
-        report.models, report.textures, report.sounds,
-        Data::SeasonData::ActiveSeason() == Data::SeasonData::Season::SeasonNine ? "Season 9" : "Season 6.3",
-        report.seconds * 1000.0, report.modelsKept, report.seasonNineItems, report.workingSetBefore >> 20,
-        report.workingSetAfter >> 20, report.textureBytesBefore >> 20, report.textureBytesAfter >> 20);
     return report;
 }
 } // namespace World::SeasonSharedAssets

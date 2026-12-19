@@ -58,7 +58,7 @@ namespace UI::RmlBridge
     // Does clear RmlUi's own template cache (Rml::Factory::ClearTemplateCache()), since two themes'
     // same-named <template> forks (e.g. "window_shell_bg") would otherwise leave that name resolving
     // to whichever theme's copy was most recently freshly loaded, not necessarily the one now active.
-    void SetActiveThemeName(const std::string& themeName);
+    void SetActiveThemeName(const std::string& themeName, bool revalidateS9Bundle = true);
 
     // True if the inheritance chain is valid and base.rcss exists and is readable in it -- the minimum a folder needs to
     // be a real theme (every window's document links it first). Meant as a pre-switch validation
@@ -174,6 +174,13 @@ namespace UI::RmlBridge
     // one call a theme switch needs after SetActiveThemeName(). Works on a copy of the registry, so
     // an owner registering or unregistering another during the sweep is safe.
     void ReloadAllThemedDocuments();
+
+    // Non-blocking alternative to ReloadAllThemedDocuments(): queues visible documents first and hidden
+    // documents second so StepPendingThemeReload() can rebuild them within a per-frame time budget.
+    void BeginAsyncThemeReload();
+    bool StepPendingThemeReload(double budgetMs = 10.0);
+    bool HasPendingThemeReload();
+    bool HasPendingVisibleThemeReload();
 
     // A [UI] Font change: records the family for the font tokens (SetSelectedFontFamily()), drops
     // the cached stylesheets that still carry the previous family, and rebuilds every themed

@@ -40,6 +40,12 @@ struct ReloadReport
 // logs what it did and what it cost.
 ReloadReport Reload();
 
+// Incremental alternative to Reload(): starts and advances across frames up to `budgetMs` per call.
+// StepAsyncReload returns true while work remains; once false, `outReport` (if non-null) gets the summary.
+void BeginAsyncReload();
+bool StepAsyncReload(double budgetMs = 12.0, ReloadReport* outReport = nullptr);
+bool IsAsyncReloadActive();
+
 // Whether the model slot is one Reload may open again: not a map object, monster or NPC slot (those are
 // loaded again for every map).
 [[nodiscard]] bool IsSharedModelSlot(int slot);
