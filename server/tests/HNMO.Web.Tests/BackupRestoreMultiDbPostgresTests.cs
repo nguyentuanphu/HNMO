@@ -1,0 +1,285 @@
+// <copyright file="BackupRestoreMultiDbPostgresTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.Tests;
+
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+using HNMO.Interfaces;
+using HNMO.Web;
+using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
+using NUnit.Framework;
+
+/// <summary>
+/// Real PostgreSQL integration tests for multi-database atomic restore and rollback (<c>hnmo</c> + <c>hnmo_classic</c>
+/// + newly created DB cleanup + save-file rollback) discovered by the CI <c>server-tests</c> PostgreSQL job via
+/// <c>HNMO_TEST_POSTGRES</c>.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public sealed class BackupRestoreMultiDbPostgresTests
+{
+    private string _host = "127.0.0.1";
+    private int _port = 5432;
+    private string _username = "postgres";
+    private string _password = string.Empty;
+    private string _psql = string.Empty;
+    private string _pgDump = string.Empty;
+
+    /// <summary>Resolves the disposable PostgreSQL server and CLI tools before running the multi-DB rollback tests.</summary>
+    [OneTimeSetUp]
+    public void OneTimeSetUp()
+    {
+        var baseConn = Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES");
+        if (string.IsNullOrEmpty(baseConn) || baseConn == "1")
+        {
+            Assert.Ignore("Set HNMO_TEST_POSTGRES to a PostgreSQL connection string to run the multi-DB backup restore rollback tests.");
+        }
+
+        var builder = new NpgsqlConnectionStringBuilder(baseConn);
+        this._host = string.IsNullOrWhiteSpace(builder.Host) ? "127.0.0.1" : builder.Host;
+        this._port = builder.Port > 0 ? builder.Port : 5432;
+        this._username = string.IsNullOrWhiteSpace(builder.Username) ? "postgres" : builder.Username;
+        this._password = builder.Password ?? string.Empty;
+        this._psql = ResolvePostgresBinary("psql");
+        this._pgDump = ResolvePostgresBinary("pg_dump");
+    }
+
+    /// <summary>
+    /// Verifies that when a multi-DB restore creates a new DB, overwrites the 1st DB (<c>hnmo</c>) and live save files,
+    /// and then fails on the 2nd DB (<c>hnmo_classic</c>), both pre-existing DBs and save files roll back identically
+    /// and any newly created DB is dropped cleanly.
+    /// </summary>
+    /// <returns>The async test task.</returns>
+    [Test]
+    public async Task FailedRestoreOnSecondDatabase_ClassicIncluded_RollsBackFirstDbAndSaveFilesAndDropsNewDbAsync()
+    {
+        var workDir = Path.Combine(Path.GetTempPath(), "hnmo-web-pg-rollback-" + Guid.NewGuid().ToString("N"));
+        var saveDir = Path.Combine(workDir, "save");
+        Directory.CreateDirectory(saveDir);
+
+        try
+        {
+            // Scenario A: hnmo + hnmo_classic exist pre-restore; hnmo_s9 does NOT exist.
+            // Backup creates hnmo_s9, overwrites hnmo + save files, then fails on hnmo_classic (2nd existing DB).
+            await this.RecreateCleanDatabasesAsync(["hnmo", "hnmo_classic"], dropOnly: ["hnmo_s9", "hnmo_arena", "classic"]).ConfigureAwait(false);
+            await this.ExecSqlAsync("hnmo", "CREATE TABLE s6_state (id INT PRIMARY KEY, label TEXT, zen INT); INSERT INTO s6_state VALUES (1, 'LIVE_S6', 500);").ConfigureAwait(false);
+            await this.ExecSqlAsync("hnmo_classic", "CREATE TABLE classic_state (id INT PRIMARY KEY, hero TEXT, resets INT); INSERT INTO classic_state VALUES (1, 'LIVE_CLASSIC', 12);").ConfigureAwait(false);
+
+            var liveMarker = Path.Combine(saveDir, "live-marker.txt");
+            await File.WriteAllTextAsync(liveMarker, "BACKUP_SAVE_A").ConfigureAwait(false);
+            var dumpA = Path.Combine(workDir, "bad-multi-a.sql");
+            await File.WriteAllTextAsync(
+                dumpA,
+                """
+                -- HNMO_DB_BEGIN hnmo_s9
+                CREATE TABLE s9_temp (id INT PRIMARY KEY, note TEXT);
+                INSERT INTO s9_temp VALUES (1, 'TEMP_NEW_DB');
+                -- HNMO_DB_END hnmo_s9
+                -- HNMO_DB_BEGIN hnmo
+                CREATE TABLE s6_state (id INT PRIMARY KEY, label TEXT, zen INT);
+                INSERT INTO s6_state VALUES (1, 'OVERWRITTEN_S6', 9999);
+                -- HNMO_DB_END hnmo
+                -- HNMO_DB_BEGIN hnmo_classic
+                CREATE TABLE classic_state (id INT PRIMARY KEY, hero TEXT, resets INT);
+                INSERT INTO classic_state VALUES (1, 'OVERWRITTEN_CLASSIC', 99);
+                SELECT * FROM nonexistent_table_force_second_db_failure;
+                -- HNMO_DB_END hnmo_classic
+                """).ConfigureAwait(false);
+
+            var backupA = ControlOperations.CreateBackupZip(saveDir, dumpA, utcNow: new DateTimeOffset(2026, 12, 17, 6, 0, 0, TimeSpan.Zero));
+            File.Delete(dumpA);
+            await File.WriteAllTextAsync(liveMarker, "LIVE_SAVE_A").ConfigureAwait(false);
+
+            var thrownA = await CatchExceptionAsync(() =>
+                DatabaseRestoreCoordinator.ExecuteBackupRestoreAfterStopAsync(
+                    saveDir,
+                    backupA.FileName,
+                    InstallIdChoice.KeepThisFolder,
+                    hasDatabaseSql: true,
+                    this._psql,
+                    this._pgDump,
+                    ensureDatabaseRunningAsync: null,
+                    this._port,
+                    this._password,
+                    restrictDirectory: null,
+                    restrictFile: null,
+                    onActiveRunChanged: null,
+                    NullLogger.Instance,
+                    CancellationToken.None,
+                    this._host,
+                    this._username)).ConfigureAwait(false);
+
+            Assert.That(thrownA, Is.Not.Null, "Restore failing on 2nd DB must throw after atomic rollback");
+            Assert.That(await File.ReadAllTextAsync(liveMarker).ConfigureAwait(false), Is.EqualTo("LIVE_SAVE_A"));
+            Assert.That(await this.QueryScalarAsync("hnmo", "SELECT id || '|' || label || '|' || zen FROM s6_state;").ConfigureAwait(false), Is.EqualTo("1|LIVE_S6|500"));
+            Assert.That(await this.QueryScalarAsync("hnmo_classic", "SELECT id || '|' || hero || '|' || resets FROM classic_state;").ConfigureAwait(false), Is.EqualTo("1|LIVE_CLASSIC|12"));
+            Assert.That(await this.QueryScalarAsync("postgres", "SELECT COUNT(*) FROM pg_database WHERE datname = 'hnmo_s9';").ConfigureAwait(false), Is.EqualTo("0"));
+
+            // Scenario B: hnmo + hnmo_s9 exist pre-restore; hnmo_classic does NOT exist.
+            // Backup overwrites hnmo (1st DB) and creates + fails inside hnmo_classic (2nd DB).
+            await this.RecreateCleanDatabasesAsync(["hnmo", "hnmo_s9"], dropOnly: ["hnmo_classic", "hnmo_arena", "classic"]).ConfigureAwait(false);
+            await this.ExecSqlAsync("hnmo", "CREATE TABLE s6_state (id INT PRIMARY KEY, label TEXT); INSERT INTO s6_state VALUES (1, 'LIVE_S6_B');").ConfigureAwait(false);
+            await this.ExecSqlAsync("hnmo_s9", "CREATE TABLE s9_state (id INT PRIMARY KEY, label TEXT); INSERT INTO s9_state VALUES (1, 'LIVE_S9_B');").ConfigureAwait(false);
+
+            await File.WriteAllTextAsync(liveMarker, "BACKUP_SAVE_B").ConfigureAwait(false);
+            var dumpB = Path.Combine(workDir, "bad-multi-b.sql");
+            await File.WriteAllTextAsync(
+                dumpB,
+                """
+                -- HNMO_DB_BEGIN hnmo
+                CREATE TABLE s6_state (id INT PRIMARY KEY, label TEXT);
+                INSERT INTO s6_state VALUES (1, 'CORRUPT_S6_B');
+                -- HNMO_DB_END hnmo
+                -- HNMO_DB_BEGIN hnmo_classic
+                CREATE TABLE classic_state (id INT PRIMARY KEY, label TEXT);
+                INSERT INTO classic_state VALUES (1, 'CORRUPT_CLASSIC_B');
+                SELECT * FROM missing_classic_table_failure;
+                -- HNMO_DB_END hnmo_classic
+                """).ConfigureAwait(false);
+
+            var backupB = ControlOperations.CreateBackupZip(saveDir, dumpB, utcNow: new DateTimeOffset(2026, 12, 17, 6, 5, 0, TimeSpan.Zero));
+            File.Delete(dumpB);
+            await File.WriteAllTextAsync(liveMarker, "LIVE_SAVE_B").ConfigureAwait(false);
+
+            var thrownB = await CatchExceptionAsync(() =>
+                DatabaseRestoreCoordinator.ExecuteBackupRestoreAfterStopAsync(
+                    saveDir,
+                    backupB.FileName,
+                    InstallIdChoice.KeepThisFolder,
+                    hasDatabaseSql: true,
+                    this._psql,
+                    this._pgDump,
+                    ensureDatabaseRunningAsync: null,
+                    this._port,
+                    this._password,
+                    restrictDirectory: null,
+                    restrictFile: null,
+                    onActiveRunChanged: null,
+                    NullLogger.Instance,
+                    CancellationToken.None,
+                    this._host,
+                    this._username)).ConfigureAwait(false);
+
+            Assert.That(thrownB, Is.Not.Null, "Restore failing on newly created hnmo_classic DB must throw");
+            Assert.That(await File.ReadAllTextAsync(liveMarker).ConfigureAwait(false), Is.EqualTo("LIVE_SAVE_B"));
+            Assert.That(await this.QueryScalarAsync("hnmo", "SELECT id || '|' || label FROM s6_state;").ConfigureAwait(false), Is.EqualTo("1|LIVE_S6_B"));
+            Assert.That(await this.QueryScalarAsync("hnmo_s9", "SELECT id || '|' || label FROM s9_state;").ConfigureAwait(false), Is.EqualTo("1|LIVE_S9_B"));
+            Assert.That(await this.QueryScalarAsync("postgres", "SELECT COUNT(*) FROM pg_database WHERE datname = 'hnmo_classic';").ConfigureAwait(false), Is.EqualTo("0"));
+        }
+        finally
+        {
+            await this.RecreateCleanDatabasesAsync([], dropOnly: ["hnmo", "hnmo_s9", "hnmo_arena", "hnmo_classic", "classic"]).ConfigureAwait(false);
+            try
+            {
+                Directory.Delete(workDir, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    private static string ResolvePostgresBinary(string tool)
+    {
+        var fileName = OperatingSystem.IsWindows() ? tool + ".exe" : tool;
+        var envBin = Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES_BIN");
+        if (!string.IsNullOrWhiteSpace(envBin))
+        {
+            var explicitPath = Path.Combine(envBin, fileName);
+            if (File.Exists(explicitPath))
+            {
+                return explicitPath;
+            }
+        }
+
+        if (OperatingSystem.IsLinux())
+        {
+            foreach (var version in new[] { "17", "16", "15", "14" })
+            {
+                var p = Path.Combine($"/usr/lib/postgresql/{version}/bin", fileName);
+                if (File.Exists(p))
+                {
+                    return p;
+                }
+            }
+
+            if (File.Exists($"/usr/bin/{fileName}"))
+            {
+                return $"/usr/bin/{fileName}";
+            }
+        }
+
+        return fileName;
+    }
+
+    private static async Task<Exception?> CatchExceptionAsync(Func<Task> action)
+    {
+        try
+        {
+            await action().ConfigureAwait(false);
+            Assert.Fail("Expected database restore to fail and throw after rollback, but it returned normally.");
+            return null;
+        }
+        catch (Exception ex) when (ex is not AssertionException)
+        {
+            return ex;
+        }
+    }
+
+    private async Task RecreateCleanDatabasesAsync(IReadOnlyList<string> createList, IReadOnlyList<string> dropOnly)
+    {
+        foreach (var db in dropOnly.Concat(createList).Distinct(StringComparer.Ordinal))
+        {
+            await DatabaseRestoreCoordinator.DropDatabaseIfExistsAsync(
+                this._psql,
+                this._port,
+                this._password,
+                db,
+                CancellationToken.None,
+                this._host,
+                this._username).ConfigureAwait(false);
+        }
+
+        foreach (var db in createList)
+        {
+            await DatabaseRestoreCoordinator.RunPsqlAsync(
+                this._psql,
+                this._port,
+                this._password,
+                "postgres",
+                ["-v", "ON_ERROR_STOP=1", "-c", $"CREATE DATABASE \"{db}\";"],
+                CancellationToken.None,
+                this._host,
+                this._username).ConfigureAwait(false);
+        }
+    }
+
+    private Task ExecSqlAsync(string database, string sql) =>
+        DatabaseRestoreCoordinator.RunPsqlAsync(
+            this._psql,
+            this._port,
+            this._password,
+            database,
+            ["-v", "ON_ERROR_STOP=1", "-c", sql],
+            CancellationToken.None,
+            this._host,
+            this._username);
+
+    private async Task<string> QueryScalarAsync(string database, string sql)
+    {
+        var raw = await DatabaseRestoreCoordinator.RunPsqlAsync(
+            this._psql,
+            this._port,
+            this._password,
+            database,
+            ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", sql],
+            CancellationToken.None,
+            this._host,
+            this._username).ConfigureAwait(false);
+        return raw.Trim();
+    }
+}

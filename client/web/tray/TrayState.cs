@@ -262,13 +262,369 @@ public static class TrayState
 
     public static string RealmStateLabel(string? state, int? elapsedSeconds, string? language = null) => state switch
     {
-        "ready" => L("Ready", "Sẵn sàng", language),
+        "ready" => L("Running", "Đang chạy", language),
         "starting" => elapsedSeconds is { } sec ? $"{L("Starting", "Đang khởi động", language)} ({sec}s)" : L("Starting", "Đang khởi động", language),
         "restarting" => elapsedSeconds is { } rsec ? $"{L("Restarting", "Đang khởi động lại", language)} ({rsec}s)" : L("Restarting", "Đang khởi động lại", language),
         "stopped" => L("Stopped", "Đã dừng", language),
-        _ => L("Off", "Đang tắt", language),
+        _ => L("Off", "Đã dừng", language),
     };
 
     public static string FormatRecentEntry(DateTime timestamp, string message) =>
         $"[{timestamp:HH:mm:ss}] {TruncateNotice(message, 120)}";
+
+    public static string FormatCountdownClock(int? remainingSeconds)
+    {
+        if (remainingSeconds is null or < 0)
+        {
+            return "0:00";
+        }
+
+        var mins = remainingSeconds.Value / 60;
+        var secs = remainingSeconds.Value % 60;
+        return $"{mins}:{secs:D2}";
+    }
+
+    public static string FormatBackupSize(long sizeBytes)
+    {
+        if (sizeBytes < 0)
+        {
+            return "0 KB";
+        }
+
+        if (sizeBytes >= 1024L * 1024L)
+        {
+            return $"{sizeBytes / (1024.0 * 1024.0):0.0} MB";
+        }
+
+        return $"{Math.Max(1L, (sizeBytes + 512L) / 1024L)} KB";
+    }
+
+    public static string FormatBackupClockTime(string? createdSydney)
+    {
+        if (string.IsNullOrWhiteSpace(createdSydney))
+        {
+            return "—";
+        }
+
+        var trimmed = createdSydney.Trim();
+        return trimmed.Length >= 16 && trimmed[10] == ' ' ? trimmed.Substring(11, 5) : trimmed;
+    }
+
+    public static string FormatBackupDumpBadge(bool hasDatabaseDump, string? language = null) => hasDatabaseDump
+        ? L("DB dump included", "Có sao lưu CSDL", language)
+        : L("Config only (no DB)", "Chỉ cấu hình (không CSDL)", language);
+
+    public static string BuildRestoreConfirmationMessage(
+        string fileName,
+        string createdSydney,
+        long sizeBytes,
+        bool hasDatabaseDump,
+        string? language = null)
+    {
+        var sizeText = FormatBackupSize(sizeBytes);
+        var scope = hasDatabaseDump
+            ? L("Target: Save configuration + PostgreSQL database (database.sql).", "Mục tiêu: Khôi phục cấu hình lưu + cơ sở dữ liệu PostgreSQL (database.sql).", language)
+            : L("Target: Save configuration files ONLY (this backup has no database.sql dump; player database will remain unchanged).", "Mục tiêu: CHỈ khôi phục tệp cấu hình (bản sao lưu này không có database.sql; dữ liệu người chơi trong CSDL giữ nguyên).", language);
+        return $"{fileName}\n{L("Created", "Thời gian", language)}: {FormatOrDash(createdSydney)}  ·  {L("Size", "Dung lượng", language)}: {sizeText}\n\n{scope}";
+    }
+
+    public static (string Text, string Tone) ResolveHostBadge(
+        TrayStatus status,
+        bool? desktopReady,
+        bool webGame,
+        bool maintenanceMode,
+        string? language = null)
+    {
+        if (status == TrayStatus.Starting)
+        {
+            return (L("Starting", "Đang khởi động", language), "warn");
+        }
+
+        if (status == TrayStatus.Stopping)
+        {
+            return (L("Stopping", "Đang tắt", language), "warn");
+        }
+
+        if (status == TrayStatus.Stopped)
+        {
+            return (L("Stopped", "Đã dừng", language), "neutral");
+        }
+
+        if (status == TrayStatus.Error)
+        {
+            return (L("Error", "Lỗi", language), "bad");
+        }
+
+        if (maintenanceMode)
+        {
+            return (L("Maintenance", "Đang bảo trì", language), "warn");
+        }
+
+        if (desktopReady == true && !webGame)
+        {
+            return (L("Check connection", "Cần kiểm tra kết nối", language), "warn");
+        }
+
+        return (L("Host running", "Host đang hoạt động", language), "healthy");
+    }
+
+    public static string FormatControlError(int statusCode, string? responseBody, string? language = null)
+    {
+        if (!string.IsNullOrWhiteSpace(responseBody))
+        {
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(responseBody);
+                var root = doc.RootElement;
+                if (root.ValueKind == System.Text.Json.JsonValueKind.Object)
+                {
+                    if (TryReadString(root, "message", out var msg))
+                    {
+                        return TruncateNotice(msg, 240);
+                    }
+
+                    if (TryReadString(root, "messageKey", out var key) || TryReadString(root, "error", out key))
+                    {
+                        var mapped = key switch
+                        {
+                            "offlineSingleSeasonLimit" => L(
+                                "Offline mode allows only one season running at a time. Stop the running realm first.",
+                                "Chế độ ngoại tuyến chỉ cho phép chạy một season cùng lúc. Hãy dừng realm đang chạy trước.",
+                                language),
+                            "restoreInProgress" => L(
+                                "A backup or restore operation is already in progress. Please wait.",
+                                "Đang thực hiện sao lưu hoặc khôi phục. Vui lòng chờ.",
+                                language),
+                            "installIdChoiceRequired" => L(
+                                "This backup belongs to another installation folder. Confirm the restore target.",
+                                "Bản sao lưu thuộc thư mục cài đặt khác. Vui lòng xác nhận mục tiêu khôi phục.",
+                                language),
+                            _ => null,
+                        };
+                        if (!string.IsNullOrWhiteSpace(mapped))
+                        {
+                            return mapped;
+                        }
+                    }
+
+                    if (TryReadString(root, "detail", out var detail))
+                    {
+                        return TruncateNotice(detail, 240);
+                    }
+
+                    if (TryReadString(root, "error", out var err))
+                    {
+                        return TruncateNotice(err, 240);
+                    }
+
+                    if (TryReadString(root, "reason", out var reason))
+                    {
+                        return TruncateNotice(reason, 240);
+                    }
+                }
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                // Non-JSON response body falls back to plain text below.
+            }
+
+            return TruncateNotice(responseBody, 240);
+        }
+
+        return statusCode > 0
+            ? L($"Action failed (HTTP {statusCode}).", $"Thao tác thất bại (HTTP {statusCode}).", language)
+            : L("Could not reach the HNMO server.", "Không thể kết nối tới máy chủ HNMO.", language);
+    }
+
+    private static bool TryReadString(System.Text.Json.JsonElement root, string propName, out string value)
+    {
+        if (root.TryGetProperty(propName, out var el) && el.ValueKind == System.Text.Json.JsonValueKind.String)
+        {
+            var raw = el.GetString();
+            if (!string.IsNullOrWhiteSpace(raw))
+            {
+                value = raw.Trim();
+                return true;
+            }
+        }
+
+        value = string.Empty;
+        return false;
+    }
+
+    public const string LastShutdownFileName = "last-shutdown.json";
+
+    public sealed record TrayLastShutdown(
+        bool Ok,
+        string State,
+        bool RealmsSaved,
+        bool AllRealmsExited,
+        bool DatabaseStopped,
+        IReadOnlyList<string> ForceKilledRealms,
+        string? Error,
+        string SummaryEn,
+        string SummaryVi,
+        DateTimeOffset CompletedUtc);
+
+    public static TrayLastShutdown? ReadLastShutdown(string rootDir, DateTimeOffset? minCompletedUtc = null)
+    {
+        try
+        {
+            var path = Path.Combine(rootDir, "save", LastShutdownFileName);
+            if (!File.Exists(path))
+            {
+                return null;
+            }
+
+            var parsed = TryParseLastShutdownJson(File.ReadAllText(path));
+            if (parsed is not null && minCompletedUtc is { } min && parsed.CompletedUtc < min)
+            {
+                return null;
+            }
+
+            return parsed;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    public static TrayLastShutdown? TryParseLastShutdownJson(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            static bool GetBoolProp(JsonElement el, string camel, string pascal, bool fallback = false)
+            {
+                if (el.TryGetProperty(camel, out var c) && c.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                {
+                    return c.GetBoolean();
+                }
+
+                if (el.TryGetProperty(pascal, out var p) && p.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                {
+                    return p.GetBoolean();
+                }
+
+                return fallback;
+            }
+
+            static string? GetStrProp(JsonElement el, string camel, string pascal)
+            {
+                if (el.TryGetProperty(camel, out var c) && c.ValueKind == JsonValueKind.String)
+                {
+                    return c.GetString();
+                }
+
+                if (el.TryGetProperty(pascal, out var p) && p.ValueKind == JsonValueKind.String)
+                {
+                    return p.GetString();
+                }
+
+                return null;
+            }
+
+            var killed = new List<string>();
+            if ((root.TryGetProperty("forceKilledRealms", out var fk) || root.TryGetProperty("ForceKilledRealms", out fk))
+                && fk.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in fk.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 } name)
+                    {
+                        killed.Add(name);
+                    }
+                }
+            }
+
+            var ok = GetBoolProp(root, "ok", "Ok");
+            var state = GetStrProp(root, "state", "State") ?? (ok ? "done" : "failed");
+            var realmsSaved = GetBoolProp(root, "realmsSaved", "RealmsSaved", fallback: ok);
+            var allExited = GetBoolProp(root, "allRealmsExited", "AllRealmsExited", fallback: true);
+            var dbStopped = GetBoolProp(root, "databaseStopped", "DatabaseStopped", fallback: ok);
+            var error = GetStrProp(root, "error", "Error") ?? GetStrProp(root, "message", "Message");
+            var summaryEn = GetStrProp(root, "summaryEn", "SummaryEn") ?? (error ?? string.Empty);
+            var summaryVi = GetStrProp(root, "summaryVi", "SummaryVi") ?? (error ?? string.Empty);
+            var completedUtc = DateTimeOffset.UtcNow;
+            if ((root.TryGetProperty("completedUtc", out var cu) || root.TryGetProperty("CompletedUtc", out cu))
+                && cu.ValueKind == JsonValueKind.String
+                && DateTimeOffset.TryParse(cu.GetString(), out var parsedTs))
+            {
+                completedUtc = parsedTs;
+            }
+
+            return new TrayLastShutdown(ok, state, realmsSaved, allExited, dbStopped, killed, error, summaryEn, summaryVi, completedUtc);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    public static string? FormatLastShutdownNotice(TrayLastShutdown? outcome, string? language = null)
+    {
+        if (outcome is null || outcome.Ok)
+        {
+            return null;
+        }
+
+        var isVi = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase);
+        var parts = new List<string>();
+        var summary = isVi
+            ? (string.IsNullOrWhiteSpace(outcome.SummaryVi) ? outcome.SummaryEn : outcome.SummaryVi)
+            : (string.IsNullOrWhiteSpace(outcome.SummaryEn) ? outcome.SummaryVi : outcome.SummaryEn);
+        if (!string.IsNullOrWhiteSpace(summary))
+        {
+            parts.Add(summary);
+        }
+
+        if (outcome.ForceKilledRealms.Count > 0)
+        {
+            var killed = string.Join(", ", outcome.ForceKilledRealms);
+            var killedMsg = isVi
+                ? $"Cụm bị buộc dừng: {killed} (có thể mất dữ liệu người chơi chưa lưu)."
+                : $"Force-killed realm(s): {killed} (unsaved progress may be lost).";
+            if (!summary.Contains(killed, StringComparison.OrdinalIgnoreCase))
+            {
+                parts.Add(killedMsg);
+            }
+        }
+
+        if (!outcome.DatabaseStopped)
+        {
+            var dbMsg = isVi
+                ? "PostgreSQL chưa dừng an toàn."
+                : "PostgreSQL did not stop cleanly.";
+            if (!summary.Contains("PostgreSQL", StringComparison.OrdinalIgnoreCase))
+            {
+                parts.Add(dbMsg);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(outcome.Error)
+            && !parts.Any(p => p.Contains(outcome.Error, StringComparison.OrdinalIgnoreCase)))
+        {
+            parts.Add(outcome.Error);
+        }
+
+        var header = isVi
+            ? "HNMO tắt nhưng gặp lỗi:"
+            : "HNMO stopped with errors:";
+        return parts.Count > 0 ? $"{header}\n{string.Join("\n", parts)}" : header;
+    }
+
+    public static string? FormatLastShutdownNotice(TrayLastShutdown? outcome, CultureInfo? culture) =>
+        FormatLastShutdownNotice(outcome, culture?.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) == true ? "vi" : "en");
 }

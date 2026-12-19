@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.API;
 
 using System.Globalization;
+using System.IO;
 using System.Security.Cryptography;
 using System.Threading;
 using HNMO.DataModel.Configuration;
@@ -12,7 +13,11 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.CashShop;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.GiftBox;
+using HNMO.GameLogic.PlugIns.GiftCodes;
+using HNMO.GameLogic.PlugIns.ItemMarket;
+using HNMO.GameLogic.PlugIns.JewelBank;
 using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.Integrity;
 using HNMO.Interfaces;
@@ -97,6 +102,7 @@ public sealed class WebsiteAccountController(
         var vipLevel = (int)account.GetAccountAttributeValue(Stats.IsVip, DateTime.UtcNow);
         var vipConfig = await PlugInSettings.ReadActiveAsync<VipConfiguration>(persistence, typeof(VipPlugIn), cancellationToken).ConfigureAwait(false);
         var vipTier = vipConfig?.Levels.FirstOrDefault(l => l.Id == vipLevel);
+        var (marketHistory, jewelBankHistory, giftCodeHistory) = await this.ReadEconomyHistoriesAsync(account.LoginName, cancellationToken).ConfigureAwait(false);
         return this.Ok(new
         {
             account.LoginName,
@@ -141,6 +147,9 @@ public sealed class WebsiteAccountController(
             }).ToList(),
             page = request.Page,
             hasMore = grants.Count > PageSize,
+            marketHistory,
+            jewelBankHistory,
+            giftCodeHistory,
         });
     }
 
@@ -245,5 +254,72 @@ public sealed class WebsiteAccountController(
     {
         var total = (long)baseBalance + pending.Where(g => g.CoinType == coinType).Sum(g => (long)g.Amount);
         return (int)Math.Clamp(total, 0L, int.MaxValue);
+    }
+
+    private static string? ResolveExistingStorePath(string? fileName)
+    {
+        var resolved = string.IsNullOrWhiteSpace(fileName) ? null : HnmoStateStore.ResolveStateFilePath(fileName);
+        return resolved is not null && System.IO.File.Exists(resolved) ? resolved : null;
+    }
+
+    private static string? ResolveExistingGiftCodeStorePath(string? fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName))
+        {
+            return null;
+        }
+
+        var full = Path.GetFullPath(fileName.Trim(), AppContext.BaseDirectory);
+        var resolved = HnmoStateStore.ResolveStateFilePath(full);
+        return resolved is not null && System.IO.File.Exists(resolved) ? resolved : null;
+    }
+
+    private async Task<(IReadOnlyList<object> Market, IReadOnlyList<object> JewelBank, IReadOnlyList<object> GiftCodes)> ReadEconomyHistoriesAsync(
+        string loginName,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<object> marketHistory = [];
+        try
+        {
+            var mktCfg = await PlugInSettings.ReadActiveAsync<MarketConfiguration>(persistence, typeof(MarketPlugIn), () => new MarketConfiguration(), cancellationToken).ConfigureAwait(false);
+            if (mktCfg is { AllowWebsite: true } && ResolveExistingStorePath(mktCfg.FileName) is { } mktPath)
+            {
+                marketHistory = MarketStateWriter.ProjectHistory(new MarketEngine(mktCfg, MarketStore.Open(mktPath), enabled: true), loginName);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Could not project Item Market history for account overview.");
+        }
+
+        IReadOnlyList<object> jewelBankHistory = [];
+        try
+        {
+            var jbCfg = await PlugInSettings.ReadActiveAsync<JewelBankConfiguration>(persistence, typeof(JewelBankPlugIn), () => new JewelBankConfiguration(), cancellationToken).ConfigureAwait(false);
+            if (jbCfg is { AllowWebsite: true } && ResolveExistingStorePath(jbCfg.FileName) is { } jbPath)
+            {
+                jewelBankHistory = JewelBankStateWriter.ProjectHistory(new JewelBankEngine(jbCfg, JewelBankStore.Open(jbPath), enabled: true), loginName);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Could not project Jewel Bank history for account overview.");
+        }
+
+        IReadOnlyList<object> giftCodeHistory = [];
+        try
+        {
+            var gcCfg = await PlugInSettings.ReadActiveAsync<GiftCodesConfiguration>(persistence, typeof(GiftCodesPlugIn), () => new GiftCodesConfiguration(), cancellationToken).ConfigureAwait(false);
+            if (gcCfg is { AllowWebsite: true } && ResolveExistingGiftCodeStorePath(gcCfg.FileName) is { } gcPath)
+            {
+                giftCodeHistory = GiftCodeStateWriter.ProjectHistory(new GiftCodeEngine(gcCfg, GiftCodeStore.Open(gcPath)), loginName);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Could not project Gift Code history for account overview.");
+        }
+
+        return (marketHistory, jewelBankHistory, giftCodeHistory);
     }
 }

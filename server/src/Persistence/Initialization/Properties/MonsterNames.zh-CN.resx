@@ -878,4 +878,7 @@
   <data name="MiningAreaLarge" xml:space="preserve">
     <value>采矿点（大）</value>
   </data>
+  <data name="Medusa" xml:space="preserve">
+    <value>美杜莎</value>
+  </data>
 </root>

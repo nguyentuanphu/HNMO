@@ -6,6 +6,15 @@
    absolutely-positioned flyout. #panel/#pvp_notice/#desc_panel are plain normal-flow block
    content, sized to their real children. */
 
+@spritesheet modern-realm-tab-sheet
+{
+	src: "../../../cha_bt.tga";
+	modern-realm-tab-idle:     0px  0px 108px 26px;
+	modern-realm-tab-hover:    0px 26px 108px 26px;
+	modern-realm-tab-pressed:  0px 52px 108px 26px;
+	modern-realm-tab-selected: 0px 78px 108px 26px;
+}
+
 /* No explicit position here -- .center-both (base.rcss) supplies position:absolute plus the
    centering math, same as sys_menu.rcss/msg_win.rcss's #panel. */
 #panel {
@@ -214,21 +223,46 @@
 #realm_tabs {
 	display: flex;
 	flex-direction: row;
+	flex-wrap: wrap;
 	gap: 6px;
 	margin-bottom: 8px;
 }
 .realm-tab-btn {
-	padding: 4px 10px;
-	border-radius: 3px;
-	background-color: #20242c;
-	color: token(text-primary);
+	width: 108px;
+	height: 26px;
+	line-height: 26px;
+	text-align: center;
+	white-space: nowrap;
+	padding: 0;
+	border-radius: 0;
+	border-width: 0;
+	background-color: transparent;
+	decorator: image(modern-realm-tab-idle);
+	color: token(text-secondary);
+	font-size: 11px;
 	pointer-events: auto;
 	cursor: pointer;
 	click-sound: select;
 }
+.realm-tab-btn:hover {
+	decorator: image(modern-realm-tab-hover);
+	color: token(text-primary);
+}
+.realm-tab-btn:active {
+	decorator: image(modern-realm-tab-pressed);
+	color: token(text-secondary);
+}
 .realm-tab-btn.checked {
-	background-color: #3a4a66;
-	color: #ffffff;
+	decorator: image(modern-realm-tab-selected);
+	color: #ffd875;
+}
+.realm-tab-btn.checked:hover {
+	decorator: image(modern-realm-tab-selected);
+	color: token(text-primary);
+}
+.realm-tab-btn.checked:active {
+	decorator: image(modern-realm-tab-pressed);
+	color: #ffd875;
 }
 .realm-tab-btn.disabled {
 	opacity: 0.45;

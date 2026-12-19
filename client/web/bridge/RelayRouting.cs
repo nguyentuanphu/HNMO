@@ -58,11 +58,17 @@ internal static class RelayRouting
             return null;
         }
 
-        var allowedByName = allowedHosts.Contains(host, StringComparer.OrdinalIgnoreCase)
-            || HNMO.Web.TailscaleHelper.IsTailscaleHost(host);
+        var allowedByConfig = allowedHosts.Contains(host, StringComparer.OrdinalIgnoreCase);
+        var isTailscaleHost = HNMO.Web.TailscaleHelper.IsTailscaleHost(host);
+        var isLoopbackName = host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+            || (IPAddress.TryParse(host.Trim('[', ']'), out var literalHost) && IPAddress.IsLoopback(literalHost));
         var allowed = addresses
             .Select(a => a.IsIPv4MappedToIPv6 ? a.MapToIPv4() : a)
-            .Where(a => allowedByName || (allowLoopback && IPAddress.IsLoopback(a)) || HNMO.Web.TailscaleHelper.IsTailscaleIpv4(a) || allowedHosts.Contains(a.ToString()))
+            .Where(a =>
+                (allowedByConfig && (!IPAddress.IsLoopback(a) || allowLoopback))
+                || (allowLoopback && IPAddress.IsLoopback(a) && isLoopbackName)
+                || (isTailscaleHost && HNMO.Web.TailscaleHelper.IsTailscaleIpv4(a))
+                || allowedHosts.Contains(a.ToString()))
             .ToList();
         if (allowed.Count == 0)
         {
@@ -109,6 +115,16 @@ internal static class RelayRouting
 
         if (!IPAddress.IsLoopback(address))
         {
+            if (port < 1024)
+            {
+                return Refused(advertised, null, $"port {port} isn't a game server");
+            }
+
+            if (endpoints is { HasSnapshot: true } && endpoints.FindAdvertised(port) is null)
+            {
+                return Refused(advertised, null, $"port {port} is no game endpoint of a running Realm");
+            }
+
             // A game server on another computer: dialled as it is, without a line (it has no bridge listener for us).
             return new RelayDecision(advertised, advertised, false, null, null);
         }

@@ -172,6 +172,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HNMO.Security.Core", "Secur
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HNMO.Security.Native", "Security\HNMO.Security.Native\HNMO.Security.Native.csproj", "{0D288BD4-320F-4990-8871-B9DE233F25B5}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "HNMO.Launcher.Tests", "..\..\client\web\launcher-tests\HNMO.Launcher.Tests.csproj", "{8D71E4F1-5B93-4A6A-B209-9A1D74C380E1}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -818,6 +820,18 @@ Global
 		{0D288BD4-320F-4990-8871-B9DE233F25B5}.Release|x64.Build.0 = Release|Any CPU
 		{0D288BD4-320F-4990-8871-B9DE233F25B5}.Release|x86.ActiveCfg = Release|Any CPU
 		{0D288BD4-320F-4990-8871-B9DE233F25B5}.Release|x86.Build.0 = Release|Any CPU
+		{8D71E4F1-5B93-4A6A-B209-9A1D74C380E1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8D71E4F1-5B93-4A6A-B209-9A1D74C380E1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8D71E4F1-5B93-4A6A-B209-9A1D74C380E1}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{8D71E4F1-5B93-4A6A-B209-9A1D74C380E1}.Debug|x64.Build.0 = Debug|Any CPU
+		{8D71E4F1-5B93-4A6A-B209-9A1D74C380E1}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{8D71E4F1-5B93-4A6A-B209-9A1D74C380E1}.Debug|x86.Build.0 = Debug|Any CPU
+		{8D71E4F1-5B93-4A6A-B209-9A1D74C380E1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8D71E4F1-5B93-4A6A-B209-9A1D74C380E1}.Release|Any CPU.Build.0 = Release|Any CPU
+		{8D71E4F1-5B93-4A6A-B209-9A1D74C380E1}.Release|x64.ActiveCfg = Release|Any CPU
+		{8D71E4F1-5B93-4A6A-B209-9A1D74C380E1}.Release|x64.Build.0 = Release|Any CPU
+		{8D71E4F1-5B93-4A6A-B209-9A1D74C380E1}.Release|x86.ActiveCfg = Release|Any CPU
+		{8D71E4F1-5B93-4A6A-B209-9A1D74C380E1}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -877,6 +891,7 @@ Global
 		{C34C727A-58FB-4889-8D57-2E6254325097} = {771E771B-5ADB-B8AF-D8A0-C3904011A3E8}
 		{BBB3C21B-6D00-4F13-82CF-33A1E98138DB} = {09EAF85E-358B-4065-8C81-B0B1FF6C0A09}
 		{0D288BD4-320F-4990-8871-B9DE233F25B5} = {09EAF85E-358B-4065-8C81-B0B1FF6C0A09}
+		{8D71E4F1-5B93-4A6A-B209-9A1D74C380E1} = {6443D0E9-82F8-4A04-BB9C-72CE36E1D952}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {28C13837-B616-4790-84D6-4BDCB4A8166D}

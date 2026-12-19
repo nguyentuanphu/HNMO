@@ -2,7 +2,7 @@
 .website-entry-status {position:fixed;bottom:80px;right:16px;max-width:min(360px,calc(100vw - 32px));padding:16px;background:var(--panel,#171b24);color:var(--text,#eee);border:1px solid var(--gold,#d9b773);border-radius:8px;z-index:81;font:16px/1.5 system-ui}
 body {padding-bottom:max(80px,env(safe-area-inset-bottom))}
 body[data-website-page=game] {padding-bottom:0}
-body:has(#login[hidden])>.website-back-home {display:none}
+body:has(#login[hidden])>.website-back-home,body:has(#guide:not([hidden]))>.website-back-home {display:none}
 #accountPanels[hidden],#accountDashboard[hidden],#accountRegistration[hidden] {display:none!important}
 #accountAuthLinks {display:grid;grid-template-columns:1fr;gap:12px;margin-top:16px}
 #accountAuthLinks button,#accountRegistration button {min-height:48px;width:100%}
@@ -11,6 +11,8 @@ body:has(#login[hidden])>.website-back-home {display:none}
 #accountRegistration input {max-width:100%;box-sizing:border-box;width:100%}
 #accountRegistration header {display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}
 #accountGoogle {margin-top:16px}
+#play button:not([hidden]),#play a:not([hidden]),#accountToolbar button:not([hidden]),.account-actions a:not([hidden]),.account-actions button:not([hidden]) {min-height:36px;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box}
+@media(max-width:920px),(max-height:520px){body[data-website-page=account],body[data-website-page=guide]{padding-bottom:max(24px,env(safe-area-inset-bottom))}body[data-website-page=account]>.website-back-home,body[data-website-page=guide]>.website-back-home{position:static;margin:12px max(16px,env(safe-area-inset-left)) max(18px,env(safe-area-inset-bottom))}}
 @media(max-width:600px){.website-back-home{right:12px;bottom:12px;min-height:44px;min-width:88px;font-size:14px}#accountRegistration header button{width:100%}}
 
 body[data-website-page=profile-design]>.website-back-home {bottom:calc(84px + env(safe-area-inset-bottom))}

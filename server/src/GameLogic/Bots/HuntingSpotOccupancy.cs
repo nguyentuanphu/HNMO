@@ -49,6 +49,7 @@ internal static class HuntingSpotOccupancy
     /// <returns>The spots occupied by competing bots.</returns>
     internal static IReadOnlyList<HuntingSpot> GetCompetitorSpots(Player self, IEnumerable<Player> candidatePlayers, short mapNumber)
     {
+        var includeHumans = BotFairnessRules.ShouldYieldHuntingSpotsToHumans(self.GameContext);
         var spots = new List<HuntingSpot>();
         foreach (var other in candidatePlayers)
         {
@@ -56,9 +57,43 @@ internal static class HuntingSpotOccupancy
             {
                 AddOccupiedSpots(other, mapNumber, spots);
             }
+            else if (includeHumans && IsCompetingHuman(self, other) && other.CurrentMap?.Definition.Number == mapNumber)
+            {
+                spots.Add(new HuntingSpot(other.Position, mapNumber));
+            }
         }
 
         return spots;
+    }
+
+    /// <summary>
+    /// Returns whether an active human player outside the bot's party is actively hunting outside safezone
+    /// within <paramref name="range"/> tiles of <paramref name="self"/> on the same map.
+    /// </summary>
+    /// <param name="self">The bot player.</param>
+    /// <param name="candidatePlayers">Nearby or map players to inspect.</param>
+    /// <param name="range">Yield radius in tiles.</param>
+    /// <returns><c>true</c> if a human hunter is within <paramref name="range"/>.</returns>
+    internal static bool HasNearbyHumanHunter(Player self, IEnumerable<Player> candidatePlayers, int range = SpotRange)
+    {
+        if (self.CurrentMap is not { } map)
+        {
+            return false;
+        }
+
+        var mapNumber = map.Definition.Number;
+        var rangeSquared = range * range;
+        foreach (var other in candidatePlayers)
+        {
+            if (IsCompetingHuman(self, other)
+                && other.CurrentMap?.Definition.Number == mapNumber
+                && other.Position.EuclideanDistanceSquaredTo(self.Position) <= rangeSquared)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -73,6 +108,15 @@ internal static class HuntingSpotOccupancy
         return !ReferenceEquals(self, other)
                && other.Account?.IsBot == true
                && other.IsActive()
+               && !IsSameParty(self, other);
+    }
+
+    private static bool IsCompetingHuman(Player self, Player other)
+    {
+        return !ReferenceEquals(self, other)
+               && other.Account?.IsBot != true
+               && other.IsActive()
+               && !other.IsAtSafezone()
                && !IsSameParty(self, other);
     }
 

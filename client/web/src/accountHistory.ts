@@ -2,6 +2,15 @@ import { getHostTimeZone } from './hostTimeZone.js';
 
 export type HistoryCategory = 'market' | 'jewels';
 
+export interface MarketItemView {
+  nameEn?: string;
+  nameVi?: string;
+  level?: number;
+  NameEn?: string;
+  NameVi?: string;
+  Level?: number;
+}
+
 export interface MarketListingView {
   id: string;
   sellerName?: string;
@@ -10,7 +19,7 @@ export interface MarketListingView {
   price?: number;
   listedAt?: number | string;
   expiresAt?: number | string;
-  item?: { nameEn?: string; nameVi?: string; level?: number };
+  item?: MarketItemView;
 }
 
 export interface MarketDeliveryView {
@@ -19,6 +28,11 @@ export interface MarketDeliveryView {
   nameEn?: string;
   nameVi?: string;
   level?: number;
+  Id?: string;
+  Reason?: string;
+  NameEn?: string;
+  NameVi?: string;
+  Level?: number;
 }
 
 export interface MarketAccountPayload {
@@ -288,8 +302,12 @@ export class AccountTransactionHistory {
     } else {
       for (const l of mine) {
         const row = this.node('div', '', 'account-history-row');
-        const name = (this.vi ? l.item?.nameVi || l.item?.nameEn : l.item?.nameEn) || l.id;
-        const lvl = (l.item?.level ?? 0) > 0 ? ` +${l.item?.level}` : '';
+        const item = l.item;
+        const nameEn = item?.NameEn ?? item?.nameEn;
+        const nameVi = item?.NameVi ?? item?.nameVi;
+        const level = item?.Level ?? item?.level ?? 0;
+        const name = (this.vi ? nameVi || nameEn : nameEn || nameVi) || l.id;
+        const lvl = level > 0 ? ` +${level}` : '';
         row.append(this.node('span', `${name}${lvl} — ${this.fmtNumber(l.price)} ${l.currency ?? 'Zen'} · ${this.fmtTime(l.expiresAt)}`));
         const cancelBtn = this.node('button', this.t('Cancel', 'Hủy'), 'secondary');
         cancelBtn.type = 'button';

@@ -375,7 +375,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
         {
             // The killer's logger: a respawn that fails would otherwise leave the monster gone without a trace.
             var logger = this.GetHitNotificationTarget(attacker)?.Logger;
-            _ = Task.Run(async () =>
+            _ = DetachedTask.Run(async () =>
             {
                 try
                 {

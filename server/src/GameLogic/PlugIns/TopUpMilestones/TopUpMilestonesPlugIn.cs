@@ -155,7 +155,7 @@ public class TopUpMilestonesPlugIn :
             return ValueTask.CompletedTask;
         }
 
-        _ = Task.Run(async () =>
+        _ = DetachedTask.Run(async () =>
         {
             try
             {

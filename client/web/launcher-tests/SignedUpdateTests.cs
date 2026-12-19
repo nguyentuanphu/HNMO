@@ -1574,7 +1574,7 @@ public class SignedUpdateTests
         this.Install("1.0.2", BaseFiles(), key);
         var hub = new Hub(Release.Make("1.0.3", Changed(BaseFiles(), "server/app.dll", "dll v2"), key)) { DownloadBase = $"https://127.0.0.1:{server.Port}/api/update-file" };
         var factory = new RealDownloadsFactory(hub);
-        var updater = new HnmoUpdater(this._root, this._save, 8080, 8095, factory, NullLogger.Instance, () => "m1", () => "m2", new UpdateTrust([key.PublicPem]));
+        var updater = new HnmoUpdater(this._root, this._save, FreePort(), FreePort(), factory, NullLogger.Instance, () => "m1", () => "m2", new UpdateTrust([key.PublicPem]));
         Assert.That((await updater.StatusAsync(true, CancellationToken.None)).Available, Is.True);
         var ex = Assert.ThrowsAsync<HttpRequestException>(() => updater.StageAuthorizedUpdateForTestAsync(CancellationToken.None));
         Assert.That(ex!.InnerException, Is.InstanceOf<System.Security.Authentication.AuthenticationException>(), "U17: the normal certificate check refuses it");
@@ -1783,10 +1783,17 @@ public class SignedUpdateTests
         return map;
     }
 
+    private static int FreePort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
     private HnmoUpdater Updater(Hub hub, TestKey key) => this.Updater(hub, new UpdateTrust([key.PublicPem]));
 
     private HnmoUpdater Updater(Hub hub, UpdateTrust trust) =>
-        new(this._root, this._save, 8080, 8095, new StubFactory(hub), NullLogger.Instance, () => "aaaa1111bbbb2222", () => "cccc3333dddd4444", trust);
+        new(this._root, this._save, FreePort(), FreePort(), new StubFactory(hub), NullLogger.Instance, () => "aaaa1111bbbb2222", () => "cccc3333dddd4444", trust);
 
     private sealed record FileSpec(string Text, bool Exec = false, long? SizeOverride = null);
 
@@ -1991,8 +1998,8 @@ public class SignedUpdateTests
         var updater = new HnmoUpdater(
             this._root,
             this._save,
-            8080,
-            8095,
+            FreePort(),
+            FreePort(),
             new CrossOriginStorageFactory(new Hub(release), storageRequests, release),
             NullLogger.Instance,
             () => "aaaa1111bbbb2222",
@@ -2067,6 +2074,503 @@ public class SignedUpdateTests
         Assert.That(resumed.OfferProblem, Is.Null);
         Assert.That(updater.HasOffer, Is.True);
         Assert.That(updater.LastCheck.Kind, Is.EqualTo("offered"));
+    }
+
+    [Test]
+    public async Task UpdaterStart_RefusedWhileBackupRestoreIsActive_Async()
+    {
+        var key = TestKey.Create();
+        var baseFiles = BaseFiles();
+        this.Install("1.0.2", baseFiles, key);
+        var release = Release.Make("1.0.3", Changed(baseFiles, "server/app.dll", "dll v2"), key);
+        var hub = new Hub(release)
+        {
+            Control = path => path == "/api/control/backup"
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"backup":{"fileName":"before-update.zip"},"databaseDump":true}""") }
+                : null,
+        };
+        var updater = this.Updater(hub, key);
+        Assert.That((await updater.StatusAsync(true, CancellationToken.None)).Available, Is.True);
+
+        // Compile a tiny pg_ctl/psql/pg_dump stub so GameLauncher.ExecuteBackupRestoreAsync deterministically pauses inside DatabaseRestoreLock + _restoreInProgressCount.
+        var pgBin = Path.Combine(this._root, "postgres", "bin");
+        var dbDir = Path.Combine(this._save, "database");
+        var serverDir = Path.Combine(this._root, "server");
+        Directory.CreateDirectory(pgBin);
+        Directory.CreateDirectory(dbDir);
+        Directory.CreateDirectory(serverDir);
+        File.WriteAllText(Path.Combine(dbDir, "PG_VERSION"), "16\n");
+        var insideRestoreFlag = Path.Combine(this._root, "inside-restore.flag");
+        var releaseRestoreFlag = Path.Combine(this._root, "release-restore.flag");
+
+        var csc = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            "Microsoft.NET",
+            "Framework64",
+            "v4.0.30319",
+            "csc.exe");
+        if (!OperatingSystem.IsWindows() || !File.Exists(csc))
+        {
+            Assert.Ignore("Windows csc.exe is required for stub compilation.");
+        }
+        void Compile(string exe, string src)
+        {
+            var srcFile = Path.Combine(pgBin, exe + ".cs");
+            File.WriteAllText(srcFile, src);
+            var psi = new ProcessStartInfo(csc) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+            psi.ArgumentList.Add("/nologo");
+            psi.ArgumentList.Add($"/out:{Path.Combine(pgBin, exe)}");
+            psi.ArgumentList.Add(srcFile);
+            using var p = Process.Start(psi)!;
+            var so = p.StandardOutput.ReadToEnd();
+            var se = p.StandardError.ReadToEnd();
+            p.WaitForExit(30_000);
+            Assert.That(p.ExitCode, Is.Zero, $"csc failed: {so}\n{se}");
+        }
+
+        Compile("pg_ctl.exe", "class P { static int Main(string[] a) { return 0; } }");
+        Compile("pg_dump.exe", "using System; class P { static int Main(string[] a) { Console.WriteLine(\"-- snap\"); return 0; } }");
+        Compile(
+            "psql.exe",
+            $$"""
+            using System;
+            using System.IO;
+            using System.Threading;
+            class P {
+                static int Main(string[] args) {
+                    if (!Array.Exists(args, a => a == "-c") && Array.Exists(args, a => a == "ON_ERROR_STOP=1")) {
+                        File.WriteAllText(@"{{insideRestoreFlag}}", "HOLDING");
+                        var deadline = DateTime.UtcNow.AddSeconds(15);
+                        while (!File.Exists(@"{{releaseRestoreFlag}}") && DateTime.UtcNow < deadline) {
+                            Thread.Sleep(25);
+                        }
+                        Console.In.ReadToEnd();
+                        return 0;
+                    }
+                    string cmd = "";
+                    for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-c") cmd = args[i + 1];
+                    if (cmd.IndexOf("datname", StringComparison.OrdinalIgnoreCase) >= 0) Console.WriteLine("hnmo");
+                    else if (cmd.IndexOf("SELECT 1 FROM pg_database", StringComparison.OrdinalIgnoreCase) >= 0) Console.WriteLine("1");
+                    return 0;
+                }
+            }
+            """);
+
+        var sqlPath = Path.Combine(this._save, "restore.sql");
+        File.WriteAllText(sqlPath, "-- HNMO_DB_BEGIN hnmo\nSELECT 1;\n-- HNMO_DB_END hnmo\n");
+        var backup = ControlOperations.CreateBackupZip(this._save, sqlPath);
+        File.Delete(sqlPath);
+
+        var dbPort = FreePort();
+        using var pgListener = new TcpListener(IPAddress.Loopback, dbPort);
+        pgListener.Start();
+        var options = new LauncherOptions
+        {
+            Enabled = true,
+            PostgresPath = pgBin,
+            ServerPath = serverDir,
+            SavePath = this._save,
+            DatabasePort = dbPort,
+            DatabasePassword = "test",
+        };
+        var launcher = new GameLauncher(options, Path.Combine(this._root, "web"), new NoopLifetime(), NullLogger<GameLauncher>.Instance);
+        Directory.CreateDirectory(Path.Combine(this._root, "web"));
+
+        var restoreTask = launcher.ExecuteBackupRestoreAsync(this._save, backup.FileName, InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true);
+        var waitStart = DateTime.UtcNow.AddSeconds(10);
+        while (!File.Exists(insideRestoreFlag) && DateTime.UtcNow < waitStart)
+        {
+            await Task.Delay(25);
+        }
+
+        Assert.That(File.Exists(insideRestoreFlag), Is.True, "Restore did not enter paused psql stage in time");
+
+        var stopped = false;
+        try
+        {
+            var (ok, message) = updater.Start(() =>
+            {
+                stopped = true;
+                return Task.CompletedTask;
+            });
+
+            Assert.That(ok, Is.False, $"Updater.Start must be refused while a backup restore is active (message: {message})");
+            Assert.That(message, Does.Contain("restore").IgnoreCase);
+            Assert.That(stopped, Is.False);
+        }
+        finally
+        {
+            File.WriteAllText(releaseRestoreFlag, "GO");
+            await restoreTask;
+        }
+
+        // Once the restore completes and releases the gate, Updater.Start must no longer be refused by the restore gate.
+        using var heldRunner = UpdateApplier.HoldRunnerLock(Path.Combine(this._save, "updates", "runner"));
+        var (afterOk, afterMessage) = updater.Start(() => Task.CompletedTask);
+        Assert.That(afterOk, Is.True, $"Updater.Start should be permitted once restore finishes ({afterMessage})");
+        var waitDone = DateTime.UtcNow.AddSeconds(15);
+        while ((await updater.StatusAsync(false, CancellationToken.None)).State is "downloading" or "installing" && DateTime.UtcNow < waitDone)
+        {
+            await Task.Delay(50);
+        }
+    }
+
+    [Test]
+    public async Task RestoreEndpoint_AndExecuteBackupRestore_RefusedWith409WhileUpdateIsInProgress_Async()
+    {
+        var key = TestKey.Create();
+        var baseFiles = BaseFiles();
+        this.Install("1.0.5", baseFiles, signer: null, target: "portable");
+        var release = Release.Make("1.0.6", Changed(baseFiles, "HNMO.dll", "v2"), key, target: "portable", channel: null);
+
+        var markerFile = Path.Combine(this._save, "hnmo-settings.json");
+        File.WriteAllText(markerFile, "{\"WebPort\":8080}\n");
+        var sqlPath = Path.Combine(this._save, "restore.sql");
+        File.WriteAllText(sqlPath, "-- HNMO_DB_BEGIN hnmo\nSELECT 1;\n-- HNMO_DB_END hnmo\n");
+        var backup = ControlOperations.CreateBackupZip(this._save, sqlPath);
+        File.Delete(sqlPath);
+        File.WriteAllText(markerFile, "{\"WebPort\":9090}\n");
+
+        var hub = new Hub(release)
+        {
+            SendSigned = false,
+            SendSignature = false,
+            Control = path => path.EndsWith("/backup", StringComparison.Ordinal)
+                ? new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(JsonSerializer.Serialize(new { fileName = backup.FileName }), Encoding.UTF8, "application/json"),
+                }
+                : null,
+        };
+
+        var downloadEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseDownload = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var factory = new BlockingDownloadFactory(hub, downloadEntered, releaseDownload.Task);
+
+        var webDir = Path.Combine(this._root, "web");
+        Directory.CreateDirectory(webDir);
+        const string hostToken = "restore-update-gate-token";
+        var options = new LauncherOptions
+        {
+            Enabled = false,
+            SavePath = this._save,
+            WebPort = FreePort(),
+            AdminUrl = $"http://127.0.0.1:{FreePort()}",
+            HostSetupToken = hostToken,
+        };
+
+        var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder();
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<IHttpClientFactory>(builder.Services, factory);
+        Microsoft.AspNetCore.Hosting.HostingAbstractionsWebHostBuilderExtensions.UseUrls(builder.WebHost, "http://127.0.0.1:0");
+        await using var app = builder.Build();
+        var launcher = new GameLauncher(options, webDir, app.Lifetime, NullLogger<GameLauncher>.Instance);
+        ControlEndpoints.Map(app, launcher, null, options, webDir, webDir, new HttpClient(), NullLogger.Instance);
+        await app.StartAsync();
+
+        try
+        {
+            var baseUrl = app.Urls.Single();
+            using var client = new HttpClient { BaseAddress = new Uri(baseUrl) };
+            client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, hostToken);
+
+            // 1. Check offer and start update, then pause inside /api/update-file while updater.IsBusy is true.
+            using var checkResp = await client.GetAsync("/api/control/update?check");
+            Assert.That((int)checkResp.StatusCode, Is.EqualTo(200), await checkResp.Content.ReadAsStringAsync());
+
+            using var startResp = await client.PostAsync("/api/control/update", null);
+            Assert.That((int)startResp.StatusCode, Is.EqualTo(200), await startResp.Content.ReadAsStringAsync());
+            await downloadEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+            try
+            {
+                using var restoreReq = System.Net.Http.Json.HttpClientJsonExtensions.PostAsJsonAsync(
+                    client,
+                    "/api/control/restore",
+                    new { FileName = backup.FileName, InstallId = "keepThisFolder" });
+                using var restoreResp = await restoreReq;
+                var restoreBody = await restoreResp.Content.ReadAsStringAsync();
+                Assert.That((int)restoreResp.StatusCode, Is.EqualTo(409), $"POST /api/control/restore must return 409 while update is downloading/installing. Body: {restoreBody}");
+                Assert.That(restoreBody, Does.Contain("restoreBlockedByUpdate"));
+
+                var directOutcome = await launcher.ExecuteBackupRestoreAsync(
+                    this._save,
+                    backup.FileName,
+                    InstallIdChoice.KeepThisFolder,
+                    allowDatabaseRestore: false);
+                Assert.That(directOutcome.Ok, Is.False, "ExecuteBackupRestoreAsync must refuse while update is active");
+                Assert.That(directOutcome.StatusCode, Is.EqualTo(409));
+                Assert.That(directOutcome.ErrorKey, Is.EqualTo("restoreBlockedByUpdate"));
+                Assert.That(File.ReadAllText(markerFile), Does.Contain("9090"), "Live save files must remain untouched when restore is blocked by active update");
+            }
+            finally
+            {
+                releaseDownload.TrySetResult();
+            }
+
+            // Wait for updater download attempt to exit Busy state before testing runner lock alone.
+            var deadline = DateTime.UtcNow.AddSeconds(15);
+            while (DateTime.UtcNow < deadline)
+            {
+                using var statusResp = await client.GetAsync("/api/control/update");
+                var statusJson = await statusResp.Content.ReadAsStringAsync();
+                if (!statusJson.Contains("\"downloading\"", StringComparison.Ordinal) && !statusJson.Contains("\"installing\"", StringComparison.Ordinal))
+                {
+                    break;
+                }
+
+                await Task.Delay(50);
+            }
+
+            // 2. External installer runner lock active without pending save rollback -> restore MUST return 409 restoreBlockedByUpdate.
+            var runnerDir = Path.Combine(this._save, "updates", "runner");
+            Directory.CreateDirectory(runnerDir);
+            using (var runnerLock = UpdateApplier.HoldRunnerLock(runnerDir))
+            {
+                Assert.That(runnerLock, Is.Not.Null);
+                using var blockedResp = await System.Net.Http.Json.HttpClientJsonExtensions.PostAsJsonAsync(
+                    client,
+                    "/api/control/restore",
+                    new { FileName = backup.FileName, InstallId = "keepThisFolder" });
+                var blockedBody = await blockedResp.Content.ReadAsStringAsync();
+                Assert.That((int)blockedResp.StatusCode, Is.EqualTo(409), $"POST /api/control/restore must return 409 while runner lock is held for forward update. Body: {blockedBody}");
+                Assert.That(blockedBody, Does.Contain("restoreBlockedByUpdate"));
+
+                // 3. Pending post-rollback save restore for that exact backup zip must stay allowed so rollback completes cleanly.
+                var updateFolder = Path.Combine(this._save, "updates", "u-rollback");
+                Directory.CreateDirectory(updateFolder);
+                var plan = new UpdatePlan(
+                    this._root,
+                    "1.0.5",
+                    "1.0.6",
+                    Path.Combine(updateFolder, "staged"),
+                    Path.Combine(updateFolder, "previous"),
+                    [],
+                    [],
+                    backup.FileName,
+                    options.WebPort,
+                    0);
+                File.WriteAllText(Path.Combine(updateFolder, "plan.json"), JsonSerializer.Serialize(plan));
+                UpdateApplier.WriteVerifyMarker(updateFolder, UpdateApplier.VerifyMarker.For(plan, started: true) with { FilesBack = true, SaveBack = false });
+
+                using var rollbackRestoreResp = await System.Net.Http.Json.HttpClientJsonExtensions.PostAsJsonAsync(
+                    client,
+                    "/api/control/restore",
+                    new { FileName = backup.FileName, InstallId = "takeBackup" });
+                var rollbackBody = await rollbackRestoreResp.Content.ReadAsStringAsync();
+                Assert.That((int)rollbackRestoreResp.StatusCode, Is.EqualTo(200), $"Post-rollback save restore must stay allowed. Body: {rollbackBody}");
+                Assert.That(File.ReadAllText(markerFile), Does.Contain("8080"));
+            }
+        }
+        finally
+        {
+            await app.StopAsync();
+        }
+    }
+
+    [Test]
+    public async Task RollbackPendingSnapshotEndpoint_RefusedWith409WhileUpdateIsInProgress_Async()
+    {
+        var key = TestKey.Create();
+        var baseFiles = BaseFiles();
+        this.Install("1.0.5", baseFiles, signer: null, target: "portable");
+        var release = Release.Make("1.0.6", Changed(baseFiles, "HNMO.dll", "v2"), key, target: "portable", channel: null);
+
+        var runDir = ControlOperations.CreateRestoreSnapshotRunDirectory(this._save, out var snapshotId);
+        ControlOperations.WriteRestoreSnapshotManifest(runDir, new RestoreSnapshotManifest
+        {
+            RunId = snapshotId,
+            State = "failed-rollback",
+            CreatedUtc = DateTimeOffset.UtcNow,
+            HasSaveFiles = false,
+            Databases = ["hnmo"],
+            PreExistingDatabases = ["hnmo"],
+            TargetDatabases = ["hnmo"],
+        });
+
+        var sqlPath = Path.Combine(this._save, "restore.sql");
+        File.WriteAllText(sqlPath, "-- HNMO_DB_BEGIN hnmo\nSELECT 1;\n-- HNMO_DB_END hnmo\n");
+        var backup = ControlOperations.CreateBackupZip(this._save, sqlPath);
+        File.Delete(sqlPath);
+
+        var hub = new Hub(release)
+        {
+            SendSigned = false,
+            SendSignature = false,
+            Control = path => path.EndsWith("/backup", StringComparison.Ordinal)
+                ? new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(JsonSerializer.Serialize(new { fileName = backup.FileName }), Encoding.UTF8, "application/json"),
+                }
+                : null,
+        };
+
+        var downloadEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseDownload = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var factory = new BlockingDownloadFactory(hub, downloadEntered, releaseDownload.Task);
+
+        var webDir = Path.Combine(this._root, "web");
+        Directory.CreateDirectory(webDir);
+        const string hostToken = "snapshot-update-gate-token";
+        var options = new LauncherOptions
+        {
+            Enabled = false,
+            SavePath = this._save,
+            WebPort = FreePort(),
+            AdminUrl = $"http://127.0.0.1:{FreePort()}",
+            HostSetupToken = hostToken,
+        };
+
+        var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder();
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<IHttpClientFactory>(builder.Services, factory);
+        Microsoft.AspNetCore.Hosting.HostingAbstractionsWebHostBuilderExtensions.UseUrls(builder.WebHost, "http://127.0.0.1:0");
+        await using var app = builder.Build();
+        var launcher = new GameLauncher(options, webDir, app.Lifetime, NullLogger<GameLauncher>.Instance);
+        ControlEndpoints.Map(app, launcher, null, options, webDir, webDir, new HttpClient(), NullLogger.Instance);
+        await app.StartAsync();
+
+        try
+        {
+            var baseUrl = app.Urls.Single();
+            using var client = new HttpClient { BaseAddress = new Uri(baseUrl) };
+            client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, hostToken);
+
+            // 1. Snapshot rollback refused with 409 restoreBlockedByUpdate while updater.IsBusy is true.
+            using var checkResp = await client.GetAsync("/api/control/update?check");
+            Assert.That((int)checkResp.StatusCode, Is.EqualTo(200));
+            using var startResp = await client.PostAsync("/api/control/update", null);
+            Assert.That((int)startResp.StatusCode, Is.EqualTo(200));
+            await downloadEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+            try
+            {
+                using var busyResp = await System.Net.Http.Json.HttpClientJsonExtensions.PostAsJsonAsync(
+                    client,
+                    "/api/control/restore-snapshots/rollback",
+                    new { SnapshotId = snapshotId });
+                var busyBody = await busyResp.Content.ReadAsStringAsync();
+                Assert.That((int)busyResp.StatusCode, Is.EqualTo(409), $"POST /api/control/restore-snapshots/rollback must return 409 while update is downloading/installing. Body: {busyBody}");
+                Assert.That(busyBody, Does.Contain("restoreBlockedByUpdate"));
+
+                var directOutcome = await launcher.RollbackPendingSnapshotAsync(this._save, snapshotId, allowDatabaseRestore: false);
+                Assert.That(directOutcome.Ok, Is.False);
+                Assert.That(directOutcome.StatusCode, Is.EqualTo(409));
+                Assert.That(directOutcome.ErrorKey, Is.EqualTo("restoreBlockedByUpdate"));
+                Assert.That(Directory.Exists(runDir), Is.True, "Blocked snapshot rollback must preserve snapshot on disk");
+            }
+            finally
+            {
+                releaseDownload.TrySetResult();
+            }
+
+            var deadline = DateTime.UtcNow.AddSeconds(15);
+            while (DateTime.UtcNow < deadline)
+            {
+                using var statusResp = await client.GetAsync("/api/control/update");
+                var statusJson = await statusResp.Content.ReadAsStringAsync();
+                if (!statusJson.Contains("\"downloading\"", StringComparison.Ordinal) && !statusJson.Contains("\"installing\"", StringComparison.Ordinal))
+                {
+                    break;
+                }
+
+                await Task.Delay(50);
+            }
+
+            // 2. Snapshot rollback STILL refused with 409 restoreBlockedByUpdate while IsForwardUpdateActive is true (even if a post-rollback save zip is pending for /restore).
+            var runnerDir = Path.Combine(this._save, "updates", "runner");
+            Directory.CreateDirectory(runnerDir);
+            using var runnerLock = UpdateApplier.HoldRunnerLock(runnerDir);
+            Assert.That(runnerLock, Is.Not.Null);
+            Assert.That(UpdateApplier.IsForwardUpdateActive(this._root, null), Is.True);
+
+            using var forwardLockedResp = await System.Net.Http.Json.HttpClientJsonExtensions.PostAsJsonAsync(
+                client,
+                "/api/control/restore-snapshots/rollback",
+                new { SnapshotId = snapshotId });
+            var forwardBody = await forwardLockedResp.Content.ReadAsStringAsync();
+            Assert.That((int)forwardLockedResp.StatusCode, Is.EqualTo(409), $"POST /api/control/restore-snapshots/rollback must return 409 while forward runner lock is active. Body: {forwardBody}");
+            Assert.That(forwardBody, Does.Contain("restoreBlockedByUpdate"));
+        }
+        finally
+        {
+            await app.StopAsync();
+        }
+    }
+
+    [Test]
+    public void IsForwardUpdateActive_HandlesPendingBackupExceptionsAndCorruptStateCleanly()
+    {
+        this.Install("1.0.5", BaseFiles(), signer: null, target: "portable");
+        var runnerDir = Path.Combine(this._save, "updates", "runner");
+        Directory.CreateDirectory(runnerDir);
+
+        // Corrupt sibling update folders must NOT throw or hide a genuine pending post-rollback backup zip.
+        var corruptDir = Path.Combine(this._save, "updates", "000-corrupt");
+        Directory.CreateDirectory(corruptDir);
+        File.WriteAllText(Path.Combine(corruptDir, UpdateApplier.VerifyFileName), "{not-valid-json");
+        File.WriteAllText(Path.Combine(corruptDir, "plan.json"), "{also-corrupt");
+
+        var uRollback = Path.Combine(this._save, "updates", "u-rollback");
+        Directory.CreateDirectory(uRollback);
+        var pendingZip = "before-1.0.6.zip";
+        var plan = new UpdatePlan(
+            this._root,
+            "1.0.5",
+            "1.0.6",
+            Path.Combine(uRollback, "staged"),
+            Path.Combine(uRollback, "previous"),
+            [],
+            [],
+            pendingZip,
+            8080,
+            0);
+        File.WriteAllText(Path.Combine(uRollback, "plan.json"), JsonSerializer.Serialize(plan));
+        UpdateApplier.WriteVerifyMarker(uRollback, UpdateApplier.VerifyMarker.For(plan, started: true) with { FilesBack = true, SaveBack = false });
+
+        using var runnerLock = UpdateApplier.HoldRunnerLock(runnerDir);
+        Assert.That(runnerLock, Is.Not.Null);
+        Assert.That(UpdateApplier.IsSaveRestorePending(this._root), Is.EqualTo(pendingZip));
+
+        // Exception ONLY applies to the matching pending backup zip: null, unrelated zip, and invalid path chars stay blocked without throwing.
+        Assert.That(UpdateApplier.IsForwardUpdateActive(this._root, null), Is.True);
+        Assert.That(UpdateApplier.IsForwardUpdateActive(this._root, "different-backup.zip"), Is.True);
+        Assert.That(UpdateApplier.IsForwardUpdateActive(this._root, "bad\0zip.zip"), Is.True);
+        Assert.That(UpdateApplier.IsForwardUpdateActive(this._root, pendingZip), Is.False, "Matching pending rollback zip must be exempted cleanly");
+        Assert.That(UpdateApplier.IsForwardUpdateActive(this._root, $"save/backups/{pendingZip}"), Is.False, "Qualified pending backup path resolving to matching zip name must be exempted cleanly");
+    }
+
+    private sealed class BlockingDownloadFactory(Hub hub, TaskCompletionSource entered, Task release) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(new BlockingDownloadHandler(hub, entered, release), disposeHandler: true);
+    }
+
+    private sealed class BlockingDownloadHandler(Hub hub, TaskCompletionSource entered, Task release) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri?.AbsolutePath ?? string.Empty;
+            if (!path.StartsWith("/api/update", StringComparison.Ordinal) && !path.StartsWith("/api/control/", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.NotFound) { RequestMessage = request };
+            }
+
+            if (path.StartsWith("/api/update-file", StringComparison.Ordinal))
+            {
+                entered.TrySetResult();
+                await release.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            var response = hub.Answer(request);
+            response.RequestMessage = request;
+            return response;
+        }
+    }
+
+    private sealed class NoopLifetime : Microsoft.Extensions.Hosting.IHostApplicationLifetime
+    {
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+        public CancellationToken ApplicationStopping => CancellationToken.None;
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+        public void StopApplication() { }
     }
 
     private sealed class CrossOriginStorageFactory(Hub hub, List<HttpRequestMessage> storageRequests, Release release) : IHttpClientFactory

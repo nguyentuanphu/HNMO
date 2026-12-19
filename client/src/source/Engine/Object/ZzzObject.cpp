@@ -29,6 +29,7 @@
 #include "Engine/Object/ZzzInventory.h"
 #include "Render/Effects/ZzzEffect.h"
 #include "Scenes/SceneCore.h"
+#include "Scenes/SeasonNineSceneState.h"
 #include "Engine/Object/ZzzOpenData.h"
 #include "Audio/DSPlaySound.h"
 #include "Audio/SoundSource.h"
@@ -4207,7 +4208,9 @@ void CullObjects()
 #ifdef _EDITOR
                                 float fDis = DevEditor_GetLoginObjectDist();
 #else
-                                float fDis = LoginSceneCameraDefaults::RENDER_OBJECT_DIST;
+                                float fDis = Scenes::SeasonNineScene::IsLoginSceneSeasonNine()
+                                                 ? 22000.0f
+                                                 : LoginSceneCameraDefaults::RENDER_OBJECT_DIST;
 #endif
 
                                 if (((o->Type >= 122 && o->Type <= 124) || (o->Type == 159) || (o->Type == 126) || (o->Type == 129) || (o->Type == 127)) &&

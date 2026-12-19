@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['server/**', '.github/workflows/server-tests.yml']
+    paths: ['server/**', 'client/web/bridge/**', 'client/web/launcher-tests/**', '.github/workflows/server-tests.yml']
   pull_request:
-    paths: ['server/**', '.github/workflows/server-tests.yml']
+    paths: ['server/**', 'client/web/bridge/**', 'client/web/launcher-tests/**', '.github/workflows/server-tests.yml']
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -90,3 +90,119 @@ jobs:
             echo "::error::PostgreSQL test classes that failed: ${failed[*]}"
             exit 1
           fi
+
+  # Real PostgreSQL initdb / cluster lifecycle tests in HNMO.Launcher.Tests.
+  # Installs or locates PostgreSQL binaries under /usr/lib/postgresql/*/bin, exports HNMO_TEST_POSTGRES_BIN,
+  # verifies non-root execution (initdb refuses uid 0), and fails loudly if any real-PG test is skipped.
+  launcher-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Set up PostgreSQL binaries (non-root runner)
+        shell: bash
+        run: |
+          set -euo pipefail
+          uid="$(id -u)"
+          if [ "$uid" -eq 0 ]; then
+            echo "::error::PostgreSQL initdb refuses to run as root (uid=0); runner must be non-root."
+            exit 1
+          fi
+          find_pg_bin() {
+            [ -d /usr/lib/postgresql ] || return 1
+            local candidate
+            while IFS= read -r candidate; do
+              if [ -x "$candidate/initdb" ] && [ -x "$candidate/pg_ctl" ] && [ -x "$candidate/psql" ] && [ -x "$candidate/pg_isready" ] && [ -x "$candidate/pg_dump" ]; then
+                printf '%s\n' "$candidate"
+                return 0
+              fi
+            done < <(find /usr/lib/postgresql -mindepth 2 -maxdepth 2 -type d -name bin | sort -V -r)
+            return 1
+          }
+          pg_bin="$(find_pg_bin || true)"
+          if [ -z "$pg_bin" ]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends postgresql
+            pg_bin="$(find_pg_bin || true)"
+          fi
+          if [ -z "$pg_bin" ]; then
+            echo "::error::Could not locate PostgreSQL binaries (initdb, pg_ctl, psql, pg_isready, pg_dump) under /usr/lib/postgresql/*/bin."
+            exit 1
+          fi
+          if command -v systemctl >/dev/null 2>&1; then
+            sudo systemctl stop postgresql || true
+          fi
+          echo "HNMO_TEST_POSTGRES_BIN=$pg_bin" >> "$GITHUB_ENV"
+          echo "Runner user=$(id -un) (uid=$uid), PostgreSQL bin=$pg_bin ($("$pg_bin/initdb" --version))"
+      - name: Build launcher tests
+        run: dotnet build client/web/launcher-tests/HNMO.Launcher.Tests.csproj -c Release -p:ci=true -p:EnableLinuxLauncherTests=true
+      - name: Run real-PostgreSQL launcher tests and fail on any skip
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf "$PWD/TestResults"
+          dotnet test client/web/launcher-tests/HNMO.Launcher.Tests.csproj \
+            -c Release --no-build -p:ci=true -p:EnableLinuxLauncherTests=true \
+            --filter "FullyQualifiedName~RealPostgres|FullyQualifiedName~DatabaseConnectionLimitTests|FullyQualifiedName~BackupRestoreMultiDbRealPostgresTests" \
+            --logger "console;verbosity=normal" \
+            --logger "trx;LogFileName=launcher-postgres.trx" \
+            --results-directory "$PWD/TestResults"
+          python3 - <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          trx = Path("TestResults/launcher-postgres.trx")
+          if not trx.exists():
+              print(f"::error::Missing TRX report at {trx}", file=sys.stderr)
+              sys.exit(1)
+
+          root = ET.parse(trx).getroot()
+          ns = {"t": "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"}
+          counters = root.find("t:ResultSummary/t:Counters", ns)
+          if counters is None:
+              print("::error::Missing Counters element in launcher-postgres.trx", file=sys.stderr)
+              sys.exit(1)
+
+          total = int(counters.attrib.get("total", "0"))
+          executed = int(counters.attrib.get("executed", "0"))
+          passed = int(counters.attrib.get("passed", "0"))
+          failed = int(counters.attrib.get("failed", "0"))
+          not_executed = int(counters.attrib.get("notExecuted", "0"))
+          print(f"TRX Counters: total={total} executed={executed} passed={passed} failed={failed} notExecuted={not_executed}")
+
+          results = root.findall(".//t:UnitTestResult", ns)
+          non_passed = [(r.attrib.get("testName", ""), r.attrib.get("outcome", "")) for r in results if r.attrib.get("outcome") != "Passed"]
+          if non_passed:
+              for name, outcome in non_passed:
+                  print(f"::error::Test did not pass cleanly ({outcome}): {name}", file=sys.stderr)
+              sys.exit(1)
+
+          if total <= 0 or executed != total or passed != total or failed > 0 or not_executed > 0:
+              print("::error::Unexpected TRX counter mismatch or skipped tests in launcher-postgres run", file=sys.stderr)
+              sys.exit(1)
+
+          passed_names = {r.attrib.get("testName", "") for r in results}
+          required = [
+              "FailedRestoreOnSecondDatabase_ClassicDbIncluded_RollsBackFirstDbSaveFilesAndDropsNewlyCreatedDbAsync",
+              "ANewSaveFolderRunsWithTheLimitAsync",
+              "AnExistingSaveFolderGetsTheLimitAtItsNextStartAsync",
+              "AStillRunningDatabaseGivesItsOwnLimitToTheServersAsync",
+              "AnExistingClusterAllowsPreparedTransactionsAndSurvivesLeftoverAcrossRestartAsync",
+              "RealPostgres_EnsureRunning_AllFourRealmDbs_ConnectionLimits_GracefulStop_And_RestartRecoveryAsync",
+              "RealPostgres_MultiRealmLifecycle_KeepsPostgresAliveAcrossRealmRestartAndStopsCleanlyAsync",
+              "RealPostgres_StopDuringActiveBoot_CleansPostgresAndRecoversCleanlyOnRestartAsync",
+              "RealPostgres_PreExistingNonEmptyDatabaseWithoutPgVersion_PreservesFilesUntouchedAndFailsWithBilingualErrorAsync",
+              "RealPostgres_CancelledInitdb_MissingAndEmptyTarget_LeavesTargetCleanZeroStagingAndRecoversAsync",
+              "RealPostgres_UnfinishedSnapshotWithoutManifestAndInProgressBlockingAsync",
+          ]
+          missing = [name for name in required if name not in passed_names]
+          if missing:
+              print(f"::error::Required real-PostgreSQL test(s) missing from TRX results: {missing}", file=sys.stderr)
+              sys.exit(1)
+
+          print(f"Verified {passed}/{total} real-PostgreSQL launcher test cases passed with 0 skips.")
+          PY

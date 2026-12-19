@@ -53,6 +53,9 @@ public partial class Market : ComponentBase
     [Inject]
     private ILogger<Market> Logger { get; set; } = null!;
 
+    [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = null!;
+
     /// <inheritdoc />
     protected override Task OnInitializedAsync() => this.LoadAsync();
 
@@ -157,9 +160,28 @@ public partial class Market : ComponentBase
             return;
         }
 
-        var engine = new MarketEngine(c, MarketStore.Open(c.FileName), enabled: true);
-        if (engine.CancelListing("admin", listingId, isAdmin: true, "admin", DateTime.UtcNow))
+        var admin = await this.AdminNameAsync().ConfigureAwait(true);
+        var store = MarketStore.Open(c.FileName);
+        var listing = store.Read(d => d.Listings.FirstOrDefault(l => string.Equals(l.Id, listingId, StringComparison.OrdinalIgnoreCase)));
+        var engine = new MarketEngine(c, store, enabled: true);
+        if (engine.CancelListing(admin, listingId, isAdmin: true, "admin", DateTime.UtcNow))
         {
+            var itemName = listing?.Item.NameEn ?? listingId;
+            ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+            {
+                Id = $"mkt-adm-can-{Guid.NewGuid():N}",
+                TimestampUtc = DateTime.UtcNow,
+                Kind = ActivityKind.Administration,
+                Account = admin,
+                PartnerAccount = listing?.SellerLogin ?? string.Empty,
+                ItemSummary = itemName,
+                Details = $"Admin {admin} cancelled Item Market listing {listingId} ({itemName}).",
+            });
+            await BoundItemAdmin.RecordAdminAuditAsync(
+                this.ServiceProvider,
+                this.AuthenticationState,
+                "market.cancel_listing",
+                new { listingId, sellerLogin = listing?.SellerLogin, itemName, price = listing?.Price, currency = listing?.Currency.ToString() }).ConfigureAwait(true);
             this.ToastService.ShowSuccess(L("Listing canceled and item queued for seller claim.", "Đã hủy tin đăng và chuyển đồ về Kho chợ của người bán."));
             await this.LoadAsync().ConfigureAwait(true);
         }
@@ -185,6 +207,11 @@ public partial class Market : ComponentBase
             var admin = await this.AdminNameAsync().ConfigureAwait(true);
             this.Logger.LogWarning("Item Market: admin {Admin} returned the bound held item of {DeliveryId} to {Login}.", admin, delivery.Id, login);
             RecordBoundAction(admin, login, $"Returned the set-aside bound item {delivery.Item.NameEn} ({delivery.Id}) to {login}.");
+            await BoundItemAdmin.RecordAdminAuditAsync(
+                this.ServiceProvider,
+                this.AuthenticationState,
+                "market.bound_return_stuck",
+                new { deliveryId = delivery.Id, recipient = login, itemName = delivery.Item.NameEn }).ConfigureAwait(true);
             this.ToastService.ShowSuccess(L($"Returned to {login}: it can claim the item in the Market (F6).", $"Đã trả về {login}: tài khoản này nhận vật phẩm ở Chợ (F6)."));
             await this.LoadAsync().ConfigureAwait(true);
         }
@@ -233,6 +260,11 @@ public partial class Market : ComponentBase
         RecordBoundAction(admin, login, alsoHasPayout
             ? $"Returned the frozen item {delivery.Item.NameEn} of listing {alert.ListingId} to {login}, who ALSO has the payout of this sale by their own claim; confirmed by the admin."
             : $"Returned the frozen item {delivery.Item.NameEn} of listing {alert.ListingId} to {login}.");
+        await BoundItemAdmin.RecordAdminAuditAsync(
+            this.ServiceProvider,
+            this.AuthenticationState,
+            "market.bound_return_frozen",
+            new { alertId = alert.Id, listingId = alert.ListingId, recipient = login, alsoHasPayout, itemName = delivery.Item.NameEn }).ConfigureAwait(true);
         this.ToastService.ShowSuccess(L($"Returned to {login}: it can claim the item in the Market (F6).", $"Đã trả về {login}: tài khoản này nhận vật phẩm ở Chợ (F6)."));
         await this.LoadAsync().ConfigureAwait(true);
     }
@@ -256,6 +288,11 @@ public partial class Market : ComponentBase
         var admin = await this.AdminNameAsync().ConfigureAwait(true);
         this.Logger.LogWarning("Item Market: admin {Admin} released the frozen payout of listing {ListingId} to {Seller}.", admin, alert.ListingId, alert.SellerLogin);
         RecordBoundAction(admin, alert.SellerLogin, $"Released the frozen payout of listing {alert.ListingId} ({alert.FrozenPayout?.NetZen ?? 0:N0} Zen) to {alert.SellerLogin}.");
+        await BoundItemAdmin.RecordAdminAuditAsync(
+            this.ServiceProvider,
+            this.AuthenticationState,
+            "market.bound_release_payout",
+            new { alertId = alert.Id, listingId = alert.ListingId, seller = alert.SellerLogin, netZen = alert.FrozenPayout?.NetZen ?? 0 }).ConfigureAwait(true);
         this.ToastService.ShowSuccess(L($"Released to {alert.SellerLogin}.", $"Đã giải phóng cho {alert.SellerLogin}."));
         await this.LoadAsync().ConfigureAwait(true);
     }
@@ -277,6 +314,11 @@ public partial class Market : ComponentBase
         {
             this.Logger.LogWarning("Item Market: admin {Admin} marked the bound alert of {AlertId} settled ({Code}).", admin, alert.Id, alert.ReasonCode);
             RecordBoundAction(admin, alert.BuyerLogin, $"Marked the bound alert of listing {alert.ListingId} settled ({alert.ReasonCode}; buyer {alert.BuyerLogin}, seller {alert.SellerLogin}, {alert.Amount:N0} {alert.Currency}).");
+            await BoundItemAdmin.RecordAdminAuditAsync(
+                this.ServiceProvider,
+                this.AuthenticationState,
+                "market.bound_settle_alert",
+                new { alertId = alert.Id, listingId = alert.ListingId, reasonCode = alert.ReasonCode, buyer = alert.BuyerLogin, seller = alert.SellerLogin }).ConfigureAwait(true);
             this.ToastService.ShowSuccess(L("Marked settled.", "Đã đánh dấu đã xử lý."));
             await this.LoadAsync().ConfigureAwait(true);
         }

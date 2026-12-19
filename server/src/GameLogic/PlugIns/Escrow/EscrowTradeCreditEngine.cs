@@ -139,17 +139,51 @@ public sealed class EscrowTradeCreditEngine
             return ("InvalidAmount", 0);
         }
 
+        var trimmedRef = (reference ?? string.Empty).Trim();
+        var rate = Math.Max(1L, this._cfg.TradeCreditVndPerUnit);
+        long vndAmount;
+        try
+        {
+            vndAmount = checked(units * rate);
+        }
+        catch (OverflowException)
+        {
+            return ("InvalidAmount", 0);
+        }
+
         return this._store.Mutate(data =>
         {
+            EnsureTotalsSeededLocked(data);
             var acct = GetOrCreateAccountLocked(data, login);
-            acct.GeneralUnits += units;
+            if (!string.IsNullOrEmpty(trimmedRef) && data.ProcessedTradeCreditTopUpReferences.Contains(trimmedRef))
+            {
+                return (false, ("DuplicateReference", acct.SpendableUnits));
+            }
+
+            long nextGeneral;
+            try
+            {
+                nextGeneral = checked(acct.GeneralUnits + units);
+                _ = checked(data.TradeCreditTotalTopUpUnits + units);
+            }
+            catch (OverflowException)
+            {
+                return (false, ("InvalidAmount", acct.SpendableUnits));
+            }
+
+            acct.GeneralUnits = nextGeneral;
+            if (!string.IsNullOrEmpty(trimmedRef))
+            {
+                data.ProcessedTradeCreditTopUpReferences.Add(trimmedRef);
+            }
+
             AddLedgerLocked(
                 data,
                 login,
                 "TopUp",
                 units,
-                units * Math.Max(1, this._cfg.TradeCreditVndPerUnit),
-                reference,
+                vndAmount,
+                trimmedRef,
                 "Fixed-rate VND top-up to Trade Credit (non-cashoutable)",
                 utcNow);
             return (true, ("Ok", acct.SpendableUnits));
@@ -167,13 +201,15 @@ public sealed class EscrowTradeCreditEngine
     /// <param name="contractId">Target contract id.</param>
     /// <param name="confirmHighValue">High-value confirmation flag.</param>
     /// <param name="utcNow">Current UTC timestamp.</param>
+    /// <param name="completedAttemptScope">Optional idempotency scope recorded on completion for safe replay.</param>
     /// <returns>Error code and completed contract.</returns>
     public (string Error, EscrowContract? Contract) AcceptTradeCreditEscrow(
         string buyerLogin,
         string buyerCharacter,
         string contractId,
         bool confirmHighValue,
-        DateTime utcNow)
+        DateTime utcNow,
+        string? completedAttemptScope = null)
     {
         if (!IsCompliantAndEnabled(this._cfg))
         {
@@ -196,6 +232,14 @@ public sealed class EscrowTradeCreditEngine
             if (contract.PriceCurrency != EscrowCurrency.TradeCredit)
             {
                 return (false, ("InvalidCurrency", (EscrowContract?)null));
+            }
+
+            if (contract.Status == EscrowContractStatus.Completed
+                && !string.IsNullOrEmpty(completedAttemptScope)
+                && string.Equals(contract.CompletedAttemptScope, completedAttemptScope, StringComparison.Ordinal)
+                && string.Equals(contract.AcceptedByLogin, buyerLogin, StringComparison.OrdinalIgnoreCase))
+            {
+                return (false, ("ReplayCompleted", (EscrowContract?)contract));
             }
 
             if (contract.FrozenByAdmin || contract.Status == EscrowContractStatus.Frozen)
@@ -244,11 +288,15 @@ public sealed class EscrowTradeCreditEngine
                 return (false, ("ItemBound", (EscrowContract?)null));
             }
 
-            if (this._cfg.HighValueThresholdCoins > 0
-                && contract.PriceAmount >= this._cfg.HighValueThresholdCoins
-                && !confirmHighValue)
+            var totalCoinExposure = contract.PriceAmount;
+            if ((this._cfg.HighValueThresholdCoins > 0 && totalCoinExposure >= this._cfg.HighValueThresholdCoins)
+                || (this._cfg.HighValueThresholdZen > 0 && contract.EscrowedZen >= this._cfg.HighValueThresholdZen)
+                || (this._cfg.HighValueThresholdJewels > 0 && (contract.EscrowedJewels?.Sum(j => Math.Max(0, j.Quantity)) ?? 0) >= this._cfg.HighValueThresholdJewels))
             {
-                return (false, ("NeedsHighValueConfirmation", (EscrowContract?)null));
+                if (!confirmHighValue)
+                {
+                    return (false, ("NeedsHighValueConfirmation", (EscrowContract?)null));
+                }
             }
 
             var buyer = GetOrCreateAccountLocked(data, buyerLogin);
@@ -279,7 +327,7 @@ public sealed class EscrowTradeCreditEngine
             if (contract.FeeAmount > 0)
             {
                 AddLedgerLocked(data, "HOST", "Fee", contract.FeeAmount, contract.FeeAmount * rate, contract.ContractId, "Escrow Trade Credit fee", utcNow);
-                data.FeeLedger.Insert(0, new EscrowFeeLedgerEntry
+                EscrowEngine.RecordFeeLedgerLocked(data, new EscrowFeeLedgerEntry
                 {
                     TimestampUtc = utcNow,
                     TimestampSydney = EscrowEngine.ToSydneyText(utcNow),
@@ -288,16 +336,13 @@ public sealed class EscrowTradeCreditEngine
                     Currency = EscrowCurrency.TradeCredit.ToString(),
                     FeeAmount = contract.FeeAmount,
                 });
-                if (data.FeeLedger.Count > 500)
-                {
-                    data.FeeLedger = data.FeeLedger.Take(500).ToList();
-                }
             }
 
             contract.Status = EscrowContractStatus.Completed;
             contract.AcceptedByLogin = buyerLogin;
             contract.AcceptedByCharacter = buyerCharacter;
             contract.ClosedAtUtc = utcNow;
+            contract.CompletedAttemptScope = completedAttemptScope;
             EscrowEngine.RecordCooldownAndDeliverToBuyerLocked(this._cfg, data, contract, buyerLogin, utcNow);
             EscrowEngine.ApplyReputationLocked(data, contract.SellerLogin, completedDelta: 1, cancelledDelta: 0);
             EscrowEngine.ApplyReputationLocked(data, buyerLogin, completedDelta: 1, cancelledDelta: 0);
@@ -459,7 +504,7 @@ public sealed class EscrowTradeCreditEngine
             if (fee > 0)
             {
                 AddLedgerLocked(data, "HOST", "Fee", fee, fee * rate, req.RequestId, "Cash-out fee", utcNow);
-                data.FeeLedger.Insert(0, new EscrowFeeLedgerEntry
+                EscrowEngine.RecordFeeLedgerLocked(data, new EscrowFeeLedgerEntry
                 {
                     TimestampUtc = utcNow,
                     TimestampSydney = EscrowEngine.ToSydneyText(utcNow),
@@ -511,14 +556,15 @@ public sealed class EscrowTradeCreditEngine
     {
         return this._store.Mutate(data =>
         {
+            EnsureTotalsSeededLocked(data);
             var activeBalances = data.TradeCreditAccounts.Values.Sum(a => a.SpendableUnits);
             var pendingLocked = data.TradeCreditAccounts.Values.Sum(a => Math.Max(0, a.LockedCashOutUnits));
             var actual = activeBalances + pendingLocked;
 
-            var topUps = data.TradeCreditLedger.Where(l => l.Kind == "TopUp").Sum(l => l.Units);
-            var conversions = data.TradeCreditLedger.Where(l => l.Kind == "ConvertToCoins").Sum(l => Math.Abs(l.Units));
-            var cashOutsPaid = data.TradeCreditLedger.Where(l => l.Kind == "CashOutPaid").Sum(l => l.Units);
-            var fees = data.TradeCreditLedger.Where(l => l.Kind == "Fee").Sum(l => l.Units);
+            var topUps = data.TradeCreditTotalTopUpUnits;
+            var conversions = data.TradeCreditTotalConvertedToCoinsUnits;
+            var cashOutsPaid = data.TradeCreditTotalCashOutPaidUnits;
+            var fees = data.TradeCreditTotalFeeUnits;
             var expected = topUps - conversions - cashOutsPaid - fees;
 
             var report = new TradeCreditReconciliationReport
@@ -602,6 +648,25 @@ public sealed class EscrowTradeCreditEngine
         }
     }
 
+    private static void EnsureTotalsSeededLocked(EscrowStoreData data)
+    {
+        if (data.TradeCreditTotalsInitialized)
+        {
+            return;
+        }
+
+        data.TradeCreditTotalTopUpUnits = data.TradeCreditLedger.Where(l => l.Kind == "TopUp").Sum(l => l.Units);
+        data.TradeCreditTotalConvertedToCoinsUnits = data.TradeCreditLedger.Where(l => l.Kind == "ConvertToCoins").Sum(l => Math.Abs(l.Units));
+        data.TradeCreditTotalCashOutPaidUnits = data.TradeCreditLedger.Where(l => l.Kind == "CashOutPaid").Sum(l => l.Units);
+        data.TradeCreditTotalFeeUnits = data.TradeCreditLedger.Where(l => l.Kind == "Fee").Sum(l => l.Units);
+        foreach (var entry in data.TradeCreditLedger.Where(l => l.Kind == "TopUp" && !string.IsNullOrWhiteSpace(l.Reference)))
+        {
+            data.ProcessedTradeCreditTopUpReferences.Add(entry.Reference.Trim());
+        }
+
+        data.TradeCreditTotalsInitialized = true;
+    }
+
     private static void AddLedgerLocked(
         EscrowStoreData data,
         string login,
@@ -612,6 +677,23 @@ public sealed class EscrowTradeCreditEngine
         string note,
         DateTime utcNow)
     {
+        EnsureTotalsSeededLocked(data);
+        switch (kind)
+        {
+            case "TopUp":
+                data.TradeCreditTotalTopUpUnits = checked(data.TradeCreditTotalTopUpUnits + units);
+                break;
+            case "ConvertToCoins":
+                data.TradeCreditTotalConvertedToCoinsUnits = checked(data.TradeCreditTotalConvertedToCoinsUnits + Math.Abs(units));
+                break;
+            case "CashOutPaid":
+                data.TradeCreditTotalCashOutPaidUnits = checked(data.TradeCreditTotalCashOutPaidUnits + units);
+                break;
+            case "Fee":
+                data.TradeCreditTotalFeeUnits = checked(data.TradeCreditTotalFeeUnits + units);
+                break;
+        }
+
         data.TradeCreditLedger.Insert(0, new TradeCreditLedgerEntry
         {
             TimestampUtc = utcNow,

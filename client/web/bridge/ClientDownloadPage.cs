@@ -4,6 +4,18 @@
 
 using System.Net;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+
+internal sealed record ClientDownloadSeason(string Id, string Name, int Port, bool Online = true);
+
+internal sealed record ClientDownloadSeasonSelection(string? SeasonId, string DisplayName, int Port, bool IsSeasonSelected);
+
+internal sealed record ClientDownloadMetadata(
+    string? GameName,
+    string? LogoUrl,
+    int? ConnectPort,
+    IReadOnlyList<ClientDownloadSeason> Seasons,
+    string? Theme = null);
 
 /// <summary>
 /// Serves the per-server desktop client download page (<c>/download/client</c>) and its <c>hnmo-server.json</c>
@@ -13,8 +25,21 @@ internal static class ClientDownloadPage
 {
     public const int SchemaVersion = 1;
     public const int MaxDisplayNameLength = 64;
+    private const int DefaultConnectPort = 44406;
     private const string FallbackHubUrl = "https://hnmo.au";
     private static readonly string[] OfficialDownloadHosts = ["download.hnmo.au", "hnmo.au"];
+    private static readonly Regex SafeSeasonIdPattern = new("^[a-z0-9_-]{1,16}$", RegexOptions.Compiled);
+    private static readonly HashSet<string> AllowedThemes = new(StringComparer.Ordinal)
+    {
+        "classic",
+        "azure",
+        "ember",
+        "jade",
+        "violet",
+        "parchment",
+    };
+
+    private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
 
     public static bool IsAllowedClientDownloadUri(Uri uri)
     {
@@ -52,31 +77,276 @@ internal static class ClientDownloadPage
             : "127.0.0.1";
     }
 
-    public static string BuildServerProfileJson(string? displayName, string? host, int port)
+    public static string SanitizeLogoUrl(string? raw)
     {
-        var cleanName = new string((displayName ?? string.Empty).Where(c => !char.IsControl(c)).ToArray()).Trim();
-        if (cleanName.Length == 0)
+        if (string.IsNullOrWhiteSpace(raw))
         {
-            cleanName = "HNMO";
+            return string.Empty;
         }
-        else if (cleanName.Length > MaxDisplayNameLength)
+
+        var trimmed = raw.Trim();
+        if (trimmed.Length > 500
+            || trimmed.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))
+            || trimmed.Contains('\\', StringComparison.Ordinal))
         {
-            cleanName = cleanName[..MaxDisplayNameLength];
+            return string.Empty;
+        }
+
+        if (trimmed.StartsWith("/", StringComparison.Ordinal))
+        {
+            return !trimmed.StartsWith("//", StringComparison.Ordinal) ? trimmed : string.Empty;
+        }
+
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) || !string.IsNullOrEmpty(uri.UserInfo))
+        {
+            return string.Empty;
+        }
+
+        var isLocalHttp = uri.Scheme == Uri.UriSchemeHttp
+            && (uri.IsLoopback || string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase));
+        return uri.Scheme == Uri.UriSchemeHttps || isLocalHttp
+            ? uri.AbsoluteUri
+            : string.Empty;
+    }
+
+    public static string? SanitizeTheme(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var normalized = raw.Trim().ToLowerInvariant();
+        return AllowedThemes.Contains(normalized) ? normalized : null;
+    }
+
+    public static ClientDownloadSeasonSelection ResolveSeason(
+        string? rawSeason,
+        int basePort,
+        IReadOnlyList<ClientDownloadSeason>? seasons = null)
+    {
+        var validBase = basePort is >= 1 and <= 65535 ? basePort : DefaultConnectPort;
+        var candidate = NormalizeSeasonId(rawSeason);
+        if (candidate is null)
+        {
+            return new ClientDownloadSeasonSelection(null, string.Empty, validBase, false);
+        }
+
+        if (seasons is not null)
+        {
+            foreach (var entry in seasons)
+            {
+                var entryId = NormalizeSeasonId(entry.Id);
+                if (string.Equals(entryId, candidate, StringComparison.Ordinal))
+                {
+                    var entryPort = entry.Port is >= 1 and <= 65535
+                        ? entry.Port
+                        : FallbackSeasonPort(candidate, validBase);
+                    var label = CleanDisplayText(entry.Name);
+                    if (string.IsNullOrEmpty(label))
+                    {
+                        label = DefaultSeasonLabel(candidate);
+                    }
+
+                    return new ClientDownloadSeasonSelection(candidate, label, entryPort, true);
+                }
+            }
+        }
+
+        if (candidate is "s6" or "s9" or "arena" or "classic")
+        {
+            return new ClientDownloadSeasonSelection(
+                candidate,
+                DefaultSeasonLabel(candidate),
+                FallbackSeasonPort(candidate, validBase),
+                true);
+        }
+
+        return new ClientDownloadSeasonSelection(null, string.Empty, validBase, false);
+    }
+
+    public static string BuildServerProfileJson(string? displayName, string? host, int port)
+        => BuildServerProfileJson(displayName, host, port, season: null, seasons: null);
+
+    public static string BuildServerProfileJson(
+        string? displayName,
+        string? host,
+        int port,
+        string? season,
+        IReadOnlyList<ClientDownloadSeason>? seasons = null)
+    {
+        var cleanBaseName = CleanDisplayText(displayName);
+        if (cleanBaseName.Length == 0)
+        {
+            cleanBaseName = "HNMO";
+        }
+        else if (cleanBaseName.Length > MaxDisplayNameLength)
+        {
+            cleanBaseName = cleanBaseName[..MaxDisplayNameLength];
         }
 
         var cleanHost = SanitizeHost(host);
+        var selection = ResolveSeason(season, port, seasons);
 
-        var validPort = port is >= 1 and <= 65535 ? port : 44406;
+        if (selection.IsSeasonSelected && selection.SeasonId is not null)
+        {
+            var profileName = FormatSeasonDisplayName(cleanBaseName, selection.DisplayName);
+            return JsonSerializer.Serialize(
+                new
+                {
+                    schemaVersion = SchemaVersion,
+                    displayName = profileName,
+                    host = cleanHost,
+                    port = selection.Port,
+                    season = selection.SeasonId,
+                },
+                IndentedJson);
+        }
 
         return JsonSerializer.Serialize(
             new
             {
                 schemaVersion = SchemaVersion,
-                displayName = cleanName,
+                displayName = cleanBaseName,
                 host = cleanHost,
-                port = validPort,
+                port = selection.Port,
             },
-            new JsonSerializerOptions { WriteIndented = true });
+            IndentedJson);
+    }
+
+    public static ClientDownloadMetadata ParseMetadata(string? launcherInfoJson, string? websiteSettingsJson = null)
+    {
+        string? gameName = null;
+        string? logoUrl = null;
+        int? connectPort = null;
+        var seasons = new List<ClientDownloadSeason>();
+
+        if (!string.IsNullOrWhiteSpace(launcherInfoJson))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(launcherInfoJson);
+                var root = doc.RootElement;
+                if (root.ValueKind == JsonValueKind.Object)
+                {
+                    if (root.TryGetProperty("name", out var nameProp) && nameProp.ValueKind == JsonValueKind.String)
+                    {
+                        var clean = CleanDisplayText(nameProp.GetString());
+                        if (clean.Length > 0)
+                        {
+                            gameName = clean;
+                        }
+                    }
+
+                    if (root.TryGetProperty("logoUrl", out var logoProp) && logoProp.ValueKind == JsonValueKind.String)
+                    {
+                        var safeLogo = SanitizeLogoUrl(logoProp.GetString());
+                        if (safeLogo.Length > 0)
+                        {
+                            logoUrl = safeLogo;
+                        }
+                    }
+
+                    if (root.TryGetProperty("connectPort", out var portProp)
+                        && portProp.ValueKind == JsonValueKind.Number
+                        && portProp.TryGetInt32(out var parsedPort)
+                        && parsedPort is >= 1 and <= 65535)
+                    {
+                        connectPort = parsedPort;
+                    }
+
+                    if (root.TryGetProperty("seasons", out var seasonsProp) && seasonsProp.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var item in seasonsProp.EnumerateArray())
+                        {
+                            if (item.ValueKind != JsonValueKind.Object)
+                            {
+                                continue;
+                            }
+
+                            var id = item.TryGetProperty("id", out var idProp) && idProp.ValueKind == JsonValueKind.String
+                                ? NormalizeSeasonId(idProp.GetString())
+                                : null;
+                            if (id is null)
+                            {
+                                continue;
+                            }
+
+                            var sName = item.TryGetProperty("name", out var sNameProp) && sNameProp.ValueKind == JsonValueKind.String
+                                ? CleanDisplayText(sNameProp.GetString())
+                                : DefaultSeasonLabel(id);
+                            if (sName.Length == 0)
+                            {
+                                sName = DefaultSeasonLabel(id);
+                            }
+
+                            var sPort = item.TryGetProperty("port", out var sPortProp)
+                                && sPortProp.ValueKind == JsonValueKind.Number
+                                && sPortProp.TryGetInt32(out var pVal)
+                                && pVal is >= 1 and <= 65535
+                                    ? pVal
+                                    : FallbackSeasonPort(id, connectPort ?? DefaultConnectPort);
+
+                            var online = !item.TryGetProperty("online", out var onProp)
+                                || onProp.ValueKind != JsonValueKind.False;
+
+                            seasons.Add(new ClientDownloadSeason(id, sName, sPort, online));
+                        }
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                // Ignore malformed launcher metadata and use safe defaults.
+            }
+        }
+
+        string? theme = null;
+        if (!string.IsNullOrWhiteSpace(websiteSettingsJson))
+        {
+            try
+            {
+                using var settingsDoc = JsonDocument.Parse(websiteSettingsJson);
+                if (settingsDoc.RootElement.ValueKind == JsonValueKind.Object
+                    && settingsDoc.RootElement.TryGetProperty("theme", out var themeProp)
+                    && themeProp.ValueKind == JsonValueKind.String)
+                {
+                    theme = SanitizeTheme(themeProp.GetString());
+                }
+            }
+            catch (JsonException)
+            {
+                // Ignore malformed settings JSON.
+            }
+        }
+
+        return new ClientDownloadMetadata(gameName, logoUrl, connectPort, seasons, theme);
+    }
+
+    public static async Task<ClientDownloadMetadata> FetchMetadataAsync(
+        HttpClient http,
+        string? adminBaseUrl,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(adminBaseUrl) || !Uri.TryCreate(adminBaseUrl.Trim().TrimEnd('/') + "/", UriKind.Absolute, out var baseUri))
+        {
+            return new ClientDownloadMetadata(null, null, null, []);
+        }
+
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(2));
+
+            var infoTask = TryFetchStringAsync(http, new Uri(baseUri, "api/website/launcher-info"), timeout.Token);
+            var settingsTask = TryFetchStringAsync(http, new Uri(baseUri, "api/website/settings/public"), timeout.Token);
+            await Task.WhenAll(infoTask, settingsTask).ConfigureAwait(false);
+            return ParseMetadata(await infoTask.ConfigureAwait(false), await settingsTask.ConfigureAwait(false));
+        }
+        catch (OperationCanceledException)
+        {
+            return new ClientDownloadMetadata(null, null, null, []);
+        }
     }
 
     public static string FallbackClientUrl(string? hubBaseUrl)
@@ -312,13 +582,61 @@ internal static class ClientDownloadPage
     }
 
     public static string RenderHtml(string gameName, string host, int port, string clientUrl)
-        => RenderHtml(gameName, host, port, clientUrl, downloadStatus: null);
+        => RenderHtml(gameName, host, port, clientUrl, season: null, seasons: null, logoUrl: null, theme: null, downloadStatus: null);
 
     public static string RenderHtml(string gameName, string host, int port, string clientUrl, HubDownloadStatus? downloadStatus)
+        => RenderHtml(gameName, host, port, clientUrl, season: null, seasons: null, logoUrl: null, theme: null, downloadStatus: downloadStatus);
+
+    public static string RenderHtml(
+        string gameName,
+        string host,
+        int port,
+        string clientUrl,
+        string? season,
+        IReadOnlyList<ClientDownloadSeason>? seasons = null,
+        string? logoUrl = null,
+        string? theme = null,
+        HubDownloadStatus? downloadStatus = null)
     {
-        var safeName = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(gameName) ? "HenryN Mu Online" : gameName);
-        var safeHost = WebUtility.HtmlEncode(SanitizeHost(host));
-        var safeUrl = WebUtility.HtmlEncode(clientUrl);
+        var rawGameName = CleanDisplayText(gameName);
+        if (rawGameName.Length == 0)
+        {
+            rawGameName = "HenryN Mu Online";
+        }
+
+        var safeName = WebUtility.HtmlEncode(rawGameName);
+        var safeHostRaw = SanitizeHost(host);
+        var safeHost = WebUtility.HtmlEncode(safeHostRaw);
+        var safeClientUrl = WebUtility.HtmlEncode(SanitizeClientUrl(clientUrl));
+        var selection = ResolveSeason(season, port, seasons);
+
+        var backHref = selection.IsSeasonSelected && selection.SeasonId is not null
+            ? $"/home.html?season={Uri.EscapeDataString(selection.SeasonId)}"
+            : "/home.html";
+        var profileHref = selection.IsSeasonSelected && selection.SeasonId is not null
+            ? $"/download/hnmo-server.json?season={Uri.EscapeDataString(selection.SeasonId)}"
+            : "/download/hnmo-server.json";
+
+        var safeBackHref = WebUtility.HtmlEncode(backHref);
+        var safeProfileHref = WebUtility.HtmlEncode(profileHref);
+        var safeSeasonAttr = WebUtility.HtmlEncode(selection.SeasonId ?? string.Empty);
+        var safeSeasonLabel = WebUtility.HtmlEncode(selection.DisplayName);
+        var safeLogo = SanitizeLogoUrl(logoUrl);
+        var safeLogoHtml = safeLogo.Length > 0
+            ? $"<img id=\"brandLogo\" class=\"brand-logo\" src=\"{WebUtility.HtmlEncode(safeLogo)}\" alt=\"{safeName}\" />"
+            : $"<img id=\"brandLogo\" class=\"brand-logo\" src=\"\" alt=\"{safeName}\" hidden />";
+
+        var safeTheme = SanitizeTheme(theme);
+        var htmlThemeAttr = safeTheme is not null ? $" data-website-theme=\"{WebUtility.HtmlEncode(safeTheme)}\"" : string.Empty;
+        var seasonBadgeHtml = selection.IsSeasonSelected && safeSeasonLabel.Length > 0
+            ? $"<span id=\"seasonBadge\" class=\"season-pill\">{safeSeasonLabel}</span>"
+            : "<span id=\"seasonBadge\" class=\"season-pill\" hidden></span>";
+        var seasonSwitcherHtml = BuildSeasonSwitcherHtml(seasons, selection.SeasonId);
+        var seasonNoteHidden = selection.IsSeasonSelected ? string.Empty : " hidden";
+        var seasonNoteInitial = selection.IsSeasonSelected
+            ? $"ConnectServer profile targets {safeSeasonLabel} ({safeHost}:{selection.Port}). Pick the matching world in the launcher."
+            : string.Empty;
+
         var clientEnabled = downloadStatus?.Client ?? true;
         var macosComingSoon = downloadStatus?.MacosComingSoon ?? false;
         var macosNoteHtml = macosComingSoon
@@ -327,74 +645,336 @@ internal static class ClientDownloadPage
         var actionsHtml = clientEnabled
             ? $"""
     <div class="actions">
-      <a class="btn primary" href="{safeUrl}" rel="noopener">Download HNMO-client.zip</a>
-      <a class="btn secondary" href="/download/hnmo-server.json" download="hnmo-server.json">Download hnmo-server.json</a>
+      <a id="clientDownloadLink" class="btn primary" href="{safeClientUrl}" rel="noopener" data-i18n="btnDownloadClient">Download HNMO-client.zip</a>
+      <a id="profileDownloadLink" class="btn secondary" href="{safeProfileHref}" download="hnmo-server.json" data-i18n="btnDownloadProfile">Download hnmo-server.json</a>
     </div>
 """
-            : """
+            : $"""
     <div class="notice paused" role="status" data-client-paused="true">
       <p><strong>Desktop game client download is temporarily paused.</strong> Please try again later or play directly in your browser.</p>
       <p><strong>Tải bản game cho máy tính tạm thời đang tạm dừng.</strong> Vui lòng thử lại sau hoặc chơi ngay trên trình duyệt.</p>
     </div>
     <div class="actions">
       <a class="btn primary" href="/account.html?play=1">Play in browser / Chơi trên trình duyệt</a>
-      <a class="btn secondary" href="/download/hnmo-server.json" download="hnmo-server.json">Download hnmo-server.json</a>
+      <a id="profileDownloadLink" class="btn secondary" href="{safeProfileHref}" download="hnmo-server.json" data-i18n="btnDownloadProfile">Download hnmo-server.json</a>
     </div>
 """;
+
         return $$"""
 <!doctype html>
-<html lang="en">
+<html lang="en"{{htmlThemeAttr}}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{safeName}} — Desktop client / Tải bản PC</title>
+  <title>{{safeName}} — Desktop client</title>
+  <link rel="stylesheet" href="/website-themes.css">
   <style>
-    :root { color-scheme: dark; --bg: #0b0e16; --panel: #121725; --line: rgba(255,255,255,.14); --gold: #c9a24a; --text: #e6e8ef; --muted: #9aa0b2; }
-    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px; background: radial-gradient(circle at top, #171d2e, var(--bg) 70%); color: var(--text); font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
-    main { width: min(640px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 26px; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
-    h1 { margin: 0 0 6px; font-size: 22px; color: var(--gold); }
-    .sub { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
-    .os-note { margin: -8px 0 14px; color: #f4e2b4; font-size: 13px; background: rgba(201,162,74,.10); border: 1px solid rgba(201,162,74,.35); border-radius: 8px; padding: 8px 12px; }
-    .notice.paused { background: rgba(201,162,74,.12); border: 1px solid rgba(201,162,74,.5); border-radius: 8px; padding: 12px 14px; margin: 14px 0; font-size: 14px; }
+    body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; background: radial-gradient(circle at top, var(--bg-2, #171d2e), var(--bg, #0d1017) 70%); color: var(--text, #eef1f7); font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { width: min(680px, 100%); background: var(--panel, rgba(20,25,38,.94)); border: 1px solid var(--line, rgba(255,255,255,.14)); border-radius: var(--theme-radius, 12px); padding: 26px; box-shadow: 0 20px 50px rgba(0,0,0,.35); }
+    .top-bar { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .brand-logo { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; border: 1px solid var(--line, rgba(255,255,255,.14)); background: var(--panel-strong, rgba(255,255,255,.04)); flex: none; }
+    .brand-logo[hidden] { display: none; }
+    h1 { margin: 0; font-size: 22px; color: var(--gold, #c9a24a); line-height: 1.25; }
+    .subtitle { margin: 4px 0 0; color: var(--muted, #9aa3b2); font-size: 13px; }
+    .lang-toggle { display: inline-flex; gap: 4px; background: var(--panel-strong, rgba(255,255,255,.04)); border: 1px solid var(--line, rgba(255,255,255,.14)); border-radius: 999px; padding: 3px; }
+    .lang-toggle button { appearance: none; border: 0; background: transparent; color: var(--muted, #9aa3b2); padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .lang-toggle button[aria-pressed="true"] { background: var(--gold, #c9a24a); color: #191308; }
+    .meta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 6px; color: var(--muted, #9aa3b2); font-size: 14px; }
+    .season-pill { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; background: var(--gold-soft, rgba(201,162,74,.14)); border: 1px solid var(--gold, #c9a24a); color: var(--gold, #c9a24a); font-size: 12px; font-weight: 600; }
+    .season-pill[hidden] { display: none; }
+    .season-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
+    .season-links a { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line, rgba(255,255,255,.14)); color: var(--muted, #9aa3b2); text-decoration: none; font-size: 12px; font-weight: 600; }
+    .season-links a[aria-current="page"] { border-color: var(--gold, #c9a24a); color: var(--gold, #c9a24a); background: var(--gold-soft, rgba(201,162,74,.14)); }
+    .os-note { margin: 12px 0 0; color: var(--text, #eef1f7); font-size: 13px; background: var(--gold-soft, rgba(201,162,74,.10)); border: 1px solid var(--gold, #c9a24a); border-radius: 8px; padding: 8px 12px; }
+    .notice.paused { background: var(--gold-soft, rgba(201,162,74,.12)); border: 1px solid var(--gold, #c9a24a); border-radius: 8px; padding: 12px 14px; margin: 14px 0; font-size: 14px; }
     .notice.paused p { margin: 0 0 6px; }
     .notice.paused p:last-child { margin-bottom: 0; }
     .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
-    a.btn { display: inline-flex; align-items: center; justify-content: center; padding: 10px 16px; border-radius: 8px; text-decoration: none; font-weight: 600; border: 1px solid var(--gold); }
-    a.primary { background: var(--gold); color: #191308; }
-    a.secondary { background: rgba(201,162,74,.12); color: #f4e2b4; }
-    .box { background: rgba(0,0,0,.28); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-top: 14px; }
-    .box h2 { margin: 0 0 8px; font-size: 14px; color: var(--gold); text-transform: uppercase; letter-spacing: .04em; }
+    a.btn { display: inline-flex; align-items: center; justify-content: center; padding: 10px 16px; border-radius: 8px; text-decoration: none; font-weight: 600; border: 1px solid var(--gold, #c9a24a); }
+    a.primary { background: var(--gold, #c9a24a); color: #191308; }
+    :root[data-website-theme="parchment"] a.primary, :root[data-website-theme="parchment"] .lang-toggle button[aria-pressed="true"] { color: #fffaf0; }
+    a.secondary { background: var(--gold-soft, rgba(201,162,74,.14)); color: var(--text, #eef1f7); }
+    .box { background: var(--panel-strong, rgba(0,0,0,.22)); border: 1px solid var(--line, rgba(255,255,255,.14)); border-radius: 8px; padding: 14px 16px; margin-top: 14px; }
+    .box h2 { margin: 0 0 8px; font-size: 14px; color: var(--gold, #c9a24a); text-transform: uppercase; letter-spacing: .04em; }
     ol { margin: 0; padding-left: 20px; }
-    code { background: rgba(255,255,255,.08); padding: 1px 6px; border-radius: 4px; font-size: 13px; }
-    .back { margin-top: 18px; display: inline-block; color: var(--muted); text-decoration: none; font-size: 13px; }
-    .back:hover { color: var(--text); }
+    .season-note { margin: 10px 0 0; font-size: 13px; color: var(--muted, #9aa3b2); }
+    code { background: var(--panel, rgba(255,255,255,.08)); border: 1px solid var(--line, rgba(255,255,255,.12)); padding: 1px 6px; border-radius: 4px; font-size: 13px; }
+    .back { margin-top: 18px; display: inline-block; color: var(--muted, #9aa3b2); text-decoration: none; font-size: 13px; }
+    .back:hover { color: var(--text, #eef1f7); }
+    footer { margin-top: 14px; color: var(--muted, #9aa3b2); font-size: 12px; text-align: center; }
   </style>
 </head>
-<body>
-  <main>
-    <h1>{{safeName}} — Desktop client (Windows x64)</h1>
-    <p class="sub">Server: <code>{{safeHost}}:{{port}}</code></p>{{macosNoteHtml}}
+<body data-website-page="download">
+  <main id="downloadCard"
+        data-game-name="{{safeName}}"
+        data-host="{{safeHost}}"
+        data-port="{{selection.Port}}"
+        data-season="{{safeSeasonAttr}}"
+        data-season-name="{{safeSeasonLabel}}">
+    <div class="top-bar">
+      <div class="brand">
+        {{safeLogoHtml}}
+        <div>
+          <h1 id="gameTitle">{{safeName}}</h1>
+          <p class="subtitle" data-i18n="pageSubtitle">Desktop client (Windows x64)</p>
+        </div>
+      </div>
+      <div class="lang-toggle" role="group" aria-label="Language">
+        <button type="button" id="langEn" data-lang="en" aria-pressed="true">EN</button>
+        <button type="button" id="langVi" data-lang="vi" aria-pressed="false">VI</button>
+      </div>
+    </div>
+    <div class="meta-row">
+      <span><span data-i18n="serverLabel">Server</span>: <code id="serverEndpoint">{{safeHost}}:{{selection.Port}}</code></span>
+      {{seasonBadgeHtml}}
+    </div>
+    {{seasonSwitcherHtml}}{{macosNoteHtml}}
 {{actionsHtml}}
     <div class="box">
-      <h2>English</h2>
+      <h2 data-i18n="guideTitle">How to play</h2>
       <ol>
-        <li>Download and extract <code>HNMO-client.zip</code> to a writable folder (e.g. <code>Documents\HNMO-client</code>).</li>
-        <li>Download <code>hnmo-server.json</code> and drop it next to <code>HNMO Launcher.exe</code>.</li>
-        <li>Open <code>HNMO Launcher.exe</code> and click <strong>Play</strong>.</li>
+        <li data-i18n="step1">Download and extract HNMO-client.zip to a writable folder (e.g. Documents\HNMO-client).</li>
+        <li data-i18n="step2">Download hnmo-server.json and place it next to HNMO Launcher.exe.</li>
+        <li data-i18n="step3">Open HNMO Launcher.exe and press Play.</li>
       </ol>
+      <p id="seasonNote" class="season-note"{{seasonNoteHidden}}>{{seasonNoteInitial}}</p>
     </div>
-    <div class="box">
-      <h2>Tiếng Việt</h2>
-      <ol>
-        <li>Tải và giải nén <code>HNMO-client.zip</code> vào thư mục có quyền ghi (ví dụ <code>Documents\HNMO-client</code>).</li>
-        <li>Tải file <code>hnmo-server.json</code> và đặt cạnh file <code>HNMO Launcher.exe</code>.</li>
-        <li>Mở <code>HNMO Launcher.exe</code> và bấm <strong>Play</strong>.</li>
-      </ol>
-    </div>
-    <a class="back" href="/home.html">← Back to home / Quay lại trang chủ</a>
+    <a id="backHomeLink" class="back" href="{{safeBackHref}}" data-i18n="backHome">← Back to home</a>
   </main>
+  <footer></footer>
+  <script type="module" src="/js/websiteThemeEntry.js"></script>
+  <script>{{DownloadClientScript}}</script>
 </body>
 </html>
 """;
     }
+
+    private static string BuildSeasonSwitcherHtml(IReadOnlyList<ClientDownloadSeason>? seasons, string? activeSeason)
+    {
+        if (seasons is null || seasons.Count <= 1)
+        {
+            return string.Empty;
+        }
+
+        var links = new List<string>();
+        foreach (var entry in seasons)
+        {
+            var id = NormalizeSeasonId(entry.Id);
+            if (id is null)
+            {
+                continue;
+            }
+
+            var label = CleanDisplayText(entry.Name);
+            if (label.Length == 0)
+            {
+                label = DefaultSeasonLabel(id);
+            }
+
+            var currentAttr = string.Equals(id, activeSeason, StringComparison.Ordinal)
+                ? " aria-current=\"page\""
+                : string.Empty;
+            var href = WebUtility.HtmlEncode($"/download/client?season={Uri.EscapeDataString(id)}");
+            links.Add($"<a href=\"{href}\"{currentAttr}>{WebUtility.HtmlEncode(label)}</a>");
+        }
+
+        return links.Count > 1
+            ? $"<nav id=\"seasonSwitcher\" class=\"season-links\" aria-label=\"Season\">{string.Join("", links)}</nav>"
+            : string.Empty;
+    }
+
+    private static string? NormalizeSeasonId(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var normalized = raw.Trim().ToLowerInvariant();
+        return SafeSeasonIdPattern.IsMatch(normalized) ? normalized : null;
+    }
+
+    private static int FallbackSeasonPort(string seasonId, int basePort) => seasonId switch
+    {
+        "s9" => basePort + 100 <= 65535 ? basePort + 100 : 44506,
+        "arena" => basePort + 200 <= 65535 ? basePort + 200 : 44606,
+        "classic" => basePort + 300 <= 65535 ? basePort + 300 : 44706,
+        _ => basePort,
+    };
+
+    private static string DefaultSeasonLabel(string seasonId) => seasonId switch
+    {
+        "s6" => "Season 6.3",
+        "s9" => "Season 9",
+        "arena" => "Arena",
+        "classic" => "Classic 0.97d",
+        _ => seasonId.ToUpperInvariant(),
+    };
+
+    private static string CleanDisplayText(string? value)
+        => new string((value ?? string.Empty).Where(c => !char.IsControl(c)).ToArray()).Trim();
+
+    private static string FormatSeasonDisplayName(string baseName, string seasonLabel)
+    {
+        if (string.IsNullOrWhiteSpace(seasonLabel)
+            || baseName.Contains(seasonLabel, StringComparison.OrdinalIgnoreCase))
+        {
+            return baseName.Length > MaxDisplayNameLength ? baseName[..MaxDisplayNameLength] : baseName;
+        }
+
+        var suffix = $" ({seasonLabel})";
+        if (baseName.Length + suffix.Length <= MaxDisplayNameLength)
+        {
+            return baseName + suffix;
+        }
+
+        var maxBase = Math.Max(1, MaxDisplayNameLength - suffix.Length);
+        var clipped = baseName[..maxBase].TrimEnd();
+        return (clipped.Length > 0 ? clipped : baseName[..1]) + suffix;
+    }
+
+    private static string SanitizeClientUrl(string? clientUrl)
+    {
+        if (!string.IsNullOrWhiteSpace(clientUrl)
+            && Uri.TryCreate(clientUrl.Trim(), UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)))
+        {
+            return uri.AbsoluteUri;
+        }
+
+        return FallbackClientUrl(null);
+    }
+
+    private static async Task<string?> TryFetchStringAsync(HttpClient http, Uri uri, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var resp = await http.GetAsync(uri, cancellationToken).ConfigureAwait(false);
+            return resp.IsSuccessStatusCode
+                ? await resp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false)
+                : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return null;
+        }
+    }
+
+    private const string DownloadClientScript = """
+(() => {
+  const card = document.getElementById('downloadCard');
+  if (!card) return;
+  const COPY = {
+    en: {
+      docTitleSuffix: 'Desktop client',
+      pageSubtitle: 'Desktop client (Windows x64)',
+      serverLabel: 'Server',
+      btnDownloadClient: 'Download HNMO-client.zip',
+      btnDownloadProfile: 'Download hnmo-server.json',
+      guideTitle: 'How to play',
+      step1: 'Download and extract HNMO-client.zip to a writable folder (e.g. Documents\\HNMO-client).',
+      step2: 'Download hnmo-server.json and place it next to HNMO Launcher.exe.',
+      step3: 'Open HNMO Launcher.exe and press Play.',
+      backHome: '← Back to home',
+      seasonNote: 'ConnectServer profile targets {season} ({host}:{port}). Pick the matching world in the launcher.'
+    },
+    vi: {
+      docTitleSuffix: 'Bản tải PC',
+      pageSubtitle: 'Phiên bản máy tính (Windows x64)',
+      serverLabel: 'Máy chủ',
+      btnDownloadClient: 'Tải HNMO-client.zip',
+      btnDownloadProfile: 'Tải hnmo-server.json',
+      guideTitle: 'Hướng dẫn cài đặt',
+      step1: 'Tải và giải nén HNMO-client.zip vào thư mục có quyền ghi (ví dụ Documents\\HNMO-client).',
+      step2: 'Tải tệp hnmo-server.json và đặt cạnh tệp HNMO Launcher.exe.',
+      step3: 'Mở HNMO Launcher.exe và bấm Play.',
+      backHome: '← Quay lại trang chủ',
+      seasonNote: 'Hồ sơ ConnectServer chọn sẵn {season} ({host}:{port}). Hãy chọn đúng cụm máy chủ tương ứng trong launcher.'
+    }
+  };
+  let lang = 'en';
+  try {
+    const saved = localStorage.getItem('hnmo.language') || localStorage.getItem('website-language');
+    if (saved === 'vi') lang = 'vi';
+  } catch {}
+  function isSafeLogo(raw) {
+    if (typeof raw !== 'string') return false;
+    const t = raw.trim();
+    if (!t || t.length > 500 || /[\s\\]/.test(t)) return false;
+    if (t.startsWith('/') && !t.startsWith('//')) return true;
+    try {
+      const u = new URL(t);
+      return u.protocol === 'https:' || (u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1'));
+    } catch { return false; }
+  }
+  function applyLang(next) {
+    lang = next === 'vi' ? 'vi' : 'en';
+    document.documentElement.lang = lang;
+    try { localStorage.setItem('hnmo.language', lang); } catch {}
+    const dict = COPY[lang];
+    for (const el of document.querySelectorAll('[data-i18n]')) {
+      const key = el.getAttribute('data-i18n');
+      if (key && dict[key]) el.textContent = dict[key];
+    }
+    const enBtn = document.getElementById('langEn');
+    const viBtn = document.getElementById('langVi');
+    if (enBtn) enBtn.setAttribute('aria-pressed', String(lang === 'en'));
+    if (viBtn) viBtn.setAttribute('aria-pressed', String(lang === 'vi'));
+    const gameName = card.dataset.gameName || 'HNMO';
+    document.title = gameName + ' — ' + dict.docTitleSuffix;
+    const note = document.getElementById('seasonNote');
+    const seasonName = card.dataset.seasonName || '';
+    if (note && seasonName) {
+      note.hidden = false;
+      note.textContent = dict.seasonNote
+        .replace('{season}', seasonName)
+        .replace('{host}', card.dataset.host || '127.0.0.1')
+        .replace('{port}', card.dataset.port || '44406');
+    }
+  }
+  document.getElementById('langEn')?.addEventListener('click', () => applyLang('en'));
+  document.getElementById('langVi')?.addEventListener('click', () => applyLang('vi'));
+  applyLang(lang);
+  fetch('/api/website/launcher-info', { cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((info) => {
+      if (!info || typeof info !== 'object') return;
+      if (typeof info.name === 'string' && info.name.trim()) {
+        const cleanName = info.name.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+        if (cleanName) {
+          card.dataset.gameName = cleanName;
+          const titleEl = document.getElementById('gameTitle');
+          if (titleEl) titleEl.textContent = cleanName;
+        }
+      }
+      const logo = document.getElementById('brandLogo');
+      if (logo instanceof HTMLImageElement && isSafeLogo(info.logoUrl)) {
+        logo.src = info.logoUrl.trim();
+        logo.hidden = false;
+      }
+      const activeSeason = (card.dataset.season || '').toLowerCase();
+      if (activeSeason && Array.isArray(info.seasons)) {
+        const matched = info.seasons.find((s) => s && typeof s.id === 'string' && s.id.toLowerCase() === activeSeason);
+        if (matched) {
+          if (typeof matched.name === 'string' && matched.name.trim()) {
+            const label = matched.name.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+            if (label) {
+              card.dataset.seasonName = label;
+              const badge = document.getElementById('seasonBadge');
+              if (badge) { badge.textContent = label; badge.hidden = false; }
+            }
+          }
+          if (typeof matched.port === 'number' && Number.isInteger(matched.port) && matched.port >= 1 && matched.port <= 65535) {
+            card.dataset.port = String(matched.port);
+            const ep = document.getElementById('serverEndpoint');
+            if (ep) ep.textContent = (card.dataset.host || '127.0.0.1') + ':' + String(matched.port);
+          }
+        }
+      }
+      applyLang(lang);
+    })
+    .catch(() => {});
+})();
+""";
 }
