@@ -232,9 +232,16 @@ public sealed class WebsiteController(
         });
     }
 
-    private HostSettings? TryLoadHostSettings() =>
-        hostSettingsService?.Load()
-        ?? HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+    private HostSettings? TryLoadHostSettings()
+    {
+        if (hostSettingsService is not null)
+        {
+            return hostSettingsService.Load();
+        }
+
+        var fromEnv = Environment.GetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName);
+        return !string.IsNullOrWhiteSpace(fromEnv) ? HostSettingsStore.TryLoad(fromEnv) : null;
+    }
 
     private HostSettings LoadHostSettings() => this.TryLoadHostSettings() ?? new HostSettings();
 
