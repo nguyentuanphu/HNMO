@@ -39,6 +39,7 @@ public:
         float panelHeightPx = 0.0f;
     };
 
+    static bool HasCornerDecoLayout(Rml::ElementDocument* document);
     static BarLayout CalculateLayout(int windowWidth, int windowHeight, bool legacyTheme,
                                      float scenePixelRatio, float dpRatio);
     static void ApplyPanelLayout(Rml::Element& panel, const BarLayout& layout);
