@@ -7,7 +7,11 @@
 <AdminPageTitle>@L("Bank top-ups", "Nạp qua ngân hàng")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Bank top-ups", "Nạp qua ngân hàng")" />
 
-<h1>@L("Bank top-ups", "Nạp qua ngân hàng")</h1>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@L("Bank top-ups", "Nạp qua ngân hàng")</h1>
+    <PaymentsBetaNotice BadgeOnly="true" />
+</div>
+<PaymentsBetaNotice BannerOnly="true" Id="bank-topups-beta-notice" />
 <PageHelp Text="@HelpText" />
 <p class="text-muted">@L("Players transfer to your own bank account from a VietQR code with a transfer code; you see the transfer in your bank app and press Received, or Casso/SePay confirm it for you.", "Người chơi chuyển khoản vào tài khoản ngân hàng của bạn bằng mã VietQR kèm mã chuyển khoản; bạn thấy tiền về trong app ngân hàng rồi bấm Đã nhận, hoặc Casso/SePay tự xác nhận.")</p>
 

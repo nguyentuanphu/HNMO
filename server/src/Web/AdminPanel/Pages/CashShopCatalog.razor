@@ -13,7 +13,11 @@
 
 <AdminPageTitle>@Resources.CashShopCatalog</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.CashShopCatalog" />
-<h1>@Resources.CashShopCatalog</h1>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Resources.CashShopCatalog</h1>
+    <PaymentsBetaNotice BadgeOnly="true" />
+</div>
+<PaymentsBetaNotice BannerOnly="true" Id="cash-shop-catalog-beta-notice" />
 <PageHelp Text="@HelpResources.PageHelpTextCashShopCatalog" />
 <CashShopSwitch Switched="this.OnCashShopSwitchedAsync" />
 

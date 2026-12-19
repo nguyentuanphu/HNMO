@@ -8,7 +8,11 @@
 <AdminPageTitle>@Resources.VipManagerTitle</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.VipManagerTitle" />
 <div class="vip-manager">
-<h1>@Resources.VipManagerTitle</h1>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Resources.VipManagerTitle</h1>
+    <PaymentsBetaNotice BadgeOnly="true" />
+</div>
+<PaymentsBetaNotice BannerOnly="true" Id="vip-beta-notice" />
 <PageHelp Text="@Resources.VipManagerHelp" />
 <div class="alert alert-info py-2 mb-3" id="vip-scope-clarity" role="status">
     @this.Name(

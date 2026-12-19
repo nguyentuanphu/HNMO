@@ -13,7 +13,11 @@
 }
 <AdminPageTitle>@title</AdminPageTitle>
 <Breadcrumb Caption="@title" />
-<h1>@title</h1>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@title</h1>
+    <PaymentsBetaNotice BadgeOnly="true" />
+</div>
+<PaymentsBetaNotice BannerOnly="true" Id="cash-shop-coins-beta-notice" />
 <PageHelp Text="@HelpResources.PageHelpTextCashShopCoins" />
 
 

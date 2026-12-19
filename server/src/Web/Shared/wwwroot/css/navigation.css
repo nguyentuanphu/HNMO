@@ -531,6 +531,28 @@
 [data-bs-theme=dark] .hn-scope-badge--s9 { background: #163a42; color: #a7e6f2; }
 [data-bs-theme=dark] .hn-scope-badge--arena { background: #3d2516; color: #f2b996; }
 
+.hn-beta-badge {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  white-space: nowrap;
+  vertical-align: middle;
+  background: #fff3cd;
+  color: #664d03;
+  border: 1px solid #ffda6a;
+}
+
+[data-bs-theme=dark] .hn-beta-badge {
+  background: #3d3010;
+  color: #ffe69c;
+  border-color: #8c6d1f;
+}
+
 .sidebar .hn-scope-legend {
   list-style: none;
   display: flex;

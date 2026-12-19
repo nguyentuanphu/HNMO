@@ -9,7 +9,11 @@
 
 <AdminPageTitle>@Title</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Title" />
-<h1>@Title</h1>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Title</h1>
+    <PaymentsBetaNotice BadgeOnly="true" />
+</div>
+<PaymentsBetaNotice BannerOnly="true" Id="payments-beta-notice" />
 <PageHelp Text="@HelpText" />
 
 @if (this._error is { } error)

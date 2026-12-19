@@ -10,8 +10,12 @@
 
 <AdminPageTitle>@Title</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Title" />
-<h1>@Title</h1>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Title</h1>
+    <PaymentsBetaNotice BadgeOnly="true" />
+</div>
 <PageHelp Text="@HelpText" />
+<PaymentsBetaNotice BannerOnly="true" Id="stripe-beta-notice" />
 
 @if ((this.Services.GetService(typeof(WebsiteTestTopUpStore)) as WebsiteTestTopUpStore)?.CanRun == true)
 {

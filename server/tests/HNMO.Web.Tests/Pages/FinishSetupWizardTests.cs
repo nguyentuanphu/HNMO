@@ -410,6 +410,9 @@ public sealed class FinishSetupWizardTests : IDisposable
 
         cut.Find("#wizard-next-2").Click();
         cut.WaitForElement("#wizard-step-3");
+        Assert.That(cut.Find("#wizard-step-3 [data-beta-badge='payments']").TextContent.Trim(), Is.EqualTo("Beta"));
+        Assert.That(cut.Find("#wizard-step-3-beta-notice").TextContent, Does.Contain("Payments are in beta."));
+        Assert.That(cut.Find("#wizard-step-3-description").TextContent, Does.Contain("how you charge players").And.Contain("VIP, coins"));
 
         Assert.That(host.HostSettingsService.SavedSettings, Is.Not.Null);
         Assert.That(host.HostSettingsService.SavedSettings!.SeasonNineEnabled, Is.True);

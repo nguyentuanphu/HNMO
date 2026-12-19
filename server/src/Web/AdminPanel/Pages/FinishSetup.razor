@@ -703,7 +703,10 @@ else
     {
         <section class="card" id="wizard-step-3" aria-labelledby="wizard-step-3-title">
             <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <h2 class="h5 mb-0" id="wizard-step-3-title">@L("Step 3 of 3 — Payments, Bank QR & Finish", "Bước 3 / 3 — Thanh toán, VietQR & Hoàn tất")</h2>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <h2 class="h5 mb-0" id="wizard-step-3-title">@L("Step 3 of 3 — Payments, Bank QR & Finish", "Bước 3 / 3 — Thanh toán, VietQR & Hoàn tất")</h2>
+                    <PaymentsBetaNotice BadgeOnly="true" />
+                </div>
                 <div class="d-flex flex-wrap align-items-center gap-2">
                     <span class="badge @(this._snapshot.Checklist.CompletedCount == 5 ? "text-bg-success" : "text-bg-info")" id="wizard-summary-checklist">
                         @L($"Checklist: {this._snapshot.Checklist.CompletedCount} / 5", $"Danh sách: {this._snapshot.Checklist.CompletedCount} / 5")
@@ -713,6 +716,10 @@ else
                 </div>
             </div>
             <div class="card-body">
+                <p class="text-muted small mb-2" id="wizard-step-3-description">
+                    @L("This is where you set up how you charge players and the packages players buy (VIP, coins).", "Đây là nơi bạn thiết lập cách thu phí người chơi và các gói người chơi mua (VIP, coin).")
+                </p>
+                <PaymentsBetaNotice BannerOnly="true" Id="wizard-step-3-beta-notice" />
                 <div class="row g-3 mb-3">
                     <div class="col-lg-7">
                         <div class="form-check form-switch mb-3">

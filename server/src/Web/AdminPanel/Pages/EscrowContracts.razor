@@ -7,9 +7,11 @@
 
 <AdminPageTitle>@L("Escrow contracts", "Hợp đồng ký gửi")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Escrow contracts", "Hợp đồng ký gửi")" />
-<div class="d-flex align-items-center gap-2 mb-2">
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Escrow contracts", "Hợp đồng ký gửi")</h1>
+    <PaymentsBetaNotice BadgeOnly="true" />
 </div>
+<PaymentsBetaNotice BannerOnly="true" Id="escrow-beta-notice" />
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextEscrowContracts">
     <ul class="mb-0 mt-1">
         <li>@L("Players open Contracts in-game via F9, /contract, or right-clicking a player via the Command Window (D -> Contract).", "Người chơi mở Hợp đồng trong game bằng phím F9, lệnh /contract hoặc chuột phải vào người chơi qua bảng Lệnh (D -> Hợp đồng).")</li>

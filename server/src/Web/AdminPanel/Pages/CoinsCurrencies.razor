@@ -9,7 +9,11 @@
 
 <AdminPageTitle>@Title</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Title" />
-<h1>@Title</h1>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Title</h1>
+    <PaymentsBetaNotice BadgeOnly="true" />
+</div>
+<PaymentsBetaNotice BannerOnly="true" Id="coins-currencies-beta-notice" />
 <PageHelp Text="@HelpText" />
 <p class="small" id="coins-currencies-links">@L("Coins for new players:", "Coin cho người chơi mới:") <a href="onboarding-starter-kit">@L("Onboarding & Starter Kit", "Tân thủ & Quà khởi đầu")</a> · @L("Coins for money:", "Coin bằng tiền:") <a href="bank-topups">@L("Bank Top-ups", "Nạp qua ngân hàng")</a> · @L("Coin prices of the cash shop:", "Giá coin của cash shop:") <a href="cash-shop-catalog">@L("Cash Shop Catalog", "Danh mục Cash Shop")</a></p>
 <PlugInSettingsEditor PlugInType="typeof(GoblinPointsForPlayTimePlugIn)" Id="coins-goblin-points" TitleEn="Goblin Points for play time" TitleVi="Goblin Point theo thời gian chơi" DescriptionEn="Every interval of play time, each character of at least the minimum level gets the points." DescriptionVi="Mỗi khoảng thời gian chơi, mỗi nhân vật từ cấp tối thiểu trở lên nhận số điểm này." />

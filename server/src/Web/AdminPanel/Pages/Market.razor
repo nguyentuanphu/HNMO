@@ -6,9 +6,11 @@
 
 <AdminPageTitle>@L("Item market", "Chợ vật phẩm")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Item market", "Chợ vật phẩm")" />
-<div class="d-flex align-items-center gap-2 mb-2">
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Item market", "Chợ vật phẩm")</h1>
+    <PaymentsBetaNotice BadgeOnly="true" />
 </div>
+<PaymentsBetaNotice BannerOnly="true" Id="market-beta-notice" />
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextMarket">
     <ul class="mb-0 mt-1">
         <li>@L("Enable the plug-in when ready (OFF by default). Players press F6 or talk to NPC 547 (Market Julia).", "Bật plug-in khi sẵn sàng (mặc định TẮT). Người chơi bấm F6 hoặc nói chuyện NPC 547 (Chợ Julia).")</li>

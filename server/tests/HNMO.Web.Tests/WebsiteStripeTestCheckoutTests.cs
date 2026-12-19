@@ -162,6 +162,8 @@ public sealed class WebsiteStripeTestCheckoutTests
             Assert.That(request.Headers.GetValues("Idempotency-Key").Single(), Is.EqualTo("hnmo-test-order-" + order.ToString("N")));
             var form = await request.Content!.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             Assert.That(form, Does.Contain("unit_amount%5D=25000"));
+            Assert.That(form, Does.Not.Contain("payment_method_types"));
+            Assert.That(Uri.UnescapeDataString(form), Does.Not.Contain("payment_method_types"));
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent("{\"id\":\"cs_test_Fictional\",\"url\":\"https://checkout.stripe.com/c/pay/cs_test_Fictional\",\"livemode\":false}"),

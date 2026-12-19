@@ -9,9 +9,11 @@
 <AdminPageTitle>@L("Top-up milestones", "Thưởng mốc nạp", "Aufladestufen", "充值里程碑")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Top-up milestones", "Thưởng mốc nạp", "Aufladestufen", "充值里程碑")" />
 
-<div class="d-flex align-items-center gap-2 mb-2">
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Top-up milestones", "Thưởng mốc nạp", "Aufladestufen", "充值里程碑")</h1>
+    <PaymentsBetaNotice BadgeOnly="true" />
 </div>
+<PaymentsBetaNotice BannerOnly="true" Id="topup-milestones-beta-notice" />
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextTopUpMilestones">
     @L(
     "Turn Active on to enable top-up milestone claims in the game and on the website. Add or edit VND steps below, then Save. Confirmed Casso/SePay bank transfers credit VND totals automatically; you can also confirm a manual transfer below using a unique transfer reference.",

@@ -1,0 +1,49 @@
+@* Non-dismissible Beta badge and notice for real-money payment pages (i309).
+   Contains no buttons so every admin page remains clean under EveryAdminPageHelpTests. *@
+@using System.Globalization
+
+@if (!this.BannerOnly)
+{
+    <span class="hn-beta-badge" data-beta-badge="@(this.ServerPlan ? "server-plan" : "payments")" title="@BadgeTitle">@("Beta")</span>
+}
+
+@if (!this.BadgeOnly)
+{
+    <div class="alert alert-warning py-2 small mb-3 hn-beta-notice" id="@this.Id" role="note" data-beta-notice="@(this.ServerPlan ? "server-plan" : "payments")">
+        <span class="hn-beta-badge me-2">@("Beta")</span>
+        <span>@this.NoticeText</span>
+    </div>
+}
+
+@code {
+    /// <summary>Gets or sets an optional element id for the notice banner.</summary>
+    [Parameter]
+    public string? Id { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether to render only the <c>Beta</c> badge pill.</summary>
+    [Parameter]
+    public bool BadgeOnly { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether to render only the non-dismissible warning banner.</summary>
+    [Parameter]
+    public bool BannerOnly { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether to show the Server plan wording instead of host player-payment wording.</summary>
+    [Parameter]
+    public bool ServerPlan { get; set; }
+
+    private static string BadgeTitle => L(
+        "Payments are in beta.",
+        "Tính năng thanh toán đang ở giai đoạn beta.");
+
+    private string NoticeText => this.ServerPlan
+        ? L(
+            "Payments are in beta. After paying, check that your plan shows as active; if not, contact the developer through the hub.",
+            "Tính năng thanh toán đang ở giai đoạn beta. Sau khi thanh toán, hãy kiểm tra xem gói đã kích hoạt chưa; nếu chưa, hãy liên hệ nhà phát triển qua hub.")
+        : L(
+            "Payments are in beta. You must test them before opening them to players, and you are responsible for all real-money payments.",
+            "Tính năng thanh toán đang ở giai đoạn beta. Bạn phải tự kiểm thử trước khi mở cho người chơi và chịu trách nhiệm về mọi giao dịch tiền thật.");
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+}
