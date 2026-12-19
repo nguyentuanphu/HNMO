@@ -1242,5 +1242,11 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized EpisodeQuestsUpdatePlugIn_Description text.</summary>
         public static string EpisodeQuestsUpdatePlugIn_Description => ResourceManager.GetString("EpisodeQuestsUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized EnableBannedWordsNameRulesUpdatePlugIn_Name text.</summary>
+        public static string EnableBannedWordsNameRulesUpdatePlugIn_Name => ResourceManager.GetString("EnableBannedWordsNameRulesUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized EnableBannedWordsNameRulesUpdatePlugIn_Description text.</summary>
+        public static string EnableBannedWordsNameRulesUpdatePlugIn_Description => ResourceManager.GetString("EnableBannedWordsNameRulesUpdatePlugIn_Description", resourceCulture)!;
     }
 }

@@ -5,9 +5,12 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using System.Threading;
+using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns.BannedWords;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
@@ -44,6 +47,9 @@ public partial class EditAccount : EditBase
     /// </summary>
     [Inject]
     public AdminOperationExecutor Executor { get; set; } = null!;
+
+    [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = null!;
 
     /// <inheritdoc />
     protected override IDataSource EditDataSource => this.AccountData;
@@ -84,6 +90,12 @@ public partial class EditAccount : EditBase
         {
             return await base.SaveContextAsync(context).ConfigureAwait(true);
         }
+
+        await ValidateRenamesAsync(
+            context,
+            account,
+            before,
+            this.ServiceProvider.GetService(typeof(IDataSource<GameConfiguration>)) as IDataSource<GameConfiguration>).ConfigureAwait(true);
 
         var gift = before.GiftsIn(account);
         if (gift.NewItems.Count == 0 && gift.ImprovedItems.Count == 0 && gift.Raised.Count == 0)
@@ -153,15 +165,99 @@ public partial class EditAccount : EditBase
         return saved;
     }
 
+    /// <summary>Validates new or renamed account and character names while leaving unchanged legacy names untouched.</summary>
+    internal static async Task ValidateRenamesAsync(
+        IContext context,
+        Account account,
+        AccountSnapshot before,
+        IDataSource<GameConfiguration>? configSource)
+    {
+        GameConfiguration? gameConfig = null;
+        if (configSource is not null)
+        {
+            gameConfig = await configSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(true);
+        }
+
+        if (!string.Equals(account.LoginName, before.LoginName, StringComparison.Ordinal))
+        {
+            if (string.IsNullOrWhiteSpace(account.LoginName) || !Regex.IsMatch(account.LoginName, @"^[A-Za-z0-9]{3,10}$"))
+            {
+                throw new InvalidOperationException("Account login name must be 3 to 10 ASCII letters or digits.");
+            }
+
+            var match = BannedWordsPlugIn.EvaluateForAdminOrRegistration(account.LoginName, gameConfig);
+            if (match.IsMatched)
+            {
+                throw new InvalidOperationException($"Account login name '{account.LoginName}' matches restricted rule '{match.MatchedTerm}' ({match.MatchMode}).");
+            }
+
+            if (context is IPlayerContext playerContext
+                && !string.Equals(account.LoginName, before.LoginName, StringComparison.OrdinalIgnoreCase)
+                && await playerContext.AccountLoginNameExistsAsync(account.LoginName, account.GetId()).ConfigureAwait(true))
+            {
+                throw new InvalidOperationException($"An account named '{account.LoginName}' already exists.");
+            }
+        }
+
+        foreach (var character in account.Characters)
+        {
+            var isKnown = before.TryGetOriginalCharacterName(character, out var originalName);
+            if (isKnown && string.Equals(character.Name, originalName, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (gameConfig is not null && !gameConfig.IsValidCharacterName(character.Name))
+            {
+                throw new InvalidOperationException($"Character name '{character.Name}' does not match CharacterNameRegex ({gameConfig.CharacterNameRegex}).");
+            }
+
+            var charMatch = BannedWordsPlugIn.EvaluateForAdminOrRegistration(
+                character.Name,
+                gameConfig,
+                isGameMasterCharacter: character.CharacterStatus == CharacterStatus.GameMaster);
+            if (charMatch.IsMatched)
+            {
+                throw new InvalidOperationException($"Character name '{character.Name}' matches restricted rule '{charMatch.MatchedTerm}' ({charMatch.MatchMode}).");
+            }
+
+            if (account.Characters.Any(other => !ReferenceEquals(other, character) && string.Equals(other.Name, character.Name, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new InvalidOperationException($"A character named '{character.Name}' already exists.");
+            }
+
+            if (context is IPlayerContext charPlayerContext
+                && (!isKnown || !string.Equals(character.Name, originalName, StringComparison.OrdinalIgnoreCase))
+                && await charPlayerContext.CharacterNameExistsAsync(character.Name, character.GetId()).ConfigureAwait(true))
+            {
+                throw new InvalidOperationException($"A character named '{character.Name}' already exists.");
+            }
+        }
+    }
+
     /// <summary>What an account held when the page loaded: its items (and their state), money, points and stats.</summary>
     internal sealed class AccountSnapshot
     {
         private readonly Dictionary<Item, ItemState> _items = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<string, double> _values = new(StringComparer.Ordinal);
+        private readonly Dictionary<Character, string> _characterNames = new(ReferenceEqualityComparer.Instance);
+
+        public string LoginName { get; private set; } = string.Empty;
+
+        public bool TryGetOriginalCharacterName(Character character, out string name)
+            => this._characterNames.TryGetValue(character, out name!);
 
         public static AccountSnapshot Take(Account account)
         {
-            var snapshot = new AccountSnapshot();
+            var snapshot = new AccountSnapshot
+            {
+                LoginName = account.LoginName,
+            };
+            foreach (var character in account.Characters)
+            {
+                snapshot._characterNames[character] = character.Name;
+            }
+
             foreach (var item in Items(account))
             {
                 snapshot._items[item] = ItemState.Of(item);
