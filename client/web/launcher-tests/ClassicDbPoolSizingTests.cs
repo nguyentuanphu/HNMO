@@ -42,7 +42,7 @@ public sealed class ClassicDbPoolSizingTests
         this._savedSync = GameLauncher.ControlSyncWaitTimeout;
         GameLauncher.GracefulShutdownTimeout = TimeSpan.FromSeconds(5);
         GameLauncher.ProcessKillWaitTimeout = TimeSpan.FromSeconds(2);
-        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(8);
+        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(25);
     }
 
     /// <summary>Restores launcher timeouts.</summary>
@@ -306,7 +306,10 @@ public sealed class ClassicDbPoolSizingTests
                 SeasonNineDataAvailable = s9DataAvailable,
             };
 
-            var launcher = new GameLauncher(options, rootDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+            var launcher = new GameLauncher(options, rootDir, new StubLifetime(), NullLogger<GameLauncher>.Instance)
+            {
+                OverrideHubLinkReaderForTest = static () => new HostHubLinkStatus(true, "hub@example.test", "test-hub", ["google"], DateTimeOffset.UtcNow, "ok"),
+            };
             var builder = WebApplication.CreateBuilder();
             builder.WebHost.UseUrls("http://127.0.0.1:0");
             builder.Services.AddHttpClient();

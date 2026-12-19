@@ -284,7 +284,10 @@ public class MultiRealmLifecycleTests
                 SeasonSixEnabled = true,
                 ClassicEnabled = true,
             };
-            var launcher = new GameLauncher(options, tempDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+            var launcher = new GameLauncher(options, tempDir, new StubLifetime(), NullLogger<GameLauncher>.Instance)
+            {
+                OverrideHubLinkReaderForTest = static () => new HostHubLinkStatus(true, "hub@example.test", "test-hub", ["google"], DateTimeOffset.UtcNow, "ok"),
+            };
 
             // 1. Pre-fix bug (nested lock): RestartRealmAsync("s6") holds _lifecycleLock and calls EnsureDatabaseRunningAsync(),
             // which deadlocks on _lifecycleLock.WaitAsync() until canceled instead of entering EnsureDatabaseRunningUnlockedAsync().
@@ -602,7 +605,10 @@ public class MultiRealmLifecycleTests
                 SeasonNineDataAvailable = false,
                 ClassicEnabled = true,
             };
-            var launcher = new GameLauncher(options, tempDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+            var launcher = new GameLauncher(options, tempDir, new StubLifetime(), NullLogger<GameLauncher>.Instance)
+            {
+                OverrideHubLinkReaderForTest = static () => new HostHubLinkStatus(true, "hub@example.test", "test-hub", ["google"], DateTimeOffset.UtcNow, "ok"),
+            };
 
             var builder = WebApplication.CreateBuilder();
             builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -718,7 +724,10 @@ public class MultiRealmLifecycleTests
                 SeasonNineDataAvailable = true,
             };
 
-            var launcher = new GameLauncher(options, webContentDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+            var launcher = new GameLauncher(options, webContentDir, new StubLifetime(), NullLogger<GameLauncher>.Instance)
+            {
+                OverrideHubLinkReaderForTest = static () => new HostHubLinkStatus(true, "hub@example.test", "test-hub", ["google"], DateTimeOffset.UtcNow, "ok"),
+            };
             var eventsLogPath = Path.Combine(serverDir, "events.log");
             static bool SnapshotRunning(GameLauncher l, string season)
                 => l.RealmStatusSnapshots()
@@ -1028,7 +1037,10 @@ public class MultiRealmLifecycleTests
                 // 7. Stop during StartGame aborts cleanly with zero orphan processes left alive.
                 await launcher.StopAsync(CancellationToken.None).ConfigureAwait(false);
                 await File.WriteAllTextAsync(Path.Combine(serverDir, "slow-start-classic.flag"), "600").ConfigureAwait(false);
-                var slowLauncher = new GameLauncher(options, webContentDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+                var slowLauncher = new GameLauncher(options, webContentDir, new StubLifetime(), NullLogger<GameLauncher>.Instance)
+                {
+                    OverrideHubLinkReaderForTest = static () => new HostHubLinkStatus(true, "hub@example.test", "test-hub", ["google"], DateTimeOffset.UtcNow, "ok"),
+                };
                 using var startCts = new CancellationTokenSource();
                 var startInFlight = slowLauncher.StartGameOutcomeAsync(startCts.Token);
                 await Task.Delay(150).ConfigureAwait(false);

@@ -748,6 +748,15 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         CancellationToken operationToken = default,
         bool startOnThreadPool = false)
     {
+        var trackSlot = action is "start" or "restart";
+        var slotKey = string.IsNullOrEmpty(season)
+            ? "host"
+            : (HnmoSeasonInstance.TryParse(season, out var parsedSeason) ? parsedSeason : season.Trim().ToLowerInvariant());
+        if (trackSlot && !this.TryAcquireOperationSlot(slotKey, out var rejectedOpId, out _))
+        {
+            return this._operations[rejectedOpId].ToResult();
+        }
+
         var opId = $"{action}-{(string.IsNullOrEmpty(season) ? "all" : season)}-{Guid.NewGuid():N}"[..24];
         var state = new ControlOperationState(opId, action, season);
         this._operations[opId] = state;
@@ -780,6 +789,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             catch (Exception ex)
             {
                 state.Complete(false, ex.Message, StatusCodes.Status500InternalServerError, "operationFailed", ex.Message, ex.Message);
+            }
+            finally
+            {
+                if (trackSlot)
+                {
+                    this.ReleaseOperationSlot(slotKey);
+                }
             }
         }
 
@@ -1558,7 +1574,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
                 await this.EnsureDatabaseRunningUnlockedAsync(cancellationToken).ConfigureAwait(false);
                 var poolCount = this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: true);
-                var (_, restartedSiblings) = await this.RestartMismatchedPoolProfileRealmsLockedAsync(poolCount, cancellationToken, excludeSeason: normalized).ConfigureAwait(false);
+                var (_, restartedS6Siblings) = await this.RestartMismatchedPoolProfileRealmsLockedAsync(poolCount, cancellationToken, excludeSeason: normalized).ConfigureAwait(false);
                 try
                 {
                     var outcome = await this.StartPrimaryDetailedUnlockedAsync(cancellationToken, programCount: poolCount).ConfigureAwait(false);
@@ -1568,7 +1584,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                         this.LastError = outcome.Error;
                     }
 
-                    foreach (var sibling in restartedSiblings)
+                    foreach (var sibling in restartedS6Siblings)
                     {
                         await this.StartSecondaryDetailedUnlockedAsync(sibling, cancellationToken, poolCount).ConfigureAwait(false);
                     }
@@ -1577,7 +1593,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 }
                 finally
                 {
-                    foreach (var sibling in restartedSiblings)
+                    foreach (var sibling in restartedS6Siblings)
                     {
                         sibling.Restarting = false;
                     }

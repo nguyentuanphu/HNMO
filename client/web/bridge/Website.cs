@@ -32,8 +32,8 @@ internal static class Website
             ?? season switch
         {
             HnmoSeasonInstance.SeasonSix => resolveSeasonSixApiBaseUrl is not null ? resolveSeasonSixApiBaseUrl() : options.ApiBaseUrl,
-            HnmoSeasonInstance.SeasonNine => resolveSeasonNineApiBaseUrl?.Invoke() ?? seasonNineApiBaseUrl,
-            HnmoSeasonInstance.Arena => resolveArenaApiBaseUrl?.Invoke() ?? arenaApiBaseUrl,
+            HnmoSeasonInstance.SeasonNine => resolveSeasonNineApiBaseUrl?.Invoke(),
+            HnmoSeasonInstance.Arena => resolveArenaApiBaseUrl?.Invoke(),
             HnmoSeasonInstance.Classic => resolveClassicApiBaseUrl?.Invoke(),
             _ => null,
         };

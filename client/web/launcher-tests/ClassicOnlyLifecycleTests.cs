@@ -656,8 +656,8 @@ public sealed class ClassicOnlyLifecycleTests
             Environment.SetEnvironmentVariable("FAKE_PG_DATA_DIR", Path.Combine(saveDir, "fake_db"));
             try
             {
-                var launchMethod = typeof(GameLauncher).GetMethod("LaunchAsync", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)
-                    ?? throw new MissingMethodException(nameof(GameLauncher), "LaunchAsync");
+                var launchMethod = typeof(GameLauncher).GetMethod("LaunchUnlockedAsync", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)
+                    ?? throw new MissingMethodException(nameof(GameLauncher), "LaunchUnlockedAsync");
                 using var testCts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
                 await ((Task)launchMethod.Invoke(launcher, [testCts.Token, false])!).ConfigureAwait(false);
 
