@@ -591,29 +591,29 @@ public sealed class SharedAccountAuthorityPostgresTests
         var writeOps = new AccountWriteOperations(env.S9Provider, ConfigSource(env.S9Config), loginServer, executor);
 
         // Seed stale account directly in realm hnmo_s9 only (shared hnmo has NO matching account), plus an account absent everywhere.
-        await writeOps.CreateAsync("ghost_s9", "GhostPw1!", "ghost@test.local", CancellationToken.None).ConfigureAwait(false);
-        await SeasonSharedAccounts.MirrorAsync(SharedAccountStore.Current, () => env.S9Provider.CreateNewPlayerContext(env.S9Config), "ghost_s9").ConfigureAwait(false);
-        await ExecuteNonQueryAsync(env.SharedConn, """DELETE FROM data."Account" WHERE lower("LoginName") = 'ghost_s9';""").ConfigureAwait(false);
+        await writeOps.CreateAsync("ghosts9", "GhostPw1!", "ghost@test.local", CancellationToken.None).ConfigureAwait(false);
+        await SeasonSharedAccounts.MirrorAsync(SharedAccountStore.Current, () => env.S9Provider.CreateNewPlayerContext(env.S9Config), "ghosts9").ConfigureAwait(false);
+        await ExecuteNonQueryAsync(env.SharedConn, """DELETE FROM data."Account" WHERE lower("LoginName") = 'ghosts9';""").ConfigureAwait(false);
 
         var ticketStore = new WebLoginTicketStore();
-        var (ghostTicket, _) = ticketStore.Issue("ghost_s9");
-        var (absentTicket, _) = ticketStore.Issue("no_such_user");
+        var (ghostTicket, _) = ticketStore.Issue("ghosts9");
+        var (absentTicket, _) = ticketStore.Issue("nosuchuser");
 
         // 1. Password login with missing shared account (both stale local copy and completely absent): InvalidPassword.
-        var (stalePwOk, _, stalePwRes) = await this.AttemptPasswordLoginAsync(env.S9Provider, env.S9Config, loginServer, "ghost_s9", "GhostPw1!").ConfigureAwait(false);
+        var (stalePwOk, _, stalePwRes) = await this.AttemptPasswordLoginAsync(env.S9Provider, env.S9Config, loginServer, "ghosts9", "GhostPw1!").ConfigureAwait(false);
         Assert.That(stalePwOk, Is.False);
         Assert.That(stalePwRes, Is.EqualTo(LoginResult.InvalidPassword), "Password login with missing shared account must return InvalidPassword.");
 
-        var (absentPwOk, _, absentPwRes) = await this.AttemptPasswordLoginAsync(env.S9Provider, env.S9Config, loginServer, "no_such_user", "AnyPw1!").ConfigureAwait(false);
+        var (absentPwOk, _, absentPwRes) = await this.AttemptPasswordLoginAsync(env.S9Provider, env.S9Config, loginServer, "nosuchuser", "AnyPw1!").ConfigureAwait(false);
         Assert.That(absentPwOk, Is.False);
         Assert.That(absentPwRes, Is.EqualTo(LoginResult.InvalidPassword), "Password login for absent shared account must return InvalidPassword.");
 
         // 2. Ticket login with missing shared account (both stale local copy and completely absent): InvalidPassword.
-        var (staleTicketOk, _, staleTicketRes) = await this.AttemptTicketLoginAsync(env.S9Provider, env.S9Config, loginServer, "ghost_s9", ghostTicket, ticketStore).ConfigureAwait(false);
+        var (staleTicketOk, _, staleTicketRes) = await this.AttemptTicketLoginAsync(env.S9Provider, env.S9Config, loginServer, "ghosts9", ghostTicket, ticketStore).ConfigureAwait(false);
         Assert.That(staleTicketOk, Is.False);
         Assert.That(staleTicketRes, Is.EqualTo(LoginResult.InvalidPassword), "Ticket login with missing shared account must return InvalidPassword.");
 
-        var (absentTicketOk, _, absentTicketRes) = await this.AttemptTicketLoginAsync(env.S9Provider, env.S9Config, loginServer, "no_such_user", absentTicket, ticketStore).ConfigureAwait(false);
+        var (absentTicketOk, _, absentTicketRes) = await this.AttemptTicketLoginAsync(env.S9Provider, env.S9Config, loginServer, "nosuchuser", absentTicket, ticketStore).ConfigureAwait(false);
         Assert.That(absentTicketOk, Is.False);
         Assert.That(absentTicketRes, Is.EqualTo(LoginResult.InvalidPassword), "Ticket login for absent shared account must return InvalidPassword.");
         Assert.That(SharedAccountHealth.CurrentOutage, Is.Null, "Healthy shared DB missing-account lookup must not report a DB connection outage.");
@@ -633,7 +633,7 @@ public sealed class SharedAccountAuthorityPostgresTests
         var loginServer = new LoginServer();
         var executor = AdminOperationTestServices.CreateExecutor("panel");
         var writeOps = new AccountWriteOperations(env.S9Provider, ConfigSource(env.S9Config), loginServer, executor);
-        await writeOps.CreateAsync("savefail_u", "SavePw1!", "savefail@test.local", CancellationToken.None).ConfigureAwait(false);
+        await writeOps.CreateAsync("savefailu", "SavePw1!", "savefail@test.local", CancellationToken.None).ConfigureAwait(false);
 
         var throwOnSave = false;
         var providerMock = new Mock<IPersistenceContextProvider>();
@@ -658,7 +658,7 @@ public sealed class SharedAccountAuthorityPostgresTests
             // Part A: local SaveChangesAsync returns false during password login -> ConnectionError + SharedAccountHealth outage!
             SharedAccountHealth.RecordSuccess();
             Assert.That(SharedAccountHealth.CurrentOutage, Is.Null);
-            var (falsePwOk, _, falsePwRes) = await this.AttemptPasswordLoginAsync(providerMock.Object, env.S9Config, loginServer, "savefail_u", "SavePw1!").ConfigureAwait(false);
+            var (falsePwOk, _, falsePwRes) = await this.AttemptPasswordLoginAsync(providerMock.Object, env.S9Config, loginServer, "savefailu", "SavePw1!").ConfigureAwait(false);
             Assert.That(falsePwOk, Is.False);
             Assert.That(falsePwRes, Is.EqualTo(LoginResult.ConnectionError));
             Assert.That(SharedAccountHealth.CurrentOutage, Is.Not.Null, "SaveChangesAsync()==false on mirror must surface SharedAccountHealth outage.");
@@ -667,8 +667,8 @@ public sealed class SharedAccountAuthorityPostgresTests
             SharedAccountHealth.RecordSuccess();
             throwOnSave = true;
             var ticketStore = new WebLoginTicketStore();
-            var (ticket, _) = ticketStore.Issue("savefail_u");
-            var (throwTkOk, _, throwTkRes) = await this.AttemptTicketLoginAsync(providerMock.Object, env.S9Config, loginServer, "savefail_u", ticket, ticketStore).ConfigureAwait(false);
+            var (ticket, _) = ticketStore.Issue("savefailu");
+            var (throwTkOk, _, throwTkRes) = await this.AttemptTicketLoginAsync(providerMock.Object, env.S9Config, loginServer, "savefailu", ticket, ticketStore).ConfigureAwait(false);
             Assert.That(throwTkOk, Is.False);
             Assert.That(throwTkRes, Is.EqualTo(LoginResult.ConnectionError));
             Assert.That(SharedAccountHealth.CurrentOutage, Is.Not.Null, "Exception during mirror save must surface SharedAccountHealth outage.");
