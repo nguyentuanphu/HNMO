@@ -5,6 +5,7 @@
 namespace HNMO.Network;
 
 using System.Net;
+using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using Microsoft.Extensions.Logging;
@@ -53,6 +54,16 @@ public sealed class PreAuthIpGate
     public const double DefaultConnectionRateReplenishPerSecond = 30.0;
 
     /// <summary>
+    /// Default generous post-login authenticated per-connection packet token burst size.
+    /// </summary>
+    public const int DefaultAuthenticatedConnectionRateBurst = 500;
+
+    /// <summary>
+    /// Default generous post-login authenticated per-connection packet token replenish rate per second.
+    /// </summary>
+    public const double DefaultAuthenticatedConnectionRateReplenishPerSecond = 250.0;
+
+    /// <summary>
     /// Default maximum tracked IP entries before idle/oldest eviction runs.
     /// </summary>
     public const int DefaultMaxTrackedEntries = 50_000;
@@ -79,6 +90,8 @@ public sealed class PreAuthIpGate
     private readonly long _idleEntryExpiryMs;
     private readonly int _connectionRateBurst;
     private readonly double _connectionRateReplenishPerSecond;
+    private readonly int _authenticatedConnectionRateBurst;
+    private readonly double _authenticatedConnectionRateReplenishPerSecond;
     private readonly bool _exemptLoopback;
     private readonly int _maxTrackedEntries;
 
@@ -106,6 +119,8 @@ public sealed class PreAuthIpGate
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(resolved.BanDuration, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfLessThan(resolved.ConnectionRateBurst, 1);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(resolved.ConnectionRateReplenishPerSecond, 0.0);
+        ArgumentOutOfRangeException.ThrowIfLessThan(resolved.AuthenticatedConnectionRateBurst, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(resolved.AuthenticatedConnectionRateReplenishPerSecond, 0.0);
         ArgumentOutOfRangeException.ThrowIfLessThan(resolved.MaxTrackedEntries, 1);
 
         this._maxConcurrentPerIp = resolved.MaxConcurrentPerIp;
@@ -118,6 +133,8 @@ public sealed class PreAuthIpGate
         this._idleEntryExpiryMs = Math.Max(1L, (long)resolved.IdleEntryExpiry.TotalMilliseconds);
         this._connectionRateBurst = resolved.ConnectionRateBurst;
         this._connectionRateReplenishPerSecond = resolved.ConnectionRateReplenishPerSecond;
+        this._authenticatedConnectionRateBurst = resolved.AuthenticatedConnectionRateBurst;
+        this._authenticatedConnectionRateReplenishPerSecond = resolved.AuthenticatedConnectionRateReplenishPerSecond;
         this._exemptLoopback = resolved.ExemptLoopback;
         this._maxTrackedEntries = resolved.MaxTrackedEntries;
         this._nowMs = nowMilliseconds ?? (static () => Environment.TickCount64);
@@ -223,7 +240,7 @@ public sealed class PreAuthIpGate
             return true;
         }
 
-        var ip = address.ToString();
+        var ip = GetTrackingKey(address);
         var now = this._nowMs();
         lock (this._syncRoot)
         {
@@ -296,7 +313,23 @@ public sealed class PreAuthIpGate
     /// <param name="logger">Logger used when disconnecting offending sockets or IPs.</param>
     /// <param name="shouldEnforceConnectionRate">Optional predicate controlling when per-connection packet rate limits apply (defaults to always for non-exempt peers).</param>
     /// <returns><see langword="true"/> if the connection may proceed; <see langword="false"/> if already blocked and disconnected.</returns>
-    public async ValueTask<bool> AttachConnectionAsync(Connection connection, ILogger logger, Func<bool>? shouldEnforceConnectionRate = null)
+    public ValueTask<bool> AttachConnectionAsync(Connection connection, ILogger logger, Func<bool>? shouldEnforceConnectionRate = null)
+        => this.AttachConnectionAsync(connection, logger, shouldEnforceConnectionRate, enforceAuthenticatedRateLimit: false);
+
+    /// <summary>
+    /// Checks IP/connection bans, tracks the active socket for immediate IP-ban teardown, and wires malformed-packet,
+    /// pre-auth packet rate, and optional post-login sustain rate enforcement onto <paramref name="connection"/>.
+    /// </summary>
+    /// <param name="connection">The accepted network connection.</param>
+    /// <param name="logger">Logger used when disconnecting offending sockets or IPs.</param>
+    /// <param name="shouldEnforceConnectionRate">Optional predicate controlling when tight pre-auth packet rate limits apply (defaults to always for non-exempt peers).</param>
+    /// <param name="enforceAuthenticatedRateLimit">When <see langword="true"/>, applies the generous authenticated sustain bucket when <paramref name="shouldEnforceConnectionRate"/> returns <see langword="false"/>.</param>
+    /// <returns><see langword="true"/> if the connection may proceed; <see langword="false"/> if already blocked and disconnected.</returns>
+    public async ValueTask<bool> AttachConnectionAsync(
+        Connection connection,
+        ILogger logger,
+        Func<bool>? shouldEnforceConnectionRate,
+        bool enforceAuthenticatedRateLimit)
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(logger);
@@ -323,11 +356,23 @@ public sealed class PreAuthIpGate
                 return false;
             }
 
-            if ((shouldEnforceConnectionRate is null || shouldEnforceConnectionRate())
-                && !this.IsExempt(connection.EndPoint)
-                && !this.TryConsumeConnectionRate(connection))
+            if (this.IsExempt(connection.EndPoint))
             {
-                logger.LogWarning("Pre-auth gate disconnected {RemoteEndPoint} after exceeding packet rate.", connection.EndPoint);
+                return true;
+            }
+
+            var enforcePreAuthRate = shouldEnforceConnectionRate is null || shouldEnforceConnectionRate();
+            if (enforcePreAuthRate)
+            {
+                if (!this.TryConsumeConnectionRate(connection))
+                {
+                    logger.LogWarning("Pre-auth gate disconnected {RemoteEndPoint} after exceeding packet rate.", connection.EndPoint);
+                    return false;
+                }
+            }
+            else if (enforceAuthenticatedRateLimit && !this.TryConsumeAuthenticatedConnectionRate(connection))
+            {
+                logger.LogWarning("Authenticated packet gate disconnected {RemoteEndPoint} after exceeding sustain packet rate.", connection.EndPoint);
                 return false;
             }
 
@@ -350,7 +395,7 @@ public sealed class PreAuthIpGate
             return false;
         }
 
-        var ip = address.ToString();
+        var ip = GetTrackingKey(address);
         var now = this._nowMs();
         lock (this._syncRoot)
         {
@@ -384,7 +429,7 @@ public sealed class PreAuthIpGate
             return;
         }
 
-        var ip = address.ToString();
+        var ip = GetTrackingKey(address);
         var now = this._nowMs();
         lock (this._syncRoot)
         {
@@ -463,13 +508,13 @@ public sealed class PreAuthIpGate
         {
             if (connection is not null)
             {
-                var entry = this._connections.GetValue(connection, _ => new ConnectionEntry(this._connectionRateBurst, now));
+                var entry = this._connections.GetValue(connection, _ => this.CreateConnectionEntry(now));
                 connBlocked = RecordStrikeOnEntry(entry, now, this._strikeWindowMs, this._malformedStrikeThreshold);
             }
 
             if (trackIp)
             {
-                ipBanned = this.RecordIpStrikeLocked(address!.ToString(), now, out toDisconnect);
+                ipBanned = this.RecordIpStrikeLocked(GetTrackingKey(address!), now, out toDisconnect);
             }
         }
 
@@ -509,41 +554,16 @@ public sealed class PreAuthIpGate
     /// <param name="tokens">Number of tokens to consume (default 1).</param>
     /// <returns><see langword="true"/> if within the per-connection rate limit; <see langword="false"/> if throttled or blocked.</returns>
     public bool TryConsumeConnectionRate(object? connection, double tokens = 1.0)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(tokens, 0.0);
-        if (connection is null)
-        {
-            return true;
-        }
+        => this.TryConsumeConnectionRateCore(connection, tokens, authenticated: false);
 
-        var now = this._nowMs();
-        lock (this._syncRoot)
-        {
-            var entry = this._connections.GetValue(connection, _ => new ConnectionEntry(this._connectionRateBurst, now));
-            if (entry.BlockedUntilMs > now)
-            {
-                return false;
-            }
-
-            var elapsedMs = Math.Max(0L, now - entry.LastRefillMs);
-            if (elapsedMs > 0)
-            {
-                entry.Tokens = Math.Min(
-                    this._connectionRateBurst,
-                    entry.Tokens + ((elapsedMs / 1000.0) * this._connectionRateReplenishPerSecond));
-                entry.LastRefillMs = now;
-            }
-
-            entry.LastSeenMs = now;
-            if (entry.Tokens < tokens)
-            {
-                return false;
-            }
-
-            entry.Tokens -= tokens;
-            return true;
-        }
-    }
+    /// <summary>
+    /// Consumes authenticated post-login sustain rate tokens for <paramref name="connection"/>.
+    /// </summary>
+    /// <param name="connection">The connection instance.</param>
+    /// <param name="tokens">Number of tokens to consume (default 1).</param>
+    /// <returns><see langword="true"/> if within the authenticated sustain limit; <see langword="false"/> if throttled or blocked.</returns>
+    public bool TryConsumeAuthenticatedConnectionRate(object? connection, double tokens = 1.0)
+        => this.TryConsumeConnectionRateCore(connection, tokens, authenticated: true);
 
     private static void PruneDeadConnectionsLocked(IpEntry entry)
     {
@@ -611,6 +631,23 @@ public sealed class PreAuthIpGate
             : ipEndPoint.Address;
     }
 
+    private static string GetTrackingKey(IPAddress address)
+    {
+        if (address.AddressFamily != AddressFamily.InterNetworkV6)
+        {
+            return address.ToString();
+        }
+
+        Span<byte> bytes = stackalloc byte[16];
+        if (!address.TryWriteBytes(bytes, out var written) || written != 16)
+        {
+            return address.ToString();
+        }
+
+        bytes[8..].Clear();
+        return string.Concat(new IPAddress(bytes).ToString(), "/64");
+    }
+
     private static string? FormatEndpointKey(EndPoint? endPoint)
     {
         if (endPoint is not IPEndPoint ipEndPoint)
@@ -652,6 +689,66 @@ public sealed class PreAuthIpGate
         return false;
     }
 
+    private ConnectionEntry CreateConnectionEntry(long nowMs)
+        => new(this._connectionRateBurst, this._authenticatedConnectionRateBurst, nowMs);
+
+    private bool TryConsumeConnectionRateCore(object? connection, double tokens, bool authenticated)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(tokens, 0.0);
+        if (connection is null)
+        {
+            return true;
+        }
+
+        var now = this._nowMs();
+        lock (this._syncRoot)
+        {
+            var entry = this._connections.GetValue(connection, _ => this.CreateConnectionEntry(now));
+            if (entry.BlockedUntilMs > now)
+            {
+                return false;
+            }
+
+            entry.LastSeenMs = now;
+            if (!authenticated)
+            {
+                var elapsedMs = Math.Max(0L, now - entry.LastRefillMs);
+                if (elapsedMs > 0)
+                {
+                    entry.Tokens = Math.Min(
+                        this._connectionRateBurst,
+                        entry.Tokens + ((elapsedMs / 1000.0) * this._connectionRateReplenishPerSecond));
+                    entry.LastRefillMs = now;
+                }
+
+                if (entry.Tokens < tokens)
+                {
+                    return false;
+                }
+
+                entry.Tokens -= tokens;
+                return true;
+            }
+
+            var authElapsedMs = Math.Max(0L, now - entry.AuthLastRefillMs);
+            if (authElapsedMs > 0)
+            {
+                entry.AuthTokens = Math.Min(
+                    this._authenticatedConnectionRateBurst,
+                    entry.AuthTokens + ((authElapsedMs / 1000.0) * this._authenticatedConnectionRateReplenishPerSecond));
+                entry.AuthLastRefillMs = now;
+            }
+
+            if (entry.AuthTokens < tokens)
+            {
+                return false;
+            }
+
+            entry.AuthTokens -= tokens;
+            return true;
+        }
+    }
+
     private bool RecordMalformedEndpoint(EndPoint endPoint)
     {
         var key = FormatEndpointKey(endPoint);
@@ -670,7 +767,7 @@ public sealed class PreAuthIpGate
 
             if (!this._endpointTrackers.TryGetValue(key, out var entry))
             {
-                entry = new ConnectionEntry(this._connectionRateBurst, now);
+                entry = this.CreateConnectionEntry(now);
                 this._endpointTrackers[key] = entry;
             }
 
@@ -691,7 +788,7 @@ public sealed class PreAuthIpGate
         List<IConnection>? toDisconnect;
         lock (this._syncRoot)
         {
-            ipBanned = this.RecordIpStrikeLocked(address.ToString(), now, out toDisconnect);
+            ipBanned = this.RecordIpStrikeLocked(GetTrackingKey(address), now, out toDisconnect);
         }
 
         QueueDisconnectConnections(toDisconnect);
@@ -808,8 +905,13 @@ public sealed class PreAuthIpGate
             return;
         }
 
-        var targetCount = Math.Max(1, (this._maxTrackedEntries * 9) / 10);
+        var targetCount = Math.Min(this._maxTrackedEntries - 1, Math.Max(0, (this._maxTrackedEntries * 9) / 10));
         var excess = this._entries.Count - targetCount;
+        if (excess <= 0)
+        {
+            return;
+        }
+
         var oldestInactive = this._entries.Values
             .Where(e => e.Concurrent == 0 && e.BannedUntilMs <= now)
             .OrderBy(e => e.LastSeenMs)
@@ -819,6 +921,22 @@ public sealed class PreAuthIpGate
         foreach (var key in oldestInactive)
         {
             this._entries.Remove(key);
+        }
+
+        if (this._entries.Count > targetCount)
+        {
+            var remainingExcess = this._entries.Count - targetCount;
+            var forcedEvictions = this._entries.Values
+                .OrderBy(e => e.Concurrent > 0 ? 1 : 0)
+                .ThenBy(e => e.BannedUntilMs > now ? 1 : 0)
+                .ThenBy(e => e.LastSeenMs)
+                .Select(e => e.Ip)
+                .Take(remainingExcess)
+                .ToList();
+            foreach (var key in forcedEvictions)
+            {
+                this._entries.Remove(key);
+            }
         }
     }
 
@@ -846,11 +964,25 @@ public sealed class PreAuthIpGate
             return;
         }
 
-        var targetCount = Math.Max(1, (this._maxTrackedEntries * 9) / 10);
+        var targetCount = Math.Min(this._maxTrackedEntries - 1, Math.Max(0, (this._maxTrackedEntries * 9) / 10));
         var excess = this._endpointTrackers.Count - targetCount;
+        if (excess <= 0)
+        {
+            return;
+        }
+
         foreach (var key in this._endpointTrackers.Where(kv => kv.Value.BlockedUntilMs <= now).OrderBy(kv => kv.Value.LastSeenMs).Select(kv => kv.Key).Take(excess).ToList())
         {
             this._endpointTrackers.Remove(key);
+        }
+
+        if (this._endpointTrackers.Count > targetCount)
+        {
+            var remainingExcess = this._endpointTrackers.Count - targetCount;
+            foreach (var key in this._endpointTrackers.OrderBy(kv => kv.Value.LastSeenMs).Select(kv => kv.Key).Take(remainingExcess).ToList())
+            {
+                this._endpointTrackers.Remove(key);
+            }
         }
     }
 
@@ -875,11 +1007,15 @@ public sealed class PreAuthIpGate
         public List<WeakReference<IConnection>> ActiveConnections { get; } = [];
     }
 
-    private sealed class ConnectionEntry(double initialTokens, long nowMs)
+    private sealed class ConnectionEntry(double initialTokens, double initialAuthTokens, long nowMs)
     {
         public double Tokens { get; set; } = initialTokens;
 
         public long LastRefillMs { get; set; } = nowMs;
+
+        public double AuthTokens { get; set; } = initialAuthTokens;
+
+        public long AuthLastRefillMs { get; set; } = nowMs;
 
         public long LastSeenMs { get; set; } = nowMs;
 

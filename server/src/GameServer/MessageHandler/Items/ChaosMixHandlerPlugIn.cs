@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Views.NPC;
+using HNMO.GameServer.MessageHandler;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.PlugIns;
 
@@ -19,6 +20,8 @@ using HNMO.PlugIns;
 [Guid("0693e102-0adc-41e4-b0d4-ce22687b6dbb")]
 internal class ChaosMixHandlerPlugIn : IPacketHandlerPlugIn
 {
+    private static readonly HnmoPacketRateLimiter RateLimiter = new(burst: 16, perSecond: 5.0);
+
     private readonly ItemCraftAction _mixAction = new();
 
     /// <inheritdoc/>
@@ -30,6 +33,11 @@ internal class ChaosMixHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (!RateLimiter.TryTake(player))
+        {
+            return;
+        }
+
         ChaosMachineMixRequest message = packet;
 
         byte mixType;

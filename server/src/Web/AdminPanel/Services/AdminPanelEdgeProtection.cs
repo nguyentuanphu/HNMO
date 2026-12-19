@@ -8,7 +8,9 @@ using System.Globalization;
 using System.Net;
 using System.Threading.RateLimiting;
 using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Operations;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Components.Server;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -23,6 +25,9 @@ using Microsoft.Extensions.Options;
 /// </summary>
 public static class AdminPanelEdgeProtection
 {
+    /// <summary>Property bag key tracking whether ASP.NET Core rate-limiter middleware has already been added.</summary>
+    internal const string RateLimiterMiddlewareRegisteredKey = "HNMO.RateLimiterMiddlewareRegistered";
+
     /// <summary>Maximum request body size enforced by Kestrel for the admin panel (32 MiB).</summary>
     public const long MaxRequestBodyBytes = 32L * 1024 * 1024;
 
@@ -87,6 +92,11 @@ public static class AdminPanelEdgeProtection
             {
                 options.InteractivePermitsPerWindow = interactive;
             }
+
+            if (int.TryParse(configuration["AdminPanel:RateLimits:GeneralPermitsPerWindow"], NumberStyles.Integer, CultureInfo.InvariantCulture, out var general) && general > 0)
+            {
+                options.GeneralPermitsPerWindow = general;
+            }
         });
 
         services.Configure<ForwardedHeadersOptions>(options =>
@@ -99,11 +109,18 @@ public static class AdminPanelEdgeProtection
             var knownProxiesRaw = Environment.GetEnvironmentVariable("HNMO_KNOWN_PROXIES") ?? configuration?["AdminPanel:KnownProxies"];
             if (!string.IsNullOrWhiteSpace(knownProxiesRaw))
             {
+                options.KnownProxies.Clear();
+                options.KnownIPNetworks.Clear();
                 foreach (var entry in knownProxiesRaw.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries))
                 {
-                    if (IPAddress.TryParse(entry.Trim(), out var ip))
+                    var trimmed = entry.Trim();
+                    if (IPAddress.TryParse(trimmed, out var ip))
                     {
                         options.KnownProxies.Add(ip);
+                    }
+                    else if (System.Net.IPNetwork.TryParse(trimmed, out var network))
+                    {
+                        options.KnownIPNetworks.Add(network);
                     }
                 }
             }
@@ -176,7 +193,19 @@ public static class AdminPanelEdgeProtection
                         });
                 }
 
-                return RateLimitPartition.GetNoLimiter("unthrottled");
+                if (IsStaticAssetRequest(context.Request.Method, path))
+                {
+                    return RateLimitPartition.GetNoLimiter("static");
+                }
+
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    $"general:{clientKey}",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = rateOptions.GeneralPermitsPerWindow,
+                        Window = rateOptions.Window,
+                        QueueLimit = 0,
+                    });
             });
         });
 
@@ -202,9 +231,69 @@ public static class AdminPanelEdgeProtection
     public static IApplicationBuilder UseAdminPanelEdgeProtection(this IApplicationBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        return app.UseRateLimiter();
+        if (app.Properties.TryAdd(RateLimiterMiddlewareRegisteredKey, true))
+        {
+            return app.UseRateLimiter();
+        }
+
+        return app;
+    }
+
+    /// <summary>
+    /// Configures bounded Blazor Server circuit retention and backpressure limits.
+    /// </summary>
+    /// <param name="options">The circuit options to bound.</param>
+    internal static void ConfigureCircuitOptions(CircuitOptions options)
+    {
+        options.DisconnectedCircuitMaxRetained = 64;
+        options.DisconnectedCircuitRetentionPeriod = TimeSpan.FromMinutes(2);
+        options.MaxBufferedUnacknowledgedRenderBatches = 8;
+        options.JSInteropDefaultCallTimeout = TimeSpan.FromSeconds(30);
+    }
+
+    private static bool IsStaticAssetRequest(string method, PathString path)
+    {
+        if (!HttpMethods.IsGet(method) && !HttpMethods.IsHead(method))
+        {
+            return false;
+        }
+
+        if (path.StartsWithSegments("/_framework", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/_content", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/css", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/js", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/img", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/fonts", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/lib", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/data", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var value = path.Value;
+        if (string.IsNullOrEmpty(value))
+        {
+            return false;
+        }
+
+        return value.EndsWith(".css", StringComparison.OrdinalIgnoreCase)
+            || value.EndsWith(".js", StringComparison.OrdinalIgnoreCase)
+            || value.EndsWith(".mjs", StringComparison.OrdinalIgnoreCase)
+            || value.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+            || value.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)
+            || value.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase)
+            || value.EndsWith(".gif", StringComparison.OrdinalIgnoreCase)
+            || value.EndsWith(".svg", StringComparison.OrdinalIgnoreCase)
+            || value.EndsWith(".ico", StringComparison.OrdinalIgnoreCase)
+            || value.EndsWith(".woff", StringComparison.OrdinalIgnoreCase)
+            || value.EndsWith(".woff2", StringComparison.OrdinalIgnoreCase)
+            || value.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase)
+            || value.EndsWith(".eot", StringComparison.OrdinalIgnoreCase)
+            || value.EndsWith(".webp", StringComparison.OrdinalIgnoreCase)
+            || value.EndsWith(".wasm", StringComparison.OrdinalIgnoreCase)
+            || value.EndsWith(".dat", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string ResolveClientKey(HttpContext context)
-        => context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        => ClientIpNormalization.NormalizeClientIp(context.Connection.RemoteIpAddress);
 }
