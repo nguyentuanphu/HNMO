@@ -17046,7 +17046,6 @@ namespace HNMO.Web.AdminPanel.Properties {
 
         /// <summary>Looks up a localized string.</summary>
         public static string GoogleNoticeAccountLink => ResourceManager.GetString("GoogleNoticeAccountLink", resourceCulture)!;
-
         /// <summary>Looks up a localized string.</summary>
         public static string CashShopIssueInactiveItem => ResourceManager.GetString("CashShopIssueInactiveItem", resourceCulture)!;
 
@@ -17061,5 +17060,32 @@ namespace HNMO.Web.AdminPanel.Properties {
 
         /// <summary>Looks up a localized string.</summary>
         public static string OnboardingErrorInactiveItem => ResourceManager.GetString("OnboardingErrorInactiveItem", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonsBackgroundOnlyNote => ResourceManager.GetString("SeasonsBackgroundOnlyNote", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonsBackgroundBadge => ResourceManager.GetString("SeasonsBackgroundBadge", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonsHubLinkBannerLabel => ResourceManager.GetString("SeasonsHubLinkBannerLabel", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonsHubLinkStatusLinked => ResourceManager.GetString("SeasonsHubLinkStatusLinked", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonsHubLinkStatusUnlinked => ResourceManager.GetString("SeasonsHubLinkStatusUnlinked", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonsHubLinkManageCta => ResourceManager.GetString("SeasonsHubLinkManageCta", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonsHubLinkSignInCta => ResourceManager.GetString("SeasonsHubLinkSignInCta", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonsHubLimitToggleHint => ResourceManager.GetString("SeasonsHubLimitToggleHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonsHubLimitArenaHint => ResourceManager.GetString("SeasonsHubLimitArenaHint", resourceCulture)!;
     }
 }

@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.Services;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 
 /// <summary>
@@ -32,6 +33,13 @@ public interface IHostSettingsService
     /// <param name="currentlyBoundPorts">Ports already bound by the running instance.</param>
     /// <returns>Validation error messages, or an empty list if valid.</returns>
     IReadOnlyList<string> Validate(HostSettings settings, IReadOnlySet<int>? currentlyBoundPorts = null);
+
+    /// <summary>
+    /// Gets a value indicating whether this host folder has a verified HNMO Hub account link
+    /// unlocking all 4 concurrent playable seasons beyond the 1-season unlinked limit.
+    /// </summary>
+    /// <returns><see langword="true"/> when verified Hub-linked; otherwise <see langword="false"/>.</returns>
+    bool IsHubAccountLinked() => false;
 
     /// <summary>
     /// Saves the settings atomically and optionally updates the PostgreSQL password.
@@ -77,14 +85,19 @@ public sealed class HostSettingsService : IHostSettingsService
     private readonly string _baseDirectory;
     private readonly IHostLicenseProvider? _licenseProvider;
     private readonly IDatabasePasswordUpdater? _passwordUpdater;
+    private readonly Func<bool>? _isHubLinkedProvider;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="HostSettingsService"/> class.
     /// </summary>
     /// <param name="licenseProvider">Optional license provider.</param>
     /// <param name="passwordUpdater">Optional database password updater.</param>
-    public HostSettingsService(IHostLicenseProvider? licenseProvider = null, IDatabasePasswordUpdater? passwordUpdater = null)
-        : this(AppContext.BaseDirectory, licenseProvider, passwordUpdater)
+    /// <param name="isHubLinkedProvider">Optional delegate overriding Hub-link detection in tests.</param>
+    public HostSettingsService(
+        IHostLicenseProvider? licenseProvider = null,
+        IDatabasePasswordUpdater? passwordUpdater = null,
+        Func<bool>? isHubLinkedProvider = null)
+        : this(AppContext.BaseDirectory, licenseProvider, passwordUpdater, isHubLinkedProvider)
     {
     }
 
@@ -94,11 +107,17 @@ public sealed class HostSettingsService : IHostSettingsService
     /// <param name="baseDirectory">The server application base directory.</param>
     /// <param name="licenseProvider">Optional license provider.</param>
     /// <param name="passwordUpdater">Optional database password updater.</param>
-    public HostSettingsService(string baseDirectory, IHostLicenseProvider? licenseProvider = null, IDatabasePasswordUpdater? passwordUpdater = null)
+    /// <param name="isHubLinkedProvider">Optional delegate overriding Hub-link detection in tests.</param>
+    public HostSettingsService(
+        string baseDirectory,
+        IHostLicenseProvider? licenseProvider = null,
+        IDatabasePasswordUpdater? passwordUpdater = null,
+        Func<bool>? isHubLinkedProvider = null)
     {
         this._baseDirectory = baseDirectory;
         this._licenseProvider = licenseProvider;
         this._passwordUpdater = passwordUpdater;
+        this._isHubLinkedProvider = isHubLinkedProvider;
         this.SettingsFilePath = HostSettingsStore.ResolveDefaultPath(baseDirectory);
     }
 
@@ -114,8 +133,24 @@ public sealed class HostSettingsService : IHostSettingsService
     }
 
     /// <inheritdoc />
+    public bool IsHubAccountLinked()
+    {
+        if (this._isHubLinkedProvider is not null)
+        {
+            return this._isHubLinkedProvider();
+        }
+
+        var saveDir = Path.GetDirectoryName(this.SettingsFilePath);
+        return !string.IsNullOrWhiteSpace(saveDir) && new SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked;
+    }
+
+    /// <inheritdoc />
     public IReadOnlyList<string> Validate(HostSettings settings, IReadOnlySet<int>? currentlyBoundPorts = null) =>
-        HostSettingsValidator.Validate(settings, checkPortAvailability: true, currentlyBoundPorts: currentlyBoundPorts);
+        HostSettingsValidator.Validate(
+            settings,
+            checkPortAvailability: true,
+            currentlyBoundPorts: currentlyBoundPorts,
+            isHubLinked: this.IsHubAccountLinked());
 
     /// <inheritdoc />
     public async Task SaveAsync(HostSettings settings, string? newDatabasePassword, CancellationToken cancellationToken = default)

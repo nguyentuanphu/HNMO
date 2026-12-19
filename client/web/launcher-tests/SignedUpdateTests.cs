@@ -1069,6 +1069,25 @@ public class SignedUpdateTests
     }
 
     [Test]
+    public void IsHnmoRunningAndReportStillRunningResolveRealListeningPidAndOwnership()
+    {
+        var (folder, plan) = this.UnconfirmedUpdate();
+        UpdateApplier.WriteVerifyMarker(folder, UpdateApplier.VerifyMarker.For(plan, started: true));
+        Assert.That(UpdateApplier.IsHnmoRunning(this._root, folder, out _), Is.False);
+
+        using var external = new FakeHnmo(plan.WebPort);
+        Assert.That(UpdateApplier.IsHnmoRunning(this._root, folder, out _), Is.True);
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
+        {
+            Assert.That(PortOwner.ListeningPid(plan.WebPort), Is.EqualTo(Environment.ProcessId));
+            Assert.That(PortOwner.IsPidOwnedByFolder(Environment.ProcessId, this._root), Is.False);
+        }
+
+        var message = UpdateApplier.ReportStillRunning(this._root, folder, UpdateApplier.ReadVerifyMarker(folder));
+        Assert.That(message, Does.Contain($"Port {plan.WebPort}").And.Contain("not by this HNMO"));
+    }
+
+    [Test]
     public void AStartEndsUnderAWorkingInstallerUntilItsLockIsOlderThanAnyInstallersWork()
     {
         // N6 and S2: while an installer swaps the files, every start ends and writes nothing; a lock held for longer than any

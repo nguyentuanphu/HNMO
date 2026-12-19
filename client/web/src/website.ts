@@ -1269,7 +1269,8 @@ function render(): void {
       const header = document.createElement("header");
       const title = document.createElement("strong");
       title.textContent = worldName;
-      const season = node("span", world.seasonBadge ?? "S6.3", `season-badge season-${world.season === "s9" ? "s9" : world.season === "classic" ? "classic" : "s6"}`);
+      const seasonKey = world.season === "s9" ? "s9" : world.season === "classic" ? "classic" : "s6";
+      const season = node("span", world.seasonBadge ?? "S6.3", `season-badge season-${seasonKey}`);
       season.title = t("seasonHint");
       title.append(" ", season);
       const badge = node(
@@ -2675,24 +2676,29 @@ interface PublicMarket {
   rules?: { feePercent?: number; accessFee?: number; buyerAccessFee?: number; accessCoin?: string };
 }
 let marketData: PublicMarket | null = null;
-// Each season's server has its own market; Season 9 and Classic 0.97d show when their programs run (seasons.json).
+// Each season's server has its own market; disabled Season 6.3 is hidden and Season 9 / Classic 0.97d show when active (seasons.json).
 let marketSeason: "s6" | "s9" | "classic" = "s6";
+let marketHasSeasonSix = true;
 let marketHasSeasonNine = false;
 let marketHasClassic = false;
 
 function renderMarketSeasons(): void {
-  const picker = element("market-seasons");
-  picker.hidden = !marketHasSeasonNine && !marketHasClassic;
-  picker.replaceChildren();
-  if (picker.hidden) return;
-  picker.setAttribute("aria-label", t("marketServer"));
-  picker.append(node("span", `${t("marketServer")}:`));
-  const choices: readonly ("s6" | "s9" | "classic")[] = [
-    "s6",
+  const available: readonly ("s6" | "s9" | "classic")[] = [
+    ...(marketHasSeasonSix ? ["s6" as const] : []),
     ...(marketHasSeasonNine ? ["s9" as const] : []),
     ...(marketHasClassic ? ["classic" as const] : []),
   ];
-  for (const key of choices) {
+  if (available.length > 0 && !available.includes(marketSeason)) {
+    marketSeason = available[0];
+  }
+
+  const picker = element("market-seasons");
+  picker.hidden = available.length <= 1;
+  picker.replaceChildren();
+  if (available.length <= 1) return;
+  picker.setAttribute("aria-label", t("marketServer"));
+  picker.append(node("span", `${t("marketServer")}:`));
+  for (const key of available) {
     const choice = document.createElement("button");
     choice.type = "button";
     choice.dataset.season = key;
@@ -2760,10 +2766,25 @@ void refreshMarket();
 void (async () => {
   try {
     const response = await fetch("/data/seasons.json", { cache: "no-store", signal: AbortSignal.timeout(5000) });
-    const seasons = response.ok ? (await response.json()) as { connect?: { s9?: number | null; classic?: number | null } } : null;
+    const seasons = response.ok ? (await response.json()) as { s6?: boolean; connect?: { s6?: number | null; s9?: number | null; classic?: number | null } } : null;
+    marketHasSeasonSix = seasons?.s6 !== false && typeof seasons?.connect?.s6 === "number";
     marketHasSeasonNine = typeof seasons?.connect?.s9 === "number";
     marketHasClassic = typeof seasons?.connect?.classic === "number";
+    const firstAvailable: "s6" | "s9" | "classic" | null = marketHasSeasonSix
+      ? "s6"
+      : marketHasSeasonNine
+        ? "s9"
+        : marketHasClassic
+          ? "classic"
+          : null;
+    if (!marketHasSeasonSix && firstAvailable && marketSeason === "s6") {
+      marketSeason = firstAvailable;
+      renderMarketSeasons();
+      void refreshMarket();
+      return;
+    }
   } catch {
+    marketHasSeasonSix = true;
     marketHasSeasonNine = false;
     marketHasClassic = false;
   }

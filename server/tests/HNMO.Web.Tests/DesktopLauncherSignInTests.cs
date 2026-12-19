@@ -384,8 +384,7 @@ public class DesktopLauncherSignInTests
                 var root = disabledDoc.RootElement;
                 Assert.That(root.GetProperty("classicEnabled").GetBoolean(), Is.False);
                 var seasons = ReadSeasonsById(root);
-                Assert.That(seasons[HnmoSeasonInstance.Classic].GetProperty("enabled").GetBoolean(), Is.False);
-                Assert.That(seasons[HnmoSeasonInstance.Classic].GetProperty("online").GetBoolean(), Is.False);
+                Assert.That(seasons.ContainsKey(HnmoSeasonInstance.Classic), Is.False);
             }
         }
         finally
@@ -519,11 +518,10 @@ public class DesktopLauncherSignInTests
         using var doc = JsonDocument.Parse(JsonSerializer.Serialize(result!.Value));
         var seasons = doc.RootElement.GetProperty("seasons").EnumerateArray()
             .ToDictionary(e => e.GetProperty("id").GetString()!, StringComparer.OrdinalIgnoreCase);
-        Assert.That(seasons.Keys, Is.EqualTo(new[] { "s6", "s9", "arena", "classic" }));
-        Assert.That(seasons["s9"].GetProperty("online").GetBoolean(), Is.False, "Disabled Season 9 must not be advertised online even if an S9 world exists in registry");
+        Assert.That(seasons.Keys, Is.EqualTo(new[] { "s6" }));
         Assert.That(seasons["s6"].GetProperty("online").GetBoolean(), Is.True);
 
-        // Also check S9-only marks s6 offline and routes connectPort + s9 to 44506.
+        // Also check S9-only hides s6 and routes connectPort + s9 to 44506.
         var s9OnlySettings = new StubHostSettingsService(new HostSettings
         {
             SeasonSixEnabled = false,
@@ -541,8 +539,7 @@ public class DesktopLauncherSignInTests
         Assert.That(s9Doc.RootElement.GetProperty("connectPort").GetInt32(), Is.EqualTo(44506));
         var s9Seasons = s9Doc.RootElement.GetProperty("seasons").EnumerateArray()
             .ToDictionary(e => e.GetProperty("id").GetString()!, StringComparer.OrdinalIgnoreCase);
-        Assert.That(s9Seasons.Keys, Is.EqualTo(new[] { "s6", "s9", "arena", "classic" }));
-        Assert.That(s9Seasons["s6"].GetProperty("online").GetBoolean(), Is.False);
+        Assert.That(s9Seasons.Keys, Is.EqualTo(new[] { "s9" }));
         Assert.That(s9Seasons["s9"].GetProperty("port").GetInt32(), Is.EqualTo(44506));
         Assert.That(s9Seasons["s9"].GetProperty("online").GetBoolean(), Is.True);
     }
@@ -570,15 +567,9 @@ public class DesktopLauncherSignInTests
         {
             Assert.That(doc.RootElement.GetProperty("connectPort").GetInt32(), Is.EqualTo(44706));
             var seasons = ReadSeasonsById(doc.RootElement);
-            Assert.That(seasons.Keys, Is.EqualTo(new[] { "s6", "s9", "arena", "classic" }));
+            Assert.That(seasons.Keys, Is.EqualTo(new[] { HnmoSeasonInstance.Classic }));
             Assert.That(seasons["classic"].GetProperty("enabled").GetBoolean(), Is.True);
             Assert.That(seasons["classic"].GetProperty("port").GetInt32(), Is.EqualTo(44706));
-            Assert.That(seasons["s6"].GetProperty("enabled").GetBoolean(), Is.False);
-            Assert.That(seasons["s6"].GetProperty("online").GetBoolean(), Is.False);
-            Assert.That(seasons["s9"].GetProperty("enabled").GetBoolean(), Is.False);
-            Assert.That(seasons["s9"].GetProperty("online").GetBoolean(), Is.False);
-            Assert.That(seasons["arena"].GetProperty("enabled").GetBoolean(), Is.False);
-            Assert.That(seasons["arena"].GetProperty("online").GetBoolean(), Is.False);
         });
     }
 

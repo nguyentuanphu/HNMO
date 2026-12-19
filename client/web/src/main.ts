@@ -1803,7 +1803,8 @@ const arenaRealm: ArenaRealm = {
     const fresh = await realmDiscovery().requireFresh();
     if (!fresh.fresh) return fresh.reason;
     const observation = fresh.realms.arena;
-    if (!observation || observation.kind === 'disabled') return 'closed';
+    if (!observation) return { kind: 'bad-schema' };
+    if (observation.kind === 'disabled') return 'closed';
     if (observation.kind === 'unknown') return observation.reason;
     return seasonSixConnect && routeOf(observation, seasonSixConnect) ? 'open' : { kind: 'bad-port' };
   },
@@ -1876,7 +1877,7 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
   const connectServer = { host: settings.host, port: Number(settings.port) };
   seasonSixConnect = connectServer;
   setStatus('Asking the connect server for game servers…');
-  // Season 9 and the Arena run as their own programs with their own connect servers (seasons.json says their ports);
+  // Season 9, Classic and the Arena run as their own programs with their own connect servers (seasons.json says their ports);
   // check seasons discovery first so we never dial 44406 when Season 6.3 is disabled.
   const discovery = realmDiscovery();
   await refreshInitialDiscovery(discovery);
@@ -1913,7 +1914,7 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
     if (go === 'home' && !home) throw new DestinationGoneError(destinationGone());
     const target = go === 'arena'
       ? await travelDestination(settings, effectiveConnect, base, serverMeta, { column: 'arena', realm: 'arena' })
-      : await travelDestination(settings, effectiveConnect, base, serverMeta, { column: home!.column, serverId: home!.serverId, realm: s6Disabled && home!.column === 's9' ? 's9' : undefined });
+      : await travelDestination(settings, effectiveConnect, base, serverMeta, { column: home!.column, serverId: home!.serverId, realm: s6Disabled && (home!.column === 's9' || home!.column === 'classic') ? home!.column : undefined });
     ui.servers.hidden = true;
     try {
       await enterChosenServer(settings, target, ticket);

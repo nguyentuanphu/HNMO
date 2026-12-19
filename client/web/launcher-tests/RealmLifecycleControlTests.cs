@@ -571,7 +571,7 @@ public sealed class RealmLifecycleControlTests
         public void StopApplication() { }
     }
 
-    private sealed class TestHostEnv : IAsyncDisposable
+    internal sealed class TestHostEnv : IAsyncDisposable
     {
         private readonly WebApplication _app;
         private readonly HttpClient _upstream;
@@ -614,11 +614,13 @@ public sealed class RealmLifecycleControlTests
         public string PostgresDir { get; }
         public GameLauncher Launcher { get; }
         public HttpClient Http { get; }
+        public LauncherOptions Options => this._options;
 
         public int ConnectPortFor(string season) => season switch
         {
             "s9" => this._baseConnectPort + 100,
             "arena" => this._baseConnectPort + 200,
+            "classic" => this._baseConnectPort + 300,
             _ => this._baseConnectPort,
         };
 
@@ -626,6 +628,7 @@ public sealed class RealmLifecycleControlTests
         {
             "s9" => this._baseAdminPort + 1,
             "arena" => this._baseAdminPort + 2,
+            "classic" => this._baseAdminPort + 3,
             _ => this._baseAdminPort,
         };
 
@@ -819,7 +822,9 @@ public sealed class RealmLifecycleControlTests
             bool s9Enabled,
             bool arenaEnabled,
             bool s9DataAvailable = true,
-            string? realPostgresBinDir = null)
+            string? realPostgresBinDir = null,
+            bool hubLinked = true,
+            bool classicEnabled = false)
         {
             var rootDir = Path.Combine(Path.GetTempPath(), $"hnmo-i264-{Guid.NewGuid():N}");
             var saveDir = Path.Combine(rootDir, "save");
@@ -841,8 +846,8 @@ public sealed class RealmLifecycleControlTests
                 CopyFakeRuntime(fakeBuildDir, fakePgDir, "psql");
             }
 
-            var baseConnectPort = ReserveFreePortBlock([0, 100, 200]);
-            var baseAdminPort = ReserveFreePortBlock([0, 1, 2]);
+            var baseConnectPort = ReserveFreePortBlock([0, 100, 200, 300]);
+            var baseAdminPort = ReserveFreePortBlock([0, 1, 2, 3]);
             var dbPort = ReserveFreePortBlock([0]);
             var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
             HostSettingsStore.Save(settingsPath, new HostSettings
@@ -854,6 +859,7 @@ public sealed class RealmLifecycleControlTests
                 SeasonSixEnabled = s6Enabled,
                 SeasonNineEnabled = s9Enabled,
                 ArenaEnabled = arenaEnabled,
+                ClassicEnabled = classicEnabled,
             });
 
             var options = new LauncherOptions
@@ -872,10 +878,15 @@ public sealed class RealmLifecycleControlTests
                 SeasonSixEnabled = s6Enabled,
                 SeasonNineEnabled = s9Enabled,
                 ArenaEnabled = arenaEnabled,
+                ClassicEnabled = classicEnabled,
                 SeasonNineDataAvailable = s9DataAvailable,
             };
 
             var launcher = new GameLauncher(options, rootDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+            if (hubLinked)
+            {
+                launcher.OverrideHubLinkReaderForTest = static () => new HNMO.Interfaces.HostHubLinkStatus(true, "hub@example.test", "test-hub", ["google"], DateTimeOffset.UtcNow, "ok");
+            }
             var builder = WebApplication.CreateBuilder();
             builder.WebHost.UseUrls("http://127.0.0.1:0");
             builder.Services.AddHttpClient();
@@ -893,7 +904,7 @@ public sealed class RealmLifecycleControlTests
 
         public async ValueTask DisposeAsync()
         {
-            foreach (var season in new[] { "s6", "s9", "arena" })
+            foreach (var season in new[] { "s6", "s9", "arena", "classic" })
             {
                 var eventsFile = Path.Combine(this.ServerDir, $"{season}.events.log");
                 if (!File.Exists(eventsFile))

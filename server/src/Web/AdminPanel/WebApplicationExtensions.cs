@@ -101,6 +101,13 @@ public static class WebApplicationExtensions
         services.TryAddSingleton<ISharedPersistenceContextProvider>(s => SharedPersistenceResolver.Resolve(s.GetRequiredService<IPersistenceContextProvider>()));
         services.TryAddSingleton<IHostSettingsService, HostSettingsService>();
         services.TryAddSingleton<IHostHubLinkService, HostHubLinkService>();
+        services.TryAddSingleton<ISeasonAdmissionService>(sp =>
+        {
+            var settings = sp.GetRequiredService<IHostSettingsService>();
+            var hubLink = sp.GetRequiredService<IHostHubLinkService>();
+            var saveDir = Path.GetDirectoryName(Path.GetFullPath(settings.SettingsFilePath)) ?? ".";
+            return new HNMO.Integrity.SeasonAdmissionService(saveDir, linkStatusReader: () => hubLink.GetOfflineStatus());
+        });
         services.TryAddSingleton<IServerRestartService, NoOpServerRestartService>();
         services.TryAddSingleton<WorldEditorDataService>();
         services.TryAddSingleton<HostOverviewService>();

@@ -19,7 +19,7 @@ internal sealed class PortalOptions
 
     public Func<string, string?>? ResolveSecondaryApiBaseUrl { get; set; }
 
-    public string EffectiveApiBaseUrl => this.ResolveApiBaseUrl?.Invoke() ?? this.ApiBaseUrl;
+    public string EffectiveApiBaseUrl => this.PlayableApiBaseUrlResolver?.Invoke() ?? this.ResolveApiBaseUrl?.Invoke() ?? this.ApiBaseUrl;
 
     public string ApiKeyFile { get; set; } = "../save/api-key.txt";
 
@@ -30,6 +30,9 @@ internal sealed class PortalOptions
     public int RegistrationsPerHourPerAddress { get; set; } = 5;
 
     public int ConnectServerPort { get; set; } = 44406;
+
+    /// <summary>Gets or sets an optional base URL resolver for the primary playable realm's admin panel.</summary>
+    internal Func<string>? PlayableApiBaseUrlResolver { get; set; }
 
     public Func<int>? ResolveConnectServerPort { get; set; }
 
@@ -43,6 +46,9 @@ internal sealed class PortalOptions
 
     /// <summary>Optional dynamic resolver for Arena's admin API URL (null when disabled).</summary>
     public Func<string?>? ArenaApiBaseUrl { get; set; }
+
+    /// <summary>Optional dynamic resolver for Classic 0.97d's admin API URL (null when disabled).</summary>
+    public Func<string?>? ClassicApiBaseUrl { get; set; }
 }
 
 internal sealed record GoogleSignInRequest(string Credential, string? LoginName, string? Password, string? NewPassword);
@@ -73,6 +79,8 @@ internal sealed class Portal(
     private readonly WebsiteSessions _sessions = new(TimeProvider.System);
     private readonly object _launcherInfoGate = new();
     private JsonObject? _lastGoodLauncherInfo;
+
+    internal RealmReadiness? WebReadiness { get; set; } = readiness;
 
     private string KeyFile => Path.GetFullPath(Path.Combine(contentRoot, options.ApiKeyFile));
 
@@ -241,7 +249,7 @@ internal sealed class Portal(
 
             if (response.StatusCode == HttpStatusCode.OK
                 && action == "overview"
-                && seasonParam is not ("s6" or "season6" or "season-6" or "s9" or "season9" or "season-9" or "arena")
+                && seasonParam is not ("s6" or "season6" or "season-6" or "s9" or "season9" or "season-9" or "arena" or "classic")
                 && text.StartsWith('{'))
             {
                 text = await this.MergeSecondaryOverviewHistoriesAsync(text, payload, context.RequestAborted).ConfigureAwait(false);
@@ -356,22 +364,22 @@ internal sealed class Portal(
 
     private async Task<string> MergeSecondaryOverviewHistoriesAsync(string s6Json, object overviewPayload, CancellationToken cancellationToken)
     {
-        var primaryBase = options.EffectiveApiBaseUrl.TrimEnd('/');
+        var baseUrl = options.EffectiveApiBaseUrl.TrimEnd('/');
         var targets = new List<(string Season, string Url)>();
         var s9Url = options.ResolveSecondaryApiBaseUrl?.Invoke("s9") ?? resolveSecondaryApiBaseUrl?.Invoke("s9") ?? seasonNineApiBaseUrl ?? options.SeasonNineApiBaseUrl?.Invoke();
-        if (s9Url is { Length: > 0 } && !string.Equals(s9Url.TrimEnd('/'), primaryBase, StringComparison.OrdinalIgnoreCase))
+        if (s9Url is { Length: > 0 } && !string.Equals(s9Url.TrimEnd('/'), baseUrl, StringComparison.OrdinalIgnoreCase))
         {
             targets.Add(("s9", s9Url));
         }
 
         var arenaUrl = options.ResolveSecondaryApiBaseUrl?.Invoke("arena") ?? resolveSecondaryApiBaseUrl?.Invoke("arena") ?? arenaApiBaseUrl ?? options.ArenaApiBaseUrl?.Invoke();
-        if (arenaUrl is { Length: > 0 } && !string.Equals(arenaUrl.TrimEnd('/'), primaryBase, StringComparison.OrdinalIgnoreCase))
+        if (arenaUrl is { Length: > 0 } && !string.Equals(arenaUrl.TrimEnd('/'), baseUrl, StringComparison.OrdinalIgnoreCase))
         {
             targets.Add(("arena", arenaUrl));
         }
 
-        var classicUrl = options.ResolveSecondaryApiBaseUrl?.Invoke("classic") ?? resolveSecondaryApiBaseUrl?.Invoke("classic") ?? classicApiBaseUrl;
-        if (classicUrl is { Length: > 0 } && !string.Equals(classicUrl.TrimEnd('/'), primaryBase, StringComparison.OrdinalIgnoreCase))
+        var classicUrl = options.ResolveSecondaryApiBaseUrl?.Invoke("classic") ?? resolveSecondaryApiBaseUrl?.Invoke("classic") ?? classicApiBaseUrl ?? options.ClassicApiBaseUrl?.Invoke();
+        if (classicUrl is { Length: > 0 } && !string.Equals(classicUrl.TrimEnd('/'), baseUrl, StringComparison.OrdinalIgnoreCase))
         {
             targets.Add(("classic", classicUrl));
         }
@@ -993,7 +1001,8 @@ internal sealed class Portal(
 
     private string? TryBuildFallbackLauncherInfoJson()
     {
-        if (readiness is null || !readiness.All().Any(r => IsRealmReadyOnline(r)))
+        var effectiveReadiness = this.WebReadiness ?? readiness;
+        if (effectiveReadiness is null || !effectiveReadiness.All().Any(r => IsRealmReadyOnline(r)))
         {
             return null;
         }
@@ -1067,13 +1076,21 @@ internal sealed class Portal(
             }
         }
 
-        var readinessStates = readiness?.All().ToDictionary(r => r.Realm, StringComparer.OrdinalIgnoreCase);
+        var effectiveReadiness = this.WebReadiness ?? readiness;
+        var readinessStates = effectiveReadiness?.All().ToDictionary(r => r.Realm, StringComparer.OrdinalIgnoreCase);
         var merged = new JsonArray();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var anyOnline = false;
 
         foreach (var (id, defaultName, offset) in CanonicalRealms)
         {
+            // Keep disabled host seasons (such as S6.3 on S9-only / Classic-only hosts) hidden when omitted upstream and disabled in readiness.
+            var enabledInReadiness = readinessStates is not null && readinessStates.TryGetValue(id, out var readyState) && readyState.Enabled;
+            if (upstreamById.Count > 0 && !upstreamById.ContainsKey(id) && !enabledInReadiness)
+            {
+                continue;
+            }
+
             seen.Add(id);
             upstreamById.TryGetValue(id, out var existing);
             var entry = existing?.DeepClone().AsObject() ?? new JsonObject();
@@ -1087,11 +1104,11 @@ internal sealed class Portal(
             var resolvedPort = ReadPort(entry["port"]) ?? defaultPort;
             var resolvedOnline = entry["online"] is JsonValue onlineVal && onlineVal.TryGetValue<bool>(out var on) && on;
 
-            if (readiness is not null)
+            if (effectiveReadiness is not null)
             {
                 var state = readinessStates is not null && readinessStates.TryGetValue(id, out var found)
                     ? found
-                    : readiness.Get(id);
+                    : effectiveReadiness.Get(id);
                 if (state.ConnectServerPort is >= 1 and <= 65535)
                 {
                     resolvedPort = state.ConnectServerPort;
@@ -1126,7 +1143,7 @@ internal sealed class Portal(
         }
 
         payload["seasons"] = merged;
-        if (readiness is not null)
+        if (effectiveReadiness is not null)
         {
             payload["status"] = anyOnline ? "online" : "offline";
         }

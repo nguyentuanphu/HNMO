@@ -36,7 +36,7 @@ public static class SeasonPanels
         foreach (var realm in HnmoSeasonInstance.AllSeasons)
         {
             var isCurrent = current == realm.Key;
-            var on = (realm.Key == HnmoSeasonInstance.SeasonSix ? settings.SeasonSixEnabled : HnmoSeasonInstance.IsEnabled(settings, realm.Key)) || isCurrent;
+            var on = HnmoSeasonInstance.IsEnabled(settings, realm.Key) || isCurrent;
             panels.Add(new SeasonPanel(realm.Key, on ? Url(settings.AdminPort + realm.AdminPortOffset) : null, isCurrent));
         }
 
@@ -45,6 +45,8 @@ public static class SeasonPanels
         return result;
     }
 
+    /// <summary>
+    /// The panels through the website's admin path (owner, 2026-11-21): one path for all of them, Season 6.3's at the
     /// <summary>
     /// The panels through the website's admin path (owner, 2026-11-21): one path for all of them, Season 6.3's at the
     /// path itself, and secondary realms under <c>&lt;key&gt;/</c> (<c>s9/</c>, <c>arena/</c>, <c>classic/</c>).
@@ -72,7 +74,7 @@ public static class SeasonPanels
         foreach (var realm in HnmoSeasonInstance.AllSeasons)
         {
             var isCurrent = current == realm.Key;
-            var on = (realm.Key == HnmoSeasonInstance.SeasonSix ? settings.SeasonSixEnabled : HnmoSeasonInstance.IsEnabled(settings, realm.Key)) || isCurrent;
+            var on = HnmoSeasonInstance.IsEnabled(settings, realm.Key) || isCurrent;
             var url = !on ? null : realm.IsSecondary ? root + realm.Key + "/" : root;
             panels.Add(new SeasonPanel(realm.Key, url, isCurrent));
         }

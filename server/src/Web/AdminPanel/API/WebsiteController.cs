@@ -71,13 +71,17 @@ public sealed class WebsiteController(
     }
 
     /// <summary>Reads configured worlds grouped with their sub-servers and Sydney opening times.</summary>
-    /// <returns>Grouped worlds list.</returns>
+    /// <returns>Grouped worlds list filtered to enabled playable seasons.</returns>
     [HttpGet("worlds")]
     public IActionResult GetWorlds()
     {
         var registry = worldRegistry ?? CreateDefaultWorldRegistry();
         var registered = servers.Values.OfType<IGameServer>().OrderBy(s => s.Id).ToArray();
-        var worlds = registry.BuildGroupedSnapshot(registered, DateTimeOffset.UtcNow, GetPublicPlayerCount);
+        var hostSettings = this.LoadHostSettings();
+        var worlds = registry.BuildGroupedSnapshot(registered, DateTimeOffset.UtcNow, GetPublicPlayerCount)
+            .Where(w => HnmoSeasonInstance.TryParse(w.Season, out var canonical)
+                && HnmoSeasonInstance.IsEnabled(hostSettings, canonical))
+            .ToArray();
         if (this.HttpContext is not null)
         {
             this.Response.Headers.CacheControl = "no-store";
@@ -104,8 +108,13 @@ public sealed class WebsiteController(
         var started = registered.Where(s => s.ServerState == ServerState.Started).ToArray();
         var nowUtc = DateTimeOffset.UtcNow;
         var registry = worldRegistry ?? CreateDefaultWorldRegistry();
-        var worlds = registry.BuildGroupedSnapshot(registered, nowUtc, GetPublicPlayerCount);
-        var playersOnline = started.Sum(GetPublicPlayerCount);
+        var hostSettings = this.LoadHostSettings();
+        var allWorlds = registry.BuildGroupedSnapshot(registered, nowUtc, GetPublicPlayerCount);
+        var visibleWorlds = allWorlds
+            .Where(w => HnmoSeasonInstance.TryParse(w.Season, out var canonical)
+                && HnmoSeasonInstance.IsEnabled(hostSettings, canonical))
+            .ToArray();
+        var playersOnline = registered.Sum(GetPublicPlayerCount);
 
         WebsiteConfiguration? siteConfig = null;
         GameNameConfiguration? gameConfig = null;
@@ -144,16 +153,15 @@ public sealed class WebsiteController(
             news = siteConfig!.ContentRoadmapEn!.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(3).ToArray();
         }
 
-        var hostSettings = hostSettingsService?.Load()
-            ?? HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))
-            ?? new HostSettings();
-        var s6Port = hostSettings.ConnectServerPort is >= 1 and <= 65535 ? hostSettings.ConnectServerPort : 44406;
+        var configuredHostSettings = this.TryLoadHostSettings();
+        var effectiveSettings = configuredHostSettings ?? hostSettings;
+        var s6Port = effectiveSettings.ConnectServerPort is >= 1 and <= 65535 ? effectiveSettings.ConnectServerPort : 44406;
         static int OffsetPort(int basePort, int offset, int fallback) =>
             basePort + offset is >= 1 and <= 65535 ? basePort + offset : fallback;
         var s9Port = OffsetPort(s6Port, HnmoSeasonInstance.SeasonNinePortOffset, 44506);
         var arenaPort = OffsetPort(s6Port, HnmoSeasonInstance.ArenaPortOffset, 44606);
         var classicPort = OffsetPort(s6Port, HnmoSeasonInstance.ClassicPortOffset, 44706);
-        var connectPort = HnmoSeasonInstance.GetPrimarySeason(hostSettings) switch
+        var connectPort = HnmoSeasonInstance.GetPrimarySeason(effectiveSettings) switch
         {
             HnmoSeasonInstance.SeasonNine => s9Port,
             HnmoSeasonInstance.Arena => arenaPort,
@@ -163,19 +171,22 @@ public sealed class WebsiteController(
         var serverId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name))).ToLowerInvariant()[..16];
         var version = ReadAppVersion();
 
-        var s6Enabled = hostSettings.SeasonSixEnabled;
-        var s9Enabled = hostSettings.SeasonNineEnabled;
-        var arenaEnabled = hostSettings.ArenaEnabled && s6Enabled && s9Enabled;
-        var classicEnabled = hostSettings.ClassicEnabled;
+        var s6Enabled = effectiveSettings.SeasonSixEnabled;
+        var s9Enabled = effectiveSettings.SeasonNineEnabled;
+        var arenaEnabled = effectiveSettings.ArenaEnabled && s6Enabled && s9Enabled;
+        var classicEnabled = HnmoSeasonInstance.SupportsClassicStandalone && effectiveSettings.ClassicEnabled;
         var currentSeason = HnmoSeasonInstance.Current;
+        var includeAllDefaultCatalog = configuredHostSettings is null;
         bool SeasonOnline(string key, bool enabled) =>
             enabled
-            && (IsSeasonOnline(key, currentSeason, started, worlds)
-                || (registered.Length == 0 && worlds.Any(w => string.Equals(w.Season, key, StringComparison.OrdinalIgnoreCase) && IsWorldOnline(w))));
+            && (IsSeasonOnline(key, currentSeason, started, visibleWorlds)
+                || (registered.Length == 0 && visibleWorlds.Any(w => string.Equals(w.Season, key, StringComparison.OrdinalIgnoreCase) && IsWorldOnline(w)))
+                || (includeAllDefaultCatalog && key == HnmoSeasonInstance.SeasonSix && started.Length > 0 && visibleWorlds.Length == 0));
 
-        var seasons = new[]
+        var seasons = new List<object>(4);
+        if (includeAllDefaultCatalog || s6Enabled)
         {
-            new
+            seasons.Add(new
             {
                 id = HnmoSeasonInstance.SeasonSix,
                 name = "Season 6.3",
@@ -185,8 +196,12 @@ public sealed class WebsiteController(
                 online = SeasonOnline(HnmoSeasonInstance.SeasonSix, s6Enabled),
                 descriptionEn = "Season 6 Episode 3 with 6 classes and classic-modern progression.",
                 descriptionVi = "Season 6 Episode 3 với 6 lớp nhân vật và tiến trình cân bằng.",
-            },
-            new
+            });
+        }
+
+        if (includeAllDefaultCatalog || s9Enabled)
+        {
+            seasons.Add(new
             {
                 id = HnmoSeasonInstance.SeasonNine,
                 name = "Season 9",
@@ -196,8 +211,12 @@ public sealed class WebsiteController(
                 online = SeasonOnline(HnmoSeasonInstance.SeasonNine, s9Enabled),
                 descriptionEn = "Extended endgame, Acheron, and Season 9 systems.",
                 descriptionVi = "Nội dung mở rộng, Acheron và hệ thống Season 9.",
-            },
-            new
+            });
+        }
+
+        if (includeAllDefaultCatalog || arenaEnabled)
+        {
+            seasons.Add(new
             {
                 id = HnmoSeasonInstance.Arena,
                 name = "Arena",
@@ -207,8 +226,12 @@ public sealed class WebsiteController(
                 online = SeasonOnline(HnmoSeasonInstance.Arena, arenaEnabled),
                 descriptionEn = "Dedicated Arena battlegrounds.",
                 descriptionVi = "Đấu trường Arena chuyên biệt.",
-            },
-            new
+            });
+        }
+
+        if (includeAllDefaultCatalog || classicEnabled)
+        {
+            seasons.Add(new
             {
                 id = HnmoSeasonInstance.Classic,
                 name = "Classic 0.97d",
@@ -218,8 +241,8 @@ public sealed class WebsiteController(
                 online = SeasonOnline(HnmoSeasonInstance.Classic, classicEnabled),
                 descriptionEn = "Classic 0.97d realm: 4 classic classes (DW, DK, Elf, MG), Blood Castle & Devil Square.",
                 descriptionVi = "Máy chủ Cổ điển 0.97d: 4 lớp nhân vật (DW, DK, Elf, MG), Huyết Lâu & Quảng Trường Quỷ.",
-            },
-        };
+            });
+        }
 
         return this.Ok(new
         {
@@ -238,6 +261,22 @@ public sealed class WebsiteController(
             webPlayUrl = "/account.html#play",
         });
     }
+
+    private HostSettings? TryLoadHostSettings()
+    {
+        if (hostSettingsService is not null)
+        {
+            return hostSettingsService.Load();
+        }
+
+        var fromEnv = Environment.GetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName);
+        return !string.IsNullOrWhiteSpace(fromEnv) ? HostSettingsStore.TryLoad(fromEnv) : null;
+    }
+
+    private HostSettings LoadHostSettings() => this.TryLoadHostSettings() ?? new HostSettings();
+
+    private static WorldRegistryService CreateDefaultWorldRegistry() =>
+        new(defaultSeason: WorldSeasonExtensions.ParseSeasonKey(HnmoSeasonInstance.Current));
 
     private static int GetPublicPlayerCount(IGameServer server)
         => server is IGameServerContextProvider provider

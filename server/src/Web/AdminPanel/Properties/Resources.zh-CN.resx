@@ -3115,4 +3115,31 @@
   <data name="GoogleSignInOfflineFallbackNote" xml:space="preserve">
     <value>如果无法连接 HNMO Hub 或处于离线状态，请在下方使用管理员用户名和密码登录。</value>
   </data>
+  <data name="SeasonsBackgroundOnlyNote" xml:space="preserve">
+    <value>关闭 Season 6.3 后，仅在后台运行管理面板和共享服务（游戏端口关闭）。</value>
+  </data>
+  <data name="SeasonsBackgroundBadge" xml:space="preserve">
+    <value>仅后台</value>
+  </data>
+  <data name="SeasonsHubLinkBannerLabel" xml:space="preserve">
+    <value>HNMO Hub (Google)：</value>
+  </data>
+  <data name="SeasonsHubLinkStatusLinked" xml:space="preserve">
+    <value>已关联 — 免费解锁全部 4 个赛季。</value>
+  </data>
+  <data name="SeasonsHubLinkStatusUnlinked" xml:space="preserve">
+    <value>未关联 — 离线或未关联主机每次只能运行 1 个可游玩赛季。通过 HNMO Hub 使用 Google 登录即可免费解锁全部 4 个赛季。</value>
+  </data>
+  <data name="SeasonsHubLinkManageCta" xml:space="preserve">
+    <value>管理 Hub 关联</value>
+  </data>
+  <data name="SeasonsHubLinkSignInCta" xml:space="preserve">
+    <value>使用 Google 登录 (HNMO Hub)</value>
+  </data>
+  <data name="SeasonsHubLimitToggleHint" xml:space="preserve">
+    <value>未关联限制：请先关闭其他已启用的赛季，或关联您的 HNMO Hub (Google) 账号以免费解锁全部 4 个赛季。</value>
+  </data>
+  <data name="SeasonsHubLimitArenaHint" xml:space="preserve">
+    <value>Arena 需要同时启用 Season 6.3 和 Season 9。请关联您的 HNMO Hub (Google) 账号以免费解锁多赛季运行。</value>
+  </data>
 </root>

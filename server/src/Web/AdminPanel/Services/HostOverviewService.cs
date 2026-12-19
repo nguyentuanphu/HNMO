@@ -172,10 +172,13 @@ public sealed class HostOverviewService
         foreach (var descriptor in HnmoSeasonInstance.AllSeasons)
         {
             var isCurrent = current == descriptor.Key;
-            var enabled = HnmoSeasonInstance.IsEnabled(settings, descriptor.Key) || (isCurrent && localRunning);
+            var isSeasonSix = descriptor.Key == HnmoSeasonInstance.SeasonSix;
+            var enabled = isSeasonSix
+                ? settings.SeasonSixEnabled
+                : HnmoSeasonInstance.IsEnabled(settings, descriptor.Key) || isCurrent;
             var probe = isCurrent
-                ? Task.FromResult(localRunning)
-                : (enabled
+                ? Task.FromResult((!isSeasonSix || settings.SeasonSixEnabled) && localRunning)
+                : ((isSeasonSix ? settings.SeasonSixEnabled : HnmoSeasonInstance.IsEnabled(settings, descriptor.Key))
                     ? ProbeAsync("127.0.0.1", settings.AdminPort + descriptor.AdminPortOffset, cancellationToken)
                     : Task.FromResult(false));
             seasonTasks.Add((descriptor, enabled, probe));

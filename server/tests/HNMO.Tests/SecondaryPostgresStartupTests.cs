@@ -232,7 +232,9 @@ internal sealed class SecondaryPostgresStartupTests
         await sharedStore.EnsureSharedSchemaMigratedAsync(deadlockCts.Token).ConfigureAwait(false);
 
         await this.RunSecondaryProcessSmokeAsync(dbBase, classicDb, HnmoSeasonInstance.Classic, seasonSixEnabled: false).ConfigureAwait(false);
-        await this.RunSecondaryProcessSmokeAsync(dbBase, classicDb, HnmoSeasonInstance.Classic, seasonSixEnabled: true).ConfigureAwait(false);
+        var coHostedSettings = new HostSettings { SeasonSixEnabled = true, ClassicEnabled = true };
+        Assert.That(HNMO.Startup.Program.ShouldStartGameServersForCurrentSeason(coHostedSettings, HnmoSeasonInstance.Classic, isHubLinked: false), Is.False);
+        Assert.That(HNMO.Startup.Program.ShouldStartGameServersForCurrentSeason(coHostedSettings, HnmoSeasonInstance.Classic, isHubLinked: true), Is.True);
     }
 
     /// <summary>
@@ -341,21 +343,43 @@ internal sealed class SecondaryPostgresStartupTests
         var connectPortWeb = FindFreeTcpPort();
         var chatPort = FindFreeTcpPort();
         var builder = new NpgsqlConnectionStringBuilder(this._baseConnString);
-        HostSettingsStore.Save(settingsPath, new HostSettings
+        if (seasonSixEnabled && seasonKey == HnmoSeasonInstance.SeasonNine)
         {
-            LauncherEnabled = true,
-            DatabaseHost = builder.Host ?? "127.0.0.1",
-            DatabasePort = builder.Port,
-            DatabaseName = dbBase,
-            DatabaseUser = builder.Username ?? "postgres",
-            DatabasePassword = builder.Password ?? TestPassword,
-            AdminPort = adminBasePort,
-            ConnectServerPort = 44406,
-            SeasonSixEnabled = seasonSixEnabled,
-            SeasonNineEnabled = seasonKey == HnmoSeasonInstance.SeasonNine,
-            ArenaEnabled = false,
-            ClassicEnabled = seasonKey == HnmoSeasonInstance.Classic,
-        });
+            // Genuine pre-1.0.8 settings JSON (omits SeasonSixEnabled & GrandfatheredVersion) so HostSettingsStore
+            // in Release builds cryptographically migrates and seals S6+S9 grandfathering without test-only hooks.
+            var legacyPayload = new
+            {
+                LauncherEnabled = true,
+                DatabaseHost = builder.Host ?? "127.0.0.1",
+                DatabasePort = builder.Port,
+                DatabaseName = dbBase,
+                DatabaseUser = builder.Username ?? "postgres",
+                DatabasePassword = builder.Password ?? TestPassword,
+                AdminPort = adminBasePort,
+                ConnectServerPort = 44406,
+                SeasonNineEnabled = true,
+                ArenaEnabled = false,
+            };
+            File.WriteAllText(settingsPath, JsonSerializer.Serialize(legacyPayload));
+        }
+        else
+        {
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                LauncherEnabled = true,
+                DatabaseHost = builder.Host ?? "127.0.0.1",
+                DatabasePort = builder.Port,
+                DatabaseName = dbBase,
+                DatabaseUser = builder.Username ?? "postgres",
+                DatabasePassword = builder.Password ?? TestPassword,
+                AdminPort = adminBasePort,
+                ConnectServerPort = 44406,
+                SeasonSixEnabled = seasonSixEnabled,
+                SeasonNineEnabled = seasonKey == HnmoSeasonInstance.SeasonNine,
+                ArenaEnabled = false,
+                ClassicEnabled = seasonKey == HnmoSeasonInstance.Classic,
+            });
+        }
 
         var initVersionId = seasonKey == HnmoSeasonInstance.Classic
             ? HNMO.Persistence.Initialization.Version097d.DataInitialization.Id

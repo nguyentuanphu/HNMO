@@ -193,7 +193,7 @@ public class HostSettingsTests
     [TestCase(false, true, false, true, null)]
     [TestCase(true, true, false, true, null)]
     [TestCase(true, true, true, true, null)]
-    [TestCase(false, false, false, false, "At least one regular season")]
+    [TestCase(false, false, false, false, "Enable at least one playable season")]
     [TestCase(false, false, true, false, "Arena requires both")]
     [TestCase(true, false, true, false, "Arena requires both")]
     [TestCase(false, true, true, false, "Arena requires both")]
@@ -215,7 +215,7 @@ public class HostSettingsTests
             };
 
             System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("en");
-            var enErrors = HostSettingsValidator.Validate(settings);
+            var enErrors = HostSettingsValidator.Validate(settings, isHubLinked: true);
             if (expectedValid)
             {
                 Assert.That(enErrors, Is.Empty);
@@ -226,11 +226,17 @@ public class HostSettingsTests
             }
 
             System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("vi");
-            var viErrors = HostSettingsValidator.Validate(settings);
+            var viErrors = HostSettingsValidator.Validate(settings, isHubLinked: true);
             Assert.That(viErrors.Count, Is.EqualTo(enErrors.Count));
             if (!expectedValid)
             {
                 Assert.That(viErrors.Any(e => e.Contains("Arena", StringComparison.Ordinal) || e.Contains("máy chủ chính", StringComparison.Ordinal)), Is.True);
+            }
+
+            if (s6 && s9)
+            {
+                var unlinkedErrors = HostSettingsValidator.Validate(settings, isHubLinked: false);
+                Assert.That(unlinkedErrors, Has.Some.Contains("HNMO Hub"));
             }
         }
         finally
@@ -264,8 +270,8 @@ public class HostSettingsTests
 
     /// <summary>
     /// Permits Classic-only configurations when <see cref="HnmoSeasonInstance.SupportsClassicStandalone"/> is
-    /// <see langword="true"/>, preserves <see cref="HostSettings.ClassicEnabled"/> across save/load round-trips,
-    /// and rejects all-realms-off and Arena without S6+S9.
+    /// <see langword="true"/>, preserves <see cref="HostSettings.ClassicEnabled"/> and unrecognized extension JSON
+    /// across save/load round-trips, and still enforces Arena S6+S9 and at-least-one-season rules.
     /// </summary>
     [Test]
     public void ClassicOnlyConfig_RefusedWithoutClassicRuntime_AllowedWhenCapabilityEnabled_PreservesJsonRoundTrip()
@@ -278,32 +284,35 @@ public class HostSettingsTests
               "SeasonSixEnabled": false,
               "SeasonNineEnabled": false,
               "ArenaEnabled": false,
-              "ClassicEnabled": true
+              "ClassicEnabled": true,
+              "FutureFeatureFlag": true
             }
             """);
 
         var loaded = HostSettingsStore.TryLoad(path);
         Assert.That(loaded, Is.Not.Null);
         Assert.That(HnmoSeasonInstance.SupportsClassicStandalone, Is.True);
+        Assert.That(loaded!.ClassicEnabled, Is.True);
         Assert.That(
-            HostSettingsValidator.Validate(loaded!),
+            HostSettingsValidator.Validate(loaded),
             Is.Empty,
             "Classic-only must be permitted once Classic runtime support is enabled.");
 
-        // Saving and reloading must keep strongly-typed ClassicEnabled intact.
+        // Saving and reloading must keep both strongly-typed ClassicEnabled and unknown extension properties intact.
         var roundTripPath = Path.Combine(this._tempDir, "hnmo-classic-roundtrip.json");
         HostSettingsStore.Save(roundTripPath, loaded!);
         var roundTripped = HostSettingsStore.TryLoad(roundTripPath);
         Assert.That(roundTripped, Is.Not.Null);
         Assert.That(roundTripped!.ClassicEnabled, Is.True);
+        Assert.That(roundTripped.ExtensionData?["FutureFeatureFlag"].GetBoolean(), Is.True);
 
         // Arena still requires both Season 6.3 and Season 9 even when Classic is on.
         loaded!.ArenaEnabled = true;
         Assert.That(HostSettingsValidator.Validate(loaded), Has.Some.Contains("Arena requires both"));
 
         // Turning every playable realm off (no S6, no S9, no Classic) must still be rejected.
-        var allOff = new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = false, ArenaEnabled = false };
-        Assert.That(HostSettingsValidator.Validate(allOff), Has.Some.Contains("At least one"));
+        var allOff = new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = false, ArenaEnabled = false, ClassicEnabled = false };
+        Assert.That(HostSettingsValidator.Validate(allOff), Has.Some.Contains("Enable at least one playable season"));
     }
 
     /// <summary>
@@ -362,5 +371,63 @@ public class HostSettingsTests
             Assert.That(HnmoSeasonInstance.IsEnabled(classicOnly, HnmoSeasonInstance.SeasonSix), Is.False);
             Assert.That(HnmoSeasonInstance.IsEnabled(classicOnly, HnmoSeasonInstance.Classic), Is.True);
         });
+    }
+
+    /// <summary>
+    /// Enforces structural Season/Arena rules and unlinked 1-season vs. Hub-linked 4-season validation in EN and VI.
+    /// </summary>
+    [TestCase(true, false, false, false, true, true, null)]
+    [TestCase(false, true, false, false, false, true, null)]
+    [TestCase(false, false, false, true, false, true, null)]
+    [TestCase(true, true, false, false, false, false, "HNMO Hub")]
+    [TestCase(true, true, false, false, true, true, null)]
+    [TestCase(true, true, true, true, true, true, null)]
+    [TestCase(false, false, false, false, true, false, "Enable at least one playable season")]
+    [TestCase(false, false, true, false, true, false, "Arena requires both")]
+    [TestCase(true, false, true, false, true, false, "Arena requires both")]
+    [TestCase(false, true, true, false, true, false, "Arena requires both")]
+    public void SeasonAndArenaCombinationsAreEnforcedInEnglishAndVietnamese(
+        bool s6,
+        bool s9,
+        bool arena,
+        bool classic,
+        bool isHubLinked,
+        bool expectedValid,
+        string? expectedEnglishFragment)
+    {
+        var prevCulture = System.Globalization.CultureInfo.CurrentUICulture;
+        try
+        {
+            var settings = new HostSettings
+            {
+                SeasonSixEnabled = s6,
+                SeasonNineEnabled = s9,
+                ArenaEnabled = arena,
+                ClassicEnabled = classic,
+            };
+
+            System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("en");
+            var enErrors = HostSettingsValidator.Validate(settings, isHubLinked: isHubLinked);
+            if (expectedValid)
+            {
+                Assert.That(enErrors, Is.Empty);
+            }
+            else
+            {
+                Assert.That(enErrors, Has.Some.Contains(expectedEnglishFragment!));
+            }
+
+            System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("vi");
+            var viErrors = HostSettingsValidator.Validate(settings, isHubLinked: isHubLinked);
+            Assert.That(viErrors.Count, Is.EqualTo(enErrors.Count));
+            if (!expectedValid)
+            {
+                Assert.That(viErrors.Any(e => e.Contains("Arena", StringComparison.Ordinal) || e.Contains("season", StringComparison.OrdinalIgnoreCase)), Is.True);
+            }
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = prevCulture;
+        }
     }
 }

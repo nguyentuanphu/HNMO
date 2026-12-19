@@ -294,10 +294,11 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
             ["health"] = new JsonObject { ["crashes"] = crashes, ["errors"] = DeveloperHub.TakeErrors(), ["integrity"] = DeveloperHub.Integrity },
             ["features"] = new JsonObject
             {
+                ["season6"] = settings?.SeasonSixEnabled ?? true,
                 ["season9"] = settings?.SeasonNineEnabled == true,
                 ["arena"] = settings?.ArenaEnabled == true,
                 ["classic"] = settings?.ClassicEnabled == true,
-                ["expRate"] = first is null ? 0 : (int)Math.Round(first.Configuration.ExperienceRate),
+                ["expRate"] = settings?.SeasonSixEnabled == false || first is null ? 0 : (int)Math.Round(first.Configuration.ExperienceRate),
                 ["dropRate"] = 0,
                 ["plugins"] = plugins,
             },

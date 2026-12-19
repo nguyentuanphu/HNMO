@@ -30,6 +30,8 @@ test('the texts exist in English and Vietnamese', () => {
       assert.ok(typeof value === 'string' && value.length > 0);
     }
   }
+  assert.equal(seasonColumnTexts(false).hint.s6, 'The Season 6.3 worlds');
+  assert.equal(seasonColumnTexts(true).hint.s6, 'Thế giới Season 6.3');
   assert.notEqual(seasonColumnTexts(true).empty, seasonColumnTexts(false).empty);
 });
 

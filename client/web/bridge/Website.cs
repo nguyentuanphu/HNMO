@@ -12,8 +12,9 @@ internal static class Website
         string? arenaApiBaseUrl = null,
         string? classicApiBaseUrl = null,
         string readPolicy = "per-visitor",
-        Func<string, string?>? resolveSecondaryApiBaseUrl = null)
-        => Map(app, options, clients, () => seasonNineApiBaseUrl, () => arenaApiBaseUrl, () => classicApiBaseUrl, readPolicy, resolveSecondaryApiBaseUrl);
+        Func<string, string?>? resolveSecondaryApiBaseUrl = null,
+        Func<string?>? resolveSeasonSixApiBaseUrl = null)
+        => Map(app, options, clients, () => seasonNineApiBaseUrl, () => arenaApiBaseUrl, () => classicApiBaseUrl, resolveSeasonSixApiBaseUrl, readPolicy, resolveSecondaryApiBaseUrl);
 
     public static void Map(
         WebApplication app,
@@ -22,6 +23,7 @@ internal static class Website
         Func<string?> resolveSeasonNineApiBaseUrl,
         Func<string?> resolveArenaApiBaseUrl,
         Func<string?>? resolveClassicApiBaseUrl = null,
+        Func<string?>? resolveSeasonSixApiBaseUrl = null,
         string readPolicy = "per-visitor",
         Func<string, string?>? resolveSecondaryApiBaseUrl = null)
     {
@@ -29,6 +31,7 @@ internal static class Website
             ?? resolveSecondaryApiBaseUrl?.Invoke(season)
             ?? season switch
         {
+            HnmoSeasonInstance.SeasonSix => resolveSeasonSixApiBaseUrl is not null ? resolveSeasonSixApiBaseUrl() : options.ApiBaseUrl,
             HnmoSeasonInstance.SeasonNine => resolveSeasonNineApiBaseUrl?.Invoke() ?? seasonNineApiBaseUrl,
             HnmoSeasonInstance.Arena => resolveArenaApiBaseUrl?.Invoke() ?? arenaApiBaseUrl,
             HnmoSeasonInstance.Classic => resolveClassicApiBaseUrl?.Invoke(),
@@ -41,19 +44,22 @@ internal static class Website
             return string.IsNullOrWhiteSpace(url) ? (null, Results.NotFound()) : (url, null);
         };
 
-        // The HNMO Arena's leaderboards come from the Arena's own admin panel.
-        string? ResolveTargetForSeason(HttpContext context)
+        (string? Url, IResult? Error) ResolveTargetForSeason(HttpContext context, bool treatDisabledAsNotFound = false)
         {
-            var season = context.Request.Query["season"].ToString().Trim().ToLowerInvariant();
-            if (season is HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Arena or HnmoSeasonInstance.Classic)
+            var (url, error) = ResolveSeasonApiBaseUrl(context, options, SecondaryUrl);
+            if (error is not null)
             {
-                return SecondaryUrl(season);
+                return treatDisabledAsNotFound
+                    ? (null, error)
+                    : (null, Results.Json(new { error = "season_disabled" }, statusCode: 503));
             }
 
-            return options.EffectiveApiBaseUrl;
+            return (url, null);
         }
 
-        // The HNMO Arena's leaderboards come from the Arena's own admin panel.
+        string? ResolvePostTargetForSeason(HttpContext context) => ResolveTargetForSeason(context, treatDisabledAsNotFound: false).Url;
+
+        // The HNMO Arena's leaderboards and worlds snapshot come from the Arena's own admin panel.
         app.MapGet("/website/arena", async (HttpContext context) =>
         {
             var arenaUrl = SecondaryUrl(HnmoSeasonInstance.Arena);
@@ -66,7 +72,7 @@ internal static class Website
         }).RequireRateLimiting(readPolicy);
 
         // Each season's server program has its own market and its own worlds list (the start screen's server names).
-        Forward(app, "/website/data/s6", "api/website", options, clients, resolveApiBaseUrl: _ => (options.EffectiveApiBaseUrl, null), rateLimitPolicy: readPolicy);
+        Forward(app, "/website/data/s6", "api/website", options, clients, resolveApiBaseUrl: RequireSecondary(HnmoSeasonInstance.SeasonSix), rateLimitPolicy: readPolicy);
         Forward(app, "/website/market/s9", "api/website/market", options, clients, resolveApiBaseUrl: RequireSecondary(HnmoSeasonInstance.SeasonNine), rateLimitPolicy: readPolicy);
         Forward(app, "/website/data/s9", "api/website", options, clients, resolveApiBaseUrl: RequireSecondary(HnmoSeasonInstance.SeasonNine), rateLimitPolicy: readPolicy);
         Forward(app, "/website/data/arena", "api/website", options, clients, resolveApiBaseUrl: RequireSecondary(HnmoSeasonInstance.Arena), rateLimitPolicy: readPolicy);
@@ -98,7 +104,7 @@ internal static class Website
         Forward(app, "/website/lucky-number", "api/website/lucky-number", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/marriage", "api/website/marriage", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/resets", "api/website/resets", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
-        MapStripeTestWebhook(app, options, clients, ResolveTargetForSeason);
+        MapStripeTestWebhook(app, options, clients, ResolvePostTargetForSeason);
         Forward(app, "/website/test-topup", "api/website/test-topup/catalogue", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/topup-milestones", "api/website/topup-milestones", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/market", "api/website/market", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
@@ -109,7 +115,12 @@ internal static class Website
         app.MapPost("/website/escrow/direct/webhook/{contractId}", async (string contractId, HttpContext context) =>
         {
             context.Response.Headers.CacheControl = "no-store";
-            var baseUrl = ResolveTargetForSeason(context);
+            var (baseUrl, resolveErr) = ResolveTargetForSeason(context, treatDisabledAsNotFound: false);
+            if (resolveErr is not null)
+            {
+                return resolveErr;
+            }
+
             if (string.IsNullOrWhiteSpace(baseUrl))
             {
                 return Results.Json(new { error = "season_disabled" }, statusCode: 503);

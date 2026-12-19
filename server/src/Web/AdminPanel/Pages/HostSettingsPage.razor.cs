@@ -43,6 +43,7 @@ public partial class HostSettingsPage
     private bool _confirmRestart;
     private HashSet<int> _initialPorts = [];
     private string _websiteAdminPath = WebsiteConfiguration.DefaultAdminPath;
+    private bool _isHubLinked;
     private bool _arenaAutoDisabledNotice;
 
     [Inject]
@@ -66,6 +67,9 @@ public partial class HostSettingsPage
         // Ports, paths and the database password: only from the host computer, never through the website's admin path or
         // another proxy.
         this.IsHostComputer = HostComputerRequest.IsFromHostComputer(this.HttpContextAccessor.HttpContext);
+        this._isHubLinked = this.ServiceProvider.GetService<ISeasonAdmissionService>()?.GetLinkStatus().IsLinked
+            ?? this.ServiceProvider.GetService<IHostHubLinkService>()?.GetOfflineStatus().IsLinked
+            ?? this.SettingsService.IsHubAccountLinked();
         this._timeZones = HnmoTime.GetSystemTimeZones();
         this._settings = this.SettingsService.Load();
         var rawGoogleMode = this._settings.AdminGoogleSignInMode?.Trim().ToLowerInvariant() ?? string.Empty;
@@ -86,6 +90,35 @@ public partial class HostSettingsPage
         this._arenaAutoDisabledNotice = this._settings.ArenaAutoDisabledOnLoad
             || HostSettingsStore.HasPendingArenaAutoDisableNotice(this.SettingsService.SettingsFilePath);
     }
+
+    private bool IsSeasonSwitchDisabledByHubLimit(string season)
+    {
+        if (this._settings is null || this._isHubLinked)
+        {
+            return false;
+        }
+
+        if (this._settings.GrandfatheredMultiSeason
+            && this._settings.VerifiedGrandfatheredSeasons is { Count: > 1 } verified)
+        {
+            return !verified.Contains(season) && !HnmoSeasonInstance.IsEnabled(this._settings, season);
+        }
+
+        if (season == HnmoSeasonInstance.Arena)
+        {
+            return !this._settings.ArenaEnabled;
+        }
+
+        return !HnmoSeasonInstance.IsEnabled(this._settings, season)
+            && HnmoSeasonInstance.EnabledPlayableSeasons(this._settings).Count >= SeasonAdmissionRules.UnlinkedMaxSeasons;
+    }
+
+    private string SeasonSwitchTitle(string season) =>
+        !this.IsSeasonSwitchDisabledByHubLimit(season)
+            ? Resources.SeasonsEnableLabel
+            : season == HnmoSeasonInstance.Arena
+                ? Resources.SeasonsHubLimitArenaHint
+                : Resources.SeasonsHubLimitToggleHint;
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
@@ -186,6 +219,20 @@ public partial class HostSettingsPage
         if (validationErrors.Count > 0)
         {
             this._errors.AddRange(validationErrors);
+            return;
+        }
+
+        var admissionService = this.ServiceProvider.GetService<ISeasonAdmissionService>()
+            ?? new HNMO.Integrity.SeasonAdmissionService(
+                System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(this.SettingsService.SettingsFilePath)) ?? ".",
+                linkStatusReader: () => this.ServiceProvider.GetService<IHostHubLinkService>()?.GetOfflineStatus()
+                    ?? new HostHubLinkStatus(this._isHubLinked, null, null, [], null, this._isHubLinked ? "ok" : "not_linked"));
+        var currentSaved = this.SettingsService.Load();
+        var admission = admissionService.EvaluateSave(this._settings, currentSaved);
+        if (!admission.Allowed)
+        {
+            var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+            this._errors.Add(isVi ? admission.ReasonVi : admission.ReasonEn);
             return;
         }
 
